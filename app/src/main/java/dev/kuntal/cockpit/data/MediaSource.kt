@@ -8,8 +8,8 @@ import kotlinx.coroutines.flow.update
 import kotlin.random.Random
 
 /*
- * Media: the now-playing model and its controls. The real implementation (a MediaSession listener, plan 3.7) does not exist yet,
- * so [MockMediaSource] stands in behind [MediaSource]; the pure reducer [MediaReducer] holds all the logic and is unit tested.
+ * Media: the now-playing model and its controls. The real player is any app's MediaSession (source/SessionMediaSource, plan 3.7),
+ * mapped by [SessionMapping]; with Demo data on, [MockMediaSource] plays a labelled demo queue through the pure [MediaReducer].
  */
 
 data class Track(val title: String, val artist: String, val album: String, val durationSec: Int)
@@ -42,6 +42,9 @@ interface MediaSource {
     fun setShuffle(on: Boolean)
     fun cycleRepeat()
     fun setKind(kind: MediaKind)
+
+    /** True when the system has not granted this app access to media sessions yet (the screen explains how). */
+    val needsAccess: Boolean get() = false
 }
 
 fun MediaSource.toggle() { if (state.value?.playing == true) pause() else play() }
@@ -144,4 +147,40 @@ class MockMediaSource(initial: MediaState = DemoLibrary.state(playing = true, po
 object MediaFmt {
     fun clock(sec: Int): String = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
     fun remaining(sec: Int): String = "\u2212" + clock(sec)
+}
+
+/** One media session as plain values (the Android adapter fills it), so the mapping below runs in JVM tests. Times in ms. */
+data class SessionSnapshot(
+    val pkg: String,
+    val title: String?, val artist: String?, val album: String?,
+    val durationMs: Long, val positionMs: Long, val playing: Boolean,
+    val shuffle: Boolean = false, val repeat: RepeatMode = RepeatMode.Off,
+    val queue: List<Pair<String, String>> = emptyList(),     // (title, subtitle) of the player's queue, if it shares one
+    val activeQueueIndex: Int = -1,
+)
+
+/** A real player's session as the app's [MediaState]. Null when there is nothing to show (no title). */
+object SessionMapping {
+    fun kindOf(pkg: String): MediaKind = when {
+        "bluetooth" in pkg || "bt" in pkg.split('.') -> MediaKind.Bluetooth
+        "radio" in pkg || "fm" in pkg.split('.') -> MediaKind.Radio
+        "usb" in pkg -> MediaKind.Usb
+        else -> MediaKind.Streaming
+    }
+
+    fun toState(s: SessionSnapshot?): MediaState? {
+        if (s == null || s.title.isNullOrBlank()) return null
+        val cur = Track(s.title, s.artist.orEmpty(), s.album.orEmpty(), (s.durationMs / 1000).toInt().coerceAtLeast(0))
+        val useQueue = s.activeQueueIndex in s.queue.indices
+        val queue = if (useQueue) s.queue.mapIndexed { i, (t, sub) -> if (i == s.activeQueueIndex) cur else Track(t, sub, "", 0) } else listOf(cur)
+        val pos = (s.positionMs / 1000).toInt().let { if (cur.durationSec > 0) it.coerceIn(0, cur.durationSec) else it.coerceAtLeast(0) }
+        return MediaState(
+            kind = kindOf(s.pkg), format = null, queue = queue, index = if (useQueue) s.activeQueueIndex else 0,
+            positionSec = pos, playing = s.playing, shuffle = s.shuffle, repeat = s.repeat, demo = false,
+        )
+    }
+
+    /** Where a playing track is now: the last reported position moved on by the time since, at the reported speed. */
+    fun positionNow(reportedMs: Long, reportedAtMs: Long, nowMs: Long, speed: Float, playing: Boolean): Long =
+        if (!playing || reportedAtMs <= 0) reportedMs else reportedMs + ((nowMs - reportedAtMs).coerceAtLeast(0) * speed).toLong()
 }

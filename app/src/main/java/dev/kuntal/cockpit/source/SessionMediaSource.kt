@@ -1,0 +1,117 @@
+package dev.kuntal.cockpit.source
+
+import android.content.ComponentName
+import android.content.Context
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.service.notification.NotificationListenerService
+import dev.kuntal.cockpit.data.MediaKind
+import dev.kuntal.cockpit.data.MediaSource
+import dev.kuntal.cockpit.data.MediaState
+import dev.kuntal.cockpit.data.SessionMapping
+import dev.kuntal.cockpit.data.SessionSnapshot
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Exists only so the owner can grant this app notification-listener access, which is what Android requires before it lists other
+ * apps' media sessions. It reads no notifications. Grant: Settings -> Apps -> Special access -> Notification access, or
+ * `adb shell cmd notification allow_listener dev.kuntal.cockpit/dev.kuntal.cockpit.source.MediaListener`.
+ */
+class MediaListener : NotificationListenerService()
+
+/**
+ * Any app's MediaSession as a [MediaSource]: the one that is playing, else the most recent. Controls go to that player through its
+ * transport controls. Call [run] while the app is alive: it watches the session list and moves the position on once a second.
+ */
+class SessionMediaSource(context: Context) : MediaSource {
+    private val app = context.applicationContext
+    private val manager = app.getSystemService(MediaSessionManager::class.java)
+    private val listener = ComponentName(app, MediaListener::class.java)
+    private val main = Handler(Looper.getMainLooper())
+    private val s = MutableStateFlow<MediaState?>(null)
+    override val state: StateFlow<MediaState?> = s.asStateFlow()
+
+    @Volatile private var controller: MediaController? = null
+    @Volatile private var access = true
+    override val needsAccess: Boolean get() = !access
+
+    private val callback = object : MediaController.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackState?) = refresh()
+        override fun onMetadataChanged(metadata: MediaMetadata?) = refresh()
+        override fun onQueueChanged(queue: MutableList<android.media.session.MediaSession.QueueItem>?) = refresh()
+        override fun onSessionDestroyed() = pick(null)
+    }
+    private val sessions = MediaSessionManager.OnActiveSessionsChangedListener { pick(it) }
+
+    suspend fun run() {
+        val registered = try {
+            manager?.addOnActiveSessionsChangedListener(sessions, listener, main)
+            pick(manager?.getActiveSessions(listener)); access = true; true
+        } catch (_: SecurityException) { access = false; s.value = null; false }
+        try {
+            while (true) {
+                delay(1_000)
+                if (!registered && hasAccessNow()) return run()        // granted while we were waiting: start for real
+                if (controller?.playbackState?.state == PlaybackState.STATE_PLAYING) refresh()
+            }
+        } finally {
+            if (registered) manager?.removeOnActiveSessionsChangedListener(sessions)
+            controller?.unregisterCallback(callback); controller = null
+        }
+    }
+
+    private fun hasAccessNow(): Boolean = try { manager?.getActiveSessions(listener); true } catch (_: SecurityException) { false }
+
+    private fun pick(list: List<MediaController>?) {
+        val best = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list?.firstOrNull()
+        if (best?.sessionToken != controller?.sessionToken) {
+            controller?.unregisterCallback(callback)
+            controller = best
+            best?.registerCallback(callback, main)
+        }
+        refresh()
+    }
+
+    private fun refresh() { s.value = SessionMapping.toState(controller?.let(::snapshot)) }
+
+    private fun snapshot(c: MediaController): SessionSnapshot {
+        val m = c.metadata
+        val p = c.playbackState
+        val playing = p?.state == PlaybackState.STATE_PLAYING
+        val pos = if (p == null) 0L else SessionMapping.positionNow(p.position, p.lastPositionUpdateTime, SystemClock.elapsedRealtime(), p.playbackSpeed, playing)
+        val q = c.queue.orEmpty()
+        return SessionSnapshot(
+            pkg = c.packageName,
+            title = m?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: m?.description?.title?.toString(),
+            artist = m?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: m?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST),
+            album = m?.getString(MediaMetadata.METADATA_KEY_ALBUM),
+            durationMs = m?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
+            positionMs = pos, playing = playing,
+            queue = q.take(MAX_QUEUE).map { (it.description.title?.toString() ?: "") to (it.description.subtitle?.toString() ?: "") },
+            activeQueueIndex = p?.activeQueueItemId?.let { id -> q.take(MAX_QUEUE).indexOfFirst { it.queueId == id } } ?: -1,
+        )
+    }
+
+    private val controls get() = controller?.transportControls
+    override fun play() { controls?.play() }
+    override fun pause() { controls?.pause() }
+    override fun next() { controls?.skipToNext() }
+    override fun prev() { controls?.skipToPrevious() }
+    override fun seekTo(sec: Int) { controls?.seekTo(sec * 1000L) }
+    override fun select(index: Int) { controller?.queue?.getOrNull(index)?.let { controls?.skipToQueueItem(it.queueId) } }
+    // The platform session API has no shuffle or repeat control (only the androidx compat library adds it); the player's own
+    // screen keeps those. The buttons stay inert rather than pretend.
+    override fun setShuffle(on: Boolean) = Unit
+    override fun cycleRepeat() = Unit
+    override fun setKind(kind: MediaKind) = Unit           // a real player is what it is; the tabs only label it
+
+    private companion object { const val MAX_QUEUE = 50 }
+}

@@ -50,12 +50,13 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VehicleUiState())
 
     // ---- mock-backed sources (Canbox, media, sound, trips...): rebuilt when the "Demo data" setting flips ----
+    private val sessionMedia = if (DebugHooks.snapshot) null else dev.kuntal.cockpit.source.SessionMediaSource(app)
     private val realTrips = if (DebugHooks.snapshot) MemoryTripStore() else FileTripStore(File(app.filesDir, "trips.tsv"))
 
     val data: StateFlow<CockpitData> =
         if (DebugHooks.snapshot) MutableStateFlow(SnapshotFixtures.data(realTrips))
-        else settings.flow.map { it.demoData }.distinctUntilChanged().map { CockpitData(it, realTrips) }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, CockpitData(settings.flow.value.demoData, realTrips))
+        else settings.flow.map { it.demoData }.distinctUntilChanged().map { CockpitData(it, realTrips, realMedia = sessionMedia) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, CockpitData(settings.flow.value.demoData, realTrips, realMedia = sessionMedia))
 
     val canbox: StateFlow<CanboxState?> =
         if (DebugHooks.snapshot) MutableStateFlow(SnapshotFixtures.canboxFor(DebugHooks.screen))
@@ -83,5 +84,7 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun StateFlow<CockpitData>.collectLatestMedia() = collectLatest { d -> (d.media as? MockMediaSource)?.run() }
+    private suspend fun StateFlow<CockpitData>.collectLatestMedia() = collectLatest { d ->
+        when (val m = d.media) { is MockMediaSource -> m.run(); is dev.kuntal.cockpit.source.SessionMediaSource -> m.run(); else -> Unit }
+    }
 }
