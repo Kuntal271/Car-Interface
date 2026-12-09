@@ -107,13 +107,35 @@ fallback for refusals. The tool loop runs in the app, because the tools act on t
 system prompt tells Meg to reply in the turn's `lang`, in Devanagari for Hindi (better for TTS) and in Latin script for
 Hinglish.
 
-### 2.3 Text to speech
+### 2.3 Text to speech: a voice that sounds human
 
-vals.ai has no TTS leaderboard.
-- **Default: Android `TextToSpeech`**, offline and free. Google's TTS engine has en-IN and hi-IN voices; check the voice data is
-  installed on the Palm Bay.
-- **Optional cloud voice: Sarvam Bulbul v3** (en-IN and Hindi among its 11 languages). It was the most preferred for
-  naturalness in a blind study that Sarvam cites; ElevenLabs is the closest competitor in a July 2026 third-party comparison. Use it if the built-in voice sounds too flat for "Meg".
+Meg must sound like a person: warm, expressive, able to laugh lightly or sound concerned, in English, Hindi and Hinglish, with one
+recognisable voice across all three. Android's built-in voice cannot do that, so it becomes the fallback, not the default.
+
+**vals.ai has no TTS benchmark** (its only voice benchmark is VoiceCodeBench, which is speech-to-text). The ranking below uses the
+[Artificial Analysis speech arena](https://artificialanalysis.ai/text-to-speech/leaderboard), a blind listener-preference test, as
+quoted in search results (the site could not be opened from the build environment). Rankings there move weekly, and gaps of a few
+dozen Elo points near the top are effectively ties.
+
+| Model | Arena Elo (late 2026 snapshot) | Hindi | Emotion control | Streaming, first audio | Fit for Meg |
+| --- | --- | --- | --- | --- | --- |
+| Qwen-Audio-3.1-TTS-Plus | 1352 (#1) | **not confirmed** (16 languages, list not found) | style instructions, emotion tags | not confirmed for Plus | Out until Hindi is confirmed |
+| **ElevenLabs Eleven v4 Turbo** | 1343 (#2) | yes (90+ languages) | **audio tags** ([laughs], [sighs], [whispers], tone words), same as Eleven v4 | WebSocket; ~150 ms to first speech (vendor) | **Primary** |
+| ElevenLabs Eleven v4 | 1338 | yes | audio tags | slower than Turbo | Not needed: Turbo has the same tags for live use |
+| Cartesia Sonic 3.6 | top tier (led both arenas, Aug 2026) | yes, including Hindi written in Latin script (Hinglish) | emotion tags **English only** (third-party reports) | ~101 ms median first audio (Vapi benchmark) | Runner-up when speed matters more than Hindi emotion |
+| Google Gemini 3.1 Flash TTS | top of the board in May 2026 | yes (one of 24 languages rated high quality) | 200+ audio tags and plain-language style ("say it warmly"), which steer Devanagari text too | streaming only on the preview model | Runner-up for Hindi expressiveness |
+| Sarvam Bulbul v3 | not on the arena | yes, built for Indian languages and code-mixing | no explicit emotion switch; prosody inferred from the text; pace 0.5–2.0 | streaming mode; < 250 ms claimed for the newer V4 Flash | Runner-up for the most natural Indian accent |
+
+Decision:
+- **Primary: ElevenLabs Eleven v4 Turbo.** It is the highest-ranked model that confirms Hindi, its audio tags give Meg real emotion,
+  it streams fast enough for a voice turn, and one voice ID speaks English, Hindi and Hinglish, so Meg sounds like the same person in
+  every language. The key lives on the Modal gateway like the others.
+- **Bake-off runners-up:** Gemini 3.1 Flash TTS (Hindi expressiveness) and Sarvam Bulbul v3 (Indian accent). Cartesia Sonic 3.6 is
+  the speed option. The in-car test in section 2.4 adds a listening round: the same 20 replies, in all three languages and moods,
+  rated blind by the people who will ride in the car.
+- **Fallback: Android `TextToSpeech`**, the unit's default engine (en-IN and hi-IN voices; check the voice data is installed on the
+  Palm Bay). It speaks whenever the network is down, the gateway errors, or the cloud voice has not produced audio within 600 ms. It
+  cannot act out emotion, so moods map to small pitch and rate changes only.
 
 ### 2.4 Bake-off before building V1
 
@@ -205,20 +227,28 @@ changed ("Volume 12"); Meg shows it as a caption toast too.
 
 ### 3.6a Speaking: how TTS is handled
 
-- **One `Tts` interface, two engines.** `AndroidTts` (offline, default) and `BulbulTts` (Sarvam, through the gateway). The engine
-  is picked per turn: the cloud voice when it is switched on and the network is up, else Android. If the cloud voice has not started
-  within 600 ms, the Android voice speaks instead, so Meg is never silent.
-- **Voice by language.** The turn's `lang` picks the voice: `en` → en-IN, `hi` and `hi-en` → hi-IN. One
-  female voice per language with the same speed and pitch, so it sounds like one Meg. If a voice is missing on the unit, Meg answers
-  in English and the captions say why.
+- **One `Tts` interface, two engines.** `ElevenTts` (Eleven v4 Turbo over a WebSocket relayed by the gateway) and `AndroidTts`
+  (offline fallback, the unit's default engine). The cloud voice is used whenever the network is up. If it has not produced audio
+  within 600 ms, or the stream breaks, the Android voice takes over from the next sentence, so Meg is never silent.
+- **Emotion.** Claude picks a mood for each reply from a fixed set and may add a few audio tags inline. The set: `warm` (default),
+  `cheerful`, `calm`, `concerned`, `apologetic`, `playful`. The prompt gives one rule per mood: warnings (overheating, low voltage,
+  a new fault code) are always `calm` or `concerned`, never playful; above 80 km/h replies stay `calm`; a joke is fine when parked.
+  The app keeps only whitelisted tags ([laughs softly], [sighs], [warmly], [whispers], [excited], [serious]) and strips every other
+  bracket, so captions never show tags and a transcript or song title can never inject one. `ElevenTts` sends the tags as text;
+  `AndroidTts` drops them and maps the mood to pitch and rate (for example `cheerful` = pitch 1.05, rate 1.05; `calm` = 0.97, 0.95).
+- **One Meg.** One ElevenLabs voice ID for all three languages, chosen in the listening test. The Android fallback uses the closest
+  female en-IN and hi-IN voices.
+- **Language.** The turn's `lang` sets the language hint for the cloud voice, and picks the fallback voice: `en` → en-IN,
+  `hi` and `hi-en` → hi-IN. If the fallback's Hindi voice is missing on the unit, Meg answers in English and the captions say why.
 - **Text the voice can read.** Claude writes Hindi in Devanagari. Hinglish replies come back in Latin
-  script for the captions, and a Devanagari copy (`speak` field) goes to the hi-IN voice, which reads Latin-script Hindi badly. A
+  script for the captions, and a Devanagari copy (`speak` field) is what the voices read (Android's hi-IN voice reads Latin-script
+  Hindi badly; the listening test checks whether Eleven needs the copy too). A
   pure `SpokenText` formatter turns units and codes into words before TTS: "1.2 bar" → "one point two bar" / "ek dashamlav do bar",
   "P0299" → "P zero two nine nine", "6200 rpm" → "six thousand two hundred r p m". It has JVM tests in all three languages.
 - **Streaming.** The reply is spoken sentence by sentence as Claude streams it, so the first sentence starts before the last one is
   written. The cloud voice streams audio chunks the same way.
-- **Common phrases cached.** "Okay", "Done", "Volume 12" and the confirmation prompts are rendered once per voice and kept on
-  disk, so the fast path plays them at once, even offline and with the cloud voice.
+- **Common phrases cached.** "Okay", "Done", the numbers for volume and the confirmation prompts are rendered once in Meg's
+  cloud voice and kept on disk, so the offline fast path still sounds like Meg, not like the fallback.
 - **Audio.** Plays on `USAGE_ASSISTANT` with `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`: the music ducks under Meg and comes back after.
   Barge-in (the trigger, or the driver speaking) stops playback at once; echo cancellation keeps Meg from hearing herself.
 - **Captions always.** Every spoken reply is also shown, so a missed word can be read when parked.
@@ -231,12 +261,12 @@ Following ADR-0010 (no new Gradle modules, layering by package rules):
 | --- | --- | --- |
 | `voice/core` | `VoiceAction` registry, grammar generator, router, state machine, reply formatting, tool-schema export | Pure Kotlin, no Android, no `Dispatchers` (added to ArchitectureRulesTest) |
 | `voice/brain` | Claude client (Anthropic Java SDK, `baseUrl` = meg-gateway), the tool loop, history trimming | No Android UI imports |
-| `voice/android` | `AudioRecord`, VAD, wake word, Vosk, Sarvam / Deepgram sockets, `TextToSpeech`, audio focus, Keystore token | Adapters only |
+| `voice/android` | `AudioRecord`, VAD, wake word, Vosk, Sarvam / Deepgram sockets, ElevenLabs socket, `TextToSpeech`, audio focus, Keystore token | Adapters only |
 | `ui/voice` | Meg orb, captions, confirmation sheet, settings page | Must not import `voice/android` (same rule as `source/`) |
 
 ### 3.8 meg-gateway
 
-A small HTTPS service on **Modal**, holding the Anthropic, Sarvam and Deepgram keys as Modal Secrets. It forwards `/v1/messages` and
+A small HTTPS service on **Modal**, holding the Anthropic, Deepgram, Sarvam and ElevenLabs keys as Modal Secrets. It forwards `/v1/messages` and
 relays the STT WebSocket (or mints short-lived STT tokens where the vendor supports them).
 
 Use a Modal **web endpoint** (an ASGI/FastAPI app, `@modal.asgi_app`), not a Modal Sandbox. Sandboxes are for running untrusted
@@ -358,7 +388,7 @@ Measure on the gateway before trusting this estimate.
 | Phase | Scope | Needs |
 | --- | --- | --- |
 | **V0** | Action registry and `CockpitActions` refactor, coverage test, mic button, Vosk grammar, Android TTS, Meg orb and captions. Fully offline. | Vosk model in assets (~40 MB) |
-| **V1** | Bake-off (section 2.4), meg-gateway on Modal, Deepgram / Sarvam streaming, Claude tool loop (Sonnet/Haiku), router, confirmations, undo, English, Hindi and Hinglish | Modal account; Anthropic, Sarvam and Deepgram keys as Modal Secrets |
+| **V1** | Bake-off (section 2.4), meg-gateway on Modal, Deepgram / Sarvam streaming, Claude tool loop (Sonnet/Haiku), router, confirmations, undo, English, Hindi and Hinglish | Modal account; Anthropic, Deepgram, Sarvam and ElevenLabs keys as Modal Secrets |
 | **V2** | "Hey Meg" wake word, steering-key hold, barge-in | openWakeWord model trained for "Hey Meg"; Canbox link verified |
 | **V3** | Proactive Meg: speaks a new fault code once, warns on overheating or low voltage, and gives a trip summary at engine off | V1 |
 
@@ -373,5 +403,6 @@ Measure on the gateway before trusting this estimate.
 - [VoiceCodeBench leaderboard](https://www.vals.ai/benchmarks/voice-code-bench); Vals posts on [WER vs task success](https://x.com/ValsAI/status/2093121623398420693) and [Deepgram Nova-3 / Whisper Turbo](https://x.com/ValsAI/status/2093121633020150250); [Whisper Large-v3 Turbo page](https://www.vals.ai/models/groq_whisper-large-v3-turbo)
 - [Vals Index](https://www.vals.ai/benchmarks/vals_index); [Claude Sonnet 5.5 page](https://www.vals.ai/models/anthropic_claude-sonnet-5-5); [Claude Haiku 5.5 page](https://www.vals.ai/models/anthropic_claude-haiku-5-5); [Vals post on Haiku 5.5 long-context pricing](https://x.com/ValsAI/status/2108049880438698471)
 - Language support: [Deepgram Nova-3 launch post](https://deepgram.com/blog/introducing-nova-3-speech-to-text-api), [Deepgram models and languages](https://developers.deepgram.com/docs/models-languages-overview), [Sarvam Saaras v3](https://www.sarvam.ai/blogs/asr), [developer measurement of Sarvam streaming](https://github.com/Cyril-36/callkavach/pull/7), [Sarvam Bulbul v3](https://sarvam.ai/blogs/bulbul-v3), [Indic TTS comparison, July 2026](https://caller.digital/blog/indic-tts-benchmark-bulbul-elevenlabs-sarvam-google-ai4bharat-2026), [vals.ai MGSM (archived)](https://vals.ai/benchmarks/mgsm)
+- Text to speech: [Artificial Analysis TTS arena](https://artificialanalysis.ai/text-to-speech/leaderboard), [Eleven v4 and v4 Turbo](https://elevenlabs.io/v4), [ElevenLabs models](https://elevenlabs.io/docs/overview/models), [Eleven v4 audio tags guide](https://dev.to/neeraj_sharma_757fbb49aa7/make-your-voice-agent-laugh-sigh-and-whisper-a-practical-guide-to-elevenlabs-v4-audio-tags-fkn), [Cartesia Sonic 3.6](https://docs.cartesia.ai/build-with-cartesia/tts-models/latest), [Sonic 3.6 latency (Vapi)](https://humannessindex.vapi.ai/models/cartesia-sonic-3-6), [Gemini TTS](https://ai.google.dev/gemini-api/docs/speech-generation), [Gemini 3.1 Flash TTS in Hindi](https://nipunbatra.github.io/blog/posts/2026-04-16-gemini-3.1-flash-tts.html), [Qwen-Audio-3.1-TTS Plus](https://openrouter.ai/qwen/qwen-audio-3.1-tts-plus), [Bulbul v3](https://www.sarvam.ai/blogs/bulbul-v3)
 - Hosting: [Modal cold-start guide](https://modal.com/docs/guide/cold-start), [Modal low-latency voice bot](https://modal.com/blog/low-latency-voice-bot)
 - Other voice benchmarks consulted for context: [Coval STT](https://benchmarks.coval.ai/stt), [EVA](https://huggingface.co/blog/ServiceNow-AI/eva)

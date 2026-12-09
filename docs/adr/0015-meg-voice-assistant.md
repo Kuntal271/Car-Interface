@@ -20,7 +20,7 @@ Full design and benchmark notes: [docs/VOICE.md](../VOICE.md).
   benchmark, so a bake-off on recordings from the car confirms the pick before V1.
 - Claude tiers picked by an on-device router: Sonnet 5.5 (#2 on the Vals Index) for Hindi, Hinglish and explain turns;
   Haiku 5.5 for English command turns.
-- Android TextToSpeech for replies; a short reply policy; confirmation for destructive actions; refusals of typing-heavy actions above 5 km/h.
+- ElevenLabs Eleven v4 Turbo for replies (#2 on the Artificial Analysis TTS arena, Hindi supported, audio tags for emotion), with Android TextToSpeech as the offline fallback; a short reply policy; confirmation for destructive actions; refusals of typing-heavy actions above 5 km/h.
 - Cloud keys live on a small gateway (meg-gateway), a Modal web endpoint with one warm container (not a Modal Sandbox). The unit holds a per-device token in the Android Keystore.
 - No action clears fault codes or sends OBD commands. CommandGuard is unchanged.
 - Code lives in `voice/*` packages of `:app` with package rules in ArchitectureRulesTest (ADR-0010), not in a new Gradle module.
@@ -29,5 +29,5 @@ Full design and benchmark notes: [docs/VOICE.md](../VOICE.md).
 + "Every control" is enforced by a test rather than by a list in a document.
 + Media, volume, screens and settings work with no network and no key.
 + The UI refactor onto `CockpitActions` also removes duplicate state-changing code from the screens.
-- A ~40 MB speech model in the APK, a gateway to run, and cloud vendors to manage (Anthropic, Sarvam, Deepgram, Modal).
+- A ~40 MB speech model in the APK, a gateway to run, and cloud vendors to manage (Anthropic, Deepgram, Sarvam, ElevenLabs, Modal).
 - Model and STT picks follow benchmark snapshots from late 2026; revisit them when the leaderboards move.
