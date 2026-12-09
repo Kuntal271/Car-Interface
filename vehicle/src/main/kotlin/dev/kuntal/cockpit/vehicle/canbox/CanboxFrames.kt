@@ -10,11 +10,13 @@ package dev.kuntal.cockpit.vehicle.canbox
 
 enum class CanboxProto { Raise, Hiworld }
 
+private const val BYTE = 0xFF
+
 class CanboxFrame(val proto: CanboxProto, val type: Int, val data: ByteArray) {
-    fun u(i: Int): Int = data[i].toInt() and 0xFF
+    fun u(i: Int): Int = data[i].toInt() and BYTE
     override fun equals(other: Any?) = other is CanboxFrame && other.proto == proto && other.type == type && other.data.contentEquals(data)
-    override fun hashCode() = (proto.hashCode() * 31 + type) * 31 + data.contentHashCode()
-    override fun toString() = "%s 0x%02X %s".format(proto, type, data.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) })
+    override fun hashCode() = java.util.Objects.hash(proto, type, data.contentHashCode())
+    override fun toString() = "%s 0x%02X %s".format(proto, type, data.joinToString(" ") { "%02X".format(it.toInt() and BYTE) })
 }
 
 /**
@@ -24,7 +26,11 @@ class CanboxFrame(val proto: CanboxProto, val type: Int, val data: ByteArray) {
  * A bad checksum or an impossible length drops one byte and hunts again, so garbage and the head unit's 0xFF acks never stall it.
  */
 class CanboxFrameParser(val proto: CanboxProto) {
-    private var buf = ByteArray(256)
+    /** Where things are in one frame format; [overhead] = every byte that is not data. The length byte is at index 2 in both. */
+    private class Layout(val header: Int, val typeAt: Int, val dataAt: Int, val overhead: Int)
+    private val layout = if (proto == CanboxProto.Raise) RAISE else HIWORLD
+
+    private var buf = ByteArray(INITIAL_CAPACITY)
     private var n = 0
 
     /** Frames dropped on a checksum or length failure. */
@@ -33,37 +39,27 @@ class CanboxFrameParser(val proto: CanboxProto) {
     var skipped = 0; private set
 
     fun feed(chunk: ByteArray, off: Int = 0, len: Int = chunk.size): List<CanboxFrame> {
-        ensure(n + len)
+        if (n + len > buf.size) buf = buf.copyOf(maxOf(n + len, buf.size * 2))
         System.arraycopy(chunk, off, buf, n, len); n += len
         val out = ArrayList<CanboxFrame>()
-        while (true) out += next() ?: return out
+        var f = next()
+        while (f != null) { out += f; f = next() }
+        return out
     }
 
-    private fun ensure(cap: Int) { if (cap > buf.size) buf = buf.copyOf(maxOf(cap, buf.size * 2)) }
-    private fun at(i: Int) = buf[i].toInt() and 0xFF
+    private fun at(i: Int) = buf[i].toInt() and BYTE
     private fun drop(k: Int) { System.arraycopy(buf, k, buf, 0, n - k); n -= k }
 
+    /** The next valid frame, or null when more bytes are needed. Garbage before a header and failed frames are dropped. */
     private fun next(): CanboxFrame? {
         while (true) {
-            val hdr = if (proto == CanboxProto.Raise) 1 else 2
-            val i = findHeader()
-            if (i < 0) {
-                val keep = if (proto == CanboxProto.Hiworld && n > 0 && at(n - 1) == HW0) 1 else 0
-                skipped += n - keep; drop(n - keep); return null
-            }
-            if (i > 0) { skipped += i; drop(i) }
-            if (n < hdr + 2) return null
-            val len = at(2)                                  // both formats: raise 2E,type,LEN; hiworld 5A,A5,LEN
+            if (!alignToHeader() || n < layout.header + 2) return null
+            val len = at(LEN_AT)
             if (len > MAX_LEN) { bad++; drop(1); continue }
-            val frameLen = if (proto == CanboxProto.Raise) 4 + len else 5 + len
+            val frameLen = layout.overhead + len
             if (n < frameLen) return null
-            var sum = 0
-            for (k in hdr until frameLen - 1) sum += at(k)          // the checksummed body: raise type,len,data; hiworld len,type,data
-            val ck = if (proto == CanboxProto.Raise) (sum and 0xFF) xor 0xFF else (sum - 1) and 0xFF
-            if (ck == at(frameLen - 1)) {
-                val type = if (proto == CanboxProto.Raise) at(1) else at(3)
-                val dataFrom = if (proto == CanboxProto.Raise) 3 else 4
-                val f = CanboxFrame(proto, type, buf.copyOfRange(dataFrom, dataFrom + len))
+            if (checksumOk(frameLen)) {
+                val f = CanboxFrame(proto, at(layout.typeAt), buf.copyOfRange(layout.dataAt, layout.dataAt + len))
                 drop(frameLen)
                 return f
             }
@@ -71,10 +67,30 @@ class CanboxFrameParser(val proto: CanboxProto) {
         }
     }
 
+    /** Moves a header to the front; false (after discarding what cannot start a frame) when there is none yet. */
+    private fun alignToHeader(): Boolean {
+        val i = findHeader()
+        if (i < 0) {
+            val keep = if (proto == CanboxProto.Hiworld && n > 0 && at(n - 1) == HW0) 1 else 0      // half of a split 5A A5
+            skipped += n - keep; drop(n - keep)
+            return false
+        }
+        if (i > 0) { skipped += i; drop(i) }
+        return true
+    }
+
+    /** Raise: ((type + len + sum(data)) & FF) ^ FF. Hiworld: (len + type + sum(data) - 1) & FF. Both sum from just after the header. */
+    private fun checksumOk(frameLen: Int): Boolean {
+        var sum = 0
+        for (k in layout.header until frameLen - 1) sum += at(k)
+        val ck = if (proto == CanboxProto.Raise) (sum and BYTE) xor BYTE else (sum - 1) and BYTE
+        return ck == at(frameLen - 1)
+    }
+
     private fun findHeader(): Int {
         for (i in 0 until n) {
-            if (proto == CanboxProto.Raise) { if (at(i) == RAISE_HDR) return i }
-            else if (at(i) == HW0 && i + 1 < n && at(i + 1) == HW1) return i
+            val hit = if (proto == CanboxProto.Raise) at(i) == RAISE_HDR else at(i) == HW0 && i + 1 < n && at(i + 1) == HW1
+            if (hit) return i
         }
         return -1
     }
@@ -85,5 +101,9 @@ class CanboxFrameParser(val proto: CanboxProto) {
         const val HW1 = 0xA5
         /** Sanity cap so a garbage length byte cannot stall the parser (the same as the Python tool). */
         const val MAX_LEN = 0x60
+        private const val LEN_AT = 2
+        private const val INITIAL_CAPACITY = 256
+        private val RAISE = Layout(header = 1, typeAt = 1, dataAt = 3, overhead = 4)      // 2E type len data.. ck
+        private val HIWORLD = Layout(header = 2, typeAt = 3, dataAt = 4, overhead = 5)    // 5A A5 len type data.. ck
     }
 }

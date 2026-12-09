@@ -14,7 +14,10 @@ object SessionCsv {
     )
     val HEADER: String = COLUMNS.joinToString(",")
 
-    private fun cell(v: Double?): String = v?.let { if (it == Math.rint(it) && kotlin.math.abs(it) < 1e15) it.toLong().toString() else it.toString() } ?: ""
+    /** Whole numbers without ".0" (most PIDs are integers), everything else as Kotlin prints it, so parsing gives the same double back. */
+    private fun cell(v: Double?): String =
+        v?.let { if (it == Math.rint(it) && kotlin.math.abs(it) < LONG_SAFE) it.toLong().toString() else it.toString() }.orEmpty()
+    private const val LONG_SAFE = 1e15
 
     fun line(s: VehicleSample): String = listOf(
         s.tsMs.toString(), cell(s.rpm), cell(s.speedKmh), cell(s.coolantC), cell(s.intakeC), cell(s.ambientC), cell(s.oilC),
@@ -38,8 +41,10 @@ object SessionCsv {
             val d = c[i].toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
             v[i - 1] = d; present[i - 1] = true
         }
-        fun g(i: Int): Double? = if (present[i]) v[i] else null
-        return VehicleSample(ts, g(0), g(1), g(2), g(3), g(4), g(5), g(6), g(7), g(8), g(9), g(10), g(11))
+        val g = List(v.size) { if (present[it]) v[it] else null }
+        var i = 0
+        fun next() = g[i++]
+        return VehicleSample(ts, next(), next(), next(), next(), next(), next(), next(), next(), next(), next(), next(), next())
     }
 
     fun read(lines: Sequence<String>): List<VehicleSample> = lines.mapNotNull(::parse).toList()

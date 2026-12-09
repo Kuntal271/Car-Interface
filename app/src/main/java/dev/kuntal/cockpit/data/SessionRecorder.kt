@@ -33,7 +33,7 @@ class SessionRecorder(private val dir: File, private val keep: Int = 10, private
         out = null; pending = 0; lastTs = Long.MIN_VALUE
     }
 
-    fun files(): List<File> = dir.listFiles { f -> f.isFile && f.name.endsWith(".csv") }?.sortedByDescending { it.name } ?: emptyList()
+    fun files(): List<File> = dir.listFiles { f -> f.isFile && f.name.endsWith(".csv") }?.sortedByDescending { it.name }.orEmpty()
 
     private fun open(name: String): Writer? = try {
         dir.mkdirs()

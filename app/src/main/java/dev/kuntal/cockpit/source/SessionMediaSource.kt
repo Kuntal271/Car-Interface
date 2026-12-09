@@ -32,16 +32,40 @@ class MediaListener : NotificationListenerService()
  * transport controls. Call [run] while the app is alive: it watches the session list and moves the position on once a second.
  */
 class SessionMediaSource(context: Context) : MediaSource {
+    private val watcher = SessionWatcher(context)
+    override val state: StateFlow<MediaState?> = watcher.state
+    override val needsAccess: Boolean get() = !watcher.access
+
+    suspend fun run() = watcher.run()
+
+    private val controls get() = watcher.controller?.transportControls
+    override fun play() { controls?.play() }
+    override fun pause() { controls?.pause() }
+    override fun next() { controls?.skipToNext() }
+    override fun prev() { controls?.skipToPrevious() }
+    override fun seekTo(sec: Int) { controls?.seekTo(sec * MS) }
+    override fun select(index: Int) { watcher.controller?.queue?.getOrNull(index)?.let { controls?.skipToQueueItem(it.queueId) } }
+
+    // The platform session API has no shuffle or repeat control (only the androidx compat library adds it); the player's own
+    // screen keeps those. The buttons stay inert rather than pretend.
+    override fun setShuffle(on: Boolean) = Unit
+    override fun cycleRepeat() = Unit
+    override fun setKind(kind: MediaKind) = Unit           // a real player is what it is; the tabs only label it
+
+    private companion object { const val MS = 1000L }
+}
+
+/** Follows the active sessions and keeps [state] in step with the chosen one. Needs the notification-listener grant. */
+private class SessionWatcher(context: Context) {
     private val app = context.applicationContext
     private val manager = app.getSystemService(MediaSessionManager::class.java)
     private val listener = ComponentName(app, MediaListener::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val s = MutableStateFlow<MediaState?>(null)
-    override val state: StateFlow<MediaState?> = s.asStateFlow()
+    val state: StateFlow<MediaState?> = s.asStateFlow()
 
-    @Volatile private var controller: MediaController? = null
-    @Volatile private var access = true
-    override val needsAccess: Boolean get() = !access
+    @Volatile var controller: MediaController? = null; private set
+    @Volatile var access = true; private set
 
     private val callback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) = refresh()
@@ -52,23 +76,24 @@ class SessionMediaSource(context: Context) : MediaSource {
     private val sessions = MediaSessionManager.OnActiveSessionsChangedListener { pick(it) }
 
     suspend fun run() {
-        val registered = try {
-            manager?.addOnActiveSessionsChangedListener(sessions, listener, main)
-            pick(manager?.getActiveSessions(listener)); access = true; true
-        } catch (_: SecurityException) { access = false; s.value = null; false }
+        // Without the grant the system refuses with SecurityException: wait for the owner to allow it, then start.
+        while (!register()) { access = false; s.value = null; delay(TICK_MS) }
+        access = true
         try {
             while (true) {
-                delay(1_000)
-                if (!registered && hasAccessNow()) return run()        // granted while we were waiting: start for real
+                delay(TICK_MS)
                 if (controller?.playbackState?.state == PlaybackState.STATE_PLAYING) refresh()
             }
         } finally {
-            if (registered) manager?.removeOnActiveSessionsChangedListener(sessions)
+            manager?.removeOnActiveSessionsChangedListener(sessions)
             controller?.unregisterCallback(callback); controller = null
         }
     }
 
-    private fun hasAccessNow(): Boolean = try { manager?.getActiveSessions(listener); true } catch (_: SecurityException) { false }
+    private fun register(): Boolean = try {
+        manager?.addOnActiveSessionsChangedListener(sessions, listener, main)
+        pick(manager?.getActiveSessions(listener)); true
+    } catch (_: SecurityException) { false }
 
     private fun pick(list: List<MediaController>?) {
         val best = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list?.firstOrNull()
@@ -80,38 +105,29 @@ class SessionMediaSource(context: Context) : MediaSource {
         refresh()
     }
 
-    private fun refresh() { s.value = SessionMapping.toState(controller?.let(::snapshot)) }
+    private fun refresh() { s.value = SessionMapping.toState(controller?.let(::snapshotOf)) }
 
-    private fun snapshot(c: MediaController): SessionSnapshot {
-        val m = c.metadata
-        val p = c.playbackState
-        val playing = p?.state == PlaybackState.STATE_PLAYING
-        val pos = if (p == null) 0L else SessionMapping.positionNow(p.position, p.lastPositionUpdateTime, SystemClock.elapsedRealtime(), p.playbackSpeed, playing)
-        val q = c.queue.orEmpty()
-        return SessionSnapshot(
-            pkg = c.packageName,
-            title = m?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: m?.description?.title?.toString(),
-            artist = m?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: m?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST),
-            album = m?.getString(MediaMetadata.METADATA_KEY_ALBUM),
-            durationMs = m?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
-            positionMs = pos, playing = playing,
-            queue = q.take(MAX_QUEUE).map { (it.description.title?.toString() ?: "") to (it.description.subtitle?.toString() ?: "") },
-            activeQueueIndex = p?.activeQueueItemId?.let { id -> q.take(MAX_QUEUE).indexOfFirst { it.queueId == id } } ?: -1,
-        )
-    }
+    private companion object { const val TICK_MS = 1_000L }
+}
 
-    private val controls get() = controller?.transportControls
-    override fun play() { controls?.play() }
-    override fun pause() { controls?.pause() }
-    override fun next() { controls?.skipToNext() }
-    override fun prev() { controls?.skipToPrevious() }
-    override fun seekTo(sec: Int) { controls?.seekTo(sec * 1000L) }
-    override fun select(index: Int) { controller?.queue?.getOrNull(index)?.let { controls?.skipToQueueItem(it.queueId) } }
-    // The platform session API has no shuffle or repeat control (only the androidx compat library adds it); the player's own
-    // screen keeps those. The buttons stay inert rather than pretend.
-    override fun setShuffle(on: Boolean) = Unit
-    override fun cycleRepeat() = Unit
-    override fun setKind(kind: MediaKind) = Unit           // a real player is what it is; the tabs only label it
+private const val MAX_QUEUE = 50
 
-    private companion object { const val MAX_QUEUE = 50 }
+/** The session as plain values for [SessionMapping]. */
+private fun snapshotOf(c: MediaController): SessionSnapshot {
+    val m = c.metadata
+    val p = c.playbackState
+    val playing = p?.state == PlaybackState.STATE_PLAYING
+    val now = SystemClock.elapsedRealtime()
+    val pos = if (p == null) 0L else SessionMapping.positionNow(p.position, p.lastPositionUpdateTime, now, p.playbackSpeed, playing)
+    val q = c.queue.orEmpty().take(MAX_QUEUE)
+    return SessionSnapshot(
+        pkg = c.packageName,
+        title = m?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: m?.description?.title?.toString(),
+        artist = m?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: m?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST),
+        album = m?.getString(MediaMetadata.METADATA_KEY_ALBUM),
+        durationMs = m?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
+        positionMs = pos, playing = playing,
+        queue = q.map { it.description.title?.toString().orEmpty() to it.description.subtitle?.toString().orEmpty() },
+        activeQueueIndex = p?.activeQueueItemId?.let { id -> q.indexOfFirst { it.queueId == id } } ?: -1,
+    )
 }

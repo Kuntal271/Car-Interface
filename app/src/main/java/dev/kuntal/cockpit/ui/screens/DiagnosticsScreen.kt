@@ -135,7 +135,10 @@ fun DiagnosticsScreen(state: State<VehicleUiState>, diag: DiagSource?) {
             Txt("Command guard", 19, 26, p.dim, Modifier.at(78, 476))
             for ((i, t) in listOf("Mode 03 / 07 \u00B7 read", "Mode 04 \u00B7 blocked", "Mode 22 \u00B7 blocked").withIndex()) {
                 val read = i == 0
-                Row(Modifier.at(48, 636 + 44 * i).height(32.dp).pill(border = if (read) p.cyan.copy(alpha = .5f) else p.hair).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Txt(t, 18, 22, if (read) p.cyan else p.dim, weight = FontWeight.SemiBold) }
+                val pill = Modifier.at(48, 636 + 44 * i).height(32.dp).pill(border = if (read) p.cyan.copy(alpha = .5f) else p.hair)
+                Row(pill.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Txt(t, 18, 22, if (read) p.cyan else p.dim, weight = FontWeight.SemiBold)
+                }
             }
             for (i in 0..3) Box(Modifier.at(400 + 189 * i, 80).size(177.dp, 120.dp).card())
             Txt("Battery", 19, 21, p.dim, Modifier.at(424, 100)); Txt("Coolant", 19, 21, p.dim, Modifier.at(613, 100)); Txt("Load", 19, 21, p.dim, Modifier.at(802, 100)); Txt("Faults", 19, 21, p.dim, Modifier.at(991, 100))
@@ -256,7 +259,8 @@ private fun FaultList(diag: DiagSource, all: List<Dtc>, onClose: () -> Unit) {
     if (diag.demo) DemoMark(560, 230)
     PillBtn(1000, 220, 120, "Close", onClose, h = 56)
     Para(if (diag.demo) DiagNote.EXPLAIN_DEMO else DiagNote.EXPLAIN_REAL, 19, 25, p.dim, 560, Modifier.at(424, 284))
-    if (codes.isEmpty()) Txt(if (diag.faults() == null) DiagNote.WAITING else "No fault codes stored or pending", 22, 26, p.text, Modifier.at(424, 360), weight = FontWeight.SemiBold)
+    val empty = if (diag.faults() == null) DiagNote.WAITING else "No fault codes stored or pending"
+    if (codes.isEmpty()) Txt(empty, 22, 26, p.text, Modifier.at(424, 360), weight = FontWeight.SemiBold)
     if (all.size > MAX_ROWS) Txt("+${all.size - MAX_ROWS} more", 18, 22, p.dim, Modifier.at(990, 530).width(130.dp), align = TextAlign.End)
     codes.forEachIndexed { i, c ->
         val on = i == sel
@@ -270,7 +274,8 @@ private fun FaultList(diag: DiagSource, all: List<Dtc>, onClose: () -> Unit) {
         Box(Modifier.at(414, 552).size(716.dp, 1.dp).background(p.hair))
         Para(cur.detail, 20, 26, p.text, 690, Modifier.at(424, 566))
         val f = cur.freeze
-        if (f == null) Txt(if (diag.demo) "No freeze frame stored for this code" else "Freeze frame not read (Mode 02 is not used)", 19, 24, p.dim, Modifier.at(424, 626))
+        val noFreeze = if (diag.demo) "No freeze frame stored for this code" else "Freeze frame not read (Mode 02 is not used)"
+        if (f == null) Txt(noFreeze, 19, 24, p.dim, Modifier.at(424, 626))
         else {
             Txt("Freeze frame", 19, 21, p.dim, Modifier.at(424, 622))
             val cells = listOf("RPM" to Fmt.grouped(f.rpm), "Speed" to "${f.speedKmh} km/h", "Coolant" to "${f.coolantC} \u00B0C", "Load" to "${f.loadPct} %", "Boost" to "${f.boostKpa} kPa", "Fuel trim" to Fmt.signed(f.fuelTrimPct, 1) + " %")

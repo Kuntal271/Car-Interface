@@ -81,6 +81,7 @@ class ObdDiagSource(private val reports: StateFlow<FaultReport?> = FaultHub.repo
 
 /** Short descriptions of common generic (SAE J2012) codes, chosen for a turbocharged petrol engine. Anything else gets its family. */
 object DtcText {
+    private const val CODE_LENGTH = 5
     private val TITLES = mapOf(
         "P0010" to "Camshaft actuator circuit, bank 1", "P0011" to "Camshaft timing over-advanced, bank 1",
         "P0012" to "Camshaft timing over-retarded, bank 1", "P0016" to "Crank / cam position correlation, bank 1",
@@ -113,7 +114,10 @@ object DtcText {
 
     /** Generic (the same meaning on every car) or manufacturer-specific (look it up for Ford). */
     fun family(code: String): String {
-        val generic = code.length == 5 && when (code[0]) { 'P' -> code[1] == '0' || code[1] == '2' || (code[1] == '3' && code[2] >= '4'); else -> code[1] == '0' }
+        val generic = code.length == CODE_LENGTH && when (code[0]) {
+            'P' -> code[1] == '0' || code[1] == '2' || (code[1] == '3' && code[2] >= '4')
+            else -> code[1] == '0'
+        }
         return if (generic) "Generic code." else "Ford-specific code: check a Ford code list for its exact meaning."
     }
 }

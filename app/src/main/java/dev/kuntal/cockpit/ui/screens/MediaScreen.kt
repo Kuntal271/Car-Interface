@@ -64,29 +64,50 @@ import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 
 /**
+ * The Media destination: the full player when a session is there, otherwise why not (no player yet, or the system has not granted
+ * this app access to media sessions) and the one button that fixes it.
+ */
+@Composable
+fun MediaRoute(
+    media: MediaSource?, volume: SystemVolume, eqPreset: String?,
+    onSound: () -> Unit, onRadio: () -> Unit, onOpenPlayer: () -> Unit, onGrantAccess: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val none = remember { kotlinx.coroutines.flow.MutableStateFlow<dev.kuntal.cockpit.data.MediaState?>(null) }
+    val st by (media?.state ?: none).collectAsStateWithLifecycle()
+    when {
+        media?.needsAccess == true -> Box(modifier.fillMaxSize()) {
+            WaitingCard(
+                24, 80, 1120, 696, Ic.Music, "Allow access to media sessions",
+                "Android shows other players' sessions only to apps with notification access. Allow it for Cockpit once " +
+                    "(it reads no notifications), then whatever plays shows up here.",
+            )
+            PillBtn(504, 560, 280, "Allow access", onGrantAccess, ic = Ic.Key, primary = true)
+        }
+        media != null && st == null -> MediaScreen(null, volume, eqPreset, onSound, onRadio, onOpenPlayer)      // the "waiting" card
+        else -> MediaScreen(media, volume, eqPreset, onSound, onRadio, onOpenPlayer)
+    }
+}
+
+/**
  * Media: now playing, transport, volume and the queue, over a [MediaSource] (any app's MediaSession, or the labelled demo player).
  * With no source the screen says so and offers the unit's own player instead of showing invented tracks.
  */
 @Composable
 fun MediaScreen(
     media: MediaSource?, volume: SystemVolume, eqPreset: String?,
-    onSound: () -> Unit, onRadio: () -> Unit, onOpenPlayer: () -> Unit, onGrantAccess: () -> Unit = {},
+    onSound: () -> Unit, onRadio: () -> Unit, onOpenPlayer: () -> Unit,
 ) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
-    val st = (media?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow<dev.kuntal.cockpit.data.MediaState?>(null) }).collectAsStateWithLifecycle()
-    if (media == null || st.value == null) {
+    if (media == null) {
         Box(Modifier.fillMaxSize()) {
-            if (media?.needsAccess == true) {
-                WaitingCard(24, 80, 1120, 696, Ic.Music, "Allow access to media sessions", "Android shows other players' sessions only to apps with notification access. Allow it for Cockpit once (it reads no notifications), then whatever plays shows up here.")
-                PillBtn(504, 560, 280, "Allow access", onGrantAccess, ic = Ic.Key, primary = true)
-            } else {
-                WaitingCard(24, 80, 1120, 696, Ic.Music, "Waiting for a media player", "Nothing is playing and no player has shared its session with this app. Start music in the player app and it shows up here.")
-                PillBtn(504, 560, 280, "Open the music player", onOpenPlayer, ic = Ic.Music, primary = true)
-            }
+            WaitingCard(24, 80, 1120, 696, Ic.Music, "Waiting for a media player", "Nothing is playing and no player has shared its session with this app. Start music in the player app and it shows up here.")
+            PillBtn(504, 560, 280, "Open the music player", onOpenPlayer, ic = Ic.Music, primary = true)
         }
         return
     }
+    val st = media.state.collectAsStateWithLifecycle()
     val kind by remember { derivedStateOf { st.value?.kind ?: MediaKind.Bluetooth } }
     Box(Modifier.fillMaxSize()) {
         StaticLayer {

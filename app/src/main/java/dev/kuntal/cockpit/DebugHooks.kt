@@ -37,7 +37,9 @@ data class DevLaunch(
         } catch (_: Exception) { NONE }
 
         /** A plain file name only (no directories, no "..", no hidden files), so the hook can never read outside sessions/. */
-        fun safeName(raw: String): String? = raw.trim().takeIf { it.length in 1..96 && it.all { c -> c.isLetterOrDigit() || c in "._-" } && !it.startsWith(".") }
+        fun safeName(raw: String): String? =
+            raw.trim().takeIf { it.length in 1..MAX_NAME && it.all { c -> c.isLetterOrDigit() || c in "._-" } && !it.startsWith(".") }
+        private const val MAX_NAME = 96
 
         /** "theme=Midnight,source=ObdTcp" -> map; values keep any further '='; bounded in size and count. Keys are validated later by Settings.fromMap. */
         fun parseSet(raw: String?): Map<String, String> {

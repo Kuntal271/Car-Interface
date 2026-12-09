@@ -130,17 +130,25 @@ class FrameCanboxSource(private val readings: Flow<dev.kuntal.cockpit.vehicle.ca
     override fun states(): Flow<CanboxState> = readings.map(::toState).distinctUntilChanged()
 
     companion object {
+        private const val FAN_STEPS = 7
+
         fun toState(r: dev.kuntal.cockpit.vehicle.canbox.CanboxReading): CanboxState {
             val doors = buildSet {
-                if (r.doorFrontLeft == true) add(Door.FrontLeft); if (r.doorFrontRight == true) add(Door.FrontRight)
-                if (r.doorRearLeft == true) add(Door.RearLeft); if (r.doorRearRight == true) add(Door.RearRight)
-                if (r.tailgate == true) add(Door.Trunk)
+                val open = listOf(
+                    r.doorFrontLeft to Door.FrontLeft, r.doorFrontRight to Door.FrontRight, r.doorRearLeft to Door.RearLeft,
+                    r.doorRearRight to Door.RearRight, r.tailgate to Door.Trunk,
+                )
+                for ((isOpen, door) in open) if (isOpen == true) add(door)
             }
             val climate = r.climate?.let { c ->
                 if (!c.power) Climate(acOn = false, setC = null, fan = 0)
-                else Climate(acOn = c.acOn, setC = c.setC, fan = c.fan.coerceIn(0, 7), face = c.face, feet = c.feet, defrost = c.defrost, recirc = c.recirc)
+                else Climate(
+                    acOn = c.acOn, setC = c.setC, fan = c.fan.coerceIn(0, FAN_STEPS),
+                    face = c.face, feet = c.feet, defrost = c.defrost, recirc = c.recirc,
+                )
             }
-            val radar = if (r.rearRadar == null && r.frontRadar == null) null else Radar(front = r.frontRadar ?: List(4) { 0 }, rear = r.rearRadar ?: List(4) { 0 })
+            val clear = Radar().rear
+            val radar = if (r.rearRadar == null && r.frontRadar == null) null else Radar(front = r.frontRadar ?: clear, rear = r.rearRadar ?: clear)
             return CanboxState(
                 doorsOpen = doors,
                 outsideC = r.outsideC,

@@ -161,6 +161,7 @@ data class SessionSnapshot(
 
 /** A real player's session as the app's [MediaState]. Null when there is nothing to show (no title). */
 object SessionMapping {
+    private const val MS_PER_SEC = 1000L
     fun kindOf(pkg: String): MediaKind = when {
         "bluetooth" in pkg || "bt" in pkg.split('.') -> MediaKind.Bluetooth
         "radio" in pkg || "fm" in pkg.split('.') -> MediaKind.Radio
@@ -170,10 +171,10 @@ object SessionMapping {
 
     fun toState(s: SessionSnapshot?): MediaState? {
         if (s == null || s.title.isNullOrBlank()) return null
-        val cur = Track(s.title, s.artist.orEmpty(), s.album.orEmpty(), (s.durationMs / 1000).toInt().coerceAtLeast(0))
+        val cur = Track(s.title, s.artist.orEmpty(), s.album.orEmpty(), (s.durationMs / MS_PER_SEC).toInt().coerceAtLeast(0))
         val useQueue = s.activeQueueIndex in s.queue.indices
         val queue = if (useQueue) s.queue.mapIndexed { i, (t, sub) -> if (i == s.activeQueueIndex) cur else Track(t, sub, "", 0) } else listOf(cur)
-        val pos = (s.positionMs / 1000).toInt().let { if (cur.durationSec > 0) it.coerceIn(0, cur.durationSec) else it.coerceAtLeast(0) }
+        val pos = (s.positionMs / MS_PER_SEC).toInt().let { if (cur.durationSec > 0) it.coerceIn(0, cur.durationSec) else it.coerceAtLeast(0) }
         return MediaState(
             kind = kindOf(s.pkg), format = null, queue = queue, index = if (useQueue) s.activeQueueIndex else 0,
             positionSec = pos, playing = s.playing, shuffle = s.shuffle, repeat = s.repeat, demo = false,

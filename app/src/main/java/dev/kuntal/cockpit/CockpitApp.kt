@@ -64,7 +64,7 @@ import dev.kuntal.cockpit.ui.screens.ProjectionDemoScreen
 import dev.kuntal.cockpit.ui.screens.RadioDemoScreen
 import dev.kuntal.cockpit.ui.screens.AppsScreen
 import dev.kuntal.cockpit.ui.screens.CarScreen
-import dev.kuntal.cockpit.ui.screens.MediaScreen
+import dev.kuntal.cockpit.ui.screens.MediaRoute
 import dev.kuntal.cockpit.ui.screens.DiagnosticsScreen
 import dev.kuntal.cockpit.ui.screens.ParkingScreen
 import dev.kuntal.cockpit.ui.screens.SoundScreen
@@ -128,7 +128,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     var notice by remember { mutableStateOf<String?>(null) }
     // Trip export: the system save dialog (USB stick, Downloads...), or the app's own folder when the unit has no such dialog.
     var pendingExport by remember { mutableStateOf<List<dev.kuntal.cockpit.data.TripRecord>>(emptyList()) }
-    val exportPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+    val csvDocument = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")
+    val exportPicker = androidx.activity.compose.rememberLauncherForActivityResult(csvDocument) { uri ->
         val trips = pendingExport; pendingExport = emptyList()
         notice = if (uri == null) "Export cancelled" else TripExport.write(ctx, uri, trips)
     }
@@ -183,10 +184,17 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Trips -> TripsScreen(state, data, nowMs, java.time.ZoneId.systemDefault(), { trips -> exportTrips(trips) }) { notice = it }
                     Dest.Media -> {
                         val eq = data.audio?.state?.collectAsStateWithLifecycle()
-                        MediaScreen(data.media, volume, eq?.value?.preset, onSound = { screen = Dest.Sound }, onRadio = { if (data.demo) screen = Dest.RadioDemo else launch("radio", "radio") }, onOpenPlayer = { launch("media", "media") }, onGrantAccess = {
-                            try { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                            catch (_: android.content.ActivityNotFoundException) { notice = "No access page on this unit: use adb (docs/INSTALL.md)" }
-                        })
+                        MediaRoute(
+                            data.media, volume, eq?.value?.preset,
+                            onSound = { screen = Dest.Sound },
+                            onRadio = { if (data.demo) screen = Dest.RadioDemo else launch("radio", "radio") },
+                            onOpenPlayer = { launch("media", "media") },
+                            onGrantAccess = {
+                                val page = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                try { ctx.startActivity(page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                catch (_: android.content.ActivityNotFoundException) { notice = "No access page on this unit: use adb (docs/INSTALL.md)" }
+                            },
+                        )
                     }
                     Dest.Apps -> {
                         val apps by produceState(InstalledApps.lastQuery) { value = withContext(Dispatchers.IO) { InstalledApps.query(ctx) } }

@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.vehicle.canbox
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -43,56 +44,113 @@ object RaiseFord {
         0x5A to "MUTE", 0x66 to "PLAY/PAUSE", 0x67 to "MEDIA", 0x70 to "TUNE+", 0x71 to "TUNE-", 0xF0 to "VOL+", 0xF1 to "VOL-",
     )
 
+    // ---- frame types (canbox -> head unit) ----
+    private const val T_BACKLIGHT = 0x14
+    private const val T_KEY = 0x20
+    private const val T_CLIMATE = 0x21
+    private const val T_RADAR_REAR = 0x22
+    private const val T_RADAR_FRONT = 0x23
+    private const val T_DOORS = 0x24
+    private const val T_PARK = 0x25
+    private const val T_VERSION = 0x30
+
+    // ---- bit layouts, Ford dialect ----
+    private const val DOOR_FL = 6
+    private const val DOOR_FR = 7
+    private const val DOOR_RL = 4
+    private const val DOOR_RR = 5
+    private const val DOOR_TAILGATE = 3
+    private const val PARK_FRONT_ON = 2
+    private const val PARK_REAR_ON = 3
+    private const val AC_POWER = 7
+    private const val AC_COMPRESSOR = 6
+    private const val AC_RECIRC = 5
+    private const val AC_AUTO = 3
+    private const val AC_DUAL = 2
+    private const val AC_DEFROST = 1
+    private const val AIR_FACE = 7
+    private const val AIR_MID = 6
+    private const val AIR_FEET = 5
+    private const val FAN_MASK = 0x0F
+    private const val CLIMATE_BYTES = 6
+    private const val STATUS_BYTE = 0
+    private const val AIR_BYTE = 1
+    private const val LEFT_TEMP_BYTE = 2
+    private const val RIGHT_TEMP_BYTE = 3
+    private const val OUTSIDE_BYTE = 5
+
+    // ---- set-point encoding: 0x1F..0x3B = 15.5 C .. 29.5 C in 0.5 C steps; 0x00 LO; 0x7F HI ----
+    private const val TEMP_MIN_CODE = 0x1F
+    private const val TEMP_MAX_CODE = 0x3B
+    private const val TEMP_MIN_C = 15.5
+    private const val TEMP_STEP_C = 0.5
+    private const val TEMP_LO = 0x00
+    private const val TEMP_HI = 0x7F
+
+    private const val RADAR_SENSORS = 4
+    private const val RADAR_MAX_LEVEL = 3
+    private const val MAX_VERSION = 48
+    private const val READ_CHUNK = 256
+    private val PRINTABLE = 0x20..0x7E
+
     private fun bit(v: Int, n: Int) = (v shr n) and 1 == 1
 
-    /** 0x1F..0x3B = 15.5 C .. 29.5 C in 0.5 C steps; 0x00 LO; 0x7F HI. */
-    fun tempC(v: Int): Double? = if (v in 0x1F..0x3B) 15.5 + (v - 0x1F) * 0.5 else null
+    fun tempC(v: Int): Double? = if (v in TEMP_MIN_CODE..TEMP_MAX_CODE) TEMP_MIN_C + (v - TEMP_MIN_CODE) * TEMP_STEP_C else null
 
     /** Radar bytes as levels 0 (clear) .. 3 (closest). The dialect's exact scale is unverified, so larger values are clamped. */
-    private fun radar(f: CanboxFrame): List<Int>? = if (f.data.size < 4) null else List(4) { f.u(it).coerceIn(0, 3) }
+    private fun radar(f: CanboxFrame): List<Int>? =
+        if (f.data.size < RADAR_SENSORS) null else List(RADAR_SENSORS) { f.u(it).coerceIn(0, RADAR_MAX_LEVEL) }
 
-    fun apply(r: CanboxReading, f: CanboxFrame): CanboxReading {
-        if (f.proto != CanboxProto.Raise) return r
-        val d = f.data
-        return when (f.type) {
-            0x14 -> if (d.isNotEmpty()) r.copy(backlight = f.u(0)) else r
-            0x20 -> if (d.size >= 2) r.copy(lastKey = SteeringKey(f.u(0), f.u(1), (r.lastKey?.seq ?: 0L) + 1)) else r
-            0x21 -> if (d.size >= 6) climate(r, f) else r
-            0x22 -> radar(f)?.let { r.copy(rearRadar = it) } ?: r
-            0x23 -> radar(f)?.let { r.copy(frontRadar = it) } ?: r
-            0x24 -> if (d.isNotEmpty()) f.u(0).let { b ->
-                r.copy(doorFrontLeft = bit(b, 6), doorFrontRight = bit(b, 7), doorRearLeft = bit(b, 4), doorRearRight = bit(b, 5), tailgate = bit(b, 3))
-            } else r
-            0x25 -> if (d.isNotEmpty()) r.copy(frontRadarOn = bit(f.u(0), 2), rearRadarOn = bit(f.u(0), 3)) else r
-            0x30 -> r.copy(version = String(d, Charsets.US_ASCII).filter { it.code in 0x20..0x7E }.take(MAX_VERSION))
-            else -> r
-        }
-    }
+    /** One handler per frame type this dialect defines; each gets a frame with at least one data byte. */
+    private val HANDLERS: Map<Int, (CanboxReading, CanboxFrame) -> CanboxReading> = mapOf(
+        T_BACKLIGHT to { r, f -> r.copy(backlight = f.u(0)) },
+        T_KEY to ::key,
+        T_CLIMATE to { r, f -> if (f.data.size >= CLIMATE_BYTES) climate(r, f) else r },
+        T_RADAR_REAR to { r, f -> radar(f)?.let { r.copy(rearRadar = it) } ?: r },
+        T_RADAR_FRONT to { r, f -> radar(f)?.let { r.copy(frontRadar = it) } ?: r },
+        T_DOORS to { r, f -> doors(r, f.u(0)) },
+        T_PARK to { r, f -> r.copy(frontRadarOn = bit(f.u(0), PARK_FRONT_ON), rearRadarOn = bit(f.u(0), PARK_REAR_ON)) },
+        T_VERSION to { r, f -> r.copy(version = String(f.data, Charsets.US_ASCII).filter { it.code in PRINTABLE }.take(MAX_VERSION)) },
+    )
+
+    fun apply(r: CanboxReading, f: CanboxFrame): CanboxReading =
+        if (f.proto != CanboxProto.Raise || f.data.isEmpty()) r else HANDLERS[f.type]?.invoke(r, f) ?: r
+
+    private fun key(r: CanboxReading, f: CanboxFrame): CanboxReading =
+        if (f.data.size < 2) r else r.copy(lastKey = SteeringKey(f.u(0), f.u(1), (r.lastKey?.seq ?: 0L) + 1))
+
+    private fun doors(r: CanboxReading, b: Int) = r.copy(
+        doorFrontLeft = bit(b, DOOR_FL), doorFrontRight = bit(b, DOOR_FR), doorRearLeft = bit(b, DOOR_RL), doorRearRight = bit(b, DOOR_RR),
+        tailgate = bit(b, DOOR_TAILGATE),
+    )
 
     private fun climate(r: CanboxReading, f: CanboxFrame): CanboxReading {
-        val d0 = f.u(0); val d1 = f.u(1); val l = f.u(2); val rr = f.u(3)
+        val d0 = f.u(STATUS_BYTE); val d1 = f.u(AIR_BYTE); val l = f.u(LEFT_TEMP_BYTE); val rr = f.u(RIGHT_TEMP_BYTE)
         val c = ClimateReading(
-            power = bit(d0, 7), acOn = bit(d0, 6), recirc = bit(d0, 5), auto = bit(d0, 3), dual = bit(d0, 2), defrost = bit(d0, 1),
-            face = bit(d1, 7), mid = bit(d1, 6), feet = bit(d1, 5), fan = d1 and 0x0F,
-            setC = tempC(l), setRightC = tempC(rr), lo = l == 0x00, hi = l == 0x7F,
+            power = bit(d0, AC_POWER), acOn = bit(d0, AC_COMPRESSOR), recirc = bit(d0, AC_RECIRC), auto = bit(d0, AC_AUTO),
+            dual = bit(d0, AC_DUAL), defrost = bit(d0, AC_DEFROST),
+            face = bit(d1, AIR_FACE), mid = bit(d1, AIR_MID), feet = bit(d1, AIR_FEET), fan = d1 and FAN_MASK,
+            setC = tempC(l), setRightC = tempC(rr), lo = l == TEMP_LO, hi = l == TEMP_HI,
         )
-        val out = f.data[5].toInt().toDouble()                 // signed byte, whole degrees (the sign convention is a guess)
+        val out = f.data[OUTSIDE_BYTE].toInt().toDouble()       // signed byte, whole degrees (the sign convention is a guess)
         return r.copy(climate = c, outsideC = out)
     }
 
-    private const val MAX_VERSION = 48
-
     /** Every reading, frame by frame, from a byte stream (a capture file, a UART bridge). Reads only; never writes to [open]'s stream. */
-    fun readings(open: () -> InputStream, proto: CanboxProto = CanboxProto.Raise): Flow<CanboxReading> = flow {
+    fun readings(
+        open: () -> InputStream,
+        proto: CanboxProto = CanboxProto.Raise,
+        io: CoroutineDispatcher = Dispatchers.IO,
+    ): Flow<CanboxReading> = flow {
         val p = CanboxFrameParser(proto)
         var r = CanboxReading()
         open().use { s ->
-            val buf = ByteArray(256)
-            while (true) {
-                val k = s.read(buf)
-                if (k < 0) break
+            val buf = ByteArray(READ_CHUNK)
+            var k = s.read(buf)
+            while (k >= 0) {
                 for (f in p.feed(buf, 0, k)) { r = apply(r, f); emit(r) }
+                k = s.read(buf)
             }
         }
-    }.distinctUntilChanged().flowOn(Dispatchers.IO)
+    }.distinctUntilChanged().flowOn(io)
 }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import dev.kuntal.cockpit.vehicle.ReplaySource
@@ -25,6 +26,7 @@ import dev.kuntal.cockpit.vehicle.VehicleSource
  * (fresh trip counters); the caller restarts it only when [Settings.sourceKey] changes.
  */
 object Sources {
+    private const val TCP_TIMEOUT_MS = 4000
     fun states(s: Settings): Flow<VehicleUiState> {
         FaultHub.clear()                       // a fault report belongs to the adapter that read it
         return build(s)
@@ -32,17 +34,19 @@ object Sources {
 
     private fun build(s: Settings): Flow<VehicleUiState> = when {
         s.sourceKey == "sim" && DebugHooks.freeze -> VehicleRepository(FrozenSource(DebugHooks.driveState.sample!!), simulated = true).states()
-        s.sourceKey == "sim" && DebugHooks.replayFile != null -> VehicleRepository(replay(DebugHooks.replayFile!!), simulated = true).states()
-        s.sourceKey == "sim" -> VehicleRepository(SimSource(), simulated = true).states()
-        s.sourceKey.startsWith("tcp:") -> VehicleRepository(ElmClient(TcpTransport(s.tcpHost.trim(), s.tcpPort, timeoutMs = 4000), onFaults = FaultHub::publish), simulated = false).states()
+        s.sourceKey == "sim" -> VehicleRepository(DebugHooks.replayFile?.let(::replay) ?: SimSource(), simulated = true).states()
+        s.sourceKey.startsWith("tcp:") -> {
+            val tcp = TcpTransport(s.tcpHost.trim(), s.tcpPort, timeoutMs = TCP_TIMEOUT_MS)
+            VehicleRepository(ElmClient(tcp, onFaults = FaultHub::publish), simulated = false).states()
+        }
         s.sourceKey.startsWith("bt:") -> VehicleRepository(ElmClient(BluetoothTransport(s.btAddress), onFaults = FaultHub::publish), simulated = false).states()
         else -> flowOf(VehicleUiState(link = Link.Off))
     }
 
     /** A recorded drive, read off the main thread when the source starts; a missing or empty file simply ends (and is retried). */
-    private fun replay(file: java.io.File): VehicleSource = object : VehicleSource {
+    private fun replay(file: java.io.File, io: CoroutineDispatcher = Dispatchers.IO): VehicleSource = object : VehicleSource {
         override fun samples(): Flow<VehicleSample> = flow {
-            val list = withContext(Dispatchers.IO) { runCatching { file.useLines { SessionCsv.read(it) } }.getOrDefault(emptyList()) }
+            val list = withContext(io) { try { file.useLines { SessionCsv.read(it) } } catch (_: java.io.IOException) { emptyList() } }
             emitAll(ReplaySource(list).samples())
         }
     }
