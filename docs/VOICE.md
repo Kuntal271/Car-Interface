@@ -1,6 +1,6 @@
 # Meg: the cockpit voice assistant
 
-Status: design, not built yet. The decision record is [ADR-0015](adr/0015-meg-voice-assistant.md).
+Status: design, not built yet. Model picks are candidates until the bake-off in section 2.4. The decision record is [ADR-0015](adr/0015-meg-voice-assistant.md).
 
 Meg is the voice of the cockpit. Anything you can tap, you can say. She answers in one or two short sentences, she never sends
 anything to the car (the [CommandGuard](adr/0003-read-only-command-guard.md) stays the only path to the OBD adapter), and the
@@ -20,65 +20,106 @@ everyday controls (media, volume, screens, settings) work with no network at all
 Non-goals: clearing fault codes (mode 04) or any other write to the car, placing calls or sending messages (the unit's own phone
 app does that), and an always-open microphone stream to the cloud.
 
-## 2. Model choice, from vals.ai
+## 2. Languages and models
 
-vals.ai could not be opened from the build environment (the host is not allowed by the session's network), so the numbers below
-come from vals.ai pages as quoted by search results. Check the live leaderboards before you commit to a model.
+Meg speaks **English, Hindi, Hinglish and Bengali**. She answers in the language the driver used, so Hinglish gets a
+Hinglish reply. Every turn carries a `lang` tag (`en`, `hi`, `hi-en`, `bn`) from the speech recogniser, so the right voice
+speaks the reply.
 
-### 2.1 Speech to text: VoiceCodeBench
+How sure each pick is: the vals.ai pages were read directly (VoiceCodeBench and the Vals Index, 9 Dec 2026). **vals.ai has no
+Hindi, Bengali or code-switched speech benchmark.** VoiceCodeBench is 300 English workplace clips, and MGSM (multilingual maths,
+where vals found Bengali the weakest language for every model) is archived. So the Indian-language picks below rest on vendor
+documentation and vendor-run tests. They are the candidates for a bake-off on recordings made in this car (section 2.4), not settled choices.
 
-[VoiceCodeBench](https://www.vals.ai/benchmarks/voice-code-bench) (updated 24 Sep 2026) is a better match for Meg than WER-only
-benchmarks. It scores whether *every* structured value in a recording (names, numbers, addresses) comes out right. That is exactly
-what "set the port to 35000", "volume 14" or "redline 6200" need.
+### 2.1 Speech to text
 
-| Model | Task success | Latency (vals) | Cost / task | Fit for Meg |
+What vals.ai shows ([VoiceCodeBench](https://www.vals.ai/benchmarks/voice-code-bench), English only, updated 24 Sep 2026):
+
+| Model | Task success | Time to first partial | Cost / task |
+| --- | --- | --- | --- |
+| GPT Live Transcribe | 67.67 % (#1) | 2.52 s | $0.0190 |
+| Grok Voice Transcribe 2.0 | 65.33 % | 2.41 s | $0.0037 |
+| GPT 4o Transcribe | 59.67 % | batch | $0.0031 |
+| Deepgram Nova-3 (Streaming) | 59.33 % (#5) | 2.17 s | $0.0054 |
+| Whisper Large-v3 Turbo | 57.00 % | batch | $0.0007 |
+| Google Cloud Chirp 3 | 55.33 % | 7.55 s | $0.0180 |
+
+The ~70 s "latency" column on that page is the total time to stream a 35–123 s clip, not a delay you would hear. Vals says time to
+first partial is what counts for voice. Vals also finds that dates, times, plain numbers, percentages and measurements are
+"effectively solved"; the failures are in URLs, e-mail addresses, file paths and commands. Meg's commands are mostly plain numbers
+("volume 12", "redline 6200"), so in English any of the top streaming models will do. **Language coverage decides the pick, not this table.**
+
+Language support for Meg's four languages:
+
+| Option | English | Hindi | Hinglish (code-switched) | Bengali | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Deepgram Nova-3 | yes | yes | **yes**: `language=multi`; Deepgram's launch post lists Hindi among its 10 code-switching languages | **not confirmed**: no source found lists Bengali for Nova-3, and Bengali is not in the code-switching set | #5 on VoiceCodeBench (English); Hindi numeral formatting not supported in multilingual mode (third-party report, May 2026) |
+| Sarvam Saaras v3 / v4 | en-IN | yes | yes (built for code-mixed Indian speech) | **yes** (all 22 scheduled Indian languages + English) | Streaming over WebSocket; vendor claims < 250 ms median. One developer measured ~0.77 s to the final result and got no partial results. Not on vals.ai |
+| AI4Bharat IndicConformer (open weights) | no | yes | partly | yes | Could self-host on Modal GPU; no 2026 numbers found |
+| On-device (Vosk / Android offline) | yes | yes (Vosk small Hindi model) | through phrase lists | **to verify** on the unit | Grammar mode only, for the fast path |
+
+Decision (to confirm by the bake-off):
+- **Cloud STT: Sarvam Saaras** (current streaming model) as the primary, because it is the only candidate found that covers all four,
+  including Bengali and code-mixing. **Deepgram Nova-3 multilingual** is the runner-up for English and Hinglish, and the fallback if Sarvam is down.
+- **On the device:** a grammar-mode recogniser for English and Hindi (Hinglish phrases written in Latin script), for the offline fast
+  path. Bengali goes to the cloud until an offline Bengali recogniser is verified on the unit.
+
+So, to "Nova-3 understands Hinglish and Bengali": **Hinglish yes, Bengali not shown.** That is why it is the runner-up.
+
+### 2.2 The brain: an LLM with tools
+
+The framework is a **cascade**: speech to text, then a large model that does the work by calling the app's actions as tools, then
+text to speech. That is the right shape for Meg:
+- the model sees text and calls typed tools, so every action stays checkable (schemas, confirmations, the coverage test);
+- each stage can be swapped per language (Sarvam for Bengali, Deepgram for English) without touching the rest;
+- the offline fast path skips the model completely.
+
+The alternative, one speech-to-speech model, gives lower latency on easy turns but is weaker on Bengali, harder to give a strict
+tool contract, and has no offline path. It is not chosen.
+
+What vals.ai shows ([Vals Index](https://www.vals.ai/benchmarks/vals_index) v2.2, 8 Dec 2026; finance, coding, legal and tax agent work):
+
+| Model | Vals Index | Price in / out per M tokens | Cost / test | Duration / test |
 | --- | --- | --- | --- | --- |
-| GPT Live Transcribe | 67.67 % (#1) | ~70 s | | Too slow on this benchmark's latency measure for a turn-by-turn assistant |
-| Grok Voice Transcribe 2.0 | 65.33 % | ~67 s | | Same |
-| Cartesia Ink 2 | 62.00 % | ~69 s | | Same |
-| GPT 4o Transcribe | 59.67 % | 2.66 s | $0.0031 | Good, batch only |
-| Deepgram Nova-3 Streaming | 59.3 % (#4) | first partial 2.17 s | | **Cloud pick:** vals calls it "the fastest of the accurate models", and it streams |
-| Reson8 Resonant-1 | 59.00 % | 1.45 s | $0.0077 | Runner-up if its streaming API fits |
-| Whisper Large-v3 Turbo | 57.00 % | 2.95 s | $0.0007 | Cheapest; vals puts its price at about 1/25 of the leader's |
+| Claude Fable 5.2 | 70.06 % (#1) | | $17.94 | 43 m 42 s |
+| Claude Sonnet 5.5 | 69.45 % (#2) | $2 / $10 | $16.18 | 1 h 26 m |
+| Gemini 4 Neon | 69.23 % (#3) | | $7.40 | 31 m 25 s |
+| Claude Opus 5.5 | 68.70 % (#5) | | $24.77 | 1 h 25 m |
+| Claude Haiku 5.5 | 57.04 % (#24 of 47) | $0.10 / $0.50 | $3.18 | 50 m |
 
-Decision: **hybrid STT**.
-- **On the device:** a small streaming recogniser (Vosk English model, about 40 MB; or Android's offline `SpeechRecognizer` if the unit
-  ships one). It runs in grammar mode against Meg's command phrases, so it is accurate for the closed set and gives live captions.
-- **In the cloud:** **Deepgram Nova-3 Streaming**, used only when the local grammar does not match with high confidence. Keyterm
-  prompting carries "Meg", "EcoSport", "EcoBoost", the installed app names and the fault-code alphabet (P0, U0...).
-- Watch: GPT Live Transcribe leads on accuracy. If a streaming endpoint makes its latency usable, swap it in behind the same `Stt` interface.
+These are long agent tasks. A Meg turn is one utterance and one to three tool calls, so the index sets the quality ceiling, and
+price, speed and language quality decide the tier.
 
-### 2.2 The brain: the Vals Index
-
-| Model | Vals Index | Cost / test | Time / test | Source |
-| --- | --- | --- | --- | --- |
-| Claude Fable 5.2 | 70.06 % (#1) | | | [Vals Index](https://www.vals.ai/benchmarks/vals_index), 8 Dec 2026 |
-| Claude Sonnet 5.5 | 69.45 % (#2) | $16.18 | 1 h 26 m | [model page](https://www.vals.ai/models/anthropic_claude-sonnet-5-5) |
-| Gemini 4 Neon | 69.23 % (#3) | | | Vals Index |
-| Claude Haiku 5.5 | 57.04 % | $3.18 | 50 m | [model page](https://www.vals.ai/models/anthropic_claude-haiku-5-5) |
-
-The Vals Index measures long agentic work (finance, legal, coding). Meg's turns are short: one utterance, one to three tool calls,
-a small context. So the index sets the quality ceiling, and latency and price decide the default.
-
-Decision: **two tiers, both Claude**, picked by the router on the device:
-- **Haiku 5.5 for command turns** (most turns): mapping speech to one or a few tool calls. It costs $0.10 / $0.50 per million tokens
-  and takes about half the time of Sonnet on vals' runs. Vals warns that Haiku 5.5's price **rises 5x above 100k tokens of context**.
-  Meg's requests stay far below that: tool schemas plus system prompt are about 6k tokens, cached, and the history is cut to the last
-  6 turns.
-- **Sonnet 5.5 for "explain and advise" turns**: fault-code explanations, trip analysis, "is this boost reading normal?". It is #2 on
-  the index, within 0.6 points of #1, at $2 / $10 per million tokens.
-- Not chosen as a default: Fable 5.2 (#1). Its gain over Sonnet is 0.6 points and it is a slower, costlier tier, which a car voice
-  turn cannot afford. Keep it as a config value for experiments.
+Decision: **two Claude tiers, picked by the router on the device:**
+- **Sonnet 5.5** for every Hindi, Hinglish and Bengali turn, and for "explain and advise" turns in any language (fault codes, trip
+  analysis). It is #2 on the index, within 0.6 points of #1. Bengali is the language where vals saw every model do worst on MGSM, so
+  the stronger tier gets the harder languages until the bake-off says otherwise.
+- **Haiku 5.5** for English command turns: one sentence, one tool. Its price rises 5x above 100k tokens of context (Vals); Meg's
+  requests stay around 6k.
+- An open-weights model self-hosted on Modal is possible behind the same interface. The best open models on the index score about
+  8 points below Sonnet, and a self-hosted model needs a warm GPU all day. Not chosen.
 
 Request shape (both tiers): streaming Messages API with client tools (`strict: true`, `eager_input_streaming: true`),
-`tool_choice: auto`, `effort: low`, prompt caching on the stable prefix (tools then system prompt), and the server-side model
-fallback for refusals. The tool loop runs in the app, because the tools act on the app.
+`tool_choice: auto`, `effort: low`, prompt caching on the stable prefix (tools, then system prompt), and the server-side model
+fallback for refusals. The tool loop runs in the app, because the tools act on the app. Tool names and schemas stay English; the
+system prompt tells Meg to reply in the turn's `lang`, in native script for Hindi and Bengali (better for TTS) and in Latin script for
+Hinglish.
 
 ### 2.3 Text to speech
 
-The vals.ai results found cover no TTS leaderboard. Decision: **Android `TextToSpeech`** with an on-device English (India) female
-voice. It is offline, costs nothing and starts speaking within a few hundred ms. A cloud voice can come later behind the `Tts`
-interface, if the unit's voice sounds too robotic for "Meg".
+vals.ai has no TTS leaderboard.
+- **Default: Android `TextToSpeech`**, offline and free. Google's TTS engine has en-IN, hi-IN and bn-IN voices; check the voice data is
+  installed on the Palm Bay.
+- **Optional cloud voice: Sarvam Bulbul v3** (en-IN, Hindi and Bengali among its 11 languages). It was the most preferred for
+  naturalness in a blind study that Sarvam cites. A July 2026 third-party comparison has it leading for Bengali by a smaller margin,
+  with ElevenLabs close. Use it if the built-in voice sounds too flat for "Meg".
+
+### 2.4 Bake-off before building V1
+
+Record 120 commands in the car: 30 per language, at idle and at 80 km/h with music on, and include numbers, app names and fault codes.
+Run them through Sarvam, Deepgram Nova-3 multilingual and the on-device recogniser. Then score each transcript the vals way: the
+turn passes only if Claude calls the right tool with the right arguments. The winner per language goes into config. The same set
+becomes the regression test for prompts and model upgrades.
 
 ## 3. Architecture
 
@@ -89,9 +130,10 @@ interface, if the unit's voice sounds too robotic for "Meg".
  steering key (hold)    ├──► AEC + noise suppression ─►  (Vosk grammar, ~150 phrases)         (one entry per    (≤ 2 short
  mic button / dock      ┘    Silero VAD (end of speech)       │ no confident match            control; same      sentences)
                              audio focus: duck media          ▼                               code the UI calls)
-                                                         Deepgram Nova-3 (stream) ─► Router ─► Claude (tools) ───┘
+                                                         Sarvam / Deepgram (stream) ─► Router ─► Claude (tools) ───┘
                                                                                      Haiku 5.5 │ Sonnet 5.5
-                                                                    via meg-gateway (keys live there, not in the APK)
+                                                                    Sonnet 5.5 │ Haiku 5.5 (EN commands)
+                                                                    via meg-gateway on Modal (keys live there, not in the APK)
 ```
 
 ### 3.1 States
@@ -120,10 +162,11 @@ interface, if the unit's voice sounds too robotic for "Meg".
 ### 3.4 Understanding
 
 1. **Local grammar (fast path).** The phrase grammar is generated from the action registry: each action lists its phrases and slots
-   ("volume {0..30}", "{next|skip} {song|track}", "open {screen}"). On a match above the confidence threshold the action runs at once.
+   ("volume {0..30}", "{next|skip} {song|track}", "open {screen}"), in English and Hindi/Hinglish ("gaana badlo", "awaaz badhao",
+   "trips kholo"); Bengali phrases are added once an offline Bengali recogniser is verified. On a match above the confidence threshold the action runs at once.
    This path needs no network and no key.
-2. **Router.** On no match it decides between tiers with plain rules: words such as *why, explain, what does, normal, should I, fault,
-   code, trip summary* pick Sonnet; everything else picks Haiku. The rules are a pure function with tests. If the gateway cannot be
+2. **Router.** On no match it decides between tiers with plain rules: any turn tagged `hi`, `hi-en` or `bn` picks Sonnet; in English,
+   words such as *why, explain, what does, normal, should I, fault, code, trip summary* pick Sonnet and everything else picks Haiku. The rules are a pure function with tests. If the gateway cannot be
    reached, Meg says "I can only do quick commands offline" and lists three examples.
 3. **Claude.** It gets the same actions as tools (section 4), a short system prompt (who Meg is, the safety rules, reply length) and
    a small live context block: current screen, link state, speed, media now playing, and whether demo data is on. It returns tool
@@ -167,13 +210,19 @@ Following ADR-0010 (no new Gradle modules, layering by package rules):
 | --- | --- | --- |
 | `voice/core` | `VoiceAction` registry, grammar generator, router, state machine, reply formatting, tool-schema export | Pure Kotlin, no Android, no `Dispatchers` (added to ArchitectureRulesTest) |
 | `voice/brain` | Claude client (Anthropic Java SDK, `baseUrl` = meg-gateway), the tool loop, history trimming | No Android UI imports |
-| `voice/android` | `AudioRecord`, VAD, wake word, Vosk, Deepgram socket, `TextToSpeech`, audio focus, Keystore token | Adapters only |
+| `voice/android` | `AudioRecord`, VAD, wake word, Vosk, Sarvam / Deepgram sockets, `TextToSpeech`, audio focus, Keystore token | Adapters only |
 | `ui/voice` | Meg orb, captions, confirmation sheet, settings page | Must not import `voice/android` (same rule as `source/`) |
 
 ### 3.8 meg-gateway
 
-A small HTTPS service (for example a Cloudflare Worker) that holds the Anthropic and Deepgram keys. It forwards
-`/v1/messages` and mints short-lived Deepgram tokens. It authenticates the unit by a per-device token kept in the Android Keystore,
+A small HTTPS service on **Modal**, holding the Anthropic, Sarvam and Deepgram keys as Modal Secrets. It forwards `/v1/messages` and
+relays the STT WebSocket (or mints short-lived STT tokens where the vendor supports them).
+
+Use a Modal **web endpoint** (an ASGI/FastAPI app, `@modal.asgi_app`), not a Modal Sandbox. Sandboxes are for running untrusted
+code in isolation and are torn down when idle. A web endpoint is a long-lived service with a stable URL, WebSocket support and
+`min_containers=1`, which keeps one small CPU container warm so the first "Hey Meg" of the day does not wait for a cold start. Pick
+a Modal region close to India and measure the round trip from the car's hotspot. If the bake-off ever favours a self-hosted open
+model (IndicConformer for STT, AI4Bharat TTS), it runs as a separate Modal GPU function behind the same gateway. It authenticates the unit by a per-device token kept in the Android Keystore,
 limits requests per day, and keeps no audio or transcripts. The APK never contains a cloud key (SECURITY.md).
 
 ## 4. Every control, as a voice action
@@ -280,7 +329,7 @@ trigger, VAD end, STT final, model first token, tool done and TTS start.
 ## 7. Cost
 
 At 40 cloud turns a day: about 6k cached input tokens plus 300 output per Haiku turn. That is well under $1 a month for the LLM. STT
-cost depends on the Deepgram plan; with grammar hits taking most turns, the cloud sees a minority of utterances.
+cost depends on the Sarvam and Deepgram plans, and Modal bills the warm gateway container; with grammar hits taking most turns, the cloud sees a minority of utterances.
 Measure on the gateway before trusting this estimate.
 
 ## 8. Phases
@@ -288,18 +337,21 @@ Measure on the gateway before trusting this estimate.
 | Phase | Scope | Needs |
 | --- | --- | --- |
 | **V0** | Action registry and `CockpitActions` refactor, coverage test, mic button, Vosk grammar, Android TTS, Meg orb and captions. Fully offline. | Vosk model in assets (~40 MB) |
-| **V1** | meg-gateway, Deepgram streaming, Claude tool loop (Haiku/Sonnet), router, confirmations, undo | Gateway deployed; Anthropic and Deepgram keys on it |
+| **V1** | Bake-off (section 2.4), meg-gateway on Modal, Sarvam / Deepgram streaming, Claude tool loop (Sonnet/Haiku), router, confirmations, undo, all four languages | Modal account; Anthropic, Sarvam and Deepgram keys as Modal Secrets |
 | **V2** | "Hey Meg" wake word, steering-key hold, barge-in | openWakeWord model trained for "Hey Meg"; Canbox link verified |
 | **V3** | Proactive Meg: speaks a new fault code once, warns on overheating or low voltage, and gives a trip summary at engine off | V1 |
 
 ## 9. Open questions
 
-- Language: English only, or Hindi and Hinglish too? Deepgram and Claude both handle more languages; the Vosk grammar would need a second model.
-- Gateway host: Cloudflare Worker (free tier) or the owner's own server.
+- Decided: English, Hindi, Hinglish and Bengali; gateway on Modal.
+- Does the Palm Bay have an offline Bengali recogniser and bn-IN TTS voice data? Check on the unit.
+- Bengali speakers in the car: Kolkata or Bangladeshi Bengali? Bulbul and other voices differ between them.
 - Should Meg's voice be the unit's TTS voice, or a cloud voice with more character?
 
 ## Sources
 
 - [VoiceCodeBench leaderboard](https://www.vals.ai/benchmarks/voice-code-bench); Vals posts on [WER vs task success](https://x.com/ValsAI/status/2093121623398420693) and [Deepgram Nova-3 / Whisper Turbo](https://x.com/ValsAI/status/2093121633020150250); [Whisper Large-v3 Turbo page](https://www.vals.ai/models/groq_whisper-large-v3-turbo)
 - [Vals Index](https://www.vals.ai/benchmarks/vals_index); [Claude Sonnet 5.5 page](https://www.vals.ai/models/anthropic_claude-sonnet-5-5); [Claude Haiku 5.5 page](https://www.vals.ai/models/anthropic_claude-haiku-5-5); [Vals post on Haiku 5.5 long-context pricing](https://x.com/ValsAI/status/2108049880438698471)
+- Language support: [Deepgram Nova-3 launch post](https://deepgram.com/blog/introducing-nova-3-speech-to-text-api), [Deepgram models and languages](https://developers.deepgram.com/docs/models-languages-overview), [Sarvam Saaras v3](https://www.sarvam.ai/blogs/asr), [developer measurement of Sarvam streaming](https://github.com/Cyril-36/callkavach/pull/7), [Sarvam Bulbul v3](https://sarvam.ai/blogs/bulbul-v3), [Indic TTS comparison, July 2026](https://caller.digital/blog/indic-tts-benchmark-bulbul-elevenlabs-sarvam-google-ai4bharat-2026), [vals.ai MGSM (archived)](https://vals.ai/benchmarks/mgsm)
+- Hosting: [Modal cold-start guide](https://modal.com/docs/guide/cold-start), [Modal low-latency voice bot](https://modal.com/blog/low-latency-voice-bot)
 - Other voice benchmarks consulted for context: [Coval STT](https://benchmarks.coval.ai/stt), [EVA](https://huggingface.co/blog/ServiceNow-AI/eva)
