@@ -58,13 +58,16 @@ Language support for Meg's three languages:
 | On-device (Vosk / Android offline) | yes | yes (Vosk small Hindi model) | through phrase lists | Grammar mode only, for the fast path |
 
 Decision (to confirm by the bake-off):
-- **Cloud STT: Deepgram Nova-3 multilingual** (`language=multi`) as the primary. It covers all three languages including
-  Hindi-English code-switching, it is the only candidate measured by vals.ai (#5 on English, 2.17 s to first partial), it streams
-  partial results for live captions, and keyterm prompting carries "Meg", app names and fault-code prefixes. Watch: Hindi numbers are
-  not formatted as digits in multilingual mode, so "volume baarah" arrives as words; the grammar and `SpokenText` parse Hindi number
-  words either way.
-- **Runner-up: Sarvam Saaras** (current streaming model), built for code-mixed Indian speech. It wins if the bake-off shows Nova-3
-  missing Hindi-heavy commands. It is also the fallback if Deepgram is down.
+- **Cloud STT: ElevenLabs Scribe v2 Realtime** (`scribe_v2_realtime` over a WebSocket, keyterms for "Meg", app names and fault
+  codes). One vendor and one key for hearing and speaking. On VoiceCodeBench (English) it scores 55.33 % task success, 2.69 s to first
+  partial, and 94.9 % word accuracy, against Nova-3's 59.33 %, 2.17 s and 90.5 %: slightly behind on exact values, ahead on plain words.
+  A check on Meg's own Hindi and Hinglish clips (batch `scribe_v2`, clean synthetic audio, not yet road noise) came back right, with
+  Hinglish written the natural way, English words in Latin and Hindi in Devanagari, and numbers and codes as digits:
+  "Battery voltage low है। सिर्फ 11.6 volts engine start करके रखिए।", "Fault code P0299 है। Turbo boost कम आ रहा है।"
+  That avoids Nova-3's Hindi-number problem.
+- **Candidate: Deepgram Nova-3 multilingual**, retested once its key is verified. It is #5 on VoiceCodeBench and handles
+  Hindi-English code-switching, but in multilingual mode it writes Hindi numbers as words.
+- **Runner-up: Sarvam Saaras**, built for code-mixed Indian speech, if both miss Hindi-heavy commands in the car.
 - **On the device:** a grammar-mode recogniser for English and Hindi (Hinglish phrases written in Latin script), for the offline fast
   path.
 
@@ -73,7 +76,7 @@ Decision (to confirm by the bake-off):
 The framework is a **cascade**: speech to text, then a large model that does the work by calling the app's actions as tools, then
 text to speech. That is the right shape for Meg:
 - the model sees text and calls typed tools, so every action stays checkable (schemas, confirmations, the coverage test);
-- each stage can be swapped per language (Sarvam for Hindi-heavy speech, Deepgram for the rest) without touching the rest;
+- each stage can be swapped per language (for example Sarvam for Hindi-heavy speech) without touching the rest;
 - the offline fast path skips the model completely.
 
 The alternative, one speech-to-speech model, gives lower latency on easy turns but is weaker on Hindi, harder to give a strict
@@ -140,7 +143,7 @@ Decision:
 ### 2.4 Bake-off before building V1
 
 Record 90 commands in the car: 30 each in English, Hindi and Hinglish, at idle and at 80 km/h with music on, and include numbers, app names and fault codes.
-Run them through Sarvam, Deepgram Nova-3 multilingual and the on-device recogniser. Then score each transcript the vals way: the
+Run them through ElevenLabs Scribe v2 Realtime, Deepgram Nova-3 multilingual (once its key works) and the on-device recogniser. Then score each transcript the vals way: the
 turn passes only if Claude calls the right tool with the right arguments. The winner per language goes into config. The same set
 becomes the regression test for prompts and model upgrades.
 
@@ -153,7 +156,7 @@ becomes the regression test for prompts and model upgrades.
  steering key (hold)    ├──► AEC + noise suppression ─►  (Vosk grammar, ~150 phrases)         (one entry per    (≤ 2 short
  mic button / dock      ┘    Silero VAD (end of speech)       │ no confident match            control; same      sentences)
                              audio focus: duck media          ▼                               code the UI calls)
-                                                         Deepgram / Sarvam (stream) ─► Router ─► Claude (tools) ───┘
+                                                         ElevenLabs Scribe (stream) ─► Router ─► Claude (tools) ───┘
                                                                                      Haiku 5.5 │ Sonnet 5.5
                                                                     Sonnet 5.5 │ Haiku 5.5 (EN commands)
                                                                     via meg-gateway on Modal (keys live there, not in the APK)
@@ -261,12 +264,12 @@ Following ADR-0010 (no new Gradle modules, layering by package rules):
 | --- | --- | --- |
 | `voice/core` | `VoiceAction` registry, grammar generator, router, state machine, reply formatting, tool-schema export | Pure Kotlin, no Android, no `Dispatchers` (added to ArchitectureRulesTest) |
 | `voice/brain` | Claude client (Anthropic Java SDK, `baseUrl` = meg-gateway), the tool loop, history trimming | No Android UI imports |
-| `voice/android` | `AudioRecord`, VAD, wake word, Vosk, Sarvam / Deepgram sockets, ElevenLabs socket, `TextToSpeech`, audio focus, Keystore token | Adapters only |
+| `voice/android` | `AudioRecord`, VAD, wake word, Vosk, ElevenLabs STT and TTS sockets, `TextToSpeech`, audio focus, Keystore token | Adapters only |
 | `ui/voice` | Meg orb, captions, confirmation sheet, settings page | Must not import `voice/android` (same rule as `source/`) |
 
 ### 3.8 meg-gateway
 
-A small HTTPS service on **Modal**, holding the Anthropic, Deepgram, Sarvam and ElevenLabs keys as Modal Secrets. It forwards `/v1/messages` and
+A small HTTPS service on **Modal**, holding the Anthropic and ElevenLabs keys (and Deepgram's, if it wins the retest) as Modal Secrets. It forwards `/v1/messages` and
 relays the STT WebSocket (or mints short-lived STT tokens where the vendor supports them).
 
 Use a Modal **web endpoint** (an ASGI/FastAPI app, `@modal.asgi_app`), not a Modal Sandbox. Sandboxes are for running untrusted
@@ -380,7 +383,7 @@ trigger, VAD end, STT final, model first token, tool done and TTS start.
 ## 7. Cost
 
 At 40 cloud turns a day: about 6k cached input tokens plus 300 output per Haiku turn. That is well under $1 a month for the LLM. STT
-cost depends on the Sarvam and Deepgram plans, and Modal bills the warm gateway container; with grammar hits taking most turns, the cloud sees a minority of utterances.
+and TTS cost depend on the ElevenLabs plan, and Modal bills the warm gateway container; with grammar hits taking most turns, the cloud sees a minority of utterances.
 Measure on the gateway before trusting this estimate.
 
 ## 8. Phases
@@ -388,7 +391,7 @@ Measure on the gateway before trusting this estimate.
 | Phase | Scope | Needs |
 | --- | --- | --- |
 | **V0** | Action registry and `CockpitActions` refactor, coverage test, mic button, Vosk grammar, Android TTS, Meg orb and captions. Fully offline. | Vosk model in assets (~40 MB) |
-| **V1** | Bake-off (section 2.4), meg-gateway on Modal, Deepgram / Sarvam streaming, Claude tool loop (Sonnet/Haiku), router, confirmations, undo, English, Hindi and Hinglish | Modal account; Anthropic, Deepgram, Sarvam and ElevenLabs keys as Modal Secrets |
+| **V1** | Bake-off (section 2.4), meg-gateway on Modal, ElevenLabs Scribe streaming, Claude tool loop (Sonnet/Haiku), router, confirmations, undo, English, Hindi and Hinglish | Modal account; Anthropic and ElevenLabs keys as Modal Secrets |
 | **V2** | "Hey Meg" wake word, steering-key hold, barge-in | openWakeWord model trained for "Hey Meg"; Canbox link verified |
 | **V3** | Proactive Meg: speaks a new fault code once, warns on overheating or low voltage, and gives a trip summary at engine off | V1 |
 

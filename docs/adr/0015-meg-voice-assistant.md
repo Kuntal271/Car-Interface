@@ -15,9 +15,9 @@ Full design and benchmark notes: [docs/VOICE.md](../VOICE.md).
 - Languages: English, Hindi and Hinglish (Bengali out of scope); Meg replies in the language she was spoken to.
 - A cascade: speech to text, then Claude doing the work through the registry as tools, then text to speech. A local grammar,
   generated from the registry and run by an on-device recogniser, handles common English and Hindi/Hinglish commands offline.
-  Anything else goes to cloud STT: Deepgram Nova-3 multilingual (Hindi-English code-switching, measured on vals.ai VoiceCodeBench),
-  with Sarvam Saaras as the runner-up for Hindi-heavy speech. vals.ai has no Indian-language speech
-  benchmark, so a bake-off on recordings from the car confirms the pick before V1.
+  Anything else goes to cloud STT: ElevenLabs Scribe v2 Realtime, so one vendor and one key cover hearing and speaking; it writes
+  Hinglish naturally and numbers as digits in a first check. Deepgram Nova-3 multilingual (#5 on vals.ai VoiceCodeBench) is retested
+  once its key is verified.
 - Claude tiers picked by an on-device router: Sonnet 5.5 (#2 on the Vals Index) for Hindi, Hinglish and explain turns;
   Haiku 5.5 for English command turns.
 - ElevenLabs Eleven v4 Turbo for replies (#2 on the Artificial Analysis TTS arena, Hindi supported, audio tags for emotion), with Android TextToSpeech as the offline fallback; a short reply policy; confirmation for destructive actions; refusals of typing-heavy actions above 5 km/h.
@@ -29,5 +29,5 @@ Full design and benchmark notes: [docs/VOICE.md](../VOICE.md).
 + "Every control" is enforced by a test rather than by a list in a document.
 + Media, volume, screens and settings work with no network and no key.
 + The UI refactor onto `CockpitActions` also removes duplicate state-changing code from the screens.
-- A ~40 MB speech model in the APK, a gateway to run, and cloud vendors to manage (Anthropic, Deepgram, Sarvam, ElevenLabs, Modal).
+- A ~40 MB speech model in the APK, a gateway to run, and cloud vendors to manage (Anthropic, ElevenLabs, Modal; Deepgram if it wins the retest).
 - Model and STT picks follow benchmark snapshots from late 2026; revisit them when the leaderboards move.
