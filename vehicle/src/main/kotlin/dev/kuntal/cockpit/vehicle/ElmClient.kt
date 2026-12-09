@@ -12,10 +12,16 @@ import java.io.IOException
 /** Shortest time between two polling cycles (25 Hz): above the UI's 20 Hz, so it never makes the display older. */
 const val MIN_CYCLE_MS = 40L
 
+/** How often a live session re-reads the fault memory: codes change rarely, and each read costs two polling slots. */
+const val FAULT_PERIOD_MS = 5 * 60_000L
+
 class ElmClient(
     private val transport: Transport,
     private val now: () -> Long = MonotonicClock,
     private val minCycleMs: Long = MIN_CYCLE_MS,
+    /** Receives the fault memory (modes 03 and 07) after connecting and every [faultPeriodMs]. Null = never read it. */
+    private val onFaults: ((FaultReport) -> Unit)? = null,
+    private val faultPeriodMs: Long = FAULT_PERIOD_MS,
 ) : VehicleSource {
     var supported: Set<Pid> = emptySet()
         private set
@@ -23,6 +29,13 @@ class ElmClient(
     private suspend fun ask(cmd: String): String {
         require(CommandGuard.isAllowed(cmd)) { "blocked command: $cmd" }
         return transport.exchange(cmd)
+    }
+
+    /** Reads stored and pending codes. Two short requests; a damaged reply is reported as null for that list, not as "no codes". */
+    suspend fun readFaults(): FaultReport {
+        val stored = DtcParser.parse(CommandGuard.DTC_STORED, ask(CommandGuard.DTC_STORED))
+        val pending = DtcParser.parse(CommandGuard.DTC_PENDING, ask(CommandGuard.DTC_PENDING))
+        return FaultReport(stored, pending, now())
     }
 
     /** EcoSport = ISO 15765-4 CAN 11-bit/500k, so ATSP6 skips the slow protocol search. */
@@ -48,6 +61,7 @@ class ElmClient(
             // was nothing to wait for either, so the loop below used to spin and emit empty samples as fast as it could.
             if (supported.none { it in PollSchedule.FAST }) throw IOException("the vehicle did not report rpm or speed")
             val schedule = PollSchedule(supported)
+            var faultsAt = onFaults?.let { cb -> cb(readFaults()); now() }
             var s = VehicleSample(now())
             val misses = HashMap<Pid, Int>()
             var cycle = 0
@@ -65,6 +79,7 @@ class ElmClient(
                 silentCycles = if (answered == 0) silentCycles + 1 else 0
                 if (silentCycles >= SILENT_CYCLES_BEFORE_LOST) throw IOException("the vehicle stopped answering")
                 emit(s.copy(tsMs = now()))
+                if (faultsAt != null && now() - faultsAt >= faultPeriodMs) { onFaults?.invoke(readFaults()); faultsAt = now() }
                 cycle++
                 val spent = now() - cycleStart
                 // An adapter that answers at once must not pin a core (or the bus) at thousands of cycles a second.

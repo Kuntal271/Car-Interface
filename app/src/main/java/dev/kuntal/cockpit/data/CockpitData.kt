@@ -16,7 +16,7 @@ class CockpitData(
     val canbox: CanboxSource? = if (demo) MockCanbox(seed) else null,
     val media: MediaSource? = if (demo) MockMediaSource() else null,
     val audio: AudioSettings? = if (demo) MockAudioSettings(AudioState(preset = "Punch", bands = AudioPresets.bands("Punch")!!)) else null,
-    val diag: DiagSource? = if (demo) MockDiagSource() else null,
+    val diag: DiagSource? = if (demo) MockDiagSource() else ObdDiagSource(),
     val cruise: CruiseSource? = if (demo) MockCruise() else null,
 ) {
     val radar: RadarSource? = canbox?.let { CanboxRadar(it) }

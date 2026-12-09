@@ -132,7 +132,7 @@ class CommandGuardFuzzTest {
             val s = buildString { repeat(n) { append(alphabet[rnd.nextInt(alphabet.size)]) } }
             if (CommandGuard.isAllowed(s)) {
                 passed++
-                assertTrue("passed but not canonical: ${s.escaped()}", s in policyAt || isMode01Read(s))
+                assertTrue("passed but not canonical: ${s.escaped()}", s in policyAt || isMode01Read(s) || s == "03" || s == "07")
                 assertEquals("adapter must see the very same single command", listOf(s), adapterWouldRun(s))
             }
         }

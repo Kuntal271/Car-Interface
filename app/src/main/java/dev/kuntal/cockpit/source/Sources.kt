@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.source
 
 import dev.kuntal.cockpit.DebugHooks
+import dev.kuntal.cockpit.data.FaultHub
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.VehicleRepository
@@ -16,11 +17,16 @@ import kotlinx.coroutines.flow.flowOf
  * (fresh trip counters); the caller restarts it only when [Settings.sourceKey] changes.
  */
 object Sources {
-    fun states(s: Settings): Flow<VehicleUiState> = when {
+    fun states(s: Settings): Flow<VehicleUiState> {
+        FaultHub.clear()                       // a fault report belongs to the adapter that read it
+        return build(s)
+    }
+
+    private fun build(s: Settings): Flow<VehicleUiState> = when {
         s.sourceKey == "sim" && DebugHooks.freeze -> VehicleRepository(FrozenSource(DebugHooks.driveState.sample!!), simulated = true).states()
         s.sourceKey == "sim" -> VehicleRepository(SimSource(), simulated = true).states()
-        s.sourceKey.startsWith("tcp:") -> VehicleRepository(ElmClient(TcpTransport(s.tcpHost.trim(), s.tcpPort, timeoutMs = 4000)), simulated = false).states()
-        s.sourceKey.startsWith("bt:") -> VehicleRepository(ElmClient(BluetoothTransport(s.btAddress)), simulated = false).states()
+        s.sourceKey.startsWith("tcp:") -> VehicleRepository(ElmClient(TcpTransport(s.tcpHost.trim(), s.tcpPort, timeoutMs = 4000), onFaults = FaultHub::publish), simulated = false).states()
+        s.sourceKey.startsWith("bt:") -> VehicleRepository(ElmClient(BluetoothTransport(s.btAddress), onFaults = FaultHub::publish), simulated = false).states()
         else -> flowOf(VehicleUiState(link = Link.Off))
     }
 }

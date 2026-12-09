@@ -20,7 +20,7 @@ evidence, is `docs/reviews/security.md`.
 | # | Attacker | Capability | Main defences | Residual risk |
 | --- | --- | --- | --- | --- |
 | a | Another app on the unit | Start our exported Home activity with any intent extras; register competing intent filters; read what is world-readable | Release builds ignore the state-changing launch extras (`DevLaunch`); no other exported component; `allowBackup=false`; no content provider, no `PendingIntent`, no clipboard use; private storage | An app can still start the activity on a chosen *screen* (navigation only). A malicious app can claim the same implicit category as the music/maps shortcuts and be launched by the dock. |
-| b | A rogue or compromised OBD adapter (Wi-Fi AP or Bluetooth) | Send any bytes back: endless data, no prompt, forged answers, NO DATA, sentinel values | Bounded reply size and time; strict hex parsing; plausibility limits; values that stop being answered are cleared; poll rate capped; reconnect with back-off; and the **command guard**, which keeps the app from ever sending anything but AT setup + mode 01 | The adapter *can* feed believable false numbers (they are well-formed hex). Nothing in the app can tell a lying adapter from a true one. Treat the adapter as part of the trusted car; do not use one you do not control. |
+| b | A rogue or compromised OBD adapter (Wi-Fi AP or Bluetooth) | Send any bytes back: endless data, no prompt, forged answers, NO DATA, sentinel values | Bounded reply size and time; strict hex parsing; plausibility limits; values that stop being answered are cleared; poll rate capped; reconnect with back-off; and the **command guard**, which keeps the app from ever sending anything but AT setup, mode 01 and the two bare fault reads `03` / `07` | The adapter *can* feed believable false numbers (they are well-formed hex). Nothing in the app can tell a lying adapter from a true one. Treat the adapter as part of the trusted car; do not use one you do not control. |
 | c | Physical access (valet, passenger, USB stick) | Use the touch screen, plug in USB, adb if the unit exposes it | Settings hold nothing secret; nothing in the app writes to the car; sideloading is a unit setting, not ours | Anyone who can use the screen can change settings or leave Cockpit as Home. A debug build or a stick with a different APK is a full replacement of the app (see signing). |
 | d | A network attacker near the car on the adapter's open Wi-Fi | Join the adapter's open network, spoof its address, man-in-the-middle the plain TCP | Same hostile-input defences as (b); the guard still applies to what we send | The ELM327 protocol has no authentication or encryption; there is none to add on our side. Prefer Bluetooth (paired) where the adapter supports it; never use the adapter network for anything else. |
 | e | Supply chain: dependencies, GitHub Actions, build signing, the public repo | Poisoned dependency or action, a PR that changes CI, leaked keys, a counterfeit APK | Least-privilege workflow token; APK artifact only from `main`; Gradle wrapper pinned by checksum; secret scan in CI; Dependabot; release key outside the repo | Actions are still referenced by tag (owner action below); the release key is not created yet; branch protection and secret scanning are repository settings only the owner can switch on. |
@@ -47,7 +47,7 @@ evidence, is `docs/reviews/security.md`.
 
 Allowed `AT`: `ATZ` (reset), `ATI` `AT@1` `ATRV` `ATDP` `ATDPN` (read identity, voltage, protocol), `ATE0/1` `ATL0/1` `ATS0/1`
 `ATH0/1` (output format), `ATAT0/1/2` (reply-wait timing), `ATSP6` (ISO 15765-4 CAN 11-bit/500 k, the EcoSport's bus), `ATCAF1`
-(CAN auto-formatting on, the default). Plus exactly `01xx` in upper case.
+(CAN auto-formatting on, the default). Plus exactly `01xx` in upper case, and exactly `03` and `07` (read stored / pending fault codes; owner decision 2026-12-09, no argument, nothing appended).
 
 Refused, and why (each is a test case):
 
@@ -59,7 +59,7 @@ Refused, and why (each is a test case):
 | Adapter-initiated traffic | `ATWM`, `ATSW`, `ATIB`, `ATIIA`, `ATKW`, `ATSI`, `ATFI`, `ATBI` | Wake-up messages and K-line initialisation sequences |
 | Protocol search / change | `ATSP0`, `ATSPA`..., `ATTP`, `ATTPA` | Probes other physical buses |
 | Everything not on the list | `ATD`, `ATWS`, `ATST`, `ATAL`, `ATNL`, `ATM`, ... | Not needed; least privilege |
-| Every other OBD / UDS service | `03` `04` (clear DTCs) `07` `08` `09` `0A` `10` `11` `14` `22` `27` `28` `2E` `2F` `31` `3B` `3D` `85` | Anything but `01xx` can change or clear ECU state |
+| Every other OBD / UDS service | `04` (clear DTCs) and `03`/`07` with anything after them, `08` `09` `0A` `10` `11` `14` `22` `27` `28` `2E` `2F` `31` `3B` `3D` `85` | Anything but `01xx`, `03`, `07` can change or clear ECU state |
 
 Adding a command to the list is a product decision for the owner, and `CommandGuardFuzzTest.allowedSetIsExactlyThePinnedPolicy`
 is written to fail until the pinned policy in the test is changed with it.

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.kuntal.cockpit.data.DiagNote
+import androidx.compose.runtime.collectAsState
 import dev.kuntal.cockpit.data.DiagSource
 import dev.kuntal.cockpit.data.Dtc
 import dev.kuntal.cockpit.data.Fmt
@@ -89,8 +90,8 @@ private class Trend(n: Int) { val v = Array(n) { DoubleArray(30) { Double.NaN } 
 
 /**
  * Diagnose: the live OBD adapter state and every PID being read (real data from the current source), the read-only command
- * guard, and a Faults card. Fault codes are mode 03, which this app never sends, so the card says "Not read"; the demo code
- * list behind it is invented and only available while Demo data is on.
+ * guard, and a Faults card. A live adapter session reads the fault memory (modes 03 and 07; never 04, which would clear it);
+ * with Demo data on the code list is invented and labelled.
  */
 @Composable
 fun DiagnosticsScreen(state: State<VehicleUiState>, diag: DiagSource?) {
@@ -98,6 +99,7 @@ fun DiagnosticsScreen(state: State<VehicleUiState>, diag: DiagSource?) {
     val st = LocalSettings.current
     val cond = CockpitFonts.Condensed
     var showFaults by remember { mutableStateOf(false) }
+    val faults by remember(diag) { diag?.updates() ?: kotlinx.coroutines.flow.flowOf(null) }.collectAsState(initial = diag?.faults())
     val rs = remember(st.tempUnit) { rows(st.tempUnit) }
     val trend = remember { Trend(rs.size) }
     val rate = remember { RateMeter() }
@@ -131,8 +133,9 @@ fun DiagnosticsScreen(state: State<VehicleUiState>, diag: DiagSource?) {
             Box(Modifier.at(24, 456).size(352.dp, 320.dp).card())
             Icon(Ic.Key, 22, p.dim, Modifier.at(48, 475))
             Txt("Command guard", 19, 26, p.dim, Modifier.at(78, 476))
-            for ((i, t) in listOf("Mode 03 \u00B7 blocked", "Mode 04 \u00B7 blocked", "Mode 22 \u00B7 blocked").withIndex()) {
-                Row(Modifier.at(48, 636 + 44 * i).height(32.dp).pill(border = p.hair).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Txt(t, 18, 22, p.dim, weight = FontWeight.SemiBold) }
+            for ((i, t) in listOf("Mode 03 / 07 \u00B7 read", "Mode 04 \u00B7 blocked", "Mode 22 \u00B7 blocked").withIndex()) {
+                val read = i == 0
+                Row(Modifier.at(48, 636 + 44 * i).height(32.dp).pill(border = if (read) p.cyan.copy(alpha = .5f) else p.hair).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Txt(t, 18, 22, if (read) p.cyan else p.dim, weight = FontWeight.SemiBold) }
             }
             for (i in 0..3) Box(Modifier.at(400 + 189 * i, 80).size(177.dp, 120.dp).card())
             Txt("Battery", 19, 21, p.dim, Modifier.at(424, 100)); Txt("Coolant", 19, 21, p.dim, Modifier.at(613, 100)); Txt("Load", 19, 21, p.dim, Modifier.at(802, 100)); Txt("Faults", 19, 21, p.dim, Modifier.at(991, 100))
@@ -141,8 +144,8 @@ fun DiagnosticsScreen(state: State<VehicleUiState>, diag: DiagSource?) {
         // guard text with the two allowed families picked out
         val guard = buildAnnotatedString {
             append("Only "); withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("AT") }
-            append(" setup commands and "); withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("Mode 01") }
-            append(" live reads are ever sent. Everything else is blocked in code and in tests.")
+            append(" setup, "); withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("Mode 01") }
+            append(" live reads and fault reads are sent. Clearing codes and writes are blocked in code and tests.")
         }
         BasicText(guard, Modifier.at(48, 514).width(304.dp), style = TextStyle(color = p.text, fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.Normal, fontFamily = CockpitFonts.Barlow, letterSpacing = 0.012.em, platformStyle = PlatformTextStyle(includeFontPadding = false), lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)))
 
@@ -163,10 +166,17 @@ fun DiagnosticsScreen(state: State<VehicleUiState>, diag: DiagSource?) {
         ValueUnit(613, 171, value = { LiveTxt({ Fmt.temp(state.value.sample?.coolantC, st.tempUnit) }, 48, 43, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt(Units.label(st.tempUnit), 23, 28, p.dim, family = cond) })
         ValueUnit(802, 171, value = { LiveTxt({ Fmt.whole(state.value.sample?.loadPct) }, 48, 43, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt("%", 23, 28, p.dim, family = cond) })
         Box(Modifier.at(967, 80).size(177.dp, 120.dp).then(if (diag != null) Modifier.tap { showFaults = !showFaults } else Modifier))
-        Txt("Not read", 34, 31, p.text, Modifier.at(991, 124), cond, FontWeight.Bold)
-        Txt(DiagNote.BLOCKED, 18, 22, p.dim, Modifier.at(991, 158), weight = FontWeight.Normal)
+        val fl = faults
+        val (big, sub) = when {
+            diag == null -> DiagNote.NOT_READ to DiagNote.WAITING
+            fl == null -> DiagNote.NOT_READ to if (diag.demo) DiagNote.DEMO_SUB else DiagNote.WAITING
+            fl.isEmpty() -> "None" to "Stored + pending"
+            else -> fl.size.toString() to if (diag.demo) DiagNote.DEMO_SUB else (if (fl.size == 1) "Code" else "Codes") + " \u00B7 tap to see"
+        }
+        Txt(big, 34, 31, if (fl.isNullOrEmpty()) p.text else p.warn, Modifier.at(991, 124), cond, FontWeight.Bold)
+        Txt(sub, 18, 22, p.dim, Modifier.at(991, 158), weight = FontWeight.Normal)
 
-        if (showFaults && diag != null) FaultList(diag, onClose = { showFaults = false })
+        if (showFaults && diag != null) FaultList(diag, faults.orEmpty(), onClose = { showFaults = false })
         else Table(state, rs, trend, rate)
     }
 }
@@ -234,18 +244,20 @@ private fun rateFor(pid: Pid, cycleHz: Double): String {
     return Fmt.whole(hz)
 }
 
-/** The invented demo fault list: tap a code for the freeze frame. */
+/** The fault list (real codes from the adapter, or the labelled demo list): tap a code for its detail and freeze frame. */
 @Composable
-private fun FaultList(diag: DiagSource, onClose: () -> Unit) {
+private fun FaultList(diag: DiagSource, all: List<Dtc>, onClose: () -> Unit) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
-    val codes = remember { diag.faults() ?: emptyList() }
+    val codes = all.take(MAX_ROWS)
     var sel by remember { mutableIntStateOf(0) }
-    val cur: Dtc? = codes.getOrNull(sel)
+    val cur: Dtc? = codes.getOrNull(sel.coerceAtMost(codes.size - 1))
     Txt("Fault codes", 26, 29, p.text, Modifier.at(424, 232), cond, FontWeight.SemiBold)
-    DemoMark(560, 230)
+    if (diag.demo) DemoMark(560, 230)
     PillBtn(1000, 220, 120, "Close", onClose, h = 56)
-    Para(DiagNote.EXPLAIN + " The app only ever sends setup commands and Mode 01 reads.", 19, 25, p.dim, 700, Modifier.at(424, 284))
+    Para(if (diag.demo) DiagNote.EXPLAIN_DEMO else DiagNote.EXPLAIN_REAL, 19, 25, p.dim, 560, Modifier.at(424, 284))
+    if (codes.isEmpty()) Txt(if (diag.faults() == null) DiagNote.WAITING else "No fault codes stored or pending", 22, 26, p.text, Modifier.at(424, 360), weight = FontWeight.SemiBold)
+    if (all.size > MAX_ROWS) Txt("+${all.size - MAX_ROWS} more", 18, 22, p.dim, Modifier.at(990, 530).width(130.dp), align = TextAlign.End)
     codes.forEachIndexed { i, c ->
         val on = i == sel
         Box(Modifier.at(414, 342 + 66 * i).size(716.dp, 60.dp).then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else Modifier).tap { sel = i }) {
@@ -258,7 +270,7 @@ private fun FaultList(diag: DiagSource, onClose: () -> Unit) {
         Box(Modifier.at(414, 552).size(716.dp, 1.dp).background(p.hair))
         Para(cur.detail, 20, 26, p.text, 690, Modifier.at(424, 566))
         val f = cur.freeze
-        if (f == null) Txt("No freeze frame stored for this code", 19, 24, p.dim, Modifier.at(424, 626))
+        if (f == null) Txt(if (diag.demo) "No freeze frame stored for this code" else "Freeze frame not read (Mode 02 is not used)", 19, 24, p.dim, Modifier.at(424, 626))
         else {
             Txt("Freeze frame", 19, 21, p.dim, Modifier.at(424, 622))
             val cells = listOf("RPM" to Fmt.grouped(f.rpm), "Speed" to "${f.speedKmh} km/h", "Coolant" to "${f.coolantC} \u00B0C", "Load" to "${f.loadPct} %", "Boost" to "${f.boostKpa} kPa", "Fuel trim" to Fmt.signed(f.fuelTrimPct, 1) + " %")
@@ -269,3 +281,6 @@ private fun FaultList(diag: DiagSource, onClose: () -> Unit) {
         }
     }
 }
+
+/** Rows that fit between the explanation and the detail panel. */
+private const val MAX_ROWS = 3
