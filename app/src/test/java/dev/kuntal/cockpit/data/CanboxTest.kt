@@ -73,3 +73,33 @@ class CanboxTest {
         assertTrue((0L until 12_000L step 2_000L).any { RadarSweep.at(it).max() == 3 })
     }
 }
+
+class FrameCanboxSourceTest {
+    private fun frame(type: Int, vararg d: Int): ByteArray {
+        val body = byteArrayOf(type.toByte(), d.size.toByte()) + d.map { it.toByte() }.toByteArray()
+        return byteArrayOf(0x2E) + body + byteArrayOf(((body.sumOf { it.toInt() and 0xFF } and 0xFF) xor 0xFF).toByte())
+    }
+
+    @org.junit.Test fun decodedFramesBecomeTheScreensState() = kotlinx.coroutines.test.runTest {
+        val bytes = frame(0x24, 0x10) + frame(0x21, 0b1110_0000, 0b1000_0011, 0x2C, 0x2C, 0, 31) + frame(0x22, 0, 2, 3, 0) + frame(0x25, 0x08)
+        val readings = dev.kuntal.cockpit.vehicle.canbox.RaiseFord.readings({ java.io.ByteArrayInputStream(bytes) })
+        val last = FrameCanboxSource(readings).states().toList().last()
+        org.junit.Assert.assertEquals(setOf(Door.RearLeft), last.doorsOpen)
+        org.junit.Assert.assertEquals("Rear left door open", last.doorSummary)
+        org.junit.Assert.assertEquals(22.0, last.climate!!.setC!!, 0.0); org.junit.Assert.assertEquals(3, last.climate!!.fan)
+        org.junit.Assert.assertTrue(last.climate!!.acOn && last.climate!!.recirc && last.climate!!.face)
+        org.junit.Assert.assertEquals(31.0, last.outsideC!!, 0.0)
+        org.junit.Assert.assertEquals(listOf(0, 2, 3, 0), last.radar!!.rear); org.junit.Assert.assertEquals(2, last.radar!!.rearIndex)
+        org.junit.Assert.assertTrue(last.reverse)
+        // fields this dialect never sends stay unknown, never zero
+        org.junit.Assert.assertNull(last.tyresBar); org.junit.Assert.assertNull(last.odometerKm); org.junit.Assert.assertNull(last.steeringDeg)
+    }
+
+    @org.junit.Test fun climateOffShowsNoSetPoint() {
+        val r = dev.kuntal.cockpit.vehicle.canbox.CanboxReading(climate = dev.kuntal.cockpit.vehicle.canbox.ClimateReading(
+            power = false, acOn = true, recirc = false, auto = false, dual = false, defrost = false, face = false, mid = false, feet = false,
+            fan = 5, setC = 21.0, setRightC = null, lo = false, hi = false))
+        val s = FrameCanboxSource.toState(r)
+        org.junit.Assert.assertFalse(s.climate!!.acOn); org.junit.Assert.assertNull(s.climate!!.setC); org.junit.Assert.assertNull(s.radar)
+    }
+}

@@ -77,6 +77,21 @@ class HiworldTests(unittest.TestCase):
         self.assertEqual([f.type for f in frames], [0x11])
 
 
+class GoldenTests(unittest.TestCase):
+    """tools/canbox_golden.tsv is shared with the Kotlin CanboxFrameParserTest: both parsers must agree on every frame."""
+
+    def test_every_golden_frame(self):
+        import os
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "canbox_golden.tsv")
+        rows = [l.rstrip("\n").split("\t") for l in open(path) if l.strip() and not l.startswith("#")]
+        self.assertGreaterEqual(len(rows), 5)
+        for name, proto, raw, typ, data, _prov in rows:
+            frames = FrameParser(proto).feed(bytes.fromhex(raw))
+            self.assertEqual(len(frames), 1, name)
+            self.assertEqual(frames[0].type, int(typ, 16), name)
+            self.assertEqual(frames[0].data, bytes.fromhex(data), name)
+
+
 class CensusTests(unittest.TestCase):
     def test_counts_and_distinct(self):
         clock = iter(range(100))

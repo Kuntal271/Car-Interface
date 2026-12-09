@@ -1,0 +1,7 @@
+# Golden Canbox frames shared by tools/test_canbox_decode.py and the Kotlin CanboxFrameParserTest.
+# name	proto	raw hex	type	data hex	provenance
+hangup	raise	2E 20 02 0A 02 D1	20	0A02	real capture (forum)
+xda_21	raise	2E 21 05 00 10 00 00 00 C9	21	0010000000	real capture (XDA)
+xda_22	raise	2E 22 04 01 01 01 01 D5	22	01010101	real capture (XDA)
+xda_23	raise	2E 23 04 01 01 01 01 D4	23	01010101	real capture (XDA)
+hiworld_12	hiworld	5A A5 07 12 00 00 80 00 00 00 00 98	12	00008000000000	synthetic (smartgauges checksum formula)

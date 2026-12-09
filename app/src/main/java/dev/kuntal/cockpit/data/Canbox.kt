@@ -4,12 +4,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /*
- * Canbox data: doors, lights, climate, parking radar, steering, tyres. The real source (the head unit's vendor service, or a UART tap)
- * does not exist yet, so everything here is behind [CanboxSource] and the only implementation is [MockCanbox]. Every field the car
+ * Canbox data: doors, lights, climate, parking radar, steering, tyres, behind [CanboxSource]. [MockCanbox] is the labelled demo car;
+ * [FrameCanboxSource] maps decoded Raise-Ford frames (the :vehicle canbox decoder). The link from the unit to Android is still open. Every field the car
  * may never send is nullable: a null is hidden by the screens, never shown as zero.
  */
 
@@ -118,4 +119,36 @@ class MockCanbox(private val seed: Long = 1L, private val tickMs: Long = 500L) :
         var t = 0L
         while (true) { emit(at(t)); delay(tickMs); t += tickMs }
     }.distinctUntilChanged()
+}
+
+/**
+ * The real Canbox, from decoded frames ([dev.kuntal.cockpit.vehicle.canbox.RaiseFord]). Only what the dialect sends is filled in;
+ * everything else stays null and is hidden. How the bytes reach Android (vendor service, UART bridge) is decided after recon on the
+ * unit (docs/CANBOX-FRAMES.md section 6), so this takes any stream of readings.
+ */
+class FrameCanboxSource(private val readings: Flow<dev.kuntal.cockpit.vehicle.canbox.CanboxReading>) : CanboxSource {
+    override fun states(): Flow<CanboxState> = readings.map(::toState).distinctUntilChanged()
+
+    companion object {
+        fun toState(r: dev.kuntal.cockpit.vehicle.canbox.CanboxReading): CanboxState {
+            val doors = buildSet {
+                if (r.doorFrontLeft == true) add(Door.FrontLeft); if (r.doorFrontRight == true) add(Door.FrontRight)
+                if (r.doorRearLeft == true) add(Door.RearLeft); if (r.doorRearRight == true) add(Door.RearRight)
+                if (r.tailgate == true) add(Door.Trunk)
+            }
+            val climate = r.climate?.let { c ->
+                if (!c.power) Climate(acOn = false, setC = null, fan = 0)
+                else Climate(acOn = c.acOn, setC = c.setC, fan = c.fan.coerceIn(0, 7), face = c.face, feet = c.feet, defrost = c.defrost, recirc = c.recirc)
+            }
+            val radar = if (r.rearRadar == null && r.frontRadar == null) null else Radar(front = r.frontRadar ?: List(4) { 0 }, rear = r.rearRadar ?: List(4) { 0 })
+            return CanboxState(
+                doorsOpen = doors,
+                outsideC = r.outsideC,
+                climate = climate,
+                radar = radar,
+                // Unverified: on Ford Raise boxes the rear sensors switch on with reverse gear, and the dialect has no reverse bit.
+                reverse = r.rearRadarOn == true,
+            )
+        }
+    }
 }
