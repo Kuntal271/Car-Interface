@@ -179,7 +179,7 @@ limits requests per day, and keeps no audio or transcripts. The APK never contai
 ## 4. Every control, as a voice action
 
 Inventory of the controls in the app today, from `Dest`, `Settings`, `AudioSettings`, `MediaSource`, `QuickPanel`, the screens'
-buttons and `AppLauncher`. Actions take enum parameters instead of being one tool per button: 28 tools cover over 90 controls, which
+buttons and `AppLauncher`. Actions take enum parameters instead of being one tool per button: about 40 tools cover every control, which
 keeps Claude's tool choice accurate and the cached prefix small.
 
 ### 4.1 Navigation and system
