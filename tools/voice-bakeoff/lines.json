@@ -1,0 +1,26 @@
+{
+  "note": "Meg's 20 bake-off replies. hi and hinglish lines carry a Devanagari copy (deva) for the voices; hinglish lines also keep the Latin text (latin) for captions and for the script round. Moods are Meg's fixed set.",
+  "audition": ["e1", "g1"],
+  "lines": [
+    {"id": "e1", "lang": "en", "mood": "warm", "text": "Morning! The engine's warm and everything looks normal. Want your usual playlist?"},
+    {"id": "e2", "lang": "en", "mood": "cheerful", "text": "Nice drive! Forty-two kilometres, and your best fuel economy this week."},
+    {"id": "e3", "lang": "en", "mood": "calm", "text": "Traffic's slow, so I'll keep it simple. Volume is down to eight and night mode is on."},
+    {"id": "e4", "lang": "en", "mood": "concerned", "text": "Heads up. Coolant is at one hundred and eight degrees and rising. Please pull over when it's safe."},
+    {"id": "e5", "lang": "en", "mood": "apologetic", "text": "Sorry, I didn't catch that. Could you say it once more?"},
+    {"id": "e6", "lang": "en", "mood": "playful", "text": "Parked and plugged in? Perfect. Shall I play something loud, or are we being responsible today?"},
+    {"id": "e7", "lang": "en", "mood": "concerned", "text": "P zero two nine nine means the turbo is making less boost than asked. A boost leak is the usual cause, so have it checked this week."},
+    {"id": "h1", "lang": "hi", "mood": "warm", "text": "नमस्ते! इंजन गरम हो गया है, सब ठीक लग रहा है। कौन सा गाना लगाऊँ?"},
+    {"id": "h2", "lang": "hi", "mood": "cheerful", "text": "बहुत बढ़िया! आज की ड्राइव में माइलेज इस हफ़्ते का सबसे अच्छा रहा।"},
+    {"id": "h3", "lang": "hi", "mood": "calm", "text": "ठीक है, आवाज़ आठ पर कर दी है और नाइट मोड चालू है।"},
+    {"id": "h4", "lang": "hi", "mood": "concerned", "text": "ध्यान दीजिए, इंजन का तापमान एक सौ आठ डिग्री है और बढ़ रहा है। सुरक्षित जगह पर गाड़ी रोक लीजिए।"},
+    {"id": "h5", "lang": "hi", "mood": "apologetic", "text": "माफ़ कीजिए, मैं ठीक से सुन नहीं पाई। एक बार फिर से बोलिए?"},
+    {"id": "h6", "lang": "hi", "mood": "calm", "text": "आज की अठारह किलोमीटर वाली ट्रिप हटा दूँ? हाँ या ना बोलिए।"},
+    {"id": "g1", "lang": "hi-en", "mood": "warm", "latin": "Theek hai, volume nine kar diya aur screen thodi dim kar di.", "text": "ठीक है, वॉल्यूम नाइन कर दिया और स्क्रीन थोड़ी डिम कर दी।"},
+    {"id": "g2", "lang": "hi-en", "mood": "cheerful", "latin": "Wah! Aaj ka trip ekdum smooth tha, average speed fifty-eight rahi.", "text": "वाह! आज का ट्रिप एकदम स्मूथ था, एवरेज स्पीड फिफ्टी-एट रही।"},
+    {"id": "g3", "lang": "hi-en", "mood": "concerned", "latin": "Battery voltage low hai, sirf eleven point six volts. Engine start karke rakhiye.", "text": "बैटरी वोल्टेज लो है, सिर्फ़ इलेवन पॉइंट सिक्स वोल्ट्स। इंजन स्टार्ट करके रखिए।"},
+    {"id": "g4", "lang": "hi-en", "mood": "apologetic", "latin": "Sorry yaar, Spotify abhi connect nahi ho raha. Bluetooth se chala doon?", "text": "सॉरी यार, स्पॉटिफ़ाई अभी कनेक्ट नहीं हो रहा। ब्लूटूथ से चला दूँ?"},
+    {"id": "g5", "lang": "hi-en", "mood": "playful", "latin": "Itna loud? Theek hai, party mode on! Bas padosiyon ka dhyaan rakhna.", "text": "इतना लाउड? ठीक है, पार्टी मोड ऑन! बस पड़ोसियों का ध्यान रखना।"},
+    {"id": "g6", "lang": "hi-en", "mood": "calm", "latin": "Fault code P zero two nine nine hai, turbo boost kam aa raha hai. Garage mein check karwa lijiye.", "text": "फ़ॉल्ट कोड पी ज़ीरो टू नाइन नाइन है, टर्बो बूस्ट कम आ रहा है। गैराज में चेक करवा लीजिए।"},
+    {"id": "g7", "lang": "hi-en", "mood": "warm", "latin": "Good morning! Bahar twenty-four degree hai, AC chala doon?", "text": "गुड मॉर्निंग! बाहर ट्वेंटी-फ़ोर डिग्री है, एसी चला दूँ?"}
+  ]
+}
