@@ -126,6 +126,16 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val forcedOverlay = remember { if (DebugHooks.snapshot) SnapshotFixtures.overlayFor(DebugHooks.screen) else null }
     val overlay = rememberOverlay(state, canbox, data.demo, volume, screen, quick, forcedOverlay, settings)
     var notice by remember { mutableStateOf<String?>(null) }
+    // Trip export: the system save dialog (USB stick, Downloads...), or the app's own folder when the unit has no such dialog.
+    var pendingExport by remember { mutableStateOf<List<dev.kuntal.cockpit.data.TripRecord>>(emptyList()) }
+    val exportPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val trips = pendingExport; pendingExport = emptyList()
+        notice = if (uri == null) "Export cancelled" else TripExport.write(ctx, uri, trips)
+    }
+    val exportTrips: (List<dev.kuntal.cockpit.data.TripRecord>) -> String = { trips ->
+        try { pendingExport = trips; exportPicker.launch(TripExport.fileName()); "Choose where to save the CSV" }
+        catch (_: android.content.ActivityNotFoundException) { pendingExport = emptyList(); TripExport.save(ctx, trips) }
+    }
     LaunchedEffect(homePresses) { if (homePresses > 0) screen = Dest.Home }
     // A launcher is never "finished" by BACK: from a sub-screen it goes Home, on Home it does nothing. Finishing the activity cleared the
     // ViewModel, which closed the adapter link and reset every trip counter (see docs/reviews/monkey.md, MONKEY-14).
@@ -170,7 +180,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Parking -> ParkingScreen(radar, reverse, onExit = { screen = Dest.Car }, onOpenCamera = { launch("camera", "camera") })
                     Dest.Diagnostics -> DiagnosticsScreen(state, data.diag)
                     Dest.Sound -> SoundScreen(data.audio, volume) { launch("eq", "equalizer") }
-                    Dest.Trips -> TripsScreen(state, data, nowMs, java.time.ZoneId.systemDefault(), { trips -> TripExport.save(ctx, trips) }) { notice = it }
+                    Dest.Trips -> TripsScreen(state, data, nowMs, java.time.ZoneId.systemDefault(), { trips -> exportTrips(trips) }) { notice = it }
                     Dest.Media -> {
                         val eq = data.audio?.state?.collectAsStateWithLifecycle()
                         MediaScreen(data.media, volume, eq?.value?.preset, onSound = { screen = Dest.Sound }, onRadio = { if (data.demo) screen = Dest.RadioDemo else launch("radio", "radio") }, onOpenPlayer = { launch("media", "media") }, onGrantAccess = {

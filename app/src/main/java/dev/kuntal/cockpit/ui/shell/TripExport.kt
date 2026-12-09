@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.ui.shell
 
 import android.content.Context
+import android.net.Uri
 import dev.kuntal.cockpit.data.TripCsv
 import dev.kuntal.cockpit.data.TripRecord
 import java.io.File
@@ -8,12 +9,26 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** Writes the trips as CSV into the app's own storage folder (no permission needed) and returns the line to show the owner. */
+/**
+ * Trips as CSV. [write] saves to a place the owner picked in the system's save dialog (a USB stick, Downloads, a cloud drive);
+ * [save] is the fallback for a unit without that dialog: the app's own storage folder, no permission needed.
+ */
 object TripExport {
+    fun fileName(zone: ZoneId = ZoneId.systemDefault()): String =
+        "trips-" + DateTimeFormatter.ofPattern("yyyyMMdd-HHmm").format(LocalDateTime.now(zone)) + ".csv"
+
+    private fun count(n: Int) = "$n trip${if (n == 1) "" else "s"}"
+
+    fun write(ctx: Context, uri: Uri, trips: List<TripRecord>, zone: ZoneId = ZoneId.systemDefault()): String = try {
+        val out = ctx.contentResolver.openOutputStream(uri, "wt") ?: error("no stream")
+        out.bufferedWriter().use { it.write(TripCsv.build(trips, zone)) }
+        "Saved ${count(trips.size)} as CSV"
+    } catch (_: Exception) { "Could not save the CSV file there" }
+
     fun save(ctx: Context, trips: List<TripRecord>, zone: ZoneId = ZoneId.systemDefault()): String = try {
         val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "exports").apply { mkdirs() }
-        val f = File(dir, "trips-" + DateTimeFormatter.ofPattern("yyyyMMdd-HHmm").format(LocalDateTime.now(zone)) + ".csv")
+        val f = File(dir, fileName(zone))
         f.writeText(TripCsv.build(trips, zone))
-        "Saved ${f.name} (${trips.size} trip${if (trips.size == 1) "" else "s"}) to the unit's storage"
+        "Saved ${f.name} (${count(trips.size)}) to the unit's storage"
     } catch (_: Exception) { "Could not save the CSV file" }
 }
