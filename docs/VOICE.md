@@ -22,13 +22,12 @@ app does that), and an always-open microphone stream to the cloud.
 
 ## 2. Languages and models
 
-Meg speaks **English, Hindi, Hinglish and Bengali**. She answers in the language the driver used, so Hinglish gets a
-Hinglish reply. Every turn carries a `lang` tag (`en`, `hi`, `hi-en`, `bn`) from the speech recogniser, so the right voice
+Meg speaks **English, Hindi and Hinglish**. Bengali is out of scope. She answers in the language the driver used, so Hinglish gets a
+Hinglish reply. Every turn carries a `lang` tag (`en`, `hi`, `hi-en`) from the speech recogniser, so the right voice
 speaks the reply.
 
 How sure each pick is: the vals.ai pages were read directly (VoiceCodeBench and the Vals Index, 9 Dec 2026). **vals.ai has no
-Hindi, Bengali or code-switched speech benchmark.** VoiceCodeBench is 300 English workplace clips, and MGSM (multilingual maths,
-where vals found Bengali the weakest language for every model) is archived. So the Indian-language picks below rest on vendor
+Hindi or code-switched speech benchmark.** VoiceCodeBench is 300 English workplace clips, and MGSM (multilingual maths) is archived. So the Indian-language picks below rest on vendor
 documentation and vendor-run tests. They are the candidates for a bake-off on recordings made in this car (section 2.4), not settled choices.
 
 ### 2.1 Speech to text
@@ -49,32 +48,35 @@ first partial is what counts for voice. Vals also finds that dates, times, plain
 "effectively solved"; the failures are in URLs, e-mail addresses, file paths and commands. Meg's commands are mostly plain numbers
 ("volume 12", "redline 6200"), so in English any of the top streaming models will do. **Language coverage decides the pick, not this table.**
 
-Language support for Meg's four languages:
+Language support for Meg's three languages:
 
-| Option | English | Hindi | Hinglish (code-switched) | Bengali | Notes |
-| --- | --- | --- | --- | --- | --- |
-| Deepgram Nova-3 | yes | yes | **yes**: `language=multi`; Deepgram's launch post lists Hindi among its 10 code-switching languages | **not confirmed**: no source found lists Bengali for Nova-3, and Bengali is not in the code-switching set | #5 on VoiceCodeBench (English); Hindi numeral formatting not supported in multilingual mode (third-party report, May 2026) |
-| Sarvam Saaras v3 / v4 | en-IN | yes | yes (built for code-mixed Indian speech) | **yes** (all 22 scheduled Indian languages + English) | Streaming over WebSocket; vendor claims < 250 ms median. One developer measured ~0.77 s to the final result and got no partial results. Not on vals.ai |
-| AI4Bharat IndicConformer (open weights) | no | yes | partly | yes | Could self-host on Modal GPU; no 2026 numbers found |
-| On-device (Vosk / Android offline) | yes | yes (Vosk small Hindi model) | through phrase lists | **to verify** on the unit | Grammar mode only, for the fast path |
+| Option | English | Hindi | Hinglish (code-switched) | Notes |
+| --- | --- | --- | --- | --- |
+| Deepgram Nova-3 | yes | yes | **yes**: `language=multi`; Deepgram's launch post lists Hindi among its 10 code-switching languages | #5 on VoiceCodeBench (English); Hindi numeral formatting not supported in multilingual mode (third-party report, May 2026) |
+| Sarvam Saaras v3 / v4 | en-IN | yes | yes (built for code-mixed Indian speech) | Streaming over WebSocket; vendor claims < 250 ms median. One developer measured ~0.77 s to the final result and got no partial results. Not on vals.ai |
+| AI4Bharat IndicConformer (open weights) | no | yes | partly | Could self-host on Modal GPU; no 2026 numbers found |
+| On-device (Vosk / Android offline) | yes | yes (Vosk small Hindi model) | through phrase lists | Grammar mode only, for the fast path |
 
 Decision (to confirm by the bake-off):
-- **Cloud STT: Sarvam Saaras** (current streaming model) as the primary, because it is the only candidate found that covers all four,
-  including Bengali and code-mixing. **Deepgram Nova-3 multilingual** is the runner-up for English and Hinglish, and the fallback if Sarvam is down.
+- **Cloud STT: Deepgram Nova-3 multilingual** (`language=multi`) as the primary. It covers all three languages including
+  Hindi-English code-switching, it is the only candidate measured by vals.ai (#5 on English, 2.17 s to first partial), it streams
+  partial results for live captions, and keyterm prompting carries "Meg", app names and fault-code prefixes. Watch: Hindi numbers are
+  not formatted as digits in multilingual mode, so "volume baarah" arrives as words; the grammar and `SpokenText` parse Hindi number
+  words either way.
+- **Runner-up: Sarvam Saaras** (current streaming model), built for code-mixed Indian speech. It wins if the bake-off shows Nova-3
+  missing Hindi-heavy commands. It is also the fallback if Deepgram is down.
 - **On the device:** a grammar-mode recogniser for English and Hindi (Hinglish phrases written in Latin script), for the offline fast
-  path. Bengali goes to the cloud until an offline Bengali recogniser is verified on the unit.
-
-So, to "Nova-3 understands Hinglish and Bengali": **Hinglish yes, Bengali not shown.** That is why it is the runner-up.
+  path.
 
 ### 2.2 The brain: an LLM with tools
 
 The framework is a **cascade**: speech to text, then a large model that does the work by calling the app's actions as tools, then
 text to speech. That is the right shape for Meg:
 - the model sees text and calls typed tools, so every action stays checkable (schemas, confirmations, the coverage test);
-- each stage can be swapped per language (Sarvam for Bengali, Deepgram for English) without touching the rest;
+- each stage can be swapped per language (Sarvam for Hindi-heavy speech, Deepgram for the rest) without touching the rest;
 - the offline fast path skips the model completely.
 
-The alternative, one speech-to-speech model, gives lower latency on easy turns but is weaker on Bengali, harder to give a strict
+The alternative, one speech-to-speech model, gives lower latency on easy turns but is weaker on Hindi, harder to give a strict
 tool contract, and has no offline path. It is not chosen.
 
 What vals.ai shows ([Vals Index](https://www.vals.ai/benchmarks/vals_index) v2.2, 8 Dec 2026; finance, coding, legal and tax agent work):
@@ -91,9 +93,9 @@ These are long agent tasks. A Meg turn is one utterance and one to three tool ca
 price, speed and language quality decide the tier.
 
 Decision: **two Claude tiers, picked by the router on the device:**
-- **Sonnet 5.5** for every Hindi, Hinglish and Bengali turn, and for "explain and advise" turns in any language (fault codes, trip
-  analysis). It is #2 on the index, within 0.6 points of #1. Bengali is the language where vals saw every model do worst on MGSM, so
-  the stronger tier gets the harder languages until the bake-off says otherwise.
+- **Sonnet 5.5** for every Hindi and Hinglish turn, and for "explain and advise" turns in any language (fault codes, trip
+  analysis). It is #2 on the index, within 0.6 points of #1. The stronger tier gets the non-English turns until the bake-off shows
+  Haiku handles them as well.
 - **Haiku 5.5** for English command turns: one sentence, one tool. Its price rises 5x above 100k tokens of context (Vals); Meg's
   requests stay around 6k.
 - An open-weights model self-hosted on Modal is possible behind the same interface. The best open models on the index score about
@@ -102,21 +104,20 @@ Decision: **two Claude tiers, picked by the router on the device:**
 Request shape (both tiers): streaming Messages API with client tools (`strict: true`, `eager_input_streaming: true`),
 `tool_choice: auto`, `effort: low`, prompt caching on the stable prefix (tools, then system prompt), and the server-side model
 fallback for refusals. The tool loop runs in the app, because the tools act on the app. Tool names and schemas stay English; the
-system prompt tells Meg to reply in the turn's `lang`, in native script for Hindi and Bengali (better for TTS) and in Latin script for
+system prompt tells Meg to reply in the turn's `lang`, in Devanagari for Hindi (better for TTS) and in Latin script for
 Hinglish.
 
 ### 2.3 Text to speech
 
 vals.ai has no TTS leaderboard.
-- **Default: Android `TextToSpeech`**, offline and free. Google's TTS engine has en-IN, hi-IN and bn-IN voices; check the voice data is
+- **Default: Android `TextToSpeech`**, offline and free. Google's TTS engine has en-IN and hi-IN voices; check the voice data is
   installed on the Palm Bay.
-- **Optional cloud voice: Sarvam Bulbul v3** (en-IN, Hindi and Bengali among its 11 languages). It was the most preferred for
-  naturalness in a blind study that Sarvam cites. A July 2026 third-party comparison has it leading for Bengali by a smaller margin,
-  with ElevenLabs close. Use it if the built-in voice sounds too flat for "Meg".
+- **Optional cloud voice: Sarvam Bulbul v3** (en-IN and Hindi among its 11 languages). It was the most preferred for
+  naturalness in a blind study that Sarvam cites; ElevenLabs is the closest competitor in a July 2026 third-party comparison. Use it if the built-in voice sounds too flat for "Meg".
 
 ### 2.4 Bake-off before building V1
 
-Record 120 commands in the car: 30 per language, at idle and at 80 km/h with music on, and include numbers, app names and fault codes.
+Record 90 commands in the car: 30 each in English, Hindi and Hinglish, at idle and at 80 km/h with music on, and include numbers, app names and fault codes.
 Run them through Sarvam, Deepgram Nova-3 multilingual and the on-device recogniser. Then score each transcript the vals way: the
 turn passes only if Claude calls the right tool with the right arguments. The winner per language goes into config. The same set
 becomes the regression test for prompts and model upgrades.
@@ -130,7 +131,7 @@ becomes the regression test for prompts and model upgrades.
  steering key (hold)    ├──► AEC + noise suppression ─►  (Vosk grammar, ~150 phrases)         (one entry per    (≤ 2 short
  mic button / dock      ┘    Silero VAD (end of speech)       │ no confident match            control; same      sentences)
                              audio focus: duck media          ▼                               code the UI calls)
-                                                         Sarvam / Deepgram (stream) ─► Router ─► Claude (tools) ───┘
+                                                         Deepgram / Sarvam (stream) ─► Router ─► Claude (tools) ───┘
                                                                                      Haiku 5.5 │ Sonnet 5.5
                                                                     Sonnet 5.5 │ Haiku 5.5 (EN commands)
                                                                     via meg-gateway on Modal (keys live there, not in the APK)
@@ -163,9 +164,9 @@ becomes the regression test for prompts and model upgrades.
 
 1. **Local grammar (fast path).** The phrase grammar is generated from the action registry: each action lists its phrases and slots
    ("volume {0..30}", "{next|skip} {song|track}", "open {screen}"), in English and Hindi/Hinglish ("gaana badlo", "awaaz badhao",
-   "trips kholo"); Bengali phrases are added once an offline Bengali recogniser is verified. On a match above the confidence threshold the action runs at once.
+   "trips kholo"). On a match above the confidence threshold the action runs at once.
    This path needs no network and no key.
-2. **Router.** On no match it decides between tiers with plain rules: any turn tagged `hi`, `hi-en` or `bn` picks Sonnet; in English,
+2. **Router.** On no match it decides between tiers with plain rules: any turn tagged `hi` or `hi-en` picks Sonnet; in English,
    words such as *why, explain, what does, normal, should I, fault, code, trip summary* pick Sonnet and everything else picks Haiku. The rules are a pure function with tests. If the gateway cannot be
    reached, Meg says "I can only do quick commands offline" and lists three examples.
 3. **Claude.** It gets the same actions as tools (section 4), a short system prompt (who Meg is, the safety rules, reply length) and
@@ -207,13 +208,13 @@ changed ("Volume 12"); Meg shows it as a caption toast too.
 - **One `Tts` interface, two engines.** `AndroidTts` (offline, default) and `BulbulTts` (Sarvam, through the gateway). The engine
   is picked per turn: the cloud voice when it is switched on and the network is up, else Android. If the cloud voice has not started
   within 600 ms, the Android voice speaks instead, so Meg is never silent.
-- **Voice by language.** The turn's `lang` picks the voice: `en` → en-IN, `hi` and `hi-en` → hi-IN, `bn` → bn-IN. One
+- **Voice by language.** The turn's `lang` picks the voice: `en` → en-IN, `hi` and `hi-en` → hi-IN. One
   female voice per language with the same speed and pitch, so it sounds like one Meg. If a voice is missing on the unit, Meg answers
   in English and the captions say why.
-- **Text the voice can read.** Claude writes Hindi in Devanagari and Bengali in Bengali script. Hinglish replies come back in Latin
+- **Text the voice can read.** Claude writes Hindi in Devanagari. Hinglish replies come back in Latin
   script for the captions, and a Devanagari copy (`speak` field) goes to the hi-IN voice, which reads Latin-script Hindi badly. A
   pure `SpokenText` formatter turns units and codes into words before TTS: "1.2 bar" → "one point two bar" / "ek dashamlav do bar",
-  "P0299" → "P zero two nine nine", "6200 rpm" → "six thousand two hundred r p m". It has JVM tests in all four languages.
+  "P0299" → "P zero two nine nine", "6200 rpm" → "six thousand two hundred r p m". It has JVM tests in all three languages.
 - **Streaming.** The reply is spoken sentence by sentence as Claude streams it, so the first sentence starts before the last one is
   written. The cloud voice streams audio chunks the same way.
 - **Common phrases cached.** "Okay", "Done", "Volume 12" and the confirmation prompts are rendered once per voice and kept on
@@ -357,15 +358,14 @@ Measure on the gateway before trusting this estimate.
 | Phase | Scope | Needs |
 | --- | --- | --- |
 | **V0** | Action registry and `CockpitActions` refactor, coverage test, mic button, Vosk grammar, Android TTS, Meg orb and captions. Fully offline. | Vosk model in assets (~40 MB) |
-| **V1** | Bake-off (section 2.4), meg-gateway on Modal, Sarvam / Deepgram streaming, Claude tool loop (Sonnet/Haiku), router, confirmations, undo, all four languages | Modal account; Anthropic, Sarvam and Deepgram keys as Modal Secrets |
+| **V1** | Bake-off (section 2.4), meg-gateway on Modal, Deepgram / Sarvam streaming, Claude tool loop (Sonnet/Haiku), router, confirmations, undo, English, Hindi and Hinglish | Modal account; Anthropic, Sarvam and Deepgram keys as Modal Secrets |
 | **V2** | "Hey Meg" wake word, steering-key hold, barge-in | openWakeWord model trained for "Hey Meg"; Canbox link verified |
 | **V3** | Proactive Meg: speaks a new fault code once, warns on overheating or low voltage, and gives a trip summary at engine off | V1 |
 
 ## 9. Open questions
 
-- Decided: English, Hindi, Hinglish and Bengali; gateway on Modal.
-- Does the Palm Bay have an offline Bengali recogniser and bn-IN TTS voice data? Check on the unit.
-- Bengali speakers in the car: Kolkata or Bangladeshi Bengali? Bulbul and other voices differ between them.
+- Decided: English, Hindi and Hinglish (Bengali out of scope); gateway on Modal.
+- Does the Palm Bay have an offline Hindi recogniser and hi-IN TTS voice data installed? Check on the unit.
 - Should Meg's voice be the unit's TTS voice, or a cloud voice with more character?
 
 ## Sources

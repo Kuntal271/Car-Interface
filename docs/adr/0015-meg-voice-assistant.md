@@ -12,13 +12,13 @@ Full design and benchmark notes: [docs/VOICE.md](../VOICE.md).
 - One `VoiceAction` registry (pure Kotlin, `voice/core`) and one `CockpitActions` facade. The screens and Meg call the same facade.
   `VoiceCoverageTest` fails the build when a `Settings` field, `Dest`, `SettingsPage`, `MediaSource` or `AudioSettings` method has
   no action and is not listed in `NOT_VOICE` with a reason.
-- Languages: English, Hindi, Hinglish and Bengali; Meg replies in the language she was spoken to.
+- Languages: English, Hindi and Hinglish (Bengali out of scope); Meg replies in the language she was spoken to.
 - A cascade: speech to text, then Claude doing the work through the registry as tools, then text to speech. A local grammar,
   generated from the registry and run by an on-device recogniser, handles common English and Hindi/Hinglish commands offline.
-  Anything else goes to cloud STT: Sarvam Saaras (the only candidate found covering all four languages, Bengali and code-mixing
-  included), with Deepgram Nova-3 multilingual as the runner-up for English and Hinglish. vals.ai has no Indian-language speech
+  Anything else goes to cloud STT: Deepgram Nova-3 multilingual (Hindi-English code-switching, measured on vals.ai VoiceCodeBench),
+  with Sarvam Saaras as the runner-up for Hindi-heavy speech. vals.ai has no Indian-language speech
   benchmark, so a bake-off on recordings from the car confirms the pick before V1.
-- Claude tiers picked by an on-device router: Sonnet 5.5 (#2 on the Vals Index) for Hindi, Hinglish, Bengali and explain turns;
+- Claude tiers picked by an on-device router: Sonnet 5.5 (#2 on the Vals Index) for Hindi, Hinglish and explain turns;
   Haiku 5.5 for English command turns.
 - Android TextToSpeech for replies; a short reply policy; confirmation for destructive actions; refusals of typing-heavy actions above 5 km/h.
 - Cloud keys live on a small gateway (meg-gateway), a Modal web endpoint with one warm container (not a Modal Sandbox). The unit holds a per-device token in the Android Keystore.
