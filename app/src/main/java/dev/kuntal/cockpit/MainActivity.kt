@@ -13,6 +13,7 @@ import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.perf.FrameMeter
 import dev.kuntal.cockpit.perf.Perf
 import dev.kuntal.cockpit.perf.PerfMode
+import dev.kuntal.cockpit.data.SessionRecorder
 import dev.kuntal.cockpit.ui.screens.SettingsPage
 import dev.kuntal.cockpit.ui.shell.Dest
 
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
         DebugHooks.perf = dev.perf
         DebugHooks.freeze = dev.freeze
         DebugHooks.flatten = dev.flatten
+        DebugHooks.replayFile = dev.replay?.let { java.io.File(java.io.File(filesDir, SessionRecorder.DIR), it) }
         DebugHooks.pinMode = dev.perfMode?.let { n -> PerfMode.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } }
         DebugHooks.pinMode?.let { Perf.publish(Perf.summary.value, it) }
         DebugHooks.screen = intent.getStringExtra("screen") ?: ""          // navigation hint only (validated against Dest when used)

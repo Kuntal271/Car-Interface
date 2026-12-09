@@ -29,6 +29,7 @@ data class Settings(
     val demoData: Boolean = true,              // Canbox and media come from labelled mocks until the real sources exist
     val bootSplash: Boolean = true,            // the short splash on a cold start (any touch skips it)
     val standbyMin: Int = 0,                   // idle minutes before the clock screen; 0 = never
+    val recordSessions: Boolean = false,       // write every live OBD session to sessions/*.csv (for replay on the emulator)
 ) {
     /** Changes only when the connection itself would have to change: theme and units never reconnect. */
     val sourceKey: String
@@ -60,6 +61,7 @@ data class Settings(
         "redline" to redlineRpm.toString(), "tach" to tachMaxRpm.toString(), "shift" to shiftRpm.toString(), "speedScale" to speedScaleKmh.toString(),
         "perfOverlay" to perfOverlay.toString(),
         "demoData" to demoData.toString(), "bootSplash" to bootSplash.toString(), "standbyMin" to standbyMin.toString(),
+        "record" to recordSessions.toString(),
     )
 
     companion object {
@@ -101,6 +103,7 @@ data class Settings(
                 demoData = m["demoData"]?.toBooleanStrictOrNull() ?: d.demoData,
                 bootSplash = m["bootSplash"]?.toBooleanStrictOrNull() ?: d.bootSplash,
                 standbyMin = m["standbyMin"]?.toIntOrNull() ?: d.standbyMin,
+                recordSessions = m["record"]?.toBooleanStrictOrNull() ?: d.recordSessions,
             ).sanitized()
         }
     }

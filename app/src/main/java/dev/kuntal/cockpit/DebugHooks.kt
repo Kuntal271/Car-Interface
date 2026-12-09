@@ -15,6 +15,7 @@ import dev.kuntal.cockpit.vehicle.VehicleSample
 data class DevLaunch(
     val snapshot: Boolean, val perf: Boolean, val reset: Boolean, val set: Map<String, String>,
     val freeze: Boolean = false, val flatten: Boolean = false, val perfMode: String? = null,   // benchmark switches: debuggable builds only
+    val replay: String? = null,                // a recorded session (file name in sessions/) played instead of the simulator
 ) {
     companion object {
         val NONE = DevLaunch(snapshot = false, perf = false, reset = false, set = emptyMap())
@@ -31,8 +32,12 @@ data class DevLaunch(
                 freeze = debuggable && bool("freeze"),
                 flatten = debuggable && bool("flatten"),
                 perfMode = if (debuggable) str("perfmode")?.take(16) else null,
+                replay = if (debuggable) str("replay")?.let(::safeName) else null,
             )
         } catch (_: Exception) { NONE }
+
+        /** A plain file name only (no directories, no "..", no hidden files), so the hook can never read outside sessions/. */
+        fun safeName(raw: String): String? = raw.trim().takeIf { it.length in 1..96 && it.all { c -> c.isLetterOrDigit() || c in "._-" } && !it.startsWith(".") }
 
         /** "theme=Midnight,source=ObdTcp" -> map; values keep any further '='; bounded in size and count. Keys are validated later by Settings.fromMap. */
         fun parseSet(raw: String?): Map<String, String> {
@@ -55,6 +60,7 @@ object DebugHooks {
     @Volatile var perf = false          // --ez perf true: log frame statistics to logcat (tag CockpitPerf) and show the overlay
     @Volatile var freeze = false        // --ez freeze true: the simulator repeats the design values with a fresh timestamp (parked car, adapter connected, nothing changes)
     @Volatile var flatten = false       // --ez flatten true: static layers become hardware textures (A/B switch for the GPU-fill experiment)
+    @Volatile var replayFile: java.io.File? = null   // --es replay session-....csv: replay a recorded drive in place of the simulator
     @Volatile var pinMode: dev.kuntal.cockpit.perf.PerfMode? = null   // --es perfmode full|light: bypass PerfGovernor (repeatable benchmarks)
 
     const val CLOCK = "21:47"

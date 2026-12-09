@@ -10,6 +10,7 @@ import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.MemoryTripStore
 import dev.kuntal.cockpit.data.MockMediaSource
 import dev.kuntal.cockpit.data.Radar
+import dev.kuntal.cockpit.data.SessionRecorder
 import dev.kuntal.cockpit.data.TripRecorder
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.data.throttleLatest
@@ -75,11 +76,19 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
             // real trips only: a simulated drive is never written to the trip history
             viewModelScope.launch(Dispatchers.IO) {
                 val rec = TripRecorder()
-                upstream.collect { s ->
-                    val smp = s.sample
-                    if (s.link == Link.Connected && smp != null) rec.accept(smp)?.let { realTrips.add(it) }
-                    else if (s.link != Link.Connected) rec.flush()?.let { realTrips.add(it) }
-                }
+                val session = SessionRecorder(File(app.filesDir, SessionRecorder.DIR))
+                val stamp = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
+                try {
+                    upstream.collect { s ->
+                        val smp = s.sample
+                        if (s.link == Link.Connected && smp != null) {
+                            rec.accept(smp)?.let { realTrips.add(it) }
+                            // real adapter data only, and only when the owner asked for it (Settings key "record")
+                            if (settings.flow.value.recordSessions) session.accept(smp) { "session-" + stamp.format(java.time.LocalDateTime.now()) + ".csv" }
+                            else session.stop()
+                        } else if (s.link != Link.Connected) { rec.flush()?.let { realTrips.add(it) }; session.stop() }
+                    }
+                } finally { session.stop() }
             }
         }
     }
