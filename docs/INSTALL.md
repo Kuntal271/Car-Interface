@@ -86,3 +86,18 @@ Idle-engine and parked checks first; do not fiddle with settings while driving.
 - A photo of the unit's **Settings > About** page, the **Canbox version string**, and whether **adb** can be enabled
   (Developer options). That decides the Canbox dialect, which gates the Car screen, doors/climate and the radar.
 - The first on-unit frame-time numbers from step 4.
+
+## Media access (Media card and screen)
+
+Android lists other apps' media sessions only to an app with notification access. Grant it once, either on the unit
+(Media screen -> "Allow access", or Settings -> Apps -> Special access -> Notification access -> Cockpit) or over adb:
+
+    adb shell cmd notification allow_listener dev.kuntal.cockpit/dev.kuntal.cockpit.source.MediaListener
+
+Cockpit reads no notifications; the listener only unlocks the session list.
+
+## Recording a drive for replay
+
+    adb shell am start -n dev.kuntal.cockpit/.MainActivity --es set "record=true"        # debug builds; stored until set false
+    adb pull /data/data/dev.kuntal.cockpit/files/sessions/                                # run-as needed on a release build
+    adb shell am start -n dev.kuntal.cockpit/.MainActivity --es replay session-20261209-183000.csv   # debug: replay instead of the simulator

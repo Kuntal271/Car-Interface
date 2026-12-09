@@ -14,11 +14,11 @@ behind an interface, labelled "Demo data", and replaced by "Waiting for ..." whe
 | drive (Cluster) | app (existing) | real OBD | 2.81 % (unchanged) | 34.9 (gauges) | tap the Boost card or swipe to reach the other two faces |
 | drive-boost | app | real OBD (MAP - BARO), 0-100 timer is computed | 5.13 % | 17.6 (live) | run list is per session only; chart axes follow the pressure unit |
 | drive-cruise | app | real OBD + **estimate** (fuel use by speed-density, VE 0.85, tank 45 L assumed), smoothness from jerk | 2.74 % | 18.4 (live) | range uses an assumed 45 L tank; shift hint shows from shift rpm - 400 |
-| car | app | **mock** Canbox | 3.26 % | 2.7 | real Canbox frames not decoded yet (interface `CanboxSource`) |
-| media | app | **mock** player (`MediaSource`); volume is the real music stream | 3.52 % | 2.4 | no real media session; EQ pill reads the mock `AudioSettings` |
-| trips | app | **real** recorded trips (FileTripStore + TripRecorder) plus labelled demo trips | 5.31 % | 1.6 | text 1-3 px off in places; export writes CSV to the app's files dir, not USB |
+| car | app | **mock** Canbox with Demo data on; Raise-Ford frames decode to the same state (`FrameCanboxSource`) | 3.26 % | 2.7 | decoder done and tested (`:vehicle` canbox); how the bytes reach Android is still open until recon on the unit |
+| media | app | **real** MediaSession of any player (`SessionMediaSource`, needs notification access) with Demo data off; labelled mock with it on | 3.52 % | 2.4 | shuffle/repeat stay in the player (no platform control); format badge is mock-only |
+| trips | app | **real** recorded trips (FileTripStore + TripRecorder) plus labelled demo trips | 5.31 % | 1.6 | text 1-3 px off in places; export opens the system save dialog (USB stick, Downloads), falls back to the app folder |
 | parking | app | **mock** radar; no camera (the unit's camera app owns it) | 2.11 % | 1.4 | camera view is a drawn stand-in, "Open the camera app" launches the real one |
-| diagnostics | app | real OBD table and live trend; fault list is **mock** | 5.69 % | 18.0 (live table) | **mode 03 is never sent** (CommandGuard untouched): the fault list is invented and says so |
+| diagnostics | app | real OBD table and live trend; fault codes **real** from modes 03/07 (Demo data: labelled invented list) | 5.69 % | 18.0 (live table) | no freeze frames (mode 02 not used); mode 04 (clear) stays blocked; pixel compare not re-measured after the Faults card change |
 | sound | app | **mock** `AudioSettings` (no DSP access) | 3.55 % | 1.4 | controls change remembered values only; no audible effect |
 | quick (panel) | app | real: brightness (window), music volume, Wi-Fi/BT state | 3.41 % | not measured (modal) | Wi-Fi/BT/Hotspot open the system page (a launcher cannot switch them); Night = dim overlay; Power menu is a notice |
 | overlays 1-8 | app | volume, coolant, battery, low fuel real; door/climate suppressed in demo; call/reverse have no real trigger yet | 1.76-9.47 % (see below) | n/a | design backdrop is Drive in another live state; overlay cards themselves match |

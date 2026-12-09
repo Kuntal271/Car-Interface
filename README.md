@@ -19,7 +19,9 @@ Dashboard values: RPM, speed, boost, coolant, battery, fuel and trip data. Vendo
 | Settings: Ford / Midnight theme, units, gauge thresholds, data source | Built; units and thresholds applied to every screen |
 | Real vehicle data: ELM327 over Wi-Fi (TCP) and Bluetooth | TCP verified end to end against the ELM327 emulator, including loss and automatic recovery; **Bluetooth not verified** (needs an adapter) |
 | Frame-time meter, perf governor, static/live render layers | Built; the gate (p99 <= 10 ms) still has to be **measured on the real unit** (emulator numbers are not representative) |
-| App screens still to build | Car (blocked on the Canbox dialect), Media card from a real MediaSession, Trips, Parking, Sound, Diagnostics |
+| App screens | All 21 built. Real data: Media from any player's MediaSession; Diagnostics reads real fault codes (modes 03/07); Trips export to a picked location |
+| Canbox | Raise/Hiworld frame parser and Raise-Ford dialect decoder in `:vehicle` (golden frames shared with the Python tool); the link from the unit to Android waits for recon |
+| Session recorder / replay | Live OBD sessions to `sessions/*.csv` (setting `record`, off by default); debug builds replay one with `--es replay <file>` |
 | Reading the real unit (Canbox dialect, adb) | Waiting on physical access |
 | Root | Optional, last, and only after stock firmware recovery is proven |
 
@@ -27,7 +29,7 @@ Decisions: Kotlin + Jetpack Compose. Gate: per-frame cost p99 <= 10 ms with zero
 
 ## Safety model
 
-The app is **read-only toward the car**: only ELM327 `AT` configuration commands and OBD-II Mode 01 reads are ever sent, enforced by `CommandGuard` and tests. It is not safety-certified; do not operate the display while driving.
+The app is **read-only toward the car**: only ELM327 `AT` configuration commands, OBD-II Mode 01 reads and the fault-memory reads `03`/`07` are ever sent, enforced by `CommandGuard` and tests. Clearing codes (Mode 04) and every write stay blocked. It is not safety-certified; do not operate the display while driving.
 
 ## Try the design site
 
