@@ -202,6 +202,26 @@ changed ("Volume 12"); Meg shows it as a caption toast too.
 - Numbers in the driver's units (`Units`, `Fmt`) and spoken forms ("one point two bar").
 - Demo data is always said: "That's demo data, the adapter isn't connected." This matches ADR-0012's labelling rule.
 
+### 3.6a Speaking: how TTS is handled
+
+- **One `Tts` interface, two engines.** `AndroidTts` (offline, default) and `BulbulTts` (Sarvam, through the gateway). The engine
+  is picked per turn: the cloud voice when it is switched on and the network is up, else Android. If the cloud voice has not started
+  within 600 ms, the Android voice speaks instead, so Meg is never silent.
+- **Voice by language.** The turn's `lang` picks the voice: `en` → en-IN, `hi` and `hi-en` → hi-IN, `bn` → bn-IN. One
+  female voice per language with the same speed and pitch, so it sounds like one Meg. If a voice is missing on the unit, Meg answers
+  in English and the captions say why.
+- **Text the voice can read.** Claude writes Hindi in Devanagari and Bengali in Bengali script. Hinglish replies come back in Latin
+  script for the captions, and a Devanagari copy (`speak` field) goes to the hi-IN voice, which reads Latin-script Hindi badly. A
+  pure `SpokenText` formatter turns units and codes into words before TTS: "1.2 bar" → "one point two bar" / "ek dashamlav do bar",
+  "P0299" → "P zero two nine nine", "6200 rpm" → "six thousand two hundred r p m". It has JVM tests in all four languages.
+- **Streaming.** The reply is spoken sentence by sentence as Claude streams it, so the first sentence starts before the last one is
+  written. The cloud voice streams audio chunks the same way.
+- **Common phrases cached.** "Okay", "Done", "Volume 12" and the confirmation prompts are rendered once per voice and kept on
+  disk, so the fast path plays them at once, even offline and with the cloud voice.
+- **Audio.** Plays on `USAGE_ASSISTANT` with `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`: the music ducks under Meg and comes back after.
+  Barge-in (the trigger, or the driver speaking) stops playback at once; echo cancellation keeps Meg from hearing herself.
+- **Captions always.** Every spoken reply is also shown, so a missed word can be read when parked.
+
 ### 3.7 Where the code lives
 
 Following ADR-0010 (no new Gradle modules, layering by package rules):
