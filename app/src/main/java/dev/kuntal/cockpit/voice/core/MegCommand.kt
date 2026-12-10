@@ -1,0 +1,56 @@
+package dev.kuntal.cockpit.voice.core
+
+/** The language a turn was spoken in. Replies follow it: Hindi and Hinglish get Hinglish captions in Latin script (docs/VOICE.md 3.6a). */
+enum class Lang { En, Hi, Hinglish }
+
+enum class MediaOp { Play, Pause, Next, Prev }
+
+/** What the driver asked for, after the local grammar (or, later, Claude) understood it. Pure data, no Android types. */
+sealed interface MegCommand {
+    /** [screen] is a [Screens] key: home, drive, car, media, phone, maps, apps, settings, trips, parking, diagnostics, sound, radio. */
+    data class OpenScreen(val screen: String) : MegCommand
+    /** An absolute [level] (0..30, clamped by the device), or a relative [step] when [level] is null. */
+    data class Volume(val level: Int? = null, val step: Int = 0) : MegCommand
+    data class Media(val op: MediaOp) : MegCommand
+    /** Start navigation from the current location to whatever [query] names ("Phoenix", "airport", "Indiranagar metro"). */
+    data class Navigate(val query: String) : MegCommand
+    /** Add a stop on the active route ("petrol pump", "ATM"). */
+    data class AddStop(val query: String) : MegCommand
+    data object StopNavigation : MegCommand
+    /** Call the contact whose name was spoken. */
+    data class Call(val name: String) : MegCommand
+    /** Search the music app (YouTube Music by default) and play the best match. */
+    data class PlayMusic(val query: String) : MegCommand
+    data object Cancel : MegCommand
+    data object Yes : MegCommand
+    data object No : MegCommand
+    /** An answer to a choice: [index] is 0-based. */
+    data class Pick(val index: Int) : MegCommand
+}
+
+data class Parsed(val command: MegCommand, val lang: Lang)
+
+/** The screens Meg can open, with the words people use for them (English and Hinglish). */
+object Screens {
+    val SYNONYMS: Map<String, List<String>> = linkedMapOf(
+        "home" to listOf("home", "home screen", "ghar", "main screen"),
+        "drive" to listOf("drive", "dashboard", "gauges", "cluster", "speedometer", "meter"),
+        "car" to listOf("car", "car status", "gaadi", "gadi", "doors"),
+        "media" to listOf("media", "music player", "player", "now playing"),
+        "phone" to listOf("phone", "dialer", "dialler", "calls"),
+        "maps" to listOf("maps", "map", "navigation"),
+        "apps" to listOf("apps", "all apps", "app list"),
+        "settings" to listOf("settings", "setting"),
+        "trips" to listOf("trips", "trip", "trip history", "my trips"),
+        "parking" to listOf("parking", "parking sensors", "sensors", "radar"),
+        "diagnostics" to listOf("diagnostics", "diagnose", "diagnosis", "fault codes", "codes", "engine codes"),
+        "sound" to listOf("sound", "equalizer", "equaliser", "eq", "sound settings"),
+        "radio" to listOf("radio", "fm"),
+    )
+
+    /** The screen key for a spoken name, or null. */
+    fun find(spoken: String): String? {
+        val s = spoken.trim()
+        return SYNONYMS.entries.firstOrNull { (_, words) -> s in words }?.key
+    }
+}

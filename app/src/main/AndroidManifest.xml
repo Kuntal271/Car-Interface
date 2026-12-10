@@ -5,6 +5,13 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Meg (docs/VOICE.md): the microphone for "Hey Meg" and commands, contacts and calls for "call Aarav". -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- MegService: keeps the microphone open for "Hey Meg" while Maps or YouTube Music is in front. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <!-- Package visibility (Android 11+): the Apps grid only needs the apps that have a launcher entry. Declaring that intent is
          enough; QUERY_ALL_PACKAGES (a list of EVERY installed package, including ones with no UI) is not needed. -->
@@ -12,6 +19,15 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Apps Meg hands tasks to, and the speech recogniser she listens through. -->
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.google.android.apps.youtube.music" />
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -49,5 +65,10 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <service
+            android:name=".voice.android.MegService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
     </application>
 </manifest>

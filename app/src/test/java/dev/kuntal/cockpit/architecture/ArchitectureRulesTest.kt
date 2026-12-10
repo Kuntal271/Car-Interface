@@ -57,6 +57,10 @@ class ArchitectureRulesTest {
             addAll(violations("data-does-not-reach-up", app.filter { it.layer() == "data" }) { s ->
                 s.imports.any { i -> UP.any { i.startsWith("dev.kuntal.cockpit.$it") } || ROOT_CLASSES.any { i == "dev.kuntal.cockpit.$it" } }
             })
+            // Meg's core (grammar, planner, task specs) is pure: no Android, no Compose, nothing from ui/ or source/ (docs/VOICE.md 3.7).
+            addAll(violations("voice-core-is-pure", app.filter { it.rel.startsWith("voice/core/") }) { s ->
+                s.imports.any { it.startsWith("android.") || it.startsWith("androidx.") || it.startsWith("dev.kuntal.cockpit.ui.") || it.startsWith("dev.kuntal.cockpit.source.") }
+            })
             // Frame statistics and the governor are pure; only FrameMeter touches the platform.
             addAll(violations("perf-logic-is-pure", app.filter { it.rel in setOf("perf/FrameStats.kt", "perf/PerfGovernor.kt") }) { s ->
                 s.imports.any { it.startsWith("android.") }

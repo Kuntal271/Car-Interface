@@ -1,0 +1,36 @@
+package dev.kuntal.cockpit.voice.core
+
+import java.net.URLEncoder
+
+/**
+ * The exact requests Meg hands to other apps, built as plain strings so they are tested on the JVM. voice/android turns them into
+ * Intents (docs/VOICE.md 4.7).
+ */
+object TaskSpecs {
+    const val YOUTUBE_MUSIC = "com.google.android.apps.youtube.music"
+    const val GOOGLE_MAPS = "com.google.android.apps.maps"
+
+    /**
+     * A Google Maps directions URL that opens straight into turn-by-turn navigation from the current location (`dir_action=navigate`).
+     * [destination] is a name Maps resolves itself ("Phoenix Marketcity Whitefield") or "lat,lng"; [stops] become waypoints, in order.
+     */
+    fun mapsDirections(destination: String, stops: List<String> = emptyList()): String = buildString {
+        append("https://www.google.com/maps/dir/?api=1&destination=").append(enc(destination))
+        if (stops.isNotEmpty()) append("&waypoints=").append(stops.joinToString("%7C") { enc(it) })
+        append("&travelmode=driving&dir_action=navigate")
+    }
+
+    /** The older navigation URI, kept as a fallback for Maps builds that ignore `dir_action`. */
+    fun googleNavigation(destination: String): String = "google.navigation:q=${enc(destination)}&mode=d"
+
+    /** A tel: URI for a stored number, with spaces and dashes removed (a leading + is kept). */
+    fun tel(number: String): String = "tel:" + number.filter { it.isDigit() || it == '+' }.let { if (it.indexOf('+') > 0) it.replace("+", "") else it }
+
+    private fun enc(s: String): String = URLEncoder.encode(s.trim(), Charsets.UTF_8)
+}
+
+/** Remembers the trip Meg started, so "raste mein petrol pump" can re-plan it with a stop. Meg cannot read another app's route. */
+data class NavSession(val destination: String, val label: String, val stops: List<String> = emptyList()) {
+    fun withStop(stop: String) = copy(stops = stops + stop)
+    fun url() = TaskSpecs.mapsDirections(destination, stops)
+}

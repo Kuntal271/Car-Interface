@@ -1,6 +1,13 @@
 package dev.kuntal.cockpit
 
+import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import dev.kuntal.cockpit.voice.android.Meg
+import dev.kuntal.cockpit.voice.android.MegService
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -44,6 +51,7 @@ class MainActivity : ComponentActivity() {
         val page = intent.getStringExtra("page")?.let { n -> SettingsPage.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: SettingsPage.Display
         // the boot splash plays on a plain launch; an explicit --es screen (tests, tools) or --ez noboot true skips it
         val boot = !intent.hasExtra("screen") && !intent.getBooleanExtra("noboot", false)
+        startMeg(applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
         setContent { CockpitApp(startOn = start, startPage = page, boot = boot, homePresses = homePresses.intValue) }
     }
 
@@ -57,6 +65,37 @@ class MainActivity : ComponentActivity() {
         if (dev.set.isNotEmpty()) store.update { Settings.fromMap(it.toMap() + dev.set) }
     }
 
+    /**
+     * Meg needs the microphone (and contacts and calls for "call Aarav"); ask once, then start the service that keeps "Hey Meg" hearing
+     * while another app is in front. A debuggable build also takes typed commands, as if they had been heard:
+     * `adb shell am broadcast -a dev.kuntal.cockpit.MEG_SAY --es text "set destination to Phoenix"`.
+     */
+    private fun startMeg(debuggable: Boolean) {
+        val want = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
+            .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (want.isNotEmpty() && !DebugHooks.snapshot) requestPermissions(want.toTypedArray(), REQ_MEG)
+        else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) MegService.start(this)
+        if (debuggable && megSay == null) {
+            val r = object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) { i.getStringExtra("text")?.let { Meg.get(c).inject(it) } }
+            }
+            registerReceiver(r, IntentFilter(MEG_SAY))
+            megSay = r
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MEG && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) MegService.start(this)
+    }
+
+    private var megSay: BroadcastReceiver? = null
+
+    companion object {
+        private const val REQ_MEG = 41
+        const val MEG_SAY = "dev.kuntal.cockpit.MEG_SAY"
+    }
+
     /** A launcher answers the HOME key with its home screen. Before this, HOME on Drive/Apps/Settings did nothing (the intent was dropped). */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -65,7 +104,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); meter?.start() }
     override fun onStop() { meter?.stop(); super.onStop() }
-    override fun onDestroy() { meter?.release(); super.onDestroy() }
+    override fun onDestroy() { meter?.release(); megSay?.let { runCatching { unregisterReceiver(it) } }; super.onDestroy() }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)

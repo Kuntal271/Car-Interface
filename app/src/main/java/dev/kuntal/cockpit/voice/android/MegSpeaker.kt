@@ -1,0 +1,52 @@
+package dev.kuntal.cockpit.voice.android
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import dev.kuntal.cockpit.voice.core.Lang
+import java.util.Locale
+
+/**
+ * Meg's V0 voice: the unit's own TextToSpeech (the offline fallback of docs/VOICE.md 3.6a; V1 puts Eleven v4 Turbo in front of it).
+ * Music ducks under her and comes back after. [onDone] runs on a binder thread: hop to the main thread before touching UI state.
+ */
+class MegSpeaker(ctx: Context) {
+    private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
+    @Volatile private var ready = false
+    private var pending: (() -> Unit)? = null
+    private val tts: TextToSpeech = TextToSpeech(ctx.applicationContext) { status -> ready = status == TextToSpeech.SUCCESS }
+
+    init {
+        tts.setAudioAttributes(attrs)
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(id: String?) {}
+            override fun onDone(id: String?) { finish() }
+            @Deprecated("Deprecated in Java") override fun onError(id: String?) { finish() }
+        })
+    }
+
+    fun speak(text: String, lang: Lang, onDone: () -> Unit) {
+        if (!ready || text.isBlank()) { onDone(); return }
+        pending = onDone
+        // Latin-script Hinglish reads best with the Indian English voice; Devanagari needs the Hindi one.
+        val hasDevanagari = text.any { it in 'ऀ'..'ॿ' }
+        tts.language = if (hasDevanagari) Locale("hi", "IN") else Locale("en", "IN")
+        tts.setPitch(1.02f); tts.setSpeechRate(if (lang == Lang.En) 1.0f else 0.97f)
+        am.requestAudioFocus(focus)
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "meg")
+    }
+
+    fun stop() { tts.stop(); finish() }
+
+    fun shutdown() { tts.stop(); tts.shutdown() }
+
+    private fun finish() {
+        am.abandonAudioFocusRequest(focus)
+        pending?.let { pending = null; it() }
+    }
+}

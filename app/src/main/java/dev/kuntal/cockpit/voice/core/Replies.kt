@@ -1,0 +1,45 @@
+package dev.kuntal.cockpit.voice.core
+
+/**
+ * Meg's short replies: one sentence, in the turn's language. Hindi and Hinglish turns get Hinglish in Latin script (the captions);
+ * the voice reads the same text in V0 (Android TTS, hi-IN). Kept apart from the planner so the wording can be reviewed in one place.
+ */
+class Replies(private val lang: Lang) {
+    private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
+
+    fun opened(screen: String) = t("Opening ${screenName(screen)}.", "${screenName(screen)} khol diya.")
+    fun volume(v: Int) = t("Volume $v.", "Volume $v kar diya.")
+    fun muted() = t("Muted.", "Awaaz band kar di.")
+    fun louder() = t("Louder.", "Awaaz badha di.")
+    fun quieter() = t("Quieter.", "Awaaz kam kar di.")
+    fun media(op: MediaOp) = when (op) {
+        MediaOp.Next -> t("Next song.", "Agla gaana.")
+        MediaOp.Prev -> t("Previous song.", "Pichla gaana.")
+        MediaOp.Pause -> t("Paused.", "Gaana rok diya.")
+        MediaOp.Play -> t("Playing.", "Gaana chala diya.")
+    }
+    fun navigating(place: String) = t("Starting navigation to $place.", "Chalo, $place. Navigation shuru.")
+    fun stopAdded(stop: String, dest: String) = t("Added a stop for $stop on the way to $dest.", "Raste mein $stop ka stop add kar diya.")
+    fun noTrip() = t("There's no trip running. Tell me where to go first.", "Abhi koi trip nahi chal rahi. Pehle bataiye kahan jaana hai.")
+    fun navStopped() = t("Navigation stopped.", "Navigation band kar di.")
+    fun playing(q: String) = t("Playing $q on YouTube Music.", "$q, YouTube Music pe.")
+    fun calling(name: String, type: NumberType) = t("Calling $name, ${type.label().lowercase()}.", "$name ko ${type.label().lowercase()} pe call kar rahi hoon.")
+    fun noContact(name: String) = t("I couldn't find $name in your contacts.", "$name naam ka contact nahi mila.")
+    fun severalContacts(n: Int, name: String) = t("I found $n people called $name. Which one?", "$n $name hain. Kaunse wale?")
+    fun whichOne() = t("Which one?", "Kaunsa?")
+    fun whichNumber(c: Contact) = c.byType().take(2).map { it.type.label().lowercase() }.let { t("${it[0].replaceFirstChar(Char::uppercase)} or ${it[1]}?", "${it[0].replaceFirstChar(Char::uppercase)} ya ${it[1]}?") }
+    fun hintPick() = t("Say “first” or “second”", "Boliye “pehla” ya “doosra”")
+    fun hintNumber(c: Contact) = c.byType().take(2).map { it.type.label().lowercase() }.let { t("Say “${it[0]}” or “${it[1]}”", "Boliye “${it[0]}” ya “${it[1]}”") }
+    fun okayLeftIt() = t("Okay, leaving it.", "Theek hai, rehne diya.")
+    fun notSure() = t("Sorry, I'm not sure what that was for.", "Sorry, yeh kis baare mein tha?")
+    fun didntCatch() = t("Sorry, I didn't catch that. Say it again?", "Sorry, samjhi nahi. Ek baar phir boliye?")
+    fun offlineOnly() = t("I can only do quick commands for now: volume, songs, screens, navigation and calls.", "Abhi sirf quick commands: awaaz, gaane, screens, navigation aur calls.")
+    fun failed(what: String) = t("I couldn't open $what on this unit.", "$what is unit pe nahi khula.")
+    fun needsPermission(what: String) = t("I need permission for $what. Allow it once on the screen.", "$what ki permission chahiye. Screen pe ek baar allow kar dijiye.")
+
+    private fun screenName(s: String) = when (s) {
+        "home" -> "Home"; "drive" -> "Drive"; "car" -> "Car"; "media" -> "Media"; "phone" -> "Phone"; "maps" -> "Maps"; "apps" -> "Apps"
+        "settings" -> "Settings"; "trips" -> "Trips"; "parking" -> "Parking"; "diagnostics" -> "Diagnostics"; "sound" -> "Sound"; "radio" -> "Radio"
+        else -> s.replaceFirstChar { it.uppercase() }
+    }
+}

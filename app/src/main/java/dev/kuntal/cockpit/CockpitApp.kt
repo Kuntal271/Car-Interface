@@ -90,6 +90,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.DisposableEffect
+import dev.kuntal.cockpit.data.KeyPress
+import dev.kuntal.cockpit.ui.voice.MegLayer
+import dev.kuntal.cockpit.voice.android.Meg
+import dev.kuntal.cockpit.voice.android.MegHost
+import dev.kuntal.cockpit.voice.core.MediaOp
 
 @Composable
 fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage.Display, homePresses: Int = 0, boot: Boolean = false, vm: CockpitViewModel = viewModel()) {
@@ -164,6 +170,33 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         else -> screen = d
     }
 
+    // Meg (docs/VOICE.md): she changes screens, volume and music in here; Maps, calls and YouTube Music she hands to their apps.
+    val meg = remember { Meg.get(ctx) }
+    val megUi by meg.ui.collectAsStateWithLifecycle()
+    val host = object : MegHost {
+        override fun openScreen(screen: String) {
+            quick = false
+            when (screen) {
+                "radio" -> if (data.demo) go(Dest.RadioDemo) else launch("radio", "radio")
+                else -> Dest.entries.firstOrNull { it.name.equals(screen, ignoreCase = true) }?.let { go(it) }
+            }
+        }
+        override fun setVolume(level: Int) = volume.set(Math.round(level * volume.max / 30f))       // Meg speaks the unit's 0..30 scale
+        override fun stepVolume(step: Int) = volume.set(volume.level.value + Math.round(step * volume.max / 30f).let { if (it == 0) step.coerceIn(-1, 1) else it })
+        override fun media(op: MediaOp): Boolean {
+            val m = data.media ?: return false
+            when (op) { MediaOp.Play -> m.play(); MediaOp.Pause -> m.pause(); MediaOp.Next -> m.next(); MediaOp.Prev -> m.prev() }
+            return true
+        }
+    }
+    meg.host = host
+    DisposableEffect(meg) { onDispose { meg.host = null } }
+    LaunchedEffect(meg) { if (!DebugHooks.snapshot) meg.arm() }
+    // Hold PICKUP on the steering wheel: Meg listens (the backup to "Hey Meg").
+    LaunchedEffect(canbox) {
+        androidx.compose.runtime.snapshotFlow { canbox.value?.key }.collect { k -> if (k != null && k.code == KeyPress.PICKUP && k.state == KeyPress.HOLD) meg.begin() }
+    }
+
     DesignCanvas(paletteFor(settings.theme)) {
         CompositionLocalProvider(LocalSettings provides settings) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
@@ -231,6 +264,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     onNotice = { notice = it }, onClose = { quick = false },
                 )
                 OverlayLayer(overlay.current, data.demo, onDismiss = overlay.dismiss, onAnswer = overlay.dismiss, onDecline = overlay.dismiss)
+                MegLayer(megUi) { meg.cancel() }
                 if (night) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)))
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
                 notice?.let { n ->

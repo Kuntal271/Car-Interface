@@ -60,10 +60,16 @@ data class CanboxState(
     val reverse: Boolean = false,
     val batteryV: Double? = null,
     val locked: Boolean? = null,                  // central locking; null = the car does not say
+    val key: KeyPress? = null,                    // the last steering-wheel key event (Meg listens on a PICKUP hold)
 ) {
     /** "Rear left door open", "2 doors open", or null when everything is shut. */
     val doorSummary: String?
         get() = when (doorsOpen.size) { 0 -> null; 1 -> doorsOpen.first().label + " open"; else -> "${doorsOpen.size} doors open" }
+}
+
+/** A steering-wheel key event: [code] as the Canbox sends it, [state] 0 release, 1 press, 2 hold; [seq] tells repeats apart. */
+data class KeyPress(val code: Int, val state: Int, val seq: Long) {
+    companion object { const val PICKUP = 0x52; const val HOLD = 2 }
 }
 
 interface CanboxSource {
@@ -156,6 +162,7 @@ class FrameCanboxSource(private val readings: Flow<dev.kuntal.cockpit.vehicle.ca
                 radar = radar,
                 // Unverified: on Ford Raise boxes the rear sensors switch on with reverse gear, and the dialect has no reverse bit.
                 reverse = r.rearRadarOn == true,
+                key = r.lastKey?.let { KeyPress(it.code, it.state, it.seq) },
             )
         }
     }

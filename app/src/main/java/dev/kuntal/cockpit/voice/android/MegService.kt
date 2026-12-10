@@ -1,0 +1,41 @@
+package dev.kuntal.cockpit.voice.android
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+
+/**
+ * Keeps "Hey Meg" hearing while another app (Google Maps, YouTube Music) is in front. Android only lets an app in the background
+ * use the microphone from a foreground service of type microphone, started while the app was visible (MainActivity starts it).
+ */
+class MegService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Meg", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
+        val n = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Meg is ready")
+            .setContentText("Say “Hey Meg”")
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= 30) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(ID, n)
+        Meg.get(this).arm()
+        return START_STICKY
+    }
+
+    override fun onDestroy() { Meg.get(this).shutdown(); super.onDestroy() }
+
+    companion object {
+        private const val CHANNEL = "meg"
+        private const val ID = 7
+        fun start(ctx: Context) { runCatching { ctx.startForegroundService(Intent(ctx, MegService::class.java)) } }
+    }
+}

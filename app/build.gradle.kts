@@ -9,6 +9,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
+        // Vosk ships native code for six CPU types; keep the unit's (ARM) and the emulator's (x86_64).
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         applicationId = "dev.kuntal.cockpit"
         minSdk = 28
         targetSdk = 30          // revisit after M4: match the unit's real Android version
@@ -71,6 +73,9 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.coroutines.android)
+    // Meg's on-device wake word ("Hey Meg"): Vosk small model, downloaded at first run (docs/VOICE.md 3.2). JNA comes as an AAR.
+    implementation(libs.vosk.android)
+    implementation(libs.jna) { artifact { type = "aar" } }
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

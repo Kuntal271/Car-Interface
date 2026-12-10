@@ -179,7 +179,7 @@ becomes the regression test for prompts and model upgrades.
 
 | Trigger | Detail |
 | --- | --- |
-| Wake word "Hey Meg" | **The** trigger, on from the first build. On-device only: openWakeWord custom model (ONNX Runtime, Apache-2.0, no account), about 1–2 % of a core. No audio leaves the unit before it fires. Settings can turn it off; then the steering key is the only way in. |
+| Wake word "Hey Meg" | **The** trigger, on from the first build. On-device only; no audio leaves the unit before it fires. **V0 (built):** Vosk `vosk-model-small-en-in-0.4` in free-form mode, matching "hey/hi/okay meg" in its words (`WakePhrase`). Measured on the bake-off clips: 9 of 12 wake phrases caught, 0 false triggers in 282 non-wake clips (grammar mode was far worse: 72 false triggers). The model (37 MB) downloads on first run. **V2:** an openWakeWord model trained for "Hey Meg" (ONNX Runtime, about 1–2 % of a core). Settings can turn it off; then the steering key is the only way in. |
 | Steering wheel (backup) | The unit has no dedicated voice key in the Raise Ford key map. Use **hold PICKUP (0x52, state 2) when no call is active**. This depends on the Canbox→Android link, which is still unverified on this car. |
 | No on-screen button | Deliberate. A small mic glyph in the status bar only shows that "Hey Meg" is armed (dim) or listening (cyan); it does nothing when tapped. |
 
@@ -282,7 +282,7 @@ The screens are drawn in the design canvas "Meg voice UX" (claude.ai artifact, p
   Marketcity, Whitefield, 9 km") and the driver answers "pehla", "Whitefield" or "doosra". The cards are display, not buttons.
 - **Yes/no is spoken.** A risky action shows what it will touch (the trip card) and waits 5 s for "haan" or "nahi".
 - **She hands over to the app.** Once Maps, the call or the song is running, the captions fade after the reply and the app owns the
-  screen. Meg's layer is a `TYPE_APPLICATION_OVERLAY` window, so it also shows over Google Maps or Spotify.
+  screen. Meg's layer is a `TYPE_APPLICATION_OVERLAY` window, so it also shows over Google Maps or YouTube Music.
 - **Amber only for warnings:** an amber glow and an amber label ("Low battery · 11.6 V") when she speaks up about the car.
 
 ### 3.8 meg-gateway
@@ -332,7 +332,7 @@ keeps Claude's tool choice accurate and the cached prefix small.
 | `equaliser` | `preset`: flat, bass, punch, vocal; or `band` (60 Hz..8 kHz) + `db` −12..12 | "bass preset", "more treble" | `applyPreset`, `setBand` |
 | `sound_balance` | `balance` −10..10, `fader` −10..10, `subwoofer_db` −10..10 | "fade to the front", "more sub" | balance, fader, subwoofer |
 | `sound_switch` | `loudness`, `speed_volume`: on/off | "loudness on" | loudness, speed volume |
-| `open_player` | `app` optional | "open Spotify" | Media "open player" |
+| `open_player` | `app` optional | "open YouTube Music" | Media "open player" |
 | `grant_media_access` | | "connect my music app" | opens notification-listener settings |
 
 ### 4.3 Vehicle, trips and diagnostics (read only toward the car)
@@ -380,7 +380,7 @@ Each of these is one tool that finishes the job, so "set destination to Phoenix"
 | `add_stop` | `query` (e.g. petrol pump, ATM, a named place) | `find_places` along the active route (Routes API corridor), then re-fires `navigate_to` with the stop as a waypoint and says the extra minutes. |
 | `trip_eta` / `stop_navigation` | | ETA from Routes API with traffic for the destination Meg set; stop clears it and returns to Home. Meg cannot read Google Maps' own screen, so she only knows routes she started. |
 | `call_contact` | `name`, `number_type` (mobile, work, home) | Matches against contacts synced from the paired phone (Bluetooth PBAP in `ContactsContract`); asks "mobile ya office?" only when there are several; `ACTION_CALL` places the call through the phone (needs `CALL_PHONE`). |
-| `play_music` | `query` (song, artist, album, mood), `app` (default from Settings) | `MediaController.TransportControls.playFromSearch` on the chosen app's session (Spotify, YouTube Music, JioSaavn support it); if the app has no session yet, launch it with `MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH`. Meg says what started. |
+| `play_music` | `query` (song, artist, album, mood), `app` (default **YouTube Music**, `com.google.android.apps.youtube.music`) | `MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH` with `SearchManager.QUERY` and the focus extras (artist, album, title), sent to YouTube Music, which starts playing the best match (the path Google Assistant uses). When YouTube Music already has a media session, `TransportControls.playFromSearch` does the same without bringing the app forward. Meg reads the new track from the session and says it. YouTube Music needs a signed-in account on the unit (Premium for background play with the screen on another app). |
 
 The app used for each kind (Maps, music, calls) is a setting ("Apps she uses"). Every one of these is `drivingOk = true`: none
 needs the driver to read or type.
@@ -425,7 +425,7 @@ Measure on the gateway before trusting this estimate.
 
 | Phase | Scope | Needs |
 | --- | --- | --- |
-| **V0** | Action registry and `CockpitActions` refactor, coverage test, "Hey Meg" wake word, Vosk grammar, Android TTS, Meg layer and captions. Fully offline. | Vosk model in assets (~40 MB); openWakeWord model trained for "Hey Meg" |
+| **V0** | **Built:** `voice/core` (local grammar in English, Hindi and Hinglish; planner; task specs; contact matching), "Hey Meg" via Vosk, PICKUP hold on the steering wheel, Android speech recogniser for commands, Android TTS, Meg layer and captions, hand-offs to Google Maps, the dialler and YouTube Music, `MegService` (microphone foreground service). Debug: `adb shell am broadcast -a dev.kuntal.cockpit.MEG_SAY --es text "..."`. Not yet: the action registry refactor and coverage test. | Vosk model downloaded at first run (37 MB); openWakeWord model trained for "Hey Meg" (V2) |
 | **V1** | Bake-off (section 2.4), meg-gateway on Modal, ElevenLabs Scribe streaming, Claude tool loop (Sonnet/Haiku), router, spoken confirmations and choices, undo, end-to-end tasks (navigation, calls, music; section 4.7), English, Hindi and Hinglish | Modal account; Anthropic, ElevenLabs and Google Maps Platform keys as Modal Secrets; overlay and `CALL_PHONE` permissions on the unit |
 | **V2** | Steering-key hold, barge-in | Canbox link verified |
 | **V3** | Proactive Meg: speaks a new fault code once, warns on overheating or low voltage, and gives a trip summary at engine off | V1 |
@@ -436,6 +436,7 @@ Measure on the gateway before trusting this estimate.
   the account. Without it, navigation still works by handing the spoken name to Maps.
 - Does the Palm Bay unit sync phone contacts over PBAP into `ContactsContract`, and does `ACTION_CALL` route through the phone?
   Check on the car before V1.
+- Is YouTube Music installed and signed in on the unit, and does its play-from-search start playback without a tap there?
 - Can the launcher hold `SYSTEM_ALERT_WINDOW` on this ROM so Meg's layer shows over Google Maps?
 
 - Decided: English, Hindi and Hinglish (Bengali out of scope); gateway on Modal.

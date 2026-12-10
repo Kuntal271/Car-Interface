@@ -1,0 +1,169 @@
+package dev.kuntal.cockpit.voice.android
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.speech.SpeechRecognizer
+import dev.kuntal.cockpit.voice.core.Effect
+import dev.kuntal.cockpit.voice.core.Lang
+import dev.kuntal.cockpit.voice.core.LocalGrammar
+import dev.kuntal.cockpit.voice.core.MediaOp
+import dev.kuntal.cockpit.voice.core.MegCommand
+import dev.kuntal.cockpit.voice.core.MegUi
+import dev.kuntal.cockpit.voice.core.NavSession
+import dev.kuntal.cockpit.voice.core.Outcome
+import dev.kuntal.cockpit.voice.core.PlanContext
+import dev.kuntal.cockpit.voice.core.Planner
+import dev.kuntal.cockpit.voice.core.Question
+import dev.kuntal.cockpit.voice.core.Replies
+import dev.kuntal.cockpit.voice.core.TaskSpecs
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** What Meg may change inside the cockpit app. The app registers itself while it is composed (CockpitApp). */
+interface MegHost {
+    fun openScreen(screen: String)
+    fun setVolume(level: Int)
+    fun stepVolume(step: Int)
+    /** False when no player is known, so Meg can say so. */
+    fun media(op: MediaOp): Boolean
+}
+
+/**
+ * Runs one Meg turn after another (docs/VOICE.md 3.1): wake word -> listen -> understand (local grammar, V1 adds Claude) -> act ->
+ * speak -> back to the wake word. Every call happens on the main thread. One instance per process ([Meg.get]); the foreground
+ * service keeps it hearing while Maps or YouTube Music is in front.
+ */
+class MegController(private val ctx: Context) {
+    private val main = Handler(Looper.getMainLooper())
+    private val _ui = MutableStateFlow<MegUi>(MegUi.Idle)
+    val ui: StateFlow<MegUi> = _ui
+    private val _wakeStatus = MutableStateFlow("off")
+    val wakeStatus: StateFlow<String> = _wakeStatus
+
+    /** Set by the app while it is composed. A screen asked for while the app was behind Maps opens once it is back. */
+    @Volatile var host: MegHost? = null
+        set(h) { field = h; if (h != null) pendingScreen?.let { pendingScreen = null; h.openScreen(it) } }
+    private var pendingScreen: String? = null
+    private val launcher = TaskLauncher(ctx)
+    private val speech = SpeechInput(ctx)
+    private val speaker = MegSpeaker(ctx)
+    private val wake = WakeWord(ctx, onWake = { main.post { begin() } }, onStatus = { s -> _wakeStatus.value = s })
+
+    private var nav: NavSession? = null
+    private var question: Question? = null
+    private var questionLang = Lang.En
+    private var misses = 0
+    private var turn = 0                       // bumps on every new turn, so a stale callback from an old one is ignored
+
+    /** Arms "Hey Meg". Called when the app starts and after every turn. */
+    fun arm() { if (_ui.value == MegUi.Idle) wake.start() }
+
+    /** A wake from the steering key, the wake word or the debug hook. Barge-in: a wake while she talks stops her and listens. */
+    fun begin(answering: Boolean = false) {
+        val t = ++turn
+        speaker.stop()
+        wake.pause()
+        if (!answering) { question = null; misses = 0 }
+        _ui.value = MegUi.Listening("", answering)
+        if (!speech.available) { finishWith("", Replies(Lang.En).offlineOnly(), Lang.En); return }
+        speech.listen(
+            onPartial = { p -> if (t == turn) _ui.value = MegUi.Listening(p, answering) },
+            onFinal = { text -> if (t == turn) heard(text) },
+            onError = { code -> if (t == turn) missed(code) },
+        )
+    }
+
+    /** Debug and tests: act as if [text] had been heard. */
+    fun inject(text: String) { ++turn; speaker.stop(); wake.pause(); speech.stop(); heard(text) }
+
+    fun cancel() { ++turn; close() }
+
+    fun shutdown() { ++turn; speech.stop(); speaker.shutdown(); wake.shutdown() }
+
+    private fun heard(text: String) {
+        misses = 0
+        _ui.value = MegUi.Working(text)
+        question?.let { q -> question = null; handle(Planner.answer(q, text, context(questionLang)), text, questionLang); return }
+        val parsed = LocalGrammar.parse(text)
+        if (parsed == null) { finishWith(text, Replies(LocalGrammar.detectLang(text)).offlineOnly(), LocalGrammar.detectLang(text)); return }
+        if (parsed.command == MegCommand.Cancel) { close(); return }
+        handle(Planner.plan(parsed.command, context(parsed.lang)), text, parsed.lang)
+    }
+
+    private fun missed(code: Int) {
+        val quiet = code == SpeechRecognizer.ERROR_NO_MATCH || code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+        if (quiet && misses == 0) {
+            misses++
+            val r = Replies(questionLang)
+            _ui.value = MegUi.Speaking("", r.didntCatch())
+            speaker.speak(r.didntCatch(), questionLang) { main.post { begin(answering = true) } }
+        } else if (quiet) close()
+        else finishWith("", Replies(Lang.En).offlineOnly(), Lang.En)
+    }
+
+    private fun handle(out: Outcome, heard: String, lang: Lang) {
+        val r = Replies(lang)
+        when (out) {
+            is Outcome.Done -> {
+                val problem = out.effects.firstNotNullOfOrNull { run(it, r) }
+                if (out.clearNav) nav = null
+                out.nav?.let { nav = it }
+                finishWith(heard, problem ?: out.says, lang)
+            }
+            is Outcome.Ask -> {
+                question = out.question; questionLang = lang
+                _ui.value = MegUi.Asking(heard, out.says, out.hint, out.question.options)
+                val t = turn
+                speaker.speak(out.says, lang) { main.post { if (t == turn) begin(answering = true) } }
+            }
+            is Outcome.Say -> finishWith(heard, out.says, lang)
+            Outcome.Close -> close()
+        }
+    }
+
+    /** Carries out one effect; returns what to say instead of the planned reply when it could not be done. */
+    private fun run(e: Effect, r: Replies): String? = when (e) {
+        is Effect.OpenScreen -> { host?.openScreen(e.screen) ?: bringAppToFront(e.screen); null }
+        is Effect.SetVolume -> { host?.setVolume(e.level); null }
+        is Effect.StepVolume -> { host?.stepVolume(e.step); null }
+        is Effect.Media -> if (host?.media(e.op) == true) null else r.failed("the music player")
+        is Effect.OpenUrl -> when (launcher.openUrl(e.url, e.pkg, e.fallback)) { Handoff.NoApp -> r.failed("Maps"); else -> null }
+        is Effect.Call -> when (launcher.call(TaskSpecs.tel(e.number))) {
+            Handoff.Done -> null
+            Handoff.NeedsTap -> r.needsPermission("calls")
+            Handoff.NoApp -> r.failed("the phone")
+        }
+        is Effect.PlayFromSearch -> when (launcher.playFromSearch(e.query, e.pkg)) { Handoff.NoApp -> r.failed("YouTube Music"); else -> null }
+        Effect.StopNavigation -> null
+    }
+
+    private fun context(lang: Lang) = PlanContext(lang, contacts = { ContactsReader.read(ctx) }, nav = nav)
+
+    private fun finishWith(heard: String, says: String, lang: Lang) {
+        val t = turn
+        _ui.value = MegUi.Speaking(heard, says)
+        speaker.speak(says, lang) { main.postDelayed({ if (t == turn) close() }, LINGER_MS) }
+    }
+
+    private fun close() {
+        speech.stop(); question = null
+        _ui.value = MegUi.Idle
+        wake.start()
+    }
+
+    private fun bringAppToFront(screen: String) {
+        pendingScreen = screen
+        val i = android.content.Intent(ctx, dev.kuntal.cockpit.MainActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        runCatching { ctx.startActivity(i) }
+    }
+
+    companion object { const val LINGER_MS = 2_500L }
+}
+
+/** The one MegController of the process. */
+object Meg {
+    @Volatile private var instance: MegController? = null
+    fun get(ctx: Context): MegController = instance ?: synchronized(this) { instance ?: MegController(ctx.applicationContext).also { instance = it } }
+}

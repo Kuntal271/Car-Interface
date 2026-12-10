@@ -1,0 +1,44 @@
+package dev.kuntal.cockpit.voice.core
+
+enum class NumberType { Mobile, Work, Home, Other }
+data class PhoneNumber(val number: String, val type: NumberType)
+data class Contact(val name: String, val numbers: List<PhoneNumber>)
+
+/** Finds the contact a spoken name means. Pure, so the matching rules are tested without a phone. */
+object ContactMatch {
+    /**
+     * The best-scoring contacts for [spoken] (all of them when several tie), or an empty list. A full-name match beats a first-name
+     * match, which beats a near miss of one letter (speech recognisers drop or swap a letter in Indian names: "Arav" for "Aarav").
+     */
+    fun match(spoken: String, contacts: List<Contact>): List<Contact> {
+        val q = tokens(spoken)
+        if (q.isEmpty()) return emptyList()
+        val scored = contacts.filter { it.numbers.isNotEmpty() }.map { it to score(q, tokens(it.name)) }.filter { it.second > 0 }
+        val best = scored.maxOfOrNull { it.second } ?: return emptyList()
+        return scored.filter { it.second == best }.map { it.first }.distinctBy { it.name.lowercase() }
+    }
+
+    private fun score(q: List<String>, name: List<String>): Int {
+        if (name.isEmpty()) return 0
+        if (q == name) return 100
+        if (q.size <= name.size && name.take(q.size) == q) return 80          // "aarav" -> "aarav mehta"
+        if (q.all { it in name }) return 70                                    // "mehta" or "aarav mehta" in any order
+        if (q.size == 1 && close(q[0], name[0])) return 50
+        if (q.all { t -> name.any { close(t, it) } }) return 40
+        return 0
+    }
+
+    private fun close(a: String, b: String): Boolean = a.length >= 4 && b.length >= 4 && distance(a, b) <= 1 ||
+        a.replace("aa", "a").replace("ee", "i").replace("oo", "u") == b.replace("aa", "a").replace("ee", "i").replace("oo", "u")
+
+    private fun tokens(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N} ]"), " ").split(' ').filter { it.isNotBlank() && it !in setOf("ji", "bhai", "sir", "madam", "uncle", "aunty") }
+
+    private fun distance(a: String, b: String): Int {
+        val d = Array(a.length + 1) { IntArray(b.length + 1) }
+        for (i in 0..a.length) d[i][0] = i
+        for (j in 0..b.length) d[0][j] = j
+        for (i in 1..a.length) for (j in 1..b.length)
+            d[i][j] = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+        return d[a.length][b.length]
+    }
+}
