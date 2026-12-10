@@ -2,7 +2,9 @@
 
 Status: design, not built yet. Model picks are candidates until the bake-off in section 2.4. The decision record is [ADR-0015](adr/0015-meg-voice-assistant.md).
 
-Meg is the voice of the cockpit. Anything you can tap, you can say. She answers in one or two short sentences, she never sends
+Meg is the voice of the cockpit. Anything you can tap, you can say, and there is nothing to tap to call her: you say "Hey Meg".
+She carries a task to the end in whichever app owns it ("set destination to Phoenix" opens Maps and starts navigation from where
+you are). She answers in one or two short sentences, she never sends
 anything to the car (the [CommandGuard](adr/0003-read-only-command-guard.md) stays the only path to the OBD adapter), and the
 everyday controls (media, volume, screens, settings) work with no network at all.
 
@@ -11,14 +13,16 @@ everyday controls (media, volume, screens, settings) work with no network at all
 | Goal | How |
 | --- | --- |
 | Every control can be reached by voice | One action registry used by the screens *and* by Meg. A coverage test fails the build when a control has no voice action (section 5). |
+| Voice only | "Hey Meg" is the trigger, on by default. No on-screen button; a steering-key hold is the backup (section 3.2). |
+| Tasks done end to end | One sentence becomes the finished job in the app that owns it: navigation in Maps, calls through the paired phone, music in the music app (section 4.7). She asks only when there is a real choice. |
 | Fast for common commands | A local grammar handles "next song", "volume 12", "open trips" on the device in well under a second, with no cloud call. |
 | Smart for everything else | Free-form requests ("it's too bright and play something", "why is my boost low?") go to Claude, which calls the same actions as tools. |
 | Safe while driving | Short spoken replies, no reading of long lists, a confirmation before anything destructive, nothing that writes to the car. |
 | Works offline | The grammar, the on-device speech recogniser and Android TTS need no network. Only the free-form path needs one. |
 | No secrets in the APK | Cloud keys stay on a small gateway. The head unit holds only a per-device token in the Android Keystore. |
 
-Non-goals: clearing fault codes (mode 04) or any other write to the car, placing calls or sending messages (the unit's own phone
-app does that), and an always-open microphone stream to the cloud.
+Non-goals: clearing fault codes (mode 04) or any other write to the car, sending messages for now (Android offers no way to
+send a WhatsApp or SMS without a tap, and a read-back flow is a later phase), and an always-open microphone stream to the cloud.
 
 ## 2. Languages and models
 
@@ -153,8 +157,8 @@ becomes the regression test for prompts and model upgrades.
  trigger                     listen                      understand                          act               answer
  ───────                     ──────                      ──────────                          ───               ──────
  "Hey Meg" (on-device)  ┐    AudioRecord 16 kHz mono     Local grammar ──match──────────────► ActionRegistry ─► Reply ─► TTS
- steering key (hold)    ├──► AEC + noise suppression ─►  (Vosk grammar, ~150 phrases)         (one entry per    (≤ 2 short
- mic button / dock      ┘    Silero VAD (end of speech)       │ no confident match            control; same      sentences)
+ steering key (backup)  ┴──► AEC + noise suppression ─►  (Vosk grammar, ~150 phrases)         (one entry per    (≤ 2 short
+                             Silero VAD (end of speech)       │ no confident match            control; same      sentences)
                              audio focus: duck media          ▼                               code the UI calls)
                                                          ElevenLabs Scribe (stream) ─► Router ─► Claude (tools) ───┘
                                                                                      Haiku 5.5 │ Sonnet 5.5
@@ -175,9 +179,9 @@ becomes the regression test for prompts and model upgrades.
 
 | Trigger | Detail |
 | --- | --- |
-| Mic button | A new status-bar icon and a dock long-press. Always present; the first build ships with this. |
-| Steering wheel | The unit has no dedicated voice key in the Raise Ford key map. Use **hold PICKUP (0x52, state 2) when no call is active**. This depends on the Canbox→Android link, which is still unverified on this car. |
-| Wake word "Hey Meg" | On-device only: openWakeWord custom model (ONNX Runtime, Apache-2.0, no account), about 1–2 % of a core. Off by default; a Settings switch turns it on. No audio leaves the unit before the wake word fires. |
+| Wake word "Hey Meg" | **The** trigger, on from the first build. On-device only: openWakeWord custom model (ONNX Runtime, Apache-2.0, no account), about 1–2 % of a core. No audio leaves the unit before it fires. Settings can turn it off; then the steering key is the only way in. |
+| Steering wheel (backup) | The unit has no dedicated voice key in the Raise Ford key map. Use **hold PICKUP (0x52, state 2) when no call is active**. This depends on the Canbox→Android link, which is still unverified on this car. |
+| No on-screen button | Deliberate. A small mic glyph in the status bar only shows that "Hey Meg" is armed (dim) or listening (cyan); it does nothing when tapped. |
 
 ### 3.3 Audio
 
@@ -265,11 +269,26 @@ Following ADR-0010 (no new Gradle modules, layering by package rules):
 | `voice/core` | `VoiceAction` registry, grammar generator, router, state machine, reply formatting, tool-schema export | Pure Kotlin, no Android, no `Dispatchers` (added to ArchitectureRulesTest) |
 | `voice/brain` | Claude client (Anthropic Java SDK, `baseUrl` = meg-gateway), the tool loop, history trimming | No Android UI imports |
 | `voice/android` | `AudioRecord`, VAD, wake word, Vosk, ElevenLabs STT and TTS sockets, `TextToSpeech`, audio focus, Keystore token | Adapters only |
-| `ui/voice` | Meg orb, captions, confirmation sheet, settings page | Must not import `voice/android` (same rule as `source/`) |
+| `ui/voice` | Meg layer (bottom glow line, captions, orb), choice cards, settings page; drawn as an overlay above other apps too | Must not import `voice/android` (same rule as `source/`) |
+
+### 3.7a What the driver sees
+
+The screens are drawn in the design canvas "Meg voice UX" (claude.ai artifact, private to the owner). The rules:
+
+- **No box.** Meg is a 4 px glow line along the bottom of the main area (blue and cyan, sweeping while she listens) with captions
+  above it on a dark fade. The status bar and dock never change, and on Drive nothing dims, so the speed stays readable.
+- **Two lines at most:** what you said (small, dim) and what she says or did (large). Hinglish captions are in Latin script.
+- **A choice is shown and spoken.** When two places or two numbers match, numbered cards appear above the captions ("1 Phoenix
+  Marketcity, Whitefield, 9 km") and the driver answers "pehla", "Whitefield" or "doosra". The cards are display, not buttons.
+- **Yes/no is spoken.** A risky action shows what it will touch (the trip card) and waits 5 s for "haan" or "nahi".
+- **She hands over to the app.** Once Maps, the call or the song is running, the captions fade after the reply and the app owns the
+  screen. Meg's layer is a `TYPE_APPLICATION_OVERLAY` window, so it also shows over Google Maps or Spotify.
+- **Amber only for warnings:** an amber glow and an amber label ("Low battery · 11.6 V") when she speaks up about the car.
 
 ### 3.8 meg-gateway
 
-A small HTTPS service on **Modal**, holding the Anthropic and ElevenLabs keys (and Deepgram's, if it wins the retest) as Modal Secrets. It forwards `/v1/messages` and
+A small HTTPS service on **Modal**, holding the Anthropic and ElevenLabs keys (and Deepgram's, if it wins the retest) and a Google
+Maps Platform key (Places Text Search, Routes) as Modal Secrets. It forwards `/v1/messages` and
 relays the STT WebSocket (or mints short-lived STT tokens where the vendor supports them).
 
 Use a Modal **web endpoint** (an ASGI/FastAPI app, `@modal.asgi_app`), not a Modal Sandbox. Sandboxes are for running untrusted
@@ -347,8 +366,24 @@ codes", Meg says: "I can read codes but never clear them. A garage tool can."
 | Action | Parameters | Covers |
 | --- | --- | --- |
 | `launch_app` | `name` (fuzzy, through `AppIndex.Search`), or `kind` maps / music / phone / camera / dashcam / radio | Apps grid, dock tiles, `AppLauncher` |
-| `phone` | `action`: open dialer, answer, hang up (only through the steering keys the unit already handles) | Phone tile (Meg never dials a number herself: the unit's phone app owns calls) |
+| `phone` | `action`: open dialer, answer, hang up | Phone tile (dialing a contact is `call_contact`, section 4.7) |
 | `projection` | | Projection screen |
+
+### 4.7 Tasks in other apps, done end to end
+
+Each of these is one tool that finishes the job, so "set destination to Phoenix" is a single turn and no screen needs a tap.
+
+| Action | Parameters | What happens on the unit |
+| --- | --- | --- |
+| `find_places` | `query`, `near` (current location by default, or "on route") | Gateway calls Places Text Search with the unit's GPS fix (`LocationManager`) as the bias; returns up to 3 matches with distance and drive time. Meg asks only if more than one is plausible. |
+| `navigate_to` | `place_id` or `lat,lng`, `label`, `stops` | Fires a Maps directions intent (`https://www.google.com/maps/dir/?api=1&destination=…&waypoints=…&travelmode=driving&dir_action=navigate`), so Google Maps opens already navigating from the current location. With no network, it falls back to `google.navigation:q=<spoken text>` and Maps resolves the name itself. |
+| `add_stop` | `query` (e.g. petrol pump, ATM, a named place) | `find_places` along the active route (Routes API corridor), then re-fires `navigate_to` with the stop as a waypoint and says the extra minutes. |
+| `trip_eta` / `stop_navigation` | | ETA from Routes API with traffic for the destination Meg set; stop clears it and returns to Home. Meg cannot read Google Maps' own screen, so she only knows routes she started. |
+| `call_contact` | `name`, `number_type` (mobile, work, home) | Matches against contacts synced from the paired phone (Bluetooth PBAP in `ContactsContract`); asks "mobile ya office?" only when there are several; `ACTION_CALL` places the call through the phone (needs `CALL_PHONE`). |
+| `play_music` | `query` (song, artist, album, mood), `app` (default from Settings) | `MediaController.TransportControls.playFromSearch` on the chosen app's session (Spotify, YouTube Music, JioSaavn support it); if the app has no session yet, launch it with `MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH`. Meg says what started. |
+
+The app used for each kind (Maps, music, calls) is a setting ("Apps she uses"). Every one of these is `drivingOk = true`: none
+needs the driver to read or type.
 
 ### 4.6 Coverage test
 
@@ -390,12 +425,18 @@ Measure on the gateway before trusting this estimate.
 
 | Phase | Scope | Needs |
 | --- | --- | --- |
-| **V0** | Action registry and `CockpitActions` refactor, coverage test, mic button, Vosk grammar, Android TTS, Meg orb and captions. Fully offline. | Vosk model in assets (~40 MB) |
-| **V1** | Bake-off (section 2.4), meg-gateway on Modal, ElevenLabs Scribe streaming, Claude tool loop (Sonnet/Haiku), router, confirmations, undo, English, Hindi and Hinglish | Modal account; Anthropic and ElevenLabs keys as Modal Secrets |
-| **V2** | "Hey Meg" wake word, steering-key hold, barge-in | openWakeWord model trained for "Hey Meg"; Canbox link verified |
+| **V0** | Action registry and `CockpitActions` refactor, coverage test, "Hey Meg" wake word, Vosk grammar, Android TTS, Meg layer and captions. Fully offline. | Vosk model in assets (~40 MB); openWakeWord model trained for "Hey Meg" |
+| **V1** | Bake-off (section 2.4), meg-gateway on Modal, ElevenLabs Scribe streaming, Claude tool loop (Sonnet/Haiku), router, spoken confirmations and choices, undo, end-to-end tasks (navigation, calls, music; section 4.7), English, Hindi and Hinglish | Modal account; Anthropic, ElevenLabs and Google Maps Platform keys as Modal Secrets; overlay and `CALL_PHONE` permissions on the unit |
+| **V2** | Steering-key hold, barge-in | Canbox link verified |
 | **V3** | Proactive Meg: speaks a new fault code once, warns on overheating or low voltage, and gives a trip summary at engine off | V1 |
 
 ## 9. Open questions
+
+- Google Maps Platform key: Places Text Search and Routes are billed per call (a free monthly credit covers a car's use); confirm
+  the account. Without it, navigation still works by handing the spoken name to Maps.
+- Does the Palm Bay unit sync phone contacts over PBAP into `ContactsContract`, and does `ACTION_CALL` route through the phone?
+  Check on the car before V1.
+- Can the launcher hold `SYSTEM_ALERT_WINDOW` on this ROM so Meg's layer shows over Google Maps?
 
 - Decided: English, Hindi and Hinglish (Bengali out of scope); gateway on Modal.
 - Does the Palm Bay have an offline Hindi recogniser and hi-IN TTS voice data installed? Check on the unit.

@@ -12,6 +12,11 @@ Full design and benchmark notes: [docs/VOICE.md](../VOICE.md).
 - One `VoiceAction` registry (pure Kotlin, `voice/core`) and one `CockpitActions` facade. The screens and Meg call the same facade.
   `VoiceCoverageTest` fails the build when a `Settings` field, `Dest`, `SettingsPage`, `MediaSource` or `AudioSettings` method has
   no action and is not listed in `NOT_VOICE` with a reason.
+- Voice only: "Hey Meg" (on-device wake word, on by default) is the trigger, with a steering-key hold as backup. No on-screen
+  button. Meg shows up as a glow line and captions at the bottom of the screen, also as an overlay over other apps.
+- Tasks run end to end in the app that owns them: navigation starts in Google Maps from the current location (place found
+  through Places on the gateway, ambiguity settled by voice), calls go through the paired phone, music starts through the music
+  app's media session. Choices and yes/no are answered by voice.
 - Languages: English, Hindi and Hinglish (Bengali out of scope); Meg replies in the language she was spoken to.
 - A cascade: speech to text, then Claude doing the work through the registry as tools, then text to speech. A local grammar,
   generated from the registry and run by an on-device recogniser, handles common English and Hindi/Hinglish commands offline.
@@ -29,5 +34,7 @@ Full design and benchmark notes: [docs/VOICE.md](../VOICE.md).
 + "Every control" is enforced by a test rather than by a list in a document.
 + Media, volume, screens and settings work with no network and no key.
 + The UI refactor onto `CockpitActions` also removes duplicate state-changing code from the screens.
-- A ~40 MB speech model in the APK, a gateway to run, and cloud vendors to manage (Anthropic, ElevenLabs, Modal; Deepgram if it wins the retest).
+- A ~40 MB speech model in the APK, a gateway to run, and cloud vendors to manage (Anthropic, ElevenLabs, Modal, Google Maps Platform; Deepgram if it wins the retest).
+- An always-armed wake word costs 1–2 % of a core and needs a custom-trained model before the first build.
+- Overlay, `CALL_PHONE` and location permissions on the unit; Meg only knows routes she started (she cannot read Google Maps' screen).
 - Model and STT picks follow benchmark snapshots from late 2026; revisit them when the leaderboards move.
