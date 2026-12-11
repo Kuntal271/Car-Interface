@@ -19,7 +19,7 @@ everyday controls (media, volume, screens, settings) work with no network at all
 | Smart for everything else | Free-form requests ("it's too bright and play something", "why is my boost low?") go to Claude, which calls the same actions as tools. |
 | Safe while driving | Short spoken replies, no reading of long lists, a confirmation before anything destructive, nothing that writes to the car. |
 | Works offline | The grammar, the on-device speech recogniser and Android TTS need no network. Only the free-form path needs one. |
-| No secrets in the APK | Cloud keys stay on a small gateway. The head unit holds only a per-device token in the Android Keystore. |
+| No secrets in the APK | Cloud keys are entered on the unit and kept encrypted under an Android Keystore key (section 3.8); the APK and the repository never hold one. |
 
 Non-goals: clearing fault codes (mode 04) or any other write to the car, sending messages for now (Android offers no way to
 send a WhatsApp or SMS without a tap, and a read-back flow is a later phase), and an always-open microphone stream to the cloud.
@@ -58,7 +58,7 @@ Language support for Meg's three languages:
 | --- | --- | --- | --- | --- |
 | Deepgram Nova-3 | yes | yes | **yes**: `language=multi`; Deepgram's launch post lists Hindi among its 10 code-switching languages | #5 on VoiceCodeBench (English); Hindi numeral formatting not supported in multilingual mode (third-party report, May 2026) |
 | Sarvam Saaras v3 / v4 | en-IN | yes | yes (built for code-mixed Indian speech) | Streaming over WebSocket; vendor claims < 250 ms median. One developer measured ~0.77 s to the final result and got no partial results. Not on vals.ai |
-| AI4Bharat IndicConformer (open weights) | no | yes | partly | Could self-host on Modal GPU; no 2026 numbers found |
+| AI4Bharat IndicConformer (open weights) | no | yes | partly | Would need a self-hosted GPU; no 2026 numbers found |
 | On-device (Vosk / Android offline) | yes | yes (Vosk small Hindi model) | through phrase lists | Grammar mode only, for the fast path |
 
 Decision (to confirm by the bake-off):
@@ -105,7 +105,7 @@ Decision: **two Claude tiers, picked by the router on the device:**
   Haiku handles them as well.
 - **Haiku 5.5** for English command turns: one sentence, one tool. Its price rises 5x above 100k tokens of context (Vals); Meg's
   requests stay around 6k.
-- An open-weights model self-hosted on Modal is possible behind the same interface. The best open models on the index score about
+- A self-hosted open-weights model is possible behind the same interface. The best open models on the index score about
   8 points below Sonnet, and a self-hosted model needs a warm GPU all day. Not chosen.
 
 Request shape (both tiers): streaming Messages API with client tools (`strict: true`, `eager_input_streaming: true`),
@@ -136,12 +136,12 @@ dozen Elo points near the top are effectively ties.
 Decision:
 - **Primary: ElevenLabs Eleven v4 Turbo.** It is the highest-ranked model that confirms Hindi, its audio tags give Meg real emotion,
   it streams fast enough for a voice turn, and one voice ID speaks English, Hindi and Hinglish, so Meg sounds like the same person in
-  every language. The key lives on the Modal gateway like the others.
+  every language. Its key is stored on the unit like the others (section 3.8).
 - **Bake-off runners-up:** Gemini 3.1 Flash TTS (Hindi expressiveness) and Sarvam Bulbul v3 (Indian accent). Cartesia Sonic 3.6 is
   the speed option. The in-car test in section 2.4 adds a listening round: the same 20 replies, in all three languages and moods,
   rated blind by the people who will ride in the car.
 - **Fallback: Android `TextToSpeech`**, the unit's default engine (en-IN and hi-IN voices; check the voice data is installed on the
-  Palm Bay). It speaks whenever the network is down, the gateway errors, or the cloud voice has not produced audio within 600 ms. It
+  Palm Bay). It speaks whenever the network is down, the vendor returns an error, or the cloud voice has not produced audio within 600 ms. It
   cannot act out emotion, so moods map to small pitch and rate changes only.
 
 ### 2.4 Bake-off before building V1
@@ -163,7 +163,7 @@ becomes the regression test for prompts and model upgrades.
                                                          ElevenLabs Scribe (stream) ─► Router ─► Claude (tools) ───┘
                                                                                      Haiku 5.5 │ Sonnet 5.5
                                                                     Sonnet 5.5 │ Haiku 5.5 (EN commands)
-                                                                    via meg-gateway on Modal (keys live there, not in the APK)
+                                                                    direct HTTPS from the unit (keys in the Keystore, section 3.8)
 ```
 
 ### 3.1 States
@@ -196,8 +196,8 @@ becomes the regression test for prompts and model upgrades.
    "trips kholo"). On a match above the confidence threshold the action runs at once.
    This path needs no network and no key.
 2. **Router.** On no match it decides between tiers with plain rules: any turn tagged `hi` or `hi-en` picks Sonnet; in English,
-   words such as *why, explain, what does, normal, should I, fault, code, trip summary* pick Sonnet and everything else picks Haiku. The rules are a pure function with tests. If the gateway cannot be
-   reached, Meg says "I can only do quick commands offline" and lists three examples.
+   words such as *why, explain, what does, normal, should I, fault, code, trip summary* pick Sonnet and everything else picks Haiku. The rules are a pure function with tests. If the cloud cannot be
+   reached (no network, or a vendor error), Meg says "I can only do quick commands offline" and lists three examples.
 3. **Claude.** It gets the same actions as tools (section 4), a short system prompt (who Meg is, the safety rules, reply length) and
    a small live context block: current screen, link state, speed, media now playing, and whether demo data is on. It returns tool
    calls and one short spoken reply.
@@ -234,7 +234,7 @@ changed ("Volume 12"); Meg shows it as a caption toast too.
 
 ### 3.6a Speaking: how TTS is handled
 
-- **One `Tts` interface, two engines.** `ElevenTts` (Eleven v4 Turbo over a WebSocket relayed by the gateway) and `AndroidTts`
+- **One `Tts` interface, two engines.** `ElevenTts` (Eleven v4 Turbo over a WebSocket straight from the unit) and `AndroidTts`
   (offline fallback, the unit's default engine). The cloud voice is used whenever the network is up. If it has not produced audio
   within 600 ms, or the stream breaks, the Android voice takes over from the next sentence, so Meg is never silent.
 - **Emotion.** Claude picks a mood for each reply from a fixed set and may add a few audio tags inline. The set: `warm` (default),
@@ -267,7 +267,7 @@ Following ADR-0010 (no new Gradle modules, layering by package rules):
 | Package | Contents | Rules |
 | --- | --- | --- |
 | `voice/core` | `VoiceAction` registry, grammar generator, router, state machine, reply formatting, tool-schema export | Pure Kotlin, no Android, no `Dispatchers` (added to ArchitectureRulesTest) |
-| `voice/brain` | Claude client (Anthropic Java SDK, `baseUrl` = meg-gateway), the tool loop, history trimming | No Android UI imports |
+| `voice/brain` | Claude client (Anthropic Java SDK, default base URL, key from `KeyStoreVault`), the tool loop, history trimming | No Android UI imports |
 | `voice/android` | `AudioRecord`, VAD, wake word, Vosk, ElevenLabs STT and TTS sockets, `TextToSpeech`, audio focus, Keystore token | Adapters only |
 | `ui/voice` | Meg layer (bottom glow line, captions, orb), choice cards, settings page; drawn as an overlay above other apps too | Must not import `voice/android` (same rule as `source/`) |
 
@@ -285,18 +285,22 @@ The screens are drawn in the design canvas "Meg voice UX" (claude.ai artifact, p
   screen. Meg's layer is a `TYPE_APPLICATION_OVERLAY` window, so it also shows over Google Maps or YouTube Music.
 - **Amber only for warnings:** an amber glow and an amber label ("Low battery · 11.6 V") when she speaks up about the car.
 
-### 3.8 meg-gateway
+### 3.8 Cloud keys on the unit
 
-A small HTTPS service on **Modal**, holding the Anthropic and ElevenLabs keys (and Deepgram's, if it wins the retest) and a Google
-Maps Platform key (Places Text Search, Routes) as Modal Secrets. It forwards `/v1/messages` and
-relays the STT WebSocket (or mints short-lived STT tokens where the vendor supports them).
+There is no gateway. Meg runs in one car, owned by the person who builds it, so a hosted proxy would add a service to run, a
+round trip and a bill without protecting anyone else. The unit calls each vendor directly over HTTPS.
 
-Use a Modal **web endpoint** (an ASGI/FastAPI app, `@modal.asgi_app`), not a Modal Sandbox. Sandboxes are for running untrusted
-code in isolation and are torn down when idle. A web endpoint is a long-lived service with a stable URL, WebSocket support and
-`min_containers=1`, which keeps one small CPU container warm so the first "Hey Meg" of the day does not wait for a cold start. Pick
-a Modal region close to India and measure the round trip from the car's hotspot. If the bake-off ever favours a self-hosted open
-model (IndicConformer for STT, AI4Bharat TTS), it runs as a separate Modal GPU function behind the same gateway. It authenticates the unit by a per-device token kept in the Android Keystore,
-limits requests per day, and keeps no audio or transcripts. The APK never contains a cloud key (SECURITY.md).
+- **Where the keys live:** the Anthropic, ElevenLabs and Google Maps Platform keys (and Deepgram's, if it wins the retest) are
+  entered once on the unit, in Settings › Meg, or pushed with `adb` in a debug build. They are stored encrypted in app-private
+  storage under an AES-GCM key held in the Android Keystore (hardware-backed where the unit has it). They are never in the APK,
+  the repository or a log (SECURITY.md).
+- **How they are used:** the Anthropic Java SDK with its default base URL; ElevenLabs Scribe and TTS WebSockets with the key in
+  the `xi-api-key` header (single-use tokens where ElevenLabs offers them); Places Text Search and Routes with a Google key
+  restricted to the app's package name and signing certificate and to those two APIs.
+- **Limits:** a spend cap or usage limit set in each vendor's console, and a daily request budget counted on the unit. Meg keeps no
+  audio and no transcripts.
+- **Accepted risk:** someone with root on the unit could read the keys. For one personal car that is acceptable; rotate the keys
+  if the unit is sold or sent for service. Revisit a small proxy only if Meg ever ships to a second car.
 
 ## 4. Every control, as a voice action
 
@@ -375,7 +379,7 @@ Each of these is one tool that finishes the job, so "set destination to Phoenix"
 
 | Action | Parameters | What happens on the unit |
 | --- | --- | --- |
-| `find_places` | `query`, `near` (current location by default, or "on route") | Gateway calls Places Text Search with the unit's GPS fix (`LocationManager`) as the bias; returns up to 3 matches with distance and drive time. Meg asks only if more than one is plausible. |
+| `find_places` | `query`, `near` (current location by default, or "on route") | The unit calls Places Text Search with the unit's GPS fix (`LocationManager`) as the bias; returns up to 3 matches with distance and drive time. Meg asks only if more than one is plausible. |
 | `navigate_to` | `place_id` or `lat,lng`, `label`, `stops` | Fires a Maps directions intent (`https://www.google.com/maps/dir/?api=1&destination=…&waypoints=…&travelmode=driving&dir_action=navigate`), so Google Maps opens already navigating from the current location. With no network, it falls back to `google.navigation:q=<spoken text>` and Maps resolves the name itself. |
 | `add_stop` | `query` (e.g. petrol pump, ATM, a named place) | `find_places` along the active route (Routes API corridor), then re-fires `navigate_to` with the stop as a waypoint and says the extra minutes. |
 | `trip_eta` / `stop_navigation` | | ETA from Routes API with traffic for the destination Meg set; stop clears it and returns to Home. Meg cannot read Google Maps' own screen, so she only knows routes she started. |
@@ -418,15 +422,15 @@ trigger, VAD end, STT final, model first token, tool done and TTS start.
 ## 7. Cost
 
 At 40 cloud turns a day: about 6k cached input tokens plus 300 output per Haiku turn. That is well under $1 a month for the LLM. STT
-and TTS cost depend on the ElevenLabs plan, and Modal bills the warm gateway container; with grammar hits taking most turns, the cloud sees a minority of utterances.
-Measure on the gateway before trusting this estimate.
+and TTS cost depend on the ElevenLabs plan; there is no server to pay for. With grammar hits taking most turns, the cloud sees a minority of utterances.
+Measure with the on-unit request counter (section 3.8) before trusting this estimate.
 
 ## 8. Phases
 
 | Phase | Scope | Needs |
 | --- | --- | --- |
 | **V0** | **Built:** `voice/core` (local grammar in English, Hindi and Hinglish; planner; task specs; contact matching), "Hey Meg" via Vosk, PICKUP hold on the steering wheel, Android speech recogniser for commands, Android TTS, Meg layer and captions, hand-offs to Google Maps, the dialler and YouTube Music, `MegService` (microphone foreground service). Debug: `adb shell am broadcast -a dev.kuntal.cockpit.MEG_SAY --es text "..."`. Not yet: the action registry refactor and coverage test. | Vosk model downloaded at first run (37 MB); openWakeWord model trained for "Hey Meg" (V2) |
-| **V1** | Bake-off (section 2.4), meg-gateway on Modal, ElevenLabs Scribe streaming, Claude tool loop (Sonnet/Haiku), router, spoken confirmations and choices, undo, end-to-end tasks (navigation, calls, music; section 4.7), English, Hindi and Hinglish | Modal account; Anthropic, ElevenLabs and Google Maps Platform keys as Modal Secrets; overlay and `CALL_PHONE` permissions on the unit |
+| **V1** | Bake-off (section 2.4), keys on the unit (section 3.8), ElevenLabs Scribe streaming, Claude tool loop (Sonnet/Haiku), router, spoken confirmations and choices, undo, end-to-end tasks (navigation, calls, music; section 4.7), English, Hindi and Hinglish | Anthropic, ElevenLabs and Google Maps Platform keys (with spend caps) entered on the unit; overlay and `CALL_PHONE` permissions on the unit |
 | **V2** | Steering-key hold, barge-in | Canbox link verified |
 | **V3** | Proactive Meg: speaks a new fault code once, warns on overheating or low voltage, and gives a trip summary at engine off | V1 |
 
@@ -439,7 +443,7 @@ Measure on the gateway before trusting this estimate.
 - Is YouTube Music installed and signed in on the unit, and does its play-from-search start playback without a tap there?
 - Can the launcher hold `SYSTEM_ALERT_WINDOW` on this ROM so Meg's layer shows over Google Maps?
 
-- Decided: English, Hindi and Hinglish (Bengali out of scope); gateway on Modal.
+- Decided: English, Hindi and Hinglish (Bengali out of scope); no gateway, keys kept on the unit (section 3.8).
 - Does the Palm Bay have an offline Hindi recogniser and hi-IN TTS voice data installed? Check on the unit.
 - Should Meg's voice be the unit's TTS voice, or a cloud voice with more character?
 
@@ -449,5 +453,5 @@ Measure on the gateway before trusting this estimate.
 - [Vals Index](https://www.vals.ai/benchmarks/vals_index); [Claude Sonnet 5.5 page](https://www.vals.ai/models/anthropic_claude-sonnet-5-5); [Claude Haiku 5.5 page](https://www.vals.ai/models/anthropic_claude-haiku-5-5); [Vals post on Haiku 5.5 long-context pricing](https://x.com/ValsAI/status/2108049880438698471)
 - Language support: [Deepgram Nova-3 launch post](https://deepgram.com/blog/introducing-nova-3-speech-to-text-api), [Deepgram models and languages](https://developers.deepgram.com/docs/models-languages-overview), [Sarvam Saaras v3](https://www.sarvam.ai/blogs/asr), [developer measurement of Sarvam streaming](https://github.com/Cyril-36/callkavach/pull/7), [Sarvam Bulbul v3](https://sarvam.ai/blogs/bulbul-v3), [Indic TTS comparison, July 2026](https://caller.digital/blog/indic-tts-benchmark-bulbul-elevenlabs-sarvam-google-ai4bharat-2026), [vals.ai MGSM (archived)](https://vals.ai/benchmarks/mgsm)
 - Text to speech: [Artificial Analysis TTS arena](https://artificialanalysis.ai/text-to-speech/leaderboard), [Eleven v4 and v4 Turbo](https://elevenlabs.io/v4), [ElevenLabs models](https://elevenlabs.io/docs/overview/models), [Eleven v4 audio tags guide](https://dev.to/neeraj_sharma_757fbb49aa7/make-your-voice-agent-laugh-sigh-and-whisper-a-practical-guide-to-elevenlabs-v4-audio-tags-fkn), [Cartesia Sonic 3.6](https://docs.cartesia.ai/build-with-cartesia/tts-models/latest), [Sonic 3.6 latency (Vapi)](https://humannessindex.vapi.ai/models/cartesia-sonic-3-6), [Gemini TTS](https://ai.google.dev/gemini-api/docs/speech-generation), [Gemini 3.1 Flash TTS in Hindi](https://nipunbatra.github.io/blog/posts/2026-04-16-gemini-3.1-flash-tts.html), [Qwen-Audio-3.1-TTS Plus](https://openrouter.ai/qwen/qwen-audio-3.1-tts-plus), [Bulbul v3](https://www.sarvam.ai/blogs/bulbul-v3)
-- Hosting: [Modal cold-start guide](https://modal.com/docs/guide/cold-start), [Modal low-latency voice bot](https://modal.com/blog/low-latency-voice-bot)
+- Keys: [Android Keystore system](https://developer.android.com/privacy-and-security/keystore)
 - Other voice benchmarks consulted for context: [Coval STT](https://benchmarks.coval.ai/stt), [EVA](https://huggingface.co/blog/ServiceNow-AI/eva)
