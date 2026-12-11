@@ -81,9 +81,9 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, onOpenEq: () -> Uni
             Box(Modifier.at(738, 80).size(406.dp, 410.dp).card())
             Box(Modifier.at(738, 502).size(406.dp, 274.dp).card())
             Txt("Equalizer \u00B7 8 band", 19, 21, p.dim, Modifier.at(48, 162))
-            Txt("+12 dB", 18, 18, p.dim, Modifier.at(48, 241).size(51.dp, 18.dp), align = TextAlign.End)
+            Txt("+12 dB", 18, 18, p.dim, Modifier.at(34, 241).size(65.dp, 18.dp), align = TextAlign.End)
             Txt("0 dB", 18, 18, p.dim, Modifier.at(48, 395).size(51.dp, 18.dp), align = TextAlign.End)
-            Txt("\u221212 dB", 18, 18, p.dim, Modifier.at(48, 549).size(51.dp, 18.dp), align = TextAlign.End)
+            Txt("\u221212 dB", 18, 18, p.dim, Modifier.at(34, 549).size(65.dp, 18.dp), align = TextAlign.End)
             AudioPresets.FREQ.forEachIndexed { i, f -> Txt(f, 18, 22, p.dim, Modifier.at((COL0 + COLP * i - 14).toInt(), 572).size(74.dp, 22.dp), align = TextAlign.Center) }
             IconLabelAt(48, 659, Ic.Vol, "Volume")
             Txt("Subwoofer", 22, 26, p.text, Modifier.at(762, 520), weight = FontWeight.SemiBold)

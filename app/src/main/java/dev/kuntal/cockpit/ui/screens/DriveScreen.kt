@@ -124,7 +124,9 @@ fun DriveScreen(s: State<VehicleUiState>) {
             )
 
             // four vitals
-            TileLive(652, 374, Units.label(tu), { Fmt.temp(s.value.sample?.coolantC, tu) }) { Fmt.lit(Fmt.fraction(s.value.sample?.coolantC, 40.0, 120.0), 20) }
+            TileLive(652, 374, Units.label(tu), { Fmt.temp(s.value.sample?.coolantC, tu) }, hot = { coolantHot(s) }) {
+                Fmt.lit(Fmt.fraction(s.value.sample?.coolantC, 40.0, 120.0), 20)
+            }
             TileLive(904, 374, Units.label(tu), { Fmt.temp(s.value.sample?.intakeC, tu) }) { Fmt.lit(Fmt.fraction(s.value.sample?.intakeC, 0.0, 110.0), 20) }
             TileLive(652, 536, "%", { Fmt.whole(s.value.sample?.throttlePct) }) { Fmt.lit(Fmt.fraction(s.value.sample?.throttlePct, 0.0, 100.0), 20) }
             TileLive(904, 536, "%", { Fmt.whole(s.value.sample?.fuelPct) }) { Fmt.lit(Fmt.fraction(s.value.sample?.fuelPct, 0.0, 100.0), 20) }
@@ -189,11 +191,12 @@ private fun TileFrame(x: Int, y: Int, ic: Ic, label: String) {
 }
 
 @Composable
-private fun TileLive(x: Int, y: Int, unit: String, value: () -> String, lit: () -> Int) {
+private fun TileLive(x: Int, y: Int, unit: String, value: () -> String, hot: () -> Boolean = { false }, lit: () -> Int) {
     val p = LocalPalette.current
+    val warn by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf(hot) }   // stays amber after the alert is acknowledged
     ValueUnit(
         x + 24, y + 105,
-        value = { LiveTxt(value, 64, 64, p.text, family = CockpitFonts.Condensed, weight = FontWeight.Bold, tnum = true) },
+        value = { LiveTxt(value, 64, 64, if (warn) p.warn else p.text, family = CockpitFonts.Condensed, weight = FontWeight.Bold, tnum = true) },
         unit = { Txt(unit, 23, 28, p.dim, family = CockpitFonts.Condensed) },
     )
     SegBar(20, 14.dp, Modifier.at(x + 24, y + 116).width(192.dp), litCount = lit)
@@ -208,3 +211,7 @@ private fun TripValue(x: Int, unit: String, value: () -> String, accent: Boolean
         unit = { Txt(unit, 23, 28, p.dim, family = CockpitFonts.Condensed) },
     )
 }
+
+/** Coolant at or over the warning limit: its readout stays amber after the alert is acknowledged. */
+private fun coolantHot(s: androidx.compose.runtime.State<dev.kuntal.cockpit.data.VehicleUiState>) =
+    (s.value.sample?.coolantC ?: 0.0) >= dev.kuntal.cockpit.data.OverlayRules.COOLANT_HIGH_C

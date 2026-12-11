@@ -127,7 +127,7 @@ fun MediaScreen(
         fmt?.let { f -> Row(Modifier.at(360, 162).height(32.dp).pill(border = p.hair).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Txt(f, 18, 22, p.text, weight = FontWeight.SemiBold) } }
 
         // title block: two-line slot, bottom aligned so the artist always sits right under it
-        Box(Modifier.at(360, 202).size(292.dp, 122.dp), contentAlignment = Alignment.BottomStart) {
+        Box(Modifier.at(360, 194).size(292.dp, 122.dp), contentAlignment = Alignment.BottomStart) {
             val title by remember { derivedStateOf { st.value?.track?.title ?: "Nothing playing" } }
             BasicText(
                 title, Modifier.width(292.dp),
@@ -136,8 +136,8 @@ fun MediaScreen(
             )
         }
         // artist, then the album 2 px under it and 13 px clear of the seek bar; an album named like the artist is not repeated
-        LiveTxt({ st.value?.track?.artist ?: "" }, 26, 29, p.dim, Modifier.at(360, 332).width(292.dp), cond, FontWeight.SemiBold)
-        LiveTxt({ st.value?.track?.let { t -> t.album.takeIf { it != t.artist } }.orEmpty() }, 19, 21, p.dim, Modifier.at(360, 363).width(292.dp))
+        LiveTxt({ st.value?.track?.artist ?: "" }, 26, 29, p.dim, Modifier.at(360, 335).width(292.dp), cond, FontWeight.SemiBold)
+        LiveTxt({ st.value?.track?.let { t -> t.album.takeIf { it != t.artist } }.orEmpty() }, 19, 21, p.dim, Modifier.at(360, 365).width(292.dp))
         SegSlider(360, 397, 292, 10, 40, frac = { st.value?.progress?.toFloat() ?: 0f }) { f -> st.value?.track?.let { media.seekTo((f * it.durationSec).toInt()) } }
         LiveTxt({ MediaFmt.clock(st.value?.positionSec ?: 0) }, 20, 24, p.text, Modifier.at(360, 413), cond, FontWeight.Medium, tnum = true)
         LiveTxt(       // elapsed / total, as on Home

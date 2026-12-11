@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
@@ -160,7 +161,9 @@ fun HomeScreen(
             SegBar(20, 24.dp, Modifier.at(930, 563).width(190.dp), litCount = { Fmt.lit(Fmt.fraction(s.value.sample?.fuelPct, 0.0, 100.0), 20) })
             LiveTxt({ Range.km(s.value.sample?.fuelPct)?.let { "\u2248 $it km range" } ?: Fmt.DASH }, 19, 21, p.dim, Modifier.at(930, 595).width(190.dp), align = TextAlign.End)
 
-            VitalValue(728, Units.label(tu), { Fmt.temp(s.value.sample?.coolantC, tu) }, 842) { Fmt.lit(Fmt.fraction(s.value.sample?.coolantC, 60.0, 120.0), 6) }
+            VitalValue(728, Units.label(tu), { Fmt.temp(s.value.sample?.coolantC, tu) }, 842, hot = { coolantHot(s) }) {
+                Fmt.lit(Fmt.fraction(s.value.sample?.coolantC, 60.0, 120.0), 6)
+            }
             VitalValue(942, "%", { Fmt.whole(s.value.sample?.loadPct) }, 1056) { Fmt.lit(Fmt.fraction(s.value.sample?.loadPct, 0.0, 100.0), 6) }
         }
     }
@@ -277,11 +280,12 @@ private fun VitalFrame(x: Int, label: String, ic: Ic) {
 }
 
 @Composable
-private fun VitalValue(x: Int, unit: String, value: () -> String, barX: Int, lit: () -> Int) {
+private fun VitalValue(x: Int, unit: String, value: () -> String, barX: Int, hot: () -> Boolean = { false }, lit: () -> Int) {
     val p = LocalPalette.current
+    val warn by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf(hot) }   // stays amber after the alert is acknowledged
     ValueUnit(
         x + 24, 759,
-        value = { LiveTxt(value, 56, 56, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, tnum = true) },
+        value = { LiveTxt(value, 56, 56, if (warn) p.warn else p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, tnum = true) },
         unit = { Txt(unit, 23, 28, p.dim, family = CockpitFonts.Condensed) },
     )
     SegBar(6, 10.dp, Modifier.at(barX, 733).width(64.dp), litCount = lit)
@@ -305,3 +309,7 @@ private fun AlbumArt(modifier: Modifier) {
         }
     }
 }
+
+/** Coolant at or over the warning limit: its readout stays amber after the alert is acknowledged. */
+private fun coolantHot(s: androidx.compose.runtime.State<dev.kuntal.cockpit.data.VehicleUiState>) =
+    (s.value.sample?.coolantC ?: 0.0) >= dev.kuntal.cockpit.data.OverlayRules.COOLANT_HIGH_C

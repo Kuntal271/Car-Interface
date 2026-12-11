@@ -132,8 +132,8 @@ class OverlayCtl(val current: State<Overlay?>, val banner: State<Overlay?>, val 
 private fun <T> rememberUpdatedStateOf(v: T): State<T> = androidx.compose.runtime.rememberUpdatedState(v)
 
 /**
- * Draws the overlays over everything else. Layout: toasts (volume, climate, notices) in one lane at the bottom; safety banners in the
- * top lane, always on top of anything else; modal cards in the middle. Banners and toasts let touches through; the coolant card and
+ * Draws the overlays over everything else. Layout: toasts (volume, climate, notices) and safety banners share the top lane (a banner
+ * covers a toast), always on top of anything else; modal cards in the middle. Banners and toasts let touches through; the coolant card and
  * the call card take them, and the coolant card goes away only through its own button (a stray tap must not hide it).
  */
 @Composable
@@ -178,8 +178,8 @@ private fun Slot(o: Overlay, onDismiss: () -> Unit, onAnswer: () -> Unit, onDecl
                 Txt("Low fuel ${o.pct} %", 30, 36, p.onWarn, family = cond, weight = FontWeight.Bold)
                 Txt(if (o.rangeKm != null) " \u00B7 about ${o.rangeKm} km left" else " \u00B7 find a station soon", 20, 24, p.onWarn.copy(alpha = .8f), weight = FontWeight.SemiBold)
             }
-            // A hint, not a warning: a compact chip, centred over the content, that leaves the shift light and the readouts visible.
-            is Overlay.ShiftUp -> Box(Modifier.at(404, 164).size(360.dp, 60.dp).background(p.accent, RoundedCornerShape(30.dp)), contentAlignment = Alignment.Center) {
+            // A hint, not a warning: a compact chip under the tach (over its "rpm x 1000" caption), clear of the needle and readouts.
+            is Overlay.ShiftUp -> Box(Modifier.at(144, 620).size(360.dp, 60.dp).background(p.accent, RoundedCornerShape(30.dp)), contentAlignment = Alignment.Center) {
                 Txt("Shift up \u00B7 gear ${o.gear}", 34, 40, p.onAccent, family = cond, weight = FontWeight.SemiBold)
             }
             is Overlay.CoolantHigh -> {
@@ -244,9 +244,12 @@ private fun Slot(o: Overlay, onDismiss: () -> Unit, onAnswer: () -> Unit, onDecl
 private fun Dimmer(a: Float) { Box(Modifier.fillMaxSize().background(LocalPalette.current.bg.copy(alpha = a)).tap {}) }
 
 private const val TOAST_X = 304
-private const val TOAST_Y = 640
+private const val TOAST_Y = 64
 
-/** The bottom toast lane: one card for every short-lived confirmation, so they all appear in the same place. */
+/**
+ * The toast lane, at the top under the status bar: one card for every short-lived confirmation, so they all appear in the same place,
+ * over headers rather than readouts. A safety banner, drawn after, covers a toast; never the other way round.
+ */
 @Composable
 private fun Toast(ic: Ic, label: String, content: @Composable () -> Unit) {
     val p = LocalPalette.current
@@ -258,20 +261,20 @@ private fun Toast(ic: Ic, label: String, content: @Composable () -> Unit) {
     }
 }
 
-/** The top lane: a full-width amber banner for what the driver must act on. A door pulses (once a second) so it is seen at a glance. */
+/** The top lane: a full-width amber banner for what the driver must act on. A door's icon blinks (once a second) so it is seen at a glance. */
 @Composable
 private fun SafetyBanner(ic: Ic, title: String, detail: String, pulse: Boolean) {
     val p = LocalPalette.current
     val a = if (pulse) {
         val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "pulse")
-        t.animateFloat(1f, .72f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(500),
+        t.animateFloat(1f, .15f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(500),
             androidx.compose.animation.core.RepeatMode.Reverse), label = "a").value
     } else 1f
     Row(
-        Modifier.at(24, 64).size(1120.dp, 100.dp).background(p.warn.copy(alpha = a), RoundedCornerShape(24.dp)).padding(horizontal = 26.dp),
+        Modifier.at(24, 64).size(1120.dp, 100.dp).background(p.warn, RoundedCornerShape(24.dp)).padding(horizontal = 26.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Icon(ic, 48, p.onWarn)
+        Icon(ic, 48, p.onWarn.copy(alpha = a))      // the banner stays solid (nothing shows through); only the icon blinks
         Txt(title, 42, 48, p.onWarn, family = CockpitFonts.Condensed, weight = FontWeight.Bold)
         Txt(detail, 24, 28, p.onWarn.copy(alpha = .85f), Modifier.weight(1f), weight = FontWeight.SemiBold)
     }

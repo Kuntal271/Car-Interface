@@ -11,7 +11,8 @@ class PhoneFormatTest {
         assertEquals("+91 98765 43210", PhoneFormat.pretty("9876543210"))
     }
 
-    @Test fun metroLandlinesKeepTheirTwoDigitCode() { assertEquals("+91 11 4000 1234", PhoneFormat.pretty("+911140001234"))   // 6-9 lead is always read as a mobile }
+    // A 6-9 lead is always read as a mobile, so only codes starting 1-5 get the landline grouping.
+    @Test fun metroLandlinesKeepTheirTwoDigitCode() { assertEquals("+91 11 4000 1234", PhoneFormat.pretty("+911140001234")) }
 
     @Test fun anythingElseIsLeftAlone() {
         assertEquals("+1 415 555 0100", PhoneFormat.pretty("+1 415 555 0100")); assertEquals("100", PhoneFormat.pretty("100"))
