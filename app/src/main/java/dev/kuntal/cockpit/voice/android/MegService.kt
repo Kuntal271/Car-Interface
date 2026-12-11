@@ -26,7 +26,7 @@ class MegService : Service() {
             .setContentText("Say “Hey Meg”")
             .setOngoing(true)
             .build()
-        if (Build.VERSION.SDK_INT >= 30) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(ID, n)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(ID, n)
         Meg.get(this).arm()
         return START_STICKY
     }

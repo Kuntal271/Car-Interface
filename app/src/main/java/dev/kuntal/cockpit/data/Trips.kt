@@ -244,11 +244,20 @@ class TripRecorder(private val nextId: () -> Long = { System.currentTimeMillis()
 
 /** CSV for "Export": one row per trip, then nothing fancy. Units are fixed (km, km/h, bar) so the file means the same everywhere. */
 object TripCsv {
+    /**
+     * Times carry their UTC offset and always the same shape ("2026-10-25T01:30:00+02:00"): LocalDateTime.toString() dropped the
+     * seconds when they were zero and added milliseconds when not, and without an offset the repeated hour of a DST change was ambiguous.
+     */
+    private val STAMP = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ssXXX", Locale.US)
+    private fun stamp(ms: Long, zone: ZoneId) = STAMP.format(Instant.ofEpochMilli(ms).atZone(zone))
+    /** A damaged stored trip (NaN, Infinity) is an empty cell, never "NaN" or "-Infinity" (which a spreadsheet reads as a formula). */
+    private fun num(v: Double?, d: Int) = v?.takeIf { it.isFinite() }?.let { Fmt.dec(it, d) }.orEmpty()
+
     fun build(trips: List<TripRecord>, zone: ZoneId): String = buildString {
         append("start,end,distance_km,avg_kmh,top_kmh,max_boost_bar,fuel_l_est,demo\n")
         for (t in trips) append(listOf(
-            TripFmt.at(t.startMs, zone).toString(), TripFmt.at(t.endMs, zone).toString(), Fmt.dec(t.distanceKm, 2), Fmt.dec(t.avgKmh, 1), Fmt.dec(t.topKmh, 1),
-            t.maxBoostBar?.let { Fmt.dec(it, 2) } ?: "", t.fuelL?.let { Fmt.dec(it, 2) } ?: "", t.demo.toString(),
+            stamp(t.startMs, zone), stamp(t.endMs, zone), num(t.distanceKm, 2), num(t.avgKmh, 1), num(t.topKmh, 1),
+            num(t.maxBoostBar, 2), num(t.fuelL, 2), t.demo.toString(),
         ).joinToString(",")).append('\n')
     }
 }

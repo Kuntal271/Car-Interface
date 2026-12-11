@@ -47,13 +47,16 @@ data class PlanContext(
  * "Aarav ko call karo" with two Aaravs to "raste mein petrol pump" with no trip running, is a JVM test.
  */
 object Planner {
+    /** At most this many answer cards: three fit across the screen and are easy to say ("first", "second", "third"). */
+    private const val MAX_CHOICES = 3
+    private const val MAX_VOLUME = 30                 // the unit's music stream steps
 
     fun plan(cmd: MegCommand, ctx: PlanContext): Outcome {
         val r = Replies(ctx.lang)
         return when (cmd) {
             is MegCommand.OpenScreen -> Outcome.Done(listOf(Effect.OpenScreen(cmd.screen)), r.opened(cmd.screen))
             is MegCommand.Volume -> if (cmd.level != null) {
-                val v = cmd.level.coerceIn(0, 30)
+                val v = cmd.level.coerceIn(0, MAX_VOLUME)
                 Outcome.Done(listOf(Effect.SetVolume(v)), if (v == 0) r.muted() else r.volume(v))
             } else Outcome.Done(listOf(Effect.StepVolume(cmd.step)), if (cmd.step > 0) r.louder() else r.quieter())
             is MegCommand.Media -> Outcome.Done(listOf(Effect.Media(cmd.op)), r.media(cmd.op))
@@ -108,7 +111,9 @@ object Planner {
         val found = ContactMatch.match(name, ctx.contacts())
         return when {
             found.isEmpty() -> Outcome.Say(r.noContact(titleCase(name)))
-            found.size > 1 -> Question.PickContact(found.take(3)).let { Outcome.Ask(r.severalContacts(found.size.coerceAtMost(3), titleCase(name)), r.hintPick(), it) }
+            found.size > 1 -> Question.PickContact(found.take(MAX_CHOICES)).let {
+                Outcome.Ask(r.severalContacts(found.size.coerceAtMost(MAX_CHOICES), titleCase(name)), r.hintPick(), it)
+            }
             else -> dial(found[0], r)
         }
     }

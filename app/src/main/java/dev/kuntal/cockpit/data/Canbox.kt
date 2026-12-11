@@ -70,9 +70,15 @@ data class CanboxState(
 /** A steering-wheel key event: [code] as the Canbox sends it, [state] 0 release, 1 press, 2 hold; [seq] tells repeats apart. */
 data class KeyPress(val code: Int, val state: Int, val seq: Long) {
     /** Starts a Meg turn: the first PICKUP hold. A Canbox that repeats the hold frame while the key stays down must not restart her mic. */
-    fun wakesMeg(previous: KeyPress?): Boolean = isPickupHold && previous?.isPickupHold != true
-    private val isPickupHold get() = code == PICKUP && state == HOLD
-    companion object { const val PICKUP = 0x52; const val HOLD = 2 }
+    fun wakesMeg(previous: KeyPress?): Boolean = startsPickupHold(previous, this)
+
+    companion object {
+        const val PICKUP = 0x52; const val HOLD = 2
+
+        /** True when [cur] starts a PICKUP hold. A Canbox may repeat the hold frame while the key is down: that is one hold, not many. */
+        fun startsPickupHold(prev: KeyPress?, cur: KeyPress?): Boolean =
+            cur != null && cur.code == PICKUP && cur.state == HOLD && !(prev != null && prev.code == PICKUP && prev.state == HOLD)
+    }
 }
 
 interface CanboxSource {
@@ -140,6 +146,8 @@ class FrameCanboxSource(private val readings: Flow<dev.kuntal.cockpit.vehicle.ca
 
     companion object {
         private const val FAN_STEPS = 7
+        /** The signed byte spans -128..127 C; outside this window it is a filler ("not available") or noise, not weather. */
+        private val OUTSIDE_PLAUSIBLE_C = -40.0..85.0
 
         fun toState(r: dev.kuntal.cockpit.vehicle.canbox.CanboxReading): CanboxState {
             val doors = buildSet {
@@ -160,7 +168,7 @@ class FrameCanboxSource(private val readings: Flow<dev.kuntal.cockpit.vehicle.ca
             val radar = if (r.rearRadar == null && r.frontRadar == null) null else Radar(front = r.frontRadar ?: clear, rear = r.rearRadar ?: clear)
             return CanboxState(
                 doorsOpen = doors,
-                outsideC = r.outsideC,
+                outsideC = r.outsideC?.takeIf { it in OUTSIDE_PLAUSIBLE_C },
                 climate = climate,
                 radar = radar,
                 // Unverified: on Ford Raise boxes the rear sensors switch on with reverse gear, and the dialect has no reverse bit.

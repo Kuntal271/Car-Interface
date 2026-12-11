@@ -29,10 +29,14 @@ object ContactMatch {
     }
 
     // The length check first: edit distance is at least the length difference, so a long token never pays for the full table.
-    private fun close(a: String, b: String): Boolean = a.length >= 4 && b.length >= 4 && Math.abs(a.length - b.length) <= 1 && distance(a, b) <= 1 ||
-        a.replace("aa", "a").replace("ee", "i").replace("oo", "u") == b.replace("aa", "a").replace("ee", "i").replace("oo", "u")
+    private fun close(a: String, b: String): Boolean =
+        a.length >= MIN_FUZZY && b.length >= MIN_FUZZY && Math.abs(a.length - b.length) <= 1 && distance(a, b) <= 1 ||
+            vowels(a) == vowels(b)
+
+    private fun vowels(s: String) = s.replace("aa", "a").replace("ee", "i").replace("oo", "u")
 
     private fun tokens(s: String) = s.lowercase().replace(NOT_WORD, " ").split(' ').filter { it.isNotBlank() && it !in FILLER }
+    private const val MIN_FUZZY = 4                                    // shorter names differ by one letter too often (Ravi/Rani)
     private val NOT_WORD = Regex("[^\\p{L}\\p{M}\\p{N} ]")         // p{M}: Devanagari vowel signs stay inside the word
     /** Honorifics, and the "wala" of an answer ("Shah wala" for Aarav Shah). */
     private val FILLER = setOf("ji", "bhai", "sir", "madam", "uncle", "aunty", "wala", "wale", "wali")

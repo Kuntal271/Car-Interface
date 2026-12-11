@@ -47,12 +47,21 @@ import dev.kuntal.cockpit.voice.core.Option
  * Drawn over the left 1168 px (the dock stays usable). Nothing shows while she is idle.
  */
 @Composable
-fun MegLayer(ui: MegUi, onDismiss: () -> Unit) {
+fun MegLayer(ui: MegUi, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     if (!ui.visible) return
     val p = LocalPalette.current
     val alert = (ui as? MegUi.Speaking)?.alert
     val tone = if (alert != null) p.warn else p.cyan
-    Box(Modifier.at(0, 0).size(1168.dp, 800.dp).background(p.bg.copy(alpha = .45f)).pointerInput(Unit) { detectTapGestures { onDismiss() } })
+    Box(modifier.fillMaxSize()) { MegContent(ui, alert, tone, onDismiss) }
+}
+
+@Composable
+private fun MegContent(ui: MegUi, alert: String?, tone: Color, onDismiss: () -> Unit) {
+    val p = LocalPalette.current
+    Box(
+        Modifier.at(0, 0).size(1168.dp, 800.dp).background(p.bg.copy(alpha = .45f))
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+    )
     if (ui is MegUi.Asking && ui.options.isNotEmpty()) Choices(ui.options)
     Box(
         Modifier.at(0, 560).size(1168.dp, 240.dp)
@@ -106,7 +115,7 @@ private fun Choices(options: List<Option>) {
 
 /** The line along the bottom: a slow sweep while she listens or talks, steady otherwise. */
 @Composable
-private fun GlowLine(tone: Color, modifier: Modifier) {
+private fun GlowLine(tone: Color, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val t = rememberInfiniteTransition(label = "meg-line")
     val shift by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2_400, easing = LinearEasing)), label = "sweep")
@@ -120,7 +129,7 @@ private fun GlowLine(tone: Color, modifier: Modifier) {
 
 /** The orb: rings that breathe while listening, a spinner while working, a steady ring while speaking or asking. */
 @Composable
-private fun Orb(ui: MegUi, tone: Color, modifier: Modifier) {
+private fun Orb(ui: MegUi, tone: Color, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val t = rememberInfiniteTransition(label = "meg-orb")
     val breathe by t.animateFloat(.85f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "breathe")
@@ -136,7 +145,8 @@ private fun Orb(ui: MegUi, tone: Color, modifier: Modifier) {
             }
             is MegUi.Working -> {
                 drawCircle(p.hair, r * .85f, c, style = Stroke(4f))
-                drawArc(tone, spin, 90f, false, topLeft = Offset(c.x - r * .85f, c.y - r * .85f), size = androidx.compose.ui.geometry.Size(r * 1.7f, r * 1.7f), style = Stroke(4f))
+                val ring = androidx.compose.ui.geometry.Size(r * 1.7f, r * 1.7f)
+                drawArc(tone, spin, 90f, false, topLeft = Offset(c.x - r * .85f, c.y - r * .85f), size = ring, style = Stroke(4f))
                 drawCircle(p.s2, r * .62f, c)
             }
             else -> {

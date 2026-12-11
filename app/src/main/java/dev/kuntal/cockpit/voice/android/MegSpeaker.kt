@@ -25,7 +25,7 @@ class MegSpeaker(private val ctx: Context) {
     private fun create(): TextToSpeech = TextToSpeech(ctx.applicationContext) { status -> ready = status == TextToSpeech.SUCCESS }.apply {
         setAudioAttributes(attrs)
         setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) {}
+            override fun onStart(id: String?) = Unit                 // only the end matters
             override fun onDone(id: String?) { finish() }
             @Deprecated("Deprecated in Java") override fun onError(id: String?) { finish() }
         })
@@ -38,7 +38,7 @@ class MegSpeaker(private val ctx: Context) {
         // Latin-script Hinglish reads best with the Indian English voice; Devanagari needs the Hindi one.
         val hasDevanagari = text.any { it in 'ऀ'..'ॿ' }
         tts.language = if (hasDevanagari) Locale("hi", "IN") else Locale("en", "IN")
-        tts.setPitch(1.02f); tts.setSpeechRate(if (lang == Lang.En) 1.0f else 0.97f)
+        tts.setPitch(PITCH); tts.setSpeechRate(if (lang == Lang.En) 1.0f else HINDI_RATE)
         am.requestAudioFocus(focus)
         // ERROR means no onDone will ever come: without this the turn would stay on screen and "Hey Meg" would never re-arm.
         if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "meg") != TextToSpeech.SUCCESS) finish()
@@ -52,5 +52,10 @@ class MegSpeaker(private val ctx: Context) {
     private fun finish() {
         am.abandonAudioFocusRequest(focus)
         pending?.let { pending = null; it() }
+    }
+
+    private companion object {
+        const val PITCH = 1.02f                     // a touch brighter than the stock voice
+        const val HINDI_RATE = 0.97f                // Hindi and Hinglish read slightly slower to stay clear
     }
 }

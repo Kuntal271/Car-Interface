@@ -185,7 +185,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             }
         }
         override fun setVolume(level: Int) = volume.set(Math.round(level * volume.max / 30f))       // Meg speaks the unit's 0..30 scale
-        override fun stepVolume(step: Int) = volume.set(volume.level.value + Math.round(step * volume.max / 30f).let { if (it == 0) step.coerceIn(-1, 1) else it })
+        override fun stepVolume(step: Int) {
+            val scaled = Math.round(step * volume.max / 30f).let { if (it == 0) step.coerceIn(-1, 1) else it }      // at least one notch
+            volume.set(volume.level.value + scaled)
+        }
         override fun media(op: MediaOp): Boolean {
             val m = data.media ?: return false
             when (op) { MediaOp.Play -> m.play(); MediaOp.Pause -> m.pause(); MediaOp.Next -> m.next(); MediaOp.Prev -> m.prev() }
@@ -199,7 +202,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // Hold PICKUP on the steering wheel: Meg listens (the backup to "Hey Meg").
     LaunchedEffect(canbox) {
         var last: KeyPress? = null
-        androidx.compose.runtime.snapshotFlow { canbox.value?.key }.collect { k -> if (k != null && k.wakesMeg(last)) meg.begin(); last = k }
+        androidx.compose.runtime.snapshotFlow { canbox.value?.key }.collect { k ->
+            if (k?.wakesMeg(last) == true) meg.begin()
+            last = k
+        }
     }
 
     DesignCanvas(paletteFor(settings.theme)) {
@@ -269,7 +275,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     onNotice = { notice = it }, onClose = { quick = false },
                 )
                 OverlayLayer(overlay.current, data.demo, onDismiss = overlay.dismiss, onAnswer = overlay.dismiss, onDecline = overlay.dismiss)
-                MegLayer(megUi) { meg.cancel() }
+                MegLayer(megUi, onDismiss = { meg.cancel() })
                 if (night) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)))
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
                 notice?.let { n ->

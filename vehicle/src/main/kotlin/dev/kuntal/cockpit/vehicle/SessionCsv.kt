@@ -47,12 +47,17 @@ object SessionCsv {
         return VehicleSample(ts, next(), next(), next(), next(), next(), next(), next(), next(), next(), next(), next(), next())
     }
 
-    fun read(lines: Sequence<String>): List<VehicleSample> = lines.mapNotNull(::parse).toList()
+    /** At most [MAX_REPLAY] samples (about 2 h 45 min at 25 Hz): a ten-hour recording would otherwise be ~900k objects in memory. */
+    fun read(lines: Sequence<String>): List<VehicleSample> = lines.mapNotNull(::parse).take(MAX_REPLAY).toList()
+
+    const val MAX_REPLAY = 250_000
 }
 
 /**
  * Plays recorded samples back with their original spacing (scaled by [speedFactor]), stamped on this device's monotonic clock so
- * trip and rate maths downstream behave as if live. Gaps longer than [maxGapMs] (the recording paused) are shortened to it.
+ * trip and rate maths downstream behave as if live. Gaps longer than [maxGapMs] (the recording paused) are shortened to it; a gap
+ * of zero or less (a repeated or backwards timestamp, the jump from the end of the loop back to its start) waits [MIN_CYCLE_MS], so
+ * a one-line recording cannot loop without ever suspending.
  */
 class ReplaySource(
     private val samples: List<VehicleSample>,
@@ -66,13 +71,15 @@ class ReplaySource(
 
     override fun samples(): Flow<VehicleSample> = flow {
         if (samples.isEmpty()) return@flow
+        var prev: Long? = null
         do {
-            var prev: Long? = null
             for (s in samples) {
-                prev?.let { p -> val gap = (s.tsMs - p).coerceIn(0, maxGapMs); if (gap > 0) sleep((gap / speedFactor).toLong()) }
+                prev?.let { p -> sleep(pause(s.tsMs - p)) }
                 prev = s.tsMs
                 emit(s.copy(tsMs = now()))
             }
         } while (loop)
     }
+
+    private fun pause(gap: Long): Long = if (gap <= 0) MIN_CYCLE_MS else (gap.coerceAtMost(maxGapMs) / speedFactor).toLong().coerceAtLeast(1)
 }

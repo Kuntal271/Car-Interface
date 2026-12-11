@@ -40,10 +40,16 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
         Thread({
             try {
                 if (!modelReady) { onStatus("downloading"); download() }
-                val m = try { Model(dir.absolutePath) } catch (e: Exception) { dir.deleteRecursively(); throw e }   // corrupt: fetch again next time
+                val m = try { Model(dir.absolutePath) } catch (e: java.io.IOException) { dir.deleteRecursively(); throw e }   // corrupt: fetch again next time
                 // Only open the mic if nobody paused meanwhile: a load that ends while Meg is listening must not take the mic from her.
-                android.os.Handler(android.os.Looper.getMainLooper()).post { loading = false; if (model == null) model = m else m.close(); if (wanted) listen(model!!) }
-            } catch (e: Exception) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    loading = false
+                    val ready = model ?: m.also { model = it }
+                    if (ready !== m) m.close()
+                    if (wanted) listen(ready)
+                }
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                // Last stop on a bare thread: anything uncaught here would crash the whole launcher, not just the wake word.
                 loading = false; onStatus("unavailable: ${e.message}")
             }
         }, "meg-wake-load").start()
@@ -61,8 +67,8 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
     private fun listen(m: Model) {
         if (service != null) return
         runCatching {
-            val r = Recognizer(m, 16000f).also { recognizer = it }
-            val s = SpeechService(r, 16000f)
+            val r = Recognizer(m, SAMPLE_RATE).also { recognizer = it }
+            val s = SpeechService(r, SAMPLE_RATE)
             service = s
             s.startListening(object : RecognitionListener {
                 // Vosk posts these to the main thread, and stop() still posts a final result (often the same "hey meg"): a callback
@@ -71,7 +77,7 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
                 override fun onResult(hypothesis: String?) { if (service === s) check(hypothesis, "text") }
                 override fun onFinalResult(hypothesis: String?) { if (service === s) check(hypothesis, "text") }
                 override fun onError(exception: Exception?) { if (service === s) { onStatus("error: ${exception?.message}"); pause() } }
-                override fun onTimeout() {}
+                override fun onTimeout() = Unit                        // free-form listening has no timeout
             })
             onStatus("listening")
         }.onFailure { service = null; recognizer?.close(); recognizer = null; onStatus("mic busy: ${it.message}") }
@@ -85,13 +91,16 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
     private fun download() {
         val tmp = File(ctx.cacheDir, "$MODEL_NAME.zip")
         (URL(MODEL_URL).openConnection() as HttpURLConnection).run {
-            connectTimeout = 15_000; readTimeout = 30_000
+            connectTimeout = CONNECT_TIMEOUT_MS; readTimeout = READ_TIMEOUT_MS
             inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
         }
         try { ModelInstall.install(tmp, File(ctx.filesDir, "vosk"), MODEL_NAME, "am/final.mdl") } finally { tmp.delete() }
     }
 
     companion object {
+        private const val SAMPLE_RATE = 16_000f                 // what the small Vosk models are trained on
+        private const val CONNECT_TIMEOUT_MS = 15_000
+        private const val READ_TIMEOUT_MS = 30_000
         const val MODEL_NAME = "vosk-model-small-en-in-0.4"
         const val MODEL_URL = "https://alphacephei.com/vosk/models/$MODEL_NAME.zip"
     }

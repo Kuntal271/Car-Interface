@@ -76,7 +76,9 @@ class MainActivity : ComponentActivity() {
         if (want.isNotEmpty() && !DebugHooks.snapshot) requestPermissions(want.toTypedArray(), REQ_MEG)
         // After the first frames: a service started while the main thread is still building the UI can miss Android's 20 s service
         // deadline on a slow unit (seen on the emulator as an ANR kill on every cold start).
-        else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) window.decorView.postDelayed({ if (!isFinishing) MegService.start(this) }, MEG_START_DELAY_MS)
+        else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            window.decorView.postDelayed({ if (!isFinishing) MegService.start(this) }, MEG_START_DELAY_MS)
+        }
         if (debuggable && megSay == null) {
             val r = object : BroadcastReceiver() {
                 override fun onReceive(c: Context, i: Intent) { i.getStringExtra("text")?.let { Meg.get(c).inject(it) } }

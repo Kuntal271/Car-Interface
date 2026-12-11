@@ -14,10 +14,13 @@
     <ID>CyclomaticComplexMethod:DriveVariantsScreen.kt$@Composable fun DriveHost(state: State&lt;VehicleUiState&gt;, view: DriveVariant, onView: (DriveVariant) -&gt; Unit, extras: DriveExtras)</ID>
     <ID>CyclomaticComplexMethod:HomeScreen.kt$@Composable fun HomeScreen(s: State&lt;VehicleUiState&gt;, content: HomeContent, onAction: (HomeAction) -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:MediaScreen.kt$@Composable fun MediaScreen( media: MediaSource?, volume: SystemVolume, eqPreset: String?, onSound: () -&gt; Unit, onRadio: () -&gt; Unit, onOpenPlayer: () -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:MegController.kt$MegController$private fun run(e: Effect, r: Replies): String?</ID>
     <ID>CyclomaticComplexMethod:OverlayHost.kt$@Composable fun OverlayLayer(shown: State&lt;Overlay?&gt;, demo: Boolean, onDismiss: () -&gt; Unit, onAnswer: () -&gt; Unit, onDecline: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:OverlayHost.kt$@Composable fun rememberOverlay( state: State&lt;VehicleUiState&gt;, canbox: State&lt;CanboxState?&gt;, demo: Boolean, volume: SystemVolume, screen: Dest, quickOpen: Boolean, forced: Overlay?, settings: Settings, ): OverlayCtl</ID>
     <ID>CyclomaticComplexMethod:ParkingScreen.kt$@Composable fun ParkingScreen(radar: State&lt;Radar?&gt;, reverse: State&lt;Boolean&gt;, onExit: () -&gt; Unit, onOpenCamera: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:Planner.kt$Planner$fun plan(cmd: MegCommand, ctx: PlanContext): Outcome</ID>
     <ID>CyclomaticComplexMethod:RadioScreen.kt$@Composable fun RadioDemoScreen(onOpenReal: () -&gt; Unit, onNotice: (String) -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:Replies.kt$Replies$private fun screenName(s: String)</ID>
     <ID>CyclomaticComplexMethod:SettingsScreen.kt$@Composable private fun ConnectionsPage(s: Settings, link: Link, set: ((Settings) -&gt; Settings) -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:Shell.kt$@Composable fun StatusBar(state: State&lt;VehicleUiState&gt;, onTap: () -&gt; Unit = {})</ID>
     <ID>CyclomaticComplexMethod:StandbyScreen.kt$@Composable fun BootScreen(onDone: () -&gt; Unit)</ID>
@@ -34,6 +37,7 @@
     <ID>LambdaParameterInRestartableEffect:StandbyScreen.kt$onDone</ID>
     <ID>LongParameterList:DiagnosticsScreen.kt$PidRow$(val code: String, val name: String, val unit: String, val pid: Pid, val value: (VehicleSample) -&gt; Double?, val fmt: (Double) -&gt; String, val lo: Double, val hi: Double)</ID>
     <ID>LongParameterList:Theme.kt$Palette$( val bg: Color, val s1: Color, val s2: Color, val s3: Color, val text: Color, // white: measured values and titles val dim: Color, // labels, units, annotation tags val blue: Color, // Ford blue / cobalt: structure val sky: Color, // lighter blue: icons, unlit-segment tint val cyan: Color, // ice-cyan: data fills, links/actions, live indicators val accent: Color, // selected controls val onAccent: Color, val warn: Color, // amber: warnings only val onWarn: Color, val hair: Color, val hairSoft: Color, val bgTop: Color, // top of the frame gradient val glowA: Color, val glowB: Color, val glowC: Color, // the three soft glows behind the content val fordMark: Boolean = true, // Home header: Ford oval + model name, or the neutral Cockpit mark )</ID>
+    <ID>LoopWithTooManyJumpStatements:ModelInstall.kt$ModelInstall$while</ID>
     <ID>MagicNumber:AudioSettings.kt$AudioPresets$2</ID>
     <ID>MagicNumber:AudioSettings.kt$AudioPresets$3</ID>
     <ID>MagicNumber:AudioSettings.kt$AudioPresets$5</ID>
@@ -261,7 +265,6 @@
     <ID>MaxLineLength:CarScreen.kt$value = { LiveTxt({ canbox.value?.outsideC?.let { Fmt.temp(it, tu) } ?: Fmt.DASH }, 56, 50, p.text, family = cond, weight = FontWeight.SemiBold, letterSpacing = 0.sp, tnum = true) }</ID>
     <ID>MaxLineLength:CockpitApp.kt$"p50 %.1f p99 %.1f max %.1f ms &gt;12 ms %.1f%% missed %.1f%% %s %s".format(sum.p50, sum.p99, sum.max, sum.over12Pct, sum.missedPct, if (idle) "WAITING" else if (ok) "PASS" else "FAIL", mode)</ID>
     <ID>MaxLineLength:CockpitApp.kt$Dest.Standby -&gt; StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }</ID>
-    <ID>MaxLineLength:CockpitApp.kt$MediaScreen(data.media, volume, eq?.value?.preset, onSound = { screen = Dest.Sound }, onRadio = { if (data.demo) screen = Dest.RadioDemo else launch("radio", "radio") }, onOpenPlayer = { launch("media", "media") })</ID>
     <ID>MaxLineLength:CockpitApp.kt$fun</ID>
     <ID>MaxLineLength:CockpitApp.kt$if</ID>
     <ID>MaxLineLength:CockpitApp.kt$if (screen != Dest.Standby &amp;&amp; screen != Dest.Boot &amp;&amp; Standby.shouldSleep(SystemClock.elapsedRealtime() - touch[0], settings.standbyMin, state.value.sample?.speedKmh)) sleep()</ID>
@@ -277,7 +280,6 @@
     <ID>MaxLineLength:DiagnosticsScreen.kt$PidRow</ID>
     <ID>MaxLineLength:DiagnosticsScreen.kt$RateMeter$if (n &gt;= 3) { val cnt = minOf(n, ts.size); val newest = ts[(n - 1) % ts.size]; val oldest = ts[(n - cnt) % ts.size]; hz = if (newest &gt; oldest) (cnt - 1) * 1000.0 / (newest - oldest) else 0.0 }</ID>
     <ID>MaxLineLength:DiagnosticsScreen.kt$Row</ID>
-    <ID>MaxLineLength:DiagnosticsScreen.kt$Row(Modifier.at(48, 636 + 44 * i).height(32.dp).pill(border = p.hair).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Txt(t, 18, 22, p.dim, weight = FontWeight.SemiBold) }</ID>
     <ID>MaxLineLength:DiagnosticsScreen.kt$Row(Modifier.height(32.dp).pill(border = (if (linkOn) p.cyan else p.warn).copy(alpha = .5f)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) { Txt(linkText, 18, 22, if (linkOn) p.cyan else p.warn, weight = FontWeight.SemiBold) }</ID>
     <ID>MaxLineLength:DiagnosticsScreen.kt$Txt("Battery", 19, 21, p.dim, Modifier.at(424, 100))</ID>
     <ID>MaxLineLength:DiagnosticsScreen.kt$ValueUnit(424, 171, value = { LiveTxt({ state.value.sample?.batteryV?.let { Fmt.dec(it, 1) } ?: Fmt.DASH }, 48, 43, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt("V", 23, 28, p.dim, family = cond) })</ID>
@@ -342,6 +344,16 @@
     <ID>MaxLineLength:Icons.kt$Ic.Fan$"M12 10.5C12 6 14 3.5 16.5 4.5c2 1 .5 4.5-4.5 6M13.5 12c4.5 0 7 2 6.5 4.5-.5 2.2-4 1.5-6.5-3M12 13.5c0 4.5-2 7-4.5 6-2-1-.5-4.5 4.5-6M10.5 12C6 12 3.5 10 4 7.5c.5-2.2 4-1.5 6.5 3"</ID>
     <ID>MaxLineLength:InstalledApps.kt$InstalledApps$try</ID>
     <ID>MaxLineLength:InstalledApps.kt$InstalledApps$try { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_RECENT, "") ?: "" } catch (_: ClassCastException) { "" }</ID>
+    <ID>MaxLineLength:LocalGrammar.kt$LocalGrammar$Regex("^$noun (?:thoda |thodi |zara |a bit |a little )?(down|kam karo|kam kar do|kam|ghatao|dheere karo|decrease|lower|quieter|कम करो)$").matchEntire(s)?.let { return MegCommand.Volume(step = -2) }</ID>
+    <ID>MaxLineLength:LocalGrammar.kt$LocalGrammar$Regex("^$noun (?:thoda |thodi |zara |a bit |a little )?(up|badhao|badha do|tez karo|tez|zyada karo|increase|louder|बढ़ाओ)$").matchEntire(s)?.let { return MegCommand.Volume(step = 2) }</ID>
+    <ID>MaxLineLength:LocalGrammar.kt$LocalGrammar$Regex("^(.+?) (?:ka|ki|ke|का|की|के) (?:koi |kuch |ek )?(?:gaana|gana|gaane|gane|song|songs|music|गाना|गाने) (?:lagao|chalao|bajao|sunao|play karo|laga do|chala do|baja do|suna do|लगाओ|चलाओ|बजाओ|सुनाओ)$").matchEntire(s)</ID>
+    <ID>MaxLineLength:LocalGrammar.kt$LocalGrammar$Regex("^(?:a |an |koi |ek )?(.+?) (?:on the way|along the way|raste mein|raste me|raaste mein|raaste me)(?: dhundo| dhoondo| chahiye| bhi)?$").matchEntire(s)</ID>
+    <ID>MaxLineLength:LocalGrammar.kt$LocalGrammar$Regex("^(?:add (?:a )?stop (?:at|for)|stop at|on the way|along the way|raste mein|raste me|raaste mein|raaste me|रास्ते में) (?:a |an |koi |ek )?(.+?)(?: dhundo| dhoondo| chahiye| bhi| please| ढूंढो)?$").matchEntire(s)</ID>
+    <ID>MaxLineLength:LocalGrammar.kt$LocalGrammar$Regex("^(?:mujhe |humein |hume |मुझे )?(.+?) (?:tak |ko |को |तक )?(?:chalo|chaliye|chalte hain|le chalo|le chalo na|jaana hai|jana hai|jaana he|ka rasta dikhao|ka raasta dikhao|ka rasta|ka raasta|navigate karo|ki taraf chalo|चलो|ले चलो|जाना है)$").matchEntire(s)</ID>
+    <ID>MaxLineLength:LocalGrammar.kt$LocalGrammar$Regex("^(?:set (?:the |my )?destination (?:to|as)|navigate to|navigate|take me to|directions to|get directions to|drive to|go to|navigation to|route to|start navigation to|let s go to|lets go to) (.+)$").matchEntire(s)</ID>
+    <ID>MaxLineLength:LocalGrammar.kt$LocalGrammar$Regex("^play (?:the song |the album |songs by |music by |some )?(.+?)(?: on (?:youtube music|yt music|youtube))?(?: songs| song)?$").matchEntire(s)</ID>
+    <ID>MaxLineLength:LocalGrammar.kt$LocalGrammar$if (s in setOf("quieter", "turn it down", "turn down the volume", "decrease the volume", "decrease volume", "lower the volume")) return MegCommand.Volume(step = -2)</ID>
+    <ID>MaxLineLength:LocalGrammar.kt$LocalGrammar$val stripped = s.removeSuffix(" wala").removeSuffix(" wali").removeSuffix(" wale").removeSuffix(" वाला").removeSuffix(" वाली").removeSuffix(" वाले").removeSuffix(" one").removePrefix("the ").removePrefix("number ").trim()</ID>
     <ID>MaxLineLength:MediaScreen.kt$Box(Modifier.at(461, 438).size(89.dp, 80.dp).roundBtn(primary = true).tap { media.toggle() }) { Icon(if (playing) Ic.Pause else Ic.Play, 40, p.onAccent, Modifier.at(25, 20)) }</ID>
     <ID>MaxLineLength:MediaScreen.kt$LiveTxt({ MediaFmt.remaining(st.value?.remainingSec ?: 0) }, 20, 24, p.text, Modifier.at(500, 413).width(152.dp), cond, FontWeight.Medium, TextAlign.End, tnum = true)</ID>
     <ID>MaxLineLength:MediaScreen.kt$LiveTxt({ val a = list.firstVisibleItemIndex; "${a + 1}\u2013${minOf(a + 8, n)} of $n" }, 19, 21, p.dim, Modifier.at(924, 98).width(200.dp), align = TextAlign.End)</ID>
@@ -411,6 +423,12 @@
     <ID>MaxLineLength:RadioScreen.kt$for (m in 88..108 step 2) Txt(m.toString(), 20, 24, p.text, Modifier.at((scaleX(m.toDouble()) - 20).toInt(), 362).width(40.dp), align = TextAlign.Center)</ID>
     <ID>MaxLineLength:RadioScreen.kt$for (pr in radio.presets) if (pr != null &amp;&amp; pr != radio.tenths) { val px = scaleX(pr / 10.0).toFloat() * d; val t = androidx.compose.ui.graphics.Path().apply { moveTo(px, 426 * d); lineTo(px - 5 * d, 436 * d); lineTo(px + 5 * d, 436 * d); close() }; drawPath(t, p.blue) }</ID>
     <ID>MaxLineLength:RadioScreen.kt$if</ID>
+    <ID>MaxLineLength:Replies.kt$Replies$fun calling(name: String, type: NumberType)</ID>
+    <ID>MaxLineLength:Replies.kt$Replies$fun hintNumber(c: Contact)</ID>
+    <ID>MaxLineLength:Replies.kt$Replies$fun needsPermission(what: String)</ID>
+    <ID>MaxLineLength:Replies.kt$Replies$fun noRecognizer()</ID>
+    <ID>MaxLineLength:Replies.kt$Replies$fun offlineOnly()</ID>
+    <ID>MaxLineLength:Replies.kt$Replies$fun whichNumber(c: Contact)</ID>
     <ID>MaxLineLength:Settings.kt$Settings.Companion$const val MAX_HOST = 253 // longest valid DNS name; a pasted megabyte used to be stored, drawn on every redraw and resolved on every keystroke</ID>
     <ID>MaxLineLength:Settings.kt$Settings.Companion$raw.filter { Character.getType(it).let { t -&gt; t != Character.CONTROL.toInt() &amp;&amp; t != Character.FORMAT.toInt() &amp;&amp; t != Character.LINE_SEPARATOR.toInt() &amp;&amp; t != Character.PARAGRAPH_SEPARATOR.toInt() } }</ID>
     <ID>MaxLineLength:SettingsScreen.kt$Box</ID>
@@ -540,6 +558,7 @@
     <ID>MultipleEmitters:HomeScreen.kt$ShortcutTile</ID>
     <ID>MultipleEmitters:HomeScreen.kt$VitalFrame</ID>
     <ID>MultipleEmitters:MediaScreen.kt$Queue</ID>
+    <ID>MultipleEmitters:MegLayer.kt$MegContent</ID>
     <ID>MultipleEmitters:OverlayHost.kt$Banner</ID>
     <ID>MultipleEmitters:OverlayHost.kt$OverlayLayer</ID>
     <ID>MultipleEmitters:ParkingScreen.kt$Guidelines</ID>
@@ -553,11 +572,18 @@
     <ID>MutableStateAutoboxing:ParkingScreen.kt$mutableStateOf(0.7f)</ID>
     <ID>MutableStateAutoboxing:PhoneScreens.kt$mutableStateOf(0.6f)</ID>
     <ID>MutableStateAutoboxing:Shell.kt$mutableStateOf(0)</ID>
+    <ID>NestedBlockDepth:ModelInstall.kt$ModelInstall$private fun unpack(zip: File, staging: File, name: String, marker: String, dest: File)</ID>
     <ID>NoNameShadowing:OverlayHost.kt${ kotlinx.coroutines.delay((it - now()).coerceAtLeast(0) + 20); refresh() }</ID>
     <ID>ParameterNaming:StandbyScreen.kt$onDone</ID>
+    <ID>ReturnCount:ContactMatch.kt$ContactMatch$private fun score(q: List&lt;String&gt;, name: List&lt;String&gt;): Int</ID>
+    <ID>ReturnCount:LocalGrammar.kt$LocalGrammar$fun parseAnswer(text: String): MegCommand?</ID>
+    <ID>ReturnCount:LocalGrammar.kt$LocalGrammar$private fun volume(s: String): MegCommand?</ID>
     <ID>ReturnCount:Trips.kt$TripRecorder$fun accept(s: VehicleSample): TripRecord?</ID>
     <ID>TooManyFunctions:Format.kt$Fmt</ID>
+    <ID>TooManyFunctions:LocalGrammar.kt$LocalGrammar</ID>
     <ID>TooManyFunctions:MediaSource.kt$MockMediaSource : MediaSource</ID>
+    <ID>TooManyFunctions:MegController.kt$MegController</ID>
+    <ID>TooManyFunctions:Replies.kt$Replies</ID>
     <ID>UnsafeCallOnNullableType:CockpitData.kt$CockpitData$AudioPresets.bands("Punch")!!</ID>
     <ID>UnsafeCallOnNullableType:DriveVariantsScreen.kt$best!!</ID>
     <ID>UnsafeCallOnNullableType:DriveVariantsScreen.kt$s.gear!!</ID>
@@ -571,7 +597,6 @@
     <ID>UseOrEmpty:CarScreen.kt$canbox.value?.climate?.let { "${it.fan} / ${it.fanMax}" } ?: ""</ID>
     <ID>UseOrEmpty:CarScreen.kt$canbox.value?.climate?.let { if (it.acOn) "A/C on" else "A/C off" } ?: ""</ID>
     <ID>UseOrEmpty:CarScreen.kt$canbox.value?.let { r.value(it) } ?: ""</ID>
-    <ID>UseOrEmpty:DiagnosticsScreen.kt$diag.faults() ?: emptyList()</ID>
     <ID>UseOrEmpty:DriveVariantsScreen.kt$x.score?.let { CruiseText.smooth(it) } ?: ""</ID>
     <ID>UseOrEmpty:InstalledApps.kt$InstalledApps$ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_RECENT, "") ?: ""</ID>
     <ID>UseOrEmpty:MainActivity.kt$MainActivity$intent.getStringExtra("screen") ?: ""</ID>
@@ -583,8 +608,6 @@
     <ID>UseOrEmpty:RadioScreen.kt$radio.station?.name?.takeIf { it.isNotEmpty() }?.let { " \u00B7 Bajao!".takeIf { _ -&gt; it == "Red FM" } ?: "" } ?: ""</ID>
     <ID>UseOrEmpty:Settings.kt$Settings.Companion$raw.trim().uppercase().takeIf { MAC.matches(it) } ?: ""</ID>
     <ID>UseOrEmpty:Trips.kt$CompositeTripStore$demo?.all() ?: emptyList()</ID>
-    <ID>UseOrEmpty:Trips.kt$TripCsv$t.fuelL?.let { Fmt.dec(it, 2) } ?: ""</ID>
-    <ID>UseOrEmpty:Trips.kt$TripCsv$t.maxBoostBar?.let { Fmt.dec(it, 2) } ?: ""</ID>
     <ID>WildcardImport:PhoneScreens.kt$import dev.kuntal.cockpit.data.*</ID>
     <ID>WildcardImport:PhoneScreens.kt$import dev.kuntal.cockpit.ui.components.*</ID>
     <ID>WildcardImport:ProjectionScreen.kt$import dev.kuntal.cockpit.data.*</ID>

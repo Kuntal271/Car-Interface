@@ -68,7 +68,8 @@ class MegController(private val ctx: Context) {
         wake.pause()
         if (!answering) { question = null; misses = 0 }
         _ui.value = MegUi.Listening("", answering)
-        if (!speech.available) { finishWith("", Replies(questionLang).noRecognizer(), questionLang); return }       // no recogniser installed: say so, not "quick commands only"
+        // No recogniser installed: say so, not "quick commands only".
+        if (!speech.available) { finishWith("", Replies(questionLang).noRecognizer(), questionLang); return }
         speech.listen(
             onPartial = { p -> if (t == turn) _ui.value = MegUi.Listening(p, answering) },
             onFinal = { text -> if (t == turn) heard(text) },
