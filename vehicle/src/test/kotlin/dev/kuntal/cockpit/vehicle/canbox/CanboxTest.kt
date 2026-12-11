@@ -113,9 +113,10 @@ class RaiseFordTest {
         assertNull(r.climate)
     }
 
-    @Test fun radarLevelsAreClampedAndParkAssistFlagsRead() {
+    @Test fun radarLevelsOutOfRangeReadAsClearAndParkAssistFlagsRead() {
+        // 7 is not a level of this dialect: no reading (clear), not the closest band (STRESS-13)
         val r = read(raiseFrame(0x22, 0, 1, 7, 2), raiseFrame(0x23, 0, 0, 0, 0), raiseFrame(0x25, 0b0000_1000))
-        assertEquals(listOf(0, 1, 3, 2), r.rearRadar); assertEquals(listOf(0, 0, 0, 0), r.frontRadar)
+        assertEquals(listOf(0, 1, 0, 2), r.rearRadar); assertEquals(listOf(0, 0, 0, 0), r.frontRadar)
         assertEquals(true, r.rearRadarOn); assertEquals(false, r.frontRadarOn)
     }
 

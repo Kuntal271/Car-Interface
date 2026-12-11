@@ -73,6 +73,7 @@ import dev.kuntal.cockpit.ui.screens.ParkingScreen
 import dev.kuntal.cockpit.ui.screens.SoundScreen
 import dev.kuntal.cockpit.ui.screens.TripsScreen
 import dev.kuntal.cockpit.ui.shell.TripExport
+import dev.kuntal.cockpit.data.TripSelection
 import dev.kuntal.cockpit.ui.shell.rememberSystemVolume
 import dev.kuntal.cockpit.ui.screens.DriveScreen
 import dev.kuntal.cockpit.ui.screens.HomeAction
@@ -136,15 +137,20 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val overlay = rememberOverlay(state, canbox, data.demo, volume, screen, quick, forcedOverlay, settings)
     var notice by remember { mutableStateOf<String?>(null) }
     // Trip export: the system save dialog (USB stick, Downloads...), or the app's own folder when the unit has no such dialog.
-    var pendingExport by remember { mutableStateOf<List<dev.kuntal.cockpit.data.TripRecord>>(emptyList()) }
+    // The pending trips are saved as ids (STRESS-17): the dialog's answer can arrive after a rotation or a process death.
+    var pendingExport by rememberSaveable { mutableStateOf(LongArray(0)) }
     val csvDocument = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")
     val exportPicker = androidx.activity.compose.rememberLauncherForActivityResult(csvDocument) { uri ->
-        val trips = pendingExport; pendingExport = emptyList()
-        notice = if (uri == null) "Export cancelled" else TripExport.write(ctx, uri, trips)
+        val trips = TripSelection.resolve(pendingExport, data.trips); pendingExport = LongArray(0)
+        notice = when {
+            uri == null -> "Export cancelled"
+            trips.isEmpty() -> "Nothing to export: the trips are gone"
+            else -> TripExport.write(ctx, uri, trips)
+        }
     }
     val exportTrips: (List<dev.kuntal.cockpit.data.TripRecord>) -> String = { trips ->
-        try { pendingExport = trips; exportPicker.launch(TripExport.fileName()); "Choose where to save the CSV" }
-        catch (_: android.content.ActivityNotFoundException) { pendingExport = emptyList(); TripExport.save(ctx, trips) }
+        try { pendingExport = TripSelection.ids(trips); exportPicker.launch(TripExport.fileName()); "Choose where to save the CSV" }
+        catch (_: android.content.ActivityNotFoundException) { pendingExport = LongArray(0); TripExport.save(ctx, trips) }
     }
     LaunchedEffect(homePresses) { if (homePresses > 0) screen = Dest.Home }
     // A launcher is never "finished" by BACK: from a sub-screen it goes Home, on Home it does nothing. Finishing the activity cleared the

@@ -2,6 +2,7 @@ package dev.kuntal.cockpit.vehicle.canbox
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
@@ -24,10 +25,16 @@ data class CanboxReading(
     val lastKey: SteeringKey? = null,
 )
 
-/** [setC] null = LO / HI or unknown. Fan 0..15 as sent. */
+/**
+ * The A/C frame. [setC] / [setRightC] are always Celsius (a set point the car sends in Fahrenheit is converted, unrounded); null = LO,
+ * HI or a code outside the table. [lo] / [hi] (left) and [loRight] / [hiRight] say which special code it was, so LO / HI is never
+ * mistaken for a temperature. [fahrenheit] = the car's own display unit bit (d4 b6). [fan] is the 4-bit field as sent (0..15);
+ * [fanValid] is false when it is above [RaiseFord.FAN_MAX], which the dialect never sends for a real level: show it as unknown, not as max.
+ */
 data class ClimateReading(
     val power: Boolean, val acOn: Boolean, val recirc: Boolean, val auto: Boolean, val dual: Boolean, val defrost: Boolean,
     val face: Boolean, val mid: Boolean, val feet: Boolean, val fan: Int, val setC: Double?, val setRightC: Double?, val lo: Boolean, val hi: Boolean,
+    val loRight: Boolean = false, val hiRight: Boolean = false, val fahrenheit: Boolean = false, val fanValid: Boolean = true,
 )
 
 /** A steering-wheel key event; [code] as sent (names in [RaiseFord.KEY_NAMES]); [state] 0 release, 1 press, 2 hold. */
@@ -72,6 +79,8 @@ object RaiseFord {
     private const val AIR_MID = 6
     private const val AIR_FEET = 5
     private const val FAN_MASK = 0x0F
+    private const val UNIT_F = 6
+    private const val UNIT_BYTE = 4
     private const val CLIMATE_BYTES = 6
     private const val STATUS_BYTE = 0
     private const val AIR_BYTE = 1
@@ -84,22 +93,39 @@ object RaiseFord {
     private const val TEMP_MAX_CODE = 0x3B
     private const val TEMP_MIN_C = 15.5
     private const val TEMP_STEP_C = 0.5
-    private const val TEMP_LO = 0x00
-    private const val TEMP_HI = 0x7F
+    const val TEMP_LO = 0x00
+    const val TEMP_HI = 0x7F
+    // ---- with the unit bit set: whole degrees F, 0x3C..0x5A = 60 F .. 90 F (docs/CANBOX-FRAMES.md: an assumption until a capture) ----
+    private const val TEMP_MIN_F = 60
+    private const val TEMP_MAX_F = 90
+    private const val F_OFFSET = 32.0
+    private const val F_PER_C = 1.8
+
+    /** Highest fan level the Ford dialect sends; the 4-bit field can carry more, which is not a level. */
+    const val FAN_MAX = 7
+    /** Highest radar level (closest). Any other byte (0xFF is the usual "no sensor / no reading" filler) means no obstacle seen. */
+    const val RADAR_MAX_LEVEL = 3
 
     private const val RADAR_SENSORS = 4
-    private const val RADAR_MAX_LEVEL = 3
     private const val MAX_VERSION = 48
     private const val READ_CHUNK = 256
+    private const val EMPTY_READ_FIRST_MS = 5L
+    private const val EMPTY_READ_MAX_MS = 200L
     private val PRINTABLE = 0x20..0x7E
 
     private fun bit(v: Int, n: Int) = (v shr n) and 1 == 1
 
     fun tempC(v: Int): Double? = if (v in TEMP_MIN_CODE..TEMP_MAX_CODE) TEMP_MIN_C + (v - TEMP_MIN_CODE) * TEMP_STEP_C else null
 
-    /** Radar bytes as levels 0 (clear) .. 3 (closest). The dialect's exact scale is unverified, so larger values are clamped. */
+    /** A set-point byte sent while the car displays Fahrenheit, as Celsius (not rounded, so it converts back to the same whole F). */
+    fun tempFtoC(v: Int): Double? = if (v in TEMP_MIN_F..TEMP_MAX_F) (v - F_OFFSET) / F_PER_C else null
+
+    /**
+     * Radar bytes as levels 0 (clear) .. 3 (closest). A byte outside 0..3 is not a distance the dialect defines: 0xFF in particular is
+     * the "no obstacle / sensor not fitted" filler. It used to be clamped to 3 and drawn as the closest band (0.6 m); it is clear now.
+     */
     private fun radar(f: CanboxFrame): List<Int>? =
-        if (f.data.size < RADAR_SENSORS) null else List(RADAR_SENSORS) { f.u(it).coerceIn(0, RADAR_MAX_LEVEL) }
+        if (f.data.size < RADAR_SENSORS) null else List(RADAR_SENSORS) { f.u(it).takeIf { v -> v <= RADAR_MAX_LEVEL } ?: 0 }
 
     /** One handler per frame type this dialect defines; each gets a frame with at least one data byte. */
     private val HANDLERS: Map<Int, (CanboxReading, CanboxFrame) -> CanboxReading> = mapOf(
@@ -126,17 +152,26 @@ object RaiseFord {
 
     private fun climate(r: CanboxReading, f: CanboxFrame): CanboxReading {
         val d0 = f.u(STATUS_BYTE); val d1 = f.u(AIR_BYTE); val l = f.u(LEFT_TEMP_BYTE); val rr = f.u(RIGHT_TEMP_BYTE)
+        val fahrenheit = bit(f.u(UNIT_BYTE), UNIT_F)
+        val set = if (fahrenheit) ::tempFtoC else ::tempC
+        val fan = d1 and FAN_MASK
         val c = ClimateReading(
             power = bit(d0, AC_POWER), acOn = bit(d0, AC_COMPRESSOR), recirc = bit(d0, AC_RECIRC), auto = bit(d0, AC_AUTO),
             dual = bit(d0, AC_DUAL), defrost = bit(d0, AC_DEFROST),
-            face = bit(d1, AIR_FACE), mid = bit(d1, AIR_MID), feet = bit(d1, AIR_FEET), fan = d1 and FAN_MASK,
-            setC = tempC(l), setRightC = tempC(rr), lo = l == TEMP_LO, hi = l == TEMP_HI,
+            face = bit(d1, AIR_FACE), mid = bit(d1, AIR_MID), feet = bit(d1, AIR_FEET), fan = fan,
+            setC = set(l), setRightC = set(rr), lo = l == TEMP_LO, hi = l == TEMP_HI, loRight = rr == TEMP_LO, hiRight = rr == TEMP_HI,
+            fahrenheit = fahrenheit, fanValid = fan <= FAN_MAX,
         )
         val out = f.data[OUTSIDE_BYTE].toInt().toDouble()       // signed byte, whole degrees (the sign convention is a guess)
         return r.copy(climate = c, outsideC = out)
     }
 
-    /** Every reading, frame by frame, from a byte stream (a capture file, a UART bridge). Reads only; never writes to [open]'s stream. */
+    /**
+     * Every reading, frame by frame, from a byte stream (a capture file, a UART bridge). Reads only; never writes to [open]'s stream.
+     * A stream that returns 0 bytes (some serial drivers do on a read timeout, a few do forever once the device is gone) is not the
+     * end of the stream: it is waited out with a growing pause (5 ms doubling to 200 ms, reset by the next byte), so it can no longer
+     * spin a core, and collection stays cancellable. -1 is still the end.
+     */
     fun readings(
         open: () -> InputStream,
         proto: CanboxProto = CanboxProto.Raise,
@@ -146,9 +181,16 @@ object RaiseFord {
         var r = CanboxReading()
         open().use { s ->
             val buf = ByteArray(READ_CHUNK)
+            var idleMs = 0L
             var k = s.read(buf)
             while (k >= 0) {
-                for (f in p.feed(buf, 0, k)) { r = apply(r, f); emit(r) }
+                if (k == 0) {
+                    idleMs = (idleMs * 2).coerceIn(EMPTY_READ_FIRST_MS, EMPTY_READ_MAX_MS)
+                    delay(idleMs)
+                } else {
+                    idleMs = 0L
+                    for (f in p.feed(buf, 0, k)) { r = apply(r, f); emit(r) }
+                }
                 k = s.read(buf)
             }
         }

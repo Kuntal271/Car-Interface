@@ -38,10 +38,10 @@ data class HomeContent(
         fun live(base: HomeContent, media: NowPlaying?, canbox: CanboxState?, tempUnit: TempUnit = TempUnit.C): HomeContent {
             val c = canbox?.climate ?: return base.copy(media = media ?: base.media)
             val climate = Shortcut(
-                value = c.setC?.let { Fmt.dec(Units.temp(it, tempUnit), 1) } ?: Fmt.DASH,
-                unit = c.setC?.let { Units.label(tempUnit) },
+                value = c.setText(tempUnit) ?: Fmt.DASH,
+                unit = c.setC?.takeIf { !c.lo && !c.hi }?.let { Units.label(tempUnit) },
                 title = if (c.acOn) "A/C on" else "A/C off",
-                subtitle = "Fan ${c.fan}" + if (c.recirc) " \u00B7 recirculate" else "",
+                subtitle = "Fan ${c.fan ?: Fmt.DASH}" + if (c.recirc) " \u00B7 recirculate" else "",
             )
             return base.copy(media = media ?: base.media, climate = climate)
         }

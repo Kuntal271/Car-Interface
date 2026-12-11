@@ -26,8 +26,11 @@ data class MediaState(
     val shuffle: Boolean = false,
     val repeat: RepeatMode = RepeatMode.Off,
     val demo: Boolean = false,
+    val seekable: Boolean = true,                // false when the player does not offer seeking (many live streams)
 ) {
     val track: Track? get() = queue.getOrNull(index)
+    /** Seeking needs a known length: a live stream (duration 0 / unknown) has nowhere to seek to, and the player does not offer it. */
+    val canSeek: Boolean get() = seekable && (track?.durationSec ?: 0) > 0
     val remainingSec: Int get() = ((track?.durationSec ?: 0) - positionSec).coerceAtLeast(0)
     val progress: Double get() = track?.let { if (it.durationSec <= 0) 0.0 else (positionSec.toDouble() / it.durationSec).coerceIn(0.0, 1.0) } ?: 0.0
     val nowPlaying: NowPlaying?
@@ -88,7 +91,11 @@ object MediaReducer {
         return s.copy(index = (s.index - 1 + s.queue.size) % s.queue.size, positionSec = 0)
     }
 
-    fun seek(s: MediaState, sec: Int): MediaState = s.track?.let { s.copy(positionSec = sec.coerceIn(0, it.durationSec)) } ?: s
+    /** Ignored without a known length: coercing into 0..0 used to throw a live stream back to its start. */
+    fun seek(s: MediaState, sec: Int): MediaState = seekTarget(s, sec)?.let { s.copy(positionSec = it) } ?: s
+
+    /** Where a seek to [sec] lands, in seconds, or null when [s] cannot seek ([MediaState.canSeek]). */
+    fun seekTarget(s: MediaState?, sec: Int): Int? = s?.takeIf { it.canSeek }?.track?.let { sec.coerceIn(0, it.durationSec) }
     fun select(s: MediaState, i: Int): MediaState = if (i in s.queue.indices) s.copy(index = i, positionSec = 0, playing = true) else s
 
     fun repeatNext(r: RepeatMode) = when (r) { RepeatMode.Off -> RepeatMode.All; RepeatMode.All -> RepeatMode.One; RepeatMode.One -> RepeatMode.Off }
@@ -160,6 +167,7 @@ data class SessionSnapshot(
     val shuffle: Boolean = false, val repeat: RepeatMode = RepeatMode.Off,
     val queue: List<Pair<String, String>> = emptyList(),     // (title, subtitle) of the player's queue, if it shares one
     val activeQueueIndex: Int = -1,
+    val seekable: Boolean = true,                            // the player lists ACTION_SEEK_TO
 )
 
 /** A real player's session as the app's [MediaState]. Null when there is nothing to show (no title). */
@@ -185,7 +193,7 @@ object SessionMapping {
         val pos = seconds(s.positionMs).let { if (cur.durationSec > 0) it.coerceIn(0, cur.durationSec) else it.coerceAtLeast(0) }
         return MediaState(
             kind = kindOf(s.pkg), format = null, queue = queue, index = if (useQueue) s.activeQueueIndex else 0,
-            positionSec = pos, playing = s.playing, shuffle = s.shuffle, repeat = s.repeat, demo = false,
+            positionSec = pos, playing = s.playing, shuffle = s.shuffle, repeat = s.repeat, demo = false, seekable = s.seekable,
         )
     }
 
@@ -193,4 +201,40 @@ object SessionMapping {
     fun positionNow(reportedMs: Long, reportedAtMs: Long, nowMs: Long, speed: Float, playing: Boolean): Long =
         if (!playing || reportedAtMs <= 0 || !speed.isFinite()) reportedMs
         else (reportedMs + (nowMs - reportedAtMs).coerceAtLeast(0) * speed.toDouble()).coerceIn(0.0, Long.MAX_VALUE.toDouble()).toLong()
+}
+
+/**
+ * The life of a media-session watcher whose system grant (notification-listener access) can be given and taken away while the app
+ * runs. Pure control flow over the four platform steps, so JVM tests can revoke and re-grant at will:
+ *  - [register] subscribes and returns false while access is refused; it is retried every [tickMs] until it works.
+ *  - once registered, [onTick] runs every [tickMs], and every [checkEvery] ticks [stillAllowed] asks the system again. Revoking access
+ *    does not tell the app; it only makes the next session query throw, so without this check the screen kept a stale player. A
+ *    SecurityException out of [onTick] counts as the same answer.
+ *  - on revocation (or when [run]'s coroutine ends) [release] drops the subscription; [onLost] then clears the state (no source,
+ *    the screen asks for access again) and the loop goes back to waiting for the grant, so turning it back on (on resume or
+ *    later) picks the player up again with no restart.
+ */
+object SessionAccess {
+    const val CHECK_EVERY = 5
+
+    suspend fun run(
+        register: () -> Boolean, stillAllowed: () -> Boolean, onTick: () -> Unit, release: () -> Unit, onLost: () -> Unit,
+        onGranted: () -> Unit, tickMs: Long = 1_000L, checkEvery: Int = CHECK_EVERY,
+    ) {
+        while (true) {
+            while (!register()) { onLost(); delay(tickMs) }
+            onGranted()
+            try { serve(stillAllowed, onTick, tickMs, checkEvery) } finally { release() }
+            onLost()
+        }
+    }
+
+    /** Ticks until the grant is gone (the periodic check says so, or a tick runs into it with a SecurityException). */
+    private suspend fun serve(stillAllowed: () -> Boolean, onTick: () -> Unit, tickMs: Long, checkEvery: Int) {
+        var tick = 0
+        while (++tick % checkEvery != 0 || stillAllowed()) {
+            delay(tickMs)
+            try { onTick() } catch (_: SecurityException) { return }
+        }
+    }
 }

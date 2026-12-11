@@ -263,3 +263,18 @@ object TripCsv {
         ).joinToString(",")).append('\n')
     }
 }
+
+/**
+ * The trips waiting for the system "save as" dialog, kept as ids: a Bundle-safe LongArray that rememberSaveable keeps across rotation,
+ * configuration changes and process death (the trips themselves are re-read from the store when the dialog answers).
+ */
+object TripSelection {
+    fun ids(trips: List<TripRecord>): LongArray = trips.map { it.id }.distinct().toLongArray()
+
+    /** The trips of [ids] still in [store], in the order of [ids]; ids of trips deleted meanwhile are skipped. */
+    fun resolve(ids: LongArray, store: TripStore): List<TripRecord> {
+        if (ids.isEmpty()) return emptyList()
+        val byId = store.all().associateBy { it.id }
+        return ids.distinct().mapNotNull { byId[it] }
+    }
+}

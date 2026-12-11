@@ -138,7 +138,10 @@ fun MediaScreen(
         // artist, then the album 2 px under it and 13 px clear of the seek bar; an album named like the artist is not repeated
         LiveTxt({ st.value?.track?.artist ?: "" }, 26, 29, p.dim, Modifier.at(360, 335).width(292.dp), cond, FontWeight.SemiBold)
         LiveTxt({ st.value?.track?.let { t -> t.album.takeIf { it != t.artist } }.orEmpty() }, 19, 21, p.dim, Modifier.at(360, 365).width(292.dp))
-        SegSlider(360, 397, 292, 10, 40, frac = { st.value?.progress?.toFloat() ?: 0f }) { f -> st.value?.track?.let { media.seekTo((f * it.durationSec).toInt()) } }
+        // a live stream (no length) or a player without seeking: the bar shows progress but a tap does nothing
+        SegSlider(360, 397, 292, 10, 40, frac = { st.value?.progress?.toFloat() ?: 0f }) { f ->
+            st.value?.takeIf { it.canSeek }?.track?.let { media.seekTo((f * it.durationSec).toInt()) }
+        }
         LiveTxt({ MediaFmt.clock(st.value?.positionSec ?: 0) }, 20, 24, p.text, Modifier.at(360, 413), cond, FontWeight.Medium, tnum = true)
         LiveTxt(       // elapsed / total, as on Home
             { MediaFmt.clock(st.value?.track?.durationSec ?: 0) }, 20, 24, p.text, Modifier.at(500, 413).width(152.dp), cond, FontWeight.Medium, TextAlign.End,

@@ -6,6 +6,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
@@ -26,20 +28,36 @@ class ElmClient(
     var supported: Set<Pid> = emptySet()
         private set
 
+    /**
+     * One conversation with the adapter at a time. A fault read is four exchanges (headers on, 03, 07, headers off); a second read, or a
+     * poll, started in between used to take the other's replies and leave the adapter with headers on. Now a second [readFaults] waits for
+     * the first to finish and then reads afresh: each report comes whole from one read, never stitched from two.
+     */
+    private val link = Mutex()
+
     private suspend fun ask(cmd: String): String {
         require(CommandGuard.isAllowed(cmd)) { "blocked command: $cmd" }
         return transport.exchange(cmd)
     }
 
-    /** Reads stored and pending codes. Two short requests; a damaged reply is reported as null for that list, not as "no codes". */
-    suspend fun readFaults(): FaultReport {
-        val stored = DtcParser.parse(CommandGuard.DTC_STORED, ask(CommandGuard.DTC_STORED))
-        val pending = DtcParser.parse(CommandGuard.DTC_PENDING, ask(CommandGuard.DTC_PENDING))
-        return FaultReport(stored, pending, now())
+    /**
+     * Reads stored and pending codes. Two short requests; a damaged reply is reported as null for that list, not as "no codes".
+     * Headers are switched on for the two reads so a multi-frame answer can be reassembled per ECU ([DtcParser]), and off again
+     * afterwards (the mode 01 parser expects them off), even when a read fails.
+     */
+    suspend fun readFaults(): FaultReport = link.withLock {
+        ask(HEADERS_ON)
+        try {
+            val stored = DtcParser.parse(CommandGuard.DTC_STORED, ask(CommandGuard.DTC_STORED))
+            val pending = DtcParser.parse(CommandGuard.DTC_PENDING, ask(CommandGuard.DTC_PENDING))
+            FaultReport(stored, pending, now())
+        } finally {
+            withContext(NonCancellable) { ask(HEADERS_OFF) }
+        }
     }
 
     /** EcoSport = ISO 15765-4 CAN 11-bit/500k, so ATSP6 skips the slow protocol search. */
-    suspend fun connect() {
+    suspend fun connect(): Unit = link.withLock {
         transport.open()
         for (c in listOf("ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATAT1", "ATSP6")) ask(c)
         val found = mutableSetOf<Int>()
@@ -71,7 +89,7 @@ class ElmClient(
                 val cycleStart = now()
                 var answered = 0
                 for (pid in schedule.pidsForCycle(cycle)) {
-                    val v = ElmParser.parse(pid, ask(pid.request))
+                    val v = link.withLock { ElmParser.parse(pid, ask(pid.request)) }
                     if (v != null) { s = s.with(pid, v); misses[pid] = 0; answered++ }
                     // one miss is noise and keeps the last reading; a reading that keeps failing must not stay on screen as if it were live
                     else if ((misses.merge(pid, 1, Int::plus) ?: 0) >= MISSES_BEFORE_DROP) s = s.without(pid)
@@ -93,5 +111,7 @@ class ElmClient(
     private companion object {
         const val MISSES_BEFORE_DROP = 3
         const val SILENT_CYCLES_BEFORE_LOST = 5
+        const val HEADERS_ON = "ATH1"
+        const val HEADERS_OFF = "ATH0"
     }
 }
