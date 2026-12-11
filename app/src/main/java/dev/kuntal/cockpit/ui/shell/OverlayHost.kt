@@ -2,6 +2,10 @@ package dev.kuntal.cockpit.ui.shell
 
 import android.os.SystemClock
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.kuntal.cockpit.data.CanboxState
@@ -65,20 +68,20 @@ fun rememberOverlay(
     screen: Dest, quickOpen: Boolean, forced: Overlay?, settings: Settings,
 ): OverlayCtl {
     val queue = remember { OverlayQueue() }
-    val coolantDismissed = remember { booleanArrayOf(false) }
-    val current = remember { mutableStateOf(forced) }
+    val current = remember { mutableStateOf(forced?.takeUnless { it.safetyBanner }) }
+    val banner = remember { mutableStateOf(forced?.takeIf { it.safetyBanner }) }
     val kick = remember { MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST) }   // not Compose state: bumping it must not recompose the app
     val screenNow by rememberUpdatedStateOf(screen)
     val quickNow by rememberUpdatedStateOf(quickOpen)
     fun now() = SystemClock.elapsedRealtime()
-    fun refresh() { current.value = forced ?: queue.visible(now()) }
+    fun refresh() {
+        if (forced != null) return
+        current.value = queue.visible(now()); banner.value = queue.banner(now())
+    }
     fun show(o: Overlay) { queue.show(o, now()); kick.tryEmit(Unit); refresh() }
     fun clear(kind: String) { queue.clear(kind); kick.tryEmit(Unit); refresh() }
 
-    fun dismiss() {
-        if (current.value is Overlay.CoolantHigh) coolantDismissed[0] = true
-        queue.dismiss(now()); kick.tryEmit(Unit); refresh()
-    }
+    fun dismiss() { queue.dismiss(now()); kick.tryEmit(Unit); refresh() }
     LaunchedEffect(Unit) { OverlayBus.events.collect { show(it) } }
     LaunchedEffect(Unit) { kick.collectLatest { queue.nextExpiry()?.let { kotlinx.coroutines.delay((it - now()).coerceAtLeast(0) + 20); refresh() } } }
 
@@ -97,10 +100,13 @@ fun rememberOverlay(
     }
     LaunchedEffect(Unit) {
         var active = false
-        snapshotFlow { state.value.sample?.coolantC }.collect { c ->
-            val on = OverlayRules.coolantHigh(c, active)
-            if (!on) coolantDismissed[0] = false
-            if (on && !active && !coolantDismissed[0]) show(Overlay.CoolantHigh(Math.round(c ?: 0.0).toInt())) else if (!on) clear("coolant")
+        snapshotFlow { state.value.sample?.coolantC?.let { Math.round(it).toInt() } }.distinctUntilChanged().collect { t ->
+            val on = OverlayRules.coolantHigh(t?.toDouble(), active)
+            when {
+                on && !active -> show(Overlay.CoolantHigh(t ?: 0))                                       // once per episode
+                on && t != null && queue.banner(now()) is Overlay.CoolantReminder -> show(Overlay.CoolantReminder(t))   // keep the banner live
+                !on -> clear("coolant")
+            }
             active = on
         }
     }
@@ -116,86 +122,158 @@ fun rememberOverlay(
             if (f != null) prev = f
         }
     }
-    return OverlayCtl(current) { dismiss() }
+    return OverlayCtl(current, banner) { dismiss() }
 }
 
-class OverlayCtl(val current: State<Overlay?>, val dismiss: () -> Unit)
+/** [current] is the shared slot; [banner] the safety lane, drawn beside it. */
+class OverlayCtl(val current: State<Overlay?>, val banner: State<Overlay?>, val dismiss: () -> Unit)
 
 @Composable
 private fun <T> rememberUpdatedStateOf(v: T): State<T> = androidx.compose.runtime.rememberUpdatedState(v)
 
-/** Draws the visible overlay over everything else. Banners and OSDs let touches through; modal ones and the call card take them. */
+/**
+ * Draws the overlays over everything else. Layout: toasts (volume, climate, notices) in one lane at the bottom; safety banners in the
+ * top lane, always on top of anything else; modal cards in the middle. Banners and toasts let touches through; the coolant card and
+ * the call card take them, and the coolant card goes away only through its own button (a stray tap must not hide it).
+ */
 @Composable
-fun OverlayLayer(shown: State<Overlay?>, demo: Boolean, onDismiss: () -> Unit, onAnswer: () -> Unit, onDecline: () -> Unit) {
-    val o = shown.value ?: return
+fun OverlayLayer(ctl: OverlayCtl, onAnswer: () -> Unit, onDecline: () -> Unit, modifier: Modifier = Modifier) {
+    val shown = ctl.current.value
+    val b = ctl.banner.value
+    if (shown == null && b == null) return
+    Box(modifier.fillMaxSize()) {
+        shown?.let { Slot(it, ctl.dismiss, onAnswer, onDecline) }
+        when (b) {
+            is Overlay.DoorMoving -> SafetyBanner(Ic.Warn, b.door + " open", "Stop safely and close it", pulse = true)
+            is Overlay.CoolantReminder -> SafetyBanner(Ic.Thermo, "Coolant ${b.tempC} \u00B0C", "Reduce load. Stop safely when possible.", pulse = false)
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun Slot(o: Overlay, onDismiss: () -> Unit, onAnswer: () -> Unit, onDecline: () -> Unit) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
-    @Composable fun Dimmer(a: Float = .66f, tap: Boolean = true) {
-        Box(Modifier.fillMaxSize().background(p.bg.copy(alpha = a)).then(if (tap) Modifier.tap(onDismiss) else Modifier))
-    }
-    when (o) {
-        is Overlay.Volume -> {
-            Box(Modifier.at(300, 640).size(560.dp, 92.dp).card(s2 = true))
-            Icon(if (o.muted) Ic.Mute else Ic.Vol, 34, p.cyan, Modifier.at(322, 666))
-            Txt("Volume", 19, 21, p.dim, Modifier.at(372, 675))
-            SegSlider(451, 675, 273, 22, 30, frac = { o.level / o.max.toFloat() }, knob = true)
-            dev.kuntal.cockpit.ui.components.BaselineRow(740, 710, gap = 4) {
-                Txt(o.level.toString(), 56, 50, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
-                Txt("/ ${o.max}", 23, 28, p.dim, family = cond)
+    Box(Modifier.fillMaxSize()) {
+        when (o) {
+            is Overlay.Volume -> Toast(if (o.muted) Ic.Mute else Ic.Vol, "Volume") {
+                SegSlider(TOAST_X + 152, TOAST_Y + 35, 273, 22, 30, frac = { o.level / o.max.toFloat() }, knob = true)
+                dev.kuntal.cockpit.ui.components.BaselineRow(TOAST_X + 446, TOAST_Y + 70, gap = 6) {
+                    Txt(o.level.toString(), 56, 50, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
+                    Txt("/ ${o.max}", 23, 28, p.dim, family = cond)
+                }
             }
+            is Overlay.ClimateChange -> Toast(Ic.Fan, "Climate set to") {
+                dev.kuntal.cockpit.ui.components.BaselineRow(TOAST_X + 260, TOAST_Y + 70, gap = 6) {
+                    Txt(Fmt.dec(o.setC, 1), 64, 58, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
+                    Txt("\u00B0C", 28, 34, p.dim, family = cond)
+                }
+            }
+            is Overlay.LowBattery -> Banner(708, 68, Ic.Batt) {
+                Txt("Battery ${Fmt.dec(o.volts, 1)} V", 30, 36, p.onWarn, family = cond, weight = FontWeight.Bold)
+                Txt(" \u00B7 unit will sleep to protect the battery", 20, 24, p.onWarn.copy(alpha = .8f), weight = FontWeight.SemiBold)
+            }
+            is Overlay.LowFuel -> Banner(708, 68, Ic.Fuel) {
+                Txt("Low fuel ${o.pct} %", 30, 36, p.onWarn, family = cond, weight = FontWeight.Bold)
+                Txt(if (o.rangeKm != null) " \u00B7 about ${o.rangeKm} km left" else " \u00B7 find a station soon", 20, 24, p.onWarn.copy(alpha = .8f), weight = FontWeight.SemiBold)
+            }
+            // A hint, not a warning: a compact chip, centred over the content, that leaves the shift light and the readouts visible.
+            is Overlay.ShiftUp -> Box(Modifier.at(404, 164).size(360.dp, 60.dp).background(p.accent, RoundedCornerShape(30.dp)), contentAlignment = Alignment.Center) {
+                Txt("Shift up \u00B7 gear ${o.gear}", 34, 40, p.onAccent, family = cond, weight = FontWeight.SemiBold)
+            }
+            is Overlay.CoolantHigh -> {
+                Dimmer(.5f)
+                Column(
+                    Modifier.at(295, 200).size(690.dp, 400.dp).background(p.warn, RoundedCornerShape(26.dp)).padding(vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(Ic.Thermo, 52, p.onWarn)
+                    Txt("Coolant high", 50, 56, p.onWarn, family = cond, weight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Txt(o.tempC.toString(), 110, 110, p.onWarn, Modifier.alignByBaseline(), cond, FontWeight.SemiBold, tnum = true)
+                        Txt(" \u00B0C", 44, 48, p.onWarn, Modifier.alignByBaseline(), cond, FontWeight.SemiBold)
+                    }
+                    Txt("Reduce load. Stop safely when possible.", 26, 32, p.onWarn, weight = FontWeight.SemiBold)
+                }
+                // Acknowledge, don't dismiss: the warning becomes a banner until the temperature is back to normal.
+                Box(
+                    Modifier.at(500, 620).size(280.dp, 80.dp).background(p.onWarn, RoundedCornerShape(40.dp)).tap(onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) { Txt("OK", 32, 38, p.warn, family = cond, weight = FontWeight.Bold) }
+            }
+            is Overlay.IncomingCall -> {
+                Dimmer(.66f)
+                // Below the top lane (a safety banner may be showing) and right-aligned, toward the driver; Answer is the right-hand button.
+                Box(Modifier.at(632, 176).size(512.dp, 236.dp).card())
+                Box(Modifier.at(656, 200).size(84.dp, 84.dp).background(p.s2, CircleShape), contentAlignment = Alignment.Center) {
+                    Txt(o.initials, 44, 53, p.cyan, family = cond, weight = FontWeight.ExtraBold)
+                }
+                Txt("Incoming call", 20, 24, p.dim, Modifier.at(760, 212))
+                Txt(o.name, 36, 40, p.text, Modifier.at(760, 238).width(360.dp), cond, FontWeight.SemiBold)
+                PillBtn(656, 312, 228, "Decline", onDecline, h = 76)
+                PillBtn(896, 312, 228, "Answer", onAnswer, h = 76, primary = true)
+            }
+            is Overlay.Reverse -> {
+                Dimmer(.66f)
+                Row(
+                    Modifier.at(360, 340).size(560.dp, 108.dp).card(s2 = true).padding(horizontal = 22.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    Box(Modifier.size(65.dp, 60.dp).background(p.accent, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                        Txt("R", 40, 48, p.onAccent, weight = FontWeight.SemiBold)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Txt("Reverse", 36, 40, p.text, family = cond, weight = FontWeight.SemiBold)
+                        Txt("Opening rear camera", 20, 24, p.dim, letterSpacing = 0.76.sp)
+                    }
+                    Icon(Ic.Camera, 40, p.cyan)
+                }
+            }
+            is Overlay.Notice -> Row(
+                Modifier.at(334, TOAST_Y + 18).size(500.dp, 60.dp).background(p.s2, RoundedCornerShape(50)).padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) { Txt(o.text, 22, 26, p.text, weight = FontWeight.SemiBold) }
+            is Overlay.DoorMoving, is Overlay.CoolantReminder -> Unit     // drawn in the safety lane
         }
-        is Overlay.ClimateChange -> {
-            Box(Modifier.at(340, 84).size(520.dp, 103.dp).card(s2 = true))
-            Icon(Ic.Fan, 36, p.cyan, Modifier.at(362, 115))
-            Txt("Climate", 19, 21, p.dim, Modifier.at(410, 125))
-            Txt(Fmt.dec(o.setC, 1), 72, 65, p.text, Modifier.at(568, 102), cond, FontWeight.SemiBold, tnum = true)
-            Txt("\u00B0C", 28, 34, p.dim, Modifier.at(692, 135), cond)
-            Icon(Ic.Chevu, 30, p.cyan, Modifier.at(808, 118))
-        }
-        is Overlay.DoorMoving -> Banner(68, 68, Ic.Warn) {
-            Txt(o.door + " open", 30, 36, p.onWarn, family = cond, weight = FontWeight.Bold)
-            Txt(" \u00B7 ${o.kmh} km/h" + if (demo) " \u00B7 demo" else "", 20, 24, p.onWarn.copy(alpha = .8f), weight = FontWeight.SemiBold)
-        }
-        is Overlay.LowBattery -> Banner(708, 68, Ic.Batt) {
-            Txt("Battery ${Fmt.dec(o.volts, 1)} V", 30, 36, p.onWarn, family = cond, weight = FontWeight.Bold)
-            Txt(" \u00B7 unit will sleep to protect the battery", 20, 24, p.onWarn.copy(alpha = .8f), weight = FontWeight.SemiBold)
-        }
-        is Overlay.LowFuel -> Banner(708, 68, Ic.Fuel) {
-            Txt("Low fuel ${o.pct} %", 30, 36, p.onWarn, family = cond, weight = FontWeight.Bold)
-            Txt(if (o.rangeKm != null) " \u00B7 about ${o.rangeKm} km left" else " \u00B7 find a station soon", 20, 24, p.onWarn.copy(alpha = .8f), weight = FontWeight.SemiBold)
-        }
-        is Overlay.ShiftUp -> Box(Modifier.at(24, 68).size(1120.dp, 84.dp).background(p.accent, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
-            Txt("Shift up \u00B7 gear ${o.gear}", 56, 67, p.onAccent, family = cond, weight = FontWeight.SemiBold)
-        }
-        is Overlay.CoolantHigh -> {
-            Dimmer()
-            Box(Modifier.at(295, 230).size(690.dp, 340.dp).background(p.warn, RoundedCornerShape(26.dp)))
-            Icon(Ic.Thermo, 56, p.onWarn, Modifier.at(612, 262))
-            Txt("Coolant high", 54, 54, p.onWarn, Modifier.at(0, 331).width(1280.dp), cond, FontWeight.SemiBold, TextAlign.Center)
-            Txt(o.tempC.toString(), 130, 117, p.onWarn, Modifier.at(0, 391).width(1280.dp), cond, FontWeight.SemiBold, TextAlign.Center, tnum = true)
-            Txt("\u00B0C", 44, 40, p.onWarn, Modifier.at(714, 458), cond, FontWeight.SemiBold)
-            Txt("Reduce load. Stop safely when possible.", 24, 29, p.onWarn, Modifier.at(0, 514).width(1280.dp), weight = FontWeight.SemiBold, align = TextAlign.Center)
-        }
-        is Overlay.IncomingCall -> {
-            Dimmer(tap = false)
-            Box(Modifier.at(652, 80).size(492.dp, 212.dp).card())
-            Box(Modifier.at(676, 104).size(84.dp, 84.dp).background(p.s2, CircleShape), contentAlignment = Alignment.Center) { Txt(o.initials, 44, 53, p.cyan, family = cond, weight = FontWeight.ExtraBold) }
-            Txt("Incoming call", 19, 21, p.dim, Modifier.at(776, 118))
-            Txt(o.name, 34, 34, p.text, Modifier.at(776, 139), cond, FontWeight.SemiBold)
-            PillBtn(676, 204, 216, "Answer", onAnswer, h = 64, primary = true)
-            PillBtn(904, 204, 216, "Decline", onDecline, h = 64)
-        }
-        is Overlay.Reverse -> {
-            Dimmer(tap = false)
-            Box(Modifier.at(360, 345).size(560.dp, 96.dp).card(s2 = true))
-            Box(Modifier.at(382, 363).size(65.dp, 60.dp).background(p.accent, RoundedCornerShape(50)), contentAlignment = Alignment.Center) { Txt("R", 40, 48, p.onAccent, weight = FontWeight.SemiBold) }
-            Txt("Reverse", 34, 34, p.text, Modifier.at(463, 365), cond, FontWeight.SemiBold)
-            Txt("Opening rear camera", 19, 21, p.dim, Modifier.at(463, 399), letterSpacing = 0.76.sp)
-            Icon(Ic.Camera, 40, p.cyan, Modifier.at(856, 373))
-        }
-        is Overlay.Notice -> Row(Modifier.at(404, 700).size(472.dp, 56.dp).background(p.s2, RoundedCornerShape(50)), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Txt(o.text, 20, 24, p.text, weight = FontWeight.SemiBold)
-        }
+    }
+}
+
+/** Dims what is behind a modal card and swallows taps on it. */
+@Composable
+private fun Dimmer(a: Float) { Box(Modifier.fillMaxSize().background(LocalPalette.current.bg.copy(alpha = a)).tap {}) }
+
+private const val TOAST_X = 304
+private const val TOAST_Y = 640
+
+/** The bottom toast lane: one card for every short-lived confirmation, so they all appear in the same place. */
+@Composable
+private fun Toast(ic: Ic, label: String, content: @Composable () -> Unit) {
+    val p = LocalPalette.current
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.at(TOAST_X, TOAST_Y).size(560.dp, 96.dp).card(s2 = true))
+        Icon(ic, 34, p.cyan, Modifier.at(TOAST_X + 22, TOAST_Y + 31))
+        Txt(label, 20, 24, p.dim, Modifier.at(TOAST_X + 70, TOAST_Y + 36).width(180.dp))
+        content()
+    }
+}
+
+/** The top lane: a full-width amber banner for what the driver must act on. A door pulses (once a second) so it is seen at a glance. */
+@Composable
+private fun SafetyBanner(ic: Ic, title: String, detail: String, pulse: Boolean) {
+    val p = LocalPalette.current
+    val a = if (pulse) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "pulse")
+        t.animateFloat(1f, .72f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(500),
+            androidx.compose.animation.core.RepeatMode.Reverse), label = "a").value
+    } else 1f
+    Row(
+        Modifier.at(24, 64).size(1120.dp, 100.dp).background(p.warn.copy(alpha = a), RoundedCornerShape(24.dp)).padding(horizontal = 26.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Icon(ic, 48, p.onWarn)
+        Txt(title, 42, 48, p.onWarn, family = CockpitFonts.Condensed, weight = FontWeight.Bold)
+        Txt(detail, 24, 28, p.onWarn.copy(alpha = .85f), Modifier.weight(1f), weight = FontWeight.SemiBold)
     }
 }
 

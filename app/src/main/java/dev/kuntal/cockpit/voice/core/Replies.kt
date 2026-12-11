@@ -32,6 +32,7 @@ class Replies(private val lang: Lang) {
     fun hintNumber(c: Contact) = c.byType().take(2).map { it.type.label().lowercase() }.let { t("Say “${it[0]}” or “${it[1]}”", "Boliye “${it[0]}” ya “${it[1]}”") }
     fun okayLeftIt() = t("Okay, leaving it.", "Theek hai, rehne diya.")
     fun notSure() = t("Sorry, I'm not sure what that was for.", "Sorry, yeh kis baare mein tha?")
+    fun couldntHear() = t("I couldn't hear that, so I've stopped. Say Hey Meg to try again.", "Awaaz nahi aayi, isliye ruk gayi. Phir se Hey Meg boliye.")
     fun didntCatch() = t("Sorry, I didn't catch that. Say it again?", "Sorry, samjhi nahi. Ek baar phir boliye?")
     fun offlineOnly() = t("I can only do quick commands for now: volume, songs, screens, navigation and calls.", "Abhi sirf quick commands: awaaz, gaane, screens, navigation aur calls.")
     fun noRecognizer() = t("I can't listen on this unit: it has no speech recogniser. Install Google speech services.", "Is unit pe sunne ke liye speech recogniser nahi hai.")

@@ -3,13 +3,18 @@ package dev.kuntal.cockpit.data
 /*
  * System overlays: everything that can interrupt the screen (design: overlays.html). A small pure queue decides what is visible;
  * the host composable only draws it. Lower [priority] wins; priority 1 interrupts everything.
+ *
+ * Two lanes. Safety banners ([lane] TOP: a door open while moving, coolant still high after the driver acknowledged it) stay on screen
+ * together with whatever else is showing, so an incoming call can never hide them. Everything else shares one slot by priority.
  */
 
 sealed class Overlay(val priority: Int, val ttlMs: Long?, val kind: String) {
     data class Volume(val level: Int, val max: Int, val muted: Boolean = false) : Overlay(5, 1_500, "volume")
     data class ClimateChange(val setC: Double) : Overlay(5, 2_000, "climate")
-    data class DoorMoving(val door: String, val kmh: Int) : Overlay(3, null, "door")
+    data class DoorMoving(val door: String, val kmh: Int) : Overlay(1, null, "door")
     data class CoolantHigh(val tempC: Int) : Overlay(1, null, "coolant")
+    /** What stays after the driver acknowledges [CoolantHigh]: a banner, until the temperature is back under the clear limit. */
+    data class CoolantReminder(val tempC: Int) : Overlay(1, null, "coolant")
     data class LowBattery(val volts: Double) : Overlay(2, 30_000, "battery")
     data class LowFuel(val pct: Int, val rangeKm: Int?) : Overlay(3, 8_000, "fuel")
     data class IncomingCall(val name: String, val initials: String) : Overlay(2, null, "call")
@@ -19,6 +24,9 @@ sealed class Overlay(val priority: Int, val ttlMs: Long?, val kind: String) {
 
     /** A modal overlay needs a tap to go away (coolant). */
     val modal: Boolean get() = this is CoolantHigh
+
+    /** Safety banners: drawn in their own lane, never hidden behind another overlay, gone only when the cause is. */
+    val safetyBanner: Boolean get() = this is DoorMoving || this is CoolantReminder
 }
 
 /** Visible overlay = best priority among those not expired; a new overlay of the same kind replaces the old one. */
@@ -31,11 +39,22 @@ class OverlayQueue {
         items.add(Entry(o, o.ttlMs?.let { nowMs + it }))
     }
     fun clear(kind: String) { items.removeAll { it.o.kind == kind } }
-    fun dismiss(nowMs: Long) { visible(nowMs)?.let { clear(it.kind) } }
+    /** Dismiss the shown overlay; an acknowledged coolant warning turns into its reminder banner instead of disappearing. */
+    fun dismiss(nowMs: Long) {
+        val o = visible(nowMs) ?: return
+        if (o is Overlay.CoolantHigh) show(Overlay.CoolantReminder(o.tempC), nowMs) else clear(o.kind)
+    }
 
+    /** The overlay in the shared slot (never a safety banner). */
     fun visible(nowMs: Long): Overlay? {
         items.removeAll { it.until != null && it.until <= nowMs }
-        return items.minByOrNull { it.o.priority }?.o
+        return items.filterNot { it.o.safetyBanner }.minByOrNull { it.o.priority }?.o
+    }
+
+    /** The safety banner to show in its own lane, if any (a door beats the coolant reminder: it is the one to act on now). */
+    fun banner(nowMs: Long): Overlay? {
+        items.removeAll { it.until != null && it.until <= nowMs }
+        return items.map { it.o }.filter { it.safetyBanner }.minByOrNull { if (it is Overlay.DoorMoving) 0 else 1 }
     }
     fun isEmpty() = items.isEmpty()
     fun nextExpiry(): Long? = items.mapNotNull { it.until }.minOrNull()

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.speech.SpeechRecognizer
+import dev.kuntal.cockpit.voice.core.MAX_VOLUME_DEFAULT
 import dev.kuntal.cockpit.voice.core.Effect
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.LocalGrammar
@@ -23,6 +24,8 @@ import kotlinx.coroutines.flow.StateFlow
 /** What Meg may change inside the cockpit app. The app registers itself while it is composed (CockpitApp). */
 interface MegHost {
     fun openScreen(screen: String)
+    /** Top of the unit's volume scale (what the volume bar shows as "/ max"). */
+    val volumeMax: Int
     fun setVolume(level: Int)
     fun stepVolume(step: Int)
     /** False when no player is known, so Meg can say so. */
@@ -104,7 +107,7 @@ class MegController(private val ctx: Context) {
             speaker.speak(r.didntCatch(), questionLang) { main.post { if (t == turn) begin(answering = true) } }
         } else if (quiet) close()
         else if (code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) finishWith("", Replies(questionLang).needsPermission("the microphone"), questionLang)
-        else finishWith("", Replies(Lang.En).offlineOnly(), Lang.En)
+        else finishWith("", Replies(questionLang).couldntHear(), questionLang)       // the recogniser failed: not a grammar miss
     }
 
     private fun handle(out: Outcome, heard: String, lang: Lang) {
@@ -143,7 +146,7 @@ class MegController(private val ctx: Context) {
         Effect.StopNavigation -> null
     }
 
-    private fun context(lang: Lang) = PlanContext(lang, contacts = { ContactsReader.read(ctx) }, nav = nav)
+    private fun context(lang: Lang) = PlanContext(lang, contacts = { ContactsReader.read(ctx) }, nav = nav, volumeMax = host?.volumeMax ?: MAX_VOLUME_DEFAULT)
 
     private fun finishWith(heard: String, says: String, lang: Lang) {
         val t = turn

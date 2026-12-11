@@ -20,7 +20,7 @@ sealed interface Question {
         override val options get() = contacts.take(3).map { Option(it.name, it.numbers.first().type.label()) }
     }
     data class PickNumber(val contact: Contact) : Question {
-        override val options get() = contact.byType().take(3).map { Option(it.type.label(), it.number) }
+        override val options get() = contact.byType().take(3).map { Option(it.type.label(), PhoneFormat.pretty(it.number)) }
     }
 }
 
@@ -40,7 +40,11 @@ data class PlanContext(
     val contacts: () -> List<Contact> = { emptyList() },
     val nav: NavSession? = null,
     val musicApp: String = TaskSpecs.YOUTUBE_MUSIC,
+    /** The unit's own volume scale: Meg sets and says the same number the volume bar shows. */
+    val volumeMax: Int = MAX_VOLUME_DEFAULT,
 )
+
+const val MAX_VOLUME_DEFAULT = 30
 
 /**
  * Turns an understood command into effects and one short reply, or a question (docs/VOICE.md 3.5, 4.7). Pure: every flow, from
@@ -49,14 +53,13 @@ data class PlanContext(
 object Planner {
     /** At most this many answer cards: three fit across the screen and are easy to say ("first", "second", "third"). */
     private const val MAX_CHOICES = 3
-    private const val MAX_VOLUME = 30                 // the unit's music stream steps
 
     fun plan(cmd: MegCommand, ctx: PlanContext): Outcome {
         val r = Replies(ctx.lang)
         return when (cmd) {
             is MegCommand.OpenScreen -> Outcome.Done(listOf(Effect.OpenScreen(cmd.screen)), r.opened(cmd.screen))
             is MegCommand.Volume -> if (cmd.level != null) {
-                val v = cmd.level.coerceIn(0, MAX_VOLUME)
+                val v = cmd.level.coerceIn(0, ctx.volumeMax)
                 Outcome.Done(listOf(Effect.SetVolume(v)), if (v == 0) r.muted() else r.volume(v))
             } else Outcome.Done(listOf(Effect.StepVolume(cmd.step)), if (cmd.step > 0) r.louder() else r.quieter())
             is MegCommand.Media -> Outcome.Done(listOf(Effect.Media(cmd.op)), r.media(cmd.op))

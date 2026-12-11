@@ -59,13 +59,13 @@ fun MegLayer(ui: MegUi, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
 private fun MegContent(ui: MegUi, alert: String?, tone: Color, onDismiss: () -> Unit) {
     val p = LocalPalette.current
     Box(
-        Modifier.at(0, 0).size(1168.dp, 800.dp).background(p.bg.copy(alpha = .45f))
+        Modifier.at(0, 0).size(1168.dp, 800.dp).background(p.bg.copy(alpha = .6f))
             .pointerInput(Unit) { detectTapGestures { onDismiss() } },
     )
     if (ui is MegUi.Asking && ui.options.isNotEmpty()) Choices(ui.options)
     Box(
         Modifier.at(0, 560).size(1168.dp, 240.dp)
-            .background(Brush.verticalGradient(0f to p.bg.copy(alpha = 0f), .38f to p.bg.copy(alpha = .82f), 1f to p.bg.copy(alpha = .96f))),
+            .background(Brush.verticalGradient(0f to p.bg.copy(alpha = 0f), .2f to p.bg.copy(alpha = .94f), 1f to p.bg.copy(alpha = .98f))),
     ) {
         Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 34.dp).width(1000.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (alert != null) Row(
@@ -95,7 +95,7 @@ private fun Quote(heard: String) { if (heard.isNotBlank()) Txt("“$heard”", 2
 @Composable
 private fun Choices(options: List<Option>) {
     val p = LocalPalette.current
-    Row(Modifier.at(24, 104).width(1120.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    Row(Modifier.at(24, 400).width(1120.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         options.forEachIndexed { i, o ->
             Row(
                 Modifier.weight(1f).clip(RoundedCornerShape(28.dp)).background(p.s1).border(1.dp, p.hair, RoundedCornerShape(28.dp)).padding(28.dp),

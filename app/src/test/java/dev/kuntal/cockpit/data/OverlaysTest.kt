@@ -11,7 +11,25 @@ class OverlaysTest {
         val q = OverlayQueue()
         q.show(Overlay.Volume(18, 30), 0); q.show(Overlay.CoolantHigh(108), 100); q.show(Overlay.DoorMoving("Rear left door", 12), 200)
         assertEquals(Overlay.CoolantHigh(108), q.visible(300))
-        q.dismiss(300); assertEquals(Overlay.DoorMoving("Rear left door", 12), q.visible(300))
+        q.dismiss(300); assertEquals(Overlay.Volume(18, 30), q.visible(300))
+    }
+
+    @Test fun safetyBannersStayBesideACall() {
+        val q = OverlayQueue()
+        q.show(Overlay.DoorMoving("Rear left door", 12), 0); q.show(Overlay.IncomingCall("Aarav", "AM"), 10)
+        assertEquals(Overlay.IncomingCall("Aarav", "AM"), q.visible(20)); assertEquals(Overlay.DoorMoving("Rear left door", 12), q.banner(20))
+        q.dismiss(20); assertNull(q.visible(30)); assertEquals(Overlay.DoorMoving("Rear left door", 12), q.banner(30))   // answering does not clear the door
+    }
+
+    @Test fun acknowledgedCoolantBecomesAReminderUntilItCools() {
+        val q = OverlayQueue(); q.show(Overlay.CoolantHigh(108), 0)
+        q.dismiss(10); assertNull(q.visible(10)); assertEquals(Overlay.CoolantReminder(108), q.banner(10))
+        q.clear("coolant"); assertNull(q.banner(20))
+    }
+
+    @Test fun doorBeatsTheCoolantReminderInTheBannerLane() {
+        val q = OverlayQueue(); q.show(Overlay.CoolantReminder(106), 0); q.show(Overlay.DoorMoving("Boot", 20), 5)
+        assertEquals(Overlay.DoorMoving("Boot", 20), q.banner(10))
     }
 
     @Test fun timedOverlaysExpire() {
@@ -28,7 +46,7 @@ class OverlaysTest {
 
     @Test fun untimedStayUntilCleared() {
         val q = OverlayQueue(); q.show(Overlay.DoorMoving("x", 9), 0)
-        assertEquals(Overlay.DoorMoving("x", 9), q.visible(10_000_000)); q.clear("door"); assertNull(q.visible(0))
+        assertEquals(Overlay.DoorMoving("x", 9), q.banner(10_000_000)); q.clear("door"); assertNull(q.banner(0))
     }
 
     @Test fun coolantHasHysteresis() {

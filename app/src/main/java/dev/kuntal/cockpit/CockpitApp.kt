@@ -31,6 +31,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.kuntal.cockpit.data.toggle
 import dev.kuntal.cockpit.data.AppEntry
 import dev.kuntal.cockpit.data.HomeContent
 import dev.kuntal.cockpit.data.VehicleUiState
@@ -184,7 +185,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 else -> Dest.entries.firstOrNull { it.name.equals(screen, ignoreCase = true) }?.let { go(it) }
             }
         }
-        override fun setVolume(level: Int) = volume.set(Math.round(level * volume.max / 30f))       // Meg speaks the unit's 0..30 scale
+        override val volumeMax get() = volume.max
+        override fun setVolume(level: Int) = volume.set(level)          // Meg already speaks the unit's own scale (PlanContext.volumeMax)
         override fun stepVolume(step: Int) {
             val scaled = Math.round(step * volume.max / 30f).let { if (it == 0) step.coerceIn(-1, 1) else it }      // at least one notch
             volume.set(volume.level.value + scaled)
@@ -274,7 +276,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     onPower = { notice = "The power menu belongs to the unit, not the launcher" },
                     onNotice = { notice = it }, onClose = { quick = false },
                 )
-                OverlayLayer(overlay.current, data.demo, onDismiss = overlay.dismiss, onAnswer = overlay.dismiss, onDecline = overlay.dismiss)
+                OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss)
                 MegLayer(megUi, onDismiss = { meg.cancel() })
                 if (night) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)))
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
@@ -328,5 +330,5 @@ private fun HomeRoute(
 ) {
     val playing by remember(media) { media?.state ?: MutableStateFlow<MediaState?>(null) }.collectAsStateWithLifecycle()
     val content = if (DebugHooks.snapshot) base else HomeContent.live(base, playing?.nowPlaying, canbox.value, tempUnit)
-    HomeScreen(state, content, onAction)
+    HomeScreen(state, content, onAction, onPrev = { media?.prev() }, onPlayPause = { media?.toggle() }, onNext = { media?.next() })
 }
