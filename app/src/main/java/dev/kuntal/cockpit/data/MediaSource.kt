@@ -55,9 +55,12 @@ object MediaReducer {
         if (!s.playing || s.track == null || dtSec <= 0) return s
         var cur = s
         var left = dtSec
+        var empty = 0                                   // tracks in a row that ended without using any time (zero length)
         while (left > 0) {
             val remaining = cur.remainingSec
             if (left < remaining) return cur.copy(positionSec = cur.positionSec + left)
+            // zero-length tracks (a live stream in the queue) on repeat, or a shuffle cycling among them, would loop forever
+            if (remaining <= 0 && ++empty > s.queue.size) return cur else if (remaining > 0) empty = 0
             left -= remaining
             cur = ended(cur)
             if (!cur.playing) return cur
@@ -162,6 +165,11 @@ data class SessionSnapshot(
 /** A real player's session as the app's [MediaState]. Null when there is nothing to show (no title). */
 object SessionMapping {
     private const val MS_PER_SEC = 1000L
+    /** Longer than this is a player's "unknown" (some send Long.MAX_VALUE), shown as a stream without a length: 100 hours. */
+    const val MAX_DURATION_SEC = 360_000
+
+    /** Milliseconds to whole seconds, clamped to 0..Int.MAX_VALUE (a plain toInt() wrapped Long.MAX_VALUE to a random length). */
+    private fun seconds(ms: Long): Int = (ms / MS_PER_SEC).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
     fun kindOf(pkg: String): MediaKind = when {
         "bluetooth" in pkg || "bt" in pkg.split('.') -> MediaKind.Bluetooth
         "radio" in pkg || "fm" in pkg.split('.') -> MediaKind.Radio
@@ -171,10 +179,10 @@ object SessionMapping {
 
     fun toState(s: SessionSnapshot?): MediaState? {
         if (s == null || s.title.isNullOrBlank()) return null
-        val cur = Track(s.title, s.artist.orEmpty(), s.album.orEmpty(), (s.durationMs / MS_PER_SEC).toInt().coerceAtLeast(0))
+        val cur = Track(s.title, s.artist.orEmpty(), s.album.orEmpty(), seconds(s.durationMs).let { if (it > MAX_DURATION_SEC) 0 else it })
         val useQueue = s.activeQueueIndex in s.queue.indices
         val queue = if (useQueue) s.queue.mapIndexed { i, (t, sub) -> if (i == s.activeQueueIndex) cur else Track(t, sub, "", 0) } else listOf(cur)
-        val pos = (s.positionMs / MS_PER_SEC).toInt().let { if (cur.durationSec > 0) it.coerceIn(0, cur.durationSec) else it.coerceAtLeast(0) }
+        val pos = seconds(s.positionMs).let { if (cur.durationSec > 0) it.coerceIn(0, cur.durationSec) else it.coerceAtLeast(0) }
         return MediaState(
             kind = kindOf(s.pkg), format = null, queue = queue, index = if (useQueue) s.activeQueueIndex else 0,
             positionSec = pos, playing = s.playing, shuffle = s.shuffle, repeat = s.repeat, demo = false,
@@ -183,5 +191,6 @@ object SessionMapping {
 
     /** Where a playing track is now: the last reported position moved on by the time since, at the reported speed. */
     fun positionNow(reportedMs: Long, reportedAtMs: Long, nowMs: Long, speed: Float, playing: Boolean): Long =
-        if (!playing || reportedAtMs <= 0) reportedMs else reportedMs + ((nowMs - reportedAtMs).coerceAtLeast(0) * speed).toLong()
+        if (!playing || reportedAtMs <= 0 || !speed.isFinite()) reportedMs
+        else (reportedMs + (nowMs - reportedAtMs).coerceAtLeast(0) * speed.toDouble()).coerceIn(0.0, Long.MAX_VALUE.toDouble()).toLong()
 }

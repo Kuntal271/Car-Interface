@@ -63,6 +63,8 @@ class ObdDiagSource(private val reports: StateFlow<FaultReport?> = FaultHub.repo
     companion object {
         fun toDtcs(r: FaultReport?): List<Dtc>? {
             if (r == null || !r.answered) return null
+            // stored codes unknown and nothing pending: that is "not read", not "no faults" (the screen would say no codes are stored)
+            if (r.stored == null && r.pending.isNullOrEmpty()) return null
             val stored = r.stored.orEmpty()
             val pending = r.pending.orEmpty().filterNot { it in stored }
             return stored.map { dtc(it, DtcStatus.Stored) } + pending.map { dtc(it, DtcStatus.Pending) }
