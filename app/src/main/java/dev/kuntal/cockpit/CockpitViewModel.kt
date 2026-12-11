@@ -77,14 +77,13 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch(Dispatchers.IO) {
                 val rec = TripRecorder()
                 val session = SessionRecorder(File(app.filesDir, SessionRecorder.DIR))
-                val stamp = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
                 try {
                     upstream.collect { s ->
                         val smp = s.sample
                         if (s.link == Link.Connected && smp != null) {
                             rec.accept(smp)?.let { realTrips.add(it) }
                             // real adapter data only, and only when the owner asked for it (Settings key "record")
-                            if (settings.flow.value.recordSessions) session.accept(smp) { "session-" + stamp.format(java.time.LocalDateTime.now()) + ".csv" }
+                            if (settings.flow.value.recordSessions) session.accept(smp) { SessionRecorder.nameFor(System.currentTimeMillis()) }
                             else session.stop()
                         } else if (s.link != Link.Connected) { rec.flush()?.let { realTrips.add(it) }; session.stop() }
                     }

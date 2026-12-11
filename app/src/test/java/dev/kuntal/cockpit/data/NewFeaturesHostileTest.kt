@@ -6,6 +6,8 @@ import dev.kuntal.cockpit.vehicle.VehicleSample
 import dev.kuntal.cockpit.vehicle.canbox.CanboxReading
 import dev.kuntal.cockpit.vehicle.canbox.ClimateReading
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,7 +35,7 @@ class CanboxMappingHostileTest {
 
     @Test fun fanAndRadarExtremesStayInsideTheScreensScales() {
         val s = FrameCanboxSource.toState(CanboxReading(climate = climate, rearRadar = listOf(3, 3, 3, 3)))
-        assertEquals(7, s.climate!!.fan)
+        assertNull("fan 15 is not a level: unknown, not the top speed (STRESS-14)", s.climate!!.fan)
         assertEquals(listOf(0, 0, 0, 0), s.radar!!.front); assertEquals(0.6, s.radar!!.nearestRearM!!, 0.0)
         assertNull(FrameCanboxSource.toState(CanboxReading()).radar)
     }
@@ -171,7 +173,7 @@ class SessionRecorderHostileTest {
         val r = SessionRecorder(tmp.root, flushEvery = 1, writerFor = { f -> opens++; FullDisk(f.bufferedWriter(), budget = 200) })
         for (t in 1L..50L) r.accept(s(t)) { "session-same-second.csv" }
         assertEquals("one file, opened once, until the link drops", 1, opens)
-        val back = File(tmp.root, "session-same-second.csv").useLines { SessionCsv.read(it) }
+        val back = r.files().single().useLines { SessionCsv.read(it) }
         assertTrue("the lines written before the disk filled up survive: ${back.size}", back.size >= 5)
         r.stop()
         r.accept(s(100)) { "session-same-second.csv" }
@@ -197,6 +199,179 @@ class SessionRecorderHostileTest {
     @Test fun aKeepOfZeroIsTreatedAsOne() {
         val r = SessionRecorder(tmp.root, keep = 0)
         r.accept(s(1)) { "a.csv" }; r.stop(); r.accept(s(2)) { "b.csv" }; r.stop()
-        assertEquals(listOf("b.csv"), r.files().map { it.name })
+        assertEquals(listOf("000002-b.csv"), r.files().map { it.name })
     }
 }
+
+/** STRESS-13 / 14 on the app side: what the Car, Parking and Home screens get from odd Canbox values. */
+class CanboxDisplayHostileTest {
+    private fun climate(fan: Int = 3, setC: Double? = null, lo: Boolean = false, hi: Boolean = false, f: Boolean = false, fanValid: Boolean = true) = ClimateReading(
+        power = true, acOn = true, recirc = false, auto = false, dual = false, defrost = false, face = true, mid = false, feet = false,
+        fan = fan, setC = setC, setRightC = null, lo = lo, hi = hi, fahrenheit = f, fanValid = fanValid,
+    )
+
+    @Test fun radarFillerLevelsAreClearNotNear() {
+        // a source that passes raw 0xFF (or any level outside 0..3) must not light every arc or report 0.6 m
+        val s = FrameCanboxSource.toState(CanboxReading(rearRadar = listOf(255, 255, 255, 255), frontRadar = listOf(4, -1, 0x80, 2)))
+        assertEquals(listOf(0, 0, 0, 0), s.radar!!.rear); assertNull(s.radar!!.nearestRearM); assertNull(s.radar!!.rearIndex)
+        assertEquals("Clear", Radar.place(s.radar!!.rearIndex))
+        assertEquals(listOf(0, 0, 0, 2), s.radar!!.front); assertEquals(1.2, s.radar!!.nearestFrontM!!, 0.0)
+    }
+
+    @Test fun loAndHiShowAsWordsNotAsANumberOrADash() {
+        val lo = FrameCanboxSource.toState(CanboxReading(climate = climate(lo = true))).climate!!
+        val hi = FrameCanboxSource.toState(CanboxReading(climate = climate(hi = true))).climate!!
+        for (tu in TempUnit.values()) { assertEquals("LO", lo.setText(tu)); assertEquals("HI", hi.setText(tu)) }
+        assertEquals("HI", HomeContent.live(HomeContent.EMPTY, null, CanboxState(climate = hi)).climate.value)
+        assertNull("no unit after a word", HomeContent.live(HomeContent.EMPTY, null, CanboxState(climate = hi)).climate.unit)
+        val unknown = FrameCanboxSource.toState(CanboxReading(climate = climate())).climate!!
+        assertNull(unknown.setText(TempUnit.C))
+    }
+
+    @Test fun aFahrenheitCarShowsItsOwnWholeDegrees() {
+        // the decoder hands over 72 F as 22.22 C, unrounded; shown in F it is 72.0 again, not 71.6
+        val c = FrameCanboxSource.toState(CanboxReading(climate = climate(setC = (72 - 32) / 1.8, f = true))).climate!!
+        assertEquals("72.0", c.setText(TempUnit.F)); assertEquals("22.2", c.setText(TempUnit.C))
+    }
+
+    @Test fun anOutOfRangeFanIsUnknownEverywhere() {
+        for (fan in listOf(8, 15)) {
+            val c = FrameCanboxSource.toState(CanboxReading(climate = climate(fan = fan, fanValid = false))).climate!!
+            assertNull(c.fan)
+            assertEquals("Fan \u2013", HomeContent.live(HomeContent.EMPTY, null, CanboxState(climate = c)).climate.subtitle)
+        }
+        assertEquals(7, FrameCanboxSource.toState(CanboxReading(climate = climate(fan = 7))).climate!!.fan)
+    }
+}
+
+/** STRESS-16 on the app side: reports that finish out of order never take the screen back to an older read. */
+class FaultHubOrderHostileTest {
+    @Test fun anOlderReportDoesNotReplaceANewerOne() {
+        try {
+            FaultHub.clear()
+            FaultHub.publish(FaultReport(stored = listOf("P0299"), pending = listOf("P0171"), readAtMs = 200))
+            FaultHub.publish(FaultReport(stored = listOf("P0420"), pending = emptyList(), readAtMs = 100))
+            assertEquals(listOf("P0299"), FaultHub.reports.value!!.stored); assertEquals(listOf("P0171"), FaultHub.reports.value!!.pending)
+            FaultHub.publish(FaultReport(stored = emptyList(), pending = emptyList(), readAtMs = 300))
+            assertEquals(emptyList<String>(), FaultHub.reports.value!!.stored)
+            FaultHub.clear()                   // a new adapter starts again from nothing
+            FaultHub.publish(FaultReport(stored = listOf("P0420"), pending = null, readAtMs = 1))
+            assertEquals(listOf("P0420"), FaultHub.reports.value!!.stored)
+        } finally { FaultHub.clear() }
+    }
+}
+
+/** STRESS-18: seeking in a live stream, and media access taken away while the app runs. */
+class MediaAccessHostileTest {
+    private val live = SessionSnapshot("com.example.radio", "Live", "Station", null, durationMs = 0, positionMs = 3_600_000, playing = true)
+
+    @Test fun aLiveStreamCannotBeSeekedAndASeekChangesNothing() {
+        val s = SessionMapping.toState(live)!!
+        assertFalse(s.canSeek)
+        assertNull("no seek is sent to the player", MediaReducer.seekTarget(s, 0))
+        assertEquals("the position is not thrown back to 0:00", s, MediaReducer.seek(s, 0))
+        for (bad in listOf(Long.MAX_VALUE, -1L)) assertFalse(SessionMapping.toState(live.copy(durationMs = bad))!!.canSeek)
+        // a player that does not offer seeking at all
+        val noSeek = SessionMapping.toState(live.copy(durationMs = 200_000, seekable = false))!!
+        assertFalse(noSeek.canSeek); assertNull(MediaReducer.seekTarget(noSeek, 10))
+        // a normal track still seeks, clamped to its length
+        val track = SessionMapping.toState(live.copy(durationMs = 200_000, positionMs = 0))!!
+        assertTrue(track.canSeek); assertEquals(200, MediaReducer.seekTarget(track, 9_999)); assertEquals(0, MediaReducer.seekTarget(track, -5))
+        assertNull(MediaReducer.seekTarget(null, 5))
+        // the demo player too
+        val m = MockMediaSource(MediaState(queue = listOf(Track("Live", "", "", 0)), positionSec = 42, playing = true))
+        m.seekTo(0); assertEquals(42, m.state.value!!.positionSec)
+    }
+
+    @Test fun revokedAccessDropsThePlayerAndARegrantPicksItUpAgain() = kotlinx.coroutines.test.runTest {
+        var granted = true
+        var tickThrows = false
+        var registered = 0; var released = 0
+        var state: String? = null
+        var access = false
+        val job = launch {
+            SessionAccess.run(
+                register = { if (granted) { registered++; state = "player"; true } else false },
+                stillAllowed = { granted },
+                onTick = { if (tickThrows) throw SecurityException("a session query after revocation") },
+                release = { released++ },
+                onLost = { state = null; access = false },
+                onGranted = { access = true },
+                tickMs = 1_000, checkEvery = 5,
+            )
+        }
+        advanceTimeBy(10_500); assertTrue(access); assertEquals("player", state); assertEquals(1, registered)
+        granted = false                             // the owner turns notification access off in Settings
+        advanceTimeBy(6_000)                        // the next check (within checkEvery ticks) notices
+        assertFalse(access); assertNull("no stale player on screen", state); assertEquals(1, released)
+        advanceTimeBy(30_000); assertEquals("waiting, not re-registering", 1, registered)
+        granted = true                              // back from Settings: picked up again without a restart
+        advanceTimeBy(1_500)
+        assertTrue(access); assertEquals("player", state); assertEquals(2, registered)
+        // revoked again, and this time a tick runs into it first (a session call throws): no crash, the same clean drop
+        granted = false; tickThrows = true
+        advanceTimeBy(1_100)
+        assertFalse(access); assertNull(state); assertEquals(2, released)
+        granted = true; tickThrows = false
+        advanceTimeBy(1_100); assertTrue(access); assertEquals(3, registered)
+        job.cancel(); advanceTimeBy(1)
+        assertEquals("cancelling releases the subscription", 3, released)
+    }
+}
+
+/** STRESS-19: a head unit that records before NTP has set the clock (it reads 1970). */
+class SessionRecorderClockHostileTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private fun s(t: Long) = VehicleSample(t, rpm = 800.0)
+
+    @Test fun filesKeepTheirRecordingOrderWhateverTheClockSays() {
+        val r = SessionRecorder(tmp.root, keep = 3)
+        // real date, then a reboot before NTP (1970), then NTP again, then 1970 again
+        val wall = listOf(1_765_000_000_000L, 12_000L, 1_765_000_900_000L, 5_000L, 13_000L)
+        wall.forEachIndexed { i, ms -> r.accept(s(i + 1L)) { SessionRecorder.nameFor(ms, java.time.ZoneOffset.UTC) }; r.stop() }
+        val kept = r.files()
+        assertEquals("the three most recent recordings, newest first", listOf(5L, 4L, 3L), kept.map { SessionRecorder.seqOf(it.name) })
+        assertEquals(listOf(5L, 4L, 3L), kept.map { f -> f.useLines { SessionCsv.read(it) }.single().tsMs })
+        assertTrue(kept.first().name.endsWith("-session-noclock.csv"))
+        assertTrue(kept.all { dev.kuntal.cockpit.DevLaunch.safeName(it.name) == it.name })
+    }
+
+    @Test fun legacyFilesAreOlderThanNumberedOnesAndSequenceSurvivesRetention() {
+        File(tmp.root, "session-20991231-235959.csv").writeText(SessionCsv.HEADER + "\n")     // a pre-numbering file with a future date
+        val r = SessionRecorder(tmp.root, keep = 2)
+        r.accept(s(1)) { "session-noclock.csv" }; r.stop()
+        assertEquals(listOf("000001-session-noclock.csv", "session-20991231-235959.csv"), r.files().map { it.name })
+        r.accept(s(2)) { "session-noclock.csv" }; r.stop()
+        assertEquals("the legacy file goes first, not the 1970 one", listOf("000002-session-noclock.csv", "000001-session-noclock.csv"), r.files().map { it.name })
+        repeat(3) { r.accept(s(10L + it)) { "x.csv" }; r.stop() }
+        assertEquals(listOf(5L, 4L), r.files().map { SessionRecorder.seqOf(it.name) })
+    }
+
+    @Test fun theNameFromTheClock() {
+        assertEquals("session-noclock.csv", SessionRecorder.nameFor(0))
+        assertEquals("session-noclock.csv", SessionRecorder.nameFor(-1))
+        assertEquals("session-noclock.csv", SessionRecorder.nameFor(SessionRecorder.CLOCK_SANE_MS - 1))
+        assertEquals("session-20251209-183000.csv", SessionRecorder.nameFor(1_765_305_000_000, java.time.ZoneOffset.UTC))
+        assertEquals(0L, SessionRecorder.seqOf("session-1.csv")); assertEquals(42L, SessionRecorder.seqOf("000042-session-1.csv"))
+        assertEquals(0L, SessionRecorder.seqOf("99999999999999999999-x.csv"))
+    }
+}
+
+/** STRESS-17: the trips waiting for the save dialog survive the activity being recreated, as ids. */
+class PendingExportHostileTest {
+    private fun trip(id: Long) = TripRecord(id, id * 1_000, id * 1_000 + 60_000, 1.0, 40.0, 80.0, null, null, emptyList(), emptyList())
+
+    @Test fun idsRoundTripThroughABundleSafeArrayAndResolveAgainstTheStore() {
+        val store = MemoryTripStore().apply { listOf(1L, 2L, 3L).forEach { add(trip(it)) } }
+        val ids = TripSelection.ids(listOf(trip(3), trip(1), trip(3)))
+        assertEquals(listOf(3L, 1L), ids.toList())
+        // what a recreated activity sees: a fresh store read, same ids -> same trips, in the order picked
+        assertEquals(listOf(3L, 1L), TripSelection.resolve(ids.copyOf(), store).map { it.id })
+        // a trip deleted while the dialog was open is skipped, not exported as a stale copy
+        store.delete(3)
+        assertEquals(listOf(1L), TripSelection.resolve(ids, store).map { it.id })
+        assertEquals(emptyList<TripRecord>(), TripSelection.resolve(LongArray(0), store))
+        assertEquals(emptyList<TripRecord>(), TripSelection.resolve(longArrayOf(99), store))
+    }
+}
+

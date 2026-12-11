@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
 /*
  * Fault codes. A live ELM327 session reads the fault memory with OBD modes 03 (stored) and 07 (pending) when it connects and every
@@ -50,7 +51,11 @@ class MockDiagSource : DiagSource {
 object FaultHub {
     private val s = MutableStateFlow<FaultReport?>(null)
     val reports: StateFlow<FaultReport?> = s.asStateFlow()
-    fun publish(r: FaultReport) { s.value = r }
+    /**
+     * A report replaces the shown one whole (stored and pending always come from the same read). One that was read before the report
+     * already shown (two reads finishing out of order) is dropped, so the screen never goes back to an older answer.
+     */
+    fun publish(r: FaultReport) { s.update { cur -> if (cur != null && r.readAtMs < cur.readAtMs) cur else r } }
     fun clear() { s.value = null }
 }
 

@@ -173,10 +173,18 @@ private fun Climate(canbox: State<CanboxState?>, tu: TempUnit) {
     LiveTxt({ canbox.value?.climate?.let { if (it.acOn) "A/C on" else "A/C off" } ?: "" }, 18, 22, if (cl.acOn) p.cyan else p.dim, Modifier.at(1020, 241).width(100.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
     ValueUnit(
         850, 425,
-        value = { LiveTxt({ canbox.value?.climate?.setC?.let { Fmt.dec(Units.temp(it, tu), 1) } ?: Fmt.DASH }, 72, 65, p.text, family = cond, weight = FontWeight.SemiBold, letterSpacing = 0.sp, tnum = true) },
+        value = {
+            LiveTxt(
+                { canbox.value?.climate?.setText(tu) ?: Fmt.DASH }, 72, 65, p.text, family = cond, weight = FontWeight.SemiBold,
+                letterSpacing = 0.sp, tnum = true,
+            )
+        },
         unit = { Txt(Units.label(tu), 28, 34, p.dim, family = cond) },
     )
-    LiveTxt({ canbox.value?.climate?.let { "${it.fan} / ${it.fanMax}" } ?: "" }, 19, 21, p.text, Modifier.at(1020, 527).width(100.dp), align = TextAlign.End)
+    LiveTxt(
+        { canbox.value?.climate?.let { "${it.fan ?: Fmt.DASH} / ${it.fanMax}" }.orEmpty() }, 19, 21, p.text, Modifier.at(1020, 527).width(100.dp),
+        align = TextAlign.End,
+    )
     SegBar(7, 20.dp, Modifier.at(850, 555).width(270.dp), litCount = { canbox.value?.climate?.fan?.coerceIn(0, 7) ?: 0 })
     // airflow: view only indicators, lit = data colour
     val vents = listOf(Ic.User to { x: CanboxState -> x.climate?.face == true }, Ic.Chevd to { x: CanboxState -> x.climate?.feet == true },

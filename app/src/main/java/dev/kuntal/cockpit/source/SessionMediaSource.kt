@@ -11,11 +11,12 @@ import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import dev.kuntal.cockpit.data.MediaKind
+import dev.kuntal.cockpit.data.MediaReducer
 import dev.kuntal.cockpit.data.MediaSource
 import dev.kuntal.cockpit.data.MediaState
+import dev.kuntal.cockpit.data.SessionAccess
 import dev.kuntal.cockpit.data.SessionMapping
 import dev.kuntal.cockpit.data.SessionSnapshot
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,13 +39,16 @@ class SessionMediaSource(context: Context) : MediaSource {
 
     suspend fun run() = watcher.run()
 
-    private val controls get() = watcher.controller?.transportControls
-    override fun play() { controls?.play() }
-    override fun pause() { controls?.pause() }
-    override fun next() { controls?.skipToNext() }
-    override fun prev() { controls?.skipToPrevious() }
-    override fun seekTo(sec: Int) { controls?.seekTo(sec * MS) }
-    override fun select(index: Int) { watcher.controller?.queue?.getOrNull(index)?.let { controls?.skipToQueueItem(it.queueId) } }
+    override fun play() = watcher.controller.act { it.play() }
+    override fun pause() = watcher.controller.act { it.pause() }
+    override fun next() = watcher.controller.act { it.skipToNext() }
+    override fun prev() = watcher.controller.act { it.skipToPrevious() }
+    /** Ignored for a live stream (no length) or a player that does not offer seeking; clamped to the track otherwise. */
+    override fun seekTo(sec: Int) { MediaReducer.seekTarget(state.value, sec)?.let { t -> watcher.controller.act { it.seekTo(t * MS) } } }
+    override fun select(index: Int) {
+        val c = watcher.controller
+        c?.queue?.getOrNull(index)?.let { q -> c.act { it.skipToQueueItem(q.queueId) } }
+    }
 
     // The platform session API has no shuffle or repeat control (only the androidx compat library adds it); the player's own
     // screen keeps those. The buttons stay inert rather than pretend.
@@ -75,25 +79,26 @@ private class SessionWatcher(context: Context) {
     }
     private val sessions = MediaSessionManager.OnActiveSessionsChangedListener { pick(it) }
 
-    suspend fun run() {
-        // Without the grant the system refuses with SecurityException: wait for the owner to allow it, then start.
-        while (!register()) { access = false; s.value = null; delay(TICK_MS) }
-        access = true
-        try {
-            while (true) {
-                delay(TICK_MS)
-                if (controller?.playbackState?.state == PlaybackState.STATE_PLAYING) refresh()
-            }
-        } finally {
-            manager?.removeOnActiveSessionsChangedListener(sessions)
-            controller?.unregisterCallback(callback); controller = null
-        }
-    }
+    /** Without the grant the system refuses with SecurityException: wait for it; if it is revoked later, drop the player and wait again. */
+    suspend fun run() = SessionAccess.run(
+        register = ::register,
+        stillAllowed = { try { manager?.getActiveSessions(listener); true } catch (_: SecurityException) { false } },
+        onTick = { if (controller?.playbackState?.state == PlaybackState.STATE_PLAYING) refresh() },
+        release = ::release,
+        onLost = { access = false; s.value = null },
+        onGranted = { access = true },
+        tickMs = TICK_MS,
+    )
 
     private fun register(): Boolean = try {
         manager?.addOnActiveSessionsChangedListener(sessions, listener, main)
         pick(manager?.getActiveSessions(listener)); true
-    } catch (_: SecurityException) { false }
+    } catch (_: SecurityException) { release(); false }
+
+    private fun release() {
+        manager?.removeOnActiveSessionsChangedListener(sessions)
+        controller?.unregisterCallback(callback); controller = null
+    }
 
     private fun pick(list: List<MediaController>?) {
         val best = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list?.firstOrNull()
@@ -112,6 +117,12 @@ private class SessionWatcher(context: Context) {
 
 private const val MAX_QUEUE = 50
 
+/** A control sent to a session that went away (player killed, access revoked a moment ago) is dropped, never a crash. */
+private fun MediaController?.act(f: (MediaController.TransportControls) -> Unit) {
+    val c = this?.transportControls ?: return
+    try { f(c) } catch (_: SecurityException) { } catch (_: IllegalStateException) { }
+}
+
 /** The session as plain values for [SessionMapping]. */
 private fun snapshotOf(c: MediaController): SessionSnapshot {
     val m = c.metadata
@@ -129,5 +140,6 @@ private fun snapshotOf(c: MediaController): SessionSnapshot {
         positionMs = pos, playing = playing,
         queue = q.map { it.description.title?.toString().orEmpty() to it.description.subtitle?.toString().orEmpty() },
         activeQueueIndex = p?.activeQueueItemId?.let { id -> q.indexOfFirst { it.queueId == id } } ?: -1,
+        seekable = p == null || (p.actions and PlaybackState.ACTION_SEEK_TO) != 0L,
     )
 }

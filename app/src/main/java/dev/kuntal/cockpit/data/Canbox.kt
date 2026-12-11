@@ -22,10 +22,22 @@ enum class Door(val label: String) {
 enum class Headlights(val label: String) { Off("Off"), Parking("Parking"), Low("Low beam"), High("High beam") }
 enum class Ignition(val label: String) { Off("Off"), Accessory("Accessory"), On("On") }
 
+/**
+ * [setC] null with [lo] / [hi] = the LO / HI end stop (shown as the word, never as a temperature); null without either = unknown.
+ * [fan] null = the car sent a level outside 0..[fanMax] (shown as unknown, not as the top speed).
+ */
 data class Climate(
-    val acOn: Boolean, val setC: Double?, val fan: Int, val fanMax: Int = 7,
+    val acOn: Boolean, val setC: Double?, val fan: Int?, val fanMax: Int = 7,
     val face: Boolean = false, val feet: Boolean = false, val defrost: Boolean = false, val recirc: Boolean = false,
-)
+    val lo: Boolean = false, val hi: Boolean = false,
+) {
+    /** The set point as the screens print it: "LO", "HI", the number in [tu], or null (unknown: the screen shows a dash). */
+    fun setText(tu: TempUnit): String? = when {
+        lo -> "LO"
+        hi -> "HI"
+        else -> setC?.let { Fmt.dec(Units.temp(it, tu), 1) }
+    }
+}
 
 /** Parking radar: four sensors per bumper, left to right, level 0 (clear) .. 3 (closest). */
 data class Radar(val front: List<Int> = List(4) { 0 }, val rear: List<Int> = List(4) { 0 }) {
@@ -39,7 +51,10 @@ data class Radar(val front: List<Int> = List(4) { 0 }, val rear: List<Int> = Lis
 
     companion object {
         /** A sensor level as a distance. The Canbox sends levels, not metres, so these are the nominal band edges. */
-        fun distanceM(level: Int): Double? = when (level) { 3 -> 0.6; 2 -> 1.2; 1 -> 1.8; else -> null }
+        fun distanceM(level: Int): Double? = when (level) { 3 -> 0.6; 2 -> 1.2; 1 -> 1.8; else -> null }      // anything else: no reading
+        /** A level from a source: 0..3 as is; anything else (0xFF "no reading", noise) is clear, never the closest band. */
+        fun level(v: Int): Int = if (v in 0..MAX_LEVEL) v else 0
+        const val MAX_LEVEL = 3
         fun place(i: Int?): String = when (i) { 0 -> "Left"; 1 -> "Centre-left"; 2 -> "Centre-right"; 3 -> "Right"; else -> "Clear" }
     }
 }
@@ -160,12 +175,13 @@ class FrameCanboxSource(private val readings: Flow<dev.kuntal.cockpit.vehicle.ca
             val climate = r.climate?.let { c ->
                 if (!c.power) Climate(acOn = false, setC = null, fan = 0)
                 else Climate(
-                    acOn = c.acOn, setC = c.setC, fan = c.fan.coerceIn(0, FAN_STEPS),
-                    face = c.face, feet = c.feet, defrost = c.defrost, recirc = c.recirc,
+                    acOn = c.acOn, setC = c.setC, fan = c.fan.takeIf { c.fanValid && it in 0..FAN_STEPS },
+                    face = c.face, feet = c.feet, defrost = c.defrost, recirc = c.recirc, lo = c.lo, hi = c.hi,
                 )
             }
             val clear = Radar().rear
-            val radar = if (r.rearRadar == null && r.frontRadar == null) null else Radar(front = r.frontRadar ?: clear, rear = r.rearRadar ?: clear)
+            val radar = if (r.rearRadar == null && r.frontRadar == null) null
+                else Radar(front = r.frontRadar?.map(Radar::level) ?: clear, rear = r.rearRadar?.map(Radar::level) ?: clear)
             return CanboxState(
                 doorsOpen = doors,
                 outsideC = r.outsideC?.takeIf { it in OUTSIDE_PLAUSIBLE_C },

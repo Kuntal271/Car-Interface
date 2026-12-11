@@ -2,7 +2,11 @@ package dev.kuntal.cockpit.vehicle.canbox
 
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -128,5 +132,76 @@ class CanboxHostileTest {
 
     @Test fun anEmptyStreamEmitsNothing() = runTest {
         assertEquals(0, RaiseFord.readings({ ByteArrayInputStream(ByteArray(0)) }).toList().size)
+    }
+
+    // ---- STRESS-13: a radar byte outside 0..3 (0xFF = "no reading") was clamped to 3 and drawn as the closest band (0.6 m) ----
+    @Test fun aRadarFillerByteIsNoReadingNeverTheClosestBand() {
+        for (filler in listOf(0xFF, 0x04, 0x80, 0xFE)) {
+            val r = RaiseFord.apply(CanboxReading(), CanboxFrame(CanboxProto.Raise, 0x22, byteArrayOf(filler.toByte(), 1, filler.toByte(), 3)))
+            assertEquals("0x%02X".format(filler), listOf(0, 1, 0, 3), r.rearRadar)
+        }
+        val allFf = RaiseFord.apply(CanboxReading(), CanboxFrame(CanboxProto.Raise, 0x23, ByteArray(4) { 0xFF.toByte() }))
+        assertEquals(listOf(0, 0, 0, 0), allFf.frontRadar)
+    }
+
+    // ---- STRESS-14: the F bit was ignored, LO/HI only half reported, and fan values above the dialect's range passed silently ----
+    private fun climate(vararg d: Int) = RaiseFord.apply(CanboxReading(), CanboxFrame(CanboxProto.Raise, 0x21, d.map { it.toByte() }.toByteArray())).climate!!
+
+    @Test fun fahrenheitSetPointsAreConvertedNotReadAsCelsiusCodes() {
+        // d4 b6 = F: 72 F (0x48) is 22.2 C, not the Celsius table's 0x48 (out of range, which used to read as unknown)
+        val f = climate(0x80, 0x03, 72, 60, 0x40, 0)
+        assertTrue(f.fahrenheit)
+        assertEquals(22.222, f.setC!!, 0.001); assertEquals(15.556, f.setRightC!!, 0.001)
+        assertEquals("converts back to the same whole F", 72.0, f.setC!! * 1.8 + 32, 1e-9)
+        // the same bytes without the F bit: the Celsius table, where 72 / 60 are not set points at all
+        val c = climate(0x80, 0x03, 72, 60, 0x00, 0)
+        assertFalse(c.fahrenheit); assertNull(c.setC); assertNull(c.setRightC)
+        // F codes out of 60..90 are unknown, never clamped
+        for (bad in listOf(59, 91, 0x7E, 0xFF)) assertNull("$bad", climate(0x80, 0, bad, bad, 0x40, 0).setC)
+    }
+
+    @Test fun loAndHiAreExplicitOnBothSidesAndInBothUnits() {
+        for (unit in listOf(0x00, 0x40)) {
+            val c = climate(0x80, 0x03, 0x00, 0x7F, unit, 0)
+            assertTrue(c.lo); assertFalse(c.hi); assertTrue(c.hiRight); assertFalse(c.loRight)
+            assertNull("LO is not a temperature", c.setC); assertNull("HI is not a temperature", c.setRightC)
+        }
+    }
+
+    @Test fun aFanLevelBeyondTheDialectIsFlaggedNotClamped() {
+        for (fan in 0..15) {
+            val c = climate(0x80, fan, 0x2C, 0x2C, 0, 0)
+            assertEquals(fan, c.fan)
+            assertEquals("fan $fan", fan <= RaiseFord.FAN_MAX, c.fanValid)
+        }
+    }
+
+    // ---- STRESS-20: a stream whose read() keeps returning 0 bytes spun a core forever ----
+    private class ZeroReads(private val tail: ByteArray = ByteArray(0), private val zeros: Int = Int.MAX_VALUE) : java.io.InputStream() {
+        var reads = 0
+        private var i = 0
+        override fun read(): Int = throw UnsupportedOperationException()
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            reads++
+            if (reads <= zeros) return 0
+            if (i >= tail.size) return -1
+            val n = minOf(len, tail.size - i); System.arraycopy(tail, i, b, off, n); i += n
+            return n
+        }
+    }
+
+    @Test fun zeroByteReadsBackOffInsteadOfSpinning() = runTest {
+        val s = ZeroReads()
+        val job = launch { RaiseFord.readings({ s }, io = StandardTestDispatcher(testScheduler)).toList() }
+        advanceTimeBy(60_000)
+        // a spinning loop would have read millions of times; the pause grows to 200 ms, so a minute is at most ~300 reads
+        assertTrue("reads in a virtual minute: ${s.reads}", s.reads in 10..400)
+        job.cancel()                // and the reader stays cancellable while it waits
+    }
+
+    @Test fun zeroByteReadsBetweenFramesStillDeliverEveryFrame() = runTest {
+        val bytes = raiseFrame(0x24, 0x40) + raiseFrame(0x24, 0x00)
+        val got = RaiseFord.readings({ ZeroReads(bytes, zeros = 25) }, io = StandardTestDispatcher(testScheduler)).toList()
+        assertEquals(listOf(true, false), got.map { it.doorFrontLeft })
     }
 }

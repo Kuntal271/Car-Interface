@@ -43,9 +43,9 @@ Canbox -> head unit. "Ford" = RZC_FordSeriesProtocol/Manager (decompiled head-un
 | 0x14 | backlight level | d0 = level | Ford, VW |
 | 0x16 | vehicle speed info | [?] layout | VW |
 | 0x20 | steering-wheel key | d0 = key code, d1 = 0 release / 1 press / 2 hold | all |
-| 0x21 | air conditioning | Ford: d0 b7 AC on, b6 A/C compressor, b5 recirc, b3 auto, b2 dual, b1 front defrost; d1 b4 show-bar, b7/b6/b5 face/mid/feet, b0-3 fan; d2/d3 L/R temp (0x1F..0x3B = 15.5C + 0.5C steps, 0x00 LO, 0x7F HI); d4 b6 unit F, b2 max-AC; d5 outside temp (signed) | Ford, VW |
-| 0x22 | rear radar | 4 bytes, left..right | all |
-| 0x23 | front radar | 4 bytes | all |
+| 0x21 | air conditioning | Ford: d0 b7 AC on, b6 A/C compressor, b5 recirc, b3 auto, b2 dual, b1 front defrost; d1 b4 show-bar, b7/b6/b5 face/mid/feet, b0-3 fan; d2/d3 L/R temp (0x1F..0x3B = 15.5C + 0.5C steps, 0x00 LO, 0x7F HI); d4 b6 unit F, b2 max-AC; d5 outside temp (signed). With d4 b6 set the decoder reads d2/d3 as whole degrees F (0x3C..0x5A = 60..90 F) [?, an assumption until a capture shows it], LO/HI codes unchanged; any other code is "unknown" (shown as a dash), never clamped. Fan levels above 7 are flagged invalid (shown as unknown), not clamped to 7 | Ford, VW |
+| 0x22 | rear radar | 4 bytes, left..right; level 0 clear .. 3 closest. Any other byte (0xFF = no reading / sensor not fitted) is decoded as clear, never as near | all |
+| 0x23 | front radar | 4 bytes, same levels | all |
 | 0x24 | base info | Ford: d0 b6 FL door, b7 FR, b4 RL, b5 RR, b3 trunk; VW-PQ: reverse / handbrake / lights bits; MQB: doors | all (differs) |
 | 0x25 | park assist | Ford: d0 b2 front radar on, b3 rear on | Ford, VW |
 | 0x26 | Ford: date-time (6 bytes) / VW: steering angle (-540..540) | | differs |

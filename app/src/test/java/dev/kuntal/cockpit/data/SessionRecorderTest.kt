@@ -19,14 +19,14 @@ class SessionRecorderTest {
         val a = VehicleSample(1, rpm = 800.0); val b = VehicleSample(2, rpm = 900.0)
         r.accept(a) { "session-1.csv" }; r.accept(a) { "x" }; r.accept(b) { "x" }
         assertTrue(r.recording); r.stop(); assertFalse(r.recording)
-        val back = tmp.root.resolve("session-1.csv").useLines { SessionCsv.read(it) }
+        val back = tmp.root.resolve("000001-session-1.csv").useLines { SessionCsv.read(it) }
         assertEquals(listOf(a, b), back)
     }
 
     @Test fun keepsOnlyTheNewestFiles() {
         val r = SessionRecorder(tmp.root, keep = 3)
         for (i in 1..5) { r.accept(VehicleSample(i.toLong())) { "session-$i.csv" }; r.stop() }
-        assertEquals(listOf("session-5.csv", "session-4.csv", "session-3.csv"), r.files().map { it.name })
+        assertEquals(listOf("000005-session-5.csv", "000004-session-4.csv", "000003-session-3.csv"), r.files().map { it.name })
     }
 
     @Test fun recordingIsOffByDefaultAndStoredAsASetting() {
