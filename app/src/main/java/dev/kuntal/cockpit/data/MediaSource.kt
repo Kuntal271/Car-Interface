@@ -56,14 +56,14 @@ object MediaReducer {
         var cur = s
         var left = dtSec
         var empty = 0                                   // tracks in a row that ended without using any time (zero length)
-        while (left > 0) {
+        while (left > 0 && cur.playing) {
             val remaining = cur.remainingSec
-            if (left < remaining) return cur.copy(positionSec = cur.positionSec + left)
-            // zero-length tracks (a live stream in the queue) on repeat, or a shuffle cycling among them, would loop forever
-            if (remaining <= 0 && ++empty > s.queue.size) return cur else if (remaining > 0) empty = 0
-            left -= remaining
-            cur = ended(cur)
-            if (!cur.playing) return cur
+            when {
+                left < remaining -> { cur = cur.copy(positionSec = cur.positionSec + left); left = 0 }
+                // zero-length tracks (a live stream in the queue) on repeat, or a shuffle cycling among them, would loop forever
+                remaining <= 0 && ++empty > s.queue.size -> left = 0
+                else -> { empty = if (remaining > 0) 0 else empty; left -= remaining; cur = ended(cur) }
+            }
         }
         return cur
     }

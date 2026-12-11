@@ -65,24 +65,22 @@ class CanboxFrameParser(val proto: CanboxProto) {
 
     /** The next valid frame, or null when more bytes are needed. Garbage before a header and failed frames are dropped. */
     private fun next(): CanboxFrame? {
-        while (true) {
-            if (!alignToHeader() || n < layout.header + 2) return null
+        while (alignToHeader() && n >= layout.header + 2) {
             val len = at(LEN_AT)
-            if (len > MAX_LEN) { bad++; drop(1); continue }
             val frameLen = layout.overhead + len
-            if (n < frameLen) {
-                val later = laterCompleteFrame()
-                if (later < 0) return null
-                bad++; drop(later); continue
+            val later = if (len <= MAX_LEN && n < frameLen) laterCompleteFrame() else 0
+            when {
+                len > MAX_LEN -> { bad++; drop(1) }
+                n < frameLen && later < 0 -> return null
+                n < frameLen -> { bad++; drop(later) }
+                checksumOk(0, frameLen) ->
+                    return CanboxFrame(proto, at(layout.typeAt), buf.copyOfRange(start + layout.dataAt, start + layout.dataAt + len)).also { drop(frameLen) }
+                else -> { bad++; drop(1) }
             }
-            if (checksumOk(0, frameLen)) {
-                val f = CanboxFrame(proto, at(layout.typeAt), buf.copyOfRange(start + layout.dataAt, start + layout.dataAt + len))
-                drop(frameLen)
-                return f
-            }
-            bad++; drop(1)
         }
+        return null
     }
+
 
     /** Index of a later header that starts a complete frame with a good checksum, or -1. */
     private fun laterCompleteFrame(): Int {

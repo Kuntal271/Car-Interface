@@ -74,10 +74,12 @@ class ReplaySource(
         var prev: Long? = null
         do {
             for (s in samples) {
-                prev?.let { p -> val gap = s.tsMs - p; sleep(if (gap <= 0) MIN_CYCLE_MS else (gap.coerceAtMost(maxGapMs) / speedFactor).toLong().coerceAtLeast(1)) }
+                prev?.let { p -> sleep(pause(s.tsMs - p)) }
                 prev = s.tsMs
                 emit(s.copy(tsMs = now()))
             }
         } while (loop)
     }
+
+    private fun pause(gap: Long): Long = if (gap <= 0) MIN_CYCLE_MS else (gap.coerceAtMost(maxGapMs) / speedFactor).toLong().coerceAtLeast(1)
 }

@@ -195,7 +195,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // Hold PICKUP on the steering wheel: Meg listens (the backup to "Hey Meg").
     LaunchedEffect(canbox) {
         var prev: KeyPress? = null
-        androidx.compose.runtime.snapshotFlow { canbox.value?.key }.collect { k -> if (KeyPress.startsPickupHold(prev, k)) meg.begin(); prev = k }
+        androidx.compose.runtime.snapshotFlow { canbox.value?.key }.collect { k ->
+            if (KeyPress.startsPickupHold(prev, k)) meg.begin()
+            prev = k
+        }
     }
 
     DesignCanvas(paletteFor(settings.theme)) {

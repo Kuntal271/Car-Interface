@@ -251,7 +251,7 @@ object TripCsv {
     private val STAMP = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ssXXX", Locale.US)
     private fun stamp(ms: Long, zone: ZoneId) = STAMP.format(Instant.ofEpochMilli(ms).atZone(zone))
     /** A damaged stored trip (NaN, Infinity) is an empty cell, never "NaN" or "-Infinity" (which a spreadsheet reads as a formula). */
-    private fun num(v: Double?, d: Int) = v?.takeIf { it.isFinite() }?.let { Fmt.dec(it, d) } ?: ""
+    private fun num(v: Double?, d: Int) = v?.takeIf { it.isFinite() }?.let { Fmt.dec(it, d) }.orEmpty()
 
     fun build(trips: List<TripRecord>, zone: ZoneId): String = buildString {
         append("start,end,distance_km,avg_kmh,top_kmh,max_boost_bar,fuel_l_est,demo\n")
