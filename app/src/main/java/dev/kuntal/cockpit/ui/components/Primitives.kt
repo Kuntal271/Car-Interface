@@ -56,6 +56,7 @@ fun Txt(
     align: TextAlign = TextAlign.Start,
     letterSpacing: TextUnit = 0.012.em,       // Ford sets .012em on all text; numerals pass 0
     tnum: Boolean = false,                     // tabular figures for live values (digits keep one width, so numbers do not jitter)
+    maxLines: Int = 1,                         // 2 for labels that may wrap (app names); a line that still does not fit ends in "…"
 ) {
     BasicText(
         text = text,
@@ -66,7 +67,7 @@ fun Txt(
             platformStyle = PlatformTextStyle(includeFontPadding = false),
             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
         ),
-        maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
+        maxLines = maxLines, softWrap = maxLines > 1, overflow = TextOverflow.Ellipsis,
     )
 }
 
