@@ -24,14 +24,20 @@ class CanboxFrame(val proto: CanboxProto, val type: Int, val data: ByteArray) {
  *  - Raise   : 2E | type | len | data | ck,   ck = ((type + len + sum(data)) & 0xFF) ^ 0xFF        (verified on real captures)
  *  - Hiworld : 5A A5 | len | type | data | ck, ck = (len + type + sum(data) - 1) & 0xFF           (from open-source firmware)
  * A bad checksum or an impossible length drops one byte and hunts again, so garbage and the head unit's 0xFF acks never stall it.
+ * A header whose frame is still incomplete does not hold back a complete, valid frame that has already arrived behind it (a stray
+ * 0x2E with a plausible length byte would otherwise delay a key press until up to [MAX_LEN] more bytes came in).
  */
 class CanboxFrameParser(val proto: CanboxProto) {
     /** Where things are in one frame format; [overhead] = every byte that is not data. The length byte is at index 2 in both. */
     private class Layout(val header: Int, val typeAt: Int, val dataAt: Int, val overhead: Int)
     private val layout = if (proto == CanboxProto.Raise) RAISE else HIWORLD
 
+    // Unconsumed bytes are buf[start until end]. Consuming moves [start]; the buffer is compacted once per [feed], so a large chunk of
+    // garbage costs linear time (shifting the whole buffer per dropped byte made 1 MiB of 0x2E take 13 s).
     private var buf = ByteArray(INITIAL_CAPACITY)
-    private var n = 0
+    private var start = 0
+    private var end = 0
+    private val n get() = end - start
 
     /** Frames dropped on a checksum or length failure. */
     var bad = 0; private set
@@ -39,16 +45,23 @@ class CanboxFrameParser(val proto: CanboxProto) {
     var skipped = 0; private set
 
     fun feed(chunk: ByteArray, off: Int = 0, len: Int = chunk.size): List<CanboxFrame> {
-        if (n + len > buf.size) buf = buf.copyOf(maxOf(n + len, buf.size * 2))
-        System.arraycopy(chunk, off, buf, n, len); n += len
+        compact()
+        if (end + len > buf.size) buf = buf.copyOf(maxOf(end + len, buf.size * 2))
+        System.arraycopy(chunk, off, buf, end, len); end += len
         val out = ArrayList<CanboxFrame>()
         var f = next()
         while (f != null) { out += f; f = next() }
+        compact()
+        if (buf.size > MAX_IDLE_CAPACITY && n <= INITIAL_CAPACITY) buf = buf.copyOf(INITIAL_CAPACITY)     // give back a one-off huge chunk
         return out
     }
 
-    private fun at(i: Int) = buf[i].toInt() and BYTE
-    private fun drop(k: Int) { System.arraycopy(buf, k, buf, 0, n - k); n -= k }
+    private fun at(i: Int) = buf[start + i].toInt() and BYTE
+    private fun drop(k: Int) { start += k }
+    private fun compact() {
+        if (start == 0) return
+        System.arraycopy(buf, start, buf, 0, n); end = n; start = 0
+    }
 
     /** The next valid frame, or null when more bytes are needed. Garbage before a header and failed frames are dropped. */
     private fun next(): CanboxFrame? {
@@ -57,14 +70,29 @@ class CanboxFrameParser(val proto: CanboxProto) {
             val len = at(LEN_AT)
             if (len > MAX_LEN) { bad++; drop(1); continue }
             val frameLen = layout.overhead + len
-            if (n < frameLen) return null
-            if (checksumOk(frameLen)) {
-                val f = CanboxFrame(proto, at(layout.typeAt), buf.copyOfRange(layout.dataAt, layout.dataAt + len))
+            if (n < frameLen) {
+                val later = laterCompleteFrame()
+                if (later < 0) return null
+                bad++; drop(later); continue
+            }
+            if (checksumOk(0, frameLen)) {
+                val f = CanboxFrame(proto, at(layout.typeAt), buf.copyOfRange(start + layout.dataAt, start + layout.dataAt + len))
                 drop(frameLen)
                 return f
             }
             bad++; drop(1)
         }
+    }
+
+    /** Index of a later header that starts a complete frame with a good checksum, or -1. */
+    private fun laterCompleteFrame(): Int {
+        for (i in 1 until n) {
+            if (!headerAt(i) || i + layout.header + 2 > n) continue
+            val len = at(i + LEN_AT)
+            val frameLen = layout.overhead + len
+            if (len <= MAX_LEN && i + frameLen <= n && checksumOk(i, frameLen)) return i
+        }
+        return -1
     }
 
     /** Moves a header to the front; false (after discarding what cannot start a frame) when there is none yet. */
@@ -80,18 +108,18 @@ class CanboxFrameParser(val proto: CanboxProto) {
     }
 
     /** Raise: ((type + len + sum(data)) & FF) ^ FF. Hiworld: (len + type + sum(data) - 1) & FF. Both sum from just after the header. */
-    private fun checksumOk(frameLen: Int): Boolean {
+    private fun checksumOk(from: Int, frameLen: Int): Boolean {
         var sum = 0
-        for (k in layout.header until frameLen - 1) sum += at(k)
+        for (k in from + layout.header until from + frameLen - 1) sum += at(k)
         val ck = if (proto == CanboxProto.Raise) (sum and BYTE) xor BYTE else (sum - 1) and BYTE
-        return ck == at(frameLen - 1)
+        return ck == at(from + frameLen - 1)
     }
 
+    private fun headerAt(i: Int): Boolean =
+        if (proto == CanboxProto.Raise) at(i) == RAISE_HDR else at(i) == HW0 && i + 1 < n && at(i + 1) == HW1
+
     private fun findHeader(): Int {
-        for (i in 0 until n) {
-            val hit = if (proto == CanboxProto.Raise) at(i) == RAISE_HDR else at(i) == HW0 && i + 1 < n && at(i + 1) == HW1
-            if (hit) return i
-        }
+        for (i in 0 until n) if (headerAt(i)) return i
         return -1
     }
 
@@ -103,6 +131,7 @@ class CanboxFrameParser(val proto: CanboxProto) {
         const val MAX_LEN = 0x60
         private const val LEN_AT = 2
         private const val INITIAL_CAPACITY = 256
+        private const val MAX_IDLE_CAPACITY = 4096
         private val RAISE = Layout(header = 1, typeAt = 1, dataAt = 3, overhead = 4)      // 2E type len data.. ck
         private val HIWORLD = Layout(header = 2, typeAt = 3, dataAt = 4, overhead = 5)    // 5A A5 len type data.. ck
     }
