@@ -42,4 +42,9 @@ object TaskSpecs {
 data class NavSession(val destination: String, val label: String, val stops: List<String> = emptyList()) {
     fun withStop(stop: String) = copy(stops = stops + stop)
     fun url() = TaskSpecs.mapsDirections(destination, stops)
+
+    companion object {
+        /** Google Maps' directions URLs take up to 9 waypoints on mobile; past that Maps drops stops silently, so Meg refuses instead. */
+        const val MAX_STOPS = 9
+    }
 }

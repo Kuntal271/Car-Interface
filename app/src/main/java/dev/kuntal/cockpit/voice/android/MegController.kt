@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.speech.SpeechRecognizer
+import dev.kuntal.cockpit.voice.core.CallGate
 import dev.kuntal.cockpit.voice.core.MAX_VOLUME_DEFAULT
 import dev.kuntal.cockpit.voice.core.Effect
 import dev.kuntal.cockpit.voice.core.Lang
@@ -12,6 +13,7 @@ import dev.kuntal.cockpit.voice.core.MediaOp
 import dev.kuntal.cockpit.voice.core.MegCommand
 import dev.kuntal.cockpit.voice.core.MegUi
 import dev.kuntal.cockpit.voice.core.NavSession
+import dev.kuntal.cockpit.voice.core.OffMain
 import dev.kuntal.cockpit.voice.core.Outcome
 import dev.kuntal.cockpit.voice.core.PlanContext
 import dev.kuntal.cockpit.voice.core.Planner
@@ -20,6 +22,7 @@ import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.TaskSpecs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.Executors
 
 /** What Meg may change inside the cockpit app. The app registers itself while it is composed (CockpitApp). */
 interface MegHost {
@@ -54,6 +57,8 @@ class MegController(private val ctx: Context) {
     private val speech = SpeechInput(ctx)
     private val speaker = MegSpeaker(ctx)
     private val wake = WakeWord(ctx, onWake = { main.post { begin() } }, onStatus = { s -> _wakeStatus.value = s })
+    /** Planning reads the phone book for "call X": on a big book that froze the UI, so it runs on its own thread. */
+    private val offMain = OffMain(Executors.newSingleThreadExecutor { r -> Thread(r, "meg-plan").apply { isDaemon = true } }) { main.post(it) }
 
     private var nav: NavSession? = null
     private var question: Question? = null
@@ -64,8 +69,15 @@ class MegController(private val ctx: Context) {
     /** Arms "Hey Meg". Called when the app starts and after every turn. */
     fun arm() { if (_ui.value == MegUi.Idle) wake.start() }
 
-    /** A wake from the steering key, the wake word or the debug hook. Barge-in: a wake while she talks stops her and listens. */
+    /**
+     * A wake from the steering key or the wake word. Barge-in: a wake while she talks stops her and listens. During a phone call a
+     * wake is ignored (holding PICKUP then belongs to the call, and "Hey Meg" said to the caller is not for her).
+     */
     fun begin(answering: Boolean = false) {
+        if (!answering && inCall()) {
+            if (_ui.value == MegUi.Idle) wake.start()          // the wake word paused itself on hearing her name: listen again
+            return
+        }
         val t = ++turn
         speaker.stop()
         wake.pause()
@@ -90,11 +102,32 @@ class MegController(private val ctx: Context) {
     private fun heard(text: String) {
         misses = 0
         _ui.value = MegUi.Working(text)
-        question?.let { q -> question = null; handle(Planner.answer(q, text, context(questionLang)), text, questionLang); return }
-        val parsed = LocalGrammar.parse(text)
-        if (parsed == null) { finishWith(text, Replies(LocalGrammar.detectLang(text)).offlineOnly(), LocalGrammar.detectLang(text)); return }
-        if (parsed.command == MegCommand.Cancel) { close(); return }
-        handle(Planner.plan(parsed.command, context(parsed.lang)), text, parsed.lang)
+        val q = question
+        val lang: Lang
+        val plan: () -> Outcome
+        if (q != null) {
+            question = null; lang = questionLang
+            val c = context(lang); plan = { Planner.answer(q, text, c) }
+        } else {
+            val parsed = LocalGrammar.parse(text)
+            if (parsed == null) { finishWith(text, Replies(LocalGrammar.detectLang(text)).offlineOnly(), LocalGrammar.detectLang(text)); return }
+            if (parsed.command == MegCommand.Cancel) { close(); return }
+            lang = parsed.lang
+            val c = context(lang); plan = { Planner.plan(parsed.command, c) }
+        }
+        // Off the main thread (the plan may read the phone book); a cancel or barge-in meanwhile bumps [turn] and the result is dropped.
+        val t = turn
+        offMain.run(plan, stillWanted = { t == turn }) { r ->
+            r.fold({ handle(it, text, lang) }, { finishWith(text, Replies(lang).somethingWentWrong(), lang) })
+        }
+    }
+
+    /** A call ringing or in progress, from the audio mode the hands-free profile sets and (when the unit has telephony) the call state. */
+    private fun inCall(): Boolean {
+        val mode = (ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager)?.mode ?: 0
+        @Suppress("DEPRECATION")                     // deprecated on Android 12 for targetSdk 31+; this app targets 30 (Android 11 unit)
+        val state = runCatching { (ctx.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager)?.callState }.getOrNull() ?: 0
+        return CallGate.inCall(mode, state)
     }
 
     private fun missed(code: Int) {
@@ -133,8 +166,9 @@ class MegController(private val ctx: Context) {
     /** Carries out one effect; returns what to say instead of the planned reply when it could not be done. */
     private fun run(e: Effect, r: Replies): String? = when (e) {
         is Effect.OpenScreen -> { host?.let { h -> h.openScreen(e.screen); if (!h.inFront) bringAppToFront(null) } ?: bringAppToFront(e.screen); null }
-        is Effect.SetVolume -> { host?.setVolume(e.level); null }
-        is Effect.StepVolume -> { host?.stepVolume(e.step); null }
+        // No host: the cockpit is not composed, nothing would change, so she must not say "Volume 12."
+        is Effect.SetVolume -> host?.let { it.setVolume(e.level); null } ?: r.appClosed()
+        is Effect.StepVolume -> host?.let { it.stepVolume(e.step); null } ?: r.appClosed()
         is Effect.Media -> if (host?.media(e.op) == true) null else r.failed("the music player")
         is Effect.OpenUrl -> when (launcher.openUrl(e.url, e.pkg, e.fallback)) { Handoff.NoApp -> r.failed("Maps"); else -> null }
         is Effect.Call -> when (launcher.call(TaskSpecs.tel(e.number))) {
@@ -142,8 +176,11 @@ class MegController(private val ctx: Context) {
             Handoff.NeedsTap -> r.needsPermission("calls")
             Handoff.NoApp -> r.failed("the phone")
         }
-        is Effect.PlayFromSearch -> when (launcher.playFromSearch(e.query, e.pkg)) { Handoff.NoApp -> r.failed("YouTube Music"); else -> null }
-        Effect.StopNavigation -> null
+        is Effect.PlayFromSearch -> when (launcher.playFromSearch(e.query, e.pkg)) {
+            Handoff.Done -> null
+            Handoff.NeedsTap -> r.searchOpened(Planner.titleCase(e.query))        // only the web search opened: nothing plays yet
+            Handoff.NoApp -> r.failed("YouTube Music")
+        }
     }
 
     private fun context(lang: Lang) = PlanContext(lang, contacts = { ContactsReader.read(ctx) }, nav = nav, volumeMax = host?.volumeMax ?: MAX_VOLUME_DEFAULT)

@@ -69,7 +69,9 @@ class MainActivity : ComponentActivity() {
     /**
      * Meg needs the microphone (and contacts and calls for "call Aarav"); ask once, then start the service that keeps "Hey Meg" hearing
      * while another app is in front. A debuggable build also takes typed commands, as if they had been heard:
-     * `adb shell am broadcast -a dev.kuntal.cockpit.MEG_SAY --es text "set destination to Phoenix"`.
+     * `adb shell am broadcast -a dev.kuntal.cockpit.MEG_SAY --es text "set destination to Phoenix"`. Only senders holding DUMP may
+     * send it: adb's shell (uid 2000) and root hold it, no installed app can (signature|privileged|development), so another app on
+     * the unit cannot make Meg call or navigate. (The sender's uid is not visible in onReceive; a broadcast permission is the check.)
      */
     private fun startMeg(debuggable: Boolean) {
         val want = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
@@ -84,7 +86,7 @@ class MainActivity : ComponentActivity() {
             val r = object : BroadcastReceiver() {
                 override fun onReceive(c: Context, i: Intent) { i.getStringExtra("text")?.let { Meg.get(c).inject(it) } }
             }
-            registerReceiver(r, IntentFilter(MEG_SAY))
+            registerReceiver(r, IntentFilter(MEG_SAY), Manifest.permission.DUMP, null)
             megSay = r
         }
     }
