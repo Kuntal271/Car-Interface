@@ -21,9 +21,17 @@ class Replies(private val lang: Lang) {
     fun navigating(place: String) = t("Starting navigation to $place.", "Chalo, $place. Navigation shuru.")
     fun stopAdded(stop: String, dest: String) = t("Added a stop for $stop on the way to $dest.", "Raste mein $stop ka stop add kar diya.")
     fun noTrip() = t("There's no trip running. Tell me where to go first.", "Abhi koi trip nahi chal rahi. Pehle bataiye kahan jaana hai.")
-    fun navStopped() = t("Navigation stopped.", "Navigation band kar di.")
+    fun tooManyStops(max: Int) = t("This trip already has $max stops, the most Maps takes. I didn't add another.",
+        "Is trip mein pehle se $max stops hain, Maps isse zyada nahi leta. Aur stop add nahi kiya.")
+    /** A launcher cannot end Google Maps' navigation: she goes Home and says so, never "navigation stopped". */
+    fun navStopped() = t("Back to the home screen. End navigation in Maps.", "Home screen pe aa gayi. Navigation Maps mein band kijiye.")
     fun playing(q: String) = t("Playing $q on YouTube Music.", "$q, YouTube Music pe.")
     fun calling(name: String, type: NumberType) = t("Calling $name, ${type.label().lowercase()}.", "$name ko ${type.label().lowercase()} pe call kar rahi hoon.")
+    fun callingNumber(number: String) = t("Calling $number.", "$number pe call kar rahi hoon.")
+    fun searchOpened(q: String) =
+        t("I've opened a search for $q in YouTube Music. Tap a song to play it.", "$q YouTube Music mein search kiya. Gaana tap kijiye.")
+    fun appClosed() = t("I can't do that while the cockpit is closed. Open it and ask again.", "Cockpit band hai, abhi nahi kar sakti. Kholke phir boliye.")
+    fun somethingWentWrong() = t("Sorry, something went wrong there. Please try again.", "Sorry, kuch gadbad ho gayi. Phir se boliye.")
     fun noContact(name: String) = t("I couldn't find $name in your contacts.", "$name naam ka contact nahi mila.")
     fun severalContacts(n: Int, name: String) = t("I found $n people called $name. Which one?", "$n $name hain. Kaunse wale?")
     fun whichOne() = t("Which one?", "Kaunsa?")

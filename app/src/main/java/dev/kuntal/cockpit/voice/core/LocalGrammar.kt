@@ -12,8 +12,12 @@ object LocalGrammar {
         val lang = detectLang(text)
         val s = normalize(text)
         if (s.isEmpty()) return null
-        val cmd = CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: openScreen(s) ?: call(s) ?: playMusic(s) ?: navigate(s)
-        return cmd?.let { Parsed(it, lang) }
+        return rules(s)?.let { Parsed(it, lang) }
+    }
+
+    private fun rules(s: String): MegCommand? {
+        commandOnTheWay(s)?.let { return rules(it) }
+        return CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: openScreen(s) ?: call(s) ?: playMusic(s) ?: navigate(s)
     }
 
     /** An answer while Meg waits for one: yes, no, cancel or the n-th option. Returns null for anything else (it may be an option's name). */
@@ -58,7 +62,7 @@ object LocalGrammar {
     }
 
     private fun stopNavigation(s: String): MegCommand? =
-        if (Regex("^(stop|cancel|end|exit|close) (the )?(navigation|directions|route)$").matches(s) ||
+        if (Regex("^(stop|cancel|end|exit|close) (the )?(navigation|navigating|directions|route|trip)$").matches(s) || s == "stop navigating" ||
             Regex("^(navigation|directions|route) (band|khatam|bandh|ruko|roko)( karo| kar do| kijiye)?$").matches(s)) MegCommand.StopNavigation else null
 
     private fun addStop(s: String): MegCommand? {
@@ -69,28 +73,47 @@ object LocalGrammar {
         return null
     }
 
+    /**
+     * "call Aarav on the way", "play songs on the way": a command said on the drive, not a stop called "call Aarav". Returns the
+     * command part; the whole phrase then means that command or nothing (it was AddStop("call aarav"), or a search for "songs on the way").
+     */
+    private fun commandOnTheWay(s: String): String? =
+        Regex("^(.+?) (?:on the way|along the way|raste mein|raste me|raaste mein|raaste me)$").matchEntire(s)?.groupValues?.get(1)
+            ?.takeIf { it.substringBefore(' ') in VERBS }
+
     private fun volume(s: String): MegCommand? {
         val noun = "(?:volume|awaaz|aawaz|awaz|aavaz|sound|आवाज़|आवाज|वॉल्यूम)"
-        Regex("^(?:set )?$noun (?:to |level )?(\\w+|twenty \\w+)(?: kar do| karo| kijiye| pe| par| पर| कर दो| करो)?$").matchEntire(s)?.let { m ->
+        val level = "(\\w+|twenty \\w+)(?: kar do| karo| kijiye| pe| par| पर| कर दो| करो)?"
+        Regex("^(?:set )?$noun (?:to |level |ko )?$level$").matchEntire(s)?.let { m ->       // "volume ko 10 karo" too
             number(m.groupValues[1])?.let { return MegCommand.Volume(level = it) }
         }
-        Regex("^$noun (?:thoda |thodi |zara |a bit |a little )?(up|badhao|badha do|tez karo|tez|zyada karo|increase|louder|बढ़ाओ)$").matchEntire(s)?.let { return MegCommand.Volume(step = 2) }
-        Regex("^$noun (?:thoda |thodi |zara |a bit |a little )?(down|kam karo|kam kar do|kam|ghatao|dheere karo|decrease|lower|quieter|कम करो)$").matchEntire(s)?.let { return MegCommand.Volume(step = -2) }
-        if (s in setOf("louder", "turn it up", "turn up the volume", "increase the volume", "increase volume")) return MegCommand.Volume(step = 2)
-        if (s in setOf("quieter", "turn it down", "turn down the volume", "decrease the volume", "decrease volume", "lower the volume")) return MegCommand.Volume(step = -2)
+        val bit = "(?:ko )?(?:thoda |thodi |zara |a bit |a little )?"
+        Regex("^$noun $bit(up|badhao|badha do|tez karo|tez|zyada karo|increase|louder|बढ़ाओ)$").matchEntire(s)?.let { return MegCommand.Volume(step = 2) }
+        Regex("^$noun $bit(down|kam karo|kam kar do|kam|ghatao|dheere karo|decrease|lower|quieter|कम करो)$").matchEntire(s)
+            ?.let { return MegCommand.Volume(step = -2) }
+        if (s in setOf("louder", "turn it up", "turn up the volume", "turn the volume up", "increase the volume", "increase volume")) {
+            return MegCommand.Volume(step = 2)
+        }
+        if (s in setOf("quieter", "turn it down", "turn down the volume", "turn the volume down", "decrease the volume", "decrease volume",
+                "lower the volume")) return MegCommand.Volume(step = -2)
         if (s in setOf("mute", "mute it", "awaaz band karo", "awaaz band", "sound off")) return MegCommand.Volume(level = 0)
         return null
     }
 
     private fun media(s: String): MegCommand? = when {
         s in setOf("next", "next song", "next track", "skip", "skip song", "skip this", "skip this song", "agla", "agla gaana", "agla gana",
-            "gaana badlo", "gana badlo", "song badlo", "change the song", "change song", "अगला गाना", "गाना बदलो") -> MegCommand.Media(MediaOp.Next)
+            "gaana badlo", "gana badlo", "song badlo", "change the song", "change song", "अगला गाना", "गाना बदलो",
+            // "play the next song" was PlayMusic("the next"): a search for a song called "the next".
+            "play next", "play next song", "play the next song", "skip to next song", "skip to the next song", "agla gaana lagao", "agla gaana chalao",
+            "agla gaana bajao") -> MegCommand.Media(MediaOp.Next)
         s in setOf("previous", "previous song", "previous track", "go back a song", "last song", "pichla", "pichla gaana", "pichhla gaana",
-            "pichla gana", "पिछला गाना") -> MegCommand.Media(MediaOp.Prev)
-        s in setOf("pause", "pause music", "pause the music", "pause song", "stop music", "stop the music", "gaana roko", "gana roko",
-            "music roko", "gaana band karo", "music band karo", "गाना रोको") -> MegCommand.Media(MediaOp.Pause)
-        s in setOf("play", "resume", "play music", "resume music", "continue", "gaana chalao", "gana chalao", "music chalao", "gaana lagao",
-            "music lagao", "gaana bajao", "play some music", "गाना चलाओ") -> MegCommand.Media(MediaOp.Play)
+            "pichla gana", "पिछला गाना", "play previous song", "play the previous song", "play the last song", "pichla gaana lagao",
+            "pichla gaana chalao") -> MegCommand.Media(MediaOp.Prev)
+        s in setOf("pause", "pause music", "pause the music", "pause song", "pause the song", "stop music", "stop the music", "stop the song",
+            "stop song", "gaana roko", "gana roko", "music roko", "gaana band karo", "music band karo", "gaana band", "music band",
+            "गाना रोको") -> MegCommand.Media(MediaOp.Pause)
+        s in setOf("play", "resume", "play music", "resume music", "resume the music", "resume the song", "continue", "gaana chalao", "gana chalao",
+            "music chalao", "gaana lagao", "music lagao", "gaana bajao", "play some music", "गाना चलाओ") -> MegCommand.Media(MediaOp.Play)
         else -> null
     }
 
@@ -136,10 +159,15 @@ object LocalGrammar {
 
     // ---- helpers ---------------------------------------------------------------------------------------------------------------
 
-    private fun nameOrNull(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() && it !in setOf("someone", "kisi", "kisi ko", "me", "mujhe") }
+    /** Pronouns and "back" name nobody in the phone book ("call him" was a search for a contact called "him"). */
+    private fun nameOrNull(raw: String): String? = raw.trim().takeIf {
+        it.isNotEmpty() && it !in setOf("someone", "somebody", "anyone", "kisi", "kisi ko", "me", "mujhe", "him", "her", "them", "back", "it", "us")
+    }
 
+    /** A place, or null when it was cut off or names a screen. Home ("navigate home", "ghar chalo") is the place Maps has saved as Home. */
     private fun placeOrNull(raw: String): String? {
         val q = raw.trim().removePrefix("the ").trim()
+        if (q == "home" || q == "ghar") return "home"
         return q.takeIf { it.isNotEmpty() && it !in CUT_OFF && Screens.find(it) == null }
     }
 
@@ -150,7 +178,9 @@ object LocalGrammar {
         "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग")
     private val TRAILING = listOf("please", "plz", "na", "yaar", "jaldi", "now", "for me", "meg")
     /** What is left when the place or song itself was cut off ("navigate to", "play the"): never a destination or a search. */
-    private val CUT_OFF = setOf("to", "the", "a", "an", "there", "here")
+    private val CUT_OFF = setOf("to", "the", "a", "an", "there", "here", "it", "that", "this")
+    /** First words of a command; "<command> on the way" is that command, not a stop. */
+    private val VERBS = setOf("play", "call", "phone", "dial", "ring", "navigate", "open", "show", "set", "volume", "go", "take", "skip", "pause")
 
     private val YES = setOf("yes", "yeah", "yep", "yup", "sure", "ok", "okay", "do it", "go ahead", "haan", "han", "haa", "ha", "haanji", "haan ji",
         "ji haan", "ji", "theek hai", "thik hai", "kar do", "karo", "bilkul", "हाँ", "हां", "जी", "ठीक है", "कर दो")
@@ -161,7 +191,7 @@ object LocalGrammar {
         setOf("third", "3", "three", "3rd", "teesra", "tisra", "teesri", "tisri", "teen", "तीसरा", "तीसरी", "तीन"),
     )
     private val GENERIC_MUSIC = setOf("music", "song", "songs", "a song", "something", "some music", "gaana", "gana", "gaane", "koi gaana",
-        "kuch", "kuch bhi", "anything", "the music", "it")
+        "kuch", "kuch bhi", "anything", "the music", "it", "that", "this", "again", "on youtube music", "on youtube", "on yt music")
     private val HINGLISH_MARKERS = setOf("karo", "kar", "chalo", "lagao", "bajao", "chalao", "badlo", "kitna", "kitni", "hai", "hain",
         "mein", "ko", "ka", "ki", "ke", "kholo", "dikhao", "awaaz", "gaana", "gana", "raste", "nahi", "haan", "thoda", "jana", "jaana", "wala",
         "kya", "kaise", "kab", "mujhe", "chahiye", "dhundo", "roko", "band")

@@ -2,7 +2,8 @@ package dev.kuntal.cockpit.voice.core
 
 enum class NumberType { Mobile, Work, Home, Other }
 data class PhoneNumber(val number: String, val type: NumberType)
-data class Contact(val name: String, val numbers: List<PhoneNumber>)
+/** [id] is the phone book's contact id: two people both saved as "Rahul" stay two contacts. Null in tests and for unsynced entries. */
+data class Contact(val name: String, val numbers: List<PhoneNumber>, val id: Long? = null)
 
 /** Finds the contact a spoken name means. Pure, so the matching rules are tested without a phone. */
 object ContactMatch {
@@ -15,7 +16,11 @@ object ContactMatch {
         if (q.isEmpty()) return emptyList()
         val scored = contacts.filter { it.numbers.isNotEmpty() }.map { it to score(q, tokens(it.name)) }.filter { it.second > 0 }
         val best = scored.maxOfOrNull { it.second } ?: return emptyList()
-        return scored.filter { it.second == best }.map { it.first }.distinctBy { it.name.lowercase() }
+        // Only true duplicates collapse (the same entry synced twice: same name, same numbers). Two Rahuls with different numbers were
+        // merged into one, so Meg called whichever came first instead of asking which.
+        return scored.filter { it.second == best }.map { it.first }.distinctBy { c ->
+            c.id ?: (c.name.lowercase() to c.numbers.map { n -> n.number.filter(Char::isDigit) }.toSet())
+        }
     }
 
     private fun score(q: List<String>, name: List<String>): Int {
@@ -31,7 +36,7 @@ object ContactMatch {
     // The length check first: edit distance is at least the length difference, so a long token never pays for the full table.
     private fun close(a: String, b: String): Boolean =
         a.length >= MIN_FUZZY && b.length >= MIN_FUZZY && Math.abs(a.length - b.length) <= 1 && distance(a, b) <= 1 ||
-            vowels(a) == vowels(b)
+            a.length <= 2 * b.length && b.length <= 2 * a.length && vowels(a) == vowels(b)     // the spellings shrink at most by half
 
     private fun vowels(s: String) = s.replace("aa", "a").replace("ee", "i").replace("oo", "u")
 

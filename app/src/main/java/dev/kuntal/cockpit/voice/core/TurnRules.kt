@@ -1,0 +1,76 @@
+package dev.kuntal.cockpit.voice.core
+
+import java.util.concurrent.Executor
+
+/**
+ * The small rules around a Meg turn that voice/android follows, kept pure so they are JVM tests: when the wake word tries again,
+ * when a phone call keeps her asleep, what happens to speech asked for before the voice is ready, and how work leaves the main thread.
+ */
+object WakeRetry {
+    private val DELAYS_MS = longArrayOf(2_000, 5_000, 15_000, 60_000)
+
+    /** How long to wait before retry number [attempt] (0-based) after the wake word lost the mic or failed to load: then every minute. */
+    fun delayMs(attempt: Int): Long = DELAYS_MS[attempt.coerceIn(0, DELAYS_MS.lastIndex)]
+}
+
+/**
+ * Whether a phone call is ringing or going on, from AudioManager.getMode() and TelephonyManager.getCallState() (their values are
+ * mirrored here). Calls go through the paired phone over Bluetooth, so the unit may have no telephony at all: the audio mode is what
+ * the hands-free profile sets. Holding PICKUP during a call (or saying "Hey Meg" into it) must not open Meg's mic.
+ */
+object CallGate {
+    private const val MODE_RINGTONE = 1                   // AudioManager.MODE_RINGTONE
+    private const val MODE_COMMUNICATION_REDIRECT = 6     // AudioManager.MODE_COMMUNICATION_REDIRECT (Android 13); 2..5 are in-call modes
+    private const val CALL_STATE_RINGING = 1              // TelephonyManager.CALL_STATE_RINGING
+    private const val CALL_STATE_OFFHOOK = 2              // TelephonyManager.CALL_STATE_OFFHOOK
+
+    fun inCall(audioMode: Int, callState: Int): Boolean =
+        audioMode in MODE_RINGTONE..MODE_COMMUNICATION_REDIRECT || callState == CALL_STATE_RINGING || callState == CALL_STATE_OFFHOOK
+}
+
+/**
+ * Holds what Meg was asked to say before the text-to-speech engine finished starting. Only the latest utterance waits (an older one
+ * is finished at once, its turn is over); when the engine fails to start, the waiting one is finished unspoken so the turn still ends.
+ * [finish] completes an utterance without speaking it. Not thread-safe: call from one thread.
+ */
+class SpeakQueue<U>(private val finish: (U) -> Unit) {
+    private enum class State { Starting, Ready, Failed }
+    private var state = State.Starting
+    private var waiting: U? = null
+
+    /** [u] is spoken now with [speak], kept until the engine is ready, or finished unspoken when the engine failed. */
+    fun request(u: U, speak: (U) -> Unit) = when (state) {
+        State.Ready -> speak(u)
+        State.Failed -> finish(u)
+        State.Starting -> { waiting?.let(finish); waiting = u }
+    }
+
+    /** The engine finished starting: [ok] speaks what waits, otherwise finishes it. */
+    fun started(ok: Boolean, speak: (U) -> Unit) {
+        state = if (ok) State.Ready else State.Failed
+        val u = waiting ?: return
+        waiting = null
+        if (ok) speak(u) else finish(u)
+    }
+
+    /** A stop while the engine starts: what waits is finished, not spoken later. */
+    fun drop() { waiting?.let { waiting = null; finish(it) } }
+
+    /** A new engine is starting (after a shutdown). */
+    fun restart() { state = State.Starting }
+
+    val isStarting: Boolean get() = state == State.Starting
+}
+
+/**
+ * Runs [work] on [background] and hands its result to the main thread through [post], but only if [stillWanted] is true by then
+ * (checked on the main thread): a cancel or barge-in during a slow phone-book read must not bring the old turn back.
+ */
+class OffMain(private val background: Executor, private val post: (Runnable) -> Unit) {
+    fun <T> run(work: () -> T, stillWanted: () -> Boolean, deliver: (Result<T>) -> Unit) {
+        background.execute {
+            val r = runCatching(work)
+            post(Runnable { if (stillWanted()) deliver(r) })
+        }
+    }
+}

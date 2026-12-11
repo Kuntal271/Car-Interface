@@ -10,14 +10,20 @@ sealed interface Effect {
     data class OpenUrl(val url: String, val pkg: String? = null, val fallback: String? = null) : Effect
     data class Call(val number: String) : Effect
     data class PlayFromSearch(val query: String, val pkg: String) : Effect
-    data object StopNavigation : Effect
 }
 
 /** A choice or yes/no Meg asks about, answered by voice. */
 sealed interface Question {
     val options: List<Option> get() = emptyList()
     data class PickContact(val contacts: List<Contact>) : Question {
-        override val options get() = contacts.take(3).map { Option(it.name, it.numbers.first().type.label()) }
+        // Two contacts with the same name ("Rahul", "Rahul") are told apart by their number, not only "Mobile" twice.
+        override val options get() = contacts.take(3).let { shown ->
+            shown.map { c ->
+                val first = c.numbers.first()
+                val twin = shown.count { it.name.equals(c.name, ignoreCase = true) } > 1
+                Option(c.name, if (twin) "${first.type.label()} · ${PhoneFormat.pretty(first.number)}" else first.type.label())
+            }
+        }
     }
     data class PickNumber(val contact: Contact) : Question {
         override val options get() = contact.byType().take(3).map { Option(it.type.label(), PhoneFormat.pretty(it.number)) }
@@ -69,11 +75,13 @@ object Planner {
             }
             is MegCommand.AddStop -> {
                 val nav = ctx.nav ?: return Outcome.Say(r.noTrip())
+                if (nav.stops.size >= NavSession.MAX_STOPS) return Outcome.Say(r.tooManyStops(NavSession.MAX_STOPS))
                 val next = nav.withStop(cmd.query)
                 Outcome.Done(listOf(navigateEffect(next)), r.stopAdded(cmd.query, nav.label), nav = next)
             }
-            MegCommand.StopNavigation -> if (ctx.nav == null) Outcome.Say(r.noTrip())
-                else Outcome.Done(listOf(Effect.StopNavigation, Effect.OpenScreen("home")), r.navStopped(), clearNav = true)   // 4.7: clears it, back to Home
+            // 4.7: clears the trip and goes back to Home. No public API lets a launcher end Google Maps' navigation, so she says Maps
+            // still has to be told, rather than "navigation stopped". Meg cannot see a trip started in Maps by hand either: no "no trip".
+            MegCommand.StopNavigation -> Outcome.Done(listOf(Effect.OpenScreen("home")), r.navStopped(), clearNav = true)
             is MegCommand.Call -> call(cmd.name, ctx, r)
             is MegCommand.PlayMusic -> Outcome.Done(listOf(Effect.PlayFromSearch(cmd.query, ctx.musicApp)), r.playing(titleCase(cmd.query)))
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
@@ -111,6 +119,11 @@ object Planner {
         if (a != null) null else LocalGrammar.parse(text)?.let { plan(it.command, ctx.copy(lang = it.lang)) }
 
     private fun call(name: String, ctx: PlanContext, r: Replies): Outcome {
+        // "call 98450 12345": a number said aloud is dialled, not looked up as a contact called "98450 12345".
+        if (DIALLED.matches(name) && name.count(Char::isDigit) >= MIN_DIALLED) {
+            val number = name.filter { it.isDigit() || it == '+' }
+            return Outcome.Done(listOf(Effect.Call(number)), r.callingNumber(PhoneFormat.pretty(number)))
+        }
         val found = ContactMatch.match(name, ctx.contacts())
         return when {
             found.isEmpty() -> Outcome.Say(r.noContact(titleCase(name)))
@@ -124,6 +137,9 @@ object Planner {
     private fun dial(c: Contact, r: Replies): Outcome =
         if (c.numbers.map { it.type }.distinct().size <= 1) Outcome.Done(listOf(Effect.Call(c.numbers[0].number)), r.calling(c.name, c.numbers[0].type))
         else Outcome.Ask(r.whichNumber(c), r.hintNumber(c), Question.PickNumber(c))
+
+    private val DIALLED = Regex("^\\+?[0-9][0-9 -]*$")
+    private const val MIN_DIALLED = 3                     // 100, 112: short codes are numbers too
 
     private fun navigateEffect(nav: NavSession) = Effect.OpenUrl(nav.url(), TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.googleNavigation(nav.destination))
 
