@@ -34,7 +34,8 @@ object TaskSpecs {
     }
     private val EXTENSION = Regex("(?i)\\s*(?:ext\\.?|extension|x)\\s*\\d+\\s*$")
 
-    private fun enc(s: String): String = URLEncoder.encode(s.trim(), Charsets.UTF_8)
+    // The (String, String) overload: encode(String, Charset) is Android 13+ and crashed every "set destination" on the Android 11 unit.
+    private fun enc(s: String): String = URLEncoder.encode(s.trim(), "UTF-8")
 }
 
 /** Remembers the trip Meg started, so "raste mein petrol pump" can re-plan it with a stop. Meg cannot read another app's route. */

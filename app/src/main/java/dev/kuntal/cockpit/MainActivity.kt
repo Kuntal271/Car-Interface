@@ -74,7 +74,9 @@ class MainActivity : ComponentActivity() {
         val want = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
             .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (want.isNotEmpty() && !DebugHooks.snapshot) requestPermissions(want.toTypedArray(), REQ_MEG)
-        else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) MegService.start(this)
+        // After the first frames: a service started while the main thread is still building the UI can miss Android's 20 s service
+        // deadline on a slow unit (seen on the emulator as an ANR kill on every cold start).
+        else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) window.decorView.postDelayed({ if (!isFinishing) MegService.start(this) }, MEG_START_DELAY_MS)
         if (debuggable && megSay == null) {
             val r = object : BroadcastReceiver() {
                 override fun onReceive(c: Context, i: Intent) { i.getStringExtra("text")?.let { Meg.get(c).inject(it) } }
@@ -93,6 +95,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val REQ_MEG = 41
+        private const val MEG_START_DELAY_MS = 5_000L
         const val MEG_SAY = "dev.kuntal.cockpit.MEG_SAY"
     }
 
