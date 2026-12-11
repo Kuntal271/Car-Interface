@@ -67,7 +67,7 @@ object Planner {
                 Outcome.Done(listOf(navigateEffect(next)), r.stopAdded(cmd.query, nav.label), nav = next)
             }
             MegCommand.StopNavigation -> if (ctx.nav == null) Outcome.Say(r.noTrip())
-                else Outcome.Done(listOf(Effect.StopNavigation), r.navStopped(), clearNav = true)
+                else Outcome.Done(listOf(Effect.StopNavigation, Effect.OpenScreen("home")), r.navStopped(), clearNav = true)   // 4.7: clears it, back to Home
             is MegCommand.Call -> call(cmd.name, ctx, r)
             is MegCommand.PlayMusic -> Outcome.Done(listOf(Effect.PlayFromSearch(cmd.query, ctx.musicApp)), r.playing(titleCase(cmd.query)))
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
@@ -75,7 +75,10 @@ object Planner {
         }
     }
 
-    /** The driver's answer to [q]: an ordinal, yes/no, or a name from the options. */
+    /**
+     * The driver's answer to [q]: an ordinal, yes/no, or a name from the options. A new command instead of an answer ("next song"
+     * while she asks "mobile or office?") is carried out, rather than asking the same question again.
+     */
     fun answer(q: Question, text: String, ctx: PlanContext): Outcome {
         val r = Replies(ctx.lang)
         val a = LocalGrammar.parseAnswer(text)
@@ -84,18 +87,22 @@ object Planner {
             is Question.PickContact -> {
                 val pick = (a as? MegCommand.Pick)?.index?.let { q.contacts.getOrNull(it) }
                     ?: ContactMatch.match(text, q.contacts).singleOrNull()
-                    ?: return Outcome.Ask(r.whichOne(), r.hintPick(), q)
+                    ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
                 dial(pick, r)
             }
             is Question.PickNumber -> {
                 val n = text.lowercase()
                 val num = (a as? MegCommand.Pick)?.index?.let { q.contact.byType().getOrNull(it) }
                     ?: q.contact.numbers.firstOrNull { p -> TYPE_WORDS[p.type].orEmpty().any { it in n } }
-                    ?: return Outcome.Ask(r.whichNumber(q.contact), r.hintNumber(q.contact), q)
+                    ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichNumber(q.contact), r.hintNumber(q.contact), q)
                 Outcome.Done(listOf(Effect.Call(num.number)), r.calling(q.contact.name, num.type))
             }
         }
     }
+
+    /** Not an answer at all but a command of its own, planned as a fresh turn; null when it is neither (then she asks again). */
+    private fun newCommand(a: MegCommand?, text: String, ctx: PlanContext): Outcome? =
+        if (a != null) null else LocalGrammar.parse(text)?.let { plan(it.command, ctx.copy(lang = it.lang)) }
 
     private fun call(name: String, ctx: PlanContext, r: Replies): Outcome {
         val found = ContactMatch.match(name, ctx.contacts())

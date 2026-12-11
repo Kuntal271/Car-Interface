@@ -27,6 +27,8 @@ interface MegHost {
     fun stepVolume(step: Int)
     /** False when no player is known, so Meg can say so. */
     fun media(op: MediaOp): Boolean
+    /** False while the app is composed but behind another app (Maps): a screen change then also brings it to the front. */
+    val inFront: Boolean get() = true
 }
 
 /**
@@ -97,8 +99,10 @@ class MegController(private val ctx: Context) {
             misses++
             val r = Replies(questionLang)
             _ui.value = MegUi.Speaking("", r.didntCatch())
-            speaker.speak(r.didntCatch(), questionLang) { main.post { begin(answering = true) } }
+            val t = turn                                    // a cancel or barge-in while she says it must not reopen the mic
+            speaker.speak(r.didntCatch(), questionLang) { main.post { if (t == turn) begin(answering = true) } }
         } else if (quiet) close()
+        else if (code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) finishWith("", Replies(questionLang).needsPermission("the microphone"), questionLang)
         else finishWith("", Replies(Lang.En).offlineOnly(), Lang.En)
     }
 
@@ -124,7 +128,7 @@ class MegController(private val ctx: Context) {
 
     /** Carries out one effect; returns what to say instead of the planned reply when it could not be done. */
     private fun run(e: Effect, r: Replies): String? = when (e) {
-        is Effect.OpenScreen -> { host?.openScreen(e.screen) ?: bringAppToFront(e.screen); null }
+        is Effect.OpenScreen -> { host?.let { h -> h.openScreen(e.screen); if (!h.inFront) bringAppToFront(null) } ?: bringAppToFront(e.screen); null }
         is Effect.SetVolume -> { host?.setVolume(e.level); null }
         is Effect.StepVolume -> { host?.stepVolume(e.step); null }
         is Effect.Media -> if (host?.media(e.op) == true) null else r.failed("the music player")
@@ -147,13 +151,14 @@ class MegController(private val ctx: Context) {
     }
 
     private fun close() {
-        speech.stop(); question = null
+        speech.stop(); speaker.stop(); question = null           // cancel while she talks: she stops talking too
         _ui.value = MegUi.Idle
         wake.start()
     }
 
-    private fun bringAppToFront(screen: String) {
-        pendingScreen = screen
+    /** Brings the cockpit back over Maps; [screen], when given, opens as soon as the app registers its host again. */
+    private fun bringAppToFront(screen: String?) {
+        if (screen != null) pendingScreen = screen
         val i = android.content.Intent(ctx, dev.kuntal.cockpit.MainActivity::class.java)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         runCatching { ctx.startActivity(i) }

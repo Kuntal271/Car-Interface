@@ -23,7 +23,7 @@ object ContactsReader {
                 while (c.moveToNext()) {
                     val name = c.getString(0)?.trim().orEmpty()
                     val number = c.getString(1)?.trim().orEmpty()
-                    if (name.isEmpty() || number.isEmpty()) continue
+                    if (name.isEmpty() || number.none(Char::isDigit)) continue          // "N/A", "-": nothing to dial
                     val type = when (c.getInt(2)) {
                         Phone.TYPE_MOBILE, Phone.TYPE_WORK_MOBILE -> NumberType.Mobile
                         Phone.TYPE_WORK, Phone.TYPE_COMPANY_MAIN, Phone.TYPE_WORK_PAGER -> NumberType.Work

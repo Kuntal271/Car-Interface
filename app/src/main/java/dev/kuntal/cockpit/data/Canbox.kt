@@ -69,6 +69,9 @@ data class CanboxState(
 
 /** A steering-wheel key event: [code] as the Canbox sends it, [state] 0 release, 1 press, 2 hold; [seq] tells repeats apart. */
 data class KeyPress(val code: Int, val state: Int, val seq: Long) {
+    /** Starts a Meg turn: the first PICKUP hold. A Canbox that repeats the hold frame while the key stays down must not restart her mic. */
+    fun wakesMeg(previous: KeyPress?): Boolean = isPickupHold && previous?.isPickupHold != true
+    private val isPickupHold get() = code == PICKUP && state == HOLD
     companion object { const val PICKUP = 0x52; const val HOLD = 2 }
 }
 

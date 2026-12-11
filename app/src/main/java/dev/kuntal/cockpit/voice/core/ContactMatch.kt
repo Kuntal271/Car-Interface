@@ -28,10 +28,14 @@ object ContactMatch {
         return 0
     }
 
-    private fun close(a: String, b: String): Boolean = a.length >= 4 && b.length >= 4 && distance(a, b) <= 1 ||
+    // The length check first: edit distance is at least the length difference, so a long token never pays for the full table.
+    private fun close(a: String, b: String): Boolean = a.length >= 4 && b.length >= 4 && Math.abs(a.length - b.length) <= 1 && distance(a, b) <= 1 ||
         a.replace("aa", "a").replace("ee", "i").replace("oo", "u") == b.replace("aa", "a").replace("ee", "i").replace("oo", "u")
 
-    private fun tokens(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N} ]"), " ").split(' ').filter { it.isNotBlank() && it !in setOf("ji", "bhai", "sir", "madam", "uncle", "aunty") }
+    private fun tokens(s: String) = s.lowercase().replace(NOT_WORD, " ").split(' ').filter { it.isNotBlank() && it !in FILLER }
+    private val NOT_WORD = Regex("[^\\p{L}\\p{M}\\p{N} ]")         // p{M}: Devanagari vowel signs stay inside the word
+    /** Honorifics, and the "wala" of an answer ("Shah wala" for Aarav Shah). */
+    private val FILLER = setOf("ji", "bhai", "sir", "madam", "uncle", "aunty", "wala", "wale", "wali")
 
     private fun distance(a: String, b: String): Int {
         val d = Array(a.length + 1) { IntArray(b.length + 1) }

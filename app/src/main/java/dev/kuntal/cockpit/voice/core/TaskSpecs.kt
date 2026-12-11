@@ -23,8 +23,16 @@ object TaskSpecs {
     /** The older navigation URI, kept as a fallback for Maps builds that ignore `dir_action`. */
     fun googleNavigation(destination: String): String = "google.navigation:q=${enc(destination)}&mode=d"
 
-    /** A tel: URI for a stored number, with spaces and dashes removed (a leading + is kept). */
-    fun tel(number: String): String = "tel:" + number.filter { it.isDigit() || it == '+' }.let { if (it.indexOf('+') > 0) it.replace("+", "") else it }
+    /**
+     * A tel: URI for a stored number, with spaces and dashes removed (a leading + is kept). An extension or a post-dial pause
+     * ("x42", "ext. 12", ",123", ";ext=5") is dropped, so it is not glued onto the number; * and # stay (# escaped, or it ends the URI).
+     */
+    fun tel(number: String): String {
+        val main = number.substringBefore(',').substringBefore(';').replace(EXTENSION, "")
+        val d = main.filter { it.isDigit() || it == '+' || it == '*' || it == '#' }
+        return "tel:" + (if (d.startsWith("+")) "+" else "") + d.filter { it != '+' }.replace("#", "%23")
+    }
+    private val EXTENSION = Regex("(?i)\\s*(?:ext\\.?|extension|x)\\s*\\d+\\s*$")
 
     private fun enc(s: String): String = URLEncoder.encode(s.trim(), Charsets.UTF_8)
 }

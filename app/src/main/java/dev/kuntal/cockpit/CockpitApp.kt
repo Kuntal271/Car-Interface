@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.kuntal.cockpit.data.AppEntry
@@ -173,6 +175,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // Meg (docs/VOICE.md): she changes screens, volume and music in here; Maps, calls and YouTube Music she hands to their apps.
     val meg = remember { Meg.get(ctx) }
     val megUi by meg.ui.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val host = object : MegHost {
         override fun openScreen(screen: String) {
             quick = false
@@ -188,13 +191,15 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             when (op) { MediaOp.Play -> m.play(); MediaOp.Pause -> m.pause(); MediaOp.Next -> m.next(); MediaOp.Prev -> m.prev() }
             return true
         }
+        override val inFront get() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     }
     meg.host = host
     DisposableEffect(meg) { onDispose { meg.host = null } }
     LaunchedEffect(meg) { if (!DebugHooks.snapshot) meg.arm() }
     // Hold PICKUP on the steering wheel: Meg listens (the backup to "Hey Meg").
     LaunchedEffect(canbox) {
-        androidx.compose.runtime.snapshotFlow { canbox.value?.key }.collect { k -> if (k != null && k.code == KeyPress.PICKUP && k.state == KeyPress.HOLD) meg.begin() }
+        var last: KeyPress? = null
+        androidx.compose.runtime.snapshotFlow { canbox.value?.key }.collect { k -> if (k != null && k.wakesMeg(last)) meg.begin(); last = k }
     }
 
     DesignCanvas(paletteFor(settings.theme)) {

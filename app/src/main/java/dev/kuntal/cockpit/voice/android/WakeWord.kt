@@ -12,7 +12,6 @@ import org.vosk.android.SpeechService
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.zip.ZipInputStream
 
 /**
  * "Hey Meg", heard on the unit (docs/VOICE.md 3.2). V0 runs Vosk's small Indian-English model in free-form mode and looks for the
@@ -24,7 +23,9 @@ import java.util.zip.ZipInputStream
 class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private val onStatus: (String) -> Unit = {}) {
     private var model: Model? = null
     private var service: SpeechService? = null
+    private var recognizer: Recognizer? = null
     @Volatile private var loading = false
+    private var wanted = false                 // main thread: start() wants the mic, pause()/shutdown() gave it back
 
     private val dir get() = File(ctx.filesDir, "vosk/$MODEL_NAME")
     val modelReady: Boolean get() = File(dir, "am/final.mdl").exists()
@@ -32,38 +33,48 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
     /** Loads (downloading the first time) on a background thread, then starts listening. Safe to call repeatedly. */
     fun start() {
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { onStatus("no-mic-permission"); return }
+        wanted = true
         model?.let { listen(it); return }
         if (loading) return
         loading = true
         Thread({
             try {
                 if (!modelReady) { onStatus("downloading"); download() }
-                val m = Model(dir.absolutePath)
-                android.os.Handler(android.os.Looper.getMainLooper()).post { model = m; loading = false; listen(m) }
+                val m = try { Model(dir.absolutePath) } catch (e: Exception) { dir.deleteRecursively(); throw e }   // corrupt: fetch again next time
+                // Only open the mic if nobody paused meanwhile: a load that ends while Meg is listening must not take the mic from her.
+                android.os.Handler(android.os.Looper.getMainLooper()).post { loading = false; if (model == null) model = m else m.close(); if (wanted) listen(model!!) }
             } catch (e: Exception) {
                 loading = false; onStatus("unavailable: ${e.message}")
             }
         }, "meg-wake-load").start()
     }
 
-    fun pause() { service?.let { runCatching { it.stop(); it.shutdown() } }; service = null }
+    /** Gives the mic back. The recogniser is native memory (JNA, no finaliser): closed here, after stop() has joined its thread. */
+    fun pause() {
+        wanted = false
+        service?.let { runCatching { it.stop(); it.shutdown() } }; service = null
+        recognizer?.let { runCatching { it.close() } }; recognizer = null
+    }
 
     fun shutdown() { pause(); model?.close(); model = null }
 
     private fun listen(m: Model) {
         if (service != null) return
         runCatching {
-            val s = SpeechService(Recognizer(m, 16000f), 16000f)
+            val r = Recognizer(m, 16000f).also { recognizer = it }
+            val s = SpeechService(r, 16000f)
+            service = s
             s.startListening(object : RecognitionListener {
-                override fun onPartialResult(hypothesis: String?) { check(hypothesis, "partial") }
-                override fun onResult(hypothesis: String?) { check(hypothesis, "text") }
-                override fun onFinalResult(hypothesis: String?) { check(hypothesis, "text") }
-                override fun onError(exception: Exception?) { onStatus("error: ${exception?.message}"); pause() }
+                // Vosk posts these to the main thread, and stop() still posts a final result (often the same "hey meg"): a callback
+                // from a service that is no longer the current one is ignored, or one wake would start two turns.
+                override fun onPartialResult(hypothesis: String?) { if (service === s) check(hypothesis, "partial") }
+                override fun onResult(hypothesis: String?) { if (service === s) check(hypothesis, "text") }
+                override fun onFinalResult(hypothesis: String?) { if (service === s) check(hypothesis, "text") }
+                override fun onError(exception: Exception?) { if (service === s) { onStatus("error: ${exception?.message}"); pause() } }
                 override fun onTimeout() {}
             })
-            service = s
             onStatus("listening")
-        }.onFailure { onStatus("mic busy: ${it.message}") }
+        }.onFailure { service = null; recognizer?.close(); recognizer = null; onStatus("mic busy: ${it.message}") }
     }
 
     private fun check(json: String?, key: String) {
@@ -77,18 +88,7 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
             connectTimeout = 15_000; readTimeout = 30_000
             inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
         }
-        val root = File(ctx.filesDir, "vosk").apply { mkdirs() }
-        val rootPath = root.canonicalPath + File.separator
-        ZipInputStream(tmp.inputStream()).use { zip ->
-            while (true) {
-                val e = zip.nextEntry ?: break
-                val out = File(root, e.name)
-                if (!out.canonicalPath.startsWith(rootPath)) continue          // no paths outside the folder (zip slip)
-                if (e.isDirectory) out.mkdirs() else { out.parentFile?.mkdirs(); out.outputStream().use { zip.copyTo(it) } }
-            }
-        }
-        tmp.delete()
-        check(modelReady) { "model incomplete after unzip" }
+        try { ModelInstall.install(tmp, File(ctx.filesDir, "vosk"), MODEL_NAME, "am/final.mdl") } finally { tmp.delete() }
     }
 
     companion object {

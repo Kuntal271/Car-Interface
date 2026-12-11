@@ -23,7 +23,7 @@ object LocalGrammar {
         CANCEL(s)?.let { return it }
         if (s in YES) return MegCommand.Yes
         if (s in NO) return MegCommand.No
-        val stripped = s.removeSuffix(" wala").removeSuffix(" wali").removeSuffix(" one").removePrefix("the ").removePrefix("number ").trim()
+        val stripped = s.removeSuffix(" wala").removeSuffix(" wali").removeSuffix(" wale").removeSuffix(" वाला").removeSuffix(" वाली").removeSuffix(" वाले").removeSuffix(" one").removePrefix("the ").removePrefix("number ").trim()
         ORDINALS.forEachIndexed { i, words -> if (stripped in words) return MegCommand.Pick(i) }
         return null
     }
@@ -42,7 +42,11 @@ object LocalGrammar {
             changed = false
             for (p in LEADING) if (s == p || s.startsWith("$p ")) { s = s.removePrefix(p).trim(); changed = true }
         }
-        for (t in TRAILING) if (s.endsWith(" $t")) s = s.removeSuffix(" $t").trim()
+        changed = true
+        while (changed) {                                       // "next song please na": every trailing filler, in any order
+            changed = false
+            for (t in TRAILING) if (s.endsWith(" $t")) { s = s.removeSuffix(" $t").trim(); changed = true }
+        }
         return s
     }
 
@@ -67,7 +71,7 @@ object LocalGrammar {
 
     private fun volume(s: String): MegCommand? {
         val noun = "(?:volume|awaaz|aawaz|awaz|aavaz|sound|आवाज़|आवाज|वॉल्यूम)"
-        Regex("^(?:set )?$noun (?:to |level )?(\\w+)(?: kar do| karo| kijiye| pe| par| पर| कर दो| करो)?$").matchEntire(s)?.let { m ->
+        Regex("^(?:set )?$noun (?:to |level )?(\\w+|twenty \\w+)(?: kar do| karo| kijiye| pe| par| पर| कर दो| करो)?$").matchEntire(s)?.let { m ->
             number(m.groupValues[1])?.let { return MegCommand.Volume(level = it) }
         }
         Regex("^$noun (?:thoda |thodi |zara |a bit |a little )?(up|badhao|badha do|tez karo|tez|zyada karo|increase|louder|बढ़ाओ)$").matchEntire(s)?.let { return MegCommand.Volume(step = 2) }
@@ -101,7 +105,7 @@ object LocalGrammar {
     private fun playMusic(s: String): MegCommand? {
         Regex("^play (?:the song |the album |songs by |music by |some )?(.+?)(?: on (?:youtube music|yt music|youtube))?(?: songs| song)?$").matchEntire(s)?.let { m ->
             val q = m.groupValues[1]
-            if (q !in GENERIC_MUSIC) return MegCommand.PlayMusic(q)
+            if (q !in GENERIC_MUSIC && q !in CUT_OFF) return MegCommand.PlayMusic(q)
         }
         Regex("^(.+?) (?:ka|ki|ke|का|की|के) (?:koi |kuch |ek )?(?:gaana|gana|gaane|gane|song|songs|music|गाना|गाने) (?:lagao|chalao|bajao|sunao|play karo|laga do|chala do|baja do|suna do|लगाओ|चलाओ|बजाओ|सुनाओ)$").matchEntire(s)
             ?.let { return MegCommand.PlayMusic(it.groupValues[1]) }
@@ -136,7 +140,7 @@ object LocalGrammar {
 
     private fun placeOrNull(raw: String): String? {
         val q = raw.trim().removePrefix("the ").trim()
-        return q.takeIf { it.isNotEmpty() && Screens.find(it) == null }
+        return q.takeIf { it.isNotEmpty() && it !in CUT_OFF && Screens.find(it) == null }
     }
 
     /** Digits, English words (zero..thirty) or Hindi number words (ek..tees). */
@@ -144,7 +148,9 @@ object LocalGrammar {
 
     private val LEADING = listOf("hey meg", "hi meg", "ok meg", "okay meg", "meg", "hey", "please", "plz", "zara", "jara", "can you", "could you",
         "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग")
-    private val TRAILING = listOf("please", "plz", "na", "jaldi", "now", "for me", "meg")
+    private val TRAILING = listOf("please", "plz", "na", "yaar", "jaldi", "now", "for me", "meg")
+    /** What is left when the place or song itself was cut off ("navigate to", "play the"): never a destination or a search. */
+    private val CUT_OFF = setOf("to", "the", "a", "an", "there", "here")
 
     private val YES = setOf("yes", "yeah", "yep", "yup", "sure", "ok", "okay", "do it", "go ahead", "haan", "han", "haa", "ha", "haanji", "haan ji",
         "ji haan", "ji", "theek hai", "thik hai", "kar do", "karo", "bilkul", "हाँ", "हां", "जी", "ठीक है", "कर दो")
