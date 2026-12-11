@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        hideSystemBars()            // now, not only at the first window focus: the bars were drawn over the boot splash until then
         // The one place launch extras are read for dev hooks; see DevLaunch for what a release build ignores.
         val dev = DevLaunch.parse(
             debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,

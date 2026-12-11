@@ -2,7 +2,6 @@ package dev.kuntal.cockpit.ui.screens
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +31,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.kuntal.cockpit.BuildConfig
 import dev.kuntal.cockpit.data.ClockFormat
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.Link
@@ -183,7 +183,9 @@ private fun ConnectionsPage(s: Settings, link: Link, set: ((Settings) -> Setting
         }
     }
     // Canbox and media have no real source yet: a labelled mock stands in. Off = the screens say "Waiting for ..." instead.
-    SettingRow(X, 676, "Canbox and media", "Simulated doors, climate, radar and a demo player", last = true) {
+    // The row follows whatever the chosen source shows above it, 16 px under it, instead of sitting at the bottom of the card.
+    val canboxY = when (s.source) { SourceKind.ObdBluetooth -> 662; SourceKind.ObdTcp -> 594; else -> 492 }
+    SettingRow(X, canboxY, "Canbox and media", "Simulated doors, climate, radar and a demo player", last = true) {
         Chips(listOf(true, false), s.demoData, { if (it) "Demo data" else "Off" }) { v -> set { it.copy(demoData = v) } }
     }
 }
@@ -224,21 +226,31 @@ private fun AboutPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     val info = remember { appInfo(ctx) }
-    val perf by Perf.summary.collectAsState()
     SettingRow(X, Y0, "Version") { Txt(info, 21, 26, p.text, weight = FontWeight.SemiBold) }
-    SettingRow(X, Y0 + 72, "Frame time", "p50 / p99, last ten seconds. Gate: p99 under 10 ms") {
-        Txt(if (perf.count == 0) Fmt.DASH else "%.1f / %.1f ms".format(perf.p50, perf.p99), 21, 26, if (perf.count > 0 && perf.meetsGate()) p.cyan else p.text, weight = FontWeight.SemiBold)
-    }
-    SettingRow(X, Y0 + 144, "Frame-time overlay", "Live verdict on every screen, for testing") {
-        Chips(listOf(false, true), s.perfOverlay, { if (it) "On" else "Off" }) { v -> set { it.copy(perfOverlay = v) } }
-    }
-    SettingRow(X, Y0 + 216, "Fonts") { Txt("Barlow, SIL Open Font License 1.1", 19, 24, p.dim) }
-    SettingRow(X, Y0 + 288, "Vehicle access") { Txt("Read-only (OBD-II mode 01)", 19, 24, p.dim) }
-    Para("Ford and the Blue Oval are trademarks of Ford Motor Company. This is an independent, non-commercial personal project, not affiliated with or endorsed by Ford.", 18, 26, p.dim, 708, Modifier.at(X, Y0 + 380))
+    SettingRow(X, Y0 + 72, "Fonts") { Txt("Barlow, SIL Open Font License 1.1", 19, 24, p.dim) }
+    SettingRow(X, Y0 + 144, "Vehicle access", last = true) { Txt("Read-only (OBD-II mode 01)", 19, 24, p.dim) }
+    Para(
+        "Ford and the Blue Oval are trademarks of Ford Motor Company. This is an independent, non-commercial personal project, " +
+            "not affiliated with or endorsed by Ford.",
+        18, 26, p.dim, 708, Modifier.at(X, Y0 + 232),
+    )
+    // build type and frame-time tools are for whoever develops the app: debug builds only, under their own heading
+    if (BuildConfig.DEBUG) DeveloperGroup(s, set, Y0 + 340)
 }
 
-private fun appInfo(ctx: Context): String {
-    val pi = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0) } catch (_: Exception) { return "" }
-    val debug = ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-    return "${pi.versionName} (${if (debug) "debug" else "release"})"
+@Composable
+private fun DeveloperGroup(s: Settings, set: ((Settings) -> Settings) -> Unit, y: Int) {
+    val p = LocalPalette.current
+    val perf by Perf.summary.collectAsState()
+    Txt("Developer", 18, 22, p.dim, Modifier.at(X, y))
+    SettingRow(X, y + 22, "Build") { Txt("Debug", 21, 26, p.text, weight = FontWeight.SemiBold) }
+    SettingRow(X, y + 94, "Frame time", "p50 / p99, last ten seconds. Gate: p99 under 10 ms") {
+        Txt(if (perf.count == 0) Fmt.DASH else "%.1f / %.1f ms".format(perf.p50, perf.p99), 21, 26, if (perf.count > 0 && perf.meetsGate()) p.cyan else p.text, weight = FontWeight.SemiBold)
+    }
+    SettingRow(X, y + 166, "Frame-time overlay", "Live verdict on every screen, for testing", last = true) {
+        Chips(listOf(false, true), s.perfOverlay, { if (it) "On" else "Off" }) { v -> set { it.copy(perfOverlay = v) } }
+    }
 }
+
+private fun appInfo(ctx: Context): String =
+    try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty() } catch (_: Exception) { "" }

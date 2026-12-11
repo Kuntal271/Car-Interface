@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -87,7 +86,6 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, onOpenEq: () -> Uni
             Txt("\u221212 dB", 18, 18, p.dim, Modifier.at(48, 549).size(51.dp, 18.dp), align = TextAlign.End)
             AudioPresets.FREQ.forEachIndexed { i, f -> Txt(f, 18, 22, p.dim, Modifier.at((COL0 + COLP * i - 14).toInt(), 572).size(74.dp, 22.dp), align = TextAlign.Center) }
             IconLabelAt(48, 659, Ic.Vol, "Volume")
-            Txt("Balance \u00B7 Fader", 19, 21, p.dim, Modifier.at(762, 104))
             Txt("Subwoofer", 22, 26, p.text, Modifier.at(762, 520), weight = FontWeight.SemiBold)
             Txt("\u221210 to +10 dB", 18, 21, p.dim, Modifier.at(950, 562).size(170.dp, 21.dp), weight = FontWeight.Normal, align = TextAlign.Center)
             Txt("Loudness", 22, 26, p.text, Modifier.at(762, 609), weight = FontWeight.SemiBold)
@@ -97,21 +95,27 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, onOpenEq: () -> Uni
         DemoMark(150, 88)
         TabPills(296, 78, AudioPresets.NAMES, preset, { it }) { audio.applyPreset(it) }
 
-        // preset badge
-        Row(Modifier.at(548, 156).height(32.dp).pill(border = p.cyan.copy(alpha = .5f)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            LiveTxt({ st.value.preset + if (st.value.edited) " \u00B7 edited" else "" }, 18, 22, p.cyan, weight = FontWeight.SemiBold)
+        // the selected tab already names the preset; the badge only says when the bands were changed after choosing it
+        val edited by remember { derivedStateOf { st.value.edited } }
+        if (edited) Row(
+            Modifier.at(578, 156).height(32.dp).pill(border = p.cyan.copy(alpha = .5f)).padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Txt("Edited", 18, 22, p.cyan, weight = FontWeight.SemiBold)
         }
         Bands(st, audio)
-        LiveTxt({ volume.level.value.toString() }, 56, 50, p.text, Modifier.at(592, 646).size(60.dp, 52.dp), cond, FontWeight.SemiBold, TextAlign.End, tnum = true)
-        Txt("/ ${volume.max}", 23, 28, p.dim, Modifier.at(656, 670), family = cond)
+        BaselineRow(x = 690, baseline = 687, gap = 6, alignEnd = true) {          // value and unit as on Media: one baseline, 6 px apart
+            LiveTxt({ volume.level.value.toString() }, 56, 50, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
+            Txt("/ ${volume.max}", 23, 28, p.dim, family = cond)
+        }
         SegSlider(48, 722, 642, 22, 40, frac = { volume.level.value / volume.max.toFloat() }, knob = true) { f -> volume.set(Math.round(f * volume.max)) }
 
-        // balance / fader readout and pad
-        Row(Modifier.at(920, 102).size(200.dp, 23.dp), horizontalArrangement = Arrangement.End) {
-            LiveTxt({ side(st.value.balance, "L", "R") }, 19, 23, p.text)
-            Txt(" / 10 \u00B7 ", 19, 23, p.dim)
-            LiveTxt({ side(st.value.fader, "R", "F") }, 19, 23, p.text)
-            Txt(" / 10", 19, 23, p.dim)
+        // balance / fader readout, each value named: "Balance L 3 \u00B7 Fade F 2" (0 = centred)
+        Row(Modifier.at(762, 102).size(358.dp, 23.dp)) {
+            Txt("Balance ", 19, 23, p.dim)
+            LiveTxt({ side(st.value.balance, "L", "R") }, 19, 23, p.text, weight = FontWeight.SemiBold)
+            Txt("  \u00B7  Fade ", 19, 23, p.dim)
+            LiveTxt({ side(st.value.fader, "R", "F") }, 19, 23, p.text, weight = FontWeight.SemiBold)
         }
         Pad(st, audio)
 
@@ -209,6 +213,7 @@ private fun Pad(st: androidx.compose.runtime.State<AudioState>, audio: AudioSett
     }
     Txt("Front", 20, 25, p.text, Modifier.at(775, 143), weight = FontWeight.SemiBold)
     Txt("Rear", 20, 25, p.text, Modifier.at(775, 433), weight = FontWeight.SemiBold)
-    Txt("L", 20, 25, p.text, Modifier.at(775, 287), weight = FontWeight.SemiBold)
-    Txt("R", 20, 25, p.text, Modifier.at(1095, 287), weight = FontWeight.SemiBold)
+    // above the centre line (y 300), not on it
+    Txt("L", 20, 25, p.text, Modifier.at(775, 262), weight = FontWeight.SemiBold)
+    Txt("R", 20, 25, p.text, Modifier.at(1095, 262), weight = FontWeight.SemiBold)
 }

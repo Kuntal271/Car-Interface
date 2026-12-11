@@ -155,7 +155,7 @@ fun DiagnosticsScreen(state: State<VehicleUiState>, diag: DiagSource?) {
         // adapter
         val link by remember { derivedStateOf { state.value.link } }
         val (linkText, linkOn) = when (link) { Link.Connected -> "Connected" to true; Link.Simulated -> "Simulated" to true; Link.Connecting -> "Connecting\u2026" to false; Link.Lost -> "Lost" to false; Link.Off -> "No source" to false }
-        Row(Modifier.at(236, 148).width(140.dp).height(32.dp), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.at(212, 148).width(140.dp).height(32.dp), horizontalArrangement = Arrangement.End) {      // right edge 24 px inside the card
             Row(Modifier.height(32.dp).pill(border = (if (linkOn) p.cyan else p.warn).copy(alpha = .5f)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) { Txt(linkText, 18, 22, if (linkOn) p.cyan else p.warn, weight = FontWeight.SemiBold) }
         }
         val (typeT, protoT, srcT) = describe(st)
@@ -169,6 +169,7 @@ fun DiagnosticsScreen(state: State<VehicleUiState>, diag: DiagSource?) {
         ValueUnit(613, 171, value = { LiveTxt({ Fmt.temp(state.value.sample?.coolantC, st.tempUnit) }, 48, 43, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt(Units.label(st.tempUnit), 23, 28, p.dim, family = cond) })
         ValueUnit(802, 171, value = { LiveTxt({ Fmt.whole(state.value.sample?.loadPct) }, 48, 43, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt("%", 23, 28, p.dim, family = cond) })
         Box(Modifier.at(967, 80).size(177.dp, 120.dp).then(if (diag != null) Modifier.tap { showFaults = !showFaults } else Modifier))
+        if (diag != null) Icon(if (showFaults) Ic.Close else Ic.ChevR, 22, p.dim, Modifier.at(1098, 99))        // the card is a button
         val fl = faults
         val (big, sub) = when {
             diag == null -> DiagNote.NOT_READ to DiagNote.WAITING

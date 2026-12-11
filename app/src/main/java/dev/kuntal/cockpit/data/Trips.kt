@@ -40,7 +40,7 @@ interface TripStore {
     fun delete(id: Long)
 }
 
-/** Trip titles and durations as the design writes them: "Today · 18:12", "Thu 29 Oct · 19:30", "1 h 08". */
+/** Trip titles and durations as the design writes them: "Today · 18:12", "Thu 29 Oct · 19:30", "1 h 08" (or "8 min" under an hour). */
 object TripFmt {
     private val DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.US)
     fun at(ms: Long, zone: ZoneId): LocalDateTime = Instant.ofEpochMilli(ms).atZone(zone).toLocalDateTime()
@@ -53,7 +53,9 @@ object TripFmt {
         val s = at(startMs, zone); val e = at(endMs, zone)
         return "${Fmt.clock(s.hour, s.minute)} \u2013 ${Fmt.clock(e.hour, e.minute)}"
     }
-    fun duration(sec: Int): String = "${sec / 3600} h ${((sec % 3600) / 60).toString().padStart(2, '0')}"
+    /** "8 min" under an hour, "1 h 08" from an hour up. */
+    fun duration(sec: Int): String =
+        if (sec < 3600) "${sec / 60} min" else "${sec / 3600} h ${((sec % 3600) / 60).toString().padStart(2, '0')}"
     fun sub(t: TripRecord, u: SpeedUnit): String = "${duration(t.durationSec)} \u00B7 avg ${Fmt.speed(t.avgKmh, u)} ${Units.label(u)}"
     fun clockAt(t: TripRecord, offsetSec: Int, zone: ZoneId): String { val e = at(t.startMs + offsetSec * 1000L, zone); return Fmt.clock(e.hour, e.minute) }
     /** The event line as the design words it; the rpm comes from the trip's own series when it has one. */

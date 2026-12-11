@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,17 +97,16 @@ fun DriveScreen(s: State<VehicleUiState>) {
         }
 
         Layer {
-            LiveTxt(
-                { Fmt.speed(s.value.sample?.speedKmh, u) }, 236, 236, p.text, Modifier.width(600.dp).baselineAt(24, 446),
-                cond, FontWeight.SemiBold, TextAlign.Center, letterSpacing = 0.sp, tnum = true,
-            )
+            SpeedNumerals(s, u)
             Row(
                 Modifier.at(248, 566).size(151.dp, 40.dp).pill(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Txt("Gear", 20, 24, p.text, weight = FontWeight.SemiBold)
                 LiveTxt({ Fmt.gear(s.value.gear) }, 26, 31, p.text, weight = FontWeight.SemiBold)
-                Txt("\u00B7 est.", 20, 24, p.text, weight = FontWeight.SemiBold)
+                // "est." qualifies a gear; with no gear (stopped, clutch in) the pill reads just "Gear –"
+                val known by remember { derivedStateOf { s.value.gear != null } }
+                if (known) Txt("\u00B7 est.", 20, 24, p.text, weight = FontWeight.SemiBold)
             }
 
             Row(
@@ -137,6 +137,21 @@ fun DriveScreen(s: State<VehicleUiState>) {
             TripValue(943, "%", { Fmt.whole(s.value.sample?.loadPct) })
         }
     }
+}
+
+/**
+ * The centre speed. 236 sp for one or two digits; three digits (130) at 236 sp ran into the tach numerals, so they drop to 176 sp.
+ * The first baseline stays at design y 446 whatever the size. Recomposes only when the string changes.
+ */
+@Composable
+private fun SpeedNumerals(s: State<VehicleUiState>, u: SpeedUnit) {
+    val p = LocalPalette.current
+    val text by remember(u) { derivedStateOf { Fmt.speed(s.value.sample?.speedKmh, u) } }
+    val size = if (text.length >= 3) 176 else 236
+    Txt(
+        text, size, size, p.text, Modifier.width(600.dp).baselineAt(24, 446),
+        CockpitFonts.Condensed, FontWeight.SemiBold, TextAlign.Center, letterSpacing = 0.sp, tnum = true,
+    )
 }
 
 /** A full-screen render node of its own: content inside is recorded once and replayed until something *inside* it changes. */
@@ -180,7 +195,6 @@ private fun TileLive(x: Int, y: Int, unit: String, value: () -> String, lit: () 
         x + 24, y + 105,
         value = { LiveTxt(value, 64, 64, p.text, family = CockpitFonts.Condensed, weight = FontWeight.Bold, tnum = true) },
         unit = { Txt(unit, 23, 28, p.dim, family = CockpitFonts.Condensed) },
-        gap = 0,
     )
     SegBar(20, 14.dp, Modifier.at(x + 24, y + 116).width(192.dp), litCount = lit)
 }

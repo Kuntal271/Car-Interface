@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -83,10 +84,13 @@ fun AppsScreen(apps: List<AppEntry>, recents: List<String>, onLaunch: (AppEntry)
                 Diamond(Modifier.size(10.dp))
                 Txt("Recent", 19, 21, p.dim)
             }
-            Txt(if (query.isEmpty()) "${apps.size} apps" else "${shown.size} of ${apps.size}", 19, 21, p.dim)
+            if (apps.isNotEmpty()) Txt(if (query.isEmpty()) "${apps.size} apps" else "${shown.size} of ${apps.size}", 19, 21, p.dim)
         }
 
-        if (shown.isEmpty()) {
+        // an empty list is the first query still running (every unit has launchable apps), not "nothing matches"
+        if (apps.isEmpty()) {
+            Txt("Loading apps\u2026", 24, 30, p.dim, Modifier.at(24, 400).width(1120.dp), align = TextAlign.Center)
+        } else if (shown.isEmpty()) {
             Txt("No apps match \u201C$query\u201D", 24, 30, p.dim, Modifier.at(24, 400).width(1120.dp), align = TextAlign.Center)
         } else {
             LazyVerticalGrid(
@@ -108,7 +112,10 @@ private fun AppTile(app: AppEntry, recent: Boolean, onClick: () -> Unit) {
     val icon by produceState(InstalledApps.cachedIcon(app.pkg), app.pkg) { if (value == null) value = withContext(InstalledApps.iconDispatcher) { InstalledApps.icon(ctx, app.pkg) } }
     Box(Modifier.fillMaxWidth().height(148.dp).tile().tap(onClick)) {
         icon?.let { Image(it, null, Modifier.at(60, 28).size(56.dp)) }
-        Txt(app.label, 19, 23, p.text, Modifier.fillMaxWidth().at(0, 98), weight = FontWeight.SemiBold, align = TextAlign.Center)
+        // up to two lines, 8 px clear of the tile edges; one line sits centred in the two-line slot under the icon
+        Box(Modifier.fillMaxWidth().at(0, 90).height(48.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+            Txt(app.label, 19, 23, p.text, Modifier.fillMaxWidth(), weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 2)
+        }
         if (recent) Diamond(Modifier.at(14, 14).size(10.dp))
     }
 }

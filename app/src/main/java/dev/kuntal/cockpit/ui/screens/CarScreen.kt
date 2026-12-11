@@ -56,6 +56,7 @@ import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -81,12 +82,8 @@ fun CarScreen(canbox: State<CanboxState?>, onParking: () -> Unit = {}) {
             // left column
             Box(Modifier.at(24, 80).size(318.dp, 124.dp).card())
             Txt("Odometer", 19, 21, p.dim, Modifier.at(48, 100))
-            Box(Modifier.at(24, 216).size(318.dp, 411.dp).card())
-            Box(Modifier.at(24, 639).size(318.dp, 137.dp).card())
-            Txt("Data source", 19, 21, p.dim, Modifier.at(48, 659))
-            androidx.compose.foundation.layout.Box(Modifier.at(48, 686)) {
-                dev.kuntal.cockpit.ui.components.Para("Canbox or OBD, depending on the unit's dialect. Climate is view only; controls stay on the dash.", 18, 23, p.dim, 276)
-            }
+            // the status list runs to the bottom margin (the developer's "Data source" note is gone from the driver's screen)
+            Box(Modifier.at(24, 216).size(318.dp, STATUS_H.dp).card())
             // right column
             Box(Modifier.at(826, 80).size(318.dp, 124.dp).card())
             IconLabelAt(850, 100, Ic.Thermo, "Outside")
@@ -132,6 +129,8 @@ fun CarScreen(canbox: State<CanboxState?>, onParking: () -> Unit = {}) {
     }
 }
 
+private const val STATUS_H = 560          // the status card: y 216 to 776
+
 private class Row6(val icon: Ic, val label: String, val value: (CanboxState) -> String?)
 
 private val ROWS = listOf(
@@ -140,7 +139,7 @@ private val ROWS = listOf(
     Row6(Ic.Brake, "Handbrake") { c -> c.handbrake?.let { if (it) "Applied" else "Released" } },
     Row6(Ic.Belt, "Seat belts") { c -> c.driverBelt?.let { if (it) "Driver \u2713" else "Driver unbuckled" } },
     Row6(Ic.Key, "Ignition") { it.ignition?.label },
-    Row6(Ic.Steer, "Steering") { c -> c.steeringDeg?.let { d -> if (d == 0) "Straight" else "${Fmt.signed(d.toDouble(), 0).replace("+", "")}\u00B0 ${if (d < 0) "left" else "right"}" } },
+    Row6(Ic.Steer, "Steering") { c -> c.steeringDeg?.let { d -> if (d == 0) "Straight" else "${abs(d)}\u00B0 ${if (d < 0) "left" else "right"}" } },
 )
 
 /** The six status rows. Rows whose value the car never sent are left out and the rest share the card (flex 1, as in the design). */
@@ -150,7 +149,7 @@ private fun StatusList(canbox: State<CanboxState?>) {
     val present by remember { derivedStateOf { val c = canbox.value; ROWS.indices.filter { c != null && ROWS[it].value(c) != null } } }
     val n = present.size
     if (n == 0) return
-    val pitch = (411f - 12f) / n
+    val pitch = (STATUS_H - 12f) / n
     present.forEachIndexed { slot, ri ->
         val r = ROWS[ri]
         val cy = 222f + pitch * (slot + .5f)

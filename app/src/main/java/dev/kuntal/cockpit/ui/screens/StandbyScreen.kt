@@ -55,13 +55,12 @@ import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.TxtR
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.baselineAt
+import dev.kuntal.cockpit.ui.shell.DATE_FORMAT
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * Standby: a big clock, the date and four quiet facts, after the idle timeout. Any touch wakes it. The clock drifts a few pixels
@@ -85,16 +84,20 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
         Box(Modifier.at(dx, dy).size(1280.dp, 800.dp)) {
             if (p.fordMark) Box(Modifier.at(534, 120)) { FordMark(76) }
             else Canvas(Modifier.at(604, 124).size(72.dp)) { rotate(45f) { drawRect(p.cyan, Offset(size.width * .18f, size.height * .18f), Size(size.width * .64f, size.height * .64f)) } }
-            Txt(DateTimeFormatter.ofPattern("EEEE \u00B7 d MMMM", Locale.US).format(now), 19, 21, p.dim, Modifier.at(0, 256).width(1280.dp), align = TextAlign.Center)
+            Txt(DATE_FORMAT.format(now), 19, 21, p.dim, Modifier.at(0, 256).width(1280.dp), align = TextAlign.Center)
             val hh = Fmt.clock(now.hour, now.minute, st.clock)
             val (h, m) = hh.substringBefore(':') to hh.substringAfter(':')
+            // 340 sp of full white is a lamp in a dark cabin: the dim text colour from 20:00 to 06:00, 85 % white by day. (The quick
+            // panel's Night switch dims every screen, this one included, on top of that.)
+            val face = if (!DebugHooks.snapshot && Standby.isNight(now.hour)) p.dim else p.text.copy(alpha = .85f)
+            val colonFace = face.copy(alpha = face.alpha * if (colon) 1f else .25f)
             Row(Modifier.at(0, 238).width(1280.dp), horizontalArrangement = Arrangement.Center) {
-                Txt(h, 340, 279, p.text, family = cond, weight = FontWeight.Bold, letterSpacing = 4.08.sp)
-                Txt(":", 340, 279, p.text.copy(alpha = if (colon) 1f else .25f), Modifier.padding(horizontal = 6.dp).offset(y = (-37).dp), cond, FontWeight.Bold, letterSpacing = 4.08.sp)
-                Txt(m, 340, 279, p.text, family = cond, weight = FontWeight.Bold, letterSpacing = 4.08.sp)
+                Txt(h, 340, 279, face, family = cond, weight = FontWeight.Bold, letterSpacing = 4.08.sp)
+                Txt(":", 340, 279, colonFace, Modifier.padding(horizontal = 6.dp).offset(y = (-37).dp), cond, FontWeight.Bold, letterSpacing = 4.08.sp)
+                Txt(m, 340, 279, face, family = cond, weight = FontWeight.Bold, letterSpacing = 4.08.sp)
             }
         }
-        TxtR("Tap to wake", 19, 21, p.text.copy(alpha = .7f), 1190, 70, 300)
+        TxtR("Tap to wake", 22, 26, p.text.copy(alpha = .9f), 1190, 68, 300)
         if (canbox.value != null) DemoMark(90, 556)          // outside temperature and doors come from the mock Canbox
 
         // the strip of four facts

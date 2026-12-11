@@ -129,12 +129,13 @@ fun AlbumArt(modifier: Modifier) {
 
 /**
  * Segmented slider: [n] segments lit up to [frac] (read in the draw phase only), an optional round knob, and a touch strip at
- * least 56 high. Dragging or tapping calls [onFrac] with 0..1. Pass no [onFrac] for a display-only bar.
+ * least [hit] high (56 by default; pass [MIN_HIT] where the rows leave room). Dragging or tapping calls [onFrac] with 0..1.
+ * Pass no [onFrac] for a display-only bar.
  */
 @Composable
-fun SegSlider(x: Int, y: Int, w: Int, h: Int, n: Int, frac: () -> Float, knob: Boolean = false, onFrac: ((Float) -> Unit)? = null) {
+fun SegSlider(x: Int, y: Int, w: Int, h: Int, n: Int, frac: () -> Float, knob: Boolean = false, hit: Int = 56, onFrac: ((Float) -> Unit)? = null) {
     val p = LocalPalette.current
-    val strip = maxOf(h, 56)
+    val strip = maxOf(h, hit)
     val unlit = p.sky.copy(alpha = .18f)
     val pad = (strip - h) / 2
     var m = Modifier.at(x, y - pad).size(w.dp, strip.dp)
@@ -156,11 +157,11 @@ fun SegSlider(x: Int, y: Int, w: Int, h: Int, n: Int, frac: () -> Float, knob: B
     }
 }
 
-/** A 44 high toggle / action pill with a small icon in front, inside a 56 high touch strip. */
+/** A 44 high toggle / action pill with a small icon in front, in a 56 high layout box with a 76 high touch area ([minHit]). */
 @Composable
 fun OptionChip(x: Int, y: Int, w: Int, label: String, ic: Ic?, on: Boolean, onClick: () -> Unit, h: Int = 44) {
     val p = LocalPalette.current
-    Box(Modifier.at(x, y - (56 - h) / 2).size(w.dp, 56.dp).tap(onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.at(x, y - (56 - h) / 2).size(w.dp, 56.dp).minHit().tap(onClick), contentAlignment = Alignment.Center) {
         Row(
             Modifier.size(w.dp, h.dp).pill(fill = if (on) p.accent else p.sky.copy(alpha = .12f), border = if (on) Color.Transparent else p.hair),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,

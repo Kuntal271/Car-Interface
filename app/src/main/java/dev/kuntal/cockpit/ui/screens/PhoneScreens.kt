@@ -92,11 +92,22 @@ fun PhoneDemoScreen(call: DemoCall?, onCall: (DemoContact) -> Unit, onEnd: () ->
             }
             Row(Modifier.at(608, y + 14), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Txt(e.contact.name, 23, 28, p.text, weight = FontWeight.SemiBold)
-                if (e.missed) Row(Modifier.size(80.dp, 28.dp).background(p.warn, RoundedCornerShape(50)), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { Txt("Missed", 18, 22, p.onWarn, weight = FontWeight.Bold) }
+                // a cyan outline, not the amber block: amber is kept for warnings
+                if (e.missed) Row(
+                    Modifier.size(80.dp, 28.dp).pill(border = p.cyan),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Txt("Missed", 18, 22, p.cyan, weight = FontWeight.SemiBold)
+                }
             }
             Txt(e.detail, 18, 22, p.dim, Modifier.at(608, y + 42), weight = FontWeight.Normal)
             if (e.time.isNotEmpty()) TxtR(e.time, 18, 22, p.dim, 1050, y + 28, 120)
-            Box(Modifier.at(1068, y + 12).size(56.dp, 56.dp).background(p.s2, CircleShape).pill(border = p.blue).tap { onCall(e.contact) }, contentAlignment = Alignment.Center) { Icon(Ic.Phone, 26, p.blue) }
+            // 56 px to look at, 76 px to touch (rows are 80 apart, so neighbouring buttons do not overlap)
+            Box(Modifier.at(1068, y + 12).size(56.dp, 56.dp).minHit().tap { onCall(e.contact) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(56.dp).background(p.s2, CircleShape).pill(border = p.blue), contentAlignment = Alignment.Center) {
+                    Icon(Ic.Phone, 26, p.blue)
+                }
+            }
             if (i < rows.size - 1 && i < 6) Box(Modifier.at(538, y + 79).size(586.dp, 1.dp).background(p.hairSoft))
         }
     }

@@ -169,7 +169,11 @@ private fun Detail(
     Txt("Max boost", 19, 21, p.dim, Modifier.at(560, 265)); Txt("Fuel \u00B7 est.", 19, 21, p.dim, Modifier.at(781, 265)); Txt("Avg \u00B7 est.", 19, 21, p.dim, Modifier.at(960, 265))
     ValueUnit(560, 328, value = { Txt(t.maxBoostBar?.let { Fmt.boost(it * 100.0, pu) } ?: Fmt.DASH, 40, 36, p.cyan, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt(Units.label(pu), 23, 28, p.dim, family = cond) })
     ValueUnit(781, 328, value = { Txt(t.fuelL?.let { Fmt.dec(it, 1) } ?: Fmt.DASH, 40, 36, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt("L", 23, 28, p.dim, family = cond) })
-    ValueUnit(960, 328, value = { Txt(t.avgLPer100?.let { Fmt.dec(it, 1) } ?: Fmt.DASH, 40, 36, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt("L/100", 23, 28, p.dim, family = cond) })
+    ValueUnit(
+        960, 328,
+        value = { Txt(t.avgLPer100?.let { Fmt.dec(it, 1) } ?: Fmt.DASH, 40, 36, p.text, family = cond, weight = FontWeight.Bold, tnum = true) },
+        unit = { Txt("L/100 km", 23, 28, p.dim, family = cond) },
+    )
 
     Chart(t, u)
 

@@ -15,6 +15,11 @@ object Standby {
     fun shouldSleep(idleMs: Long, timeoutMin: Int, speedKmh: Double?): Boolean =
         timeoutMin > 0 && idleMs >= timeoutMin * 60_000L && (speedKmh == null || speedKmh < MOVING_KMH)
 
+    /** Night hours (20:00 to 05:59): the standby clock dims so a parked car's screen does not glare. */
+    fun isNight(hour: Int): Boolean = hour >= NIGHT_FROM || hour < NIGHT_UNTIL
+    private const val NIGHT_FROM = 20
+    private const val NIGHT_UNTIL = 6
+
     /** Small walk of the clock around its home position, a function of the minute only. Range -6..+6 px. */
     fun driftPx(minuteOfDay: Int): Pair<Int, Int> {
         val steps = intArrayOf(0, 4, 6, 4, 0, -4, -6, -4)

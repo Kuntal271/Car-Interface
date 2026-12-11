@@ -83,7 +83,8 @@ fun DrawScope.drawCarTop(art: CarArt, c: CanboxState, p: Palette, front: Boolean
     door(Door.FrontRight in c.doorsOpen, 250f, 190f, false); door(Door.RearRight in c.doorsOpen, 250f, 300f, false)
     drawPath(art.mirrors, p.s3); drawPath(art.mirrors, p.sky, style = Stroke(1.5f))
     val gateOpen = Door.Trunk in c.doorsOpen
-    rotate(if (gateOpen) -70f else 0f, Offset(236f, 490f)) {
+    // the side-hinged tailgate swings up over the body when open, away from the rear radar arcs it used to cover
+    rotate(if (gateOpen) 70f else 0f, Offset(236f, 490f)) {
         rrect(84f, 456f, 152f, 34f, 6f, if (gateOpen) p.warn.copy(alpha = .35f) else p.blue.copy(alpha = .22f), if (gateOpen) p.warn else p.sky, if (gateOpen) 2.5f else 1.5f)
         drawCircle(p.s3, 30f, Offset(160f, 514f)); drawCircle(p.sky, 30f, Offset(160f, 514f), style = Stroke(3f))
         drawCircle(p.blue, 13f, Offset(160f, 514f), style = Stroke(2.5f)); drawPath(art.spareTick, p.sky, style = Stroke(3f))

@@ -66,16 +66,20 @@ enum class Dest(val label: String, val icon: Ic, val dock: Boolean = true) {
     Boot("Boot", Ic.Power, dock = false), Standby("Standby", Ic.Moon, dock = false),
 }
 
-/** Which dock slot lights up for a screen (the design: Trips and Diagnose live under Apps, Sound and Radio under Media). */
+/**
+ * Which dock slot lights up for a screen. Trips, Diagnose and Sound are opened from Home's tiles, so Home stays lit (lighting Apps or
+ * Media pointed at a dock slot that does not lead there). Radio is one of Media's own tabs.
+ */
 fun Dest.dockSlot(): Dest? = when (this) {
-    Dest.Trips, Dest.Diagnostics -> Dest.Apps
-    Dest.Sound, Dest.RadioDemo -> Dest.Media
+    Dest.Trips, Dest.Diagnostics, Dest.Sound -> Dest.Home
+    Dest.RadioDemo -> Dest.Media
     Dest.PhoneDemo -> Dest.Phone
     Dest.Projection -> Dest.Maps
     else -> if (dock) this else null
 }
 
-private val DATE_FORMAT = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", Locale.US)
+/** "Fri 30 Oct": the status bar's date, also used by Standby so the two read alike. */
+val DATE_FORMAT: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", Locale.US)
 
 /** 1280 x 56 status bar. Positions are the measured design coordinates. */
 @Composable
@@ -112,14 +116,15 @@ fun StatusBar(state: State<VehicleUiState>, onTap: () -> Unit = {}) {
             if (snap) DebugHooks.DATE else DATE_FORMAT.format(now),
             19, 23, p.dim, Modifier.at(118, 16), letterSpacing = 0.02.em,
         )
-        // connection indicators, centred on the bar: dot + label. Only OBD has a live source so far; the rest read "off" instead of pretending.
+        // connection indicators, centred on the bar: dot + label. Only OBD has a live source so far. Canbox, BT and Android Auto follow
+        // Demo data, the same switch that makes the Phone and Maps screens show their simulated "connected" link, tagged "sim" like OBD.
         val link by remember { derivedStateOf { state.value.link } }       // recompose on a link change, not on every sample
         val obdOn = link == Link.Connected || link == Link.Simulated
         Row(Modifier.at(0, 17).width(1280.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally)) {
             LinkItem("OBD", if (link == Link.Simulated && !snap) "sim" else null, on = obdOn, warn = link == Link.Lost)
             LinkItem("Canbox", if (st.demoData && !snap) "sim" else null, on = snap || st.demoData)
-            LinkItem("BT", null, on = snap)
-            LinkItem("Android Auto", null, on = snap)
+            LinkItem("BT", if (st.demoData && !snap) "sim" else null, on = snap || st.demoData)
+            LinkItem("Android Auto", if (st.demoData && !snap) "sim" else null, on = snap || st.demoData)
         }
         // readouts, right-aligned 28 px from the edge
         Row(Modifier.at(0, 16).width(1252.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.End)) {

@@ -23,9 +23,15 @@ class TripsTest {
         assertEquals("Wed 28 Oct \u00B7 09:12", TripFmt.title(t[5].startMs, now, zone))
         assertEquals(42.8, t[0].distanceKm, 0.001); assertEquals("1 h 08", TripFmt.duration(t[0].durationSec))
         assertEquals("1 h 08 \u00B7 avg 38 km/h", TripFmt.sub(t[0], SpeedUnit.KMH))
+        assertEquals("41 min \u00B7 avg 29 km/h", TripFmt.sub(t[1], SpeedUnit.KMH))   // under an hour: minutes, not "0 h 41"
         assertEquals(6.8, t[0].avgLPer100!!, 0.05)               // the design's 2.9 L / 6.8 L per 100 km, estimated
         assertTrue(t.all { it.demo })
         assertEquals(t, MockTripStore(now, zone).all())          // deterministic
+    }
+
+    @Test fun durationsUnderAnHourReadInMinutes() {
+        assertEquals("8 min", TripFmt.duration(8 * 60 + 30)); assertEquals("0 min", TripFmt.duration(20))
+        assertEquals("59 min", TripFmt.duration(3599)); assertEquals("1 h 00", TripFmt.duration(3600)); assertEquals("1 h 08", TripFmt.duration(4080))
     }
 
     @Test fun weekFilter() {

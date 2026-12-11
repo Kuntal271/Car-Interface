@@ -33,25 +33,26 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.DebugHooks
 import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.Radar
+import dev.kuntal.cockpit.ui.components.BaselineRow
 import dev.kuntal.cockpit.ui.components.DemoMark
+import dev.kuntal.cockpit.ui.components.MIN_HIT
+import dev.kuntal.cockpit.ui.components.OptionChip
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.SegSlider
 import dev.kuntal.cockpit.ui.components.StaticLayer
 import dev.kuntal.cockpit.ui.components.TabPills
-import dev.kuntal.cockpit.ui.components.ToggleSwitch
 import dev.kuntal.cockpit.ui.components.Txt
-import dev.kuntal.cockpit.ui.components.TxtR
 import dev.kuntal.cockpit.ui.components.ValueUnit
 import dev.kuntal.cockpit.ui.components.WaitingCard
 import dev.kuntal.cockpit.ui.components.at
+import dev.kuntal.cockpit.ui.components.baselineAt
 import dev.kuntal.cockpit.ui.components.card
 import dev.kuntal.cockpit.ui.components.drawCarTop
 import dev.kuntal.cockpit.ui.components.pill
@@ -102,14 +103,14 @@ fun ParkingScreen(radar: State<Radar?>, reverse: State<Boolean>, onExit: () -> U
             Txt("Rear view", 19, 21, p.dim, Modifier.at(767, 102))
             Txt("Parking", 48, 48, p.text, Modifier.at(898, 84), cond, FontWeight.SemiBold)
             Box(Modifier.at(898, 208).size(358.dp, 288.dp).card())
+            // two 96 px rows: label and value on top, a full-width slider under them (the touch strip is 76 high)
             Box(Modifier.at(898, 508).size(358.dp, 192.dp).card())
-            Txt("Guidelines", 21, 25, p.text, Modifier.at(922, 529), weight = FontWeight.SemiBold)
-            Txt("Beep volume", 21, 25, p.text, Modifier.at(922, 585), weight = FontWeight.SemiBold)
-            Txt("Brightness", 21, 25, p.text, Modifier.at(922, 641), weight = FontWeight.SemiBold)
-            Box(Modifier.at(922, 570).size(310.dp, 1.dp).background(p.hairSoft))
-            Box(Modifier.at(922, 626).size(310.dp, 1.dp).background(p.hairSoft))
+            Txt("Beep volume", 21, 25, p.text, Modifier.baselineAt(922, 508 + 34), weight = FontWeight.SemiBold)
+            Txt("Brightness", 21, 25, p.text, Modifier.baselineAt(922, 604 + 34), weight = FontWeight.SemiBold)
+            Box(Modifier.at(922, 604).size(310.dp, 1.dp).background(p.hairSoft))
         }
         Guidelines(guides)
+        OptionChip(704, 146, 150, "Guidelines", null, guides, { guides = !guides })
         // live badge (the stand-in says so: this is not a camera image)
         Row(Modifier.at(44, 98).height(32.dp).pill(fill = p.bg.copy(alpha = .62f), border = p.cyan).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Canvas(Modifier.size(10.dp)) { drawCircle(p.cyan) }
@@ -147,22 +148,31 @@ fun ParkingScreen(radar: State<Radar?>, reverse: State<Boolean>, onExit: () -> U
                 drawCarTop(art, CanboxState(radar = r), p, front = view != ParkView.Rear, rear = view != ParkView.Front)
             }
         }
+        // nothing within range reads "Clear", not "\u2013 m"
         ValueUnit(
             1044, 386,
-            value = { Txt(near?.let { Fmt.dec(it, 1) } ?: Fmt.DASH, 72, 65, p.text, family = cond, weight = FontWeight.SemiBold) },
-            unit = { Txt("m", 23, 28, p.dim, family = cond) },
+            value = { Txt(near?.let { Fmt.dec(it, 1) } ?: "Clear", 72, 65, p.text, family = cond, weight = FontWeight.SemiBold) },
+            unit = { if (near != null) Txt("m", 23, 28, p.dim, family = cond) },
         )
         val place by remember { derivedStateOf { if (view == ParkView.Front) "Front" else Radar.place(radar.value?.rearIndex) } }
-        Txt(if (near == null) "Clear" else place, 19, 21, p.dim, Modifier.at(1044, 397))
+        Txt(if (near == null) "No obstacle" else place, 19, 21, p.dim, Modifier.at(1044, 397))
 
-        ToggleSwitch(1144, 519, guides) { guides = !guides }
-        SegSlider(1064, 586, 100, 22, 10, frac = { beep }, knob = true) { beep = it }
-        TxtR(Math.round(beep * 100).toString(), 32, 36, p.text, 1220, 585, 60, cond, FontWeight.SemiBold, tnum = true); Txt("%", 21, 25, p.dim, Modifier.at(1224, 591))
-        SegSlider(1064, 643, 100, 22, 10, frac = { bright }, knob = true) { bright = it }
-        TxtR(Math.round(bright * 100).toString(), 32, 36, p.text, 1220, 641, 60, cond, FontWeight.SemiBold, tnum = true); Txt("%", 21, 25, p.dim, Modifier.at(1224, 647))
+        PercentSlider(508, beep) { beep = it }
+        PercentSlider(604, bright) { bright = it }
 
         PillBtn(898, 712, 358, if (rev) "Exit \u00B7 available in P" else "Exit", onExit, h = 64, enabled = !rev)
     }
+}
+
+/** One settings row of the Parking card at design y [top]: the value right-aligned on the label's baseline, the slider under both. */
+@Composable
+private fun PercentSlider(top: Int, value: Float, onValue: (Float) -> Unit) {
+    val p = LocalPalette.current
+    BaselineRow(1232, top + 34, gap = 4, alignEnd = true) {
+        Txt(Math.round(value * 100).toString(), 32, 36, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, tnum = true)
+        Txt("%", 21, 25, p.dim)
+    }
+    SegSlider(934, top + 47, 286, 22, 20, frac = { value }, knob = true, hit = MIN_HIT, onFrac = onValue)
 }
 
 private fun half(y: Float) = 70f + (y - 200f) * 0.78f
@@ -195,7 +205,10 @@ private fun Guidelines(show: Boolean) {
     }
     for ((y, label) in listOf(270f to "2.0", 390f to "1.0", 520f to "0.5")) {
         val h = half(y)
-        Txt(label, 32, 38, p.text, Modifier.at((24 + cx + h + 14).toInt(), (80 + y - 24).toInt()), cond, FontWeight.Bold, tnum = true)
-        Txt("m", 22, 26, p.dim, Modifier.at((24 + cx + h + 14 + 37).toInt(), (80 + y - 14).toInt()))
+        // 44 px right of the bar's end, clear of the dashed corridor edge; the number and "m" share a baseline, 4 px apart
+        BaselineRow((24 + cx + h + 44).toInt(), (80 + y + 6).toInt(), gap = 4) {
+            Txt(label, 32, 38, p.text, family = cond, weight = FontWeight.Bold, tnum = true)
+            Txt("m", 22, 26, p.dim)
+        }
     }
 }

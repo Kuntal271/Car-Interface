@@ -19,6 +19,10 @@ class StandbyBootTest {
         assertTrue(all.all { (x, y) -> Math.abs(x) <= 6 && Math.abs(y) <= 6 }); assertTrue(all.toSet().size > 4)
         assertEquals(Standby.driftPx(3), Standby.driftPx(3 + 8))
     }
+    @Test fun nightHoursDimTheClock() {
+        assertTrue(Standby.isNight(21)); assertTrue(Standby.isNight(0)); assertTrue(Standby.isNight(5))
+        assertFalse(Standby.isNight(6)); assertFalse(Standby.isNight(12)); assertFalse(Standby.isNight(19))
+    }
     @Test fun bootTimelineIsMonotonicAndEndsAt3600() {
         var prev = 0f
         for (t in 0L..BootAnim.TOTAL_MS step 100) { val v = BootAnim.loadBar(t); assertTrue(v >= prev); prev = v }

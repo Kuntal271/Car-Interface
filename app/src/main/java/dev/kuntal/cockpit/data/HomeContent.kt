@@ -26,8 +26,8 @@ data class HomeContent(
         /** Real app, before any source is connected: honest placeholders, no invented values. */
         val EMPTY = HomeContent(
             media = null,
-            maps = Shortcut("Launch", null, "Maps", "Opens navigation"),
-            radio = Shortcut("FM", null, "Radio", "Opens the radio"),
+            maps = Shortcut("Navigation", null, "Maps", "Opens the maps app"),
+            radio = Shortcut(Fmt.DASH, "MHz", "Radio", "Opens the radio"),     // the station is the radio app's; no tuner source here yet
             climate = Shortcut(Fmt.DASH, null, "Climate", "Waiting for Canbox"),
         )
 

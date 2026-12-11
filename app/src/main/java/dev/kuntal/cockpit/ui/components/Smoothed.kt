@@ -15,7 +15,7 @@ import dev.kuntal.cockpit.data.Smoother
 import dev.kuntal.cockpit.perf.Perf
 import dev.kuntal.cockpit.perf.PerfMode
 import dev.kuntal.cockpit.ui.theme.LocalSettings
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 
 /**
  * A value that glides to [target] with exponential smoothing, one step per display frame (every second frame in Light mode).
@@ -29,18 +29,14 @@ fun smoothed(tauSec: Float = 0.07f, target: () -> Float): State<Float> {
     val snapped = remember { derivedStateOf { read() } }
     LaunchedEffect(reduced) {
         if (reduced) return@LaunchedEffect                       // reduced motion: no gliding, readers follow the reading directly
-        snapshotFlow { read() }.collectLatest { goal ->
-            var last = withFrameNanos { it }
-            var skip = false
-            while (out.floatValue != goal) {
-                val now = withFrameNanos { it }
-                // Light mode: glide on every second frame only (30 fps). The skipped frame writes no state, so nothing is invalidated and
-                // it draws nothing; the exponential step uses the real elapsed time, so the motion keeps its speed.
-                if (Perf.mode.value == PerfMode.Light) { skip = !skip; if (skip) continue }
-                out.floatValue = Smoother.step(out.floatValue, goal, (now - last) / 1e9f, tauSec)
-                last = now
-            }
-        }
+        // One loop for the life of the screen; it reads the newest reading every frame (see Smoother.glide). Light mode glides on
+        // every second frame only: the skipped frame writes no state, so nothing is invalidated and it draws nothing.
+        Smoother.glide(
+            goal = { read() }, value = { out.floatValue }, set = { out.floatValue = it }, tauSec = tauSec,
+            frame = { withFrameNanos { it } },
+            awaitMove = { snapshotFlow { read() }.first { it != out.floatValue } },
+            light = { Perf.mode.value == PerfMode.Light },
+        )
     }
     return if (reduced) snapped else out
 }

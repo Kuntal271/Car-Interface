@@ -63,12 +63,13 @@ fun ProjectionDemoScreen(onLaunch: () -> Unit) {
             Canvas(Modifier.at(210, 320).size(190.dp, 10.dp)) { val d = 1.dp.toPx(); for (k in 0 until 14) drawCircle(p.cyan, 2.2f * d, Offset((6 + k * 13) * d, 5 * d)) }
             Icon(Ic.Wifi, 34, p.cyan, Modifier.at(288, 292))
             for (k in 1..2) Box(Modifier.at(24 + 216 * k, 506).size(1.dp, 92.dp).background(p.hairSoft))
-            Txt("Phone", 19, 21, p.dim, Modifier.at(48, 522)); Txt("Link", 19, 21, p.dim, Modifier.at(256, 520)); Txt("Throughput", 19, 21, p.dim, Modifier.at(463, 520))
+            Txt("Phone", 19, 21, p.dim, Modifier.at(48, 520)); Txt("Link", 19, 21, p.dim, Modifier.at(256, 520))
+            Txt("Throughput", 19, 21, p.dim, Modifier.at(463, 520))
             Txt("Paired phones", 19, 21, p.dim, Modifier.at(722, 100)); Txt("+ Add", 19, 21, p.cyan, Modifier.at(1073, 100))
         }
         DemoMark(400, 102)
         Row(Modifier.at(534, 102).height(32.dp).pill(border = p.cyan.copy(alpha = .5f)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) { Txt(if (link.connected) "Connected" else "Not connected", 18, 22, p.cyan, weight = FontWeight.SemiBold) }
-        Txt(link.phone, 40, 36, p.text, Modifier.at(48, 549), cond, FontWeight.Bold)
+        Txt(link.phone, 40, 36, p.text, Modifier.baselineAt(48, 583), cond, FontWeight.Bold)          // same baseline as Link and Throughput
         BaselineRow(256, 583, gap = 4) { Txt("${link.ghz}", 40, 36, p.text, family = cond, weight = FontWeight.Bold); Txt("GHz", 23, 28, p.dim, family = cond) }
         BaselineRow(463, 583, gap = 4) { Txt("${link.mbps}", 40, 36, p.text, family = cond, weight = FontWeight.Bold); Txt("Mb/s", 23, 28, p.dim, family = cond) }
         PillBtn(48, 660, 398, "Android Auto", { mode = "Android Auto"; onLaunch() }, h = 96, ic = Ic.Nav, primary = mode == "Android Auto")
