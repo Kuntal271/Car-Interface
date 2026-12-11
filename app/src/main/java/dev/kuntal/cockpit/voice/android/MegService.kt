@@ -36,6 +36,14 @@ class MegService : Service() {
     companion object {
         private const val CHANNEL = "meg"
         private const val ID = 7
-        fun start(ctx: Context) { runCatching { ctx.startForegroundService(Intent(ctx, MegService::class.java)) } }
+        /**
+         * Called by MainActivity while it is in front, so a plain startService is allowed. startForegroundService would give the service
+         * about ten seconds to reach startForeground; on a slow unit's cold start the main thread is still busy with the first frames, the
+         * deadline passes and Android kills the whole app (seen on the emulator: a crash loop, since the launcher is relaunched as HOME).
+         */
+        fun start(ctx: Context) {
+            val i = Intent(ctx, MegService::class.java)
+            try { ctx.startService(i) } catch (_: IllegalStateException) { runCatching { ctx.startForegroundService(i) } }
+        }
     }
 }
