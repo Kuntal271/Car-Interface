@@ -34,6 +34,7 @@ class Replies(private val lang: Lang) {
     fun notSure() = t("Sorry, I'm not sure what that was for.", "Sorry, yeh kis baare mein tha?")
     fun didntCatch() = t("Sorry, I didn't catch that. Say it again?", "Sorry, samjhi nahi. Ek baar phir boliye?")
     fun offlineOnly() = t("I can only do quick commands for now: volume, songs, screens, navigation and calls.", "Abhi sirf quick commands: awaaz, gaane, screens, navigation aur calls.")
+    fun noRecognizer() = t("I can't listen on this unit: it has no speech recogniser. Install Google speech services.", "Is unit pe sunne ke liye speech recogniser nahi hai.")
     fun failed(what: String) = t("I couldn't open $what on this unit.", "$what is unit pe nahi khula.")
     fun needsPermission(what: String) = t("I need permission for $what. Allow it once on the screen.", "$what ki permission chahiye. Screen pe ek baar allow kar dijiye.")
 
