@@ -197,6 +197,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             val scaled = Math.round(step * volume.max / 30f).let { if (it == 0) step.coerceIn(-1, 1) else it }      // at least one notch
             volume.set(volume.level.value + scaled)
         }
+        override fun mute(on: Boolean) = volume.setMuted(on)
         override fun media(op: MediaOp): Boolean {
             val m = data.media ?: return false
             when (op) { MediaOp.Play -> m.play(); MediaOp.Pause -> m.pause(); MediaOp.Next -> m.next(); MediaOp.Prev -> m.prev() }

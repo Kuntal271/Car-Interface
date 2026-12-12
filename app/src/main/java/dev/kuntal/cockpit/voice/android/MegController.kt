@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.SpeechRecognizer
 import dev.kuntal.cockpit.voice.core.CallGate
+import dev.kuntal.cockpit.voice.core.CallWatch
 import dev.kuntal.cockpit.voice.core.MAX_VOLUME_DEFAULT
 import dev.kuntal.cockpit.voice.core.Effect
 import dev.kuntal.cockpit.voice.core.Lang
@@ -31,6 +32,8 @@ interface MegHost {
     val volumeMax: Int
     fun setVolume(level: Int)
     fun stepVolume(step: Int)
+    /** Mute, or unmute back to the level before. */
+    fun mute(on: Boolean)
     /** False when no player is known, so Meg can say so. */
     fun media(op: MediaOp): Boolean
     /** False while the app is composed but behind another app (Maps): a screen change then also brings it to the front. */
@@ -65,6 +68,8 @@ class MegController(private val ctx: Context) {
     private var questionLang = Lang.En
     private var misses = 0
     private var turn = 0                       // bumps on every new turn, so a stale callback from an old one is ignored
+    /** A call that starts mid-turn ends it: she stops listening and talking, and nothing still pending is carried out. */
+    private val callWatch = CallWatch(::inCall, { r, ms -> main.postDelayed(r, ms) }) { ++turn; close() }
 
     /** Arms "Hey Meg". Called when the app starts and after every turn. */
     fun arm() { if (_ui.value == MegUi.Idle) wake.start() }
@@ -81,6 +86,7 @@ class MegController(private val ctx: Context) {
         val t = ++turn
         speaker.stop()
         wake.pause()
+        callWatch.start()
         if (!answering) { question = null; misses = 0 }
         _ui.value = MegUi.Listening("", answering)
         // No recogniser installed: say so, not "quick commands only".
@@ -93,11 +99,11 @@ class MegController(private val ctx: Context) {
     }
 
     /** Debug and tests: act as if [text] had been heard. */
-    fun inject(text: String) { ++turn; speaker.stop(); wake.pause(); speech.stop(); heard(text) }
+    fun inject(text: String) { ++turn; speaker.stop(); wake.pause(); speech.stop(); callWatch.start(); heard(text) }
 
     fun cancel() { ++turn; close() }
 
-    fun shutdown() { ++turn; speech.stop(); speaker.shutdown(); wake.shutdown() }
+    fun shutdown() { ++turn; callWatch.stop(); speech.stop(); speaker.shutdown(); wake.shutdown() }
 
     private fun heard(text: String) {
         misses = 0
@@ -169,6 +175,7 @@ class MegController(private val ctx: Context) {
         // No host: the cockpit is not composed, nothing would change, so she must not say "Volume 12."
         is Effect.SetVolume -> host?.let { it.setVolume(e.level); null } ?: r.appClosed()
         is Effect.StepVolume -> host?.let { it.stepVolume(e.step); null } ?: r.appClosed()
+        is Effect.Mute -> host?.let { it.mute(e.on); null } ?: r.appClosed()
         is Effect.Media -> if (host?.media(e.op) == true) null else r.failed("the music player")
         is Effect.OpenUrl -> when (launcher.openUrl(e.url, e.pkg, e.fallback)) { Handoff.NoApp -> r.failed("Maps"); else -> null }
         is Effect.Call -> when (launcher.call(TaskSpecs.tel(e.number))) {
@@ -192,6 +199,7 @@ class MegController(private val ctx: Context) {
     }
 
     private fun close() {
+        callWatch.stop()
         speech.stop(); speaker.stop(); question = null           // cancel while she talks: she stops talking too
         _ui.value = MegUi.Idle
         wake.start()

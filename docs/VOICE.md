@@ -312,7 +312,7 @@ keeps Claude's tool choice accurate and the cached prefix small.
 
 | Action | Parameters | Example phrases | Covers |
 | --- | --- | --- | --- |
-| `open_screen` | `screen`: home, drive, car, media, phone, maps, apps, settings, trips, parking, diagnostics, sound, radio, projection | "open trips", "show the car", "go home" | every `Dest` except Boot |
+| `open_screen` | `screen`: home, drive, car, media, phone, maps, apps, settings, trips, parking, diagnostics, sound, radio, projection | "open trips", "show the car", "go home", "kholo settings" (but "take me home" is `navigate_to` the place Maps saved as Home) | every `Dest` except Boot |
 | `open_settings_page` | `page`: display, connections, vehicle, about | "connection settings" | `SettingsPage` |
 | `drive_view` | `variant`: cluster, boost, cruise | "boost view" | `DriveVariant` |
 | `go_back` | | "back" | back handling |
@@ -332,7 +332,7 @@ keeps Claude's tool choice accurate and the cached prefix small.
 | `media_mode` | `shuffle` on/off, `repeat` cycle | "shuffle on" | shuffle/repeat (real players: Meg says it is not supported, as the screen does) |
 | `media_source` | `kind`: bluetooth, usb, radio, streaming (`MediaKind`) | "switch to radio" | `setKind` |
 | `now_playing` | | "what's playing?" | read |
-| `volume` | `level` 0–max, `step` ±n, `mute` on/off/toggle | "volume 12", "louder", "mute" | `SystemVolume` |
+| `volume` | `level` 0–max, `step` ±n, `mute` on/off/toggle | "volume 12", "volume max", "louder", "mute", "unmute" (back to the level before the mute) | `SystemVolume` |
 | `equaliser` | `preset`: flat, bass, punch, vocal; or `band` (60 Hz..8 kHz) + `db` −12..12 | "bass preset", "more treble" | `applyPreset`, `setBand` |
 | `sound_balance` | `balance` −10..10, `fader` −10..10, `subwoofer_db` −10..10 | "fade to the front", "more sub" | balance, fader, subwoofer |
 | `sound_switch` | `loudness`, `speed_volume`: on/off | "loudness on" | loudness, speed volume |
@@ -382,6 +382,7 @@ Each of these is one tool that finishes the job, so "set destination to Phoenix"
 | `find_places` | `query`, `near` (current location by default, or "on route") | The unit calls Places Text Search with the unit's GPS fix (`LocationManager`) as the bias; returns up to 3 matches with distance and drive time. Meg asks only if more than one is plausible. |
 | `navigate_to` | `place_id` or `lat,lng`, `label`, `stops` | Fires a Maps directions intent (`https://www.google.com/maps/dir/?api=1&destination=…&waypoints=…&travelmode=driving&dir_action=navigate`), so Google Maps opens already navigating from the current location. With no network, it falls back to `google.navigation:q=<spoken text>` and Maps resolves the name itself. |
 | `add_stop` | `query` (e.g. petrol pump, ATM, a named place) | `find_places` along the active route (Routes API corridor), then re-fires `navigate_to` with the stop as a waypoint and says the extra minutes. |
+| `find_nearby` (V0, offline) | `query` | "find a petrol pump", "nearest ATM", "paas mein ATM dhundo". On a trip Meg started it is `add_stop`; otherwise the unit opens a Maps search around the car (`https://www.google.com/maps/search/?api=1&query=…`, falling back to `geo:0,0?q=…`) and the driver picks one: V0 has no Places API to choose for them. |
 | `trip_eta` / `stop_navigation` | | ETA from Routes API with traffic for the destination Meg set; stop clears it and returns to Home. Meg cannot read Google Maps' own screen, so she only knows routes she started. |
 | `call_contact` | `name`, `number_type` (mobile, work, home) | Matches against contacts synced from the paired phone (Bluetooth PBAP in `ContactsContract`); asks "mobile ya office?" only when there are several; `ACTION_CALL` places the call through the phone (needs `CALL_PHONE`). |
 | `play_music` | `query` (song, artist, album, mood), `app` (default **YouTube Music**, `com.google.android.apps.youtube.music`) | `MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH` with `SearchManager.QUERY` and the focus extras (artist, album, title), sent to YouTube Music, which starts playing the best match (the path Google Assistant uses). When YouTube Music already has a media session, `TransportControls.playFromSearch` does the same without bringing the app forward. Meg reads the new track from the session and says it. YouTube Music needs a signed-in account on the unit (Premium for background play with the screen on another app). |

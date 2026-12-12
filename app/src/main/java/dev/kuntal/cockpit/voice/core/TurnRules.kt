@@ -74,3 +74,33 @@ class OffMain(private val background: Executor, private val post: (Runnable) -> 
         }
     }
 }
+
+/**
+ * Watches for a phone call while a turn is open: Android 11 has no callback for the audio mode, and the hands-free call may come
+ * with no telephony state at all, so it polls [inCall] every [PERIOD_MS]. A call that starts while she listens, thinks or talks ends
+ * the turn ([onCall]) — she must not keep the mic or talk over the caller. [schedule] posts a check after a delay (the main Handler).
+ * Not thread-safe: call from the thread [schedule] runs on.
+ */
+class CallWatch(
+    private val inCall: () -> Boolean,
+    private val schedule: (Runnable, Long) -> Unit,
+    private val onCall: () -> Unit,
+) {
+    private var generation = 0
+
+    /** Starts watching (again): an earlier watch stops. */
+    fun start() { tick(++generation) }
+
+    fun stop() { generation++ }
+
+    private fun tick(g: Int) {
+        schedule(Runnable { check(g) }, PERIOD_MS)
+    }
+
+    private fun check(g: Int) {
+        if (g != generation) return
+        if (inCall()) { generation++; onCall() } else tick(g)
+    }
+
+    companion object { const val PERIOD_MS = 500L }
+}

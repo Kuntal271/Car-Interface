@@ -20,6 +20,12 @@ object TaskSpecs {
         append("&travelmode=driving&dir_action=navigate")
     }
 
+    /** A Maps search around the car's current location ("petrol pump"): the driver picks one from the list, Meg does not guess. */
+    fun mapsSearchNearby(query: String): String = "https://www.google.com/maps/search/?api=1&query=${enc(query)}"
+
+    /** The same search as a geo: URI, for a Maps build (or another map app) that does not take the https form. */
+    fun geoSearch(query: String): String = "geo:0,0?q=${enc(query)}"
+
     /** The older navigation URI, kept as a fallback for Maps builds that ignore `dir_action`. */
     fun googleNavigation(destination: String): String = "google.navigation:q=${enc(destination)}&mode=d"
 

@@ -90,4 +90,36 @@ class PlannerTest {
         assertEquals("tel:+919845012345", TaskSpecs.tel("+91 98450-12345"))
         assertEquals("tel:08041234567", TaskSpecs.tel("080 4123 4567"))
     }
+
+    @Test fun volumeMaxIsTheTopOfTheUnitsOwnScale() {
+        val out = Planner.plan(MegCommand.Volume(level = MegCommand.Volume.MAX), PlanContext(Lang.En, volumeMax = 15)) as Outcome.Done
+        assertEquals(listOf(Effect.SetVolume(15)), out.effects)
+        assertEquals("Volume 15.", out.says)
+    }
+
+    @Test fun muteAndUnmuteUseTheRealMute() {
+        val on = Planner.plan(MegCommand.Mute(true), ctx(Lang.En)) as Outcome.Done
+        assertEquals(listOf(Effect.Mute(true)), on.effects)
+        assertEquals("Muted.", on.says)
+        val off = Planner.plan(MegCommand.Mute(false), ctx(Lang.En)) as Outcome.Done
+        assertEquals(listOf(Effect.Mute(false)), off.effects)
+        assertEquals("Sound's back on.", off.says)
+    }
+
+    @Test fun findNearbyWithNoTripSearchesMapsAroundTheCar() {
+        val out = Planner.plan(MegCommand.FindNearby("petrol pump"), ctx(Lang.En)) as Outcome.Done
+        val open = out.effects.single() as Effect.OpenUrl
+        assertEquals("https://www.google.com/maps/search/?api=1&query=petrol+pump", open.url)
+        assertEquals(TaskSpecs.GOOGLE_MAPS, open.pkg)
+        assertEquals("geo:0,0?q=petrol+pump", open.fallback)
+        assertEquals("Looking for petrol pump near you in Maps.", out.says)
+        assertEquals(null, out.nav)                                            // not a trip: nothing to add stops to
+    }
+
+    @Test fun findNearbyOnATripIsAStopOnTheWay() {
+        val trip = NavSession("phoenix marketcity", "Phoenix Marketcity")
+        val out = Planner.plan(MegCommand.FindNearby("petrol pump"), ctx(Lang.En, nav = trip)) as Outcome.Done
+        assertEquals(listOf("petrol pump"), out.nav?.stops)
+        assertTrue(out.says.startsWith("Added a stop for petrol pump"))
+    }
 }

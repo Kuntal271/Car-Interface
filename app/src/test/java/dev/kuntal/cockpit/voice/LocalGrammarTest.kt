@@ -40,7 +40,36 @@ class LocalGrammarTest {
         assertEquals(OpenScreen("trips"), cmd("trips kholo"))
         assertEquals(OpenScreen("phone"), cmd("phone kholo"))
         assertEquals(OpenScreen("drive"), cmd("show the dashboard"))
-        assertEquals(OpenScreen("home"), cmd("take me home"))
+        assertEquals(OpenScreen("home"), cmd("go home"))                     // the launcher's Home screen
+        assertEquals(OpenScreen("home"), cmd("open the home screen"))
+        assertEquals(OpenScreen("settings"), cmd("kholo settings"))            // the verb first, as it is also said
+        assertEquals(OpenScreen("trips"), cmd("dikhao my trips"))
+        assertEquals(OpenScreen("settings"), cmd("खोलो settings"))
+    }
+
+    @Test fun takeMeHomeDrivesHome() {
+        listOf("take me home", "Hey Meg, take me home please", "drive home", "let's go home", "head home", "ghar le chalo", "घर ले चलो")
+            .forEach { assertEquals(it, Navigate("home"), cmd(it)) }
+    }
+
+    @Test fun findSomethingNearby() {
+        val cases = listOf(
+            "find a petrol pump" to "petrol pump",
+            "find the nearest petrol pump" to "petrol pump",
+            "find me a coffee shop nearby" to "coffee shop",
+            "nearest ATM" to "atm",
+            "where is the nearest hospital" to "hospital",
+            "petrol pump near me" to "petrol pump",
+            "i need a pharmacy" to "pharmacy",
+            "paas mein ATM dhundo" to "atm",
+            "petrol pump dhundo" to "petrol pump",
+            "paas mein petrol pump kahan hai" to "petrol pump",
+            "koi chai ki dukaan dhundo" to "chai ki dukaan",
+        )
+        cases.forEach { (said, want) -> assertEquals(said, MegCommand.FindNearby(want), cmd(said)) }
+        assertNull(cmd("Aarav kahan hai"))                                       // a person, not a place to find
+        assertNull(cmd("find settings"))                                         // a screen is not a place to search for
+        assertEquals(AddStop("petrol pump"), cmd("raste mein petrol pump dhundo"))
     }
 
     @Test fun stopsAndEndingNavigation() {
@@ -81,7 +110,14 @@ class LocalGrammarTest {
         assertEquals(Volume(step = -2), cmd("awaaz thoda kam kar do"))
         assertEquals(Volume(step = 2), cmd("volume up"))
         assertEquals(Volume(step = 2), cmd("louder"))
-        assertEquals(Volume(level = 0), cmd("mute"))
+        assertEquals(MegCommand.Mute(true), cmd("mute"))
+        assertEquals(MegCommand.Mute(true), cmd("awaaz band karo"))
+        assertEquals(MegCommand.Mute(false), cmd("unmute"))
+        assertEquals(MegCommand.Mute(false), cmd("sound back on"))
+        assertEquals(MegCommand.Mute(false), cmd("awaaz chalu karo"))
+        assertEquals(Volume(level = 0), cmd("volume zero"))                    // a level, not a mute
+        listOf("volume max", "max volume", "full volume", "volume full", "volume maximum", "awaaz poori kar do", "turn it all the way up")
+            .forEach { assertEquals(it, Volume(level = Volume.MAX), cmd(it)) }
     }
 
     @Test fun cancelAndUnknown() {

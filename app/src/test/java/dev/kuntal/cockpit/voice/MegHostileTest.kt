@@ -95,7 +95,7 @@ class MegHostileTest {
     @Test fun hinglishBandKaroIsNeverTheWrongStop() {
         assertEquals(MegCommand.Media(MediaOp.Pause), cmd("gaana band karo"))
         assertEquals(MegCommand.StopNavigation, cmd("navigation band karo"))
-        assertEquals(MegCommand.Volume(level = 0), cmd("awaaz band karo"))
+        assertEquals(MegCommand.Mute(true), cmd("awaaz band karo"))
         assertNull(cmd("band karo"))                                                   // ambiguous: not guessed
     }
 

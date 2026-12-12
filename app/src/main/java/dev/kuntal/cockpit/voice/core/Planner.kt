@@ -5,6 +5,8 @@ sealed interface Effect {
     data class OpenScreen(val screen: String) : Effect
     data class SetVolume(val level: Int) : Effect
     data class StepVolume(val step: Int) : Effect
+    /** The real mute where the unit has one; unmuting restores the level from before. */
+    data class Mute(val on: Boolean) : Effect
     data class Media(val op: MediaOp) : Effect
     /** Open a URL in a given app ([pkg]) or whichever handles it: used for Maps navigation. */
     data class OpenUrl(val url: String, val pkg: String? = null, val fallback: String? = null) : Effect
@@ -68,17 +70,18 @@ object Planner {
                 val v = cmd.level.coerceIn(0, ctx.volumeMax)
                 Outcome.Done(listOf(Effect.SetVolume(v)), if (v == 0) r.muted() else r.volume(v))
             } else Outcome.Done(listOf(Effect.StepVolume(cmd.step)), if (cmd.step > 0) r.louder() else r.quieter())
+            is MegCommand.Mute -> Outcome.Done(listOf(Effect.Mute(cmd.on)), if (cmd.on) r.muted() else r.unmuted())
             is MegCommand.Media -> Outcome.Done(listOf(Effect.Media(cmd.op)), r.media(cmd.op))
             is MegCommand.Navigate -> {
                 val nav = NavSession(cmd.query, titleCase(cmd.query))
                 Outcome.Done(listOf(navigateEffect(nav)), r.navigating(nav.label), nav = nav)
             }
-            is MegCommand.AddStop -> {
-                val nav = ctx.nav ?: return Outcome.Say(r.noTrip())
-                if (nav.stops.size >= NavSession.MAX_STOPS) return Outcome.Say(r.tooManyStops(NavSession.MAX_STOPS))
-                val next = nav.withStop(cmd.query)
-                Outcome.Done(listOf(navigateEffect(next)), r.stopAdded(cmd.query, nav.label), nav = next)
-            }
+            is MegCommand.AddStop -> ctx.nav?.let { addStop(it, cmd.query, r) } ?: Outcome.Say(r.noTrip())
+            // On a trip, "find a petrol pump" is a stop on the way; otherwise Maps lists the nearest ones and the driver picks.
+            is MegCommand.FindNearby -> ctx.nav?.let { addStop(it, cmd.query, r) } ?: Outcome.Done(
+                listOf(Effect.OpenUrl(TaskSpecs.mapsSearchNearby(cmd.query), TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.geoSearch(cmd.query))),
+                r.searchingNearby(cmd.query),
+            )
             // 4.7: clears the trip and goes back to Home. No public API lets a launcher end Google Maps' navigation, so she says Maps
             // still has to be told, rather than "navigation stopped". Meg cannot see a trip started in Maps by hand either: no "no trip".
             MegCommand.StopNavigation -> Outcome.Done(listOf(Effect.OpenScreen("home")), r.navStopped(), clearNav = true)
@@ -87,6 +90,12 @@ object Planner {
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
             MegCommand.Yes, is MegCommand.Pick -> Outcome.Say(r.notSure())
         }
+    }
+
+    private fun addStop(nav: NavSession, query: String, r: Replies): Outcome {
+        if (nav.stops.size >= NavSession.MAX_STOPS) return Outcome.Say(r.tooManyStops(NavSession.MAX_STOPS))
+        val next = nav.withStop(query)
+        return Outcome.Done(listOf(navigateEffect(next)), r.stopAdded(query, nav.label), nav = next)
     }
 
     /**

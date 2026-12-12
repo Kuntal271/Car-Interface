@@ -9,14 +9,20 @@ enum class MediaOp { Play, Pause, Next, Prev }
 sealed interface MegCommand {
     /** [screen] is a [Screens] key: home, drive, car, media, phone, maps, apps, settings, trips, parking, diagnostics, sound, radio. */
     data class OpenScreen(val screen: String) : MegCommand
-    /** An absolute [level] (0..30, clamped by the device), or a relative [step] when [level] is null. */
-    data class Volume(val level: Int? = null, val step: Int = 0) : MegCommand
+    /** An absolute [level] (0..30, clamped by the device; [MAX] is the top of the unit's scale), or a relative [step] when [level] is null. */
+    data class Volume(val level: Int? = null, val step: Int = 0) : MegCommand {
+        companion object { const val MAX = Int.MAX_VALUE }
+    }
+    /** Mute ([on]) or unmute: unmuting brings back the level from before the mute, not a guess. */
+    data class Mute(val on: Boolean) : MegCommand
     data class Media(val op: MediaOp) : MegCommand
     /** Start navigation from the current location to whatever [query] names ("Phoenix", "airport", "Indiranagar metro"). */
     data class Navigate(val query: String) : MegCommand
     /** Add a stop on the active route ("petrol pump", "ATM"). */
     data class AddStop(val query: String) : MegCommand
     data object StopNavigation : MegCommand
+    /** "Find a petrol pump": a stop on the trip when one is running, otherwise a search for [query] near the car in Maps. */
+    data class FindNearby(val query: String) : MegCommand
     /** Call the contact whose name was spoken. */
     data class Call(val name: String) : MegCommand
     /** Search the music app (YouTube Music by default) and play the best match. */

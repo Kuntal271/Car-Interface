@@ -17,7 +17,8 @@ object LocalGrammar {
 
     private fun rules(s: String): MegCommand? {
         commandOnTheWay(s)?.let { return rules(it) }
-        return CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: openScreen(s) ?: call(s) ?: playMusic(s) ?: navigate(s)
+        return CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: goHome(s) ?: openScreen(s) ?: call(s) ?: findNearby(s) ?:
+            playMusic(s) ?: navigate(s)
     }
 
     /** An answer while Meg waits for one: yes, no, cancel or the n-th option. Returns null for anything else (it may be an option's name). */
@@ -96,7 +97,11 @@ object LocalGrammar {
         }
         if (s in setOf("quieter", "turn it down", "turn down the volume", "turn the volume down", "decrease the volume", "decrease volume",
                 "lower the volume")) return MegCommand.Volume(step = -2)
-        if (s in setOf("mute", "mute it", "awaaz band karo", "awaaz band", "sound off")) return MegCommand.Volume(level = 0)
+        if (s in MUTE) return MegCommand.Mute(true)
+        if (s in UNMUTE) return MegCommand.Mute(false)
+        if (s in FULL_VOLUME) return MegCommand.Volume(level = MegCommand.Volume.MAX)
+        Regex("^$noun (?:ko )?(max|maximum|full|poora|poori|puri|pura|full on|sabse tez|पूरी|फुल)(?: kar do| karo| kijiye| कर दो| करो)?$").matchEntire(s)
+            ?.let { return MegCommand.Volume(level = MegCommand.Volume.MAX) }
         return null
     }
 
@@ -144,7 +149,46 @@ object LocalGrammar {
             ?.let { m -> Screens.find(m.groupValues[1])?.let { return MegCommand.OpenScreen(it) } }
         Regex("^(.+?)(?: screen| page)? (?:kholo|khol do|dikhao|dikha do|pe jao|par jao|pe chalo|kholiye|खोलो|दिखाओ)$").matchEntire(s)
             ?.let { m -> Screens.find(m.groupValues[1])?.let { return MegCommand.OpenScreen(it) } }
+        // "kholo settings", "dikhao trips": the verb first, as people also say it.
+        Regex("^(?:kholo|khol do|dikhao|dikha do|kholiye|खोलो|दिखाओ) (?:the |my |mera |meri )?(.+?)(?: screen| page| app)?$").matchEntire(s)
+            ?.let { m -> Screens.find(m.groupValues[1])?.let { return MegCommand.OpenScreen(it) } }
         return null
+    }
+
+    /**
+     * "Take me home" is a drive to the place Maps has saved as Home, not the launcher's Home screen ("go home", "home screen" stay the
+     * screen). Checked before screens, since "home" is also a screen's name.
+     */
+    private fun goHome(s: String): MegCommand? =
+        if (s in setOf("take me home", "take me back home", "drive home", "drive me home", "let s go home", "lets go home", "let s head home",
+                "head home", "navigate me home", "directions home", "directions to home", "route home", "take me to my home", "ghar le chalo",
+                "ghar chalo", "mujhe ghar le chalo", "ghar jana hai", "ghar jaana hai", "घर ले चलो", "घर चलो")) MegCommand.Navigate("home") else null
+
+    /** "Find a petrol pump", "nearest ATM", "petrol pump near me", "paas mein ATM dhundo": somewhere near the car, not a named place. */
+    /**
+     * "petrol pump dhundo" on its own is a search; "kahan hai" and "chahiye" only with "paas mein" / "nearest" in front ("Aarav kahan
+     * hai" is not a place to find).
+     */
+    private fun hinglishNearby(s: String): String? {
+        val m = Regex("^(?<near>paas mein |paas me |aas paas |aaspaas |nearest |sabse paas (?:ka |ki |wala |wali )?)?(?:koi |ek )?(?<what>.+?) " +
+            "(?<verb>dhundo|dhoondo|dhoondho|dhund do|ढूंढो|kahan hai|kaha hai|कहाँ है|chahiye|चाहिए)$").matchEntire(s) ?: return null
+        val nearWord = m.groups["near"] != null
+        val search = m.groups["verb"]?.value in setOf("dhundo", "dhoondo", "dhoondho", "dhund do", "ढूंढो")
+        return m.groups["what"]?.value?.takeIf { nearWord || search }
+    }
+
+    private fun findNearby(s: String): MegCommand? {
+        val article = "(?:a |an |the |me a |me an |me the |some |koi |ek )?"
+        val near = "(?: near me| nearby| near here| around here| close by| around| near by| paas mein| paas me| aas paas| aaspaas)?"
+        val verb = "(?:find|search for|look for|search|locate|show me|show|where is|where s|wheres|i need)"
+        val found = Regex("^$verb $article(?:nearest |closest |nearby |near by )(.+?)$near$").matchEntire(s)?.groupValues?.get(1)
+            ?: Regex("^(?:find|search for|look for|locate|i need) $article(.+?)$near$").matchEntire(s)?.groupValues?.get(1)
+            ?: Regex("^(?:the )?(?:nearest|closest) (.+?)$near$").matchEntire(s)?.groupValues?.get(1)
+            ?: Regex("^$article(.+?) (?:near me|nearby|near here|around here|close by)$").matchEntire(s)?.groupValues?.get(1)
+            ?: hinglishNearby(s)
+        val q = found?.trim()?.removePrefix("the ")?.trim() ?: return null
+        return q.takeIf { it.isNotEmpty() && it !in CUT_OFF && Screens.find(it) == null && it.substringBefore(' ') !in VERBS }
+            ?.let { MegCommand.FindNearby(it) }
     }
 
     private fun navigate(s: String): MegCommand? {
@@ -181,6 +225,14 @@ object LocalGrammar {
     private val CUT_OFF = setOf("to", "the", "a", "an", "there", "here", "it", "that", "this")
     /** First words of a command; "<command> on the way" is that command, not a stop. */
     private val VERBS = setOf("play", "call", "phone", "dial", "ring", "navigate", "open", "show", "set", "volume", "go", "take", "skip", "pause")
+
+    private val MUTE = setOf("mute", "mute it", "mute the music", "mute the sound", "mute the volume", "mute karo", "mute kar do",
+        "awaaz band karo", "awaaz band", "awaaz band kar do", "sound off", "sound band karo", "आवाज़ बंद करो", "आवाज बंद करो")
+    private val UNMUTE = setOf("unmute", "unmute it", "un mute", "unmute the music", "unmute the sound", "unmute karo", "unmute kar do",
+        "sound on", "sound back on", "turn the sound back on", "turn the sound on", "awaaz chalu karo", "awaaz chalu", "awaaz wapas karo",
+        "awaaz wapas lao", "आवाज़ चालू करो", "आवाज चालू करो")
+    private val FULL_VOLUME = setOf("full volume", "max volume", "maximum volume", "volume all the way up", "turn it all the way up",
+        "turn the volume all the way up", "full awaaz", "poori awaaz", "puri awaaz", "poori awaaz karo", "full awaaz karo")
 
     private val YES = setOf("yes", "yeah", "yep", "yup", "sure", "ok", "okay", "do it", "go ahead", "haan", "han", "haa", "ha", "haanji", "haan ji",
         "ji haan", "ji", "theek hai", "thik hai", "kar do", "karo", "bilkul", "हाँ", "हां", "जी", "ठीक है", "कर दो")
