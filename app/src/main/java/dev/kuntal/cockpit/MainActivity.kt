@@ -12,6 +12,7 @@ import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -110,7 +111,10 @@ class MainActivity : ComponentActivity() {
         if (intent.hasCategory(Intent.CATEGORY_HOME) && intent.getStringExtra("screen") == null) homePresses.intValue++
     }
 
-    override fun onStart() { super.onStart(); meter?.start() }
+    // The same ViewModel CockpitApp gets from viewModel(). Media access and YouTube Music are re-checked when the app comes back
+    // (from Settings, the store, a full-screen app), never on a timer.
+    private val vm: CockpitViewModel by viewModels()
+    override fun onStart() { super.onStart(); meter?.start(); vm.onForeground() }
     override fun onStop() { meter?.stop(); super.onStop() }
     override fun onDestroy() { meter?.release(); megSay?.let { runCatching { unregisterReceiver(it) } }; super.onDestroy() }
 

@@ -8,6 +8,7 @@ import dev.kuntal.cockpit.vehicle.canbox.ClimateReading
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -285,37 +286,33 @@ class MediaAccessHostileTest {
 
     @Test fun revokedAccessDropsThePlayerAndARegrantPicksItUpAgain() = kotlinx.coroutines.test.runTest {
         var granted = true
-        var tickThrows = false
-        var registered = 0; var released = 0
+        var registered = 0; var released = 0; var checks = 0
         var state: String? = null
         var access = false
+        val resumes = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+        fun resume() { resumes.trySend(Unit); runCurrent() }
         val job = launch {
             SessionAccess.run(
                 register = { if (granted) { registered++; state = "player"; true } else false },
-                stillAllowed = { granted },
-                onTick = { if (tickThrows) throw SecurityException("a session query after revocation") },
+                stillAllowed = { checks++; granted },
                 release = { released++ },
                 onLost = { state = null; access = false },
                 onGranted = { access = true },
-                tickMs = 1_000, checkEvery = 5,
+                awaitResume = { resumes.receive() },
             )
         }
-        advanceTimeBy(10_500); assertTrue(access); assertEquals("player", state); assertEquals(1, registered)
-        granted = false                             // the owner turns notification access off in Settings
-        advanceTimeBy(6_000)                        // the next check (within checkEvery ticks) notices
+        runCurrent(); assertTrue(access); assertEquals("player", state); assertEquals(1, registered)
+        advanceTimeBy(60_000); assertEquals("no polling while the app stays in front", 0, checks)
+        granted = false                             // the owner turns notification access off in Settings...
+        resume()                                    // ...and comes back: the resume check notices
         assertFalse(access); assertNull("no stale player on screen", state); assertEquals(1, released)
         advanceTimeBy(30_000); assertEquals("waiting, not re-registering", 1, registered)
+        resume(); assertEquals("still refused: asked once at the resume, no retry loop", 1, registered); assertFalse(access)
         granted = true                              // back from Settings: picked up again without a restart
-        advanceTimeBy(1_500)
+        resume()
         assertTrue(access); assertEquals("player", state); assertEquals(2, registered)
-        // revoked again, and this time a tick runs into it first (a session call throws): no crash, the same clean drop
-        granted = false; tickThrows = true
-        advanceTimeBy(1_100)
-        assertFalse(access); assertNull(state); assertEquals(2, released)
-        granted = true; tickThrows = false
-        advanceTimeBy(1_100); assertTrue(access); assertEquals(3, registered)
-        job.cancel(); advanceTimeBy(1)
-        assertEquals("cancelling releases the subscription", 3, released)
+        job.cancel(); runCurrent()
+        assertEquals("cancelling releases the subscription", 2, released)
     }
 }
 

@@ -82,7 +82,9 @@ fun MediaRoute(
     modifier: Modifier = Modifier,
 ) {
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<dev.kuntal.cockpit.data.MediaState?>(null) }
-    val st by (media?.state ?: none).collectAsStateWithLifecycle()
+    val st = (media?.state ?: none).collectAsStateWithLifecycle()
+    // only "is there a player" matters here: a position tick must not recompose this branch (MediaScreen reads its own leaves)
+    val empty by remember { derivedStateOf { st.value == null } }
     when {
         media?.needsAccess == true -> Box(modifier.fillMaxSize()) {
             WaitingCard(
@@ -93,7 +95,7 @@ fun MediaRoute(
             PillBtn(504, 560, 280, "Allow access", onGrantAccess, ic = Ic.Key, primary = true)
             GetMusicBtn(music)
         }
-        media != null && st == null -> MediaScreen(null, volume, eqPreset, onSound, onRadio, onOpenPlayer, music)      // the "waiting" card
+        media != null && empty -> MediaScreen(null, volume, eqPreset, onSound, onRadio, onOpenPlayer, music)      // the "waiting" card
         else -> MediaScreen(media, volume, eqPreset, onSound, onRadio, onOpenPlayer, music)
     }
 }
@@ -139,7 +141,7 @@ fun MediaScreen(
         if (music.installed) OptionChip(46, 497, 140, "Video", Ic.Video, false, music.onShow, h = 36)
         else OptionChip(46, 497, 290, "Get YouTube Music", Ic.Music, false, music.onGet, h = 36)
         VolumeAndOptions(media, st, volume, eqPreset, onSound)
-        RightPanel(media, music.library)
+        RightPanel(media, st, music.library)
     }
 }
 
@@ -206,7 +208,7 @@ private fun VolumeAndOptions(media: MediaSource, st: State<MediaState?>, volume:
  * that is refused, empty or still loading shows no tab at all.
  */
 @Composable
-private fun RightPanel(media: MediaSource, library: MusicLibrary?) {
+private fun RightPanel(media: MediaSource, st: State<MediaState?>, library: MusicLibrary?) {
     val p = LocalPalette.current
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<LibraryState>(LibraryState.Unavailable) }
     val lib by (library?.state ?: none).collectAsStateWithLifecycle()
@@ -214,11 +216,11 @@ private fun RightPanel(media: MediaSource, library: MusicLibrary?) {
     var showLibrary by rememberSaveable { mutableStateOf(false) }
     if (ready == null) {
         Txt("Up next", 26, 29, p.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
-        Queue(media)
+        Queue(media, st)
         return
     }
     TabPills(718, 92, listOf(false, true), showLibrary, { if (it) "Library" else "Up next" }, h = 40) { showLibrary = it }
-    if (showLibrary) LibraryList(ready.rows) { id -> library?.play(id) } else Queue(media)
+    if (showLibrary) LibraryList(ready.rows) { id -> library?.play(id) } else Queue(media, st)
 }
 
 @Composable
@@ -243,10 +245,9 @@ private fun LibraryList(rows: List<LibRow>, onPlay: (String) -> Unit) {
 }
 
 @Composable
-private fun Queue(media: MediaSource) {
+private fun Queue(media: MediaSource, st: State<MediaState?>) {       // the screen's own collector, not a third one
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
-    val st = media.state.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
     val n by remember { derivedStateOf { st.value?.queue?.size ?: 0 } }
     LiveTxt({ val a = list.firstVisibleItemIndex; "${a + 1}\u2013${minOf(a + 8, n)} of $n" }, 19, 21, p.dim, Modifier.at(924, 98).width(200.dp), align = TextAlign.End)
