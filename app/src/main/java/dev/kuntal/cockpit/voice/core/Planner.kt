@@ -12,6 +12,10 @@ sealed interface Effect {
     data class OpenUrl(val url: String, val pkg: String? = null, val fallback: String? = null) : Effect
     data class Call(val number: String) : Effect
     data class PlayFromSearch(val query: String, val pkg: String) : Effect
+    /** Seek, restart, shuffle, repeat or like on the player that is playing now. */
+    data class Control(val ctl: MediaCtl) : Effect
+    data class YouTubeSearch(val query: String) : Effect
+    data class ShowApp(val pkg: String) : Effect
 }
 
 /** A choice or yes/no Meg asks about, answered by voice. */
@@ -87,6 +91,9 @@ object Planner {
             MegCommand.StopNavigation -> Outcome.Done(listOf(Effect.OpenScreen("home")), r.navStopped(), clearNav = true)
             is MegCommand.Call -> call(cmd.name, ctx, r)
             is MegCommand.PlayMusic -> Outcome.Done(listOf(Effect.PlayFromSearch(cmd.query, ctx.musicApp)), r.playing(titleCase(cmd.query)))
+            is MegCommand.Control -> Outcome.Done(listOf(Effect.Control(cmd.ctl)), r.control(cmd.ctl))
+            is MegCommand.PlayOnYouTube -> Outcome.Done(listOf(Effect.YouTubeSearch(cmd.query)), r.youTubeSearch(titleCase(cmd.query)))
+            is MegCommand.ShowApp -> Outcome.Done(listOf(Effect.ShowApp(cmd.pkg)), r.showApp(cmd.pkg, cmd.video))
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
             MegCommand.Yes, is MegCommand.Pick -> Outcome.Say(r.notSure())
         }

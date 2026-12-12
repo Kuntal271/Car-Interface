@@ -4,6 +4,8 @@ package dev.kuntal.cockpit.voice.core
  * Meg's short replies: one sentence, in the turn's language. Hindi and Hinglish turns get Hinglish in Latin script (the captions);
  * the voice reads the same text in V0 (Android TTS, hi-IN). Kept apart from the planner so the wording can be reviewed in one place.
  */
+private const val SECONDS_PER_MINUTE = 60
+
 class Replies(private val lang: Lang) {
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
 
@@ -19,6 +21,30 @@ class Replies(private val lang: Lang) {
         MediaOp.Pause -> t("Paused.", "Gaana rok diya.")
         MediaOp.Play -> t("Playing.", "Gaana chala diya.")
     }
+    fun control(c: MediaCtl) = when (c) {
+        is MediaCtl.SeekBy -> if (c.sec >= 0) t("Forward ${span(c.sec)}.", "${span(c.sec)} aage.") else t("Back ${span(-c.sec)}.", "${span(-c.sec)} peeche.")
+        MediaCtl.Restart -> t("From the top.", "Shuru se chala diya.")
+        is MediaCtl.Shuffle -> if (c.on) t("Shuffle on.", "Shuffle chalu.") else t("Shuffle off.", "Shuffle band.")
+        is MediaCtl.Repeat -> when (c.mode) {
+            Loop.One -> t("Repeating this song.", "Yeh gaana repeat pe.")
+            Loop.All -> t("Repeating the playlist.", "Poori playlist repeat pe.")
+            Loop.Off -> t("Repeat off.", "Repeat band.")
+        }
+        is MediaCtl.Like -> if (c.up) t("Liked.", "Like kar diya.") else t("Okay, thumbs down.", "Theek hai, dislike kar diya.")
+    }
+    private fun span(sec: Int) = if (sec >= SECONDS_PER_MINUTE && sec % SECONDS_PER_MINUTE == 0) {
+        val m = sec / SECONDS_PER_MINUTE
+        if (m == 1) "1 minute" else "$m minutes"
+    } else "$sec seconds"
+    /** YouTube opens on the search: it does not start a video on its own, so she says to tap one. */
+    fun youTubeSearch(q: String) = t("Searching YouTube for $q. Tap a video to play it.", "$q YouTube pe search kiya. Video tap kijiye.")
+    fun showApp(pkg: String, video: Boolean) = when {
+        video -> t("Here's YouTube Music. Tap Video at the top to watch.", "YouTube Music khol diya. Upar Video tap kijiye.")
+        pkg == TaskSpecs.YOUTUBE -> t("Opening YouTube.", "YouTube khol diya.")
+        else -> t("Opening YouTube Music.", "YouTube Music khol diya.")
+    }
+    /** The player did not take the control (no like button offered, nothing playing). */
+    fun controlUnsupported() = t("The music app didn't let me do that.", "Music app ne yeh karne nahi diya.")
     fun navigating(place: String) = t("Starting navigation to $place.", "Chalo, $place. Navigation shuru.")
     fun stopAdded(stop: String, dest: String) = t("Added a stop for $stop on the way to $dest.", "Raste mein $stop ka stop add kar diya.")
     fun searchingNearby(q: String) = t("Looking for $q near you in Maps.", "Paas mein $q Maps pe dhoond rahi hoon.")

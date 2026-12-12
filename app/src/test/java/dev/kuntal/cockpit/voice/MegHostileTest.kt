@@ -268,7 +268,7 @@ class MegHostileTest {
         assertEquals(MegCommand.Media(MediaOp.Pause), cmd("stop the song"))               // was null
         assertEquals(MegCommand.Media(MediaOp.Pause), cmd("gaana band"))
         assertNull(cmd("play that"))                                                      // was PlayMusic("that")
-        assertNull(cmd("play again"))
+        assertEquals(MegCommand.Control(dev.kuntal.cockpit.voice.core.MediaCtl.Restart), cmd("play again"))      // start the song over
         assertNull(cmd("play on youtube music"))                                          // was PlayMusic("on youtube music")
         assertEquals(MegCommand.PlayMusic("kesariya"), cmd("play kesariya"))
     }

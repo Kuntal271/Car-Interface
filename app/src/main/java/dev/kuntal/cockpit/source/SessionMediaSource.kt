@@ -3,6 +3,8 @@ package dev.kuntal.cockpit.source
 import android.content.ComponentName
 import android.content.Context
 import android.media.MediaMetadata
+import android.media.Rating
+import android.os.Bundle
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
@@ -14,6 +16,8 @@ import dev.kuntal.cockpit.data.MediaKind
 import dev.kuntal.cockpit.data.MediaReducer
 import dev.kuntal.cockpit.data.MediaSource
 import dev.kuntal.cockpit.data.MediaState
+import dev.kuntal.cockpit.data.PlayerActions
+import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.SessionAccess
 import dev.kuntal.cockpit.data.SessionMapping
 import dev.kuntal.cockpit.data.SessionSnapshot
@@ -50,10 +54,25 @@ class SessionMediaSource(context: Context) : MediaSource {
         c?.queue?.getOrNull(index)?.let { q -> c.act { it.skipToQueueItem(q.queueId) } }
     }
 
-    // The platform session API has no shuffle or repeat control (only the androidx compat library adds it); the player's own
-    // screen keeps those. The buttons stay inert rather than pretend.
-    override fun setShuffle(on: Boolean) = Unit
-    override fun cycleRepeat() = Unit
+    // The platform session API has no shuffle or repeat control; players built on androidx media (YouTube Music among them) take
+    // them as the compat library's custom actions. A player that does not simply ignores them. The session does not report the
+    // mode back, so the Repeat button cycles from what was last sent.
+    override fun setShuffle(on: Boolean) = custom(PlayerActions.SET_SHUFFLE) { putInt(PlayerActions.ARG_SHUFFLE, PlayerActions.shuffleArg(on)) }
+    private var repeatSent = RepeatMode.Off
+    override fun cycleRepeat() = setRepeat(MediaReducer.repeatNext(repeatSent))
+    override fun setRepeat(mode: RepeatMode) {
+        repeatSent = mode
+        custom(PlayerActions.SET_REPEAT) { putInt(PlayerActions.ARG_REPEAT, PlayerActions.repeatArg(mode)) }
+    }
+    override fun like(up: Boolean): Boolean {
+        val c = watcher.controller ?: return false
+        val offered = c.playbackState?.customActions.orEmpty().map { it.action to it.name.toString() }
+        PlayerActions.likeAction(offered, up)?.let { id -> c.act { it.sendCustomAction(id, null) }; return true }
+        if (c.ratingType != Rating.RATING_THUMB_UP_DOWN) return false
+        c.act { it.setRating(Rating.newThumbRating(up)) }
+        return true
+    }
+    private fun custom(action: String, args: Bundle.() -> Unit) = watcher.controller.act { it.sendCustomAction(action, Bundle().apply(args)) }
     override fun setKind(kind: MediaKind) = Unit           // a real player is what it is; the tabs only label it
 
     private companion object { const val MS = 1000L }

@@ -17,8 +17,8 @@ object LocalGrammar {
 
     private fun rules(s: String): MegCommand? {
         commandOnTheWay(s)?.let { return rules(it) }
-        return CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: goHome(s) ?: openScreen(s) ?: call(s) ?: findNearby(s) ?:
-            playMusic(s) ?: navigate(s)
+        return CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: goHome(s) ?: openScreen(s) ?: call(s) ?:
+            youTube(s) ?: findNearby(s) ?: playMusic(s) ?: navigate(s)
     }
 
     /** An answer while Meg waits for one: yes, no, cancel or the n-th option. Returns null for anything else (it may be an option's name). */
@@ -122,6 +122,60 @@ object LocalGrammar {
         else -> null
     }
 
+    /** Seek, start over, shuffle, repeat, like: the player's own controls, by voice. */
+    private fun control(s: String): MegCommand? {
+        seek(s)?.let { return MegCommand.Control(MediaCtl.SeekBy(it)) }
+        val ctl = when (s) {
+            in RESTART -> MediaCtl.Restart
+            in SHUFFLE_ON -> MediaCtl.Shuffle(true)
+            in SHUFFLE_OFF -> MediaCtl.Shuffle(false)
+            in REPEAT_ONE -> MediaCtl.Repeat(Loop.One)
+            in REPEAT_ALL -> MediaCtl.Repeat(Loop.All)
+            in REPEAT_OFF -> MediaCtl.Repeat(Loop.Off)
+            in LIKE -> MediaCtl.Like(true)
+            in DISLIKE -> MediaCtl.Like(false)
+            else -> null
+        }
+        return ctl?.let { MegCommand.Control(it) }
+    }
+
+    /** Seconds to seek: "forward 30 seconds", "go back 10 seconds", "30 second aage", "rewind"; null when it is not a seek. */
+    private fun seek(s: String): Int? {
+        if (s in setOf("rewind", "rewind a bit", "go back a bit", "thoda peeche", "thoda peeche karo")) return -SEEK_DEFAULT_BACK
+        if (s in setOf("fast forward", "skip ahead", "forward a bit", "thoda aage", "thoda aage karo")) return SEEK_DEFAULT_AHEAD
+        val amount = "(\\w+|twenty \\w+|thirty|forty|fifty|sixty) (seconds|second|secs|sec|minutes|minute|mins|min)"
+        val fwd = Regex("^(?:skip |go |jump |fast )?(?:forward|ahead|aage)(?: by)? $amount$").matchEntire(s)
+            ?: Regex("^$amount (?:forward|ahead|aage)(?: karo| kar do| jao)?$").matchEntire(s)
+        val back = Regex("^(?:go |jump |skip )?(?:back|backward|backwards|rewind|peeche|piche)(?: by)? $amount$").matchEntire(s)
+            ?: Regex("^$amount (?:back|backward|backwards|peeche|piche)(?: karo| kar do| jao)?$").matchEntire(s)
+        val m = fwd ?: back ?: return null
+        val n = number(m.groupValues[1]) ?: TENS[m.groupValues[1]] ?: return null
+        val sec = if (m.groupValues[2].startsWith("min")) n * SECONDS_PER_MINUTE else n
+        return if (fwd != null) sec else -sec
+    }
+
+    /** "open YouTube Music", "show the video", "open YouTube": the app itself in front. */
+    private fun showApp(s: String): MegCommand? = when {
+        s in VIDEO -> MegCommand.ShowApp(TaskSpecs.YOUTUBE_MUSIC, video = true)
+        Regex("^(?:open|show|show me|launch|go to|switch to) (?:the )?(?:youtube music|yt music)(?: app)?$").matches(s) ||
+            Regex("^(?:youtube music|yt music)(?: app)? (?:kholo|khol do|dikhao|kholiye|खोलो)$").matches(s) ->
+            MegCommand.ShowApp(TaskSpecs.YOUTUBE_MUSIC)
+        Regex("^(?:open|show|launch|go to|switch to) (?:the )?youtube(?: app)?$").matches(s) ||
+            Regex("^youtube(?: app)? (?:kholo|khol do|dikhao|kholiye|खोलो)$").matches(s) -> MegCommand.ShowApp(TaskSpecs.YOUTUBE)
+        else -> null
+    }
+
+    /** "play X on YouTube", "search YouTube for X", "YouTube pe X lagao": the video app, not YouTube Music. */
+    private fun youTube(s: String): MegCommand? {
+        val q = Regex("^(?:play|search|search for|find|show me|show|watch|put on|open) (.+?) on youtube$").matchEntire(s)?.groupValues?.get(1)
+            ?: Regex("^(?:search youtube for|search on youtube for|youtube search|look up on youtube) (.+)$").matchEntire(s)?.groupValues?.get(1)
+            ?: Regex("^youtube (?:pe|par|par se|mein|पर|पे) (.+?)(?: lagao| chalao| dikhao| search karo| dhundo| bajao| लगाओ| चलाओ| दिखाओ)$")
+                .matchEntire(s)?.groupValues?.get(1)
+            ?: Regex("^(.+?) youtube (?:pe|par|mein|पर|पे) (?:lagao|chalao|dikhao|search karo|dhundo|bajao|लगाओ|चलाओ|दिखाओ)$")
+                .matchEntire(s)?.groupValues?.get(1)
+        return q?.trim()?.takeIf { it.isNotEmpty() && it !in CUT_OFF && it !in GENERIC_MUSIC }?.let { MegCommand.PlayOnYouTube(it) }
+    }
+
     private fun call(s: String): MegCommand? {
         Regex("^(?:call|phone|dial|ring|give a call to|make a call to) (.+?)(?: now| on (?:his|her|their) (?:mobile|phone))?$").matchEntire(s)
             ?.let { m -> return nameOrNull(m.groupValues[1])?.let { MegCommand.Call(it) } }
@@ -132,7 +186,8 @@ object LocalGrammar {
 
     private fun playMusic(s: String): MegCommand? {
         Regex("^play (?:the song |the album |songs by |music by |some )?(.+?)(?: on (?:youtube music|yt music|youtube))?(?: songs| song)?$").matchEntire(s)?.let { m ->
-            val q = m.groupValues[1]
+            // "my liked songs" is YouTube Music's playlist by that name: the trailing "songs" stays on.
+            val q = m.groupValues[1].let { if (it.endsWith("liked") && s.endsWith("liked songs")) "$it songs" else it }
             if (q !in GENERIC_MUSIC && q !in CUT_OFF) return MegCommand.PlayMusic(q)
         }
         Regex("^(.+?) (?:ka|ki|ke|का|की|के) (?:koi |kuch |ek )?(?:gaana|gana|gaane|gane|song|songs|music|गाना|गाने) (?:lagao|chalao|bajao|sunao|play karo|laga do|chala do|baja do|suna do|लगाओ|चलाओ|बजाओ|सुनाओ)$").matchEntire(s)
@@ -225,6 +280,34 @@ object LocalGrammar {
     private val CUT_OFF = setOf("to", "the", "a", "an", "there", "here", "it", "that", "this")
     /** First words of a command; "<command> on the way" is that command, not a stop. */
     private val VERBS = setOf("play", "call", "phone", "dial", "ring", "navigate", "open", "show", "set", "volume", "go", "take", "skip", "pause")
+
+    private const val SEEK_DEFAULT_BACK = 10
+    private const val SEEK_DEFAULT_AHEAD = 30
+    private const val SECONDS_PER_MINUTE = 60
+    private val TENS = mapOf("thirty" to 30, "forty" to 40, "fifty" to 50, "sixty" to 60)
+    private val RESTART = setOf("replay", "replay this", "replay this song", "replay the song", "restart", "restart the song",
+        "restart song", "restart this song", "start again", "start the song again", "start over", "from the beginning", "from the start",
+        "play from the beginning", "play it again", "play again", "play this again", "play the song again", "phir se chalao", "phir se bajao",
+        "shuru se chalao", "shuru se", "dobara chalao", "dobara bajao", "gaana phir se", "gaana phir se chalao", "फिर से चलाओ")
+    private val SHUFFLE_ON = setOf("shuffle", "shuffle on", "turn on shuffle", "turn shuffle on", "shuffle the songs", "shuffle songs",
+        "shuffle my music", "shuffle karo", "shuffle kar do", "shuffle chalu karo")
+    private val SHUFFLE_OFF = setOf("shuffle off", "turn off shuffle", "turn shuffle off", "stop shuffling", "no shuffle", "shuffle band karo",
+        "shuffle band kar do", "shuffle hatao")
+    private val REPEAT_ONE = setOf("repeat this song", "repeat this", "repeat song", "repeat the song", "repeat one", "loop this song",
+        "loop this", "put this on repeat", "put this song on repeat", "on repeat", "repeat karo", "yeh gaana repeat karo", "ye gaana repeat karo",
+        "gaana repeat karo", "repeat kar do")
+    private val REPEAT_ALL = setOf("repeat all", "repeat the playlist", "repeat playlist", "repeat the queue", "loop the playlist",
+        "loop all", "sab repeat karo", "playlist repeat karo")
+    private val REPEAT_OFF = setOf("repeat off", "turn off repeat", "turn repeat off", "stop repeating", "no repeat", "repeat band karo",
+        "repeat band kar do", "repeat hatao")
+    private val LIKE = setOf("like this song", "like this", "like the song", "like it", "i like this song", "i like this", "i like this one",
+        "thumbs up", "add to liked songs", "add this to liked songs", "add this to my liked songs", "save this song", "love this song",
+        "i love this song", "yeh gaana pasand hai", "ye gaana pasand hai", "gaana like karo", "like karo", "like kar do", "ये गाना पसंद है")
+    private val DISLIKE = setOf("dislike this", "dislike this song", "dislike", "thumbs down", "i don t like this song", "i don t like this",
+        "i dont like this song", "i dont like this", "don t play this again", "dont play this again", "yeh gaana pasand nahi",
+        "ye gaana pasand nahi", "yeh gaana pasand nahi hai", "dislike karo", "dislike kar do")
+    private val VIDEO = setOf("show the video", "show video", "show me the video", "switch to video", "play the video", "video mode",
+        "watch the video", "show the music video", "video dikhao", "video chalao", "gaane ka video dikhao", "वीडियो दिखाओ")
 
     private val MUTE = setOf("mute", "mute it", "mute the music", "mute the sound", "mute the volume", "mute karo", "mute kar do",
         "awaaz band karo", "awaaz band", "awaaz band kar do", "sound off", "sound band karo", "आवाज़ बंद करो", "आवाज बंद करो")

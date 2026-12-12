@@ -99,7 +99,10 @@ import androidx.compose.runtime.DisposableEffect
 import dev.kuntal.cockpit.data.KeyPress
 import dev.kuntal.cockpit.ui.voice.MegLayer
 import dev.kuntal.cockpit.voice.android.Meg
+import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.voice.android.MegHost
+import dev.kuntal.cockpit.voice.core.Loop
+import dev.kuntal.cockpit.voice.core.MediaCtl
 import dev.kuntal.cockpit.voice.core.MediaOp
 
 @Composable
@@ -203,6 +206,16 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             val m = data.media ?: return false
             when (op) { MediaOp.Play -> m.play(); MediaOp.Pause -> m.pause(); MediaOp.Next -> m.next(); MediaOp.Prev -> m.prev() }
             return true
+        }
+        override fun control(ctl: MediaCtl): Boolean {
+            val m = data.media ?: return false
+            return when (ctl) {
+                is MediaCtl.SeekBy -> m.seekBy(ctl.sec)
+                MediaCtl.Restart -> m.state.value?.canSeek == true && run { m.seekTo(0); true }
+                is MediaCtl.Shuffle -> { m.setShuffle(ctl.on); true }
+                is MediaCtl.Repeat -> { m.setRepeat(when (ctl.mode) { Loop.Off -> RepeatMode.Off; Loop.One -> RepeatMode.One; Loop.All -> RepeatMode.All }); true }
+                is MediaCtl.Like -> m.like(ctl.up)
+            }
         }
         override val inFront get() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     }

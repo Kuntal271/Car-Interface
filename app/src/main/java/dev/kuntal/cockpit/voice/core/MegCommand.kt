@@ -5,6 +5,19 @@ enum class Lang { En, Hi, Hinglish }
 
 enum class MediaOp { Play, Pause, Next, Prev }
 
+enum class Loop { Off, One, All }
+
+/** Finer control of the player than [MediaOp], sent through its media session (YouTube Music keeps playing where it is). */
+sealed interface MediaCtl {
+    /** [sec] forward (negative: back). */
+    data class SeekBy(val sec: Int) : MediaCtl
+    data object Restart : MediaCtl
+    data class Shuffle(val on: Boolean) : MediaCtl
+    data class Repeat(val mode: Loop) : MediaCtl
+    /** Thumbs up ([up]) or down; a thumbs down usually also skips the song in YouTube Music. */
+    data class Like(val up: Boolean) : MediaCtl
+}
+
 /** What the driver asked for, after the local grammar (or, later, Claude) understood it. Pure data, no Android types. */
 sealed interface MegCommand {
     /** [screen] is a [Screens] key: home, drive, car, media, phone, maps, apps, settings, trips, parking, diagnostics, sound, radio. */
@@ -27,6 +40,11 @@ sealed interface MegCommand {
     data class Call(val name: String) : MegCommand
     /** Search the music app (YouTube Music by default) and play the best match. */
     data class PlayMusic(val query: String) : MegCommand
+    data class Control(val ctl: MediaCtl) : MegCommand
+    /** "play X on YouTube": YouTube (the video app) searches for [query]; it has no way to start a video by itself. */
+    data class PlayOnYouTube(val query: String) : MegCommand
+    /** Bring an app to the front ([pkg]); [video] = the driver asked for the video, which is YouTube Music's own Song/Video switch. */
+    data class ShowApp(val pkg: String, val video: Boolean = false) : MegCommand
     data object Cancel : MegCommand
     data object Yes : MegCommand
     data object No : MegCommand

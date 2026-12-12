@@ -10,6 +10,7 @@ import dev.kuntal.cockpit.voice.core.MAX_VOLUME_DEFAULT
 import dev.kuntal.cockpit.voice.core.Effect
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.LocalGrammar
+import dev.kuntal.cockpit.voice.core.MediaCtl
 import dev.kuntal.cockpit.voice.core.MediaOp
 import dev.kuntal.cockpit.voice.core.MegCommand
 import dev.kuntal.cockpit.voice.core.MegUi
@@ -36,6 +37,8 @@ interface MegHost {
     fun mute(on: Boolean)
     /** False when no player is known, so Meg can say so. */
     fun media(op: MediaOp): Boolean
+    /** Seek, restart, shuffle, repeat, like. False when no player is known or it did not take the control. */
+    fun control(ctl: MediaCtl): Boolean
     /** False while the app is composed but behind another app (Maps): a screen change then also brings it to the front. */
     val inFront: Boolean get() = true
 }
@@ -183,6 +186,9 @@ class MegController(private val ctx: Context) {
             Handoff.NeedsTap -> r.needsPermission("calls")
             Handoff.NoApp -> r.failed("the phone")
         }
+        is Effect.Control -> host?.let { if (it.control(e.ctl)) null else r.controlUnsupported() } ?: r.appClosed()
+        is Effect.YouTubeSearch -> r.failed("YouTube")          // wired to TaskLauncher.youTubeSearch with the launcher work
+        is Effect.ShowApp -> r.failed(if (e.pkg == TaskSpecs.YOUTUBE) "YouTube" else "YouTube Music")
         is Effect.PlayFromSearch -> when (launcher.playFromSearch(e.query, e.pkg)) {
             Handoff.Done -> null
             Handoff.NeedsTap -> r.searchOpened(Planner.titleCase(e.query))        // only the web search opened: nothing plays yet

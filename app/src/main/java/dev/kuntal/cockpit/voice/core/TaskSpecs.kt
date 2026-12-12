@@ -9,6 +9,7 @@ import java.net.URLEncoder
 object TaskSpecs {
     const val YOUTUBE_MUSIC = "com.google.android.apps.youtube.music"
     const val GOOGLE_MAPS = "com.google.android.apps.maps"
+    const val YOUTUBE = "com.google.android.youtube"
 
     /**
      * A Google Maps directions URL that opens straight into turn-by-turn navigation from the current location (`dir_action=navigate`).

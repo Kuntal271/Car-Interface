@@ -45,6 +45,16 @@ interface MediaSource {
     fun setShuffle(on: Boolean)
     fun cycleRepeat()
     fun setKind(kind: MediaKind)
+    /** Sets repeat to [mode] (the Repeat button only cycles). */
+    fun setRepeat(mode: RepeatMode) = Unit
+    /** Thumbs up or down on the current song. False when the player offers neither (then nothing was sent). */
+    fun like(up: Boolean): Boolean = false
+
+    /** [sec] forward (negative: back) from where it is; false when the player cannot seek (a live stream). */
+    fun seekBy(sec: Int): Boolean {
+        val s = state.value?.takeIf { it.canSeek } ?: return false
+        seekTo((s.positionSec + sec).coerceAtLeast(0)); return true
+    }
 
     /** True when the system has not granted this app access to media sessions yet (the screen explains how). */
     val needsAccess: Boolean get() = false
@@ -150,7 +160,42 @@ class MockMediaSource(initial: MediaState = DemoLibrary.state(playing = true, po
     override fun select(index: Int) = edit { MediaReducer.select(it, index) }
     override fun setShuffle(on: Boolean) = edit { it.copy(shuffle = on) }
     override fun cycleRepeat() = edit { it.copy(repeat = MediaReducer.repeatNext(it.repeat)) }
+    override fun setRepeat(mode: RepeatMode) = edit { it.copy(repeat = mode) }
+    override fun like(up: Boolean): Boolean { if (!up) next(); return true }        // the demo has no library to keep a like in
     override fun setKind(kind: MediaKind) = edit { it.copy(kind = kind, format = DemoLibrary.formatOf(kind)) }
+}
+
+/**
+ * What the platform session API lacks, sent the way the androidx (compat / media3) session library on the player side understands it:
+ * shuffle and repeat as its custom actions, and like / dislike as the player's own custom action when it offers one (YouTube Music
+ * lists thumbs up / down for Android Auto) or a thumb rating. Pure, so the choice is a JVM test.
+ */
+object PlayerActions {
+    const val SET_SHUFFLE = "android.support.v4.media.session.action.SET_SHUFFLE_MODE"
+    const val ARG_SHUFFLE = "android.support.v4.media.session.action.ARGUMENT_SHUFFLE_MODE"
+    const val SET_REPEAT = "android.support.v4.media.session.action.SET_REPEAT_MODE"
+    const val ARG_REPEAT = "android.support.v4.media.session.action.ARGUMENT_REPEAT_MODE"
+    private const val SHUFFLE_NONE = 0
+    private const val SHUFFLE_ALL = 1
+    private const val REPEAT_NONE = 0
+    private const val REPEAT_ONE = 1
+    private const val REPEAT_ALL = 2
+
+    fun shuffleArg(on: Boolean) = if (on) SHUFFLE_ALL else SHUFFLE_NONE
+    fun repeatArg(mode: RepeatMode) = when (mode) { RepeatMode.Off -> REPEAT_NONE; RepeatMode.One -> REPEAT_ONE; RepeatMode.All -> REPEAT_ALL }
+
+    /**
+     * The player's own like ([up]) or dislike action among its custom actions, given as (action id, label) pairs; null when it offers
+     * none. A "remove like" / "undo" action is never taken for a like.
+     */
+    fun likeAction(actions: List<Pair<String, String>>, up: Boolean): String? {
+        val words = if (up) listOf("thumbs_up", "thumb_up", "thumbsup", "thumbs up", "like", "favorite", "favourite", "heart")
+        else listOf("thumbs_down", "thumb_down", "thumbsdown", "thumbs down", "dislike")
+        return actions.firstOrNull { (id, label) ->
+            val text = "$id $label".lowercase()
+            words.any { it in text } && (up.not() || "dislike" !in text) && listOf("remove", "undo", "un-like", "unlike").none { it in text }
+        }?.first
+    }
 }
 
 /** m:ss, and the "remaining" form with a real minus sign. */
