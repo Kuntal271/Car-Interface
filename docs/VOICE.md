@@ -387,6 +387,11 @@ Each of these is one tool that finishes the job, so "set destination to Phoenix"
 | `call_contact` | `name`, `number_type` (mobile, work, home) | Matches against contacts synced from the paired phone (Bluetooth PBAP in `ContactsContract`); asks "mobile ya office?" only when there are several; `ACTION_CALL` places the call through the phone (needs `CALL_PHONE`). |
 | `play_music` | `query` (song, artist, album, mood), `app` (default **YouTube Music**, `com.google.android.apps.youtube.music`) | `MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH` with `SearchManager.QUERY` and the focus extras (artist, album, title), sent to YouTube Music, which starts playing the best match (the path Google Assistant uses). When YouTube Music already has a media session, `TransportControls.playFromSearch` does the same without bringing the app forward. Meg reads the new track from the session and says it. YouTube Music needs a signed-in account on the unit (Premium for background play with the screen on another app). |
 
+Music hand-offs (`play_music`, "show YouTube Music", YouTube searches) open YouTube Music or YouTube in a window over Cockpit's
+content area, left of the dock and below the status bar, when freeform windows are enabled on the unit and Settings -> Display ->
+"Open music apps in a window" is on (docs/INSTALL.md, "Music in a window"); otherwise, or if the system refuses the window, they
+open full screen. Maps and calls always open full screen. No speed lock: video while moving is the owner's choice.
+
 The app used for each kind (Maps, music, calls) is a setting ("Apps she uses"). Every one of these is `drivingOk = true`: none
 needs the driver to read or type.
 
