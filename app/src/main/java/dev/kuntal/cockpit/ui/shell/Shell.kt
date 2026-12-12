@@ -146,17 +146,17 @@ private fun LinkItem(label: String, tag: String?, on: Boolean, warn: Boolean = f
     }
 }
 
-/** Tap to talk to Meg: the wake word's twin for a unit without a steering-wheel key, a phone, or a noisy cabin. */
+/**
+ * Tap to talk to Meg: the wake word's twin for a unit without a steering-wheel key, a phone, or a noisy cabin. A mic in a pill, no label:
+ * with "Meg" written out it ran into the link indicators on a real device's font.
+ */
 @Composable
 private fun MegButton(onClick: () -> Unit) {
     val p = LocalPalette.current
-    Row(
-        Modifier.offset(y = (-6).dp).pill(fill = p.sky.copy(alpha = .14f), border = p.hair).tap(onClick).padding(horizontal = 14.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(Ic.Mic, 22, p.sky)
-        Txt("Meg", 20, 24, p.text, weight = FontWeight.SemiBold)
-    }
+    Box(
+        Modifier.offset(y = (-7).dp).size(58.dp, 38.dp).pill(fill = p.sky.copy(alpha = .16f), border = p.hair).tap(onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(Ic.Mic, 24, p.text) }
 }
 
 @Composable
