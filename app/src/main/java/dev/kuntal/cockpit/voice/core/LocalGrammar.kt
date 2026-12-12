@@ -7,9 +7,8 @@ package dev.kuntal.cockpit.voice.core
  */
 object LocalGrammar {
 
-    /** A command spoken at the top level of a turn, or null when the grammar does not know it. */
-    fun parse(text: String): Parsed? {
-        val lang = detectLang(text)
+    /** A command spoken at the top level of a turn, or null when the grammar does not know it. [lang]: pass it when already known. */
+    fun parse(text: String, lang: Lang = detectLang(text)): Parsed? {
         val s = normalize(text)
         if (s.isEmpty()) return null
         return rules(s)?.let { Parsed(it, lang) }
@@ -49,7 +48,7 @@ object LocalGrammar {
 
     /** Lower case, no punctuation, single spaces, and without the wake phrase or politeness words in front. */
     fun normalize(text: String): String {
-        var s = text.lowercase().replace(Regex("[^\\p{L}\\p{M}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
+        var s = text.lowercase().replace(NON_WORD, " ").replace(SPACES, " ").trim()
         var changed = true
         while (changed) {
             changed = false
@@ -65,20 +64,14 @@ object LocalGrammar {
 
     // ---- rules, most specific first -------------------------------------------------------------------------------------------
 
-    private val CANCEL = { s: String ->
-        if (s in setOf("cancel", "stop", "never mind", "nevermind", "forget it", "rehne do", "rahne do", "chhodo", "chodo", "kuch nahi", "ruko",
-                "रहने दो", "छोड़ो", "कुछ नहीं", "रुको")) MegCommand.Cancel else null
-    }
+    private val CANCEL = { s: String -> if (s in CANCEL_WORDS) MegCommand.Cancel else null }
 
     private fun stopNavigation(s: String): MegCommand? =
-        if (Regex("^(stop|cancel|end|exit|close) (the )?(navigation|navigating|directions|route|trip)$").matches(s) || s == "stop navigating" ||
-            Regex("^(navigation|directions|route) (band|khatam|bandh|ruko|roko)( karo| kar do| kijiye)?$").matches(s)) MegCommand.StopNavigation else null
+        if (RX_STOP_NAV.matches(s) || s == "stop navigating" || RX_STOP_NAV_HI.matches(s)) MegCommand.StopNavigation else null
 
     private fun addStop(s: String): MegCommand? {
-        Regex("^(?:add (?:a )?stop (?:at|for)|stop at|on the way|along the way|raste mein|raste me|raaste mein|raaste me|रास्ते में) (?:a |an |koi |ek )?(.+?)(?: dhundo| dhoondo| chahiye| bhi| please| ढूंढो)?$").matchEntire(s)
-            ?.let { return MegCommand.AddStop(it.groupValues[1]) }
-        Regex("^(?:a |an |koi |ek )?(.+?) (?:on the way|along the way|raste mein|raste me|raaste mein|raaste me)(?: dhundo| dhoondo| chahiye| bhi)?$").matchEntire(s)
-            ?.let { return MegCommand.AddStop(it.groupValues[1]) }
+        RX_ADD_STOP.matchEntire(s)?.let { return MegCommand.AddStop(it.groupValues[1]) }
+        RX_STOP_ON_THE_WAY.matchEntire(s)?.let { return MegCommand.AddStop(it.groupValues[1]) }
         return null
     }
 
@@ -87,46 +80,29 @@ object LocalGrammar {
      * command part; the whole phrase then means that command or nothing (it was AddStop("call aarav"), or a search for "songs on the way").
      */
     private fun commandOnTheWay(s: String): String? =
-        Regex("^(.+?) (?:on the way|along the way|raste mein|raste me|raaste mein|raaste me)$").matchEntire(s)?.groupValues?.get(1)
+        RX_ON_THE_WAY.matchEntire(s)?.groupValues?.get(1)
             ?.takeIf { it.substringBefore(' ') in VERBS }
 
     private fun volume(s: String): MegCommand? {
-        val noun = "(?:volume|awaaz|aawaz|awaz|aavaz|sound|आवाज़|आवाज|वॉल्यूम)"
-        val level = "(\\w+|twenty \\w+)(?: kar do| karo| kijiye| pe| par| पर| कर दो| करो)?"
-        Regex("^(?:set )?$noun (?:to |level |ko )?$level$").matchEntire(s)?.let { m ->       // "volume ko 10 karo" too
+        RX_VOL_LEVEL.matchEntire(s)?.let { m ->       // "volume ko 10 karo" too
             number(m.groupValues[1])?.let { return MegCommand.Volume(level = it) }
         }
-        val bit = "(?:ko )?(?:thoda |thodi |zara |a bit |a little )?"
-        Regex("^$noun $bit(up|badhao|badha do|tez karo|tez|zyada karo|increase|louder|बढ़ाओ)$").matchEntire(s)?.let { return MegCommand.Volume(step = 2) }
-        Regex("^$noun $bit(down|kam karo|kam kar do|kam|ghatao|dheere karo|decrease|lower|quieter|कम करो)$").matchEntire(s)
-            ?.let { return MegCommand.Volume(step = -2) }
-        if (s in setOf("louder", "turn it up", "turn up the volume", "turn the volume up", "increase the volume", "increase volume")) {
-            return MegCommand.Volume(step = 2)
-        }
-        if (s in setOf("quieter", "turn it down", "turn down the volume", "turn the volume down", "decrease the volume", "decrease volume",
-                "lower the volume")) return MegCommand.Volume(step = -2)
+        RX_VOL_UP.matchEntire(s)?.let { return MegCommand.Volume(step = 2) }
+        RX_VOL_DOWN.matchEntire(s)?.let { return MegCommand.Volume(step = -2) }
+        if (s in LOUDER) return MegCommand.Volume(step = 2)
+        if (s in QUIETER) return MegCommand.Volume(step = -2)
         if (s in MUTE) return MegCommand.Mute(true)
         if (s in UNMUTE) return MegCommand.Mute(false)
         if (s in FULL_VOLUME) return MegCommand.Volume(level = MegCommand.Volume.MAX)
-        Regex("^$noun (?:ko )?(max|maximum|full|poora|poori|puri|pura|full on|sabse tez|पूरी|फुल)(?: kar do| karo| kijiye| कर दो| करो)?$").matchEntire(s)
-            ?.let { return MegCommand.Volume(level = MegCommand.Volume.MAX) }
+        RX_VOL_MAX.matchEntire(s)?.let { return MegCommand.Volume(level = MegCommand.Volume.MAX) }
         return null
     }
 
     private fun media(s: String): MegCommand? = when {
-        s in setOf("next", "next song", "next track", "skip", "skip song", "skip this", "skip this song", "agla", "agla gaana", "agla gana",
-            "gaana badlo", "gana badlo", "song badlo", "change the song", "change song", "अगला गाना", "गाना बदलो",
-            // "play the next song" was PlayMusic("the next"): a search for a song called "the next".
-            "play next", "play next song", "play the next song", "skip to next song", "skip to the next song", "agla gaana lagao", "agla gaana chalao",
-            "agla gaana bajao") -> MegCommand.Media(MediaOp.Next)
-        s in setOf("previous", "previous song", "previous track", "go back a song", "last song", "pichla", "pichla gaana", "pichhla gaana",
-            "pichla gana", "पिछला गाना", "play previous song", "play the previous song", "play the last song", "pichla gaana lagao",
-            "pichla gaana chalao") -> MegCommand.Media(MediaOp.Prev)
-        s in setOf("pause", "pause music", "pause the music", "pause song", "pause the song", "stop music", "stop the music", "stop the song",
-            "stop song", "gaana roko", "gana roko", "music roko", "gaana band karo", "music band karo", "gaana band", "music band",
-            "गाना रोको") -> MegCommand.Media(MediaOp.Pause)
-        s in setOf("play", "resume", "play music", "resume music", "resume the music", "resume the song", "continue", "gaana chalao", "gana chalao",
-            "music chalao", "gaana lagao", "music lagao", "gaana bajao", "play some music", "गाना चलाओ") -> MegCommand.Media(MediaOp.Play)
+        s in NEXT -> MegCommand.Media(MediaOp.Next)
+        s in PREV -> MegCommand.Media(MediaOp.Prev)
+        s in PAUSE -> MegCommand.Media(MediaOp.Pause)
+        s in PLAY -> MegCommand.Media(MediaOp.Play)
         else -> null
     }
 
@@ -149,11 +125,8 @@ object LocalGrammar {
 
     /** Seconds to seek: "forward 30 seconds", "go back 10 seconds", "30 second aage", "rewind"; null when it is not a seek. */
     private fun seek(s: String): Int? {
-        val amount = "(\\w+|twenty \\w+|thirty|forty|fifty|sixty) (seconds|second|secs|sec|minutes|minute|mins|min)"
-        val fwd = Regex("^(?:skip |go |jump |fast )?(?:forward|ahead|aage)(?: by)? $amount$").matchEntire(s)
-            ?: Regex("^$amount (?:forward|ahead|aage)(?: karo| kar do| jao)?$").matchEntire(s)
-        val back = Regex("^(?:go |jump |skip )?(?:back|backward|backwards|rewind|peeche|piche)(?: by)? $amount$").matchEntire(s)
-            ?: Regex("^$amount (?:back|backward|backwards|peeche|piche)(?: karo| kar do| jao)?$").matchEntire(s)
+        val fwd = RX_SEEK_FWD.matchEntire(s) ?: RX_SEEK_FWD_AFTER.matchEntire(s)
+        val back = RX_SEEK_BACK.matchEntire(s) ?: RX_SEEK_BACK_AFTER.matchEntire(s)
         val m = fwd ?: back
         val n = m?.let { number(it.groupValues[1]) ?: TENS[it.groupValues[1]] }
         val sec = n?.let { if (m.groupValues[2].startsWith("min")) it * SECONDS_PER_MINUTE else it }
@@ -169,42 +142,32 @@ object LocalGrammar {
     /** "open YouTube Music", "show the video", "open YouTube": the app itself in front. */
     private fun showApp(s: String): MegCommand? = when {
         s in VIDEO -> MegCommand.ShowApp(TaskSpecs.YOUTUBE_MUSIC, video = true)
-        Regex("^(?:open|show|show me|launch|go to|switch to) (?:the )?(?:youtube music|yt music)(?: app)?$").matches(s) ||
-            Regex("^(?:youtube music|yt music)(?: app)? (?:kholo|khol do|dikhao|kholiye|खोलो)$").matches(s) ->
+        RX_SHOW_YTM.matches(s) || RX_SHOW_YTM_HI.matches(s) ->
             MegCommand.ShowApp(TaskSpecs.YOUTUBE_MUSIC)
-        Regex("^(?:open|show|launch|go to|switch to) (?:the )?youtube(?: app)?$").matches(s) ||
-            Regex("^youtube(?: app)? (?:kholo|khol do|dikhao|kholiye|खोलो)$").matches(s) -> MegCommand.ShowApp(TaskSpecs.YOUTUBE)
+        RX_SHOW_YT.matches(s) || RX_SHOW_YT_HI.matches(s) -> MegCommand.ShowApp(TaskSpecs.YOUTUBE)
         else -> null
     }
 
     /** "play X on YouTube", "search YouTube for X", "YouTube pe X lagao": the video app, not YouTube Music. */
     private fun youTube(s: String): MegCommand? {
-        val q = Regex("^(?:play|search|search for|find|show me|show|watch|put on|open) (.+?) on youtube$").matchEntire(s)?.groupValues?.get(1)
-            ?: Regex("^(?:search youtube for|search on youtube for|youtube search|look up on youtube) (.+)$").matchEntire(s)?.groupValues?.get(1)
-            ?: Regex("^youtube (?:pe|par|par se|mein|पर|पे) (.+?)(?: lagao| chalao| dikhao| search karo| dhundo| bajao| लगाओ| चलाओ| दिखाओ)$")
-                .matchEntire(s)?.groupValues?.get(1)
-            ?: Regex("^(.+?) youtube (?:pe|par|mein|पर|पे) (?:lagao|chalao|dikhao|search karo|dhundo|bajao|लगाओ|चलाओ|दिखाओ)$")
-                .matchEntire(s)?.groupValues?.get(1)
+        val q = RX_YT.firstNotNullOfOrNull { it.matchEntire(s)?.groupValues?.get(1) }
         return q?.trim()?.takeIf { it.isNotEmpty() && it !in CUT_OFF && it !in GENERIC_MUSIC }?.let { MegCommand.PlayOnYouTube(it) }
     }
 
     private fun call(s: String): MegCommand? {
-        Regex("^(?:call|phone|dial|ring|give a call to|make a call to) (.+?)(?: now| on (?:his|her|their) (?:mobile|phone))?$").matchEntire(s)
-            ?.let { m -> return nameOrNull(m.groupValues[1])?.let { MegCommand.Call(it) } }
-        Regex("^(.+?) (?:ko )?(?:call|phone|fone|कॉल|फोन) (?:karo|kar do|lagao|laga do|kijiye|karna hai|karo na|करो|कर दो|लगाओ)$").matchEntire(s)
-            ?.let { m -> return nameOrNull(m.groupValues[1].removeSuffix(" ko").removeSuffix(" को"))?.let { MegCommand.Call(it) } }
+        RX_CALL.matchEntire(s)?.let { m -> return nameOrNull(m.groupValues[1])?.let { MegCommand.Call(it) } }
+        RX_CALL_HI.matchEntire(s)?.let { m -> return nameOrNull(m.groupValues[1].removeSuffix(" ko").removeSuffix(" को"))?.let { MegCommand.Call(it) } }
         return null
     }
 
     private fun playMusic(s: String): MegCommand? {
-        Regex("^play (?:the song |the album |songs by |music by |some )?(.+?)(?: on (?:youtube music|yt music|youtube))?(?: songs| song)?$").matchEntire(s)?.let { m ->
+        RX_PLAY.matchEntire(s)?.let { m ->
             // "my liked songs" is YouTube Music's playlist by that name: the trailing "songs" stays on.
             val q = m.groupValues[1].let { if (it.endsWith("liked") && s.endsWith("liked songs")) "$it songs" else it }
             if (q !in GENERIC_MUSIC && q !in CUT_OFF) return MegCommand.PlayMusic(q)
         }
-        Regex("^(.+?) (?:ka|ki|ke|का|की|के) (?:koi |kuch |ek )?(?:gaana|gana|gaane|gane|song|songs|music|गाना|गाने) (?:lagao|chalao|bajao|sunao|play karo|laga do|chala do|baja do|suna do|लगाओ|चलाओ|बजाओ|सुनाओ)$").matchEntire(s)
-            ?.let { return MegCommand.PlayMusic(it.groupValues[1]) }
-        Regex("^(.+?) (?:lagao|bajao|chalao|sunao|play karo|laga do|baja do|chala do|suna do|लगाओ|बजाओ|चलाओ|सुनाओ)$").matchEntire(s)?.let { m ->
+        RX_PLAY_BY_HI.matchEntire(s)?.let { return MegCommand.PlayMusic(it.groupValues[1]) }
+        RX_PLAY_HI.matchEntire(s)?.let { m ->
             val q = m.groupValues[1].removeSuffix(" wala gaana").removeSuffix(" gaana").removeSuffix(" song").trim()
             if (q !in GENERIC_MUSIC && Screens.find(q) == null) return MegCommand.PlayMusic(q)
         }
@@ -212,13 +175,10 @@ object LocalGrammar {
     }
 
     private fun openScreen(s: String): MegCommand? {
-        Regex("^(?:open|show|show me|go to|go|switch to|take me to|take me|launch|open up) (?:the |my )?(.+?)(?: screen| page| app)?$").matchEntire(s)
-            ?.let { m -> Screens.find(m.groupValues[1])?.let { return MegCommand.OpenScreen(it) } }
-        Regex("^(.+?)(?: screen| page)? (?:kholo|khol do|dikhao|dikha do|pe jao|par jao|pe chalo|kholiye|खोलो|दिखाओ)$").matchEntire(s)
-            ?.let { m -> Screens.find(m.groupValues[1])?.let { return MegCommand.OpenScreen(it) } }
+        RX_OPEN.matchEntire(s)?.let { m -> Screens.find(m.groupValues[1])?.let { return MegCommand.OpenScreen(it) } }
+        RX_OPEN_HI.matchEntire(s)?.let { m -> Screens.find(m.groupValues[1])?.let { return MegCommand.OpenScreen(it) } }
         // "kholo settings", "dikhao trips": the verb first, as people also say it.
-        Regex("^(?:kholo|khol do|dikhao|dikha do|kholiye|खोलो|दिखाओ) (?:the |my |mera |meri )?(.+?)(?: screen| page| app)?$").matchEntire(s)
-            ?.let { m -> Screens.find(m.groupValues[1])?.let { return MegCommand.OpenScreen(it) } }
+        RX_OPEN_VERB_FIRST.matchEntire(s)?.let { m -> Screens.find(m.groupValues[1])?.let { return MegCommand.OpenScreen(it) } }
         return null
     }
 
@@ -227,9 +187,7 @@ object LocalGrammar {
      * screen). Checked before screens, since "home" is also a screen's name.
      */
     private fun goHome(s: String): MegCommand? =
-        if (s in setOf("take me home", "take me back home", "drive home", "drive me home", "let s go home", "lets go home", "let s head home",
-                "head home", "navigate me home", "directions home", "directions to home", "route home", "take me to my home", "ghar le chalo",
-                "ghar chalo", "mujhe ghar le chalo", "ghar jana hai", "ghar jaana hai", "घर ले चलो", "घर चलो")) MegCommand.Navigate("home") else null
+        if (s in HOME_PHRASES) MegCommand.Navigate("home") else null
 
     /** "Find a petrol pump", "nearest ATM", "petrol pump near me", "paas mein ATM dhundo": somewhere near the car, not a named place. */
     /**
@@ -237,34 +195,23 @@ object LocalGrammar {
      * hai" is not a place to find).
      */
     private fun hinglishNearby(s: String): String? {
-        val m = Regex("^(?<near>paas mein |paas me |aas paas |aaspaas |nearest |sabse paas (?:ka |ki |wala |wali )?)?(?:koi |ek )?(?<what>.+?) " +
-            "(?<verb>dhundo|dhoondo|dhoondho|dhund do|ढूंढो|kahan hai|kaha hai|कहाँ है|chahiye|चाहिए)$").matchEntire(s) ?: return null
+        val m = RX_NEARBY_HI.matchEntire(s) ?: return null
         val nearWord = m.groups["near"] != null
-        val search = m.groups["verb"]?.value in setOf("dhundo", "dhoondo", "dhoondho", "dhund do", "ढूंढो")
+        val search = m.groups["verb"]?.value in SEARCH_VERBS
         return m.groups["what"]?.value?.takeIf { nearWord || search }
     }
 
     private fun findNearby(s: String): MegCommand? {
-        val article = "(?:a |an |the |me a |me an |me the |some |koi |ek )?"
-        val near = "(?: near me| nearby| near here| around here| close by| around| near by| paas mein| paas me| aas paas| aaspaas)?"
-        val verb = "(?:find|search for|look for|search|locate|show me|show|where is|where s|wheres|i need)"
-        val found = Regex("^$verb $article(?:nearest |closest |nearby |near by )(.+?)$near$").matchEntire(s)?.groupValues?.get(1)
-            ?: Regex("^(?:find|search for|look for|locate|i need) $article(.+?)$near$").matchEntire(s)?.groupValues?.get(1)
-            ?: Regex("^(?:the )?(?:nearest|closest) (.+?)$near$").matchEntire(s)?.groupValues?.get(1)
-            ?: Regex("^$article(.+?) (?:near me|nearby|near here|around here|close by)$").matchEntire(s)?.groupValues?.get(1)
-            ?: hinglishNearby(s)
+        val found = RX_NEARBY.firstNotNullOfOrNull { it.matchEntire(s)?.groupValues?.get(1) } ?: hinglishNearby(s)
         val q = found?.trim()?.removePrefix("the ")?.trim() ?: return null
         return q.takeIf { it.isNotEmpty() && it !in CUT_OFF && Screens.find(it) == null && it.substringBefore(' ') !in VERBS }
             ?.let { MegCommand.FindNearby(it) }
     }
 
     private fun navigate(s: String): MegCommand? {
-        Regex("^(?:set (?:the |my )?destination (?:to|as)|navigate to|navigate|take me to|directions to|get directions to|drive to|go to|navigation to|route to|start navigation to|let s go to|lets go to) (.+)$").matchEntire(s)
-            ?.let { return placeOrNull(it.groupValues[1])?.let { q -> MegCommand.Navigate(q) } }
-        Regex("^(?:mujhe |humein |hume |मुझे )?(.+?) (?:tak |ko |को |तक )?(?:chalo|chaliye|chalte hain|le chalo|le chalo na|jaana hai|jana hai|jaana he|ka rasta dikhao|ka raasta dikhao|ka rasta|ka raasta|navigate karo|ki taraf chalo|चलो|ले चलो|जाना है)$").matchEntire(s)
-            ?.let { return placeOrNull(it.groupValues[1])?.let { q -> MegCommand.Navigate(q) } }
-        Regex("^(?:destination|मंज़िल) (.+?)(?: set karo| set kar do| rakho| सेट करो)?$").matchEntire(s)
-            ?.let { return placeOrNull(it.groupValues[1])?.let { q -> MegCommand.Navigate(q) } }
+        RX_NAVIGATE.matchEntire(s)?.let { return placeOrNull(it.groupValues[1])?.let { q -> MegCommand.Navigate(q) } }
+        RX_NAVIGATE_HI.matchEntire(s)?.let { return placeOrNull(it.groupValues[1])?.let { q -> MegCommand.Navigate(q) } }
+        RX_DESTINATION.matchEntire(s)?.let { return placeOrNull(it.groupValues[1])?.let { q -> MegCommand.Navigate(q) } }
         return null
     }
 
@@ -272,7 +219,7 @@ object LocalGrammar {
 
     /** Pronouns and "back" name nobody in the phone book ("call him" was a search for a contact called "him"). */
     private fun nameOrNull(raw: String): String? = raw.trim().takeIf {
-        it.isNotEmpty() && it !in setOf("someone", "somebody", "anyone", "kisi", "kisi ko", "me", "mujhe", "him", "her", "them", "back", "it", "us")
+        it.isNotEmpty() && it !in NOBODY
     }
 
     /** A place, or null when it was cut off or names a screen. Home ("navigate home", "ghar chalo") is the place Maps has saved as Home. */
@@ -352,3 +299,99 @@ object LocalGrammar {
         "chaudah" to 14, "pandrah" to 15, "solah" to 16, "satrah" to 17, "atharah" to 18, "unnis" to 19, "bees" to 20, "pachchis" to 25,
         "tees" to 30, "shunya" to 0)
 }
+
+// ---- LocalGrammar's patterns and phrase sets, compiled once: parse runs on every turn, and building ~40 Regex objects each time
+// cost the weak SoC. Top level, not in the object, to keep the rules readable apart from the data.
+
+private val NON_WORD = Regex("[^\\p{L}\\p{M}\\p{N} ]")
+private val SPACES = Regex("\\s+")
+private val CANCEL_WORDS = setOf("cancel", "stop", "never mind", "nevermind", "forget it", "rehne do", "rahne do", "chhodo", "chodo", "kuch nahi",
+    "ruko", "रहने दो", "छोड़ो", "कुछ नहीं", "रुको")
+private val RX_STOP_NAV = Regex("^(stop|cancel|end|exit|close) (the )?(navigation|navigating|directions|route|trip)$")
+private val RX_STOP_NAV_HI = Regex("^(navigation|directions|route) (band|khatam|bandh|ruko|roko)( karo| kar do| kijiye)?$")
+private const val ON_THE_WAY = "(?:on the way|along the way|raste mein|raste me|raaste mein|raaste me)"
+private val RX_ADD_STOP = Regex("^(?:add (?:a )?stop (?:at|for)|stop at|on the way|along the way|raste mein|raste me|raaste mein|raaste me|रास्ते में) " +
+    "(?:a |an |koi |ek )?(.+?)(?: dhundo| dhoondo| chahiye| bhi| please| ढूंढो)?$")
+private val RX_STOP_ON_THE_WAY = Regex("^(?:a |an |koi |ek )?(.+?) $ON_THE_WAY(?: dhundo| dhoondo| chahiye| bhi)?$")
+private val RX_ON_THE_WAY = Regex("^(.+?) $ON_THE_WAY$")
+
+private const val VOL_NOUN = "(?:volume|awaaz|aawaz|awaz|aavaz|sound|आवाज़|आवाज|वॉल्यूम)"
+private const val VOL_LEVEL = "(\\w+|twenty \\w+)(?: kar do| karo| kijiye| pe| par| पर| कर दो| करो)?"
+private const val VOL_BIT = "(?:ko )?(?:thoda |thodi |zara |a bit |a little )?"
+private val RX_VOL_LEVEL = Regex("^(?:set )?$VOL_NOUN (?:to |level |ko )?$VOL_LEVEL$")       // "volume ko 10 karo" too
+private val RX_VOL_UP = Regex("^$VOL_NOUN $VOL_BIT(up|badhao|badha do|tez karo|tez|zyada karo|increase|louder|बढ़ाओ)$")
+private val RX_VOL_DOWN = Regex("^$VOL_NOUN $VOL_BIT(down|kam karo|kam kar do|kam|ghatao|dheere karo|decrease|lower|quieter|कम करो)$")
+private val RX_VOL_MAX = Regex("^$VOL_NOUN (?:ko )?(max|maximum|full|poora|poori|puri|pura|full on|sabse tez|पूरी|फुल)" +
+    "(?: kar do| karo| kijiye| कर दो| करो)?$")
+private val LOUDER = setOf("louder", "turn it up", "turn up the volume", "turn the volume up", "increase the volume", "increase volume")
+private val QUIETER = setOf("quieter", "turn it down", "turn down the volume", "turn the volume down", "decrease the volume", "decrease volume",
+    "lower the volume")
+
+private val NEXT = setOf("next", "next song", "next track", "skip", "skip song", "skip this", "skip this song", "agla", "agla gaana", "agla gana",
+    "gaana badlo", "gana badlo", "song badlo", "change the song", "change song", "अगला गाना", "गाना बदलो",
+    // "play the next song" was PlayMusic("the next"): a search for a song called "the next".
+    "play next", "play next song", "play the next song", "skip to next song", "skip to the next song", "agla gaana lagao", "agla gaana chalao",
+    "agla gaana bajao")
+private val PREV = setOf("previous", "previous song", "previous track", "go back a song", "last song", "pichla", "pichla gaana", "pichhla gaana",
+    "pichla gana", "पिछला गाना", "play previous song", "play the previous song", "play the last song", "pichla gaana lagao",
+    "pichla gaana chalao")
+private val PAUSE = setOf("pause", "pause music", "pause the music", "pause song", "pause the song", "stop music", "stop the music", "stop the song",
+    "stop song", "gaana roko", "gana roko", "music roko", "gaana band karo", "music band karo", "gaana band", "music band",
+    "गाना रोको")
+private val PLAY = setOf("play", "resume", "play music", "resume music", "resume the music", "resume the song", "continue", "gaana chalao", "gana chalao",
+    "music chalao", "gaana lagao", "music lagao", "gaana bajao", "play some music", "गाना चलाओ")
+
+private const val SEEK_AMOUNT = "(\\w+|twenty \\w+|thirty|forty|fifty|sixty) (seconds|second|secs|sec|minutes|minute|mins|min)"
+private val RX_SEEK_FWD = Regex("^(?:skip |go |jump |fast )?(?:forward|ahead|aage)(?: by)? $SEEK_AMOUNT$")
+private val RX_SEEK_FWD_AFTER = Regex("^$SEEK_AMOUNT (?:forward|ahead|aage)(?: karo| kar do| jao)?$")
+private val RX_SEEK_BACK = Regex("^(?:go |jump |skip )?(?:back|backward|backwards|rewind|peeche|piche)(?: by)? $SEEK_AMOUNT$")
+private val RX_SEEK_BACK_AFTER = Regex("^$SEEK_AMOUNT (?:back|backward|backwards|peeche|piche)(?: karo| kar do| jao)?$")
+
+private val RX_SHOW_YTM = Regex("^(?:open|show|show me|launch|go to|switch to) (?:the )?(?:youtube music|yt music)(?: app)?$")
+private val RX_SHOW_YTM_HI = Regex("^(?:youtube music|yt music)(?: app)? (?:kholo|khol do|dikhao|kholiye|खोलो)$")
+private val RX_SHOW_YT = Regex("^(?:open|show|launch|go to|switch to) (?:the )?youtube(?: app)?$")
+private val RX_SHOW_YT_HI = Regex("^youtube(?: app)? (?:kholo|khol do|dikhao|kholiye|खोलो)$")
+/** "play X on YouTube", "search YouTube for X", "YouTube pe X lagao", "X YouTube pe lagao": tried in this order. */
+private val RX_YT = listOf(
+    Regex("^(?:play|search|search for|find|show me|show|watch|put on|open) (.+?) on youtube$"),
+    Regex("^(?:search youtube for|search on youtube for|youtube search|look up on youtube) (.+)$"),
+    Regex("^youtube (?:pe|par|par se|mein|पर|पे) (.+?)(?: lagao| chalao| dikhao| search karo| dhundo| bajao| लगाओ| चलाओ| दिखाओ)$"),
+    Regex("^(.+?) youtube (?:pe|par|mein|पर|पे) (?:lagao|chalao|dikhao|search karo|dhundo|bajao|लगाओ|चलाओ|दिखाओ)$"),
+)
+
+private val RX_CALL = Regex("^(?:call|phone|dial|ring|give a call to|make a call to) (.+?)(?: now| on (?:his|her|their) (?:mobile|phone))?$")
+private val RX_CALL_HI = Regex("^(.+?) (?:ko )?(?:call|phone|fone|कॉल|फोन) (?:karo|kar do|lagao|laga do|kijiye|karna hai|karo na|करो|कर दो|लगाओ)$")
+private val NOBODY = setOf("someone", "somebody", "anyone", "kisi", "kisi ko", "me", "mujhe", "him", "her", "them", "back", "it", "us")
+
+private val RX_PLAY = Regex("^play (?:the song |the album |songs by |music by |some )?(.+?)(?: on (?:youtube music|yt music|youtube))?(?: songs| song)?$")
+private val RX_PLAY_BY_HI = Regex("^(.+?) (?:ka|ki|ke|का|की|के) (?:koi |kuch |ek )?(?:gaana|gana|gaane|gane|song|songs|music|गाना|गाने) " +
+    "(?:lagao|chalao|bajao|sunao|play karo|laga do|chala do|baja do|suna do|लगाओ|चलाओ|बजाओ|सुनाओ)$")
+private val RX_PLAY_HI = Regex("^(.+?) (?:lagao|bajao|chalao|sunao|play karo|laga do|baja do|chala do|suna do|लगाओ|बजाओ|चलाओ|सुनाओ)$")
+
+private val RX_OPEN = Regex("^(?:open|show|show me|go to|go|switch to|take me to|take me|launch|open up) (?:the |my )?(.+?)(?: screen| page| app)?$")
+private val RX_OPEN_HI = Regex("^(.+?)(?: screen| page)? (?:kholo|khol do|dikhao|dikha do|pe jao|par jao|pe chalo|kholiye|खोलो|दिखाओ)$")
+private val RX_OPEN_VERB_FIRST = Regex("^(?:kholo|khol do|dikhao|dikha do|kholiye|खोलो|दिखाओ) (?:the |my |mera |meri )?(.+?)(?: screen| page| app)?$")
+private val HOME_PHRASES = setOf("take me home", "take me back home", "drive home", "drive me home", "let s go home", "lets go home", "let s head home",
+    "head home", "navigate me home", "directions home", "directions to home", "route home", "take me to my home", "ghar le chalo",
+    "ghar chalo", "mujhe ghar le chalo", "ghar jana hai", "ghar jaana hai", "घर ले चलो", "घर चलो")
+
+private val RX_NEARBY_HI = Regex("^(?<near>paas mein |paas me |aas paas |aaspaas |nearest |sabse paas (?:ka |ki |wala |wali )?)?" +
+    "(?:koi |ek )?(?<what>.+?) " +
+    "(?<verb>dhundo|dhoondo|dhoondho|dhund do|ढूंढो|kahan hai|kaha hai|कहाँ है|chahiye|चाहिए)$")
+private val SEARCH_VERBS = setOf("dhundo", "dhoondo", "dhoondho", "dhund do", "ढूंढो")
+private const val NEAR_ARTICLE = "(?:a |an |the |me a |me an |me the |some |koi |ek )?"
+private const val NEAR_HERE = "(?: near me| nearby| near here| around here| close by| around| near by| paas mein| paas me| aas paas| aaspaas)?"
+private const val NEAR_VERB = "(?:find|search for|look for|search|locate|show me|show|where is|where s|wheres|i need)"
+/** "find the nearest X", "find X", "nearest X", "X near me": tried in this order, then the Hinglish forms. */
+private val RX_NEARBY = listOf(
+    Regex("^$NEAR_VERB $NEAR_ARTICLE(?:nearest |closest |nearby |near by )(.+?)$NEAR_HERE$"),
+    Regex("^(?:find|search for|look for|locate|i need) $NEAR_ARTICLE(.+?)$NEAR_HERE$"),
+    Regex("^(?:the )?(?:nearest|closest) (.+?)$NEAR_HERE$"),
+    Regex("^$NEAR_ARTICLE(.+?) (?:near me|nearby|near here|around here|close by)$"),
+)
+
+private val RX_NAVIGATE = Regex("^(?:set (?:the |my )?destination (?:to|as)|navigate to|navigate|take me to|directions to|get directions to|" +
+    "drive to|go to|navigation to|route to|start navigation to|let s go to|lets go to) (.+)$")
+private val RX_NAVIGATE_HI = Regex("^(?:mujhe |humein |hume |मुझे )?(.+?) (?:tak |ko |को |तक )?(?:chalo|chaliye|chalte hain|le chalo|" +
+    "le chalo na|jaana hai|jana hai|jaana he|ka rasta dikhao|ka raasta dikhao|ka rasta|ka raasta|navigate karo|ki taraf chalo|चलो|ले चलो|जाना है)$")
+private val RX_DESTINATION = Regex("^(?:destination|मंज़िल) (.+?)(?: set karo| set kar do| rakho| सेट करो)?$")

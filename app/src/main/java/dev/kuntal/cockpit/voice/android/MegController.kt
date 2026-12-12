@@ -71,6 +71,9 @@ class MegController(private val ctx: Context) {
     private var questionLang = Lang.En
     private var misses = 0
     private var turn = 0                       // bumps on every new turn, so a stale callback from an old one is ignored
+    // Looked up once: CallWatch asks [inCall] every 500 ms of a turn, and getSystemService is a map lookup plus a cast each time.
+    private val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+    private val telephony = ctx.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager
     /** A call that starts mid-turn ends it: she stops listening and talking, and nothing still pending is carried out. */
     private val callWatch = CallWatch(::inCall, { r, ms -> main.postDelayed(r, ms) }) { ++turn; close() }
 
@@ -88,6 +91,7 @@ class MegController(private val ctx: Context) {
         }
         val t = ++turn
         speaker.stop()
+        speaker.prepare()                                   // the voice engine starts while the driver speaks, not at app start
         wake.pause()
         callWatch.start()
         if (!answering) { question = null; misses = 0 }
@@ -118,8 +122,9 @@ class MegController(private val ctx: Context) {
             question = null; lang = questionLang
             val c = context(lang); plan = { Planner.answer(q, text, c) }
         } else {
-            val parsed = LocalGrammar.parse(text)
-            if (parsed == null) { finishWith(text, Replies(LocalGrammar.detectLang(text)).offlineOnly(), LocalGrammar.detectLang(text)); return }
+            val spoken = LocalGrammar.detectLang(text)              // once: it normalises the whole text
+            val parsed = LocalGrammar.parse(text, spoken)
+            if (parsed == null) { finishWith(text, Replies(spoken).offlineOnly(), spoken); return }
             if (parsed.command == MegCommand.Cancel) { close(); return }
             lang = parsed.lang
             val c = context(lang); plan = { Planner.plan(parsed.command, c) }
@@ -133,9 +138,9 @@ class MegController(private val ctx: Context) {
 
     /** A call ringing or in progress, from the audio mode the hands-free profile sets and (when the unit has telephony) the call state. */
     private fun inCall(): Boolean {
-        val mode = (ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager)?.mode ?: 0
+        val mode = audio?.mode ?: 0
         @Suppress("DEPRECATION")                     // deprecated on Android 12 for targetSdk 31+; this app targets 30 (Android 11 unit)
-        val state = runCatching { (ctx.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager)?.callState }.getOrNull() ?: 0
+        val state = runCatching { telephony?.callState }.getOrNull() ?: 0
         return CallGate.inCall(mode, state)
     }
 

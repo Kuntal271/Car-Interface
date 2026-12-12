@@ -15,7 +15,14 @@ import android.speech.SpeechRecognizer
 class SpeechInput(private val ctx: Context) {
     private var rec: SpeechRecognizer? = null
 
-    val available: Boolean get() = SpeechRecognizer.isRecognitionAvailable(ctx)
+    private var seenAvailable = false
+
+    /**
+     * Whether a recogniser is installed. isRecognitionAvailable is a PackageManager query on every wake; once one was found it is
+     * remembered (a recogniser removed later fails in listen() with an error instead). While none is found it asks again each time,
+     * so one installed later is picked up.
+     */
+    val available: Boolean get() = seenAvailable || SpeechRecognizer.isRecognitionAvailable(ctx).also { seenAvailable = it }
 
     fun listen(tag: String = "en-IN", onPartial: (String) -> Unit, onFinal: (String) -> Unit, onError: (Int) -> Unit) {
         stop()

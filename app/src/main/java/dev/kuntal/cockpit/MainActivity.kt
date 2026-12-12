@@ -100,7 +100,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val REQ_MEG = 41
-        private const val MEG_START_DELAY_MS = 5_000L
+        /** Meg waits this long after start (service and wake word) so the model load stays out of the first frames. */
+        const val MEG_START_DELAY_MS = 5_000L
         const val MEG_SAY = "dev.kuntal.cockpit.MEG_SAY"
     }
 

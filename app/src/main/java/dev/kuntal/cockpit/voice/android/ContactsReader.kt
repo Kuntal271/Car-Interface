@@ -3,6 +3,8 @@ package dev.kuntal.cockpit.voice.android
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.database.ContentObserver
+import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import dev.kuntal.cockpit.voice.core.Contact
 import dev.kuntal.cockpit.voice.core.NumberType
@@ -12,12 +14,38 @@ import dev.kuntal.cockpit.voice.core.PhoneNumber
  * The phone book the head unit holds: contacts synced from the paired phone over Bluetooth (PBAP) land in ContactsContract on most
  * units. Read only when the driver asks for a call, never cached to disk, and never on the main thread (MegController plans off it): a
  * phone book of thousands made the UI freeze. Grouped by contact id, so two people saved under the same name stay two contacts.
+ *
+ * Kept in memory between calls (re-reading thousands of rows on every "call X" cost seconds on the unit's SoC) until the provider
+ * reports a change: a PBAP re-sync or an edit clears it, and the next call reads again.
  */
 object ContactsReader {
+    private val lock = Any()
+    // Both guarded by [lock]. [version] bumps on every change: a read that a change overtook is returned but not kept.
+    private var cached: List<Contact>? = null
+    private var version = 0
+    private var watching = false
+
     fun granted(ctx: Context) = ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
+    /** Off the main thread only. */
     fun read(ctx: Context): List<Contact> {
         if (!granted(ctx)) return emptyList()
+        val v = synchronized(lock) { cached?.let { return it }; watch(ctx); version }
+        return load(ctx).also { fresh -> synchronized(lock) { if (version == v) cached = fresh } }
+    }
+
+    /** Under [lock]. Registered on the first read, not at start: nothing watches the phone book until Meg is asked to call someone. */
+    private fun watch(ctx: Context) {
+        if (watching) return
+        // No handler: onChange runs on a binder thread, and only clears the cache, so it needs none.
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) { synchronized(lock) { version++; cached = null } }
+        }
+        ctx.applicationContext.contentResolver.registerContentObserver(ContactsContract.Contacts.CONTENT_URI, true, observer)
+        watching = true
+    }
+
+    private fun load(ctx: Context): List<Contact> {
         val byId = LinkedHashMap<Long, Pair<String, MutableList<PhoneNumber>>>()
         runCatching {
             val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER, Phone.TYPE, Phone.CONTACT_ID)
