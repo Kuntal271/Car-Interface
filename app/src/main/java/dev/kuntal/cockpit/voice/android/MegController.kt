@@ -176,9 +176,10 @@ class MegController(private val ctx: Context) {
     private fun run(e: Effect, r: Replies): String? = when (e) {
         is Effect.OpenScreen -> { host?.let { h -> h.openScreen(e.screen); if (!h.inFront) bringAppToFront(null) } ?: bringAppToFront(e.screen); null }
         // No host: the cockpit is not composed, nothing would change, so she must not say "Volume 12."
-        is Effect.SetVolume -> host?.let { it.setVolume(e.level); null } ?: r.appClosed()
-        is Effect.StepVolume -> host?.let { it.stepVolume(e.step); null } ?: r.appClosed()
-        is Effect.Mute -> host?.let { it.mute(e.on); null } ?: r.appClosed()
+        // (Not `host?.let { …; null } ?: closed`: the let's null would fall through to the elvis after every success.)
+        is Effect.SetVolume -> withHost(r) { it.setVolume(e.level); null }
+        is Effect.StepVolume -> withHost(r) { it.stepVolume(e.step); null }
+        is Effect.Mute -> withHost(r) { it.mute(e.on); null }
         is Effect.Media -> if (host?.media(e.op) == true) null else r.failed("the music player")
         is Effect.OpenUrl -> when (launcher.openUrl(e.url, e.pkg, e.fallback)) { Handoff.NoApp -> r.failed("Maps"); else -> null }
         is Effect.Call -> when (launcher.call(TaskSpecs.tel(e.number))) {
@@ -186,7 +187,7 @@ class MegController(private val ctx: Context) {
             Handoff.NeedsTap -> r.needsPermission("calls")
             Handoff.NoApp -> r.failed("the phone")
         }
-        is Effect.Control -> host?.let { if (it.control(e.ctl)) null else r.controlUnsupported() } ?: r.appClosed()
+        is Effect.Control -> withHost(r) { if (it.control(e.ctl)) null else r.controlUnsupported() }
         // The planned reply already says to tap a video: YouTube never starts one by itself, so Done and NeedsTap read the same.
         is Effect.YouTubeSearch -> when (launcher.youTubeSearch(e.query)) { Handoff.NoApp -> r.failed("YouTube"); else -> null }
         is Effect.ShowApp -> if (launcher.showApp(e.pkg)) null else r.failed(if (e.pkg == TaskSpecs.YOUTUBE) "YouTube" else "YouTube Music")
@@ -196,6 +197,8 @@ class MegController(private val ctx: Context) {
             Handoff.NoApp -> r.failed("YouTube Music")
         }
     }
+
+    private inline fun withHost(r: Replies, act: (MegHost) -> String?): String? = host.let { h -> if (h == null) r.appClosed() else act(h) }
 
     private fun context(lang: Lang) = PlanContext(lang, contacts = { ContactsReader.read(ctx) }, nav = nav, volumeMax = host?.volumeMax ?: MAX_VOLUME_DEFAULT)
 

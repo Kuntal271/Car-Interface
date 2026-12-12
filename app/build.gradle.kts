@@ -48,6 +48,12 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true     // Robolectric tests run against the merged manifest and resources
+        // The demo film (DemoFilm.kt) renders only when asked: ./gradlew :app:testDebugUnitTest --tests '*DemoFilm*' -PdemoFilm=out.mp4
+        unitTests.all {
+            it.systemProperty("demoFilm", project.findProperty("demoFilm")?.toString().orEmpty())
+            project.findProperty("demoFilmSeconds")?.let { s -> it.systemProperty("demoFilm.seconds", s.toString()) }
+            project.findProperty("demoFilmTrace")?.let { _ -> it.systemProperty("demoFilm.trace", "1") }
+        }
     }
     lint {
         // Play Store rule; this app is sideloaded onto an Android 11 head unit, and targetSdk 30 is deliberate (see targetSdk above).
