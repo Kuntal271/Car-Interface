@@ -13,8 +13,8 @@ import java.net.URL
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * "Hey Meg", heard on the unit (docs/VOICE.md 3.2). V0 runs Vosk's small Indian-English model against a grammar of the wake phrases
- * (plus "[unk]" for everything else) and looks for the phrase in what it hears ([WakePhrase]); no audio leaves the unit. The model
+ * "Hey Meg", heard on the unit (docs/VOICE.md 3.2). Vosk's small Indian-English model, in two stages ([WakeMic]): a grammar of the wake
+ * phrases proposes, the free-form model confirms on the last two seconds of audio ([WakePhrase]); no audio leaves the unit. The model
  * (~37 MB) is downloaded once into the app's files. V2 replaces this with a custom-trained openWakeWord model behind the same calls.
  *
  * Threading: the public calls are main-thread. Audio is read and checked on [WakeMic]'s own thread; only a hit comes back to the main
@@ -32,7 +32,7 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
      * The recogniser a finished loop handed back, with its model: reused (reset) by the next loop on the same model, not a new native
      * recogniser (and grammar build) every turn.
      */
-    private val spare = AtomicReference<Pair<Model, Recognizer>?>(null)
+    private val spare = AtomicReference<Pair<Model, WakeRecognizers>?>(null)
     @Volatile private var loading = false
     private var wanted = false                 // main thread: start() wants the mic, pause()/shutdown() gave it back
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
@@ -85,7 +85,10 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
         val g = generation
         // Callbacks come on the loop thread; each hops to the main thread and is dropped once this loop is no longer the current one.
         val loop = WakeMic(
-            recognizer = { reuse(m) ?: Recognizer(m, WakeMic.SAMPLE_RATE.toFloat(), WakePhrase.GRAMMAR) },
+            recognizers = {
+                val rate = WakeMic.SAMPLE_RATE.toFloat()
+                reuse(m) ?: WakeRecognizers(quick = Recognizer(m, rate, WakePhrase.GRAMMAR), full = Recognizer(m, rate))
+            },
             onHit = { main.post { if (g == generation) { pause(); onWake() } } },
             onHealthy = { main.post { if (g == generation) failures = 0 } },
             onError = { status -> main.post { if (g == generation) { onStatus(status); drop(); retryLater() } } },
@@ -97,14 +100,14 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
     }
 
     /** Loop thread: the kept recogniser, reset, when it was built on [m]; one on an older model (after a shutdown) is closed. */
-    private fun reuse(m: Model): Recognizer? {
+    private fun reuse(m: Model): WakeRecognizers? {
         val (sm, r) = spare.getAndSet(null) ?: return null
         if (sm === m) { r.reset(); return r }
         r.close(); return null
     }
 
     /** Loop thread, last thing it does: keeps the recogniser for the next loop, or closes it when one is already kept. */
-    private fun giveBack(m: Model, r: Recognizer) { if (!spare.compareAndSet(null, m to r)) r.close() }
+    private fun giveBack(m: Model, r: WakeRecognizers) { if (!spare.compareAndSet(null, m to r)) r.close() }
 
     /** Lets go of a failed loop but stays [wanted], so the retry may take the mic again. Never waits for the loop's thread. */
     private fun drop() {

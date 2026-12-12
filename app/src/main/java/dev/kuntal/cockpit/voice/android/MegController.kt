@@ -20,6 +20,7 @@ import dev.kuntal.cockpit.voice.core.Outcome
 import dev.kuntal.cockpit.voice.core.PlanContext
 import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Question
+import dev.kuntal.cockpit.voice.core.ReplyGate
 import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.TaskSpecs
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,7 +63,7 @@ class MegController(private val ctx: Context) {
     private val launcher = TaskLauncher(ctx)
     private val speech = SpeechInput(ctx)
     private val speaker = MegSpeaker(ctx)
-    private val wake = WakeWord(ctx, onWake = { main.post { begin() } }, onStatus = { s -> _wakeStatus.value = s })
+    private val wake = WakeWord(ctx, onWake = { main.post { begin(byVoice = true) } }, onStatus = { s -> _wakeStatus.value = s })
     /** Planning reads the phone book for "call X": on a big book that froze the UI, so it runs on its own thread. */
     private val offMain = OffMain(Executors.newSingleThreadExecutor { r -> Thread(r, "meg-plan").apply { isDaemon = true } }) { main.post(it) }
 
@@ -70,6 +71,7 @@ class MegController(private val ctx: Context) {
     private var question: Question? = null
     private var questionLang = Lang.En
     private var misses = 0
+    private var byVoice = false                // this turn was opened by the wake word, not a tap or the key: see [ReplyGate]
     private var turn = 0                       // bumps on every new turn, so a stale callback from an old one is ignored
     // Looked up once: CallWatch asks [inCall] every 500 ms of a turn, and getSystemService is a map lookup plus a cast each time.
     private val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
@@ -83,8 +85,9 @@ class MegController(private val ctx: Context) {
     /**
      * A wake from the steering key or the wake word. Barge-in: a wake while she talks stops her and listens. During a phone call a
      * wake is ignored (holding PICKUP then belongs to the call, and "Hey Meg" said to the caller is not for her).
+     * [byVoice]: opened by the wake word, so what follows may not be for her: she answers only what she can act on ([ReplyGate]).
      */
-    fun begin(answering: Boolean = false) {
+    fun begin(answering: Boolean = false, byVoice: Boolean = false) {
         if (!answering && inCall()) {
             if (_ui.value == MegUi.Idle) wake.start()          // the wake word paused itself on hearing her name: listen again
             return
@@ -94,7 +97,7 @@ class MegController(private val ctx: Context) {
         speaker.prepare()                                   // the voice engine starts while the driver speaks, not at app start
         wake.pause()
         callWatch.start()
-        if (!answering) { question = null; misses = 0 }
+        if (!answering) { question = null; misses = 0; this.byVoice = byVoice }
         _ui.value = MegUi.Listening("", answering)
         // No recogniser installed: say so, not "quick commands only".
         if (!speech.available) { finishWith("", Replies(questionLang).noRecognizer(), questionLang); return }
@@ -106,7 +109,7 @@ class MegController(private val ctx: Context) {
     }
 
     /** Debug and tests: act as if [text] had been heard. */
-    fun inject(text: String) { ++turn; speaker.stop(); wake.pause(); speech.stop(); callWatch.start(); heard(text) }
+    fun inject(text: String) { ++turn; byVoice = false; speaker.stop(); wake.pause(); speech.stop(); callWatch.start(); heard(text) }
 
     fun cancel() { ++turn; close() }
 
@@ -124,6 +127,8 @@ class MegController(private val ctx: Context) {
         } else {
             val spoken = LocalGrammar.detectLang(text)              // once: it normalises the whole text
             val parsed = LocalGrammar.parse(text, spoken)
+            // A wake by voice that led to talk she cannot act on was most likely not for her: she closes without a word.
+            if (!ReplyGate.replies(byVoice, answering = false, text, parsed?.command)) { close(); return }
             if (parsed == null) { finishWith(text, Replies(spoken).offlineOnly(), spoken); return }
             if (parsed.command == MegCommand.Cancel) { close(); return }
             lang = parsed.lang
@@ -146,7 +151,8 @@ class MegController(private val ctx: Context) {
 
     private fun missed(code: Int) {
         val quiet = code == SpeechRecognizer.ERROR_NO_MATCH || code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-        if (quiet && misses == 0) {
+        if (quiet && !ReplyGate.asksAgain(byVoice, answering = question != null)) close()
+        else if (quiet && misses == 0) {
             misses++
             val r = Replies(questionLang)
             _ui.value = MegUi.Speaking("", r.didntCatch())
