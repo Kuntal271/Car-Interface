@@ -153,3 +153,44 @@ Ordered; stop at the first step that fails. Commands and pass criteria are in `t
 7. **Real adapter**: engine on for five minutes on Drive; `top -H` to see whether the OBD thread, main or RenderThread is hot.
 8. **Soak / thermal** (`soak.py`, 30 min, parked in the sun): PSS slope about 0, no frames over 16.7 ms after warm-up.
 9. **If it still fails**: one Perfetto trace of the worst screen (sched, freq, gfx, view), then the ladder above.
+
+
+## Second performance pass (2026-12-12): everything added since the first review
+
+Scope: Meg (voice), YouTube Music / media sessions / library, the windowed app launch, trips, settings, volume, overlays.
+Three code audits (findings MEG-01..09, MED-1..7, PERF-16..24), then fixes. Measured with `ScreenCostProbe`
+(`./gradlew :app:testDebugUnitTest --tests '*ScreenCostProbe*' -PperfProbe=1`): every screen for 10 s of virtual time under
+Robolectric, parked (`--ez freeze`) and driving (the recorded demo drive). JVM numbers, not the unit's; counts and ratios are what matter.
+
+Main-thread CPU per second, before -> after (parked / driving):
+
+| screen | before | after |
+|--------|--------|-------|
+| Home | 10.5 / 2.6 ms | 6.4 / 1.2 ms |
+| Drive | 6.4 / 0.7 ms | 2.2 / 0.4 ms |
+| Car | 7.1 / 2.9 ms | 3.1 / 2.7 ms |
+| Media | 4.6 / 2.9 ms | 2.9 / 2.4 ms |
+| Phone, Maps, Apps, Settings, Trips, Parking, Sound, Diagnostics | 0.9-3.1 ms | 0.1-1.1 ms |
+
+Layout passes on an idle screen: 0.1/s -> 0.0/s on every screen. Meg, heard text to reply on screen: 0.2-5 ms for every command tested.
+
+What was fixed, by cost on the unit (the probe cannot see the first four: they are binder calls and microphone work):
+
+| id | was | now |
+|----|-----|-----|
+| MEG-01 | wake word: every 0.2 s audio buffer posted to the main thread (JSON parse + regex, 5/s, forever), free-form decoding | own mic loop off main, only a hit reaches main; recogniser limited to the wake phrases |
+| MEG-02 | stopping the wake word joined its thread on main: up to ~200 ms frozen on every "Hey Meg" | stop returns at once; the thread releases the mic itself |
+| MED-1/2 | media watcher: 3+ binder calls a second (metadata with artwork, whole queue), and without notification access a failing register every second | cached from the player's callbacks; position ticks only while playing and watched; access re-checked when the app comes to the front |
+| PERF-20 | two volume polls, 2 binder calls a second, also in the background | system volume/mute broadcasts and on resume |
+| PERF-16 | trip history (up to ~1 MB) parsed on the UI thread at every Trips and Standby visit; delete rewrote it on main | parsed once off main, served from memory, written in the background |
+| PERF-17 | simulator kept running at 20 Hz behind Maps / YouTube Music for the trip recorder | recorder subscribes only for a real adapter |
+| MED-4 | every Media visit rebound YouTube Music's library (up to 9 IPCs, 8 s wait on refusal) | loaded once per session, refusals remembered, one publish |
+| MED-3 | Home re-recorded its whole static layer every second while music played | elapsed time and bar in the live layer |
+| MEG-03 | ~40 regexes compiled per utterance | compiled once |
+| MEG-04 | every partial transcript recomposed the whole shell | Meg's layer collects its own state |
+| MEG-05 | Meg's speech model (~37 MB) loaded during cold start | after 5 s; TTS built on first use |
+| PERF-18/19 | trip export written on the UI thread; adapter address reconnected per keystroke | IO thread; stored on pause/Done |
+| PERF-21..24, MED-5..7, MEG-06..09 | smaller: per-drag binder calls, per-frame banner recomposition, 10 s standby timer when off, double start-up build, overlay allocations, contact re-reads | fixed |
+
+Open, for the unit: the wake word's recogniser now only knows the wake phrases. It caught 11 of 12 recorded "hey meg" clips;
+false wakes on ordinary speech and radio are untested. Check both in the car before relying on it.
