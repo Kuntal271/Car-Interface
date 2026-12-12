@@ -7,16 +7,32 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Bundle
 import android.provider.MediaStore
+import dev.kuntal.cockpit.SettingsStore
+import dev.kuntal.cockpit.data.AppWindow
+import dev.kuntal.cockpit.data.LaunchStyle
+import dev.kuntal.cockpit.voice.core.TaskSpecs
 
 /** How a hand-off to another app went, so Meg can say the truth. */
 enum class Handoff { Done, NeedsTap, NoApp }
 
 /**
  * Hands tasks to the apps that own them (docs/VOICE.md 4.7): Google Maps for navigation, the paired phone for calls, YouTube Music
- * for songs. Each call fires one intent and never waits for the other app.
+ * for songs, YouTube for videos. Each call fires one intent and never waits for the other app.
+ *
+ * YouTube Music and YouTube open in a window over Cockpit's content area when the owner wants that ([windowed], Settings > Display)
+ * and Android has freeform windows switched on (docs/INSTALL.md). Anything that refuses the window falls back to the plain full-screen
+ * launch; nothing here throws.
+ *
+ * [starter] is the one call into the platform (Context.startActivity), replaceable in tests.
  */
-class TaskLauncher(private val ctx: Context) {
+class TaskLauncher(
+    private val ctx: Context,
+    private val windowed: () -> Boolean = { SettingsStore.get(ctx).flow.value.musicInWindow },
+    private val starter: (Intent, Bundle?) -> Unit = { i, opts -> ctx.startActivity(i, opts) },
+) {
+    private val window = FreeformWindow(ctx)
 
     /** Opens [url] in [pkg] (Maps), then in whatever handles it, then [fallback]. Maps opens already navigating from the current fix. */
     fun openUrl(url: String, pkg: String?, fallback: String?): Handoff {
@@ -37,18 +53,84 @@ class TaskLauncher(private val ctx: Context) {
 
     /**
      * Asks the music app to find and play [query] (the play-from-search intent that voice assistants use). YouTube Music starts the
-     * best match on its own. When the app is missing, its web search opens instead.
+     * best match on its own, in the window when there is one. When the app is missing, its web search opens instead.
      */
     fun playFromSearch(query: String, pkg: String): Handoff {
         val search = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
             .putExtra(SearchManager.QUERY, query)
             .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
-        if (start(Intent(search).setPackage(pkg))) return Handoff.Done
+        if (startInWindow(Intent(search).setPackage(pkg))) return Handoff.Done
         val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/search?q=" + Uri.encode(query)))
         return if (start(web)) Handoff.NeedsTap else Handoff.NoApp
     }
 
-    private fun start(i: Intent): Boolean = try {
-        ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
-    } catch (_: ActivityNotFoundException) { false } catch (_: SecurityException) { false }
+    /**
+     * YouTube's own search for [query], in the window. Without the YouTube app the search page opens in the browser (one tap to pick a
+     * video: [Handoff.NeedsTap]); [Handoff.NoApp] when nothing on the unit opens either.
+     */
+    fun youTubeSearch(query: String): Handoff {
+        val search = Intent(Intent.ACTION_SEARCH).setPackage(YOUTUBE).putExtra(SearchManager.QUERY, query)
+        if (startInWindow(search)) return Handoff.Done
+        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query)))
+        return if (start(web)) Handoff.NeedsTap else Handoff.NoApp
+    }
+
+    /**
+     * Brings [pkg] to the front (its launcher entry; an app already running comes back as it was), in the window when there is one.
+     * The Media screen's Video button and "show YouTube Music". False when the app is not installed or refused to open.
+     */
+    fun showApp(pkg: String): Boolean {
+        val launch = try { ctx.packageManager.getLaunchIntentForPackage(pkg) } catch (_: SecurityException) { null } ?: return false
+        return startInWindow(launch.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+    }
+
+    /** Whether [pkg] has a launcher entry this app can see (the manifest's `<queries>` lists the music apps). */
+    fun isInstalled(pkg: String): Boolean =
+        try { ctx.packageManager.getLaunchIntentForPackage(pkg) != null } catch (_: SecurityException) { false }
+
+    /** The store page for [pkg] ("Get YouTube Music"): the Play Store app, else the same page on the web. False when neither opens. */
+    fun openStore(pkg: String): Boolean =
+        start(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))) ||
+            start(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")))
+
+    /**
+     * Starts [i] in the window when [AppWindow.style] says so. The window is asked for in three steps, each tried only if the system
+     * refused the one before: bounds plus the freeform windowing mode, bounds alone, then the plain full-screen launch. False only
+     * when the app is missing.
+     */
+    private fun startInWindow(i: Intent): Boolean {
+        val want = windowed()
+        val bounds = if (want) window.bounds() else null
+        if (bounds == null || AppWindow.style(want, window.supported(), bounds) != LaunchStyle.Window) return start(i)
+        for (opts in listOfNotNull(window.options(bounds, freeform = true), window.options(bounds, freeform = false))) {
+            when (launch(i, opts)) {
+                Outcome.Started -> return true
+                Outcome.Missing -> return false
+                Outcome.Refused -> Unit
+            }
+        }
+        return start(i)
+    }
+
+    private enum class Outcome { Started, Missing, Refused }
+
+    private fun launch(i: Intent, opts: Bundle?): Outcome = try {
+        starter(Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), opts); Outcome.Started
+    } catch (_: ActivityNotFoundException) {
+        Outcome.Missing
+    } catch (_: SecurityException) {
+        if (opts == null) Outcome.Missing else Outcome.Refused
+    } catch (_: IllegalArgumentException) {
+        if (opts == null) Outcome.Missing else Outcome.Refused
+    } catch (_: IllegalStateException) {
+        if (opts == null) Outcome.Missing else Outcome.Refused
+    }
+
+    private fun start(i: Intent): Boolean = launch(i, null) == Outcome.Started
+
+    companion object {
+        /** YouTube (videos). Meant for TaskSpecs (voice/core) once Meg searches YouTube; kept here until then. */
+        const val YOUTUBE = "com.google.android.youtube"
+        const val YOUTUBE_MUSIC = TaskSpecs.YOUTUBE_MUSIC
+    }
 }

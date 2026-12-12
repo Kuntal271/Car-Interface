@@ -25,6 +25,18 @@
         <!-- Apps Meg hands tasks to, and the speech recogniser she listens through. -->
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.google.android.apps.youtube.music" />
+        <package android:name="com.google.android.youtube" />
+        <!-- YouTube Music's library (MediaBrowserService), YouTube's search, and "Get YouTube Music" (the Play Store page). -->
+        <intent>
+            <action android:name="android.media.browse.MediaBrowserService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEARCH" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="market" />
+        </intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>

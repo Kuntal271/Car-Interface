@@ -96,6 +96,31 @@ Android lists other apps' media sessions only to an app with notification access
 
 Cockpit reads no notifications; the listener only unlocks the session list.
 
+## Music in a window (YouTube Music and YouTube)
+
+Cockpit can open YouTube Music and YouTube in a window over its content area, with the status bar and the dock still around
+it, so music and video feel part of the launcher. Android 11 has such windows (freeform) but leaves them off. Switch them on
+once, over adb (no root needed), then reboot:
+
+    adb shell settings put global enable_freeform_support 1
+    adb shell settings put global force_resizable_activities 1     # lets apps that do not declare themselves resizable open in a window
+    adb reboot
+
+Settings -> Display -> "Open music apps in a window" (on by default) chooses between the window and full screen. Without the
+two settings above, on a unit whose Android build ignores them, or when the system refuses the window for any reason, the apps
+simply open full screen as before. An app whose task is already open full screen may stay that way until it is closed once.
+To undo: set both values back to 0 and reboot.
+
+The Media screen also shows:
+
+- **Video**: brings YouTube Music to the front (in the window when there is one). Switch Song / Video there; another app's
+  video cannot be drawn inside Cockpit.
+- **Get YouTube Music** (only while it is not installed): opens its Play Store page (the web page if there is no store).
+  Cockpit never bundles or sideloads Google's apps.
+- **Library** (a tab next to "Up next"): YouTube Music's playlists, mixes and downloads, read through its media browser
+  service. YouTube Music decides which apps it shares this with (Google allowlists Android Auto and its own apps); if it
+  refuses Cockpit, the tab is simply not there.
+
 ## Recording a drive for replay
 
     adb shell am start -n dev.kuntal.cockpit/.MainActivity --es set "record=true"        # debug builds; stored until set false

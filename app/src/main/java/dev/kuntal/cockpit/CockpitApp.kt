@@ -68,6 +68,9 @@ import dev.kuntal.cockpit.ui.screens.RadioDemoScreen
 import dev.kuntal.cockpit.ui.screens.AppsScreen
 import dev.kuntal.cockpit.ui.screens.CarScreen
 import dev.kuntal.cockpit.ui.screens.MediaRoute
+import dev.kuntal.cockpit.ui.screens.MusicApp
+import dev.kuntal.cockpit.source.MediaLibraryBrowser
+import dev.kuntal.cockpit.voice.android.TaskLauncher
 import dev.kuntal.cockpit.ui.screens.DiagnosticsScreen
 import dev.kuntal.cockpit.ui.screens.ParkingScreen
 import dev.kuntal.cockpit.ui.screens.SoundScreen
@@ -182,6 +185,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
 
     // Meg (docs/VOICE.md): she changes screens, volume and music in here; Maps, calls and YouTube Music she hands to their apps.
     val meg = remember { Meg.get(ctx) }
+    val tasks = remember { TaskLauncher(ctx.applicationContext) }       // YouTube Music from the Media screen (in the window when there is one)
     val megUi by meg.ui.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val host = object : MegHost {
@@ -238,11 +242,25 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Trips -> TripsScreen(state, data, nowMs, java.time.ZoneId.systemDefault(), { trips -> exportTrips(trips) }) { notice = it }
                     Dest.Media -> {
                         val eq = data.audio?.state?.collectAsStateWithLifecycle()
+                        // YouTube Music's library, for as long as the screen is open (a refused or missing service just hides the panel)
+                        val library = remember { MediaLibraryBrowser(ctx, TaskLauncher.YOUTUBE_MUSIC) }
+                        DisposableEffect(library) {
+                            if (!DebugHooks.snapshot) library.connect()
+                            onDispose { library.close() }
+                        }
+                        val music = remember(library) {
+                            MusicApp(
+                                installed = tasks.isInstalled(TaskLauncher.YOUTUBE_MUSIC), library = library,
+                                onShow = { if (!tasks.showApp(TaskLauncher.YOUTUBE_MUSIC)) notice = "Could not open YouTube Music" },
+                                onGet = { if (!tasks.openStore(TaskLauncher.YOUTUBE_MUSIC)) notice = "No app store or browser on this unit" },
+                            )
+                        }
                         MediaRoute(
                             data.media, volume, eq?.value?.preset,
                             onSound = { screen = Dest.Sound },
                             onRadio = { if (data.demo) screen = Dest.RadioDemo else launch("radio", "radio") },
                             onOpenPlayer = { launch("media", "media") },
+                            music = music,
                             onGrantAccess = {
                                 val page = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                                 try { ctx.startActivity(page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }

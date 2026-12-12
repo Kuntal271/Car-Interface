@@ -30,6 +30,7 @@ data class Settings(
     val bootSplash: Boolean = true,            // the short splash on a cold start (any touch skips it)
     val standbyMin: Int = 0,                   // idle minutes before the clock screen; 0 = never
     val recordSessions: Boolean = false,       // write every live OBD session to sessions/*.csv (for replay on the emulator)
+    val musicInWindow: Boolean = true,         // YouTube Music / YouTube open in a window over the content area, when the system allows it
 ) {
     /** Changes only when the connection itself would have to change: theme and units never reconnect. */
     val sourceKey: String
@@ -61,7 +62,7 @@ data class Settings(
         "redline" to redlineRpm.toString(), "tach" to tachMaxRpm.toString(), "shift" to shiftRpm.toString(), "speedScale" to speedScaleKmh.toString(),
         "perfOverlay" to perfOverlay.toString(),
         "demoData" to demoData.toString(), "bootSplash" to bootSplash.toString(), "standbyMin" to standbyMin.toString(),
-        "record" to recordSessions.toString(),
+        "record" to recordSessions.toString(), "musicWindow" to musicInWindow.toString(),
     )
 
     companion object {
@@ -89,6 +90,8 @@ data class Settings(
         private inline fun <reified E : Enum<E>> Map<String, String>.enum(key: String, default: E): E =
             enumValues<E>().firstOrNull { it.name == this[key] } ?: default
 
+        private fun Map<String, String>.bool(key: String, default: Boolean): Boolean = this[key]?.toBooleanStrictOrNull() ?: default
+
         fun fromMap(m: Map<String, String>): Settings {
             val d = Settings()
             return Settings(
@@ -99,11 +102,12 @@ data class Settings(
                 btAddress = m["bt"] ?: d.btAddress, btName = m["btName"] ?: d.btName,
                 redlineRpm = m["redline"]?.toIntOrNull() ?: d.redlineRpm, tachMaxRpm = m["tach"]?.toIntOrNull() ?: d.tachMaxRpm,
                 shiftRpm = m["shift"]?.toIntOrNull() ?: d.shiftRpm, speedScaleKmh = m["speedScale"]?.toIntOrNull() ?: d.speedScaleKmh,
-                perfOverlay = m["perfOverlay"]?.toBooleanStrictOrNull() ?: d.perfOverlay,
-                demoData = m["demoData"]?.toBooleanStrictOrNull() ?: d.demoData,
-                bootSplash = m["bootSplash"]?.toBooleanStrictOrNull() ?: d.bootSplash,
+                perfOverlay = m.bool("perfOverlay", d.perfOverlay),
+                demoData = m.bool("demoData", d.demoData),
+                bootSplash = m.bool("bootSplash", d.bootSplash),
                 standbyMin = m["standbyMin"]?.toIntOrNull() ?: d.standbyMin,
-                recordSessions = m["record"]?.toBooleanStrictOrNull() ?: d.recordSessions,
+                recordSessions = m.bool("record", d.recordSessions),
+                musicInWindow = m.bool("musicWindow", d.musicInWindow),
             ).sanitized()
         }
     }

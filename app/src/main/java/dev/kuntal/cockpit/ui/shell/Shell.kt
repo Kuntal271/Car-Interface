@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.em
 import dev.kuntal.cockpit.DebugHooks
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.Link
+import dev.kuntal.cockpit.data.ShellFrame
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
@@ -159,7 +160,9 @@ private fun StatusReadout(ic: Ic, read: () -> String) {
 @Composable
 fun Dock(current: Dest, onSelect: (Dest) -> Unit) {
     val p = LocalPalette.current
-    Box(Modifier.at(1168, 56).width(112.dp).height(744.dp).background(p.s1.copy(alpha = .72f))) {
+    // ShellFrame holds these numbers because the music window (data/AppWindow.kt) is sized to the area left of the dock and below the bar
+    val frame = Modifier.at(ShellFrame.DOCK_X, ShellFrame.STATUS_BAR_H).width(ShellFrame.DOCK_W.dp).height((ShellFrame.H - ShellFrame.STATUS_BAR_H).dp)
+    Box(frame.background(p.s1.copy(alpha = .72f))) {
         Box(Modifier.width(1.dp).fillMaxSize().background(p.hairSoft))
         Dest.entries.filter { it.dock }.forEachIndexed { i, d ->
             val top = 8 + 91 * i

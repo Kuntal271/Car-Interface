@@ -108,8 +108,12 @@ private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     SettingRow(X, Y0 + 216, "Start-up splash", "A short welcome on a cold start; any touch skips it") {
         Chips(listOf(true, false), s.bootSplash, { if (it) "On" else "Off" }) { v -> set { it.copy(bootSplash = v) } }
     }
-    SettingRow(X, Y0 + 288, "Standby clock", "Only while parked", last = true) {
+    SettingRow(X, Y0 + 288, "Standby clock", "Only while parked") {
         Chips(Standby.CHOICES, s.standbyMin, { Standby.label(it) }) { v -> set { it.copy(standbyMin = v) } }
+    }
+    // Needs freeform windows switched on once over adb (docs/INSTALL.md); without them the apps open full screen whatever this says.
+    SettingRow(X, Y0 + 360, "Open music apps in a window", "YouTube Music and YouTube beside the dock", last = true) {
+        Chips(listOf(true, false), s.musicInWindow, { if (it) "On" else "Off" }) { v -> set { it.copy(musicInWindow = v) } }
     }
 }
 

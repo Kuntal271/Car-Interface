@@ -16,6 +16,10 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +41,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kuntal.cockpit.data.MediaFmt
 import dev.kuntal.cockpit.data.MediaKind
+import dev.kuntal.cockpit.data.LibRow
+import dev.kuntal.cockpit.data.LibraryState
 import dev.kuntal.cockpit.data.MediaSource
+import dev.kuntal.cockpit.data.MediaState
+import dev.kuntal.cockpit.data.MusicLibrary
 import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.toggle
 import dev.kuntal.cockpit.ui.components.AlbumArt
@@ -70,7 +78,7 @@ import dev.kuntal.cockpit.ui.theme.LocalPalette
 @Composable
 fun MediaRoute(
     media: MediaSource?, volume: SystemVolume, eqPreset: String?,
-    onSound: () -> Unit, onRadio: () -> Unit, onOpenPlayer: () -> Unit, onGrantAccess: () -> Unit,
+    onSound: () -> Unit, onRadio: () -> Unit, onOpenPlayer: () -> Unit, onGrantAccess: () -> Unit, music: MusicApp,
     modifier: Modifier = Modifier,
 ) {
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<dev.kuntal.cockpit.data.MediaState?>(null) }
@@ -83,10 +91,17 @@ fun MediaRoute(
                     "(it reads no notifications), then whatever plays shows up here.",
             )
             PillBtn(504, 560, 280, "Allow access", onGrantAccess, ic = Ic.Key, primary = true)
+            GetMusicBtn(music)
         }
-        media != null && st == null -> MediaScreen(null, volume, eqPreset, onSound, onRadio, onOpenPlayer)      // the "waiting" card
-        else -> MediaScreen(media, volume, eqPreset, onSound, onRadio, onOpenPlayer)
+        media != null && st == null -> MediaScreen(null, volume, eqPreset, onSound, onRadio, onOpenPlayer, music)      // the "waiting" card
+        else -> MediaScreen(media, volume, eqPreset, onSound, onRadio, onOpenPlayer, music)
     }
+}
+
+/** Under a waiting card's main button: the store page for YouTube Music, only while it is not installed. */
+@Composable
+private fun GetMusicBtn(music: MusicApp) {
+    if (!music.installed) PillBtn(504, 632, 280, "Get YouTube Music", music.onGet, h = 56, ic = Ic.Music, size = 19)
 }
 
 /**
@@ -96,14 +111,13 @@ fun MediaRoute(
 @Composable
 fun MediaScreen(
     media: MediaSource?, volume: SystemVolume, eqPreset: String?,
-    onSound: () -> Unit, onRadio: () -> Unit, onOpenPlayer: () -> Unit,
+    onSound: () -> Unit, onRadio: () -> Unit, onOpenPlayer: () -> Unit, music: MusicApp,
 ) {
-    val p = LocalPalette.current
-    val cond = CockpitFonts.Condensed
     if (media == null) {
         Box(Modifier.fillMaxSize()) {
             WaitingCard(24, 80, 1120, 696, Ic.Music, "Waiting for a media player", "Nothing is playing and no player has shared its session with this app. Start music in the player app and it shows up here.")
             PillBtn(504, 560, 280, "Open the music player", onOpenPlayer, ic = Ic.Music, primary = true)
+            GetMusicBtn(music)
         }
         return
     }
@@ -116,12 +130,24 @@ fun MediaScreen(
             Box(Modifier.at(24, 552).size(650.dp, 224.dp).card())
             IconLabelAt(48, 578, Ic.Vol, "Volume")
             Box(Modifier.at(698, 80).size(446.dp, 696.dp).card())
-            Txt("Up next", 26, 29, p.text, Modifier.at(718, 94), cond, FontWeight.SemiBold)
         }
         val demo by remember { derivedStateOf { st.value?.demo == true } }
         if (demo) DemoMark(545, 88)
         TabPills(24, 80, MediaKind.entries, kind, { it.label }) { k -> if (k == MediaKind.Radio) onRadio() else media.setKind(k) }
+        NowPlaying(media, st)
+        // Under the art, inside the card: YouTube Music in front (its Song / Video switch), or its store page while it is missing.
+        if (music.installed) OptionChip(46, 497, 140, "Video", Ic.Video, false, music.onShow, h = 36)
+        else OptionChip(46, 497, 290, "Get YouTube Music", Ic.Music, false, music.onGet, h = 36)
+        VolumeAndOptions(media, st, volume, eqPreset, onSound)
+        RightPanel(media, music.library)
+    }
+}
 
+@Composable
+private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
+    Box(Modifier.fillMaxSize()) {      // one node: everything below is placed absolutely on the canvas
+        val p = LocalPalette.current
+        val cond = CockpitFonts.Condensed
         // format badge
         val fmt by remember { derivedStateOf { st.value?.format } }
         fmt?.let { f -> Row(Modifier.at(360, 162).height(32.dp).pill(border = p.hair).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Txt(f, 18, 22, p.text, weight = FontWeight.SemiBold) } }
@@ -153,7 +179,14 @@ fun MediaScreen(
         val playing by remember { derivedStateOf { st.value?.playing == true } }
         Box(Modifier.at(461, 438).size(89.dp, 80.dp).roundBtn(primary = true).tap { media.toggle() }) { Icon(if (playing) Ic.Pause else Ic.Play, 40, p.onAccent, Modifier.at(25, 20)) }
         Box(Modifier.at(563, 438).size(89.dp, 80.dp).roundBtn().tap { media.next() }) { Icon(Ic.Next, 30, p.text, Modifier.at(30, 25)) }
+    }
+}
 
+@Composable
+private fun VolumeAndOptions(media: MediaSource, st: State<MediaState?>, volume: SystemVolume, eqPreset: String?, onSound: () -> Unit) {
+    Box(Modifier.fillMaxSize()) {      // one node: everything below is placed absolutely on the canvas
+        val p = LocalPalette.current
+        val cond = CockpitFonts.Condensed
         // volume (the unit's real music volume)
         BaselineRow(x = 650, baseline = 606, gap = 6, alignEnd = true) {
             LiveTxt({ volume.level.value.toString() }, 40, 36, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
@@ -165,8 +198,47 @@ fun MediaScreen(
         OptionChip(48, 712, 145, "Shuffle", Ic.Shuffle, shuffle, { media.setShuffle(!shuffle) })
         OptionChip(205, 712, 143, when (repeat) { RepeatMode.One -> "Repeat one"; RepeatMode.All -> "Repeat all"; else -> "Repeat" }, Ic.Repeat, repeat != RepeatMode.Off, { media.cycleRepeat() })
         OptionChip(359, 712, 151, "EQ \u00B7 ${eqPreset ?: "Unit"}", Ic.Eq, false, onSound)
+    }
+}
 
+/**
+ * The right-hand card: the player's queue, and when YouTube Music shares its library with this app, a second tab with it. A library
+ * that is refused, empty or still loading shows no tab at all.
+ */
+@Composable
+private fun RightPanel(media: MediaSource, library: MusicLibrary?) {
+    val p = LocalPalette.current
+    val none = remember { kotlinx.coroutines.flow.MutableStateFlow<LibraryState>(LibraryState.Unavailable) }
+    val lib by (library?.state ?: none).collectAsStateWithLifecycle()
+    val ready = lib as? LibraryState.Ready
+    var showLibrary by rememberSaveable { mutableStateOf(false) }
+    if (ready == null) {
+        Txt("Up next", 26, 29, p.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
         Queue(media)
+        return
+    }
+    TabPills(718, 92, listOf(false, true), showLibrary, { if (it) "Library" else "Up next" }, h = 40) { showLibrary = it }
+    if (showLibrary) LibraryList(ready.rows) { id -> library?.play(id) } else Queue(media)
+}
+
+@Composable
+private fun LibraryList(rows: List<LibRow>, onPlay: (String) -> Unit) {
+    val p = LocalPalette.current
+    LazyColumn(Modifier.at(708, 135).size(426.dp, 608.dp)) {
+        itemsIndexed(rows, key = { i, r -> if (r is LibRow.Item) "i/${r.id}" else "h$i" }) { i, r ->
+            when (r) {
+                is LibRow.Header -> Box(Modifier.size(426.dp, 48.dp)) {
+                    Txt(r.title, 18, 22, p.dim, Modifier.at(10, 18).width(406.dp), weight = FontWeight.SemiBold)
+                }
+                is LibRow.Item -> Box(Modifier.size(426.dp, 76.dp).then(if (r.playable) Modifier.tap { onPlay(r.id) } else Modifier)) {
+                    val fg = if (r.playable) p.text else p.dim
+                    if (r.playable) Icon(Ic.Play, 22, p.sky, Modifier.at(12, 27))
+                    Txt(r.title, 22, 26, fg, Modifier.at(54, if (r.subtitle.isEmpty()) 25 else 13).width(362.dp), weight = FontWeight.SemiBold)
+                    if (r.subtitle.isNotEmpty()) Txt(r.subtitle, 18, 22, p.dim, Modifier.at(54, 39).width(362.dp), weight = FontWeight.Normal)
+                    if (rows.getOrNull(i + 1) is LibRow.Item) Box(Modifier.at(0, 75).size(426.dp, 1.dp).background(p.hairSoft))
+                }
+            }
+        }
     }
 }
 
