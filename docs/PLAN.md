@@ -815,14 +815,12 @@ Pull the vendor launcher + vendor apps' APKs for manifest inspection (read-only 
 Answers to extract into docs/RECON.md: Android version/API, density, SoC (ro.board.platform), GPU, RAM/free RAM, vendor HOME package, exported component names for Radio / BT phone / EQ / camera / CarPlay-AA / settings, whether MCU/CAN data reaches Android as intents/services (grep services + logcat for how RPM/speed arrive TODAY = answer to U1), `ro.debuggable`, `ro.secure`, `ro.boot.verifiedbootstate`, `ro.boot.flash.locked`, su present?, how the update/OTA app works.
 Then: fill app/src/main/assets/vendor-shortcuts.json, set tools/avd.sh density, set targetSdk, decide U1 branch.
 
-Once Canbox frames reach the app (the link is still open), confirm the climate frame 0x21 against the car before trusting it
-(docs/CANBOX-FRAMES.md marks the Fahrenheit encoding [?]). With the engine running, capture the raw bytes while you:
-1. Set the car's display to °C and turn the driver's temperature through LO, 16, 20, 24, 28, HI.
-2. Switch the display to °F (if the car offers it) and repeat: LO, 61, 68, 75, 82, HI.
-3. Write down what the car's own screen showed at each step.
-Check d4 b6 flips with the unit and d2/d3 match the table; then turn the capture into a test in
-vehicle/src/test/kotlin/dev/kuntal/cockpit/vehicle/canbox/ and change the [?] to [V]. If the car has no °F setting, mark it
-"not offered on this car" and leave the decoder as is (the °F branch then never runs).
+Once Canbox frames reach the app (the link is still open), confirm the climate frame 0x21 against the car before trusting it.
+Owner's decision (2026-12-12): the car and Cockpit use Celsius only, so only the °C encoding needs confirming; the decoder's °F branch
+stays as written ([?] in docs/CANBOX-FRAMES.md) and is not a release item. With the engine running and the car's display on °C,
+capture the raw bytes while you turn the driver's temperature through LO, 16, 20, 24, 28, HI, and write down what the car's own
+screen showed at each step. Check d2/d3 match the table, then turn the capture into a test in
+vehicle/src/test/kotlin/dev/kuntal/cockpit/vehicle/canbox/ and mark the °C rows [V].
 
 ### 4.3 Fallback: on-device ReconActivity (debug build only)
 A hidden debug Activity that writes /sdcard/cockpit-recon.json with: Build.* fields, DisplayMetrics, `PackageManager` list of packages with their LAUNCHER/HOME activities and exported activities, sensors list, bonded BT devices, USB devices, and which of `/dev/tty*`/`/dev/can*` exist. Copy to a USB stick, read on the Mac. TDD note: the JSON builder is a pure function of an input struct; unit-test that.
