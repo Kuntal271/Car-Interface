@@ -10,7 +10,12 @@ data class NowPlaying(
     val durationSec: Int,
     val playing: Boolean,
 ) {
-    val progress: Double get() = if (durationSec <= 0) 0.0 else (elapsedSec.toDouble() / durationSec).coerceIn(0.0, 1.0)
+    val progress: Double get() = progress(elapsedSec, durationSec)
+
+    companion object {
+        /** Share of the track played, 0..1; 0 without a known length (a live stream). */
+        fun progress(elapsedSec: Int, durationSec: Int): Double = if (durationSec <= 0) 0.0 else (elapsedSec.toDouble() / durationSec).coerceIn(0.0, 1.0)
+    }
 }
 
 /** Content of one Home shortcut tile (Maps, Radio, Climate). Values come from sources that do not exist yet, so the defaults say so. */

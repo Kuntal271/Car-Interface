@@ -71,7 +71,6 @@ import dev.kuntal.cockpit.ui.screens.AppsScreen
 import dev.kuntal.cockpit.ui.screens.CarScreen
 import dev.kuntal.cockpit.ui.screens.MediaRoute
 import dev.kuntal.cockpit.ui.screens.MusicApp
-import dev.kuntal.cockpit.source.MediaLibraryBrowser
 import dev.kuntal.cockpit.voice.android.TaskLauncher
 import dev.kuntal.cockpit.ui.screens.DiagnosticsScreen
 import dev.kuntal.cockpit.ui.screens.ParkingScreen
@@ -268,15 +267,13 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Trips -> TripsScreen(state, data, nowMs, java.time.ZoneId.systemDefault(), { trips -> exportTrips(trips) }) { notice = it }
                     Dest.Media -> {
                         val eq = data.audio?.state?.collectAsStateWithLifecycle()
-                        // YouTube Music's library, for as long as the screen is open (a refused or missing service just hides the panel)
-                        val library = remember { MediaLibraryBrowser(ctx, TaskLauncher.YOUTUBE_MUSIC) }
-                        DisposableEffect(library) {
-                            if (!DebugHooks.snapshot) library.connect()
-                            onDispose { library.close() }
-                        }
-                        val music = remember(library) {
+                        // YouTube Music's library and install state live in the ViewModel: asked once per session, re-checked on resume
+                        // (a refused or missing service just hides the panel)
+                        val library = remember { vm.musicLibrary() }
+                        val installed by vm.musicInstalled.collectAsStateWithLifecycle()
+                        val music = remember(library, installed) {
                             MusicApp(
-                                installed = tasks.isInstalled(TaskLauncher.YOUTUBE_MUSIC), library = library,
+                                installed = installed, library = library,
                                 onShow = { if (!tasks.showApp(TaskLauncher.YOUTUBE_MUSIC)) notice = "Could not open YouTube Music" },
                                 onGet = { if (!tasks.openStore(TaskLauncher.YOUTUBE_MUSIC)) notice = "No app store or browser on this unit" },
                             )
@@ -380,7 +377,14 @@ private fun HomeRoute(
     state: State<VehicleUiState>, base: HomeContent, media: MediaSource?, canbox: State<CanboxState?>, tempUnit: TempUnit,
     onAction: (HomeAction) -> Unit,
 ) {
-    val playing by remember(media) { media?.state ?: MutableStateFlow<MediaState?>(null) }.collectAsStateWithLifecycle()
-    val content = if (DebugHooks.snapshot) base else HomeContent.live(base, playing?.nowPlaying, canbox.value, tempUnit)
-    HomeScreen(state, content, onAction, onPrev = { media?.prev() }, onPlayPause = { media?.toggle() }, onNext = { media?.next() })
+    val playing = remember(media) { media?.state ?: MutableStateFlow<MediaState?>(null) }.collectAsStateWithLifecycle()
+    // The card's text and buttons change with the track or play / pause only: the position (once a second) is left out here and read
+    // by the live layer through [elapsed], so a tick redraws two leaves instead of recomposing Home and re-recording its static layer.
+    val track by remember { derivedStateOf { playing.value?.nowPlaying?.copy(elapsedSec = 0) } }
+    val content = if (DebugHooks.snapshot) base else HomeContent.live(base, track, canbox.value, tempUnit)
+    val elapsed = remember { { playing.value?.positionSec ?: 0 } }
+    HomeScreen(
+        state, content, onAction, onPrev = { media?.prev() }, onPlayPause = { media?.toggle() }, onNext = { media?.next() },
+        elapsed = if (DebugHooks.snapshot) null else elapsed,
+    )
 }

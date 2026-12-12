@@ -12,7 +12,8 @@ import android.os.Binder
 import android.os.Process
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.kuntal.cockpit.data.SessionAccess
+import dev.kuntal.cockpit.data.MediaState
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -32,6 +33,7 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowMediaSessionManager
+import org.robolectric.shadows.ShadowSystemClock
 import java.lang.reflect.Proxy
 
 /**
@@ -57,7 +59,8 @@ class ShadowGatedMediaSessionManager : ShadowMediaSessionManager() {
 
 /**
  * STRESS-18 on Android: [SessionMediaSource] against the framework's MediaSessionManager / MediaController (Robolectric, SDK 30) and
- * coroutine virtual time. Revoking notification access sends the app nothing; the 5-second re-check must notice it.
+ * coroutine virtual time. Revoking notification access sends the app nothing; the check at the next resume must notice it (the grant
+ * is changed in Settings, so the app is always resumed afterwards). Nothing polls the other process on a timer.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -106,7 +109,7 @@ class SessionMediaSourceAccessTest {
 
     @Before fun clean() { ShadowMediaSessionManager.reset() }
 
-    @Test fun `revoked access is noticed within the re-check period, and granting it again brings the player back`() = runTest {
+    @Test fun `revoked access is noticed at the next resume, and granting it again brings the player back`() = runTest {
         access(true)
         sessions.addController(player("Midnight City", 243_000, seekable).controller)
         val source = SessionMediaSource(ctx)
@@ -116,18 +119,18 @@ class SessionMediaSourceAccessTest {
         assertEquals("Midnight City", source.state.value?.track?.title)
 
         access(false)                                       // Settings -> Notification access -> off: the app is not told
-        advanceTimeBy(1_000); runCurrent()
-        assertNotNull("one tick later the stale player is still shown (no callback for revocation)", source.state.value)
+        advanceTimeBy(10_000); runCurrent()
+        assertNotNull("no timer asks the system (no callback for revocation either)", source.state.value)
 
-        advanceTimeBy(SessionAccess.CHECK_EVERY * 1_000L); runCurrent()
-        assertTrue("within the re-check period the screen asks for access again", source.needsAccess)
+        source.onForeground(); runCurrent()                     // back from Settings
+        assertTrue("at the resume the screen asks for access again", source.needsAccess)
         assertNull(source.state.value)
 
         advanceTimeBy(10_000); runCurrent()
         assertTrue("still waiting while access stays off", source.needsAccess)
 
         access(true)
-        advanceTimeBy(1_000); runCurrent()
+        source.onForeground(); runCurrent()
         assertFalse("granted again: picked up without a restart", source.needsAccess)
         assertEquals("Midnight City", source.state.value?.track?.title)
     }
@@ -142,7 +145,9 @@ class SessionMediaSourceAccessTest {
         assertNull(source.state.value)
 
         access(true)
-        advanceTimeBy(1_000); runCurrent()
+        advanceTimeBy(60_000); runCurrent()
+        assertTrue("no retry loop while the app stays in front", source.needsAccess)
+        source.onForeground(); runCurrent()
         assertFalse(source.needsAccess)
         assertEquals("Genesis", source.state.value?.track?.title)
     }
@@ -183,4 +188,67 @@ class SessionMediaSourceAccessTest {
         source.seekTo(30)
         assertTrue(live.calls.none { it.first == "seekTo" })
     }
+
+    /** Queue reads that reached the player's process (the fake session binder records them; metadata and state are shadowed). */
+    private fun Player.reads() = calls.count { it.first == "getQueue" }
+
+    @Test fun `what is shown comes from the player's callbacks, and a position tick makes no call into the player`() = runTest {
+        access(true)
+        val song = player("Midnight City", 243_000, seekable)
+        sessions.addController(song.controller)
+        val source = SessionMediaSource(ctx)
+        backgroundScope.launch { source.run() }
+        runCurrent()
+        val seen = mutableListOf<MediaState?>()
+        backgroundScope.launch { source.state.collect { seen += it } }       // Home on screen
+        runCurrent()
+        val before = song.reads()
+        // the controller now answers differently, but the player sent no callback: a source that re-reads on its tick would show it
+        shadowOf(song.controller).setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Re-read").build())
+        seconds(5)
+        assertEquals("ticks re-read nothing from the player", before, song.reads())
+        assertEquals("Midnight City", source.state.value?.track?.title)
+        assertTrue("the position still moves on", seen.size >= 5)
+        assertTrue(source.state.value!!.positionSec >= 34)
+
+        // the player announces a new track: shown from the callback's own argument
+        val cb = callbackOf(song.controller)
+        cb.onMetadataChanged(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Genesis")
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, "Justice").putLong(MediaMetadata.METADATA_KEY_DURATION, 235_000).build())
+        assertEquals("Genesis", source.state.value?.track?.title)
+        assertEquals(235, source.state.value?.track?.durationSec)
+        cb.onPlaybackStateChanged(PlaybackState.Builder().setState(PlaybackState.STATE_PAUSED, 12_000, 0f).setActions(seekable).build())
+        assertFalse(source.state.value!!.playing); assertEquals(12, source.state.value!!.positionSec)
+        assertEquals(before, song.reads())
+    }
+
+    @Test fun `paused, or with nobody watching, the source does not tick`() = runTest {
+        access(true)
+        val song = player("Nightcall", 258_000, seekable)
+        sessions.addController(song.controller)
+        val source = SessionMediaSource(ctx)
+        backgroundScope.launch { source.run() }
+        runCurrent()
+        var emissions = 0
+        val first = source.state.value
+        seconds(5)
+        assertTrue("nobody collects: the value is not refreshed on a timer", first === source.state.value)
+        assertTrue("a reader that needs the position gets it brought up to now", source.current()!!.positionSec >= 30)
+
+        callbackOf(song.controller).onPlaybackStateChanged(PlaybackState.Builder().setState(PlaybackState.STATE_PAUSED, 40_000, 0f).build())
+        backgroundScope.launch { source.state.collect { emissions++ } }
+        runCurrent()
+        val afterSubscribe = emissions
+        seconds(30)
+        assertEquals("paused: no wake-ups at all", afterSubscribe, emissions)
+        assertEquals(40, source.state.first()?.positionSec)
+    }
+
+    /** [n] seconds on both clocks: the coroutines' virtual time (the tick) and SystemClock (the position). */
+    private fun kotlinx.coroutines.test.TestScope.seconds(n: Int) = repeat(n) {
+        ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1)); advanceTimeBy(1_000); runCurrent()
+    }
+
+    /** The callback the source registered on the player's controller (Robolectric keeps them). */
+    private fun callbackOf(c: MediaController): MediaController.Callback = shadowOf(c).callbacks.single()
 }

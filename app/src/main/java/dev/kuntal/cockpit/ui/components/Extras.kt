@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -110,22 +112,33 @@ fun TxtR(text: String, size: Int, h: Int, color: Color, right: Int, y: Int, w: I
     Txt(text, size, h, color, Modifier.at(right - w, y).width(w.dp), family, weight, TextAlign.End, tnum = tnum)
 }
 
-/** Album-art placeholder: four hairline rings and a round data-colour disc on s2, clipped to a 22 px tile (no artwork source yet). */
+/**
+ * Album-art placeholder: four hairline rings and a round data-colour disc on s2, clipped to a 22 px tile (no artwork source yet).
+ * The clip path, stroke and colours are built once per size in the draw cache: Home re-records its static layer on a track change,
+ * and a Path allocated per draw was garbage on every one of those.
+ */
 @Composable
 fun AlbumArt(modifier: Modifier) {
     val p = LocalPalette.current
-    Canvas(modifier) {
-        val r22 = 22.dp.toPx()
-        val tile = androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(r22))) }
-        clipPath(tile) {
-            drawRect(p.s2)
-            val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
-            val corner = size.width * 0.70710677f
-            for (f in floatArrayOf(.22f, .36f, .52f, .70f)) drawCircle(p.blue.copy(alpha = .25f), (f + .005f) * corner, c, style = androidx.compose.ui.graphics.drawscope.Stroke(.01f * corner))
-            drawCircle(p.cyan, size.width * .13f, c)
+    Spacer(modifier.drawWithCache {
+        val tile = androidx.compose.ui.graphics.Path().apply {
+            addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(22.dp.toPx())))
         }
-    }
+        val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
+        val corner = size.width * 0.70710677f                 // farthest-corner distance the design's radial gradient is sized to
+        val ring = p.blue.copy(alpha = .25f)
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(.01f * corner)
+        onDrawBehind {
+            clipPath(tile) {
+                drawRect(p.s2)
+                for (f in ART_RINGS) drawCircle(ring, (f + .005f) * corner, c, style = stroke)
+                drawCircle(p.cyan, size.width * .13f, c)
+            }
+        }
+    })
 }
+
+private val ART_RINGS = floatArrayOf(.22f, .36f, .52f, .70f)
 
 /**
  * Segmented slider: [n] segments lit up to [frac] (read in the draw phase only), an optional round knob, and a touch strip at

@@ -9,6 +9,7 @@ import dev.kuntal.cockpit.data.FileTripStore
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.MemoryTripStore
 import dev.kuntal.cockpit.data.MockMediaSource
+import dev.kuntal.cockpit.data.MusicLibrary
 import dev.kuntal.cockpit.data.Radar
 import dev.kuntal.cockpit.data.SessionRecorder
 import dev.kuntal.cockpit.data.SourceKind
@@ -16,8 +17,10 @@ import dev.kuntal.cockpit.data.TripRecorder
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.data.throttleLatest
 import dev.kuntal.cockpit.perf.Perf
+import dev.kuntal.cockpit.source.MediaLibraryBrowser
 import dev.kuntal.cockpit.source.Sources
 import dev.kuntal.cockpit.ui.SnapshotFixtures
+import dev.kuntal.cockpit.voice.android.TaskLauncher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -101,6 +105,37 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    // ---- YouTube Music around the Media screen: asked once per app session, not on every visit ----
+    private val tasks by lazy { TaskLauncher(app) }
+    private var library: MediaLibraryBrowser? = null
+    private val installed = lazy { MutableStateFlow(tasks.isInstalled(TaskLauncher.YOUTUBE_MUSIC)) }
+
+    /** Whether YouTube Music is installed: asked on the first Media visit (one package query), then again only at each resume. */
+    val musicInstalled: StateFlow<Boolean> get() = installed.value
+
+    /**
+     * YouTube Music's library for the Media screen, loaded on the first visit and kept with its answer (rows or a refusal) for the
+     * session; a refusal is not re-asked (and its 8 s timeout not re-waited) on every visit. Null in snapshot mode (no panel).
+     */
+    fun musicLibrary(): MusicLibrary? {
+        if (DebugHooks.snapshot) return null
+        val l = library ?: MediaLibraryBrowser(getApplication(), TaskLauncher.YOUTUBE_MUSIC).also { library = it }
+        l.connect()
+        return l
+    }
+
+    /** The app came to the front: the media-session grant may have changed, and YouTube Music may have been installed or removed. */
+    fun onForeground() {
+        sessionMedia?.onForeground()
+        if (!installed.isInitialized()) return
+        viewModelScope.launch {
+            val now = withContext(Dispatchers.IO) { tasks.isInstalled(TaskLauncher.YOUTUBE_MUSIC) }
+            if (now != installed.value.value) { installed.value.value = now; library?.reload() }
+        }
+    }
+
+    override fun onCleared() { library?.close() }
 
     private suspend fun StateFlow<CockpitData>.collectLatestMedia() = collectLatest { d ->
         when (val m = d.media) { is MockMediaSource -> m.run(); is dev.kuntal.cockpit.source.SessionMediaSource -> m.run(); else -> Unit }

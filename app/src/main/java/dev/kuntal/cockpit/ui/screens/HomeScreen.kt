@@ -16,15 +16,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -39,6 +35,7 @@ import dev.kuntal.cockpit.data.NowPlaying
 import dev.kuntal.cockpit.data.Range
 import dev.kuntal.cockpit.data.Shortcut
 import dev.kuntal.cockpit.data.VehicleUiState
+import dev.kuntal.cockpit.ui.components.AlbumArt
 import dev.kuntal.cockpit.ui.components.BaselineRow
 import dev.kuntal.cockpit.ui.components.FordMark
 import dev.kuntal.cockpit.ui.components.Ic
@@ -71,12 +68,13 @@ sealed interface HomeAction {
  * Home: media card, three shortcut tiles, recents, and the live vitals column. Layout is the measured design (1280 x 800 grid).
  * Numerals are placed by baseline (design-measured), everything reads telemetry in leaf lambdas.
  * [onPrev], [onPlayPause] and [onNext] drive the media source (as the Media screen's transport does); a caller that passes none
- * gets buttons that open the Media screen instead of buttons that do nothing.
+ * gets buttons that open the Media screen instead of buttons that do nothing. [elapsed] is the playing position, read only in the live
+ * layer (the card's static part changes with the track, never with the position); null takes it from [content].
  */
 @Composable
 fun HomeScreen(
     s: State<VehicleUiState>, content: HomeContent, onAction: (HomeAction) -> Unit,
-    onPrev: (() -> Unit)? = null, onPlayPause: (() -> Unit)? = null, onNext: (() -> Unit)? = null,
+    onPrev: (() -> Unit)? = null, onPlayPause: (() -> Unit)? = null, onNext: (() -> Unit)? = null, elapsed: (() -> Int)? = null,
 ) {
     val p = LocalPalette.current
     val openMedia = { onAction(HomeAction.Go(Dest.Media)) }
@@ -121,6 +119,7 @@ fun HomeScreen(
 
         // Live layer: only values that change with telemetry. A sample re-records this node and nothing else.
         Layer {
+            MediaProgress(m, elapsed)
             BaselineRow(x = 704, baseline = 107, gap = 4, alignEnd = true) {
                 LiveTxt({ (if ((s.value.sample?.rpm ?: 0.0) > 400.0) "Engine on" else "Engine off") + " \u00B7 Trip A" }, 19, 21, p.dim)
                 LiveTxt({ Fmt.distance(s.value.trip.distanceKm, u) + (if (u == SpeedUnit.KMH) " km" else " mi") }, 19, 21, p.text, weight = FontWeight.SemiBold)
@@ -175,7 +174,7 @@ private fun Layer(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().graphicsLayer()) { content() }
 }
 
-/** The media card: art, source, title, byline, progress and the transport. Static: it changes only when the track or position does. */
+/** The media card: art, source, title, byline, length and the transport. Static: it changes only with the track or play / pause. */
 @Composable
 private fun MediaCard(m: NowPlaying?, openMedia: () -> Unit, onPrev: (() -> Unit)?, onPlayPause: (() -> Unit)?, onNext: (() -> Unit)?) {
     val p = LocalPalette.current
@@ -198,10 +197,20 @@ private fun MediaCard(m: NowPlaying?, openMedia: () -> Unit, onPrev: (() -> Unit
             else -> "${m.artist} \u00B7 ${m.album}".takeIf { fits(it, 26, FontWeight.SemiBold, 346) } ?: m.artist
         }
         Txt(byline, 26, 26, p.dim, Modifier.width(346.dp).baselineAt(338, 293), cond, FontWeight.SemiBold)
-        SegBar(64, 10.dp, Modifier.at(338, 300).width(346.dp), litCount = { Fmt.lit(m?.progress ?: 0.0, 64) })
-        Txt(clock(m?.elapsedSec ?: 0), 20, 24, p.text, Modifier.baselineAt(338, 336), cond, FontWeight.Medium, tnum = true)
         Txt(clock(m?.durationSec ?: 0), 20, 24, p.text, Modifier.width(346.dp).baselineAt(338, 336), cond, FontWeight.Medium, TextAlign.End, tnum = true)
         MediaTransport(m?.playing == true, onPrev ?: openMedia, onPlayPause ?: openMedia, onNext ?: openMedia)
+    }
+}
+
+/** The media card's moving part, in the live layer: the progress bar and the elapsed time, both read at draw / leaf level. */
+@Composable
+private fun MediaProgress(m: NowPlaying?, elapsed: (() -> Int)?) {
+    val p = LocalPalette.current
+    val pos: () -> Int = if (m == null) ({ 0 }) else elapsed ?: { m.elapsedSec }
+    val len = m?.durationSec ?: 0
+    Box(Modifier.fillMaxSize()) {
+        SegBar(64, 10.dp, Modifier.at(338, 300).width(346.dp), litCount = { Fmt.lit(NowPlaying.progress(pos(), len), 64) })
+        LiveTxt({ clock(pos()) }, 20, 24, p.text, Modifier.baselineAt(338, 336), CockpitFonts.Condensed, FontWeight.Medium, tnum = true)
     }
 }
 
@@ -289,25 +298,6 @@ private fun VitalValue(x: Int, unit: String, value: () -> String, barX: Int, hot
         unit = { Txt(unit, 23, 28, p.dim, family = CockpitFonts.Condensed) },
     )
     SegBar(6, 10.dp, Modifier.at(barX, 733).width(64.dp), litCount = lit)
-}
-
-/** Album-art placeholder: four hairline rings and a round cyan disc on s2, clipped to the 22 px tile. */
-@Composable
-private fun AlbumArt(modifier: Modifier) {
-    val p = LocalPalette.current
-    Canvas(modifier) {
-        val r22 = 22.dp.toPx()
-        val tile = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, CornerRadius(r22))) }
-        clipPath(tile) {
-            drawRect(p.s2)
-            val c = Offset(size.width / 2, size.height / 2)
-            val corner = size.width * 0.70710677f                 // farthest-corner distance the design's radial gradient is sized to
-            for (f in floatArrayOf(.22f, .36f, .52f, .70f)) {
-                drawCircle(p.blue.copy(alpha = .25f), (f + .005f) * corner, c, style = Stroke(.01f * corner))
-            }
-            drawCircle(p.cyan, size.width * .13f, c)
-        }
-    }
 }
 
 /** Coolant at or over the warning limit: its readout stays amber after the alert is acknowledged. */

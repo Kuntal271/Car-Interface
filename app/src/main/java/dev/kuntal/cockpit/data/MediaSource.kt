@@ -4,6 +4,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlin.random.Random
 
@@ -54,11 +55,17 @@ interface MediaSource {
 
     /** True when the system has not granted this app access to media sessions yet (the screen explains how). */
     val needsAccess: Boolean get() = false
+
+    /**
+     * [state] with the position brought up to now. A real player's position only ticks while someone collects [state]; a reader of
+     * `state.value` that acts on the position (Meg's "skip 30 seconds" while another app is in front) asks here instead.
+     */
+    fun current(): MediaState? = state.value
 }
 
 /** [sec] forward (negative: back) from where it is; false when the player cannot seek (a live stream). */
 fun MediaSource.seekBy(sec: Int): Boolean {
-    val s = state.value?.takeIf { it.canSeek } ?: return false
+    val s = current()?.takeIf { it.canSeek } ?: return false
     seekTo((s.positionSec + sec).coerceAtLeast(0))
     return true
 }
@@ -152,8 +159,8 @@ class MockMediaSource(initial: MediaState = DemoLibrary.state(playing = true, po
     private fun edit(f: (MediaState) -> MediaState) = s.update { it?.let(f) }
     fun tick(dtSec: Int = 1) = edit { MediaReducer.advance(it, dtSec) }
 
-    /** Runs [tick] once a second for as long as the caller's coroutine lives. */
-    suspend fun run() { while (true) { delay(1_000); tick(1) } }
+    /** Runs [tick] once a second while playing, for as long as the caller's coroutine lives; paused, it sleeps until play (no wake-ups). */
+    suspend fun run() { while (true) { s.first { it?.playing == true }; delay(TICK_MS); tick(1) } }
 
     override fun play() = edit { it.copy(playing = it.track != null) }
     override fun pause() = edit { it.copy(playing = false) }
@@ -170,6 +177,8 @@ class MockMediaSource(initial: MediaState = DemoLibrary.state(playing = true, po
         return true
     }
     override fun setKind(kind: MediaKind) = edit { it.copy(kind = kind, format = DemoLibrary.formatOf(kind)) }
+
+    private companion object { const val TICK_MS = 1_000L }
 }
 
 /**
@@ -257,36 +266,25 @@ object SessionMapping {
 
 /**
  * The life of a media-session watcher whose system grant (notification-listener access) can be given and taken away while the app
- * runs. Pure control flow over the four platform steps, so JVM tests can revoke and re-grant at will:
- *  - [register] subscribes and returns false while access is refused; it is retried every [tickMs] until it works.
- *  - once registered, [onTick] runs every [tickMs], and every [checkEvery] ticks [stillAllowed] asks the system again. Revoking access
- *    does not tell the app; it only makes the next session query throw, so without this check the screen kept a stale player. A
- *    SecurityException out of [onTick] counts as the same answer.
+ * runs. Pure control flow over the platform steps, so JVM tests can revoke and re-grant at will. Nothing here polls: the grant can
+ * only change in Settings, i.e. while this app is not in front, so every question is asked when the app comes back ([awaitResume]).
+ *  - [register] subscribes and returns false while access is refused; it is retried at the next resume.
+ *  - once registered, every resume asks [stillAllowed]. Revoking access does not tell the app; it only makes the next session query
+ *    throw, so without this check the screen kept a stale player.
  *  - on revocation (or when [run]'s coroutine ends) [release] drops the subscription; [onLost] then clears the state (no source,
- *    the screen asks for access again) and the loop goes back to waiting for the grant, so turning it back on (on resume or
- *    later) picks the player up again with no restart.
+ *    the screen asks for access again) and the loop goes back to waiting for the grant, so turning it back on picks the player up
+ *    again with no restart.
  */
 object SessionAccess {
-    const val CHECK_EVERY = 5
-
     suspend fun run(
-        register: () -> Boolean, stillAllowed: () -> Boolean, onTick: () -> Unit, release: () -> Unit, onLost: () -> Unit,
-        onGranted: () -> Unit, tickMs: Long = 1_000L, checkEvery: Int = CHECK_EVERY,
+        register: () -> Boolean, stillAllowed: () -> Boolean, release: () -> Unit, onLost: () -> Unit, onGranted: () -> Unit,
+        awaitResume: suspend () -> Unit,
     ) {
         while (true) {
-            while (!register()) { onLost(); delay(tickMs) }
+            while (!register()) { onLost(); awaitResume() }
             onGranted()
-            try { serve(stillAllowed, onTick, tickMs, checkEvery) } finally { release() }
+            try { do awaitResume() while (stillAllowed()) } finally { release() }
             onLost()
-        }
-    }
-
-    /** Ticks until the grant is gone (the periodic check says so, or a tick runs into it with a SecurityException). */
-    private suspend fun serve(stillAllowed: () -> Boolean, onTick: () -> Unit, tickMs: Long, checkEvery: Int) {
-        var tick = 0
-        while (++tick % checkEvery != 0 || stillAllowed()) {
-            delay(tickMs)
-            try { onTick() } catch (_: SecurityException) { return }
         }
     }
 }
