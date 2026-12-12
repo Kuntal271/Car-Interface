@@ -57,7 +57,7 @@ class DemoFilm {
         val activity = controller.get()
         val root = activity.window.decorView
 
-        val ffmpeg = ProcessBuilder("ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "${W}x$H", "-r", "$FPS",
+        val ffmpeg = ProcessBuilder("ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "${W}x$H", "-r", "$FPS",
             "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", out)
             .redirectErrorStream(true).redirectOutput(File("$out.ffmpeg.log")).start()
         val bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
