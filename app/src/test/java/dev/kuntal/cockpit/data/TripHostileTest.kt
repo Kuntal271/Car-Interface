@@ -48,3 +48,22 @@ class TripFuzzTest {
         }
     }
 }
+
+/** PERF-16: the history is parsed once and served from memory; writes go through the writer and land on disk in order. */
+class FileTripStoreCacheTest {
+    @org.junit.Test fun parsesOnceAndWritesThroughTheWriter() {
+        val dir = java.nio.file.Files.createTempDirectory("trips").toFile()
+        val file = java.io.File(dir, "trips.tsv")
+        val queued = mutableListOf<Runnable>()
+        val store = FileTripStore(file, writer = { queued += it })
+        val t1 = MockTripStore(1_700_000_000_000L).all().first().copy(id = 1, demo = false)
+        val t2 = t1.copy(id = 2, startMs = t1.startMs + 1)
+        store.add(t1); store.add(t2); store.delete(1)
+        org.junit.Assert.assertEquals(listOf(2L), store.all().map { it.id })       // memory is current before any write ran
+        org.junit.Assert.assertFalse(file.exists())
+        queued.forEach { it.run() }
+        org.junit.Assert.assertEquals(listOf(2L), FileTripStore(file).all().map { it.id })
+        file.writeText("")                                                       // the first store never re-reads the file
+        org.junit.Assert.assertEquals(listOf(2L), store.all().map { it.id })
+    }
+}

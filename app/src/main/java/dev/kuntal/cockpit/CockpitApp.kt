@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -98,6 +99,7 @@ import dev.kuntal.cockpit.ui.theme.paletteFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.DisposableEffect
 import dev.kuntal.cockpit.data.KeyPress
@@ -148,17 +150,23 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // The pending trips are saved as ids (STRESS-17): the dialog's answer can arrive after a rotation or a process death.
     var pendingExport by rememberPendingExport()
     val csvDocument = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")
+    // The CSV is written off the UI thread (PERF-18): the point of the feature is a USB stick, which can stall for hundreds of ms.
+    val io = rememberCoroutineScope()
     val exportPicker = androidx.activity.compose.rememberLauncherForActivityResult(csvDocument) { uri ->
         val trips = TripSelection.resolve(pendingExport, data.trips); pendingExport = LongArray(0)
-        notice = when {
-            uri == null -> "Export cancelled"
-            trips.isEmpty() -> "Nothing to export: the trips are gone"
-            else -> TripExport.write(ctx, uri, trips)
+        when {
+            uri == null -> notice = "Export cancelled"
+            trips.isEmpty() -> notice = "Nothing to export: the trips are gone"
+            else -> io.launch { notice = withContext(Dispatchers.IO) { TripExport.write(ctx, uri, trips) } }
         }
     }
     val exportTrips: (List<dev.kuntal.cockpit.data.TripRecord>) -> String = { trips ->
         try { pendingExport = TripSelection.ids(trips); exportPicker.launch(TripExport.fileName()); "Choose where to save the CSV" }
-        catch (_: android.content.ActivityNotFoundException) { pendingExport = LongArray(0); TripExport.save(ctx, trips) }
+        catch (_: android.content.ActivityNotFoundException) {
+            pendingExport = LongArray(0)
+            io.launch { notice = withContext(Dispatchers.IO) { TripExport.save(ctx, trips) } }
+            "Saving the CSV…"
+        }
     }
     LaunchedEffect(homePresses) { if (homePresses > 0) screen = Dest.Home }
     // A launcher is never "finished" by BACK: from a sub-screen it goes Home, on Home it does nothing. Finishing the activity cleared the
@@ -176,6 +184,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     fun launch(what: String, nice: String) { if (!AppLauncher.launch(ctx, what)) notice = "No $nice app found on this unit" }
     fun sleep() { returnTo = screen; screen = Dest.Standby; quick = false }
     LaunchedEffect(settings.standbyMin) {
+        if (settings.standbyMin == 0) return@LaunchedEffect            // standby off (the default): no 10 s timer at all (PERF-23)
         while (true) {
             delay(10_000)
             if (screen != Dest.Standby && screen != Dest.Boot && Standby.shouldSleep(SystemClock.elapsedRealtime() - touch[0], settings.standbyMin, state.value.sample?.speedKmh)) sleep()
@@ -305,7 +314,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     else -> NotYet(screen)
                 }
                 val chrome = screen != Dest.Boot && screen != Dest.Standby
-                if (chrome) StatusBar(state) { quick = !quick }
+                if (chrome) StatusBar(state, volume.level) { quick = !quick }
                 if (chrome && screen != Dest.Parking) Dock(screen) { quick = false; go(it) }      // the parking view uses the whole width (design: no dock)
                 if (quick && chrome) QuickPanel(
                     brightness, volume, controls, night,

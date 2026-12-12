@@ -1,15 +1,20 @@
 package dev.kuntal.cockpit.ui.shell
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioManager
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.kuntal.cockpit.DebugHooks
-import kotlinx.coroutines.delay
 
 /** The unit's real music volume (no permission needed to change it). Snapshot mode freezes it on the design's 18 of 30. */
 class SystemVolume(private val am: AudioManager?, private val frozen: Boolean) {
@@ -27,6 +32,7 @@ class SystemVolume(private val am: AudioManager?, private val frozen: Boolean) {
     }
     fun set(v: Int) {
         val n = v.coerceIn(0, max)
+        if (n == _level.intValue) return              // a slider drag reports every pixel: no binder call for an unchanged level (PERF-21)
         if (!frozen) runCatching { am?.setStreamVolume(AudioManager.STREAM_MUSIC, n, 0) }
         _level.intValue = n
         remember()
@@ -49,11 +55,28 @@ class SystemVolume(private val am: AudioManager?, private val frozen: Boolean) {
     }
 }
 
-/** One SystemVolume for the screen, re-read every second while composed (hardware keys and other apps change it too). */
+/**
+ * One SystemVolume for the app. Hardware keys, the steering wheel and other apps change the level too: the system says so with a
+ * broadcast, so it is re-read then and on every return to the app, never polled (it was two binder calls a second, PERF-20).
+ */
 @Composable
 fun rememberSystemVolume(): SystemVolume {
     val ctx = LocalContext.current
     val v = remember { SystemVolume(ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager, DebugHooks.snapshot) }
-    LaunchedEffect(v) { while (true) { delay(1_000); v.refresh() } }
+    DisposableEffect(v) {
+        val r = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) = v.refresh() }
+        ctx.registerReceiver(r, IntentFilter().apply { addAction(VOLUME_CHANGED); addAction(MUTE_CHANGED) })
+        onDispose { ctx.unregisterReceiver(r) }
+    }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) v.refresh() }
+        owner.lifecycle.addObserver(o)
+        onDispose { owner.lifecycle.removeObserver(o) }
+    }
     return v
 }
+
+// AudioManager's own broadcasts (hidden constants, sent on every Android version this app runs on)
+private const val VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
+private const val MUTE_CHANGED = "android.media.STREAM_MUTE_CHANGED_ACTION"

@@ -13,9 +13,12 @@ class SettingsStore private constructor(ctx: Context) {
 
     fun update(change: (Settings) -> Settings) {
         val next = change(state.value).sanitized()
-        if (next == state.value) return
+        val prev = state.value
+        if (next == prev) return
         state.value = next
-        sp.edit().apply { next.toMap().forEach { (k, v) -> putString(k, v) } }.apply()
+        // only the keys that changed: a slider step or a toggle used to rewrite all of them
+        val before = prev.toMap()
+        sp.edit().apply { next.toMap().forEach { (k, v) -> if (before[k] != v || !sp.contains(k)) putString(k, v) } }.apply()
     }
 
     companion object {

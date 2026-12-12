@@ -84,13 +84,12 @@ val DATE_FORMAT: java.time.format.DateTimeFormatter = java.time.format.DateTimeF
 
 /** 1280 x 56 status bar. Positions are the measured design coordinates. */
 @Composable
-fun StatusBar(state: State<VehicleUiState>, onTap: () -> Unit = {}) {
+fun StatusBar(state: State<VehicleUiState>, volume: State<Int>, onTap: () -> Unit = {}) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     // The face shows hours and minutes only, so `now` is truncated to the minute: an equal value writes nothing, invalidates nothing
     // and an idle screen draws no frame between two minute changes (it used to draw one every second).
     var now by remember { mutableStateOf(LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)) }
-    var volume by remember { mutableStateOf(0) }
     var clockEpoch by remember { mutableStateOf(0) }              // bumped when the system clock or zone is set: re-aim the minute timer
     DisposableEffect(ctx) {
         val r = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { clockEpoch++ } }
@@ -103,10 +102,6 @@ fun StatusBar(state: State<VehicleUiState>, onTap: () -> Unit = {}) {
             now = t.truncatedTo(ChronoUnit.MINUTES)
             delay(60_000L - (t.second * 1_000L + t.nano / 1_000_000L) + 25)      // wake just after the next minute boundary
         }
-    }
-    LaunchedEffect(Unit) {
-        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        while (true) { volume = am.getStreamVolume(AudioManager.STREAM_MUSIC); delay(1_000) }      // an unchanged value costs no frame
     }
     val snap = DebugHooks.snapshot
     val st = LocalSettings.current
@@ -131,7 +126,7 @@ fun StatusBar(state: State<VehicleUiState>, onTap: () -> Unit = {}) {
         Row(Modifier.at(0, 16).width(1252.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.End)) {
             StatusReadout(Ic.Sun) { state.value.sample?.ambientC?.let { Fmt.temp(it, st.tempUnit) + "\u00B0" } ?: Fmt.DASH }
             StatusReadout(Ic.Batt) { state.value.sample?.batteryV?.let { Fmt.dec(it, 1) + " V" } ?: Fmt.DASH }
-            StatusReadout(Ic.Vol) { (if (snap) DebugHooks.VOLUME else volume).toString() }
+            StatusReadout(Ic.Vol) { (if (snap) DebugHooks.VOLUME else volume.value).toString() }
         }
     }
 }

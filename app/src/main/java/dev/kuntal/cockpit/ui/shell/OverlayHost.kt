@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -96,7 +97,9 @@ fun rememberOverlay(
     }
     LaunchedEffect(demo) {
         if (demo) return@LaunchedEffect
-        snapshotFlow { OverlayRules.doorMoving(canbox.value?.doorsOpen ?: emptySet(), state.value.sample?.speedKmh) }.distinctUntilChanged().collect { if (it != null) show(it) else clear("door") }
+        snapshotFlow { OverlayRules.doorMoving(canbox.value?.doorsOpen ?: emptySet(), state.value.sample?.speedKmh) }
+            .distinctUntilChanged { x, y -> x?.door == y?.door }      // not on every km/h
+            .collect { if (it != null) show(it) else clear("door") }
     }
     LaunchedEffect(Unit) {
         var active = false
@@ -265,16 +268,18 @@ private fun Toast(ic: Ic, label: String, content: @Composable () -> Unit) {
 @Composable
 private fun SafetyBanner(ic: Ic, title: String, detail: String, pulse: Boolean) {
     val p = LocalPalette.current
-    val a = if (pulse) {
+    // The blink is a layer alpha read in the draw phase: reading the animated value in composition re-laid out the whole banner,
+    // both texts included, at frame rate for as long as a door was open (PERF-22).
+    val a: State<Float>? = if (pulse) {
         val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "pulse")
         t.animateFloat(1f, .15f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(500),
-            androidx.compose.animation.core.RepeatMode.Reverse), label = "a").value
-    } else 1f
+            androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
+    } else null
     Row(
         Modifier.at(24, 64).size(1120.dp, 100.dp).background(p.warn, RoundedCornerShape(24.dp)).padding(horizontal = 26.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Icon(ic, 48, p.onWarn.copy(alpha = a))      // the banner stays solid (nothing shows through); only the icon blinks
+        Box(Modifier.graphicsLayer { alpha = a?.value ?: 1f }) { Icon(ic, 48, p.onWarn) }      // the banner stays solid; only the icon blinks
         Txt(title, 42, 48, p.onWarn, family = CockpitFonts.Condensed, weight = FontWeight.Bold)
         Txt(detail, 24, 28, p.onWarn.copy(alpha = .85f), Modifier.weight(1f), weight = FontWeight.SemiBold)
     }

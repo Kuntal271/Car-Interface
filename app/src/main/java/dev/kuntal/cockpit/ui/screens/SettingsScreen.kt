@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -27,6 +30,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -60,6 +64,7 @@ import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.delay
 
 enum class SettingsPage(val label: String, val icon: Ic) {
     Display("Display", Ic.Sun), Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car), About("About", Ic.Flag),
@@ -208,18 +213,28 @@ private fun SourceRow(y: Int, ic: Ic, title: String, sub: String, selected: Bool
     }
 }
 
+private const val COMMIT_PAUSE_MS = 800L
+
 @Composable
 private fun TextBox(x: Int, y: Int, w: Int, value: String, hint: String, number: Boolean = false, maxLen: Int = Settings.MAX_HOST, onValue: (String) -> Unit) {
     val p = LocalPalette.current
     var text by remember(value) { mutableStateOf(value) }
+    // Stored when typing pauses, on Done, or when the box goes away; not per keystroke (PERF-19): host and port are part of the
+    // connection key, so every keystroke tore the adapter link down and dialled a half-typed address.
+    val latest by rememberUpdatedState(text)
+    val store by rememberUpdatedState(onValue)
+    fun commit() { if (latest.isNotBlank() && latest != value) store(latest) }
+    LaunchedEffect(text) { delay(COMMIT_PAUSE_MS); commit() }
+    DisposableEffect(Unit) { onDispose { commit() } }
     Box(Modifier.at(x, y).size(w.dp, 56.dp).pill(fill = p.s1), contentAlignment = Alignment.CenterStart) {
         if (text.isEmpty()) Txt(hint, 20, 26, p.dim, Modifier.padding(start = 22.dp))
         BasicTextField(
             // an empty box is mid-edit, not a new setting: only non-blank text is stored
-            value = text, onValueChange = { v -> val c = v.take(maxLen); text = c; if (c.isNotBlank()) onValue(c) }, singleLine = true,       // the field itself is capped too: laying out a pasted megabyte on every keystroke froze the UI
+            value = text, onValueChange = { v -> text = v.take(maxLen) }, singleLine = true,       // the field itself is capped too: laying out a pasted megabyte on every keystroke froze the UI
             textStyle = TextStyle(color = p.text, fontSize = 20.sp, fontFamily = CockpitFonts.Barlow, fontWeight = FontWeight.Medium),
             cursorBrush = SolidColor(p.cyan),
-            keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else KeyboardType.Uri),
+            keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else KeyboardType.Uri, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { commit() }),
             modifier = Modifier.padding(horizontal = 22.dp).width((w - 44).dp),
         )
     }

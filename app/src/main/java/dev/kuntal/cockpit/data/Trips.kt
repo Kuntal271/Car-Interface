@@ -137,24 +137,36 @@ class MockTripStore(private val nowMs: Long, private val zone: ZoneId = ZoneId.s
  * Trips on disk: one tab-separated line per trip in [file] (no JSON library needed, so it runs in JVM tests). Corrupt lines are
  * skipped, never fatal. Only trips from a real vehicle connection are meant to land here; the recorder never feeds it simulated data.
  */
-class FileTripStore(private val file: File, private val maxTrips: Int = 200) : TripStore {
-    override fun all(): List<TripRecord> {
-        if (!file.exists()) return emptyList()
-        return file.readLines().mapNotNull { decode(it) }.sortedByDescending { it.startMs }
+class FileTripStore(
+    private val file: File,
+    private val maxTrips: Int = 200,
+    /** Where the file is written. Callers on the UI thread pass a background executor; tests run it inline. */
+    private val writer: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
+) : TripStore {
+    // The history is parsed once and then served from memory: a full history is about 1 MB and 70k objects, too much to parse on
+    // the UI thread at every visit to Trips or Standby (PERF-16). add/delete update the list under the lock and hand the file
+    // write to [writer], which writes whole snapshots in order, so a trip saved while one is deleted is never lost.
+    private val lock = Any()
+    private var cache: List<TripRecord>? = null
+
+    override fun all(): List<TripRecord> = synchronized(lock) { cache ?: load().also { cache = it } }
+
+    private fun load(): List<TripRecord> = if (!file.exists()) emptyList() else file.readLines().mapNotNull { decode(it) }.sortedByDescending { it.startMs }
+
+    override fun add(t: TripRecord) = change { list -> (listOf(t) + list.filter { it.id != t.id }).sortedByDescending { it.startMs }.take(maxTrips) }
+
+    override fun delete(id: Long) = change { list -> list.filter { it.id != id } }
+
+    private fun change(edit: (List<TripRecord>) -> List<TripRecord>) {
+        val next = synchronized(lock) { edit(all()).also { cache = it } }
+        writer.execute { write(next) }
     }
 
-    override fun add(t: TripRecord) {
-        val keep = all().filter { it.id != t.id }
-        val lines = (listOf(t) + keep).sortedByDescending { it.startMs }.take(maxTrips).map { encode(it) }
+    private fun write(list: List<TripRecord>) = synchronized(file) {
         file.parentFile?.mkdirs()
         val tmp = File(file.path + ".tmp")
-        tmp.writeText(lines.joinToString("\n") + "\n")
+        tmp.writeText(list.joinToString("") { encode(it) + "\n" })
         if (!tmp.renameTo(file)) { file.writeText(tmp.readText()); tmp.delete() }
-    }
-
-    override fun delete(id: Long) {
-        val keep = all().filter { it.id != id }
-        file.writeText(keep.joinToString("\n") { encode(it) } + if (keep.isEmpty()) "" else "\n")
     }
 
     companion object {
