@@ -5,21 +5,20 @@ import android.content.Context
 import android.content.pm.PackageManager
 import dev.kuntal.cockpit.voice.core.WakePhrase
 import dev.kuntal.cockpit.voice.core.WakeRetry
-import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
-import org.vosk.android.RecognitionListener
-import org.vosk.android.SpeechService
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicReference
 
 /**
- * "Hey Meg", heard on the unit (docs/VOICE.md 3.2). V0 runs Vosk's small Indian-English model in free-form mode and looks for the
- * phrase in what it hears ([WakePhrase]); no audio leaves the unit. The model (~37 MB) is downloaded once into the app's files.
- * V2 replaces this with a custom-trained openWakeWord model behind the same start/pause calls.
+ * "Hey Meg", heard on the unit (docs/VOICE.md 3.2). V0 runs Vosk's small Indian-English model against a grammar of the wake phrases
+ * (plus "[unk]" for everything else) and looks for the phrase in what it hears ([WakePhrase]); no audio leaves the unit. The model
+ * (~37 MB) is downloaded once into the app's files. V2 replaces this with a custom-trained openWakeWord model behind the same calls.
  *
- * Threading: Vosk calls back on the main thread. [pause] releases the microphone so the command recogniser can use it.
+ * Threading: the public calls are main-thread. Audio is read and checked on [WakeMic]'s own thread; only a hit comes back to the main
+ * thread. [pause] releases the microphone at once (without waiting for that thread) so the command recogniser can use it.
  *
  * A mic error, a busy mic or a failed model load used to switch "Hey Meg" off until the next turn, which never came without the
  * steering key. Now it tries again after [WakeRetry.delayMs] (2 s, 5 s, 15 s, then every minute), and only while still [wanted]:
@@ -27,8 +26,13 @@ import java.net.URL
  */
 class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private val onStatus: (String) -> Unit = {}) {
     private var model: Model? = null
-    private var service: SpeechService? = null
-    private var recognizer: Recognizer? = null
+    private var mic: WakeMic? = null           // main thread: the running loop
+    private var generation = 0                 // main thread: bumps when a loop is dropped, so its late callbacks are ignored
+    /**
+     * The recogniser a finished loop handed back, with its model: reused (reset) by the next loop on the same model, not a new native
+     * recogniser (and grammar build) every turn.
+     */
+    private val spare = AtomicReference<Pair<Model, Recognizer>?>(null)
     @Volatile private var loading = false
     private var wanted = false                 // main thread: start() wants the mic, pause()/shutdown() gave it back
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
@@ -63,38 +67,49 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
         }, "meg-wake-load").start()
     }
 
-    /** Gives the mic back. The recogniser is native memory (JNA, no finaliser): closed here, after stop() has joined its thread. */
+    /** Gives the mic back without blocking: the loop's thread lets go of the AudioRecord and hands the recogniser back itself. */
     fun pause() {
         wanted = false
         main.removeCallbacks(retry)
         drop()
     }
 
-    fun shutdown() { pause(); model?.close(); model = null }
+    /**
+     * The recogniser is native memory (JNA, no finaliser), so the spare one is closed here; one still in a stopping loop's hands is
+     * closed or kept by that loop ([giveBack]). Vosk counts references to the model, so closing it under a live recogniser is safe.
+     */
+    fun shutdown() { pause(); model?.close(); model = null; spare.getAndSet(null)?.second?.close() }
 
     private fun listen(m: Model) {
-        if (service != null) return
-        runCatching {
-            val r = Recognizer(m, SAMPLE_RATE).also { recognizer = it }
-            val s = SpeechService(r, SAMPLE_RATE)
-            service = s
-            s.startListening(object : RecognitionListener {
-                // Vosk posts these to the main thread, and stop() still posts a final result (often the same "hey meg"): a callback
-                // from a service that is no longer the current one is ignored, or one wake would start two turns.
-                override fun onPartialResult(hypothesis: String?) { if (service === s) { failures = 0; check(hypothesis, "partial") } }
-                override fun onResult(hypothesis: String?) { if (service === s) { failures = 0; check(hypothesis, "text") } }
-                override fun onFinalResult(hypothesis: String?) { if (service === s) check(hypothesis, "text") }
-                override fun onError(exception: Exception?) { if (service === s) { onStatus("error: ${exception?.message}"); drop(); retryLater() } }
-                override fun onTimeout() = Unit                        // free-form listening has no timeout
-            })
-            onStatus("listening")
-        }.onFailure { service = null; recognizer?.close(); recognizer = null; onStatus("mic busy: ${it.message}"); retryLater() }
+        if (mic != null) return
+        val g = generation
+        // Callbacks come on the loop thread; each hops to the main thread and is dropped once this loop is no longer the current one.
+        val loop = WakeMic(
+            recognizer = { reuse(m) ?: Recognizer(m, WakeMic.SAMPLE_RATE.toFloat(), WakePhrase.GRAMMAR) },
+            onHit = { main.post { if (g == generation) { pause(); onWake() } } },
+            onHealthy = { main.post { if (g == generation) failures = 0 } },
+            onError = { status -> main.post { if (g == generation) { onStatus(status); drop(); retryLater() } } },
+            onExit = { r -> giveBack(m, r) },
+        )
+        mic = loop
+        loop.start()
+        onStatus("listening")
     }
 
-    /** Lets go of a failed recogniser but stays [wanted], so the retry may take the mic again. */
+    /** Loop thread: the kept recogniser, reset, when it was built on [m]; one on an older model (after a shutdown) is closed. */
+    private fun reuse(m: Model): Recognizer? {
+        val (sm, r) = spare.getAndSet(null) ?: return null
+        if (sm === m) { r.reset(); return r }
+        r.close(); return null
+    }
+
+    /** Loop thread, last thing it does: keeps the recogniser for the next loop, or closes it when one is already kept. */
+    private fun giveBack(m: Model, r: Recognizer) { if (!spare.compareAndSet(null, m to r)) r.close() }
+
+    /** Lets go of a failed loop but stays [wanted], so the retry may take the mic again. Never waits for the loop's thread. */
     private fun drop() {
-        service?.let { runCatching { it.stop(); it.shutdown() } }; service = null
-        recognizer?.let { runCatching { it.close() } }; recognizer = null
+        mic?.stop(); mic = null
+        generation++
     }
 
     /** Main thread. Schedules one retry; pause() cancels it, and it does nothing if Meg took the mic meanwhile. */
@@ -102,11 +117,6 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
         if (!wanted) return
         main.removeCallbacks(retry)
         main.postDelayed(retry, WakeRetry.delayMs(failures++))
-    }
-
-    private fun check(json: String?, key: String) {
-        val heard = runCatching { JSONObject(json ?: return).optString(key) }.getOrNull() ?: return
-        if (WakePhrase.heard(heard)) { pause(); onWake() }
     }
 
     private fun download() {
@@ -119,7 +129,6 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
     }
 
     companion object {
-        private const val SAMPLE_RATE = 16_000f                 // what the small Vosk models are trained on
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 30_000
         const val MODEL_NAME = "vosk-model-small-en-in-0.4"

@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.voice
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,17 +24,24 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kuntal.cockpit.ui.components.Para
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
@@ -40,14 +49,19 @@ import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.voice.core.MegUi
 import dev.kuntal.cockpit.voice.core.Option
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Meg on screen (docs/VOICE.md 3.7a, canvas "Meg voice UX"): no button, only what she heard and what she says. A glow line along the
  * bottom edge, captions above it, the orb on the right, and numbered cards when she asks "which one?". Tapping anywhere closes her.
  * Drawn over the left 1168 px (the dock stays usable). Nothing shows while she is idle.
+ *
+ * Takes the flow, not its value: the layer collects it itself, so a partial transcript (several a second while she listens)
+ * recomposes this layer only, not the whole app shell that hosts it.
  */
 @Composable
-fun MegLayer(ui: MegUi, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun MegLayer(state: StateFlow<MegUi>, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val ui by state.collectAsStateWithLifecycle()
     if (!ui.visible) return
     val p = LocalPalette.current
     val alert = (ui as? MegUi.Speaking)?.alert
@@ -118,13 +132,21 @@ private fun Choices(options: List<Option>) {
 private fun GlowLine(tone: Color, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val t = rememberInfiniteTransition(label = "meg-line")
-    val shift by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2_400, easing = LinearEasing)), label = "sweep")
-    Canvas(modifier) {
-        val w = size.width
-        val x = shift * w
-        drawRoundRect(tone.copy(alpha = .25f), size = size, cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f, 2f))
-        drawRect(Brush.horizontalGradient(listOf(p.blue, tone, p.blue), startX = x - w / 2, endX = x + w / 2), size = size)
-    }
+    val shift = t.animateFloat(0f, 1f, infiniteRepeatable(tween(2_400, easing = LinearEasing)), label = "sweep")
+    // Own layer: the sweep redraws this strip each frame without re-recording the full-screen layer around it. The gradient is built
+    // once per size and slid along with translate; shift is read while drawing, so a frame redraws and nothing recomposes.
+    Spacer(
+        modifier.graphicsLayer().drawWithCache {
+            val w = size.width
+            val brush = Brush.horizontalGradient(listOf(p.blue, tone, p.blue), startX = -w / 2, endX = w / 2)
+            val track = tone.copy(alpha = .25f)
+            onDrawBehind {
+                val x = shift.value * w
+                drawRoundRect(track, size = size, cornerRadius = LINE_CORNER)
+                translate(left = x) { drawRect(brush, topLeft = Offset(-x, 0f), size = size) }
+            }
+        },
+    )
 }
 
 /** The orb: rings that breathe while listening, a spinner while working, a steady ring while speaking or asking. */
@@ -132,28 +154,38 @@ private fun GlowLine(tone: Color, modifier: Modifier = Modifier) {
 private fun Orb(ui: MegUi, tone: Color, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val t = rememberInfiniteTransition(label = "meg-orb")
-    val breathe by t.animateFloat(.85f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "breathe")
-    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1_100, easing = LinearEasing)), label = "spin")
-    Canvas(modifier) {
+    val breathe = t.animateFloat(.85f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "breathe")
+    // The spinner only turns while she works: an infinite transition would tick it (and redraw) in every state.
+    val spin = remember { Animatable(0f) }
+    LaunchedEffect(ui is MegUi.Working) {
+        if (ui is MegUi.Working) spin.animateTo(360f, infiniteRepeatable(tween(1_100, easing = LinearEasing))) else spin.snapTo(0f)
+    }
+    Canvas(modifier.graphicsLayer()) {
         val c = Offset(size.width / 2, size.height / 2)
         val r = size.minDimension / 2
         when (ui) {
             is MegUi.Listening -> {
-                drawCircle(tone.copy(alpha = .3f), r * breathe, c, style = Stroke(2f))
-                drawCircle(tone.copy(alpha = .55f), r * .82f * breathe, c, style = Stroke(3f))
+                drawCircle(tone.copy(alpha = .3f), r * breathe.value, c, style = STROKE_2)
+                drawCircle(tone.copy(alpha = .55f), r * .82f * breathe.value, c, style = STROKE_3)
                 drawCircle(tone, r * .62f, c)
             }
             is MegUi.Working -> {
-                drawCircle(p.hair, r * .85f, c, style = Stroke(4f))
+                drawCircle(p.hair, r * .85f, c, style = STROKE_4)
                 val ring = androidx.compose.ui.geometry.Size(r * 1.7f, r * 1.7f)
-                drawArc(tone, spin, 90f, false, topLeft = Offset(c.x - r * .85f, c.y - r * .85f), size = ring, style = Stroke(4f))
+                drawArc(tone, spin.value, 90f, false, topLeft = Offset(c.x - r * .85f, c.y - r * .85f), size = ring, style = STROKE_4)
                 drawCircle(p.s2, r * .62f, c)
             }
             else -> {
-                drawCircle(tone, r * .85f, c, style = Stroke(4f))
+                drawCircle(tone, r * .85f, c, style = STROKE_4)
                 drawCircle(p.s2, r * .62f, c)
-                for (i in -1..1) drawCircle(tone, r * .09f * (if (ui is MegUi.Speaking) breathe else 1f), Offset(c.x + i * r * .24f, c.y))
+                for (i in -1..1) drawCircle(tone, r * .09f * (if (ui is MegUi.Speaking) breathe.value else 1f), Offset(c.x + i * r * .24f, c.y))
             }
         }
     }
 }
+
+// Drawing constants, made once rather than per animation frame.
+private val STROKE_2 = Stroke(2f)
+private val STROKE_3 = Stroke(3f)
+private val STROKE_4 = Stroke(4f)
+private val LINE_CORNER = CornerRadius(2f, 2f)

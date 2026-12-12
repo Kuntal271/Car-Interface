@@ -26,13 +26,21 @@ class MegSpeaker(private val ctx: Context) {
     // Speech asked for while the engine still starts (the first wake after boot) waited for nothing and was dropped: now it waits.
     private val queue = SpeakQueue<Utterance> { it.onDone() }
     private var engine = 0                      // bumps with every new engine, so a late init callback of an old one is ignored
-    private var dead = false
-    private var tts: TextToSpeech = create()
+    /**
+     * Built on first use ([prepare] or [speak]), not with the controller: binding the TTS engine at cold start competed with the
+     * launcher's first frames for nothing. Null again after [shutdown].
+     */
+    private var tts: TextToSpeech? = null
+    private var language: Locale? = null        // what the engine is set to: setLanguage is an IPC call that reloads the voice
+
+    /** Starts the engine if it is not running, so it is ready by the time she answers. Main thread; cheap when it already runs. */
+    fun prepare() { if (tts == null) tts = create() }
 
     /** A new engine; again after [shutdown], because the controller outlives the service that shut it down (START_STICKY restart). */
     private fun create(): TextToSpeech {
         val e = ++engine
         queue.restart()
+        language = null
         // An engine that never reports back must not hold the turn forever: past the timeout what waits is finished unspoken.
         main.postDelayed({ if (e == engine && queue.isStarting) queue.started(false, ::speakNow) }, INIT_TIMEOUT_MS)
         return TextToSpeech(ctx.applicationContext) { status ->
@@ -49,25 +57,27 @@ class MegSpeaker(private val ctx: Context) {
 
     /** Main thread. [onDone] runs once, whether she spoke, was stopped, or could not speak. */
     fun speak(text: String, lang: Lang, onDone: () -> Unit) {
-        if (dead) { dead = false; tts = create() }
+        prepare()
         if (text.isBlank()) { onDone(); return }
         queue.request(Utterance(text, lang, onDone), ::speakNow)
     }
 
     private fun speakNow(u: Utterance) {
         pending = u.onDone
+        val e = tts ?: return finish()               // shut down while it waited: nothing to speak with
         // Latin-script Hinglish reads best with the Indian English voice; Devanagari needs the Hindi one.
-        val hasDevanagari = u.text.any { it in 'ऀ'..'ॿ' }
-        tts.language = if (hasDevanagari) Locale("hi", "IN") else Locale("en", "IN")
-        tts.setPitch(PITCH); tts.setSpeechRate(if (u.lang == Lang.En) 1.0f else HINDI_RATE)
+        val want = if (u.text.any { it in 'ऀ'..'ॿ' }) HINDI else INDIAN_ENGLISH
+        if (want != language) { e.language = want; language = want }
+        e.setPitch(PITCH); e.setSpeechRate(if (u.lang == Lang.En) 1.0f else HINDI_RATE)
         am.requestAudioFocus(focus)
         // ERROR means no onDone will ever come: without this the turn would stay on screen and "Hey Meg" would never re-arm.
-        if (tts.speak(u.text, TextToSpeech.QUEUE_FLUSH, null, "meg") != TextToSpeech.SUCCESS) finish()
+        if (e.speak(u.text, TextToSpeech.QUEUE_FLUSH, null, "meg") != TextToSpeech.SUCCESS) finish()
     }
 
-    fun stop() { queue.drop(); tts.stop(); finish() }
+    fun stop() { queue.drop(); tts?.stop(); finish() }
 
-    fun shutdown() { queue.drop(); tts.stop(); tts.shutdown(); dead = true; engine++ }
+    /** Safe when no engine was ever built. */
+    fun shutdown() { queue.drop(); tts?.let { it.stop(); it.shutdown() }; tts = null; engine++ }
 
     private fun finish() {
         am.abandonAudioFocusRequest(focus)
@@ -78,5 +88,7 @@ class MegSpeaker(private val ctx: Context) {
         const val PITCH = 1.02f                     // a touch brighter than the stock voice
         const val HINDI_RATE = 0.97f                // Hindi and Hinglish read slightly slower to stay clear
         const val INIT_TIMEOUT_MS = 8_000L
+        val HINDI = Locale("hi", "IN")
+        val INDIAN_ENGLISH = Locale("en", "IN")
     }
 }
