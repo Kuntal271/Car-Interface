@@ -53,6 +53,8 @@ android {
             it.systemProperty("demoFilm", project.findProperty("demoFilm")?.toString().orEmpty())
             project.findProperty("demoFilmSeconds")?.let { s -> it.systemProperty("demoFilm.seconds", s.toString()) }
             project.findProperty("demoFilmTrace")?.let { _ -> it.systemProperty("demoFilm.trace", "1") }
+            project.findProperty("perfProbe")?.let { p -> it.systemProperty("perfProbe", p.toString()) }
+            project.findProperty("perfProbeScreens")?.let { p -> it.systemProperty("perfProbe.screens", p.toString()) }
         }
     }
     lint {
