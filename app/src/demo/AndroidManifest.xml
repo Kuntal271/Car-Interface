@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phone demo: no notification listener. Play Protect's fraud protection (India and other regions) blocks a sideloaded app that
+     declares one, and the demo plays its own demo music anyway. Without it, other apps' players cannot be shown or controlled. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <service android:name="dev.kuntal.cockpit.source.MediaListener" tools:node="remove" />
+    </application>
+</manifest>

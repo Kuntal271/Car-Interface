@@ -142,6 +142,6 @@ choose to install anyway). First start: allow the microphone, contacts and phone
   first start (needs internet once). She uses the phone's own speech recognition and voice.
 - What she does on a phone is real: "call Aarav" calls from your contacts, "navigate to the airport" opens Google Maps, volume
   commands change the phone's media volume. Screens, music and car data are the demo's.
-- Real music instead of the demo player: Settings > Connections > "Canbox and media": Off, then allow notification access for "Cockpit media"
-  when the Media screen asks, and play something in YouTube Music.
+- Music is the demo player. The demo declares no notification listener: Play Protect's fraud protection (India and other regions)
+  blocks a sideloaded app that does, and without one Android does not let an app see or control other apps' players.
 - The design is 16:10; on a 19.5:9 phone it is centred with dark bars at the sides.
