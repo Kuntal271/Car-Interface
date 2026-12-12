@@ -45,7 +45,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true     // Robolectric tests run against the merged manifest and resources
+    }
     lint {
         // Play Store rule; this app is sideloaded onto an Android 11 head unit, and targetSdk 30 is deliberate (see targetSdk above).
         disable += "ExpiredTargetSdkVersion"
@@ -79,4 +82,9 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
+    // Robolectric: Android-side tests that still run as plain JVM unit tests (:app:testDebugUnitTest), no emulator.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.junit)
+    debugImplementation(libs.compose.ui.test.manifest)      // declares the bare ComponentActivity the Robolectric tests host composables in
 }

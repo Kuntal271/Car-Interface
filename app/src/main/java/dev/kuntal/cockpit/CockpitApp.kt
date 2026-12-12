@@ -73,6 +73,7 @@ import dev.kuntal.cockpit.ui.screens.ParkingScreen
 import dev.kuntal.cockpit.ui.screens.SoundScreen
 import dev.kuntal.cockpit.ui.screens.TripsScreen
 import dev.kuntal.cockpit.ui.shell.TripExport
+import dev.kuntal.cockpit.ui.shell.rememberPendingExport
 import dev.kuntal.cockpit.data.TripSelection
 import dev.kuntal.cockpit.ui.shell.rememberSystemVolume
 import dev.kuntal.cockpit.ui.screens.DriveScreen
@@ -138,7 +139,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     var notice by remember { mutableStateOf<String?>(null) }
     // Trip export: the system save dialog (USB stick, Downloads...), or the app's own folder when the unit has no such dialog.
     // The pending trips are saved as ids (STRESS-17): the dialog's answer can arrive after a rotation or a process death.
-    var pendingExport by rememberSaveable { mutableStateOf(LongArray(0)) }
+    var pendingExport by rememberPendingExport()
     val csvDocument = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")
     val exportPicker = androidx.activity.compose.rememberLauncherForActivityResult(csvDocument) { uri ->
         val trips = TripSelection.resolve(pendingExport, data.trips); pendingExport = LongArray(0)
