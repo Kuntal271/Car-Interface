@@ -20,3 +20,15 @@ That writes `cockpit-demo.mp4` with the captions burned in, plus `cockpit-demo.s
 - **Data source:** the script switches Cockpit to the simulator for the drive and puts your data source back afterwards.
 
 Why not record it in a cloud container? The emulator needs hardware virtualization (KVM) to run at real speed. Without it, it draws about one frame per second.
+
+## Without a device: the off-device film
+
+`app/src/test/java/dev/kuntal/cockpit/film/DemoFilm.kt` renders the same tour frame by frame under Robolectric, from the
+app's own code, replaying `drive.csv` (made by `make_drive.py`) and injecting Meg's lines as if heard. No sound, and other
+apps (Maps, YouTube Music) are not shown. Needs ffmpeg on the PATH.
+
+```bash
+./gradlew :app:testDebugUnitTest --tests '*DemoFilm*' -PdemoFilm=/abs/path/film.mp4
+```
+
+`-PdemoFilmSeconds=20` renders only the start. It takes about 6 minutes for the full 236 s at 15 fps.
