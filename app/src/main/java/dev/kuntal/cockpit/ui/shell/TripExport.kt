@@ -2,6 +2,10 @@ package dev.kuntal.cockpit.ui.shell
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import dev.kuntal.cockpit.data.TripCsv
 import dev.kuntal.cockpit.data.TripRecord
 import java.io.File
@@ -32,3 +36,10 @@ object TripExport {
         "Saved ${f.name} (${count(trips.size)}) to the unit's storage"
     } catch (_: Exception) { "Could not save the CSV file" }
 }
+
+/**
+ * The trips waiting for the system "save as" dialog's answer, as ids (STRESS-17): a LongArray, which a Bundle holds, so rememberSaveable
+ * keeps it across rotation, activity recreation and process death. Resolve it with [dev.kuntal.cockpit.data.TripSelection.resolve].
+ */
+@Composable
+fun rememberPendingExport(): MutableState<LongArray> = rememberSaveable { mutableStateOf(LongArray(0)) }
