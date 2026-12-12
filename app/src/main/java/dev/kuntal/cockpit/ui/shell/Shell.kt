@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,6 +49,7 @@ import dev.kuntal.cockpit.ui.components.LiveTxt
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.tap
+import dev.kuntal.cockpit.ui.components.pill
 import dev.kuntal.cockpit.ui.components.baselineAt
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -84,7 +87,7 @@ val DATE_FORMAT: java.time.format.DateTimeFormatter = java.time.format.DateTimeF
 
 /** 1280 x 56 status bar. Positions are the measured design coordinates. */
 @Composable
-fun StatusBar(state: State<VehicleUiState>, volume: State<Int>, onTap: () -> Unit = {}) {
+fun StatusBar(state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Unit = {}, onTap: () -> Unit = {}) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     // The face shows hours and minutes only, so `now` is truncated to the minute: an equal value writes nothing, invalidates nothing
@@ -124,6 +127,7 @@ fun StatusBar(state: State<VehicleUiState>, volume: State<Int>, onTap: () -> Uni
         }
         // readouts, right-aligned 28 px from the edge
         Row(Modifier.at(0, 16).width(1252.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.End)) {
+            MegButton(onMeg)
             StatusReadout(Ic.Sun) { state.value.sample?.ambientC?.let { Fmt.temp(it, st.tempUnit) + "\u00B0" } ?: Fmt.DASH }
             StatusReadout(Ic.Batt) { state.value.sample?.batteryV?.let { Fmt.dec(it, 1) + " V" } ?: Fmt.DASH }
             StatusReadout(Ic.Vol) { (if (snap) DebugHooks.VOLUME else volume.value).toString() }
@@ -139,6 +143,19 @@ private fun LinkItem(label: String, tag: String?, on: Boolean, warn: Boolean = f
         Canvas(Modifier.size(12.dp)) { drawCircle(dot) }
         Txt(label, 18, 22, if (on) p.text else p.dim, weight = FontWeight.SemiBold)
         if (tag != null) Txt(tag, 18, 22, p.dim, weight = FontWeight.SemiBold)
+    }
+}
+
+/** Tap to talk to Meg: the wake word's twin for a unit without a steering-wheel key, a phone, or a noisy cabin. */
+@Composable
+private fun MegButton(onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.offset(y = (-6).dp).pill(fill = p.sky.copy(alpha = .14f), border = p.hair).tap(onClick).padding(horizontal = 14.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(Ic.Mic, 22, p.sky)
+        Txt("Meg", 20, 24, p.text, weight = FontWeight.SemiBold)
     }
 }
 

@@ -194,3 +194,19 @@ What was fixed, by cost on the unit (the probe cannot see the first four: they a
 
 Open, for the unit: the wake word's recogniser now only knows the wake phrases. It caught 11 of 12 recorded "hey meg" clips;
 false wakes on ordinary speech and radio are untested. Check both in the car before relying on it.
+
+
+## Third pass (2026-12-12): start-up, install and first visits
+
+A CPU and allocation profile (JFR) of every screen under Robolectric found no app code that is still hot: the app's own methods are a
+few percent of the samples, the rest is the framework. What is left is what a device feels and the probe cannot: start-up, first
+visit to a screen while code is still interpreted, and install size.
+
+- **Startup profile** (`app/src/main/baseline-prof.txt`): every app method is compiled ahead of time at install (profileinstaller,
+  already a Compose dependency, installs it on a sideloaded APK too); the androidx and Compose rules ship with the libraries. Before
+  this only the library rules were in the APK, so the app's own code ran interpreted until the phone compiled it in the background.
+- **Demo trip history built on first use**, not while the app starts (about 1.2 ms on a fast JVM, tens of ms interpreted on a weak SoC).
+- **APK size**: release 32.9 -> 22.4 MB (the wake word's native engine only for ARM; x86_64 is the emulator's, debug builds); the
+  phone demo is 13.4 MB (64-bit ARM only). Less to install, verify and map.
+- Not measured on a device: cold start before/after. On the unit: `tools/perf/coldstart.py` with a fresh install (no `cmd package
+  compile`), once with the profile and once with `assets/dexopt` removed.

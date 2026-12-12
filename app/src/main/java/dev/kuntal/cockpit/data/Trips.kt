@@ -69,7 +69,8 @@ object TripFmt {
 
 /** A readable history for demos: six trips built from a seed, newest first. */
 class MockTripStore(private val nowMs: Long, private val zone: ZoneId = ZoneId.systemDefault(), seed: Long = 1L) : TripStore {
-    private val trips = mutableListOf<TripRecord>().apply {
+    // Built on first use, not at start: the app builds its data on the UI thread while it starts, and only Trips and Standby read this.
+    private val trips by lazy { mutableListOf<TripRecord>().apply {
         // (days ago, start hour, start minute, duration min, distance in 0.1 km, avg km/h, top km/h)
         val rows = listOf(
             intArrayOf(0, 18, 12, 68, 428, 38, 131), intArrayOf(0, 9, 5, 41, 196, 29, 96), intArrayOf(1, 19, 30, 82, 601, 44, 118),
@@ -80,7 +81,8 @@ class MockTripStore(private val nowMs: Long, private val zone: ZoneId = ZoneId.s
             val start = today.minusDays(r[0].toLong()).atTime(r[1], r[2]).atZone(zone).toInstant().toEpochMilli()
             add(synth(n + 1L, start, r[3] * 60, r[4] / 10.0, r[5].toDouble(), r[6].toDouble(), seed + n, PEAKS[n]))
         }
-    }
+    } }
+
     override fun all(): List<TripRecord> = trips.toList()
     override fun add(t: TripRecord) { trips.add(0, t) }
     override fun delete(id: Long) { trips.removeAll { it.id == id } }

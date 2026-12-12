@@ -1,0 +1,5 @@
+# Startup profile (docs/PERF.md): Android compiles these ahead of time when the app is installed, so a sideloaded install starts and
+# opens every screen compiled instead of interpreted (the androidx/Compose libraries ship their own rules, merged in by the build).
+# The app is small, so all of its own code is listed; the voice model's JNI wrapper and test-only code are not.
+HSPLdev/kuntal/cockpit/**;->**(**)**
+Ldev/kuntal/cockpit/**;

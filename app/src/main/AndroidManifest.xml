@@ -49,7 +49,7 @@
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
-        android:label="Cockpit"
+        android:label="${appLabel}"
         android:theme="@style/Theme.Cockpit">
 
         <!-- One activity, one intent-filter: HOME (so it can replace the stock launcher), DEFAULT, and LAUNCHER (so `am start` and the app list find it). -->
@@ -61,7 +61,7 @@
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode|density">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.HOME" />
+                <category android:name="${homeCategory}" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>

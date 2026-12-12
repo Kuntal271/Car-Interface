@@ -22,7 +22,7 @@
     <ID>CyclomaticComplexMethod:RadioScreen.kt$@Composable fun RadioDemoScreen(onOpenReal: () -&gt; Unit, onNotice: (String) -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:Replies.kt$Replies$private fun screenName(s: String)</ID>
     <ID>CyclomaticComplexMethod:SettingsScreen.kt$@Composable private fun ConnectionsPage(s: Settings, link: Link, set: ((Settings) -&gt; Settings) -&gt; Unit)</ID>
-    <ID>CyclomaticComplexMethod:Shell.kt$@Composable fun StatusBar(state: State&lt;VehicleUiState&gt;, volume: State&lt;Int&gt;, onTap: () -&gt; Unit = {})</ID>
+    <ID>CyclomaticComplexMethod:Shell.kt$@Composable fun StatusBar(state: State&lt;VehicleUiState&gt;, volume: State&lt;Int&gt;, onMeg: () -&gt; Unit = {}, onTap: () -&gt; Unit = {})</ID>
     <ID>CyclomaticComplexMethod:StandbyScreen.kt$@Composable fun BootScreen(onDone: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:StandbyScreen.kt$@Composable fun StandbyScreen(state: State&lt;VehicleUiState&gt;, canbox: State&lt;CanboxState?&gt;, lastTripKm: Double?, onWake: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:TripTracker.kt$TripTracker$fun accept(s: VehicleSample)</ID>

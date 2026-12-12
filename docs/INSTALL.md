@@ -126,3 +126,22 @@ The Media screen also shows:
     adb shell am start -n dev.kuntal.cockpit/.MainActivity --es set "record=true"        # debug builds; stored until set false
     adb pull /data/data/dev.kuntal.cockpit/files/sessions/                                # run-as needed on a release build
     adb shell am start -n dev.kuntal.cockpit/.MainActivity --es replay session-20261209-183000.csv   # debug: replay instead of the simulator
+
+## Phone demo (Cockpit Demo)
+
+A demo build to try Cockpit and Meg on an Android phone (tested layout: Galaxy S24, landscape). It is the optimised release build
+under its own name and id (`dev.kuntal.cockpit.demo`): it installs next to the phone's own launcher and never replaces it (no HOME).
+Demo data and the simulated drive are on, as on a fresh install.
+
+    ./gradlew :app:assembleDemo        # app/build/outputs/apk/demo/app-demo.apk (64-bit ARM, signed with the debug key)
+
+On the phone: open the APK, allow installs from that app when asked, install (Play Protect may say it was built for an older Android:
+choose to install anyway). First start: allow the microphone, contacts and phone (Meg), and notifications (her mic notification).
+
+- **Meg**: tap **Meg** in the status bar and speak, or say "Hey Meg" once her wake-word model (about 40 MB) has downloaded on the
+  first start (needs internet once). She uses the phone's own speech recognition and voice.
+- What she does on a phone is real: "call Aarav" calls from your contacts, "navigate to the airport" opens Google Maps, volume
+  commands change the phone's media volume. Screens, music and car data are the demo's.
+- Real music instead of the demo player: Settings > Connections > "Canbox and media": Off, then allow notification access for "Cockpit media"
+  when the Media screen asks, and play something in YouTube Music.
+- The design is 16:10; on a 19.5:9 phone it is centred with dark bars at the sides.

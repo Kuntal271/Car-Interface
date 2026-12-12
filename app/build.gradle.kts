@@ -9,8 +9,6 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        // Vosk ships native code for six CPU types; keep the unit's (ARM) and the emulator's (x86_64).
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         applicationId = "dev.kuntal.cockpit"
         minSdk = 28
         targetSdk = 30          // revisit after M4: match the unit's real Android version
@@ -37,6 +35,27 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("cockpitRelease") ?: signingConfigs.getByName("debug")   // debug key only when no release key is configured
+            // The wake word's speech engine is ~10 MB per CPU type: ARM only (head units, phones). x86_64 is the emulator's: debug builds.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+            manifestPlaceholders["homeCategory"] = "android.intent.category.HOME"
+            manifestPlaceholders["appLabel"] = "Cockpit"
+        }
+        debug {
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }    // x86_64: the emulator
+            manifestPlaceholders["homeCategory"] = "android.intent.category.HOME"
+            manifestPlaceholders["appLabel"] = "Cockpit"
+        }
+        // A phone demo (./gradlew :app:assembleDemo): the release build under its own id and name, installed next to the phone's own
+        // launcher without replacing it (no HOME), demo data and the simulator as on a fresh install, 64-bit ARM only. docs/INSTALL.md.
+        create("demo") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".demo"
+            versionNameSuffix = "-demo"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+            ndk { abiFilters.clear(); abiFilters += (project.findProperty("demoAbi") as String? ?: "arm64-v8a") }     // -PdemoAbi=x86_64: emulator smoke test
+            manifestPlaceholders["homeCategory"] = "android.intent.category.DEFAULT"
+            manifestPlaceholders["appLabel"] = "Cockpit Demo"
         }
     }
 
@@ -55,6 +74,8 @@ android {
             project.findProperty("demoFilmTrace")?.let { _ -> it.systemProperty("demoFilm.trace", "1") }
             project.findProperty("perfProbe")?.let { p -> it.systemProperty("perfProbe", p.toString()) }
             project.findProperty("perfProbeScreens")?.let { p -> it.systemProperty("perfProbe.screens", p.toString()) }
+            project.findProperty("perfProbeJfr")?.let { f -> it.jvmArgs("-XX:StartFlightRecording=filename=$f,settings=profile") }
+            project.findProperty("phoneShot")?.let { d -> it.systemProperty("phoneShot", d.toString()) }
         }
     }
     lint {
