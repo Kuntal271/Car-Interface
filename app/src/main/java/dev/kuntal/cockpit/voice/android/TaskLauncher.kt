@@ -130,7 +130,7 @@ class TaskLauncher(
 
     companion object {
         /** YouTube (videos). Meant for TaskSpecs (voice/core) once Meg searches YouTube; kept here until then. */
-        const val YOUTUBE = "com.google.android.youtube"
+        const val YOUTUBE = TaskSpecs.YOUTUBE
         const val YOUTUBE_MUSIC = TaskSpecs.YOUTUBE_MUSIC
     }
 }

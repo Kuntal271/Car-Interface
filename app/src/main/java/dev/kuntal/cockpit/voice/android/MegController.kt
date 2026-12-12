@@ -187,8 +187,9 @@ class MegController(private val ctx: Context) {
             Handoff.NoApp -> r.failed("the phone")
         }
         is Effect.Control -> host?.let { if (it.control(e.ctl)) null else r.controlUnsupported() } ?: r.appClosed()
-        is Effect.YouTubeSearch -> r.failed("YouTube")          // wired to TaskLauncher.youTubeSearch with the launcher work
-        is Effect.ShowApp -> r.failed(if (e.pkg == TaskSpecs.YOUTUBE) "YouTube" else "YouTube Music")
+        // The planned reply already says to tap a video: YouTube never starts one by itself, so Done and NeedsTap read the same.
+        is Effect.YouTubeSearch -> when (launcher.youTubeSearch(e.query)) { Handoff.NoApp -> r.failed("YouTube"); else -> null }
+        is Effect.ShowApp -> if (launcher.showApp(e.pkg)) null else r.failed(if (e.pkg == TaskSpecs.YOUTUBE) "YouTube" else "YouTube Music")
         is Effect.PlayFromSearch -> when (launcher.playFromSearch(e.query, e.pkg)) {
             Handoff.Done -> null
             Handoff.NeedsTap -> r.searchOpened(Planner.titleCase(e.query))        // only the web search opened: nothing plays yet

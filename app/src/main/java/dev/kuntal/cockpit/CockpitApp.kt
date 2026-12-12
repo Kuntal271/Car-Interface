@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.kuntal.cockpit.data.toggle
+import dev.kuntal.cockpit.data.seekBy
 import dev.kuntal.cockpit.data.AppEntry
 import dev.kuntal.cockpit.data.HomeContent
 import dev.kuntal.cockpit.data.VehicleUiState
@@ -217,7 +218,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 is MediaCtl.SeekBy -> m.seekBy(ctl.sec)
                 MediaCtl.Restart -> m.state.value?.canSeek == true && run { m.seekTo(0); true }
                 is MediaCtl.Shuffle -> { m.setShuffle(ctl.on); true }
-                is MediaCtl.Repeat -> { m.setRepeat(when (ctl.mode) { Loop.Off -> RepeatMode.Off; Loop.One -> RepeatMode.One; Loop.All -> RepeatMode.All }); true }
+                is MediaCtl.Repeat -> {
+                    m.setRepeat(when (ctl.mode) { Loop.Off -> RepeatMode.Off; Loop.One -> RepeatMode.One; Loop.All -> RepeatMode.All })
+                    true
+                }
                 is MediaCtl.Like -> m.like(ctl.up)
             }
         }

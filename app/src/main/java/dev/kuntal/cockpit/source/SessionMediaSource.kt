@@ -36,6 +36,7 @@ class MediaListener : NotificationListenerService()
  * Any app's MediaSession as a [MediaSource]: the one that is playing, else the most recent. Controls go to that player through its
  * transport controls. Call [run] while the app is alive: it watches the session list and moves the position on once a second.
  */
+@Suppress("TooManyFunctions")     // one override per MediaSource control; nothing here to split off
 class SessionMediaSource(context: Context) : MediaSource {
     private val watcher = SessionWatcher(context)
     override val state: StateFlow<MediaState?> = watcher.state

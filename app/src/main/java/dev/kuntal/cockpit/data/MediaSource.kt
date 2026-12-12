@@ -37,6 +37,7 @@ data class MediaState(
         get() = track?.let { NowPlaying(it.title, it.artist, it.album, if (demo) "Demo audio" else kind.label, positionSec, it.durationSec, playing) }
 }
 
+@Suppress("TooManyFunctions")     // one function per player control the screens and Meg use
 interface MediaSource {
     val state: StateFlow<MediaState?>             // null = nothing to show (no player known)
     fun play(); fun pause(); fun next(); fun prev()
@@ -50,14 +51,16 @@ interface MediaSource {
     /** Thumbs up or down on the current song. False when the player offers neither (then nothing was sent). */
     fun like(up: Boolean): Boolean = false
 
-    /** [sec] forward (negative: back) from where it is; false when the player cannot seek (a live stream). */
-    fun seekBy(sec: Int): Boolean {
-        val s = state.value?.takeIf { it.canSeek } ?: return false
-        seekTo((s.positionSec + sec).coerceAtLeast(0)); return true
-    }
 
     /** True when the system has not granted this app access to media sessions yet (the screen explains how). */
     val needsAccess: Boolean get() = false
+}
+
+/** [sec] forward (negative: back) from where it is; false when the player cannot seek (a live stream). */
+fun MediaSource.seekBy(sec: Int): Boolean {
+    val s = state.value?.takeIf { it.canSeek } ?: return false
+    seekTo((s.positionSec + sec).coerceAtLeast(0))
+    return true
 }
 
 fun MediaSource.toggle() { if (state.value?.playing == true) pause() else play() }
@@ -161,7 +164,11 @@ class MockMediaSource(initial: MediaState = DemoLibrary.state(playing = true, po
     override fun setShuffle(on: Boolean) = edit { it.copy(shuffle = on) }
     override fun cycleRepeat() = edit { it.copy(repeat = MediaReducer.repeatNext(it.repeat)) }
     override fun setRepeat(mode: RepeatMode) = edit { it.copy(repeat = mode) }
-    override fun like(up: Boolean): Boolean { if (!up) next(); return true }        // the demo has no library to keep a like in
+    // The demo has no library to keep a like in; a thumbs down skips, as YouTube Music does.
+    override fun like(up: Boolean): Boolean {
+        if (!up) next()
+        return true
+    }
     override fun setKind(kind: MediaKind) = edit { it.copy(kind = kind, format = DemoLibrary.formatOf(kind)) }
 }
 

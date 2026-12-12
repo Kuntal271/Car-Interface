@@ -17,8 +17,16 @@ object LocalGrammar {
 
     private fun rules(s: String): MegCommand? {
         commandOnTheWay(s)?.let { return rules(it) }
-        return CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: goHome(s) ?: openScreen(s) ?: call(s) ?:
-            youTube(s) ?: findNearby(s) ?: playMusic(s) ?: navigate(s)
+        return controls(s) ?: places(s)
+    }
+
+    /** Commands about the car and the player, tried first: their phrases are fixed and must never become a search. */
+    private fun controls(s: String): MegCommand? =
+        CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: goHome(s) ?: openScreen(s)
+
+    /** Then the ones that carry a name: a contact, a video, a place nearby, a song, a destination. */
+    private fun places(s: String): MegCommand? {
+        return call(s) ?: youTube(s) ?: findNearby(s) ?: playMusic(s) ?: navigate(s)
     }
 
     /** An answer while Meg waits for one: yes, no, cancel or the n-th option. Returns null for anything else (it may be an option's name). */
@@ -141,17 +149,21 @@ object LocalGrammar {
 
     /** Seconds to seek: "forward 30 seconds", "go back 10 seconds", "30 second aage", "rewind"; null when it is not a seek. */
     private fun seek(s: String): Int? {
-        if (s in setOf("rewind", "rewind a bit", "go back a bit", "thoda peeche", "thoda peeche karo")) return -SEEK_DEFAULT_BACK
-        if (s in setOf("fast forward", "skip ahead", "forward a bit", "thoda aage", "thoda aage karo")) return SEEK_DEFAULT_AHEAD
         val amount = "(\\w+|twenty \\w+|thirty|forty|fifty|sixty) (seconds|second|secs|sec|minutes|minute|mins|min)"
         val fwd = Regex("^(?:skip |go |jump |fast )?(?:forward|ahead|aage)(?: by)? $amount$").matchEntire(s)
             ?: Regex("^$amount (?:forward|ahead|aage)(?: karo| kar do| jao)?$").matchEntire(s)
         val back = Regex("^(?:go |jump |skip )?(?:back|backward|backwards|rewind|peeche|piche)(?: by)? $amount$").matchEntire(s)
             ?: Regex("^$amount (?:back|backward|backwards|peeche|piche)(?: karo| kar do| jao)?$").matchEntire(s)
-        val m = fwd ?: back ?: return null
-        val n = number(m.groupValues[1]) ?: TENS[m.groupValues[1]] ?: return null
-        val sec = if (m.groupValues[2].startsWith("min")) n * SECONDS_PER_MINUTE else n
-        return if (fwd != null) sec else -sec
+        val m = fwd ?: back
+        val n = m?.let { number(it.groupValues[1]) ?: TENS[it.groupValues[1]] }
+        val sec = n?.let { if (m.groupValues[2].startsWith("min")) it * SECONDS_PER_MINUTE else it }
+        return when {
+            s in SEEK_BACK -> -SEEK_DEFAULT_BACK
+            s in SEEK_AHEAD -> SEEK_DEFAULT_AHEAD
+            sec == null -> null
+            fwd != null -> sec
+            else -> -sec
+        }
     }
 
     /** "open YouTube Music", "show the video", "open YouTube": the app itself in front. */
@@ -281,6 +293,8 @@ object LocalGrammar {
     /** First words of a command; "<command> on the way" is that command, not a stop. */
     private val VERBS = setOf("play", "call", "phone", "dial", "ring", "navigate", "open", "show", "set", "volume", "go", "take", "skip", "pause")
 
+    private val SEEK_BACK = setOf("rewind", "rewind a bit", "go back a bit", "thoda peeche", "thoda peeche karo")
+    private val SEEK_AHEAD = setOf("fast forward", "skip ahead", "forward a bit", "thoda aage", "thoda aage karo")
     private const val SEEK_DEFAULT_BACK = 10
     private const val SEEK_DEFAULT_AHEAD = 30
     private const val SECONDS_PER_MINUTE = 60
