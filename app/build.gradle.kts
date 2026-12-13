@@ -80,6 +80,7 @@ android {
             project.findProperty("monkey")?.let { n -> it.systemProperty("monkey", n.toString()) }
             project.findProperty("monkeySeed")?.let { n -> it.systemProperty("monkey.seed", n.toString()) }
             project.findProperty("monkeyRss")?.let { _ -> it.systemProperty("monkey.rss", "1") }
+            project.findProperty("monkeyShots")?.let { d -> it.systemProperty("monkey.shots", d.toString()) }
         }
     }
     lint {

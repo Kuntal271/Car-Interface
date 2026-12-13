@@ -279,6 +279,13 @@ class MonkeyHarness(seed: Long, private val log: (String) -> Unit = ::println) {
         return true
     }
 
+    /** The text of the focused field, as an IME reads it. */
+    fun fieldText(): String? {
+        val v = composeView(root) ?: return null
+        val ic = v.onCreateInputConnection(EditorInfo()) ?: return null
+        return ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString()
+    }
+
     fun deleteAll(): Boolean {
         val v = composeView(root) ?: return false
         val ic = v.onCreateInputConnection(EditorInfo()) ?: return false
@@ -290,6 +297,15 @@ class MonkeyHarness(seed: Long, private val log: (String) -> Unit = ::println) {
         if (v.javaClass.name.endsWith("AndroidComposeView")) return v
         if (v is ViewGroup) for (i in 0 until v.childCount) composeView(v.getChildAt(i))?.let { return it }
         return null
+    }
+
+    fun shot(f: java.io.File) {
+        val v = root
+        val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(b))
+        f.parentFile?.mkdirs()
+        f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        b.recycle()
     }
 
     /** A signature of the pixels in a design rectangle (head-unit window: design = pixels), for "is this still the same picture" checks. */
@@ -341,7 +357,8 @@ class MonkeyHarness(seed: Long, private val log: (String) -> Unit = ::println) {
                 r < 85 -> act("dock storm") { repeat(rnd.nextInt(5, 25)) { tapDesign(DOCK_X, DOCK_Y0 + DOCK_STEP * rnd.nextInt(DOCK_SLOTS), 0); idle(rnd.nextLong(0, FRAME_MS)) } }
                 r < 86 -> { val said = SAYS[rnd.nextInt(SAYS.size)]; act("Meg: $said") { dev.kuntal.cockpit.voice.android.Meg.get(activity).inject(said) } }
                 lifecycle && r < 100 -> lifecycleEvent()
-                else -> act("wait") { idle(rnd.nextLong(FRAME_MS, WAIT_MS)) }
+                // a Compose delay() runs on wall-clock time in this runtime: now and then let real time pass too (notices, commits, Meg)
+                else -> act("wait") { if (rnd.nextInt(REAL_WAIT_ONE_IN) == 0) Thread.sleep(rnd.nextLong(REAL_WAIT_MS)); idle(rnd.nextLong(FRAME_MS, WAIT_MS)) }
             }
             act("idle") { idle(rnd.nextLong(0, IDLE_MS)) }
             if (it % DRAW_EVERY == 0) act("draw") { draw() }
@@ -375,14 +392,15 @@ class MonkeyHarness(seed: Long, private val log: (String) -> Unit = ::println) {
     }
 
     /**
-     * Is the app still alive and answering? BACK goes Home (the launcher's rule), and from Home the dock's Drive tile must change
-     * what is drawn, and the Home tile must change it back. A screen that no longer changes is wedged.
+     * Is the app still alive and answering? BACK (pressed until what is open over the screen is closed too) goes Home, the launcher's
+     * rule, and from Home the dock's Drive tile must change what is drawn, and the Home tile must change it back. A screen that no
+     * longer changes is wedged.
      */
     fun probe(where: String) {
         act("probe $where") {
             check(!activity.isFinishing && !activity.isDestroyed) { "activity finished/destroyed at probe $where" }
             idle(NOTICE_MS)                                // let a notice or the Meg layer time out
-            key(KeyEvent.KEYCODE_BACK); idle(SETTLE_MS)
+            repeat(BACKS) { key(KeyEvent.KEYCODE_BACK); idle(SETTLE_MS) }    // Meg, then the quick panel, then the screen (Parking has no dock)
             tapDesign(DOCK_X, DOCK_Y0); idle(SETTLE_MS)   // Home (also closes the quick panel)
             val home = draw()
             tapDesign(DOCK_X, DOCK_Y0 + DOCK_STEP); idle(SETTLE_MS)
@@ -390,8 +408,11 @@ class MonkeyHarness(seed: Long, private val log: (String) -> Unit = ::println) {
             tapDesign(DOCK_X, DOCK_Y0); idle(SETTLE_MS)
             val back = draw()
             if (home == drive || drive == back) {
-                failures += Failure(phase, step, "probe $where", null, "wedged: the dock no longer changes the screen (home=$home drive=$drive back=$back)")
-                log("monkey: WEDGED at $where")
+                val state = activity.lifecycle.currentState
+                log("monkey: wedge diag: meg=${dev.kuntal.cockpit.voice.android.Meg.get(activity).ui.value} back=${activity.onBackPressedDispatcher.hasEnabledCallbacks()} focus=${activity.currentFocus}")
+                failures += Failure(phase, step, "probe $where", null, "wedged: the dock no longer changes the screen ($state)")
+                log("monkey: WEDGED at $where, activity $state\n    after: ${recent.joinToString(" | ")}")
+                System.getProperty("monkey.shots")?.let { dir -> shot(java.io.File(dir, "wedged-${phase.replace(' ', '_')}-$step.png")) }
             }
         }
     }
@@ -420,6 +441,9 @@ class MonkeyHarness(seed: Long, private val log: (String) -> Unit = ::println) {
         const val RSS_EVERY = 250L
         const val RECENT = 20
         const val FRAME_PX = 64
+        const val BACKS = 3
+        const val REAL_WAIT_ONE_IN = 15
+        const val REAL_WAIT_MS = 900L
         const val RSS_JUMP_MB = 40
         const val SIG_STRIDE = 7
         const val DRAG_STEPS = 12
