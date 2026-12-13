@@ -76,6 +76,11 @@ android {
             project.findProperty("perfProbeScreens")?.let { p -> it.systemProperty("perfProbe.screens", p.toString()) }
             project.findProperty("perfProbeJfr")?.let { f -> it.jvmArgs("-XX:StartFlightRecording=filename=$f,settings=profile") }
             project.findProperty("phoneShot")?.let { d -> it.systemProperty("phoneShot", d.toString()) }
+            // The monkey (MonkeyTest.kt): a short run is always on; -Pmonkey=<events per screen> makes it long, -PmonkeySeed=<n> picks other seeds.
+            project.findProperty("monkey")?.let { n -> it.systemProperty("monkey", n.toString()) }
+            project.findProperty("monkeySeed")?.let { n -> it.systemProperty("monkey.seed", n.toString()) }
+            project.findProperty("monkeyRss")?.let { _ -> it.systemProperty("monkey.rss", "1") }
+            project.findProperty("monkeyShots")?.let { d -> it.systemProperty("monkey.shots", d.toString()) }
         }
     }
     lint {

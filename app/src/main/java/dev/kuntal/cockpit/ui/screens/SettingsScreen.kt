@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -226,8 +227,15 @@ private fun TextBox(x: Int, y: Int, w: Int, value: String, hint: String, number:
     // connection key, so every keystroke tore the adapter link down and dialled a half-typed address.
     val latest by rememberUpdatedState(text)
     val store by rememberUpdatedState(onValue)
+    val stored by rememberUpdatedState(value)
     fun commit() { if (latest.isNotBlank() && latest != value) store(latest) }
-    LaunchedEffect(text) { delay(COMMIT_PAUSE_MS); commit() }
+    LaunchedEffect(text) {
+        delay(COMMIT_PAUSE_MS); commit()
+        // Text that Settings refused or cleaned to the value it had (port 99999, a host of no usable characters) shows the stored value
+        // again; it used to stay in the box while the app dialled something else. An emptied box is mid-edit and stays empty.
+        withFrameNanos { }
+        if (text.isNotBlank() && text != stored) text = stored
+    }
     DisposableEffect(Unit) { onDispose { commit() } }
     Box(Modifier.at(x, y).size(w.dp, 56.dp).pill(fill = p.s1), contentAlignment = Alignment.CenterStart) {
         if (text.isEmpty()) Txt(hint, 20, 26, p.dim, Modifier.padding(start = 22.dp))

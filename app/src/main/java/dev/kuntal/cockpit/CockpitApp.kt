@@ -175,9 +175,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
     }
     LaunchedEffect(homePresses) { if (homePresses > 0) screen = Dest.Home }
-    // A launcher is never "finished" by BACK: from a sub-screen it goes Home, on Home it does nothing. Finishing the activity cleared the
-    // ViewModel, which closed the adapter link and reset every trip counter (see docs/reviews/monkey.md, MONKEY-14).
-    BackHandler(enabled = true) { screen = Dest.Home }
     val content = remember { if (DebugHooks.snapshot) HomeContent.DEMO else HomeContent.EMPTY }
 
     // The theme's window background is a full-screen fill under everything and is only needed until Compose has drawn its first frames
@@ -204,6 +201,16 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
 
     // Meg (docs/VOICE.md): she changes screens, volume and music in here; Maps, calls and YouTube Music she hands to their apps.
     val meg = remember { Meg.get(ctx) }
+    // A launcher is never "finished" by BACK: from a sub-screen it goes Home, on Home it does nothing. Finishing the activity cleared the
+    // ViewModel, which closed the adapter link and reset every trip counter (see docs/reviews/monkey.md, MONKEY-14).
+    // BACK closes what is open over the screen first (Meg, the quick panel): it used to change the screen underneath and leave them up.
+    BackHandler(enabled = true) {
+        when {
+            meg.ui.value.visible -> meg.cancel()
+            quick -> quick = false
+            else -> screen = Dest.Home
+        }
+    }
     val tasks = remember { TaskLauncher(ctx.applicationContext) }       // YouTube Music from the Media screen (in the window when there is one)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val host = object : MegHost {
