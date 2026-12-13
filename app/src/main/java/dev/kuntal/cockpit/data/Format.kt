@@ -8,16 +8,18 @@ object Fmt {
     const val DASH = "\u2013"
     private const val MINUS = "\u2212"
 
-    fun dec(v: Double, d: Int): String = String.format(Locale.US, "%.${d}f", v)
+    // A damaged value is a dash: NaN showed as "NaN" and "+NaN", and as "0" through whole(), a speed that looked real.
+    fun dec(v: Double, d: Int): String = if (v.isFinite()) String.format(Locale.US, "%.${d}f", v) else DASH
 
     /** "+0.95", "\u22120.62", and plain "0.00" when the rounded value is zero. */
     fun signed(v: Double, d: Int): String {
+        if (!v.isFinite()) return DASH
         val body = dec(abs(v), d)
         if (body.toDouble() == 0.0) return body
         return (if (v < 0) MINUS else "+") + body
     }
 
-    fun whole(v: Double?): String = if (v == null) DASH else Math.round(v).toString()
+    fun whole(v: Double?): String = if (v == null || !v.isFinite()) DASH else Math.round(v).toString()
     fun grouped(n: Int): String = String.format(Locale.US, "%,d", n)
     fun clock(h: Int, m: Int): String = String.format(Locale.US, "%02d:%02d", h, m)
     fun gear(g: Int?): String = g?.toString() ?: DASH
