@@ -104,7 +104,8 @@ fun TripsScreen(
             Box(Modifier.at(518, 357).size(626.dp, 193.dp).card())
             Box(Modifier.at(518, 562).size(626.dp, 138.dp).card())
         }
-        TabPills(309, 78, TripFilter.entries, filter, { it.label }) { filter = it; sel = 0 }
+        // disarms Delete too: the tab shows another trip, and an armed Delete deleted that one with a single tap (monkey)
+        TabPills(309, 78, TripFilter.entries, filter, { it.label }) { filter = it; sel = 0; armed = false }
         if (data.demo) DemoMark(110, 86)
 
         // Trip A (real: the OBD trip counters) and Trip B (the recorded trips since the last fill-up in the fuel log)
