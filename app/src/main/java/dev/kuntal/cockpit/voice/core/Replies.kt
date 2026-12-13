@@ -72,6 +72,9 @@ class Replies(val lang: Lang) {
     fun didntCatch() = t("Sorry, I didn't catch that. Say it again?", "Sorry, samjhi nahi. Ek baar phir boliye?")
     fun offlineOnly() = t("I can only do quick commands for now: volume, songs, screens, navigation and calls.", "Abhi sirf quick commands: awaaz, gaane, screens, navigation aur calls.")
     fun noRecognizer() = t("I can't listen on this unit: it has no speech recogniser. Install Google speech services.", "Is unit pe sunne ke liye speech recogniser nahi hai.")
+    /** A record that is kept for months needs a real date: the unit still thinks it is 1970. */
+    fun clockNotSet() = t("The unit's clock isn't set yet, so I can't date that. Ask me again once it shows the right time.",
+        "Unit ki ghadi abhi set nahi hai, isliye date nahi daal sakti. Time aa jaye toh phir boliye.")
     fun failed(what: String) = t("I couldn't open $what on this unit.", "$what is unit pe nahi khula.")
     fun needsPermission(what: String) = t("I need permission for $what. Allow it once on the screen.", "$what ki permission chahiye. Screen pe ek baar allow kar dijiye.")
 

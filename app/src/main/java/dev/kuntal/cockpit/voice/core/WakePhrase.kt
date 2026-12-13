@@ -14,7 +14,10 @@ object WakePhrase {
     private val STEMS = listOf("meg", "mag")
     private val RX = Regex("\\b(${GREETINGS.joinToString("|")})\\s+(${NAMES.joinToString("|")})\\b")
 
-    fun heard(transcript: String): Boolean = RX.containsMatchIn(transcript.lowercase())
+    /** Zero-width characters (ZWSP, ZWNJ, ZWJ, BOM) count as a space: written between "hey" and "meg" they stand for one. */
+    private val ZERO_WIDTH = Regex("[\\u200B-\\u200D\\uFEFF]")
+
+    fun heard(transcript: String): Boolean = RX.containsMatchIn(transcript.replace(ZERO_WIDTH, " ").lowercase())
 
     /**
      * Whether a Vosk result or partial result (`{"partial" : "hey meg"}`, `{"text" : "[unk] hey meg"}`) holds the wake phrase. The JSON

@@ -47,6 +47,7 @@ import dev.kuntal.cockpit.data.MediaState
 import dev.kuntal.cockpit.data.PhoneDemo
 import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.ServiceDue
+import dev.kuntal.cockpit.data.WallClock
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.Standby
 import dev.kuntal.cockpit.data.TempUnit
@@ -241,9 +242,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override val inFront get() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         override fun car() = MegCar.car(state.value, data)
         override fun fuel() = MegCar.fuel(data)
-        override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean { MegCar.log(data, litres, rupees, odoKm); return true }
+        override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean = MegCar.log(data, litres, rupees, odoKm)
         override fun service() = MegCar.service(data, canbox.value?.odometerKm)
-        override fun markServiced(item: String): Boolean { MegCar.markServiced(data, item, canbox.value?.odometerKm); return true }
+        override fun markServiced(item: String): Boolean = MegCar.markServiced(data, item, canbox.value?.odometerKm)
+        override fun clockSet(): Boolean = WallClock.plausible(System.currentTimeMillis())
     }
     meg.host = host
     DisposableEffect(meg) { onDispose { meg.host = null } }
@@ -279,8 +281,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         service = { odo -> ServiceDue.rows(data.service.all(), odo, data.trips.all(), clockNow(nowMs), java.time.ZoneId.systemDefault()) },
                         odoKm = { canbox.value?.odometerKm },
                         onMarkService = { item ->
-                            MegCar.markServiced(data, item, canbox.value?.odometerKm)
-                            notice = ServiceItems.name(item) + " recorded as done today"
+                            notice = if (MegCar.markServiced(data, item, canbox.value?.odometerKm)) {
+                                ServiceItems.name(item) + " recorded as done today"
+                            } else MegCar.CLOCK_NOT_SET
                         },
                     )
                     Dest.Sound -> SoundScreen(data.audio, volume) { launch("eq", "equalizer") }

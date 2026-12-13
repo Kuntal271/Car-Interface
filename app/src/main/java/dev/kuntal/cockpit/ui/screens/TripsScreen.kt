@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.FuelFill
+import dev.kuntal.cockpit.data.WallClock
 import dev.kuntal.cockpit.data.FuelStats
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.TripEventKind
@@ -141,9 +142,11 @@ fun TripsScreen(
         if (fuelView) {
             FuelPanel(fills, fuel, nowMs, zone, data.demo, onSave = { l, rs ->
                 val now = System.currentTimeMillis()
-                data.fuel.add(FuelFill(now, now, l.toDouble(), rs.takeIf { it > 0 }))
-                fuelVersion++
-                onNotice(loggedNotice(l, rs))
+                if (WallClock.plausible(now)) {
+                    data.fuel.add(FuelFill(now, now, l.toDouble(), rs.takeIf { it > 0 }))
+                    fuelVersion++
+                    onNotice(loggedNotice(l, rs))
+                } else onNotice("The unit's clock isn't set yet, so the fill-up can't be dated.")
             }, onDeleteLatest = { fills.firstOrNull()?.let { data.fuel.delete(it.id); fuelVersion++; onNotice("Fill-up removed") } })
         } else if (cur != null) Detail(cur, nowMs, zone, u, st.pressureUnit, armed, onExport = {
             onNotice(onExport(listOf(cur)))

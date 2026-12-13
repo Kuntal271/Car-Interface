@@ -50,7 +50,7 @@ object LocalGrammar {
     /** Lower case, no punctuation, single spaces, and without the wake phrase or politeness words in front. */
     fun normalize(text: String): String {
         // "3,200" and "1,20,000" are one number each and "32.5" keeps its point (a fill-up); every other comma and dot is punctuation.
-        var s = text.lowercase().replace(THOUSANDS, "").replace(NON_WORD, " ").replace(STRAY_DOT, " ").replace(SPACES, " ").trim()
+        var s = text.replace(ZERO_WIDTH, "").lowercase().replace(THOUSANDS, "").replace(NON_WORD, " ").replace(STRAY_DOT, " ").replace(SPACES, " ").trim()
         var changed = true
         while (changed) {
             changed = false
@@ -308,6 +308,8 @@ object LocalGrammar {
 // ---- LocalGrammar's patterns and phrase sets, compiled once: parse runs on every turn, and building ~40 Regex objects each time
 // cost the weak SoC. Top level, not in the object, to keep the rules readable apart from the data.
 
+/** Dropped, not turned into spaces: a ZWJ/ZWNJ inside a Devanagari word is part of how it is written, not a word break. */
+private val ZERO_WIDTH = Regex("[\\u200B-\\u200D\\uFEFF]")
 private val NON_WORD = Regex("[^\\p{L}\\p{M}\\p{N} .]")
 // Western "3,200" and Indian "1,20,000" grouping: a comma before pairs of digits that end in a group of three.
 private val THOUSANDS = Regex("(?<=\\d),(?=(?:\\d{2},)*\\d{3}(?!\\d))")

@@ -18,6 +18,7 @@ import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.SeenCodes
 import dev.kuntal.cockpit.data.ServiceDue
 import dev.kuntal.cockpit.data.ServiceRecord
+import dev.kuntal.cockpit.data.WallClock
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.voice.android.MegController
 import dev.kuntal.cockpit.voice.core.CarFacts
@@ -53,14 +54,22 @@ object MegCar {
     fun service(data: CockpitData, odoKm: Int?, nowMs: Long = System.currentTimeMillis()): List<ServiceLine> =
         ServiceDue.lines(data.service.all(), odoKm, data.trips.all(), nowMs, ZoneId.systemDefault())
 
-    fun markServiced(data: CockpitData, item: String, odoKm: Int?) {
-        data.service.put(ServiceRecord(item, System.currentTimeMillis(), odoKm))
+    /** False (nothing recorded) while the unit's clock is not set yet: see [WallClock]. */
+    fun markServiced(data: CockpitData, item: String, odoKm: Int?, now: Long = System.currentTimeMillis()): Boolean {
+        if (!WallClock.plausible(now)) return false
+        data.service.put(ServiceRecord(item, now, odoKm))
+        return true
     }
 
-    fun log(data: CockpitData, litres: Double, rupees: Int?, odoKm: Int?) {
-        val now = System.currentTimeMillis()
+    /** False (nothing logged) while the unit's clock is not set yet. */
+    fun log(data: CockpitData, litres: Double, rupees: Int?, odoKm: Int?, now: Long = System.currentTimeMillis()): Boolean {
+        if (!WallClock.plausible(now)) return false
         data.fuel.add(FuelFill(now, now, litres, rupees, odoKm))
+        return true
     }
+
+    /** Message for the screens when a record was refused because the clock is not set. */
+    const val CLOCK_NOT_SET = "The unit's clock isn't set yet, so it can't be dated. Try again once it shows the right time."
 }
 
 /** The day the start-up service reminder was last given, so it comes at most once a day however often the app starts. */

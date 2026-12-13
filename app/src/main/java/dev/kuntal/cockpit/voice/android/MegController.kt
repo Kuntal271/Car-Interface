@@ -54,6 +54,8 @@ interface MegCarHost {
     fun car(): CarFacts? = null
     /** The fuel log's figures, for "what's my mileage". Called off the main thread. */
     fun fuel(): FuelFacts? = null
+    /** False while the unit's clock is not set (1970 after a cold start): fill-ups and services are then not recorded. */
+    fun clockSet(): Boolean = true
     /** Saves a fill-up; false when there is no fuel log. */
     fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean = false
     /** Service items as Meg talks about them, for "what's due". Called off the main thread. */
@@ -221,8 +223,12 @@ class MegController(private val ctx: Context) {
         is Effect.YouTubeSearch -> when (launcher.youTubeSearch(e.query)) { Handoff.NoApp -> r.failed("YouTube"); else -> null }
         is Effect.ShowApp -> if (launcher.showApp(e.pkg)) null else r.failed(if (e.pkg == TaskSpecs.YOUTUBE) "YouTube" else "YouTube Music")
         is Effect.Split -> SplitReplies(r.lang).said(launcher.splits.open(e.left, e.right))
-        is Effect.MarkServiced -> withHost(r) { if (it.markServiced(e.item)) null else r.failed("the service log") }
-        is Effect.LogFuel -> withHost(r) { if (it.logFuel(e.litres, e.rupees, e.odoKm)) null else r.failed("the fuel log") }
+        is Effect.MarkServiced -> withHost(r) { h ->
+            if (!h.clockSet()) r.clockNotSet() else if (h.markServiced(e.item)) null else r.failed("the service log")
+        }
+        is Effect.LogFuel -> withHost(r) { h ->
+            if (!h.clockSet()) r.clockNotSet() else if (h.logFuel(e.litres, e.rupees, e.odoKm)) null else r.failed("the fuel log")
+        }
         is Effect.PlayFromSearch -> when (launcher.playFromSearch(e.query, e.pkg)) {
             Handoff.Done -> null
             Handoff.NeedsTap -> r.searchOpened(Planner.titleCase(e.query))        // only the web search opened: nothing plays yet
