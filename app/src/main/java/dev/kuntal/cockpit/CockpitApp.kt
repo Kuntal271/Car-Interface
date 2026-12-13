@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,20 +40,30 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.kuntal.cockpit.data.AppEntry
 import dev.kuntal.cockpit.data.CanboxState
+import dev.kuntal.cockpit.data.CockpitData
+import dev.kuntal.cockpit.data.DayNight
 import dev.kuntal.cockpit.data.DriveVariant
+import dev.kuntal.cockpit.data.Headlights
 import dev.kuntal.cockpit.data.HomeContent
+import dev.kuntal.cockpit.data.HomeLayout
+import dev.kuntal.cockpit.data.HomeTile
+import dev.kuntal.cockpit.data.HomeTiles
 import dev.kuntal.cockpit.data.KeyPress
 import dev.kuntal.cockpit.data.MediaSource
 import dev.kuntal.cockpit.data.MediaState
+import dev.kuntal.cockpit.data.NightLook
 import dev.kuntal.cockpit.data.PhoneDemo
+import dev.kuntal.cockpit.data.Place
 import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.ServiceDue
-import dev.kuntal.cockpit.data.WallClock
+import dev.kuntal.cockpit.data.Settings
+import dev.kuntal.cockpit.data.Shortcut
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.Standby
 import dev.kuntal.cockpit.data.TempUnit
 import dev.kuntal.cockpit.data.TripSelection
 import dev.kuntal.cockpit.data.VehicleUiState
+import dev.kuntal.cockpit.data.WallClock
 import dev.kuntal.cockpit.data.seekBy
 import dev.kuntal.cockpit.data.toggle
 import dev.kuntal.cockpit.perf.Perf
@@ -98,6 +109,7 @@ import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.DesignCanvas
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
+import dev.kuntal.cockpit.ui.theme.night
 import dev.kuntal.cockpit.ui.theme.paletteFor
 import dev.kuntal.cockpit.ui.voice.MegLayer
 import dev.kuntal.cockpit.voice.android.Meg
@@ -111,9 +123,12 @@ import dev.kuntal.cockpit.voice.core.ServiceItems
 import dev.kuntal.cockpit.voice.core.SplitOutcome
 import dev.kuntal.cockpit.voice.core.SplitReplies
 import dev.kuntal.cockpit.voice.core.SplitResult
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -145,6 +160,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val driveExtras = remember { if (DebugHooks.snapshot) SnapshotFixtures.driveExtras() else DriveExtras() }
     var demoCall by remember { mutableStateOf(if (DebugHooks.screen == "phone-call") DemoCall(PhoneDemo.RECENTS[1].contact) else null) }
     var quick by remember { mutableStateOf(DebugHooks.screen == "quick") }
+    var settingsPage by rememberSaveable { mutableStateOf(startPage) }       // "Edit Home" opens Settings on its Home page
     var night by remember { mutableStateOf(false) }
     val touch = remember { longArrayOf(SystemClock.elapsedRealtime()) }
     val brightness = rememberBrightness()
@@ -269,16 +285,29 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
     }
 
-    DesignCanvas(paletteFor(settings.theme)) {
+    val nightColours by rememberNight(settings.nightLook, canbox)
+    val palette = remember(settings.theme, nightColours) { paletteFor(settings.theme).let { if (nightColours) it.night() else it } }
+    DesignCanvas(palette) {
         CompositionLocalProvider(LocalSettings provides settings) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); touch[0] = SystemClock.elapsedRealtime() } }
             }) {
                 when (screen) {
-                    Dest.Home -> HomeRoute(state, content, data.media, canbox, settings.tempUnit) { a ->
+                    Dest.Home -> HomeRoute(
+                        state, content, data.media, canbox, settings.tempUnit, settings.home.tiles,
+                        extras = { homeExtras(ctx, data, settings, canbox.value?.odometerKm, clockNow(nowMs)) },
+                    ) { a ->
                         when (a) {
                             is HomeAction.Go -> go(a.dest)
                             is HomeAction.Launch -> launch(a.what, a.what)
+                            is HomeAction.OpenApp -> if (!InstalledApps.launch(ctx, AppEntry("", a.pkg, ""))) notice = "That app isn't installed any more"
+                            HomeAction.Split -> {
+                                val out = tasks.splits.split(settings.splitLeft, settings.splitRight)
+                                fun label(pkg: String) = InstalledApps.lastQuery.firstOrNull { it.pkg == pkg }?.label ?: pkg.substringAfterLast('.')
+                                val said = SplitResult(out, label(settings.splitLeft), label(settings.splitRight))
+                                if (out != SplitOutcome.Windows) notice = SplitReplies(Lang.En).said(said)
+                            }
+                            HomeAction.Edit -> { settingsPage = SettingsPage.Home; screen = Dest.Settings }
                         }
                     }
                     Dest.Drive -> DriveHost(state, driveView, { driveView = it }, driveExtras)
@@ -350,7 +379,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     }
                     Dest.Settings -> {
                         val link by remember { derivedStateOf { state.value.link } }        // only a link change recomposes the page
-                        SettingsScreen(settings, link, { change -> vm.settings.update(change) }, startPage)
+                        SettingsScreen(settings, link, { change -> vm.settings.update(change) }, settingsPage)
+                        DisposableEffect(Unit) { onDispose { settingsPage = startPage } }       // the next visit opens where it used to
                     }
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
                     Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
@@ -424,18 +454,66 @@ private fun PerfOverlay() {
 @Composable
 private fun HomeRoute(
     state: State<VehicleUiState>, base: HomeContent, media: MediaSource?, canbox: State<CanboxState?>, tempUnit: TempUnit,
-    onAction: (HomeAction) -> Unit,
+    tiles: List<HomeTile>, extras: () -> Map<HomeTile, Shortcut>, onAction: (HomeAction) -> Unit,
 ) {
+    // Service, mileage, last trip and the side-by-side pair read files and the app list: once per visit to Home, off the main thread.
+    val latestExtras = rememberUpdatedState(extras)
+    var extra by remember { mutableStateOf(emptyMap<HomeTile, Shortcut>()) }
+    LaunchedEffect(tiles) {
+        extra = if (tiles.any { it !in HomeLayout.DEFAULT_TILES }) withContext(Dispatchers.IO) { latestExtras.value() } else emptyMap()
+    }
     val playing = remember(media) { media?.state ?: MutableStateFlow<MediaState?>(null) }.collectAsStateWithLifecycle()
     // The card's text and buttons change with the track or play / pause only: the position (once a second) is left out here and read
     // by the live layer through [elapsed], so a tick redraws two leaves instead of recomposing Home and re-recording its static layer.
     val track by remember { derivedStateOf { playing.value?.nowPlaying?.copy(elapsedSec = 0) } }
-    val content = if (DebugHooks.snapshot) base else HomeContent.live(base, track, canbox.value, tempUnit)
+    val content = (if (DebugHooks.snapshot) base else HomeContent.live(base, track, canbox.value, tempUnit)).copy(extra = extra)
     val elapsed = remember { { playing.value?.positionSec ?: 0 } }
     HomeScreen(
         state, content, onAction, onPrev = { media?.prev() }, onPlayPause = { media?.toggle() }, onNext = { media?.next() },
         elapsed = if (DebugHooks.snapshot) null else elapsed,
     )
+}
+
+/**
+ * Whether the night colours are on: re-checked every half minute and at once when the headlights change. Its value changes only when
+ * day turns to night or back, so the tree recomposes twice a day, not every tick. Snapshot runs keep the day colours unless the
+ * setting says Always, so screenshots do not depend on the hour they were taken.
+ */
+@Composable
+private fun rememberNight(look: NightLook, canbox: State<CanboxState?>): State<Boolean> {
+    val use = if (DebugHooks.snapshot && look != NightLook.Always) NightLook.Never else look
+    fun now(lights: Headlights?): Boolean {
+        val zone = ZoneId.systemDefault()
+        val t = ZonedDateTime.now(zone)
+        return DayNight.night(use, lights, t, Place.of(zone, t))
+    }
+    val night = remember { mutableStateOf(now(canbox.value?.headlights)) }
+    LaunchedEffect(use) {
+        androidx.compose.runtime.snapshotFlow { canbox.value?.headlights }.collectLatest { lights ->
+            while (true) { night.value = now(lights); delay(NIGHT_CHECK_MS) }
+        }
+    }
+    return night
+}
+
+private const val NIGHT_CHECK_MS = 30_000L
+
+/** The words on the Home tiles that come from the app's own records. Off the main thread: it reads the stores and the app list. */
+private fun homeExtras(ctx: android.content.Context, data: CockpitData, s: Settings, odoKm: Int?, nowMs: Long): Map<HomeTile, Shortcut> {
+    val zone = ZoneId.systemDefault()
+    val tiles = s.home.tiles
+    return buildMap {
+        if (HomeTile.Service in tiles) put(HomeTile.Service, HomeTiles.service(MegCar.service(data, odoKm, nowMs)))
+        if (HomeTile.Mileage in tiles) put(HomeTile.Mileage, HomeTiles.mileage(MegCar.stats(data, nowMs)))
+        if (HomeTile.LastTrip in tiles) {
+            put(HomeTile.LastTrip, HomeTiles.lastTrip(data.trips.all().maxByOrNull { it.startMs }, nowMs, zone, s.speedUnit))
+        }
+        if (HomeTile.SideBySide in tiles) {
+            val apps = InstalledApps.lastQuery.ifEmpty { InstalledApps.query(ctx) }
+            fun label(pkg: String) = apps.firstOrNull { it.pkg == pkg }?.label
+            put(HomeTile.SideBySide, HomeTiles.sideBySide(label(s.splitLeft), label(s.splitRight)))
+        }
+    }
 }
 
 /** Now, for the figures that follow the calendar (fuel this month, service due dates); frozen in snapshot mode like the rest. */

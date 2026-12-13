@@ -34,6 +34,8 @@ data class Settings(
     val spokenAlerts: Boolean = true,          // Meg says engine hot, battery not charging, fuel low and new fault codes out loud
     val splitLeft: String = SPLIT_LEFT,        // the last "side by side" pair (Apps > Side by side, or "Hey Meg, split screen"): packages
     val splitRight: String = SPLIT_RIGHT,
+    val nightLook: NightLook = NightLook.Sunset,  // when the dimmer night colours are used
+    val home: HomeLayout = HomeLayout(),       // Home's tiles, shortcuts and readings (Settings > Home)
 ) {
     /** Changes only when the connection itself would have to change: theme and units never reconnect. */
     val sourceKey: String
@@ -66,7 +68,8 @@ data class Settings(
         "perfOverlay" to perfOverlay.toString(),
         "demoData" to demoData.toString(), "bootSplash" to bootSplash.toString(), "standbyMin" to standbyMin.toString(),
         "record" to recordSessions.toString(), "musicWindow" to musicInWindow.toString(), "alerts" to spokenAlerts.toString(),
-        "splitL" to splitLeft, "splitR" to splitRight,
+        "splitL" to splitLeft, "splitR" to splitRight, "nightLook" to nightLook.name,
+        "homeTiles" to home.tilesText(), "homeLinks" to home.linksText(), "homeVitals" to home.vitalsText(),
     )
 
     companion object {
@@ -117,6 +120,8 @@ data class Settings(
                 spokenAlerts = m.bool("alerts", d.spokenAlerts),
                 splitLeft = m["splitL"]?.takeIf { it.isNotBlank() } ?: d.splitLeft,
                 splitRight = m["splitR"]?.takeIf { it.isNotBlank() } ?: d.splitRight,
+                nightLook = NightLook.entries.firstOrNull { it.name == m["nightLook"] } ?: d.nightLook,
+                home = HomeLayout.parse(m["homeTiles"], m["homeLinks"], m["homeVitals"]),
             ).sanitized()
         }
     }

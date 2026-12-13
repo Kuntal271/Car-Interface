@@ -79,6 +79,31 @@ val MidnightPalette = Palette(
 
 fun paletteFor(t: dev.kuntal.cockpit.data.ThemeId): Palette = if (t == dev.kuntal.cockpit.data.ThemeId.Midnight) MidnightPalette else FordPalette
 
+/**
+ * The night colours of [base]: text, data and structure about a quarter dimmer and the background glows mostly off, so the screen
+ * does not glare at night. Amber warnings dim less: they must still stand out.
+ */
+fun Palette.night(): Palette {
+    fun Color.dim(k: Float) = Color(red * k, green * k, blue * k, alpha)
+    fun Color.fade(k: Float) = copy(alpha = alpha * k)
+    return Palette(
+        bg = bg, s1 = s1.dim(NIGHT_SURFACE), s2 = s2.dim(NIGHT_SURFACE), s3 = s3.dim(NIGHT_SURFACE),
+        text = text.dim(NIGHT_TEXT), dim = dim.dim(NIGHT_TEXT),
+        blue = blue.dim(NIGHT_DATA), sky = sky.dim(NIGHT_DATA), cyan = cyan.dim(NIGHT_DATA),
+        accent = accent.dim(NIGHT_DATA), onAccent = onAccent,
+        warn = warn.dim(NIGHT_WARN), onWarn = onWarn,
+        hair = hair.fade(NIGHT_DATA), hairSoft = hairSoft.fade(NIGHT_DATA),
+        bgTop = bg, glowA = glowA.fade(NIGHT_GLOW), glowB = glowB.fade(NIGHT_GLOW), glowC = glowC.fade(NIGHT_GLOW),
+        fordMark = fordMark,
+    )
+}
+
+private const val NIGHT_TEXT = .78f
+private const val NIGHT_DATA = .72f
+private const val NIGHT_SURFACE = .8f
+private const val NIGHT_WARN = .9f
+private const val NIGHT_GLOW = .35f
+
 val LocalPalette = staticCompositionLocalOf { FordPalette }
 
 /** The owner's settings, available to every screen. A change recomposes the tree (rare), telemetry never does. */

@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.kuntal.cockpit.BuildConfig
+import dev.kuntal.cockpit.data.NightLook
 import dev.kuntal.cockpit.data.ClockFormat
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.Link
@@ -68,7 +69,7 @@ import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
 
 enum class SettingsPage(val label: String, val icon: Ic) {
-    Display("Display", Ic.Sun), Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car), About("About", Ic.Flag),
+    Display("Display", Ic.Sun), Home("Home", Ic.Home), Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car), About("About", Ic.Flag),
 }
 
 /** Only categories with something real behind them are listed; the rest of the design's list (Sound, Shortcuts, Storage...) arrives with its feature. */
@@ -92,6 +93,7 @@ fun SettingsScreen(settings: Settings, link: Link, onChange: ((Settings) -> Sett
         Txt(page.label, 32, 36, p.text, Modifier.at(412, 98), CockpitFonts.Condensed, FontWeight.SemiBold)
         when (page) {
             SettingsPage.Display -> DisplayPage(settings, onChange)
+            SettingsPage.Home -> HomePage(settings, onChange)
             SettingsPage.Connections -> ConnectionsPage(settings, link, onChange)
             SettingsPage.Vehicle -> VehiclePage(settings, onChange)
             SettingsPage.About -> AboutPage(settings, onChange)
@@ -121,8 +123,11 @@ private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     SettingRow(X, Y0 + 360, "Open music apps in a window", "YouTube Music and YouTube beside the dock") {
         Chips(listOf(true, false), s.musicInWindow, { if (it) "On" else "Off" }) { v -> set { it.copy(musicInWindow = v) } }
     }
-    SettingRow(X, Y0 + 432, "Meg speaks car alerts", "Engine hot, battery, low fuel and new fault codes", last = true) {
+    SettingRow(X, Y0 + 432, "Meg speaks car alerts", "Engine hot, battery, low fuel and new fault codes") {
         Chips(listOf(true, false), s.spokenAlerts, { if (it) "On" else "Off" }) { v -> set { it.copy(spokenAlerts = v) } }
+    }
+    SettingRow(X, Y0 + 504, "Night colours", "Dimmer at night", last = true) {
+        Chips(NightLook.entries, s.nightLook, { it.label }) { v -> set { it.copy(nightLook = v) } }
     }
 }
 

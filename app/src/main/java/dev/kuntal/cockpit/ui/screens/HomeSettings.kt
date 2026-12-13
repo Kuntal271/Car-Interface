@@ -1,0 +1,140 @@
+package dev.kuntal.cockpit.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import dev.kuntal.cockpit.data.AppEntry
+import dev.kuntal.cockpit.data.HomeLayout
+import dev.kuntal.cockpit.data.HomeLink
+import dev.kuntal.cockpit.data.HomeTile
+import dev.kuntal.cockpit.data.HomeVital
+import dev.kuntal.cockpit.data.Settings
+import dev.kuntal.cockpit.ui.components.Ic
+import dev.kuntal.cockpit.ui.components.Icon
+import dev.kuntal.cockpit.ui.components.PillBtn
+import dev.kuntal.cockpit.ui.components.Txt
+import dev.kuntal.cockpit.ui.components.at
+import dev.kuntal.cockpit.ui.components.card
+import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.tap
+import dev.kuntal.cockpit.ui.shell.InstalledApps
+import dev.kuntal.cockpit.ui.theme.CockpitFonts
+import dev.kuntal.cockpit.ui.theme.LocalPalette
+import kotlinx.coroutines.withContext
+
+/** Which slot of Home is being chosen for. */
+private enum class SlotKind(val title: String) { Tile("Big tile"), Link("Shortcut"), Vital("Reading") }
+
+private data class Slot(val kind: SlotKind, val index: Int)
+
+/** One choice in the chooser: its stored id and the words on its pill. */
+private data class Choice(val id: String, val label: String)
+
+/**
+ * Settings > Home: the three big tiles, the five shortcuts (any screen, or any installed app) and the two readings, each a pill that
+ * opens a chooser. "Original layout" puts the design's choice back.
+ */
+@Composable
+internal fun HomePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
+    val p = LocalPalette.current
+    val ctx = LocalContext.current
+    val apps by produceState(InstalledApps.lastQuery) { value = withContext(InstalledApps.iconDispatcher) { InstalledApps.query(ctx) } }
+    var editing by remember { mutableStateOf<Slot?>(null) }
+    val home = s.home
+    Box {
+        Txt("Big tiles", 21, 26, p.text, Modifier.at(X, 166), weight = FontWeight.SemiBold)
+        home.tiles.forEachIndexed { i, t -> SlotPill(X + 232 * i, 202, 220, t.label) { editing = Slot(SlotKind.Tile, i) } }
+        Txt("Shortcuts", 21, 26, p.text, Modifier.at(X, 290), weight = FontWeight.SemiBold)
+        home.links.forEachIndexed { i, id -> SlotPill(X + 142 * i, 326, 132, linkLabel(id, apps)) { editing = Slot(SlotKind.Link, i) } }
+        Txt("Readings", 21, 26, p.text, Modifier.at(X, 414), weight = FontWeight.SemiBold)
+        home.vitals.forEachIndexed { i, v -> SlotPill(X + 232 * i, 450, 220, v.label) { editing = Slot(SlotKind.Vital, i) } }
+        Txt("Tap a slot to choose what Home shows there. Home → “Edit Home” opens this page.", 18, 22, p.dim, Modifier.at(X, 546))
+        PillBtn(X, 590, 260, "Original layout", { set { it.copy(home = HomeLayout()) } }, ic = Ic.Repeat)
+        editing?.let { slot ->
+            Chooser(slot, choices(slot.kind, apps), current(home, slot), onClose = { editing = null }) { id ->
+                set { it.copy(home = pick(it.home, slot, id)) }
+                editing = null
+            }
+        }
+    }
+}
+
+private const val X = 412
+
+private fun linkLabel(id: String, apps: List<AppEntry>): String =
+    HomeLink.entries.firstOrNull { it.name == id }?.label
+        ?: id.removePrefix(HomeLayout.APP).let { pkg -> apps.firstOrNull { it.pkg == pkg }?.label ?: pkg.substringAfterLast('.') }
+
+private fun choices(kind: SlotKind, apps: List<AppEntry>): List<Choice> = when (kind) {
+    SlotKind.Tile -> HomeTile.entries.map { Choice(it.name, it.label) }
+    SlotKind.Vital -> HomeVital.entries.map { Choice(it.name, it.label) }
+    SlotKind.Link -> HomeLink.entries.map { Choice(it.name, it.label) } +
+        apps.filter { HomeLayout.validLink(HomeLayout.APP + it.pkg) }.distinctBy { it.pkg }.map { Choice(HomeLayout.APP + it.pkg, it.label) }
+}
+
+private fun current(home: HomeLayout, slot: Slot): String = when (slot.kind) {
+    SlotKind.Tile -> home.tiles[slot.index].name
+    SlotKind.Link -> home.links[slot.index]
+    SlotKind.Vital -> home.vitals[slot.index].name
+}
+
+private fun pick(home: HomeLayout, slot: Slot, id: String): HomeLayout = when (slot.kind) {
+    SlotKind.Tile -> HomeTile.entries.firstOrNull { it.name == id }?.let { home.withTile(slot.index, it) } ?: home
+    SlotKind.Link -> if (HomeLayout.validLink(id)) home.withLink(slot.index, id) else home
+    SlotKind.Vital -> HomeVital.entries.firstOrNull { it.name == id }?.let { home.withVital(slot.index, it) } ?: home
+}
+
+@Composable
+private fun SlotPill(x: Int, y: Int, w: Int, label: String, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Box(Modifier.at(x, y).size(w.dp, 56.dp).pill(fill = p.s2).tap(onClick).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+        Txt(label, 19, 23, p.text, Modifier.fillMaxWidth(), weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 1)
+    }
+}
+
+/** The choices for one slot, over the detail card: the current one is filled; any other replaces it. */
+@Composable
+private fun Chooser(slot: Slot, options: List<Choice>, current: String, onClose: () -> Unit, onPick: (String) -> Unit) {
+    val p = LocalPalette.current
+    Box(Modifier.at(388, 80).size(756.dp, 696.dp).card().tap {}) {
+        Txt("${slot.kind.title} ${slot.index + 1} shows…", 32, 36, p.text, Modifier.at(24, 18), CockpitFonts.Condensed, FontWeight.SemiBold)
+        Box(Modifier.at(684, 12).size(56.dp).tap(onClose), contentAlignment = Alignment.Center) { Icon(Ic.Close, 26, p.dim) }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(4), modifier = Modifier.at(24, 84).size(708.dp, 592.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(options, key = { it.id }) { c ->
+                val on = c.id == current
+                Box(
+                    Modifier.fillMaxWidth().height(56.dp).pill(fill = if (on) p.accent else p.s2, border = if (on) Color.Transparent else p.hair)
+                        .tap { onPick(c.id) }.padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Txt(
+                        c.label, 18, 22, if (on) p.onAccent else p.text, Modifier.fillMaxWidth(), weight = FontWeight.SemiBold,
+                        align = TextAlign.Center, maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}

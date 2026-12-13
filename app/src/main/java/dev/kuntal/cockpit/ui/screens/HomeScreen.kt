@@ -1,39 +1,49 @@
 package dev.kuntal.cockpit.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.kuntal.cockpit.data.BoostBar
 import dev.kuntal.cockpit.data.Fmt
-import dev.kuntal.cockpit.data.SpeedUnit
-import dev.kuntal.cockpit.data.Units
 import dev.kuntal.cockpit.data.HomeContent
+import dev.kuntal.cockpit.data.HomeLayout
+import dev.kuntal.cockpit.data.HomeLink
+import dev.kuntal.cockpit.data.HomeVital
 import dev.kuntal.cockpit.data.NowPlaying
 import dev.kuntal.cockpit.data.Range
 import dev.kuntal.cockpit.data.Shortcut
+import dev.kuntal.cockpit.data.SpeedUnit
+import dev.kuntal.cockpit.data.TempUnit
+import dev.kuntal.cockpit.data.Units
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.ui.components.AlbumArt
 import dev.kuntal.cockpit.ui.components.BaselineRow
@@ -46,22 +56,30 @@ import dev.kuntal.cockpit.ui.components.StaticLayer
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.ValueUnit
 import dev.kuntal.cockpit.ui.components.at
-import dev.kuntal.cockpit.ui.components.minHit
 import dev.kuntal.cockpit.ui.components.baselineAt
 import dev.kuntal.cockpit.ui.components.card
+import dev.kuntal.cockpit.ui.components.minHit
 import dev.kuntal.cockpit.ui.components.pill
 import dev.kuntal.cockpit.ui.components.roundBtn
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.components.tile
 import dev.kuntal.cockpit.ui.shell.Dest
+import dev.kuntal.cockpit.ui.shell.InstalledApps
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
+import kotlinx.coroutines.withContext
 
 /** Where a Home tap goes. Dock destinations stay in-app; the rest launch stock apps (wired in CockpitApp). */
 sealed interface HomeAction {
     data class Go(val dest: Dest) : HomeAction
     data class Launch(val what: String) : HomeAction
+    /** An installed app chosen as a shortcut (Settings > Home). */
+    data class OpenApp(val pkg: String) : HomeAction
+    /** The last side-by-side pair (Apps > Side by side). */
+    data object Split : HomeAction
+    /** "Edit Home": Settings > Home. */
+    data object Edit : HomeAction
 }
 
 /**
@@ -95,16 +113,22 @@ fun HomeScreen(
 
             MediaCard(m, openMedia, onPrev, onPlayPause, onNext)
 
-            ShortcutTile(24, Ic.Nav, "Maps", content.maps) { onAction(HomeAction.Launch("maps")) }
-            ShortcutTile(255, Ic.Radio, "Radio \u00B7 FM", content.radio) { onAction(HomeAction.Launch("radio")) }
-            ShortcutTile(485, Ic.Snow, "Climate", content.climate) { onAction(HomeAction.Go(Dest.Car)) }
+            // the three tiles, the five shortcuts and the two readings are the owner's choice (Settings > Home)
+            st.home.tiles.forEachIndexed { i, t ->
+                ShortcutTile(TILE_X[i], HomeParts.tileIcon(t), HomeParts.tileLabel(t), content.tile(t)) { onAction(HomeParts.tileAction(t)) }
+            }
 
-            Txt("Recent", 19, 20, p.dim, Modifier.at(24, 635))
-            Recent(24, Ic.Route, "Trips") { onAction(HomeAction.Go(Dest.Trips)) }
-            Recent(162, Ic.Park, "Parking") { onAction(HomeAction.Go(Dest.Parking)) }
-            Recent(301, Ic.Pulse, "Diagnose") { onAction(HomeAction.Go(Dest.Diagnostics)) }
-            Recent(439, Ic.Eq, "Sound") { onAction(HomeAction.Go(Dest.Sound)) }
-            Recent(578, Ic.Camera, "Dash cam") { onAction(HomeAction.Launch("camera")) }
+            Txt("Shortcuts", 19, 20, p.dim, Modifier.at(24, 635))
+            Box(Modifier.at(584, 628).size(120.dp, 32.dp).tap { onAction(HomeAction.Edit) }, contentAlignment = Alignment.CenterEnd) {
+                Txt("Edit Home \u203A", 19, 21, p.cyan, Modifier.width(120.dp), align = TextAlign.End)
+            }
+            st.home.links.forEachIndexed { i, id ->
+                val pkg = id.removePrefix(HomeLayout.APP).takeIf { id.startsWith(HomeLayout.APP) }
+                if (pkg != null) AppShortcut(LINK_X[i], pkg) { onAction(HomeAction.OpenApp(pkg)) }
+                else HomeLink.entries.firstOrNull { it.name == id }?.let { l ->
+                    Recent(LINK_X[i], HomeParts.linkIcon(l), l.label) { onAction(HomeParts.linkAction(l)) }
+                }
+            }
 
             Box(Modifier.at(728, 80).size(416.dp, 250.dp).card().tap { onAction(HomeAction.Go(Dest.Drive)) })
             Txt("Speed", 19, 21, p.dim, Modifier.at(752, 105))
@@ -113,8 +137,7 @@ fun HomeScreen(
             Txt("Boost", 19, 21, p.dim, Modifier.at(752, 441))
             Box(Modifier.at(728, 524).size(416.dp, 130.dp).card())
             IconLabel(752, 544, Ic.Fuel, "Fuel")
-            VitalFrame(728, "Coolant", Ic.Thermo)
-            VitalFrame(942, "Engine load", Ic.Pulse)
+            st.home.vitals.forEachIndexed { i, v -> VitalFrame(VITAL_X[i], v.label, HomeParts.vitalIcon(v)) }
         }
 
         // Live layer: only values that change with telemetry. A sample re-records this node and nothing else.
@@ -160,11 +183,56 @@ fun HomeScreen(
             SegBar(20, 24.dp, Modifier.at(930, 563).width(190.dp), litCount = { Fmt.lit(Fmt.fraction(s.value.sample?.fuelPct, 0.0, 100.0), 20) })
             LiveTxt({ Range.km(s.value.sample?.fuelPct)?.let { "\u2248 $it km range" } ?: Fmt.DASH }, 19, 21, p.dim, Modifier.at(930, 595).width(190.dp), align = TextAlign.End)
 
-            VitalValue(728, Units.label(tu), { Fmt.temp(s.value.sample?.coolantC, tu) }, 842, hot = { coolantHot(s) }) {
-                Fmt.lit(Fmt.fraction(s.value.sample?.coolantC, 60.0, 120.0), 6)
-            }
-            VitalValue(942, "%", { Fmt.whole(s.value.sample?.loadPct) }, 1056) { Fmt.lit(Fmt.fraction(s.value.sample?.loadPct, 0.0, 100.0), 6) }
+            st.home.vitals.forEachIndexed { i, v -> Vital(VITAL_X[i], v, s, tu) }
         }
+    }
+}
+
+private val TILE_X = intArrayOf(24, 255, 485)
+private val LINK_X = intArrayOf(24, 162, 301, 439, 578)
+private val VITAL_X = intArrayOf(728, 942)
+
+/** One of the two reading cards, by kind: its value, unit and 6-segment bar over a range that suits it. */
+@Composable
+private fun Vital(x: Int, v: HomeVital, s: State<VehicleUiState>, tu: TempUnit) {
+    val sample = { s.value.sample }
+    when (v) {
+        HomeVital.Coolant -> VitalValue(x, Units.label(tu), { Fmt.temp(sample()?.coolantC, tu) }, x + 114, hot = { coolantHot(s) }) {
+            Fmt.lit(Fmt.fraction(sample()?.coolantC, 60.0, 120.0), 6)
+        }
+        HomeVital.EngineLoad -> VitalValue(x, "%", { Fmt.whole(sample()?.loadPct) }, x + 114) {
+            Fmt.lit(Fmt.fraction(sample()?.loadPct, 0.0, 100.0), 6)
+        }
+        // "14.2 V" fills the card: no bar beside it
+        HomeVital.Battery -> VitalValue(x, "V", { sample()?.batteryV?.let { Fmt.dec(it, 1) } ?: Fmt.DASH }, barX = null) { 0 }
+        HomeVital.Oil -> VitalValue(x, Units.label(tu), { Fmt.temp(sample()?.oilC, tu) }, x + 114) {
+            Fmt.lit(Fmt.fraction(sample()?.oilC, 60.0, 140.0), 6)
+        }
+        HomeVital.Intake -> VitalValue(x, Units.label(tu), { Fmt.temp(sample()?.intakeC, tu) }, x + 114) {
+            Fmt.lit(Fmt.fraction(sample()?.intakeC, -10.0, 70.0), 6)
+        }
+        HomeVital.Outside -> VitalValue(x, Units.label(tu), { Fmt.temp(sample()?.ambientC, tu) }, x + 114) {
+            Fmt.lit(Fmt.fraction(sample()?.ambientC, -10.0, 50.0), 6)
+        }
+    }
+}
+
+/** An installed app as a shortcut: its own icon and name, or a plain tile while the app list is still loading. */
+@Composable
+private fun AppShortcut(x: Int, pkg: String, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val ctx = LocalContext.current
+    val label = remember(pkg) { InstalledApps.lastQuery.firstOrNull { it.pkg == pkg }?.label ?: pkg.substringAfterLast('.') }
+    var icon by remember(pkg) { mutableStateOf(InstalledApps.cachedIcon(pkg)) }
+    LaunchedEffect(pkg) {
+        if (icon == null) icon = withContext(InstalledApps.iconDispatcher) { InstalledApps.icon(ctx, pkg) }
+    }
+    Box(Modifier.at(x, 666).size(126.dp, 110.dp).tile().tap(onClick)) {
+        icon?.let { Image(it, null, Modifier.at(46, 19).size(34.dp)) } ?: Icon(Ic.Grid, 34, p.sky, Modifier.at(46, 21))
+        Txt(
+            label, 19, 23, p.text, Modifier.width(126.dp).padding(horizontal = 6.dp).at(0, 67), weight = FontWeight.SemiBold,
+            align = TextAlign.Center, maxLines = 1,
+        )
     }
 }
 
@@ -289,7 +357,7 @@ private fun VitalFrame(x: Int, label: String, ic: Ic) {
 }
 
 @Composable
-private fun VitalValue(x: Int, unit: String, value: () -> String, barX: Int, hot: () -> Boolean = { false }, lit: () -> Int) {
+private fun VitalValue(x: Int, unit: String, value: () -> String, barX: Int?, hot: () -> Boolean = { false }, lit: () -> Int) {
     val p = LocalPalette.current
     val warn by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf(hot) }   // stays amber after the alert is acknowledged
     ValueUnit(
@@ -297,7 +365,7 @@ private fun VitalValue(x: Int, unit: String, value: () -> String, barX: Int, hot
         value = { LiveTxt(value, 56, 56, if (warn) p.warn else p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, tnum = true) },
         unit = { Txt(unit, 23, 28, p.dim, family = CockpitFonts.Condensed) },
     )
-    SegBar(6, 10.dp, Modifier.at(barX, 733).width(64.dp), litCount = lit)
+    if (barX != null) SegBar(6, 10.dp, Modifier.at(barX, 733).width(64.dp), litCount = lit)
 }
 
 /** Coolant at or over the warning limit: its readout stays amber after the alert is acknowledged. */

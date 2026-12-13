@@ -141,6 +141,29 @@ How the system shows them depends on the device:
   opens full screen, and the phone's own Recents -> split screen still works.
 - An app that refuses to be resized, or whose task is already open full screen, may stay full screen until it is closed once.
 
+## Your own Home screen
+
+Home's three big tiles, its five shortcuts and its two small readings are yours to choose: Home -> "Edit Home" (or Settings ->
+Home), tap a slot, pick what goes there. "Original layout" puts the design back.
+
+- **Big tiles**: Maps, Radio, Climate, Service due (from the service log), Mileage (from the fuel log), Last trip, Side by side
+  (opens the last pair).
+- **Shortcuts**: Trips, Parking, Diagnose, Sound, Dash cam, Car, Media, Drive, Apps, Settings, Side by side, Phone, or any
+  installed app (it shows with its own icon).
+- **Readings**: Coolant, Engine load, Battery, Oil temp, Intake air, Outside.
+
+## Night colours
+
+Settings -> Display -> "Night colours" dims text, data and the background glows at night so the screen does not glare:
+
+- **Sunset** (default): from sunset to sunrise. No location permission is used: the time zone stands in for the position
+  (India: the centre of the country), which puts the change within about half an hour of the real sunset.
+- **Lights**: while the low or high beam is on (from the Canbox; parking lights do not count). A car that does not report its
+  lights falls back to sunset.
+- **Always** / **Never**.
+
+The quick panel's "Night" button still darkens the whole screen on top of this, for a very dark road.
+
 ## Recording a drive for replay
 
     adb shell am start -n dev.kuntal.cockpit/.MainActivity --es set "record=true"        # debug builds; stored until set false
@@ -171,4 +194,6 @@ choose to install anyway). First start: allow the microphone, contacts and phone
 - **Service reminders**: the demo records have the PUC certificate overdue, insurance due in 14 days and the oil change in
   about 290 km. Meg says so once a day, after the fault codes. Ask "what's due?", say "oil change done", or open Diagnostics →
   Service and tap Done twice.
+- **Home and night colours**: Home -> "Edit Home" changes the tiles, shortcuts and readings. Settings -> Display -> "Night
+  colours" -> Always shows the night look at once.
 - The design is 16:10; on a 19.5:9 phone it is centred with dark bars at the sides.

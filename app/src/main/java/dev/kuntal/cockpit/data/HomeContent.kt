@@ -26,7 +26,17 @@ data class HomeContent(
     val maps: Shortcut,
     val radio: Shortcut,
     val climate: Shortcut,
+    /** The other tiles (Service, Mileage, Last trip, Side by side), filled in by the app when Home shows one of them. */
+    val extra: Map<HomeTile, Shortcut> = emptyMap(),
 ) {
+    /** What [t] shows; a tile nobody filled in yet shows its name and a dash. */
+    fun tile(t: HomeTile): Shortcut = when (t) {
+        HomeTile.Maps -> maps
+        HomeTile.Radio -> radio
+        HomeTile.Climate -> climate
+        else -> extra[t] ?: Shortcut(Fmt.DASH, null, t.label, "")
+    }
+
     companion object {
         /** Real app, before any source is connected: honest placeholders, no invented values. */
         val EMPTY = HomeContent(
