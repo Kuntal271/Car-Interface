@@ -59,4 +59,15 @@ class AppWindowTest {
         assertTrue(Settings.fromMap(mapOf("musicWindow" to "maybe")).musicInWindow)       // garbage falls back to the default
         assertTrue(Settings.fromMap(emptyMap()).musicInWindow)
     }
+
+    @Test fun splitPanesShareTheContentAreaSixtyFortyWithAGap() {
+        val c = PxRect(0, 56, 1168, 800)
+        val l = requireNotNull(AppWindow.pane(c, Pane.Left))
+        val r = requireNotNull(AppWindow.pane(c, Pane.Right))
+        assertEquals(PxRect(0, 56, 697, 800), l)
+        assertEquals(PxRect(705, 56, 1168, 800), r)
+        assertEquals(8, r.left - l.right)
+        assertEquals(c, AppWindow.pane(c, Pane.Content))
+        assertNull(AppWindow.pane(PxRect(0, 0, 400, 400), Pane.Right))        // under 200 px wide: no split
+    }
 }

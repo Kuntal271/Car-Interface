@@ -24,6 +24,7 @@ import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Question
 import dev.kuntal.cockpit.voice.core.ReplyGate
 import dev.kuntal.cockpit.voice.core.ServiceLine
+import dev.kuntal.cockpit.voice.core.SplitReplies
 import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.TaskSpecs
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -219,6 +220,7 @@ class MegController(private val ctx: Context) {
         // The planned reply already says to tap a video: YouTube never starts one by itself, so Done and NeedsTap read the same.
         is Effect.YouTubeSearch -> when (launcher.youTubeSearch(e.query)) { Handoff.NoApp -> r.failed("YouTube"); else -> null }
         is Effect.ShowApp -> if (launcher.showApp(e.pkg)) null else r.failed(if (e.pkg == TaskSpecs.YOUTUBE) "YouTube" else "YouTube Music")
+        is Effect.Split -> SplitReplies(r.lang).said(launcher.splits.open(e.left, e.right))
         is Effect.MarkServiced -> withHost(r) { if (it.markServiced(e.item)) null else r.failed("the service log") }
         is Effect.LogFuel -> withHost(r) { if (it.logFuel(e.litres, e.rupees, e.odoKm)) null else r.failed("the fuel log") }
         is Effect.PlayFromSearch -> when (launcher.playFromSearch(e.query, e.pkg)) {

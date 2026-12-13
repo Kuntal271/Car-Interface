@@ -121,6 +121,26 @@ The Media screen also shows:
   service. YouTube Music decides which apps it shares this with (Google allowlists Android Auto and its own apps); if it
   refuses Cockpit, the tab is simply not there.
 
+## Two apps side by side
+
+Any two installed apps can share the screen: the left one gets 60 % of the content area (usually the map), the right one the rest,
+and Cockpit's status bar and dock stay around them.
+
+- **By touch**: Apps -> "Side by side", tap the left app (it is marked "Left"), then the right one. Tapping the left one again
+  un-picks it; "Cancel" leaves without opening anything. The last pair is remembered and shown as one button ("Maps + YouTube
+  Music") the next time, to open it again in one tap.
+- **By voice**: "Hey Meg, split screen" opens the last pair (Maps and YouTube Music until another is picked). "Open Maps and Spotify
+  side by side", "split YouTube Music and Waze", "maps aur youtube music saath mein kholo" open those two; Meg finds them by the
+  name on their icon.
+
+How the system shows them depends on the device:
+
+- **Head unit with freeform windows** (the two adb settings in "Music in a window" above): two windows, exactly in the two halves.
+- **Phones and tablets without freeform** (the S24 demo): the left app opens full screen and Android is asked to put the right one
+  beside it (its own split screen). One UI and Android 12L+ usually honour that; if the system ignores it, the right app simply
+  opens full screen, and the phone's own Recents -> split screen still works.
+- An app that refuses to be resized, or whose task is already open full screen, may stay full screen until it is closed once.
+
 ## Recording a drive for replay
 
     adb shell am start -n dev.kuntal.cockpit/.MainActivity --es set "record=true"        # debug builds; stored until set false

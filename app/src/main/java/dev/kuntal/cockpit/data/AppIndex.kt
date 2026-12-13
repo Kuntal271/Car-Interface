@@ -52,6 +52,16 @@ object AppIndex {
 
     /** One-shot form of [Search]; prefer [Search] when the same list is searched repeatedly. */
     fun filter(apps: List<AppEntry>, query: String): List<AppEntry> = Search(apps).filter(query)
+
+    /**
+     * The app a spoken [name] means ("maps", "youtube music"): the label that equals it, else the first one that starts with it, else
+     * the first that contains it. Null when nothing matches or the name is blank.
+     */
+    fun best(apps: List<AppEntry>, name: String): AppEntry? {
+        val q = key(clampQuery(name).trim())
+        if (q.isEmpty()) return null
+        return apps.firstOrNull { key(it.label) == q } ?: Search(apps).filter(name).firstOrNull()
+    }
 }
 
 object RecentApps {

@@ -94,6 +94,7 @@ enum class Ic(val d: String, val dots: List<Triple<Float, Float, Float>> = empty
     Chat("M4 5h16v11H9l-5 4z"),
     Calc("M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"),
     Cloud("M7 18a4.500 4.500 0 1 1 1-8.900A6 6 0 0 1 19.500 11 3.500 3.500 0 0 1 18 18z"),
+    Split("M3 5h10.5v14H3zM15.5 5H21v14h-5.5z"),
 }
 
 /** Parsed once per process: every Icon used to parse its SVG path string again on each composition (each visit to a screen, 20-40 icons). */

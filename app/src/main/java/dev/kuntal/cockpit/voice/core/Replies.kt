@@ -6,7 +6,7 @@ package dev.kuntal.cockpit.voice.core
  */
 private const val SECONDS_PER_MINUTE = 60
 
-class Replies(private val lang: Lang) {
+class Replies(val lang: Lang) {
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
 
     fun opened(screen: String) = t("Opening ${screenName(screen)}.", "${screenName(screen)} khol diya.")

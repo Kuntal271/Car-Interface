@@ -2,6 +2,7 @@ package dev.kuntal.cockpit.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +41,7 @@ import dev.kuntal.cockpit.data.AppEntry
 import dev.kuntal.cockpit.data.AppIndex
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
+import dev.kuntal.cockpit.ui.components.OptionChip
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.pill
@@ -54,9 +57,26 @@ import kotlinx.coroutines.withContext
  * The grid scrolls; geometry follows the design (content area 1120 x 628 below a 56 px header row).
  */
 @Composable
-fun AppsScreen(apps: List<AppEntry>, recents: List<String>, onLaunch: (AppEntry) -> Unit) {
+fun AppsScreen(
+    apps: List<AppEntry>, recents: List<String>, onLaunch: (AppEntry) -> Unit,
+    /** The last side-by-side pair as "Maps + YouTube Music", or null when either app is gone. */
+    lastPair: String? = null,
+    onLastPair: () -> Unit = {},
+    onSplit: (left: AppEntry, right: AppEntry) -> Unit = { _, _ -> },
+) {
     val p = LocalPalette.current
     var query by rememberSaveable { mutableStateOf("") }
+    var picking by rememberSaveable { mutableStateOf(false) }       // "Side by side": the next two taps pick the left and right app
+    var first by remember { mutableStateOf<AppEntry?>(null) }
+    fun tapped(a: AppEntry) {
+        val l = first
+        when {
+            !picking -> onLaunch(a)
+            l == null -> first = a
+            l.pkg == a.pkg -> first = null                              // the same tile again: un-pick it
+            else -> { picking = false; first = null; onSplit(l, a) }
+        }
+    }
     val index = remember(apps) { AppIndex.Search(apps) }                      // sorted + keyed once per list, not per keystroke
     val shown = remember(index, query) { index.filter(query) }
 
@@ -78,8 +98,15 @@ fun AppsScreen(apps: List<AppEntry>, recents: List<String>, onLaunch: (AppEntry)
             }
             if (query.isNotEmpty()) Box(Modifier.size(56.dp).tap { query = "" }, contentAlignment = Alignment.Center) { Icon(Ic.Close, 24, p.dim) }
         }
+        OptionChip(560, 80, 176, if (picking) "Cancel" else "Side by side", Ic.Split, picking, {
+            picking = !picking; first = null
+        }, h = 56)
+        if (picking) Box { SplitHint(first, lastPair) { picking = false; onLastPair() } }
         // legend + count, right aligned to the 1144 edge
-        Row(Modifier.at(744, 80).size(400.dp, 56.dp), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+        else Row(
+            Modifier.at(744, 80).size(400.dp, 56.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically,
+        ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Diamond(Modifier.size(10.dp))
                 Txt("Recent", 19, 21, p.dim)
@@ -97,7 +124,7 @@ fun AppsScreen(apps: List<AppEntry>, recents: List<String>, onLaunch: (AppEntry)
                 columns = GridCells.Fixed(6), modifier = Modifier.at(24, 148).size(1120.dp, 628.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(shown, key = { it.pkg + "/" + it.activity }) { a -> AppTile(a, recent = a.pkg in recents) { onLaunch(a) } }
+                items(shown, key = { it.pkg + "/" + it.activity }) { a -> AppTile(a, recent = a.pkg in recents, picked = first?.pkg == a.pkg) { tapped(a) } }
             }
         }
     }
@@ -106,17 +133,40 @@ fun AppsScreen(apps: List<AppEntry>, recents: List<String>, onLaunch: (AppEntry)
 private fun Modifier.weightFill(): Modifier = this.width(340.dp)
 
 @Composable
-private fun AppTile(app: AppEntry, recent: Boolean, onClick: () -> Unit) {
+private fun AppTile(app: AppEntry, recent: Boolean, picked: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     val icon by produceState(InstalledApps.cachedIcon(app.pkg), app.pkg) { if (value == null) value = withContext(InstalledApps.iconDispatcher) { InstalledApps.icon(ctx, app.pkg) } }
-    Box(Modifier.fillMaxWidth().height(148.dp).tile().tap(onClick)) {
+    val mark = if (picked) Modifier.border(2.dp, p.cyan, RoundedCornerShape(22.dp)) else Modifier       // the tile's own corner radius
+    Box(Modifier.fillMaxWidth().height(148.dp).tile().then(mark).tap(onClick)) {
         icon?.let { Image(it, null, Modifier.at(60, 28).size(56.dp)) }
         // up to two lines, 8 px clear of the tile edges; one line sits centred in the two-line slot under the icon
         Box(Modifier.fillMaxWidth().at(0, 90).height(48.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
             Txt(app.label, 19, 23, p.text, Modifier.fillMaxWidth(), weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 2)
         }
         if (recent) Diamond(Modifier.at(14, 14).size(10.dp))
+        if (picked) Txt("Left", 16, 18, p.cyan, Modifier.at(124, 12), weight = FontWeight.SemiBold)
+    }
+}
+
+/** While picking: what to tap next, and the last pair to open again in one tap. Right aligned to the 1144 edge like the legend. */
+@Composable
+private fun SplitHint(first: AppEntry?, lastPair: String?, onLastPair: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.at(744, 80).size(400.dp, 56.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (first != null) {
+            Txt("Left: ${first.label} \u00B7 now the right app", 19, 21, p.text, maxLines = 1)
+        } else {
+            if (lastPair != null) {
+                Box(Modifier.height(44.dp).pill(border = p.cyan).tap(onLastPair).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    Txt(lastPair, 19, 21, p.cyan, weight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+            Txt(if (lastPair != null) "or pick two" else "Pick the left app", 19, 21, p.dim)
+        }
     }
 }
 

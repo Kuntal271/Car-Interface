@@ -409,6 +409,18 @@ whichever limit it reaches first: a distance or a time since it was last done.
   button (tap twice) that records it as done today at the current odometer. Stored in `service.tsv`; a real record replaces the
   demo one for that item.
 
+#### 4.3c Two apps side by side (built)
+
+| Say | Does |
+| --- | --- |
+| "split screen", "split view", "side by side", "split screen karo" | opens the last pair again (Maps + YouTube Music at first) |
+| "open Maps and Spotify side by side", "split YouTube Music and Waze", "maps aur youtube music saath mein kholo" | finds both apps by their labels (exact name, then starts with, then contains) and opens them, the first on the left |
+
+She answers from what happened: "Maps on the left, Spotify on the right.", "I couldn't find an app called Netflix.", or that the
+system would not open windows. A pair that opened is remembered (Settings fields `splitLeft` / `splitRight`). Parser:
+`SplitPhrases` (voice/core/SplitTalk.kt); launching: `SplitLauncher` (voice/android). Details and device notes: docs/INSTALL.md,
+"Two apps side by side".
+
 ### 4.4 Settings (every field of `Settings`)
 
 | Action | Parameters | Covers |

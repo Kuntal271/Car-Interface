@@ -22,7 +22,7 @@ object LocalGrammar {
     /** Commands about the car and the player, tried first: their phrases are fixed and must never become a search. */
     private fun controls(s: String): MegCommand? =
         CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?:
-            CarPhrases.parse(s) ?: ServicePhrases.parse(s) ?: goHome(s) ?: openScreen(s)
+            CarPhrases.parse(s) ?: ServicePhrases.parse(s) ?: SplitPhrases.parse(s) ?: goHome(s) ?: openScreen(s)
 
     /** Then the ones that carry a name: a contact, a video, a place nearby, a song, a destination. */
     private fun places(s: String): MegCommand? {

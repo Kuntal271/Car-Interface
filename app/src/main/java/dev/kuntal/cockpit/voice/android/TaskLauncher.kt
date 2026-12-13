@@ -84,6 +84,9 @@ class TaskLauncher(
         return startInWindow(launch.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
     }
 
+    /** Two apps side by side (Apps > Side by side, "Hey Meg, split screen"). */
+    val splits = SplitLauncher(ctx, window, launch = { i, opts -> launch(i, opts) })
+
     /** Whether [pkg] has a launcher entry this app can see (the manifest's `<queries>` lists the music apps). */
     fun isInstalled(pkg: String): Boolean =
         try { ctx.packageManager.getLaunchIntentForPackage(pkg) != null } catch (_: SecurityException) { false }
@@ -112,7 +115,7 @@ class TaskLauncher(
         return start(i)
     }
 
-    private enum class Outcome { Started, Missing, Refused }
+    internal enum class Outcome { Started, Missing, Refused }
 
     private fun launch(i: Intent, opts: Bundle?): Outcome = try {
         starter(Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), opts); Outcome.Started

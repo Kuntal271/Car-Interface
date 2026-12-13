@@ -55,6 +55,8 @@ sealed interface MegCommand {
     data object ServiceReport : MegCommand
     /** "Oil change done": [item] (a [ServiceItems] key) was done today. */
     data class MarkServiced(val item: String) : MegCommand
+    /** Two apps side by side; null names mean the last pair (Maps and YouTube Music until another is picked). */
+    data class Split(val left: String? = null, val right: String? = null) : MegCommand
     data object Cancel : MegCommand
     data object Yes : MegCommand
     data object No : MegCommand

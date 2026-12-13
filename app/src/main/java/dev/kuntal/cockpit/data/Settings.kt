@@ -32,6 +32,8 @@ data class Settings(
     val recordSessions: Boolean = false,       // write every live OBD session to sessions/*.csv (for replay on the emulator)
     val musicInWindow: Boolean = true,         // YouTube Music / YouTube open in a window over the content area, when the system allows it
     val spokenAlerts: Boolean = true,          // Meg says engine hot, battery not charging, fuel low and new fault codes out loud
+    val splitLeft: String = SPLIT_LEFT,        // the last "side by side" pair (Apps > Side by side, or "Hey Meg, split screen"): packages
+    val splitRight: String = SPLIT_RIGHT,
 ) {
     /** Changes only when the connection itself would have to change: theme and units never reconnect. */
     val sourceKey: String
@@ -64,9 +66,12 @@ data class Settings(
         "perfOverlay" to perfOverlay.toString(),
         "demoData" to demoData.toString(), "bootSplash" to bootSplash.toString(), "standbyMin" to standbyMin.toString(),
         "record" to recordSessions.toString(), "musicWindow" to musicInWindow.toString(), "alerts" to spokenAlerts.toString(),
+        "splitL" to splitLeft, "splitR" to splitRight,
     )
 
     companion object {
+        const val SPLIT_LEFT = "com.google.android.apps.maps"            // the first pair, before the owner picks one
+        const val SPLIT_RIGHT = "com.google.android.apps.youtube.music"
         const val DEFAULT_HOST = "192.168.0.10"      // what most Wi-Fi ELM327 adapters answer on
         const val DEFAULT_PORT = 35000
         const val MAX_HOST = 253              // longest valid DNS name; a pasted megabyte used to be stored, drawn on every redraw and resolved on every keystroke
@@ -110,6 +115,8 @@ data class Settings(
                 recordSessions = m.bool("record", d.recordSessions),
                 musicInWindow = m.bool("musicWindow", d.musicInWindow),
                 spokenAlerts = m.bool("alerts", d.spokenAlerts),
+                splitLeft = m["splitL"]?.takeIf { it.isNotBlank() } ?: d.splitLeft,
+                splitRight = m["splitR"]?.takeIf { it.isNotBlank() } ?: d.splitRight,
             ).sanitized()
         }
     }

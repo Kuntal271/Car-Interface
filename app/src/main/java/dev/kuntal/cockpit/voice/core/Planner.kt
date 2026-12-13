@@ -18,6 +18,8 @@ sealed interface Effect {
     data class ShowApp(val pkg: String) : Effect
     data class LogFuel(val litres: Double, val rupees: Int?, val odoKm: Int?) : Effect
     data class MarkServiced(val item: String) : Effect
+    /** The launcher decides what she says (which apps, or why not), so the planned reply is empty. */
+    data class Split(val left: String?, val right: String?) : Effect
 }
 
 /** A choice or yes/no Meg asks about, answered by voice. */
@@ -104,6 +106,7 @@ object Planner {
                 Outcome.Done(listOf(Effect.LogFuel(cmd.litres, cmd.rupees, cmd.odoKm)), CarReplies(ctx.lang).logged(cmd.litres, cmd.rupees))
             MegCommand.FuelReport -> Outcome.Say(CarReplies(ctx.lang).fuelReport(ctx.fuel()))
             MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang).health(ctx.car()))
+            is MegCommand.Split -> Outcome.Done(listOf(Effect.Split(cmd.left, cmd.right)), "")
             MegCommand.ServiceReport -> Outcome.Say(ServiceReplies(ctx.lang).report(ctx.service()))
             is MegCommand.MarkServiced -> Outcome.Done(
                 listOf(Effect.MarkServiced(cmd.item)),

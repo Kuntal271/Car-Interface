@@ -18,6 +18,9 @@ data class PxRect(val left: Int, val top: Int, val right: Int, val bottom: Int) 
     val height get() = bottom - top
 }
 
+/** Which part of the content area a window takes: all of it, or one side of the side-by-side view. */
+enum class Pane { Content, Left, Right }
+
 /** How a music or video app is opened: in a window over Cockpit's content area, or the plain full-screen launch. */
 enum class LaunchStyle { Window, Fullscreen }
 
@@ -45,6 +48,24 @@ object AppWindow {
             right = (bx + ShellFrame.DOCK_X * s).roundToInt(),
             bottom = (by + ShellFrame.H * s).roundToInt(),
         )
+        return r.takeIf { it.width >= MIN_SIDE && it.height >= MIN_SIDE }
+    }
+
+    /** The left app's share: it is usually the map, which needs the room; a player or a list reads fine in a narrower column. */
+    const val LEFT_SHARE = 0.6f
+
+    /** The gap between the two windows of the split view, in design pixels (scaled like the rest of the canvas). */
+    const val GAP = 8
+
+    /**
+     * The part of [content] a window in [pane] takes. Left and Right split the content area [LEFT_SHARE] to the rest, with [GAP]
+     * between them; null when that side would be narrower than [MIN_SIDE] (then the split view is not offered).
+     */
+    fun pane(content: PxRect, pane: Pane): PxRect? {
+        if (pane == Pane.Content) return content
+        val gap = (GAP * content.width / ShellFrame.DOCK_X.toFloat()).roundToInt()
+        val cut = content.left + (content.width * LEFT_SHARE).roundToInt()
+        val r = if (pane == Pane.Left) content.copy(right = cut - gap / 2) else content.copy(left = cut + (gap - gap / 2))
         return r.takeIf { it.width >= MIN_SIDE && it.height >= MIN_SIDE }
     }
 
