@@ -116,6 +116,8 @@ data class FuelStats(
 ) {
     companion object {
         private const val MIN_KM = 20.0                // fewer and the figure is mostly rounding of the litres
+        /** No petrol car does better: above it an odometer typo ("528,000" for "52,800") is behind the figure, not the car. */
+        const val MAX_KM_PER_L = 100.0
 
         fun of(fills: List<FuelFill>, trips: List<TripRecord>, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): FuelStats {
             val f = fills.filter { it.litres.isFinite() && it.litres > 0 }.sortedBy { it.atMs }      // a 0 l fill made Infinity km/l
@@ -124,13 +126,14 @@ data class FuelStats(
             val totalKm = pairs.sumOf { (a, b) -> km(a, b, trips) }
             val burned = pairs.sumOf { it.second.litres }
             val paid = pairs.mapNotNull { it.second.rupees }
-            val enough = totalKm >= MIN_KM
+            val enough = totalKm >= MIN_KM && totalKm <= burned * MAX_KM_PER_L
             val last = f.lastOrNull()
             return FuelStats(
                 kmPerL = (totalKm / burned).takeIf { enough && burned > 0 },
                 // only when every fill in the window has a price: a missing one would make the cost look lower than it is
                 rupeesPerKm = (paid.sum() / totalKm).takeIf { enough && paid.isNotEmpty() && paid.size == pairs.size },
-                lastKmPerL = pairs.lastOrNull()?.let { (a, b) -> km(a, b, trips).takeIf { it >= MIN_KM }?.let { it / b.litres } },
+                lastKmPerL = pairs.lastOrNull()
+                    ?.let { (a, b) -> km(a, b, trips).takeIf { it >= MIN_KM }?.let { it / b.litres } }?.takeIf { it <= MAX_KM_PER_L },
                 monthRupees = inMonth.sumOf { it.rupees ?: 0 },
                 monthLitres = inMonth.sumOf { it.litres },
                 lastPerLitre = last?.perLitre,

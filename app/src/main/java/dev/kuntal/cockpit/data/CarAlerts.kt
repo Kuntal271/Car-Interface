@@ -48,11 +48,17 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
     /** New alerts for this sample. [kmPerL]: the owner's own mileage from the fuel log, for the range ("about 60 km left"). */
     fun check(s: VehicleSample?, nowMs: Long, kmPerL: Double? = null): List<CarAlert> {
         if (s == null) return emptyList()
-        val running = (s.rpm ?: 0.0) >= ENGINE_RUNNING_RPM
+        val running = (s.rpm.ok(0.0..MAX_RPM) ?: 0.0) >= ENGINE_RUNNING_RPM
+        val volts = s.batteryV.ok(0.0..MAX_V)
+        val mileage = kmPerL.ok(0.0..FuelStats.MAX_KM_PER_L)?.takeIf { it > 0 }
         return listOfNotNull(
-            hot(s.coolantC, nowMs), notCharging(s.batteryV, running, nowMs), fuelLow(s.fuelPct, kmPerL, nowMs), batteryLow(s.batteryV, running, nowMs),
+            hot(s.coolantC.ok(MIN_C..MAX_C), nowMs), notCharging(volts, running, nowMs), fuelLow(s.fuelPct.ok(0.0..PCT), mileage, nowMs),
+            batteryLow(volts, running, nowMs),
         )
     }
+
+    // A reading no car can give is unknown, not an alarm: Infinity degrees was said as "2147483647 degrees", -5 % as "-5 percent".
+    private fun Double?.ok(range: ClosedFloatingPointRange<Double>) = this?.takeIf { it.isFinite() && it in range }
 
     private fun hot(c: Double?, nowMs: Long) = episode(AlertKind.EngineHot, nowMs, raise = c != null && c >= HOT_C, clear = c == null || c < HOT_CLEAR_C) {
         "The engine is running hot, ${(c ?: 0.0).roundToInt()} degrees. Pull over when it's safe and let it idle with the AC off."
@@ -133,6 +139,11 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
         const val COOLDOWN_MS = 15 * 60_000L
         const val DEMO_PREFIX = "demo:"
         private const val LITRES_PER_100 = 100.0
+        private const val MAX_RPM = 12_000.0
+        private const val MAX_V = 32.0
+        private const val MIN_C = -40.0
+        private const val MAX_C = 215.0
+        private const val PCT = 100.0
         private const val ROUND_KM = 5
 
         private fun volts(v: Double) = String.format(Locale.US, "%.1f", v)
