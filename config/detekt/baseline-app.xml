@@ -8,7 +8,6 @@
     <ID>ComposableParamOrder:SegBar.kt$SegBar</ID>
     <ID>CyclomaticComplexMethod:CarArt.kt$fun DrawScope.drawCarTop(art: CarArt, c: CanboxState, p: Palette, front: Boolean = true, rear: Boolean = true)</ID>
     <ID>CyclomaticComplexMethod:CockpitApp.kt$@Composable fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage.Display, homePresses: Int = 0, boot: Boolean = false, vm: CockpitViewModel = viewModel())</ID>
-    <ID>CyclomaticComplexMethod:DiagnosticsScreen.kt$@Composable fun DiagnosticsScreen(state: State&lt;VehicleUiState&gt;, diag: DiagSource?)</ID>
     <ID>CyclomaticComplexMethod:DriveVariantsScreen.kt$@Composable fun DriveBoostScreen(state: State&lt;VehicleUiState&gt;, x: DriveExtras, onView: (DriveVariant) -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:DriveVariantsScreen.kt$@Composable fun DriveCruiseScreen(state: State&lt;VehicleUiState&gt;, x: DriveExtras, onView: (DriveVariant) -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:DriveVariantsScreen.kt$@Composable fun DriveHost(state: State&lt;VehicleUiState&gt;, view: DriveVariant, onView: (DriveVariant) -&gt; Unit, extras: DriveExtras)</ID>

@@ -17,6 +17,7 @@ enum class AlertKind(val title: String) {
     FuelLow("Fuel low"),
     BatteryLow("Battery low"),
     NewFault("Fault code"),
+    Service("Service due"),
 }
 
 /** One thing to say. [title] is the amber line on the Meg layer; [says] is spoken and captioned. */

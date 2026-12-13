@@ -35,6 +35,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.kuntal.cockpit.data.toggle
 import dev.kuntal.cockpit.data.seekBy
 import dev.kuntal.cockpit.data.AppEntry
+import dev.kuntal.cockpit.data.ServiceDue
+import dev.kuntal.cockpit.voice.core.ServiceItems
 import dev.kuntal.cockpit.data.HomeContent
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.data.TempUnit
@@ -236,12 +238,14 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override fun car() = MegCar.car(state.value, data)
         override fun fuel() = MegCar.fuel(data)
         override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean { MegCar.log(data, litres, rupees, odoKm); return true }
+        override fun service() = MegCar.service(data, canbox.value?.odometerKm)
+        override fun markServiced(item: String): Boolean { MegCar.markServiced(data, item, canbox.value?.odometerKm); return true }
     }
     meg.host = host
     DisposableEffect(meg) { onDispose { meg.host = null } }
     // Later than the first frames: arming loads the ~37 MB Vosk model, which competed with cold start on the unit's SoC.
     LaunchedEffect(meg) { if (!DebugHooks.snapshot) { delay(MainActivity.MEG_START_DELAY_MS); meg.arm() } }
-    CarAlertsEffect(ctx, meg, state, data, settings.spokenAlerts)
+    CarAlertsEffect(ctx, meg, state, data, settings.spokenAlerts) { canbox.value?.odometerKm }
     // Hold PICKUP on the steering wheel: Meg listens (the backup to "Hey Meg").
     LaunchedEffect(canbox) {
         var last: KeyPress? = null
@@ -266,11 +270,19 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Drive -> DriveHost(state, driveView, { driveView = it }, driveExtras)
                     Dest.Car -> CarScreen(canbox) { screen = Dest.Parking }
                     Dest.Parking -> ParkingScreen(radar, reverse, onExit = { screen = Dest.Car }, onOpenCamera = { launch("camera", "camera") })
-                    Dest.Diagnostics -> DiagnosticsScreen(state, data.diag)
+                    Dest.Diagnostics -> DiagnosticsScreen(
+                        state, data.diag,
+                        service = { odo -> ServiceDue.rows(data.service.all(), odo, data.trips.all(), clockNow(nowMs), java.time.ZoneId.systemDefault()) },
+                        odoKm = { canbox.value?.odometerKm },
+                        onMarkService = { item ->
+                            MegCar.markServiced(data, item, canbox.value?.odometerKm)
+                            notice = ServiceItems.name(item) + " recorded as done today"
+                        },
+                    )
                     Dest.Sound -> SoundScreen(data.audio, volume) { launch("eq", "equalizer") }
                     Dest.Trips -> TripsScreen(
                         state, data, nowMs, java.time.ZoneId.systemDefault(), { trips -> exportTrips(trips) }, { notice = it },
-                        clock = { if (DebugHooks.snapshot) nowMs else System.currentTimeMillis() },
+                        clock = { clockNow(nowMs) },
                     )
                     Dest.Media -> {
                         val eq = data.audio?.state?.collectAsStateWithLifecycle()
@@ -395,3 +407,6 @@ private fun HomeRoute(
         elapsed = if (DebugHooks.snapshot) null else elapsed,
     )
 }
+
+/** Now, for the figures that follow the calendar (fuel this month, service due dates); frozen in snapshot mode like the rest. */
+private fun clockNow(startMs: Long) = if (DebugHooks.snapshot) startMs else System.currentTimeMillis()

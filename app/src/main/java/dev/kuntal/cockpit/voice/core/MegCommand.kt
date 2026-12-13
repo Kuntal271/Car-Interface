@@ -51,6 +51,10 @@ sealed interface MegCommand {
     data object FuelReport : MegCommand
     /** "How's the car": the live readings and fault codes in one sentence. */
     data object CarHealth : MegCommand
+    /** "What's due?": the service items that are due or close, else the next one. */
+    data object ServiceReport : MegCommand
+    /** "Oil change done": [item] (a [ServiceItems] key) was done today. */
+    data class MarkServiced(val item: String) : MegCommand
     data object Cancel : MegCommand
     data object Yes : MegCommand
     data object No : MegCommand

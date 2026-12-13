@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberUpdatedState
+import dev.kuntal.cockpit.data.AlertKind
 import dev.kuntal.cockpit.data.AlertQueue
 import dev.kuntal.cockpit.data.CarAlert
 import dev.kuntal.cockpit.data.CarAlerts
@@ -15,12 +16,19 @@ import dev.kuntal.cockpit.data.FuelFill
 import dev.kuntal.cockpit.data.FuelStats
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.SeenCodes
+import dev.kuntal.cockpit.data.ServiceDue
+import dev.kuntal.cockpit.data.ServiceRecord
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.voice.android.MegController
 import dev.kuntal.cockpit.voice.core.CarFacts
 import dev.kuntal.cockpit.voice.core.FuelFacts
+import dev.kuntal.cockpit.voice.core.Lang
+import dev.kuntal.cockpit.voice.core.ServiceLine
+import dev.kuntal.cockpit.voice.core.ServiceReplies
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** What Meg knows about the car and the fuel log, built from the app's own state (docs/VOICE.md, "Car talk"). */
 object MegCar {
@@ -42,10 +50,30 @@ object MegCar {
 
     fun stats(data: CockpitData, nowMs: Long = System.currentTimeMillis()): FuelStats = FuelStats.of(data.fuel.all(), data.trips.all(), nowMs)
 
+    fun service(data: CockpitData, odoKm: Int?, nowMs: Long = System.currentTimeMillis()): List<ServiceLine> =
+        ServiceDue.lines(data.service.all(), odoKm, data.trips.all(), nowMs, ZoneId.systemDefault())
+
+    fun markServiced(data: CockpitData, item: String, odoKm: Int?) {
+        data.service.put(ServiceRecord(item, System.currentTimeMillis(), odoKm))
+    }
+
     fun log(data: CockpitData, litres: Double, rupees: Int?, odoKm: Int?) {
         val now = System.currentTimeMillis()
         data.fuel.add(FuelFill(now, now, litres, rupees, odoKm))
     }
+}
+
+/** The day the start-up service reminder was last given, so it comes at most once a day however often the app starts. */
+class ReminderDay(ctx: Context) {
+    private val prefs = ctx.applicationContext.getSharedPreferences("meg_alerts", Context.MODE_PRIVATE)
+    /** True (and remembered) the first time it is asked on [today]. */
+    fun firstToday(today: LocalDate): Boolean {
+        val d = today.toString()
+        if (prefs.getString(KEY, null) == d) return false
+        prefs.edit().putString(KEY, d).apply()
+        return true
+    }
+    private companion object { const val KEY = "serviceDay" }
 }
 
 /** The codes already announced, in the app's preferences: one comma-separated string. */
@@ -66,6 +94,11 @@ class AlertTicker(private val alerts: CarAlerts, private val queue: AlertQueue =
         if (on) queue.add(a, nowMs)
     }
 
+    /** The start-up service reminder: said after any car alert, like one. */
+    fun service(says: String?, nowMs: Long, on: Boolean) {
+        if (says != null && on) queue.add(CarAlert(AlertKind.Service, says), nowMs)
+    }
+
     /** The alert to say now, or null. [free]: Meg is idle and there is no call. */
     fun tick(s: VehicleUiState, nowMs: Long, kmPerL: Double?, on: Boolean, free: () -> Boolean): CarAlert? {
         val live = s.link == Link.Connected || s.link == Link.Simulated
@@ -81,14 +114,18 @@ class AlertTicker(private val alerts: CarAlerts, private val queue: AlertQueue =
  * is spoken when she is free (not in a turn, no call). Starts after Meg herself, so a warning never talks over the start-up.
  */
 @Composable
-fun CarAlertsEffect(ctx: Context, meg: MegController, state: State<VehicleUiState>, data: CockpitData, enabled: Boolean) {
+fun CarAlertsEffect(ctx: Context, meg: MegController, state: State<VehicleUiState>, data: CockpitData, enabled: Boolean, odoKm: () -> Int?) {
     val on = rememberUpdatedState(enabled)
+    val odo = rememberUpdatedState(odoKm)
     LaunchedEffect(data) {
         if (DebugHooks.snapshot) return@LaunchedEffect
         val ticker = AlertTicker(CarAlerts(PrefsSeenCodes(ctx)))
         val diag = data.diag
         if (diag != null) launch { diag.updates().collect { ticker.faults(it, diag.demo, SystemClock.elapsedRealtime(), on.value) } }
         delay(MainActivity.MEG_START_DELAY_MS + FIRST_ALERT_AFTER_MS)
+        if (on.value && ReminderDay(ctx).firstToday(LocalDate.now())) {
+            ticker.service(ServiceReplies(Lang.En).reminder(MegCar.service(data, odo.value())), SystemClock.elapsedRealtime(), on.value)
+        }
         var kmpl: Double? = null
         var kmplAt = Long.MIN_VALUE / 2
         while (true) {

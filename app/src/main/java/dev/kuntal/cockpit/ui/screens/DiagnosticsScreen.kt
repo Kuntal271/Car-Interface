@@ -44,6 +44,7 @@ import dev.kuntal.cockpit.data.DiagSource
 import dev.kuntal.cockpit.data.Dtc
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.Link
+import dev.kuntal.cockpit.data.ServiceRow
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.Units
@@ -93,12 +94,23 @@ private class Trend(n: Int) { val v = Array(n) { DoubleArray(30) { Double.NaN } 
  * guard, and a Faults card. A live adapter session reads the fault memory (modes 03 and 07; never 04, which would clear it);
  * with Demo data on the code list is invented and labelled.
  */
+@Suppress("CyclomaticComplexMethod") // one screen of absolute tiles; was baselined before the Service panel
 @Composable
-fun DiagnosticsScreen(state: State<VehicleUiState>, diag: DiagSource?) {
+fun DiagnosticsScreen(
+    state: State<VehicleUiState>, diag: DiagSource?,
+    /** The service items at an odometer reading (read again after one is marked done); see [ServicePanel]. */
+    service: (odoKm: Int?) -> List<ServiceRow> = { emptyList() },
+    /** The odometer, when the car reports one (Canbox): read in a derived state, so the screen recomposes only when the km change. */
+    odoKm: () -> Int? = { null },
+    onMarkService: (String) -> Unit = {},
+) {
     val p = LocalPalette.current
     val st = LocalSettings.current
     val cond = CockpitFonts.Condensed
-    var showFaults by remember { mutableStateOf(false) }
+    var panel by remember { mutableStateOf(DiagPanel.Live) }
+    var serviceVersion by remember { mutableIntStateOf(0) }
+    val odo by remember { derivedStateOf { odoKm() } }
+    val serviceRows = remember(serviceVersion, odo) { service(odo) }
     val faults by remember(diag) { diag?.updates() ?: kotlinx.coroutines.flow.flowOf(null) }.collectAsState(initial = diag?.faults())
     val rs = remember(st.tempUnit) { rows(st.tempUnit) }
     val trend = remember { Trend(rs.size) }
@@ -141,7 +153,7 @@ fun DiagnosticsScreen(state: State<VehicleUiState>, diag: DiagSource?) {
                 }
             }
             for (i in 0..3) Box(Modifier.at(400 + 189 * i, 80).size(177.dp, 120.dp).card())
-            Txt("Battery", 19, 21, p.dim, Modifier.at(424, 100)); Txt("Coolant", 19, 21, p.dim, Modifier.at(613, 100)); Txt("Load", 19, 21, p.dim, Modifier.at(802, 100)); Txt("Faults", 19, 21, p.dim, Modifier.at(991, 100))
+            Txt("Battery", 19, 21, p.dim, Modifier.at(424, 100)); Txt("Coolant", 19, 21, p.dim, Modifier.at(613, 100)); Txt("Service", 19, 21, p.dim, Modifier.at(802, 100)); Txt("Faults", 19, 21, p.dim, Modifier.at(991, 100))
             Box(Modifier.at(400, 212).size(744.dp, 564.dp).card())
         }
         // guard text with the two allowed families picked out
@@ -167,9 +179,12 @@ fun DiagnosticsScreen(state: State<VehicleUiState>, diag: DiagSource?) {
         // summary
         ValueUnit(424, 171, value = { LiveTxt({ state.value.sample?.batteryV?.let { Fmt.dec(it, 1) } ?: Fmt.DASH }, 48, 43, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt("V", 23, 28, p.dim, family = cond) })
         ValueUnit(613, 171, value = { LiveTxt({ Fmt.temp(state.value.sample?.coolantC, st.tempUnit) }, 48, 43, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt(Units.label(st.tempUnit), 23, 28, p.dim, family = cond) })
-        ValueUnit(802, 171, value = { LiveTxt({ Fmt.whole(state.value.sample?.loadPct) }, 48, 43, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt("%", 23, 28, p.dim, family = cond) })
-        Box(Modifier.at(967, 80).size(177.dp, 120.dp).then(if (diag != null) Modifier.tap { showFaults = !showFaults } else Modifier))
-        if (diag != null) Icon(if (showFaults) Ic.Close else Ic.ChevR, 22, p.dim, Modifier.at(1098, 99))        // the card is a button
+        // engine load is in the table below; its tile is the service reminders
+        ServiceTile(serviceRows, panel == DiagPanel.Service) { panel = if (panel == DiagPanel.Service) DiagPanel.Live else DiagPanel.Service }
+        val faultsOpen = panel == DiagPanel.Faults
+        val faultsTap = if (diag != null) Modifier.tap { panel = if (faultsOpen) DiagPanel.Live else DiagPanel.Faults } else Modifier
+        Box(Modifier.at(967, 80).size(177.dp, 120.dp).then(faultsTap))
+        if (diag != null) Icon(if (faultsOpen) Ic.Close else Ic.ChevR, 22, p.dim, Modifier.at(1098, 99))        // the card is a button
         val fl = faults
         val (big, sub) = when {
             diag == null -> DiagNote.NOT_READ to DiagNote.WAITING
@@ -180,10 +195,16 @@ fun DiagnosticsScreen(state: State<VehicleUiState>, diag: DiagSource?) {
         Txt(big, 34, 31, if (fl.isNullOrEmpty()) p.text else p.warn, Modifier.at(991, 124), cond, FontWeight.Bold)
         Txt(sub, 18, 22, p.dim, Modifier.at(991, 158), weight = FontWeight.Normal)
 
-        if (showFaults && diag != null) FaultList(diag, faults.orEmpty(), onClose = { showFaults = false })
-        else Table(state, rs, trend, rate)
+        when {
+            panel == DiagPanel.Faults && diag != null -> FaultList(diag, faults.orEmpty(), onClose = { panel = DiagPanel.Live })
+            panel == DiagPanel.Service -> ServicePanel(serviceRows, java.time.ZoneId.systemDefault()) { onMarkService(it); serviceVersion++ }
+            else -> Table(state, rs, trend, rate)
+        }
     }
 }
+
+/** What the big card shows: the live PID table, the fault codes, or the service items. */
+private enum class DiagPanel { Live, Faults, Service }
 
 @Composable
 private fun Kv(i: Int, v: String) {

@@ -148,4 +148,7 @@ choose to install anyway). First start: allow the microphone, contacts and phone
   the car?" for a check of the simulated readings. Settings → Display → "Meg speaks car alerts" turns the announcements off.
 - **Fuel log**: say "filled 30 litres for 3,200", or open Trips → Trip B → "Fuel log" and log one by touch. "What's my mileage?"
   answers from the log (two demo fills are in it while Demo data is on).
+- **Service reminders**: the demo records have the PUC certificate overdue, insurance due in 14 days and the oil change in
+  about 290 km. Meg says so once a day, after the fault codes. Ask "what's due?", say "oil change done", or open Diagnostics →
+  Service and tap Done twice.
 - The design is 16:10; on a 19.5:9 phone it is centred with dark bars at the sides.

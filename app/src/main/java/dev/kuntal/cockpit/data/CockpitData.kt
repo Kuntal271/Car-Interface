@@ -20,11 +20,14 @@ class CockpitData(
     val diag: DiagSource? = if (demo) MockDiagSource() else ObdDiagSource(),
     val cruise: CruiseSource? = if (demo) MockCruise() else null,
     realFuel: FuelLog = MemoryFuelLog(),
+    realService: ServiceLog = MemoryServiceLog(),
 ) {
     val radar: RadarSource? = canbox?.let { CanboxRadar(it) }
     val trips: TripStore = CompositeTripStore(realTrips, if (demo) MockTripStore(nowMs, zone, seed) else null)
     /** The owner's fill-ups, plus two invented ones with Demo data (so mileage has something to show). */
     val fuel: FuelLog = CompositeFuelLog(realFuel, if (demo) MockFuelLog(nowMs, zone) else null)
+    /** When each service item was last done; with Demo data, invented records fill in what the owner has not recorded. */
+    val service: ServiceLog = CompositeServiceLog(realService, if (demo) MockServiceLog(nowMs, zone) else null)
 }
 
 /** In-memory store for tests and snapshot mode. */

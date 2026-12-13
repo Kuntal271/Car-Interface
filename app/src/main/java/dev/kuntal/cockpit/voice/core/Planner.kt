@@ -17,6 +17,7 @@ sealed interface Effect {
     data class YouTubeSearch(val query: String) : Effect
     data class ShowApp(val pkg: String) : Effect
     data class LogFuel(val litres: Double, val rupees: Int?, val odoKm: Int?) : Effect
+    data class MarkServiced(val item: String) : Effect
 }
 
 /** A choice or yes/no Meg asks about, answered by voice. */
@@ -58,6 +59,7 @@ data class PlanContext(
     /** The car's readings and the fuel log, read only when asked about ("how's the car", "what's my mileage"); null = unavailable. */
     val car: () -> CarFacts? = { null },
     val fuel: () -> FuelFacts? = { null },
+    val service: () -> List<ServiceLine>? = { null },
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -102,6 +104,11 @@ object Planner {
                 Outcome.Done(listOf(Effect.LogFuel(cmd.litres, cmd.rupees, cmd.odoKm)), CarReplies(ctx.lang).logged(cmd.litres, cmd.rupees))
             MegCommand.FuelReport -> Outcome.Say(CarReplies(ctx.lang).fuelReport(ctx.fuel()))
             MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang).health(ctx.car()))
+            MegCommand.ServiceReport -> Outcome.Say(ServiceReplies(ctx.lang).report(ctx.service()))
+            is MegCommand.MarkServiced -> Outcome.Done(
+                listOf(Effect.MarkServiced(cmd.item)),
+                ServiceReplies(ctx.lang).marked(cmd.item, ServiceItems.everyKm(cmd.item), ServiceItems.everyMonths(cmd.item)),
+            )
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
             MegCommand.Yes, is MegCommand.Pick -> Outcome.Say(r.notSure())
         }

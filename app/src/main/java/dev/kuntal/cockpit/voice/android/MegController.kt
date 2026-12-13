@@ -23,6 +23,7 @@ import dev.kuntal.cockpit.voice.core.PlanContext
 import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Question
 import dev.kuntal.cockpit.voice.core.ReplyGate
+import dev.kuntal.cockpit.voice.core.ServiceLine
 import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.TaskSpecs
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.Executors
 
 /** What Meg may change inside the cockpit app. The app registers itself while it is composed (CockpitApp). */
-interface MegHost {
+interface MegHost : MegCarHost {
     fun openScreen(screen: String)
     /** Top of the unit's volume scale (what the volume bar shows as "/ max"). */
     val volumeMax: Int
@@ -44,12 +45,20 @@ interface MegHost {
     fun control(ctl: MediaCtl): Boolean
     /** False while the app is composed but behind another app (Maps): a screen change then also brings it to the front. */
     val inFront: Boolean get() = true
+}
+
+/** What Meg can ask the car side of the app: readings, the fuel log and the service log. Every method has a "not here" default. */
+interface MegCarHost {
     /** The live readings, for "how's the car". Called off the main thread; null when there is no vehicle data. */
     fun car(): CarFacts? = null
     /** The fuel log's figures, for "what's my mileage". Called off the main thread. */
     fun fuel(): FuelFacts? = null
     /** Saves a fill-up; false when there is no fuel log. */
     fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean = false
+    /** Service items as Meg talks about them, for "what's due". Called off the main thread. */
+    fun service(): List<ServiceLine>? = null
+    /** Records [item] as done today; false when there is no service log. */
+    fun markServiced(item: String): Boolean = false
 }
 
 /**
@@ -210,6 +219,7 @@ class MegController(private val ctx: Context) {
         // The planned reply already says to tap a video: YouTube never starts one by itself, so Done and NeedsTap read the same.
         is Effect.YouTubeSearch -> when (launcher.youTubeSearch(e.query)) { Handoff.NoApp -> r.failed("YouTube"); else -> null }
         is Effect.ShowApp -> if (launcher.showApp(e.pkg)) null else r.failed(if (e.pkg == TaskSpecs.YOUTUBE) "YouTube" else "YouTube Music")
+        is Effect.MarkServiced -> withHost(r) { if (it.markServiced(e.item)) null else r.failed("the service log") }
         is Effect.LogFuel -> withHost(r) { if (it.logFuel(e.litres, e.rupees, e.odoKm)) null else r.failed("the fuel log") }
         is Effect.PlayFromSearch -> when (launcher.playFromSearch(e.query, e.pkg)) {
             Handoff.Done -> null
@@ -224,7 +234,7 @@ class MegController(private val ctx: Context) {
         val h = host
         return PlanContext(
             lang, contacts = { ContactsReader.read(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
-            car = { h?.car() }, fuel = { h?.fuel() },
+            car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() },
         )
     }
 

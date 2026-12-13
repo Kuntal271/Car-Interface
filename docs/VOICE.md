@@ -385,6 +385,30 @@ when it starts, then not again until it has cleared (hysteresis) and 15 minutes 
   one before, so the first fill's litres do not count); the distance is the odometer when both fills have it, else the recorded trips.
   It is honest only when each fill tops the tank up. Stored in `fuel.tsv`; Demo data adds two invented fills (14.2 km/l).
 
+#### 4.3b Service reminders (built)
+
+Meg keeps track of six service items (`data/Service.kt`, phrases and replies in `voice/core/ServiceTalk.kt`). Each item is due at
+whichever limit it reaches first: a distance or a time since it was last done.
+
+| Item | Every | Say when done |
+| --- | --- | --- |
+| Oil change | 10,000 km or 1 year | "oil change done", "changed the oil", "oil change ho gaya" |
+| Tyre rotation | 10,000 km | "tyres rotated" |
+| Air filter | 20,000 km or 2 years | "air filter replaced" |
+| Brakes | 20,000 km or 1 year | "brakes checked" |
+| Insurance | 1 year | "insurance renewed", "paid the insurance" |
+| PUC certificate | 6 months | "got the PUC" |
+
+- "What's due?" / "when is my next service?" / "service kab hai" lists what is due or close (within 500 km or 14 days), most urgent
+  first, or "Nothing is due" with the next item. A question ("when is the oil change due?") is never recorded as done.
+- Distance comes from the odometer when the car reports one (Canbox): the odometer at the record is kept. Otherwise the recorded
+  trips since the record are added up. Time limits use calendar months.
+- Once a day, after Meg's start-up (and after any fault-code announcement), she says a reminder when something is due or close. It
+  follows "Meg speaks car alerts" in Settings.
+- Diagnostics → the Service tile (in place of Engine load) opens the list: what each needs next, when it was last done, and a Done
+  button (tap twice) that records it as done today at the current odometer. Stored in `service.tsv`; a real record replaces the
+  demo one for that item.
+
 ### 4.4 Settings (every field of `Settings`)
 
 | Action | Parameters | Covers |
