@@ -13,6 +13,11 @@ object SessionCsv {
         "tsMs", "rpm", "speedKmh", "coolantC", "intakeC", "ambientC", "oilC", "mapKpa", "baroKpa", "throttlePct", "loadPct", "fuelPct", "batteryV",
     )
     val HEADER: String = COLUMNS.joinToString(",")
+    /** The PID behind each column after tsMs, in [COLUMNS] order. */
+    private val PIDS = listOf(
+        Pid.RPM, Pid.SPEED, Pid.COOLANT_TEMP, Pid.INTAKE_TEMP, Pid.AMBIENT_TEMP, Pid.OIL_TEMP, Pid.MAP, Pid.BARO, Pid.THROTTLE,
+        Pid.ENGINE_LOAD, Pid.FUEL_LEVEL, Pid.MODULE_VOLTAGE,
+    )
 
     /** Whole numbers without ".0" (most PIDs are integers), everything else as Kotlin prints it, so parsing gives the same double back. */
     private fun cell(v: Double?): String =
@@ -39,6 +44,8 @@ object SessionCsv {
         for (i in 1 until c.size) {
             if (c[i].isEmpty()) continue
             val d = c[i].toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
+            // A number no car reports (an edited or damaged file: speed 1e9, fuel 500 %) is unknown, as from the adapter.
+            if (!PidDecoder.plausible(PIDS[i - 1], d)) continue
             v[i - 1] = d; present[i - 1] = true
         }
         val g = List(v.size) { if (present[it]) v[it] else null }
