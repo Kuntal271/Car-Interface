@@ -208,6 +208,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         when {
             meg.ui.value.visible -> meg.cancel()
             quick -> quick = false
+            screen == Dest.Parking && reverse.value -> Unit           // as the Exit button: the rear view stays while in reverse
             else -> screen = Dest.Home
         }
     }

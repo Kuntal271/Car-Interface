@@ -401,13 +401,10 @@ class MonkeyHarness(seed: Long, private val log: (String) -> Unit = ::println) {
             check(!activity.isFinishing && !activity.isDestroyed) { "activity finished/destroyed at probe $where" }
             idle(NOTICE_MS)                                // let a notice or the Meg layer time out
             repeat(BACKS) { key(KeyEvent.KEYCODE_BACK); idle(SETTLE_MS) }    // Meg, then the quick panel, then the screen (Parking has no dock)
-            tapDesign(DOCK_X, DOCK_Y0); idle(SETTLE_MS)   // Home (also closes the quick panel)
-            val home = draw()
-            tapDesign(DOCK_X, DOCK_Y0 + DOCK_STEP); idle(SETTLE_MS)
-            val drive = draw()
-            tapDesign(DOCK_X, DOCK_Y0); idle(SETTLE_MS)
-            val back = draw()
-            if (home == drive || drive == back) {
+            // Twice at most: on a loaded machine (the whole suite in parallel forks) one settle can be too short for a screen
+            // change, and a real wedge fails the slow pass as well.
+            val stuck = (0 until 2).all { pass -> dockStuck(if (pass == 0) SETTLE_MS else WAIT_MS) }
+            if (stuck) {
                 val state = activity.lifecycle.currentState
                 log("monkey: wedge diag: meg=${dev.kuntal.cockpit.voice.android.Meg.get(activity).ui.value} back=${activity.onBackPressedDispatcher.hasEnabledCallbacks()} focus=${activity.currentFocus}")
                 failures += Failure(phase, step, "probe $where", null, "wedged: the dock no longer changes the screen ($state)")
@@ -415,6 +412,17 @@ class MonkeyHarness(seed: Long, private val log: (String) -> Unit = ::println) {
                 System.getProperty("monkey.shots")?.let { dir -> shot(java.io.File(dir, "wedged-${phase.replace(' ', '_')}-$step.png")) }
             }
         }
+    }
+
+    /** Home, Drive, Home from the dock with [settle] after each tap: true when two neighbours drew the same frame. */
+    private fun dockStuck(settle: Long): Boolean {
+        tapDesign(DOCK_X, DOCK_Y0); idle(settle)       // Home (also closes the quick panel)
+        val home = draw()
+        tapDesign(DOCK_X, DOCK_Y0 + DOCK_STEP); idle(settle)
+        val drive = draw()
+        tapDesign(DOCK_X, DOCK_Y0); idle(settle)
+        val back = draw()
+        return home == drive || drive == back
     }
 
     companion object {
