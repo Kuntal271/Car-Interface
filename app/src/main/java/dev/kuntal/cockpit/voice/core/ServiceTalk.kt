@@ -124,8 +124,8 @@ class ServiceReplies(private val lang: Lang) {
     /** "oil change due in 290 km", "PUC certificate overdue by 30 days". The km or the days, whichever comes first. */
     fun phrase(l: ServiceLine): String {
         val name = ServiceItems.name(l.item).let { if (l.item == ServiceItems.PUC) it else it.lowercase(Locale.US) }
-        val km = l.kmLeft
-        val days = l.daysLeft
+        val km = l.kmLeft?.coerceAtLeast(-Int.MAX_VALUE)          // -Int.MIN_VALUE is itself: "overdue by -2147483648 days"
+        val days = l.daysLeft?.coerceAtLeast(-Int.MAX_VALUE)
         return when {
             l.state == DueState.Unknown -> t("$name not recorded", "$name ka record nahi")
             km != null && (days == null || km / KM_PER_DAY < days) -> byKm(name, km)
