@@ -10,6 +10,9 @@ enum class Pid(val code: Int, val bytes: Int) {
 }
 
 object PidDecoder {
+    private const val MAX_BYTE = 255.0
+    private const val PERCENT = 100.0
+
     fun decode(pid: Pid, d: IntArray): Double = when (pid) {
         Pid.RPM -> (d[0] * 256 + d[1]) / 4.0
         Pid.SPEED, Pid.MAP, Pid.BARO -> d[0].toDouble()
@@ -29,7 +32,8 @@ object PidDecoder {
         Pid.AMBIENT_TEMP -> v in -40.0..90.0
         Pid.BARO -> v in 40.0..130.0                                // boost = MAP - BARO: a zero here would show every reading as boost
         Pid.MODULE_VOLTAGE -> v in 0.0..32.0
-        Pid.MAP, Pid.ENGINE_LOAD, Pid.THROTTLE, Pid.FUEL_LEVEL -> true
+        Pid.MAP -> v in 0.0..MAX_BYTE                              // a byte from the adapter always is; a replayed file need not be
+        Pid.ENGINE_LOAD, Pid.THROTTLE, Pid.FUEL_LEVEL -> v in 0.0..PERCENT
     }
 
     /** 4-byte "supported PIDs" bitmap for the range starting after [base] (0x00, 0x20, 0x40...). */

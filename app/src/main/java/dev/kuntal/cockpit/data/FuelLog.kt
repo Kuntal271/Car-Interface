@@ -62,22 +62,20 @@ class FileFuelLog(
     override fun add(f: FuelFill) = change { l -> (l.filter { it.id != f.id } + f).sortedByDescending { it.atMs }.take(MAX_FILLS) }
     override fun delete(id: Long) = change { l -> l.filter { it.id != id } }
 
-    private fun load() = if (!file.exists()) emptyList() else file.readLines().mapNotNull(::decode).sortedByDescending { it.atMs }
+    // One fill per id, the last line winning: a duplicated line counted its litres twice in the mileage.
+    private fun load() = TextFiles.lines(file).mapNotNull(::decode).associateBy { it.id }.values.sortedByDescending { it.atMs }
 
     private fun change(edit: (List<FuelFill>) -> List<FuelFill>) {
         val next = synchronized(lock) { edit(all()).also { cache = it } }
-        writer.execute {
-            synchronized(file) {
-                file.parentFile?.mkdirs()
-                val tmp = File(file.path + ".tmp")
-                tmp.writeText(next.joinToString("") { encode(it) + "\n" })
-                if (!tmp.renameTo(file)) { file.writeText(tmp.readText()); tmp.delete() }
-            }
-        }
+        writer.execute { synchronized(file) { TextFiles.write(file, next.joinToString("") { encode(it) + "\n" }) } }
     }
 
     companion object {
         const val MAX_FILLS = 500
+        /** More than any car's tank, rupees or odometer: a bigger number in the file is damage, not a fill (its sums overflowed Int). */
+        const val MAX_LITRES = 1_000.0
+        const val MAX_RUPEES = 1_000_000
+        const val MAX_ODO = 9_999_999
         fun encode(f: FuelFill) = listOf(f.id, f.atMs, f.litres, f.rupees ?: "-", f.odoKm ?: "-").joinToString("\t")
         private const val ID = 0
         private const val AT = 1
@@ -85,11 +83,12 @@ class FileFuelLog(
         private const val RUPEES = 3
         private const val ODO = 4
         fun decode(line: String): FuelFill? {
-            val c = line.split('\t').takeIf { it.size > ODO } ?: return null
-            val litres = c[LITRES].toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+            val c = TextFiles.cells(line).takeIf { it.size > ODO } ?: return null
+            val litres = c[LITRES].toDoubleOrNull()?.takeIf { it > 0.0 && it <= MAX_LITRES }
             val id = c[ID].toLongOrNull()
             val at = c[AT].toLongOrNull()
-            return if (litres == null || id == null || at == null) null else FuelFill(id, at, litres, c[RUPEES].toIntOrNull(), c[ODO].toIntOrNull())
+            val rupees = c[RUPEES].toIntOrNull()?.takeIf { it in 0..MAX_RUPEES }
+            return if (litres == null || id == null || at == null) null else FuelFill(id, at, litres, rupees, c[ODO].toIntOrNull()?.takeIf { it in 0..MAX_ODO })
         }
     }
 }
@@ -117,21 +116,24 @@ data class FuelStats(
 ) {
     companion object {
         private const val MIN_KM = 20.0                // fewer and the figure is mostly rounding of the litres
+        /** No petrol car does better: above it an odometer typo ("528,000" for "52,800") is behind the figure, not the car. */
+        const val MAX_KM_PER_L = 100.0
 
         fun of(fills: List<FuelFill>, trips: List<TripRecord>, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): FuelStats {
-            val f = fills.sortedBy { it.atMs }
+            val f = fills.filter { it.litres.isFinite() && it.litres > 0 }.sortedBy { it.atMs }      // a 0 l fill made Infinity km/l
             val inMonth = f.filter { sameMonth(it.atMs, nowMs, zone) }
             val pairs = f.zipWithNext()
-            val totalKm = pairs.sumOf { (a, b) -> km(a, b, trips) ?: 0.0 }
+            val totalKm = pairs.sumOf { (a, b) -> km(a, b, trips) }
             val burned = pairs.sumOf { it.second.litres }
             val paid = pairs.mapNotNull { it.second.rupees }
-            val enough = totalKm >= MIN_KM
+            val enough = totalKm >= MIN_KM && totalKm <= burned * MAX_KM_PER_L
             val last = f.lastOrNull()
             return FuelStats(
                 kmPerL = (totalKm / burned).takeIf { enough && burned > 0 },
                 // only when every fill in the window has a price: a missing one would make the cost look lower than it is
                 rupeesPerKm = (paid.sum() / totalKm).takeIf { enough && paid.isNotEmpty() && paid.size == pairs.size },
-                lastKmPerL = pairs.lastOrNull()?.let { (a, b) -> km(a, b, trips)?.takeIf { it >= MIN_KM }?.let { it / b.litres } },
+                lastKmPerL = pairs.lastOrNull()
+                    ?.let { (a, b) -> km(a, b, trips).takeIf { it >= MIN_KM }?.let { it / b.litres } }?.takeIf { it <= MAX_KM_PER_L },
                 monthRupees = inMonth.sumOf { it.rupees ?: 0 },
                 monthLitres = inMonth.sumOf { it.litres },
                 lastPerLitre = last?.perLitre,
@@ -140,11 +142,14 @@ data class FuelStats(
             )
         }
 
-        /** Between two fills: the odometer when both have it, else the recorded trips that started in between. */
-        private fun km(a: FuelFill, b: FuelFill, trips: List<TripRecord>): Double? {
+        /**
+         * Between two fills: the odometer when both have it and it went up, else the recorded trips that started in between. An odometer
+         * that went down is a typo; it made the pair 0 km while its litres still counted, so the mileage came out far too low.
+         */
+        private fun km(a: FuelFill, b: FuelFill, trips: List<TripRecord>): Double {
             val ao = a.odoKm
             val bo = b.odoKm
-            if (ao != null && bo != null) return (bo - ao).toDouble().takeIf { it > 0 }
+            if (ao != null && bo != null && bo > ao) return (bo.toLong() - ao).toDouble()
             return trips.filter { it.startMs >= a.atMs && it.startMs < b.atMs }.sumOf { it.distanceKm }
         }
 

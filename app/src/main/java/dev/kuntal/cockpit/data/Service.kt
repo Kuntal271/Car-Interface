@@ -64,28 +64,22 @@ class FileServiceLog(
 
     override fun put(r: ServiceRecord) {
         val next = synchronized(lock) { (map() + (r.item to r)).also { cache = it } }
-        writer.execute {
-            synchronized(file) {
-                file.parentFile?.mkdirs()
-                val tmp = File(file.path + ".tmp")
-                tmp.writeText(next.values.joinToString("") { encode(it) + "\n" })
-                if (!tmp.renameTo(file)) { file.writeText(tmp.readText()); tmp.delete() }
-            }
-        }
+        writer.execute { synchronized(file) { TextFiles.write(file, next.values.joinToString("") { encode(it) + "\n" }) } }
     }
 
     private fun map(): Map<String, ServiceRecord> = cache ?: load().also { cache = it }
 
     private fun load(): Map<String, ServiceRecord> =
-        if (!file.exists()) emptyMap() else file.readLines().mapNotNull(::decode).associateBy { it.item }
+        TextFiles.lines(file).mapNotNull(::decode).associateBy { it.item }
 
     companion object {
         fun encode(r: ServiceRecord) = listOf(r.item, r.doneMs, r.odoKm ?: "-").joinToString("\t")
         fun decode(line: String): ServiceRecord? {
-            val c = line.split('\t')
+            val c = TextFiles.cells(line)
             val item = c.getOrNull(0)?.takeIf { it in ServiceItems.ALL }
             val at = c.getOrNull(1)?.toLongOrNull()
-            return if (item == null || at == null) null else ServiceRecord(item, at, c.getOrNull(2)?.toIntOrNull())
+            val odo = c.getOrNull(2)?.toIntOrNull()?.takeIf { it in 0..FileFuelLog.MAX_ODO }
+            return if (item == null || at == null) null else ServiceRecord(item, at, odo)
         }
     }
 }
@@ -105,6 +99,8 @@ data class ServiceRow(val line: ServiceLine, val doneMs: Long?, val demo: Boolea
 object ServiceDue {
     const val SOON_KM = 500
     const val SOON_DAYS = 14
+    private const val MAX_KM = 10_000_000L
+    private const val MAX_DAYS = 1_000_000L
 
     /** Every item, in [ServiceItems.ALL] order; an item never recorded is [DueState.Unknown]. */
     fun lines(records: List<ServiceRecord>, odoKm: Int?, trips: List<TripRecord>, nowMs: Long, zone: ZoneId): List<ServiceLine> {
@@ -118,10 +114,11 @@ object ServiceDue {
     }
 
     fun line(r: ServiceRecord, odoKm: Int?, trips: List<TripRecord>, nowMs: Long, zone: ZoneId): ServiceLine {
-        val kmLeft = ServiceItems.everyKm(r.item)?.let { every -> every - driven(r, odoKm, trips, nowMs) }
+        // In Long, then clamped: a damaged record (odometer -2e9, a time 292 million years out) wrapped Int into "due" or "fine".
+        val kmLeft = ServiceItems.everyKm(r.item)?.let { every -> (every - driven(r, odoKm, trips, nowMs)).toInt() }
         val daysLeft = ServiceItems.everyMonths(r.item)?.let { m ->
-            val done = date(r.doneMs, zone)
-            ChronoUnit.DAYS.between(date(nowMs, zone), done.plusMonths(m.toLong())).toInt()
+            val done = date(r.doneMs.coerceAtMost(nowMs), zone)                 // done in the future = the clock was wrong then: today
+            ChronoUnit.DAYS.between(date(nowMs, zone), done.plusMonths(m.toLong())).coerceIn(-MAX_DAYS, MAX_DAYS).toInt()
         }
         val due = (kmLeft != null && kmLeft <= 0) || (daysLeft != null && daysLeft <= 0)
         val soon = (kmLeft != null && kmLeft <= SOON_KM) || (daysLeft != null && daysLeft <= SOON_DAYS)
@@ -129,10 +126,11 @@ object ServiceDue {
     }
 
     /** Km since [r]: the odometer when both ends have it, else the recorded trips that started since. */
-    private fun driven(r: ServiceRecord, odoKm: Int?, trips: List<TripRecord>, nowMs: Long): Int {
-        val then = r.odoKm
-        if (then != null && odoKm != null && odoKm >= then) return odoKm - then
-        return trips.filter { it.startMs >= r.doneMs && it.startMs <= nowMs }.sumOf { it.distanceKm }.toInt()
+    private fun driven(r: ServiceRecord, odoKm: Int?, trips: List<TripRecord>, nowMs: Long): Long {
+        val then = r.odoKm?.takeIf { it >= 0 }
+        val km = if (then != null && odoKm != null && odoKm >= then) odoKm.toLong() - then
+        else trips.filter { it.startMs >= r.doneMs && it.startMs <= nowMs }.sumOf { it.distanceKm.takeIf { d -> d.isFinite() && d > 0 } ?: 0.0 }.toLong()
+        return km.coerceIn(0, MAX_KM)
     }
 
     private fun date(ms: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()

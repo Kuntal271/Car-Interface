@@ -49,7 +49,7 @@ object LocalGrammar {
 
     /** Lower case, no punctuation, single spaces, and without the wake phrase or politeness words in front. */
     fun normalize(text: String): String {
-        // "3,200" is one number and "32.5" keeps its point (a fill-up); every other comma and dot is punctuation.
+        // "3,200" and "1,20,000" are one number each and "32.5" keeps its point (a fill-up); every other comma and dot is punctuation.
         var s = text.lowercase().replace(THOUSANDS, "").replace(NON_WORD, " ").replace(STRAY_DOT, " ").replace(SPACES, " ").trim()
         var changed = true
         while (changed) {
@@ -131,7 +131,9 @@ object LocalGrammar {
         val back = RX_SEEK_BACK.matchEntire(s) ?: RX_SEEK_BACK_AFTER.matchEntire(s)
         val m = fwd ?: back
         val n = m?.let { number(it.groupValues[1]) ?: TENS[it.groupValues[1]] }
-        val sec = n?.let { if (m.groupValues[2].startsWith("min")) it * SECONDS_PER_MINUTE else it }
+        // At most an hour, and not zero: "forward 40000000 minutes" overflowed Int into a seek backwards.
+        val sec = n?.takeIf { it in 1..MAX_SEEK_SEC }?.let { if (m.groupValues[2].startsWith("min")) it * SECONDS_PER_MINUTE else it }
+            ?.takeIf { it <= MAX_SEEK_SEC }
         return when {
             s in SEEK_BACK -> -SEEK_DEFAULT_BACK
             s in SEEK_AHEAD -> SEEK_DEFAULT_AHEAD
@@ -247,6 +249,7 @@ object LocalGrammar {
     private const val SEEK_DEFAULT_BACK = 10
     private const val SEEK_DEFAULT_AHEAD = 30
     private const val SECONDS_PER_MINUTE = 60
+    private const val MAX_SEEK_SEC = 3_600
     private val TENS = mapOf("thirty" to 30, "forty" to 40, "fifty" to 50, "sixty" to 60)
     private val RESTART = setOf("replay", "replay this", "replay this song", "replay the song", "restart", "restart the song",
         "restart song", "restart this song", "start again", "start the song again", "start over", "from the beginning", "from the start",
@@ -306,7 +309,8 @@ object LocalGrammar {
 // cost the weak SoC. Top level, not in the object, to keep the rules readable apart from the data.
 
 private val NON_WORD = Regex("[^\\p{L}\\p{M}\\p{N} .]")
-private val THOUSANDS = Regex("(?<=\\d),(?=\\d{3}(?!\\d))")
+// Western "3,200" and Indian "1,20,000" grouping: a comma before pairs of digits that end in a group of three.
+private val THOUSANDS = Regex("(?<=\\d),(?=(?:\\d{2},)*\\d{3}(?!\\d))")
 private val STRAY_DOT = Regex("(?<!\\d)\\.|\\.(?!\\d)")
 private val SPACES = Regex("\\s+")
 private val CANCEL_WORDS = setOf("cancel", "stop", "never mind", "nevermind", "forget it", "rehne do", "rahne do", "chhodo", "chodo", "kuch nahi",

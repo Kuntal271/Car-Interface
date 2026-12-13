@@ -22,4 +22,11 @@ class FormatTest {
         assertEquals(0.0, Fmt.fraction(null, 40.0, 120.0), 1e-9)
     }
     @Test fun litSegmentsRoundToNearest() { assertEquals(13, Fmt.lit(0.65, 20)); assertEquals(12, Fmt.lit(0.62, 20)); assertEquals(0, Fmt.lit(0.0, 20)); assertEquals(20, Fmt.lit(1.0, 20)) }
+
+    @Test fun aDamagedValueIsADashNotNanOrZero() {
+        for (v in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)) {
+            assertEquals(Fmt.DASH, Fmt.whole(v)); assertEquals(Fmt.DASH, Fmt.dec(v, 1)); assertEquals(Fmt.DASH, Fmt.signed(v, 2))
+            assertEquals(Fmt.DASH, Fmt.speed(v, SpeedUnit.MPH)); assertEquals(Fmt.DASH, Fmt.boost(v, PressureUnit.BAR))
+        }
+    }
 }

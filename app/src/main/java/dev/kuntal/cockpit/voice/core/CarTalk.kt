@@ -29,10 +29,12 @@ data class FuelFacts(
 
 /** The phrases, tried by [LocalGrammar] before screen names (so "car health" is not the Car screen). Input is already normalised. */
 object CarPhrases {
+    private const val MIN_LITRES = 1.0                 // "0.0000001 litres" is a mishearing, and its mileage would be millions of km/l
     private const val MAX_LITRES = 200.0
     private const val MIN_RUPEES = 10
     private const val MAX_RUPEES = 100_000
     private const val MIN_ODO = 100
+    private const val MAX_ODO = 1_999_999                // a six-digit odometer and then some; more was saved as Int.MAX_VALUE km
 
     fun parse(s: String): MegCommand? = when (s) {
         in HEALTH -> MegCommand.CarHealth
@@ -49,11 +51,11 @@ object CarPhrases {
         val w = s.split(' ').flatMap(::splitUnit)
         if (w.none { it in FUEL_WORDS }) return null
         val li = w.indices.firstOrNull { i -> w[i] in LITRES && i > 0 && num(w[i - 1]) != null } ?: return null
-        val litres = num(w[li - 1])?.takeIf { it > 0.0 && it <= MAX_LITRES } ?: return null
+        val litres = num(w[li - 1])?.takeIf { it in MIN_LITRES..MAX_LITRES } ?: return null
         val used = mutableSetOf(li - 1)
         val odoAt = w.indices.firstOrNull { i -> w.getOrNull(i + 1) in KM && num(w[i]) != null }
         odoAt?.let { used += it }
-        val odo = odoAt?.let { num(w[it])?.roundToInt() }?.takeIf { it >= MIN_ODO }
+        val odo = odoAt?.let { num(w[it])?.roundToInt() }?.takeIf { it in MIN_ODO..MAX_ODO }
         val rupees = priceAt(w, used)?.let { num(w[it])?.roundToInt() }?.takeIf { it in MIN_RUPEES..MAX_RUPEES }
         return MegCommand.LogFuel(litres, rupees, odo)
     }
@@ -68,8 +70,10 @@ object CarPhrases {
     private fun splitUnit(t: String): List<String> =
         UNIT_GLUED.matchEntire(t)?.let { listOf(it.groupValues[1], it.groupValues[2]) } ?: listOf(t)
 
-    private fun num(t: String): Double? = t.toDoubleOrNull()?.takeIf { it.isFinite() } ?: LocalGrammar.number(t)?.toDouble()
+    // Plain decimals only: toDouble also takes "3e1", "30d" and "0x1p3", which are not numbers anyone says.
+    private fun num(t: String): Double? = (if (DECIMAL.matches(t)) t.toDoubleOrNull() else null) ?: LocalGrammar.number(t)?.toDouble()
 
+    private val DECIMAL = Regex("\\d{1,12}(?:\\.\\d{1,6})?")
     private val UNIT_GLUED = Regex("^(\\d+(?:\\.\\d+)?)(l|ltr|ltrs|litre|litres|km|kms)$")
     private val LITRES = setOf("l", "litre", "litres", "liter", "liters", "ltr", "ltrs", "lit", "लीटर")
     private val KM = setOf("km", "kms", "kilometre", "kilometres", "kilometer", "kilometers")
@@ -106,7 +110,7 @@ class CarReplies(private val lang: Lang) {
     }
 
     fun fuelReport(facts: FuelFacts?): String {
-        val f = facts?.takeIf { it.fills > 0 } ?: return t(
+        val f = facts?.takeIf { it.fills > 0 }?.clean() ?: return t(
             "You haven't logged a fill-up yet. At the pump, say: filled 30 litres for 3,200.",
             "Abhi koi fill-up log nahi hua. Pump pe boliye: 30 litre bharwaya 3200 ka.",
         )
@@ -119,7 +123,7 @@ class CarReplies(private val lang: Lang) {
 
     /** Problems first; "all good" only when every reading that was read is fine. */
     fun health(c: CarFacts?): String {
-        val parts = c?.let { listOfNotNull(coolant(it), battery(it), fuel(it), faults(it)) }.orEmpty()
+        val parts = c?.clean()?.let { listOfNotNull(coolant(it), battery(it), fuel(it), faults(it)) }.orEmpty()
         if (parts.isEmpty()) return t(
             "I can't read the car right now: the OBD adapter isn't connected.", "Abhi gaadi ka data nahi mil raha: OBD adapter connected nahi hai.",
         )
@@ -183,6 +187,18 @@ class CarReplies(private val lang: Lang) {
         fun litres(l: Double) = if (l == Math.rint(l)) l.roundToInt().toString() else Fmt1.of(l)
     }
 }
+
+// A damaged reading is not read: NaN crashed roundToInt, and Infinity or -5 % were said as numbers.
+private const val MAX_V = 32.0
+private const val MIN_C = -40.0                       // what OBD-II can encode for coolant
+private const val MAX_C = 215.0
+private const val PCT = 100.0
+private const val MAX_RANGE_KM = 10_000.0
+private fun Double?.ok(range: ClosedFloatingPointRange<Double>) = this?.takeIf { it.isFinite() && it in range }
+private fun CarFacts.clean() = copy(coolantC = coolantC.ok(MIN_C..MAX_C), batteryV = batteryV.ok(0.0..MAX_V), fuelPct = fuelPct.ok(0.0..PCT),
+    rangeKm = rangeKm.ok(0.0..MAX_RANGE_KM))
+private fun FuelFacts.clean() = copy(kmPerL = kmPerL.ok(0.0..MAX_RANGE_KM), rupeesPerKm = rupeesPerKm.ok(0.0..MAX_RANGE_KM),
+    monthLitres = monthLitres.ok(0.0..MAX_RANGE_KM) ?: 0.0, monthRupees = monthRupees.coerceAtLeast(0))
 
 /**
  * The text as the voice should read it; the caption keeps the written form. A fault code "P0420" is read letter by letter ("P 0 4 2 0"),

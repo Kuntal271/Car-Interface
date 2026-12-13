@@ -29,7 +29,7 @@ data class TripRecord(
     val events: List<TripEvent>,
     val demo: Boolean = false,
 ) {
-    val durationSec: Int get() = ((endMs - startMs) / 1000).toInt()
+    val durationSec: Int get() = ((endMs - startMs) / 1000).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()      // a damaged span wrapped Int
     val avgLPer100: Double? get() = if (fuelL != null && distanceKm > 0.5) fuelL / distanceKm * 100.0 else null
     companion object { const val STEP_SEC = 5 }
 }
@@ -153,7 +153,7 @@ class FileTripStore(
 
     override fun all(): List<TripRecord> = synchronized(lock) { cache ?: load().also { cache = it } }
 
-    private fun load(): List<TripRecord> = if (!file.exists()) emptyList() else file.readLines().mapNotNull { decode(it) }.sortedByDescending { it.startMs }
+    private fun load(): List<TripRecord> = TextFiles.lines(file).mapNotNull { decode(it) }.sortedByDescending { it.startMs }
 
     override fun add(t: TripRecord) = change { list -> (listOf(t) + list.filter { it.id != t.id }).sortedByDescending { it.startMs }.take(maxTrips) }
 
@@ -164,12 +164,7 @@ class FileTripStore(
         writer.execute { write(next) }
     }
 
-    private fun write(list: List<TripRecord>) = synchronized(file) {
-        file.parentFile?.mkdirs()
-        val tmp = File(file.path + ".tmp")
-        tmp.writeText(list.joinToString("") { encode(it) + "\n" })
-        if (!tmp.renameTo(file)) { file.writeText(tmp.readText()); tmp.delete() }
-    }
+    private fun write(list: List<TripRecord>) = synchronized(file) { TextFiles.write(file, list.joinToString("") { encode(it) + "\n" }) }
 
     companion object {
         private fun d(v: Double?) = v?.toString() ?: "-"
@@ -180,11 +175,16 @@ class FileTripStore(
             t.events.joinToString(";") { "${it.kind.name},${it.atSec},${clean(it.text)}" },
         ).joinToString("\t")
 
-        fun decode(line: String): TripRecord? = try {
-            val f = line.split('\t')
+        /** "NaN" and "-5.0" parse as doubles and showed as "NaN km" or a negative average; an end before the start, a negative time. */
+        private fun sane(t: TripRecord) = t.endMs >= t.startMs && listOf(t.distanceKm, t.avgKmh, t.topKmh).all { it.isFinite() && it >= 0 }
+
+        fun decode(line: String): TripRecord? = parse(line)?.takeIf(::sane)
+
+        private fun parse(line: String): TripRecord? = try {
+            val f = TextFiles.cells(line)
             if (f.size < 10) null else TripRecord(
                 id = f[0].toLong(), startMs = f[1].toLong(), endMs = f[2].toLong(), distanceKm = f[3].toDouble(), avgKmh = f[4].toDouble(), topKmh = f[5].toDouble(),
-                maxBoostBar = f[6].toDoubleOrNull(), fuelL = f[7].toDoubleOrNull(),
+                maxBoostBar = f[6].toDoubleOrNull()?.takeIf { it.isFinite() }, fuelL = f[7].toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 },
                 points = f[8].split(';').filter { it.isNotEmpty() }.map { p -> val q = p.split(','); TripPoint(q[0].toDouble(), q.getOrNull(1)?.toDoubleOrNull(), q.getOrNull(2)?.toIntOrNull()) },
                 events = f[9].split(';').filter { it.isNotEmpty() }.map { e -> val q = e.split(',', limit = 3); TripEvent(TripEventKind.valueOf(q[0]), q[2], q[1].toInt()) },
                 demo = false,
@@ -203,9 +203,17 @@ class CompositeTripStore(private val real: TripStore, private val demo: TripStor
 /**
  * Turns the live speed samples of a real connection into [TripRecord]s: a trip starts when the car moves, ends after
  * [STOP_END_SEC] of standstill, and is dropped if shorter than [MIN_KM]. The caller must not feed it simulated samples.
+ *
+ * Samples are stamped on the monotonic clock (time since boot), but a [TripRecord] is dated on the wall clock: the trip's start is
+ * [wallNow] when it began, and its end that plus the monotonic span. Using the sample stamps as dates saved every real trip in 1970.
  */
-class TripRecorder(private val nextId: () -> Long = { System.currentTimeMillis() }) {
-    companion object { const val STOP_END_SEC = 180; const val MIN_KM = 0.3; const val MOVE_KMH = 3.0 }
+class TripRecorder(
+    private val wallNow: () -> Long = { System.currentTimeMillis() },
+    private val nextId: () -> Long = { System.currentTimeMillis() },
+) {
+    companion object { const val STOP_END_SEC = 180; const val MIN_KM = 0.3; const val MOVE_KMH = 3.0; private const val MAX_KMH = 400.0 }
+
+    private var wallStartMs = 0L
 
     private var startMs = 0L
     private var lastMs = 0L
@@ -223,11 +231,11 @@ class TripRecorder(private val nextId: () -> Long = { System.currentTimeMillis()
 
     /** Returns a finished trip when this sample closes one. */
     fun accept(s: VehicleSample): TripRecord? {
-        val v = s.speedKmh ?: return null
+        val v = speedOf(s) ?: return null
         val t = s.tsMs
         if (!active) {
             if (v < MOVE_KMH) return null
-            reset(); active = true; startMs = t; lastMs = t; lastKmh = v; nextPointMs = t
+            reset(); active = true; startMs = t; lastMs = t; lastKmh = v; nextPointMs = t; wallStartMs = wallNow()
         }
         val dt = (t - lastMs).coerceAtLeast(0)
         if (dt > 30_000) { val r = finish(lastMs); active = false; return r }          // adapter was gone: close what we have
@@ -241,6 +249,9 @@ class TripRecorder(private val nextId: () -> Long = { System.currentTimeMillis()
         return null
     }
 
+    /** A speed a car can have, else null: a NaN started a trip of NaN km that was then saved. */
+    private fun speedOf(s: VehicleSample) = s.speedKmh?.takeIf { it.isFinite() && it in 0.0..MAX_KMH }
+
     /** Close the trip now (ignition off, app stopping). */
     fun flush(): TripRecord? { if (!active) return null; val r = finish(lastMs); active = false; return r }
 
@@ -252,7 +263,7 @@ class TripRecorder(private val nextId: () -> Long = { System.currentTimeMillis()
             add(TripEvent(TripEventKind.TopSpeed, "Top speed ${top.roundToInt()} km/h", topAt))
             if (longestStop >= 60) add(TripEvent(TripEventKind.LongestStop, "Longest stop \u00B7 ${(longestStop / 60).roundToInt()} min", ((endMs - startMs) / 1000).toInt()))
         }
-        return TripRecord(nextId(), startMs, endMs, km, km / durH, top, maxBoost, null, points.toList(), ev)
+        return TripRecord(nextId(), wallStartMs, wallStartMs + (endMs - startMs).coerceAtLeast(0), km, km / durH, top, maxBoost, null, points.toList(), ev)
     }
 
     private fun reset() { km = 0.0; top = 0.0; maxBoost = null; stopSec = 0.0; longestStop = 0.0; points.clear(); peakAt = 0; topAt = 0 }
