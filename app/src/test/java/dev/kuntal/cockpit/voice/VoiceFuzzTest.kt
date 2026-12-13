@@ -92,7 +92,7 @@ class VoiceFuzzTest {
 
     @Test fun hostileTranscriptsNeverThrowOrSayNonsense() {
         val fixed = listOf(
-            "", " ", "\t\n", "x".repeat(10_000), "call " + "a ".repeat(5_000), "😀🚗💨", "؟؟؟", "שלום עולם", "गाना बदलो", "​‌‍⁠",
+            "", " ", "\t\n", "x".repeat(10_000), "call " + "a ".repeat(5_000), "😀🚗💨", "؟؟؟", "שלום עולם", "गाना बदलो", "\u200B\u200C\u200D\u2060",
             "filled 1e309 litres", "filled -5 litres for 0", "filled 0.0000001 litres", "filled 0.01 litres for 500", "set volume to 99999999999999999999",
             "volume 1,000,000", "filled 30 litres for 3,200 at 9,99,99,99,999 km", "filled 30 litres at 99999999999 km", "filled 1e2 litres",
             "filled 30 litres for 1e5", "filled 3e1 litres", "filled 0x1e litres", "filled 30d litres", "filled 30f litres for 3000",
@@ -109,7 +109,7 @@ class VoiceFuzzTest {
             "hey", "meg", "filled", "litres", "l", "petrol", "for", "rs", "rupees", "km", "at", "ka", "volume", "to", "set", "forward", "back",
             "seconds", "minutes", "call", "play", "navigate", "raste", "mein", "karo", "oil", "change", "done", "insurance", "renewed", "what", "s",
             "due", "mileage", "how", "car", "the", "na", "please", "1", "0", "-5", "30", "3,200", "1,20,000", "99999999999", "1e309", "0.0000001",
-            "32.5", "4.", ".5", "NaN", "Infinity", "thirty", "ek", "do", "bees", "😀", "​", "गाना", "पेट्रोल", "लीटर",
+            "32.5", "4.", ".5", "NaN", "Infinity", "thirty", "ek", "do", "bees", "😀", "\u200B", "गाना", "पेट्रोल", "लीटर",
         )
         val rnd = Random(20261213)
         repeat(6_000) { check(List(rnd.nextInt(0, 12)) { words[rnd.nextInt(words.size)] }.joinToString(if (rnd.nextInt(10) == 0) "  " else " ")) }

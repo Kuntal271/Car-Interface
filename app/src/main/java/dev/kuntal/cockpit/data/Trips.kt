@@ -175,13 +175,15 @@ class FileTripStore(
             t.events.joinToString(";") { "${it.kind.name},${it.atSec},${clean(it.text)}" },
         ).joinToString("\t")
 
-        /** A finite, non-negative number: "NaN" and "-5.0" parse as doubles and showed as "NaN km" or a negative average. */
-        private fun amount(s: String) = s.toDouble().takeIf { it.isFinite() && it >= 0 } ?: throw NumberFormatException(s)
+        /** "NaN" and "-5.0" parse as doubles and showed as "NaN km" or a negative average; an end before the start, a negative time. */
+        private fun sane(t: TripRecord) = t.endMs >= t.startMs && listOf(t.distanceKm, t.avgKmh, t.topKmh).all { it.isFinite() && it >= 0 }
 
-        fun decode(line: String): TripRecord? = try {
+        fun decode(line: String): TripRecord? = parse(line)?.takeIf(::sane)
+
+        private fun parse(line: String): TripRecord? = try {
             val f = TextFiles.cells(line)
-            if (f.size < 10 || f[2].toLong() < f[1].toLong()) null else TripRecord(
-                id = f[0].toLong(), startMs = f[1].toLong(), endMs = f[2].toLong(), distanceKm = amount(f[3]), avgKmh = amount(f[4]), topKmh = amount(f[5]),
+            if (f.size < 10) null else TripRecord(
+                id = f[0].toLong(), startMs = f[1].toLong(), endMs = f[2].toLong(), distanceKm = f[3].toDouble(), avgKmh = f[4].toDouble(), topKmh = f[5].toDouble(),
                 maxBoostBar = f[6].toDoubleOrNull()?.takeIf { it.isFinite() }, fuelL = f[7].toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 },
                 points = f[8].split(';').filter { it.isNotEmpty() }.map { p -> val q = p.split(','); TripPoint(q[0].toDouble(), q.getOrNull(1)?.toDoubleOrNull(), q.getOrNull(2)?.toIntOrNull()) },
                 events = f[9].split(';').filter { it.isNotEmpty() }.map { e -> val q = e.split(',', limit = 3); TripEvent(TripEventKind.valueOf(q[0]), q[2], q[1].toInt()) },
@@ -229,7 +231,7 @@ class TripRecorder(
 
     /** Returns a finished trip when this sample closes one. */
     fun accept(s: VehicleSample): TripRecord? {
-        val v = s.speedKmh?.takeIf { it.isFinite() && it in 0.0..MAX_KMH } ?: return null      // NaN started a trip of NaN km that was saved
+        val v = speedOf(s) ?: return null
         val t = s.tsMs
         if (!active) {
             if (v < MOVE_KMH) return null
@@ -246,6 +248,9 @@ class TripRecorder(
         if (stopSec >= STOP_END_SEC) { val r = finish(t - (stopSec * 1000).toLong()); active = false; return r }
         return null
     }
+
+    /** A speed a car can have, else null: a NaN started a trip of NaN km that was then saved. */
+    private fun speedOf(s: VehicleSample) = s.speedKmh?.takeIf { it.isFinite() && it in 0.0..MAX_KMH }
 
     /** Close the trip now (ignition off, app stopping). */
     fun flush(): TripRecord? { if (!active) return null; val r = finish(lastMs); active = false; return r }

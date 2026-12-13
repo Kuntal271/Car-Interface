@@ -11,7 +11,7 @@ import java.io.IOException
 internal object TextFiles {
     /** The file's lines without a byte-order mark (an editor's "UTF-8 with BOM" hid the first record), or empty when unreadable. */
     fun lines(file: File): List<String> = try {
-        if (file.isFile) file.readLines().let { l -> if (l.isEmpty()) l else listOf(l[0].removePrefix(BOM)) + l.drop(1) } else emptyList()
+        if (file.isFile) file.readText().removePrefix(BOM).lines() else emptyList()
     } catch (_: IOException) {
         emptyList()
     }
@@ -30,5 +30,5 @@ internal object TextFiles {
     /** Tab-separated cells, each without the spaces and the "\r" a Windows editor or a copy leaves (the last cell's number was lost). */
     fun cells(line: String): List<String> = line.split('\t').map { it.trim() }
 
-    private const val BOM = "﻿"
+    private const val BOM = "\uFEFF"
 }

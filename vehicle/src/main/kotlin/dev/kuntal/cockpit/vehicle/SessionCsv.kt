@@ -45,8 +45,8 @@ object SessionCsv {
             if (c[i].isEmpty()) continue
             val d = c[i].toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
             // A number no car reports (an edited or damaged file: speed 1e9, fuel 500 %) is unknown, as from the adapter.
-            if (!PidDecoder.plausible(PIDS[i - 1], d)) continue
-            v[i - 1] = d; present[i - 1] = true
+            present[i - 1] = PidDecoder.plausible(PIDS[i - 1], d)
+            v[i - 1] = d
         }
         val g = List(v.size) { if (present[it]) v[it] else null }
         var i = 0

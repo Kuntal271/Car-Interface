@@ -127,8 +127,8 @@ object ServiceDue {
 
     /** Km since [r]: the odometer when both ends have it, else the recorded trips that started since. */
     private fun driven(r: ServiceRecord, odoKm: Int?, trips: List<TripRecord>, nowMs: Long): Long {
-        val then = r.odoKm
-        val km = if (then != null && odoKm != null && then >= 0 && odoKm >= then) odoKm.toLong() - then
+        val then = r.odoKm?.takeIf { it >= 0 }
+        val km = if (then != null && odoKm != null && odoKm >= then) odoKm.toLong() - then
         else trips.filter { it.startMs >= r.doneMs && it.startMs <= nowMs }.sumOf { it.distanceKm.takeIf { d -> d.isFinite() && d > 0 } ?: 0.0 }.toLong()
         return km.coerceIn(0, MAX_KM)
     }

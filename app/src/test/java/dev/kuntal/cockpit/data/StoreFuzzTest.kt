@@ -18,7 +18,7 @@ class StoreFuzzTest {
 
     private fun junkLine(rnd: Random): String {
         val cells = listOf("1", "-1", "0", "", "-", "NaN", "Infinity", "-Infinity", "1e309", "9223372036854775807", "99999999999", "30.5",
-            "oil", "puc", "tyres", "nope", "﻿1", "2\r", "\u0000", "😀", "3,200", " 7 ", "0x10")
+            "oil", "puc", "tyres", "nope", "\uFEFF1", "2\r", "\u0000", "😀", "3,200", " 7 ", "0x10")
         return List(rnd.nextInt(0, 8)) { cells[rnd.nextInt(cells.size)] }.joinToString(if (rnd.nextInt(8) == 0) "\t\t" else "\t")
     }
 
@@ -44,12 +44,12 @@ class StoreFuzzTest {
 
     @Test fun aBomAndWindowsLineEndsKeepEveryField() {
         val f = tmp("fuel.tsv")
-        f.writeText("﻿1\t1000\t30.0\t3200\t48000\r\n2\t2000\t20.0\t-\t48400\r\n")
+        f.writeText("\uFEFF1\t1000\t30.0\t3200\t48000\r\n2\t2000\t20.0\t-\t48400\r\n")
         val fills = FileFuelLog(f).all()
         assertEquals(listOf(2L, 1L), fills.map { it.id })
         assertEquals(listOf(48_400, 48_000), fills.map { it.odoKm })
         val s = tmp("service.tsv")
-        s.writeText("﻿oil\t1000\t38500\r\n")
+        s.writeText("\uFEFFoil\t1000\t38500\r\n")
         assertEquals(listOf(ServiceRecord(ServiceItems.OIL, 1000, 38_500)), FileServiceLog(s).all())
     }
 

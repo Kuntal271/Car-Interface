@@ -135,13 +135,6 @@ class CarReplies(private val lang: Lang) {
 
     private class Part(val text: String, val bad: Boolean = false)
 
-    // A damaged reading is not read: NaN crashed roundToInt, and Infinity or -5 % were said as numbers.
-    private fun Double?.ok(range: ClosedFloatingPointRange<Double>) = this?.takeIf { it.isFinite() && it in range }
-    private fun CarFacts.clean() = copy(coolantC = coolantC.ok(MIN_C..MAX_C), batteryV = batteryV.ok(0.0..MAX_V), fuelPct = fuelPct.ok(0.0..PCT),
-        rangeKm = rangeKm.ok(0.0..MAX_RANGE_KM))
-    private fun FuelFacts.clean() = copy(kmPerL = kmPerL.ok(0.0..MAX_RANGE_KM), rupeesPerKm = rupeesPerKm.ok(0.0..MAX_RANGE_KM),
-        monthLitres = monthLitres.ok(0.0..MAX_RANGE_KM) ?: 0.0, monthRupees = monthRupees.coerceAtLeast(0))
-
     private fun coolant(c: CarFacts): Part? = c.coolantC?.let { v ->
         val d = v.roundToInt()
         when {
@@ -188,17 +181,24 @@ class CarReplies(private val lang: Lang) {
         const val LOW_V = 11.8
         const val FUEL_LOW_PCT = 12.0
         const val ROUND_KM = 5
-        const val MAX_V = 32.0
-        const val MIN_C = -40.0                       // what OBD-II can encode for coolant
-        const val MAX_C = 215.0
-        const val PCT = 100.0
-        const val MAX_RANGE_KM = 10_000.0
         fun roundTo5(km: Double) = (km / ROUND_KM).roundToInt() * ROUND_KM
         fun grouped(n: Int) = String.format(Locale.US, "%,d", n)
         /** Whole litres without ".0", else one decimal. */
         fun litres(l: Double) = if (l == Math.rint(l)) l.roundToInt().toString() else Fmt1.of(l)
     }
 }
+
+// A damaged reading is not read: NaN crashed roundToInt, and Infinity or -5 % were said as numbers.
+private const val MAX_V = 32.0
+private const val MIN_C = -40.0                       // what OBD-II can encode for coolant
+private const val MAX_C = 215.0
+private const val PCT = 100.0
+private const val MAX_RANGE_KM = 10_000.0
+private fun Double?.ok(range: ClosedFloatingPointRange<Double>) = this?.takeIf { it.isFinite() && it in range }
+private fun CarFacts.clean() = copy(coolantC = coolantC.ok(MIN_C..MAX_C), batteryV = batteryV.ok(0.0..MAX_V), fuelPct = fuelPct.ok(0.0..PCT),
+    rangeKm = rangeKm.ok(0.0..MAX_RANGE_KM))
+private fun FuelFacts.clean() = copy(kmPerL = kmPerL.ok(0.0..MAX_RANGE_KM), rupeesPerKm = rupeesPerKm.ok(0.0..MAX_RANGE_KM),
+    monthLitres = monthLitres.ok(0.0..MAX_RANGE_KM) ?: 0.0, monthRupees = monthRupees.coerceAtLeast(0))
 
 /**
  * The text as the voice should read it; the caption keeps the written form. A fault code "P0420" is read letter by letter ("P 0 4 2 0"),
