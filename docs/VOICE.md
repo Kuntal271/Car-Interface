@@ -355,6 +355,36 @@ keeps Claude's tool choice accurate and the cached prefix small.
 There is deliberately **no** action that clears fault codes, sends a raw OBD command, or touches `CommandGuard`. Asked to "clear the
 codes", Meg says: "I can read codes but never clear them. A garage tool can."
 
+**Built (offline grammar, `voice/core/CarTalk.kt`):**
+
+| Command | Example phrases | What she does |
+| --- | --- | --- |
+| `CarHealth` | "how's the car?", "check the car", "gaadi kaisi hai" | One sentence from the live readings: problems first ("Heads up: the battery isn't charging, 12.1 volts, …"), else "All good. Engine 90 degrees, battery charging at 14.2 volts, fuel 62 percent, about 410 km left, and no fault codes." Without adapter data she says so. |
+| `LogFuel` | "filled 30 litres for 3,200", "30 litre petrol dalwaya 3200 ka", "filled 25 litres for 2,650 at 45,210 km" | Saves a fill-up to the fuel log (litres required; price and odometer optional) and says the price per litre. |
+| `FuelReport` | "what's my mileage?", "mileage kitna hai", "fuel stats" | Mileage (km/l), cost per km and this month's spend from the fuel log. |
+
+#### 4.3a Proactive alerts (built)
+
+Meg speaks first when the car needs the driver (`data/CarAlerts.kt`, wired in `MegCar.kt`). Each condition is an episode: said once
+when it starts, then not again until it has cleared (hysteresis) and 15 minutes have passed. The amber line on her layer names it.
+
+| Alert | Fires | Clears | She says (example) |
+| --- | --- | --- | --- |
+| Engine hot | coolant ≥ 105 °C | < 100 °C | "The engine is running hot, 108 degrees. Pull over when it's safe and let it idle with the AC off." |
+| Battery not charging | engine running and < 12.6 V for 30 s | ≥ 13.2 V | "The battery isn't charging: 12.1 volts with the engine running. Get the alternator checked soon." |
+| Fuel low | fuel < 12 % | ≥ 15 % | "Fuel is low, 10 percent. About 70 km left. Say "find a petrol pump" when you're ready." (range from the fuel log's mileage) |
+| Battery low | engine off and < 11.8 V for 30 s | ≥ 12.2 V | "The battery is low, 11.5 volts. Start the engine soon, or it may not crank next time." |
+| New fault code | a code not announced before | the code goes away | "The engine computer has a new fault code, P0420: catalyst efficiency below threshold, bank 1. Details are on the Diagnostics screen." |
+
+- Announced codes are remembered across restarts (preferences `meg_alerts`), so a stored code is not repeated every morning; demo codes
+  are kept apart from the car's own. Captions show "P0420"; the voice reads it letter by letter (`SpokenForm`).
+- She waits until she is free: never during a turn or a phone call. Several waiting alerts are said most urgent first, and one that
+  waited more than 10 minutes is dropped (it may no longer be true). The first alert comes 8 s after start, after her wake word.
+- Settings → Display → "Meg speaks car alerts" turns them off; the screen overlays (Overlays.kt) stay either way.
+- Fuel log: Trips → Trip B card → "Fuel log". Mileage uses the full-tank method (the litres of a fill are what was burned since the
+  one before, so the first fill's litres do not count); the distance is the odometer when both fills have it, else the recorded trips.
+  It is honest only when each fill tops the tank up. Stored in `fuel.tsv`; Demo data adds two invented fills (14.2 km/l).
+
 ### 4.4 Settings (every field of `Settings`)
 
 | Action | Parameters | Covers |

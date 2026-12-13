@@ -21,7 +21,7 @@ object LocalGrammar {
 
     /** Commands about the car and the player, tried first: their phrases are fixed and must never become a search. */
     private fun controls(s: String): MegCommand? =
-        CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: goHome(s) ?: openScreen(s)
+        CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: CarPhrases.parse(s) ?: goHome(s) ?: openScreen(s)
 
     /** Then the ones that carry a name: a contact, a video, a place nearby, a song, a destination. */
     private fun places(s: String): MegCommand? {
@@ -48,7 +48,8 @@ object LocalGrammar {
 
     /** Lower case, no punctuation, single spaces, and without the wake phrase or politeness words in front. */
     fun normalize(text: String): String {
-        var s = text.lowercase().replace(NON_WORD, " ").replace(SPACES, " ").trim()
+        // "3,200" is one number and "32.5" keeps its point (a fill-up); every other comma and dot is punctuation.
+        var s = text.lowercase().replace(THOUSANDS, "").replace(NON_WORD, " ").replace(STRAY_DOT, " ").replace(SPACES, " ").trim()
         var changed = true
         while (changed) {
             changed = false
@@ -303,7 +304,9 @@ object LocalGrammar {
 // ---- LocalGrammar's patterns and phrase sets, compiled once: parse runs on every turn, and building ~40 Regex objects each time
 // cost the weak SoC. Top level, not in the object, to keep the rules readable apart from the data.
 
-private val NON_WORD = Regex("[^\\p{L}\\p{M}\\p{N} ]")
+private val NON_WORD = Regex("[^\\p{L}\\p{M}\\p{N} .]")
+private val THOUSANDS = Regex("(?<=\\d),(?=\\d{3}(?!\\d))")
+private val STRAY_DOT = Regex("(?<!\\d)\\.|\\.(?!\\d)")
 private val SPACES = Regex("\\s+")
 private val CANCEL_WORDS = setOf("cancel", "stop", "never mind", "nevermind", "forget it", "rehne do", "rahne do", "chhodo", "chodo", "kuch nahi",
     "ruko", "रहने दो", "छोड़ो", "कुछ नहीं", "रुको")

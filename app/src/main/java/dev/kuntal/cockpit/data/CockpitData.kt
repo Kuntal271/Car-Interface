@@ -19,9 +19,12 @@ class CockpitData(
     val audio: AudioSettings? = if (demo) MockAudioSettings(AudioState(preset = "Punch", bands = AudioPresets.bands("Punch")!!)) else null,
     val diag: DiagSource? = if (demo) MockDiagSource() else ObdDiagSource(),
     val cruise: CruiseSource? = if (demo) MockCruise() else null,
+    realFuel: FuelLog = MemoryFuelLog(),
 ) {
     val radar: RadarSource? = canbox?.let { CanboxRadar(it) }
     val trips: TripStore = CompositeTripStore(realTrips, if (demo) MockTripStore(nowMs, zone, seed) else null)
+    /** The owner's fill-ups, plus two invented ones with Demo data (so mileage has something to show). */
+    val fuel: FuelLog = CompositeFuelLog(realFuel, if (demo) MockFuelLog(nowMs, zone) else null)
 }
 
 /** In-memory store for tests and snapshot mode. */

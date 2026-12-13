@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.Fmt
+import dev.kuntal.cockpit.data.FuelFill
+import dev.kuntal.cockpit.data.FuelStats
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.TripEventKind
 import dev.kuntal.cockpit.data.TripFmt
@@ -70,6 +72,8 @@ private enum class TripFilter(val label: String) { All("All"), Week("Week") }
 fun TripsScreen(
     state: State<VehicleUiState>, data: CockpitData, nowMs: Long, zone: ZoneId,
     onExport: (List<TripRecord>) -> String, onNotice: (String) -> Unit,
+    /** Today, for the fuel figures ([nowMs] is when the app started): "since the last fill", "this month". */
+    clock: () -> Long = System::currentTimeMillis,
 ) {
     val p = LocalPalette.current
     val st = LocalSettings.current
@@ -79,7 +83,11 @@ fun TripsScreen(
     var filter by rememberSaveable { mutableStateOf(TripFilter.All) }
     var sel by rememberSaveable { mutableIntStateOf(0) }
     var armed by remember { mutableStateOf(false) }
+    var fuelView by rememberSaveable { mutableStateOf(false) }
+    var fuelVersion by remember { mutableIntStateOf(0) }
     val all = remember(data, version) { data.trips.all() }
+    val fills = remember(data, fuelVersion) { data.fuel.all() }
+    val fuel = remember(fills, all) { FuelStats.of(fills, all, clock(), zone) }
     val shown = remember(all, filter) { if (filter == TripFilter.All) all else all.filter { TripFmt.isWeek(it, nowMs, zone) } }
     val cur = shown.getOrNull(sel.coerceIn(0, (shown.size - 1).coerceAtLeast(0)))
 
@@ -90,16 +98,16 @@ fun TripsScreen(
             Box(Modifier.at(265, 136).size(229.dp, 138.dp).card())
             Txt("Trip A", 19, 21, p.dim, Modifier.at(48, 156))
             Txt("Trip B", 19, 21, p.dim, Modifier.at(289, 156))
+            Icon(Ic.Fuel, 20, p.cyan, Modifier.at(380, 156))
             Box(Modifier.at(24, 286).size(470.dp, 490.dp).card())
             Box(Modifier.at(518, 80).size(626.dp, 265.dp).card())
             Box(Modifier.at(518, 357).size(626.dp, 193.dp).card())
             Box(Modifier.at(518, 562).size(626.dp, 138.dp).card())
-            Txt("Speed & boost", 19, 21, p.dim, Modifier.at(542, 370))
         }
         TabPills(309, 78, TripFilter.entries, filter, { it.label }) { filter = it; sel = 0 }
         if (data.demo) DemoMark(110, 86)
 
-        // Trip A (real: the OBD trip counters) and Trip B (demo only: there is no odometer-based source)
+        // Trip A (real: the OBD trip counters) and Trip B (the recorded trips since the last fill-up in the fuel log)
         Box(Modifier.at(160, 138).size(93.dp, 56.dp).tap { TripResets.a.set(true); onNotice("Trip A reset") })
         Txt("Reset", 19, 21, p.cyan, Modifier.at(180, 156))
         ValueUnit(
@@ -108,14 +116,7 @@ fun TripsScreen(
             unit = { Txt(if (u == SpeedUnit.KMH) "km" else "mi", 23, 28, p.dim, family = cond) },
         )
         LiveTxt({ TripFmt.duration(state.value.trip.elapsedSec.toInt()) + " \u00B7 since ignition" }, 20, 24, p.dim, Modifier.at(48, 230).width(181.dp), cond)
-        if (data.demo) {
-            Txt("Reset", 19, 21, p.cyan, Modifier.at(421, 156))
-            ValueUnit(289, 223, value = { Txt("1,204", 38, 34, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt(if (u == SpeedUnit.KMH) "km" else "mi", 23, 28, p.dim, family = cond) })
-            Txt("since last refuel", 20, 24, p.dim, Modifier.at(289, 230), cond)
-        } else {
-            Txt(Fmt.DASH, 38, 34, p.dim, Modifier.at(289, 190), cond, FontWeight.Bold)
-            Txt("No refuel counter yet", 20, 24, p.dim, Modifier.at(289, 230), cond)
-        }
+        SinceFillUp(fuel.kmSinceLast, u, fuelView) { fuelView = !fuelView; armed = false }
 
         if (shown.isEmpty()) {
             WaitingCard(24, 286, 470, 490, Ic.Route, "No trips yet", "Trips are recorded while the app is connected to the car's OBD adapter and the car moves.")
@@ -124,7 +125,8 @@ fun TripsScreen(
                 itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
                     val on = t === cur
                     Box(
-                        Modifier.size(454.dp, 80.dp).tap { sel = i; armed = false }.then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else Modifier),
+                        Modifier.size(454.dp, 80.dp).tap { sel = i; armed = false; fuelView = false }
+                            .then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else Modifier),
                     ) {
                         val fg = if (on) p.onAccent else p.text; val sub = if (on) p.onAccent else p.dim
                         Txt(TripFmt.title(t.startMs, nowMs, zone), 22, 26, fg, Modifier.at(14, 15), weight = FontWeight.SemiBold)
@@ -136,7 +138,14 @@ fun TripsScreen(
             }
         }
 
-        if (cur != null) Detail(cur, nowMs, zone, u, st.pressureUnit, armed, onExport = {
+        if (fuelView) {
+            FuelPanel(fills, fuel, nowMs, zone, data.demo, onSave = { l, rs ->
+                val now = System.currentTimeMillis()
+                data.fuel.add(FuelFill(now, now, l.toDouble(), rs.takeIf { it > 0 }))
+                fuelVersion++
+                onNotice(loggedNotice(l, rs))
+            }, onDeleteLatest = { fills.firstOrNull()?.let { data.fuel.delete(it.id); fuelVersion++; onNotice("Fill-up removed") } })
+        } else if (cur != null) Detail(cur, nowMs, zone, u, st.pressureUnit, armed, onExport = {
             onNotice(onExport(listOf(cur)))
         }, onDelete = {
             if (!armed) { armed = true; onNotice("Tap Delete again to remove this trip") }
@@ -144,6 +153,28 @@ fun TripsScreen(
         }, onExportAll = { onNotice(onExport(shown)) })
         else {
             WaitingCard(518, 80, 626, 620, Ic.Route, "Nothing to show", "Pick a trip on the left once there is one.")
+        }
+    }
+}
+
+/** Trip B: the recorded trips since the last fill-up in the fuel log; its link opens the log on the right. */
+@Composable
+private fun SinceFillUp(km: Double?, u: SpeedUnit, fuelView: Boolean, onToggle: () -> Unit) {
+    val p = LocalPalette.current
+    val cond = CockpitFonts.Condensed
+    Box {
+        Box(Modifier.at(370, 138).size(124.dp, 56.dp).tap(onToggle))
+        Txt(if (fuelView) "Trips" else "Fuel log", 19, 21, p.cyan, Modifier.at(406, 156))
+        if (km != null) {
+            ValueUnit(
+                289, 223,
+                value = { Txt(Fmt.distance(km, u), 38, 34, p.text, family = cond, weight = FontWeight.Bold, tnum = true) },
+                unit = { Txt(if (u == SpeedUnit.KMH) "km" else "mi", 23, 28, p.dim, family = cond) },
+            )
+            Txt("since last fill-up", 20, 24, p.dim, Modifier.at(289, 230), cond)
+        } else {
+            Txt(Fmt.DASH, 38, 34, p.dim, Modifier.at(289, 190), cond, FontWeight.Bold)
+            Txt("No fill-ups logged yet", 20, 24, p.dim, Modifier.at(289, 230), cond)
         }
     }
 }
@@ -175,6 +206,7 @@ private fun Detail(
         unit = { Txt("L/100 km", 23, 28, p.dim, family = cond) },
     )
 
+    Txt("Speed & boost", 19, 21, p.dim, Modifier.at(542, 370))
     Chart(t, u)
 
     // events

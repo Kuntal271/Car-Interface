@@ -10,6 +10,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.SpeakQueue
+import dev.kuntal.cockpit.voice.core.SpokenForm
 import java.util.Locale
 
 /**
@@ -59,7 +60,7 @@ class MegSpeaker(private val ctx: Context) {
     fun speak(text: String, lang: Lang, onDone: () -> Unit) {
         prepare()
         if (text.isBlank()) { onDone(); return }
-        queue.request(Utterance(text, lang, onDone), ::speakNow)
+        queue.request(Utterance(SpokenForm.of(text), lang, onDone), ::speakNow)
     }
 
     private fun speakNow(u: Utterance) {

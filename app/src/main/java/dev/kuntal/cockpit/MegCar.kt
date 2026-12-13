@@ -1,0 +1,105 @@
+package dev.kuntal.cockpit
+
+import android.content.Context
+import android.os.SystemClock
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.rememberUpdatedState
+import dev.kuntal.cockpit.data.AlertQueue
+import dev.kuntal.cockpit.data.CarAlert
+import dev.kuntal.cockpit.data.CarAlerts
+import dev.kuntal.cockpit.data.CockpitData
+import dev.kuntal.cockpit.data.FuelEstimate
+import dev.kuntal.cockpit.data.FuelFill
+import dev.kuntal.cockpit.data.FuelStats
+import dev.kuntal.cockpit.data.Link
+import dev.kuntal.cockpit.data.SeenCodes
+import dev.kuntal.cockpit.data.VehicleUiState
+import dev.kuntal.cockpit.voice.android.MegController
+import dev.kuntal.cockpit.voice.core.CarFacts
+import dev.kuntal.cockpit.voice.core.FuelFacts
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** What Meg knows about the car and the fuel log, built from the app's own state (docs/VOICE.md, "Car talk"). */
+object MegCar {
+    private const val LITRES_PER_100 = 100.0
+
+    /** Null when no vehicle data is coming in: she then says the adapter is not connected rather than reading stale numbers. */
+    fun car(s: VehicleUiState, data: CockpitData): CarFacts? {
+        val smp = s.sample ?: return null
+        if (s.link != Link.Connected && s.link != Link.Simulated) return null
+        val kmpl = stats(data).kmPerL
+        return CarFacts(
+            coolantC = smp.coolantC, batteryV = smp.batteryV, running = (smp.rpm ?: 0.0) >= CarAlerts.ENGINE_RUNNING_RPM,
+            fuelPct = smp.fuelPct, rangeKm = kmpl?.let { FuelEstimate.rangeKm(smp.fuelPct, LITRES_PER_100 / it) },
+            faults = data.diag?.faults()?.map { it.code },
+        )
+    }
+
+    fun fuel(data: CockpitData): FuelFacts = stats(data).let { FuelFacts(it.fills, it.kmPerL, it.rupeesPerKm, it.monthRupees, it.monthLitres) }
+
+    fun stats(data: CockpitData, nowMs: Long = System.currentTimeMillis()): FuelStats = FuelStats.of(data.fuel.all(), data.trips.all(), nowMs)
+
+    fun log(data: CockpitData, litres: Double, rupees: Int?, odoKm: Int?) {
+        val now = System.currentTimeMillis()
+        data.fuel.add(FuelFill(now, now, litres, rupees, odoKm))
+    }
+}
+
+/** The codes already announced, in the app's preferences: one comma-separated string. */
+class PrefsSeenCodes(ctx: Context) : SeenCodes {
+    private val prefs = ctx.applicationContext.getSharedPreferences("meg_alerts", Context.MODE_PRIVATE)
+    override fun load(): Set<String> = prefs.getString(KEY, "").orEmpty().split(',').filter { it.isNotBlank() }.toSet()
+    override fun save(codes: Set<String>) { prefs.edit().putString(KEY, codes.sorted().joinToString(",")).apply() }
+    private companion object { const val KEY = "seen" }
+}
+
+/**
+ * One second of the alert loop: the readings through [CarAlerts], into the queue, and the most urgent waiting alert out when Meg
+ * is free. [kmPerL] is the fuel log's mileage (for the range), refreshed by the caller. Main thread only.
+ */
+class AlertTicker(private val alerts: CarAlerts, private val queue: AlertQueue = AlertQueue()) {
+    fun faults(codes: List<dev.kuntal.cockpit.data.Dtc>?, demo: Boolean, nowMs: Long, on: Boolean) {
+        val a = alerts.faults(codes, if (demo) CarAlerts.DEMO_PREFIX else "") ?: return
+        if (on) queue.add(a, nowMs)
+    }
+
+    /** The alert to say now, or null. [free]: Meg is idle and there is no call. */
+    fun tick(s: VehicleUiState, nowMs: Long, kmPerL: Double?, on: Boolean, free: () -> Boolean): CarAlert? {
+        val live = s.link == Link.Connected || s.link == Link.Simulated
+        val fresh = if (live) alerts.check(s.sample, nowMs, kmPerL) else emptyList()
+        if (!on) { queue.clear(); return null }                 // switched off: nothing stale is said when it comes back on
+        fresh.forEach { queue.add(it, nowMs) }
+        return if (!queue.isEmpty() && free()) queue.next(nowMs) else null
+    }
+}
+
+/**
+ * Meg speaks up first: once a second the readings go through [CarAlerts], new fault codes as they are read, and whatever is waiting
+ * is spoken when she is free (not in a turn, no call). Starts after Meg herself, so a warning never talks over the start-up.
+ */
+@Composable
+fun CarAlertsEffect(ctx: Context, meg: MegController, state: State<VehicleUiState>, data: CockpitData, enabled: Boolean) {
+    val on = rememberUpdatedState(enabled)
+    LaunchedEffect(data) {
+        if (DebugHooks.snapshot) return@LaunchedEffect
+        val ticker = AlertTicker(CarAlerts(PrefsSeenCodes(ctx)))
+        val diag = data.diag
+        if (diag != null) launch { diag.updates().collect { ticker.faults(it, diag.demo, SystemClock.elapsedRealtime(), on.value) } }
+        delay(MainActivity.MEG_START_DELAY_MS + FIRST_ALERT_AFTER_MS)
+        var kmpl: Double? = null
+        var kmplAt = Long.MIN_VALUE / 2
+        while (true) {
+            val t = SystemClock.elapsedRealtime()
+            if (t - kmplAt > MILEAGE_EVERY_MS) { kmpl = MegCar.stats(data).kmPerL; kmplAt = t }
+            ticker.tick(state.value, t, kmpl, on.value) { meg.canAnnounce }?.let { meg.announce(it.title, it.says) }
+            delay(TICK_MS)
+        }
+    }
+}
+
+private const val TICK_MS = 1_000L
+private const val FIRST_ALERT_AFTER_MS = 3_000L
+private const val MILEAGE_EVERY_MS = 60_000L

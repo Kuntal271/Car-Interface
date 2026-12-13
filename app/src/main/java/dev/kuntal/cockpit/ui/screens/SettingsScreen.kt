@@ -117,8 +117,11 @@ private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Chips(Standby.CHOICES, s.standbyMin, { Standby.label(it) }) { v -> set { it.copy(standbyMin = v) } }
     }
     // Needs freeform windows switched on once over adb (docs/INSTALL.md); without them the apps open full screen whatever this says.
-    SettingRow(X, Y0 + 360, "Open music apps in a window", "YouTube Music and YouTube beside the dock", last = true) {
+    SettingRow(X, Y0 + 360, "Open music apps in a window", "YouTube Music and YouTube beside the dock") {
         Chips(listOf(true, false), s.musicInWindow, { if (it) "On" else "Off" }) { v -> set { it.copy(musicInWindow = v) } }
+    }
+    SettingRow(X, Y0 + 432, "Meg speaks car alerts", "Engine hot, battery, low fuel and new fault codes", last = true) {
+        Chips(listOf(true, false), s.spokenAlerts, { if (it) "On" else "Off" }) { v -> set { it.copy(spokenAlerts = v) } }
     }
 }
 

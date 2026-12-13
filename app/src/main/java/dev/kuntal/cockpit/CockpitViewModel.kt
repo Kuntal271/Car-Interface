@@ -5,8 +5,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.CockpitData
+import dev.kuntal.cockpit.data.FileFuelLog
 import dev.kuntal.cockpit.data.FileTripStore
 import dev.kuntal.cockpit.data.Link
+import dev.kuntal.cockpit.data.MemoryFuelLog
 import dev.kuntal.cockpit.data.MemoryTripStore
 import dev.kuntal.cockpit.data.MockMediaSource
 import dev.kuntal.cockpit.data.MusicLibrary
@@ -62,11 +64,14 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
     private val sessionMedia = if (DebugHooks.snapshot) null else dev.kuntal.cockpit.source.SessionMediaSource(app)
     private val tripWriter = Executors.newSingleThreadExecutor { r -> Thread(r, "trips-io").apply { isDaemon = true } }
     private val realTrips = if (DebugHooks.snapshot) MemoryTripStore() else FileTripStore(File(app.filesDir, "trips.tsv"), writer = tripWriter)
+    private val realFuel = if (DebugHooks.snapshot) MemoryFuelLog() else FileFuelLog(File(app.filesDir, "fuel.tsv"), writer = tripWriter)
 
     val data: StateFlow<CockpitData> =
         if (DebugHooks.snapshot) MutableStateFlow(SnapshotFixtures.data(realTrips))
-        else settings.flow.map { it.demoData }.distinctUntilChanged().drop(1).map { CockpitData(it, realTrips, realMedia = sessionMedia) }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, CockpitData(settings.flow.value.demoData, realTrips, realMedia = sessionMedia))
+        else settings.flow.map { it.demoData }.distinctUntilChanged().drop(1).map { dataFor(it) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, dataFor(settings.flow.value.demoData))
+
+    private fun dataFor(demo: Boolean) = CockpitData(demo, realTrips, realMedia = sessionMedia, realFuel = realFuel)
 
     val canbox: StateFlow<CanboxState?> =
         if (DebugHooks.snapshot) MutableStateFlow(SnapshotFixtures.canboxFor(DebugHooks.screen))

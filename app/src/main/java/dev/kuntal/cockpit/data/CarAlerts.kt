@@ -1,0 +1,162 @@
+package dev.kuntal.cockpit.data
+
+import dev.kuntal.cockpit.vehicle.VehicleSample
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/*
+ * Meg speaks up first (docs/VOICE.md, "Proactive alerts"): the car's own readings, said once when something needs the driver.
+ * The screen overlays (Overlays.kt) show the same conditions; these are the spoken half, with what to do about it. Pure: every
+ * threshold, the once-per-episode rule and the order of a queue are JVM tests.
+ */
+
+/** Most urgent first: the order is the order they are said in when several wait. */
+enum class AlertKind(val title: String) {
+    EngineHot("Engine hot"),
+    NotCharging("Battery not charging"),
+    FuelLow("Fuel low"),
+    BatteryLow("Battery low"),
+    NewFault("Fault code"),
+}
+
+/** One thing to say. [title] is the amber line on the Meg layer; [says] is spoken and captioned. */
+data class CarAlert(val kind: AlertKind, val says: String) { val title: String get() = kind.title }
+
+/** The fault codes Meg has already told the driver about, kept across restarts so a stored code is not announced every morning. */
+interface SeenCodes {
+    fun load(): Set<String>
+    fun save(codes: Set<String>)
+}
+
+class MemorySeenCodes(private var codes: Set<String> = emptySet()) : SeenCodes {
+    override fun load() = codes
+    override fun save(codes: Set<String>) { this.codes = codes }
+}
+
+/**
+ * Watches the readings and decides what to say. Each condition is an episode: it is announced when it starts, then not again until
+ * it has cleared (hysteresis, so a reading on the edge cannot nag) and [COOLDOWN_MS] has passed. Battery conditions must hold for a
+ * while first: the voltage dips for a moment when the starter turns or the fan kicks in.
+ */
+class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
+    private val active = mutableSetOf<AlertKind>()
+    private val lastSaid = mutableMapOf<AlertKind, Long>()
+    private val since = mutableMapOf<AlertKind, Long>()           // when a held condition was first seen
+    private var known: Set<String>? = null
+
+    /** New alerts for this sample. [kmPerL]: the owner's own mileage from the fuel log, for the range ("about 60 km left"). */
+    fun check(s: VehicleSample?, nowMs: Long, kmPerL: Double? = null): List<CarAlert> {
+        if (s == null) return emptyList()
+        val running = (s.rpm ?: 0.0) >= ENGINE_RUNNING_RPM
+        return listOfNotNull(
+            hot(s.coolantC, nowMs), notCharging(s.batteryV, running, nowMs), fuelLow(s.fuelPct, kmPerL, nowMs), batteryLow(s.batteryV, running, nowMs),
+        )
+    }
+
+    private fun hot(c: Double?, nowMs: Long) = episode(AlertKind.EngineHot, nowMs, raise = c != null && c >= HOT_C, clear = c == null || c < HOT_CLEAR_C) {
+        "The engine is running hot, ${(c ?: 0.0).roundToInt()} degrees. Pull over when it's safe and let it idle with the AC off."
+    }
+
+    private fun notCharging(v: Double?, running: Boolean, nowMs: Long): CarAlert? {
+        val low = held(AlertKind.NotCharging, running && v != null && v < NOT_CHARGING_V, nowMs)
+        return episode(AlertKind.NotCharging, nowMs, raise = low, clear = !running || v == null || v >= CHARGING_CLEAR_V) {
+            "The battery isn't charging: ${volts(v ?: 0.0)} volts with the engine running. Get the alternator checked soon."
+        }
+    }
+
+    private fun fuelLow(f: Double?, kmPerL: Double?, nowMs: Long) =
+        episode(AlertKind.FuelLow, nowMs, raise = f != null && f < FUEL_LOW_PCT, clear = f == null || f >= FUEL_CLEAR_PCT) {
+        val left = kmPerL?.let { FuelEstimate.rangeKm(f, LITRES_PER_100 / it) }?.let { " About ${roundTo5(it)} km left." }.orEmpty()
+        "Fuel is low, ${(f ?: 0.0).roundToInt()} percent.$left Say \"find a petrol pump\" when you're ready."
+    }
+
+    private fun batteryLow(v: Double?, running: Boolean, nowMs: Long): CarAlert? {
+        val low = held(AlertKind.BatteryLow, !running && v != null && v < OverlayRules.BATTERY_LOW_V, nowMs)
+        return episode(AlertKind.BatteryLow, nowMs, raise = low, clear = running || v == null || v >= BATTERY_CLEAR_V) {
+            "The battery is low, ${volts(v ?: 0.0)} volts. Start the engine soon, or it may not crank next time."
+        }
+    }
+
+    /**
+     * Codes the driver has not heard about yet, as one alert. Null [codes] (not read) changes nothing; a code that has gone away is
+     * forgotten, so it is announced again if it comes back. [prefix] is "" for the car's own codes or [DEMO_PREFIX] for invented ones.
+     */
+    fun faults(codes: List<Dtc>?, prefix: String = ""): CarAlert? {
+        if (codes == null) return null
+        val before = known ?: seen.load().also { known = it }
+        val now = codes.map { prefix + it.code }.toSet()
+        val fresh = codes.filter { prefix + it.code !in before }
+        val mine = { c: String -> if (prefix.isEmpty()) !c.startsWith(DEMO_PREFIX) else c.startsWith(prefix) }
+        val keep = before.filterNot(mine).toSet() + now
+        if (keep != before) { known = keep; seen.save(keep) }
+        if (fresh.isEmpty()) return null
+        val first = fresh.first()
+        val what = "${first.code}: ${first.title.replaceFirstChar { it.lowercase(Locale.US) }}"
+        val says = if (fresh.size == 1) "The engine computer has a new fault code, $what. Details are on the Diagnostics screen."
+        else "The engine computer has ${fresh.size} new fault codes. The first is $what. Details are on the Diagnostics screen."
+        return CarAlert(AlertKind.NewFault, says)
+    }
+
+    private inline fun episode(kind: AlertKind, nowMs: Long, raise: Boolean, clear: Boolean, says: () -> String): CarAlert? {
+        if (kind in active) {
+            if (clear) active.remove(kind)
+            return null
+        }
+        if (!raise) return null
+        active += kind
+        val last = lastSaid[kind]
+        if (last != null && nowMs - last < COOLDOWN_MS) return null
+        lastSaid[kind] = nowMs
+        return CarAlert(kind, says())
+    }
+
+    /** [cond] has held for [HOLD_MS]: a dip while the starter turns or the fan kicks in is not a battery fault. */
+    private fun held(kind: AlertKind, cond: Boolean, nowMs: Long): Boolean {
+        if (!cond) {
+            since.remove(kind)
+            return false
+        }
+        return nowMs - since.getOrPut(kind) { nowMs } >= HOLD_MS
+    }
+
+    companion object {
+        const val HOT_C = OverlayRules.COOLANT_HIGH_C.toDouble()
+        const val HOT_CLEAR_C = OverlayRules.COOLANT_CLEAR_C.toDouble()
+        const val NOT_CHARGING_V = 12.6       // a running alternator holds 13.5-14.7 V; under 12.6 the battery is feeding the car
+        const val CHARGING_CLEAR_V = 13.2
+        const val BATTERY_CLEAR_V = 12.2
+        const val FUEL_LOW_PCT = OverlayRules.FUEL_LOW_PCT.toDouble()
+        const val FUEL_CLEAR_PCT = 15.0       // a refill, not a slosh
+        const val ENGINE_RUNNING_RPM = 400.0
+        const val HOLD_MS = 30_000L
+        const val COOLDOWN_MS = 15 * 60_000L
+        const val DEMO_PREFIX = "demo:"
+        private const val LITRES_PER_100 = 100.0
+        private const val ROUND_KM = 5
+
+        private fun volts(v: Double) = String.format(Locale.US, "%.1f", v)
+        private fun roundTo5(km: Double) = (km / ROUND_KM).roundToInt() * ROUND_KM
+    }
+}
+
+/**
+ * What waits to be said: the most urgent first, at most one per kind (a newer one replaces it), and nothing older than [MAX_AGE_MS]:
+ * a warning that waited through a long call may no longer be true.
+ */
+class AlertQueue {
+    private val items = ArrayList<Pair<CarAlert, Long>>()
+
+    fun add(a: CarAlert, nowMs: Long) { items.removeAll { it.first.kind == a.kind }; items.add(a to nowMs) }
+
+    fun next(nowMs: Long): CarAlert? {
+        items.removeAll { nowMs - it.second > MAX_AGE_MS }
+        val best = items.minByOrNull { it.first.kind.ordinal } ?: return null
+        items.remove(best)
+        return best.first
+    }
+
+    fun isEmpty() = items.isEmpty()
+    fun clear() = items.clear()
+
+    companion object { const val MAX_AGE_MS = 10 * 60_000L }
+}

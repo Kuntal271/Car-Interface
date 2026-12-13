@@ -31,6 +31,7 @@ data class Settings(
     val standbyMin: Int = 0,                   // idle minutes before the clock screen; 0 = never
     val recordSessions: Boolean = false,       // write every live OBD session to sessions/*.csv (for replay on the emulator)
     val musicInWindow: Boolean = true,         // YouTube Music / YouTube open in a window over the content area, when the system allows it
+    val spokenAlerts: Boolean = true,          // Meg says engine hot, battery not charging, fuel low and new fault codes out loud
 ) {
     /** Changes only when the connection itself would have to change: theme and units never reconnect. */
     val sourceKey: String
@@ -62,7 +63,7 @@ data class Settings(
         "redline" to redlineRpm.toString(), "tach" to tachMaxRpm.toString(), "shift" to shiftRpm.toString(), "speedScale" to speedScaleKmh.toString(),
         "perfOverlay" to perfOverlay.toString(),
         "demoData" to demoData.toString(), "bootSplash" to bootSplash.toString(), "standbyMin" to standbyMin.toString(),
-        "record" to recordSessions.toString(), "musicWindow" to musicInWindow.toString(),
+        "record" to recordSessions.toString(), "musicWindow" to musicInWindow.toString(), "alerts" to spokenAlerts.toString(),
     )
 
     companion object {
@@ -108,6 +109,7 @@ data class Settings(
                 standbyMin = m["standbyMin"]?.toIntOrNull() ?: d.standbyMin,
                 recordSessions = m.bool("record", d.recordSessions),
                 musicInWindow = m.bool("musicWindow", d.musicInWindow),
+                spokenAlerts = m.bool("alerts", d.spokenAlerts),
             ).sanitized()
         }
     }

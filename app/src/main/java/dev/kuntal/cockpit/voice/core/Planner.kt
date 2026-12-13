@@ -16,6 +16,7 @@ sealed interface Effect {
     data class Control(val ctl: MediaCtl) : Effect
     data class YouTubeSearch(val query: String) : Effect
     data class ShowApp(val pkg: String) : Effect
+    data class LogFuel(val litres: Double, val rupees: Int?, val odoKm: Int?) : Effect
 }
 
 /** A choice or yes/no Meg asks about, answered by voice. */
@@ -54,6 +55,9 @@ data class PlanContext(
     val musicApp: String = TaskSpecs.YOUTUBE_MUSIC,
     /** The unit's own volume scale: Meg sets and says the same number the volume bar shows. */
     val volumeMax: Int = MAX_VOLUME_DEFAULT,
+    /** The car's readings and the fuel log, read only when asked about ("how's the car", "what's my mileage"); null = unavailable. */
+    val car: () -> CarFacts? = { null },
+    val fuel: () -> FuelFacts? = { null },
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -94,6 +98,10 @@ object Planner {
             is MegCommand.Control -> Outcome.Done(listOf(Effect.Control(cmd.ctl)), r.control(cmd.ctl))
             is MegCommand.PlayOnYouTube -> Outcome.Done(listOf(Effect.YouTubeSearch(cmd.query)), r.youTubeSearch(titleCase(cmd.query)))
             is MegCommand.ShowApp -> Outcome.Done(listOf(Effect.ShowApp(cmd.pkg)), r.showApp(cmd.pkg, cmd.video))
+            is MegCommand.LogFuel ->
+                Outcome.Done(listOf(Effect.LogFuel(cmd.litres, cmd.rupees, cmd.odoKm)), CarReplies(ctx.lang).logged(cmd.litres, cmd.rupees))
+            MegCommand.FuelReport -> Outcome.Say(CarReplies(ctx.lang).fuelReport(ctx.fuel()))
+            MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang).health(ctx.car()))
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
             MegCommand.Yes, is MegCommand.Pick -> Outcome.Say(r.notSure())
         }

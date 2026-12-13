@@ -45,6 +45,12 @@ sealed interface MegCommand {
     data class PlayOnYouTube(val query: String) : MegCommand
     /** Bring an app to the front ([pkg]); [video] = the driver asked for the video, which is YouTube Music's own Song/Video switch. */
     data class ShowApp(val pkg: String, val video: Boolean = false) : MegCommand
+    /** A fill-up at the pump: [litres], what it cost ([rupees]) and the odometer ([odoKm]) when said. */
+    data class LogFuel(val litres: Double, val rupees: Int? = null, val odoKm: Int? = null) : MegCommand
+    /** "What's my mileage": the fuel log's figures. */
+    data object FuelReport : MegCommand
+    /** "How's the car": the live readings and fault codes in one sentence. */
+    data object CarHealth : MegCommand
     data object Cancel : MegCommand
     data object Yes : MegCommand
     data object No : MegCommand

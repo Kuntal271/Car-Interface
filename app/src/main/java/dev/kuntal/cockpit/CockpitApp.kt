@@ -233,11 +233,15 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             }
         }
         override val inFront get() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        override fun car() = MegCar.car(state.value, data)
+        override fun fuel() = MegCar.fuel(data)
+        override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean { MegCar.log(data, litres, rupees, odoKm); return true }
     }
     meg.host = host
     DisposableEffect(meg) { onDispose { meg.host = null } }
     // Later than the first frames: arming loads the ~37 MB Vosk model, which competed with cold start on the unit's SoC.
     LaunchedEffect(meg) { if (!DebugHooks.snapshot) { delay(MainActivity.MEG_START_DELAY_MS); meg.arm() } }
+    CarAlertsEffect(ctx, meg, state, data, settings.spokenAlerts)
     // Hold PICKUP on the steering wheel: Meg listens (the backup to "Hey Meg").
     LaunchedEffect(canbox) {
         var last: KeyPress? = null
@@ -264,7 +268,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Parking -> ParkingScreen(radar, reverse, onExit = { screen = Dest.Car }, onOpenCamera = { launch("camera", "camera") })
                     Dest.Diagnostics -> DiagnosticsScreen(state, data.diag)
                     Dest.Sound -> SoundScreen(data.audio, volume) { launch("eq", "equalizer") }
-                    Dest.Trips -> TripsScreen(state, data, nowMs, java.time.ZoneId.systemDefault(), { trips -> exportTrips(trips) }) { notice = it }
+                    Dest.Trips -> TripsScreen(
+                        state, data, nowMs, java.time.ZoneId.systemDefault(), { trips -> exportTrips(trips) }, { notice = it },
+                        clock = { if (DebugHooks.snapshot) nowMs else System.currentTimeMillis() },
+                    )
                     Dest.Media -> {
                         val eq = data.audio?.state?.collectAsStateWithLifecycle()
                         // YouTube Music's library and install state live in the ViewModel: asked once per session, re-checked on resume

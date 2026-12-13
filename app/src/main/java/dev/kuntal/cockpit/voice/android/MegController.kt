@@ -6,8 +6,10 @@ import android.os.Looper
 import android.speech.SpeechRecognizer
 import dev.kuntal.cockpit.voice.core.CallGate
 import dev.kuntal.cockpit.voice.core.CallWatch
+import dev.kuntal.cockpit.voice.core.CarFacts
 import dev.kuntal.cockpit.voice.core.MAX_VOLUME_DEFAULT
 import dev.kuntal.cockpit.voice.core.Effect
+import dev.kuntal.cockpit.voice.core.FuelFacts
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.LocalGrammar
 import dev.kuntal.cockpit.voice.core.MediaCtl
@@ -42,6 +44,12 @@ interface MegHost {
     fun control(ctl: MediaCtl): Boolean
     /** False while the app is composed but behind another app (Maps): a screen change then also brings it to the front. */
     val inFront: Boolean get() = true
+    /** The live readings, for "how's the car". Called off the main thread; null when there is no vehicle data. */
+    fun car(): CarFacts? = null
+    /** The fuel log's figures, for "what's my mileage". Called off the main thread. */
+    fun fuel(): FuelFacts? = null
+    /** Saves a fill-up; false when there is no fuel log. */
+    fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean = false
 }
 
 /**
@@ -202,6 +210,7 @@ class MegController(private val ctx: Context) {
         // The planned reply already says to tap a video: YouTube never starts one by itself, so Done and NeedsTap read the same.
         is Effect.YouTubeSearch -> when (launcher.youTubeSearch(e.query)) { Handoff.NoApp -> r.failed("YouTube"); else -> null }
         is Effect.ShowApp -> if (launcher.showApp(e.pkg)) null else r.failed(if (e.pkg == TaskSpecs.YOUTUBE) "YouTube" else "YouTube Music")
+        is Effect.LogFuel -> withHost(r) { if (it.logFuel(e.litres, e.rupees, e.odoKm)) null else r.failed("the fuel log") }
         is Effect.PlayFromSearch -> when (launcher.playFromSearch(e.query, e.pkg)) {
             Handoff.Done -> null
             Handoff.NeedsTap -> r.searchOpened(Planner.titleCase(e.query))        // only the web search opened: nothing plays yet
@@ -211,7 +220,31 @@ class MegController(private val ctx: Context) {
 
     private inline fun withHost(r: Replies, act: (MegHost) -> String?): String? = host.let { h -> if (h == null) r.appClosed() else act(h) }
 
-    private fun context(lang: Lang) = PlanContext(lang, contacts = { ContactsReader.read(ctx) }, nav = nav, volumeMax = host?.volumeMax ?: MAX_VOLUME_DEFAULT)
+    private fun context(lang: Lang): PlanContext {
+        val h = host
+        return PlanContext(
+            lang, contacts = { ContactsReader.read(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
+            car = { h?.car() }, fuel = { h?.fuel() },
+        )
+    }
+
+    /** True when an alert can be spoken now: she is not in a turn and there is no phone call. */
+    val canAnnounce: Boolean get() = _ui.value == MegUi.Idle && !inCall()
+
+    /**
+     * Meg speaks first (a car alert): [says] is spoken and captioned, [title] is the amber line above it. Only when [canAnnounce];
+     * the wake word pauses meanwhile and comes back after, and "Hey Meg" or a tap during it barges in as usual.
+     */
+    fun announce(title: String, says: String) {
+        if (!canAnnounce) return
+        val t = ++turn
+        wake.pause()
+        callWatch.start()
+        speaker.prepare()
+        question = null
+        _ui.value = MegUi.Speaking("", says, alert = title)
+        speaker.speak(says, Lang.En) { main.postDelayed({ if (t == turn) close() }, LINGER_MS) }
+    }
 
     private fun finishWith(heard: String, says: String, lang: Lang) {
         val t = turn

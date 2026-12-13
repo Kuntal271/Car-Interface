@@ -144,4 +144,8 @@ choose to install anyway). First start: allow the microphone, contacts and phone
   commands change the phone's media volume. Screens, music and car data are the demo's.
 - Music is the demo player. The demo declares no notification listener: Play Protect's fraud protection (India and other regions)
   blocks a sideloaded app that does, and without one Android does not let an app see or control other apps' players.
+- **Car alerts**: about 8 s after the first start Meg announces the three demo fault codes (once; they are remembered). Ask "how's
+  the car?" for a check of the simulated readings. Settings → Display → "Meg speaks car alerts" turns the announcements off.
+- **Fuel log**: say "filled 30 litres for 3,200", or open Trips → Trip B → "Fuel log" and log one by touch. "What's my mileage?"
+  answers from the log (two demo fills are in it while Demo data is on).
 - The design is 16:10; on a 19.5:9 phone it is centred with dark bars at the sides.
