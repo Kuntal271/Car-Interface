@@ -9,6 +9,7 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import dev.kuntal.cockpit.voice.core.Lang
+import dev.kuntal.cockpit.voice.core.Mood
 import dev.kuntal.cockpit.voice.core.SpeakQueue
 import dev.kuntal.cockpit.voice.core.SpokenForm
 import java.util.Locale
@@ -17,12 +18,15 @@ import java.util.Locale
  * Meg's V0 voice: the unit's own TextToSpeech (the offline fallback of docs/VOICE.md 3.6a; V1 puts Eleven v4 Turbo in front of it).
  * Music ducks under her and comes back after. [onDone] runs on a binder thread: hop to the main thread before touching UI state.
  */
-class MegSpeaker(private val ctx: Context) {
+class MegSpeaker(private val ctx: Context, private val cloudVoice: () -> Pair<String, String>? = { null }) {
     private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val main = Handler(Looper.getMainLooper())
     private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
     @Volatile private var pending: (() -> Unit)? = null
+    /** The ElevenLabs voice, when Settings > Meg picked one and a key is stored; the phone's voice otherwise or when it fails. */
+    private val cloud = CloudSpeech(attrs)
+    private var cloudTurn: Any? = null           // main thread: the reply the cloud voice is saying, so a late callback of an old one is ignored
     private class Utterance(val text: String, val lang: Lang, val onDone: () -> Unit)
     // Speech asked for while the engine still starts (the first wake after boot) waited for nothing and was dropped: now it waits.
     private val queue = SpeakQueue<Utterance> { it.onDone() }
@@ -56,12 +60,27 @@ class MegSpeaker(private val ctx: Context) {
         }
     }
 
-    /** Main thread. [onDone] runs once, whether she spoke, was stopped, or could not speak. */
-    fun speak(text: String, lang: Lang, onDone: () -> Unit) {
+    /**
+     * Main thread. [onDone] runs once, whether she spoke, was stopped, or could not speak. [mood] is acted out by the cloud voice
+     * (by default read from the words, [Mood.of]); when it cannot speak, the phone's voice says the same words.
+     */
+    fun speak(text: String, lang: Lang, mood: Mood? = null, onDone: () -> Unit) {
         prepare()
         if (text.isBlank()) { onDone(); return }
-        queue.request(Utterance(SpokenForm.of(text), lang, onDone), ::speakNow)
+        val u = Utterance(SpokenForm.of(text), lang, onDone)
+        val (key, voiceId) = cloudVoice() ?: return queue.request(u, ::speakNow)
+        val turn = Any().also { cloudTurn = it }
+        pending = onDone
+        am.requestAudioFocus(focus)
+        cloud.speak(
+            key, voiceId, (mood ?: Mood.of(text)).tagged(u.text),
+            onDone = { main.post { if (cloudTurn === turn) { cloudTurn = null; finish() } } },
+            onFail = { _ -> main.post { if (cloudTurn === turn) { cloudTurn = null; queue.request(u, ::speakNow) } } },
+        )
     }
+
+    /** Whether ElevenLabs turns the key down. Blocking. */
+    fun keyRejected(key: String): Boolean = cloud.rejects(key)
 
     private fun speakNow(u: Utterance) {
         pending = u.onDone
@@ -75,10 +94,10 @@ class MegSpeaker(private val ctx: Context) {
         if (e.speak(u.text, TextToSpeech.QUEUE_FLUSH, null, "meg") != TextToSpeech.SUCCESS) finish()
     }
 
-    fun stop() { queue.drop(); tts?.stop(); finish() }
+    fun stop() { cloudTurn = null; cloud.stop(); queue.drop(); tts?.stop(); finish() }
 
     /** Safe when no engine was ever built. */
-    fun shutdown() { queue.drop(); tts?.let { it.stop(); it.shutdown() }; tts = null; engine++ }
+    fun shutdown() { cloudTurn = null; cloud.stop(); queue.drop(); tts?.let { it.stop(); it.shutdown() }; tts = null; engine++ }
 
     private fun finish() {
         am.abandonAudioFocusRequest(focus)

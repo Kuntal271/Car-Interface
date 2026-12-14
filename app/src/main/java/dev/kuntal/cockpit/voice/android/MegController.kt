@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.SpeechRecognizer
 import dev.kuntal.cockpit.voice.core.CallGate
+import dev.kuntal.cockpit.voice.core.CloudVoices
+import dev.kuntal.cockpit.voice.core.Mood
 import dev.kuntal.cockpit.voice.core.CallWatch
 import dev.kuntal.cockpit.voice.core.CarFacts
 import dev.kuntal.cockpit.voice.core.MAX_VOLUME_DEFAULT
@@ -89,7 +91,12 @@ class MegController(private val ctx: Context) {
     private var pendingScreen: String? = null
     private val launcher = TaskLauncher(ctx)
     private val speech = SpeechInput(ctx)
-    private val speaker = MegSpeaker(ctx)
+    private val secrets = SecretBox(ctx)
+    @Volatile private var keyCache: String? = null
+    @Volatile private var keyRead = false
+    /** Settings > Meg > Voice: an ElevenLabs voice ([CloudVoices]) or the phone's own. */
+    @Volatile var voice: String = CloudVoices.DEFAULT
+    private val speaker = MegSpeaker(ctx) { cloudVoice() }
     private val wake = WakeWord(ctx, onWake = { main.post { begin(byVoice = true) } }, onStatus = { s -> _wakeStatus.value = s })
     /** Planning reads the phone book for "call X": on a big book that froze the UI, so it runs on its own thread. */
     private val offMain = OffMain(Executors.newSingleThreadExecutor { r -> Thread(r, "meg-plan").apply { isDaemon = true } }) { main.post(it) }
@@ -113,6 +120,32 @@ class MegController(private val ctx: Context) {
 
     /** Arms "Hey Meg". Called when the app starts and after every turn. */
     fun arm() { if (_ui.value == MegUi.Idle) wake.start() }
+
+    /** The cloud voice to speak with: the key and voice id, or null for the phone's voice. Any thread. */
+    private fun cloudVoice(): Pair<String, String>? {
+        val v = CloudVoices.of(voice) ?: return null
+        if (!keyRead) { keyCache = secrets.get(SecretBox.ELEVENLABS); keyRead = true }
+        return keyCache?.let { it to v.id }
+    }
+
+    /**
+     * Settings > Meg > Voice: picks [v] and says a line in it. An ElevenLabs voice needs the driver's key, taken from the clipboard
+     * the first time (only then is [clipboard] read); with none there she says, in the phone's voice, how to give it.
+     */
+    fun pickVoice(v: String, clipboard: () -> String?) {
+        voice = v
+        val needsKey = CloudVoices.of(v) != null && cloudVoice() == null
+        announce("Meg's voice", if (needsKey && !saveVoiceKey(clipboard())) CloudVoices.NEED_KEY else CloudVoices.SAMPLE, Mood.Warm)
+    }
+
+    /** Keeps the key encrypted; one ElevenLabs turns down is dropped again, so the next pick reads the clipboard afresh. */
+    private fun saveVoiceKey(pasted: String?): Boolean {
+        val k = CloudVoices.cleanKey(pasted) ?: return false
+        if (!secrets.put(SecretBox.ELEVENLABS, k)) return false
+        keyCache = k; keyRead = true
+        Thread({ if (speaker.keyRejected(k) && keyCache == k) { secrets.remove(SecretBox.ELEVENLABS); keyCache = null } }, "meg-key-check").start()
+        return true
+    }
 
     /** The "Hey Meg" listener as Settings > Meg shows it. */
     val wakeCheck get() = wake.check
@@ -196,7 +229,7 @@ class MegController(private val ctx: Context) {
             val r = Replies(questionLang)
             _ui.value = MegUi.Speaking("", r.didntCatch())
             val t = turn                                    // a cancel or barge-in while she says it must not reopen the mic
-            speaker.speak(r.didntCatch(), questionLang) { main.post { if (t == turn) begin(answering = true) } }
+            speaker.speak(r.didntCatch(), questionLang, Mood.Sorry) { main.post { if (t == turn) begin(answering = true) } }
         } else if (quiet) close()
         else if (code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) finishWith("", Replies(questionLang).needsPermission("the microphone"), questionLang)
         else finishWith("", Replies(questionLang).couldntHear(), questionLang)       // the recogniser failed: not a grammar miss
@@ -283,7 +316,7 @@ class MegController(private val ctx: Context) {
      * Meg speaks first (a car alert): [says] is spoken and captioned, [title] is the amber line above it. Only when [canAnnounce];
      * the wake word pauses meanwhile and comes back after, and "Hey Meg" or a tap during it barges in as usual.
      */
-    fun announce(title: String, says: String) {
+    fun announce(title: String, says: String, mood: Mood = Mood.Concerned) {
         if (!canAnnounce) return
         val t = ++turn
         wake.pause()
@@ -291,7 +324,7 @@ class MegController(private val ctx: Context) {
         speaker.prepare()
         question = null
         _ui.value = MegUi.Speaking("", says, alert = title)
-        speaker.speak(says, Lang.En) { main.postDelayed({ if (t == turn) close() }, LINGER_MS) }
+        speaker.speak(says, Lang.En, mood) { main.postDelayed({ if (t == turn) close() }, LINGER_MS) }
     }
 
     /**
@@ -307,7 +340,7 @@ class MegController(private val ctx: Context) {
         byVoice = false; misses = 0
         question = q; questionLang = lang; after = emptyList()
         _ui.value = MegUi.Asking("", says, Replies(lang).hintYesNo(), q.options)
-        speaker.speak(says, lang) { main.post { if (t == turn) begin(answering = true) } }
+        speaker.speak(says, lang, Mood.Warm) { main.post { if (t == turn) begin(answering = true) } }
         return true
     }
 

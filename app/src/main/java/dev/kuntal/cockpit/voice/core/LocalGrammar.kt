@@ -53,7 +53,7 @@ object LocalGrammar {
     /** The phrase books of the car, the service log, driving, notes, messages and split view. */
     private fun talk(s: String): MegCommand? =
         CarPhrases.parse(s) ?: ServicePhrases.parse(s) ?: DrivePhrases.parse(s) ?: MemoryPhrases.parse(s) ?: MessagePhrases.parse(s) ?:
-            SplitPhrases.parse(s)
+            SplitPhrases.parse(s) ?: IdentityPhrases.parse(s)
 
     /** Then the ones that carry a name: a contact, a video, a place nearby, a song, a destination. */
     private fun places(s: String): MegCommand? {

@@ -137,6 +137,13 @@ Decision:
 - **Primary: ElevenLabs Eleven v4 Turbo.** It is the highest-ranked model that confirms Hindi, its audio tags give Meg real emotion,
   it streams fast enough for a voice turn, and one voice ID speaks English, Hindi and Hinglish, so Meg sounds like the same person in
   every language. Its key is stored on the unit like the others (section 3.8).
+- **The voice, picked (December 2026).** Eleven female voices were judged blind by two models (Gemini and GPT, listening to the
+  audio, 1 to 10 on warmth, emotion, naturalness and clarity) over 8 replies in English, Hindi and Hinglish. ElevenLabs led on
+  emotion (7.1 to 7.2) and speed (first audio in about 0.25 s): Avani 7.80, Saavi 7.77, Simran 7.77, Monika 7.75; then Gemini 3.8
+  Flash TTS Aoede 7.74 (2.5 s to first audio) and MAI Priya 7.43. The driver chose **Saavi**, shown in Settings as **Meg**. Each
+  reply carries one audio tag for its mood ([warmly], [cheerfully], [concerned], [apologetic]; `voice/core/MegVoice.kt`). Deepgram
+  Flux was left out: its key was refused, and OpenRouter's account settings block both Deepgram and ElevenLabs, so ElevenLabs is
+  called directly.
 - **Bake-off runners-up:** Gemini 3.1 Flash TTS (Hindi expressiveness) and Sarvam Bulbul v3 (Indian accent). Cartesia Sonic 3.6 is
   the speed option. The in-car test in section 2.4 adds a listening round: the same 20 replies, in all three languages and moods,
   rated blind by the people who will ride in the car.

@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.screens
 
+import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.data.MemoStore
@@ -27,6 +29,7 @@ import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.LocalPalette
+import dev.kuntal.cockpit.voice.core.CloudVoices
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Memory
 import dev.kuntal.cockpit.voice.core.MemoryReplies
@@ -34,16 +37,36 @@ import dev.kuntal.cockpit.voice.core.WakeCheck
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Settings > Meg: what she says by herself (car alerts, usual trips) and the notes she keeps, each of which can be deleted here as
- * well as by voice ("forget that"). Notes live only on the unit.
+ * Settings > Meg: whether "Hey Meg" works, her voice (an ElevenLabs voice with its key, or the phone's), and what she says by herself
+ * (car alerts, usual trips). Her notes have their own page ([NotesPage]).
  */
 @Composable
-internal fun MegPage(
-    s: Settings, set: ((Settings) -> Settings) -> Unit, notes: MemoStore?, wake: StateFlow<WakeCheck>?, retryWake: () -> Unit,
-) = Box(Modifier.fillMaxSize()) {
-    WakeRow(wake, retryWake)
+internal fun MegPage(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?) = Box(Modifier.fillMaxSize()) {
+    WakeRow(hooks?.wake, hooks?.retryWake ?: {})
+    VoiceRow(s, set, hooks)
     MegRows(s, set)
-    NoteList(notes)
+}
+
+/** Settings > Meg's notes: the notes Meg keeps, each of which can be deleted here as well as by voice ("forget that"). */
+@Composable
+internal fun NotesPage(hooks: MegHooks?) = NoteList(hooks?.notes)
+
+/**
+ * Her voice: the phone's own, or an ElevenLabs voice that acts out each reply's mood. Picking one says a line in it. The first pick of
+ * an ElevenLabs voice takes the key from the clipboard (kept encrypted on the unit); with none there she says how to give it.
+ */
+@Composable
+private fun VoiceRow(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?) = Box(Modifier.fillMaxSize()) {
+    val ctx = LocalContext.current
+    val options = listOf(CloudVoices.PHONE) + CloudVoices.ALL.map { it.key }
+    SettingRow(X, VOICE_Y, "Voice") {
+        Chips(options, s.megVoice, { k -> CloudVoices.of(k)?.name ?: "Phone" }) { v ->
+            set { it.copy(megVoice = v) }
+            hooks?.voice?.pick(v) {
+                ctx.getSystemService(ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()
+            }
+        }
+    }
 }
 
 /**
@@ -71,10 +94,10 @@ private fun WakeRow(wake: StateFlow<WakeCheck>?, retry: () -> Unit) = Box(Modifi
 
 @Composable
 private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(Modifier.fillMaxSize()) {
-    SettingRow(X, WAKE_Y + WAKE_H, "Car alerts", "Engine hot, battery, low fuel and new fault codes") {
+    SettingRow(X, VOICE_Y + 72, "Car alerts", "Engine hot, battery, low fuel and new fault codes") {
         Chips(listOf(true, false), s.spokenAlerts, { if (it) "On" else "Off" }) { v -> set { it.copy(spokenAlerts = v) } }
     }
-    SettingRow(X, WAKE_Y + WAKE_H + 72, "Usual trips", "Offers the route when you usually leave for a place") {
+    SettingRow(X, VOICE_Y + 144, "Usual trips", "Offers the route when you usually leave for a place", last = true) {
         Chips(listOf(true, false), s.megRoutines, { if (it) "On" else "Off" }) { v -> set { it.copy(megRoutines = v) } }
     }
 }
@@ -116,8 +139,9 @@ private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
 private const val X = 412
 private const val WAKE_Y = 150
 private const val WAKE_H = 96
-private const val NOTES_Y = 416
+private const val VOICE_Y = WAKE_Y + WAKE_H
+private const val NOTES_Y = 150
 private const val METER_X = 568
 private const val BAR_STEP = 14
-private const val ROWS = 3
+private const val ROWS = 6
 private const val ROW_H = 72

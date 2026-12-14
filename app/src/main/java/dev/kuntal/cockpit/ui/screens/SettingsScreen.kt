@@ -43,8 +43,6 @@ import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.MotionMode
 import dev.kuntal.cockpit.data.PressureUnit
-import dev.kuntal.cockpit.data.MemoStore
-import dev.kuntal.cockpit.voice.core.WakeCheck
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.SpeedUnit
@@ -69,10 +67,10 @@ import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.StateFlow
 
 enum class SettingsPage(val label: String, val icon: Ic) {
-    Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car),
+    Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Notes("Meg's notes", Ic.Chat),
+    Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car),
     About("About", Ic.Flag),
 }
 
@@ -80,7 +78,7 @@ enum class SettingsPage(val label: String, val icon: Ic) {
 @Composable
 fun SettingsScreen(
     settings: Settings, link: Link, onChange: ((Settings) -> Settings) -> Unit, startPage: SettingsPage = SettingsPage.Display,
-    notes: MemoStore? = null, wake: StateFlow<WakeCheck>? = null, retryWake: () -> Unit = {},
+    meg: MegHooks? = null,
 ) {
     val p = LocalPalette.current
     var page by rememberSaveable { mutableStateOf(startPage) }
@@ -101,7 +99,8 @@ fun SettingsScreen(
         when (page) {
             SettingsPage.Display -> DisplayPage(settings, onChange)
             SettingsPage.Home -> HomePage(settings, onChange)
-            SettingsPage.Meg -> MegPage(settings, onChange, notes, wake, retryWake)
+            SettingsPage.Meg -> MegPage(settings, onChange, meg)
+            SettingsPage.Notes -> NotesPage(meg)
             SettingsPage.Connections -> ConnectionsPage(settings, link, onChange)
             SettingsPage.Vehicle -> VehiclePage(settings, onChange)
             SettingsPage.About -> AboutPage(settings, onChange)

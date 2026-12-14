@@ -1,0 +1,146 @@
+package dev.kuntal.cockpit.voice.android
+
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import dev.kuntal.cockpit.voice.core.CloudVoices
+import org.json.JSONObject
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Meg's cloud voice: ElevenLabs Eleven v4 Turbo, streamed as 24 kHz PCM and played as it arrives (first audio in about 0.25 s,
+ * measured). One reply at a time; [stop] cuts it at once. Network and playback run on their own thread; the callbacks come from it.
+ */
+class CloudSpeech(private val attrs: AudioAttributes) {
+    private val generation = AtomicInteger()
+    @Volatile private var track: AudioTrack? = null
+
+    /**
+     * Speaks [text] (already carrying its mood tag) with [voiceId]. [onFail] when no audio came at all (no network, a rejected key,
+     * a slow answer), so the caller can say it with the phone's voice instead; otherwise [onDone] once it has been heard, or stopped.
+     */
+    fun speak(key: String, voiceId: String, text: String, onDone: () -> Unit, onFail: (String) -> Unit) {
+        val g = generation.incrementAndGet()
+        Thread({ run(g, key, voiceId, text, onDone, onFail) }, "meg-cloud-voice").start()
+    }
+
+    /** Any thread: the reply being spoken stops now; its [speak] callbacks do not come. */
+    fun stop() {
+        generation.incrementAndGet()
+        track?.let { runCatching { it.pause(); it.flush() } }
+    }
+
+    private fun run(g: Int, key: String, voiceId: String, text: String, onDone: () -> Unit, onFail: (String) -> Unit) {
+        val result = try {
+            play(g, request(key, voiceId, text))
+        } catch (e: IOException) {
+            e.javaClass.simpleName
+        } catch (e: IllegalStateException) {
+            e.javaClass.simpleName
+        }
+        if (g != generation.get()) return
+        if (result == null) onDone() else onFail(result)
+    }
+
+    /** Plays the answer as it arrives: null once it was heard (or stopped after it began), else why nothing was heard. */
+    private fun play(g: Int, c: HttpURLConnection): String? {
+        if (c.responseCode != HttpURLConnection.HTTP_OK) {
+            c.disconnect()
+            return "http ${c.responseCode}"
+        }
+        val t = open().also { track = it }
+        try {
+            val frames = c.inputStream.use { pump(g, it, t) }
+            if (frames == 0L) return "no audio"
+            drain(t, frames, g)
+            return null
+        } finally {
+            runCatching { t.stop() }
+            t.release()
+            if (track === t) track = null
+        }
+    }
+
+    /** Copies the stream into [t] until it ends or is stopped; starts playing at the first sound. Returns the frames written. */
+    private fun pump(g: Int, input: InputStream, t: AudioTrack): Long {
+        val buf = ByteArray(CHUNK)
+        var carry = -1                                       // an odd byte left from the last read: PCM samples are 2 bytes
+        var frames = 0L
+        var n = input.read(buf)
+        while (n >= 0 && g == generation.get()) {
+            val (bytes, len, odd) = whole(buf, n, carry)
+            carry = odd
+            if (len > 0) {
+                if (frames == 0L) t.play()
+                t.write(bytes, 0, len)
+                frames += len / 2
+            }
+            n = input.read(buf)
+        }
+        return frames
+    }
+
+    /** Joins an odd byte kept from the last read: returns the bytes to play, how many, and the new odd byte (or -1). */
+    private fun whole(buf: ByteArray, n: Int, carry: Int): Triple<ByteArray, Int, Int> {
+        val data = if (carry < 0) buf.copyOf(n) else byteArrayOf(carry.toByte()) + buf.copyOf(n)
+        val even = data.size - data.size % 2
+        return Triple(data, even, if (even < data.size) data.last().toInt() and BYTE else -1)
+    }
+
+    /** Waits until what was written has been played (MODE_STREAM keeps playing what is queued after the last write). */
+    private fun drain(t: AudioTrack, frames: Long, g: Int) {
+        val deadline = System.nanoTime() + (frames * NANOS_PER_S / RATE) + DRAIN_SLACK_NS
+        while (g == generation.get() && t.playbackHeadPosition < frames && System.nanoTime() < deadline) Thread.sleep(POLL_MS)
+    }
+
+    private fun request(key: String, voiceId: String, text: String): HttpURLConnection {
+        val url = URL("https://api.elevenlabs.io/v1/text-to-speech/$voiceId/stream?output_format=pcm_$RATE")
+        return (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = CONNECT_MS; readTimeout = READ_MS
+            doOutput = true
+            setRequestProperty("xi-api-key", key)
+            setRequestProperty("Content-Type", "application/json")
+            outputStream.use { it.write(JSONObject().put("text", text).put("model_id", CloudVoices.MODEL).toString().toByteArray()) }
+        }
+    }
+
+    private fun open(): AudioTrack {
+        val min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        return AudioTrack.Builder()
+            .setAudioAttributes(attrs)
+            .setAudioFormat(
+                AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+            )
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setBufferSizeInBytes(maxOf(min, CHUNK * BUFFER_CHUNKS))
+            .build()
+    }
+
+    /** Whether ElevenLabs turns [key] down (401 or 403); false when it is accepted or nothing could be learnt (no internet). Blocking. */
+    fun rejects(key: String): Boolean = try {
+        val c = (URL("https://api.elevenlabs.io/v1/user/subscription").openConnection() as HttpURLConnection).apply {
+            connectTimeout = CONNECT_MS; readTimeout = READ_MS
+            setRequestProperty("xi-api-key", key)
+        }
+        c.responseCode.let { it == HttpURLConnection.HTTP_UNAUTHORIZED || it == HttpURLConnection.HTTP_FORBIDDEN }.also { c.disconnect() }
+    } catch (_: IOException) {
+        false
+    }
+
+    private companion object {
+        const val RATE = 24_000
+        const val CHUNK = 4_096
+        const val BUFFER_CHUNKS = 4
+        const val BYTE = 0xFF
+        const val CONNECT_MS = 3_000
+        const val READ_MS = 3_000                     // no audio within this: the phone's voice says it instead
+        const val NANOS_PER_S = 1_000_000_000L
+        const val DRAIN_SLACK_NS = 500_000_000L
+        const val POLL_MS = 20L
+    }
+}

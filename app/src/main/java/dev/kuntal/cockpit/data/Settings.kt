@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.data
 
+import dev.kuntal.cockpit.voice.core.CloudVoices
+
 enum class ThemeId(val label: String) { Ford("Ford"), Midnight("Midnight") }
 enum class ClockFormat(val label: String) { H24("24 h"), H12("12 h") }
 enum class MotionMode(val label: String) { Full("Full"), Reduced("Reduced") }
@@ -32,6 +34,7 @@ data class Settings(
     val recordSessions: Boolean = false,       // write every live OBD session to sessions/*.csv (for replay on the emulator)
     val musicInWindow: Boolean = true,         // YouTube Music / YouTube open in a window over the content area, when the system allows it
     val megRoutines: Boolean = true,           // Meg offers the route when the driver usually leaves for a place
+    val megVoice: String = CloudVoices.DEFAULT, // her voice: an ElevenLabs voice (needs a key) or "phone"
     val spokenAlerts: Boolean = true,          // Meg says engine hot, battery not charging, fuel low and new fault codes out loud
     val splitLeft: String = SPLIT_LEFT,        // the last "side by side" pair (Apps > Side by side, or "Hey Meg, split screen"): packages
     val splitRight: String = SPLIT_RIGHT,
@@ -61,6 +64,7 @@ data class Settings(
             btAddress = cleanMac(btAddress),
             btName = cleanName(btName),
             engineVolume = engineVolume.coerceIn(0, EngineSoundLevel.MAX),
+            megVoice = megVoice.takeIf { it == CloudVoices.PHONE || CloudVoices.of(it) != null } ?: CloudVoices.DEFAULT,
         )
     }
 
@@ -72,7 +76,7 @@ data class Settings(
         "perfOverlay" to perfOverlay.toString(),
         "demoData" to demoData.toString(), "bootSplash" to bootSplash.toString(), "standbyMin" to standbyMin.toString(),
         "record" to recordSessions.toString(), "musicWindow" to musicInWindow.toString(), "alerts" to spokenAlerts.toString(),
-        "routines" to megRoutines.toString(),
+        "routines" to megRoutines.toString(), "voice" to megVoice,
         "splitL" to splitLeft, "splitR" to splitRight, "nightLook" to nightLook.name,
         "homeTiles" to home.tilesText(), "homeLinks" to home.linksText(), "homeVitals" to home.vitalsText(),
         "engineStyle" to engineStyle.name, "engineVol" to engineVolume.toString(),
@@ -107,6 +111,8 @@ data class Settings(
 
         private fun Map<String, String>.bool(key: String, default: Boolean): Boolean = this[key]?.toBooleanStrictOrNull() ?: default
 
+        private fun Map<String, String>.text(key: String, default: String): String = this[key] ?: default
+
         fun fromMap(m: Map<String, String>): Settings {
             val d = Settings()
             return Settings(
@@ -114,7 +120,7 @@ data class Settings(
                 speedUnit = m.enum("speed", d.speedUnit), pressureUnit = m.enum("pressure", d.pressureUnit), tempUnit = m.enum("temp", d.tempUnit),
                 source = m.enum("source", d.source),
                 tcpHost = m["tcpHost"] ?: d.tcpHost, tcpPort = m["tcpPort"]?.toIntOrNull() ?: d.tcpPort,
-                btAddress = m["bt"] ?: d.btAddress, btName = m["btName"] ?: d.btName,
+                btAddress = m.text("bt", d.btAddress), btName = m.text("btName", d.btName),
                 redlineRpm = m["redline"]?.toIntOrNull() ?: d.redlineRpm, tachMaxRpm = m["tach"]?.toIntOrNull() ?: d.tachMaxRpm,
                 shiftRpm = m["shift"]?.toIntOrNull() ?: d.shiftRpm, speedScaleKmh = m["speedScale"]?.toIntOrNull() ?: d.speedScaleKmh,
                 perfOverlay = m.bool("perfOverlay", d.perfOverlay),
@@ -125,6 +131,7 @@ data class Settings(
                 musicInWindow = m.bool("musicWindow", d.musicInWindow),
                 spokenAlerts = m.bool("alerts", d.spokenAlerts),
                 megRoutines = m.bool("routines", d.megRoutines),
+                megVoice = m.text("voice", d.megVoice),
                 splitLeft = m["splitL"]?.takeIf { it.isNotBlank() } ?: d.splitLeft,
                 splitRight = m["splitR"]?.takeIf { it.isNotBlank() } ?: d.splitRight,
                 nightLook = NightLook.entries.firstOrNull { it.name == m["nightLook"] } ?: d.nightLook,

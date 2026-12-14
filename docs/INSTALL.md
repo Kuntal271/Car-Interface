@@ -181,6 +181,12 @@ or put the "Drive score" tile on Home. Trips recorded before this version have n
 
 ## Meg's memory
 
+- **Meg's voice**: Settings → Meg → Voice. "Meg" (the default), Avani, Simran and Monika are ElevenLabs voices that act out each
+  reply's mood; "Phone" is the phone's own voice. To use them, copy your ElevenLabs API key on the phone, then tap a voice: the
+  first time, she takes the key from the clipboard (kept encrypted on the phone, never in the APK) and says a line in that voice.
+  With no key copied she says so, in the phone's voice. With no network, or if ElevenLabs turns the key down, she falls back to
+  the phone's voice; a refused key is dropped, so copying a new one and tapping again replaces it. Ask "what's your name?" and she
+  says she is Meg.
 - **Notes**: "remember I parked on level 3", then "where did I park?". "What did I tell you about the locker?", "forget that",
   "forget everything". Notes stay on the unit (at most 50); Settings → Meg lists them, each with a delete button.
 - **Usual trips**: Meg learns from the navigations she starts. When a place has been driven to on at least three working days (or

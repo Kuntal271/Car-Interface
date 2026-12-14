@@ -94,6 +94,7 @@ import dev.kuntal.cockpit.ui.screens.ProjectionDemoScreen
 import dev.kuntal.cockpit.ui.screens.QuickPanel
 import dev.kuntal.cockpit.ui.screens.RadioDemoScreen
 import dev.kuntal.cockpit.ui.screens.SettingsPage
+import dev.kuntal.cockpit.ui.screens.MegHooks
 import dev.kuntal.cockpit.ui.screens.SettingsScreen
 import dev.kuntal.cockpit.ui.screens.SoundScreen
 import dev.kuntal.cockpit.ui.screens.StandbyScreen
@@ -278,6 +279,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override fun drive() = DriveScore.facts(data.trips.all(), System.currentTimeMillis(), ZoneId.systemDefault())
     }
     meg.host = host
+    meg.voice = settings.megVoice
+    val megHooks = remember(meg) {
+        MegHooks(meg.memos, meg.wakeCheck, meg::retryWake, meg::pickVoice)
+    }
     DisposableEffect(meg) { onDispose { meg.host = null } }
     // Later than the first frames: arming loads the ~37 MB Vosk model, which competed with cold start on the unit's SoC.
     LaunchedEffect(meg) { if (!DebugHooks.snapshot) { delay(MainActivity.MEG_START_DELAY_MS); meg.arm() } }
@@ -393,8 +398,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     }
                     Dest.Settings -> {
                         val link by remember { derivedStateOf { state.value.link } }        // only a link change recomposes the page
-                        SettingsScreen(settings, link, { change -> vm.settings.update(change) }, settingsPage, notes = meg.memos,
-                            wake = meg.wakeCheck, retryWake = meg::retryWake)
+                        SettingsScreen(settings, link, { change -> vm.settings.update(change) }, settingsPage, meg = megHooks)
                         DisposableEffect(Unit) { onDispose { settingsPage = startPage } }       // the next visit opens where it used to
                     }
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
