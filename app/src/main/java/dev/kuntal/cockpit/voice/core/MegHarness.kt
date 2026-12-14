@@ -1,5 +1,8 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.SpeedUnit
+import dev.kuntal.cockpit.data.TempUnit
+import dev.kuntal.cockpit.data.Units
 import java.util.Locale
 
 /**
@@ -66,7 +69,7 @@ object MegHarness {
     fun facts(f: BrainFacts): String = buildString {
         append("Right now: ").append(f.time).append('.')
         f.nav?.let { append(" Navigating to ").append(it.label).append(it.stops.joinToString("") { s -> ", stopping at $s" }).append('.') }
-        f.car?.let { append(' ').append(car(it)) }
+        f.car?.let { append(' ').append(car(it, f.temp, f.dist)) }
         f.playing?.let { append(" Playing: ").append(it).append('.') }
         if (f.world.isNotBlank()) append(' ').append(f.world)
         // Only for a joke: given as a plain hint, the model also used it to choose songs ("play filter coffee inspired mood").
@@ -110,10 +113,13 @@ object MegHarness {
         "a deadpan fact that turns absurd",
     )
 
-    private fun car(c: CarFacts): String = listOfNotNull(
+    private fun car(c: CarFacts, temp: TempUnit, dist: SpeedUnit): String = listOfNotNull(
         "The engine is ${if (c.running) "running" else "off"}.",
-        c.fuelPct?.let { "Fuel ${it.toInt()}%" + (c.rangeKm?.let { r -> ", about ${r.toInt()} km of range." } ?: ".") },
-        c.coolantC?.let { "Coolant ${it.toInt()}°C." },
+        c.fuelPct?.let {
+            val unit = if (dist == SpeedUnit.MPH) "miles" else "km"
+            "Fuel ${it.toInt()}%" + (c.rangeKm?.let { r -> ", about ${Units.distance(r, dist).toInt()} $unit of range." } ?: ".")
+        },
+        c.coolantC?.let { "Coolant ${Units.temp(it, temp).toInt()}${Units.label(temp)}." },
         c.batteryV?.let { "Battery %.1f V.".format(Locale.US, it) },
         c.faults?.let { if (it.isEmpty()) "No fault codes." else "Fault codes: ${it.joinToString()}." },
     ).joinToString(" ")

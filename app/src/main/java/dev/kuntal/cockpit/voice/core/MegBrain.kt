@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.SpeedUnit
+import dev.kuntal.cockpit.data.TempUnit
 import java.util.Locale
 
 /*
@@ -23,6 +25,9 @@ data class BrainFacts(
     val playing: String? = null,
     /** Where the car is and the weather there ([WorldFacts.sentence]); empty when unknown. */
     val world: String = "",
+    /** The units the screens show: the car's readings are given in them. */
+    val temp: TempUnit = TempUnit.C,
+    val dist: SpeedUnit = SpeedUnit.KMH,
     /** Picks the fresh angle she gets for a joke this time ([MegHarness.spark]): any number, new for every request. */
     val seed: Int = 0,
 )

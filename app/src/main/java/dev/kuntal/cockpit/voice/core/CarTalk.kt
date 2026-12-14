@@ -1,5 +1,9 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.SpeedUnit
+import dev.kuntal.cockpit.data.TempUnit
+import dev.kuntal.cockpit.data.Units
+
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -99,7 +103,12 @@ object CarPhrases {
 }
 
 /** Meg's replies about the car, one or two sentences, in the turn's language (Hinglish in Latin script, like [Replies]). */
-class CarReplies(private val lang: Lang) {
+class CarReplies(
+    private val lang: Lang,
+    /** The units the screens show (Settings > Units): she says the same numbers, not °C and km whatever was picked. */
+    private val temp: TempUnit = TempUnit.C,
+    private val dist: SpeedUnit = SpeedUnit.KMH,
+) {
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
 
     fun logged(litres: Double, rupees: Int?): String {
@@ -136,7 +145,7 @@ class CarReplies(private val lang: Lang) {
     private class Part(val text: String, val bad: Boolean = false)
 
     private fun coolant(c: CarFacts): Part? = c.coolantC?.let { v ->
-        val d = v.roundToInt()
+        val d = Units.temp(v, temp).roundToInt()
         when {
             v >= HOT_C -> Part(t("the engine is hot, $d degrees", "engine garam hai, $d degree"), bad = true)
             v < WARM_C -> Part(t("the engine is warming up, $d degrees", "engine garam ho raha hai, $d degree"))
@@ -155,7 +164,9 @@ class CarReplies(private val lang: Lang) {
     }
 
     private fun fuel(c: CarFacts): Part? = c.fuelPct?.let { v ->
-        val left = c.rangeKm?.let { t(", about ${roundTo5(it)} km left", ", lagbhag ${roundTo5(it)} km bacha") }.orEmpty()
+        val unit = if (dist == SpeedUnit.MPH) "miles" else "km"
+        val left = c.rangeKm?.let { Units.distance(it, dist) }
+            ?.let { t(", about ${roundTo5(it)} $unit left", ", lagbhag ${roundTo5(it)} $unit bacha") }.orEmpty()
         val p = v.roundToInt()
         if (v < FUEL_LOW_PCT) Part(t("fuel is low, $p percent$left", "petrol kam hai, $p percent$left"), bad = true)
         else Part(t("fuel $p percent$left", "petrol $p percent$left"))
