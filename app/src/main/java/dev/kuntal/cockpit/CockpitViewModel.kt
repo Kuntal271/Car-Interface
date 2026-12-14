@@ -8,6 +8,7 @@ import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.FileFuelLog
 import dev.kuntal.cockpit.data.FileServiceLog
 import dev.kuntal.cockpit.data.FileTripStore
+import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.MemoryTripStore
 import dev.kuntal.cockpit.data.MockMediaSource
 import dev.kuntal.cockpit.data.MusicLibrary
@@ -157,6 +158,13 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
             if (now != installed.value.value) { installed.value.value = now; library?.reload() }
         }
     }
+
+    /**
+     * The car as it is now, for what keeps working while another app is in front (Meg's alerts and answers): the hub's newest
+     * value, not [state], which stops with the screen. With nothing live (the simulator nobody watches), no reading at all.
+     */
+    fun live(): VehicleUiState =
+        if (core == null) state.value else core.hub.states.replayCache.lastOrNull() ?: VehicleUiState(link = Link.Lost)
 
     // The last run crashed (CrashRecord): told once, by the first screen that asks. Not in snapshot mode (no core).
     private var crashed = core != null && CrashRecord.takeEarlier(app.filesDir)
