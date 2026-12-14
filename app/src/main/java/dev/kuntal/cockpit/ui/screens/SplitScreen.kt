@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -152,10 +153,16 @@ private fun MapSide(m: SplitMap, night: Boolean) = Box(Modifier.fillMaxSize()) {
         if (allowed) m.location.start()
         onDispose { m.location.stop() }
     }
-    val fix by m.fix.collectAsStateWithLifecycle()
+    val gps by m.fix.collectAsStateWithLifecycle()
+    // A fix that is not a place on the earth (a broken GPS, a mock-location app) is no fix: drawn, it would hang the sketch's street
+    // grid (a step too small to move a huge number) and throw inside MapLibre.
+    val fix = gps?.takeIf { it.at.valid }
     val nav by m.nav.state.collectAsStateWithLifecycle()
     val guide by m.guide.collectAsStateWithLifecycle()
     var searching by remember { mutableStateOf(false) }
+    // A drive started elsewhere (Meg, by voice) while the search is open closes it: the panel would hide the turn card and End.
+    val goingTo = goingTo(nav)
+    LaunchedEffect(goingTo) { if (goingTo != null) searching = false }
     val scene = scene(fix, nav, night)
     m.surface.Map(scene, m.camera, Modifier.fillMaxSize())
     if (m.camera.status == MapStatus.Offline) SketchMap.Map(scene, m.camera, Modifier.fillMaxSize())
@@ -169,6 +176,13 @@ private fun MapSide(m: SplitMap, night: Boolean) = Box(Modifier.fillMaxSize()) {
         else -> WhereTo { searching = true }
     }
     if (!searching && allowed) BottomLeft(m, nav, fix, guide != null)
+}
+
+private fun goingTo(s: NavState) = when (s) {
+    is NavState.Guiding -> s.route.to
+    is NavState.Planning -> s.to
+    is NavState.Failed -> s.to
+    else -> null
 }
 
 /** The scene for this fix and drive: the route is cut at the car, so only the road still ahead is drawn. */
