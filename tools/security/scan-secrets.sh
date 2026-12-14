@@ -10,7 +10,7 @@ PATTERNS='AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|aws_secret_access_key|aws_access_key
 # keystore passwords are only ever read from the environment (see tools/release.sh); a literal in a gradle file is a leak
 FORBIDDEN_FILES='(^|/)(local\.properties|\.env(\..*)?|keystore\.properties|id_rsa|id_ed25519)$|\.(jks|keystore|p12|pfx|pem|key|apk|aab|hprof)$'
 fail=0
-bad=$(git ls-files | grep -E "$FORBIDDEN_FILES" || true)
+bad=$(git ls-files | grep -E "$FORBIDDEN_FILES" | grep -v -E "(^|/)\.env\.example$" || true)     # .env.example: the empty template
 if [ -n "$bad" ]; then echo "FORBIDDEN tracked files:"; echo "$bad"; fail=1; fi
 hits=$(git grep -nIE "$PATTERNS" -- . ':!tools/security/scan-secrets.sh' ':!docs/reviews' ':!docs/SECURITY.md' || true)
 if [ -n "$hits" ]; then echo "SECRET-LIKE content in tracked files:"; echo "$hits" | cut -c1-200; fail=1; fi

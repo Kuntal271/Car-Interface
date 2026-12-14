@@ -142,7 +142,7 @@ class SplitMap(
 /**
  * Maps and music side by side, drawn by this app: an open map (OpenStreetMap data) that follows the car, with turn-by-turn either from
  * Google Maps' notification (when Maps navigates, voice included) or from the open router, and a minimal player for YouTube Music.
- * [onVoice] starts Meg: the way to choose a place while driving.
+ * [onVoice] starts Meg: the way to choose a place while driving. [grantAccess] asks for the notification access the player needs.
  */
 @Composable
 fun SplitScreen(
@@ -150,11 +150,12 @@ fun SplitScreen(
     media: MediaSource?,
     modifier: Modifier = Modifier,
     night: Boolean = false,
+    grantAccess: () -> Unit = {},
     onVoice: () -> Unit = {},
     openMusic: () -> Unit,
 ) = Box(modifier.fillMaxSize()) {
     Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(24.dp))) { MapSide(map, night, onVoice) }
-    Box(Modifier.at(MUSIC_X, TOP).size(MUSIC_W.dp, H.dp).card()) { MusicSide(media, openMusic) }
+    Box(Modifier.at(MUSIC_X, TOP).size(MUSIC_W.dp, H.dp).card()) { MusicSide(media, grantAccess, openMusic) }
 }
 
 @Composable

@@ -27,5 +27,6 @@ docs/shots/_*
 *.pem
 .env
 .env.*
+!.env.example
 keystore.properties
 artifacts/

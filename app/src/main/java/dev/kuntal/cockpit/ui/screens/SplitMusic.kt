@@ -36,7 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 /** The split screen's player: what plays, where it is, and the three buttons that matter while driving. Nothing else. */
 @Composable
-internal fun MusicSide(media: MediaSource?, openMusic: () -> Unit, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize()) {
+internal fun MusicSide(media: MediaSource?, grantAccess: () -> Unit, openMusic: () -> Unit, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize()) {
     val p = LocalPalette.current
     Row(Modifier.at(28, 26), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Ic.Music, 22, p.dim)
@@ -45,6 +45,15 @@ internal fun MusicSide(media: MediaSource?, openMusic: () -> Unit, modifier: Mod
     val none = remember { MutableStateFlow<MediaState?>(null) }
     val st = (media?.state ?: none).collectAsStateWithLifecycle()
     val hasTrack by remember { derivedStateOf { st.value?.track != null } }
+    if (media?.needsAccess == true) {          // Android shows other apps' players only to an app with notification access
+        Txt("Allow music access", 36, 42, p.text, Modifier.at(28, 210).width(328.dp), CockpitFonts.Condensed, FontWeight.SemiBold, maxLines = 2)
+        Txt(
+            "Turn on notification access for Cockpit once; then YouTube Music shows and plays here.", 19, 24, p.dim,
+            Modifier.at(28, 300).width(328.dp), maxLines = 3,
+        )
+        PillBtn(28, 390, 328, "Allow access", grantAccess, ic = Ic.Key, primary = true)
+        return@Box
+    }
     if (media == null || !hasTrack) {
         Txt("Nothing playing", 40, 46, p.text, Modifier.at(28, 220).width(328.dp), CockpitFonts.Condensed, FontWeight.SemiBold)
         Txt("Start a song in YouTube Music and it shows up here.", 19, 24, p.dim, Modifier.at(28, 276).width(328.dp), maxLines = 2)
