@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -98,23 +99,32 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
             }
         }
         TxtR("Tap to wake", 22, 26, p.text.copy(alpha = .9f), 1190, 68, 300)
-        if (canbox.value != null) DemoMark(90, 556)          // outside temperature and doors come from the mock Canbox
+        val hasCanbox by remember { derivedStateOf { canbox.value != null } }
+        if (hasCanbox) DemoMark(90, 556)          // outside temperature and doors come from the mock Canbox
 
         // the strip of four facts
         Box(Modifier.at(90, 600).size(1100.dp, 1.dp).background(p.hair))
         for (x in listOf(351, 640, 928)) Box(Modifier.at(x, 601).size(1.dp, 109.dp).background(p.hairSoft))
-        val outside = canbox.value?.outsideC ?: state.value.sample?.ambientC
-        Fact(90, "Outside", outside?.let { Fmt.temp(it, st.tempUnit) } ?: Fmt.DASH, Units.label(st.tempUnit).takeIf { outside != null })
-        Fact(379, "12 V battery", state.value.sample?.batteryV?.let { Fmt.dec(it, 1) } ?: Fmt.DASH, "V".takeIf { state.value.sample?.batteryV != null })
-        // open doors as a count ("2 open"): "Front right door open" at 48 sp ran across the Last trip column
-        val open = canbox.value?.doorsOpen?.size ?: 0
-        val doors = canbox.value?.let { c ->
-            if (open > 0) open.toString() else if (c.locked == true) "Locked" else if (c.locked == false) "Unlocked" else "Closed"
+        // Read through derived states: the readings arrive at 20 Hz and the clock screen recomposed whole for each one; now only when
+        // a shown figure changes.
+        val outside by remember(st.tempUnit) {
+            derivedStateOf { (canbox.value?.outsideC ?: state.value.sample?.ambientC)?.let { Fmt.temp(it, st.tempUnit) } }
         }
-        Fact(668, "Doors", doors ?: Fmt.DASH, "open".takeIf { open > 0 })
+        Fact(90, "Outside", outside ?: Fmt.DASH, Units.label(st.tempUnit).takeIf { outside != null })
+        val volts by remember { derivedStateOf { state.value.sample?.batteryV?.let { Fmt.dec(it, 1) } } }
+        Fact(379, "12 V battery", volts ?: Fmt.DASH, "V".takeIf { volts != null })
+        // open doors as a count ("2 open"): "Front right door open" at 48 sp ran across the Last trip column
+        val doors by remember { derivedStateOf { canbox.value?.let(::doorFact) } }
+        Fact(668, "Doors", doors?.first ?: Fmt.DASH, doors?.second)
         val tripText = lastTripKm?.let { Fmt.distance(it, st.speedUnit) } ?: Fmt.DASH
         Fact(1190, "Last trip", tripText, Fmt.distUnit(st.speedUnit).takeIf { lastTripKm != null }, alignEnd = true)
     }
+}
+
+/** The Doors fact: "2" with "open", or "Locked" / "Unlocked" / "Closed" with no unit. */
+private fun doorFact(c: CanboxState): Pair<String, String?> {
+    val open = c.doorsOpen.size
+    return if (open > 0) open.toString() to "open" else (if (c.locked == true) "Locked" else if (c.locked == false) "Unlocked" else "Closed") to null
 }
 
 @Composable
