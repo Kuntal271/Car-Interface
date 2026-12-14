@@ -61,16 +61,17 @@ private const val ROW_P = 12.8f
  * DSP is a vendor service this app cannot reach yet, so the controls drive a mock that remembers values and changes no sound.
  */
 @Composable
-fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, onOpenEq: () -> Unit) {
+fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, engine: EngineSoundUi, onOpenEq: () -> Unit) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     if (audio == null) {
         Box(Modifier.fillMaxSize()) {
             WaitingCard(
-                24, 80, 1120, 696, Ic.Eq, "Sound is set on the unit",
+                24, 80, 1120, 524, Ic.Eq, "Sound is set on the unit",
                 "The equaliser, balance and fader belong to the unit's own sound app. This screen can control them once the unit shares its sound service.",
             )
-            PillBtn(504, 560, 280, "Open the unit's EQ", onOpenEq, ic = Ic.Eq, primary = true)
+            PillBtn(504, 480, 280, "Open the unit's EQ", onOpenEq, ic = Ic.Eq, primary = true)
+            EngineSoundWide(engine)
         }
         return
     }
@@ -80,7 +81,7 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, onOpenEq: () -> Uni
         StaticLayer {
             Txt("Sound", 34, 34, p.text, Modifier.at(24, 85), cond, FontWeight.SemiBold)
             Box(Modifier.at(24, 136).size(690.dp, 478.dp).card())
-            Box(Modifier.at(24, 626).size(690.dp, 150.dp).card())
+            Box(Modifier.at(24, 626).size(333.dp, 150.dp).card())          // Volume; Engine sound has the other half
             Box(Modifier.at(738, 80).size(406.dp, 410.dp).card())
             Box(Modifier.at(738, 502).size(406.dp, 274.dp).card())
             Txt("Equaliser \u00B7 8 band", 19, 21, p.dim, Modifier.at(48, 162))
@@ -107,11 +108,12 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, onOpenEq: () -> Uni
             Txt("Edited", 18, 22, p.cyan, weight = FontWeight.SemiBold)
         }
         Bands(st, audio)
-        BaselineRow(x = 690, baseline = 687, gap = 6, alignEnd = true) {          // value and unit as on Media: one baseline, 6 px apart
+        BaselineRow(x = 333, baseline = 687, gap = 6, alignEnd = true) {          // value and unit as on Media: one baseline, 6 px apart
             LiveTxt({ volume.level.value.toString() }, 56, 50, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
             Txt("/ ${volume.max}", 23, 28, p.dim, family = cond)
         }
-        SegSlider(48, 722, 642, 22, 40, frac = { volume.level.value / volume.max.toFloat() }, knob = true) { f -> volume.set(Math.round(f * volume.max)) }
+        SegSlider(48, 722, 285, 22, 20, frac = { volume.level.value / volume.max.toFloat() }, knob = true) { f -> volume.set(Math.round(f * volume.max)) }
+        EngineSoundCompact(engine)
 
         // balance / fader readout, each value named: "Balance L 3 \u00B7 Fade F 2" (0 = centred)
         Row(Modifier.at(762, 102).size(358.dp, 23.dp)) {

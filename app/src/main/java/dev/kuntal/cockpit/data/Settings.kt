@@ -37,6 +37,8 @@ data class Settings(
     val splitRight: String = SPLIT_RIGHT,
     val nightLook: NightLook = NightLook.Sunset,  // when the dimmer night colours are used
     val home: HomeLayout = HomeLayout(),       // Home's tiles, shortcuts and readings (Settings > Home)
+    val engineStyle: EngineStyle = EngineStyle.Off,        // the synthetic engine note (Sound > Engine sound); off by default
+    val engineVolume: Int = EngineSoundLevel.DEFAULT,      // its level, 0..100, on top of the media volume
 ) {
     /** Changes only when the connection itself would have to change: theme and units never reconnect. */
     val sourceKey: String
@@ -58,6 +60,7 @@ data class Settings(
             tcpPort = if (tcpPort in 1..65535) tcpPort else DEFAULT_PORT,
             btAddress = cleanMac(btAddress),
             btName = cleanName(btName),
+            engineVolume = engineVolume.coerceIn(0, EngineSoundLevel.MAX),
         )
     }
 
@@ -72,6 +75,7 @@ data class Settings(
         "routines" to megRoutines.toString(),
         "splitL" to splitLeft, "splitR" to splitRight, "nightLook" to nightLook.name,
         "homeTiles" to home.tilesText(), "homeLinks" to home.linksText(), "homeVitals" to home.vitalsText(),
+        "engineStyle" to engineStyle.name, "engineVol" to engineVolume.toString(),
     )
 
     companion object {
@@ -125,6 +129,8 @@ data class Settings(
                 splitRight = m["splitR"]?.takeIf { it.isNotBlank() } ?: d.splitRight,
                 nightLook = NightLook.entries.firstOrNull { it.name == m["nightLook"] } ?: d.nightLook,
                 home = HomeLayout.parse(m["homeTiles"], m["homeLinks"], m["homeVitals"]),
+                engineStyle = m.enum("engineStyle", d.engineStyle),
+                engineVolume = m["engineVol"]?.toIntOrNull() ?: d.engineVolume,
             ).sanitized()
         }
     }
