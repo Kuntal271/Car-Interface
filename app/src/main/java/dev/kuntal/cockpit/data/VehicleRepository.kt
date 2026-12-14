@@ -67,7 +67,14 @@ class VehicleRepository(
             state = state.copy(sample = null, gear = null, link = if (simulated) Link.Simulated else Link.Lost); emit(state)
             val waitMs = minOf(MAX_WAIT_MS, FIRST_WAIT_MS shl minOf(attempt, MAX_DOUBLINGS))
             attempt++
-            delay(waitMs)
+            // waited in short steps: "Reset Trip A" while the adapter is away (parked, ignition off) showed its notice and left the
+            // old figures on screen until the next answer, possibly hours later
+            var waited = 0L
+            while (waited < waitMs) {
+                val step = minOf(RESET_POLL_MS, waitMs - waited)
+                delay(step); waited += step
+                if (TripResets.a.getAndSet(false)) { trip.reset(); state = state.copy(trip = trip.snapshot()); emit(state) }
+            }
             state = state.copy(link = idle); emit(state)
         }
     }
@@ -77,6 +84,7 @@ class VehicleRepository(
         const val MAX_WAIT_MS = 10_000L
         const val MAX_DOUBLINGS = 4
         const val STEADY_MS = 30_000L
+        const val RESET_POLL_MS = 250L
     }
 }
 

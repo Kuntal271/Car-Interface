@@ -72,4 +72,17 @@ class VehicleRepositoryLinkTest {
         advanceTimeBy(5_000); job.cancel()
         assertEquals(emptyList<Throwable>(), reported)
     }
+
+    @Test fun resettingTripAWhileTheAdapterIsAwayShowsAtOnce() = runTest {
+        val src = Flapping({ currentTime }, answers = 200)          // 10 s at 10 km/h, then the adapter is gone for good
+        val last = mutableListOf<VehicleUiState>()
+        val job = launch { VehicleRepository(src, simulated = false).states().collect { last += it } }
+        advanceTimeBy(10_500)
+        assertTrue(last.last().trip.distanceKm > 0.0)
+        TripResets.a.set(true)
+        advanceTimeBy(500)
+        job.cancel()
+        TripResets.a.set(false)
+        assertEquals("the reset shows without waiting for the next answer", 0.0, last.last().trip.distanceKm, 0.0)
+    }
 }
