@@ -70,9 +70,9 @@ class EstimatesTest {
         z.accept(0, 30.0)                                       // already moving: waiting for a stop
         assertEquals(ZeroTo100.Phase.Waiting, z.phase)
         assertNull(z.accept(5_000, 120.0)); assertEquals(ZeroTo100.Phase.Waiting, z.phase)
-        z.accept(6_000, 0.0); z.accept(7_000, 20.0); assertEquals(ZeroTo100.Phase.Running, z.phase)
-        z.accept(8_000, 0.0); assertEquals(ZeroTo100.Phase.Armed, z.phase)
-        assertNull(z.elapsedSec(9_000))
+        z.accept(8_000, 0.0); z.accept(9_000, 20.0); assertEquals(ZeroTo100.Phase.Running, z.phase)   // 120 to 0 takes a few seconds in a car
+        z.accept(10_000, 0.0); assertEquals(ZeroTo100.Phase.Armed, z.phase)
+        assertNull(z.elapsedSec(11_000))
     }
     @Test fun elapsedCountsWhileRunning() {
         val z = ZeroTo100(startArmed = true)

@@ -16,7 +16,8 @@ object BoostBar {
 
     fun segments(bar: Double, n: Int = N): Segs {
         val z = -MIN_BAR / (MAX_BAR - MIN_BAR)
-        val v = ((bar - MIN_BAR) / (MAX_BAR - MIN_BAR)).coerceIn(0.0, 1.0)
+        val b = if (bar.isNaN()) 0.0 else bar          // NaN lit the whole vacuum side: unknown is zero, not full vacuum
+        val v = ((b - MIN_BAR) / (MAX_BAR - MIN_BAR)).coerceIn(0.0, 1.0)
         val firstPos = ceil(z * n - 0.5).toInt().coerceAtLeast(0)
         val lastVac = floor(z * n - 0.5).toInt()
         return if (v >= z) {
