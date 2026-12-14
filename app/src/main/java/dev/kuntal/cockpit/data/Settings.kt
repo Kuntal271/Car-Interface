@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.data
 
 import dev.kuntal.cockpit.voice.core.CloudVoices
+import dev.kuntal.cockpit.voice.core.WakePhrase
 
 enum class ThemeId(val label: String) { Ford("Ford"), Midnight("Midnight") }
 enum class ClockFormat(val label: String) { H24("24 h"), H12("12 h") }
@@ -36,6 +37,7 @@ data class Settings(
     val megChat: Boolean = true,               // anything that is not a command goes to Meg's chat (OpenRouter), not "quick commands only"
     val megRoutines: Boolean = true,           // Meg offers the route when the driver usually leaves for a place
     val megVoice: String = CloudVoices.DEFAULT, // her voice: an ElevenLabs voice (needs a key) or "phone"
+    val megWakePhrases: Set<String> = WakePhrase.DEFAULT_IDS, // which of WakePhrase.ALL wake her ("hey_meg", "meg", "hey_girl"...)
     val spokenAlerts: Boolean = true,          // Meg says engine hot, battery not charging, fuel low and new fault codes out loud
     val splitLeft: String = SPLIT_LEFT,        // the last "side by side" pair (Apps > Side by side, or "Hey Meg, split screen"): packages
     val splitRight: String = SPLIT_RIGHT,
@@ -81,6 +83,7 @@ data class Settings(
         "splitL" to splitLeft, "splitR" to splitRight, "nightLook" to nightLook.name,
         "homeTiles" to home.tilesText(), "homeLinks" to home.linksText(), "homeVitals" to home.vitalsText(),
         "engineStyle" to engineStyle.name, "engineVol" to engineVolume.toString(),
+        "wake" to WakePhrase.text(megWakePhrases),
     )
 
     companion object {
@@ -134,6 +137,7 @@ data class Settings(
                 megRoutines = m.bool("routines", d.megRoutines),
                 megChat = m.bool("chat", d.megChat),
                 megVoice = m.text("voice", d.megVoice),
+                megWakePhrases = WakePhrase.parse(m["wake"]),
                 splitLeft = m["splitL"]?.takeIf { it.isNotBlank() } ?: d.splitLeft,
                 splitRight = m["splitR"]?.takeIf { it.isNotBlank() } ?: d.splitRight,
                 nightLook = NightLook.entries.firstOrNull { it.name == m["nightLook"] } ?: d.nightLook,

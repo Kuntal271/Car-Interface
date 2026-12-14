@@ -115,7 +115,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private val brain: Brain = parts.brain ?: BrainClient(BrainClient.online(ctx))
     // WakeWord already hands the wake to the main thread and drops it when paused meanwhile: a second post let a car alert start
     // in between, which the wake then cut off.
-    private val wake: WakeEar = parts.wake ?: WakeWord(ctx, onWake = { begin(byVoice = true) }, onStatus = { s -> _wakeStatus.value = s })
+    private val wake: WakeEar = parts.wake
+        ?: WakeWord(ctx, onWake = { begin(byVoice = true) }, onStatus = { s -> _wakeStatus.value = s }, phrases = { settings.flow.value.megWakePhrases })
     /** Planning reads the phone book for "call X": on a big book that froze the UI, so it runs on its own thread. */
     private val offMain = OffMain(Executors.newSingleThreadExecutor { r -> Thread(r, "meg-plan").apply { isDaemon = true } }) { main.post(it) }
 

@@ -27,8 +27,16 @@ import kotlinx.coroutines.flow.update
  * A mic error, a busy mic or a failed model load used to switch "Hey Meg" off until the next turn, which never came without the
  * steering key. Now it tries again after [WakeRetry.delayMs] (2 s, 5 s, 15 s, then every minute), and only while still [wanted]:
  * a retry never takes the mic while Meg is listening for a command.
+ *
+ * [phrases] gives the ids of the wake phrases turned on (Settings); it is read each time the loop is armed, so a change applies the
+ * next time she starts listening, with no restart.
  */
-class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private val onStatus: (String) -> Unit = {}) : WakeEar {
+class WakeWord(
+    private val ctx: Context,
+    private val onWake: () -> Unit,
+    private val onStatus: (String) -> Unit = {},
+    private val phrases: () -> Set<String> = { WakePhrase.DEFAULT_IDS },
+) : WakeEar {
     private var model: Model? = null
     private var mic: WakeMic? = null           // main thread: the running loop
     private var generation = 0                 // main thread: bumps when a loop is dropped, so its late callbacks are ignored
@@ -102,11 +110,15 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
     private fun listen(m: Model) {
         if (mic != null) return
         val g = generation
+        val enabled = WakePhrase.options(phrases())
+        val grammar = WakePhrase.grammar(enabled)
+        _check.update { it.copy(phrases = enabled.map { o -> o.label }) }
         // Callbacks come on the loop thread; each hops to the main thread and is dropped once this loop is no longer the current one.
         val loop = WakeMic(
+            phrases = enabled,
             recognizers = {
                 val rate = WakeMic.SAMPLE_RATE.toFloat()
-                reuse(m) ?: WakeRecognizers(quick = Recognizer(m, rate, WakePhrase.GRAMMAR), full = Recognizer(m, rate))
+                reuse(m, grammar) ?: WakeRecognizers(quick = Recognizer(m, rate, grammar), full = Recognizer(m, rate), grammar = grammar)
             },
             onHit = { main.post { if (g == generation) { pause(); onWake() } } },
             onHealthy = { main.post { if (g == generation) failures = 0 } },
@@ -119,10 +131,13 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
         status("listening")
     }
 
-    /** Loop thread: the kept recogniser, reset, when it was built on [m]; one on an older model (after a shutdown) is closed. */
-    private fun reuse(m: Model): WakeRecognizers? {
+    /**
+     * Loop thread: the kept recogniser, reset, when it was built on [m] with the same [grammar]; one on an older model (after a
+     * shutdown) or for other wake phrases is closed.
+     */
+    private fun reuse(m: Model, grammar: String): WakeRecognizers? {
         val (sm, r) = spare.getAndSet(null) ?: return null
-        if (sm === m) { r.reset(); return r }
+        if (sm === m && r.grammar == grammar) { r.reset(); return r }
         r.close(); return null
     }
 
