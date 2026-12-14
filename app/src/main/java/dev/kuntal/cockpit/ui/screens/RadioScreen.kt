@@ -13,11 +13,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,9 +33,8 @@ import dev.kuntal.cockpit.data.*
 import dev.kuntal.cockpit.ui.components.*
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
-import kotlinx.coroutines.delay
 
-import androidx.compose.foundation.layout.offset
+private val RadioSaver = Saver<RadioState, IntArray>({ it.toInts() }, { RadioState.fromInts(it) })
 
 private enum class RadioSource(val label: String) { Bluetooth("Bluetooth"), Usb("USB"), Radio("Radio"), Streaming("Streaming") }
 
@@ -49,7 +48,8 @@ private fun scaleX(mhz: Double) = 88.4 + (mhz - 88.0) * 50.9
 fun RadioDemoScreen(onOpenReal: () -> Unit, onNotice: (String) -> Unit) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
-    var radio by remember { mutableStateOf(RadioState()) }
+    // kept across a trip to Home and back (and a rotation or process restart): saved presets are the point of a radio
+    var radio by rememberSaveable(stateSaver = RadioSaver) { mutableStateOf(RadioState()) }
     var source by remember { mutableStateOf(RadioSource.Radio) }
     Box(Modifier.fillMaxSize()) {
         StaticLayer {
@@ -83,7 +83,7 @@ fun RadioDemoScreen(onOpenReal: () -> Unit, onNotice: (String) -> Unit) {
         Txt(RadioDemo.mhzText(radio.tenths), 210, 172, p.text, Modifier.baselineAt(46, 338), cond, FontWeight.SemiBold, tnum = true)
         Txt(radio.station?.name?.ifEmpty { "FM " + RadioDemo.mhzText(radio.tenths) } ?: "No station", 54, 54, p.text, Modifier.at(414, 158).width(708.dp), cond, FontWeight.SemiBold)
         val idx = radio.presetIndex
-        Txt(if (idx != null) "Preset ${idx + 1}" + (radio.station?.name?.takeIf { it.isNotEmpty() }?.let { " \u00B7 Bajao!".takeIf { _ -> it == "Red FM" } ?: "" } ?: "") else "Not saved", 26, 29, p.dim, Modifier.at(414, 224).width(708.dp), cond, FontWeight.SemiBold)
+        Txt(if (idx != null) "Preset ${idx + 1}" else "Not saved", 26, 29, p.dim, Modifier.at(414, 224).width(708.dp), cond, FontWeight.SemiBold)
         Txt(radio.station?.let { "Now \u00B7 " + it.now } ?: "No RDS data", 20, 24, p.text, Modifier.at(430, 320).width(676.dp))
         // needle
         Canvas(Modifier.fillMaxSize()) {
@@ -99,17 +99,24 @@ fun RadioDemoScreen(onOpenReal: () -> Unit, onNotice: (String) -> Unit) {
             }
         }
         Row(Modifier.at(646, 460).size(195.dp, 96.dp).pill(fill = p.sky.copy(alpha = .12f), border = p.hair).tap { radio = radio.seek(true) }, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) { Txt("Seek", 21, 26, p.text, weight = FontWeight.SemiBold); Icon(Ic.Next, 26, p.text) }
-        PillBtn(854, 460, 290, "Save preset", { radio = radio.save() }, h = 96, ic = Ic.Plus)
+        // never a button that silently does nothing: it says why it cannot save (already saved, or every slot taken)
+        val blocked = radio.saveBlocked
+        PillBtn(
+            854, 460, 290, blocked ?: "Save preset", { radio = radio.save() }, h = 96,
+            ic = if (blocked == null) Ic.Plus else Ic.Check, enabled = blocked == null,
+        )
 
         radio.presets.forEachIndexed { i, pr ->
             val cx = 24 + 188.65f * (i % 6); val cy = if (i < 6) 568 else 678
             val on = i == idx
             val st = pr?.let { t -> RadioDemo.STATIONS.firstOrNull { Math.round(it.mhz * 10).toInt() == t } }
-            Box(Modifier.at(cx.toInt(), cy).size(177.dp, 97.dp).background(if (on) p.accent else p.sky.copy(alpha = .12f), RoundedCornerShape(22.dp)).then(if (pr != null) Modifier.tap { radio = radio.select(i) } else Modifier)) {
+            val tile = Modifier.at(cx.toInt(), cy).size(177.dp, 97.dp).background(if (on) p.accent else p.sky.copy(alpha = .12f), RoundedCornerShape(22.dp))
+            Box(tile.tap { radio = if (pr != null) radio.select(i) else radio.saveAt(i) }) {     // an empty tile saves the station there
                 Txt("P${i + 1}", 18, 18, if (on) p.onAccent else p.dim, Modifier.at(16, 8), weight = FontWeight.Bold)
                 if (pr != null) BaselineRow(16, 62, gap = 6) { Txt(RadioDemo.mhzText(pr), 44, 39, if (on) p.onAccent else p.text, family = cond, weight = FontWeight.Bold, tnum = true); Txt("MHz", 18, 22, if (on) p.onAccent else p.dim, family = cond) }
                 else Txt(Fmt.DASH, 44, 35, p.text, Modifier.at(16, 25), cond, FontWeight.Medium)
-                Txt(if (pr == null) "Empty" else st?.name?.ifEmpty { "Unnamed" } ?: "Unnamed", 18, 20, if (on) p.onAccent else p.dim, Modifier.at(16, 66), weight = FontWeight.SemiBold)
+                val name = if (pr == null) "Tap to save" else st?.name?.ifEmpty { "Unnamed" } ?: "Unnamed"
+                Txt(name, 18, 20, if (on) p.onAccent else p.dim, Modifier.at(16, 66), weight = FontWeight.SemiBold)
             }
         }
     }

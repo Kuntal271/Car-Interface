@@ -114,6 +114,8 @@ import dev.kuntal.cockpit.ui.shell.Dest
 import dev.kuntal.cockpit.ui.shell.Dock
 import dev.kuntal.cockpit.ui.shell.InstalledApps
 import dev.kuntal.cockpit.ui.shell.OverlayLayer
+import dev.kuntal.cockpit.ui.shell.OverlayBus
+import dev.kuntal.cockpit.data.Overlay
 import dev.kuntal.cockpit.ui.shell.StatusBar
 import dev.kuntal.cockpit.ui.shell.TripExport
 import dev.kuntal.cockpit.ui.shell.rememberBrightness
@@ -185,9 +187,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     var notice by remember { mutableStateOf<String?>(null) }
     /** Android's notification-access page: the one grant that lets Cockpit read and control YouTube Music (Media and the split screen). */
     val grantMediaAccess: () -> Unit = {
-        val page = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-        try { ctx.startActivity(page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        catch (_: android.content.ActivityNotFoundException) { notice = "No access page on this unit: use adb (docs/INSTALL.md)" }
+        // this listener's own switch (Android 11+), else the list of listeners
+        val pages = dev.kuntal.cockpit.source.MediaListener.let { listOf(it.accessPage(ctx), it.accessListPage()) }
+        val opened = pages.any { page -> runCatching { ctx.startActivity(page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
+        if (!opened) notice = "No access page on this unit: use adb (docs/INSTALL.md)"
     }
     // Trip export: the system save dialog (USB stick, Downloads...), or the app's own folder when the unit has no such dialog.
     // The pending trips are saved as ids (STRESS-17): the dialog's answer can arrive after a rotation or a process death.
@@ -301,12 +304,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
         override fun mute(on: Boolean) = volume.setMuted(on)
         override fun media(op: MediaOp): Boolean {
-            val m = data.media ?: return false
+            val m = data.media?.takeIf { it.state.value != null } ?: return false      // no player: Meg must not say "done"
             when (op) { MediaOp.Play -> m.play(); MediaOp.Pause -> m.pause(); MediaOp.Next -> m.next(); MediaOp.Prev -> m.prev() }
             return true
         }
         override fun control(ctl: MediaCtl): Boolean {
-            val m = data.media ?: return false
+            val m = data.media?.takeIf { it.state.value != null } ?: return false      // no player: Meg must not say "done"
             return when (ctl) {
                 is MediaCtl.SeekBy -> m.seekBy(ctl.sec)
                 MediaCtl.Restart -> m.state.value?.canSeek == true && run { m.seekTo(0); true }
@@ -413,6 +416,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                                 installed = installed, library = library,
                                 onShow = { if (!tasks.showApp(TaskLauncher.YOUTUBE_MUSIC)) notice = "Couldn't open YouTube Music" },
                                 onGet = { if (!tasks.openStore(TaskLauncher.YOUTUBE_MUSIC)) notice = "No app store or browser on this unit" },
+                                onSearch = { q ->
+                                    val i = dev.kuntal.cockpit.source.playFromSearchIntent(TaskLauncher.YOUTUBE_MUSIC, q)
+                                    if (i == null || runCatching { ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) {
+                                        notice = "Couldn't search YouTube Music"
+                                    }
+                                },
                             )
                         }
                         MediaRoute(
@@ -477,22 +486,13 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     },
                     onEditHome = { quick = false; settingsPage = SettingsPage.Home; screen = Dest.Settings },
                     onNotice = { notice = it }, onClose = { quick = false }, bannerUp = overlay.banner.value != null,
+                    dockShown = screen != Dest.Parking,
                 )
                 OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss)
                 MegLayer(meg.ui, onDismiss = { meg.cancel() })        // collects inside: a partial transcript recomposes only the layer
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
-                notice?.let { n ->
-                    LaunchedEffect(n) { delay(2_500); notice = null }
-                    // centred on the content area, as wide as its words (a fixed 360 px pill let longer notices run out of it)
-                    // above a fuel or battery banner when one is up, never on it
-                    val y = if (overlay.shown.value.any { it.lane == dev.kuntal.cockpit.data.Lane.Bottom }) 620 else 700
-                    Box(Modifier.at(24, y).size(1120.dp, 56.dp), contentAlignment = Alignment.Center) {
-                        Row(
-                            Modifier.height(56.dp).widthIn(min = 360.dp)
-                                .pill(fill = LocalPalette.current.s2, border = LocalPalette.current.hair).padding(horizontal = 28.dp),
-                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                        ) { Txt(n, 20, 24, LocalPalette.current.text, weight = FontWeight.SemiBold) }
-                    }
+                // notices go through the overlay queue: their own lane, clear of the banners, cards, Meg and the quick panel's sliders
+                LaunchedEffect(notice) { notice?.let { OverlayBus.post(Overlay.Notice(it)); notice = null } }
                 }
             }
         }

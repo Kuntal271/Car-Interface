@@ -2,6 +2,10 @@ package dev.kuntal.cockpit.source
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.Rating
 import android.os.Bundle
@@ -14,10 +18,13 @@ import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import dev.kuntal.cockpit.data.Artwork
 import dev.kuntal.cockpit.data.MediaKind
 import dev.kuntal.cockpit.data.MediaReducer
+import dev.kuntal.cockpit.data.MediaSearch
 import dev.kuntal.cockpit.data.MediaSource
 import dev.kuntal.cockpit.data.MediaState
+import dev.kuntal.cockpit.data.PlayIntent
 import dev.kuntal.cockpit.data.PlayerActions
 import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.SessionAccess
@@ -49,6 +56,18 @@ class MediaListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) { sbn?.let { NavWatch.posted(it, this) } }
     override fun onNotificationRemoved(sbn: StatusBarNotification?) { sbn?.let(NavWatch::removed) }
     override fun onListenerDisconnected() = NavWatch.clear()
+
+    companion object {
+        /** Settings' page for this one listener (Android 11+), so the driver lands on the switch itself; the list before that. */
+        fun accessPage(ctx: Context): Intent =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                    .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, ComponentName(ctx, MediaListener::class.java).flattenToString())
+            } else Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+
+        /** The list page, for a unit whose Settings has no page for one listener (the caller tries [accessPage] first). */
+        fun accessListPage(): Intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+    }
 }
 
 /**
@@ -59,15 +78,16 @@ class MediaListener : NotificationListenerService() {
 class SessionMediaSource(context: Context) : MediaSource {
     private val watcher = SessionWatcher(context)
     override val state: StateFlow<MediaState?> = watcher.state
-    override val needsAccess: Boolean get() = !watcher.access
+    override val accessNeeded: StateFlow<Boolean> = watcher.accessNeeded
 
     suspend fun run() = watcher.run()
     /** Call when the app comes to the front: access is (re)checked then, never on a timer. */
     fun onForeground() = watcher.onForeground()
     override fun current(): MediaState? = watcher.fresh()
 
-    override fun play() = watcher.controller.act { it.play() }
-    override fun pause() = watcher.controller.act { it.pause() }
+    // The button shows the ask at once (see PlayIntent), so a quick second tap undoes the first instead of repeating it.
+    override fun play() { if (watcher.intend(want = true)) watcher.controller.act { it.play() } }
+    override fun pause() { if (watcher.intend(want = false)) watcher.controller.act { it.pause() } }
     override fun next() = watcher.controller.act { it.skipToNext() }
     override fun prev() = watcher.controller.act { it.skipToPrevious() }
     /** Ignored for a live stream (no length) or a player that does not offer seeking; clamped to the track otherwise. */
@@ -76,12 +96,15 @@ class SessionMediaSource(context: Context) : MediaSource {
 
     // The platform session API has no shuffle or repeat control; players built on androidx media (YouTube Music among them) take
     // them as the compat library's custom actions. A player that does not simply ignores them. The session does not report the
-    // mode back, so the Repeat button cycles from what was last sent.
-    override fun setShuffle(on: Boolean) = custom(PlayerActions.SET_SHUFFLE) { putInt(PlayerActions.ARG_SHUFFLE, PlayerActions.shuffleArg(on)) }
-    private var repeatSent = RepeatMode.Off
-    override fun cycleRepeat() = setRepeat(MediaReducer.repeatNext(repeatSent))
+    // modes back, so what is shown is what was last sent to this player (off for a player just picked up), and the chips toggle
+    // and cycle from that, never from a value left over from another player.
+    override fun setShuffle(on: Boolean) {
+        if (!watcher.intend(shuffle = on)) return
+        custom(PlayerActions.SET_SHUFFLE) { putInt(PlayerActions.ARG_SHUFFLE, PlayerActions.shuffleArg(on)) }
+    }
+    override fun cycleRepeat() = setRepeat(MediaReducer.repeatNext(watcher.repeat))
     override fun setRepeat(mode: RepeatMode) {
-        repeatSent = mode
+        if (!watcher.intend(repeat = mode)) return
         custom(PlayerActions.SET_REPEAT) { putInt(PlayerActions.ARG_REPEAT, PlayerActions.repeatArg(mode)) }
     }
     override fun like(up: Boolean): Boolean {
@@ -90,6 +113,13 @@ class SessionMediaSource(context: Context) : MediaSource {
         PlayerActions.likeAction(offered, up)?.let { id -> c.act { it.sendCustomAction(id, null) }; return true }
         if (c.ratingType != Rating.RATING_THUMB_UP_DOWN) return false
         c.act { it.setRating(Rating.newThumbRating(up)) }
+        return true
+    }
+    override fun playSearch(query: String): Boolean {
+        val q = MediaSearch.clean(query).takeIf { it.isNotEmpty() } ?: return false
+        val c = watcher.controller ?: return false
+        if ((c.playbackState?.actions ?: 0L) and PlaybackState.ACTION_PLAY_FROM_SEARCH == 0L) return false
+        c.act { it.playFromSearch(q, Bundle()) }
         return true
     }
     private fun custom(action: String, args: Bundle.() -> Unit) = watcher.controller.act { it.sendCustomAction(action, Bundle().apply(args)) }
@@ -114,16 +144,26 @@ private class SessionWatcher(context: Context) {
     val state: StateFlow<MediaState?> = s.asStateFlow()
     private val playing = MutableStateFlow(false)
     private val resumes = Channel<Unit>(Channel.CONFLATED)
+    private val needed = MutableStateFlow(false)
+    val accessNeeded: StateFlow<Boolean> = needed.asStateFlow()
 
     @Volatile var controller: MediaController? = null; private set
-    @Volatile var access = true; private set
     private var cache = SessionCache()
+    val repeat: RepeatMode get() = cache.repeat
+    private val holdOver = Runnable { publish() }
 
     private val callback = object : MediaController.Callback() {
-        override fun onPlaybackStateChanged(state: PlaybackState?) { cache = cache.copy(playback = state); publish() }
-        override fun onMetadataChanged(metadata: MediaMetadata?) { cache = cache.copy(meta = MetaInfo.of(metadata)); publish() }
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            val reported = state?.state == PlaybackState.STATE_PLAYING || state?.state in GOING
+            cache = cache.copy(playback = state, want = PlayIntent.after(reported, cache.want)); publish()
+        }
+        override fun onMetadataChanged(metadata: MediaMetadata?) { cache = cache.copy(meta = MetaInfo.of(metadata, cache.meta)); publish() }
         override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) { cache = cache.withQueue(queue); publish() }
-        override fun onSessionDestroyed() = pick(null)
+        // this player is gone, others may not be: ask for the list again rather than showing nothing until the next change
+        override fun onSessionDestroyed() {
+            val alive = try { manager?.getActiveSessions(listener) } catch (_: SecurityException) { null }
+            pick(alive?.filter { it.sessionToken != controller?.sessionToken })
+        }
     }
     private val sessions = MediaSessionManager.OnActiveSessionsChangedListener { pick(it) }
 
@@ -134,8 +174,8 @@ private class SessionWatcher(context: Context) {
             register = ::register,
             stillAllowed = { try { manager?.getActiveSessions(listener); true } catch (_: SecurityException) { false } },
             release = ::release,
-            onLost = { access = false; publish() },
-            onGranted = { access = true },
+            onLost = { needed.value = true; publish() },
+            onGranted = { needed.value = false },
             awaitResume = { resumes.receive() },
         )
     }
@@ -143,8 +183,28 @@ private class SessionWatcher(context: Context) {
     /** The app came to the front: the only moment the grant can have changed (it is given in Settings). */
     fun onForeground() { resumes.trySend(Unit) }
 
-    /** The id of the queue row the screen shows at [index] (the cached queue is the one on screen). */
-    fun queueId(index: Int): Long? = cache.queueIds.getOrNull(index)
+    /**
+     * The id of the queue row the screen shows at [index]: the rows are a window of the player's queue around the current track, as
+     * last published. Null when the screen shows the current track alone (the player's queue did not include it): row 0 is then
+     * that track, not the queue's first item, and tapping it must not start a different song.
+     */
+    fun queueId(index: Int): Long? = shownStart?.let { cache.queueIds.getOrNull(it + index) }
+    private var shownStart: Int? = null
+
+    /**
+     * A control about to be sent to the current player, shown at once. A play ([want] true) or pause shows until the player answers
+     * or [PlayIntent.HOLD_MS] passes; shuffle and repeat are kept as the player's shown modes (it never reports them). False with no
+     * player: then nothing is sent.
+     */
+    fun intend(want: Boolean? = null, shuffle: Boolean = cache.shuffle, repeat: RepeatMode = cache.repeat): Boolean {
+        if (controller == null) return false
+        cache = cache.copy(shuffle = shuffle, repeat = repeat)
+        if (want != null) {
+            cache = cache.copy(want = want, askedAt = SystemClock.elapsedRealtime())
+            main.removeCallbacks(holdOver); main.postDelayed(holdOver, PlayIntent.HOLD_MS + 1)
+        }
+        publish(); return true
+    }
 
     /** [state] with the position moved on to now, from the cache (no IPC). */
     fun fresh(): MediaState? { publish(); return s.value }
@@ -159,6 +219,8 @@ private class SessionWatcher(context: Context) {
     } catch (_: SecurityException) { release(); false }
 
     private fun release() {
+        main.removeCallbacks(holdOver)
+        s.value = null; playing.value = false; shownStart = null      // nothing of a player this source no longer follows stays shown
         manager?.removeOnActiveSessionsChangedListener(sessions)
         controller?.unregisterCallback(callback); controller = null
         cache = SessionCache()
@@ -166,19 +228,26 @@ private class SessionWatcher(context: Context) {
 
     /** A new session list: the playing one, else the first. Reads the chosen player once; its callbacks keep the cache current. */
     private fun pick(list: List<MediaController>?) {
-        val best = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list?.firstOrNull()
+        // Playing wins; else the player already shown stays while it is still listed (a new silent session, a voice note or a
+        // podcast app opening, must not replace a paused song); else one with a title; else the first.
+        val best = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: list?.firstOrNull { it.sessionToken == controller?.sessionToken }
+            ?: list?.firstOrNull { runCatching { it.metadata?.description?.title }.getOrNull() != null }
+            ?: list?.firstOrNull()
         if (best?.sessionToken != controller?.sessionToken) {
             controller?.unregisterCallback(callback)
             controller = best
             cache = if (best == null) SessionCache()
-            else SessionCache(best.packageName, MetaInfo.of(best.metadata), best.playbackState).withQueue(best.queue)
+            else SessionCache(best.packageName, MetaInfo.of(best.metadata), best.playbackState, app = app.labelOf(best.packageName)).withQueue(best.queue)
             best?.registerCallback(callback, main)
         }
         publish()
     }
 
     private fun publish() {
-        val next = if (controller == null) null else SessionMapping.toState(cache.snapshot(SystemClock.elapsedRealtime()))
+        val snap = if (controller == null) null else cache.snapshot(SystemClock.elapsedRealtime())
+        shownStart = snap?.takeIf { it.activeQueueIndex >= 0 }?.queueStart
+        val next = SessionMapping.toState(snap)
         playing.value = next?.playing == true
         s.value = next
     }
@@ -186,18 +255,72 @@ private class SessionWatcher(context: Context) {
     private companion object { const val TICK_MS = 1_000L }
 }
 
+/** Queue rows shown: a window around the current track (YouTube Music's radio queues run to hundreds, history first). */
 private const val MAX_QUEUE = 50
+/** Queue rows kept from the player's last queue callback, so the window can follow the track without asking again. */
+private const val MAX_KEPT = 500
 
-/** The metadata fields the screens show; the rest (artwork bitmaps above all) is not kept. */
-private data class MetaInfo(val title: String?, val artist: String?, val album: String?, val durationMs: Long) {
+/** States on the way to sound: shown as playing. */
+private val GOING = setOf(
+    PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING, PlaybackState.STATE_SKIPPING_TO_NEXT,
+    PlaybackState.STATE_SKIPPING_TO_PREVIOUS, PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM,
+)
+
+/**
+ * The metadata fields the screens show, and the cover as small plain pixels ([Artwork]); the player's own bitmap is not kept. Read
+ * once per metadata callback (a new track, or the same track with its cover added), never on the position tick.
+ */
+private data class MetaInfo(
+    val title: String?, val artist: String?, val album: String?, val durationMs: Long,
+    val art: Artwork? = null, val artSize: Pair<Int, Int>? = null,       // the size the player sent the cover at
+) {
     companion object {
-        fun of(m: MediaMetadata?): MetaInfo? = m?.let {
-            MetaInfo(
-                title = it.getString(MediaMetadata.METADATA_KEY_TITLE) ?: it.description.title?.toString(),
-                artist = it.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: it.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST),
-                album = it.getString(MediaMetadata.METADATA_KEY_ALBUM),
-                durationMs = it.getLong(MediaMetadata.METADATA_KEY_DURATION),
-            )
+        /**
+         * [m] as shown. A player sends metadata again and again for one track (YouTube Music: on every like, queue or state
+         * change); when the track and its cover's size are the same as [prev]'s, the cover already made is reused instead of
+         * being scaled again (and the screen does not rebuild its image).
+         */
+        fun of(m: MediaMetadata?, prev: MetaInfo? = null): MetaInfo? = m?.let {
+            val fresh = textOf(it)
+            val sent = coverOf(it)
+            val size = sent?.let { b -> b.width to b.height }
+            val kept = prev?.art?.takeIf { size != null && size == prev.artSize && prev.copy(art = null, artSize = null) == fresh }
+            fresh.copy(art = kept ?: sent?.let(::artworkOf), artSize = size)
+        }
+
+        private fun textOf(m: MediaMetadata) = MetaInfo(
+            title = m.text(MediaMetadata.METADATA_KEY_TITLE) ?: m.text(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: m.description.title?.toString(),
+            artist = m.text(MediaMetadata.METADATA_KEY_ARTIST) ?: m.text(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+                ?: m.text(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: m.description.subtitle?.toString(),
+            album = m.text(MediaMetadata.METADATA_KEY_ALBUM),
+            durationMs = m.getLong(MediaMetadata.METADATA_KEY_DURATION),
+        )
+
+        private fun coverOf(m: MediaMetadata): Bitmap? =
+            listOf(MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+                .firstNotNullOfOrNull { k -> runCatching { m.getBitmap(k) }.getOrNull() }
+                ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+
+        /** A key's text, or null when it is missing or blank (some players send "" for a field they do not have). */
+        private fun MediaMetadata.text(key: String): String? = getText(key)?.toString()?.takeIf { it.isNotBlank() }
+
+        /** The cover the player sent (album art, else the track's art, else its display icon), scaled down; null when unreadable. */
+        private fun artworkOf(sent: Bitmap): Artwork? {
+            var copy: Bitmap? = null
+            var small: Bitmap? = null
+            return try {
+                // a cover from another process can be a HARDWARE bitmap (Android 12+), whose pixels cannot be read: copy it first
+                val b = if (sent.config == Bitmap.Config.HARDWARE) (sent.copy(Bitmap.Config.ARGB_8888, false) ?: return null).also { copy = it } else sent
+                val (w, h) = Artwork.fit(b.width, b.height)
+                val px = IntArray(w * h)
+                val s = if (w == b.width && h == b.height) b else Bitmap.createScaledBitmap(b, w, h, true).also { small = it }
+                s.getPixels(px, 0, w, 0, 0, w, h)
+                Artwork(w, h, px)
+            } catch (_: IllegalArgumentException) { null } catch (_: IllegalStateException) { null } catch (_: OutOfMemoryError) { null }
+            finally {                               // only bitmaps made here; the player's own is never touched
+                small?.takeIf { it !== sent && it !== copy }?.recycle()
+                copy?.takeIf { it !== sent }?.recycle()
+            }
         }
     }
 }
@@ -206,9 +329,12 @@ private data class MetaInfo(val title: String?, val artist: String?, val album: 
 private data class SessionCache(
     val pkg: String = "", val meta: MetaInfo? = null, val playback: PlaybackState? = null,
     val queue: List<Pair<String, String>> = emptyList(), val queueIds: List<Long> = emptyList(),
+    val app: String? = null,
+    val shuffle: Boolean = false, val repeat: RepeatMode = RepeatMode.Off,      // as last sent to this player (it does not say)
+    val want: Boolean? = null, val askedAt: Long = 0L,                           // a play / pause the player has not answered yet
 ) {
     fun withQueue(items: List<MediaSession.QueueItem>?): SessionCache {
-        val q = items.orEmpty().take(MAX_QUEUE)
+        val q = items.orEmpty().take(MAX_KEPT)
         val rows = q.map { it.description.title?.toString().orEmpty() to it.description.subtitle?.toString().orEmpty() }
         return copy(queue = rows, queueIds = q.map { it.queueId })
     }
@@ -218,14 +344,26 @@ private data class SessionCache(
         val p = playback
         val playing = p?.state == PlaybackState.STATE_PLAYING
         val pos = if (p == null) 0L else SessionMapping.positionNow(p.position, p.lastPositionUpdateTime, nowMs, p.playbackSpeed, playing)
+        // buffering at a track change or on a weak signal is still "playing" to the driver: the button offers pause, not play
+        val shownPlaying = playing || p?.state in GOING
+        val error = if (p?.state == PlaybackState.STATE_ERROR) p.errorMessage?.toString().orEmpty() else null
+        val active = p?.let { queueIds.indexOf(it.activeQueueItemId) } ?: -1
+        val start = SessionMapping.windowStart(queue.size, active, MAX_QUEUE)
+        val end = minOf(queue.size, start + MAX_QUEUE)
         return SessionSnapshot(
             pkg = pkg, title = meta?.title, artist = meta?.artist, album = meta?.album, durationMs = meta?.durationMs ?: 0L,
-            positionMs = pos, playing = playing, queue = queue,
-            activeQueueIndex = p?.let { queueIds.indexOf(it.activeQueueItemId) } ?: -1,
+            positionMs = pos, playing = PlayIntent.shown(shownPlaying, want, askedAt, nowMs), queue = queue.subList(start, end),
+            activeQueueIndex = if (active < 0) -1 else active - start, queueStart = start,
             seekable = p == null || (p.actions and PlaybackState.ACTION_SEEK_TO) != 0L,
+            shuffle = shuffle, repeat = repeat, app = app, art = meta?.art, error = error,
         )
     }
 }
+
+/** The app's name as the launcher shows it ("YouTube Music"); null when the package cannot be read. */
+private fun Context.labelOf(pkg: String): String? = try {
+    packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString().takeIf { it.isNotBlank() && it != pkg }
+} catch (_: android.content.pm.PackageManager.NameNotFoundException) { null } catch (_: SecurityException) { null }
 
 /** A control sent to a session that went away (player killed, access revoked a moment ago) is dropped, never a crash. */
 private fun MediaController?.act(f: (MediaController.TransportControls) -> Unit) {
