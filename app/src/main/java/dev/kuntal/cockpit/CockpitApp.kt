@@ -22,6 +22,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -459,7 +460,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     }
                     Dest.Settings -> {
                         val link by remember { derivedStateOf { state.value.link } }        // only a link change recomposes the page
-                        SettingsScreen(settings, link, { change -> vm.settings.update(change) }, settingsPage, meg = megHooks)
+                        // keyed on the page asked for: Edit Home (quick panel) while Settings is already open must still land on Home
+                        key(settingsPage) { SettingsScreen(settings, link, { change -> vm.settings.update(change) }, settingsPage, meg = megHooks) }
                         DisposableEffect(Unit) { onDispose { settingsPage = startPage } }       // the next visit opens where it used to
                     }
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
@@ -469,6 +471,17 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Boot -> BootScreen { screen = returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home }
                     Dest.Standby -> StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
                     else -> NotYet(screen)
+                }
+                // What is open over the screen closes first: Meg, then the quick panel, then a call or coolant card (Decline / OK).
+                // Composed only while one is open, so it registers after the screen's own handlers (the Home slot chooser has one)
+                // and the newest handler, this one, wins.
+                val card = overlay.shown.value.firstOrNull { it.lane == dev.kuntal.cockpit.data.Lane.Card }
+                if (meg.ui.value.visible || quick || card != null) BackHandler {
+                    when {
+                        meg.ui.value.visible -> meg.cancel()
+                        quick -> quick = false
+                        card != null -> overlay.dismiss(card)
+                    }
                 }
                 val chrome = screen != Dest.Boot && screen != Dest.Standby
                 if (chrome) StatusBar(state, volume.level, onMeg = { meg.begin() }) { quick = !quick }
@@ -493,7 +506,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
                 // notices go through the overlay queue: their own lane, clear of the banners, cards, Meg and the quick panel's sliders
                 LaunchedEffect(notice) { notice?.let { OverlayBus.post(Overlay.Notice(it)); notice = null } }
-                }
             }
         }
     }
