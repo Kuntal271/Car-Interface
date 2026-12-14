@@ -30,3 +30,6 @@ docs/shots/_*
 !.env.example
 keystore.properties
 artifacts/
+
+# Kotlin compiler caches (Gradle 8 / Kotlin 2)
+.kotlin/
