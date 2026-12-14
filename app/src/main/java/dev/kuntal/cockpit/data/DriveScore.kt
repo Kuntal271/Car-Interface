@@ -110,7 +110,8 @@ data class DriveScore(val total: Int, val losses: List<DriveLoss>) {
             return DriveFacts(last.total, last.worst?.habit, last.worst?.amount ?: 0, week?.first, week?.second ?: 0)
         }
 
-        private fun minutes(sec: Int) = (sec / SEC_PER_MIN).roundToInt()
+        // at least "1 min" once there is any: 25 s over the limit said "0 min cost 20 points"
+        private fun minutes(sec: Int) = if (sec <= 0) 0 else max(1, (sec / SEC_PER_MIN).roundToInt())
         private fun plural(n: Int, word: String) = if (n == 1) word else word + "s"
     }
 }

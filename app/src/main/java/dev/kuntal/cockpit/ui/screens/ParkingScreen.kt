@@ -40,15 +40,14 @@ import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.Radar
 import dev.kuntal.cockpit.ui.components.BaselineRow
 import dev.kuntal.cockpit.ui.components.DemoMark
-import dev.kuntal.cockpit.ui.components.MIN_HIT
 import dev.kuntal.cockpit.ui.components.OptionChip
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.PillBtn
-import dev.kuntal.cockpit.ui.components.SegSlider
 import dev.kuntal.cockpit.ui.components.StaticLayer
 import dev.kuntal.cockpit.ui.components.TabPills
 import dev.kuntal.cockpit.ui.components.Txt
+import dev.kuntal.cockpit.ui.components.TxtR
 import dev.kuntal.cockpit.ui.components.ValueUnit
 import dev.kuntal.cockpit.ui.components.WaitingCard
 import dev.kuntal.cockpit.ui.components.at
@@ -82,8 +81,6 @@ fun ParkingScreen(radar: State<Radar?>, reverse: State<Boolean>, onExit: () -> U
     }
     var view by rememberSaveable { mutableStateOf(ParkView.Rear) }
     var guides by rememberSaveable { mutableStateOf(true) }
-    var beep by rememberSaveable { mutableStateOf(0.6f) }
-    var bright by rememberSaveable { mutableStateOf(0.7f) }
     val art = rememberCarArt()
 
     Box(Modifier.fillMaxSize()) {
@@ -100,13 +97,12 @@ fun ParkingScreen(radar: State<Radar?>, reverse: State<Boolean>, onExit: () -> U
                     while (x < size.width) { drawLine(p.blue.copy(alpha = .10f), Offset(x, 0f), Offset(x + size.height, size.height), 2.8f * d); x += step }
                 }
             }
-            Txt("Rear view", 19, 21, p.dim, Modifier.at(767, 102))
             Txt("Parking", 48, 48, p.text, Modifier.at(898, 84), cond, FontWeight.SemiBold)
             Box(Modifier.at(898, 208).size(358.dp, 288.dp).card())
-            // two 96 px rows: label and value on top, a full-width slider under them (the touch strip is 76 high)
+            // every sensor, front and rear (this card held Beep volume and Brightness sliders that changed nothing)
             Box(Modifier.at(898, 508).size(358.dp, 192.dp).card())
-            Txt("Beep volume", 21, 25, p.text, Modifier.baselineAt(922, 508 + 34), weight = FontWeight.SemiBold)
-            Txt("Brightness", 21, 25, p.text, Modifier.baselineAt(922, 604 + 34), weight = FontWeight.SemiBold)
+            Txt("Front", 21, 25, p.text, Modifier.baselineAt(922, 508 + 40), weight = FontWeight.SemiBold)
+            Txt("Rear", 21, 25, p.text, Modifier.baselineAt(922, 604 + 40), weight = FontWeight.SemiBold)
             Box(Modifier.at(922, 604).size(310.dp, 1.dp).background(p.hairSoft))
         }
         Guidelines(guides)
@@ -118,8 +114,15 @@ fun ParkingScreen(radar: State<Radar?>, reverse: State<Boolean>, onExit: () -> U
         }
         DemoMark(280, 98)
 
-        // obstacle marker
-        val obj by remember { derivedStateOf { radar.value?.let { r -> r.rearIndex?.let { i -> i to r.nearestRearM } } } }
+        TxtR(if (view == ParkView.Front) "Front view" else "Rear view", 19, 21, p.dim, 854, 102, 160)
+        // obstacle marker, on the bumper the view looks at (the Front tab showed the rear obstacle)
+        val obj by remember(view) {
+            derivedStateOf {
+                radar.value?.let { r ->
+                    if (frontSide(view, r)) r.frontIndex?.let { i -> i to r.nearestFrontM } else r.rearIndex?.let { i -> i to r.nearestRearM }
+                }
+            }
+        }
         obj?.let { (idx, d) ->
             val cx = 24f + 425f
             val bx = cx + floatArrayOf(-186f, -93f, 93f, 186f)[idx]
@@ -154,26 +157,40 @@ fun ParkingScreen(radar: State<Radar?>, reverse: State<Boolean>, onExit: () -> U
             value = { Txt(near?.let { Fmt.dec(it, 1) } ?: "Clear", 72, 65, p.text, family = cond, weight = FontWeight.SemiBold) },
             unit = { if (near != null) Txt("m", 23, 28, p.dim, family = cond) },
         )
-        val place by remember { derivedStateOf { if (view == ParkView.Front) "Front" else Radar.place(radar.value?.rearIndex) } }
+        val place by remember(view) {
+            derivedStateOf { radar.value?.let { r -> Radar.place(if (frontSide(view, r)) r.frontIndex else r.rearIndex) } ?: "Clear" }
+        }
         Txt(if (near == null) "No obstacle" else place, 19, 21, p.dim, Modifier.at(1044, 397))
 
-        PercentSlider(508, beep) { beep = it }
-        PercentSlider(604, bright) { bright = it }
+        SensorRow(508, { radar.value?.front })
+        SensorRow(604, { radar.value?.rear })
 
-        PillBtn(898, 712, 358, if (rev) "Exit \u00B7 available in P" else "Exit", onExit, h = 64, enabled = !rev)
+        PillBtn(898, 712, 358, if (rev) "Exit \u00B7 out of reverse" else "Exit", onExit, h = 64, enabled = !rev)
     }
 }
 
-/** One settings row of the Parking card at design y [top]: the value right-aligned on the label's baseline, the slider under both. */
+/** Whether the readout speaks of the front bumper: the Front view, or 360° when the nearest obstacle is in front. */
+private fun frontSide(view: ParkView, r: Radar): Boolean = when (view) {
+    ParkView.Front -> true
+    ParkView.Rear -> false
+    ParkView.Around -> (r.nearestFrontM ?: Double.MAX_VALUE) < (r.nearestRearM ?: Double.MAX_VALUE)
+}
+
+/** Four sensors of one bumper, left to right, at design y [top]: dim when clear, brighter and then amber as an obstacle nears. */
 @Composable
-private fun PercentSlider(top: Int, value: Float, onValue: (Float) -> Unit) {
+private fun SensorRow(top: Int, levels: () -> List<Int>?) {
     val p = LocalPalette.current
-    BaselineRow(1232, top + 34, gap = 4, alignEnd = true) {
-        Txt(Math.round(value * 100).toString(), 32, 36, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, tnum = true)
-        Txt("%", 21, 25, p.dim)
+    Canvas(Modifier.at(922, top + 56).size(310.dp, 24.dp)) {
+        val d = 1.dp.toPx(); val w = 70f * d; val gap = 10f * d
+        val l = levels()
+        for (i in 0 until SENSORS) {
+            val c = when (l?.getOrNull(i)) { 3 -> p.warn; 2 -> p.cyan; 1 -> p.sky; else -> p.hairSoft }
+            drawRoundRect(c, Offset(i * (w + gap), 0f), androidx.compose.ui.geometry.Size(w, 24 * d), CornerRadius(8 * d))
+        }
     }
-    SegSlider(934, top + 47, 286, 22, 20, frac = { value }, knob = true, hit = MIN_HIT, onFrac = onValue)
 }
+
+private const val SENSORS = 4
 
 private const val LABEL_MAX_X = 874 - 16 - 64       // camera card's right edge, padding, width of "0.5 m"
 private fun half(y: Float) = 70f + (y - 200f) * 0.78f

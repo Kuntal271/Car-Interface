@@ -8,6 +8,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.kuntal.cockpit.ui.components.PillBtn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +64,7 @@ import dev.kuntal.cockpit.data.ThemeId
 import dev.kuntal.cockpit.data.Thresholds
 import dev.kuntal.cockpit.perf.Perf
 import dev.kuntal.cockpit.source.pairedAdapters
+import dev.kuntal.cockpit.voice.android.FreeformWindow
 import dev.kuntal.cockpit.ui.components.Chips
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
@@ -69,7 +82,7 @@ import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
 
 enum class SettingsPage(val label: String, val icon: Ic) {
-    Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Notes("Meg's notes", Ic.Chat),
+    Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Wake("Wake phrases", Ic.Bell), Notes("Meg's notes", Ic.Chat),
     Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car),
     About("About", Ic.Flag),
 }
@@ -90,7 +103,6 @@ fun SettingsScreen(
             Box(Modifier.at(34, 86 + 76 * i).size(320.dp, 76.dp).pill(fill = if (on) p.accent else Color.Transparent, border = Color.Transparent).tap { page = c }) {
                 Icon(c.icon, 28, if (on) p.onAccent else p.text, Modifier.at(20, 24))
                 Txt(c.label, 22, 28, if (on) p.onAccent else p.text, Modifier.at(62, 24), weight = FontWeight.SemiBold)
-                Icon(Ic.ChevR, 20, if (on) p.onAccent else p.dim, Modifier.at(276, 28))
             }
         }
         // detail card
@@ -100,6 +112,7 @@ fun SettingsScreen(
             SettingsPage.Display -> DisplayPage(settings, onChange)
             SettingsPage.Home -> HomePage(settings, onChange)
             SettingsPage.Meg -> MegPage(settings, onChange, meg)
+            SettingsPage.Wake -> WakePage(settings, onChange)
             SettingsPage.Notes -> NotesPage(meg)
             SettingsPage.Connections -> ConnectionsPage(settings, link, onChange)
             SettingsPage.Vehicle -> VehiclePage(settings, onChange)
@@ -113,11 +126,9 @@ private const val Y0 = 150
 
 @Composable
 private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
-    SettingRow(X, Y0, "Theme", "Ford blue, or the original Midnight with lime data") {
-        Chips(ThemeId.entries, s.theme, { it.label }) { t -> set { it.copy(theme = t) } }
-    }
+    ThemeRow(s.theme) { t -> set { it.copy(theme = t) } }
     SettingRow(X, Y0 + 72, "Clock") { Chips(ClockFormat.entries, s.clock, { it.label }) { v -> set { it.copy(clock = v) } } }
-    SettingRow(X, Y0 + 144, "Motion", "Reduced snaps gauges instead of gliding") {
+    SettingRow(X, Y0 + 144, "Motion", "Reduced: needles jump to a value instead of sweeping") {
         Chips(MotionMode.entries, s.motion, { it.label }) { v -> set { it.copy(motion = v) } }
     }
     SettingRow(X, Y0 + 216, "Start-up splash", "A short welcome on a cold start. Any touch skips it") {
@@ -127,13 +138,54 @@ private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Chips(Standby.CHOICES, s.standbyMin, { Standby.label(it) }) { v -> set { it.copy(standbyMin = v) } }
     }
     // Needs freeform windows switched on once over adb (docs/INSTALL.md); without them the apps open full screen whatever this says.
-    SettingRow(X, Y0 + 360, "Open music apps in a window", "YouTube Music and YouTube beside the dock") {
+    val ctx = LocalContext.current
+    val freeform = remember { FreeformWindow(ctx).supported() }
+    // Without freeform windows (switched on once over adb, docs/INSTALL.md) the apps open full screen whatever the chips say: the
+    // subtitle used to promise a window regardless. It now says what will really happen on this unit.
+    val windowSub = if (freeform) "YouTube Music and YouTube beside the dock" else "Full screen here: freeform windows are off"
+    SettingRow(X, Y0 + 360, "Open music apps in a window", windowSub) {
         Chips(listOf(true, false), s.musicInWindow, { if (it) "On" else "Off" }) { v -> set { it.copy(musicInWindow = v) } }
     }
-    SettingRow(X, Y0 + 432, "Night colours", "Dimmer at night", last = true) {
+    SettingRow(X, Y0 + 432, "Night colours", "When they come on", last = true) {
         Chips(NightLook.entries, s.nightLook, { it.label }) { v -> set { it.copy(nightLook = v) } }
     }
 }
+
+/**
+ * Theme: one card per look, each with that look's own background, surface, accent and data colours, so the choice is seen before it
+ * is made; a tap applies it everywhere at once. The row scrolls sideways when there are more looks than fit. The card marked is
+ * the look being drawn: an id this version does not know shows (and draws) the default.
+ */
+@Composable
+private fun ThemeRow(current: ThemeId, onPick: (ThemeId) -> Unit) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    val shown = ThemeChoices.resolve(current).id
+    Txt("Theme", 21, 26, p.text, Modifier.at(X, Y0 + 23), weight = FontWeight.SemiBold)
+    LazyRow(
+        Modifier.at(X + THEME_LIST_X, Y0 + 8).size((708 - THEME_LIST_X).dp, 56.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), reverseLayout = false,
+    ) {
+        items(ThemeChoices.all, key = { it.id.id }) { t -> ThemeCard(t, t.id == shown) { onPick(t.id) } }
+    }
+    Box(Modifier.at(X, Y0 + 71).size(708.dp, 1.dp).background(p.hairSoft))
+}
+
+@Composable
+private fun ThemeCard(t: ThemeChoice, on: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val c = t.palette
+    Row(
+        Modifier.height(56.dp).pill(fill = c.s1, border = if (on) p.cyan else p.hair).tap(onClick).padding(start = 12.dp, end = 20.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (sw in listOf(c.bg, c.s3, c.accent, c.cyan)) Box(Modifier.size(18.dp).background(sw, CircleShape).border(1.dp, c.hair, CircleShape))
+        Box(Modifier.width(6.dp))
+        Txt(t.name, 19, 23, c.text, weight = FontWeight.SemiBold, maxLines = 1)
+        if (on) Icon(Ic.Check, 20, c.cyan)
+    }
+}
+
+private const val THEME_LIST_X = 160
 
 @Composable
 private fun VehiclePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
@@ -165,39 +217,22 @@ private fun ConnectionsPage(s: Settings, link: Link, set: ((Settings) -> Setting
         Txt(statusText, 19, 23, statusColor, weight = FontWeight.SemiBold)
     }
     SourceRow(150, Ic.Gauge, "Simulator", "Drive-cycle replay for demos and testing", s.source == SourceKind.Simulator) { set { it.copy(source = SourceKind.Simulator) } }
-    SourceRow(238, Ic.Bt, "OBD adapter \u00B7 Bluetooth", if (s.btName.isNotBlank()) s.btName else "Choose a paired ELM327 adapter", s.source == SourceKind.ObdBluetooth) { set { it.copy(source = SourceKind.ObdBluetooth) } }
+    SourceRow(
+        238, Ic.Bt, "OBD adapter \u00B7 Bluetooth", s.btName.ifBlank { "Choose a paired ELM327 adapter" }, s.source == SourceKind.ObdBluetooth,
+        pending = s.btAddress.isBlank(),
+    ) { set { it.copy(source = SourceKind.ObdBluetooth) } }
     SourceRow(326, Ic.Wifi, "OBD adapter \u00B7 Wi-Fi", "${s.tcpHost}:${s.tcpPort}", s.source == SourceKind.ObdTcp, last = true) { set { it.copy(source = SourceKind.ObdTcp) } }
 
     when (s.source) {
-        SourceKind.ObdBluetooth -> {
-            Txt("Paired adapters", 18, 22, p.dim, Modifier.at(X, 428))
-            val paired = remember(s.source) { pairedAdapters() }
-            if (paired.isEmpty()) {
-                Para("None found. Pair the adapter in Android's Bluetooth settings first, then come back here.", 19, 24, p.dim, 708, Modifier.at(X, 462))
-            } else {
-                paired.take(2).forEachIndexed { i, (name, addr) ->
-                    val on = addr == s.btAddress
-                    Row(
-                        Modifier.at(X, 456 + 62 * i).size(708.dp, 56.dp).pill(fill = if (on) p.accent else p.sky.copy(alpha = .12f), border = if (on) Color.Transparent else p.hair).tap { set { it.copy(btAddress = addr, btName = name) } },
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Box(Modifier.width(18.dp))
-                        Txt(name, 20, 24, if (on) p.onAccent else p.text, weight = FontWeight.SemiBold)
-                        Txt(addr, 17, 21, if (on) p.onAccent else p.dim)
-                    }
-                }
-            }
-            Row(
-                Modifier.at(X, 590).size(300.dp, 56.dp).pill(fill = p.sky.copy(alpha = .12f)).tap {
-                    runCatching { ctx.startActivity(Intent(AndroidSettings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                },
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-            ) { Txt("Pair a new adapter", 19, 23, p.text, weight = FontWeight.SemiBold) }
+        SourceKind.ObdBluetooth -> AdapterList(s, set) {
+            runCatching { ctx.startActivity(Intent(AndroidSettings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
         SourceKind.ObdTcp -> {
             Txt("Adapter address", 18, 22, p.dim, Modifier.at(X, 428))
-            TextBox(X, 456, 420, s.tcpHost, "Host or IP") { v -> set { it.copy(tcpHost = v) } }
-            TextBox(X + 440, 456, 160, s.tcpPort.toString(), "Port", number = true, maxLen = 5) { v -> v.toIntOrNull()?.let { n -> set { it.copy(tcpPort = n) } } }
+            TextBox(X, 456, 528, s.tcpHost, "Host or IP") { v -> set { it.copy(tcpHost = v) } }
+            TextBox(X + 548, 456, 160, s.tcpPort.toString(), "Port", number = true, maxLen = 5) { v ->
+                v.toIntOrNull()?.let { n -> set { it.copy(tcpPort = n) } }
+            }
             Para("Join the adapter's own Wi-Fi network first. Most ELM327 adapters answer on 192.168.0.10, port 35000.", 18, 24, p.dim, 708, Modifier.at(X, 530))
         }
         else -> {
@@ -206,21 +241,74 @@ private fun ConnectionsPage(s: Settings, link: Link, set: ((Settings) -> Setting
     }
     // Canbox and media have no real source yet: a labelled mock stands in. Off = the screens say "Waiting for ..." instead.
     // The row follows whatever the chosen source shows above it, 16 px under it, instead of sitting at the bottom of the card.
-    val canboxY = when (s.source) { SourceKind.ObdBluetooth -> 662; SourceKind.ObdTcp -> 594; else -> 492 }
-    SettingRow(X, canboxY, "Canbox and media", "Simulated doors, climate, radar and a demo player", last = true) {
+    val canboxY = when (s.source) { SourceKind.ObdBluetooth -> BT_LIST_Y + BT_LIST_H + 16; SourceKind.ObdTcp -> 594; else -> 492 }
+    SettingRow(X, canboxY, "Canbox and media", "Made-up doors, climate, radar and media, not from the car", last = true) {
         Chips(listOf(true, false), s.demoData, { if (it) "Demo data" else "Off" }) { v -> set { it.copy(demoData = v) } }
     }
 }
 
+private const val BT_LIST_Y = 484
+private const val BT_ROW = 56
+private const val BT_STEP = 62
+private const val BT_LIST_H = BT_STEP * 3 - 6           // three adapters in view; more scroll
+
+/**
+ * The paired Bluetooth adapters to choose from. Every one is reachable (the list scrolls; only the first two used to be shown), the
+ * list is read again when the driver comes back from Android's Bluetooth settings (a newly paired adapter used to appear only after
+ * leaving this page), and the chosen adapter stays visible, marked, even when it is no longer paired.
+ */
 @Composable
-private fun SourceRow(y: Int, ic: Ic, title: String, sub: String, selected: Boolean, last: Boolean = false, onClick: () -> Unit) {
+private fun AdapterList(s: Settings, set: ((Settings) -> Settings) -> Unit, onPair: () -> Unit) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    var reads by remember { mutableIntStateOf(0) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        var first = true           // adding the observer replays the current resume: the first read is the remember below
+        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) { if (first) first = false else reads++ } }
+        owner.lifecycle.addObserver(o)
+        onDispose { owner.lifecycle.removeObserver(o) }
+    }
+    val paired = remember(reads) { pairedAdapters() }
+    val shown = remember(paired, s.btAddress, s.btName) {
+        val chosen = s.btAddress.takeIf { it.isNotBlank() && paired.none { (_, a) -> a == it } }
+        (if (chosen != null) listOf(s.btName.ifBlank { chosen } to chosen) else emptyList()) + paired
+    }
+    Txt("Paired adapters", 18, 22, p.dim, Modifier.at(X, 440))
+    PillBtn(X + 708 - 240, 420, 240, "Pair a new adapter", onPair, size = 19)
+    if (shown.isEmpty()) {
+        Para("None found. Pair the adapter in Android's Bluetooth settings first, then come back here.", 19, 24, p.dim, 708, Modifier.at(X, BT_LIST_Y + 8))
+        return@Box
+    }
+    LazyColumn(Modifier.at(X, BT_LIST_Y).size(708.dp, BT_LIST_H.dp), verticalArrangement = Arrangement.spacedBy((BT_STEP - BT_ROW).dp)) {
+        items(shown, key = { it.second }) { (name, addr) ->
+            val on = addr == s.btAddress
+            val gone = paired.none { it.second == addr }
+            Row(
+                Modifier.fillMaxWidth().height(BT_ROW.dp)
+                    .pill(fill = if (on) p.accent else p.sky.copy(alpha = .12f), border = if (on) Color.Transparent else p.hair)
+                    .tap { set { it.copy(btAddress = addr, btName = name) } }
+                    .padding(horizontal = 22.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                val label = Settings.cleanName(name).ifBlank { addr }
+                Txt(label, 20, 24, if (on) p.onAccent else p.text, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
+                Txt(if (gone) "Not paired any more" else addr, 17, 21, if (on) p.onAccent else if (gone) p.warn else p.dim, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(y: Int, ic: Ic, title: String, sub: String, selected: Boolean, last: Boolean = false, pending: Boolean = false, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(Modifier.at(X, y).size(708.dp, 88.dp).tap(onClick)) {
         Icon(ic, 32, if (selected) p.cyan else p.sky, Modifier.at(0, 28))
         Txt(title, 22, 27, p.text, Modifier.at(52, 16), weight = FontWeight.SemiBold)
-        Txt(sub, 18, 22, p.dim, Modifier.at(52, 48), weight = FontWeight.Normal)
-        Row(Modifier.at(558, 22).size(150.dp, 44.dp).pill(fill = if (selected) p.accent else p.sky.copy(alpha = .12f), border = if (selected) Color.Transparent else p.hair), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Txt(if (selected) "In use" else "Use", 18, 22, if (selected) p.onAccent else p.text, weight = FontWeight.SemiBold)
+        Txt(sub, 18, 22, p.dim, Modifier.at(52, 48).width(490.dp), weight = FontWeight.Normal, maxLines = 1)
+        // Bluetooth chosen but no adapter picked yet is not "In use" (the status above says no data source): it asks for the adapter
+        val inUse = selected && !pending
+        Row(Modifier.at(558, 22).size(150.dp, 44.dp).pill(fill = if (inUse) p.accent else p.sky.copy(alpha = .12f), border = if (inUse) Color.Transparent else if (selected) p.warn else p.hair), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Txt(if (inUse) "In use" else if (selected) "Pick below" else "Use", 18, 22, if (inUse) p.onAccent else p.text, weight = FontWeight.SemiBold)
         }
         if (!last) Box(Modifier.at(0, 87).size(708.dp, 1.dp).background(p.hairSoft))
     }

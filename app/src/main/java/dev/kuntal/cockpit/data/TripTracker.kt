@@ -25,16 +25,18 @@ class TripTracker {
     private var best: Double? = null
     private var runStartMs: Long? = null
     private var peakBoost: Double? = null
+    private var unchecked = false             // lastKmh is a first reading nothing has been checked against yet
 
     private companion object {
         const val MAX_KMH_PER_SEC = 60.0      // about 1.7 g: harder than any braking or launch, so a bigger step is a bad reading
         const val MAX_PLAUSIBLE_KMH = 400.0   // no road car; the OBD parser already stops at 250, this keeps the counters safe whatever feeds them
         const val MAX_GAP_MS = 5_000L         // longer than this the adapter was gone (or the app was paused)
         const val MIN_ZERO_TO_100_S = 3.0     // no road car does it faster
+        const val MAX_RUN_MS = 30_000L        // and none takes longer: past this it was a crawl, not a run
     }
 
     fun accept(s: VehicleSample) {
-        s.boostKpa?.let { b -> if (peakBoost.let { p -> p == null || b > p }) peakBoost = b }
+        s.boostKpa?.takeIf { it.isFinite() }?.let { b -> if (peakBoost.let { p -> p == null || b > p }) peakBoost = b }      // a NaN first would stick
         val v = s.speedKmh ?: return
         if (!v.isFinite() || v < 0.0 || v > MAX_PLAUSIBLE_KMH) return             // a damaged reading is not a speed (the first sample after a gap has no rate check to catch it)
         val t = s.tsMs
@@ -44,19 +46,27 @@ class TripTracker {
             val dt = t - prev
             if (dt == 0L) return                                                  // duplicate sample
             if (dt < 0 || dt > MAX_GAP_MS) { prev = null; runStartMs = null }     // data was gone or the clock stepped back: nothing to integrate, a run in flight is void
-            else if (Math.abs(v - lastKmh) / (dt / 1000.0) > MAX_KMH_PER_SEC) return   // no car does that: a glitched reading, drop it
+            else if (Math.abs(v - lastKmh) / (dt / 1000.0) > MAX_KMH_PER_SEC) {   // no car does that: one of the two readings is damaged
+                // If the earlier one was never checked (first after a gap), it is the suspect: start again from this one. Otherwise drop this.
+                if (unchecked) { lastT = t; lastKmh = v; runStartMs = null }
+                return
+            }
         }
         if (prev != null) {
             val dt = t - prev
             distanceKm += (v + lastKmh) / 2.0 * dt / 3_600_000.0
             elapsedMs += dt
         }
-        if (v > topKmh) topKmh = v
+        // A reading counts for the top once the next one passes the rate check against it: the first reading after a gap has nothing to
+        // be checked against, and a damaged one stuck as the top (and every good reading after it was dropped as a "glitch").
+        if (prev != null) topKmh = maxOf(topKmh, v, lastKmh)
+        unchecked = prev == null
 
         // 0-100: arm at standstill, time until the first sample at or above 100 (crossing interpolated).
         if (v < 1.0) runStartMs = t
         else if (runStartMs != null) {
-            if (v >= 100.0) {
+            if (t - runStartMs!! > MAX_RUN_MS) runStartMs = null                         // a crawl that later joins the highway is no run
+            else if (v >= 100.0) {
                 val crossT = if (prev != null && v > lastKmh) prev + ((100.0 - lastKmh) / (v - lastKmh) * (t - prev)).toLong() else t
                 val dur = (crossT - runStartMs!!) / 1000.0
                 if (dur >= MIN_ZERO_TO_100_S && (best == null || dur < best!!)) best = dur
@@ -69,7 +79,7 @@ class TripTracker {
     fun snapshot() = TripState(
         distanceKm = distanceKm,
         avgKmh = if (elapsedMs > 0) distanceKm / (elapsedMs / 3_600_000.0) else 0.0,
-        topKmh = topKmh,
+        topKmh = topKmh,                      // an unchecked reading is not the top until the next one agrees
         zeroTo100Best = best,
         peakBoostKpa = peakBoost,
         elapsedSec = elapsedMs / 1000,
@@ -77,6 +87,7 @@ class TripTracker {
 
     fun reset() {
         lastT = null; lastKmh = 0.0; distanceKm = 0.0; firstT = null; elapsedMs = 0; topKmh = 0.0; best = null; runStartMs = null; peakBoost = null
+        unchecked = false
     }
 }
 
