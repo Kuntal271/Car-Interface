@@ -315,6 +315,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override fun markServiced(item: String): Boolean = MegCar.markServiced(data, item, canbox.value?.odometerKm)
         override fun clockSet(): Boolean = WallClock.plausible(System.currentTimeMillis())
         override fun drive() = DriveScore.facts(data.trips.all(), System.currentTimeMillis(), ZoneId.systemDefault())
+        override fun playing() = MegCar.playing(data)
     }
     meg.host = host
     val megHooks = remember(meg) {
@@ -461,7 +462,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     onNotice = { notice = it }, onClose = { quick = false },
                 )
                 OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss)
-                MegLayer(meg.ui, onDismiss = { meg.cancel() })        // collects inside: a partial transcript recomposes only the layer
+                MegLayer(meg.ui, onDismiss = { meg.cancel() }, onPick = meg::pick)        // collects inside: a partial transcript recomposes only the layer
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
                 notice?.let { n ->
                     LaunchedEffect(n) { delay(2_500); notice = null }

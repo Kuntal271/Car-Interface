@@ -104,3 +104,29 @@ class CallWatch(
 
     companion object { const val PERIOD_MS = 500L }
 }
+
+/**
+ * How long each state Meg's layer shows may last before the turn gives up on it: a recogniser that never answers, an answer that
+ * never comes back, a voice that never says it has finished. Without this one silent callback left the layer up and "Hey Meg" deaf
+ * until the app restarted. Long enough never to cut off a real turn.
+ */
+object TurnDeadline {
+    const val LISTEN_MS = 12_000L               // the recogniser ends an utterance itself after 0.8 s of silence; each new word restarts it
+    const val LISTEN_CAP_MS = 30_000L           // a dictated message, however long, ends here
+    const val WORK_MS = 20_000L                 // planning, the brain (up to 9 s) and its second round (up to 6 s)
+    // The cloud voice may take 8 s to give up (4 s to connect, 4 s for the first audio), then the phone's voice says it all; at a
+    // cold start the phone's engine itself may take 8 s to start.
+    private const val SPEAK_BASE_MS = 16_000L
+    private const val SPEAK_PER_CHAR_MS = 90L   // a slow Hindi voice reads about 12 characters a second
+
+    fun ms(ui: MegUi): Long? = when (ui) {
+        is MegUi.Listening -> LISTEN_MS
+        is MegUi.Working -> WORK_MS
+        is MegUi.Speaking -> speak(ui.says)
+        is MegUi.Asking -> speak(ui.says)
+        MegUi.Idle -> null
+    }
+
+    /** Counted on what the voice reads: "12.6 V" and "₹3200" are many more words spoken than written. */
+    private fun speak(says: String) = SPEAK_BASE_MS + SPEAK_PER_CHAR_MS * SpokenForm.of(says).length
+}

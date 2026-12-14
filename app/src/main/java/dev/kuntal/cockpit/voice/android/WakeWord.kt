@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.update
  * steering key. Now it tries again after [WakeRetry.delayMs] (2 s, 5 s, 15 s, then every minute), and only while still [wanted]:
  * a retry never takes the mic while Meg is listening for a command.
  */
-class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private val onStatus: (String) -> Unit = {}) {
+class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private val onStatus: (String) -> Unit = {}) : WakeEar {
     private var model: Model? = null
     private var mic: WakeMic? = null           // main thread: the running loop
     private var generation = 0                 // main thread: bumps when a loop is dropped, so its late callbacks are ignored
@@ -44,7 +44,7 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
     private val retry = Runnable { if (wanted) start() }
     private val _check = MutableStateFlow(WakeCheck())
     /** For Settings > Meg: status, mic level and the words last heard. Written from the mic thread too (update is atomic). */
-    val check: StateFlow<WakeCheck> = _check
+    override val check: StateFlow<WakeCheck> = _check
 
     private val dir get() = File(ctx.filesDir, "vosk/$MODEL_NAME")
     val modelReady: Boolean get() = File(dir, "am/final.mdl").exists()
@@ -53,7 +53,7 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
      * Loads (downloading the first time) on a background thread, then starts listening. Safe to call repeatedly. [now] (Settings >
      * Meg > Try again): starts over at once instead of waiting for the next retry.
      */
-    fun start(now: Boolean = false) {
+    override fun start(now: Boolean) {
         if (now) { failures = 0; main.removeCallbacks(retry) }
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { status("no-mic-permission"); return }
         wanted = true
@@ -80,7 +80,7 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
     }
 
     /** Gives the mic back without blocking: the loop's thread lets go of the AudioRecord and hands the recogniser back itself. */
-    fun pause() {
+    override fun pause() {
         if (wanted) status("paused")
         wanted = false
         main.removeCallbacks(retry)
@@ -91,7 +91,7 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
      * The recogniser is native memory (JNA, no finaliser), so the spare one is closed here; one still in a stopping loop's hands is
      * closed or kept by that loop ([giveBack]). Vosk counts references to the model, so closing it under a live recogniser is safe.
      */
-    fun shutdown() { pause(); model?.close(); model = null; spare.getAndSet(null)?.second?.close() }
+    override fun shutdown() { pause(); model?.close(); model = null; spare.getAndSet(null)?.second?.close() }
 
     /** Any thread. */
     private fun status(s: String) {

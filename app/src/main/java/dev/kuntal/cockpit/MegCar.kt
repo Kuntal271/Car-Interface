@@ -36,6 +36,14 @@ object MegCar {
     private const val LITRES_PER_100 = 100.0
 
     /** Null when no vehicle data is coming in: she then says the adapter is not connected rather than reading stale numbers. */
+    /** What is playing, for her chat: "Tum Hi Ho by Arijit Singh", "(paused)" when it is; null when no player has a track. */
+    fun playing(data: CockpitData): String? {
+        val s = data.media?.state?.value ?: return null
+        val t = s.queue.getOrNull(s.index) ?: return null
+        val by = t.artist.takeIf { it.isNotBlank() }?.let { " by $it" }.orEmpty()
+        return t.title.takeIf { it.isNotBlank() }?.let { "$it$by" + if (s.playing) "" else " (paused)" }
+    }
+
     fun car(s: VehicleUiState, data: CockpitData): CarFacts? {
         val smp = s.sample ?: return null
         if (s.link != Link.Connected && s.link != Link.Simulated) return null

@@ -72,6 +72,8 @@ sealed interface MegCommand {
     data class Message(val text: String, val name: String? = null) : MegCommand
     /** Several commands said as one ("navigate to the airport and call Rahul"), carried out in order. */
     data class Multi(val parts: List<MegCommand>) : MegCommand
+    /** "What's the time", "aaj kya date hai": the time, or with [date] the day and date. */
+    data class Clock(val date: Boolean) : MegCommand
     /** "What's your name?": she says she is Meg. */
     data object Identity : MegCommand
     data object Cancel : MegCommand
