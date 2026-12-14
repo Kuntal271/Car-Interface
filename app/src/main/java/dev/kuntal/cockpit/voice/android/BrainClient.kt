@@ -24,7 +24,7 @@ class BrainClient(private val secrets: SecretBox) {
     val hasKey: Boolean get() = currentKey() != null
 
     private fun currentKey(): String? {
-        if (!keyRead) { key = secrets.get(SecretBox.OPENROUTER); keyRead = true }
+        if (!keyRead) { key = secrets.get(SecretBox.OPENROUTER) ?: BuiltInKeys.openRouter; keyRead = true }
         return key
     }
 

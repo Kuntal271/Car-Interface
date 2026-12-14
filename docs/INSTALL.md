@@ -271,3 +271,17 @@ choose to install anyway). First start: allow the microphone, contacts and phone
   say "yes" to start navigation. "Remember I parked on level 3", then "where did I park?"; "tell Mom we'll be late" opens the
   text ready to send.
 - The design is 16:10; on a 19.5:9 phone it is centred with dark bars at the sides.
+
+## Cloud keys built into the demo
+
+Meg's chat (OpenRouter) and her voice (ElevenLabs) need keys. For your own demo build you can compile them in, so the phone needs no
+setup: create a `.env` file at the repository root (it is git-ignored and never committed) with
+
+```
+OPENROUTER_API_KEY=sk-or-v1-...
+ELEVENLABS_API_KEY=...
+```
+
+then build (`./gradlew :app:assembleDemo`). Environment variables of the same names work too. A key pasted on the phone (Settings →
+Meg) still wins over a built-in one. Anyone with the APK can pull a built-in key out of it, so set a spending limit on each key and
+do not share the APK.

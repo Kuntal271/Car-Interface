@@ -143,7 +143,7 @@ class MegController(private val ctx: Context) {
     /** The cloud voice to speak with: the key and voice id, or null for the phone's voice. Any thread. */
     private fun cloudVoice(): Pair<String, String>? {
         val v = CloudVoices.of(voice) ?: return null
-        if (!keyRead) { keyCache = secrets.get(SecretBox.ELEVENLABS); keyRead = true }
+        if (!keyRead) { keyCache = secrets.get(SecretBox.ELEVENLABS) ?: BuiltInKeys.elevenLabs; keyRead = true }
         return keyCache?.let { it to v.id }
     }
 
