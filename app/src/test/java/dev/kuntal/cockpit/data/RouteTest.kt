@@ -57,9 +57,10 @@ class RouteTest {
         assertEquals("45 min", RouteWords.duration(45 * 60.0))
         assertEquals("1 h 5 min", RouteWords.duration(65 * 60.0))
         assertEquals("", RouteWords.duration(Double.POSITIVE_INFINITY))
-        assertEquals("21:41", RouteWords.arrival(21 * 60 + 29, 12 * 60.0))
-        assertEquals("0:10", RouteWords.arrival(23 * 60 + 50, 20 * 60.0))           // past midnight
-        assertEquals("", RouteWords.arrival(600, Double.NaN))
+        assertEquals("1 h", RouteWords.duration(3_600.0))
+        assertEquals(21 * 60 + 41, RouteWords.arrival(21 * 60 + 29, 12 * 60.0))
+        assertEquals(10, RouteWords.arrival(23 * 60 + 50, 20 * 60.0))               // past midnight
+        assertEquals(null, RouteWords.arrival(600, Double.NaN))
     }
 
     @Test fun manoeuvresBecomeInstructions() {

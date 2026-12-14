@@ -1,10 +1,17 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
@@ -29,8 +36,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -40,15 +49,16 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kuntal.cockpit.data.Destination
 import dev.kuntal.cockpit.data.GeoFix
-import dev.kuntal.cockpit.data.LatLon
 import dev.kuntal.cockpit.data.MapMath
 import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.NetFail
+import dev.kuntal.cockpit.data.PlaceSearch
 import dev.kuntal.cockpit.data.RouteWords
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.Turn
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
+import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
@@ -58,91 +68,7 @@ import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.sin
-
-/**
- * A map drawn with Compose alone: a street grid that moves with the car, the road ahead and the destination, and the car. It stands
- * in for MapLibre where the GPU map cannot run (Robolectric screenshot tests) and over it while its tiles cannot load (no signal on
- * a first run), so the route and the car still show.
- */
-object SketchMap : MapSurface {
-    @Composable
-    override fun Map(scene: MapScene, camera: MapCamera, modifier: Modifier) {
-        val ink = scene.ink
-        Canvas(modifier) {
-            val f = scene.fix ?: MapMath.FALLBACK
-            val z = camera.zoom
-            val car = Offset(size.width / 2, size.height * CAR_Y)
-            val heading = if (camera.follow && scene.fix?.moving == true) f.bearing ?: 0f else 0f
-            val cx = MapMath.worldX(f.lon, z)
-            val cy = MapMath.worldY(f.lat, z)
-            fun at(p: LatLon) = Offset(car.x + ((MapMath.worldX(p.lon, z) - cx) * density).toFloat(), car.y + ((MapMath.worldY(p.lat, z) - cy) * density).toFloat())
-            drawRect(ink.land)
-            rotate(-heading, car) {
-                grid(cx, cy, car, ink.street)
-                if (scene.route.size >= 2) {
-                    val path = Path().apply {
-                        val first = at(scene.route[0]); moveTo(first.x, first.y)
-                        for (i in 1 until scene.route.size) { val o = at(scene.route[i]); lineTo(o.x, o.y) }
-                    }
-                    drawPath(path, ink.casing, style = Stroke(ROUTE_EDGE * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    drawPath(path, ink.route, style = Stroke(ROUTE_W * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                }
-                scene.destination?.let { d ->
-                    drawCircle(ink.casing, DEST_R * density + 3 * density, at(d))
-                    drawCircle(ink.car, DEST_R * density, at(d))
-                }
-            }
-            if (scene.fix != null) drawCar(car, if (heading != 0f) 0f else f.bearing ?: 0f, ink.car, ink.carEdge)
-        }
-    }
-
-    /** Streets every [GRID] map pixels, fixed to the world so they slide past as the car moves. */
-    private fun DrawScope.grid(cx: Double, cy: Double, car: Offset, color: Color) {
-        val reach = (size.width + size.height) / density
-        val step = GRID.toDouble()
-        val x0 = floor((cx - reach) / step) * step
-        val y0 = floor((cy - reach) / step) * step
-        var x = x0
-        while (x < cx + reach) {
-            val sx = car.x + ((x - cx) * density).toFloat()
-            drawLine(color, Offset(sx, car.y - reach * density), Offset(sx, car.y + reach * density), STREET_W * density)
-            x += step
-        }
-        var y = y0
-        while (y < cy + reach) {
-            val sy = car.y + ((y - cy) * density).toFloat()
-            drawLine(color, Offset(car.x - reach * density, sy), Offset(car.x + reach * density, sy), STREET_W * density)
-            y += step
-        }
-    }
-
-    private fun DrawScope.drawCar(at: Offset, deg: Float, fill: Color, edge: Color) {
-        val r = CAR_R * density
-        val a = Math.toRadians(deg.toDouble())
-        fun pt(angle: Double, len: Float) = Offset(at.x + (len * sin(a + angle)).toFloat(), at.y - (len * cos(a + angle)).toFloat())
-        val path = Path().apply {
-            val tip = pt(0.0, r); moveTo(tip.x, tip.y)
-            val right = pt(Math.toRadians(WING_DEG), r); lineTo(right.x, right.y)
-            val back = pt(Math.PI, r * NOTCH); lineTo(back.x, back.y)
-            val left = pt(-Math.toRadians(WING_DEG), r); lineTo(left.x, left.y)
-            close()
-        }
-        drawPath(path, fill)
-        drawPath(path, edge, style = Stroke(width = 3 * density))
-    }
-
-    private const val CAR_Y = 0.64f                 // the car sits low, so more of the road ahead shows
-    private const val CAR_R = 18f
-    private const val WING_DEG = 140.0
-    private const val NOTCH = 0.45f
-    private const val GRID = 160
-    private const val STREET_W = 6f
-    private const val ROUTE_W = 8f
-    private const val ROUTE_EDGE = 13f
-    private const val DEST_R = 9f
-}
 
 /** The manoeuvre's arrow, drawn: a stem coming up from below and a head turned by the turn's angle. */
 @Composable
@@ -218,99 +144,136 @@ private const val U_END = 0.7f
 private const val RING_R = 0.16f
 private const val RING_Y = 0.42f
 
+/** An indeterminate progress arc: something is on its way. */
+@Composable
+fun Spinner(modifier: Modifier, color: Color) {
+    val t = rememberInfiniteTransition(label = "spin")
+    val deg by t.animateFloat(0f, 360f, infiniteRepeatable(tween(SPIN_MS, easing = LinearEasing)), label = "spin")
+    Canvas(modifier) {
+        val w = size.minDimension
+        drawArc(color, deg, SPIN_SWEEP, false, style = Stroke(w * ARROW_STROKE, cap = StrokeCap.Round))
+    }
+}
+
+private const val SPIN_MS = 900
+private const val SPIN_SWEEP = 270f
+
 /**
  * Finding a place: a search field, then the places found (or the recent ones while the field is empty). Typing is off while the car
- * moves (a driver must not type), recent places stay one tap away, and Meg can still be asked by voice.
+ * moves (a driver must not type): the keyboard goes away, recent places stay one tap away, and Meg can be asked instead ([onVoice]).
  */
 @Composable
-fun SearchPanel(nav: Navigator, fix: GeoFix?, onClose: () -> Unit) {
+fun SearchPanel(nav: Navigator, fix: GeoFix?, onVoice: () -> Unit, onClose: () -> Unit) {
     val p = LocalPalette.current
     val search by nav.search.collectAsStateWithLifecycle()
     val recents by nav.recents.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf(search.query) }
+    // A search started elsewhere (Meg, a retry) fills an empty field, so its results show.
+    LaunchedEffect(search.query) { if (search.query.isNotEmpty() && query.isBlank()) query = search.query }
     val driving = (fix?.speedMps ?: 0f) > TYPING_MPS
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val focus = remember { FocusRequester() }
     fun close() { keyboard?.hide(); nav.clearSearch(); onClose() }
     fun pick(d: Destination) { keyboard?.hide(); nav.go(d); onClose() }
+    fun submit() { if (query.isNotBlank() && !driving) { keyboard?.hide(); nav.find(query) } }
+    LaunchedEffect(driving) {
+        if (driving) { keyboard?.hide(); focusManager.clearFocus() } else runCatching { focus.requestFocus() }
+    }
     Box(Modifier.at(16, 16).size(CARD_W.dp, (H - 32).dp).card()) {
+        val fieldW = CARD_W - 40 - BTN - 12
         Row(
-            Modifier.at(20, 20).size((CARD_W - 40 - 56 - 12).dp, 64.dp).pill(fill = p.s2, border = p.hair),
+            Modifier.at(20, 20).size(fieldW.dp, 64.dp).pill(fill = if (driving) p.s1 else p.s2, border = p.hair).padding(start = 20.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(Modifier.width(6.dp))
-            Icon(Ic.Search, 26, p.cyan)
+            Icon(Ic.Search, 26, if (driving) p.dim else p.cyan)
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Txt(if (driving) "Typing is off while driving" else "Search a place or address", 22, 28, p.dim, maxLines = 1)
+                if (query.isEmpty()) Txt(if (driving) "Pull over to type" else "Search a place or address", 22, 28, p.dim, maxLines = 1)
                 BasicTextField(
                     value = query, onValueChange = { query = it.take(MAX_QUERY) }, singleLine = true, readOnly = driving,
                     textStyle = TextStyle(color = p.text, fontSize = 22.sp, fontFamily = CockpitFonts.Barlow, fontWeight = FontWeight.Medium),
                     cursorBrush = SolidColor(p.cyan), modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); nav.find(query) }),
+                    keyboardActions = KeyboardActions(onSearch = { submit() }),
                 )
             }
-            if (query.isNotEmpty()) Box(Modifier.size(56.dp).tap { query = ""; nav.clearSearch() }, contentAlignment = Alignment.Center) {
-                Icon(Ic.Close, 22, p.dim)
+            if (query.isNotEmpty() && !driving) {
+                Box(Modifier.size(48.dp).tap { query = ""; nav.clearSearch() }, contentAlignment = Alignment.Center) { Icon(Ic.Close, 20, p.dim) }
+                Box(Modifier.size(112.dp, BTN.dp).pill(fill = p.accent).tap(::submit), contentAlignment = Alignment.Center) {
+                    Txt("Search", 20, 24, p.onAccent, weight = FontWeight.SemiBold)
+                }
             }
         }
-        Box(Modifier.at(CARD_W - 20 - 56, 24).size(56.dp).pill(fill = p.sky.copy(alpha = .14f), border = p.hair).tap(::close), contentAlignment = Alignment.Center) {
-            Icon(Ic.Close, 24, p.text)
+        Box(
+            Modifier.at(CARD_W - 20 - BTN, 24).size(BTN.dp).pill(fill = p.sky.copy(alpha = .14f), border = p.hair).tap(::close)
+                .semantics { contentDescription = "Close search" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Ic.Close, 24, p.text) }
+        val top = if (driving) {
+            Row(
+                Modifier.at(24, 100).height(BTN.dp).tap(onVoice), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Ic.Mic, 22, p.cyan)
+                Txt("Say “Hey Meg, navigate to…”", 20, 24, p.cyan, weight = FontWeight.SemiBold)
+            }
+            160
+        } else {
+            108
         }
-        LaunchedEffect(driving) { if (!driving) runCatching { focus.requestFocus() } }
-        SearchBody(search, recents, query, driving, fix, ::pick) { nav.find(query) }
+        SearchBody(search, recents, query, fix, top, ::pick) { nav.find(query) }
     }
 }
 
 @Composable
 private fun SearchBody(
-    search: dev.kuntal.cockpit.data.PlaceSearch, recents: List<Destination>, query: String, driving: Boolean, fix: GeoFix?,
-    pick: (Destination) -> Unit, retry: () -> Unit,
+    search: PlaceSearch, recents: List<Destination>, query: String, fix: GeoFix?, y: Int, pick: (Destination) -> Unit, retry: () -> Unit,
 ) {
     val p = LocalPalette.current
-    val y = 108
     val showResults = search.query.isNotEmpty() && search.query == query.trim()
+    val failed = search.failed.takeIf { showResults && search.results.isEmpty() }
     when {
-        showResults && search.busy -> Txt("Searching…", 21, 26, p.dim, Modifier.at(28, y + 8))
-        showResults && search.results.isNotEmpty() -> PlaceList(search.results, fix, y, pick)
-        showResults && search.failed != null -> {
-            Txt(searchFail(search.failed, search.query), 21, 28, p.text, Modifier.at(28, y + 8).width((CARD_W - 56).dp), maxLines = 2)
-            if (search.failed != NetFail.NotFound) dev.kuntal.cockpit.ui.components.PillBtn(28, y + 80, 200, "Try again", retry, primary = true)
+        showResults && search.busy -> Row(Modifier.at(28, y + 8), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Spinner(Modifier.size(24.dp), p.cyan)
+            Txt("Searching…", 21, 26, p.dim)
         }
+        showResults && search.results.isNotEmpty() -> PlaceList(search.results, fix, y, Ic.Route, pick)
+        failed != null -> SearchFailed(failed, search.query, y, retry)
         recents.isNotEmpty() -> {
             Txt("Recent", 18, 22, p.dim, Modifier.at(28, y), weight = FontWeight.SemiBold)
-            PlaceList(recents, fix, y + 30, pick)
+            PlaceList(recents, fix, y + 30, Ic.Clock, pick)
         }
-        else -> Txt(
-            if (driving) "Say “Hey Meg, navigate to…” or pull over to type." else "Type a place, then press Search on the keyboard.",
-            21, 28, p.dim, Modifier.at(28, y + 8).width((CARD_W - 56).dp), maxLines = 2,
-        )
+        else -> Txt("Type a place, then Search.", 21, 28, p.dim, Modifier.at(28, y + 8).width((CARD_W - 56).dp), maxLines = 2)
     }
-    if (driving && recents.isNotEmpty() && !showResults) {
-        Txt("Typing is off while the car moves. Pick a recent place or ask Meg.", 18, 22, p.dim, Modifier.at(28, H - 32 - 48).width((CARD_W - 56).dp), maxLines = 1)
-    }
-}
-
-private fun searchFail(why: NetFail, q: String) = when (why) {
-    NetFail.NotFound -> "Nothing found for “$q”. Try a fuller name, or add the city."
-    NetFail.Offline -> "No internet connection. Recent places still work."
-    NetFail.Server -> "The search service didn't answer."
 }
 
 @Composable
-private fun PlaceList(places: List<Destination>, fix: GeoFix?, y: Int, pick: (Destination) -> Unit) {
+private fun SearchFailed(why: NetFail, q: String, y: Int, retry: () -> Unit) {
+    val p = LocalPalette.current
+    val text = when (why) {
+        NetFail.NotFound -> "Nothing found for “$q”. Try a fuller name, or add the city."
+        NetFail.Offline -> "No internet connection. Recent places still work."
+        NetFail.Server -> "The search service didn't answer."
+    }
+    Txt(text, 21, 28, p.text, Modifier.at(28, y + 8).width((CARD_W - 56).dp), maxLines = 2)
+    if (why != NetFail.NotFound) PillBtn(28, y + 80, 200, "Try again", retry, primary = true)
+}
+
+@Composable
+private fun PlaceList(places: List<Destination>, fix: GeoFix?, y: Int, ic: Ic, pick: (Destination) -> Unit) {
     val p = LocalPalette.current
     val miles = LocalSettings.current.speedUnit == SpeedUnit.MPH
+    val rowW = CARD_W - 32
     places.take(MAX_ROWS).forEachIndexed { i, d ->
-        Box(Modifier.at(16, y + i * ROW_H).size((CARD_W - 32).dp, (ROW_H - 4).dp).pill(fill = p.s2.copy(alpha = .6f)).tap { pick(d) }) {
-            Icon(Ic.Flag, 24, p.cyan, Modifier.at(20, 22))
-            val textW = CARD_W - 32 - 64 - 110
-            Txt(d.name, 21, 26, p.text, Modifier.at(60, 9).width(textW.dp), weight = FontWeight.SemiBold, maxLines = 1)
-            Txt(d.detail, 16, 20, p.dim, Modifier.at(60, 38).width(textW.dp), maxLines = 1)
+        Box(Modifier.at(16, y + i * ROW_PITCH).size(rowW.dp, ROW_H.dp).card(radius = 16.dp, s2 = true).tap { pick(d) }) {
+            Icon(ic, 24, p.cyan, Modifier.at(22, 24))
+            val textW = rowW - 64 - 120
+            Txt(d.name, 21, 26, p.text, Modifier.at(64, 12).width(textW.dp), weight = FontWeight.SemiBold, maxLines = 1)
+            Txt(d.detail, 16, 20, p.dim, Modifier.at(64, 40).width(textW.dp), maxLines = 1)
             fix?.let {
                 Txt(
                     RouteWords.distance(MapMath.distanceM(it.at, d.at), miles), 18, 22, p.dim,
-                    Modifier.at(CARD_W - 32 - 20 - 100, 24).width(100.dp), align = TextAlign.End, maxLines = 1,
+                    Modifier.at(rowW - 24 - 100, 25).width(100.dp), align = TextAlign.End, maxLines = 1,
                 )
             }
         }
@@ -320,4 +283,5 @@ private fun PlaceList(places: List<Destination>, fix: GeoFix?, y: Int, pick: (De
 private const val TYPING_MPS = 2.8f          // ~10 km/h: a crawl in traffic still allows it, driving does not
 private const val MAX_QUERY = 120
 private const val MAX_ROWS = 6
-private const val ROW_H = 76
+private const val ROW_H = 72
+private const val ROW_PITCH = 80

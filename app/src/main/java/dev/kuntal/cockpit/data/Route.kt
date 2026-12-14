@@ -47,6 +47,8 @@ data class RouteProgress(
     companion object {
         const val ARRIVED_M = 30.0
         const val OFF_ROUTE_M = 60.0
+        private const val FAR_OFF_M = 2 * OFF_ROUTE_M
+        private const val SAME_OFF_M = 0.5            // a later segment must be clearly nearer to win: a road doubling back keeps its pass
         private const val BEHIND_M = 40.0          // a fix may lag a little behind the last one without the car going backwards
 
         /**
@@ -66,9 +68,9 @@ data class RouteProgress(
             for (i in 0 until n) {
                 if (route.along[i + 1] < floor) continue                  // behind where the car already was
                 val (t, off) = MapMath.onSegment(fix, pts[i], pts[i + 1])
-                if (off < bestOff - 0.5) { best = i; bestOff = off; bestT = t }
+                if (off < bestOff - SAME_OFF_M) { best = i; bestOff = off; bestT = t }
             }
-            if (best < 0 || bestOff > OFF_ROUTE_M * 2) {                    // not near the road ahead: look at the whole route
+            if (best < 0 || bestOff > FAR_OFF_M) {                    // not near the road ahead: look at the whole route
                 for (i in 0 until n) {
                     val (t, off) = MapMath.onSegment(fix, pts[i], pts[i + 1])
                     if (off < bestOff) { best = i; bestOff = off; bestT = t }
@@ -101,36 +103,47 @@ object RouteWords {
 
     /** "80 m", "350 m", "1.2 km", "12 km"; in miles: "400 ft", "0.3 mi", "12 mi". */
     fun distance(m: Double, miles: Boolean = false): String {
-        if (!m.isFinite() || m < 0) return ""
-        if (miles) {
-            val ft = m / FOOT
-            if (ft < NEAR_FT) return "${roundTo(ft, if (ft < COARSE_FROM) FINE_STEP else COARSE_STEP)} ft"
-            return tenths(m / MILE) + " mi"
+        val ft = m / FOOT
+        return when {
+            !m.isFinite() || m < 0 -> ""
+            miles && ft < NEAR_FT -> "${near(ft)} ft"
+            miles -> tenths(m / MILE) + " mi"
+            m < KM - COARSE_STEP / 2 -> "${near(m)} m"
+            else -> tenths(m / KM) + " km"
         }
-        if (m < KM - COARSE_STEP / 2) return "${roundTo(m, if (m < COARSE_FROM) FINE_STEP else COARSE_STEP)} m"
-        return tenths(m / KM) + " km"
     }
+
+    /** Short distances in tens, longer ones in fifties: "80", "350". */
+    private fun near(v: Double) = roundTo(v, if (v < COARSE_FROM) FINE_STEP else COARSE_STEP)
 
     /** "45 min", "1 h 5 min"; under a minute is "1 min" so the line never says "0 min" while the car is still driving. */
     fun duration(s: Double): String {
         if (!s.isFinite() || s < 0) return ""
         val min = (s / SECONDS_PER_MIN).roundToLong().coerceAtLeast(1)
-        return if (min < MINUTES_PER_HOUR) "$min min" else "${min / MINUTES_PER_HOUR} h ${min % MINUTES_PER_HOUR} min"
+        val h = min / MINUTES_PER_HOUR
+        val m = min % MINUTES_PER_HOUR
+        return when {
+            h == 0L -> "$m min"
+            m == 0L -> "$h h"
+            else -> "$h h $m min"
+        }
     }
 
-    /** The arrival clock: [nowMinute] minutes after midnight plus [s] seconds, as "21:41" (wraps past midnight). */
-    fun arrival(nowMinute: Int, s: Double): String {
-        if (!s.isFinite() || s < 0) return ""
-        val at = Math.floorMod(nowMinute + (s / SECONDS_PER_MIN).roundToInt(), MINUTES_PER_DAY)
-        return "%d:%02d".format(at / MINUTES_PER_HOUR, at % MINUTES_PER_HOUR)
+    /** The arrival time: [nowMinute] minutes after midnight plus [s] seconds, as minutes after midnight (wraps); null for nonsense. */
+    fun arrival(nowMinute: Int, s: Double): Int? {
+        if (!s.isFinite() || s < 0) return null
+        return Math.floorMod(nowMinute + (s / SECONDS_PER_MIN).roundToInt(), MINUTES_PER_DAY)
     }
 
     private fun roundTo(v: Double, step: Int) = ((v / step).roundToInt() * step).coerceAtLeast(step)
 
+    /** One decimal under ten ("1.2"), whole numbers above ("12"). */
     private fun tenths(v: Double): String {
-        val r = (v * 10).roundToLong()
-        return if (r >= 100) "${(v).roundToLong()}" else "${r / 10}.${r % 10}"
+        val r = (v * TENTHS).roundToLong()
+        return if (r >= TENTHS * TENTHS) "${v.roundToLong()}" else "${r / TENTHS}.${r % TENTHS}"
     }
+
+    private const val TENTHS = 10
 
     /** OSRM's modifier ("left", "slight right", "uturn", ...) as an arrow. */
     fun turnOf(type: String, modifier: String?): Turn = when {
@@ -158,15 +171,23 @@ object RouteWords {
         val side = modifier?.substringAfterLast(' ')?.takeIf { it == "left" || it == "right" }
         return when (type) {
             "depart" -> if (road.isBlank()) "Head off along the route" else "Head along ${road.trim()}"
-            "arrive" -> when (side) { null -> "You have arrived"; else -> "Your destination is on the $side" }
+            "arrive" -> if (side == null) "You have arrived" else "Your destination is on the $side"
             in ROUNDABOUTS -> if (exit != null && exit > 0) "At the roundabout, take the ${ordinal(exit)} exit$onto" else "Enter the roundabout$onto"
             "exit roundabout", "exit rotary" -> "Exit the roundabout$onto"
-            "fork" -> if (side != null) "Keep $side at the fork$onto" else "Continue at the fork$onto"
-            "merge" -> "Merge$onto".let { if (onto.isEmpty() && side != null) "Merge $side" else it }
-            "on ramp" -> "Take the ramp${side?.let { " on the $it" }.orEmpty()}$onto"
-            "off ramp" -> "Take the exit${side?.let { " on the $it" }.orEmpty()}$onto"
+            "fork", "merge", "on ramp", "off ramp" -> joining(type, side, onto)
             "new name", "continue" -> continuing(modifier, onto)
             else -> turning(modifier, onto)
+        }
+    }
+
+    /** Forks, merges and ramps: where the road splits or joins, said with the side when the router knows it. */
+    private fun joining(type: String, side: String?, onto: String): String {
+        val on = side?.let { " on the $it" }.orEmpty()
+        return when (type) {
+            "fork" -> if (side != null) "Keep $side at the fork$onto" else "Continue at the fork$onto"
+            "merge" -> if (onto.isEmpty() && side != null) "Merge $side" else "Merge$onto"
+            "on ramp" -> "Take the ramp$on$onto"
+            else -> "Take the exit$on$onto"
         }
     }
 
@@ -183,10 +204,17 @@ object RouteWords {
         else -> "Turn ${modifier.trim()}$onto".replaceFirstChar { it.uppercase() }
     }
 
+    /** "1st", "2nd", "3rd", "4th", ... "11th", "12th", "13th", "21st". */
     fun ordinal(n: Int): String {
-        val suffix = if (abs(n) % 100 in 11..13) "th" else when (abs(n) % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
+        val teen = abs(n) % HUNDRED in TEENS
+        val suffix = if (teen) "th" else SUFFIX.getOrNull(abs(n) % TEN) ?: "th"
         return "$n$suffix"
     }
+
+    private const val HUNDRED = 100
+    private const val TEN = 10
+    private val TEENS = 11..13
+    private val SUFFIX = listOf("th", "st", "nd", "rd")
 
     private val ROUNDABOUTS = setOf("roundabout", "rotary", "roundabout turn")
 }
@@ -197,16 +225,16 @@ object Polyline {
     private const val MORE = 0x20
     private const val OFFSET = 63
     private const val CHUNK_BITS = 5
+    private const val DECIMAL = 10.0
 
     fun decode(s: String, precision: Int = 6): List<LatLon> {
-        val f = Math.pow(10.0, precision.toDouble())
+        val f = Math.pow(DECIMAL, precision.toDouble())
         val out = ArrayList<LatLon>()
         var i = 0
         var lat = 0L
         var lon = 0L
         while (i < s.length) {
-            val dLat = next(s, i) ?: break
-            val dLon = next(s, dLat.second) ?: break
+            val (dLat, dLon) = next(s, i)?.let { a -> next(s, a.second)?.let { b -> a to b } } ?: break
             i = dLon.second
             lat += dLat.first
             lon += dLon.first

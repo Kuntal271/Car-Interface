@@ -14,13 +14,16 @@ import dev.kuntal.cockpit.data.PlaceSearch
 import dev.kuntal.cockpit.data.Route
 import dev.kuntal.cockpit.data.RouteProgress
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -33,18 +36,21 @@ import kotlinx.coroutines.withContext
  */
 class OpenNav(
     private val client: OpenRoute,
-    private val prefs: SharedPreferences?,
+    prefs: SharedPreferences?,
     fixes: StateFlow<GeoFix?>,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    // An unexpected error in one routing call must not take the whole launcher down: the drive just stays as it was.
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, _ -> }),
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
-    private val wall: () -> Long = System::currentTimeMillis,
-): Navigator {
+    wall: () -> Long = System::currentTimeMillis,
+    gps: (Boolean) -> Unit = {},
+) : Navigator {
+    private val store = NavStore(prefs, wall)
     private val _state = MutableStateFlow<NavState>(NavState.Idle)
     override val state: StateFlow<NavState> = _state
     private val _search = MutableStateFlow(PlaceSearch())
     override val search: StateFlow<PlaceSearch> = _search
-    private val _recents = MutableStateFlow(loadRecents())
+    private val _recents = MutableStateFlow(store.recents())
     override val recents: StateFlow<List<Destination>> = _recents
 
     private var fix: GeoFix? = null
@@ -54,10 +60,13 @@ class OpenNav(
     private var offCount = 0
     private var routedAt = Long.MIN_VALUE / 2
     private var arrivedAt = 0L
+    private var savedAt = 0L
 
     init {
-        restore()
+        store.resume()?.let { _state.value = NavState.Planning(it, waitingForGps = true) }
         scope.launch { fixes.collect { f -> if (f != null) onFix(f) } }
+        // The GPS stays on for as long as a drive is on, whatever screen is showing, so guidance and arrival carry on behind it.
+        scope.launch { _state.map { it != NavState.Idle }.distinctUntilChanged().collect(gps) }
     }
 
     /** Looks for places called [query] near the car. A newer search replaces one still on its way. */
@@ -82,8 +91,9 @@ class OpenNav(
     override fun go(place: Destination) {
         if (!place.at.valid) return
         clearSearch()
-        remember(place)
-        save(place)
+        _recents.value = store.remember(place, _recents.value)
+        store.save(place)
+        savedAt = clock()
         segment = 0
         offCount = 0
         route(place, rerouteOf = null)
@@ -93,7 +103,7 @@ class OpenNav(
     override fun stop() {
         routing?.cancel()
         routing = null
-        save(null)
+        store.save(null)
         _state.value = NavState.Idle
     }
 
@@ -105,6 +115,9 @@ class OpenNav(
             else -> Unit
         }
     }
+
+    /** Stops everything this navigator runs (a replaced one, in tests). */
+    fun close() = scope.cancel()
 
     /** Every GPS fix: moves the car along the route, notices arrival and leaving the route, and starts a route that was waiting. */
     fun onFix(f: GeoFix) {
@@ -122,15 +135,18 @@ class OpenNav(
     private fun follow(s: NavState.Guiding, f: GeoFix) {
         val p = RouteProgress.of(s.route, f.at, segment) ?: return
         segment = p.segment
-        if (p.arrived) {
+        val onRoute = p.offM <= RouteProgress.OFF_ROUTE_M
+        if (p.arrived && onRoute) {                     // near the end of the line but on a parallel road is not there yet
             routing?.cancel()
-            save(null)
+            store.save(null)
             arrivedAt = clock()
             _state.value = NavState.Arrived(s.route.to)
             return
         }
-        offCount = if (p.offM > RouteProgress.OFF_ROUTE_M) offCount + 1 else 0
-        _state.value = s.copy(progress = p)
+        offCount = if (onRoute) 0 else offCount + 1
+        // Back on the route: the old one is right again, so "no signal" no longer matters.
+        _state.value = s.copy(progress = p, offline = s.offline && !onRoute)
+        if (clock() - savedAt > SAVE_EVERY_MS) { store.save(s.route.to); savedAt = clock() }    // a long drive still resumes
         val due = clock() - routedAt > if (s.offline) RETRY_MS else REROUTE_GAP_MS
         if (offCount >= OFF_FIXES && routing?.isActive != true && due) route(s.route.to, rerouteOf = s.route)
     }
@@ -163,28 +179,45 @@ class OpenNav(
         }
     }
 
-    /** A destination left by a restart in the middle of a drive, if it is recent enough to still be wanted. */
-    private fun restore() {
-        val p = prefs ?: return
-        val to = decode(p.getString(KEY_TO, null)) ?: return
+    private companion object {
+        const val OFF_FIXES = 3                         // three fixes in a row off the route: a real detour, not GPS jitter
+        const val REROUTE_GAP_MS = 8_000L
+        const val RETRY_MS = 20_000L
+        const val ARRIVED_SHOWN_MS = 60_000L
+        const val SAVE_EVERY_MS = 5 * 60 * 1000L
+    }
+}
+
+/**
+ * What the navigation keeps on disk: the destination of the drive under way (so a restart carries on) and the last few places driven
+ * to. One line per place; anything unreadable is dropped rather than trusted.
+ */
+internal class NavStore(private val prefs: SharedPreferences?, private val wall: () -> Long) {
+
+    /** The destination of a drive cut short by a restart, if it is recent enough to still be wanted. */
+    fun resume(): Destination? {
+        val p = prefs ?: return null
+        val to = decode(p.getString(KEY_TO, null))
         val age = wall() - p.getLong(KEY_TO_AT, 0L)
-        if (age in 0..RESUME_MS) _state.value = NavState.Planning(to, waitingForGps = true) else save(null)
+        if (to != null && age in 0..RESUME_MS) return to
+        save(null)
+        return null
     }
 
-    private fun save(to: Destination?) {
+    fun save(to: Destination?) {
         val e = prefs?.edit() ?: return
         if (to == null) e.remove(KEY_TO).remove(KEY_TO_AT) else e.putString(KEY_TO, encode(to)).putLong(KEY_TO_AT, wall())
         e.apply()
     }
 
-    private fun remember(place: Destination) {
-        val list = (listOf(place) + _recents.value.filterNot { same(it, place) }).take(RECENTS)
-        _recents.value = list
-        prefs?.edit()?.putString(KEY_RECENTS, list.joinToString("\n") { encode(it) })?.apply()
-    }
+    fun recents(): List<Destination> = prefs?.getString(KEY_RECENTS, null).orEmpty().lines().mapNotNull { decode(it) }.take(RECENTS)
 
-    private fun loadRecents(): List<Destination> =
-        prefs?.getString(KEY_RECENTS, null).orEmpty().lines().mapNotNull { decode(it) }.take(RECENTS)
+    /** [place] first, then the others without it, at most [RECENTS]; saved. */
+    fun remember(place: Destination, now: List<Destination>): List<Destination> {
+        val list = (listOf(place) + now.filterNot { same(it, place) }).take(RECENTS)
+        prefs?.edit()?.putString(KEY_RECENTS, list.joinToString("\n") { encode(it) })?.apply()
+        return list
+    }
 
     private fun same(a: Destination, b: Destination) = a.name == b.name && MapMath.distanceM(a.at, b.at) < SAME_PLACE_M
 
@@ -194,23 +227,19 @@ class OpenNav(
         const val KEY_RECENTS = "nav.recents"
         const val RECENTS = 5
         const val SAME_PLACE_M = 100.0
-        const val OFF_FIXES = 3                         // three fixes in a row off the route: a real detour, not GPS jitter
-        const val REROUTE_GAP_MS = 8_000L
-        const val RETRY_MS = 20_000L
-        const val ARRIVED_SHOWN_MS = 60_000L
         const val RESUME_MS = 2 * 60 * 60 * 1000L       // a drive is picked up again within two hours of the last change
+        const val FIELDS = 4
+        const val LAT = 2
+        const val LON = 3
 
-        /** One line per place: tabs and newlines in a name are flattened so they can never break the format. */
+        /** Tabs and newlines in a name are flattened so they can never break the format. */
         fun encode(p: Destination) = listOf(p.name, p.detail, p.at.lat.toString(), p.at.lon.toString())
             .joinToString("\t") { it.replace('\t', ' ').replace('\n', ' ') }
 
         fun decode(s: String?): Destination? {
-            val f = s?.split('\t') ?: return null
-            if (f.size != FIELDS) return null
-            val at = LatLon(f[2].toDoubleOrNull() ?: return null, f[3].toDoubleOrNull() ?: return null)
+            val f = s?.split('\t')?.takeIf { it.size == FIELDS } ?: return null
+            val at = LatLon(f[LAT].toDoubleOrNull() ?: Double.NaN, f[LON].toDoubleOrNull() ?: Double.NaN)
             return if (at.valid && f[0].isNotBlank()) Destination(f[0], f[1], at) else null
         }
-
-        const val FIELDS = 4
     }
 }

@@ -99,11 +99,8 @@ import dev.kuntal.cockpit.ui.screens.SettingsScreen
 import dev.kuntal.cockpit.ui.screens.LocationAccess
 import dev.kuntal.cockpit.ui.screens.SplitMap
 import dev.kuntal.cockpit.ui.screens.SplitScreen
-import dev.kuntal.cockpit.source.LocationFeed
 import dev.kuntal.cockpit.source.NavWatch
-import dev.kuntal.cockpit.source.MapLibreSurface
-import dev.kuntal.cockpit.source.OpenNav
-import dev.kuntal.cockpit.source.OpenRoute
+import dev.kuntal.cockpit.source.OpenMaps
 import dev.kuntal.cockpit.ui.screens.SoundScreen
 import dev.kuntal.cockpit.ui.screens.StandbyScreen
 import dev.kuntal.cockpit.ui.screens.TripsScreen
@@ -215,20 +212,24 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
 
     fun launch(what: String, nice: String) { if (!AppLauncher.launch(ctx, what)) notice = "No $nice app found on this unit" }
+    val locationDenials = remember { intArrayOf(0) }        // after two refusals Android stops asking: Settings is the only way back
     val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
-    ) { }
+    ) { granted -> if (granted.values.none { it }) locationDenials[0]++ }
     val splitMap = remember {
-        val gps = LocationFeed(ctx.applicationContext)
-        val nav = OpenNav(OpenRoute(), ctx.getSharedPreferences("opennav", android.content.Context.MODE_PRIVATE), gps.fix)
+        val maps = OpenMaps.of(ctx)
         SplitMap(
-            gps.fix, NavWatch.guide, NavWatch.arrow, MapLibreSurface(ctx.applicationContext),
+            maps.gps.fix, NavWatch.guide, NavWatch.arrow, maps.surface,
             LocationAccess(
-                allowed = { gps.allowed },
-                ask = { askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) },
-                start = gps::start, stop = gps::stop,
+                allowed = { maps.gps.allowed },
+                ask = {
+                    if (locationDenials[0] >= 2) OpenMaps.appSettings(ctx)
+                    else askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                },
+                start = { maps.gps.hold(OpenMaps.SCREEN) }, stop = { maps.gps.release(OpenMaps.SCREEN) },
+                enabled = { maps.gps.enabled }, openSettings = { OpenMaps.locationSettings(ctx) },
             ),
-            nav = nav,
+            nav = maps.nav,
             openMaps = { launch("maps", "navigation") },
         )
     }
@@ -424,7 +425,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
                     Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
                     Dest.Projection -> ProjectionDemoScreen { launch("maps", "navigation") }
-                    Dest.Split -> SplitScreen(splitMap, data.media, night = nightColours) { launch("media", "media") }
+                    Dest.Split -> SplitScreen(splitMap, data.media, night = nightColours, onVoice = { meg.begin() }) { launch("media", "media") }
                     Dest.Boot -> BootScreen { screen = returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home }
                     Dest.Standby -> StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
                     else -> NotYet(screen)

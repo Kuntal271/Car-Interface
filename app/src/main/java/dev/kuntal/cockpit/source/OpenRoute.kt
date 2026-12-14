@@ -94,34 +94,37 @@ class OpenRoute(private val get: (String) -> String? = ::httpGet) {
             val points = Polyline.decode(r.optString("geometry"))
             if (points.size < 2) return null
             val steps = ArrayList<Step>()
-            var cursor = 0
             val legs = r.optJSONArray("legs") ?: JSONArray()
-            for (l in 0 until legs.length()) {
-                val ss = legs.optJSONObject(l)?.optJSONArray("steps") ?: continue
-                for (s in 0 until ss.length()) {
-                    val st = ss.optJSONObject(s) ?: continue
-                    val m = st.optJSONObject("maneuver") ?: continue
-                    val loc = m.optJSONArray("location") ?: continue
-                    val at = LatLon(loc.optDouble(1), loc.optDouble(0))
-                    cursor = nearestIndex(points, at, cursor)
-                    val type = m.optString("type")
-                    val mod = m.optString("modifier").ifEmpty { null }
-                    val exit = m.optInt("exit", 0).takeIf { it > 0 }
-                    val road = st.optString("name").ifEmpty { st.optString("ref") }
-                    steps += Step(cursor, RouteWords.turnOf(type, mod), RouteWords.instruction(type, mod, road, exit), exit)
-                }
+            val all = (0 until legs.length()).flatMap { l ->
+                val ss = legs.optJSONObject(l)?.optJSONArray("steps") ?: JSONArray()
+                (0 until ss.length()).mapNotNull { ss.optJSONObject(it) }
             }
+            for (st in all) step(st, points, steps.lastOrNull()?.pointIndex ?: 0)?.let { steps += it }
             return Route(points, steps, r.optDouble("distance", 0.0), r.optDouble("duration", 0.0), to)
+        }
+
+        /** One manoeuvre, pinned to the first point of the line at or after [from] where it happens; null when it has no place. */
+        private fun step(st: JSONObject, points: List<LatLon>, from: Int): Step? {
+            val m = st.optJSONObject("maneuver") ?: return null
+            val loc = m.optJSONArray("location") ?: return null
+            val at = LatLon(loc.optDouble(1), loc.optDouble(0))
+            if (!at.valid) return null
+            val type = m.optString("type")
+            val mod = m.optString("modifier").ifEmpty { null }
+            val exit = m.optInt("exit", 0).takeIf { it > 0 }
+            val road = st.optString("name").ifEmpty { st.optString("ref") }
+            return Step(nearestIndex(points, at, from), RouteWords.turnOf(type, mod), RouteWords.instruction(type, mod, road, exit), exit)
         }
 
         /** The index of the route point at a manoeuvre: searched forward from the last one, since manoeuvres come in order. */
         private fun nearestIndex(points: List<LatLon>, at: LatLon, from: Int): Int {
             var best = from
             var bestD = Double.MAX_VALUE
-            for (i in from until points.size) {
+            var i = from
+            while (i < points.size && bestD >= EXACT_M) {
                 val d = MapMath.distanceM(points[i], at)
                 if (d < bestD) { bestD = d; best = i }
-                if (d < EXACT_M) break
+                i++
             }
             return best
         }

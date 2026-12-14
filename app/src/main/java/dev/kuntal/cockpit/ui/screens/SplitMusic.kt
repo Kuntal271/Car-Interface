@@ -1,0 +1,99 @@
+package dev.kuntal.cockpit.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.kuntal.cockpit.data.MediaFmt
+import dev.kuntal.cockpit.data.MediaSource
+import dev.kuntal.cockpit.data.MediaState
+import dev.kuntal.cockpit.data.toggle
+import dev.kuntal.cockpit.ui.components.Ic
+import dev.kuntal.cockpit.ui.components.Icon
+import dev.kuntal.cockpit.ui.components.LiveTxt
+import dev.kuntal.cockpit.ui.components.PillBtn
+import dev.kuntal.cockpit.ui.components.SegSlider
+import dev.kuntal.cockpit.ui.components.Txt
+import dev.kuntal.cockpit.ui.components.at
+import dev.kuntal.cockpit.ui.components.roundBtn
+import dev.kuntal.cockpit.ui.components.tap
+import dev.kuntal.cockpit.ui.theme.CockpitFonts
+import dev.kuntal.cockpit.ui.theme.LocalPalette
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/** The split screen's player: what plays, where it is, and the three buttons that matter while driving. Nothing else. */
+@Composable
+internal fun MusicSide(media: MediaSource?, openMusic: () -> Unit, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    Row(Modifier.at(28, 26), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Ic.Music, 22, p.dim)
+        Txt("YouTube Music", 19, 23, p.dim, weight = FontWeight.SemiBold)
+    }
+    val none = remember { MutableStateFlow<MediaState?>(null) }
+    val st = (media?.state ?: none).collectAsStateWithLifecycle()
+    val hasTrack by remember { derivedStateOf { st.value?.track != null } }
+    if (media == null || !hasTrack) {
+        Txt("Nothing playing", 40, 46, p.text, Modifier.at(28, 220).width(328.dp), CockpitFonts.Condensed, FontWeight.SemiBold)
+        Txt("Start a song in YouTube Music and it shows up here.", 19, 24, p.dim, Modifier.at(28, 276).width(328.dp), maxLines = 2)
+        PillBtn(28, 352, 328, "Open YouTube Music", openMusic, ic = Ic.Music, primary = true)
+        return@Box
+    }
+    Track(st)
+    Transport(media, st)
+    UpNext(st)
+}
+
+@Composable
+private fun Track(st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    val cond = CockpitFonts.Condensed
+    Box(Modifier.at(28, 86).size(328.dp, 144.dp), contentAlignment = Alignment.BottomStart) {
+        val title by remember { derivedStateOf { st.value?.track?.title.orEmpty() } }
+        Txt(title, 44, 46, p.text, Modifier.width(328.dp), cond, FontWeight.SemiBold, maxLines = 3)
+    }
+    LiveTxt({ st.value?.track?.artist.orEmpty() }, 24, 28, p.dim, Modifier.at(28, 236).width(328.dp), cond, FontWeight.SemiBold)
+    SegSlider(28, 292, 328, 10, 30, frac = { st.value?.progress?.toFloat() ?: 0f })
+    LiveTxt({ MediaFmt.clock(st.value?.positionSec ?: 0) }, 19, 23, p.dim, Modifier.at(28, 314), cond, tnum = true)
+    LiveTxt(
+        { MediaFmt.clock(st.value?.track?.durationSec ?: 0) }, 19, 23, p.dim, Modifier.at(206, 314).width(150.dp), cond,
+        align = TextAlign.End, tnum = true,
+    )
+}
+
+@Composable
+private fun Transport(media: MediaSource, st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    val playing by remember { derivedStateOf { st.value?.playing == true } }
+    Box(Modifier.at(28, BTN_Y).size(BTN_W.dp, BTN_H.dp).roundBtn().tap { media.prev() }) { Icon(Ic.Prev, 32, p.text, Modifier.at(32, 28)) }
+    Box(Modifier.at(144, BTN_Y).size(BTN_W.dp, BTN_H.dp).roundBtn(primary = true).tap { media.toggle() }) {
+        Icon(if (playing) Ic.Pause else Ic.Play, 42, p.onAccent, Modifier.at(27, 23))
+    }
+    Box(Modifier.at(260, BTN_Y).size(BTN_W.dp, BTN_H.dp).roundBtn().tap { media.next() }) { Icon(Ic.Next, 32, p.text, Modifier.at(32, 28)) }
+}
+
+@Composable
+private fun UpNext(st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    val next by remember { derivedStateOf { st.value?.let { s -> s.queue.getOrNull(s.index + 1) } } }
+    val n = next ?: return@Box
+    Txt("Up next", 18, 22, p.dim, Modifier.at(28, 520), weight = FontWeight.SemiBold)
+    Txt(n.title, 22, 27, p.text, Modifier.at(28, 548).width(328.dp), weight = FontWeight.SemiBold, maxLines = 1)
+    Txt(n.artist, 19, 23, p.dim, Modifier.at(28, 578).width(328.dp), maxLines = 1)
+}
+
+private const val BTN_Y = 392
+private const val BTN_W = 96
+private const val BTN_H = 88
