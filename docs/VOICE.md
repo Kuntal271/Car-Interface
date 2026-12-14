@@ -200,7 +200,7 @@ ambiguous and adversarial talk, follow-ups) through the real request (`BrainWire
 
 | | Passed | Median to final words | 90th percentile | Notes |
 |---|---|---|---|---|
-| Before (one round, old prompt) | 51 of 59 on the first scored run | 1.2 s | 1.8 s | Said "remembered" without remembering, sent "open settings" for the AC, a form's note copied into a command, Chinese characters, two joke setups in twelve tries |
+| First scored run (one round; tool already written from the grammar) | 51 of 59 | 1.2 s | 1.8 s | Said "remembered" without remembering, sent "open settings" for the AC, a form's note copied into a command, Chinese characters, two joke setups in twelve tries |
 | After | 55 to 56 of 59 | 0.9 s | 1.3 to 1.5 s | Second round on about one in six; the misses are judgement calls (unmute for "I can't hear anything") |
 
 Talk after "Hey Meg" that is not a command is answered if it is at most 30 words (`ReplyGate.MAX_CHAT_WORDS`) and the chat has a
