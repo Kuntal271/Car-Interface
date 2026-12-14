@@ -327,16 +327,16 @@ The screens are drawn in the design canvas "Meg voice UX" (claude.ai artifact, p
 There is no gateway. Meg runs in one car, owned by the person who builds it, so a hosted proxy would add a service to run, a
 round trip and a bill without protecting anyone else. The unit calls each vendor directly over HTTPS.
 
-- **Where the keys live:** the Anthropic, ElevenLabs and Google Maps Platform keys (and Deepgram's, if it wins the retest) are
-  entered once on the unit, in Settings › Meg, or pushed with `adb` in a debug build. They are stored encrypted in app-private
-  storage under an AES-GCM key held in the Android Keystore (hardware-backed where the unit has it). They are never in the APK,
-  the repository or a log (SECURITY.md).
+- **Where the keys live:** one place. Every key (OpenRouter, ElevenLabs, Deepgram) is a line in the git-ignored `.env` at the
+  repository root (template: `.env.example`). The build compiles them in as BuildConfig fields (app/build.gradle.kts), and the app
+  reads them only through `config/ApiKeys.kt`. Nothing is typed, pasted or copied on the unit; a feature whose key the build did
+  not have says so (Settings › Meg shows it under Voice). The keys are never in the repository or a log; they are in the APK.
 - **How they are used:** the Anthropic Java SDK with its default base URL; ElevenLabs Scribe and TTS WebSockets with the key in
   the `xi-api-key` header (single-use tokens where ElevenLabs offers them); Places Text Search and Routes with a Google key
   restricted to the app's package name and signing certificate and to those two APIs.
 - **Limits:** a spend cap or usage limit set in each vendor's console, and a daily request budget counted on the unit. Meg keeps no
   audio and no transcripts.
-- **Accepted risk:** someone with root on the unit could read the keys. For one personal car that is acceptable; rotate the keys
+- **Accepted risk:** anyone with the APK or root on the unit could read the keys. For one personal car that is acceptable; rotate the keys
   if the unit is sold or sent for service. Revisit a small proxy only if Meg ever ships to a second car.
 
 ## 4. Every control, as a voice action

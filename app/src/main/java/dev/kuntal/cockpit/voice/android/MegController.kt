@@ -30,6 +30,8 @@ import dev.kuntal.cockpit.voice.core.Compound
 import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Question
 import dev.kuntal.cockpit.voice.core.ReplyGate
+import dev.kuntal.cockpit.config.ApiKey
+import dev.kuntal.cockpit.config.ApiKeys
 import dev.kuntal.cockpit.voice.core.BrainFacts
 import dev.kuntal.cockpit.voice.core.BrainReply
 import dev.kuntal.cockpit.voice.core.MegBrain
@@ -101,9 +103,6 @@ class MegController(private val ctx: Context) {
     private var pendingScreen: String? = null
     private val launcher = TaskLauncher(ctx)
     private val speech = SpeechInput(ctx)
-    private val secrets = SecretBox(ctx)
-    @Volatile private var keyCache: String? = null
-    @Volatile private var keyRead = false
     private val settings = SettingsStore.get(ctx)
     /**
      * Settings > Meg > Voice and Chat, read from the stored settings each time: Meg also runs from her service with no screen open,
@@ -115,7 +114,7 @@ class MegController(private val ctx: Context) {
     /** What Settings > Meg shows under Voice: the voice she really speaks with, and why when it is not the one picked. */
     val voiceStatus: StateFlow<VoiceStatus> = _voiceStatus
     private val speaker = MegSpeaker(ctx, { cloudVoice() }) { why -> cloudSaid(why) }
-    private val brain = BrainClient(secrets)
+    private val brain = BrainClient()
     private val wake = WakeWord(ctx, onWake = { main.post { begin(byVoice = true) } }, onStatus = { s -> _wakeStatus.value = s })
     /** Planning reads the phone book for "call X": on a big book that froze the UI, so it runs on its own thread. */
     private val offMain = OffMain(Executors.newSingleThreadExecutor { r -> Thread(r, "meg-plan").apply { isDaemon = true } }) { main.post(it) }
@@ -140,49 +139,33 @@ class MegController(private val ctx: Context) {
     /** Arms "Hey Meg". Called when the app starts and after every turn. */
     fun arm() { if (_ui.value == MegUi.Idle) wake.start() }
 
+    init {
+        // Keys pasted from the clipboard by older versions: every key now comes from the build (config/ApiKeys.kt).
+        ctx.deleteSharedPreferences(LEGACY_SECRETS)
+    }
+
     /** The cloud voice to speak with: the key and voice id, or null for the phone's voice. Any thread. */
     private fun cloudVoice(): Pair<String, String>? {
         val v = CloudVoices.of(voice) ?: return null
-        if (!keyRead) { keyCache = secrets.get(SecretBox.ELEVENLABS); keyRead = true }
-        return keyCache?.let { it to v.id }
+        return ApiKeys.get(ApiKey.ElevenLabs)?.let { it to v.id }
     }
 
-    /**
-     * Settings > Meg > Voice: picks [v] and says a line in it. An ElevenLabs voice needs the driver's key, taken from the clipboard
-     * the first time (only then is [clipboard] read); with none there she says, in the phone's voice, how to give it.
-     */
-    fun pickVoice(v: String, clipboard: () -> String?) {
+    /** Settings > Meg > Voice: picks [v] and says a line in it (in the phone's voice, saying why, when the build has no key). */
+    fun pickVoice(v: String) {
         if (voice != v) settings.update { it.copy(megVoice = v) }
-        val needsKey = CloudVoices.of(v) != null && cloudVoice() == null
-        val says = if (needsKey && !saveVoiceKey(clipboard())) CloudVoices.NEED_KEY else CloudVoices.SAMPLE
+        val says = if (CloudVoices.of(v) != null && cloudVoice() == null) CloudVoices.NEED_KEY else CloudVoices.SAMPLE
         refreshVoice()
         announce("Meg's voice", says, Mood.Warm)
     }
 
-    /** Settings > Meg: the voice status, worked out afresh (reads the stored key once). */
+    /** Settings > Meg: the voice status, worked out afresh. */
     fun refreshVoice() {
-        cloudVoice()
-        _voiceStatus.value = VoiceStatus(voice, keyCache != null, _voiceStatus.value.failure.takeIf { voice == _voiceStatus.value.picked })
+        _voiceStatus.value = VoiceStatus(voice, ApiKeys.has(ApiKey.ElevenLabs), _voiceStatus.value.failure.takeIf { voice == _voiceStatus.value.picked })
     }
 
-    /** After a reply the cloud voice was asked for. A refused key is dropped, so the next tap on a voice reads the clipboard again. */
+    /** After a reply the cloud voice was asked for: what Settings shows under Voice. */
     private fun cloudSaid(why: String?) {
-        if (why != null && VoiceStatus.keyRefused(why)) dropVoiceKey(keyCache)
-        _voiceStatus.value = VoiceStatus(voice, keyCache != null, why)
-    }
-
-    private fun dropVoiceKey(k: String?) {
-        if (k == null || keyCache != k) return
-        secrets.remove(SecretBox.ELEVENLABS); keyCache = null
-    }
-
-    /** Keeps the key encrypted; one ElevenLabs turns down is dropped again, so the next pick reads the clipboard afresh. */
-    private fun saveVoiceKey(pasted: String?): Boolean {
-        val k = CloudVoices.cleanKey(pasted) ?: return false
-        if (!secrets.put(SecretBox.ELEVENLABS, k)) return false
-        keyCache = k; keyRead = true
-        Thread({ if (speaker.keyRejected(k)) main.post { dropVoiceKey(k); cloudSaid("http 401") } }, "meg-key-check").start()
-        return true
+        _voiceStatus.value = VoiceStatus(voice, ApiKeys.has(ApiKey.ElevenLabs), why)
     }
 
     /** The "Hey Meg" listener as Settings > Meg shows it. */
@@ -289,10 +272,10 @@ class MegController(private val ctx: Context) {
         car = h?.car(), nav = nav, memos = memos.all(),
     )
 
-    /** Settings > Meg > Chat. Turning it on with no key yet takes an OpenRouter key from the clipboard (only then is it read). */
-    fun setChat(on: Boolean, clipboard: () -> String?) {
+    /** Settings > Meg > Chat. */
+    fun setChat(on: Boolean) {
         if (chat != on) settings.update { it.copy(megChat = on) }
-        if (on) announce("Meg's chat", if (brain.hasKey || brain.saveKey(clipboard())) MegBrain.CHAT_ON else MegBrain.NEEDS_KEY, Mood.Warm)
+        if (on) announce("Meg's chat", if (brain.hasKey) MegBrain.CHAT_ON else MegBrain.NEEDS_KEY, Mood.Warm)
     }
 
     /** A call ringing or in progress, from the audio mode the hands-free profile sets and (when the unit has telephony) the call state. */
@@ -459,6 +442,7 @@ class MegController(private val ctx: Context) {
 
     companion object {
         const val LINGER_MS = 2_500L
+        private const val LEGACY_SECRETS = "meg_secrets"
         const val BACK_TO_SPLIT_MS = 6_000L          // long enough for Maps to start the route and speak its first instruction
     }
 }
