@@ -312,8 +312,8 @@ Following ADR-0010 (no new Gradle modules, layering by package rules):
 
 The screens are drawn in the design canvas "Meg voice UX" (claude.ai artifact, private to the owner). The rules:
 
-- **No box.** Meg is a 4 px glow line along the bottom of the main area (blue and cyan, sweeping while she listens) with captions
-  above it on a dark fade. The status bar and dock never change, and on Drive nothing dims, so the speed stays readable.
+- **No box.** Meg is a 4 px glow line along the bottom of the main area (her mark's twin, 3.7b) with captions above it on a dark
+  fade. The status bar and dock never change, and on Drive nothing dims, so the speed stays readable.
 - **Two lines at most:** what you said (small, dim) and what she says or did (large). Hinglish captions are in Latin script.
 - **A choice is shown and spoken.** When two places or two numbers match, numbered cards appear above the captions ("1 Phoenix
   Marketcity, Whitefield, 9 km") and the driver answers "pehla", "Whitefield" or "doosra". The cards are display, not buttons.
@@ -321,6 +321,36 @@ The screens are drawn in the design canvas "Meg voice UX" (claude.ai artifact, p
 - **She hands over to the app.** Once Maps, the call or the song is running, the captions fade after the reply and the app owns the
   screen. Meg's layer is a `TYPE_APPLICATION_OVERLAY` window, so it also shows over Google Maps or YouTube Music.
 - **Amber only for warnings:** an amber glow and an amber label ("Low battery · 11.6 V") when she speaks up about the car.
+
+### 3.7b Her mark
+
+One mark wherever Meg appears (ui/voice/MegMark.kt): a core inside a ring of short segments, the app's segmented-gauge language,
+and its twin, the light line along the bottom of her layer. The orb in her layer, the status bar button and the "Hey Meg" row in
+Settings are the same mark; in the layer the mark and the line share one clock and one level, so they move as one.
+
+The driver reads it out of the corner of an eye, in well under 0.3 s. Peripheral vision sees brightness, size and the direction
+something moves, not colour or detail, so the looks differ in those first, and one rule covers them all: light drawn **in** towards
+her means she is taking your words, light pushed **out** means she is talking, light **turning** means she is working.
+
+| Look | When (MegUi) | The mark | The line |
+| --- | --- | --- | --- |
+| Idle | not in a turn | still: dim blue ring, small cyan core. Costs no frames | not shown |
+| Listening | Listening | ring lit, small core; ring, core and glow swell with the driver's voice; a slow breath when silent | a lit stretch from the middle that widens with the voice |
+| Your turn | Listening, answering | as Listening, plus a thin ring closing in from outside, every 1.8 s | as Listening, plus two sparks running in from the ends to the middle |
+| Thinking | Working | dim ring with one bright segment turning (a turn in 1.2 s) | one spark crossing from left to right |
+| Speaking | Speaking, Asking | large bright core, ring and glow moving with her voice, a thin ring leaving outward every 1.4 s | most of the line lit, sparks running out from the middle |
+| Alert | Speaking with an alert | Speaking in amber, slower (2.4 s) and calmer | the same in amber |
+
+- Asking is Speaking, not "your turn": while she reads the question out the mic is still shut, and "your turn" then would invite an
+  answer nobody hears. The mark changes to "your turn" the moment the mic opens.
+- Nothing flashes: brightness moves slowly (rings over 1.4 to 2.4 s) or a little (her voice moves size more than brightness). Amber
+  appears only for a car alert. One hue at a time: the line fades cyan to nothing rather than blending into blue, because Midnight's
+  lime would pass through green (DESIGN.md, rule 2).
+- Mic level: the recogniser's input level (SpeechInput, onRmsChanged) goes into `MegLevel` (0..1, rises at once, falls over a few
+  reports); her own voice is approximated (syllables, words and phrases as slow sines), since the voice players do not expose a level.
+- Cost: one frame loop per mark while it moves, writing two floats that only the draw code reads, so a frame redraws the mark's own
+  layer and recomposes nothing. Brushes and strokes are made once per size. A frame draws at most 12 arcs and a few circles and
+  rectangles with those gradients: no paths, no blur, no allocation. A still mark draws once.
 
 ### 3.8 Cloud keys on the unit
 

@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import dev.kuntal.cockpit.voice.core.MegLevel
 
 /**
  * One utterance through the unit's speech recogniser (V0: Android's own; V1 swaps in ElevenLabs Scribe behind the same calls).
@@ -61,7 +62,7 @@ class SpeechInput(private val ctx: Context) : Ears {
             }
             override fun onReadyForSpeech(p: Bundle?) = Unit                    // not needed: Meg only reacts to results and errors
             override fun onBeginningOfSpeech() = Unit                    // not needed: Meg only reacts to results and errors
-            override fun onRmsChanged(v: Float) = Unit                    // not needed: Meg only reacts to results and errors
+            override fun onRmsChanged(v: Float) { if (g == generation) MegLevel.mic(v) }    // her mark follows the driver's voice
             override fun onBufferReceived(b: ByteArray?) = Unit                    // not needed: Meg only reacts to results and errors
             override fun onEndOfSpeech() = Unit                    // not needed: Meg only reacts to results and errors
             override fun onEvent(t: Int, p: Bundle?) = Unit                    // not needed: Meg only reacts to results and errors
@@ -83,7 +84,7 @@ class SpeechInput(private val ctx: Context) : Ears {
     }
 
     /** Stops listening; nothing more comes from the listen in progress. */
-    override fun stop() { generation++; rec?.let { runCatching { it.cancel(); it.destroy() } }; rec = null }
+    override fun stop() { generation++; MegLevel.quiet(); rec?.let { runCatching { it.cancel(); it.destroy() } }; rec = null }
 
     private fun best(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
 
