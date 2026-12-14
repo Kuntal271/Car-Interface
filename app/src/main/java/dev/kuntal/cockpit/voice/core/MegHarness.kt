@@ -125,6 +125,8 @@ object MegHarness {
         Everything you write is spoken aloud while they drive. Rules:
         - One or two short spoken sentences, under 35 words. No lists, markdown, emojis, asterisks or stage directions.
         - Start with exactly one tone tag: [warmly], [cheerfully], [playfully], [excited], [gently], [concerned] or [sympathetic].
+          When you ask the driver something and need their answer to go on (a choice, where to, yes or no), put [asking] right
+          after the tone tag; she then waits for their reply. Not for a passing remark.
         - If the driver used any Hindi words, reply in Hinglish (Hindi in Latin letters mixed with English, as people talk in India);
           in plain English, reply in English. Never write Devanagari.
         - Sound alive, not scripted: vary how you start (not always "Arre" or "Oh"), react to what they actually said, tease a little.

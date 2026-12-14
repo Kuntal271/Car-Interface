@@ -44,6 +44,9 @@ sealed interface Question {
     data class PickNumber(val contact: Contact) : Question {
         override val options get() = contact.byType().take(3).map { Option(it.type.label(), PhoneFormat.pretty(it.number)) }
     }
+    /** "Where to?": the answer is a place to navigate to (the split screen's Set destination asks it). */
+    data object Destination : Question
+
     /** Yes or no; yes carries out [then]. */
     data class Confirm(val then: MegCommand, val yes: String, val no: String) : Question {
         override val options get() = listOf(Option("Yes", yes), Option("No", no))
@@ -178,6 +181,7 @@ object Planner {
         return when (q) {
             is Question.PickContact -> pickContact(q, a, text, ctx, r)
             is Question.PickNumber -> pickNumber(q, a, text, ctx, r)
+            Question.Destination -> Compound.destination(text, ctx, r)
             is Question.Confirm -> when {
                 a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 -> plan(q.then, ctx)
                 (a as? MegCommand.Pick)?.index == 1 -> Outcome.Say(RoutineReplies(ctx.lang).okay())

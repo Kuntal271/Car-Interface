@@ -132,6 +132,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private var answeredQ: Question? = null    // the question the words being planned answer; null for a fresh command
     private var asked = ""                     // what she asked last, shown above the cards while she listens for the answer
     private var followUps = 0                  // chat replies in a row that reopened the mic by themselves
+    private var chatAsked = false              // her chat asked the driver something: what comes next is the answer
     private var listenUntil = 0L               // the latest a listen may run, partials or not
     private var byVoice = false                // this turn was opened by the wake word, not a tap or the key: see [ReplyGate]
     private var turn = 0                       // bumps on every new turn and on close, so a stale callback from an old one is ignored
@@ -180,6 +181,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         callWatch.start()
         if (!answering) {
             question = null; after = emptyList(); misses = 0; reasks = 0; questionLang = Lang.En; asked = ""; this.byVoice = byVoice
+            chatAsked = false
             if (!followingUp) followUps = 0
         }
         val listening = MegUi.Listening("", answering, if (answering) asked else "", question?.options.orEmpty())
@@ -232,6 +234,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         val lang: Lang
         val plan: () -> Outcome
         answeredQ = q
+        val answeringChat = chatAsked
+        chatAsked = false
         if (q != null) {
             question = null; lang = questionLang
             val rest = after; after = emptyList()
@@ -242,7 +246,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             val canChat = chat && brain.hasKey
             // A wake by voice that led to talk she cannot act on (or chat about) was most likely not for her: she closes silently.
             // Not a command: the brain answers (and acts, through the same grammar). With chat off she says only quick commands work.
-            if (!ReplyGate.replies(byVoice, answering = false, text, parsed?.command, canChat)) { close(); return }
+            if (!ReplyGate.replies(byVoice, answering = answeringChat, text, parsed?.command, canChat)) { close(); return }
             if (parsed == null) { if (chat) chats.talk(text, spoken) else finishWith(text, Replies(spoken).offlineOnly(), spoken); return }
             if (parsed.command == MegCommand.Cancel) { close(); return }
             lang = parsed.lang
@@ -270,6 +274,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         override fun chatted(heard: String, words: BrainReply) {
             val t = turn
             remember(heard, words.text)
+            if (words.asks) { chatAsks(heard, words); return }
             show(MegUi.Speaking(heard, words.text))
             // With chat still on she listens again, so the talk can go on; silence then ends it without a word. Only a few times in
             // a row: radio or passengers talking would otherwise keep her answering forever.
@@ -279,6 +284,20 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         }
     }
     private val chats = MegChat(brain, chatTurn) { facts(host) }
+
+    /**
+     * Her chat asked the driver something ("Coffee or chai?"): the "your turn" state, as for the planner's own questions. The
+     * question stays on screen, she listens for the answer with the reply gate open (a short "haan" is not dropped), one gentle
+     * "didn't catch that" at most, then she closes quietly.
+     */
+    private fun chatAsks(heard: String, words: BrainReply) {
+        val t = turn
+        asked = words.text
+        show(MegUi.Asking(heard, words.text, "", emptyList()))
+        speaker.speak(words.text, LocalGrammar.detectLang(words.text), words.mood) {
+            main.post { if (t == turn) { chatAsked = true; begin(answering = true) } }
+        }
+    }
 
     private var followingUp = false
 
@@ -305,7 +324,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     private fun missed(code: Int) {
         val quiet = code == SpeechRecognizer.ERROR_NO_MATCH || code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-        val asked = ReplyGate.asksAgain(byVoice, answering = question != null)
+        val asked = ReplyGate.asksAgain(byVoice, answering = question != null || chatAsked)
         when {
             // A wake by voice that heard nothing usable was most likely not for her: no "I couldn't hear you" out of the blue.
             !asked && code != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> close()
@@ -402,7 +421,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
      * Meg asks first (a routine trip): [says] is spoken, then she listens for the answer to [q] as in any turn. Only when
      * [canAnnounce]. False when she could not ask now.
      */
-    fun offer(says: String, q: Question, lang: Lang = Lang.En): Boolean {
+    fun offer(says: String, q: Question, lang: Lang = Lang.En, hint: String = Replies(lang).hintYesNo()): Boolean {
         if (!canAnnounce || !speech.available) return false
         val t = ++turn
         wake.pause()
@@ -410,9 +429,19 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         speaker.prepare()
         byVoice = false; misses = 0; reasks = 0
         question = q; questionLang = lang; after = emptyList(); asked = says
-        show(MegUi.Asking("", says, Replies(lang).hintYesNo(), q.options))
+        show(MegUi.Asking("", says, hint, q.options))
         speaker.speak(says, lang, Mood.Warm) { main.post { if (t == turn) begin(answering = true) } }
         return true
+    }
+
+    /**
+     * The split screen's Set destination: she asks "Where to?" and waits for the answer, asking again (at most [MAX_REASKS] times)
+     * until a place is clear, then navigates through the planner as for "navigate to ...". False when she cannot ask now (a turn
+     * or a call is going on, or there is no recogniser).
+     */
+    fun askDestination(lang: Lang = Lang.En): Boolean {
+        val r = Replies(lang)
+        return offer(r.whereTo(), Question.Destination, lang, r.hintWhereTo())
     }
 
     /**
