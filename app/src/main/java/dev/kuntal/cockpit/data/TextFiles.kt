@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.data
 
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 
 /*
@@ -17,14 +18,18 @@ internal object TextFiles {
     }
 
     /** Writes through a temporary file and a rename, so a power cut leaves the old file or the new one. False when it failed. */
-    fun write(file: File, text: String): Boolean = try {
-        file.parentFile?.mkdirs()
+    fun write(file: File, text: String): Boolean {
         val tmp = File(file.path + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(file)) { file.writeText(tmp.readText()); tmp.delete() }
-        true
-    } catch (_: IOException) {
-        false
+        return try {
+            file.parentFile?.mkdirs()
+            // synced before the rename: without it a power cut soon after can leave the renamed file empty on some file systems
+            FileOutputStream(tmp).use { it.write(text.toByteArray()); it.fd.sync() }
+            if (!tmp.renameTo(file)) { file.writeText(text); tmp.delete() }
+            true
+        } catch (_: IOException) {
+            tmp.delete()                // a failed write (a directory where the file should be, say) left a stray .tmp next to it
+            false
+        }
     }
 
     /** Tab-separated cells, each without the spaces and the "\r" a Windows editor or a copy leaves (the last cell's number was lost). */
