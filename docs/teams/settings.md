@@ -43,6 +43,10 @@ storm over every page and over Apps while apps come and go (`SettingsMonkeyTest`
   truth (it promised a window regardless).
 - **Meg**: the voice status line has two lines (the key-refused instruction was cut off); "Try again" and "Forget all" are 56 px;
   "Tap to confirm" stands down after 4 s (left armed, a later tap wiped every note).
+- **Services** (lead's request after the move to build-time keys, config/ApiKeys.kt): Settings > Meg ends with a read-only
+  "Services in this build" list, OpenRouter / ElevenLabs / Deepgram with what each is for and "Key in the build" or "No key". The
+  key text is never shown and there is no key entry anywhere. Chat's subtitle says "No OpenRouter key in this build: commands
+  only" when that is so, instead of a plain On that cannot work.
 - **Meg's notes**: the duplicate "Notes" heading under the "Meg's notes" title is gone; the subtitle says how to delete.
 - **Category list**: no chevrons (nothing drills in: it is list/detail).
 - **Projection (demo)**: the four options and CarPlay used to flip on a tap and flip back on the next visit, reading as settings that
@@ -53,17 +57,17 @@ storm over every page and over Apps while apps come and go (`SettingsMonkeyTest`
 
 ## Still weak
 
-- Chat can be On with no OpenRouter key: Settings shows "On" and Meg says she needs a key. Settings has no way to know (no key
-  status in `MegHooks`); see requests.
-- A voice picked without a key stays selected while the status line says the phone voice speaks. Kept on purpose: the pick is the
-  driver's intent and takes effect the moment a key arrives; the line under it says exactly what is happening. Getting a key in
-  still means copying it to the clipboard first.
+- A voice picked in a build without an ElevenLabs key stays selected while the status line says the phone voice speaks. Kept on
+  purpose: the pick is the driver's choice and takes effect in a build that has the key; the line under it says exactly what is
+  happening, and Services shows the missing key.
 - The demo Phone tabs are about 48 px tall (shared `TabPills`).
 - Both looks are navy; the night look only dims text, and the night `dim` text is near 4.4:1 (theme belongs to no single team).
 - `ui-not-source` ARCH-06 (SettingsScreen calls `pairedAdapters()`) is still there: fixing it means removing its `KNOWN` entry in
   `ArchitectureRulesTest`, which this brief does not allow us to edit.
 
 ## Touched outside my area
+
+- Merged the lead's `f6519a3` (keys from the build, no clipboard) as asked; no conflicts with this work.
 
 - `CockpitApp.kt`: Apps uses `rememberInstalledApps()` and passes `loading`; the quick panel's Simulator toggle uses
   `settings.realSource`; Projection gets `onNotice` (5 lines).
@@ -72,8 +76,6 @@ storm over every page and over Apps while apps come and go (`SettingsMonkeyTest`
 
 ## Requests to other teams
 
-- **Voice/Meg**: expose the OpenRouter key state (like `voiceStatus`) so Settings > Meg > Chat can say "needs a key" instead of a
-  plain On; consider a way to give a key that is not the clipboard.
 - **Voice/Meg**: spoken numbers ignore the unit settings: `CarTalk.kt` and `CarAlerts.kt` say degrees C and km, `MegBrain.kt`
   sends "Coolant N°C", while the screens show °F / mph.
 - **Voice/Meg**: car alerts and usual trips run from `CockpitApp` effects, so with only the service alive (activity gone) the
