@@ -22,6 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -66,20 +68,43 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
 
 /**
- * Anything can post an overlay (a failed launch, a demo phone call, ...); the host decides what is visible by priority.
- * Posts wait in an inbox, newest per kind, until the host takes them: a burst of toasts can never push out a call or a safety
- * banner posted just before (a fixed-size buffer that dropped the oldest did), and posts made before the host starts are kept.
+ * Anything can post an overlay (a failed launch, a notice, a demo phone call, ...); the host decides what is visible by priority.
+ * The bus keeps the newest post per kind and every host reads, through its own [Cursor], what it has not seen yet: a burst of toasts
+ * can never push out a call or a safety banner posted just before (a fixed buffer that dropped the oldest did), and when two hosts
+ * exist for a moment (an activity being rebuilt) one taking a post does not leave the other without it.
  */
 object OverlayBus {
-    private val pending = LinkedHashMap<String, Overlay>()
+    private class Post(val seq: Long, val o: Overlay)
+    private val latest = LinkedHashMap<String, Post>()
     private val posted = MutableStateFlow(0L)
+
     fun post(o: Overlay) {
-        synchronized(pending) { pending.remove(o.kind); pending[o.kind] = o }
-        posted.update { it + 1 }
+        synchronized(latest) {
+            val n = posted.value + 1
+            latest.remove(o.kind); latest[o.kind] = Post(n, o)
+            posted.value = n
+        }
     }
-    /** Everything posted since the last call, oldest kind first. */
-    internal fun drain(): List<Overlay> = synchronized(pending) { pending.values.toList().also { pending.clear() } }
+
     internal val signal: StateFlow<Long> get() = posted
+
+    /**
+     * One host's place in the posts. It starts at the newest post when the host is built: a rebuilt activity never replays the
+     * notices (or a call) of a minute ago. The host builds it in composition, before anything on the new screen can post.
+     */
+    class Cursor {
+        private var seen = posted.value
+
+        /** The posts this host has not seen yet, oldest first. */
+        fun take(): List<Overlay> = synchronized(latest) {
+            val fresh = latest.values.filter { it.seq > seen }.sortedBy { it.seq }
+            fresh.lastOrNull()?.let { seen = it.seq }
+            fresh.map { it.o }
+        }
+    }
+
+    /** Forgets every post (a test starts from a clean bus). */
+    internal fun drain() { synchronized(latest) { latest.clear() } }
 }
 
 /**
@@ -92,7 +117,11 @@ fun rememberOverlay(
     screen: Dest, quickOpen: Boolean, forced: Overlay?, settings: Settings,
 ): OverlayCtl {
     val queue = remember { OverlayQueue() }
-    val watch = remember { OverlayWatch(queue) }
+    // the watch's memory survives a rebuild (font scale, locale, process death): an acknowledged coolant warning stays acknowledged
+    val keep = remember(queue) {
+        Saver<OverlayWatch, BooleanArray>({ it.saved(SystemClock.elapsedRealtime()).toBooleanArray() }, { OverlayWatch(queue, it.toList()) })
+    }
+    val watch = rememberSaveable(saver = keep) { OverlayWatch(queue) }
     val shown = remember { mutableStateOf(listOfNotNull(forced?.takeUnless { it.safetyBanner })) }
     val top = remember { mutableStateOf(forced?.takeUnless { it.safetyBanner }) }
     val banner = remember { mutableStateOf(forced?.takeIf { it.safetyBanner }) }
@@ -109,7 +138,10 @@ fun rememberOverlay(
     fun changed() { kick.tryEmit(Unit); refresh() }
     fun show(o: Overlay) { queue.show(o, now()); changed() }
 
-    LaunchedEffect(Unit) { OverlayBus.signal.collect { _ -> OverlayBus.drain().forEach { o -> show(o) } } }
+    val inbox = remember { OverlayBus.Cursor() }
+    LaunchedEffect(Unit) { OverlayBus.signal.collect { _ -> inbox.take().forEach { o -> show(o) } } }
+    // the quick panel covers the toast lane: its toasts wait there, clocks stopped, instead of running out under the panel
+    LaunchedEffect(Unit) { snapshotFlow { quickNow.value }.collect { queue.hold(Lane.Toast, it, now()); changed() } }
     LaunchedEffect(Unit) { kick.collectLatest { expireLoop(queue, ::now, ::refresh) } }
 
     LaunchedEffect(Unit) {
@@ -175,15 +207,27 @@ private fun <T> rememberUpdatedStateOf(v: T): State<T> = androidx.compose.runtim
  * through its own button. While the quick panel is open its sliders are where the toasts would be, so toasts are not drawn.
  */
 @Composable
-fun OverlayLayer(ctl: OverlayCtl, onAnswer: (Overlay) -> Unit, onDecline: (Overlay) -> Unit, modifier: Modifier = Modifier) {
-    val quick = ctl.quickOpen.value
-    val shown = drawnOverlays(ctl.shown.value, quick)
-    val b = ctl.banner.value
+fun OverlayLayer(
+    ctl: OverlayCtl, onAnswer: (Overlay) -> Unit, onDecline: (Overlay) -> Unit, modifier: Modifier = Modifier, safety: Boolean = true,
+) {
+    val shown = drawnOverlays(ctl.shown.value, ctl.quickOpen.value)
+    val b = ctl.banner.value.takeIf { safety }
     if (shown.isEmpty() && b == null) return
     Box(modifier.fillMaxSize()) {
         shown.forEach { o -> key(o.kind) { Slot(o, ctl.dismiss, onAnswer, onDecline) } }
         if (b != null) SafetyLane(b)
     }
+}
+
+/**
+ * The safety lane on its own, for a caller that draws something over the other overlays (Meg's scrim and card): an open door or a
+ * coolant reminder is then drawn over that too, never dimmed by it. Use it with `OverlayLayer(..., safety = false)`.
+ * Nothing of Meg's is in the banner's band (y 64 to 140): her card is at the bottom.
+ */
+@Composable
+fun SafetyLayer(ctl: OverlayCtl, modifier: Modifier = Modifier) {
+    val b = ctl.banner.value ?: return
+    Box(modifier.fillMaxSize()) { SafetyLane(b) }
 }
 
 @Composable

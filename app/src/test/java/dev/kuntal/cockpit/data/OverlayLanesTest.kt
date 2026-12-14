@@ -158,4 +158,44 @@ class OverlayLanesTest {
         q.clear("battery", 6_000)
         assertTrue(q.shown(6_000).contains(Overlay.LowFuel(9, null)))
     }
+
+    // ---- round 3 ----
+
+    @Test fun okOnACoolantCardWhoseTemperatureMovedStillAcknowledgesIt() {
+        val q = OverlayQueue(); val w = OverlayWatch(q)
+        w.coolant(106.0, 0)
+        val drawn = q.visible(0)!!                                   // the card the driver sees and taps
+        w.coolant(107.0, 10)                                         // the reading moves before the tap lands
+        q.dismiss(drawn, 20)
+        assertEquals(Overlay.CoolantReminder(107), q.banner(20))
+    }
+
+    @Test fun toastsHeldUnderTheQuickPanelKeepTheirTime() {
+        val q = OverlayQueue()
+        q.show(Overlay.Volume(5, 15), 0)
+        q.hold(Lane.Toast, true, 500)                                // the panel opens over it
+        assertFalse(q.shown(4_000).contains(Overlay.Volume(5, 15)))
+        q.hold(Lane.Toast, false, 5_000)                             // closes: 1 s of its 1.5 s is left
+        assertTrue(q.shown(5_900).contains(Overlay.Volume(5, 15)))
+        assertTrue(q.shown(6_001).isEmpty())
+    }
+
+    @Test fun anAcknowledgedCoolantWarningSurvivesARecreation() {
+        val q = OverlayQueue(); val w = OverlayWatch(q)
+        w.coolant(106.0, 0); w.battery(11.5, 0.0, 0)
+        q.dismiss(Overlay.CoolantHigh(106), 10)
+        val saved = w.saved(20)
+        val q2 = OverlayQueue(); val w2 = OverlayWatch(q2, saved)    // the activity is rebuilt (font scale, locale, process death)
+        w2.coolant(106.0, 1_000); w2.battery(11.5, 0.0, 1_000)
+        assertNull("no second coolant card", q2.visible(1_000))
+        assertEquals(Overlay.CoolantReminder(106), q2.banner(1_000))
+    }
+
+    @Test fun anUnacknowledgedCoolantWarningComesBackAfterARecreation() {
+        val q = OverlayQueue(); val w = OverlayWatch(q)
+        w.coolant(108.0, 0)
+        val q2 = OverlayQueue(); val w2 = OverlayWatch(q2, w.saved(5))
+        w2.coolant(108.0, 1_000)
+        assertEquals(Overlay.CoolantHigh(108), q2.visible(1_000))
+    }
 }

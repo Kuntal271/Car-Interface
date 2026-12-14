@@ -51,39 +51,42 @@ sealed class Overlay(val priority: Int, val ttlMs: Long?, val kind: String) {
  */
 class OverlayQueue {
     private val items = ArrayList<QueueEntry>()
+    private val held = mutableSetOf<Lane>()
     private var seq = 0L
 
     fun show(o: Overlay, nowMs: Long) {
-        items.settle(nowMs)
+        items.settle(nowMs, held)
         items.removeAll { it.o.kind == o.kind }
         items.add(QueueEntry(o, seq++, o.ttlMs))
-        items.settle(nowMs)
+        items.settle(nowMs, held)
     }
 
     /** Fresher values for an overlay already up, keeping its clock (a drifting reading must not keep a banner up). False when none is. */
     fun update(o: Overlay, nowMs: Long): Boolean {
-        items.settle(nowMs)
+        items.settle(nowMs, held)
         val i = items.indexOfFirst { it.o.kind == o.kind }
         if (i < 0) return false
         val e = items[i]
-        items[i] = QueueEntry(o, e.seq, e.left, e.until)
+        items[i] = QueueEntry(o, e.seq, e.left, e.until, (listOf(e.o) + e.was).take(UPDATES_KEPT))
         return true
     }
 
     /** Removes [kind]. With [nowMs], what comes on screen in its place starts its clock then (else at the next call that has a time). */
     fun clear(kind: String, nowMs: Long? = null) {
-        nowMs?.let { items.settle(it) }
+        nowMs?.let { items.settle(it, held) }
         items.removeAll { it.o.kind == kind }
-        nowMs?.let { items.settle(it) }
+        nowMs?.let { items.settle(it, held) }
     }
 
     /**
-     * The driver tapped a button on [target]'s card: act on that kind only, whatever else arrived in the same frame. An acknowledged
+     * The driver tapped a button on [target]'s card: act on that card only, whatever else arrived in the same frame (a Decline on a
+     * call that has already gone never declines the next call). An acknowledged
      * coolant warning turns into its reminder banner instead of disappearing; a safety banner never goes by a tap.
      */
     fun dismiss(target: Overlay, nowMs: Long) {
-        items.settle(nowMs)
-        val e = items.firstOrNull { it.o.kind == target.kind && !it.o.safetyBanner } ?: return
+        items.settle(nowMs, held)
+        // the card itself, as drawn (or as it was a moment ago, if a fresh reading updated it since): never another card of its kind
+        val e = items.firstOrNull { !it.o.safetyBanner && (it.o == target || target in it.was) } ?: return
         // a fuel or battery banner lies over Home's shortcut row: a tap in its first moments is a finger on its way to a shortcut,
         // not a dismiss (it is swallowed, and the warning, raised once per episode, is not lost unread)
         if (e.o.lane == Lane.Bottom && e.onScreenFor(nowMs) < BANNER_READ_MS) return
@@ -91,31 +94,43 @@ class OverlayQueue {
         if (o is Overlay.CoolantHigh) show(Overlay.CoolantReminder(o.tempC), nowMs) else clear(o.kind, nowMs)
     }
 
-    /** The coolant card's OK when the caller cannot say which card: acknowledges a coolant warning and never touches anything else. */
-    fun dismiss(nowMs: Long) { items.firstOrNull { it.o is Overlay.CoolantHigh }?.let { dismiss(it.o, nowMs) } }
 
     /** Everything on screen except the safety lane, one per lane, in drawing order. Also drops what has run out by [nowMs]. */
-    fun shown(nowMs: Long): List<Overlay> { items.settle(nowMs); return items.winners().filterNot { it.o.safetyBanner }.map { it.o } }
+    fun shown(nowMs: Long): List<Overlay> { items.settle(nowMs, held); return items.winners(held).filterNot { it.o.safetyBanner }.map { it.o } }
 
     /** The most important overlay on screen (never a safety banner). */
     fun visible(nowMs: Long): Overlay? {
-        items.settle(nowMs)
-        return items.winners().filterNot { it.o.safetyBanner }.minWithOrNull(QueueEntry.ORDER)?.o
+        items.settle(nowMs, held)
+        return items.winners(held).filterNot { it.o.safetyBanner }.minWithOrNull(QueueEntry.ORDER)?.o
     }
 
     /** The safety banner to show in its own lane, if any (a door beats the coolant reminder: it is the one to act on now). */
     fun banner(nowMs: Long): Overlay? {
-        items.settle(nowMs)
+        items.settle(nowMs, held)
         return items.map { it.o }.filter { it.safetyBanner }.minByOrNull { if (it is Overlay.DoorMoving) 0 else 1 }
     }
 
     fun isEmpty() = items.isEmpty()
+
+    /**
+     * Holds a whole lane off screen (the quick panel covers the toast lane while it is open): its overlays wait, and their clocks
+     * with them, instead of running out unseen.
+     */
+    fun hold(lane: Lane, on: Boolean, nowMs: Long) {
+        items.settle(nowMs, held)
+        if (on) held += lane else held -= lane
+        items.settle(nowMs, held)
+    }
     /** When the next overlay on screen runs out (one waiting behind another has no deadline yet). */
     fun nextExpiry(): Long? = items.mapNotNull { it.until }.minOrNull()
 }
 
+/** The coolant card's OK when the caller cannot say which card: acknowledges a coolant warning and never touches anything else. */
+fun OverlayQueue.dismiss(nowMs: Long) { shown(nowMs).firstOrNull { it is Overlay.CoolantHigh }?.let { dismiss(it, nowMs) } }
+
 /** One queued overlay: [left] is its remaining time while it waits off screen, [until] its deadline while it is on screen. */
-private class QueueEntry(val o: Overlay, val seq: Long, var left: Long?, var until: Long? = null) {
+/** [was] holds the last few values an [OverlayQueue.update] replaced: a tap on the card as drawn a moment ago still finds it. */
+private class QueueEntry(val o: Overlay, val seq: Long, var left: Long?, var until: Long? = null, val was: List<Overlay> = emptyList()) {
     /** How long it has been on screen so far (a timed overlay; an untimed one counts as long seen). */
     fun onScreenFor(nowMs: Long): Long {
         val ttl = o.ttlMs ?: return Long.MAX_VALUE
@@ -130,7 +145,10 @@ private class QueueEntry(val o: Overlay, val seq: Long, var left: Long?, var unt
 /** A banner must have been on screen this long before a tap can put it away. */
 private const val BANNER_READ_MS = 1_500L
 
-private fun List<QueueEntry>.winners(): List<QueueEntry> = Lane.entries.mapNotNull { l -> filter { it.o.lane == l }.minWithOrNull(QueueEntry.ORDER) }
+private const val UPDATES_KEPT = 3
+
+private fun List<QueueEntry>.winners(held: Set<Lane>): List<QueueEntry> =
+    Lane.entries.filterNot { it in held }.mapNotNull { l -> filter { it.o.lane == l }.minWithOrNull(QueueEntry.ORDER) }
 
 /** A winner coming on screen at [at] starts its clock; one pushed off keeps what it had left. */
 private fun QueueEntry.arm(onScreen: Boolean, at: Long) {
@@ -143,10 +161,10 @@ private fun QueueEntry.arm(onScreen: Boolean, at: Long) {
  * Runs the clocks up to [nowMs], one expiry at a time, so what an expiry uncovers starts its own clock at that moment. A clock that
  * would overflow (a time near Long.MAX) gives a deadline in the past: the overlay goes at once instead of staying for good.
  */
-private fun MutableList<QueueEntry>.settle(nowMs: Long) {
+private fun MutableList<QueueEntry>.settle(nowMs: Long, held: Set<Lane>) {
     var at = nowMs
     while (true) {
-        val w = winners()
+        val w = winners(held)
         forEach { it.arm(it in w, at) }
         val next = w.mapNotNull { it.until }.minOrNull()
         if (next == null || next > nowMs) return
@@ -193,8 +211,9 @@ object OverlayRules {
 
 
 /** Low fuel warns once, then again only after a refill over [OverlayRules.FUEL_REARM_PCT]. Unreadable samples change nothing. */
-class FuelLatch {
-    private var armed = true
+class FuelLatch(armed: Boolean = true) {
+    var armed = armed
+        private set
     fun step(pct: Double?): Boolean {
         val f = pct?.takeIf { it.isFinite() } ?: return false
         if (armed && OverlayRules.lowFuel(null, f)) { armed = false; return true }
@@ -207,10 +226,18 @@ class FuelLatch {
  * The rules above applied to the live readings, with the memory each one needs: raised once per episode, and a missing or unreadable
  * reading (an OBD link blip, a source switch) changes nothing, so an acknowledged coolant warning stays acknowledged.
  */
-class OverlayWatch(private val queue: OverlayQueue) {
-    private var coolantOn = false
-    private var batteryOn = false
-    private val fuel = FuelLatch()
+class OverlayWatch(private val queue: OverlayQueue, saved: List<Boolean>? = null) {
+    private var coolantOn = saved?.getOrNull(0) ?: false
+    /** Only for after a restore: whether the coolant warning had been acknowledged (the queue, rebuilt empty, no longer knows). */
+    private val coolantAcked = saved?.getOrNull(1) ?: false
+    private var batteryOn = saved?.getOrNull(2) ?: false
+    private val fuel = FuelLatch(saved?.getOrNull(3) ?: true)
+
+    /**
+     * The memory to keep across an activity rebuild or a process death (a Bundle holds it): an acknowledged coolant warning comes
+     * back as its reminder, not as a second full-screen card, and low battery and fuel are not raised again in the same episode.
+     */
+    fun saved(nowMs: Long): List<Boolean> = listOf(coolantOn, queue.banner(nowMs) is Overlay.CoolantReminder, batteryOn, fuel.armed)
 
     fun coolant(c: Double?, nowMs: Long) {
         val t = c?.takeIf { it.isFinite() } ?: return
@@ -218,11 +245,14 @@ class OverlayWatch(private val queue: OverlayQueue) {
         val deg = t.roundToInt()
         when {
             on && !coolantOn -> queue.show(Overlay.CoolantHigh(deg), nowMs)                     // once per episode
-            on -> queue.update(fresh(queue.banner(nowMs), deg), nowMs)                          // keep the shown temperature live
+            on -> if (!queue.update(fresh(queue.banner(nowMs), deg), nowMs)) queue.show(restoredCoolant(deg), nowMs)
             coolantOn -> queue.clear("coolant", nowMs)
         }
         coolantOn = on
     }
+    /** Still high after a restore, with the queue rebuilt empty: the card again, or its reminder if the driver had acknowledged it. */
+    private fun restoredCoolant(deg: Int): Overlay = if (coolantAcked) Overlay.CoolantReminder(deg) else Overlay.CoolantHigh(deg)
+    // keep the shown temperature live
     private fun fresh(banner: Overlay?, deg: Int): Overlay = if (banner is Overlay.CoolantReminder) Overlay.CoolantReminder(deg) else Overlay.CoolantHigh(deg)
 
     fun battery(volts: Double?, rpm: Double?, nowMs: Long) {
