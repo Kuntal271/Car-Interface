@@ -75,7 +75,12 @@ class MegMarkTest {
         }
     }
 
-    private fun frames(n: Int) = repeat(n) { looper.idleFor(FRAME_MS, TimeUnit.MILLISECONDS) }
+    // Compose's GlobalSnapshotManager is bound to the main looper of the first test in this JVM: in any later test a state write (the
+    // layer collecting the flow) is never announced unless the test does it, and the layer would stay idle.
+    private fun frames(n: Int) = repeat(n) {
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        looper.idleFor(FRAME_MS, TimeUnit.MILLISECONDS)
+    }
 
     private fun grab(v: android.view.View) = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
 
