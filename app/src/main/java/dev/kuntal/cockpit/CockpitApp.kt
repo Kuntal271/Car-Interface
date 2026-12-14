@@ -85,6 +85,7 @@ import dev.kuntal.cockpit.ui.screens.DriveHost
 import dev.kuntal.cockpit.ui.screens.DriveScreen
 import dev.kuntal.cockpit.ui.screens.EngineSoundUi
 import dev.kuntal.cockpit.ui.screens.HomeAction
+import dev.kuntal.cockpit.ui.screens.HomeParts
 import dev.kuntal.cockpit.ui.screens.HomeScreen
 import dev.kuntal.cockpit.ui.screens.MediaRoute
 import dev.kuntal.cockpit.ui.screens.MusicApp
@@ -203,7 +204,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             "Saving the CSV…"
         }
     }
-    LaunchedEffect(homePresses) { if (homePresses > 0) screen = Dest.Home }
+    // HOME is a key, not a touch: it restarts the idle clock itself, or Standby put the unit back to sleep within 10 s
+    LaunchedEffect(homePresses) { if (homePresses > 0) { touch[0] = SystemClock.elapsedRealtime(); quick = false; screen = Dest.Home } }
     val content = remember { if (DebugHooks.snapshot) HomeContent.DEMO else HomeContent.EMPTY }
 
     // The theme's window background is a full-screen fill under everything and is only needed until Compose has drawn its first frames
@@ -258,10 +260,21 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             meg.ui.value.visible -> meg.cancel()
             quick -> quick = false
             screen == Dest.Parking && reverse.value -> Unit           // as the Exit button: the rear view stays while in reverse
+            screen == Dest.Standby -> { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }      // as a tap, and awake again
             else -> screen = Dest.Home
         }
     }
     val tasks = remember { TaskLauncher(ctx.applicationContext) }       // YouTube Music from the Media screen (in the window when there is one)
+    fun openShortcut(pkg: String) {
+        if (InstalledApps.launch(ctx, AppEntry("", pkg, ""))) InstalledApps.remember(ctx, pkg) else notice = "That app isn't installed any more"
+    }
+    // Home's side-by-side tile: the saved pair, run as Apps' "last pair" runs it, or Apps to choose one
+    fun splitPair() {
+        val (l, r) = HomeParts.splitPair(InstalledApps.lastQuery.ifEmpty { InstalledApps.query(ctx) }, settings.splitLeft, settings.splitRight)
+            ?: return go(Dest.Apps)
+        val out = tasks.splits.split(l.pkg, r.pkg)
+        if (out != SplitOutcome.Windows) notice = SplitReplies(Lang.En).said(SplitResult(out, l.label, r.label))
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val host = object : MegHost {
         override fun openScreen(screen: String) {
@@ -339,8 +352,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         when (a) {
                             is HomeAction.Go -> go(a.dest)
                             is HomeAction.Launch -> launch(a.what, a.what)
-                            is HomeAction.OpenApp -> if (!InstalledApps.launch(ctx, AppEntry("", a.pkg, ""))) notice = "That app isn't installed any more"
-                            HomeAction.Split -> go(Dest.Split)
+                            is HomeAction.OpenApp -> openShortcut(a.pkg)
+                            HomeAction.Split -> splitPair()
                             HomeAction.Edit -> { settingsPage = SettingsPage.Home; screen = Dest.Settings }
                         }
                     }
@@ -516,7 +529,7 @@ private fun HomeRoute(
     val elapsed = remember { { playing.value?.positionSec ?: 0 } }
     HomeScreen(
         state, content, onAction, onPrev = { media?.prev() }, onPlayPause = { media?.toggle() }, onNext = { media?.next() },
-        elapsed = if (DebugHooks.snapshot) null else elapsed,
+        elapsed = if (DebugHooks.snapshot) null else elapsed, onSplitPair = { onAction(HomeAction.Split) },
     )
 }
 
