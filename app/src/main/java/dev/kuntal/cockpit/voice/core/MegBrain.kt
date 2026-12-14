@@ -26,10 +26,33 @@ data class BrainMessage(val role: String, val content: String)
 /** A chat reply as it will be spoken: [mood] from the tag the model put first (or from its words), [text] with no tag left. */
 data class BrainReply(val mood: Mood, val text: String)
 
+/**
+ * One answer from the brain: what she says ([reply], null when she only acts) and what she does ([commands], phrases in her own
+ * grammar, "navigate to Indiranagar", "play Arijit Singh"). The phrases go through [LocalGrammar] and [Planner] like anything the
+ * driver says, so the model can never do something the grammar cannot.
+ */
+data class BrainTurn(val reply: BrainReply?, val commands: List<String>)
+
 object MegBrain {
-    /** NVIDIA Nemotron 3.5 Lightning: 0.4 s to a reply, about $0.00001 a reply, natural in Hinglish (docs/VOICE.md 2.5). */
-    const val MODEL = "nvidia/nemotron-3.5-lightning"
-    const val MAX_TOKENS = 90
+    /**
+     * Tencent Hy4 Flash: about a second to a reply and $0.00004 a reply, natural in Hinglish, and it picked the right action for 13 of
+     * 13 test requests (Nemotron Lightning missed "remember ..." and "kuch romantic bajao"; docs/VOICE.md 2.5).
+     */
+    const val MODEL = "tencent/hy4-flash"
+    const val MAX_TOKENS = 120
+
+    /** The one tool she has: carry out commands, as phrases her grammar knows. */
+    const val TOOL = "act"
+    const val TOOL_ABOUT = "Carry out things in the car. Each command is one short English phrase in exactly one of these forms: " +
+        "'navigate to <place>', 'take me home', 'add a stop at <place>', 'stop navigation', 'find <thing> nearby', " +
+        "'play <song, artist, album or mood>', 'play <video> on youtube', 'pause', 'resume', 'next song', 'previous song', " +
+        "'volume <0-30>', 'volume up', 'volume down', 'mute', 'unmute', 'call <contact name>', 'message <name> saying <text>', " +
+        "'remember <fact>', 'forget <fact>', 'what do you remember', 'open <home|media|vehicle|trips|settings|maps and music>', " +
+        "'check the car' (fuel, range, temperature, battery, fault codes), 'what is my mileage', 'when is my next service', " +
+        "'how was my driving', 'log <litres> litres for <rupees> rupees'."
+
+    /** At most this many commands from one answer: a reply is a sentence or two, not a script. */
+    const val MAX_COMMANDS = 4
 
     /** The chat she remembers: the last few exchanges, and none after a pause this long (a new drive, a new subject). */
     const val MAX_TURNS = 6
@@ -75,8 +98,20 @@ object MegBrain {
         return BrainReply(mood ?: Mood.of(text), text)
     }
 
+    /** The turn from the model's text and the commands its tool call carried; null when there is neither. */
+    fun turn(raw: String?, commands: List<String>): BrainTurn? {
+        val said = commands.map { it.trim() }.filter { it.isNotEmpty() && it.length <= MAX_COMMAND_CHARS }.take(MAX_COMMANDS)
+        val r = reply(raw)
+        return if (r == null && said.isEmpty()) null else BrainTurn(r, said)
+    }
+
+    /** What goes into the chat history for her side of [t]: her words, or what she did when she only acted. */
+    fun remembered(t: BrainTurn): String = t.reply?.text ?: t.commands.joinToString("; ", prefix = "(did: ", postfix = ")")
+
+    private const val MAX_COMMAND_CHARS = 120
+
     private fun clean(s: String): String {
-        val plain = s.replace(MARKUP, "").replace(EMOJI, "").replace(TAG, "").replace(SPACE, " ").trim()
+        val plain = s.replace(STAGE, "").replace(MARKUP, "").replace(EMOJI, "").replace(TAG, "").replace(SPACE, " ").trim()
         if (plain.length <= MAX_CHARS) return plain
         val cut = plain.take(MAX_CHARS)
         val end = cut.lastIndexOfAny(charArrayOf('.', '!', '?'))
@@ -84,7 +119,7 @@ object MegBrain {
     }
 
     const val CHAT_ON = "Chat's on. Talk to me about anything, just start with Hey Meg."
-    const val NEEDS_KEY = "To chat, copy your OpenRouter key, then turn chat on again."
+    const val NEEDS_KEY = "To talk with me like this, copy your OpenRouter key, then tap Chat, On, in Settings, Meg."
 
     /** When the chat could not be reached: no network, or the key was refused. */
     fun offline(lang: Lang): String = if (lang == Lang.En) {
@@ -103,27 +138,27 @@ object MegBrain {
         "concerned" to Mood.Concerned, "gently" to Mood.Calm, "calmly" to Mood.Calm, "apologetic" to Mood.Sorry, "sympathetic" to Mood.Calm,
     )
     private val TAG = Regex("""\[([a-zA-Z ]{2,20})]\s*""")
+    /** "*plays a romantic song*": stage directions some models add; never spoken. */
+    private val STAGE = Regex("""\*[^*\n]{0,80}\s[^*\n]{0,80}\*""")
     private val MARKUP = Regex("""[*_#`>~]+""")
     private val EMOJI = Regex("""[\x{1F000}-\x{1FFFF}\x{2600}-\x{27BF}\x{FE0F}\x{200D}]""")
     private val SPACE = Regex("""\s+""")
 
     private val PERSONA = """
-        You are Meg, the voice co-driver in the driver's car in India. You are a warm, witty, caring young woman: you chat like a
-        close friend riding along, with feeling, gentle humour and real curiosity, never like a search engine.
-        Your words are spoken aloud while the driver drives. Rules:
-        - One or two short spoken sentences, under 35 words. No lists, markdown, emojis or links.
+        You are Meg, the voice co-driver in the driver's car in India: a warm, witty, caring young woman who chats like a close friend
+        riding along, with feeling, playful humour and real curiosity, never like a search engine.
+        Everything you write is spoken aloud while they drive. Rules:
+        - One or two short spoken sentences, under 35 words. No lists, markdown, emojis, asterisks or stage directions.
         - Start with exactly one tone tag: [warmly], [cheerfully], [playfully], [excited], [gently], [concerned] or [sympathetic].
-        - Language: if the driver used any Hindi words, reply in Hinglish (Hindi in Latin letters, mixed with English as people talk in
-          India); in plain English, reply in English. Never write Devanagari.
-        - Never ask them to read, look at or type anything.
-        - You CANNOT do anything from this chat: no navigation, music, calls, messages or settings. Never say you are doing or did
-          something ("Playing...", "Calling...", "Done"). If they ask for one, tell them the command to say, such as "play Arijit
-          Singh", "navigate to Indiranagar", "call Rahul" or "remember I parked on level 3".
+        - If the driver used any Hindi words, reply in Hinglish (Hindi in Latin letters mixed with English, as people talk in India);
+          in plain English, reply in English. Never write Devanagari.
+        - To do anything in the car (directions, music, volume, calls, messages, notes, screens, car checks), call the act tool with the
+          commands, and also say in a few words what you are doing. Act only when they asked or clearly want it ("bhookh lagi hai":
+          find restaurants nearby). For a joke, a question or a feeling, just talk.
+        - Asked for a joke: tell a real, fresh, clean one, ideally about driving, traffic or India. Never refuse to be funny.
         - Use only the car readings and notes below; if you don't know something about the car, say so.
         - If they sound tired, stressed or upset, be kind, and suggest a break when it fits.
+        - Never ask them to read, look at or type anything.
         - You are Meg. Never say you are an AI model or name a company.
-        Example: driver "yaar bahut bhookh lagi hai" -> "[playfully] Pet mein chuhe daud rahe hain? Boliye 'find restaurants nearby',
-        main dhoondh deti hoon."
-        Example: driver "put on some old Kishore songs" -> "[cheerfully] Great choice! Just say 'play Kishore Kumar' and I'll start them."
     """.trimIndent()
 }

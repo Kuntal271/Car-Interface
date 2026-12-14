@@ -1,7 +1,7 @@
 package dev.kuntal.cockpit.voice.android
 
 import dev.kuntal.cockpit.voice.core.BrainFacts
-import dev.kuntal.cockpit.voice.core.BrainReply
+import dev.kuntal.cockpit.voice.core.BrainTurn
 import dev.kuntal.cockpit.voice.core.ChatTurn
 import dev.kuntal.cockpit.voice.core.MegBrain
 import org.json.JSONArray
@@ -36,19 +36,19 @@ class BrainClient(private val secrets: SecretBox) {
         return true
     }
 
-    /** Meg's answer to [said], or null when there is no key, no network, or nothing sayable came back. Blocking. */
+    /** Meg's answer to [said] (words, commands or both), or null when there is no key, no network, or nothing came back. Blocking. */
     @Synchronized
-    fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainReply? {
+    fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainTurn? {
         val k = currentKey() ?: return null
         if (nowMs - lastMs > MegBrain.FORGET_AFTER_MS) history.clear()
         val reply = try {
-            MegBrain.reply(post(k, body(facts, said)))
+            post(k, body(facts, said))
         } catch (_: IOException) {
             null
         } catch (_: JSONException) {
             null
         } ?: return null
-        history += ChatTurn(said, reply.text)
+        history += ChatTurn(said, MegBrain.remembered(reply))
         while (history.size > MegBrain.MAX_TURNS) history.removeAt(0)
         lastMs = nowMs
         return reply
@@ -63,10 +63,11 @@ class BrainClient(private val secrets: SecretBox) {
             .put("temperature", TEMPERATURE)
             .put("reasoning", JSONObject().put("enabled", false))
             .put("messages", messages)
+            .put("tools", JSONArray().put(TOOLS))
             .toString()
     }
 
-    private fun post(key: String, body: String): String? {
+    private fun post(key: String, body: String): BrainTurn? {
         val c = (URL(URL_CHAT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = CONNECT_MS; readTimeout = READ_MS
@@ -81,14 +82,36 @@ class BrainClient(private val secrets: SecretBox) {
                 null
             } else {
                 val json = JSONObject(c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) })
-                json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")
+                val m = json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message") ?: return null
+                MegBrain.turn(m.optString("content").takeUnless { m.isNull("content") }, commands(m.optJSONArray("tool_calls")))
             }
         } finally {
             c.disconnect()
         }
     }
 
+    /** The phrases from every call of the act tool; a call whose arguments are not JSON is skipped. */
+    private fun commands(calls: JSONArray?): List<String> {
+        if (calls == null) return emptyList()
+        val out = ArrayList<String>()
+        for (i in 0 until calls.length()) {
+            val f = calls.optJSONObject(i)?.optJSONObject("function")?.takeIf { it.optString("name") == MegBrain.TOOL }
+            val list = f?.let { runCatching { JSONObject(it.optString("arguments")).optJSONArray("commands") }.getOrNull() } ?: continue
+            for (j in 0 until list.length()) list.optString(j).takeIf { it.isNotBlank() }?.let(out::add)
+        }
+        return out
+    }
+
     private companion object {
+        val TOOLS: JSONObject = JSONObject().put("type", "function").put(
+            "function",
+            JSONObject().put("name", MegBrain.TOOL).put("description", MegBrain.TOOL_ABOUT).put(
+                "parameters",
+                JSONObject().put("type", "object")
+                    .put("properties", JSONObject().put("commands", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string"))))
+                    .put("required", JSONArray().put("commands")),
+            ),
+        )
         const val URL_CHAT = "https://openrouter.ai/api/v1/chat/completions"
         const val CONNECT_MS = 3_000
         const val READ_MS = 6_000

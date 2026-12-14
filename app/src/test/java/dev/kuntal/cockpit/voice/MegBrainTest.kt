@@ -69,4 +69,27 @@ class MegBrainTest {
         assertTrue(ReplyGate.replies(byVoice = true, answering = false, said, null, chats = true))
         assertFalse(ReplyGate.replies(byVoice = true, answering = false, "word ".repeat(40), null, chats = true))
     }
+
+    @Test fun everyCommandFormTheBrainIsToldAboutIsOneTheGrammarKnows() {
+        // What the model sent back in the bake-off, and each form of the tool's description filled in.
+        val phrases = listOf(
+            "navigate to Indiranagar", "take me home", "add a stop at Starbucks", "stop navigation", "find restaurants nearby",
+            "find food nearby", "play Arijit Singh", "play romantic songs", "play lofi beats on youtube", "pause", "resume", "next song",
+            "previous song", "volume 12", "volume up", "volume down", "mute", "unmute", "call mummy", "message Rahul saying running late",
+            "remember the locker code is 4417", "forget the locker code", "what do you remember", "open settings", "open maps and music",
+            "check the car", "what is my mileage", "when is my next service", "how was my driving", "log 30 litres for 3200 rupees",
+        )
+        phrases.forEach { assertTrue(it, LocalGrammar.parse(it, dev.kuntal.cockpit.voice.core.Lang.En) != null) }
+    }
+
+    @Test fun aTurnIsWordsCommandsOrBothAndNeverStageDirections() {
+        val t = MegBrain.turn("[cheerfully] Heading to Indiranagar! *starts the music*", listOf(" navigate to Indiranagar ", "", "play Arijit Singh"))!!
+        assertEquals("Heading to Indiranagar!", t.reply!!.text)
+        assertEquals(listOf("navigate to Indiranagar", "play Arijit Singh"), t.commands)
+        val acts = MegBrain.turn(null, listOf("volume down"))!!
+        assertNull(acts.reply)
+        assertEquals("(did: volume down)", MegBrain.remembered(acts))
+        assertEquals(MegBrain.MAX_COMMANDS, MegBrain.turn(null, List(9) { "next song" })!!.commands.size)
+        assertNull(MegBrain.turn("  ", emptyList()))
+    }
 }

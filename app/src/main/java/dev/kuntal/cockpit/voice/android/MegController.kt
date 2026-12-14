@@ -31,6 +31,7 @@ import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Question
 import dev.kuntal.cockpit.voice.core.ReplyGate
 import dev.kuntal.cockpit.voice.core.BrainFacts
+import dev.kuntal.cockpit.voice.core.BrainReply
 import dev.kuntal.cockpit.voice.core.MegBrain
 import dev.kuntal.cockpit.voice.core.VoiceStatus
 import dev.kuntal.cockpit.SettingsStore
@@ -237,9 +238,9 @@ class MegController(private val ctx: Context) {
             val spoken = LocalGrammar.detectLang(text)              // once: it normalises the whole text
             val parsed = LocalGrammar.parse(text, spoken)
             // A wake by voice that led to talk she cannot act on was most likely not for her: she closes without a word.
-            val chats = chat && brain.hasKey
-            if (!ReplyGate.replies(byVoice, answering = false, text, parsed?.command, chats)) { close(); return }
-            if (parsed == null) { if (chats) talk(text, spoken) else finishWith(text, Replies(spoken).offlineOnly(), spoken); return }
+            // Not a command: the brain answers (and acts, through the same grammar). With chat off she says only quick commands work.
+            if (!ReplyGate.replies(byVoice, answering = false, text, parsed?.command, chat)) { close(); return }
+            if (parsed == null) { if (chat) talk(text, spoken) else finishWith(text, Replies(spoken).offlineOnly(), spoken); return }
             if (parsed.command == MegCommand.Cancel) { close(); return }
             lang = parsed.lang
             val c = context(lang); plan = { Planner.plan(parsed.command, c) }
@@ -252,19 +253,32 @@ class MegController(private val ctx: Context) {
     }
 
     /**
-     * Not a command, and her chat is on: the answer comes from [BrainClient] and is spoken with the mood it was tagged with. Then she
-     * listens again, as after "Hey Meg", so the chat can go on; silence ends it without a word.
+     * Not a command, and her chat is on: Meg's harness. The brain ([BrainClient]) answers in words, in commands, or both; the commands
+     * are phrases of her own grammar, so they go through [LocalGrammar] and [Planner] exactly as if the driver had said them, and the
+     * model can never do what the grammar cannot. After words alone she listens again, so the chat can go on; silence ends it.
      */
     private fun talk(text: String, lang: Lang) {
+        if (!brain.hasKey) { finishWith(text, MegBrain.NEEDS_KEY, lang, Mood.Sorry); return }
         val t = turn
         val h = host
         offMain.run({ brain.ask(facts(h), text, System.currentTimeMillis()) }, stillWanted = { t == turn }) { r ->
-            val reply = r.getOrNull()
-            if (reply == null) {
-                finishWith(text, MegBrain.offline(lang), lang)
-            } else {
-                _ui.value = MegUi.Speaking(text, reply.text)
-                speaker.speak(reply.text, LocalGrammar.detectLang(reply.text), reply.mood) { main.post { if (t == turn) begin(byVoice = true) } }
+            val answer = r.getOrNull()
+            val acts = answer?.commands.orEmpty().mapNotNull { LocalGrammar.parse(it, Lang.En)?.command }.filter { it != MegCommand.Cancel }
+            val said = answer?.reply
+            when {
+                answer == null -> finishWith(text, MegBrain.offline(lang), lang)
+                acts.isNotEmpty() -> {
+                    val cmd = acts.singleOrNull() ?: MegCommand.Multi(acts)
+                    val c = context(lang)
+                    offMain.run({ Planner.plan(cmd, c) }, stillWanted = { t == turn }) { p ->
+                        p.fold({ handle(it, text, lang, said) }, { finishWith(text, Replies(lang).somethingWentWrong(), lang) })
+                    }
+                }
+                said == null -> finishWith(text, Replies(lang).notSure(), lang)
+                else -> {
+                    _ui.value = MegUi.Speaking(text, said.text)
+                    speaker.speak(said.text, LocalGrammar.detectLang(said.text), said.mood) { main.post { if (t == turn) begin(byVoice = true) } }
+                }
             }
         }
     }
@@ -303,14 +317,15 @@ class MegController(private val ctx: Context) {
         else finishWith("", Replies(questionLang).couldntHear(), questionLang)       // the recogniser failed: not a grammar miss
     }
 
-    private fun handle(out: Outcome, heard: String, lang: Lang) {
+    /** [said]: the brain's own words for this turn, spoken instead of the planned reply when everything was done. */
+    private fun handle(out: Outcome, heard: String, lang: Lang, said: BrainReply? = null) {
         val r = Replies(lang)
         when (out) {
             is Outcome.Done -> {
                 val problem = out.effects.firstNotNullOfOrNull { run(it, r) }
                 if (out.clearNav) nav = null
                 out.nav?.let { started(it); nav = it }
-                finishWith(heard, problem ?: out.says, lang)
+                if (problem == null && said != null) finishWith(heard, said.text, lang, said.mood) else finishWith(heard, problem ?: out.says, lang)
             }
             is Outcome.Ask -> {
                 out.before.forEach { run(it, r) }
@@ -421,10 +436,10 @@ class MegController(private val ctx: Context) {
         return true
     }
 
-    private fun finishWith(heard: String, says: String, lang: Lang) {
+    private fun finishWith(heard: String, says: String, lang: Lang, mood: Mood? = null) {
         val t = turn
         _ui.value = MegUi.Speaking(heard, says)
-        speaker.speak(says, lang) { main.postDelayed({ if (t == turn) close() }, LINGER_MS) }
+        speaker.speak(says, lang, mood) { main.postDelayed({ if (t == turn) close() }, LINGER_MS) }
     }
 
     private fun close() {

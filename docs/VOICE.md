@@ -158,30 +158,35 @@ Run them through ElevenLabs Scribe v2 Realtime, Deepgram Nova-3 multilingual (on
 turn passes only if Claude calls the right tool with the right arguments. The winner per language goes into config. The same set
 becomes the regression test for prompts and model upgrades.
 
-### 2.5 Chat now: a small model through OpenRouter
+### 2.5 Meg's harness: a small model that talks and acts
 
-Section 2.2's tool-calling brain is still the plan for commands. Until then the commands stay with LocalGrammar (instant, offline),
-and only talk that is not a command ("I'm bored in this traffic", "tell me about the moon", "yaar bura din tha") goes to a small
-model through OpenRouter (`voice/core/MegBrain.kt`, `voice/android/BrainClient.kt`), when Settings → Meg → Chat is on.
+Commands she recognises ("navigate to Indiranagar", "volume 12") stay with LocalGrammar: instant, offline, tested. Everything
+else ("crack a joke", "bahut bhookh lagi hai", "kuch romantic sa bajao", "I'm so tired") goes to a small model through
+OpenRouter (`voice/core/MegBrain.kt`, `voice/android/BrainClient.kt`). Chat is on by default; it needs the driver's OpenRouter
+key, which is read from the clipboard when Settings → Meg → Chat is tapped On. Without a key she says how to add one.
 
-Measured in December 2026 with the same Meg prompt, through the account's OpenRouter key:
+The model has one tool, `act`, whose argument is a list of commands written as phrases of her own grammar (the forms are listed
+in `MegBrain.TOOL_ABOUT`, and a test checks that every one of them parses). Those phrases go through LocalGrammar and Planner
+exactly as if the driver had said them, so the model can do anything the grammar can and nothing it cannot: contacts are still
+matched against the phone book, "which Rahul?" is still asked, and nothing is invented. She speaks the model's own words when every
+command was carried out, the planner's reply when it asked a question or reported a fact, and the problem when something failed.
+After words alone she listens again, as after "Hey Meg", so the talk can go on; silence ends it.
 
-| Model | First reply | Per reply | Notes |
-|---|---|---|---|
-| **NVIDIA Nemotron 3.5 Lightning** | **0.4 to 0.6 s** | **about $0.00003** | Warm, Hinglish when spoken to in Hindi, uses the car facts. Chosen |
-| Meta Muse Ember | about 2 s | about $0.00007 | Reasoning cannot be turned off; it spent the whole budget thinking, then was rate-limited |
-| Llama 3.1 8B (Groq) | 0.3 s | about $0.00001 | Flat, garbled Hinglish |
-| Gemma 4 26B | 0.5 s | about $0.00003 | Warmest; the upgrade if Nemotron feels thin |
-| Tencent HY4 Flash | 0.8 to 1.2 s | about $0.00001 | Kind, slower |
+Measured in December 2026 with the same prompt and tool, 13 requests (jokes, chat, Hinglish, several commands at once):
+
+| Model | Reply | Per reply | Right action | Notes |
+|---|---|---|---|---|
+| **Tencent Hy4 Flash** | **0.7 to 1.9 s** | **about $0.00004** | **13 of 13** | Real jokes, warm Hinglish, short. Chosen |
+| NVIDIA Nemotron 3.5 Lightning | 0.3 to 0.7 s | about $0.00003 | 9 of 13 | Missed "remember", "romantic songs", "hungry"; adds emoji and stage directions |
+| Claude Haiku 5.5 | 0.7 to 1.2 s | about $0.0002 | 13 of 13 | Twice spoke its reasoning instead of a reply |
+| GPT-6 Luna | 0.5 to 0.9 s | about $0.0001 | 12 of 13 | Called a tool for "crack a joke"; often silent while acting |
 
 What she is told (the prompt is a JVM test): who she is (a warm, witty co-driver); one or two sentences, under 35 words, starting
-with a tone tag the ElevenLabs voice acts out; Hinglish in Latin letters when the driver uses Hindi; never to ask the driver to
-look at anything; that she cannot act from the chat, so she names the command to say instead of pretending; the time, the trip,
-the car's readings and her notes; and the last six exchanges (forgotten after five quiet minutes). What comes back loses its
-tag, markdown and emoji, and is cut at a sentence within 260 characters. After a chat reply she listens again, as after
-"Hey Meg", so the talk can go on; silence ends it. With chat on, talk after "Hey Meg" that is not a command is answered if it is
-at most 30 words (`ReplyGate.MAX_CHAT_WORDS`); with it off, such talk is still ignored. No network or a refused key: she says
-the chat is unreachable and that quick commands still work.
+with a tone tag the ElevenLabs voice acts out; Hinglish in Latin letters when the driver uses Hindi; to act only when asked or
+clearly wanted; to tell a real joke when asked; the time, the trip, the car's readings and her notes; and the last six exchanges
+(forgotten after five quiet minutes). What comes back loses its tag, markdown, emoji and stage directions, and is cut at a sentence
+within 260 characters. Talk after "Hey Meg" that is not a command is answered if it is at most 30 words
+(`ReplyGate.MAX_CHAT_WORDS`). No network or a refused key: she says the chat is unreachable and that quick commands still work.
 
 ## 3. Architecture
 
