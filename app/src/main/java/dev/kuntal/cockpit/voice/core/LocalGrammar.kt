@@ -221,6 +221,9 @@ object LocalGrammar {
     private fun hindiSong(raw: String): String? {
         val q = raw.removeSuffix(" wala gaana").removeSuffix(" gaana").removeSuffix(" song").trim()
         if (TalkPhrases.isTalk(q)) return null
+        // "AC chala do", "wiper chalao": a part of the car switched on, not a song called "AC". She has no control of these; the
+        // chat model says so instead of playing something.
+        if (q.split(' ').any { it in CAR_PARTS }) return null
         val w = q.split(' ').toMutableList()
         while (w.size > 1 && w.first() in SONG_LEAD) w.removeAt(0)
         while (w.size > 1 && w.last() in SONG_TAIL) w.removeAt(w.lastIndex)
@@ -484,6 +487,12 @@ private val RX_DESTINATION = Regex("^(?:destination|मंज़िल) (.+?)(?:
  * so the words around it decide: a joke, a story, a poem or "something funny" goes to the chat model; a song, an artist or a
  * mood ("kuch romantic sunao") plays. A song with such a word in a longer name ("Story of My Life") still plays.
  */
+/** Parts of the car people switch on with "chalao" or "chala do", which would otherwise read as a song to play. */
+private val CAR_PARTS = setOf(
+    "ac", "a c", "aircon", "aircondition", "fan", "blower", "heater", "wiper", "wipers", "window", "windows", "sheesha", "light", "lights",
+    "headlight", "headlights", "sunroof", "horn", "engine", "gaadi", "gadi", "car", "defogger", "demister", "seat",
+)
+
 internal object TalkPhrases {
     /** At most this many words besides filler for "a joke about traffic" to be a joke and not a song's name. */
     private const val MAX_TALK_WORDS = 2

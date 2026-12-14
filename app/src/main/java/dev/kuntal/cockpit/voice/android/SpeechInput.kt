@@ -51,7 +51,7 @@ class SpeechInput(private val ctx: Context) : Ears {
             override fun onError(error: Int) {
                 if (g != generation) return
                 val early = SystemClock.elapsedRealtime() - startedAt < BUSY_WINDOW_MS
-                if (!retried && early && (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT)) {
+                if (!retried && early && error in BUSY) {
                     retried = true
                     main.postDelayed({ if (g == generation) start() }, BUSY_RETRY_MS)
                     return
@@ -89,6 +89,7 @@ class SpeechInput(private val ctx: Context) : Ears {
 
     private companion object {
         const val TAG = "en-IN"
+        val BUSY = setOf(SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_CLIENT)
         const val BUSY_WINDOW_MS = 600L             // an error this soon after starting is the old recogniser, not the driver
         const val BUSY_RETRY_MS = 300L
         const val END_SILENCE_MS = 800L             // a driver's pause mid-address is shorter than this; the end of a command is longer

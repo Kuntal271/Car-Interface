@@ -29,6 +29,14 @@ class MegEffects(
 
     /** Carries out one effect; returns what to say instead of the planned reply when it could not be done. */
     fun run(e: Effect, r: Replies): String? = when (e) {
+        is Effect.OpenScreen, is Effect.SetVolume, is Effect.StepVolume, is Effect.Mute, is Effect.Media, is Effect.Control -> cockpit(e, r)
+        is Effect.MarkServiced, is Effect.LogFuel, is Effect.Remember, is Effect.Forget -> record(e, r)
+        is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
+        else -> handOff(e, r)
+    }
+
+    /** In the cockpit itself, through its host. */
+    private fun cockpit(e: Effect, r: Replies): String? = when (e) {
         is Effect.OpenScreen -> { host()?.let { h -> h.openScreen(e.screen); if (!h.inFront) bringAppToFront(null) } ?: bringAppToFront(e.screen); null }
         // No host: the cockpit is not composed, nothing would change, so she must not say "Volume 12."
         // (Not `host()?.let { …; null } ?: closed`: the let's null would fall through to the elvis after every success.)
@@ -36,6 +44,25 @@ class MegEffects(
         is Effect.StepVolume -> withHost(r) { it.stepVolume(e.step); null }
         is Effect.Mute -> withHost(r) { it.mute(e.on); null }
         is Effect.Media -> if (host()?.media(e.op) == true) null else r.failed("the music player")
+        is Effect.Control -> withHost(r) { if (it.control(e.ctl)) null else r.controlUnsupported() }
+        else -> null
+    }
+
+    /** Kept on the unit: her notes, the fuel log, the service log. */
+    private fun record(e: Effect, r: Replies): String? = when (e) {
+        is Effect.MarkServiced -> withHost(r) { h ->
+            if (!h.clockSet()) r.clockNotSet() else if (h.markServiced(e.item)) null else r.failed("the service log")
+        }
+        is Effect.LogFuel -> withHost(r) { h ->
+            if (!h.clockSet()) r.clockNotSet() else if (h.logFuel(e.litres, e.rupees, e.odoKm)) null else r.failed("the fuel log")
+        }
+        is Effect.Remember -> { memos.add(e.text, System.currentTimeMillis()); null }
+        is Effect.Forget -> { memos.delete(e.ids); null }
+        else -> null
+    }
+
+    /** Handed to another app: Maps, the phone, Messages. */
+    private fun handOff(e: Effect, r: Replies): String? = when (e) {
         is Effect.OpenUrl -> when (launcher.openUrl(e.url, e.pkg, e.fallback)) {
             Handoff.NoApp -> r.failed("Maps")
             else -> backToSplit(e.url)
@@ -45,25 +72,22 @@ class MegEffects(
             Handoff.NeedsTap -> r.needsPermission("calls")
             Handoff.NoApp -> r.failed("the phone")
         }
-        is Effect.Control -> withHost(r) { if (it.control(e.ctl)) null else r.controlUnsupported() }
+        is Effect.Message -> when (launcher.message(e.number, e.body)) { Handoff.NoApp -> r.failed("Messages"); else -> null }
+        else -> null
+    }
+
+    /** YouTube, YouTube Music, and two apps side by side. */
+    private fun media(e: Effect, r: Replies): String? = when (e) {
         // The planned reply already says to tap a video: YouTube never starts one by itself, so Done and NeedsTap read the same.
         is Effect.YouTubeSearch -> when (launcher.youTubeSearch(e.query)) { Handoff.NoApp -> r.failed("YouTube"); else -> null }
         is Effect.ShowApp -> if (launcher.showApp(e.pkg)) null else r.failed(if (e.pkg == TaskSpecs.YOUTUBE) "YouTube" else "YouTube Music")
         is Effect.Split -> SplitReplies(r.lang).said(launcher.splits.open(e.left, e.right))
-        is Effect.MarkServiced -> withHost(r) { h ->
-            if (!h.clockSet()) r.clockNotSet() else if (h.markServiced(e.item)) null else r.failed("the service log")
-        }
-        is Effect.LogFuel -> withHost(r) { h ->
-            if (!h.clockSet()) r.clockNotSet() else if (h.logFuel(e.litres, e.rupees, e.odoKm)) null else r.failed("the fuel log")
-        }
-        is Effect.Remember -> { memos.add(e.text, System.currentTimeMillis()); null }
-        is Effect.Forget -> { memos.delete(e.ids); null }
-        is Effect.Message -> when (launcher.message(e.number, e.body)) { Handoff.NoApp -> r.failed("Messages"); else -> null }
         is Effect.PlayFromSearch -> when (launcher.playFromSearch(e.query, e.pkg)) {
             Handoff.Done -> null
             Handoff.NeedsTap -> r.searchOpened(Planner.titleCase(e.query))        // only the web search opened: nothing plays yet
             Handoff.NoApp -> r.failed("YouTube Music")
         }
+        else -> null
     }
 
     /** A route started from the split screen: Maps keeps guiding behind it, and the split screen comes back. Nothing to say. */

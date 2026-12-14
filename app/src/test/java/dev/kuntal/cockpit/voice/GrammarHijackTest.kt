@@ -190,4 +190,12 @@ class GrammarHijackTest {
             "do you think I should take the Outer Ring Road or Hosur Road", "ghar chalo aur purane Kishore ke gaane",
         )
     }
+
+    @Test fun switchingOnAPartOfTheCarIsNeverASong() {
+        listOf("it's so hot, AC chala do", "AC chalao", "wiper chala do", "fan tez chalao", "headlights chalu karo").forEach {
+            val c = LocalGrammar.parse(it)?.command
+            org.junit.Assert.assertFalse("$it -> $c", c is MegCommand.PlayMusic)
+        }
+        org.junit.Assert.assertTrue(LocalGrammar.parse("arijit ke gaane chalao")?.command is MegCommand.PlayMusic)
+    }
 }
