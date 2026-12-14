@@ -138,7 +138,7 @@ state.
 
 ## Size and ABI
 
-- The demo APK (arm64-v8a only) went from 13.6 MB to about XX MB.
+- The demo APK (arm64-v8a only) went from 13.6 MB to 27.8 MB.
 - MapLibre's `libmaplibre.so` is 13.3 MB for arm64 (9.7 MB for armeabi-v7a). AGP stores it uncompressed and page-aligned for
   minSdk 28, which loads faster and is how Google recommends shipping it, so the APK grows by about that much.
 - Release builds keep arm64-v8a and armeabi-v7a. Debug also has x86_64 for the emulator.
