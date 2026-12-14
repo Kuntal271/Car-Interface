@@ -79,6 +79,8 @@ android {
         unitTests.isIncludeAndroidResources = true     // Robolectric tests run against the merged manifest and resources
         // The demo film (DemoFilm.kt) renders only when asked: ./gradlew :app:testDebugUnitTest --tests '*DemoFilm*' -PdemoFilm=out.mp4
         unitTests.all {
+            // Every Robolectric class runs in one test JVM; with all the teams' suites the default 512 MB heap ran out part way through.
+            it.maxHeapSize = "2g"
             it.systemProperty("demoFilm", project.findProperty("demoFilm")?.toString().orEmpty())
             project.findProperty("demoFilmSeconds")?.let { s -> it.systemProperty("demoFilm.seconds", s.toString()) }
             project.findProperty("demoFilmTrace")?.let { _ -> it.systemProperty("demoFilm.trace", "1") }
