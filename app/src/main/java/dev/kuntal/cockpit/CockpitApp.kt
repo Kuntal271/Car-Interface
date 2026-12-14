@@ -279,12 +279,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
         override fun mute(on: Boolean) = volume.setMuted(on)
         override fun media(op: MediaOp): Boolean {
-            val m = data.media ?: return false
+            val m = data.media?.takeIf { it.state.value != null } ?: return false      // no player: Meg must not say "done"
             when (op) { MediaOp.Play -> m.play(); MediaOp.Pause -> m.pause(); MediaOp.Next -> m.next(); MediaOp.Prev -> m.prev() }
             return true
         }
         override fun control(ctl: MediaCtl): Boolean {
-            val m = data.media ?: return false
+            val m = data.media?.takeIf { it.state.value != null } ?: return false      // no player: Meg must not say "done"
             return when (ctl) {
                 is MediaCtl.SeekBy -> m.seekBy(ctl.sec)
                 MediaCtl.Restart -> m.state.value?.canSeek == true && run { m.seekTo(0); true }
@@ -389,7 +389,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             onOpenPlayer = { launch("media", "media") },
                             music = music,
                             onGrantAccess = {
-                                val page = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                val page = dev.kuntal.cockpit.source.MediaListener.accessPage(ctx)
                                 try { ctx.startActivity(page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                                 catch (_: android.content.ActivityNotFoundException) { notice = "No access page on this unit: use adb (docs/INSTALL.md)" }
                             },

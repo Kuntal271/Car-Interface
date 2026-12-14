@@ -1,6 +1,12 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -14,7 +20,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.kuntal.cockpit.data.Artwork
 import dev.kuntal.cockpit.data.MediaFmt
 import dev.kuntal.cockpit.data.MediaKind
 import dev.kuntal.cockpit.data.LibRow
@@ -85,64 +97,121 @@ fun MediaRoute(
     val st = (media?.state ?: none).collectAsStateWithLifecycle()
     // only "is there a player" matters here: a position tick must not recompose this branch (MediaScreen reads its own leaves)
     val empty by remember { derivedStateOf { st.value == null } }
+    val needsAccess by (media?.accessNeeded ?: noAccess).collectAsStateWithLifecycle()
     when {
-        media?.needsAccess == true -> Box(modifier.fillMaxSize()) {
-            WaitingCard(
-                24, 80, 1120, 696, Ic.Music, "Allow access to media sessions",
-                "Android shows other players' sessions only to apps with notification access. Allow it for Cockpit once " +
-                    "(it reads no notifications), then whatever plays shows up here.",
-            )
-            PillBtn(504, 560, 280, "Allow access", onGrantAccess, ic = Ic.Key, primary = true)
-            GetMusicBtn(music)
-        }
-        media != null && empty -> MediaScreen(null, volume, eqPreset, onSound, onRadio, onOpenPlayer, music)      // the "waiting" card
-        else -> MediaScreen(media, volume, eqPreset, onSound, onRadio, onOpenPlayer, music)
+        media != null && needsAccess -> Waiting(
+            music, Ic.Key, "Allow access to media sessions",
+            "Android shows other players' sessions only to apps with notification access. Allow it for Cockpit once; it reads " +
+                "only Google Maps' navigation card, nothing else. If the switch is greyed out: App info, \u22EE, Allow restricted settings.",
+            "Allow access", onGrantAccess, modifier,
+        )
+        media != null && !empty -> MediaScreen(media, volume, eqPreset, onSound, onRadio, music)
+        // YouTube Music when it is there (the generic music player is often another app), else the unit's own player
+        music.installed -> Waiting(
+            music, Ic.Music, "Nothing playing",
+            "No player has shared a session yet. Start music in YouTube Music or any player and it shows up here.",
+            "Open YouTube Music", music.onShow, modifier,
+        )
+        else -> Waiting(
+            music, Ic.Music, "Nothing playing",
+            "No player has shared a session yet. Start music in the player app and it shows up here.",
+            "Open the music player", onOpenPlayer, modifier,
+        )
     }
 }
 
-/** Under a waiting card's main button: the store page for YouTube Music, only while it is not installed. */
+private const val SEEK_SETTLE_MS = 150L
+private const val YTM = "YouTube Music"
+
+private val noAccess = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+/**
+ * Why there is no player, the one button that fixes it, and the store page while YouTube Music is missing. When YouTube Music
+ * shares its library, the library stands beside the card: with nothing playing it is the quickest way to start something.
+ */
 @Composable
-private fun GetMusicBtn(music: MusicApp) {
-    if (!music.installed) PillBtn(504, 632, 280, "Get YouTube Music", music.onGet, h = 56, ic = Ic.Music, size = 19)
+private fun Waiting(music: MusicApp, ic: Ic, title: String, body: String, action: String, onAction: () -> Unit, modifier: Modifier) {
+    val none = remember { kotlinx.coroutines.flow.MutableStateFlow<LibraryState>(LibraryState.Unavailable) }
+    val lib by (music.library?.state ?: none).collectAsStateWithLifecycle()
+    val ready = lib as? LibraryState.Ready
+    Box(modifier.fillMaxSize()) {
+        val w = if (ready == null) 1120 else 650
+        val x = 24 + (w - 280) / 2
+        WaitingCard(24, 80, w, 696, ic, title, body)
+        PillBtn(x, 580, 280, action, onAction, ic = ic, primary = true)
+        if (!music.installed) PillBtn(x, 652, 280, "Get YouTube Music", music.onGet, ic = Ic.Music, size = 19)
+        if (ready != null) {
+            val p = LocalPalette.current
+            Box(Modifier.at(698, 80).size(446.dp, 696.dp).card())
+            Txt("Library", 26, 29, p.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
+            LibraryList(ready.rows) { id -> music.library?.play(id) }
+        }
+    }
 }
 
 /**
  * Media: now playing, transport, volume and the queue, over a [MediaSource] (any app's MediaSession, or the labelled demo player).
- * With no source the screen says so and offers the unit's own player instead of showing invented tracks.
+ * [MediaRoute] shows this only while there is something to show; the reasons there is not are its waiting cards.
  */
 @Composable
 fun MediaScreen(
-    media: MediaSource?, volume: SystemVolume, eqPreset: String?,
-    onSound: () -> Unit, onRadio: () -> Unit, onOpenPlayer: () -> Unit, music: MusicApp,
+    media: MediaSource, volume: SystemVolume, eqPreset: String?,
+    onSound: () -> Unit, onRadio: () -> Unit, music: MusicApp,
 ) {
-    if (media == null) {
-        Box(Modifier.fillMaxSize()) {
-            WaitingCard(24, 80, 1120, 696, Ic.Music, "Waiting for a media player", "Nothing is playing and no player has shared its session with this app. Start music in the player app and it shows up here.")
-            PillBtn(504, 560, 280, "Open the music player", onOpenPlayer, ic = Ic.Music, primary = true)
-            GetMusicBtn(music)
-        }
-        return
-    }
     val st = media.state.collectAsStateWithLifecycle()
     val kind by remember { derivedStateOf { st.value?.kind ?: MediaKind.Bluetooth } }
     Box(Modifier.fillMaxSize()) {
         StaticLayer {
             Box(Modifier.at(24, 140).size(650.dp, 400.dp).card())
-            AlbumArt(Modifier.at(46, 195).size(290.dp))
             Box(Modifier.at(24, 552).size(650.dp, 224.dp).card())
             IconLabelAt(48, 578, Ic.Vol, "Volume")
             Box(Modifier.at(698, 80).size(446.dp, 696.dp).card())
         }
         val demo by remember { derivedStateOf { st.value?.demo == true } }
-        if (demo) DemoMark(545, 88)
-        TabPills(24, 80, MediaKind.entries, kind, { it.label }) { k -> if (k == MediaKind.Radio) onRadio() else media.setKind(k) }
+        Cover(st, Modifier.at(46, 195).size(290.dp))
+        // The demo player switches between invented sources; a real player is what it is, so it is named instead of offering tabs
+        // that could not change it. Radio is the unit's own tuner either way.
+        if (demo) {
+            DemoMark(545, 88)
+            TabPills(24, 80, MediaKind.entries, kind, { it.label }) { k -> if (k == MediaKind.Radio) onRadio() else media.setKind(k) }
+        } else SourceRow(st, onRadio)
         NowPlaying(media, st)
-        // Under the art, inside the card: YouTube Music in front (its Song / Video switch), or its store page while it is missing.
-        if (music.installed) OptionChip(46, 497, 140, "Video", Ic.Video, false, music.onShow, h = 36)
-        else OptionChip(46, 497, 290, "Get YouTube Music", Ic.Music, false, music.onGet, h = 36)
+        // Under the art, inside the card: YouTube Music in front (its Song / Video switch) while it is the player, or its store page
+        // while it is missing and only the demo plays. Another app playing gets neither: the chip would be about a different app.
+        val ytm by remember { derivedStateOf { st.value?.app == YTM } }
+        if (music.installed && (ytm || demo)) OptionChip(46, 497, 140, "Video", Ic.Video, false, music.onShow, h = 36)
+        else if (!music.installed && demo) OptionChip(46, 497, 290, "Get YouTube Music", Ic.Music, false, music.onGet, h = 36)
         VolumeAndOptions(media, st, volume, eqPreset, onSound)
-        RightPanel(media, st, music.library)
+        // the demo plays invented tracks: a library row would start real music behind it
+        RightPanel(media, st, music.library.takeIf { !demo })
     }
+}
+
+/** The player's own cover when it sent one with this track, else the drawn placeholder (never the previous track's cover). */
+@Composable
+private fun Cover(st: State<MediaState?>, modifier: Modifier) {
+    val art by remember { derivedStateOf { st.value?.art } }
+    val image = remember(art) { art?.let(::coverBitmap) }
+    if (image == null) AlbumArt(modifier)
+    else Image(image, contentDescription = null, modifier.clip(RoundedCornerShape(22.dp)), contentScale = ContentScale.Crop)
+}
+
+/** Plain pixels to a drawable image; null for pixels Android will not take (never a crash on the Media screen). */
+private fun coverBitmap(a: Artwork): ImageBitmap? = try {
+    android.graphics.Bitmap.createBitmap(a.argb, a.width, a.height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+} catch (_: IllegalArgumentException) { null }
+
+/** A real player: where the sound comes from, by name, and the way to the radio. */
+@Composable
+private fun SourceRow(st: State<MediaState?>, onRadio: () -> Unit) {
+    val p = LocalPalette.current
+    val source by remember { derivedStateOf { st.value?.source ?: "" } }
+    Row(Modifier.at(24, 80).size(500.dp, 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Ic.Music, 24, p.cyan)
+        Txt("Playing from ", 22, 26, p.dim, Modifier.padding(start = 12.dp))
+        Txt(source, 22, 26, p.text, Modifier.width(320.dp), weight = FontWeight.SemiBold)
+    }
+    OptionChip(530, 80, 144, "Radio", Ic.Radio, false, onRadio)
 }
 
 @Composable
@@ -160,19 +229,30 @@ private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
             BasicText(
                 title, Modifier.width(292.dp),
                 style = TextStyle(color = p.text, fontSize = 64.sp, fontFamily = cond, fontWeight = FontWeight.SemiBold, lineHeight = 61.sp, letterSpacing = 0.012.em, platformStyle = PlatformTextStyle(includeFontPadding = false), lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)),
-                softWrap = true, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Visible,      // the descender of "y" in "City" passes the 61 sp line box
+                // ellipsis: a long title must say it goes on; the descender of "y" in "City" passing the 61 sp line box is clipped by
+                // nothing (the box is not clipped)
+                softWrap = true, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
         // artist, then the album 2 px under it and 13 px clear of the seek bar; an album named like the artist is not repeated
         LiveTxt({ st.value?.track?.artist ?: "" }, 26, 29, p.dim, Modifier.at(360, 335).width(292.dp), cond, FontWeight.SemiBold)
-        LiveTxt({ st.value?.track?.let { t -> t.album.takeIf { it != t.artist } }.orEmpty() }, 19, 21, p.dim, Modifier.at(360, 365).width(292.dp))
+        // the album line says what went wrong when the player stopped on an error ("No connection", "Sign in")
+        val error by remember { derivedStateOf { st.value?.error } }
+        val e = error
+        if (e != null) Txt(e, 19, 21, p.warn, Modifier.at(360, 365).width(292.dp), weight = FontWeight.SemiBold)
+        else LiveTxt({ st.value?.track?.let { t -> t.album.takeIf { it != t.artist } }.orEmpty() }, 19, 21, p.dim, Modifier.at(360, 365).width(292.dp))
         // a live stream (no length) or a player without seeking: the bar shows progress but a tap does nothing
+        // A drag reports every move; the player gets one seek per [SEEK_SETTLE_MS] (the last place), not dozens a second over IPC.
+        val scope = rememberCoroutineScope()
+        val pending = remember { arrayOfNulls<Job>(1) }
         SegSlider(360, 397, 292, 10, 40, frac = { st.value?.progress?.toFloat() ?: 0f }) { f ->
-            st.value?.takeIf { it.canSeek }?.track?.let { media.seekTo((f * it.durationSec).toInt()) }
+            val t = st.value?.takeIf { it.canSeek }?.track ?: return@SegSlider
+            pending[0]?.cancel()
+            pending[0] = scope.launch { delay(SEEK_SETTLE_MS); media.seekTo((f * t.durationSec).toInt()) }
         }
         LiveTxt({ MediaFmt.clock(st.value?.positionSec ?: 0) }, 20, 24, p.text, Modifier.at(360, 413), cond, FontWeight.Medium, tnum = true)
         LiveTxt(       // elapsed / total, as on Home
-            { MediaFmt.clock(st.value?.track?.durationSec ?: 0) }, 20, 24, p.text, Modifier.at(500, 413).width(152.dp), cond, FontWeight.Medium, TextAlign.End,
+            { st.value?.track?.durationSec?.takeIf { it > 0 }?.let(MediaFmt::clock) ?: "Live" }, 20, 24, p.text, Modifier.at(500, 413).width(152.dp), cond, FontWeight.Medium, TextAlign.End,
             tnum = true,
         )
 
@@ -220,7 +300,8 @@ private fun RightPanel(media: MediaSource, st: State<MediaState?>, library: Musi
         return
     }
     TabPills(718, 92, listOf(false, true), showLibrary, { if (it) "Library" else "Up next" }, h = 40) { showLibrary = it }
-    if (showLibrary) LibraryList(ready.rows) { id -> library?.play(id) } else Queue(media, st)
+    // after a tap the player starts the choice: show it arriving in Up next rather than leave the driver on a list that did nothing
+    if (showLibrary) LibraryList(ready.rows) { id -> library?.play(id); showLibrary = false } else Queue(media, st)
 }
 
 @Composable
@@ -250,8 +331,12 @@ private fun Queue(media: MediaSource, st: State<MediaState?>) {       // the scr
     val cond = CockpitFonts.Condensed
     val list = rememberLazyListState()
     val n by remember { derivedStateOf { st.value?.queue?.size ?: 0 } }
-    LiveTxt({ val a = list.firstVisibleItemIndex; "${a + 1}\u2013${minOf(a + 8, n)} of $n" }, 19, 21, p.dim, Modifier.at(924, 98).width(200.dp), align = TextAlign.End)
+    LiveTxt({ val a = list.firstVisibleItemIndex; if (n <= 1) "" else "${a + 1}\u2013${minOf(a + 8, n)} of $n" }, 19, 21, p.dim, Modifier.at(924, 98).width(200.dp), align = TextAlign.End)
     val queue by remember { derivedStateOf { st.value?.queue ?: emptyList() } }
+    // the current track in view when it changes (a player's queue starts with what was played before it), unless the driver is
+    // scrolling the list right now
+    val current by remember { derivedStateOf { st.value?.index ?: 0 } }
+    LaunchedEffect(current, n) { if (!list.isScrollInProgress && current in 0 until n) list.animateScrollToItem((current - 1).coerceAtLeast(0)) }
     LazyColumn(Modifier.at(708, 135).size(426.dp, 608.dp), state = list) {
         itemsIndexed(queue, key = { i, t -> "$i/${t.title}" }) { i, t ->
             val on by remember(i) { derivedStateOf { st.value?.index == i } }
@@ -266,7 +351,8 @@ private fun Queue(media: MediaSource, st: State<MediaState?>) {       // the scr
                 Txt((i + 1).toString().padStart(2, '0'), 20, 24, p.text, Modifier.at(10, 25), cond, FontWeight.Medium, tnum = true)
                 Txt(t.title, 22, 26, p.text, Modifier.at(54, 13).width(270.dp), weight = FontWeight.SemiBold)
                 Txt(t.artist, 18, 22, p.dim, Modifier.at(54, 39).width(270.dp), weight = FontWeight.Normal)
-                Txt(MediaFmt.clock(t.durationSec), 20, 24, p.text, Modifier.at(316, 25).width(100.dp), cond, FontWeight.Medium, TextAlign.End, tnum = true)
+                // only the current track's length is known for a player's queue: the others show none rather than 0:00
+                if (t.durationSec > 0) Txt(MediaFmt.clock(t.durationSec), 20, 24, p.text, Modifier.at(316, 25).width(100.dp), cond, FontWeight.Medium, TextAlign.End, tnum = true)
                 if (i < queue.size - 1) Box(Modifier.at(0, 75).size(426.dp, 1.dp).background(p.hairSoft))
             }
         }

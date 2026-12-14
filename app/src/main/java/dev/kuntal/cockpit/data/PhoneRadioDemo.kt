@@ -71,6 +71,35 @@ data class RadioState(
         val slot = presets.indexOfFirst { it == null }
         return if (slot < 0) this else copy(presets = presets.toMutableList().also { it[slot] = tenths })
     }
+
+    /** Why "Save preset" would do nothing, as its label says it ("Saved as P3", "Presets full"); null when it can save. */
+    val saveBlocked: String? get() = when {
+        presetIndex != null -> "Saved as P${presetIndex!! + 1}"
+        presets.none { it == null } -> "Presets full"
+        else -> null
+    }
+
+    /** Saves the current frequency into slot [i] (a tap on an empty tile), moving it there if another slot had it. */
+    fun saveAt(i: Int): RadioState {
+        if (i !in presets.indices) return this
+        return copy(presets = presets.map { if (it == tenths) null else it }.toMutableList().also { it[i] = tenths })
+    }
+
+    /** As plain ints for a saved instance state: the frequency, then each preset (-1 for an empty slot). */
+    fun toInts(): IntArray = intArrayOf(tenths) + presets.map { it ?: -1 }.toIntArray()
+
+    companion object {
+        /** Back from [toInts]; anything damaged gives the default tuner rather than a crash or an off-band frequency. */
+        fun fromInts(a: IntArray?): RadioState {
+            if (a == null || a.size != PRESETS + 1) return RadioState()
+            val inBand = { t: Int -> t in RadioDemo.MIN..RadioDemo.MAX }
+            return RadioState(
+                tenths = a[0].takeIf(inBand) ?: RadioState().tenths,
+                presets = a.drop(1).map { it.takeIf(inBand) },
+            )
+        }
+        const val PRESETS = 12
+    }
 }
 
 object RadioDemo {
