@@ -53,34 +53,53 @@ object ActForms {
         ActForm("serviced", "<oil change|tyre rotation|...> done", "oil change done", "records a service item as done today"),
     )
 
-    /** The form a parsed command belongs to; null for what the model must never send (cancel, yes/no, a pick, several at once). */
-    @Suppress("CyclomaticComplexMethod")             // one arm per command: a flat lookup, not logic
+    /**
+     * The form a parsed command belongs to; null for what the model must never send (cancel, yes/no, a pick, several at once).
+     * The first `when` is exhaustive, so a new kind of command does not compile until it is placed here.
+     */
     fun of(c: MegCommand): String? = when (c) {
+        is MegCommand.Navigate, is MegCommand.AddStop, MegCommand.StopNavigation, is MegCommand.FindNearby -> route(c)
+        is MegCommand.PlayMusic, is MegCommand.PlayOnYouTube, is MegCommand.Media, is MegCommand.Control, is MegCommand.Volume,
+        is MegCommand.Mute -> music(c)
+        is MegCommand.Call, is MegCommand.Message -> if (c is MegCommand.Call) "call" else "message"
+        is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget -> notes(c)
+        is MegCommand.OpenScreen, is MegCommand.Split, is MegCommand.ShowApp -> screen(c)
+        MegCommand.CarHealth, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
+        is MegCommand.MarkServiced -> car(c)
+        is MegCommand.Multi, MegCommand.Identity, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick -> null
+    }
+
+    private fun route(c: MegCommand) = when (c) {
         is MegCommand.Navigate -> if (c.query == "home") "home" else "navigate"
         is MegCommand.AddStop -> "add_stop"
-        MegCommand.StopNavigation -> "stop_nav"
         is MegCommand.FindNearby -> "find_nearby"
+        else -> "stop_nav"
+    }
+
+    private fun music(c: MegCommand) = when (c) {
         is MegCommand.PlayMusic -> "play"
         is MegCommand.PlayOnYouTube -> "youtube"
         is MegCommand.Media -> media(c.op)
         is MegCommand.Control -> control(c.ctl)
         is MegCommand.Volume -> if (c.level != null) "volume_set" else if (c.step > 0) "volume_up" else "volume_down"
-        is MegCommand.Mute -> "mute"
-        is MegCommand.Call -> "call"
-        is MegCommand.Message -> "message"
-        is MegCommand.Remember -> "remember"
-        is MegCommand.Recall -> "recall"
-        is MegCommand.Forget -> "forget"
-        is MegCommand.OpenScreen -> when (c.screen) { "home" -> "home"; "split" -> "split"; else -> "open" }
-        is MegCommand.Split -> "split"
-        is MegCommand.ShowApp -> "open"
+        else -> "mute"
+    }
+
+    private fun screen(c: MegCommand) = when ((c as? MegCommand.OpenScreen)?.screen) {
+        "home" -> "home"
+        "split" -> "split"
+        else -> if (c is MegCommand.Split) "split" else "open"
+    }
+
+    private fun notes(c: MegCommand) = when (c) { is MegCommand.Remember -> "remember"; is MegCommand.Recall -> "recall"; else -> "forget" }
+
+    private fun car(c: MegCommand) = when (c) {
         MegCommand.CarHealth -> "car"
         MegCommand.FuelReport -> "mileage"
         MegCommand.ServiceReport -> "service"
         MegCommand.DriveReport -> "drive"
         is MegCommand.LogFuel -> "log_fuel"
-        is MegCommand.MarkServiced -> "serviced"
-        is MegCommand.Multi, MegCommand.Identity, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick -> null
+        else -> "serviced"
     }
 
     private fun media(op: MediaOp) = when (op) { MediaOp.Play -> "resume"; MediaOp.Pause -> "pause"; MediaOp.Next -> "next"; MediaOp.Prev -> "previous" }

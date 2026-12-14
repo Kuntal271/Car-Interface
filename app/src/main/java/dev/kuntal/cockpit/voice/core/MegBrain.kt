@@ -19,6 +19,8 @@ data class BrainFacts(
     val car: CarFacts? = null,
     val nav: NavSession? = null,
     val memos: List<Memo> = emptyList(),
+    /** Picks the fresh angle she gets for a joke this time ([MegHarness.spark]): any number, new for every request. */
+    val seed: Int = 0,
 )
 
 /**

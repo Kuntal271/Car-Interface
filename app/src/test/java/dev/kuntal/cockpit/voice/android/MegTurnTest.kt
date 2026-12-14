@@ -307,6 +307,57 @@ class MegTurnTest {
         assertEquals(MegUi.Idle, ui)
     }
 
+    @Test fun tappingACardAnswersWithIt() {
+        meg.offer("Navigate to the office?", Question.Confirm(MegCommand.Navigate("office"), "Office", "Not now"))
+        mouth.finish(); idle()
+        meg.pick(1)                                          // "Not now"
+        settle { ui is MegUi.Speaking }
+        assertTrue(host.did.isEmpty())
+        assertFalse(ears.open)
+    }
+
+    @Test fun chatFollowUpsStopAfterAFew() {
+        brain.answer = { said(BrainTurn(BrainReply(Mood.Playful, "Ha, tell me more."), emptyList())) }
+        meg.begin()
+        repeat(MegController.MAX_FOLLOW_UPS + 1) {
+            ears.hear("radio host talking about the weather $it")
+            settle { ui is MegUi.Speaking }
+            mouth.finish(); idle()
+        }
+        assertTrue("no mic after the last follow-up: $ui", ui is MegUi.Speaking && !ears.open)
+        idle(MegController.LINGER_MS + 1)
+        assertEquals(MegUi.Idle, ui)
+    }
+
+    @Test fun aCommandTheGrammarDoesNotKnowIsToldEvenWhenAnotherWorked() {
+        brain.answer = { said(BrainTurn(BrainReply(Mood.Cheerful, "AC on and next song!"), listOf("turn on the AC", "next song"))) }
+        brain.retold = { BrainReply(Mood.Sorry, "Skipped the song, but I can't touch the AC.") }
+        meg.begin()
+        ears.hear("garmi hai aur ye gaana bekaar hai")
+        settle { ui is MegUi.Speaking }
+        assertEquals(listOf("media Next"), host.did)
+        assertTrue(brain.happened.single(), "turn on the AC" in brain.happened.single())
+        assertEquals("Skipped the song, but I can't touch the AC.", mouth.said.last())
+    }
+
+    @Test fun aCallWhileSheIsIdleTakesTheWakeMicAndGivesItBack() {
+        meg.arm()
+        assertTrue(wake.listening)
+        calling = true
+        idle(MegController.CALL_POLL_MS + 1)
+        assertFalse(wake.listening)
+        calling = false
+        idle(MegController.CALL_POLL_MS + 1)
+        assertTrue(wake.listening)
+    }
+
+    @Test fun herStockLinesAreNotTakenForHerOwnWords() {
+        meg.begin()
+        ears.hear("tell me a joke about traffic")
+        settle { ui is MegUi.Speaking }
+        assertTrue(brain.remembered.isEmpty())
+    }
+
     private fun said(t: BrainTurn) = BrainAnswer.Said(t, listOf(BrainMessage("user", "x")))
 
     private companion object {

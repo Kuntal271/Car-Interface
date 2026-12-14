@@ -60,17 +60,17 @@ import kotlinx.coroutines.flow.StateFlow
  * recomposes this layer only, not the whole app shell that hosts it.
  */
 @Composable
-fun MegLayer(state: StateFlow<MegUi>, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun MegLayer(state: StateFlow<MegUi>, onDismiss: () -> Unit, modifier: Modifier = Modifier, onPick: (Int) -> Unit = {}) {
     val ui by state.collectAsStateWithLifecycle()
     if (!ui.visible) return
     val p = LocalPalette.current
     val alert = (ui as? MegUi.Speaking)?.alert
     val tone = if (alert != null) p.warn else p.cyan
-    Box(modifier.fillMaxSize()) { MegContent(ui, alert, tone, onDismiss) }
+    Box(modifier.fillMaxSize()) { MegContent(ui, alert, tone, onDismiss, onPick) }
 }
 
 @Composable
-private fun MegContent(ui: MegUi, alert: String?, tone: Color, onDismiss: () -> Unit) {
+private fun MegContent(ui: MegUi, alert: String?, tone: Color, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
     val p = LocalPalette.current
     Box(
         Modifier.at(0, 0).size(1168.dp, 800.dp).background(p.bg.copy(alpha = .6f))
@@ -78,7 +78,7 @@ private fun MegContent(ui: MegUi, alert: String?, tone: Color, onDismiss: () -> 
     )
     // The cards stay while she listens for the answer: they are what "the second one" refers to.
     val options = (ui as? MegUi.Asking)?.options ?: (ui as? MegUi.Listening)?.options.orEmpty()
-    if (options.isNotEmpty()) Choices(options)
+    if (options.isNotEmpty()) Choices(options, onPick)
     Box(
         Modifier.at(0, 560).size(1168.dp, 240.dp)
             .background(Brush.verticalGradient(0f to p.bg.copy(alpha = 0f), .2f to p.bg.copy(alpha = .94f), 1f to p.bg.copy(alpha = .98f))),
@@ -109,12 +109,14 @@ private fun Quote(heard: String) { if (heard.isNotBlank()) Txt("“$heard”", 2
 
 /** The answer cards she offers ("first", "second"), as on the Nav2Choose and Call boards. */
 @Composable
-private fun Choices(options: List<Option>) {
+private fun Choices(options: List<Option>, onPick: (Int) -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.at(24, 400).width(1120.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         options.forEachIndexed { i, o ->
             Row(
-                Modifier.weight(1f).clip(RoundedCornerShape(28.dp)).background(p.s1).border(1.dp, p.hair, RoundedCornerShape(28.dp)).padding(28.dp),
+                // A tap on a card answers with it, as saying "the second one" does; it no longer falls through and closes her.
+                Modifier.weight(1f).clip(RoundedCornerShape(28.dp)).background(p.s1).border(1.dp, p.hair, RoundedCornerShape(28.dp))
+                    .pointerInput(i) { detectTapGestures { onPick(i) } }.padding(28.dp),
                 horizontalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 Box(Modifier.size(64.dp).clip(CircleShape).background(p.blue), contentAlignment = Alignment.Center) {

@@ -99,7 +99,9 @@ class MegSpeaker(
                     // for a minute before the cloud voice is tried again. A refused key ("http 401") is the controller's to handle.
                     if (!why.startsWith("http")) cloudAgainAt = SystemClock.elapsedRealtime() + CLOUD_PAUSE_MS
                     onCloud(why)
-                    if (cloudTurn === turn) { cloudTurn = null; queue.request(u, ::speakNow) }
+                    // The phone's voice now owns the turn's onDone (it may finish it at once): clear ours, or a later stop() would
+                    // call it a second time.
+                    if (cloudTurn === turn) { cloudTurn = null; pending = null; queue.request(u, ::speakNow) }
                 }
             },
         )
@@ -123,7 +125,8 @@ class MegSpeaker(
     override fun stop() { cloudTurn = null; cloud.stop(); queue.drop(); tts?.stop(); finish() }
 
     /** Safe when no engine was ever built. */
-    override fun shutdown() { cloudTurn = null; cloud.stop(); queue.drop(); tts?.let { it.stop(); it.shutdown() }; tts = null; engine++ }
+    /** Also finishes what she was saying, so the music is not left ducked and the turn's onDone still comes. */
+    override fun shutdown() { cloudTurn = null; cloud.stop(); queue.drop(); tts?.let { it.stop(); it.shutdown() }; tts = null; engine++; finish() }
 
     private fun finish() {
         am.abandonAudioFocusRequest(focus)

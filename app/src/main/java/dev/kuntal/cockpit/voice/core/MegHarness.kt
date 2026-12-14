@@ -35,23 +35,27 @@ object MegHarness {
         "Nothing was done: " + phrases.joinToString(", ") { "\"$it\"" } + " is not something you can do in this car."
 
     /** The second round's result when the car could not carry it out; [problem] is what the planner would have said. */
-    fun failed(problem: String): String = "It did not work. $problem"
+    fun failed(problem: String): String = "Not everything went to plan: $problem"
 
     /**
-     * After the brain's commands ran: its own [words] when all went well and they cannot hide anything the driver still has to do;
-     * otherwise a second round with what really happened, so she never claims what did not happen nor falls back on a stock line.
-     * [problem]: what went wrong carrying out the effects, null when nothing did.
+     * After the brain's commands ran: its own [words] when it sent one command, the car did it, and the words cannot hide anything
+     * the driver still has to do. Otherwise a second round with what really happened, so she never claims what did not happen: with
+     * several commands one may have failed or only reported ("no contact called Xyz") while her words said all went well, and a
+     * phrase the grammar did not know ([dropped]) was never done at all. [problem]: what went wrong carrying out the effects.
      */
-    fun telling(words: BrainReply?, out: Outcome, problem: String?): Telling = when (out) {
-        is Outcome.Done -> when {
-            problem != null -> Telling.Retell(failed(problem), problem)
-            // A text message is only written, not sent: the planner's line says to tap Send, the model's words would not.
-            words != null && out.effects.none { it is Effect.Message } -> Telling.Words(words)
-            else -> Telling.Retell("Done. ${out.says}".trim(), out.says)
+    fun telling(words: BrainReply?, out: Outcome, problem: String?, sent: Int = 1, dropped: List<String> = emptyList()): Telling {
+        val notDone = if (dropped.isEmpty()) "" else cannotDo(dropped) + " "
+        return when (out) {
+            is Outcome.Done -> when {
+                problem != null -> Telling.Retell(notDone + failed(problem), problem)
+                // A text message is only written, not sent: the planner's line says to tap Send, the model's words would not.
+                words != null && sent == 1 && dropped.isEmpty() && out.effects.none { it is Effect.Message } -> Telling.Words(words)
+                else -> Telling.Retell("${notDone}Done. ${out.says}".trim(), out.says)
+            }
+            is Outcome.Say -> Telling.Retell(notDone + out.says, out.says)
+            is Outcome.Ask -> Telling.Asks
+            Outcome.Close -> Telling.Close
         }
-        is Outcome.Say -> Telling.Retell(out.says, out.says)
-        is Outcome.Ask -> Telling.Asks
-        Outcome.Close -> Telling.Close
     }
 
     fun system(f: BrainFacts): String = PERSONA + "\n\n" + facts(f)
@@ -61,11 +65,34 @@ object MegHarness {
         append("Right now: ").append(f.time).append('.')
         f.nav?.let { append(" Navigating to ").append(it.label).append(it.stops.joinToString("") { s -> ", stopping at $s" }).append('.') }
         f.car?.let { append(' ').append(car(it)) }
+        append("\nIf they want a joke or some fun right now, try this fresh angle: ").append(spark(f.seed)).append('.')
         if (f.memos.isNotEmpty()) {
             append("\nThings the driver asked you to remember: ")
             append(f.memos.takeLast(MAX_NOTES).joinToString("; ") { Memory.toYou(it.text, Lang.En) }).append('.')
         }
     }
+
+    /**
+     * A topic and a style for a joke, different on every request. Without it the model told the same two jokes over and over
+     * ("Why did the auto refuse...", "traffic light ne poocha..."): asked twelve times, it gave two setups. These are seeds, not
+     * jokes: the joke itself is still the model's.
+     */
+    fun spark(seed: Int): String {
+        val i = Math.floorMod(seed, TOPICS.size * STYLES.size)
+        return "${STYLES[i % STYLES.size]} about ${TOPICS[i / STYLES.size]}"
+    }
+
+    private val TOPICS = listOf(
+        "filter coffee", "Bengaluru potholes", "the monsoon", "cricket fans", "family WhatsApp groups", "wedding season", "startups",
+        "the metro", "biryani arguments", "Indian mothers", "gym resolutions", "Monday meetings", "street dogs", "airport security",
+        "the IPL", "auto meters", "online shopping returns", "power cuts", "relatives asking about marriage", "chai breaks",
+        "GPS voices", "parking spots", "honking", "speed breakers", "car washes", "road trips", "toll plazas", "petrol prices",
+        "food delivery apps", "office lifts", "landlords", "cooking at home", "festival traffic", "Bollywood dialogues",
+    )
+    private val STYLES = listOf(
+        "a quick one-liner", "a silly pun", "a tiny story with a twist", "an observational joke", "a playful tease of the driver",
+        "a deadpan fact that turns absurd",
+    )
 
     private fun car(c: CarFacts): String = listOfNotNull(
         "The engine is ${if (c.running) "running" else "off"}.",
@@ -75,8 +102,8 @@ object MegHarness {
         c.faults?.let { if (it.isEmpty()) "No fault codes." else "Fault codes: ${it.joinToString()}." },
     ).joinToString(" ")
 
-    private const val REPORT_RULE = "Now tell the driver what happened in one short spoken sentence, in your own words and in their " +
-        "language, with the facts above (numbers as said). If something could not be done, say so plainly. No tone tag needed."
+    private const val REPORT_RULE = "Now tell the driver what happened in one or two short spoken sentences, in your own words and " +
+        "in their language. Keep every number and name above. If something could not be done, say so plainly. No tone tag needed."
 
     private val PERSONA = """
         You are Meg, the voice co-driver in the driver's car in India: a warm, witty, caring young woman who chats like a close friend
@@ -95,8 +122,9 @@ object MegHarness {
         - Never say you did, set, noted or remembered something unless you call act for it in this same answer.
         - If they ask for something the act tool cannot do (AC, windows, doors, booking, paying), say honestly you can't do that
           from here; never pretend you did.
-        - Asked for a joke: tell a real, fresh, clean one, ideally about driving, traffic or India, with a punchline. Never refuse to
-          be funny, and never tell the same joke twice.
+        - Asked for a joke: tell a real, clean one with a punchline that lands, using the fresh angle below. Never refuse to be
+          funny, never repeat one from earlier in the chat, and avoid tired formats ("why did the ... refuse to ...", "traffic light
+          ne poocha").
         - Use only the car readings and notes below; if you don't know something about the car, say so.
         - If they sound tired, stressed or upset, be kind, and suggest a break when it fits. Safety first: never encourage speeding
           or anything risky while driving.

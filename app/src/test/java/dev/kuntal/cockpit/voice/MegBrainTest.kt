@@ -135,6 +135,11 @@ class MegBrainTest {
         // A message is written, not sent: her own "Sent!" would hide the tap on Send.
         val msg = Outcome.Done(listOf(Effect.Message("98450", "on my way")), "Your message to Mom is ready, tap Send.")
         assertTrue(MegHarness.telling(BrainReply(Mood.Warm, "Sent!"), msg, null) is Telling.Retell)
+        // Several commands, or one the grammar did not know: her first words may claim what did not happen.
+        assertTrue(MegHarness.telling(words, done, null, sent = 2) is Telling.Retell)
+        val dropped = MegHarness.telling(words, done, null, sent = 2, dropped = listOf("turn on the AC")) as Telling.Retell
+        assertTrue(dropped.happened, "turn on the AC" in dropped.happened && "Next song." in dropped.happened)
+        assertEquals("Next song.", dropped.fallback)
         val ask = Outcome.Ask("Which Rahul?", "Say first or second", Question.Confirm(MegCommand.Media(MediaOp.Next), "a", "b"))
         assertEquals(Telling.Asks, MegHarness.telling(words, ask, null))
         assertEquals(Telling.Close, MegHarness.telling(words, Outcome.Close, null))

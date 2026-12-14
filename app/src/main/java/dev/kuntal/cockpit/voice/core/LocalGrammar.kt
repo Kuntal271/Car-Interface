@@ -482,17 +482,17 @@ private val RX_NAVIGATE_HI = Regex("^(?:mujhe |humein |hume |मुझे )?(.+?
     "le chalo na|jaana hai|jana hai|jaana he|ka rasta dikhao|ka raasta dikhao|ka rasta|ka raasta|navigate karo|ki taraf chalo|चलो|ले चलो|जाना है)$")
 private val RX_DESTINATION = Regex("^(?:destination|मंज़िल) (.+?)(?: set karo| set kar do| rakho| सेट करो)?$")
 
+/** Parts of the car people switch on with "chalao" or "chala do", which would otherwise read as a song to play. */
+private val CAR_PARTS = setOf(
+    "ac", "a c", "aircon", "aircondition", "fan", "blower", "heater", "wiper", "wipers", "window", "windows", "sheesha", "light", "lights",
+    "headlight", "headlights", "sunroof", "horn", "engine", "defogger", "demister", "seat",
+)
+
 /**
  * Things Meg tells rather than plays: "ek joke sunao", "koi kahani sunao", "kuch funny sunao". "Sunao" is both "play" and "tell",
  * so the words around it decide: a joke, a story, a poem or "something funny" goes to the chat model; a song, an artist or a
  * mood ("kuch romantic sunao") plays. A song with such a word in a longer name ("Story of My Life") still plays.
  */
-/** Parts of the car people switch on with "chalao" or "chala do", which would otherwise read as a song to play. */
-private val CAR_PARTS = setOf(
-    "ac", "a c", "aircon", "aircondition", "fan", "blower", "heater", "wiper", "wipers", "window", "windows", "sheesha", "light", "lights",
-    "headlight", "headlights", "sunroof", "horn", "engine", "gaadi", "gadi", "car", "defogger", "demister", "seat",
-)
-
 internal object TalkPhrases {
     /** At most this many words besides filler for "a joke about traffic" to be a joke and not a song's name. */
     private const val MAX_TALK_WORDS = 2

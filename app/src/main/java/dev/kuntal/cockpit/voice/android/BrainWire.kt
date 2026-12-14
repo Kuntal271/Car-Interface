@@ -33,7 +33,8 @@ object BrainWire {
     }
 
     private fun message(m: BrainMessage): JSONObject {
-        val o = JSONObject().put("role", m.role).put("content", m.content)
+        // An assistant turn that only acted has no words: null, not "", which some providers turn down next to tool calls.
+        val o = JSONObject().put("role", m.role).put("content", if (m.content.isEmpty() && m.act.isNotEmpty()) JSONObject.NULL else m.content)
         if (m.act.isNotEmpty()) {
             val args = JSONObject().put("commands", JSONArray(m.act)).toString()
             val call = JSONObject().put("id", m.callId).put("type", "function")

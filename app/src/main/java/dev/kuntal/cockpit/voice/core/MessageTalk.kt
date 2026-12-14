@@ -52,12 +52,13 @@ object MessageText {
     /** At most this many words of a name: "Rahul Kumar Sharma". */
     const val MAX_NAME_WORDS = 3
 
+    /** "saying", "that", "ki": the word between a name and the text, never part of the text. */
+    private val RX_LEAD_JOINER = Regex("^(?:saying|that|to say|ki|ke)(?: |$)")
+
     /**
      * The contact a message is for and its text: the longest start of [words] that names a contact. Null when no start names one
      * (then the first word is taken as the name Meg could not find).
      */
-    private val RX_LEAD_JOINER = Regex("^(?:saying|that|to say|ki|ke)(?: |$)")
-
     fun split(words: String, contacts: List<Contact>): Pair<List<Contact>, String>? {
         val w = words.split(' ').filter { it.isNotEmpty() }
         for (k in minOf(MAX_NAME_WORDS, w.size - 1) downTo 1) {

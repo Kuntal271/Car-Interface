@@ -25,6 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.Random
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -70,6 +71,18 @@ class MegBenchTest {
         val results = rows.map { r -> pool.submit<Result> { run(r) } }.map { it.get(TIMEOUT_S, TimeUnit.SECONDS) }
         pool.shutdown()
         write(results)
+    }
+
+    /** The same joke request, many times over, each a fresh chat: the setups must not repeat. Written to jokes.txt. */
+    @Test fun jokes() {
+        assumeTrue("set -PmegBench=<dir> to run the live benchmark", out.isNotEmpty())
+        val asks = List(JOKES) { if (it % 2 == 0) "tell me a joke" else "ek joke sunao" }
+        val pool = Executors.newFixedThreadPool(PARALLEL)
+        val told = asks.map { a -> pool.submit<String> { ask(MegHarness.messages(facts.copy(seed = a.length * 7919 + asks.indexOf(a) + Random().nextInt()), emptyList(), a), act = true).first?.reply?.text ?: "(none)" } }
+            .map { it.get(TIMEOUT_S, TimeUnit.SECONDS) }
+        pool.shutdown()
+        File(File(out).apply { mkdirs() }, "jokes.txt").writeText(told.joinToString("\n"))
+        println(told.joinToString("\n"))
     }
 
     private fun row(line: String): Row {
@@ -172,6 +185,7 @@ class MegBenchTest {
 
     private companion object {
         const val COLUMNS = 8
+        const val JOKES = 12
         const val PARALLEL = 6
         const val TIMEOUT_S = 60L
         const val BENCH_READ_MS = 15_000
