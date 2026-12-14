@@ -1,25 +1,60 @@
 package dev.kuntal.cockpit.data
 
 import dev.kuntal.cockpit.voice.core.CloudVoices
-import dev.kuntal.cockpit.voice.core.WakePhrase
 
-enum class ThemeId(val label: String) { Ford("Ford"), Midnight("Midnight") }
+/**
+ * Which look the app wears, by id. An id rather than a fixed list: the themes themselves live in the UI (ui/theme), more arrive with
+ * new versions, and an id this version does not know (written by a newer one, or a theme since removed) is kept as it is and drawn
+ * as [DEFAULT] until a version that knows it reads it again. Only the characters an id can have are kept.
+ */
+@JvmInline
+value class ThemeId(val id: String) {
+    companion object {
+        val Ford = ThemeId("Ford")
+        val Midnight = ThemeId("Midnight")
+        val DEFAULT = Ford
+        const val MAX = 32
+        private val ID = Regex("^[A-Za-z0-9_-]{1,$MAX}$")
+
+        /** A well-formed id (letters, digits, - and _, at most [MAX]), else [DEFAULT]. */
+        fun clean(raw: String?): ThemeId = raw?.trim()?.takeIf { ID.matches(it) }?.let(::ThemeId) ?: DEFAULT
+    }
+}
 enum class ClockFormat(val label: String) { H24("24 h"), H12("12 h") }
 enum class MotionMode(val label: String) { Full("Full"), Reduced("Reduced") }
 enum class SourceKind { Simulator, ObdTcp, ObdBluetooth }
+
+/**
+ * The phrases that wake Meg, by id, as Settings stores them: the ids and on-by-default set of voice/core's WakePhrase table (only
+ * "Hey Meg" is on by default; see docs/VOICE.md 3.2 for why the others are opt-in). An id not in [KNOWN] (a phrase removed in an
+ * update) is dropped when read.
+ */
+object WakePhrases {
+    const val HEY_MEG = "hey_meg"
+    /** The ids of voice/core's WakePhrase.ALL, in its order (data/ cannot import it; WakeOptionsTest keeps the two the same). */
+    val KNOWN: List<String> = listOf(HEY_MEG, "meg", "hey_girl", "girl", "hey_ai")
+    val DEFAULT: Set<String> = setOf(HEY_MEG)
+
+    /** Only known ids; an empty set is kept (every phrase off: the steering key and the mic button still call her). */
+    fun clean(ids: Set<String>): Set<String> = ids.filterTo(LinkedHashSet()) { it in KNOWN }
+
+    fun parse(raw: String?): Set<String> = if (raw == null) DEFAULT else clean(raw.split(',').map { it.trim() }.toSet())
+    fun text(ids: Set<String>): String = KNOWN.filter { it in ids }.joinToString(",")
+}
 
 /**
  * Everything the owner can change. Pure data, no Android types: the stored form is a string map ([toMap] / [fromMap]), so the
  * parsing, clamping and "what counts as a reconnect" rules are plain JVM tests.
  */
 data class Settings(
-    val theme: ThemeId = ThemeId.Ford,
+    val theme: ThemeId = ThemeId.DEFAULT,
     val clock: ClockFormat = ClockFormat.H24,
     val motion: MotionMode = MotionMode.Full,
     val speedUnit: SpeedUnit = SpeedUnit.KMH,
     val pressureUnit: PressureUnit = PressureUnit.BAR,
     val tempUnit: TempUnit = TempUnit.C,
     val source: SourceKind = SourceKind.Simulator,
+    val lastObd: SourceKind = SourceKind.ObdTcp,   // the adapter last used, so "Simulator off" (quick panel) goes back to it; kept by [sanitized]
     val tcpHost: String = DEFAULT_HOST,
     val tcpPort: Int = DEFAULT_PORT,
     val btAddress: String = "",
@@ -36,8 +71,8 @@ data class Settings(
     val musicInWindow: Boolean = true,         // YouTube Music / YouTube open in a window over the content area, when the system allows it
     val megChat: Boolean = true,               // anything that is not a command goes to Meg's chat (OpenRouter), not "quick commands only"
     val megRoutines: Boolean = true,           // Meg offers the route when the driver usually leaves for a place
+    val wakePhrases: Set<String> = WakePhrases.DEFAULT,  // which phrases wake her (Settings > Wake phrases)
     val megVoice: String = CloudVoices.DEFAULT, // her voice: an ElevenLabs voice (needs a key) or "phone"
-    val megWakePhrases: Set<String> = WakePhrase.DEFAULT_IDS, // which of WakePhrase.ALL wake her ("hey_meg", "meg", "hey_girl"...)
     val spokenAlerts: Boolean = true,          // Meg says engine hot, battery not charging, fuel low and new fault codes out loud
     val splitLeft: String = SPLIT_LEFT,        // the last "side by side" pair (Apps > Side by side, or "Hey Meg, split screen"): packages
     val splitRight: String = SPLIT_RIGHT,
@@ -46,6 +81,10 @@ data class Settings(
     val engineStyle: EngineStyle = EngineStyle.Off,        // the synthetic engine note (Sound > Engine sound); off by default
     val engineVolume: Int = EngineSoundLevel.DEFAULT,      // its level, 0..100, on top of the media volume
 ) {
+    /** The adapter "Simulator off" returns to, or null when that is Bluetooth and no adapter has been chosen yet. */
+    val realSource: SourceKind?
+        get() = lastObd.takeIf { it != SourceKind.ObdBluetooth || btAddress.isNotBlank() }
+
     /** Changes only when the connection itself would have to change: theme and units never reconnect. */
     val sourceKey: String
         get() = when (source) {
@@ -59,6 +98,8 @@ data class Settings(
         val red = redlineRpm.coerceIn(3000, tach)
         val shift = shiftRpm.coerceIn(2000, red)
         return copy(
+            theme = ThemeId.clean(theme.id),
+            lastObd = if (source != SourceKind.Simulator) source else lastObd.takeIf { it != SourceKind.Simulator } ?: SourceKind.ObdTcp,
             tachMaxRpm = tach, redlineRpm = red, shiftRpm = shift,
             speedScaleKmh = speedScaleKmh.coerceIn(120, 300),
             standbyMin = if (standbyMin in Standby.CHOICES) standbyMin else 0,
@@ -68,22 +109,23 @@ data class Settings(
             btName = cleanName(btName),
             engineVolume = engineVolume.coerceIn(0, EngineSoundLevel.MAX),
             megVoice = megVoice.takeIf { it == CloudVoices.PHONE || CloudVoices.of(it) != null } ?: CloudVoices.DEFAULT,
+            wakePhrases = WakePhrases.clean(wakePhrases),
+            splitLeft = cleanPkg(splitLeft, SPLIT_LEFT), splitRight = cleanPkg(splitRight, SPLIT_RIGHT),
         )
     }
 
     fun toMap(): Map<String, String> = mapOf(
-        "theme" to theme.name, "clock" to clock.name, "motion" to motion.name,
+        "theme" to theme.id, "clock" to clock.name, "motion" to motion.name,
         "speed" to speedUnit.name, "pressure" to pressureUnit.name, "temp" to tempUnit.name,
-        "source" to source.name, "tcpHost" to tcpHost, "tcpPort" to tcpPort.toString(), "bt" to btAddress, "btName" to btName,
+        "source" to source.name, "lastObd" to lastObd.name, "tcpHost" to tcpHost, "tcpPort" to tcpPort.toString(), "bt" to btAddress, "btName" to btName,
         "redline" to redlineRpm.toString(), "tach" to tachMaxRpm.toString(), "shift" to shiftRpm.toString(), "speedScale" to speedScaleKmh.toString(),
         "perfOverlay" to perfOverlay.toString(),
         "demoData" to demoData.toString(), "bootSplash" to bootSplash.toString(), "standbyMin" to standbyMin.toString(),
         "record" to recordSessions.toString(), "musicWindow" to musicInWindow.toString(), "alerts" to spokenAlerts.toString(),
-        "routines" to megRoutines.toString(), "voice" to megVoice, "chat" to megChat.toString(),
+        "routines" to megRoutines.toString(), "voice" to megVoice, "wake" to WakePhrases.text(wakePhrases), "chat" to megChat.toString(),
         "splitL" to splitLeft, "splitR" to splitRight, "nightLook" to nightLook.name,
         "homeTiles" to home.tilesText(), "homeLinks" to home.linksText(), "homeVitals" to home.vitalsText(),
         "engineStyle" to engineStyle.name, "engineVol" to engineVolume.toString(),
-        "wake" to WakePhrase.text(megWakePhrases),
     )
 
     companion object {
@@ -94,6 +136,7 @@ data class Settings(
         const val MAX_HOST = 253              // longest valid DNS name; a pasted megabyte used to be stored, drawn on every redraw and resolved on every keystroke
         const val MAX_BT_NAME = 64
         const val MAX_BT_ADDRESS = 17         // AA:BB:CC:DD:EE:FF
+        const val MAX_PKG = 255               // Android's own limit for a package name
 
         // Settings come from SharedPreferences and (debug builds) launch extras, names from other devices: nothing in them is trusted.
         private val MAC = Regex("^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
@@ -110,19 +153,31 @@ data class Settings(
             raw.filter { Character.getType(it).let { t -> t != Character.CONTROL.toInt() && t != Character.FORMAT.toInt() && t != Character.LINE_SEPARATOR.toInt() && t != Character.PARAGRAPH_SEPARATOR.toInt() } }
                 .trim().take(64)
 
+        private val PACKAGE = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
+
+        /**
+         * An Android package name (the side-by-side pair), else [default]. The pair is matched against the app list and handed to
+         * the system as a package: a stored megabyte or a name with spaces used to be kept and searched for on every Apps visit.
+         */
+        internal fun cleanPkg(raw: String, default: String): String = raw.trim().takeIf { it.length <= MAX_PKG && PACKAGE.matches(it) } ?: default
+
         private inline fun <reified E : Enum<E>> Map<String, String>.enum(key: String, default: E): E =
             enumValues<E>().firstOrNull { it.name == this[key] } ?: default
 
-        private fun Map<String, String>.bool(key: String, default: Boolean): Boolean = this[key]?.toBooleanStrictOrNull() ?: default
+        /** "true" / "false" in any case and with stray spaces (a hand-edited or older file); anything else is the default. */
+        private fun Map<String, String>.bool(key: String, default: Boolean): Boolean =
+            this[key]?.trim()?.lowercase()?.toBooleanStrictOrNull() ?: default
 
         private fun Map<String, String>.text(key: String, default: String): String = this[key] ?: default
 
         fun fromMap(m: Map<String, String>): Settings {
             val d = Settings()
             return Settings(
-                theme = m.enum("theme", d.theme), clock = m.enum("clock", d.clock), motion = m.enum("motion", d.motion),
+                theme = ThemeId.clean(m["theme"]), clock = m.enum("clock", d.clock), motion = m.enum("motion", d.motion),
                 speedUnit = m.enum("speed", d.speedUnit), pressureUnit = m.enum("pressure", d.pressureUnit), tempUnit = m.enum("temp", d.tempUnit),
                 source = m.enum("source", d.source),
+                // a file from before lastObd: a driver with an adapter chosen goes back to Bluetooth, not to the default Wi-Fi
+                lastObd = m.enum("lastObd", if (m["bt"].isNullOrBlank()) d.lastObd else SourceKind.ObdBluetooth),
                 tcpHost = m["tcpHost"] ?: d.tcpHost, tcpPort = m["tcpPort"]?.toIntOrNull() ?: d.tcpPort,
                 btAddress = m.text("bt", d.btAddress), btName = m.text("btName", d.btName),
                 redlineRpm = m["redline"]?.toIntOrNull() ?: d.redlineRpm, tachMaxRpm = m["tach"]?.toIntOrNull() ?: d.tachMaxRpm,
@@ -137,7 +192,7 @@ data class Settings(
                 megRoutines = m.bool("routines", d.megRoutines),
                 megChat = m.bool("chat", d.megChat),
                 megVoice = m.text("voice", d.megVoice),
-                megWakePhrases = WakePhrase.parse(m["wake"]),
+                wakePhrases = WakePhrases.parse(m["wake"]),
                 splitLeft = m["splitL"]?.takeIf { it.isNotBlank() } ?: d.splitLeft,
                 splitRight = m["splitR"]?.takeIf { it.isNotBlank() } ?: d.splitRight,
                 nightLook = NightLook.entries.firstOrNull { it.name == m["nightLook"] } ?: d.nightLook,

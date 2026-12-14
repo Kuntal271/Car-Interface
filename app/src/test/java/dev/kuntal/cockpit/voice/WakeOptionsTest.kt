@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.voice
 
+import dev.kuntal.cockpit.data.WakePhrases
 import dev.kuntal.cockpit.voice.core.WakePhrase
 import dev.kuntal.cockpit.voice.core.WakeWords
 import org.junit.Assert.assertEquals
@@ -89,15 +90,16 @@ class WakeOptionsTest {
         all.filter { it.id != "hey_meg" }.forEach { assertFalse(it.id, it.trustRepeat) }
     }
 
-    @Test fun theStoredChoiceRoundTripsAndNeverLeavesHerDeaf() {
-        assertEquals(WakePhrase.DEFAULT_IDS, WakePhrase.parse(null))
-        assertEquals(WakePhrase.DEFAULT_IDS, WakePhrase.parse(""))
-        assertEquals(WakePhrase.DEFAULT_IDS, WakePhrase.parse("nonsense, ,💥"))
-        assertEquals(setOf("hey_meg", "girl"), WakePhrase.parse("girl,hey_meg,unknown"))
-        val every = all.map { it.id }.toSet()
-        assertEquals(every, WakePhrase.parse(WakePhrase.text(every)))
-        assertEquals("hey_meg,girl", WakePhrase.text(setOf("girl", "hey_meg", "junk")))
-        assertEquals(listOf("hey_meg"), WakePhrase.options(setOf("hey_meg")).map { it.id })
-        assertEquals(WakePhrase.DEFAULT, WakePhrase.options(emptySet()))
+    @Test fun theStoredSettingKnowsExactlyThisTable() {
+        // data/ cannot import voice/core, so Settings keeps the ids itself; they must stay the table's.
+        assertEquals(all.map { it.id }, WakePhrases.KNOWN)
+        assertEquals(WakePhrase.DEFAULT_IDS, WakePhrases.DEFAULT)
+        assertEquals(WakePhrases.HEY_MEG, WakePhrase.HEY_MEG.id)
+    }
+
+    @Test fun everyPhraseOffMeansNoneAndUnknownIdsAreSkipped() {
+        assertEquals(emptyList<Any>(), WakePhrase.options(emptySet()))
+        assertEquals(listOf("hey_meg", "girl"), WakePhrase.options(setOf("girl", "bogus", "hey_meg")).map { it.id })
+        assertEquals("[\"[unk]\"]", WakePhrase.grammar(emptyList()))
     }
 }

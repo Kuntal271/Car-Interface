@@ -25,16 +25,22 @@ class WakeRecognizers(val quick: Recognizer, val full: Recognizer, val grammar: 
 }
 
 /**
+ * The wake phrases one loop listens for ([phrases], read once when it is armed). [changed] says the setting moved since; the loop then
+ * ends with [onChanged] so a new one is armed with the new grammar, and a phrase turned on or off applies at once.
+ */
+class WakeArm(val phrases: List<WakeOption>, val changed: () -> Boolean, val onChanged: () -> Unit)
+
+/**
  * The wake word's microphone loop, on its own thread. It replaces Vosk's SpeechService, which posted every 0.2 s result to the main
  * thread (a JSON parse and a regex there 5 times a second, in silence too) and whose stop() joined its thread on the main thread
  * (up to ~200 ms frozen on every wake). Here the check runs on this thread and only a hit is reported; [stop] never waits.
  *
- * [phrases] are the wake phrases turned on for this loop (read once when it is armed). The callbacks run on the loop thread: [onHit]
+ * [arm] holds the wake phrases turned on for this loop and notices when the setting moves. The callbacks run on the loop thread: [onHit]
  * once when one of them is heard, [onHealthy] once on the first good read, [onError]
  * with a status line when the mic fails, and [onExit] last with the recogniser, which is then free for the next loop to reuse.
  */
 class WakeMic(
-    private val phrases: List<WakeOption>,
+    private val arm: WakeArm,
     private val recognizers: () -> WakeRecognizers,
     private val onHit: () -> Unit,
     private val onHealthy: () -> Unit,
@@ -82,12 +88,13 @@ class WakeMic(
 
     private fun loop(rec: AudioRecord, r: WakeRecognizers) {
         val buf = ShortArray(BUFFER_SAMPLES)
-        val stages = TwoStage(r, phrases, check)
+        val stages = TwoStage(r, arm.phrases, check)
         var healthy = false
         while (running) {
             val n = rec.read(buf, 0, buf.size)
             if (!running) return
             if (n < 0) { onError("error: microphone read failed ($n)"); return }
+            if (arm.changed()) { running = false; arm.onChanged(); return }
             if (n > 0) {
                 if (!healthy) { healthy = true; onHealthy() }
                 level(buf, n)

@@ -19,6 +19,10 @@ data class BrainFacts(
     val car: CarFacts? = null,
     val nav: NavSession? = null,
     val memos: List<Memo> = emptyList(),
+    /** "Tum Hi Ho by Arijit Singh (paused)", when a player says. */
+    val playing: String? = null,
+    /** Where the car is and the weather there ([WorldFacts.sentence]); empty when unknown. */
+    val world: String = "",
     /** Picks the fresh angle she gets for a joke this time ([MegHarness.spark]): any number, new for every request. */
     val seed: Int = 0,
 )
@@ -29,8 +33,11 @@ data class BrainFacts(
  */
 data class BrainMessage(val role: String, val content: String, val act: List<String> = emptyList(), val callId: String? = null)
 
-/** A chat reply as it will be spoken: [mood] from the tag the model put first (or from its words), [text] with no tag left. */
-data class BrainReply(val mood: Mood, val text: String)
+/**
+ * A chat reply as it will be spoken: [mood] from the tag the model put first (or from its words), [text] with no tag left. [asks]:
+ * she asked the driver something and waits for the answer (the model's [asking] tag, or failing that a question mark at the end).
+ */
+data class BrainReply(val mood: Mood, val text: String, val asks: Boolean = false)
 
 /**
  * One answer from the brain: what she says ([reply], null when she only acts) and what she does ([commands], phrases in her own
@@ -95,11 +102,13 @@ object MegBrain {
         val s = raw?.trim().orEmpty()
         // "[Hinglish? The driver used Hindi words...": the model thinking aloud, which must never be spoken.
         if (REASONING.containsMatchIn(s.take(REASONING_LOOK))) return null
-        val tag = TAG.find(s)?.takeIf { it.range.first == 0 }
-        val mood = tag?.let { t -> TAGS[t.groupValues[1].lowercase(Locale.US)] }
-        val text = clean(if (tag != null) s.substring(tag.range.last + 1) else s)
+        // Leading tags, in any order: a tone ("[warmly]") and "[asking]" when she waits for an answer.
+        val tags = LEADING_TAGS.find(s)?.value.orEmpty()
+        val names = TAG.findAll(tags).map { it.groupValues[1].lowercase(Locale.US).trim() }.toList()
+        val mood = names.firstNotNullOfOrNull { TAGS[it] }
+        val text = clean(s.substring(tags.length))
         if (text.isEmpty()) return null
-        return BrainReply(mood ?: Mood.of(text), text)
+        return BrainReply(mood ?: Mood.of(text), text, asks = ASKING in names || text.endsWith("?"))
     }
 
     /** The turn from the model's text and the commands its tool call carried; null when there is neither. */
@@ -144,6 +153,8 @@ object MegBrain {
         "concerned" to Mood.Concerned, "gently" to Mood.Calm, "calmly" to Mood.Calm, "apologetic" to Mood.Sorry, "sympathetic" to Mood.Calm,
     )
     private val TAG = Regex("""\[([a-zA-Z ]{2,20})]\s*""")
+    private val LEADING_TAGS = Regex("""^(?:\[[a-zA-Z ]{2,20}]\s*)+""")
+    const val ASKING = "asking"
     /** "*plays a romantic song*": stage directions some models add; never spoken. */
     private val STAGE = Regex("""\*[^*\n]{0,80}\s[^*\n]{0,80}\*""")
     private val MARKUP = Regex("""[*_#`>~]+""")

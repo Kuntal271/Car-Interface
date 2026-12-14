@@ -357,6 +357,85 @@ class MegTurnTest {
         assertTrue(brain.remembered.isEmpty())
     }
 
+    @Test fun herChatQuestionWaitsForTheAnswerAndAShortHaanIsNotDropped() {
+        val asked = mutableListOf<String>()
+        brain.answer = { q ->
+            asked += q
+            if (asked.size == 1) said(BrainTurn(BrainReply(Mood.Warm, "Coffee or chai?", asks = true), emptyList()))
+            else said(BrainTurn(BrainReply(Mood.Cheerful, "Chai it is."), emptyList()))
+        }
+        meg.begin(byVoice = true)
+        ears.hear("I'm sleepy yaar")
+        settle { ui is MegUi.Asking }
+        mouth.finish(); idle()
+        val l = ui as MegUi.Listening
+        assertTrue("your turn", l.answering)
+        assertEquals("Coffee or chai?", l.asked)
+        ears.hear("chai")
+        settle { asked.size == 2 }
+        assertEquals("chai", asked.last())
+    }
+
+    @Test fun silenceAfterHerQuestionGetsOneGentleRepromptThenAQuietClose() {
+        brain.answer = { said(BrainTurn(BrainReply(Mood.Warm, "Want some music?", asks = true), emptyList())) }
+        meg.begin(byVoice = true)
+        ears.hear("so bored")
+        settle { ui is MegUi.Asking }
+        mouth.finish(); idle()
+        ears.fail(SpeechRecognizer.ERROR_SPEECH_TIMEOUT); idle()
+        assertEquals(2, mouth.said.size)                     // the question, then "didn't catch that"
+        mouth.finish(); idle()
+        assertTrue((ui as MegUi.Listening).answering)
+        ears.fail(SpeechRecognizer.ERROR_SPEECH_TIMEOUT); idle()
+        assertEquals(MegUi.Idle, ui)
+        assertEquals(2, mouth.said.size)
+    }
+
+    @Test fun whereToKeepsAskingUntilAPlaceIsClearThenNavigates() {
+        assertTrue(meg.askDestination())
+        assertEquals("Where to?", (ui as MegUi.Asking).says)
+        mouth.finish(); idle()
+        assertTrue((ui as MegUi.Listening).answering)
+        ears.hear("umm")
+        settle { ui is MegUi.Asking }
+        mouth.finish(); idle()
+        ears.hear("Indiranagar metro")
+        settle { ui is MegUi.Speaking }
+        assertTrue(mouth.said.last(), "Indiranagar Metro" in mouth.said.last())
+        assertFalse(meg.askDestination())                    // not while a turn is going on
+    }
+
+    @Test fun whatsTheWeatherGoesToTheChatNotToAStockLine() {
+        val asked = mutableListOf<String>()
+        brain.answer = { q -> asked += q; said(BrainTurn(BrainReply(Mood.Warm, "Looks cloudy, carry an umbrella."), emptyList())) }
+        meg.begin()
+        ears.hear("what's the weather like")
+        settle { ui is MegUi.Speaking }
+        assertEquals(listOf("what's the weather like"), asked)
+        meg.cancel()
+        meg.begin()
+        ears.hear("what's the time")
+        settle { ui is MegUi.Speaking }
+        assertEquals(1, asked.size)
+        assertTrue(mouth.said.last(), mouth.said.last().startsWith("It's "))
+    }
+
+    @Test fun aChainOfHerQuestionsAlwaysEnds() {
+        brain.answer = { said(BrainTurn(BrainReply(Mood.Playful, "And then what?", asks = true), emptyList())) }
+        meg.begin()
+        var rounds = 0
+        while (rounds < MegController.MAX_CHAT_TURNS + 3) {
+            ears.hear("blah blah radio talk $rounds")
+            settle { ui is MegUi.Asking || ui is MegUi.Speaking }
+            mouth.finish(); idle()
+            rounds++
+            if (!ears.open) break
+        }
+        assertTrue("rounds=$rounds", rounds <= MegController.MAX_CHAT_TURNS + 1)
+        idle(MegController.LINGER_MS + 1)
+        assertEquals(MegUi.Idle, ui)
+    }
+
     private fun said(t: BrainTurn) = BrainAnswer.Said(t, listOf(BrainMessage("user", "x")))
 
     private companion object {

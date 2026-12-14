@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -113,14 +114,7 @@ fun TripsScreen(
         if (data.demo) DemoMark(110, 86)
 
         // Trip A (real: the OBD trip counters) and Trip B (the recorded trips since the last fill-up in the fuel log)
-        Box(Modifier.at(160, 138).size(93.dp, 56.dp).tap { TripResets.a.set(true); onNotice("Trip A reset") })
-        Txt("Reset", 19, 21, p.cyan, Modifier.at(180, 156))
-        ValueUnit(
-            48, 223,
-            value = { LiveTxt({ Fmt.distance(state.value.trip.distanceKm, u) }, 38, 34, p.text, family = cond, weight = FontWeight.Bold, tnum = true) },
-            unit = { Txt(if (u == SpeedUnit.KMH) "km" else "mi", 23, 28, p.dim, family = cond) },
-        )
-        LiveTxt({ TripFmt.duration(state.value.trip.elapsedSec.toInt()) + " \u00B7 since ignition" }, 20, 24, p.dim, Modifier.at(48, 230).width(181.dp), cond)
+        TripA(state, u, onNotice)
         SinceFillUp(fuel.kmSinceLast, u, fuelView) { fuelView = !fuelView; armed = false }
 
         if (shown.isEmpty()) {
@@ -161,6 +155,32 @@ fun TripsScreen(
         else {
             WaitingCard(518, 80, 626, 620, Ic.Route, "Nothing to show", "Pick a trip on the left once there is one.")
         }
+    }
+}
+
+/** Trip A: the OBD trip counters, and its Reset (two taps, as Delete: one stray tap at a light wiped the trip with no way back). */
+@Composable
+private fun TripA(state: State<VehicleUiState>, u: SpeedUnit, onNotice: (String) -> Unit) {
+    val p = LocalPalette.current
+    val cond = CockpitFonts.Condensed
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(RESET_CONFIRM_MS); armed = false } }
+    Box {
+        Box(Modifier.at(150, 136).size(103.dp, 76.dp).tap {
+            if (armed) { TripResets.a.set(true); armed = false; onNotice("Trip A reset") }
+            else { armed = true; onNotice("Tap Reset again to zero Trip A") }
+        })
+        Txt(if (armed) "Confirm" else "Reset", 19, 21, if (armed) p.warn else p.cyan, Modifier.at(160, 156).width(80.dp), align = TextAlign.End)
+        ValueUnit(
+            48, 223,
+            value = { LiveTxt({ Fmt.distance(state.value.trip.distanceKm, u) }, 38, 34, p.text, family = cond, weight = FontWeight.Bold, tnum = true) },
+            unit = { Txt(Fmt.distUnit(u), 23, 28, p.dim, family = cond) },
+        )
+        // not "since ignition": Trip A runs until Reset, across ignition cycles the app outlives
+        LiveTxt(
+            { TripFmt.duration(state.value.trip.elapsedSec.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()) + " of driving" }, 20, 24, p.dim,
+            Modifier.at(48, 230).width(181.dp), cond,
+        )
     }
 }
 
@@ -221,7 +241,7 @@ private fun Detail(
     )
 
     Txt("Speed & boost", 19, 21, p.dim, Modifier.at(542, 370))
-    Chart(t, u)
+    Chart(t, u, zone)
 
     if (score != null && scoreView) { ScoreCard(score, u); Buttons(armed, onExport, onDelete); return }
     // events
@@ -298,16 +318,47 @@ private fun amount(h: DriveHabit, n: Int): String = when (h) {
 
 private const val CX0 = 592f
 private const val CW = 484f
-private fun spY(kmh: Double) = (511.0 - kmh.coerceIn(0.0, 150.0) * 0.54).toFloat()
+private const val RESET_CONFIRM_MS = 5_000L
+private const val AXIS_PX = 81.0                       // 0 to the top tick, design px
+
+/**
+ * The speed axis in the chosen unit: round ticks (90 / 60 / 30 mph, not "93 / 62 / 31"), and taller when the trip went faster than the
+ * usual top (a 180 km/h stretch was drawn flat on the 150 line).
+ */
+internal fun speedAxisTop(topKmh: Double, u: SpeedUnit): Int {
+    val top = Units.speed(topKmh.takeIf { it.isFinite() } ?: 0.0, u)
+    val axes = if (u == SpeedUnit.MPH) MPH_AXES else KMH_AXES          // each divides by three into round ticks
+    return axes.firstOrNull { it >= top } ?: axes.last()
+}
+private val KMH_AXES = listOf(150, 180, 210, 240, 300)
+private val MPH_AXES = listOf(90, 120, 150, 180)
+private fun spY(kmh: Double, axisKmh: Double) = (511.0 - kmh.coerceIn(0.0, axisKmh) / axisKmh * AXIS_PX).toFloat()
+/** The speed area and line, and the dashed boost line, across the chart. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.traces(t: TripRecord, axisKmh: Double, speed: Color, boost: Color) {
+    val d = 1.dp.toPx(); val n = t.points.size
+    fun px(i: Int) = (CX0 + i.toFloat() / (n - 1) * CW) * d
+    val area = Path().apply {
+        moveTo(px(0), 511 * d); for (i in 0 until n) lineTo(px(i), spY(t.points[i].speedKmh, axisKmh) * d); lineTo(px(n - 1), 511 * d); close()
+    }
+    drawPath(area, speed.copy(alpha = .16f))
+    val line = Path().apply { for (i in 0 until n) { val y = spY(t.points[i].speedKmh, axisKmh) * d; if (i == 0) moveTo(px(i), y) else lineTo(px(i), y) } }
+    drawPath(line, speed, style = Stroke(2.5f * d))
+    val bl = Path(); var started = false
+    for (i in 0 until n) { val b = t.points[i].boostBar ?: continue; val y = bY(b) * d; if (!started) { bl.moveTo(px(i), y); started = true } else { bl.lineTo(px(i), y) } }
+    if (started) drawPath(bl, boost, style = Stroke(2.5f * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6 * d, 5 * d))))
+}
+
 private fun bY(bar: Double) = (484.0 - bar.coerceIn(-1.0, 2.0) * 27.0).toFloat()
 
 @Composable
-private fun Chart(t: TripRecord, u: SpeedUnit) {
+private fun Chart(t: TripRecord, u: SpeedUnit, zone: ZoneId) {
     val p = LocalPalette.current
     val pu = LocalSettings.current.pressureUnit       // both axes in the units chosen in Settings, as their numbers are
+    val axis = speedAxisTop(t.topKmh, u)
+    val axisKmh = axis / Units.speed(1.0, u)
     Txt(Units.label(u), 18, 22, p.text, Modifier.at(542, 396)); Txt(Units.label(pu), 18, 22, p.text, Modifier.at(1092, 396))
-    listOf(150, 100, 50, 0).forEachIndexed { i, v ->
-        TxtR(Fmt.speed(v.toDouble(), u), 18, 22, p.text, 576, 418 + 27 * i, 40)
+    listOf(axis, axis * 2 / 3, axis / 3, 0).forEachIndexed { i, v ->
+        TxtR(v.toString(), 18, 22, p.text, 576, 418 + 27 * i, 40)
         // whole bars read as the design's "+2"; psi and kPa need their own figures
         val tick = if (pu == PressureUnit.BAR) listOf("+2", "+1", "0", "\u22121")[i] else Fmt.boostTick(listOf(200.0, 100.0, 0.0, -100.0)[i], pu)
         Txt(tick, 18, 22, p.text, Modifier.at(1092, 418 + 27 * i))
@@ -319,16 +370,8 @@ private fun Chart(t: TripRecord, u: SpeedUnit) {
         drawLine(p.text, Offset(1032.7f * d, 380.5f * d), Offset(1060.7f * d, 380.5f * d), 3 * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6 * d, 5 * d)))
         for (y in listOf(430f, 457f, 484f)) drawLine(p.dim.copy(alpha = .3f), Offset(582 * d, y * d), Offset(1086 * d, y * d), d)
         drawLine(p.dim.copy(alpha = .6f), Offset(582 * d, 511 * d), Offset(1086 * d, 511 * d), 1.5f * d)
-        val n = t.points.size
-        if (n >= 2) {
-            fun px(i: Int) = (CX0 + i.toFloat() / (n - 1) * CW) * d
-            val area = Path().apply { moveTo(px(0), 511 * d); for (i in 0 until n) lineTo(px(i), spY(t.points[i].speedKmh) * d); lineTo(px(n - 1), 511 * d); close() }
-            drawPath(area, p.cyan.copy(alpha = .16f))
-            val line = Path().apply { for (i in 0 until n) { val y = spY(t.points[i].speedKmh) * d; if (i == 0) moveTo(px(i), y) else lineTo(px(i), y) } }
-            drawPath(line, p.cyan, style = Stroke(2.5f * d))
-            val bl = Path(); var started = false
-            for (i in 0 until n) { val b = t.points[i].boostBar ?: continue; val y = bY(b) * d; if (!started) { bl.moveTo(px(i), y); started = true } else { bl.lineTo(px(i), y) } }
-            if (started) drawPath(bl, p.text, style = Stroke(2.5f * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6 * d, 5 * d))))
+        if (t.points.size >= 2) {
+            traces(t, axisKmh, p.cyan, p.text)
             // x ticks every few minutes, labelled with the clock time
             val durMin = t.durationSec / 60.0
             val step = (Math.ceil(durMin / 4.0 / 6.0) * 6).coerceAtLeast(6.0)
@@ -338,7 +381,7 @@ private fun Chart(t: TripRecord, u: SpeedUnit) {
         }
     }
     Txt("Speed", 19, 23, p.dim, Modifier.at(954, 369)); Txt("Boost", 19, 23, p.dim, Modifier.at(1069, 369))
-    val zone = remember { ZoneId.systemDefault() }
+    if (t.points.size < 2) Txt("Too short to chart", 19, 23, p.dim, Modifier.at(CX0.toInt(), 455).width(CW.toInt().dp), align = TextAlign.Center)
     val durMin = t.durationSec / 60.0
     val step = (Math.ceil(durMin / 4.0 / 6.0) * 6).coerceAtLeast(6.0)
     var m = 0.0

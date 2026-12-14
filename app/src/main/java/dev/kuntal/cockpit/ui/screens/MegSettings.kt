@@ -19,7 +19,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
+import dev.kuntal.cockpit.config.ApiKey
+import dev.kuntal.cockpit.config.ApiKeys
 import dev.kuntal.cockpit.data.MemoStore
+import dev.kuntal.cockpit.data.WakePhrases
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.ui.components.Chips
 import dev.kuntal.cockpit.ui.components.Ic
@@ -36,6 +40,8 @@ import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Memory
 import dev.kuntal.cockpit.voice.core.MemoryReplies
 import dev.kuntal.cockpit.voice.core.WakeCheck
+import dev.kuntal.cockpit.voice.core.WakePhrase
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -47,7 +53,36 @@ internal fun MegPage(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: 
     WakeRow(hooks?.wake, hooks?.retryWake ?: {})
     VoiceRow(s, set, hooks)
     MegRows(s, set, hooks)
+    Services()
 }
+
+/**
+ * Settings > Wake phrases: each phrase on or off, with how often it wakes her by mistake (a short everyday word like "girl" is heard
+ * in passing far more often than "Hey Meg"). Hookup: team meg's phrase table replaces [WAKE_INFO]'s entries (label and false-wake
+ * note per id) and [dev.kuntal.cockpit.data.WakePhrases]' ids; the page lists whatever ids are known.
+ */
+@Composable
+internal fun WakePage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    val known = WakePhrases.KNOWN
+    known.forEachIndexed { i, id ->
+        val (label, note) = WAKE_INFO[id] ?: (id.replace('_', ' ').replaceFirstChar { it.uppercase() } to "")
+        val on = id in s.wakePhrases
+        SettingRow(X, WAKE_LIST_Y + WAKE_ROW * i, "\u201C$label\u201D", note.ifEmpty { null }, last = i == known.lastIndex) {
+            Chips(listOf(true, false), on, { if (it) "On" else "Off" }) { v ->
+                set { st -> st.copy(wakePhrases = if (v) st.wakePhrases + id else st.wakePhrases - id) }
+            }
+        }
+    }
+    // every phrase off is allowed, and says what is left rather than leaving her silently deaf
+    val y = WAKE_LIST_Y + WAKE_ROW * known.size + 16
+    val help = if (s.wakePhrases.isEmpty()) "No phrase wakes her now. The steering-wheel key and the mic button still call her."
+    else "She listens for the phrases that are on. One that wakes her by mistake can be turned off here."
+    Txt(help, 18, 22, if (s.wakePhrases.isEmpty()) p.warn else p.dim, Modifier.at(X, y).width(708.dp), maxLines = 2)
+}
+
+/** Label and false-wake note per phrase id, from Meg's phrase table (voice/core WakePhrase.ALL). */
+private val WAKE_INFO = WakePhrase.ALL.associate { it.id to (it.label to it.note) }
 
 /** Settings > Meg's notes: the notes Meg keeps, each of which can be deleted here as well as by voice ("forget that"). */
 @Composable
@@ -70,7 +105,8 @@ private fun VoiceRow(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: 
             hooks?.voice?.invoke(v)
         }
     }
-    Txt(status.line(), 18, 22, if (status.warn) p.warn else p.dim, Modifier.at(X, VOICE_Y + 74).width(708.dp), maxLines = 1)
+    // two lines: "ElevenLabs refused the key. Copy a new one and tap the voice again" was cut off at its instruction
+    Txt(status.line(), 18, 22, if (status.warn) p.warn else p.dim, Modifier.at(X, VOICE_Y + 74).width(708.dp), maxLines = 2)
     Box(Modifier.at(X, VOICE_Y + VOICE_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
 }
 
@@ -92,14 +128,16 @@ private fun WakeRow(wake: StateFlow<WakeCheck>?, retry: () -> Unit) = Box(Modifi
                 .background(if (lit) p.accent else p.s2, androidx.compose.foundation.shape.RoundedCornerShape(3.dp)))
         }
     } else if (c.status != "paused" && c.status != "loading" && c.status != "downloading") {
-        PillBtn(X + 512, WAKE_Y + 24, 196, "Try again", retry, h = 48, size = 19)
+        PillBtn(X + 512, WAKE_Y + 20, 196, "Try again", retry, h = 56, size = 19)
     }
     Box(Modifier.at(X, WAKE_Y + WAKE_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
 }
 
 @Composable
 private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?) = Box(Modifier.fillMaxSize()) {
-    SettingRow(X, VOICE_Y + VOICE_H, "Chat", "Small talk and questions, through OpenRouter") {
+    // Chat on with no key in the build is quick commands only: the subtitle says so instead of a plain "On" that cannot work
+    val chatHelp = if (ApiKeys.has(ApiKey.OpenRouter)) "Small talk and questions, through OpenRouter" else "No OpenRouter key in this build: commands only"
+    SettingRow(X, VOICE_Y + VOICE_H, "Chat", chatHelp) {
         Chips(listOf(true, false), s.megChat, { if (it) "On" else "Off" }) { v ->
             set { it.copy(megChat = v) }
             hooks?.chat?.invoke(v)
@@ -113,6 +151,30 @@ private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: M
     }
 }
 
+/**
+ * Which cloud services this build has a key for (config/ApiKeys.kt, compiled in from .env). Read-only: keys never come from the
+ * phone, and the key text is never shown, only whether there is one.
+ */
+@Composable
+private fun Services() = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    val rows = remember {
+        listOf(
+            Triple("OpenRouter", "Chat", ApiKeys.has(ApiKey.OpenRouter)),
+            Triple("ElevenLabs", "Her voice", ApiKeys.has(ApiKey.ElevenLabs)),
+            Triple("Deepgram", "Speech recognition, not used yet", ApiKeys.has(ApiKey.Deepgram)),
+        )
+    }
+    Txt("Services in this build", 18, 22, p.dim, Modifier.at(X, SERVICES_Y))
+    rows.forEachIndexed { i, (name, use, has) ->
+        val y = SERVICES_Y + 30 + SERVICE_ROW * i
+        Txt(name, 19, 24, p.text, Modifier.at(X, y), weight = FontWeight.SemiBold)
+        Txt(use, 18, 24, p.dim, Modifier.at(X + 150, y).width(360.dp), maxLines = 1)
+        Txt(if (has) "Key in the build" else "No key", 18, 24, if (has) p.cyan else p.warn, Modifier.at(X + 508, y).width(200.dp),
+            weight = FontWeight.SemiBold, align = TextAlign.End)
+    }
+}
+
 /** The notes Meg keeps, newest first, each with a delete button; "Forget all" asks for a second tap. */
 @Composable
 private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
@@ -120,12 +182,14 @@ private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
     var version by remember { mutableIntStateOf(0) }
     var armed by remember { mutableStateOf(false) }
     val list = remember(notes, version) { notes?.all().orEmpty() }
-    Txt("Notes", 21, 26, p.text, Modifier.at(X, NOTES_Y), weight = FontWeight.SemiBold)
-    Txt("Kept on this unit only", 18, 22, p.dim, Modifier.at(X, NOTES_Y + 28))
+    // "Tap to confirm" stands down by itself: left armed, a tap minutes later wiped every note at once
+    LaunchedEffect(armed) { if (armed) { delay(CONFIRM_MS); armed = false } }
+    // the page title already says "Meg's notes": a second "Notes" heading under it only repeated it
+    Txt("Kept on this unit only. Delete one here, or say \u201Cforget that\u201D", 18, 22, p.dim, Modifier.at(X, NOTES_Y + 14))
     if (list.isNotEmpty()) {
         PillBtn(X + 512, NOTES_Y - 2, 196, if (armed) "Tap to confirm" else "Forget all", {
             if (armed) { notes?.delete(list.map { it.id }.toSet()); version++; armed = false } else armed = true
-        }, h = 48, size = 19)
+        }, h = 56, size = 19)
     }
     if (list.isEmpty()) {
         Txt("Nothing yet. Say “remember I parked on level 3”, then ask “where did I park?”", 19, 24, p.dim,
@@ -151,9 +215,14 @@ private const val X = 412
 private const val WAKE_Y = 150
 private const val WAKE_H = 96
 private const val VOICE_Y = WAKE_Y + WAKE_H
-private const val VOICE_H = 108                 // the chips, and under them the voice she really speaks with
+private const val VOICE_H = 128                 // the chips, and under them (up to two lines) the voice she really speaks with
 private const val NOTES_Y = 150
+private const val WAKE_LIST_Y = 150
+private const val WAKE_ROW = 72
+private const val SERVICES_Y = VOICE_Y + VOICE_H + 236
+private const val SERVICE_ROW = 40
 private const val METER_X = 568
 private const val BAR_STEP = 14
 private const val ROWS = 6
+private const val CONFIRM_MS = 4_000L
 private const val ROW_H = 72

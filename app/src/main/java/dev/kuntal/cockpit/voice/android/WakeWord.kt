@@ -3,6 +3,7 @@ package dev.kuntal.cockpit.voice.android
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.voice.core.WakeCheck
 import dev.kuntal.cockpit.voice.core.WakePhrase
 import dev.kuntal.cockpit.voice.core.WakeRetry
@@ -28,14 +29,15 @@ import kotlinx.coroutines.flow.update
  * steering key. Now it tries again after [WakeRetry.delayMs] (2 s, 5 s, 15 s, then every minute), and only while still [wanted]:
  * a retry never takes the mic while Meg is listening for a command.
  *
- * [phrases] gives the ids of the wake phrases turned on (Settings); it is read each time the loop is armed, so a change applies the
- * next time she starts listening, with no restart.
+ * [phrases] gives the ids of the wake phrases turned on (Settings > Meg > Wake phrases). It is read when the loop is armed, and the
+ * loop checks it on every read of the mic: a change ends the loop and a new one starts with the new grammar, so it applies at once.
+ * With every phrase off the mic stays closed, and the setting is looked at again every [RECHECK_MS].
  */
 class WakeWord(
     private val ctx: Context,
     private val onWake: () -> Unit,
     private val onStatus: (String) -> Unit = {},
-    private val phrases: () -> Set<String> = { WakePhrase.DEFAULT_IDS },
+    private val phrases: () -> Set<String> = { SettingsStore.get(ctx).flow.value.wakePhrases },
 ) : WakeEar {
     private var model: Model? = null
     private var mic: WakeMic? = null           // main thread: the running loop
@@ -50,6 +52,7 @@ class WakeWord(
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var failures = 0                   // main thread: failures since the wake word last heard anything
     private val retry = Runnable { if (wanted) start() }
+    private val recheck = Runnable { model?.let { if (wanted) listen(it) } }
     private val _check = MutableStateFlow(WakeCheck())
     /** For Settings > Meg: status, mic level and the words last heard. Written from the mic thread too (update is atomic). */
     override val check: StateFlow<WakeCheck> = _check
@@ -92,6 +95,7 @@ class WakeWord(
         if (wanted) status("paused")
         wanted = false
         main.removeCallbacks(retry)
+        main.removeCallbacks(recheck)
         drop()
     }
 
@@ -110,12 +114,17 @@ class WakeWord(
     private fun listen(m: Model) {
         if (mic != null) return
         val g = generation
-        val enabled = WakePhrase.options(phrases())
-        val grammar = WakePhrase.grammar(enabled)
+        val ids = phrases()
+        val enabled = WakePhrase.options(ids)
         _check.update { it.copy(phrases = enabled.map { o -> o.label }) }
+        if (enabled.isEmpty()) {
+            if (_check.value.status != NO_PHRASES) status(NO_PHRASES)
+            main.removeCallbacks(recheck); main.postDelayed(recheck, RECHECK_MS); return
+        }
+        val grammar = WakePhrase.grammar(enabled)
         // Callbacks come on the loop thread; each hops to the main thread and is dropped once this loop is no longer the current one.
         val loop = WakeMic(
-            phrases = enabled,
+            arm = WakeArm(enabled, changed = { phrases() != ids }, onChanged = { main.post { if (g == generation) { drop(); if (wanted) listen(m) } } }),
             recognizers = {
                 val rate = WakeMic.SAMPLE_RATE.toFloat()
                 reuse(m, grammar) ?: WakeRecognizers(quick = Recognizer(m, rate, grammar), full = Recognizer(m, rate), grammar = grammar)
@@ -169,6 +178,8 @@ class WakeWord(
     companion object {
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 30_000
+        private const val NO_PHRASES = "no-phrases"
+        private const val RECHECK_MS = 2_000L          // every phrase off: how often to look whether one was turned on
         const val MODEL_NAME = "vosk-model-small-en-in-0.4"
         const val MODEL_URL = "https://alphacephei.com/vosk/models/$MODEL_NAME.zip"
     }

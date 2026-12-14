@@ -42,9 +42,8 @@ import dev.kuntal.cockpit.voice.core.TurnDeadline
 import dev.kuntal.cockpit.voice.core.VoiceStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.Executors
 
 /** What Meg may change inside the cockpit app. The app registers itself while it is composed (CockpitApp). */
@@ -82,6 +81,8 @@ interface MegCarHost {
     fun markServiced(item: String): Boolean = false
     /** The last scored drive, for "how was my drive". Called off the main thread; null when no drive has a score. */
     fun drive(): DriveFacts? = null
+    /** What the player is playing, for her chat ("Tum Hi Ho by Arijit Singh"). Called off the main thread; null when nothing. */
+    fun playing(): String? = null
 }
 
 /**
@@ -115,8 +116,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private val brain: Brain = parts.brain ?: BrainClient(BrainClient.online(ctx))
     // WakeWord already hands the wake to the main thread and drops it when paused meanwhile: a second post let a car alert start
     // in between, which the wake then cut off.
-    private val wake: WakeEar = parts.wake
-        ?: WakeWord(ctx, onWake = { begin(byVoice = true) }, onStatus = { s -> _wakeStatus.value = s }, phrases = { settings.flow.value.megWakePhrases })
+    private val wake: WakeEar = parts.wake ?: WakeWord(ctx, onWake = { begin(byVoice = true) }, onStatus = { s -> _wakeStatus.value = s })
     /** Planning reads the phone book for "call X": on a big book that froze the UI, so it runs on its own thread. */
     private val offMain = OffMain(Executors.newSingleThreadExecutor { r -> Thread(r, "meg-plan").apply { isDaemon = true } }) { main.post(it) }
 
@@ -134,6 +134,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private var answeredQ: Question? = null    // the question the words being planned answer; null for a fresh command
     private var asked = ""                     // what she asked last, shown above the cards while she listens for the answer
     private var followUps = 0                  // chat replies in a row that reopened the mic by themselves
+    private var chatAsked = false              // her chat asked the driver something: what comes next is the answer
     private var listenUntil = 0L               // the latest a listen may run, partials or not
     private var byVoice = false                // this turn was opened by the wake word, not a tap or the key: see [ReplyGate]
     private var turn = 0                       // bumps on every new turn and on close, so a stale callback from an old one is ignored
@@ -142,6 +143,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private val arming = WakeArming(main, wake, inCall) { _ui.value == MegUi.Idle }
     /** A call that starts mid-turn ends it: she stops listening and talking, and nothing still pending is carried out. */
     private val callWatch = CallWatch({ inCall() }, { r, ms -> main.postDelayed(r, ms) }) { close() }
+
+    private val world = MegWorld(ctx)
 
     /** Arms "Hey Meg". Called when the app starts and after every turn. */
     fun arm() { if (_ui.value == MegUi.Idle) armWake() }
@@ -178,10 +181,12 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         brain.cancel()
         speaker.stop()
         speaker.prepare()                                   // the voice engine starts while the driver speaks, not at app start
+        if (chat) world.refresh()                           // where the car is and the weather, ready by the time she answers
         wake.pause()
         callWatch.start()
         if (!answering) {
             question = null; after = emptyList(); misses = 0; reasks = 0; questionLang = Lang.En; asked = ""; this.byVoice = byVoice
+            chatAsked = false
             if (!followingUp) followUps = 0
         }
         val listening = MegUi.Listening("", answering, if (answering) asked else "", question?.options.orEmpty())
@@ -234,6 +239,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         val lang: Lang
         val plan: () -> Outcome
         answeredQ = q
+        val answeringChat = chatAsked
+        chatAsked = false
         if (q != null) {
             question = null; lang = questionLang
             val rest = after; after = emptyList()
@@ -244,7 +251,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             val canChat = chat && brain.hasKey
             // A wake by voice that led to talk she cannot act on (or chat about) was most likely not for her: she closes silently.
             // Not a command: the brain answers (and acts, through the same grammar). With chat off she says only quick commands work.
-            if (!ReplyGate.replies(byVoice, answering = false, text, parsed?.command, canChat)) { close(); return }
+            if (!ReplyGate.replies(byVoice, answering = answeringChat, text, parsed?.command, canChat)) { close(); return }
             if (parsed == null) { if (chat) chats.talk(text, spoken) else finishWith(text, Replies(spoken).offlineOnly(), spoken); return }
             if (parsed.command == MegCommand.Cancel) { close(); return }
             lang = parsed.lang
@@ -272,6 +279,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         override fun chatted(heard: String, words: BrainReply) {
             val t = turn
             remember(heard, words.text)
+            // A question of hers reopens the mic too: counted with the follow-ups, so a chain of them always ends.
+            if (words.asks && followUps < MAX_CHAT_TURNS) { followUps++; chatAsks(heard, words); return }
             show(MegUi.Speaking(heard, words.text))
             // With chat still on she listens again, so the talk can go on; silence then ends it without a word. Only a few times in
             // a row: radio or passengers talking would otherwise keep her answering forever.
@@ -281,6 +290,20 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         }
     }
     private val chats = MegChat(brain, chatTurn) { facts(host) }
+
+    /**
+     * Her chat asked the driver something ("Coffee or chai?"): the "your turn" state, as for the planner's own questions. The
+     * question stays on screen, she listens for the answer with the reply gate open (a short "haan" is not dropped), one gentle
+     * "didn't catch that" at most, then she closes quietly.
+     */
+    private fun chatAsks(heard: String, words: BrainReply) {
+        val t = turn
+        asked = words.text
+        show(MegUi.Asking(heard, words.text, "", emptyList()))
+        speaker.speak(words.text, LocalGrammar.detectLang(words.text), words.mood) {
+            main.post { if (t == turn) { chatAsked = true; begin(answering = true) } }
+        }
+    }
 
     private var followingUp = false
 
@@ -293,8 +316,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     /** What she knows when she chats. Off the main thread: the car's readings may be read from the vehicle source. */
     private fun facts(h: MegHost?) = BrainFacts(
-        time = SimpleDateFormat("EEEE, h:mm a", Locale.US).format(Date()),
-        car = h?.car(), nav = nav, memos = memos.all(), seed = sparks.nextInt(),
+        time = MegHarness.now(System.currentTimeMillis(), TimeZone.getDefault().id),
+        car = h?.car(), nav = nav, memos = memos.all(), seed = sparks.nextInt(), playing = h?.playing(), world = world.sentence(),
     )
 
     private val sparks = java.util.Random()
@@ -307,7 +330,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     private fun missed(code: Int) {
         val quiet = code == SpeechRecognizer.ERROR_NO_MATCH || code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-        val asked = ReplyGate.asksAgain(byVoice, answering = question != null)
+        val asked = ReplyGate.asksAgain(byVoice, answering = question != null || chatAsked)
         when {
             // A wake by voice that heard nothing usable was most likely not for her: no "I couldn't hear you" out of the blue.
             !asked && code != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> close()
@@ -333,6 +356,12 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             is Outcome.Done -> done(out, heard, lang, talk)
             is Outcome.Ask -> ask(out, heard, lang)
             is Outcome.Say -> if (talk != null) chats.tell(talk, out, null, heard, lang) else finishWith(heard, out.says, lang)
+            // Not the grammar's after all ("what's the weather"): the chat answers when it can, else the plain line.
+            is Outcome.Pass -> when {
+                talk != null -> chats.tell(talk, out, null, heard, lang)
+                chat && brain.hasKey -> { show(MegUi.Working(heard)); chats.talk(heard, lang) }
+                else -> finishWith(heard, out.fallback, lang, keep = false)
+            }
             Outcome.Close -> close()
         }
     }
@@ -372,7 +401,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         return PlanContext(
             lang, contacts = { ContactsReader.read(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
             car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() }, drive = { h?.drive() },
-            memos = { memos.all() }, nowMs = { System.currentTimeMillis() },
+            memos = { memos.all() }, nowMs = { System.currentTimeMillis() }, zone = TimeZone.getDefault().id,
         )
     }
 
@@ -398,7 +427,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
      * Meg asks first (a routine trip): [says] is spoken, then she listens for the answer to [q] as in any turn. Only when
      * [canAnnounce]. False when she could not ask now.
      */
-    fun offer(says: String, q: Question, lang: Lang = Lang.En): Boolean {
+    fun offer(says: String, q: Question, lang: Lang = Lang.En, hint: String = Replies(lang).hintYesNo()): Boolean {
         if (!canAnnounce || !speech.available) return false
         val t = ++turn
         wake.pause()
@@ -406,9 +435,19 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         speaker.prepare()
         byVoice = false; misses = 0; reasks = 0
         question = q; questionLang = lang; after = emptyList(); asked = says
-        show(MegUi.Asking("", says, Replies(lang).hintYesNo(), q.options))
+        show(MegUi.Asking("", says, hint, q.options))
         speaker.speak(says, lang, Mood.Warm) { main.post { if (t == turn) begin(answering = true) } }
         return true
+    }
+
+    /**
+     * The split screen's Set destination: she asks "Where to?" and waits for the answer, asking again (at most [MAX_REASKS] times)
+     * until a place is clear, then navigates through the planner as for "navigate to ...". False when she cannot ask now (a turn
+     * or a call is going on, or there is no recogniser).
+     */
+    fun askDestination(lang: Lang = Lang.En): Boolean {
+        val r = Replies(lang)
+        return offer(r.whereTo(), Question.Destination, lang, r.hintWhereTo())
     }
 
     /**
@@ -488,6 +527,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         const val CALL_POLL_MS = WakeArming.POLL_MS
         /** Chat replies in a row after which she stops reopening the mic by herself. */
         const val MAX_FOLLOW_UPS = 2
+        /** Her own questions and follow-ups in a row, at most: past this she answers and closes. */
+        const val MAX_CHAT_TURNS = 4
         private val ORDINALS = listOf("first", "second", "third")
     }
 }

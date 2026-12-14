@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -48,7 +49,7 @@ private enum class PhoneTab(val label: String) { Recents("Recents"), Contacts("C
  */
 @Composable
 fun PhoneDemoScreen(call: DemoCall?, onCall: (DemoContact) -> Unit, onEnd: () -> Unit, onNotice: (String) -> Unit) {
-    if (call != null) { PhoneCallScreen(call, onEnd); return }
+    if (call != null) { PhoneCallScreen(call, onEnd, onNotice); return }
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     var tab by rememberSaveable { mutableStateOf(PhoneTab.Recents) }
@@ -70,7 +71,7 @@ fun PhoneDemoScreen(call: DemoCall?, onCall: (DemoContact) -> Unit, onEnd: () ->
         val keys = listOf("1" to "", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "*" to "", "0" to "+", "#" to "")
         keys.forEachIndexed { i, (d, l) ->
             val x = 40 + 149.5f * (i % 3); val y = 275 + 97 * (i / 3)
-            Box(Modifier.at(x.toInt(), y).size(139.dp, 84.dp).background(p.sky.copy(alpha = .12f), RoundedCornerShape(22.dp)).tap { dialed = PhoneDemo.key(dialed, if (d == "0" && false) '+' else d[0]) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.at(x.toInt(), y).size(139.dp, 84.dp).background(p.sky.copy(alpha = .12f), RoundedCornerShape(22.dp)).tap { dialed = PhoneDemo.key(dialed, d[0]) }, contentAlignment = Alignment.Center) {
                 Txt(d, 44, 44, p.text, Modifier.at(0, -14), cond, FontWeight.Bold, align = TextAlign.Center)
                 if (l.isNotEmpty()) Txt(l, 18, 22, p.dim, Modifier.at(0, 24), align = TextAlign.Center)
             }
@@ -91,7 +92,7 @@ fun PhoneDemoScreen(call: DemoCall?, onCall: (DemoContact) -> Unit, onEnd: () ->
                 if (ini.isEmpty()) Icon(Ic.User, 26, p.dim) else Txt(ini, 24, 28, p.text, family = cond, weight = FontWeight.ExtraBold)
             }
             Row(Modifier.at(608, y + 14), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Txt(e.contact.name, 23, 28, p.text, weight = FontWeight.SemiBold)
+                Txt(e.contact.name, 23, 28, p.text, Modifier.widthIn(max = 300.dp), weight = FontWeight.SemiBold, maxLines = 1)      // clear of the time
                 // a cyan outline, not the amber block: amber is kept for warnings
                 if (e.missed) Row(
                     Modifier.size(80.dp, 28.dp).pill(border = p.cyan),
@@ -115,7 +116,7 @@ fun PhoneDemoScreen(call: DemoCall?, onCall: (DemoContact) -> Unit, onEnd: () ->
 
 /** The in-call face of the Phone demo: caller, a ticking timer, six toggles, a volume bar and End call. */
 @Composable
-private fun PhoneCallScreen(call: DemoCall, onEnd: () -> Unit) {
+private fun PhoneCallScreen(call: DemoCall, onEnd: () -> Unit, onNotice: (String) -> Unit) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     var secs by remember { mutableIntStateOf(if (DebugHooks.snapshot) 42 else 0) }
@@ -138,16 +139,20 @@ private fun PhoneCallScreen(call: DemoCall, onEnd: () -> Unit) {
         }
         DemoMark(48, 150)
         val parts = name.split(' ').let { if (it.size == 2) it else listOf(name) }
-        Txt(parts.getOrElse(0) { "" }, 76, 76, p.text, Modifier.at(322, 304), cond, FontWeight.SemiBold)
-        if (parts.size > 1) Txt(parts[1], 76, 76, p.text, Modifier.at(322, 380), cond, FontWeight.SemiBold)
+        // a long name stays inside the card (it ends at 584, the tiles start at 608): smaller type for a long part, then an ellipsis
+        val nameSize = if (parts.maxOf { it.length } > NAME_FIT) 52 else 76
+        Txt(parts.getOrElse(0) { "" }, nameSize, 76, p.text, Modifier.at(322, 304).width(246.dp), cond, FontWeight.SemiBold, maxLines = 1)
+        if (parts.size > 1) Txt(parts[1], nameSize, 76, p.text, Modifier.at(322, 380).width(246.dp), cond, FontWeight.SemiBold, maxLines = 1)
         Txt(call.contact.number, 28, 34, p.text, Modifier.at(322, 464), cond, FontWeight.SemiBold, tnum = true)
         LiveTxt({ PhoneDemo.timer(secs) }, 64, 58, p.text, Modifier.at(48, 641), cond, FontWeight.SemiBold, tnum = true)
         SegSlider(48, 708, 512, 14, 40, frac = { 0.75f })
 
         val tiles = listOf(
-            Triple("Mute", Ic.Mute, muted) to { muted = !muted }, Triple("Keypad", Ic.Grid, false) to { },
+            // three of the six did nothing at all on a tap: each now says it is not part of the demo
+            Triple("Mute", Ic.Mute, muted) to { muted = !muted }, Triple("Keypad", Ic.Grid, false) to { onNotice("The keypad is not part of the demo") },
             Triple("Speaker", Ic.Vol, speaker) to { speaker = !speaker }, Triple("Hold", Ic.Pause, hold) to { hold = !hold },
-            Triple("Add call", Ic.Plus, false) to { }, Triple("Phone", Ic.Phone, false) to { },
+            Triple("Add call", Ic.Plus, false) to { onNotice("Adding a call is not part of the demo") },
+            Triple("Phone", Ic.Phone, false) to { onNotice("Switching to the handset is not part of the demo") },
         )
         tiles.forEachIndexed { i, (t, act) ->
             val (label, ic, on) = t
@@ -162,6 +167,8 @@ private fun PhoneCallScreen(call: DemoCall, onEnd: () -> Unit) {
         }
     }
 }
+
+private const val NAME_FIT = 7
 
 @Composable
 private fun Column2(content: @Composable () -> Unit) = androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }

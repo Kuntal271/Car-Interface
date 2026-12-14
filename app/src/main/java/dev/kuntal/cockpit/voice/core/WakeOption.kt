@@ -12,7 +12,8 @@ package dev.kuntal.cockpit.voice.core
  *   sit between greeting and name ("hey there make").
  * - [trustRepeat]: the grammar proposing this phrase twice in a few seconds wakes her even if the confirming pass disagrees. Only
  *   for a phrase measured that way on recorded speech.
- * - [falseWakes] is the measured note for docs and Settings: how often ordinary talk wakes her with this phrase.
+ * - [note] is the one short line Settings > Meg > Wake phrases shows under the phrase; [falseWakes] is the measured detail behind it
+ *   (docs/VOICE.md 3.2), how often ordinary talk wakes her with this phrase.
  */
 data class WakeOption(
     val id: String,
@@ -24,6 +25,7 @@ data class WakeOption(
     val oneWordBetween: Boolean = false,
     val trustRepeat: Boolean = false,
     val onByDefault: Boolean = false,
+    val note: String,
     val falseWakes: String,
 ) {
     val alone: Boolean get() = greetings.isEmpty()

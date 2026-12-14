@@ -18,7 +18,7 @@ class SettingsTest {
         val s = Settings(
             theme = ThemeId.Midnight, clock = ClockFormat.H12, motion = MotionMode.Reduced, speedUnit = SpeedUnit.MPH,
             pressureUnit = PressureUnit.PSI, tempUnit = TempUnit.F, source = SourceKind.ObdBluetooth,
-            tcpHost = "10.0.2.2", tcpPort = 35001, btAddress = "AA:BB:CC:DD:EE:FF", btName = "OBDII",
+            lastObd = SourceKind.ObdBluetooth, tcpHost = "10.0.2.2", tcpPort = 35001, btAddress = "AA:BB:CC:DD:EE:FF", btName = "OBDII",
             redlineRpm = 6200, tachMaxRpm = 8000, shiftRpm = 5500, speedScaleKmh = 240, perfOverlay = true,
         )
         assertEquals(s, Settings.fromMap(s.toMap()))
@@ -26,7 +26,8 @@ class SettingsTest {
 
     @Test fun unknownOrBrokenValuesFallBackToDefaults() {
         val s = Settings.fromMap(mapOf("theme" to "purple", "speed" to "furlongs", "redline" to "abc", "tcpPort" to "-4", "source" to "42"))
-        assertEquals(Settings(), s)
+        // a theme id this version does not know is kept for the version that does (it is drawn as the default look)
+        assertEquals(Settings(theme = ThemeId("purple")), s)
     }
 
     @Test fun missingKeysUseDefaults() = assertEquals(Settings(), Settings.fromMap(emptyMap()))

@@ -162,4 +162,14 @@ class MegBrainTest {
         assertNull(MegBrain.reply("The driver said hi so I should respond warmly."))
         assertEquals(Mood.Playful, MegBrain.reply("[playfully] Driver, you again?")!!.mood)
     }
+
+    @Test fun aReplyThatWaitsForTheDriverIsMarked() {
+        val r = MegBrain.reply("[warmly] [asking] Airport or the railway station?")!!
+        assertTrue(r.asks)
+        assertEquals(Mood.Warm, r.mood)
+        assertEquals("Airport or the railway station?", r.text)
+        assertTrue(MegBrain.reply("[asking][playfully] So, chai or coffee")!!.asks)
+        assertTrue(MegBrain.reply("Want me to find one?")!!.asks)
+        assertFalse(MegBrain.reply("[cheerfully] Done, enjoy the ride.")!!.asks)
+    }
 }

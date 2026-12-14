@@ -20,6 +20,7 @@ data class WakeCheck(
     /** The status in a few words. */
     fun state(): String = when {
         status == "listening" -> "Listening for " + listeningFor()
+        status == "no-phrases" -> "Every wake phrase is off: the steering key and the mic button still call her"
         status == "paused" -> "Paused while Meg listens or talks"
         status == "loading" -> "Loading the voice model"
         status == "downloading" -> "Downloading the voice model (37 MB, once)"

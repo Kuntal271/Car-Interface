@@ -160,7 +160,7 @@ class MegBenchTest {
         File(dir, "answers.jsonl").printWriter().use { w ->
             results.forEach { r ->
                 w.println(JSONObject().put("id", r.row.id).put("said", r.row.said).put("expect", r.row.expect)
-                    .put("first", r.first?.reply?.text).put("commands", r.first?.commands.orEmpty().joinToString(" | "))
+                    .put("first", r.first?.reply?.text).put("asks", r.first?.reply?.asks == true).put("commands", r.first?.commands.orEmpty().joinToString(" | "))
                     .put("acts", r.acts.joinToString(",")).put("final", r.final).put("round2", r.round2)
                     .put("ms1", r.ms1).put("ms2", r.ms2).put("flags", r.flags.joinToString(",")))
             }

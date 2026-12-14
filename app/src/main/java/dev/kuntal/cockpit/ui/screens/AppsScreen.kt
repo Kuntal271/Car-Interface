@@ -1,5 +1,9 @@
 package dev.kuntal.cockpit.ui.screens
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -18,6 +22,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -37,6 +45,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.kuntal.cockpit.data.AppEntry
 import dev.kuntal.cockpit.data.AppIndex
 import dev.kuntal.cockpit.ui.components.Ic
@@ -50,6 +62,9 @@ import dev.kuntal.cockpit.ui.components.tile
 import dev.kuntal.cockpit.ui.shell.InstalledApps
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -59,6 +74,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun AppsScreen(
     apps: List<AppEntry>, recents: List<String>, onLaunch: (AppEntry) -> Unit,
+    /** The first read of the app list is still running: an empty [apps] then means "wait", not "this unit has no apps". */
+    loading: Boolean = apps.isEmpty(),
     /** The last side-by-side pair as "Maps + YouTube Music", or null when either app is gone. */
     lastPair: String? = null,
     onLastPair: () -> Unit = {},
@@ -67,14 +84,16 @@ fun AppsScreen(
     val p = LocalPalette.current
     var query by rememberSaveable { mutableStateOf("") }
     var picking by rememberSaveable { mutableStateOf(false) }       // "Side by side": the next two taps pick the left and right app
-    var first by remember { mutableStateOf<AppEntry?>(null) }
+    var picked by remember { mutableStateOf<AppEntry?>(null) }
+    // The left app of a pick in progress, while it is still installed: one removed meanwhile is un-picked instead of being split with.
+    val first = picked?.takeIf { f -> apps.any { it.same(f) } }
     fun tapped(a: AppEntry) {
         val l = first
         when {
             !picking -> onLaunch(a)
-            l == null -> first = a
-            l.pkg == a.pkg -> first = null                              // the same tile again: un-pick it
-            else -> { picking = false; first = null; onSplit(l, a) }
+            l == null -> picked = a
+            l.same(a) -> picked = null                                  // the same tile again: un-pick it
+            else -> { picking = false; picked = null; onSplit(l, a) }
         }
     }
     val index = remember(apps) { AppIndex.Search(apps) }                      // sorted + keyed once per list, not per keystroke
@@ -99,24 +118,13 @@ fun AppsScreen(
             if (query.isNotEmpty()) Box(Modifier.size(56.dp).tap { query = "" }, contentAlignment = Alignment.Center) { Icon(Ic.Close, 24, p.dim) }
         }
         OptionChip(560, 80, 176, if (picking) "Cancel" else "Side by side", Ic.Split, picking, {
-            picking = !picking; first = null
+            picking = !picking; picked = null
         }, h = 56)
         if (picking) Box { SplitHint(first, lastPair) { picking = false; onLastPair() } }
-        // legend + count, right aligned to the 1144 edge
-        else Row(
-            Modifier.at(744, 80).size(400.dp, 56.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Diamond(Modifier.size(10.dp))
-                Txt("Recent", 19, 21, p.dim)
-            }
-            if (apps.isNotEmpty()) Txt(if (query.isEmpty()) "${apps.size} apps" else "${shown.size} of ${apps.size}", 19, 21, p.dim)
-        }
+        else Legend(apps.size, shown.size, query.isEmpty(), recents.isNotEmpty())
 
-        // an empty list is the first query still running (every unit has launchable apps), not "nothing matches"
         if (apps.isEmpty()) {
-            Txt("Loading apps\u2026", 24, 30, p.dim, Modifier.at(24, 400).width(1120.dp), align = TextAlign.Center)
+            NoApps(loading)
         } else if (shown.isEmpty()) {
             Txt("No apps match \u201C$query\u201D", 24, 30, p.dim, Modifier.at(24, 400).width(1120.dp), align = TextAlign.Center)
         } else {
@@ -124,13 +132,85 @@ fun AppsScreen(
                 columns = GridCells.Fixed(6), modifier = Modifier.at(24, 148).size(1120.dp, 628.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(shown, key = { it.pkg + "/" + it.activity }) { a -> AppTile(a, recent = a.pkg in recents, picked = first?.pkg == a.pkg) { tapped(a) } }
+                items(shown, key = { it.pkg + "/" + it.activity }) { a ->
+                    AppTile(a, recent = a.pkg in recents, picked = first?.same(a) == true) { tapped(a) }
+                }
             }
         }
     }
 }
 
 private fun Modifier.weightFill(): Modifier = this.width(340.dp)
+
+private const val BURST_MS = 300L
+
+/** The key to the diamonds (only when some tile carries one) and the count, right aligned to the 1144 edge. */
+@Composable
+private fun Legend(total: Int, shown: Int, all: Boolean, anyRecent: Boolean) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.at(744, 80).size(400.dp, 56.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (anyRecent && total > 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Diamond(Modifier.size(10.dp))
+            Txt("Recent", 19, 21, p.dim)
+        }
+        if (total > 0) Txt(if (all) "$total apps" else "$shown of $total", 19, 21, p.dim)
+    }
+}
+
+/** No tiles: the first read still running, or a unit that really has nothing to launch (it used to say "Loading" for ever). */
+@Composable
+private fun NoApps(loading: Boolean) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    if (loading) {
+        Txt("Loading apps\u2026", 24, 30, p.dim, Modifier.at(24, 400).width(1120.dp), align = TextAlign.Center)
+    } else {
+        Txt("No apps to show", 24, 30, p.text, Modifier.at(24, 372).width(1120.dp), align = TextAlign.Center, weight = FontWeight.SemiBold)
+        Txt("Apps installed on this unit appear here as soon as they are added.", 20, 26, p.dim,
+            Modifier.at(24, 412).width(1120.dp), align = TextAlign.Center)
+    }
+}
+
+/** One tile is one launcher activity: an app with two (a phone app with Contacts) has two tiles, and picking one is not picking both. */
+private fun AppEntry.same(o: AppEntry) = pkg == o.pkg && activity == o.activity
+
+/**
+ * The launchable apps, null until the first read finishes. Read again whenever an app is installed, updated or removed and whenever
+ * Cockpit comes back to the front: the list used to be read once per visit, so an app removed while Apps was open stayed as a tile
+ * that answered "Couldn't open", and a unit with no apps said "Loading apps" for ever.
+ */
+@Composable
+fun rememberInstalledApps(io: CoroutineDispatcher = Dispatchers.IO): State<List<AppEntry>?> {
+    val ctx = LocalContext.current
+    var reads by remember { mutableIntStateOf(0) }
+    DisposableEffect(ctx) {
+        val r = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { reads++ } }
+        val f = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED); addAction(Intent.ACTION_PACKAGE_REPLACED); addDataScheme("package")
+        }
+        // Package broadcasts are protected (only the system sends them), so an exported receiver lets no app fake one.
+        val ok = runCatching { ContextCompat.registerReceiver(ctx, r, f, ContextCompat.RECEIVER_EXPORTED) }.isSuccess
+        onDispose { if (ok) runCatching { ctx.unregisterReceiver(r) } }
+    }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        var first = true
+        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) { if (first) first = false else reads++ } }
+        owner.lifecycle.addObserver(o)
+        onDispose { owner.lifecycle.removeObserver(o) }
+    }
+    val apps = remember { mutableStateOf(InstalledApps.lastQuery.takeIf { it.isNotEmpty() }) }
+    // One app update sends removed, added and replaced in a row: wait for the burst to end, then read once (each read is a binder
+    // call that cannot be cancelled half way, and three in parallel could finish out of order).
+    LaunchedEffect(reads) {
+        if (reads > 0) delay(BURST_MS)
+        apps.value = withContext(io) { InstalledApps.query(ctx) }
+    }
+    return apps
+}
 
 @Composable
 private fun AppTile(app: AppEntry, recent: Boolean, picked: Boolean, onClick: () -> Unit) {
@@ -158,7 +238,11 @@ private fun SplitHint(first: AppEntry?, lastPair: String?, onLastPair: () -> Uni
         horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically,
     ) {
         if (first != null) {
-            Txt("Left: ${first.label} \u00B7 now the right app", 19, 21, p.text, maxLines = 1)
+            // what to do first, then which app is on the left: a long name used to push the instruction out of the box
+            androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.End) {
+                Txt("Now pick the right app", 19, 23, p.text, weight = FontWeight.SemiBold, maxLines = 1)
+                Txt("Left: ${first.label}", 17, 21, p.dim, maxLines = 1)
+            }
         } else {
             if (lastPair != null) {
                 Box(Modifier.height(44.dp).pill(border = p.cyan).tap(onLastPair).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {

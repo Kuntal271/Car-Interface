@@ -61,7 +61,7 @@ class AddressBoxTest {
 
     private companion object {
         val HOST = 622f to 484f
-        val PORT = 932f to 484f
+        val PORT = 1040f to 484f          // the port box ends at the card's content edge (X + 548, 160 wide)
         const val SETTLE = 300L
         const val PAUSE_STEPS = 15
         const val STEP_MS = 100L

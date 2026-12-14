@@ -38,4 +38,7 @@ class WakeCheckTest {
         // One phrase: the line reads as it always did.
         assertEquals("Last heard “hey meg”: woke Meg", WakeCheck("listening", heard = "hey meg", woke = true, by = "Hey Meg").heardLine())
     }
+
+    @Test fun everyPhraseOffIsSaidPlainly() =
+        assertTrue(WakeCheck("no-phrases", phrases = emptyList()).state().startsWith("Every wake phrase is off"))
 }

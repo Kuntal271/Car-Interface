@@ -66,7 +66,7 @@ object ActForms {
         is MegCommand.OpenScreen, is MegCommand.Split, is MegCommand.ShowApp -> screen(c)
         MegCommand.CarHealth, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
         is MegCommand.MarkServiced -> car(c)
-        is MegCommand.Multi, MegCommand.Identity, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick -> null
+        is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick -> null
     }
 
     private fun route(c: MegCommand) = when (c) {

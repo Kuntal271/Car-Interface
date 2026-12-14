@@ -2,9 +2,9 @@ package dev.kuntal.cockpit.voice.core
 
 /**
  * Decides whether a transcript from the on-device recogniser holds a wake phrase. [ALL] is the table of phrases the owner can turn
- * on (Settings, `megWakePhrases`); the Vosk grammar and both matchers are generated from it. "Hey Meg" is the original: the small
- * Indian-English model writes "Meg" in a few ways, and requiring a greeting right before it keeps ordinary speech ("message", "mega",
- * a song lyric with "Meg" alone) from waking her. Measured in docs/VOICE.md 3.2 and WakeFalseWakeTest.
+ * on (Settings > Meg > Wake phrases, stored as `Settings.wakePhrases`); the Vosk grammar and both matchers are generated from it.
+ * "Hey Meg" is the original: the small Indian-English model writes "Meg" in a few ways, and requiring a greeting right before it
+ * keeps ordinary speech ("message", "mega", a song lyric with "Meg" alone) from waking her. Measured in docs/VOICE.md 3.2 and WakeFalseWakeTest.
  */
 object WakePhrase {
     private val GREETINGS = listOf("hey", "hi", "okay", "ok", "hay", "he")
@@ -18,7 +18,8 @@ object WakePhrase {
         looseGreetings = GREETINGS + listOf("hai", "a", "hello", "high"),
         looseNames = MEG + listOf("make", "mac", "mack", "meck", "mig", "mug", "mega", "maggie", "mike", "mec", "mex"),
         oneWordBetween = true, trustRepeat = true, onByDefault = true,
-        falseWakes = "6 of 282 recorded non-wake clips (acoustic); 1 of 140 sentences as text (\"hey make sure...\")",
+        note = "Rarely wakes her by mistake",
+        falseWakes = "6 of 282 recorded clips; 5 of 140 hard sentences as text (its sound-alikes: \"hey make sure\", \"a mag light\")",
     )
 
     /** Every phrase the owner can choose, in the order Settings lists them. */
@@ -26,20 +27,24 @@ object WakePhrase {
         HEY_MEG,
         WakeOption(
             id = "meg", label = "Meg", greetings = emptyList(), names = MEG_ALONE,
+            note = "First thing said, then a command or a pause",
             falseWakes = "0 of 140 sentences as text; the grammar proposes a lone name far more often, so real audio will be worse",
         ),
         WakeOption(
             id = "hey_girl", label = "Hey girl", greetings = SHORT_GREETINGS, names = listOf("girl"),
             looseGreetings = SHORT_GREETINGS + listOf("hello", "high"), looseNames = listOf("girl", "gal"),
+            note = "Also how people greet a friend",
             falseWakes = "1 of 140 sentences as text: it is also how people greet a friend",
         ),
         WakeOption(
             id = "girl", label = "Girl", greetings = emptyList(), names = listOf("girl"),
+            note = "First thing said, then a command or a pause",
             falseWakes = "1 of 140 sentences as text (\"girl take your bag\")",
         ),
         WakeOption(
             id = "hey_ai", label = "Hey AI", greetings = SHORT_GREETINGS, names = listOf("ai", "a i"),
             looseNames = listOf("ai", "a i", "aye"),
+            note = "Often misheard, so she may not wake",
             falseWakes = "1 of 140 sentences as text (\"hey ai is everywhere\"); the free-form model rarely writes \"ai\", so she may miss it",
         ),
     )
@@ -47,14 +52,11 @@ object WakePhrase {
     val DEFAULT: List<WakeOption> = ALL.filter { it.onByDefault }
     val DEFAULT_IDS: Set<String> = DEFAULT.map { it.id }.toSet()
 
-    /** The phrases for a stored choice, in table order; an empty or unknown choice is the default, so she is never left deaf. */
-    fun options(ids: Set<String>): List<WakeOption> = ALL.filter { it.id in ids }.ifEmpty { DEFAULT }
-
-    /** The stored form of a choice: known ids in table order, comma separated. */
-    fun text(ids: Set<String>): String = ALL.filter { it.id in ids }.joinToString(",") { it.id }
-
-    /** The stored form read back; anything unreadable (another version, a hand-edited file) is the default. */
-    fun parse(stored: String?): Set<String> = options(stored.orEmpty().split(",").map { it.trim() }.toSet()).map { it.id }.toSet()
+    /**
+     * The phrases for the stored choice (Settings `wakePhrases`), in table order; unknown ids are skipped. Empty is a real choice:
+     * every phrase off, and the steering key and the mic button still call her.
+     */
+    fun options(ids: Set<String>): List<WakeOption> = ALL.filter { it.id in ids }
 
     /** Zero-width characters (ZWSP, ZWNJ, ZWJ, BOM) count as a space: written between "hey" and "meg" they stand for one. */
     private val ZERO_WIDTH = Regex("[\\u200B-\\u200D\\uFEFF]")
