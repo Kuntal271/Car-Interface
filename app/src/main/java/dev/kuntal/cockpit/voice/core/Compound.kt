@@ -9,7 +9,8 @@ internal object Compound {
         val best = Memory.find(memos, q).firstOrNull()
         return when {
             best != null -> Outcome.Say(m.recall(best, ctx.nowMs()))
-            cmd.loose -> Outcome.Say(r.offlineOnly())
+            // "What's the weather", "what's the capital of France": no note, so not a note question at all. The chat answers.
+            cmd.loose -> Outcome.Pass(r.offlineOnly())
             else -> Outcome.Say(m.nothingAbout(q))
         }
     }
@@ -66,6 +67,7 @@ internal object Compound {
                     o.nav?.let { nav = it; navChanged = true }
                 }
                 is Outcome.Say -> says += o.says
+                is Outcome.Pass -> says += o.fallback
                 is Outcome.Ask -> return o.copy(
                     says = (says + o.says).joinToString(" "), before = effects + o.before, after = o.after + parts.drop(i + 1).map { withName(it, lastName) },
                     nav = if (navChanged) nav else o.nav,

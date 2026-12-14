@@ -56,6 +56,7 @@ class VoiceFuzzTest {
         is Outcome.Done -> o.says
         is Outcome.Ask -> o.says + " " + o.hint + " " + o.question.options.joinToString { it.title + it.detail }
         is Outcome.Say -> o.says
+        is Outcome.Pass -> o.fallback
         Outcome.Close -> ""
     }
 

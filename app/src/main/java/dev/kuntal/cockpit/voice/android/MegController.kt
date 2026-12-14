@@ -42,9 +42,8 @@ import dev.kuntal.cockpit.voice.core.TurnDeadline
 import dev.kuntal.cockpit.voice.core.VoiceStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.Executors
 
 /** What Meg may change inside the cockpit app. The app registers itself while it is composed (CockpitApp). */
@@ -292,7 +291,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     /** What she knows when she chats. Off the main thread: the car's readings may be read from the vehicle source. */
     private fun facts(h: MegHost?) = BrainFacts(
-        time = SimpleDateFormat("EEEE, h:mm a", Locale.US).format(Date()),
+        time = MegHarness.now(System.currentTimeMillis(), TimeZone.getDefault().id),
         car = h?.car(), nav = nav, memos = memos.all(), seed = sparks.nextInt(),
     )
 
@@ -332,6 +331,12 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             is Outcome.Done -> done(out, heard, lang, talk)
             is Outcome.Ask -> ask(out, heard, lang)
             is Outcome.Say -> if (talk != null) chats.tell(talk, out, null, heard, lang) else finishWith(heard, out.says, lang)
+            // Not the grammar's after all ("what's the weather"): the chat answers when it can, else the plain line.
+            is Outcome.Pass -> when {
+                talk != null -> chats.tell(talk, out, null, heard, lang)
+                chat && brain.hasKey -> { show(MegUi.Working(heard)); chats.talk(heard, lang) }
+                else -> finishWith(heard, out.fallback, lang, keep = false)
+            }
             Outcome.Close -> close()
         }
     }
@@ -371,7 +376,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         return PlanContext(
             lang, contacts = { ContactsReader.read(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
             car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() }, drive = { h?.drive() },
-            memos = { memos.all() }, nowMs = { System.currentTimeMillis() },
+            memos = { memos.all() }, nowMs = { System.currentTimeMillis() }, zone = TimeZone.getDefault().id,
         )
     }
 

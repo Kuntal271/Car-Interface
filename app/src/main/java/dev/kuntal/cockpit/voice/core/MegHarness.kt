@@ -53,6 +53,8 @@ object MegHarness {
                 else -> Telling.Retell("${notDone}Done. ${out.says}".trim(), out.says)
             }
             is Outcome.Say -> Telling.Retell(notDone + out.says, out.says)
+            // The model sent a phrase that is really a question for itself ("what's the ..."): it answers in the second round.
+            is Outcome.Pass -> Telling.Retell(notDone + "That is not something the car can look up; answer it yourself.", out.fallback)
             is Outcome.Ask -> Telling.Asks
             Outcome.Close -> Telling.Close
         }
@@ -71,6 +73,17 @@ object MegHarness {
             append("\nThings the driver asked you to remember: ")
             append(f.memos.takeLast(MAX_NOTES).joinToString("; ") { Memory.toYou(it.text, Lang.En) }).append('.')
         }
+    }
+
+    /**
+     * The moment as she is told it: "Monday, 14 December 2026, 7:40 PM (Asia/Kolkata, UTC+05:30)". The day and time alone left her
+     * guessing the date ("how many days to Diwali?").
+     */
+    fun now(ms: Long, zone: String): String {
+        val z = runCatching { java.time.ZoneId.of(zone) }.getOrDefault(java.time.ZoneId.of(ClockReplies.DEFAULT_ZONE))
+        val t = java.time.Instant.ofEpochMilli(ms).atZone(z)
+        val f = java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, h:mm a", Locale.ENGLISH)
+        return "${f.format(t)} ($z, UTC${t.offset.id.replace("Z", "+00:00")})"
     }
 
     /**

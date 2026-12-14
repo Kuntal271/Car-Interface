@@ -64,6 +64,11 @@ sealed interface Outcome {
         val before: List<Effect> = emptyList(), val after: List<MegCommand> = emptyList(), val nav: NavSession? = null,
     ) : Outcome
     data class Say(val says: String) : Outcome
+    /**
+     * Not the grammar's to answer after all: a "what's the ..." with no note about it, a bare "yes" with no question asked. With her
+     * chat on, the model answers (it knows far more); without it she says [fallback].
+     */
+    data class Pass(val fallback: String) : Outcome
     data object Close : Outcome
 }
 
@@ -83,6 +88,8 @@ data class PlanContext(
     /** Meg's notes and the time now, read only when a note is asked about. */
     val memos: () -> List<Memo> = { emptyList() },
     val nowMs: () -> Long = { 0L },
+    /** The unit's time zone, for "what's the time". */
+    val zone: String = ClockReplies.DEFAULT_ZONE,
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -134,7 +141,9 @@ object Planner {
             }
             MegCommand.ServiceReport -> Outcome.Say(ServiceReplies(ctx.lang).report(ctx.service()))
             MegCommand.DriveReport -> Outcome.Say(DriveReplies(ctx.lang).report(ctx.drive()))
-            MegCommand.Identity -> Outcome.Say(IdentityPhrases.reply(ctx.lang))
+            // Who she is is hers to say in her own words when the chat is there; the plain line is for when it is not.
+            MegCommand.Identity -> Outcome.Pass(IdentityPhrases.reply(ctx.lang))
+            is MegCommand.Clock -> Outcome.Say(ClockReplies(ctx.lang).say(cmd.date, ctx.nowMs(), ctx.zone))
             is MegCommand.MarkServiced -> Outcome.Done(
                 listOf(Effect.MarkServiced(cmd.item)),
                 ServiceReplies(ctx.lang).marked(cmd.item, ServiceItems.everyKm(cmd.item), ServiceItems.everyMonths(cmd.item)),
@@ -147,7 +156,8 @@ object Planner {
             is MegCommand.Message -> Compound.message(cmd, ctx, r)
             is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
-            MegCommand.Yes, is MegCommand.Pick -> Outcome.Say(r.notSure())
+            // "Yes", "the second one" with no question asked: most likely an answer to something she said in the chat.
+            MegCommand.Yes, is MegCommand.Pick -> Outcome.Pass(r.notSure())
         }
     }
 
