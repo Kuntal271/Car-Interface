@@ -1,0 +1,58 @@
+package dev.kuntal.cockpit.voice.android
+
+import dev.kuntal.cockpit.voice.core.BrainAnswer
+import dev.kuntal.cockpit.voice.core.BrainFacts
+import dev.kuntal.cockpit.voice.core.BrainReply
+import dev.kuntal.cockpit.voice.core.Lang
+import dev.kuntal.cockpit.voice.core.Mood
+import dev.kuntal.cockpit.voice.core.WakeCheck
+import kotlinx.coroutines.flow.StateFlow
+
+/*
+ * The parts a Meg turn is made of, as small interfaces: what hears the driver, what speaks, the wake word, and the chat brain. The
+ * Android classes implement them; tests give MegController fakes, so a whole turn (wake, listen, a silent recogniser, a voice that
+ * never finishes, a barge-in during a slow answer) runs as a Robolectric test without a microphone, an engine or a network.
+ */
+
+/** One utterance from the recogniser ([SpeechInput]). Main thread. Exactly one of onFinal or onError comes per listen, or none. */
+interface Ears {
+    val available: Boolean
+    fun listen(onPartial: (String) -> Unit, onFinal: (String) -> Unit, onError: (Int) -> Unit)
+    fun stop()
+}
+
+/** Her voice ([MegSpeaker]). Main thread. [speak]'s onDone comes once, whether she spoke, was stopped or could not speak. */
+interface Mouth {
+    fun prepare()
+    fun speak(text: String, lang: Lang, mood: Mood? = null, onDone: () -> Unit)
+    fun stop()
+    fun shutdown()
+}
+
+/** "Hey Meg" ([WakeWord]). Main thread. */
+interface WakeEar {
+    /** What Settings > Meg shows about the listener. */
+    val check: StateFlow<WakeCheck>
+    fun start(now: Boolean = false)
+    fun pause()
+    fun shutdown()
+}
+
+/** The chat model ([BrainClient]). [ask] and [report] block: called off the main thread. */
+interface Brain {
+    val hasKey: Boolean
+    fun saveKey(pasted: String?): Boolean
+    fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainAnswer
+    fun report(first: BrainAnswer.Said, happened: String): BrainReply?
+    fun remember(said: String, meg: String, nowMs: Long)
+    fun cancel()
+}
+
+/** Fakes for tests; null parts are the Android ones. */
+class MegParts(
+    val ears: Ears? = null,
+    val mouth: Mouth? = null,
+    val wake: WakeEar? = null,
+    val brain: Brain? = null,
+    val inCall: (() -> Boolean)? = null,
+)

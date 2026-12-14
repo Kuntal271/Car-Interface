@@ -39,7 +39,9 @@ class CloudSpeech(private val attrs: AudioAttributes) {
             play(g, request(key, voiceId, text))
         } catch (e: IOException) {
             e.javaClass.simpleName
-        } catch (e: IllegalStateException) {
+        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+            // Last stop on a bare thread: AudioTrack throws UnsupportedOperationException when the audio device is busy, and an
+            // uncaught throw here would take down the whole launcher, not just this reply.
             e.javaClass.simpleName
         }
         if (g != generation.get()) return
@@ -79,7 +81,9 @@ class CloudSpeech(private val attrs: AudioAttributes) {
                 t.write(bytes, 0, len)
                 frames += len / 2
             }
-            n = input.read(buf)
+            // The network stalled after she started talking: what was heard stays heard. Failing here made the phone's voice say
+            // the whole sentence again from the top.
+            n = try { input.read(buf) } catch (e: IOException) { if (frames > 0) -1 else throw e }
         }
         return frames
     }

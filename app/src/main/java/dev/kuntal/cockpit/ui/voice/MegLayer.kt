@@ -76,7 +76,9 @@ private fun MegContent(ui: MegUi, alert: String?, tone: Color, onDismiss: () -> 
         Modifier.at(0, 0).size(1168.dp, 800.dp).background(p.bg.copy(alpha = .6f))
             .pointerInput(Unit) { detectTapGestures { onDismiss() } },
     )
-    if (ui is MegUi.Asking && ui.options.isNotEmpty()) Choices(ui.options)
+    // The cards stay while she listens for the answer: they are what "the second one" refers to.
+    val options = (ui as? MegUi.Asking)?.options ?: (ui as? MegUi.Listening)?.options.orEmpty()
+    if (options.isNotEmpty()) Choices(options)
     Box(
         Modifier.at(0, 560).size(1168.dp, 240.dp)
             .background(Brush.verticalGradient(0f to p.bg.copy(alpha = 0f), .2f to p.bg.copy(alpha = .94f), 1f to p.bg.copy(alpha = .98f))),
@@ -88,7 +90,7 @@ private fun MegContent(ui: MegUi, alert: String?, tone: Color, onDismiss: () -> 
             ) { Txt(alert, 20, 24, p.onWarn, weight = FontWeight.SemiBold) }
             when (ui) {
                 is MegUi.Listening -> {
-                    Txt("Listening", 18, 22, p.cyan)
+                    Txt(ui.asked.ifEmpty { "Listening" }, 18, 22, p.cyan)
                     Para(ui.heard.ifEmpty { "…" }, 40, 46, if (ui.heard.isEmpty()) p.dim else p.text, 1000)
                 }
                 is MegUi.Working -> { Quote(ui.heard); Para("…", 36, 42, p.dim, 1000) }

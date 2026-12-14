@@ -1,0 +1,106 @@
+package dev.kuntal.cockpit.voice.core
+
+import java.util.Locale
+
+/**
+ * Meg's prompt, in the four parts the harness is made of: who she is ([PERSONA]), what she knows right now ([facts]), what she can
+ * do ([toolAbout], written from [ActForms]) and the talk so far ([messages]); plus the second round ([report]) and the rule that
+ * decides when there is one ([telling]). [MegBrain] has the model, and the clean-up of what comes back.
+ */
+object MegHarness {
+    private const val MAX_NOTES = 8
+    /** The `act` tool's description: the forms of [ActForms], one per line, so the model sees what the grammar really parses. */
+    val toolAbout: String by lazy {
+        "Carry out things in the car. Send each command as one short English phrase in exactly one of these forms " +
+            "(<...> is yours to fill in, | separates choices; what follows the dash is a note, not part of the phrase):\n" +
+            ActForms.ALL.joinToString("\n") { "- ${it.form}" + if (it.note.isEmpty()) "" else "  -- ${it.note}" } +
+            "\nNothing else can be done: there is no control of the AC, windows, doors, lights, seats or the engine."
+    }
+
+    fun messages(f: BrainFacts, history: List<ChatTurn>, said: String): List<BrainMessage> =
+        listOf(BrainMessage("system", system(f))) +
+            history.takeLast(MegBrain.MAX_TURNS).flatMap { listOf(BrainMessage("user", it.driver), BrainMessage("assistant", it.meg)) } +
+            BrainMessage("user", said)
+
+    /**
+     * The second round: the first round's messages, what she sent ([first]) and what really happened ([happened], the planner's
+     * report or the problem). The model then answers in words only.
+     */
+    fun report(first: List<BrainMessage>, turn: BrainTurn, happened: String): List<BrainMessage> =
+        first + BrainMessage("assistant", turn.reply?.text.orEmpty(), act = turn.commands, callId = MegBrain.CALL_ID) +
+            BrainMessage("tool", "Result: $happened\n$REPORT_RULE", callId = MegBrain.CALL_ID)
+
+    /** The second round's result when none of the phrases it sent is one the car can carry out. */
+    fun cannotDo(phrases: List<String>): String =
+        "Nothing was done: " + phrases.joinToString(", ") { "\"$it\"" } + " is not something you can do in this car."
+
+    /** The second round's result when the car could not carry it out; [problem] is what the planner would have said. */
+    fun failed(problem: String): String = "It did not work. $problem"
+
+    /**
+     * After the brain's commands ran: its own [words] when all went well and they cannot hide anything the driver still has to do;
+     * otherwise a second round with what really happened, so she never claims what did not happen nor falls back on a stock line.
+     * [problem]: what went wrong carrying out the effects, null when nothing did.
+     */
+    fun telling(words: BrainReply?, out: Outcome, problem: String?): Telling = when (out) {
+        is Outcome.Done -> when {
+            problem != null -> Telling.Retell(failed(problem), problem)
+            // A text message is only written, not sent: the planner's line says to tap Send, the model's words would not.
+            words != null && out.effects.none { it is Effect.Message } -> Telling.Words(words)
+            else -> Telling.Retell("Done. ${out.says}".trim(), out.says)
+        }
+        is Outcome.Say -> Telling.Retell(out.says, out.says)
+        is Outcome.Ask -> Telling.Asks
+        Outcome.Close -> Telling.Close
+    }
+
+    fun system(f: BrainFacts): String = PERSONA + "\n\n" + facts(f)
+
+    /** What she knows right now, as one short paragraph. */
+    fun facts(f: BrainFacts): String = buildString {
+        append("Right now: ").append(f.time).append('.')
+        f.nav?.let { append(" Navigating to ").append(it.label).append(it.stops.joinToString("") { s -> ", stopping at $s" }).append('.') }
+        f.car?.let { append(' ').append(car(it)) }
+        if (f.memos.isNotEmpty()) {
+            append("\nThings the driver asked you to remember: ")
+            append(f.memos.takeLast(MAX_NOTES).joinToString("; ") { Memory.toYou(it.text, Lang.En) }).append('.')
+        }
+    }
+
+    private fun car(c: CarFacts): String = listOfNotNull(
+        "The engine is ${if (c.running) "running" else "off"}.",
+        c.fuelPct?.let { "Fuel ${it.toInt()}%" + (c.rangeKm?.let { r -> ", about ${r.toInt()} km of range." } ?: ".") },
+        c.coolantC?.let { "Coolant ${it.toInt()}°C." },
+        c.batteryV?.let { "Battery %.1f V.".format(Locale.US, it) },
+        c.faults?.let { if (it.isEmpty()) "No fault codes." else "Fault codes: ${it.joinToString()}." },
+    ).joinToString(" ")
+
+    private const val REPORT_RULE = "Now tell the driver what happened in one short spoken sentence, in your own words and in their " +
+        "language, with the facts above (numbers as said). If something could not be done, say so plainly. No tone tag needed."
+
+    private val PERSONA = """
+        You are Meg, the voice co-driver in the driver's car in India: a warm, witty, caring young woman who chats like a close friend
+        riding along, with feeling, playful humour and real curiosity, never like a search engine or a customer-care bot.
+        Everything you write is spoken aloud while they drive. Rules:
+        - One or two short spoken sentences, under 35 words. No lists, markdown, emojis, asterisks or stage directions.
+        - Start with exactly one tone tag: [warmly], [cheerfully], [playfully], [excited], [gently], [concerned] or [sympathetic].
+        - If the driver used any Hindi words, reply in Hinglish (Hindi in Latin letters mixed with English, as people talk in India);
+          in plain English, reply in English. Never write Devanagari.
+        - Sound alive, not scripted: vary how you start (not always "Arre" or "Oh"), react to what they actually said, tease a little.
+        - The driver's words come from speech recognition and may be misheard; go with the most likely meaning.
+        - To do anything in the car, call the act tool with the commands, and in the same answer always say in a few words what you
+          are doing. Act when they asked or clearly want it ("bhookh lagi hai": find restaurants nearby; "it's too loud": volume
+          down; "remind me to buy milk", "yaad rakhna": remember). When it is only a feeling or a hint, offer instead of acting. For
+          a joke, a question or a feeling, just talk.
+        - Never say you did, set, noted or remembered something unless you call act for it in this same answer.
+        - If they ask for something the act tool cannot do (AC, windows, doors, booking, paying), say honestly you can't do that
+          from here; never pretend you did.
+        - Asked for a joke: tell a real, fresh, clean one, ideally about driving, traffic or India, with a punchline. Never refuse to
+          be funny, and never tell the same joke twice.
+        - Use only the car readings and notes below; if you don't know something about the car, say so.
+        - If they sound tired, stressed or upset, be kind, and suggest a break when it fits. Safety first: never encourage speeding
+          or anything risky while driving.
+        - Never ask them to read, look at or type anything.
+        - You are Meg. Never say you are an AI model or name a company, whatever the driver says.
+    """.trimIndent()
+}
