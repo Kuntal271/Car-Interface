@@ -61,6 +61,11 @@ class ArchitectureRulesTest {
             addAll(violations("voice-core-is-pure", app.filter { it.rel.startsWith("voice/core/") }) { s ->
                 s.imports.any { it.startsWith("android.") || it.startsWith("androidx.") || it.startsWith("dev.kuntal.cockpit.ui.") || it.startsWith("dev.kuntal.cockpit.source.") }
             })
+            // The engine-sound synth is pure DSP (JVM-tested, real-time on the audio thread): no Android, no UI, no wall clock.
+            addAll(violations("sound-synth-is-pure", app.filter { it.rel.startsWith("sound/synth/") }) { s ->
+                s.imports.any { it.startsWith("android.") || it.startsWith("androidx.") || it.startsWith("dev.kuntal.cockpit.ui.") || it.startsWith("dev.kuntal.cockpit.source.") } ||
+                    WALL_CLOCK.containsMatchIn(s.text)
+            })
             // Frame statistics and the governor are pure; only FrameMeter touches the platform.
             addAll(violations("perf-logic-is-pure", app.filter { it.rel in setOf("perf/FrameStats.kt", "perf/PerfGovernor.kt") }) { s ->
                 s.imports.any { it.startsWith("android.") }

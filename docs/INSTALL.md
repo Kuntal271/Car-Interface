@@ -179,6 +179,17 @@ Each habit has a cap, so one cannot take the whole score. 90 and up is Smooth, 7
 line of advice names the habit that cost the most. Ask Meg "how was my drive?" for the same in a sentence, with the week's average,
 or put the "Drive score" tile on Home. Trips recorded before this version have no counts and show no score.
 
+## Engine sound
+
+Sound -> "Engine sound" plays a synthetic engine note through the car speakers, made live from the adapter's rpm, throttle, load
+and boost: **Sport 4** (a raspy inline-four), **V8** (a cross-plane burble) or **Rally** (a turbo four with a strong whistle,
+a blow-off "pssh" when you lift on boost, and pops on the overrun). Off by default; "Level" sets it against the music.
+
+- It plays only while the engine runs (rpm from a live adapter or the simulator) and fades out when the data stops or the car is
+  switched off. It takes no audio focus: music keeps playing and the engine mixes over it on the media volume.
+- The whistle follows boost (silent on vacuum); pops come only when the throttle snaps shut at high rpm while the revs fall.
+- Listening samples of a scripted drive: `./gradlew :app:testDebugUnitTest --tests '*EngineSoundSamples*' -PengineWav=<absolute dir>`.
+
 ## Recording a drive for replay
 
     adb shell am start -n dev.kuntal.cockpit/.MainActivity --es set "record=true"        # debug builds; stored until set false
@@ -210,6 +221,9 @@ choose to install anyway). First start: allow the microphone, contacts and phone
   about 290 km. Meg says so once a day, after the fault codes. Ask "what's due?", say "oil change done", or open Diagnostics →
   Service and tap Done twice.
 - **Drive score**: the demo trips are scored (one of them is a Fair 74). Ask "how was my drive?", or open Trips and tap a trip.
+- **Engine sound**: Sound -> "Engine sound" -> pick Sport 4, V8 or Rally and the simulated drive gets an engine note (through
+  the phone's speaker, over any music): Rally whistles on boost and blows off when the drive stops accelerating. The simulator
+  never snaps the throttle shut at high rpm, so the overrun pops need a real car. Off turns it off.
 - **Home and night colours**: Home -> "Edit Home" changes the tiles, shortcuts and readings. Settings -> Display -> "Night
   colours" -> Always shows the night look at once.
 - The design is 16:10; on a 19.5:9 phone it is centred with dark bars at the sides.

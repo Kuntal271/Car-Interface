@@ -21,6 +21,7 @@ import dev.kuntal.cockpit.data.TripRecorder
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.data.throttleLatest
 import dev.kuntal.cockpit.perf.Perf
+import dev.kuntal.cockpit.sound.EngineSoundPlayer
 import dev.kuntal.cockpit.source.MediaLibraryBrowser
 import dev.kuntal.cockpit.source.Sources
 import dev.kuntal.cockpit.ui.SnapshotFixtures
@@ -86,7 +87,11 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
         else data.flatMapLatest { d -> flow<Radar?> { emit(null); d.radar?.readings()?.collect { emit(it) } } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    // Sound > Engine sound: follows the source only while a style is chosen (Off by default: nothing runs)
+    private val engineSound = EngineSoundPlayer()
+
     init {
+        if (!DebugHooks.snapshot) viewModelScope.launch { engineSound.run(settings.flow, upstream) }
         if (!DebugHooks.snapshot) {
             // the demo player advances once a second; cancelled when demo data goes off
             viewModelScope.launch { data.collectLatestMedia() }
@@ -143,7 +148,7 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    override fun onCleared() { library?.close() }
+    override fun onCleared() { library?.close(); engineSound.close() }
 
     private suspend fun StateFlow<CockpitData>.collectLatestMedia() = collectLatest { d ->
         when (val m = d.media) { is MockMediaSource -> m.run(); is dev.kuntal.cockpit.source.SessionMediaSource -> m.run(); else -> Unit }

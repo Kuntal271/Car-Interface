@@ -83,6 +83,7 @@ import dev.kuntal.cockpit.ui.screens.DiagnosticsScreen
 import dev.kuntal.cockpit.ui.screens.DriveExtras
 import dev.kuntal.cockpit.ui.screens.DriveHost
 import dev.kuntal.cockpit.ui.screens.DriveScreen
+import dev.kuntal.cockpit.ui.screens.EngineSoundUi
 import dev.kuntal.cockpit.ui.screens.HomeAction
 import dev.kuntal.cockpit.ui.screens.HomeScreen
 import dev.kuntal.cockpit.ui.screens.MediaRoute
@@ -328,7 +329,14 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             } else MegCar.CLOCK_NOT_SET
                         },
                     )
-                    Dest.Sound -> SoundScreen(data.audio, volume) { launch("eq", "equalizer") }
+                    Dest.Sound -> {
+                        val engine = EngineSoundUi(
+                            settings.engineStyle, settings.engineVolume,
+                            onStyle = { st -> vm.settings.update { it.copy(engineStyle = st) } },
+                            onLevel = { v -> vm.settings.update { it.copy(engineVolume = v) } },
+                        )
+                        SoundScreen(data.audio, volume, engine) { launch("eq", "equalizer") }
+                    }
                     Dest.Trips -> TripsScreen(
                         state, data, nowMs, java.time.ZoneId.systemDefault(), { trips -> exportTrips(trips) }, { notice = it },
                         clock = { clockNow(nowMs) },
