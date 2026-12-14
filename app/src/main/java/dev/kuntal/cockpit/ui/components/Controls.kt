@@ -14,9 +14,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 
@@ -30,6 +32,9 @@ fun Modifier.minHit(min: Int = MIN_HIT): Modifier = requiredSizeIn(minWidth = mi
 /** Touch floor for anything a driver taps: 76 px of hit area (the visible control may be smaller, 64 and up where it fits). */
 const val MIN_HIT = 76
 
+/** How much a disabled control's content fades (on top of the dim colour): visibly off, still readable. */
+const val DISABLED_ALPHA = .55f
+
 /** One-of-N pills. The pill is 46 dp; the touch target is 76 high (it overflows the 56 dp layout box, see [minHit]). The selected one is solid accent. */
 @Composable
 fun <T> Chips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
@@ -37,9 +42,10 @@ fun <T> Chips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         for (o in options) {
             val on = o == selected
-            Box(Modifier.height(56.dp).minHit().tap { onSelect(o) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.height(56.dp).minHit().tapSelect(on, Role.RadioButton) { onSelect(o) }, contentAlignment = Alignment.Center) {
                 Row(
-                    Modifier.height(46.dp).pill(fill = if (on) p.accent else p.sky.copy(alpha = .12f), border = if (on) Color.Transparent else p.hair).padding(horizontal = 26.dp),
+                    Modifier.height(46.dp).pill(fill = if (on) p.accent else p.chip, border = if (on) Color.Transparent else p.hair)
+                        .padding(horizontal = 26.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) { Txt(label(o), 19, 23, if (on) p.onAccent else p.text, weight = FontWeight.SemiBold) }
             }
@@ -49,38 +55,70 @@ fun <T> Chips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T)
 
 /** - value + control. Both buttons are 64 x 56 with a 76 x 76 touch area; the value is right-aligned next to the + button. */
 @Composable
-fun Stepper(value: String, unit: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+fun Stepper(value: String, unit: String, onMinus: () -> Unit, onPlus: () -> Unit) = Stepper(value, unit, onMinus, onPlus, canMinus = true, canPlus = true)
+
+/** [Stepper] whose - or + is greyed out and inert at the end of its range ([canMinus] / [canPlus] false), so a limit is visible. */
+@Composable
+fun Stepper(value: String, unit: String, onMinus: () -> Unit, onPlus: () -> Unit, canMinus: Boolean, canPlus: Boolean) {
     val p = LocalPalette.current
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        StepButton(Ic.Minus, onMinus)
-        Row(Modifier.width(150.dp), horizontalArrangement = Arrangement.End) {
-            Txt(value, 34, 38, p.text, Modifier.alignByBaseline(), CockpitFonts.Condensed, FontWeight.Bold, tnum = true)
-            Spacer(Modifier.width(6.dp))
-            Txt(unit, 23, 28, p.dim, Modifier.alignByBaseline(), CockpitFonts.Condensed)
+        StepButton(Ic.Minus, "Decrease", canMinus, onMinus)
+        // The unit has a fixed slot, so the values of stacked steppers (rpm, km/h) share one right edge.
+        Row(Modifier.width(STEP_VALUE_W.dp), verticalAlignment = Alignment.Bottom) {
+            Txt(
+                value, 34, 38, p.text, Modifier.weight(1f).alignByBaseline(), CockpitFonts.Condensed, FontWeight.Bold,
+                align = TextAlign.End, tnum = true,
+            )
+            if (unit.isNotEmpty()) {
+                Spacer(Modifier.width(6.dp))
+                Txt(unit, 23, 28, p.dim, Modifier.width(STEP_UNIT_W.dp).alignByBaseline(), CockpitFonts.Condensed)
+            }
         }
-        StepButton(Ic.Plus, onPlus)
+        StepButton(Ic.Plus, "Increase", canPlus, onPlus)
     }
 }
 
+private const val STEP_VALUE_W = 170
+private const val STEP_UNIT_W = 52
+
 @Composable
-private fun StepButton(ic: Ic, onClick: () -> Unit) {
+private fun StepButton(ic: Ic, label: String, enabled: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Box(Modifier.size(64.dp, 56.dp).minHit().tap(onClick), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(64.dp, 56.dp).pill(fill = p.sky.copy(alpha = .12f)), contentAlignment = Alignment.Center) { Icon(ic, 22, p.text) }
+    Box(Modifier.size(64.dp, 56.dp).minHit().tap(enabled, label = label, onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(64.dp, 56.dp).pill(fill = if (enabled) p.chip else Color.Transparent, border = if (enabled) null else p.hairSoft),
+            contentAlignment = Alignment.Center,
+        ) { Icon(ic, 22, if (enabled) p.text else p.dim.copy(alpha = DISABLED_ALPHA)) }
     }
 }
 
 /**
  * A settings row: title (+ optional help line) on the left, [content] right-aligned, hairline underneath. 72 dp high, 708 wide.
- * Placed at design coordinates by the caller.
+ * Placed at design coordinates by the caller. [helpWidth] keeps a long help line clear of a wide control on the right.
  */
 @Composable
-fun SettingRow(x: Int, y: Int, title: String, help: String? = null, last: Boolean = false, content: @Composable () -> Unit) {
+fun SettingRow(x: Int, y: Int, title: String, help: String? = null, last: Boolean = false, helpWidth: Int = 460, content: @Composable () -> Unit) {
     val p = LocalPalette.current
     Txt(title, 21, 26, p.text, Modifier.at(x, y + if (help == null) 23 else 12), weight = FontWeight.SemiBold)
-    if (help != null) Para(help, 18, 22, p.dim, 460, Modifier.at(x, y + 39), FontWeight.Normal)
+    if (help != null) Txt(help, 18, 22, p.dim, Modifier.at(x, y + 39).width(helpWidth.dp), weight = FontWeight.Normal)
     Row(Modifier.at(x, y).size(708.dp, 72.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { content() }
     if (!last) Box(Modifier.at(x, y + 71).size(708.dp, 1.dp).background(p.hairSoft))
+}
+
+/**
+ * An on / off setting: a [SettingRow] with a [ToggleSwitch] on the right. Use it instead of an "On | Off" pair of [Chips], where a
+ * selected "Off" is a solid accent pill that reads as active.
+ */
+@Composable
+fun SettingToggle(x: Int, y: Int, title: String, on: Boolean, help: String? = null, last: Boolean = false, onToggle: () -> Unit) {
+    SettingRow(x, y, title, help, last) {}
+    ToggleSwitch(x + 708 - 88, y + 14, on, onToggle)
+}
+
+/** A small heading above a group of rows or cards: 18 SemiBold, dim, slightly tracked. Leave 24 above it and 8 below. */
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Txt(text, 18, 22, LocalPalette.current.dim, modifier, weight = FontWeight.SemiBold, letterSpacing = 0.04.em)
 }
 
 @Composable

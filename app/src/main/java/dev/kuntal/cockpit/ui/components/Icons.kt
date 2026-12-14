@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** The design system's 24-unit line icons (1.8 stroke, round caps). Paths are the same strings the design site draws. */
@@ -73,7 +75,8 @@ enum class Ic(val d: String, val dots: List<Triple<Float, Float, Float>> = empty
     Cast("M3 6h18v11H3zM8 21h8M12 17v4M9.500 10.500l2.500 2.500 2.500-2.500"),
     Folder("M3 6.500h6.500l2 2.500H21V19H3z"),
     Picture("M5.5 5H18.5a2.5 2.5 0 0 1 2.5 2.5V16.5a2.5 2.5 0 0 1 -2.5 2.5H5.5a2.5 2.5 0 0 1 -2.5 -2.5V7.5a2.5 2.5 0 0 1 2.5 -2.5zM4 17l5-4.500 3.500 3L16 12l4.500 4.500", listOf(Triple(9f, 10f, 1.7f))),
-    Fog("M10 5c5 0 8 3 8 7s-3 7-8 7zM2.500 8l5 1.200M2.500 12.500h5M2.500 17l5-1.200"),
+    // ISO 2575 front fog lamp: the lamp with straight beams crossed by a wavy line (it used to be the headlight with tilted rays)
+    Fog("M10 5c5 0 8 3 8 7s-3 7-8 7zM2.500 8h5M2.500 12h5M2.500 16h5M5 6.500c-1 1.200 1 2.300 0 3.500s1 2.300 0 3.500 1 2.300 0 3.500 1 2.300 0 3"),
     Storage("M5 14H19a2 2 0 0 1 2 2V18a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2V16a2 2 0 0 1 2 -2zM5 14l2-8h10l2 8M7.500 17h.01M11 17h6"),
     Video("M3 6h13v12H3zM16 10.500l5-3v9l-5-3"),
     Trash("M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"),
@@ -95,6 +98,9 @@ enum class Ic(val d: String, val dots: List<Triple<Float, Float, Float>> = empty
     Calc("M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"),
     Cloud("M7 18a4.500 4.500 0 1 1 1-8.900A6 6 0 0 1 19.500 11 3.500 3.500 0 0 1 18 18z"),
     Split("M3 5h10.5v14H3zM15.5 5H21v14h-5.5z"),
+    Feet("M12 3.500v11M7.500 10.500 12 15l4.500-4.500M4.500 20h15"),                         // airflow to the footwell
+    Face("M3 10h9M9 7l3 3-3 3M14 20.500a4 4 0 0 1 7 0", listOf(Triple(17.500f, 9f, 3f))),  // airflow to the face
+    Backspace("M8.5 5H20a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H8.5L3 12zM11.5 9.5l5 5M16.5 9.5l-5 5"),
 }
 
 /** Parsed once per process: every Icon used to parse its SVG path string again on each composition (each visit to a screen, 20-40 icons). */
@@ -107,18 +113,27 @@ private fun pathsOf(ic: Ic): IconPaths = parsed.getOrPut(ic) {
     )
 }
 
+/** A line icon at [size] design px. Decorative by default; give a [contentDescription] when the icon alone carries meaning. */
 @Composable
-fun Icon(ic: Ic, size: Int, color: Color, modifier: Modifier = Modifier) {
+fun Icon(ic: Ic, size: Int, color: Color, modifier: Modifier = Modifier, contentDescription: String? = null) {
     val paths = remember(ic) { pathsOf(ic) }
     val path = paths.stroke
     val filled = paths.fill
-    Canvas(modifier.size(size.dp)) {
+    val described = if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier
+    Canvas(modifier.size(size.dp).then(described)) {
         val s = this.size.width / 24f
+        // 1.8 of 24 units, but held between 1.6 and 2.4 design px: a 20 px chip icon and a 34 px tile icon used to look like two
+        // different families (1.5 vs 2.6 px lines).
+        val strokeUnits = (STROKE * size / 24f).coerceIn(STROKE_MIN, STROKE_MAX).dp.toPx() / s
         scale(s, s, pivot = Offset.Zero) {
-            val st = Stroke(1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val st = Stroke(strokeUnits, cap = StrokeCap.Round, join = StrokeJoin.Round)
             if (filled != null) drawPath(filled, color)
             if (path != null) drawPath(path, color, style = st)
             for ((cx, cy, r) in ic.dots) drawCircle(color, r, Offset(cx, cy), style = st)
         }
     }
 }
+
+private const val STROKE = 1.8f
+private const val STROKE_MIN = 1.6f
+private const val STROKE_MAX = 2.4f

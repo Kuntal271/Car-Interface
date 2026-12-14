@@ -1,0 +1,63 @@
+package dev.kuntal.cockpit.ui.theme
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Every theme, day and night, keeps its roles legible on the card colours. The night look dims everything; before the floors in
+ * Palette.night(), Midnight's labels fell to 3.8:1, its icons to 2.5:1 and every bar's unlit segments to 1.1:1.
+ */
+class PaletteContrastTest {
+    private val looks = listOf("Ford day" to FordPalette, "Ford night" to FordPalette.night(),
+        "Midnight day" to MidnightPalette, "Midnight night" to MidnightPalette.night())
+
+    private fun check(look: String, role: String, fg: Color, bg: Color, floor: Float) {
+        val c = contrast(fg.compositeOver(bg), bg)
+        assertTrue("$look: $role is $c:1, needs $floor:1", c >= floor - .01f)
+    }
+
+    @Test fun textRolesMeetWcag() = looks.forEach { (n, p) ->
+        for ((sn, s) in listOf("s1" to p.s1, "s2" to p.s2)) {
+            check(n, "text on $sn", p.text, s, 7f)
+            check(n, "dim on $sn", p.dim, s, 4.5f)
+            check(n, "cyan on $sn", p.cyan, s, 4.5f)
+            check(n, "warn on $sn", p.warn, s, 4.5f)
+            check(n, "sky (icons) on $sn", p.sky, s, 3f)
+        }
+        check(n, "onAccent on accent", p.onAccent, p.accent, 4.5f)
+        check(n, "onWarn on warn", p.onWarn, p.warn, 4.5f)
+        check(n, "text on a secondary chip", p.text, p.chip.compositeOver(p.s1), 7f)
+        check(n, "dim on a chip over s2", p.dim, p.chip.compositeOver(p.s2), 4.5f)
+    }
+
+    @Test fun nightIconsKeepNonTextContrast() = looks.filter { it.first.endsWith("night") }.forEach { (n, p) ->
+        check(n, "blue (icons) on s2", p.blue, p.s2, 3f)
+        check(n, "sky (icons) on a chip over s2", p.sky, p.chip.compositeOver(p.s2), 3f)
+    }
+
+    @Test fun unlitSegmentsShowTheScaleAndNeverReadAsLit() = looks.forEach { (n, p) ->
+        val unlit = p.unlit.compositeOver(p.s1)
+        check(n, "unlit segment on s1", unlit, p.s1, 1.4f)
+        check(n, "lit (cyan) against unlit", p.cyan, unlit, 3f)
+    }
+
+    @Test fun nightIsNeverBrighterThanDay() {
+        for (day in listOf(FordPalette, MidnightPalette)) {
+            val night = day.night()
+            for ((a, b) in listOf(day.text to night.text, day.dim to night.dim, day.cyan to night.cyan, day.sky to night.sky, day.accent to night.accent)) {
+                assertTrue(contrast(b, Color.Black) <= contrast(a, Color.Black) + .001f)
+            }
+        }
+    }
+
+    @Test fun dimKeepingNeverBrightensAndStopsAtFloor() {
+        val bg = Color(0f, 0f, 0f)
+        val grey = Color(.5f, .5f, .5f)
+        assertTrue(contrast(grey.dimKeeping(.1f, bg, 4.5f), bg) >= 4.5f)
+        // a colour already under the floor is left as it is, never made brighter than it was
+        val dark = Color(.1f, .1f, .1f)
+        assertTrue(dark.dimKeeping(.5f, bg, 4.5f) == dark)
+    }
+}

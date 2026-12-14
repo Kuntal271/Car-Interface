@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -48,7 +50,22 @@ class Palette(
     val bgTop: Color,       // top of the frame gradient
     val glowA: Color, val glowB: Color, val glowC: Color,   // the three soft glows behind the content
     val fordMark: Boolean = true,                           // Home header: Ford oval + model name, or the neutral Cockpit mark
-)
+) {
+    /** The off segments of every bar, slider and radar arc: as faint as it can be while the scale stays visible (night included). */
+    val unlit: Color = sky.copy(alpha = alphaKeeping(sky, s1, UNLIT_ALPHA, UNLIT_FLOOR))
+
+    /** Fill of a secondary (not selected, not primary) pill or button. */
+    val chip: Color = sky.copy(alpha = CHIP_ALPHA)
+}
+
+private const val UNLIT_ALPHA = .24f
+private const val CHIP_ALPHA = .12f
+
+/** WCAG contrast ratio of two opaque colours (1..21). */
+fun contrast(a: Color, b: Color): Float {
+    val la = a.luminance(); val lb = b.luminance()
+    return (maxOf(la, lb) + .05f) / (minOf(la, lb) + .05f)
+}
 
 val FordPalette = Palette(
     bg = Color(0xFF050A14), s1 = Color(0xFF0C1628), s2 = Color(0xFF13213C), s3 = Color(0xFF1A2C50),
@@ -84,25 +101,55 @@ fun paletteFor(t: dev.kuntal.cockpit.data.ThemeId): Palette = if (t == dev.kunta
  * does not glare at night. Amber warnings dim less: they must still stand out.
  */
 fun Palette.night(): Palette {
-    fun Color.dim(k: Float) = Color(red * k, green * k, blue * k, alpha)
     fun Color.fade(k: Float) = copy(alpha = alpha * k)
+    val s1n = s1.scaled(NIGHT_SURFACE); val s2n = s2.scaled(NIGHT_SURFACE)
+    // The lightest place text sits on at night is a secondary chip (the sky tint over a raised card), here with the undimmed sky so
+    // the reference is never darker than the real chip: every role is dimmed by its factor, but never below its legibility floor
+    // against that. Midnight's dim text and blue icons used to fall to 3.5:1 and 2.1:1.
+    val ref = sky.copy(alpha = CHIP_ALPHA).compositeOver(s2n)
+    fun Color.night(k: Float, floor: Float) = dimKeeping(k, ref, floor)
+    val skyN = sky.night(NIGHT_DATA, ICON_FLOOR)
     return Palette(
-        bg = bg, s1 = s1.dim(NIGHT_SURFACE), s2 = s2.dim(NIGHT_SURFACE), s3 = s3.dim(NIGHT_SURFACE),
-        text = text.dim(NIGHT_TEXT), dim = dim.dim(NIGHT_TEXT),
-        blue = blue.dim(NIGHT_DATA), sky = sky.dim(NIGHT_DATA), cyan = cyan.dim(NIGHT_DATA),
-        accent = accent.dim(NIGHT_DATA), onAccent = onAccent,
-        warn = warn.dim(NIGHT_WARN), onWarn = onWarn,
-        hair = hair.fade(NIGHT_DATA), hairSoft = hairSoft.fade(NIGHT_DATA),
+        bg = bg, s1 = s1n, s2 = s2n, s3 = s3.scaled(NIGHT_SURFACE),
+        text = text.night(NIGHT_TEXT, TEXT_FLOOR), dim = dim.night(NIGHT_TEXT, LABEL_FLOOR),
+        blue = blue.night(NIGHT_DATA, ICON_FLOOR), sky = skyN, cyan = cyan.night(NIGHT_DATA, LABEL_FLOOR),
+        accent = accent.scaled(NIGHT_DATA), onAccent = onAccent,
+        warn = warn.night(NIGHT_WARN, LABEL_FLOOR), onWarn = onWarn,
+        hair = hair.fade(NIGHT_HAIR), hairSoft = hairSoft.fade(NIGHT_HAIR),     // row and card edges already sit near 1.2:1
         bgTop = bg, glowA = glowA.fade(NIGHT_GLOW), glowB = glowB.fade(NIGHT_GLOW), glowC = glowC.fade(NIGHT_GLOW),
         fordMark = fordMark,
     )
 }
+
+private fun Color.scaled(k: Float) = Color(red * k, green * k, blue * k, alpha)
+
+/** This colour dimmed by [k], or by less if that would put it under [floor]:1 against [against] (never brighter than it was). */
+fun Color.dimKeeping(k: Float, against: Color, floor: Float): Color {
+    var f = k
+    while (f < 1f && contrast(scaled(f), against) < floor) f = minOf(1f, f + DIM_STEP)
+    return scaled(f)
+}
+
+/** The smallest alpha from [start] up that lifts [c] over [on] to [floor]:1 against [on] (capped, it is a hint, not a fill). */
+internal fun alphaKeeping(c: Color, on: Color, start: Float, floor: Float): Float {
+    var a = start
+    while (a < MAX_UNLIT_ALPHA && contrast(c.copy(alpha = a).compositeOver(on), on) < floor) a += DIM_STEP
+    return minOf(a, MAX_UNLIT_ALPHA)
+}
+
+private const val TEXT_FLOOR = 7f          // values and titles: WCAG AAA
+private const val LABEL_FLOOR = 4.5f       // labels, units, links, warnings: WCAG AA
+private const val ICON_FLOOR = 3f          // icons and graphics: WCAG non-text
+private const val UNLIT_FLOOR = 1.45f      // an off segment: visible as a scale, never mistaken for lit
+private const val MAX_UNLIT_ALPHA = .6f
+private const val DIM_STEP = .02f
 
 private const val NIGHT_TEXT = .78f
 private const val NIGHT_DATA = .72f
 private const val NIGHT_SURFACE = .8f
 private const val NIGHT_WARN = .9f
 private const val NIGHT_GLOW = .35f
+private const val NIGHT_HAIR = .9f
 
 val LocalPalette = staticCompositionLocalOf { FordPalette }
 
@@ -177,4 +224,70 @@ private fun FrameBackground() {
             }
         },
     )
+}
+
+/**
+ * One step of the type scale: size and line box in design px, family and weight. The steps keep the sizes the screens already use
+ * most (counted across ui/), so moving a Txt onto a role changes nothing on screen; near-duplicates (19 vs 20, 21 vs 22, 23 vs 24,
+ * 30 vs 32) are where a screen should pick the role instead of a new number. Nothing a driver reads is under [Type.Caption] (18).
+ */
+@Immutable
+class TypeRole(val size: Int, val lh: Int, val family: FontFamily, val weight: FontWeight)
+
+object Type {
+    val Caption = TypeRole(18, 22, CockpitFonts.Barlow, FontWeight.Medium)         // help lines, units in rows, attributions (the floor)
+    val Control = TypeRole(19, 23, CockpitFonts.Barlow, FontWeight.SemiBold)       // chip, tab and small button labels
+    val Body = TypeRole(20, 24, CockpitFonts.Barlow, FontWeight.Medium)            // list rows, card labels
+    val Title = TypeRole(21, 26, CockpitFonts.Barlow, FontWeight.SemiBold)         // row titles, PillBtn, Label
+    val ValueS = TypeRole(23, 28, CockpitFonts.Condensed, FontWeight.Medium)       // small values and units beside big ones
+    val ValueM = TypeRole(28, 32, CockpitFonts.Condensed, FontWeight.SemiBold)     // section and card titles
+    val ValueL = TypeRole(34, 38, CockpitFonts.Condensed, FontWeight.Bold)         // stepper and tile values
+    val DisplayS = TypeRole(44, 48, CockpitFonts.Condensed, FontWeight.SemiBold)   // empty-state titles, card heroes
+    val DisplayM = TypeRole(56, 56, CockpitFonts.Condensed, FontWeight.Bold)
+    val DisplayL = TypeRole(72, 72, CockpitFonts.Condensed, FontWeight.Bold)
+}
+
+/** Spacing on the 4 px grid the screens use. Margin / CardPad / ContentTop are the layout grid of every screen. */
+object Space {
+    const val XS = 6        // value-to-unit gap on a baseline
+    const val S = 8
+    const val M = 12
+    const val L = 16
+    const val XL = 24
+    const val PillInset = 26
+    const val Margin = 24
+    const val CardPad = 24
+    const val ContentTop = 80
+}
+
+/** Corner radii: a key or small tag, a tile, a card, a large panel. Pills are fully round and take no token. */
+object Radius {
+    const val Tag = 8
+    const val Key = 14
+    const val Tile = 22
+    const val Card = 24
+    const val Panel = 26
+}
+
+/** Icon sizes: label, inline, button, dock / transport, tile, hero (empty states). */
+object IconSize {
+    const val XS = 20
+    const val S = 22
+    const val M = 26
+    const val L = 32
+    const val XL = 40
+    const val Hero = 56
+}
+
+/** Segment heights for SegBar / SegSlider: a hint under a value, a standard bar, a gauge-like bar (fuel). */
+object BarH {
+    const val S = 8
+    const val M = 14
+    const val L = 24
+}
+
+/** Touch targets in design px: the visual floor for anything tapped while driving, and the hit area every shared control gets. */
+object Touch {
+    const val Min = 56
+    const val Hit = 76
 }
