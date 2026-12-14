@@ -44,7 +44,7 @@ class OpenNav(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     wall: () -> Long = System::currentTimeMillis,
-    gps: (Boolean) -> Unit = {},
+    private val gps: (Boolean) -> Unit = {},
 ) : Navigator {
     private val store = NavStore(prefs, wall)
     private val _state = MutableStateFlow<NavState>(NavState.Idle)
@@ -57,6 +57,7 @@ class OpenNav(
     private var fix: GeoFix? = null
     private var routing: Job? = null
     private var searching: Job? = null
+    private var searchDrives = false                    // the search on its way starts a drive on a clear answer (navigateTo)
     private var segment = 0
     private var offCount = 0
     private var routedAt = Long.MIN_VALUE / 2
@@ -78,6 +79,7 @@ class OpenNav(
     private fun search(query: String, drive: Boolean) {
         val q = query.trim()
         searching?.cancel()
+        searchDrives = drive
         if (q.isEmpty()) { _search.value = PlaceSearch(); return }
         _search.value = PlaceSearch(q, busy = true)
         val near = fix?.at
@@ -112,6 +114,8 @@ class OpenNav(
 
     /** Ends the drive: no destination, nothing kept for a restart. */
     override fun stop() {
+        // A spoken place still being looked up would start the drive the driver just ended.
+        if (searchDrives) clearSearch()
         routing?.cancel()
         routing = null
         store.save(null)
@@ -127,8 +131,11 @@ class OpenNav(
         }
     }
 
-    /** Stops everything this navigator runs (a replaced one, in tests). */
-    fun close() = scope.cancel()
+    /** Stops everything this navigator runs (a replaced one, in tests), the GPS it may hold for a drive included. */
+    fun close() {
+        scope.cancel()
+        gps(false)
+    }
 
     /** Every GPS fix: moves the car along the route, notices arrival and leaving the route, and starts a route that was waiting. */
     fun onFix(f: GeoFix) {

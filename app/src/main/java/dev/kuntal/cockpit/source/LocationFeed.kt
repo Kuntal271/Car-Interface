@@ -21,7 +21,7 @@ class LocationFeed(ctx: Context) {
     private val lm = app.getSystemService(LocationManager::class.java)
     private val _fix = MutableStateFlow<GeoFix?>(null)
     val fix: StateFlow<GeoFix?> = _fix
-    private var gpsAt = 0L
+    private var gpsAt: Long? = null                 // when the last GPS fix came; none yet: the network's is all there is
     private val listener = LocationListener { l -> onFix(l) }
     private var running = false
     private val holders = HashSet<String>()
@@ -71,8 +71,11 @@ class LocationFeed(ctx: Context) {
     private fun onFix(l: Location) {
         if (!l.latitude.isFinite() || !l.longitude.isFinite()) return
         val gps = l.provider == LocationManager.GPS_PROVIDER
-        if (gps) gpsAt = l.elapsedRealtimeNanos else if (l.elapsedRealtimeNanos - gpsAt < GPS_FRESH_NS) return   // GPS wins while fresh
-        _fix.value = GeoFix(l.latitude, l.longitude, if (l.hasBearing()) l.bearing else null, if (l.hasSpeed()) l.speed else null)
+        val lastGps = gpsAt
+        if (gps) gpsAt = l.elapsedRealtimeNanos else if (lastGps != null && l.elapsedRealtimeNanos - lastGps < GPS_FRESH_NS) return   // GPS wins while fresh
+        // A speed that is not a number would slip past the typing lock (NaN is never "faster than"): no speed is the honest answer.
+        val speed = l.speed.takeIf { l.hasSpeed() && it.isFinite() && it >= 0f }
+        _fix.value = GeoFix(l.latitude, l.longitude, l.bearing.takeIf { l.hasBearing() && it.isFinite() }, speed)
     }
 
     private companion object {
