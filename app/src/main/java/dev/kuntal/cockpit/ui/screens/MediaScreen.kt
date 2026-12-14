@@ -173,7 +173,7 @@ private fun Waiting(
             if (tabs.size > 1) TabPills(718, 92, tabs, panel, { it.label }, h = 40) { chosen = it }
             else Txt(panel.label, 26, 29, LocalPalette.current.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
             if (panel == Panel.Library) LibraryList(ready?.rows.orEmpty()) { id -> music.library?.play(id) }
-            else SearchPane(recent) { q -> if (ready != null) music.library?.playSearch(q) else music.onSearch(q) }
+            else SearchPane(recent) { q -> searchYtm(q, music, ready != null) }
         }
     }
 }
@@ -353,10 +353,19 @@ private fun RightPanel(media: MediaSource, st: State<MediaState?>, music: MusicA
             // YouTube Music already playing takes the search quietly; else through its library connection when it accepted us;
             // else its own search screen, which comes to the front
             val sent = st.value?.pkg == YTM && media.playSearch(q)
-            if (!sent) { if (ready != null) library?.playSearch(q) else music.onSearch(q) }
+            if (!sent) searchYtm(q, music, ready != null)
             chosen = Panel.Queue
         }
     }
+}
+
+/**
+ * A search for YouTube Music that is not playing: through the library connection when it accepted us (a refusal hands it on),
+ * else YouTube Music's own search screen.
+ */
+private fun searchYtm(q: String, music: MusicApp, libraryReady: Boolean) {
+    val lib = music.library
+    if (libraryReady && lib != null) lib.playSearch(q) { music.onSearch(q) } else music.onSearch(q)
 }
 
 /** A search box for YouTube Music, the last searches to tap again, and the hands-free way while driving. */

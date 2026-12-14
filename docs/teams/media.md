@@ -88,6 +88,11 @@ Fixed:
 - A track change mid-drag left the dragged knob and a pending seek from the old track; both are cleared.
 - The keyboard stayed over the waiting card after a search; it now hides.
 
+## Round 3
+
+- A search through the library connection that YouTube Music refuses, or that times out, now goes on to YouTube Music's own
+  search screen instead of ending in nothing (`MusicLibrary.playSearch(query, onRefused)`, called back on the main thread).
+
 ## Still weak
 
 - Shuffle and repeat cannot be read from a player through the platform API; a player that was already shuffling shows off until
@@ -95,7 +100,7 @@ Fixed:
 - If a paused player is on screen and another, already listed session starts playing without the list order changing, the
   screen may keep the paused one until the next list change. Listening to every listed controller would close it.
 - Library rows give no "starting..." state, and a failed play after the library settled is silent.
-- A library tap or search that YouTube Music refuses after the library loaded fails silently (no fallback to its search screen).
+- A library row tap that YouTube Music refuses after the library loaded is still silent (a search has its fallback, a row has none).
 - Covers are scaled on the main thread inside the metadata callback (one cover per track change; a frame may drop on a slow unit).
 - A queue tap at the exact moment the track advances can land one row off (the window moves with the track).
 - A cover swapped for another of the same size on the same track keeps the first picture (the reuse check is text and size).

@@ -7,6 +7,7 @@ import android.media.browse.MediaBrowser
 import android.media.session.MediaController
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.service.media.MediaBrowserService
 import dev.kuntal.cockpit.data.LibNode
 import dev.kuntal.cockpit.data.LibraryMapper
@@ -37,6 +38,7 @@ class MediaLibraryBrowser(context: Context, private val pkg: String) : MusicLibr
 
     private val thread = HandlerThread("music-library").apply { start() }
     private val handler = Handler(thread.looper)
+    private val main = Handler(Looper.getMainLooper())
     // Touched on [thread] only.
     private var browser: MediaBrowser? = null
     private var controller: MediaController? = null
@@ -68,7 +70,10 @@ class MediaLibraryBrowser(context: Context, private val pkg: String) : MusicLibr
     }
 
     override fun play(mediaId: String) = ask(Ask(mediaId, search = false))
-    override fun playSearch(query: String) { MediaSearch.clean(query).takeIf { it.isNotEmpty() }?.let { ask(Ask(it, search = true)) } }
+    override fun playSearch(query: String, onRefused: () -> Unit) {
+        val q = MediaSearch.clean(query).takeIf { it.isNotEmpty() } ?: return
+        ask(Ask(q, search = true) { main.post(onRefused) })
+    }
 
     /** Sends [Ask] on the browser thread, connecting first when needed; after the rows are out the connection goes again. */
     private val ask: (Ask) -> Unit = { a ->
@@ -78,7 +83,7 @@ class MediaLibraryBrowser(context: Context, private val pkg: String) : MusicLibr
                 closed -> Unit
                 c == null -> { pendingPlay = a; if (browser == null) open() }
                 else -> {
-                    if (!c.send(a)) fail()
+                    if (!c.send(a)) { a.refused?.invoke(); fail() }
                     // Drop the connection later, not now: when the app was not running our connection is what keeps its service
                     // alive, and a search still has to resolve over the network. Being bound for good would keep it alive forever.
                     handler.removeCallbacks(dropLater)
@@ -105,7 +110,7 @@ class MediaLibraryBrowser(context: Context, private val pkg: String) : MusicLibr
 
 
     /** The connection is gone or refused: drop it. Rows already shown stay (a failed reconnect for a tap does not hide them). */
-    private fun fail() { drop(); pendingPlay = null; answer(LibraryState.Unavailable) }
+    private fun fail() { drop(); pendingPlay?.refused?.invoke(); pendingPlay = null; answer(LibraryState.Unavailable) }
 
     /** Publishes the session's answer, once. */
     private fun answer(st: LibraryState) {
@@ -173,7 +178,7 @@ class MediaLibraryBrowser(context: Context, private val pkg: String) : MusicLibr
 }
 
 /** Something to play once connected: a library row's media id, or a search. */
-private class Ask(val text: String, val search: Boolean)
+private class Ask(val text: String, val search: Boolean, val refused: (() -> Unit)? = null)
 
 /** False when the player refused it (it went away, or revoked this caller). */
 private fun MediaController.send(a: Ask): Boolean = try {

@@ -25,8 +25,12 @@ sealed interface LibraryState {
 interface MusicLibrary {
     val state: StateFlow<LibraryState>
     fun play(mediaId: String)
-    /** Plays what [query] finds, through the same connection as [play]; only worth asking once the library is [LibraryState.Ready]. */
-    fun playSearch(query: String) = Unit
+    /**
+     * Plays what [query] finds, through the same connection as [play]; only worth asking once the library is [LibraryState.Ready].
+     * [onRefused] runs (on the main thread) when the app turned the search down or could not be reached, so the caller can try
+     * another way instead of leaving the driver with nothing.
+     */
+    fun playSearch(query: String, onRefused: () -> Unit = {}) = onRefused()
 }
 
 /**
