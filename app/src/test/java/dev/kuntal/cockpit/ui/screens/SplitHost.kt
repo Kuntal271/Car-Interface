@@ -25,6 +25,7 @@ import dev.kuntal.cockpit.ui.theme.Palette
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowChoreographer
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -60,7 +61,13 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
         LocationAccess({ this.allowed }, { asked++ }, { started++; true }, { stopped++ }),
         nav, openMaps = { opened++ },
     )
-    private val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    // Frames at 60 Hz as on a device: with Robolectric's default (every frame at once) an endless animation such as the route
+    // spinner starves the recomposer and the screen stops following its state.
+    private val controller = run {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    }
     val activity: ComponentActivity get() = controller.get()
 
     init {
@@ -71,6 +78,7 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
     fun idle(ms: Long = 50) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
 
     fun tap(x: Int, y: Int) {
+        idle(100)                                         // let the last state change reach the screen before touching it
         val v = activity.window.decorView
         val t = SystemClock.uptimeMillis()
         v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x.toFloat(), y.toFloat(), 0))

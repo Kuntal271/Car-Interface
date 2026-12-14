@@ -54,6 +54,9 @@ class OpenRoute(private val get: (String) -> String? = ::httpGet) {
         Fetched.Failed(NetFail.Server)
     } catch (_: JSONException) {
         Fetched.Failed(NetFail.Server)
+    } catch (_: StackOverflowError) {
+        // org.json reads nested arrays by recursion: a broken or hostile body of a million "[" must not take the whole app down.
+        Fetched.Failed(NetFail.Server)
     } catch (_: IOException) {
         Fetched.Failed(NetFail.Offline)
     }

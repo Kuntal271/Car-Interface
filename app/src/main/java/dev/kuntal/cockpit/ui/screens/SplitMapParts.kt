@@ -1,9 +1,8 @@
 package dev.kuntal.cockpit.ui.screens
 
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +35,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
@@ -147,11 +147,12 @@ private const val RING_Y = 0.42f
 /** An indeterminate progress arc: something is on its way. */
 @Composable
 fun Spinner(modifier: Modifier, color: Color) {
-    val t = rememberInfiniteTransition(label = "spin")
-    val deg by t.animateFloat(0f, 360f, infiniteRepeatable(tween(SPIN_MS, easing = LinearEasing)), label = "spin")
-    Canvas(modifier) {
+    val spin = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { spin.animateTo(360f, infiniteRepeatable(tween(SPIN_MS, easing = LinearEasing))) }
+    // Turned in the layer (read at draw time): the arc itself is drawn once, nothing recomposes per frame.
+    Canvas(modifier.graphicsLayer { rotationZ = spin.value }) {
         val w = size.minDimension
-        drawArc(color, deg, SPIN_SWEEP, false, style = Stroke(w * ARROW_STROKE, cap = StrokeCap.Round))
+        drawArc(color, 0f, SPIN_SWEEP, false, style = Stroke(w * ARROW_STROKE, cap = StrokeCap.Round))
     }
 }
 

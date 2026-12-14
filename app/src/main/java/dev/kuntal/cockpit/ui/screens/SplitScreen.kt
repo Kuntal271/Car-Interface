@@ -174,10 +174,16 @@ private fun MapSide(m: SplitMap, night: Boolean, onVoice: () -> Unit) = Box(Modi
         onDispose { m.location.stop() }
     }
     LaunchedEffect(Unit) { m.camera.follow = true }          // a visit starts on the car, wherever the map was left
-    val fix by m.fix.collectAsStateWithLifecycle()
+    val gps by m.fix.collectAsStateWithLifecycle()
+    // A fix that is not a place on the earth (a broken GPS, a mock-location app) is no fix: drawn, it would hang the sketch's street
+    // grid (a step too small to move a huge number) and throw inside MapLibre.
+    val fix = gps?.takeIf { it.at.valid }
     val nav by m.nav.state.collectAsStateWithLifecycle()
     val guide by m.guide.collectAsStateWithLifecycle()
     var searching by remember { mutableStateOf(false) }
+    // A drive started elsewhere (Meg, by voice) while the search is open closes it: the panel would hide the turn card and End.
+    val goingTo = goingTo(nav)
+    LaunchedEffect(goingTo) { if (goingTo != null) searching = false }
     val g = guide
     val guiding = nav is NavState.Guiding
     AutoRecentre(m.camera, guiding || g != null)
@@ -211,6 +217,13 @@ private fun AutoRecentre(camera: MapCamera, navigating: Boolean) {
         delay(RECENTRE_MS)
         camera.follow = true
     }
+}
+
+private fun goingTo(s: NavState) = when (s) {
+    is NavState.Guiding -> s.route.to
+    is NavState.Planning -> s.to
+    is NavState.Failed -> s.to
+    else -> null
 }
 
 /** The scene for this fix and drive: the route is cut at the car, so only the road still ahead is drawn. */
