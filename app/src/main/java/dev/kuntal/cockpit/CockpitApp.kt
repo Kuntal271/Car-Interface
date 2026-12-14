@@ -175,7 +175,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     var demoCall by remember { mutableStateOf(if (DebugHooks.screen == "phone-call") DemoCall(PhoneDemo.RECENTS[1].contact) else null) }
     var quick by remember { mutableStateOf(DebugHooks.screen == "quick") }
     var settingsPage by rememberSaveable { mutableStateOf(startPage) }       // "Edit Home" opens Settings on its Home page
-    var night by remember { mutableStateOf(false) }
     val touch = remember { longArrayOf(SystemClock.elapsedRealtime()) }
     val brightness = rememberBrightness()
     val controls = rememberQuickControls()
@@ -351,7 +350,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     ) { a ->
                         when (a) {
                             is HomeAction.Go -> go(a.dest)
-                            is HomeAction.Launch -> launch(a.what, a.what)
+                            is HomeAction.Launch -> if (!AppLauncher.launch(ctx, a.what)) notice = AppLauncher.notFound(a.what)
                             is HomeAction.OpenApp -> openShortcut(a.pkg)
                             HomeAction.Split -> splitPair()
                             HomeAction.Edit -> { settingsPage = SettingsPage.Home; screen = Dest.Settings }
@@ -448,25 +447,27 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 if (chrome) StatusBar(state, volume.level, onMeg = { meg.begin() }) { quick = !quick }
                 if (chrome && screen != Dest.Parking) Dock(screen) { quick = false; go(it) }      // the parking view uses the whole width (design: no dock)
                 if (quick && chrome) QuickPanel(
-                    brightness, volume, controls, night,
-                    onNight = { night = !night }, onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
+                    brightness, volume, controls, nightColours,
+                    // the tile shows the colours on screen and turns them on or off for good: one night look, the one in Settings
+                    onNight = { vm.settings.update { it.copy(nightLook = if (nightColours) NightLook.Never else NightLook.Always) } }, onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
                     onDashcam = { quick = false; launch("dashcam", "dash cam") },
                     onSimulator = {
                         val real = when { settings.tcpHost.isNotBlank() -> SourceKind.ObdTcp; settings.btName.isNotBlank() -> SourceKind.ObdBluetooth; else -> null }
                         if (settings.source == SourceKind.Simulator) { if (real == null) notice = "Choose an OBD adapter in Settings first" else vm.settings.update { it.copy(source = real) } }
                         else vm.settings.update { it.copy(source = SourceKind.Simulator) }
                     },
-                    onPower = { notice = "The power menu belongs to the unit, not the launcher" },
-                    onNotice = { notice = it }, onClose = { quick = false },
+                    onEditHome = { quick = false; settingsPage = SettingsPage.Home; screen = Dest.Settings },
+                    onNotice = { notice = it }, onClose = { quick = false }, bannerUp = overlay.banner.value != null,
                 )
                 OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss)
                 MegLayer(meg.ui, onDismiss = { meg.cancel() })        // collects inside: a partial transcript recomposes only the layer
-                if (night) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)))
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
                 notice?.let { n ->
                     LaunchedEffect(n) { delay(2_500); notice = null }
                     // centred on the content area, as wide as its words (a fixed 360 px pill let longer notices run out of it)
-                    Box(Modifier.at(24, 700).size(1120.dp, 56.dp), contentAlignment = Alignment.Center) {
+                    // above a fuel or battery banner when one is up, never on it
+                    val y = if (overlay.shown.value.any { it.lane == dev.kuntal.cockpit.data.Lane.Bottom }) 620 else 700
+                    Box(Modifier.at(24, y).size(1120.dp, 56.dp), contentAlignment = Alignment.Center) {
                         Row(
                             Modifier.height(56.dp).widthIn(min = 360.dp)
                                 .pill(fill = LocalPalette.current.s2, border = LocalPalette.current.hair).padding(horizontal = 28.dp),

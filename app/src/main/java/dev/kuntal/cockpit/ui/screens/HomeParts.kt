@@ -56,7 +56,7 @@ object HomeParts {
         HomeLink.Parking -> HomeAction.Go(Dest.Parking)
         HomeLink.Diagnose -> HomeAction.Go(Dest.Diagnostics)
         HomeLink.Sound -> HomeAction.Go(Dest.Sound)
-        HomeLink.DashCam -> HomeAction.Launch("camera")
+        HomeLink.DashCam -> HomeAction.Launch("dashcam")
         HomeLink.Car -> HomeAction.Go(Dest.Car)
         HomeLink.Media -> HomeAction.Go(Dest.Media)
         HomeLink.Drive -> HomeAction.Go(Dest.Drive)
