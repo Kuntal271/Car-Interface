@@ -1,13 +1,21 @@
 package dev.kuntal.cockpit.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import dev.kuntal.cockpit.data.MotionMode
+import dev.kuntal.cockpit.ui.theme.LocalSettings
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -41,6 +49,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.layout.absoluteOffset
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
+import dev.kuntal.cockpit.ui.theme.TypeRole
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 
 /** Place a child at design coordinates (x, y) of its parent box. */
@@ -70,6 +79,13 @@ fun Txt(
         maxLines = maxLines, softWrap = maxLines > 1, overflow = TextOverflow.Ellipsis,
     )
 }
+
+/** [Txt] on a step of the type scale ([dev.kuntal.cockpit.ui.theme.Type]); [h] may still widen the line box for placement. */
+@Composable
+fun Txt(
+    text: String, role: TypeRole, color: Color, modifier: Modifier = Modifier,
+    h: Int = role.lh, align: TextAlign = TextAlign.Start, tnum: Boolean = false, maxLines: Int = 1,
+) = Txt(text, role.size, h, color, modifier, role.family, role.weight, align, tnum = tnum, maxLines = maxLines)
 
 /** Wrapping paragraph for notices and help text: width is fixed by the caller, height follows the lines. Never truncates. */
 @Composable
@@ -181,11 +197,11 @@ fun Modifier.tile(): Modifier {
     }
 }
 
-/** Transport / action button: round, sky tint with a hairline; the primary one is solid Ford blue. */
+/** Transport / action button: round, chip tint with a hairline; the primary one is solid Ford blue. */
 @Composable
 fun Modifier.roundBtn(primary: Boolean = false): Modifier {
     val p = LocalPalette.current
-    return if (primary) pill(fill = p.accent, border = Color.Transparent) else pill(fill = p.sky.copy(alpha = .14f))
+    return if (primary) pill(fill = p.accent, border = Color.Transparent) else pill(fill = p.chip)
 }
 
 /**
@@ -206,11 +222,65 @@ fun BaselineRow(x: Int, baseline: Int, gap: Int = 6, alignEnd: Boolean = false, 
     }
 }
 
-/** Tap target with press feedback (a 3 % squeeze) and no ripple. Min touch size is the caller's job (56 dp). */
+/**
+ * Tap target with press feedback and no ripple: while a finger is down the control shrinks 4 % and dims to 80 %, so a press reads
+ * at a glance even on a pill whose fill is drawn outside this modifier. Min touch size is the caller's job (56 dp, [minHit] for 76).
+ * Clickables made here say they are buttons (TalkBack, UI tests).
+ */
 @Composable
-fun Modifier.tap(onClick: () -> Unit): Modifier {
+fun Modifier.tap(onClick: () -> Unit): Modifier = tap(enabled = true, onClick = onClick)
+
+/**
+ * [tap] with a disabled state (no press feedback, no click, announced as disabled), a semantics [role] and, for an icon-only
+ * control, a spoken [label].
+ */
+@Composable
+fun Modifier.tap(enabled: Boolean, role: Role? = Role.Button, label: String? = null, onClick: () -> Unit): Modifier {
     val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val sc by animateFloatAsState(if (pressed) .97f else 1f, tween(90), label = "tap")
-    return this.graphicsLayer { scaleX = sc; scaleY = sc }.clickable(interactionSource = src, indication = null, onClick = onClick)
+    return pressFeedback(src, enabled)
+        .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
+        .clickable(interactionSource = src, indication = null, enabled = enabled, role = role, onClick = onClick)
 }
+
+/** One of N: a tab, chip or segment. Announced as selected / not selected; pressing a selected one still calls [onClick]. */
+@Composable
+fun Modifier.tapSelect(selected: Boolean, role: Role = Role.Tab, enabled: Boolean = true, onClick: () -> Unit): Modifier {
+    val src = remember { MutableInteractionSource() }
+    return pressFeedback(src, enabled).selectable(selected, src, null, enabled, role, onClick)
+}
+
+/** An on / off control (switch, toggle chip). Announced with its state. */
+@Composable
+fun Modifier.tapToggle(on: Boolean, role: Role = Role.Switch, enabled: Boolean = true, onToggle: () -> Unit): Modifier {
+    val src = remember { MutableInteractionSource() }
+    return pressFeedback(src, enabled).toggleable(on, src, null, enabled, role) { onToggle() }
+}
+
+/**
+ * The shared press look: a short squeeze and dim while held. Reduced motion snaps instead of animating (the change still shows).
+ * The press is followed in an effect and read only in the layer's draw block, so a press re-draws this control and recomposes
+ * nothing (reading it in composition used to recompose the whole screen that built the button, twice per tap).
+ */
+@Composable
+private fun Modifier.pressFeedback(src: MutableInteractionSource, enabled: Boolean): Modifier {
+    val reduced = LocalSettings.current.motion == MotionMode.Reduced
+    val k = remember { Animatable(0f) }
+    LaunchedEffect(src, enabled, reduced) {
+        if (!enabled) { k.snapTo(0f); return@LaunchedEffect }
+        var down = 0
+        src.interactions.collectLatest { i ->
+            when (i) { is PressInteraction.Press -> down++; is PressInteraction.Release, is PressInteraction.Cancel -> down = maxOf(0, down - 1) }
+            val target = if (down > 0) 1f else 0f
+            if (reduced) k.snapTo(target) else k.animateTo(target, tween(PRESS_MS))
+        }
+    }
+    return graphicsLayer {
+        val v = k.value
+        val sc = 1f - (1f - PRESS_SCALE) * v
+        scaleX = sc; scaleY = sc; alpha = 1f - (1f - PRESS_ALPHA) * v
+    }
+}
+
+private const val PRESS_MS = 90
+private const val PRESS_SCALE = .96f
+private const val PRESS_ALPHA = .8f

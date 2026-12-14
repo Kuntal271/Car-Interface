@@ -45,6 +45,7 @@ fun Tach(rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRpm: 
 @Composable
 fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, redRpm: Float = 6000f) {
     val p = LocalPalette.current
+    val top = safeMax(maxRpm); val redLine = safeRed(redRpm, top)
     val measurer = rememberTextMeasurer()
     Box(
         modifier.drawWithCache {
@@ -52,19 +53,19 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
             val c = Offset(350f * s, 350f * s)
             val r1 = 262f * s; val rm = 292f * s; val sw = 60f * s
             val tl = Offset(c.x - rm, c.y - rm); val sz = Size(2 * rm, 2 * rm)
-            val redDeg = redRpm / maxRpm * 270f
+            val redDeg = redLine / top * 270f
             val nStr = max(1, ((270f - redDeg) / 3.2f).roundToInt()); val pitch = (270f - redDeg) / nStr
             fun pol(r: Float, aDeg: Float): Offset {
                 val a = Math.toRadians(aDeg.toDouble())
                 return Offset(c.x + r * sin(a).toFloat(), c.y - r * cos(a).toFloat())
             }
             val numStyle = TextStyle(fontFamily = CockpitFonts.Condensed, fontWeight = FontWeight.SemiBold, fontSize = (40f * s).toSp(), platformStyle = PlatformTextStyle(includeFontPadding = false))
-            val steps = (maxRpm / 500f).roundToInt()
+            val steps = (top / 500f).roundToInt()
             val numerals = (0..steps step 2).map { k ->
-                val a = -135f + k * 500f / maxRpm * 270f
+                val a = -135f + k * 500f / top * 270f
                 val layout = measurer.measure(
                     (k / 2).toString(),
-                    numStyle.copy(color = if (k * 500f >= redRpm) p.warn else p.text),
+                    numStyle.copy(color = if (k * 500f >= redLine) p.warn else p.text),
                 )
                 val t = pol(r1 - 62f * s, a)
                 Triple(layout, t.x - layout.size.width / 2f, t.y + 13f * s - layout.firstBaseline)
@@ -77,9 +78,9 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
                 drawArc(p.dim.copy(alpha = .13f), 135f, redDeg, false, tl, sz, style = Stroke(sw))
                 for (k in 0 until nStr) drawArc(p.warn.copy(alpha = .85f), 135f + redDeg + k * pitch, 1.3f, false, tl, sz, style = Stroke(sw))
                 for (k in 0..steps) {
-                    val a = -135f + k * 500f / maxRpm * 270f
+                    val a = -135f + k * 500f / top * 270f
                     val major = k % 2 == 0
-                    val red = k * 500f >= redRpm
+                    val red = k * 500f >= redLine
                     drawLine(
                         if (red) p.warn else p.dim,
                         pol(r1 - 14f * s, a), pol(r1 - (if (major) 34f else 24f) * s, a),
@@ -97,30 +98,39 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
 @Composable
 fun TachArc(rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, redRpm: Float = 6000f) {
     val p = LocalPalette.current
+    val top = safeMax(maxRpm); val redLine = safeRed(redRpm, top)
     Box(
         modifier.drawWithCache {
             val s = size.width / 700f
             val c = Offset(350f * s, 350f * s)
             val rm = 292f * s; val sw = 60f * s
             val tl = Offset(c.x - rm, c.y - rm); val sz = Size(2 * rm, 2 * rm)
-            val redFrac = redRpm / maxRpm * 270f / 360f
+            val redFrac = redLine / top * 270f / 360f
             val lo = lerp(Color.Black, p.blue, .62f)
             val sweep = Brush.sweepGradient(
                 0f to lo, redFrac * .72f to p.cyan, redFrac to p.cyan, redFrac to p.warn, 270f / 360f to p.warn, 1f to p.warn,
                 center = c,
             )
             val glow = Brush.radialGradient(
-                0f to Color.White.copy(alpha = .9f), .3f to p.cyan.copy(alpha = .45f), 1f to p.cyan.copy(alpha = 0f),
+                0f to p.text.copy(alpha = .9f), .3f to p.cyan.copy(alpha = .45f), 1f to p.cyan.copy(alpha = 0f),
                 center = Offset(c.x, c.y - rm), radius = 46f * s,
             )
             onDrawBehind {
-                val v = (rpm.value / maxRpm).coerceIn(0f, 1f)
+                val raw = rpm.value / top
+                val v = if (raw.isNaN()) 0f else raw.coerceIn(0f, 1f)       // a NaN reading parks the needle instead of a NaN transform
                 if (v > 0f) rotate(135f, c) { drawArc(sweep, 0f, v * 270f, false, tl, sz, style = Stroke(sw)) }
                 rotate(-135f + v * 270f, c) {
                     drawCircle(glow, 46f * s, Offset(c.x, c.y - rm))
-                    drawCircle(Color.White, 12f * s, Offset(c.x, c.y - rm))
+                    drawCircle(p.text, 12f * s, Offset(c.x, c.y - rm))
                 }
             }
         },
     )
 }
+
+/** The scale the dial is drawn for: a broken setting (0, negative, NaN, absurdly high) falls back to a 1000..20000 rpm dial. */
+private fun safeMax(maxRpm: Float) = if (maxRpm.isNaN()) DEFAULT_MAX else maxRpm.coerceIn(MIN_SCALE, MAX_SCALE)
+private fun safeRed(redRpm: Float, maxRpm: Float) = if (redRpm.isNaN()) maxRpm else redRpm.coerceIn(0f, maxRpm)
+private const val DEFAULT_MAX = 7000f
+private const val MIN_SCALE = 1000f
+private const val MAX_SCALE = 20000f

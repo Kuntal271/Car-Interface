@@ -173,7 +173,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     var demoCall by remember { mutableStateOf(if (DebugHooks.screen == "phone-call") DemoCall(PhoneDemo.RECENTS[1].contact) else null) }
     var quick by remember { mutableStateOf(DebugHooks.screen == "quick") }
     var settingsPage by rememberSaveable { mutableStateOf(startPage) }       // "Edit Home" opens Settings on its Home page
-    var night by remember { mutableStateOf(false) }
+    // Quick panel > Night: overrides the automatic choice (Settings > Night colours) until the app restarts. It switches the theme's
+    // night palette, the same look the automatic choice uses, instead of dimming the screen with a scrim nobody else knew about.
+    var nightOverride by remember { mutableStateOf<Boolean?>(null) }
     val touch = remember { longArrayOf(SystemClock.elapsedRealtime()) }
     val brightness = rememberBrightness()
     val controls = rememberQuickControls()
@@ -182,9 +184,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     var notice by remember { mutableStateOf<String?>(null) }
     /** Android's notification-access page: the one grant that lets Cockpit read and control YouTube Music (Media and the split screen). */
     val grantMediaAccess: () -> Unit = {
-        val page = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-        try { ctx.startActivity(page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        catch (_: android.content.ActivityNotFoundException) { notice = "No access page on this unit: use adb (docs/INSTALL.md)" }
+        // this listener's own switch (Android 11+), else the list of listeners
+        val pages = dev.kuntal.cockpit.source.MediaListener.let { listOf(it.accessPage(ctx), it.accessListPage()) }
+        val opened = pages.any { page -> runCatching { ctx.startActivity(page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
+        if (!opened) notice = "No access page on this unit: use adb (docs/INSTALL.md)"
     }
     // Trip export: the system save dialog (USB stick, Downloads...), or the app's own folder when the unit has no such dialog.
     // The pending trips are saved as ids (STRESS-17): the dialog's answer can arrive after a rotation or a process death.
@@ -286,12 +289,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
         override fun mute(on: Boolean) = volume.setMuted(on)
         override fun media(op: MediaOp): Boolean {
-            val m = data.media ?: return false
+            val m = data.media?.takeIf { it.state.value != null } ?: return false      // no player: Meg must not say "done"
             when (op) { MediaOp.Play -> m.play(); MediaOp.Pause -> m.pause(); MediaOp.Next -> m.next(); MediaOp.Prev -> m.prev() }
             return true
         }
         override fun control(ctl: MediaCtl): Boolean {
-            val m = data.media ?: return false
+            val m = data.media?.takeIf { it.state.value != null } ?: return false      // no player: Meg must not say "done"
             return when (ctl) {
                 is MediaCtl.SeekBy -> m.seekBy(ctl.sec)
                 MediaCtl.Restart -> m.state.value?.canSeek == true && run { m.seekTo(0); true }
@@ -331,7 +334,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
     }
 
-    val nightColours by rememberNight(settings.nightLook, canbox)
+    val autoNight by rememberNight(settings.nightLook, canbox)
+    val nightColours = nightOverride ?: autoNight
     val palette = remember(settings.theme, nightColours) { ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it } }
     DesignCanvas(palette) {
         CompositionLocalProvider(LocalSettings provides settings) {
@@ -387,6 +391,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                                 installed = installed, library = library,
                                 onShow = { if (!tasks.showApp(TaskLauncher.YOUTUBE_MUSIC)) notice = "Couldn't open YouTube Music" },
                                 onGet = { if (!tasks.openStore(TaskLauncher.YOUTUBE_MUSIC)) notice = "No app store or browser on this unit" },
+                                onSearch = { q ->
+                                    val i = dev.kuntal.cockpit.source.playFromSearchIntent(TaskLauncher.YOUTUBE_MUSIC, q)
+                                    if (i == null || runCatching { ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) {
+                                        notice = "Couldn't search YouTube Music"
+                                    }
+                                },
                             )
                         }
                         MediaRoute(
@@ -441,8 +451,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 if (chrome) StatusBar(state, volume.level, onMeg = { meg.begin() }) { quick = !quick }
                 if (chrome && screen != Dest.Parking) Dock(screen) { quick = false; go(it) }      // the parking view uses the whole width (design: no dock)
                 if (quick && chrome) QuickPanel(
-                    brightness, volume, controls, night,
-                    onNight = { night = !night }, onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
+                    brightness, volume, controls, nightColours,
+                    onNight = { nightOverride = !nightColours }, onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
                     onDashcam = { quick = false; launch("dashcam", "dash cam") },
                     onSimulator = {
                         val real = settings.realSource      // the adapter last used: the host is never blank, so it used to be Wi-Fi every time
@@ -454,7 +464,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 )
                 OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss)
                 MegLayer(meg.ui, onDismiss = { meg.cancel() })        // collects inside: a partial transcript recomposes only the layer
-                if (night) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)))
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
                 notice?.let { n ->
                     LaunchedEffect(n) { delay(2_500); notice = null }
