@@ -96,11 +96,13 @@ and huge sizes), `SessionMapping.windowStart`, `MediaState.source`.
 
 ## Requests to other teams
 
-- **Settings / data (P0):** Demo data is on by default (`Settings.demoData = true`). On the S24, with YouTube Music playing, Media
+- **Settings / data (P0, done by the lead in 0a0191f, merged):** Demo data is on by default (`Settings.demoData = true`). On the S24, with YouTube Music playing, Media
   and Home show the demo queue and play / pause drive the demo while the real music plays on. Prefer the real session whenever
   one is present, or default Demo data to off on the demo build.
 - **Home:** the media tile still draws the placeholder cover; `MediaState.art` is there to draw (see `Cover` in MediaScreen.kt).
 - **Architecture owner:** `RadioScreen.kt` imports DebugHooks without using it; removing the import needs the ARCH-02 KNOWN entry
   removed from `ArchitectureRulesTest` (not ours to edit).
+- **Maps (split screen):** `SplitScreen.kt` reads `media?.needsAccess`, a snapshot of the moment; with nothing playing it keeps
+  the "allow access" prompt after the grant. Collect `media.accessNeeded` (a StateFlow now) as MediaRoute does.
 - **Components:** `SegSlider` keys its touch handling on the callback object, so any caller that builds a new lambda per
   recomposition loses drags (we fixed ours). Keying on `Unit` with `rememberUpdatedState` inside would fix every caller.
