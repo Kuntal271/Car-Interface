@@ -60,26 +60,26 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
     // A reading no car can give is unknown, not an alarm: Infinity degrees was said as "2147483647 degrees", -5 % as "-5 percent".
     private fun Double?.ok(range: ClosedFloatingPointRange<Double>) = this?.takeIf { it.isFinite() && it in range }
 
-    private fun hot(c: Double?, nowMs: Long) = episode(AlertKind.EngineHot, nowMs, raise = c != null && c >= HOT_C, clear = c == null || c < HOT_CLEAR_C) {
+    private fun hot(c: Double?, nowMs: Long) = episode(AlertKind.EngineHot, nowMs, raise = c != null && c >= HOT_C, clear = c != null && c < HOT_CLEAR_C) {
         "The engine is running hot, ${(c ?: 0.0).roundToInt()} degrees. Pull over when it's safe and let it idle with the AC off."
     }
 
     private fun notCharging(v: Double?, running: Boolean, nowMs: Long): CarAlert? {
         val low = held(AlertKind.NotCharging, running && v != null && v < NOT_CHARGING_V, nowMs)
-        return episode(AlertKind.NotCharging, nowMs, raise = low, clear = !running || v == null || v >= CHARGING_CLEAR_V) {
+        return episode(AlertKind.NotCharging, nowMs, raise = low, clear = !running || (v != null && v >= CHARGING_CLEAR_V)) {
             "The battery isn't charging: ${volts(v ?: 0.0)} volts with the engine running. Get the alternator checked soon."
         }
     }
 
     private fun fuelLow(f: Double?, kmPerL: Double?, nowMs: Long) =
-        episode(AlertKind.FuelLow, nowMs, raise = f != null && f < FUEL_LOW_PCT, clear = f == null || f >= FUEL_CLEAR_PCT) {
+        episode(AlertKind.FuelLow, nowMs, raise = f != null && f < FUEL_LOW_PCT, clear = f != null && f >= FUEL_CLEAR_PCT) {
         val left = kmPerL?.let { FuelEstimate.rangeKm(f, LITRES_PER_100 / it) }?.let { " About ${roundTo5(it)} km left." }.orEmpty()
         "Fuel is low, ${(f ?: 0.0).roundToInt()} percent.$left Say \"find a petrol pump\" when you're ready."
     }
 
     private fun batteryLow(v: Double?, running: Boolean, nowMs: Long): CarAlert? {
         val low = held(AlertKind.BatteryLow, !running && v != null && v < OverlayRules.BATTERY_LOW_V, nowMs)
-        return episode(AlertKind.BatteryLow, nowMs, raise = low, clear = running || v == null || v >= BATTERY_CLEAR_V) {
+        return episode(AlertKind.BatteryLow, nowMs, raise = low, clear = running || (v != null && v >= BATTERY_CLEAR_V)) {
             "The battery is low, ${volts(v ?: 0.0)} volts. Start the engine soon, or it may not crank next time."
         }
     }
@@ -98,7 +98,7 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
         if (keep != before) { known = keep; seen.save(keep) }
         if (fresh.isEmpty()) return null
         val first = fresh.first()
-        val what = "${first.code}: ${first.title.replaceFirstChar { it.lowercase(Locale.US) }}"
+        val what = "${first.code}: ${lowerFirst(first.title)}"
         val says = if (fresh.size == 1) "The engine computer has a new fault code, $what. Details are on the Diagnostics screen."
         else "The engine computer has ${fresh.size} new fault codes. The first is $what. Details are on the Diagnostics screen."
         return CarAlert(AlertKind.NewFault, says)
@@ -110,9 +110,10 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
             return null
         }
         if (!raise) return null
-        active += kind
+        // Inside the cooldown the episode is not taken as told: it was marked active and so never said, however long it lasted.
         val last = lastSaid[kind]
-        if (last != null && nowMs - last < COOLDOWN_MS) return null
+        if (last != null && nowMs - last in 0 until COOLDOWN_MS) return null
+        active += kind
         lastSaid[kind] = nowMs
         return CarAlert(kind, says())
     }
@@ -146,6 +147,8 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
         private const val PCT = 100.0
         private const val ROUND_KM = 5
 
+        /** "Misfire detected" -> "misfire detected", but "MAP sensor" and "O2 sensor" keep their capitals ("mAP sensor"). */
+        private fun lowerFirst(t: String) = if (t.length > 1 && !t[1].isLowerCase()) t else t.replaceFirstChar { it.lowercase(Locale.US) }
         private fun volts(v: Double) = String.format(Locale.US, "%.1f", v)
         private fun roundTo5(km: Double) = (km / ROUND_KM).roundToInt() * ROUND_KM
     }

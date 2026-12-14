@@ -23,15 +23,23 @@ data class Place(val lat: Double, val lon: Double) {
             "Europe/London" to Place(51.5, -0.1), "Europe/Berlin" to Place(52.5, 13.4), "Europe/Paris" to Place(48.9, 2.35),
             "America/New_York" to Place(40.7, -74.0), "America/Chicago" to Place(41.9, -87.6),
             "America/Denver" to Place(39.7, -105.0), "America/Los_Angeles" to Place(34.1, -118.2),
-            "Australia/Sydney" to Place(-33.9, 151.2),
+            "Australia/Sydney" to Place(-33.9, 151.2), "Australia/Melbourne" to Place(-37.8, 145.0), "Australia/Brisbane" to Place(-27.5, 153.0),
+            "Australia/Perth" to Place(-31.95, 115.9), "Australia/Adelaide" to Place(-34.9, 138.6), "Pacific/Auckland" to Place(-36.85, 174.8),
+            "America/Sao_Paulo" to Place(-23.5, -46.6), "America/Argentina/Buenos_Aires" to Place(-34.6, -58.4), "America/Santiago" to Place(-33.45, -70.7),
+            "Africa/Johannesburg" to Place(-26.2, 28.0),
         )
+        /** Zones wholly south of the equator: 25 degrees north there put the seasons the wrong way round (sunset hours early). */
+        private val SOUTH = listOf("Australia/", "Antarctica/", "America/Argentina/")
         private const val DEFAULT_LAT = 25.0
         private const val DEG_PER_HOUR = 15.0
         private const val SEC_PER_HOUR = 3600.0
 
         /** The zone's main city, else a latitude of 25 degrees north on the zone's own meridian (its UTC offset times 15). */
         fun of(zone: ZoneId, at: ZonedDateTime): Place = KNOWN[zone.id]
-            ?: Place(DEFAULT_LAT, zone.rules.getStandardOffset(at.toInstant()).totalSeconds / SEC_PER_HOUR * DEG_PER_HOUR)
+            ?: Place(
+                if (SOUTH.any { zone.id.startsWith(it) }) -DEFAULT_LAT else DEFAULT_LAT,
+                zone.rules.getStandardOffset(at.toInstant()).totalSeconds / SEC_PER_HOUR * DEG_PER_HOUR,
+            )
     }
 }
 
