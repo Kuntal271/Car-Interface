@@ -62,8 +62,10 @@ class MediaListener : NotificationListenerService() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                     .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, ComponentName(ctx, MediaListener::class.java).flattenToString())
-                    .takeIf { it.resolveActivity(ctx.packageManager) != null } ?: Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
             } else Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+
+        /** The list page, for a unit whose Settings has no page for one listener (the caller tries [accessPage] first). */
+        fun accessListPage(): Intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
     }
 }
 
@@ -83,8 +85,8 @@ class SessionMediaSource(context: Context) : MediaSource {
     override fun current(): MediaState? = watcher.fresh()
 
     // The button shows the ask at once (see PlayIntent), so a quick second tap undoes the first instead of repeating it.
-    override fun play() { if (watcher.ask(true)) watcher.controller.act { it.play() } }
-    override fun pause() { if (watcher.ask(false)) watcher.controller.act { it.pause() } }
+    override fun play() { if (watcher.intend(want = true)) watcher.controller.act { it.play() } }
+    override fun pause() { if (watcher.intend(want = false)) watcher.controller.act { it.pause() } }
     override fun next() = watcher.controller.act { it.skipToNext() }
     override fun prev() = watcher.controller.act { it.skipToPrevious() }
     /** Ignored for a live stream (no length) or a player that does not offer seeking; clamped to the track otherwise. */
@@ -96,12 +98,12 @@ class SessionMediaSource(context: Context) : MediaSource {
     // modes back, so what is shown is what was last sent to this player (off for a player just picked up), and the chips toggle
     // and cycle from that, never from a value left over from another player.
     override fun setShuffle(on: Boolean) {
-        if (!watcher.modes(shuffle = on)) return
+        if (!watcher.intend(shuffle = on)) return
         custom(PlayerActions.SET_SHUFFLE) { putInt(PlayerActions.ARG_SHUFFLE, PlayerActions.shuffleArg(on)) }
     }
     override fun cycleRepeat() = setRepeat(MediaReducer.repeatNext(watcher.repeat))
     override fun setRepeat(mode: RepeatMode) {
-        if (!watcher.modes(repeat = mode)) return
+        if (!watcher.intend(repeat = mode)) return
         custom(PlayerActions.SET_REPEAT) { putInt(PlayerActions.ARG_REPEAT, PlayerActions.repeatArg(mode)) }
     }
     override fun like(up: Boolean): Boolean {
@@ -147,10 +149,13 @@ private class SessionWatcher(context: Context) {
             val reported = state?.state == PlaybackState.STATE_PLAYING || state?.state in GOING
             cache = cache.copy(playback = state, want = PlayIntent.after(reported, cache.want)); publish()
         }
-        override fun onMetadataChanged(metadata: MediaMetadata?) { cache = cache.copy(meta = MetaInfo.of(metadata)); publish() }
+        override fun onMetadataChanged(metadata: MediaMetadata?) { cache = cache.copy(meta = MetaInfo.of(metadata, cache.meta)); publish() }
         override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) { cache = cache.withQueue(queue); publish() }
         // this player is gone, others may not be: ask for the list again rather than showing nothing until the next change
-        override fun onSessionDestroyed() = pick(activeSessions()?.filter { it.sessionToken != controller?.sessionToken })
+        override fun onSessionDestroyed() {
+            val alive = try { manager?.getActiveSessions(listener) } catch (_: SecurityException) { null }
+            pick(alive?.filter { it.sessionToken != controller?.sessionToken })
+        }
     }
     private val sessions = MediaSessionManager.OnActiveSessionsChangedListener { pick(it) }
 
@@ -178,21 +183,20 @@ private class SessionWatcher(context: Context) {
     fun queueId(index: Int): Long? = shownStart?.let { cache.queueIds.getOrNull(it + index) }
     private var shownStart: Int? = null
 
-    /** A play ([want] true) or pause about to be sent: shown at once, until the player answers or [PlayIntent.HOLD_MS] passes. False with no player. */
-    fun ask(want: Boolean): Boolean {
+    /**
+     * A control about to be sent to the current player, shown at once. A play ([want] true) or pause shows until the player answers
+     * or [PlayIntent.HOLD_MS] passes; shuffle and repeat are kept as the player's shown modes (it never reports them). False with no
+     * player: then nothing is sent.
+     */
+    fun intend(want: Boolean? = null, shuffle: Boolean = cache.shuffle, repeat: RepeatMode = cache.repeat): Boolean {
         if (controller == null) return false
-        cache = cache.copy(want = want, askedAt = SystemClock.elapsedRealtime())
-        main.removeCallbacks(holdOver); main.postDelayed(holdOver, PlayIntent.HOLD_MS + 1)
+        cache = cache.copy(shuffle = shuffle, repeat = repeat)
+        if (want != null) {
+            cache = cache.copy(want = want, askedAt = SystemClock.elapsedRealtime())
+            main.removeCallbacks(holdOver); main.postDelayed(holdOver, PlayIntent.HOLD_MS + 1)
+        }
         publish(); return true
     }
-
-    /** Shuffle or repeat about to be sent to the current player: kept as its shown mode. False with no player. */
-    fun modes(shuffle: Boolean = cache.shuffle, repeat: RepeatMode = cache.repeat): Boolean {
-        if (controller == null) return false
-        cache = cache.copy(shuffle = shuffle, repeat = repeat); publish(); return true
-    }
-
-    private fun activeSessions(): List<MediaController>? = try { manager?.getActiveSessions(listener) } catch (_: SecurityException) { null }
 
     /** [state] with the position moved on to now, from the cache (no IPC). */
     fun fresh(): MediaState? { publish(); return s.value }
@@ -258,36 +262,57 @@ private val GOING = setOf(
  * The metadata fields the screens show, and the cover as small plain pixels ([Artwork]); the player's own bitmap is not kept. Read
  * once per metadata callback (a new track, or the same track with its cover added), never on the position tick.
  */
-private data class MetaInfo(val title: String?, val artist: String?, val album: String?, val durationMs: Long, val art: Artwork? = null) {
+private data class MetaInfo(
+    val title: String?, val artist: String?, val album: String?, val durationMs: Long,
+    val art: Artwork? = null, val artSize: Pair<Int, Int>? = null,       // the size the player sent the cover at
+) {
     companion object {
-        fun of(m: MediaMetadata?): MetaInfo? = m?.let {
-            MetaInfo(
-                title = it.text(MediaMetadata.METADATA_KEY_TITLE) ?: it.text(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
-                    ?: it.description.title?.toString(),
-                artist = it.text(MediaMetadata.METADATA_KEY_ARTIST) ?: it.text(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
-                    ?: it.text(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: it.description.subtitle?.toString(),
-                album = it.text(MediaMetadata.METADATA_KEY_ALBUM),
-                durationMs = it.getLong(MediaMetadata.METADATA_KEY_DURATION),
-                art = artworkOf(it),
-            )
+        /**
+         * [m] as shown. A player sends metadata again and again for one track (YouTube Music: on every like, queue or state
+         * change); when the track and its cover's size are the same as [prev]'s, the cover already made is reused instead of
+         * being scaled again (and the screen does not rebuild its image).
+         */
+        fun of(m: MediaMetadata?, prev: MetaInfo? = null): MetaInfo? = m?.let {
+            val fresh = textOf(it)
+            val sent = coverOf(it)
+            val size = sent?.let { b -> b.width to b.height }
+            val kept = prev?.art?.takeIf { size != null && size == prev.artSize && prev.copy(art = null, artSize = null) == fresh }
+            fresh.copy(art = kept ?: sent?.let(::artworkOf), artSize = size)
         }
+
+        private fun textOf(m: MediaMetadata) = MetaInfo(
+            title = m.text(MediaMetadata.METADATA_KEY_TITLE) ?: m.text(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: m.description.title?.toString(),
+            artist = m.text(MediaMetadata.METADATA_KEY_ARTIST) ?: m.text(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+                ?: m.text(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: m.description.subtitle?.toString(),
+            album = m.text(MediaMetadata.METADATA_KEY_ALBUM),
+            durationMs = m.getLong(MediaMetadata.METADATA_KEY_DURATION),
+        )
+
+        private fun coverOf(m: MediaMetadata): Bitmap? =
+            listOf(MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+                .firstNotNullOfOrNull { k -> runCatching { m.getBitmap(k) }.getOrNull() }
+                ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
 
         /** A key's text, or null when it is missing or blank (some players send "" for a field they do not have). */
         private fun MediaMetadata.text(key: String): String? = getText(key)?.toString()?.takeIf { it.isNotBlank() }
 
-        /** The cover the player sent (album art, else the track's art, else its display icon), scaled down; null without one. */
-        private fun artworkOf(m: MediaMetadata): Artwork? {
-            val b = listOf(MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-                .firstNotNullOfOrNull { k -> runCatching { m.getBitmap(k) }.getOrNull() }
-                ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 } ?: return null
+        /** The cover the player sent (album art, else the track's art, else its display icon), scaled down; null when unreadable. */
+        private fun artworkOf(sent: Bitmap): Artwork? {
+            var copy: Bitmap? = null
+            var small: Bitmap? = null
             return try {
+                // a cover from another process can be a HARDWARE bitmap (Android 12+), whose pixels cannot be read: copy it first
+                val b = if (sent.config == Bitmap.Config.HARDWARE) sent.copy(Bitmap.Config.ARGB_8888, false).also { copy = it } else sent
                 val (w, h) = Artwork.fit(b.width, b.height)
-                val small = if (w == b.width && h == b.height) b else Bitmap.createScaledBitmap(b, w, h, true)
                 val px = IntArray(w * h)
-                small.getPixels(px, 0, w, 0, 0, w, h)
-                if (small !== b) small.recycle()
+                val s = if (w == b.width && h == b.height) b else Bitmap.createScaledBitmap(b, w, h, true).also { small = it }
+                s.getPixels(px, 0, w, 0, 0, w, h)
                 Artwork(w, h, px)
             } catch (_: IllegalArgumentException) { null } catch (_: IllegalStateException) { null } catch (_: OutOfMemoryError) { null }
+            finally {                               // only bitmaps made here; the player's own is never touched
+                small?.takeIf { it !== sent && it !== copy }?.recycle()
+                copy?.takeIf { it !== sent }?.recycle()
+            }
         }
     }
 }

@@ -389,9 +389,11 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             onOpenPlayer = { launch("media", "media") },
                             music = music,
                             onGrantAccess = {
-                                val page = dev.kuntal.cockpit.source.MediaListener.accessPage(ctx)
-                                try { ctx.startActivity(page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                                catch (_: android.content.ActivityNotFoundException) { notice = "No access page on this unit: use adb (docs/INSTALL.md)" }
+                                val pages = dev.kuntal.cockpit.source.MediaListener.let { listOf(it.accessPage(ctx), it.accessListPage()) }
+                                val opened = pages.any { page ->
+                                    runCatching { ctx.startActivity(page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+                                }
+                                if (!opened) notice = "No access page on this unit: use adb (docs/INSTALL.md)"
                             },
                         )
                     }

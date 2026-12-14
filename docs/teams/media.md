@@ -1,0 +1,99 @@
+# Team media: report
+
+Area: the Media screen and its route, the real player (`source/SessionMediaSource.kt`), YouTube Music's library
+(`source/MediaLibraryBrowser.kt`), the media model (`data/MediaSource.kt`, `MusicLibrary.kt`), Sound, Engine sound and the demo Radio.
+
+How the team ran: a PM / QA breaker walked every journey and read the code for breaks (28 findings, ranked), an architect reviewed
+each diff against the rules, and the lead engineered and wrote the tests. Gradle is one build per container, so the reviewers ran
+read-only and only the engineer built. Every break below has a test that fails without its fix.
+
+## What broke, and the test that holds it
+
+| Break | Test |
+|---|---|
+| Two quick taps on play / pause sent pause twice (the toggle read the player's old state before it answered) | `SessionMediaSourceControlTest` "a quick double tap..." |
+| The play button flipped back on a late position report, and stayed wrong if the player ignored the tap | "the shown play state follows the tap..." |
+| Buffering showed Play, so a tap sent play again and the driver could not pause | "buffering shows as playing..." |
+| An error ("No connection") looked like a plain pause | "an error state shows the player's message" |
+| Shuffle was never read back: the chip always showed off and every tap sent "on", so it could not be turned off | "shuffle turns off again..." |
+| Repeat cycled in secret (chip never changed) and carried over to the next player | "repeat is shown, and a new player starts from off..." |
+| A player dying while another lived blanked the screen (`onSessionDestroyed` picked nothing) | "a player that dies while another is alive..." |
+| A new silent session (voice note, a podcast app opening) replaced the paused song with the waiting card | "a new silent session does not replace..." |
+| Granting access with nothing playing left the "Allow access" card up (`needsAccess` was a plain field; null over null emits nothing) | "access given with nothing playing..." |
+| No covers at all | "the cover comes with its track and goes with it", "the same track sent again keeps its cover object..." |
+| Tapping the only row (current track outside the player's queue) started the queue's first song | "the current track outside the player's queue..." |
+| Long queues (YouTube Music radio: hundreds, history first) showed the first 50 and never the current track | "a long queue shows a window around the current track..." |
+| A 10 000 character title, newlines, a right-to-left override reached the 64 sp title as is | `MediaHardeningTest` "a title from another app is one clean bounded line" |
+| Cleaning removed ZWJ / ZWNJ: Devanagari half forms and emoji families broke; the length cut could split an emoji | "joiners survive cleaning...", "the length cut never leaves half an emoji" |
+| A live stream reporting a wall-clock position showed "29000000:00" | "a stream without a length cannot show a wall-clock position" |
+| Radio: presets and frequency lost after one trip to Home; "Save preset" silently did nothing when saved or full | "radio save says why it cannot..." (and the saver round trip) |
+
+Pure rules have their own tests in `MediaHardeningTest`: `PlayIntent` (the hold, a clock that went backwards), `Artwork.fit` (absurd
+and huge sizes), `SessionMapping.windowStart`, `MediaState.source`.
+
+## What changed, and why
+
+- **Now playing never disagrees with the player.** Play / pause show the ask at once (`PlayIntent`), end it on the player's
+  answer, and drop it after 2.5 s whatever happens, so a player that ignores a tap is shown as it really is. Shuffle and repeat
+  are shown as last sent to *this* player and reset when the player changes. Buffering and skipping count as playing; an error
+  shows the player's words in amber on the album line.
+- **The right player.** Playing wins; else the one on screen stays while still listed; else one with a title. A dying player
+  hands over to a live one.
+- **Covers.** The player's bitmap (album art, art, or display icon) is scaled to at most 384 px, copied out of HARDWARE bitmaps
+  (Android 12+ sends those across processes), turned into plain pixels (`data.Artwork`, so `data/` stays pure Kotlin), and
+  carried inside the `MediaState` of its own track: a new track without a cover shows the placeholder, never the last picture.
+  The same track sent again reuses the cover object (no re-scale, no image rebuild).
+- **The source by name.** A real player gets "Playing from YouTube Music" and a Radio chip instead of Bluetooth / USB /
+  Streaming tabs that did nothing for it (`setKind` cannot change a real player). The demo keeps its tabs. Home's pill gets the
+  app name through `NowPlaying.source` too.
+- **Waiting and access cards.** The access card updates live (`MediaSource.accessNeeded` is a flow), its copy is now true (it
+  said "reads no notifications", but the listener reads Google Maps' navigation card), it names the Android 13 "Allow restricted
+  settings" step a sideloaded demo needs, and its button opens the page for this one listener (falling back to the list). With
+  nothing playing, the main button opens YouTube Music when installed (the generic music intent opens Samsung Music on the S24),
+  and the YouTube Music library stands beside the card: the moment nothing plays is the moment the driver needs it.
+- **Queue.** A 50-row window around the current track, scrolled to it on a track change. Rows of a player's queue whose length is
+  unknown show no time instead of "0:00"; a stream shows "Live" as its length. The counter hides for a single row.
+- **Seek bar.** A drag sent dozens of seeks a second over IPC and the knob snapped back between them. Now one seek per 150 ms of
+  stillness, sized with the track at send time, and the bar draws the dragged place until the player answers.
+- **Library.** Hidden while the demo plays (a row would start real music behind invented tracks). After a tap the panel goes
+  back to Up next so the driver sees the choice arrive.
+- **Video chip** only while YouTube Music is the player (it brings YouTube Music to the front; under Spotify it was about another
+  app). "Get YouTube Music" no longer nags while another app plays.
+- **Title** ellipsises on its second line instead of being cut mid-word.
+- **Engine sound.** The level slider stopped after the first step of a drag: each step saved the setting, which built a new
+  callback, which restarted the slider's touch handling. The callback is now one object per slider (`rememberUpdatedState`),
+  and writes once per level step. The compact slider's touch strip grew from 28 to 44 px.
+- **Demo radio.** State survives leaving the screen (`rememberSaveable` with a saver that rejects damaged values), "Save preset"
+  says "Saved as P3" / "Presets full" instead of doing nothing, an empty tile saves the station there ("Tap to save"), and the
+  invented "Bajao!" tagline is gone.
+
+## Still weak
+
+- Shuffle and repeat cannot be read from a player through the platform API; a player that was already shuffling shows off until
+  the chip is used. Reading the compat extra binder would fix it and needs the androidx media library.
+- If a paused player is on screen and another, already listed session starts playing without the list order changing, the
+  screen may keep the paused one until the next list change. Listening to every listed controller would close it.
+- Library rows give no "starting..." state, and a failed play after the library settled is silent.
+- Queue row numbers count within the 50-row window, not the player's whole queue.
+- The compact engine slider (44 px) is still under the 56 px floor; the card has no more room without a redesign of the Sound
+  screen's bottom row.
+- Covers sent only as a URI (`METADATA_KEY_ART_URI`) are not loaded (it would need a content resolver read off the main thread).
+- Meg now refuses a media command when no player is there; a player whose session has no title can no longer be told to play.
+  That is the honest answer (nothing would have happened), but she could open YouTube Music instead.
+
+## Touched outside my area
+
+- `CockpitApp.kt`: Meg's `media()` / `control()` return false when no player is there (she said "done" to a command that went
+  nowhere); the Allow access button opens `MediaListener.accessPage()` then the list page.
+- `source/SessionMediaSource.kt` `MediaListener`: a companion with the access page intents only; NavWatch forwarding untouched.
+
+## Requests to other teams
+
+- **Settings / data (P0):** Demo data is on by default (`Settings.demoData = true`). On the S24, with YouTube Music playing, Media
+  and Home show the demo queue and play / pause drive the demo while the real music plays on. Prefer the real session whenever
+  one is present, or default Demo data to off on the demo build.
+- **Home:** the media tile still draws the placeholder cover; `MediaState.art` is there to draw (see `Cover` in MediaScreen.kt).
+- **Architecture owner:** `RadioScreen.kt` imports DebugHooks without using it; removing the import needs the ARCH-02 KNOWN entry
+  removed from `ArchitectureRulesTest` (not ours to edit).
+- **Components:** `SegSlider` keys its touch handling on the callback object, so any caller that builds a new lambda per
+  recomposition loses drags (we fixed ours). Keying on `Unit` with `rememberUpdatedState` inside would fix every caller.

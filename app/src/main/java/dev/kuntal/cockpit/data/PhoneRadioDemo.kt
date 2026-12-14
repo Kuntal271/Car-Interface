@@ -73,11 +73,7 @@ data class RadioState(
     }
 
     /** Why "Save preset" would do nothing, as its label says it ("Saved as P3", "Presets full"); null when it can save. */
-    val saveBlocked: String? get() = when {
-        presetIndex != null -> "Saved as P${presetIndex!! + 1}"
-        presets.none { it == null } -> "Presets full"
-        else -> null
-    }
+    val saveBlocked: String? get() = presetIndex?.let { "Saved as P${it + 1}" } ?: if (presets.none { it == null }) "Presets full" else null
 
     /** Saves the current frequency into slot [i] (a tap on an empty tile), moving it there if another slot had it. */
     fun saveAt(i: Int): RadioState {

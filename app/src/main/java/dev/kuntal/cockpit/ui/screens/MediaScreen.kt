@@ -121,6 +121,8 @@ fun MediaRoute(
 }
 
 private const val SEEK_SETTLE_MS = 150L
+/** How long the dragged place stays drawn after the seek went out, while the player answers with its new position. */
+private const val SEEK_SHOW_MS = 600L
 private const val YTM = "YouTube Music"
 
 private val noAccess = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -130,7 +132,7 @@ private val noAccess = kotlinx.coroutines.flow.MutableStateFlow(false)
  * shares its library, the library stands beside the card: with nothing playing it is the quickest way to start something.
  */
 @Composable
-private fun Waiting(music: MusicApp, ic: Ic, title: String, body: String, action: String, onAction: () -> Unit, modifier: Modifier) {
+private fun Waiting(music: MusicApp, ic: Ic, title: String, body: String, action: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<LibraryState>(LibraryState.Unavailable) }
     val lib by (music.library?.state ?: none).collectAsStateWithLifecycle()
     val ready = lib as? LibraryState.Ready
@@ -189,7 +191,7 @@ fun MediaScreen(
 
 /** The player's own cover when it sent one with this track, else the drawn placeholder (never the previous track's cover). */
 @Composable
-private fun Cover(st: State<MediaState?>, modifier: Modifier) {
+private fun Cover(st: State<MediaState?>, modifier: Modifier = Modifier) {
     val art by remember { derivedStateOf { st.value?.art } }
     val image = remember(art) { art?.let(::coverBitmap) }
     if (image == null) AlbumArt(modifier)
@@ -205,13 +207,15 @@ private fun coverBitmap(a: Artwork): ImageBitmap? = try {
 @Composable
 private fun SourceRow(st: State<MediaState?>, onRadio: () -> Unit) {
     val p = LocalPalette.current
-    val source by remember { derivedStateOf { st.value?.source ?: "" } }
-    Row(Modifier.at(24, 80).size(500.dp, 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Ic.Music, 24, p.cyan)
-        Txt("Playing from ", 22, 26, p.dim, Modifier.padding(start = 12.dp))
-        Txt(source, 22, 26, p.text, Modifier.width(320.dp), weight = FontWeight.SemiBold)
+    val source by remember { derivedStateOf { st.value?.source.orEmpty() } }
+    Box(Modifier.fillMaxSize()) {      // one node: both are placed absolutely on the canvas
+        Row(Modifier.at(24, 80).size(500.dp, 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Ic.Music, 24, p.cyan)
+            Txt("Playing from ", 22, 26, p.dim, Modifier.padding(start = 12.dp))
+            Txt(source, 22, 26, p.text, Modifier.width(320.dp), weight = FontWeight.SemiBold)
+        }
+        OptionChip(530, 80, 144, "Radio", Ic.Radio, false, onRadio)
     }
-    OptionChip(530, 80, 144, "Radio", Ic.Radio, false, onRadio)
 }
 
 @Composable
@@ -243,16 +247,25 @@ private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
         else LiveTxt({ st.value?.track?.let { t -> t.album.takeIf { it != t.artist } }.orEmpty() }, 19, 21, p.dim, Modifier.at(360, 365).width(292.dp))
         // a live stream (no length) or a player without seeking: the bar shows progress but a tap does nothing
         // A drag reports every move; the player gets one seek per [SEEK_SETTLE_MS] (the last place), not dozens a second over IPC.
+        // While a seek is on its way the bar shows where the finger put it, not the player's old position snapping back.
         val scope = rememberCoroutineScope()
         val pending = remember { arrayOfNulls<Job>(1) }
-        SegSlider(360, 397, 292, 10, 40, frac = { st.value?.progress?.toFloat() ?: 0f }) { f ->
-            val t = st.value?.takeIf { it.canSeek }?.track ?: return@SegSlider
+        val dragged = remember { mutableStateOf<Float?>(null) }
+        SegSlider(360, 397, 292, 10, 40, frac = { dragged.value ?: st.value?.progress?.toFloat() ?: 0f }) { f ->
+            if (st.value?.canSeek != true) return@SegSlider
+            dragged.value = f
             pending[0]?.cancel()
-            pending[0] = scope.launch { delay(SEEK_SETTLE_MS); media.seekTo((f * t.durationSec).toInt()) }
+            pending[0] = scope.launch {
+                delay(SEEK_SETTLE_MS)
+                // the length read now: a track change during the wait must not get a seek sized for the old track
+                st.value?.takeIf { it.canSeek }?.track?.let { media.seekTo((f * it.durationSec).toInt()) }
+                delay(SEEK_SHOW_MS); dragged.value = null
+            }
         }
         LiveTxt({ MediaFmt.clock(st.value?.positionSec ?: 0) }, 20, 24, p.text, Modifier.at(360, 413), cond, FontWeight.Medium, tnum = true)
         LiveTxt(       // elapsed / total, as on Home
-            { st.value?.track?.durationSec?.takeIf { it > 0 }?.let(MediaFmt::clock) ?: "Live" }, 20, 24, p.text, Modifier.at(500, 413).width(152.dp), cond, FontWeight.Medium, TextAlign.End,
+            { st.value?.track?.durationSec?.takeIf { it > 0 }?.let(MediaFmt::clock) ?: "Live" }, 20, 24, p.text,
+            Modifier.at(500, 413).width(152.dp), cond, FontWeight.Medium, TextAlign.End,
             tnum = true,
         )
 
@@ -331,12 +344,15 @@ private fun Queue(media: MediaSource, st: State<MediaState?>) {       // the scr
     val cond = CockpitFonts.Condensed
     val list = rememberLazyListState()
     val n by remember { derivedStateOf { st.value?.queue?.size ?: 0 } }
-    LiveTxt({ val a = list.firstVisibleItemIndex; if (n <= 1) "" else "${a + 1}\u2013${minOf(a + 8, n)} of $n" }, 19, 21, p.dim, Modifier.at(924, 98).width(200.dp), align = TextAlign.End)
+    LiveTxt(
+        { val a = list.firstVisibleItemIndex; if (n <= 1) "" else "${a + 1}\u2013${minOf(a + 8, n)} of $n" }, 19, 21, p.dim,
+        Modifier.at(924, 98).width(200.dp), align = TextAlign.End,
+    )
     val queue by remember { derivedStateOf { st.value?.queue ?: emptyList() } }
     // the current track in view when it changes (a player's queue starts with what was played before it), unless the driver is
     // scrolling the list right now
     val current by remember { derivedStateOf { st.value?.index ?: 0 } }
-    LaunchedEffect(current, n) { if (!list.isScrollInProgress && current in 0 until n) list.animateScrollToItem((current - 1).coerceAtLeast(0)) }
+    LaunchedEffect(current, n) { if (!list.isScrollInProgress && current in 0 until n) list.scrollToItem((current - 1).coerceAtLeast(0)) }
     LazyColumn(Modifier.at(708, 135).size(426.dp, 608.dp), state = list) {
         itemsIndexed(queue, key = { i, t -> "$i/${t.title}" }) { i, t ->
             val on by remember(i) { derivedStateOf { st.value?.index == i } }
@@ -352,7 +368,9 @@ private fun Queue(media: MediaSource, st: State<MediaState?>) {       // the scr
                 Txt(t.title, 22, 26, p.text, Modifier.at(54, 13).width(270.dp), weight = FontWeight.SemiBold)
                 Txt(t.artist, 18, 22, p.dim, Modifier.at(54, 39).width(270.dp), weight = FontWeight.Normal)
                 // only the current track's length is known for a player's queue: the others show none rather than 0:00
-                if (t.durationSec > 0) Txt(MediaFmt.clock(t.durationSec), 20, 24, p.text, Modifier.at(316, 25).width(100.dp), cond, FontWeight.Medium, TextAlign.End, tnum = true)
+                if (t.durationSec > 0) {
+                    Txt(MediaFmt.clock(t.durationSec), 20, 24, p.text, Modifier.at(316, 25).width(100.dp), cond, FontWeight.Medium, TextAlign.End, tnum = true)
+                }
                 if (i < queue.size - 1) Box(Modifier.at(0, 75).size(426.dp, 1.dp).background(p.hairSoft))
             }
         }

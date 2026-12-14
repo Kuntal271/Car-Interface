@@ -33,11 +33,11 @@ class EngineSoundUi(val style: EngineStyle, val level: Int, val onStyle: (Engine
 @Composable
 private fun levelDrag(e: EngineSoundUi): (Float) -> Unit {
     val onLevel by rememberUpdatedState(e.onLevel)
-    val last = remember { intArrayOf(-1) }
+    val level by rememberUpdatedState(e.level)
     return remember {
         { f: Float ->
             val v = Math.round(f * EngineSoundLevel.MAX)
-            if (v != last[0]) { last[0] = v; onLevel(v) }        // one settings write per step, not per pixel
+            if (v != level) onLevel(v)        // one settings write per step, not per pixel
         }
     }
 }

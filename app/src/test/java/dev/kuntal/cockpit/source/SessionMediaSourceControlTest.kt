@@ -44,6 +44,7 @@ import java.time.Duration
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [30], shadows = [ShadowGatedMediaSessionManager::class])
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class SessionMediaSourceControlTest {
     private val ctx: Context = ApplicationProvider.getApplicationContext()
     private val listener = ComponentName(ctx, MediaListener::class.java)
@@ -205,6 +206,18 @@ class SessionMediaSourceControlTest {
         assertEquals(0xFF336699.toInt(), art.argb[art.argb.size / 2])
         callbackOf(song.controller).onMetadataChanged(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Raabta").build())
         assertNull("a new track without a cover never shows the old one", source.state.value!!.art)
+    }
+
+    @Test fun `the same track sent again keeps its cover object, so the screen does not rebuild it`() = runTest {
+        val big = Bitmap.createBitmap(800, 800, Bitmap.Config.ARGB_8888)
+        val song = player("Kesariya", 268_000, actions, art = big)
+        val source = started(song)
+        val meta = { MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Kesariya").putString(MediaMetadata.METADATA_KEY_ARTIST, "Artist")
+            .putLong(MediaMetadata.METADATA_KEY_DURATION, 268_000).putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, big).build() }
+        callbackOf(song.controller).onMetadataChanged(meta())
+        val first = source.state.value!!.art
+        callbackOf(song.controller).onMetadataChanged(meta())
+        assertTrue(first != null && first === source.state.value!!.art)
     }
 
     @Test fun `the current track outside the player's queue is shown alone and a tap on it starts nothing else`() = runTest {
