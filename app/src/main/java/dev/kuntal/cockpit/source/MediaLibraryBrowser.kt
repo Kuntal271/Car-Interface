@@ -11,6 +11,7 @@ import android.service.media.MediaBrowserService
 import dev.kuntal.cockpit.data.LibNode
 import dev.kuntal.cockpit.data.LibraryMapper
 import dev.kuntal.cockpit.data.LibraryState
+import dev.kuntal.cockpit.data.MediaSearch
 import dev.kuntal.cockpit.data.MusicLibrary
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,7 +43,7 @@ class MediaLibraryBrowser(context: Context, private val pkg: String) : MusicLibr
     private var top: List<LibNode> = emptyList()
     private val children = HashMap<String, List<LibNode>>()
     private var settled = false                     // the session's answer is out ([state] is no longer Connecting)
-    private var pendingPlay: String? = null         // a tap that is waiting for the connection
+    private var pendingPlay: Ask? = null            // a tap (or a search) that is waiting for the connection
     private val settleLate = Runnable { settle() }
     @Volatile private var started = false
     @Volatile private var closed = false
@@ -65,11 +66,21 @@ class MediaLibraryBrowser(context: Context, private val pkg: String) : MusicLibr
         }
     }
 
-    override fun play(mediaId: String) {
+    override fun play(mediaId: String) = ask(Ask(mediaId, search = false))
+    override fun playSearch(query: String) { MediaSearch.clean(query).takeIf { it.isNotEmpty() }?.let { ask(Ask(it, search = true)) } }
+
+    /** Sends [Ask] on the browser thread, connecting first when needed; after the rows are out the connection goes again. */
+    private val ask: (Ask) -> Unit = { a ->
         handler.post {
-            if (closed) return@post
             val c = controller
-            if (c != null) send(c, mediaId) else { pendingPlay = mediaId; if (browser == null) open() }
+            when {
+                closed -> Unit
+                c == null -> { pendingPlay = a; if (browser == null) open() }
+                else -> {
+                    if (!c.send(a)) fail()
+                    if (settled) drop()          // being bound would keep the other app's process alive
+                }
+            }
         }
     }
 
@@ -88,9 +99,6 @@ class MediaLibraryBrowser(context: Context, private val pkg: String) : MusicLibr
         handler.postDelayed({ if (browser === b && controller == null) fail() }, TIMEOUT_MS)
     }
 
-    private fun send(c: MediaController, mediaId: String) {
-        try { c.transportControls.playFromMediaId(mediaId, null) } catch (_: SecurityException) { fail() }
-    }
 
     /** The connection is gone or refused: drop it. Rows already shown stay (a failed reconnect for a tap does not hide them). */
     private fun fail() { drop(); pendingPlay = null; answer(LibraryState.Unavailable) }
@@ -114,7 +122,7 @@ class MediaLibraryBrowser(context: Context, private val pkg: String) : MusicLibr
                 val root: String? = b.root
                 if (root.isNullOrBlank()) { fail(); return }
                 val c = MediaController(app, b.sessionToken).also { controller = it }
-                pendingPlay?.let { send(c, it) }; pendingPlay = null
+                pendingPlay?.let { pendingPlay = null; ask(it) }          // sent next on this thread, now that [controller] is set
                 if (!settled) b.subscribe(root, subscription)        // a reconnect for a tap needs no rows
             } catch (_: IllegalStateException) { fail() } catch (_: SecurityException) { fail() }
         }
@@ -156,6 +164,24 @@ class MediaLibraryBrowser(context: Context, private val pkg: String) : MusicLibr
         /** How long the shelves get to answer after the root did; a slow shelf is then left out. */
         const val SETTLE_MS = 3_000L
     }
+}
+
+/** Something to play once connected: a library row's media id, or a search. */
+private class Ask(val text: String, val search: Boolean)
+
+/** False when the player refused it (it went away, or revoked this caller). */
+private fun MediaController.send(a: Ask): Boolean = try {
+    if (a.search) transportControls.playFromSearch(a.text, android.os.Bundle()) else transportControls.playFromMediaId(a.text, null)
+    true
+} catch (_: SecurityException) { false } catch (_: IllegalStateException) { false }
+
+/**
+ * YouTube Music's own "play from search" screen: it searches and plays [query] itself. Works when this app is not on its browse
+ * allowlist and when it is not running; it comes to the front to do it.
+ */
+fun playFromSearchIntent(pkg: String, query: String): Intent? = MediaSearch.clean(query).takeIf { it.isNotEmpty() }?.let { q ->
+    Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(pkg)
+        .putExtra(android.app.SearchManager.QUERY, q).putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
 }
 
 private fun MediaBrowser.rootSafe(): String? = try { root } catch (_: IllegalStateException) { null }

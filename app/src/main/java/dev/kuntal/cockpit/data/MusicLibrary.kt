@@ -25,6 +25,8 @@ sealed interface LibraryState {
 interface MusicLibrary {
     val state: StateFlow<LibraryState>
     fun play(mediaId: String)
+    /** Plays what [query] finds, through the same connection as [play]; only worth asking once the library is [LibraryState.Ready]. */
+    fun playSearch(query: String) = Unit
 }
 
 /**

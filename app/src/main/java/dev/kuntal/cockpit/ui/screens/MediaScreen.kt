@@ -19,6 +19,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -52,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kuntal.cockpit.data.Artwork
 import dev.kuntal.cockpit.data.MediaFmt
+import dev.kuntal.cockpit.data.MediaSearch
 import dev.kuntal.cockpit.data.MediaKind
 import dev.kuntal.cockpit.data.LibRow
 import dev.kuntal.cockpit.data.LibraryState
@@ -185,7 +192,7 @@ fun MediaScreen(
         else if (!music.installed && demo) OptionChip(46, 497, 290, "Get YouTube Music", Ic.Music, false, music.onGet, h = 36)
         VolumeAndOptions(media, st, volume, eqPreset, onSound)
         // the demo plays invented tracks: a library row would start real music behind it
-        RightPanel(media, st, music.library.takeIf { !demo })
+        RightPanel(media, st, music, demo)
     }
 }
 
@@ -296,26 +303,83 @@ private fun VolumeAndOptions(media: MediaSource, st: State<MediaState?>, volume:
     }
 }
 
+private enum class Panel(val label: String) { Queue("Up next"), Library("Library"), Search("Search") }
+
 /**
- * The right-hand card: the player's queue, and when YouTube Music shares its library with this app, a second tab with it. A library
- * that is refused, empty or still loading shows no tab at all.
+ * The right-hand card: the player's queue; YouTube Music's library when it shares one with this app (a refused, empty or loading
+ * library shows no tab); and a search of YouTube Music while it is installed. The demo gets the queue alone: a library row or a
+ * search would start real music behind the invented tracks.
  */
 @Composable
-private fun RightPanel(media: MediaSource, st: State<MediaState?>, library: MusicLibrary?) {
+private fun RightPanel(media: MediaSource, st: State<MediaState?>, music: MusicApp, demo: Boolean) {
     val p = LocalPalette.current
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<LibraryState>(LibraryState.Unavailable) }
+    val library = music.library.takeIf { !demo }
     val lib by (library?.state ?: none).collectAsStateWithLifecycle()
     val ready = lib as? LibraryState.Ready
-    var showLibrary by rememberSaveable { mutableStateOf(false) }
-    if (ready == null) {
-        Txt("Up next", 26, 29, p.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
-        Queue(media, st)
-        return
+    val tabs = listOfNotNull(Panel.Queue, Panel.Library.takeIf { ready != null }, Panel.Search.takeIf { music.installed && !demo })
+    var chosen by rememberSaveable { mutableStateOf(Panel.Queue) }
+    val panel = chosen.takeIf { it in tabs } ?: Panel.Queue
+    if (tabs.size == 1) Txt("Up next", 26, 29, p.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
+    else TabPills(718, 92, tabs, panel, { it.label }, h = 40) { chosen = it }
+    // after a choice the player starts it: show it arriving in Up next rather than leave the driver on a list that did nothing
+    when (panel) {
+        Panel.Queue -> Queue(media, st)
+        Panel.Library -> LibraryList(ready?.rows.orEmpty()) { id -> library?.play(id); chosen = Panel.Queue }
+        Panel.Search -> SearchPane { q ->
+            // YouTube Music already playing takes the search quietly; else through its library connection when it accepted us;
+            // else its own search screen, which comes to the front
+            val sent = st.value?.app == YTM && media.playSearch(q)
+            if (!sent) { if (ready != null) library?.playSearch(q) else music.onSearch(q) }
+            chosen = Panel.Queue
+        }
     }
-    TabPills(718, 92, listOf(false, true), showLibrary, { if (it) "Library" else "Up next" }, h = 40) { showLibrary = it }
-    // after a tap the player starts the choice: show it arriving in Up next rather than leave the driver on a list that did nothing
-    if (showLibrary) LibraryList(ready.rows) { id -> library?.play(id); showLibrary = false } else Queue(media, st)
 }
+
+/** A search box for YouTube Music, the last searches to tap again, and the hands-free way while driving. */
+@Composable
+private fun SearchPane(onSearch: (String) -> Unit) {
+    val p = LocalPalette.current
+    var query by rememberSaveable { mutableStateOf("") }
+    var recent by rememberSaveable { mutableStateOf(listOf<String>()) }
+    fun go(raw: String) {
+        val q = MediaSearch.clean(raw).takeIf { it.isNotEmpty() } ?: return
+        recent = (listOf(q) + recent.filter { it != q }).take(RECENT_SEARCHES)
+        query = ""
+        onSearch(q)
+    }
+    Box(Modifier.fillMaxSize()) {      // one node: everything below is placed absolutely on the canvas
+        Row(
+            Modifier.at(718, 146).size(406.dp, 56.dp).pill(border = p.hair).padding(start = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Ic.Search, 24, p.dim)
+            Box(Modifier.padding(start = 12.dp).width(262.dp)) {
+                if (query.isEmpty()) Txt("Song, artist or playlist", 21, 26, p.dim)
+                BasicTextField(
+                    value = query, onValueChange = { query = it.take(MediaSearch.MAX) }, singleLine = true,
+                    textStyle = TextStyle(color = p.text, fontSize = 21.sp, fontFamily = CockpitFonts.Barlow, fontWeight = FontWeight.Medium),
+                    cursorBrush = SolidColor(p.cyan), modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { go(query) }),
+                )
+            }
+            if (query.isNotEmpty()) Box(Modifier.size(56.dp).tap { query = "" }, contentAlignment = Alignment.Center) { Icon(Ic.Close, 22, p.dim) }
+        }
+        PillBtn(718, 214, 406, "Play in YouTube Music", { go(query) }, ic = Ic.Play, primary = true, enabled = query.isNotBlank())
+        Txt("While driving, say \u201CHey Meg, play \u2026\u201D", 18, 22, p.dim, Modifier.at(718, 284).width(406.dp), weight = FontWeight.Normal)
+        if (recent.isNotEmpty()) Txt("Recent", 18, 22, p.dim, Modifier.at(728, 330), weight = FontWeight.SemiBold)
+        recent.forEachIndexed { i, q ->
+            Box(Modifier.at(708, 360 + i * 64).size(426.dp, 64.dp).tap { go(q) }) {
+                Icon(Ic.Play, 22, p.sky, Modifier.at(12, 21))
+                Txt(q, 22, 26, p.text, Modifier.at(54, 19).width(362.dp), weight = FontWeight.SemiBold)
+                if (i < recent.size - 1) Box(Modifier.at(0, 63).size(426.dp, 1.dp).background(p.hairSoft))
+            }
+        }
+    }
+}
+
+private const val RECENT_SEARCHES = 5
 
 @Composable
 private fun LibraryList(rows: List<LibRow>, onPlay: (String) -> Unit) {

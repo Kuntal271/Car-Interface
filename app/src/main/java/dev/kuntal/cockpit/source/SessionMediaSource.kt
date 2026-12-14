@@ -21,6 +21,7 @@ import android.service.notification.StatusBarNotification
 import dev.kuntal.cockpit.data.Artwork
 import dev.kuntal.cockpit.data.MediaKind
 import dev.kuntal.cockpit.data.MediaReducer
+import dev.kuntal.cockpit.data.MediaSearch
 import dev.kuntal.cockpit.data.MediaSource
 import dev.kuntal.cockpit.data.MediaState
 import dev.kuntal.cockpit.data.PlayIntent
@@ -112,6 +113,13 @@ class SessionMediaSource(context: Context) : MediaSource {
         PlayerActions.likeAction(offered, up)?.let { id -> c.act { it.sendCustomAction(id, null) }; return true }
         if (c.ratingType != Rating.RATING_THUMB_UP_DOWN) return false
         c.act { it.setRating(Rating.newThumbRating(up)) }
+        return true
+    }
+    override fun playSearch(query: String): Boolean {
+        val q = MediaSearch.clean(query).takeIf { it.isNotEmpty() } ?: return false
+        val c = watcher.controller ?: return false
+        if ((c.playbackState?.actions ?: 0L) and PlaybackState.ACTION_PLAY_FROM_SEARCH == 0L) return false
+        c.act { it.playFromSearch(q, Bundle()) }
         return true
     }
     private fun custom(action: String, args: Bundle.() -> Unit) = watcher.controller.act { it.sendCustomAction(action, Bundle().apply(args)) }

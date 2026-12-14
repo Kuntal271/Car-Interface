@@ -76,6 +76,11 @@ interface MediaSource {
     fun setKind(kind: MediaKind)
     /** Sets repeat to [mode] (the Repeat button only cycles). */
     fun setRepeat(mode: RepeatMode) = Unit
+    /**
+     * Plays what [query] finds in this player's own search ("Kesariya", "lofi beats"), without bringing the player to the front.
+     * False when there is no player or it does not offer search (then nothing was sent).
+     */
+    fun playSearch(query: String): Boolean = false
     /** Thumbs up or down on the current song. False when the player offers neither (then nothing was sent). */
     fun like(up: Boolean): Boolean = false
 
@@ -102,6 +107,12 @@ fun MediaSource.seekBy(sec: Int): Boolean {
 }
 
 fun MediaSource.toggle() { if (state.value?.playing == true) pause() else play() }
+
+/** What a typed or spoken search may be: one clean line, short enough for any player. Empty means "nothing to search". */
+object MediaSearch {
+    const val MAX = 100
+    fun clean(raw: String): String = LibraryMapper.clean(raw, MAX)
+}
 
 /** All media rules as pure functions of the state, so the mock, the tests and any future real player share them. */
 object MediaReducer {

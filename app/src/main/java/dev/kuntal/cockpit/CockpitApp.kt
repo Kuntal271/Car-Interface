@@ -380,6 +380,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                                 installed = installed, library = library,
                                 onShow = { if (!tasks.showApp(TaskLauncher.YOUTUBE_MUSIC)) notice = "Couldn't open YouTube Music" },
                                 onGet = { if (!tasks.openStore(TaskLauncher.YOUTUBE_MUSIC)) notice = "No app store or browser on this unit" },
+                                onSearch = { q ->
+                                    val i = dev.kuntal.cockpit.source.playFromSearchIntent(TaskLauncher.YOUTUBE_MUSIC, q)
+                                    if (i == null || runCatching { ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) {
+                                        notice = "Couldn't search YouTube Music"
+                                    }
+                                },
                             )
                         }
                         MediaRoute(
