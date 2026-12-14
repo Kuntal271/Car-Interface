@@ -17,7 +17,11 @@ import kotlinx.coroutines.flow.update
 
 enum class DtcStatus(val label: String) { Stored("Stored"), Pending("Pending"), Permanent("Permanent") }
 
-data class FreezeFrame(val rpm: Int, val speedKmh: Int, val coolantC: Int, val loadPct: Int, val boostKpa: Int, val fuelTrimPct: Double)
+/** [mapKpa] is manifold pressure, absolute (as OBD reports it); [boostKpa] is that against a standard atmosphere, for a gauge-style figure. */
+data class FreezeFrame(val rpm: Int, val speedKmh: Int, val coolantC: Int, val loadPct: Int, val mapKpa: Int, val fuelTrimPct: Double) {
+    val boostKpa: Double get() = mapKpa - STD_ATM_KPA
+    private companion object { const val STD_ATM_KPA = 101.3 }
+}
 
 data class Dtc(val code: String, val title: String, val status: DtcStatus, val detail: String, val freeze: FreezeFrame?)
 
@@ -37,9 +41,9 @@ class MockDiagSource : DiagSource {
     override val demo = true
     override fun faults(): List<Dtc> = listOf(
         Dtc("P0299", "Turbocharger underboost", DtcStatus.Stored, "Boost stayed below target under load. Check hoses and the wastegate.",
-            FreezeFrame(rpm = 4_200, speedKmh = 96, coolantC = 91, loadPct = 84, boostKpa = 128, fuelTrimPct = 3.1)),
+            FreezeFrame(rpm = 4_200, speedKmh = 96, coolantC = 91, loadPct = 84, mapKpa = 128, fuelTrimPct = 3.1)),
         Dtc("P0171", "System too lean, bank 1", DtcStatus.Pending, "Fuel trim ran positive for several drive cycles.",
-            FreezeFrame(rpm = 1_900, speedKmh = 52, coolantC = 90, loadPct = 31, boostKpa = 88, fuelTrimPct = 11.7)),
+            FreezeFrame(rpm = 1_900, speedKmh = 52, coolantC = 90, loadPct = 31, mapKpa = 88, fuelTrimPct = 11.7)),
         Dtc("P0456", "Evap system leak, very small", DtcStatus.Stored, "Often a loose fuel cap.", null),
     )
 }

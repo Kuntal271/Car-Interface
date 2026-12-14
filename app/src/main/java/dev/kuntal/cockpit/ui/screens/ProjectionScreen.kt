@@ -14,12 +14,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -42,13 +38,13 @@ import kotlinx.coroutines.delay
  * projection options. Nothing is connected; the "Android Auto" button opens the real maps / projection app by intent.
  */
 @Composable
-fun ProjectionDemoScreen(onLaunch: () -> Unit) {
+fun ProjectionDemoScreen(onLaunch: () -> Unit, onNotice: (String) -> Unit = {}) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     val link = remember { ProjectionState() }
-    var mode by rememberSaveable { mutableStateOf("Android Auto") }
-    var t1 by rememberSaveable { mutableStateOf(true) }; var t2 by rememberSaveable { mutableStateOf(true) }
-    var t3 by rememberSaveable { mutableStateOf(true) }; var t4 by rememberSaveable { mutableStateOf(false) }
+    // The four options and CarPlay are pictures of the design, not settings: they used to flip on a tap and quietly flip back on the
+    // next visit, which read as settings that do not stick. A tap now says where the real choice lives.
+    val demoOnly = { onNotice(PROJECTION_DEMO) }
     Box(Modifier.fillMaxSize()) {
         StaticLayer {
             Box(Modifier.at(24, 80).size(648.dp, 696.dp).card())
@@ -65,15 +61,17 @@ fun ProjectionDemoScreen(onLaunch: () -> Unit) {
             for (k in 1..2) Box(Modifier.at(24 + 216 * k, 506).size(1.dp, 92.dp).background(p.hairSoft))
             Txt("Phone", 19, 21, p.dim, Modifier.at(48, 520)); Txt("Link", 19, 21, p.dim, Modifier.at(256, 520))
             Txt("Throughput", 19, 21, p.dim, Modifier.at(463, 520))
-            Txt("Paired phones", 19, 21, p.dim, Modifier.at(722, 100)); Txt("+ Add", 19, 21, p.cyan, Modifier.at(1073, 100))
+            Txt("Paired phones", 19, 21, p.dim, Modifier.at(722, 100))
         }
         DemoMark(400, 102)
         Row(Modifier.at(534, 102).height(32.dp).pill(border = p.cyan.copy(alpha = .5f)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) { Txt(if (link.connected) "Connected" else "Not connected", 18, 22, p.cyan, weight = FontWeight.SemiBold) }
         Txt(link.phone, 40, 36, p.text, Modifier.baselineAt(48, 583), cond, FontWeight.Bold)          // same baseline as Link and Throughput
         BaselineRow(256, 583, gap = 4) { Txt("${link.ghz}", 40, 36, p.text, family = cond, weight = FontWeight.Bold); Txt("GHz", 23, 28, p.dim, family = cond) }
         BaselineRow(463, 583, gap = 4) { Txt("${link.mbps}", 40, 36, p.text, family = cond, weight = FontWeight.Bold); Txt("Mb/s", 23, 28, p.dim, family = cond) }
-        PillBtn(48, 660, 398, "Android Auto", { mode = "Android Auto"; onLaunch() }, h = 96, ic = Ic.Nav, primary = mode == "Android Auto")
-        PillBtn(458, 660, 192, "CarPlay", { mode = "CarPlay" }, h = 96, primary = mode == "CarPlay")
+        PillBtn(48, 660, 398, "Android Auto", onLaunch, h = 96, ic = Ic.Nav, primary = true)
+        PillBtn(458, 660, 192, "CarPlay", { onNotice("CarPlay is not part of the demo") }, h = 96)
+        // "+ Add": a 56 px target over the small label (it looked like a link and did nothing)
+        Box(Modifier.at(1040, 86).size(92.dp, 56.dp).tap(demoOnly), contentAlignment = Alignment.Center) { Txt("+ Add", 19, 21, p.cyan) }
 
         val phones = listOf(Triple("Pixel 8", "Android Auto \u00B7 connected now", "Active"), Triple("iPhone 13", "CarPlay \u00B7 last used 3 days ago", ""), Triple("Moto G84", "Bluetooth only", ""))
         phones.forEachIndexed { i, (n, sub, tag) ->
@@ -85,10 +83,10 @@ fun ProjectionDemoScreen(onLaunch: () -> Unit) {
             else Icon(Ic.ChevR, 22, p.dim, Modifier.at(1096, y + 6))
         }
         val opts = listOf(
-            Triple("Launch on connect", "Open Android Auto as soon as the phone joins", t1) to { t1 = !t1 },
-            Triple("Prefer wireless", "Use Wi-Fi 5 GHz when the phone supports it", t2) to { t2 = !t2 },
-            Triple("Return to Cockpit", "Switch back when ignition goes off", t3) to { t3 = !t3 },
-            Triple("Keep Drive gauges on top", "Show a slim rpm / boost strip over projection", t4) to { t4 = !t4 },
+            Triple("Launch on connect", "Open Android Auto as soon as the phone joins", true) to demoOnly,
+            Triple("Prefer wireless", "Use Wi-Fi 5 GHz when the phone supports it", true) to demoOnly,
+            Triple("Return to Cockpit", "Switch back when ignition goes off", true) to demoOnly,
+            Triple("Keep Drive gauges on top", "Show a slim rpm / boost strip over projection", false) to demoOnly,
         )
         val ys = listOf(400, 492, 584, 676)        // one step for every row, whether its help text takes one line or two
         opts.forEachIndexed { i, (o, act) ->
@@ -99,6 +97,8 @@ fun ProjectionDemoScreen(onLaunch: () -> Unit) {
         }
     }
 }
+
+private const val PROJECTION_DEMO = "Part of the demo: Android Auto's own settings are in the Android Auto app on the phone"
 
 private fun Modifier.border2(c: Color, r: Int): Modifier = this.then(Modifier.background(c.copy(alpha = .10f), RoundedCornerShape(r.dp))).drawBehindBorder(c, r)
 private fun Modifier.drawBehindBorder(c: Color, r: Int): Modifier = this.drawBehind {

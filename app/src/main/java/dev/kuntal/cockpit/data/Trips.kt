@@ -187,13 +187,28 @@ class FileTripStore(
 
         fun decode(line: String): TripRecord? = parse(line)?.takeIf(::sane)
 
+        /** One event; one this build does not know (written by a newer one) or a damaged one is dropped, not the whole trip with it. */
+        private fun event(e: String): TripEvent? {
+            val q = e.split(',', limit = 3)
+            val kind = TripEventKind.entries.firstOrNull { it.name == q[0] } ?: return null
+            val at = q.getOrNull(1)?.toIntOrNull() ?: return null
+            return TripEvent(kind, q.getOrNull(2).orEmpty(), at)
+        }
+
+        /** One chart point; a damaged speed ("NaN", "-3") drops the point (it drew the chart's line off the card), a damaged boost is a gap. */
+        private fun point(p: String): TripPoint? {
+            val q = p.split(',')
+            val v = q[0].toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: return null
+            return TripPoint(v, q.getOrNull(1)?.toDoubleOrNull()?.takeIf { it.isFinite() }, q.getOrNull(2)?.toIntOrNull()?.takeIf { it >= 0 })
+        }
+
         private fun parse(line: String): TripRecord? = try {
             val f = TextFiles.cells(line)
             if (f.size < 10) null else TripRecord(
                 id = f[0].toLong(), startMs = f[1].toLong(), endMs = f[2].toLong(), distanceKm = f[3].toDouble(), avgKmh = f[4].toDouble(), topKmh = f[5].toDouble(),
                 maxBoostBar = f[6].toDoubleOrNull()?.takeIf { it.isFinite() }, fuelL = f[7].toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 },
-                points = f[8].split(';').filter { it.isNotEmpty() }.map { p -> val q = p.split(','); TripPoint(q[0].toDouble(), q.getOrNull(1)?.toDoubleOrNull(), q.getOrNull(2)?.toIntOrNull()) },
-                events = f[9].split(';').filter { it.isNotEmpty() }.map { e -> val q = e.split(',', limit = 3); TripEvent(TripEventKind.valueOf(q[0]), q[2], q[1].toInt()) },
+                points = f[8].split(';').filter { it.isNotEmpty() }.mapNotNull(::point),
+                events = f[9].split(';').filter { it.isNotEmpty() }.mapNotNull(::event),
                 demo = false,
                 habits = DriveHabits.decode(f.getOrNull(HABITS_FIELD)),
             )
@@ -219,7 +234,11 @@ class TripRecorder(
     private val wallNow: () -> Long = { System.currentTimeMillis() },
     private val nextId: () -> Long = { System.currentTimeMillis() },
 ) {
-    companion object { const val STOP_END_SEC = 180; const val MIN_KM = 0.3; const val MOVE_KMH = 3.0; private const val MAX_KMH = 400.0 }
+    companion object {
+        const val STOP_END_SEC = 180; const val MIN_KM = 0.3; const val MOVE_KMH = 3.0; private const val MAX_KMH = 400.0
+        private const val MAX_KMH_PER_SEC = 60.0      // as TripTracker: about 1.7 g
+        private const val MAX_GAP_MS = 5_000L
+    }
 
     private var wallStartMs = 0L
 
@@ -236,6 +255,9 @@ class TripRecorder(
     private val points = ArrayList<TripPoint>()
     private var peakAt = 0
     private var topAt = 0
+    private var stopAt = 0
+    private var longestAt = 0
+    private var unchecked = false             // lastKmh is a reading nothing has been checked against yet
     private val habits = HabitCounter()
 
     /** Returns a finished trip when this sample closes one. */
@@ -244,20 +266,53 @@ class TripRecorder(
         val t = s.tsMs
         if (!active) {
             if (v < MOVE_KMH) return null
-            reset(); active = true; startMs = t; lastMs = t; lastKmh = v; nextPointMs = t; wallStartMs = wallNow()
+            reset(); active = true; startMs = t; lastMs = t; lastKmh = v; nextPointMs = t; wallStartMs = wallNow(); unchecked = true
         }
         val dt = (t - lastMs).coerceAtLeast(0)
         if (dt > 30_000) { val r = finish(lastMs); active = false; return r }          // adapter was gone: close what we have
-        habits.accept(t, v, dt, s.rpm)
+        // Some seconds without readings: nothing to integrate across, and this reading has nothing to be checked against yet.
+        if (dt > MAX_GAP_MS) { unchecked = true; lastMs = t; lastKmh = v; return null }
+        // One damaged speed byte (a 240 between two 60s) is no car's acceleration: Trip A drops it, so the saved trip must too, or
+        // its top speed, hard-start count and distance disagree with what the driver saw. If the earlier reading was never checked
+        // (the first of the trip, or after a gap) it is the suspect, and this one becomes the reference: the same rule as Trip A.
+        if (glitch(dt, v)) {
+            if (unchecked) { lastMs = t; lastKmh = v }
+            return null
+        }
+        if (dt > 0) unchecked = false
+        habits.accept(t, v, dt, s.rpm?.takeIf { it.isFinite() })
         km += (v + lastKmh) / 2.0 * dt / 3_600_000.0
-        if (v >= MOVE_KMH) stopSec = 0.0 else { stopSec += dt / 1000.0; longestStop = max(longestStop, stopSec) }
-        if (v > top) { top = v; topAt = ((t - startMs) / 1000).toInt() }
-        s.boostKpa?.let { b -> val bar = b / 100.0; if (maxBoost.let { m -> m == null || bar > m }) { maxBoost = bar; peakAt = ((t - startMs) / 1000).toInt() } }
-        if (t >= nextPointMs) { points.add(TripPoint(Math.round(v * 10) / 10.0, s.boostKpa?.let { Math.round(it) / 100.0 }, s.rpm?.roundToInt())); nextPointMs += TripRecord.STEP_SEC * 1000L }
+        stop(v, dt, t)
+        // A speed counts for the top once a reading after it passes the rate check: a lone first reading cannot be it.
+        if (dt > 0 && maxOf(v, lastKmh) > top) { top = maxOf(v, lastKmh); topAt = ((t - startMs) / 1000).toInt() }
+        s.boostKpa?.let { peak(it / 100.0, t) }
+        if (t >= nextPointMs) { points.add(point(v, s)); nextPointMs += TripRecord.STEP_SEC * 1000L }
         lastMs = t; lastKmh = v
         if (stopSec >= STOP_END_SEC) { val r = finish(t - (stopSec * 1000).toLong()); active = false; return r }
         return null
     }
+
+    private fun point(v: Double, s: VehicleSample) =
+        TripPoint(
+            Math.round(v * 10) / 10.0, s.boostKpa?.takeIf { it.isFinite() }?.let { Math.round(it) / 100.0 }, s.rpm?.takeIf { it.isFinite() }?.roundToInt(),
+        )
+
+    /** Standstill bookkeeping. A stop counts towards the longest once the car moves off again, so the parking that ends a trip is not one. */
+    private fun stop(v: Double, dt: Long, t: Long) {
+        if (v < MOVE_KMH) {
+            if (stopSec == 0.0) stopAt = ((t - dt - startMs) / 1000).toInt()
+            stopSec += dt / 1000.0
+            return
+        }
+        if (stopSec > longestStop) { longestStop = stopSec; longestAt = stopAt }
+        stopSec = 0.0
+    }
+
+    private fun peak(bar: Double, t: Long) {
+        if (bar.isFinite() && maxBoost.let { m -> m == null || bar > m }) { maxBoost = bar; peakAt = ((t - startMs) / 1000).toInt() }
+    }
+
+    private fun glitch(dt: Long, v: Double) = dt in 1..MAX_GAP_MS && Math.abs(v - lastKmh) * 1000.0 / dt > MAX_KMH_PER_SEC
 
     /** A speed a car can have, else null: a NaN started a trip of NaN km that was then saved. */
     private fun speedOf(s: VehicleSample) = s.speedKmh?.takeIf { it.isFinite() && it in 0.0..MAX_KMH }
@@ -271,14 +326,17 @@ class TripRecorder(
         val ev = buildList {
             if (maxBoost != null) add(TripEvent(TripEventKind.PeakBoost, "Peak boost", peakAt))
             add(TripEvent(TripEventKind.TopSpeed, "Top speed ${top.roundToInt()} km/h", topAt))
-            if (longestStop >= 60) add(TripEvent(TripEventKind.LongestStop, "Longest stop \u00B7 ${(longestStop / 60).roundToInt()} min", ((endMs - startMs) / 1000).toInt()))
+            if (longestStop >= 60) add(TripEvent(TripEventKind.LongestStop, "Longest stop \u00B7 ${(longestStop / 60).roundToInt()} min", longestAt))
         }
         return TripRecord(nextId(), wallStartMs, wallStartMs + (endMs - startMs).coerceAtLeast(0), km, km / durH, top, maxBoost, null, points.toList(), ev,
             habits = habits.habits(),
         )
     }
 
-    private fun reset() { km = 0.0; top = 0.0; maxBoost = null; stopSec = 0.0; longestStop = 0.0; points.clear(); peakAt = 0; topAt = 0; habits.reset() }
+    private fun reset() {
+        km = 0.0; top = 0.0; maxBoost = null; stopSec = 0.0; longestStop = 0.0; points.clear(); peakAt = 0; topAt = 0; habits.reset()
+        stopAt = 0; longestAt = 0
+    }
 }
 
 /** CSV for "Export": one row per trip, then nothing fancy. Units are fixed (km, km/h, bar) so the file means the same everywhere. */

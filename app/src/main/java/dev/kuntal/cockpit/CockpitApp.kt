@@ -76,6 +76,7 @@ import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.pill
 import dev.kuntal.cockpit.ui.screens.AppsScreen
+import dev.kuntal.cockpit.ui.screens.rememberInstalledApps
 import dev.kuntal.cockpit.ui.screens.BootScreen
 import dev.kuntal.cockpit.ui.screens.CarScreen
 import dev.kuntal.cockpit.ui.screens.DemoCall
@@ -124,7 +125,7 @@ import dev.kuntal.cockpit.ui.theme.DesignCanvas
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 import dev.kuntal.cockpit.ui.theme.night
-import dev.kuntal.cockpit.ui.theme.paletteFor
+import dev.kuntal.cockpit.ui.screens.ThemeChoices
 import dev.kuntal.cockpit.ui.voice.MegLayer
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.MegHost
@@ -181,6 +182,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val forcedOverlay = remember { if (DebugHooks.snapshot) SnapshotFixtures.overlayFor(DebugHooks.screen) else null }
     val overlay = rememberOverlay(state, canbox, data.demo, volume, screen, quick, forcedOverlay, settings)
     var notice by remember { mutableStateOf<String?>(null) }
+    /** Android's notification-access page: the one grant that lets Cockpit read and control YouTube Music (Media and the split screen). */
+    val grantMediaAccess: () -> Unit = {
+        val page = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+        try { ctx.startActivity(page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        catch (_: android.content.ActivityNotFoundException) { notice = "No access page on this unit: use adb (docs/INSTALL.md)" }
+    }
     // Trip export: the system save dialog (USB stick, Downloads...), or the app's own folder when the unit has no such dialog.
     // The pending trips are saved as ids (STRESS-17): the dialog's answer can arrive after a rotation or a process death.
     var pendingExport by rememberPendingExport()
@@ -348,7 +355,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         NightLook.Always, NightLook.Never -> vm.settings.update { it.copy(nightLook = if (nightColours) NightLook.Never else NightLook.Always) }
         else -> { flipped = if (flipped == flipKey) null else flipKey; notice = nightNotice(settings.nightLook, !nightColours, flipped != null) }
     }
-    val palette = remember(settings.theme, nightColours) { paletteFor(settings.theme).let { if (nightColours) it.night() else it } }
+    val palette = remember(settings.theme, nightColours) { ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it } }
     DesignCanvas(palette) {
         CompositionLocalProvider(LocalSettings provides settings) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
@@ -412,15 +419,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             onRadio = { if (data.demo) screen = Dest.RadioDemo else launch("radio", "radio") },
                             onOpenPlayer = { launch("media", "media") },
                             music = music,
-                            onGrantAccess = {
-                                val page = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                                try { ctx.startActivity(page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                                catch (_: android.content.ActivityNotFoundException) { notice = "No access page on this unit: use adb (docs/INSTALL.md)" }
-                            },
+                            onGrantAccess = grantMediaAccess,
                         )
                     }
                     Dest.Apps -> {
-                        val apps by produceState(InstalledApps.lastQuery) { value = withContext(Dispatchers.IO) { InstalledApps.query(ctx) } }
+                        val loaded by rememberInstalledApps()
+                        val apps = loaded.orEmpty()
                         var recents by remember { mutableStateOf(InstalledApps.recents(ctx)) }
                         val pair = remember(apps, settings.splitLeft, settings.splitRight) {
                             val l = apps.firstOrNull { it.pkg == settings.splitLeft }
@@ -432,7 +436,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             if (out != SplitOutcome.Windows) notice = SplitReplies(Lang.En).said(SplitResult(out, l.label, r.label))
                         }
                         AppsScreen(
-                            apps, recents,
+                            apps, recents, loading = loaded == null,
                             onLaunch = { a ->
                                 if (InstalledApps.launch(ctx, a)) { InstalledApps.remember(ctx, a.pkg); recents = InstalledApps.recents(ctx) }
                                 else notice = "Couldn't open ${a.label}"
@@ -449,8 +453,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     }
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
                     Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
-                    Dest.Projection -> ProjectionDemoScreen { launch("maps", "navigation") }
-                    Dest.Split -> SplitScreen(splitMap, data.media) { launch("media", "media") }
+                    Dest.Projection -> ProjectionDemoScreen({ launch("maps", "navigation") }) { notice = it }
+                    Dest.Split -> SplitScreen(splitMap, data.media, grantAccess = grantMediaAccess) { launch("media", "media") }
                     Dest.Boot -> BootScreen { screen = returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home }
                     Dest.Standby -> StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
                     else -> NotYet(screen)
@@ -460,12 +464,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 if (chrome && screen != Dest.Parking) Dock(screen) { quick = false; go(it) }      // the parking view uses the whole width (design: no dock)
                 if (quick && chrome) QuickPanel(
                     brightness, volume, controls, nightColours,
-                    // the tile shows the colours on screen and turns them on or off for good: one night look, the one in Settings
+                    // the tile shows the colours on screen; over an automatic look it flips them only until that look changes
                     onNight = ::toggleNight,
                     onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
                     onDashcam = { quick = false; launch("dashcam", "dash cam") },
                     onSimulator = {
-                        val real = when { settings.tcpHost.isNotBlank() -> SourceKind.ObdTcp; settings.btName.isNotBlank() -> SourceKind.ObdBluetooth; else -> null }
+                        val real = settings.realSource      // the adapter last used: the host is never blank, so it used to be Wi-Fi every time
                         if (settings.source == SourceKind.Simulator) { if (real == null) notice = "Choose an OBD adapter in Settings first" else vm.settings.update { it.copy(source = real) } }
                         else vm.settings.update { it.copy(source = SourceKind.Simulator) }
                     },
