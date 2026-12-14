@@ -116,6 +116,7 @@ import dev.kuntal.cockpit.ui.shell.Dock
 import dev.kuntal.cockpit.ui.shell.InstalledApps
 import dev.kuntal.cockpit.ui.shell.OverlayLayer
 import dev.kuntal.cockpit.ui.shell.OverlayBus
+import dev.kuntal.cockpit.ui.shell.SafetyLayer
 import dev.kuntal.cockpit.data.Overlay
 import dev.kuntal.cockpit.ui.shell.StatusBar
 import dev.kuntal.cockpit.ui.shell.TripExport
@@ -505,8 +506,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     onNotice = { notice = it }, onClose = { quick = false }, bannerUp = overlay.banner.value != null,
                     dockShown = screen != Dest.Parking,
                 )
-                OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss)
+                OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss, safety = false)
                 MegLayer(meg.ui, onDismiss = { meg.cancel() })        // collects inside: a partial transcript recomposes only the layer
+                SafetyLayer(overlay)                                   // a door open while moving shows over Meg too
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
                 // notices go through the overlay queue: their own lane, clear of the banners, cards, Meg and the quick panel's sliders
                 LaunchedEffect(notice) { notice?.let { OverlayBus.post(Overlay.Notice(it)); notice = null } }
