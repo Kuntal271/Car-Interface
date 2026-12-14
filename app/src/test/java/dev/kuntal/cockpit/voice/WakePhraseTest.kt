@@ -27,4 +27,9 @@ class WakePhraseTest {
         phrases.filter { it != "[unk]" }.forEach { assertTrue(it, WakePhrase.heard(it)) }
         assertTrue(WakePhrase.GRAMMAR.startsWith("[") && WakePhrase.GRAMMAR.endsWith("]"))
     }
+
+    @Test fun theConfirmingPassForgivesIndianEnglishSoundAlikes() {
+        listOf("hey meg", "hey make", "a meg", "hi mac open maps", "hey there make", "hai mug").forEach { assertTrue(it, WakePhrase.heardLoosely(it)) }
+        listOf("phoenix", "make a call", "meg", "the mileage is half", "hey there how are you").forEach { assertFalse(it, WakePhrase.heardLoosely(it)) }
+    }
 }

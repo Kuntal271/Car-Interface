@@ -12,12 +12,23 @@ object WakePhrase {
     private val VOCAB_NAMES = listOf("meg", "mag", "megan", "meghan")
     /** Every name contains one of these: a result without them is skipped before the regex (the mic loop checks 5 results a second). */
     private val STEMS = listOf("meg", "mag")
+    private val LOOSE_GREETINGS = GREETINGS + listOf("hai", "a", "hello", "high")
+    private val LOOSE_NAMES = NAMES + listOf("make", "mac", "mack", "meck", "mig", "mug", "mega", "maggie", "mike", "mec", "mex")
+    private val RX_LOOSE = Regex("\\b(${LOOSE_GREETINGS.joinToString("|")})\\s+(?:\\w+\\s+)?(${LOOSE_NAMES.joinToString("|")})\\b")
     private val RX = Regex("\\b(${GREETINGS.joinToString("|")})\\s+(${NAMES.joinToString("|")})\\b")
 
     /** Zero-width characters (ZWSP, ZWNJ, ZWJ, BOM) count as a space: written between "hey" and "meg" they stand for one. */
     private val ZERO_WIDTH = Regex("[\\u200B-\\u200D\\uFEFF]")
 
     fun heard(transcript: String): Boolean = RX.containsMatchIn(transcript.replace(ZERO_WIDTH, " ").lowercase())
+
+    /**
+     * The confirming pass, which is more forgiving: Indian-English "Hey Meg" often comes out of the free-form model as "hey make", "a
+     * meg", "hi mac", sometimes with a word between. Only ever asked after the grammar pass proposed the phrase, so ordinary talk has
+     * to fool both (measured: 1 of 282 non-wake sentences).
+     */
+    fun heardLoosely(transcript: String): Boolean =
+        heard(transcript) || RX_LOOSE.containsMatchIn(transcript.replace(ZERO_WIDTH, " ").lowercase())
 
     /**
      * Whether a Vosk result or partial result (`{"partial" : "hey meg"}`, `{"text" : "[unk] hey meg"}`) holds the wake phrase. The JSON
