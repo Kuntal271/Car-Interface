@@ -202,8 +202,11 @@ class FrameCanboxSource(private val readings: Flow<dev.kuntal.cockpit.vehicle.ca
                 )
             }
             val clear = Radar().rear
-            val radar = if (r.rearRadar == null && r.frontRadar == null) null
-                else Radar(front = r.frontRadar?.map(Radar::level) ?: clear, rear = r.rearRadar?.map(Radar::level) ?: clear)
+            // Sensors the car has switched off give no reading: the last frame before reverse was left kept "0.6 m · Close" on screen.
+            val rear = r.rearRadar.takeIf { r.rearRadarOn != false }
+            val front = r.frontRadar.takeIf { r.frontRadarOn != false }
+            val radar = if (rear == null && front == null) null
+                else Radar(front = front?.map(Radar::level) ?: clear, rear = rear?.map(Radar::level) ?: clear)
             return CanboxState(
                 doorsOpen = doors,
                 outsideC = r.outsideC?.takeIf { it in OUTSIDE_PLAUSIBLE_C },

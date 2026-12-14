@@ -180,5 +180,7 @@ private fun Stat(x: Int, baseline: Int, value: String?, unit: String, big: Boole
 }
 
 /** What [litres] would cost at [perLitre], to the nearest ₹10: a starting point the driver nudges to the receipt. */
-private fun guess(litres: Int, perLitre: Double) = ((litres * perLitre) / RUPEES_ROUND).roundToInt() * RUPEES_ROUND
+// held to the form's own range: one mis-logged fill (1 L for 3,200) pre-filled "96,000", and a damaged one wrapped negative
+private fun guess(litres: Int, perLitre: Double) =
+    ((litres * perLitre).takeIf { it.isFinite() }?.coerceIn(0.0, RUPEES_MAX.toDouble()) ?: 0.0).let { (it / RUPEES_ROUND).roundToInt() * RUPEES_ROUND }
 

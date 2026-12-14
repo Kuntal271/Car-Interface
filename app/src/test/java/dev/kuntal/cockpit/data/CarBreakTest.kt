@@ -278,4 +278,36 @@ class CarBreakTest {
         assertNull(r.rearIndex)
         assertEquals(2, Radar(listOf(0, 1, 3, 0, 3), listOf(0, 0, 0, 0)).frontIndex)
     }
+
+    // ---- round 3 ----------------------------------------------------------------------------------------------------------
+
+    @Test fun aDamagedByteIsNotAListedZeroTo100Run() {
+        val z = ZeroTo100()
+        z.accept(0, 0.0); z.accept(500, 1.0); z.accept(1_000, 3.0)
+        assertNull(z.accept(1_300, 200.0))
+    }
+
+    @Test fun aZeroTo100UnderThreeSecondsIsNotARun() {
+        val z = ZeroTo100()
+        z.accept(0, 0.0); z.accept(1_000, 50.0)
+        assertNull(z.accept(1_500, 100.0))          // passes the rate check only if spread out; here it is 100 km/h per second
+        val y = ZeroTo100()
+        y.accept(0, 0.0); for (k in 1..4) y.accept(k * 500L, k * 25.0 - 0.1)
+        assertNull("0-100 in about 2 s", y.accept(2_500, 101.0))
+    }
+
+    @Test fun smoothnessStartsAgainAfterAPause() {
+        val sm = Smoothness()
+        repeat(30) { sm.add(100.0) }
+        sm.clear()
+        repeat(30) { sm.add(0.0) }
+        assertEquals(100, sm.score())
+    }
+
+    @Test fun radarSwitchedOffIsNoReading() = runBlocking {
+        val on = dev.kuntal.cockpit.vehicle.canbox.CanboxReading(rearRadar = listOf(3, 3, 3, 3), rearRadarOn = true)
+        val off = on.copy(rearRadarOn = false)
+        val got = FrameCanboxSource(flowOf(on, off)).states().toList().map { it.radar }
+        assertNotNull(got.first()); assertNull(got.last())
+    }
 }

@@ -50,6 +50,8 @@ object FuelEstimate {
  */
 class Smoothness(private val window: Int = 60) {
     private val speeds = ArrayDeque<Double>()
+    /** Forget the window: after a pause the next speed is not one second after the last, and the jump read as a harsh stop. */
+    fun clear() = speeds.clear()
     fun add(speedKmh: Double?) { if (speedKmh == null) return; speeds.addLast(speedKmh); while (speeds.size > window + 2) speeds.removeFirst() }
     fun score(): Int? {
         if (speeds.size < 12) return null
@@ -69,6 +71,8 @@ class ZeroTo100(startArmed: Boolean = false) {
     /** Returns the run time in seconds when this sample completes a run. */
     fun accept(tsMs: Long, kmh: Double): Double? {
         if (!kmh.isFinite() || kmh < 0.0) return null                     // a damaged reading is not a speed
+        // nor is one no car can reach from the last (a damaged byte listed "Run 1 · 0.3 s"); the same limit as Trip A
+        if (impossible(tsMs, kmh)) return null
         // A run that has gone on longer than any car needs, or lost its readings for a while (adapter gone, clock stepped), is no
         // longer a 0-100: pulling out of the drive and joining the highway twenty minutes later was saved as "0-100 in 1,200 s".
         if (phase == Phase.Running && void(tsMs)) phase = Phase.Waiting
@@ -80,7 +84,7 @@ class ZeroTo100(startArmed: Boolean = false) {
             Phase.Running -> when {
                 kmh >= 100.0 -> {
                     val f = if (kmh > lastKmh) (100.0 - lastKmh) / (kmh - lastKmh) else 1.0
-                    done = (lastMs + (tsMs - lastMs) * f - startMs) / 1000.0
+                    done = ((lastMs + (tsMs - lastMs) * f - startMs) / MS_PER_S).takeIf { it >= MIN_RUN_S }
                     phase = Phase.Waiting
                 }
                 kmh < 1.0 -> phase = Phase.Armed
@@ -89,6 +93,9 @@ class ZeroTo100(startArmed: Boolean = false) {
         lastMs = tsMs; lastKmh = kmh
         return done
     }
+    private fun impossible(tsMs: Long, kmh: Double) =
+        lastMs > 0 && tsMs - lastMs in 1..MAX_GAP_MS && Math.abs(kmh - lastKmh) * MS_PER_S / (tsMs - lastMs) > MAX_KMH_PER_SEC
+
     private fun start(tsMs: Long, kmh: Double) {
         val fresh = lastMs <= 0 || tsMs - lastMs in 0..MAX_GAP_MS
         phase = if (fresh && kmh < 100.0) Phase.Running else Phase.Waiting
@@ -102,6 +109,9 @@ class ZeroTo100(startArmed: Boolean = false) {
     companion object {
         const val MAX_RUN_MS = 30_000L        // the slowest car on sale does 0-100 in about 20 s
         const val MAX_GAP_MS = 5_000L         // more than this between readings and the crossing cannot be timed
+        const val MIN_RUN_S = 3.0             // no road car is quicker
+        private const val MAX_KMH_PER_SEC = 60.0
+        private const val MS_PER_S = 1000.0
     }
 }
 

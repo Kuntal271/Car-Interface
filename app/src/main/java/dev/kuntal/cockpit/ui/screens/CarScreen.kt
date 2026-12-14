@@ -117,9 +117,8 @@ fun CarScreen(canbox: State<CanboxState?>, onParking: () -> Unit = {}) {
 
         CarTopView(canbox)
         // open-door chip and banner
-        val summary by remember { derivedStateOf { canbox.value?.doorSummary } }
-        summary?.let { text ->
-            val n = canbox.value?.doorsOpen?.size ?: 0
+        val summary by remember { derivedStateOf { canbox.value?.let { c -> c.doorSummary?.let { it to c.doorsOpen.size } } } }
+        summary?.let { (text, n) ->              // the count read in the body redrew the whole screen at every Canbox frame
             Row(Modifier.at(723, 86).size(79.dp, 32.dp).background(p.warn, androidx.compose.foundation.shape.RoundedCornerShape(50)), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Txt("$n open", 18, 22, p.onWarn, weight = FontWeight.SemiBold)
             }

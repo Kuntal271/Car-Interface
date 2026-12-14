@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +86,9 @@ class DriveExtras(
     var avg by mutableStateOf<Double?>(null)
     var score by mutableStateOf<Int?>(null)
     var zeroTimer by mutableStateOf<Double?>(null)
+    var phase by mutableStateOf(ZeroTo100.Phase.Waiting)       // the timer's phase as state: the pill read a plain field and froze
+    var avgKm by mutableDoubleStateOf(0.0)                          // the distance the average is over
+    var lastMs = 0L
 }
 
 /**
@@ -99,11 +103,14 @@ fun DriveHost(state: State<VehicleUiState>, view: DriveVariant, onView: (DriveVa
         while (true) {
             val s = state.value.sample
             if (s != null) {
+                // the sampler only runs while Drive is open: after a pause, smoothness starts again rather than reading the jump as jerk
+                if (extras.lastMs != 0L && s.tsMs - extras.lastMs !in 0..PAUSE_MS) extras.smooth.clear()
+                extras.lastMs = s.tsMs
                 val lph = FuelEstimate.litresPerHour(s.rpm, s.mapKpa, s.intakeC)
                 extras.fuel.add(s.tsMs, s.speedKmh, lph); extras.litresPerHour = lph
-                extras.avg = extras.fuel.avgLPer100()
+                extras.avg = extras.fuel.avgLPer100(); extras.avgKm = extras.fuel.distanceKm
                 s.speedKmh?.let { v -> extras.zero.accept(s.tsMs, v).let { t -> if (t != null) { extras.runs.add(0, Run(t)); while (extras.runs.size > 4) extras.runs.removeAt(extras.runs.size - 1) } } }
-                extras.zeroTimer = extras.zero.elapsedSec(s.tsMs)
+                extras.zeroTimer = extras.zero.elapsedSec(s.tsMs); extras.phase = extras.zero.phase
                 if (n % 2 == 0) { extras.smooth.add(s.speedKmh); extras.score = extras.smooth.score() }
                 extras.history.add(s.boostKpa?.let { it / 100.0 }, s.rpm); extras.tick++
             } else if (extras.history.size > 0) {
@@ -127,6 +134,8 @@ fun DriveHost(state: State<VehicleUiState>, view: DriveVariant, onView: (DriveVa
         }
     }
 }
+
+private const val PAUSE_MS = 3_000L
 
 @Composable
 private fun Tabs(view: DriveVariant, onView: (DriveVariant) -> Unit) = TabPills(24, 78, DriveVariant.entries, view, { it.label }) { onView(it) }
@@ -267,10 +276,13 @@ fun DriveBoostScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Driv
         }
 
         // 0-100 card
-        val armed = x.zero.phase != ZeroTo100.Phase.Waiting
+        val armed = x.phase != ZeroTo100.Phase.Waiting
         Box(Modifier.at(820, 388).width(300.dp).height(32.dp), contentAlignment = Alignment.CenterEnd) {      // right edge at the card padding whatever the label
             Row(Modifier.height(32.dp).pill(border = p.cyan.copy(alpha = if (armed) .5f else 0f)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                LiveTxt({ when (x.zero.phase) { ZeroTo100.Phase.Armed -> "Armed"; ZeroTo100.Phase.Running -> "Running"; ZeroTo100.Phase.Waiting -> "Stop to arm" } }, 18, 22, if (armed) p.cyan else p.dim, weight = FontWeight.SemiBold)
+                LiveTxt(
+                    { when (x.phase) { ZeroTo100.Phase.Armed -> "Armed"; ZeroTo100.Phase.Running -> "Running"; ZeroTo100.Phase.Waiting -> "Stop to arm" } },
+                    18, 22, if (armed) p.cyan else p.dim, weight = FontWeight.SemiBold,
+                )
             }
         }
         ValueUnit(732, 489, value = {
@@ -348,7 +360,11 @@ fun DriveCruiseScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Dri
         LiveTxt({ CruiseText.coolant(state.value.sample?.coolantC) }, 23, 28, p.dim, Modifier.at(48, 625), cond)
         SegSlider(48, 704, 202, 22, 12, frac = { Fmt.fraction(state.value.sample?.coolantC, 50.0, 110.0).toFloat() })
         LiveTxt({ avg?.let { Fmt.dec(it, 1) } ?: Fmt.DASH }, 72, 65, p.text, Modifier.baselineAt(918, 294), cond, FontWeight.Bold, letterSpacing = 0.9.sp, tnum = true)
-        LiveTxt({ "Trip A \u00B7 ${Fmt.distance(state.value.trip.distanceKm, u)} ${if (u == SpeedUnit.KMH) "km" else "mi"}" }, 20, 24, p.dim, Modifier.at(918, 406), cond, letterSpacing = 0.4.sp)
+        // the average is over the distance driven with this face's sampler running, not Trip A (it said "Trip A · 12 km" over it)
+        LiveTxt(
+            { if (x.avg == null) "After a short drive" else "Over ${Fmt.distance(x.avgKm, u)} ${Fmt.distUnit(u)}" },
+            20, 24, p.dim, Modifier.at(918, 406), cond, letterSpacing = 0.4.sp,
+        )
         ValueUnit(918, 620, value = { LiveTxt({ x.score?.toString() ?: Fmt.DASH }, 72, 65, p.text, family = cond, weight = FontWeight.Bold, letterSpacing = 0.9.sp, tnum = true) }, unit = { Txt("/ 100", 23, 28, p.dim, family = cond) })
         LiveTxt({ x.score?.let { CruiseText.smooth(it) } ?: "" }, 23, 28, p.dim, Modifier.at(918, 625), cond)
         SegSlider(918, 704, 202, 22, 12, frac = { (x.score ?: 0).coerceIn(0, 100) / 100f })

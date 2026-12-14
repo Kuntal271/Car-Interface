@@ -53,7 +53,8 @@ internal fun ServiceTile(rows: List<ServiceRow>, open: Boolean, onTap: () -> Uni
         // "OK" only when every item is known to be fine: with five of six never recorded it said OK
         val unset = rows.count { it.line.state == DueState.Unknown }
         val big = when {
-            urgent.isNotEmpty() -> "${urgent.size} due"
+            urgent.any { it.state == DueState.Due } -> "${urgent.count { it.state == DueState.Due }} due"
+            urgent.isNotEmpty() -> "${urgent.size} soon"                      // "2 due" when nothing was due yet
             rows.all { it.doneMs == null } -> "Not set"
             unset > 0 -> "$unset not set"
             else -> "OK"
@@ -107,13 +108,13 @@ private fun ServiceRowView(r: ServiceRow, y: Int, zone: ZoneId, armed: Boolean, 
     }
 }
 
-/** "Every 10,000 km or 12 months · done 14 Feb 2026" */
+/** "Done 14 Feb 2026 · every 10,000 km or 12 months": the date first, as it is the part that ends in "…" when the line is long. */
 private fun sub(r: ServiceRow, zone: ZoneId): String {
     val item = r.line.item
     val every = listOfNotNull(ServiceItems.everyKm(item)?.let { "${Fmt.grouped(it)} km" }, ServiceItems.everyMonths(item)?.let { "$it months" })
-        .joinToString(" or ", prefix = "Every ")
-    val done = r.doneMs?.let { "done " + DAY.format(Instant.ofEpochMilli(it).atZone(zone)) } ?: "never recorded"
-    return "$every · $done"
+        .joinToString(" or ", prefix = "every ")
+    val done = r.doneMs?.let { "Done " + DAY.format(Instant.ofEpochMilli(it).atZone(zone)) } ?: "Never recorded"
+    return "$done · $every"
 }
 
 /** "286 km", "14 days", "30 days over", or a dash: whichever of distance and date comes first. */

@@ -40,6 +40,21 @@ Alerts that spammed or went quiet
 | An overheat that started inside the 15 min cooldown was never said, however long it lasted | `anOverheatThatStartsInsideTheCooldownIsSaidOnceItEnds` |
 | "mAP sensor" and "o2 sensor" in Meg's captions | `faultCaptionsKeepAcronyms` |
 
+Round 3 (a fresh QA pass over the fixed tree)
+
+| What happened | Test |
+| --- | --- |
+| The Boost face's 0-100 pill froze on "Stop to arm" while the timer was armed or running (a plain field, not state) | (state in `DriveExtras`) |
+| A damaged speed byte listed "Run 1 · 0.3 s"; the Boost face's runs had no rate check or minimum | `aDamagedByteIsNotAListedZeroTo100Run`, `aZeroTo100UnderThreeSecondsIsNotARun` |
+| Smoothness read the jump after Drive was closed as harsh driving ("Fair", -28) | `smoothnessStartsAgainAfterAPause` |
+| A real Canbox kept the last obstacle on screen after the sensors switched off | `radarSwitchedOffIsNoReading` |
+| The Cruise average sat over "Trip A · 12 km", but is over the distance sampled with Drive open | (caption now says what it is over) |
+| Standby recomposed the whole 340 sp clock at every 20 Hz reading; Car redrew whole at every Canbox frame while a door was open | (derived states) |
+| The selected fault code jumped to another code when the fault memory was read again | (selection is the code, not an index) |
+| Service tile "2 due" when nothing was due yet; the useful "done" date was the part cut off | (tile says "n soon"; the date leads) |
+| One mis-logged fill pre-filled "₹96,000" in the form (and a damaged one wrapped negative) | (held to the form's range) |
+| "1 h 08 · since ignition" was cut off and untrue (Trip A runs until Reset) | (now "1 h 08 of driving") |
+
 Corruption and crashes
 
 | What happened | Test |
@@ -83,7 +98,10 @@ emoji titles, a 1,000 L fill, units and night look flipping).
 
 - Fuel figures stay metric (km/L, L/100 km, litres) in mph mode. India-first product; a fuel unit setting is a product call.
 - Parking and Car distances are always metres.
-- `Smoothness` has no timestamps, so the score dips after Drive was closed for a while.
+- The Cruise and Boost faces sample only while Drive is open (`DriveExtras` lives in CockpitApp); their average and runs are
+  honest about that now, but an app-wide sampler would be better.
+- Trip and fuel times are always 24 h; the clock-format setting reaches Standby only (`TripFmt` would need the format threaded).
+- Diagnostics' PID table and the Boost face's MAP/baro tiles stay in raw PID units (km/h, kPa) while temperatures follow Settings.
 - An adapter timeout ("NO DATA") on a fault read counts as "no codes"; the existing tests encode that on purpose, so it was left.
 - Canbox data has no staleness check: if its frames stop, doors and radar stay as they were.
 
@@ -95,5 +113,7 @@ Nothing.
 
 - **Shell (CockpitApp.kt):** Standby's "Last trip" is `remember(data)`, so it never shows a trip recorded since the app started.
   It should re-read on a trip store change.
+- **Voice (MegCar.kt):** proactive alerts are spoken in °C and km whatever the units ("running hot, 118 degrees", "about 60 km
+  left"). `CarAlerts.check` would need the units passed in from the caller.
 - **Shell:** `Standby.shouldSleep` treats a null speed as parked. With the adapter lost mid-drive and no touch for 5 minutes the
   clock covers the map at speed. The caller could pass the last known speed or the link state.

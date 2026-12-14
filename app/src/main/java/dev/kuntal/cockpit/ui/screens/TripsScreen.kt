@@ -176,7 +176,11 @@ private fun TripA(state: State<VehicleUiState>, u: SpeedUnit, onNotice: (String)
             value = { LiveTxt({ Fmt.distance(state.value.trip.distanceKm, u) }, 38, 34, p.text, family = cond, weight = FontWeight.Bold, tnum = true) },
             unit = { Txt(Fmt.distUnit(u), 23, 28, p.dim, family = cond) },
         )
-        LiveTxt({ TripFmt.duration(state.value.trip.elapsedSec.toInt()) + " \u00B7 since ignition" }, 20, 24, p.dim, Modifier.at(48, 230).width(181.dp), cond)
+        // not "since ignition": Trip A runs until Reset, across ignition cycles the app outlives
+        LiveTxt(
+            { TripFmt.duration(state.value.trip.elapsedSec.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()) + " of driving" }, 20, 24, p.dim,
+            Modifier.at(48, 230).width(181.dp), cond,
+        )
     }
 }
 

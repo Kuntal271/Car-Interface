@@ -4,7 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -192,8 +192,8 @@ fun DiagnosticsScreen(
             diag == null -> DiagNote.NOT_READ to DiagNote.WAITING
             fl == null -> DiagNote.NOT_READ to if (diag.demo) DiagNote.DEMO_SUB else DiagNote.WAITING
             fl.isEmpty() -> "None" to "Stored + pending"
-            else -> fl.size.toString() to if (diag.demo) DiagNote.DEMO_SUB else (if (fl.size == 1) "Code" else "Codes") + " \u00B7 tap to see"
-        }
+            else -> fl.size.toString() to if (diag.demo) DiagNote.DEMO_SUB else "Tap to see"
+        }.let { (b, s) -> b to (if (s == DiagNote.WAITING) "Not read yet" else s) }           // "Waiting for adapter" ran off the tile
         Txt(big, 34, 31, if (fl.isNullOrEmpty()) p.text else p.warn, Modifier.at(991, 124), cond, FontWeight.Bold)
         Txt(sub, 18, 22, p.dim, Modifier.at(991, 158).width(140.dp), weight = FontWeight.Normal)
 
@@ -278,8 +278,9 @@ private fun FaultList(diag: DiagSource, all: List<Dtc>, onClose: () -> Unit) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     val codes = all
-    var sel by remember { mutableIntStateOf(0) }
-    val cur: Dtc? = codes.getOrNull(sel.coerceIn(0, (codes.size - 1).coerceAtLeast(0)))
+    // the selection is the code itself: an index moved the highlight to another code when the fault memory was read again
+    var sel by remember { mutableStateOf<String?>(null) }
+    val cur: Dtc? = codes.firstOrNull { it.code == sel } ?: codes.firstOrNull()
     Txt("Fault codes", 26, 29, p.text, Modifier.at(424, 232), cond, FontWeight.SemiBold)
     if (diag.demo) DemoMark(560, 230)
     PillBtn(1000, 220, 120, "Close", onClose, h = 56)
@@ -289,9 +290,9 @@ private fun FaultList(diag: DiagSource, all: List<Dtc>, onClose: () -> Unit) {
     // Every code can be reached: the list scrolls (it showed three and a "+27 more" that led nowhere).
     if (all.size > MAX_ROWS) TxtR("${all.size} codes \u00B7 scroll", 18, 22, p.dim, 980, 238, 220)
     LazyColumn(Modifier.at(414, 342).size(716.dp, (66 * MAX_ROWS - 6).dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        itemsIndexed(codes) { i, c ->
+        items(codes, key = { it.code }) { c ->
             val on = c === cur
-            Box(Modifier.size(716.dp, 60.dp).then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else Modifier).tap { sel = i }) {
+            Box(Modifier.size(716.dp, 60.dp).then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else Modifier).tap { sel = c.code }) {
                 Txt(c.code, 26, 30, if (on) p.onAccent else p.text, Modifier.at(18, 15), cond, FontWeight.Bold)
                 Txt(c.title, 21, 26, if (on) p.onAccent else p.text, Modifier.at(120, 17).width(430.dp), weight = FontWeight.SemiBold)
                 Txt(c.status.label, 18, 22, if (on) p.onAccent else p.dim, Modifier.at(560, 19).width(138.dp), align = TextAlign.End)
