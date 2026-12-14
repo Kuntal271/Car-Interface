@@ -85,6 +85,7 @@ import dev.kuntal.cockpit.ui.screens.DriveHost
 import dev.kuntal.cockpit.ui.screens.DriveScreen
 import dev.kuntal.cockpit.ui.screens.EngineSoundUi
 import dev.kuntal.cockpit.ui.screens.HomeAction
+import dev.kuntal.cockpit.ui.screens.HomeParts
 import dev.kuntal.cockpit.ui.screens.HomeScreen
 import dev.kuntal.cockpit.ui.screens.MediaRoute
 import dev.kuntal.cockpit.ui.screens.MusicApp
@@ -341,8 +342,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         when (a) {
                             is HomeAction.Go -> go(a.dest)
                             is HomeAction.Launch -> launch(a.what, a.what)
-                            is HomeAction.OpenApp -> if (!InstalledApps.launch(ctx, AppEntry("", a.pkg, ""))) notice = "That app isn't installed any more"
-                            HomeAction.Split -> go(Dest.Split)
+                            is HomeAction.OpenApp -> if (InstalledApps.launch(ctx, AppEntry("", a.pkg, ""))) InstalledApps.remember(ctx, a.pkg) else notice = "That app isn't installed any more"
+                            // Home's side-by-side tile: the saved pair as Apps' "last pair" runs it, or Apps to choose one
+                            HomeAction.Split -> HomeParts.splitPair(InstalledApps.lastQuery.ifEmpty { InstalledApps.query(ctx) }, settings.splitLeft, settings.splitRight)
+                                ?.let { (l, r) -> tasks.splits.split(l.pkg, r.pkg).let { if (it != SplitOutcome.Windows) notice = SplitReplies(Lang.En).said(SplitResult(it, l.label, r.label)) } } ?: go(Dest.Apps)
                             HomeAction.Edit -> { settingsPage = SettingsPage.Home; screen = Dest.Settings }
                         }
                     }
@@ -518,7 +521,7 @@ private fun HomeRoute(
     val elapsed = remember { { playing.value?.positionSec ?: 0 } }
     HomeScreen(
         state, content, onAction, onPrev = { media?.prev() }, onPlayPause = { media?.toggle() }, onNext = { media?.next() },
-        elapsed = if (DebugHooks.snapshot) null else elapsed,
+        elapsed = if (DebugHooks.snapshot) null else elapsed, onSplitPair = { onAction(HomeAction.Split) },
     )
 }
 

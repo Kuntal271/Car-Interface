@@ -60,6 +60,7 @@ data class Settings(
             tachMaxRpm = tach, redlineRpm = red, shiftRpm = shift,
             speedScaleKmh = speedScaleKmh.coerceIn(120, 300),
             standbyMin = if (standbyMin in Standby.CHOICES) standbyMin else 0,
+            home = home.normalised(),          // exactly the slots Home draws, whatever was stored or built
             tcpHost = cleanHost(tcpHost),
             tcpPort = if (tcpPort in 1..65535) tcpPort else DEFAULT_PORT,
             btAddress = cleanMac(btAddress),
