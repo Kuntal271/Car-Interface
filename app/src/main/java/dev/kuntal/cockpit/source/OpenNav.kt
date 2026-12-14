@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /**
  * The split screen's own navigation on open data: find a place ([find]), route to it ([go]), follow the car along the route ([onFix])
@@ -129,10 +130,21 @@ class OpenNav(
             _state.value = NavState.Arrived(s.route.to)
             return
         }
-        offCount = if (p.offM > RouteProgress.OFF_ROUTE_M) offCount + 1 else 0
+        offCount = if (p.offM > RouteProgress.OFF_ROUTE_M || wrongWay(s.route, p.segment, f)) offCount + 1 else 0
         _state.value = s.copy(progress = p)
         val due = clock() - routedAt > if (s.offline) RETRY_MS else REROUTE_GAP_MS
         if (offCount >= OFF_FIXES && routing?.isActive != true && due) route(s.route.to, rerouteOf = s.route)
+    }
+
+    /**
+     * Driving along the line but against it (the driver turned back): every fix is on the route, so only the heading tells. Counted
+     * like a fix off the route, and the new route starts the way the car now points.
+     */
+    private fun wrongWay(r: Route, seg: Int, f: GeoFix): Boolean {
+        val heading = f.bearing ?: return false
+        if (!f.moving || r.along[seg + 1] - r.along[seg] < SHORT_SEGMENT_M) return false     // a stub's direction means nothing
+        val turn = Math.floorMod((MapMath.bearingDeg(r.points[seg], r.points[seg + 1]) - heading).roundToInt(), FULL_TURN)
+        return turn in WRONG_WAY_DEG..FULL_TURN - WRONG_WAY_DEG
     }
 
     private fun route(to: Destination, rerouteOf: Route?) {
@@ -166,8 +178,8 @@ class OpenNav(
     /** A destination left by a restart in the middle of a drive, if it is recent enough to still be wanted. */
     private fun restore() {
         val p = prefs ?: return
-        val to = decode(p.getString(KEY_TO, null)) ?: return
-        val age = wall() - p.getLong(KEY_TO_AT, 0L)
+        val to = decode(read { p.getString(KEY_TO, null) }) ?: return
+        val age = wall() - (read { p.getLong(KEY_TO_AT, 0L) } ?: 0L)
         if (age in 0..RESUME_MS) _state.value = NavState.Planning(to, waitingForGps = true) else save(null)
     }
 
@@ -184,7 +196,10 @@ class OpenNav(
     }
 
     private fun loadRecents(): List<Destination> =
-        prefs?.getString(KEY_RECENTS, null).orEmpty().lines().mapNotNull { decode(it) }.take(RECENTS)
+        read { prefs?.getString(KEY_RECENTS, null) }.orEmpty().lines().mapNotNull { decode(it) }.take(RECENTS)
+
+    /** A saved value, or null when the key holds another type (left by an older build): that must not stop the app starting. */
+    private fun <T> read(get: () -> T?): T? = try { get() } catch (_: ClassCastException) { null }
 
     private fun same(a: Destination, b: Destination) = a.name == b.name && MapMath.distanceM(a.at, b.at) < SAME_PLACE_M
 
@@ -198,6 +213,9 @@ class OpenNav(
         const val REROUTE_GAP_MS = 8_000L
         const val RETRY_MS = 20_000L
         const val ARRIVED_SHOWN_MS = 60_000L
+        const val SHORT_SEGMENT_M = 5.0
+        const val WRONG_WAY_DEG = 135                   // facing more than this away from the line: going back along it, not turning
+        const val FULL_TURN = 360
         const val RESUME_MS = 2 * 60 * 60 * 1000L       // a drive is picked up again within two hours of the last change
 
         /** One line per place: tabs and newlines in a name are flattened so they can never break the format. */
