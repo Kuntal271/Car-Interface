@@ -1,0 +1,93 @@
+# Ordinary talk in the car that is NOT meant for Meg, written the way the on-device recogniser writes it (lower case, no
+# punctuation). Many lines are chosen to be hard: they hold "girl", words that sound like "Meg" (mag, make, mega, egg, megha) and
+# "AI". WakeFalseWakeTest runs every wake phrase's confirming matcher over these lines (and the requests in bench.tsv).
+# Lines marked with a trailing " #ambiguous" really are the phrase said to someone else: no matcher can tell them apart by text.
+
+# girl
+that girl on the scooter didn't even look
+my girl friend is waiting at the metro station
+girl power playlist was on the radio
+the girl at the toll booth gave me the wrong change
+hey girls let's stop for chai
+girl you won't believe what happened at office
+girl kya scene hai aaj
+girl tum phir late ho gayi
+woh girl jo kal mili thi uska number hai
+girls school ke paas bahut traffic hai
+oh girl not again
+my daughter is a big girl now
+the girl in that ad is from bangalore
+ek girl ne lift maangi thi
+girl gang wali movie dekhi
+girl take your bag from the back seat #ambiguous
+hey girl long time no see #ambiguous
+good girl sit properly in the seat
+that's my girl
+golden girl wala gaana laga tha
+
+# sounds like meg
+make a left at the next signal
+make it quick we are late
+mega mart pe ruk jaana
+mag wheels lagwane hain is car mein
+egg roll khaana hai
+meghna is coming with us
+meghalaya trip plan karte hain
+megabytes khatam ho gaye phone ke
+the magazine is in the back seat
+make me a coffee when we reach
+maggi bana lenge ghar jaake
+hey man make some space
+hi meghna kaisi ho
+hey make sure you lock the car
+mac book charger le liya na
+mike check one two
+egg wala paratha milega kya
+meg ryan ki movie dekhi thi kal
+megan's birthday is on friday
+okay mega sale is on
+hey megha where are you
+meghana call kar rahi hai
+make way for the ambulance
+mega city traffic is the worst
+i told meg we'd be late
+meg is coming tomorrow morning
+smeg ka oven lena hai
+a mag light is in the glove box
+
+# AI
+these ai tools are getting crazy
+ai ai ai what traffic
+open ai ka naya model aaya hai
+hey ai is everywhere now #ambiguous
+ai se photo banaya tha
+the ai in this car is better than my phone
+aye aye captain
+hi i am rahul
+eye drops lene hain medical store se
+hey i forgot my wallet
+ai chip wale phones mehenge hain
+chennai airport road is jammed
+a i ka matlab artificial intelligence
+
+# everyday car talk
+the fuel is almost empty let's fill up
+yaar bahut traffic hai aaj
+take the flyover it's faster
+ac thoda kam karo
+how far is the petrol pump
+gaana badal do yaar
+we will reach by eight
+seat belt lagao pehle
+i think the tyre pressure is low
+kal office jaldi jaana hai
+okay let's go
+hello mummy haan main raste mein hoon
+hi how are you doing today
+hey look at that sunset
+ok so where do we turn
+stop here for a minute
+bhai side de de
+the music is too loud
+khana kahan khayenge
+did you call the mechanic

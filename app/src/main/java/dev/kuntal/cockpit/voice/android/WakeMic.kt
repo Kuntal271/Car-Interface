@@ -6,6 +6,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import dev.kuntal.cockpit.voice.core.AudioRing
 import dev.kuntal.cockpit.voice.core.WakeCheck
+import dev.kuntal.cockpit.voice.core.WakeOption
 import dev.kuntal.cockpit.voice.core.WakePhrase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -15,22 +16,31 @@ import kotlin.math.abs
 /**
  * The pair of recognisers the loop uses: [quick] decodes only the wake phrases (cheap, runs on every buffer, but it forces ordinary speech
  * into "hey meg" far too often: 48 of 282 sentences in tests), [full] decodes free-form and only runs when [quick] fires, over the last
- * two seconds of audio, to confirm (0 of 282). Both are native objects kept between turns.
+ * two seconds of audio, to confirm (0 of 282). Both are native objects kept between turns; [grammar] is what [quick] was built with, so
+ * a loop for a different set of wake phrases builds a new one instead of reusing it.
  */
-class WakeRecognizers(val quick: Recognizer, val full: Recognizer) {
+class WakeRecognizers(val quick: Recognizer, val full: Recognizer, val grammar: String) {
     fun reset() { quick.reset(); full.reset() }
     fun close() { quick.close(); full.close() }
 }
+
+/**
+ * The wake phrases one loop listens for ([phrases], read once when it is armed). [changed] says the setting moved since; the loop then
+ * ends with [onChanged] so a new one is armed with the new grammar, and a phrase turned on or off applies at once.
+ */
+class WakeArm(val phrases: List<WakeOption>, val changed: () -> Boolean, val onChanged: () -> Unit)
 
 /**
  * The wake word's microphone loop, on its own thread. It replaces Vosk's SpeechService, which posted every 0.2 s result to the main
  * thread (a JSON parse and a regex there 5 times a second, in silence too) and whose stop() joined its thread on the main thread
  * (up to ~200 ms frozen on every wake). Here the check runs on this thread and only a hit is reported; [stop] never waits.
  *
- * The callbacks run on the loop thread: [onHit] once when the wake phrase is heard, [onHealthy] once on the first good read, [onError]
+ * [arm] holds the wake phrases turned on for this loop and notices when the setting moves. The callbacks run on the loop thread: [onHit]
+ * once when one of them is heard, [onHealthy] once on the first good read, [onError]
  * with a status line when the mic fails, and [onExit] last with the recogniser, which is then free for the next loop to reuse.
  */
 class WakeMic(
+    private val arm: WakeArm,
     private val recognizers: () -> WakeRecognizers,
     private val onHit: () -> Unit,
     private val onHealthy: () -> Unit,
@@ -78,12 +88,13 @@ class WakeMic(
 
     private fun loop(rec: AudioRecord, r: WakeRecognizers) {
         val buf = ShortArray(BUFFER_SAMPLES)
-        val stages = TwoStage(r, check)
+        val stages = TwoStage(r, arm.phrases, check)
         var healthy = false
         while (running) {
             val n = rec.read(buf, 0, buf.size)
             if (!running) return
             if (n < 0) { onError("error: microphone read failed ($n)"); return }
+            if (arm.changed()) { running = false; arm.onChanged(); return }
             if (n > 0) {
                 if (!healthy) { healthy = true; onHealthy() }
                 level(buf, n)
@@ -105,12 +116,13 @@ class WakeMic(
         if (check.value.level != lv) check.update { it.copy(level = lv) }
     }
 
-    private class TwoStage(private val r: WakeRecognizers, private val check: MutableStateFlow<WakeCheck>) {
+    private class TwoStage(private val r: WakeRecognizers, private val phrases: List<WakeOption>, private val check: MutableStateFlow<WakeCheck>) {
         private val ring = AudioRing(RING_SAMPLES)
         private var confirmIn = -1           // buffers still to read before the full check runs; -1 = no candidate
         private var buffers = 0L             // buffers read so far: the clock for [lastCandidate]
         private var lastCandidate = -1L      // when the grammar pass last proposed the phrase
         private var repeated = false         // this candidate came soon after another: the driver is saying it again
+        private var proposed: WakeOption? = null   // the phrase the grammar pass last proposed
 
         fun feed(buf: ShortArray, n: Int): Boolean {
             ring.add(buf, n)
@@ -124,8 +136,8 @@ class WakeMic(
                 else -> {
                     val done = r.quick.acceptWaveForm(buf, n)
                     val json = if (done) r.quick.result else r.quick.partialResult
-                    if (WakePhrase.inResult(json)) candidate()
-                    if (done) WakeCheck.textOf(json).takeIf { it.isNotEmpty() }?.let { w -> check.update { it.copy(heard = w, woke = null) } }
+                    WakePhrase.proposedBy(json, phrases)?.let(::candidate)
+                    if (done) WakeCheck.textOf(json).takeIf { it.isNotEmpty() }?.let { w -> check.update { it.copy(heard = w, woke = null, by = null) } }
                     false
                 }
             }
@@ -134,11 +146,13 @@ class WakeMic(
         /**
          * A proposal from the grammar pass. One that comes 0.8 to 4 s after the last is the driver saying "Hey Meg" again because she
          * did not answer: that wakes her even when the free-form pass mishears it (repeated wake clips: 9 of 12 caught before, 11 now;
-         * 5 of 282 ordinary sentences also propose twice, and a voice wake answers only a command she understood).
+         * 5 of 282 ordinary sentences also propose twice, and a voice wake answers only a command she understood). Only for a phrase
+         * measured that way ([WakeOption.trustRepeat]): the grammar forces talk into a lone "meg" or "girl" far more often.
          */
-        private fun candidate() {
+        private fun candidate(by: WakeOption) {
             val since = buffers - lastCandidate
-            repeated = lastCandidate >= 0 && since in REPEAT_MIN_BUFFERS..REPEAT_MAX_BUFFERS
+            proposed = by
+            repeated = by.trustRepeat && lastCandidate >= 0 && since in REPEAT_MIN_BUFFERS..REPEAT_MAX_BUFFERS
             if (lastCandidate < 0 || since >= REPEAT_MIN_BUFFERS) lastCandidate = buffers
             confirmIn = CONFIRM_AFTER_BUFFERS
         }
@@ -148,10 +162,10 @@ class WakeMic(
             r.full.reset()
             val audio = ring.snapshot()
             r.full.acceptWaveForm(audio, audio.size)
-            val json = r.full.finalResult
-            val yes = WakePhrase.heardLoosely(WakeCheck.textOf(json)) || repeated
-            check.update { it.copy(heard = WakeCheck.textOf(json).ifEmpty { "nothing clear" }, woke = yes) }
-            return yes
+            val words = WakeCheck.textOf(r.full.finalResult)
+            val by = WakePhrase.confirmedBy(words, phrases) ?: proposed?.takeIf { repeated }
+            check.update { it.copy(heard = words.ifEmpty { "nothing clear" }, woke = by != null, by = by?.label) }
+            return by != null
         }
     }
 

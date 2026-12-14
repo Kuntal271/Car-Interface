@@ -43,6 +43,7 @@ import dev.kuntal.cockpit.voice.core.MegLook
 import dev.kuntal.cockpit.voice.core.Memory
 import dev.kuntal.cockpit.voice.core.MemoryReplies
 import dev.kuntal.cockpit.voice.core.WakeCheck
+import dev.kuntal.cockpit.voice.core.WakePhrase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
@@ -83,10 +84,8 @@ internal fun WakePage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(
     Txt(help, 18, 22, if (s.wakePhrases.isEmpty()) p.warn else p.dim, Modifier.at(X, y).width(708.dp), maxLines = 2)
 }
 
-/** Label and false-wake note per phrase id, until team meg's table supplies them. */
-private val WAKE_INFO = mapOf(
-    WakePhrases.HEY_MEG to ("Hey Meg" to "Rarely wakes her by mistake"),
-)
+/** Label and false-wake note per phrase id, from Meg's phrase table (voice/core WakePhrase.ALL). */
+private val WAKE_INFO = WakePhrase.ALL.associate { it.id to (it.label to it.note) }
 
 /** Settings > Meg's notes: the notes Meg keeps, each of which can be deleted here as well as by voice ("forget that"). */
 @Composable
