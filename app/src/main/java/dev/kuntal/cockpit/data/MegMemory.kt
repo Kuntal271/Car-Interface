@@ -20,7 +20,11 @@ interface MemoStore {
     fun delete(ids: Set<Long>)
 }
 
-class FileMemoStore(private val file: File) : MemoStore {
+/**
+ * [writer] runs the file write (synced to disk, so tens of ms on a slow card); the list in memory is the truth and changes at once.
+ * The caller on the UI thread passes a background executor; the default writes inline, as tests want.
+ */
+class FileMemoStore(private val file: File, private val writer: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() }) : MemoStore {
     private val lock = Any()
     private var cache: List<Memo>? = null
 
@@ -41,7 +45,8 @@ class FileMemoStore(private val file: File) : MemoStore {
 
     private fun save(list: List<Memo>) {
         cache = list
-        TextFiles.write(file, list.joinToString("") { "${it.id}\t${it.atMs}\t${it.text}\n" })
+        val text = list.joinToString("") { "${it.id}\t${it.atMs}\t${it.text}\n" }
+        writer.execute { TextFiles.write(file, text) }
     }
 
     private fun load(): List<Memo> = TextFiles.lines(file).mapNotNull { line ->
@@ -69,7 +74,7 @@ internal fun oneCell(text: String): String = text.map { if (it.isISOControl()) '
 data class NavStart(val atMs: Long, val destination: String, val label: String)
 
 /** The navigations Meg started, newest last, for learning routines. At most [MAX] are kept. */
-class FileNavLog(private val file: File) {
+class FileNavLog(private val file: File, private val writer: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() }) {
     private val lock = Any()
     private var cache: List<NavStart>? = null
 
@@ -80,7 +85,8 @@ class FileNavLog(private val file: File) {
         if (dest.isEmpty()) return@synchronized                   // reading it back would skip it: do not keep it now either
         val list = (all() + NavStart(n.atMs, dest, oneCell(n.label).ifEmpty { dest })).takeLast(MAX)
         cache = list
-        TextFiles.write(file, list.joinToString("") { "${it.atMs}\t${it.destination}\t${it.label}\n" })
+        val text = list.joinToString("") { "${it.atMs}\t${it.destination}\t${it.label}\n" }
+        writer.execute { TextFiles.write(file, text) }
     }
 
     private fun load(): List<NavStart> = TextFiles.lines(file).mapNotNull { line ->

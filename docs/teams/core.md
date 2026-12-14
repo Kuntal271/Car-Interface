@@ -19,8 +19,10 @@ that the other's writes never reached.
 Now: `CockpitCore` (one per process, `CockpitViewModel.kt`) owns `VehicleHub` (`data/VehicleRepository.kt`, pure Kotlin) and the
 record stores.
 - A real adapter is read for as long as the process lives, whichever app is in front: Trip A, the trip history and the link recovery
-  keep going while Maps is open.
-- The simulator stops 5 s after the last screen stops watching (PERF-17 kept) and its replay is dropped with it, so the first frame
+  keep going while Maps is open. A process that Android restarted for Meg's sticky service (killed behind Maps, no screen yet)
+  starts the core too (`MegService.onCreate`).
+- The simulator stops 5 s after the last screen stops watching (PERF-17 kept; the ViewModel no longer adds a second 5 s on top),
+  unless an engine sound is chosen, which follows the simulator by design and its replay is dropped with it, so the first frame
   back is never a minutes-old reading.
 - A theme or unit change never reconnects; a new adapter address does.
 - One store per file, one writer thread, one in-memory copy, whatever happens to the activity.
@@ -66,6 +68,21 @@ Data layer (QA breaker, every row a failing test first: `SmootherHostileTest`, `
 - `TextFiles`: a failed write left a stray `.tmp`; the temp file is now synced before the rename (power cut).
 - `SessionRecorder`: a header write that failed leaked the file handle.
 
+## Review round (an independent architect read of the whole diff)
+
+Found and fixed:
+- A process restarted by Meg's sticky service had no hub (no ViewModel yet): the drive behind Maps went unrecorded. Fixed in
+  `MegService.onCreate` (one line, outside the area).
+- If writing the crash record itself failed with something other than an I/O error (out of memory again, an exception whose
+  `toString` throws), the previous handler was skipped and the main thread died with the process alive: a frozen screen. It is now
+  handed on in `finally` (`CrashRecordTest.aCrashThatCannotEvenBeDescribedIsStillHandedOn`).
+- The simulator ran about 10 s after leaving (5 s in the ViewModel, then 5 s in the hub): the ViewModel now stops at once.
+- Standby went to sleep seconds after Meg answered a parked driver: Meg's layer showing counts as use.
+- Meg's note stores write (and now fsync) on the caller's thread: they take a `writer` executor (see requests).
+Kept as is, with the reason: launch extras that fail with a plain RuntimeException (not BadParcelableException) still crash; catching
+RuntimeException is what detekt forbids, and the Android framework throws BadParcelableException for the cases seen. After the
+simulator was stopped, the first frames back are old reading, then "no reading", then live: cosmetic, and only for the simulator.
+
 ## Crash-proofing that never hides a bug
 
 `CockpitApplication` (new, `MainActivity.kt`) installs `CrashRecord` before anything else runs (Meg's sticky service can start the
@@ -107,11 +124,18 @@ previous handler, installing twice does not chain, an unwritable folder never re
 
 ## Touched outside my area
 
+- `voice/android/MegService.kt`: `onCreate` starts the process core (one line; see the review round).
+
 - `monkey/MonkeyTest.kt` (existing test): its probes call `probeOutOfReverse` (a new helper in `StormOps.kt`), so a probe never lands
   in the demo car's reverse window. One identifier per call, no change to what is tested.
 - `lifecycle/LauncherBackgroundingTest.kt` (existing test): inverted against the hub, as its own header asked when the hub landed.
 
 ## Requests to other teams
+
+- Voice (`MegController` lines ~124-125): build `FileMemoStore` / `FileNavLog` with a background `writer` executor (the new
+  parameter): their writes are now synced to disk and run on the main thread today.
+- Phone demo: with a real dialer on the phone, the dock's Phone now opens it (the lead's rule: Demo data stands in only for what the
+  device cannot provide). If the owner wants the in-app phone screen in the demo, it needs its own entry point.
 
 - Voice (`ui/components/Smoothed.kt` owner): `awaitMove` is `snapshotFlow { read() }.first { it != out.floatValue }`; for a NaN
   reading it returns at once (NaN equals nothing), so a NaN reading still costs one frame per vsync. Use

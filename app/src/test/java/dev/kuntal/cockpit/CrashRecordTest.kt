@@ -72,4 +72,13 @@ class CrashRecordTest {
         assertTrue("${text.length} chars", text.length <= 32_000)
         assertFalse(CrashRecord.takeEarlier(tmp.root))
     }
+
+    @Test fun aCrashThatCannotEvenBeDescribedIsStillHandedOn() {
+        val handedOn = mutableListOf<Throwable>()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> handedOn += e }
+        CrashRecord.install(File(tmp.root, CrashRecord.FILE))
+        val nasty = object : RuntimeException() { override fun toString(): String = throw IllegalStateException("toString blew up") }
+        runCatching { Thread.getDefaultUncaughtExceptionHandler()!!.uncaughtException(Thread.currentThread(), nasty) }
+        assertEquals("the app still stops rather than freezes", listOf<Throwable>(nasty), handedOn)
+    }
 }

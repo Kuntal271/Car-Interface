@@ -281,6 +281,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
     }
     LaunchedEffect(homePresses) { if (homePresses > 0) home(key = true) }
+    // A talk with Meg is use too: without this the screen went to standby seconds after she answered a parked driver.
+    LaunchedEffect(meg) { androidx.compose.runtime.snapshotFlow { meg.ui.value.visible }.collect { if (it) wake() } }
     LaunchedEffect(settings.standbyMin) {
         if (settings.standbyMin == 0) return@LaunchedEffect            // standby off (the default): no 10 s timer at all (PERF-23)
         // Only while the launcher is on screen: behind Maps nothing is touched and it went to sleep there, so coming back showed
