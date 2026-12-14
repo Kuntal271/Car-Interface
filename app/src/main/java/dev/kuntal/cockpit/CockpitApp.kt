@@ -97,12 +97,13 @@ import dev.kuntal.cockpit.ui.screens.SettingsPage
 import dev.kuntal.cockpit.ui.screens.MegHooks
 import dev.kuntal.cockpit.ui.screens.SettingsScreen
 import dev.kuntal.cockpit.ui.screens.LocationAccess
-import dev.kuntal.cockpit.ui.screens.MapTiles
 import dev.kuntal.cockpit.ui.screens.SplitMap
 import dev.kuntal.cockpit.ui.screens.SplitScreen
 import dev.kuntal.cockpit.source.LocationFeed
 import dev.kuntal.cockpit.source.NavWatch
-import dev.kuntal.cockpit.source.TileCache
+import dev.kuntal.cockpit.source.MapLibreSurface
+import dev.kuntal.cockpit.source.OpenNav
+import dev.kuntal.cockpit.source.OpenRoute
 import dev.kuntal.cockpit.ui.screens.SoundScreen
 import dev.kuntal.cockpit.ui.screens.StandbyScreen
 import dev.kuntal.cockpit.ui.screens.TripsScreen
@@ -218,19 +219,16 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
     ) { }
     val splitMap = remember {
-        val tiles = TileCache(ctx.applicationContext)
         val gps = LocationFeed(ctx.applicationContext)
+        val nav = OpenNav(OpenRoute(), ctx.getSharedPreferences("opennav", android.content.Context.MODE_PRIVATE), gps.fix)
         SplitMap(
-            gps.fix, NavWatch.guide, NavWatch.arrow,
-            object : MapTiles {
-                override val loaded = tiles.loaded
-                override fun tile(z: Int, x: Int, y: Int, dark: Boolean) = tiles.tile(z, x, y, dark)
-            },
+            gps.fix, NavWatch.guide, NavWatch.arrow, MapLibreSurface(ctx.applicationContext),
             LocationAccess(
                 allowed = { gps.allowed },
                 ask = { askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) },
                 start = gps::start, stop = gps::stop,
             ),
+            nav = nav,
             openMaps = { launch("maps", "navigation") },
         )
     }
@@ -426,7 +424,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
                     Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
                     Dest.Projection -> ProjectionDemoScreen { launch("maps", "navigation") }
-                    Dest.Split -> SplitScreen(splitMap, data.media) { launch("media", "media") }
+                    Dest.Split -> SplitScreen(splitMap, data.media, night = nightColours) { launch("media", "media") }
                     Dest.Boot -> BootScreen { screen = returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home }
                     Dest.Standby -> StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
                     else -> NotYet(screen)

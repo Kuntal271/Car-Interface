@@ -1,0 +1,283 @@
+package dev.kuntal.cockpit.data
+
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+/** A place to drive to: what it is called, a second line saying where it is, and the point itself. */
+data class Destination(val name: String, val detail: String, val at: LatLon)
+
+/** The arrow the turn card draws. */
+enum class Turn { Straight, SlightLeft, Left, SharpLeft, SlightRight, Right, SharpRight, UTurn, Roundabout, Arrive, Depart }
+
+/** One manoeuvre of a route: where it is ([pointIndex] into the route's points), which arrow, and what to say. */
+data class Step(val pointIndex: Int, val turn: Turn, val instruction: String, val exit: Int? = null)
+
+/**
+ * A driving route from the open router: its line, its manoeuvres in order (the first is the departure, the last the arrival), and
+ * the router's own distance and time for the whole of it.
+ */
+class Route(val points: List<LatLon>, val steps: List<Step>, val distanceM: Double, val durationS: Double, val to: Destination) {
+    /** Metres from the start to each point along the line. */
+    val along: DoubleArray = DoubleArray(points.size).also { a ->
+        for (i in 1 until points.size) a[i] = a[i - 1] + MapMath.distanceM(points[i - 1], points[i])
+    }
+    val lengthM: Double get() = along.lastOrNull() ?: 0.0
+
+    /** How fast the router expects the car to go, on average: turns metres left into seconds left. */
+    val secondsPerMetre: Double get() = if (lengthM > 1.0 && durationS.isFinite() && durationS > 0) durationS / lengthM else DEFAULT_S_PER_M
+
+    private companion object {
+        const val DEFAULT_S_PER_M = 0.12                    // ~30 km/h, a city average
+    }
+}
+
+/** Where the car is on a route: how far along it, how far off it, the next manoeuvre and the distance and time to the end. */
+data class RouteProgress(
+    val segment: Int,
+    val alongM: Double,
+    val offM: Double,
+    val next: Step?,
+    val toNextM: Double,
+    val leftM: Double,
+    val leftS: Double,
+) {
+    val arrived: Boolean get() = leftM < ARRIVED_M
+
+    companion object {
+        const val ARRIVED_M = 30.0
+        const val OFF_ROUTE_M = 60.0
+        private const val BEHIND_M = 40.0          // a fix may lag a little behind the last one without the car going backwards
+
+        /**
+         * Snaps [fix] onto [route]. [hint] is the segment the car was last on: the search looks forward from just behind it first, so
+         * a road that doubles back past itself (a flyover, a U-turn loop) does not throw the car onto the wrong pass. Null for a route
+         * with fewer than two points or a fix that is not a real place.
+         */
+        fun of(route: Route, fix: LatLon, hint: Int = 0): RouteProgress? {
+            val pts = route.points
+            if (pts.size < 2 || !fix.valid) return null
+            val n = pts.size - 1
+            var best = -1
+            var bestOff = Double.MAX_VALUE
+            var bestT = 0.0
+            val start = hint.coerceIn(0, n - 1)
+            val floor = route.along[start] - BEHIND_M
+            for (i in 0 until n) {
+                if (route.along[i + 1] < floor) continue                  // behind where the car already was
+                val (t, off) = MapMath.onSegment(fix, pts[i], pts[i + 1])
+                if (off < bestOff - 0.5) { best = i; bestOff = off; bestT = t }
+            }
+            if (best < 0 || bestOff > OFF_ROUTE_M * 2) {                    // not near the road ahead: look at the whole route
+                for (i in 0 until n) {
+                    val (t, off) = MapMath.onSegment(fix, pts[i], pts[i + 1])
+                    if (off < bestOff) { best = i; bestOff = off; bestT = t }
+                }
+            }
+            val along = route.along[best] + bestT * (route.along[best + 1] - route.along[best])
+            val next = route.steps.firstOrNull { it.pointIndex > best } ?: route.steps.lastOrNull()
+            val nextAt = next?.let { route.along[it.pointIndex.coerceIn(0, n)] } ?: route.lengthM
+            val left = (route.lengthM - along).coerceAtLeast(0.0)
+            return RouteProgress(best, along, bestOff, next, (nextAt - along).coerceAtLeast(0.0), left, left * route.secondsPerMetre)
+        }
+    }
+}
+
+/**
+ * Words for the turn card and the trip line: distances rounded the way a driver reads them, and the router's manoeuvre types turned
+ * into instructions (OSRM's "turn"/"left"/"MG Road" becomes "Turn left onto MG Road").
+ */
+object RouteWords {
+    private const val KM = 1000.0
+    private const val MILE = 1609.344
+    private const val FOOT = 0.3048
+    private const val NEAR_FT = 1000.0
+    private const val SECONDS_PER_MIN = 60.0
+    private const val MINUTES_PER_HOUR = 60
+    private const val MINUTES_PER_DAY = 24 * 60
+    private const val FINE_STEP = 10
+    private const val COARSE_STEP = 50
+    private const val COARSE_FROM = 300
+
+    /** "80 m", "350 m", "1.2 km", "12 km"; in miles: "400 ft", "0.3 mi", "12 mi". */
+    fun distance(m: Double, miles: Boolean = false): String {
+        if (!m.isFinite() || m < 0) return ""
+        if (miles) {
+            val ft = m / FOOT
+            if (ft < NEAR_FT) return "${roundTo(ft, if (ft < COARSE_FROM) FINE_STEP else COARSE_STEP)} ft"
+            return tenths(m / MILE) + " mi"
+        }
+        if (m < KM - COARSE_STEP / 2) return "${roundTo(m, if (m < COARSE_FROM) FINE_STEP else COARSE_STEP)} m"
+        return tenths(m / KM) + " km"
+    }
+
+    /** "45 min", "1 h 5 min"; under a minute is "1 min" so the line never says "0 min" while the car is still driving. */
+    fun duration(s: Double): String {
+        if (!s.isFinite() || s < 0) return ""
+        val min = (s / SECONDS_PER_MIN).roundToLong().coerceAtLeast(1)
+        return if (min < MINUTES_PER_HOUR) "$min min" else "${min / MINUTES_PER_HOUR} h ${min % MINUTES_PER_HOUR} min"
+    }
+
+    /** The arrival clock: [nowMinute] minutes after midnight plus [s] seconds, as "21:41" (wraps past midnight). */
+    fun arrival(nowMinute: Int, s: Double): String {
+        if (!s.isFinite() || s < 0) return ""
+        val at = Math.floorMod(nowMinute + (s / SECONDS_PER_MIN).roundToInt(), MINUTES_PER_DAY)
+        return "%d:%02d".format(at / MINUTES_PER_HOUR, at % MINUTES_PER_HOUR)
+    }
+
+    private fun roundTo(v: Double, step: Int) = ((v / step).roundToInt() * step).coerceAtLeast(step)
+
+    private fun tenths(v: Double): String {
+        val r = (v * 10).roundToLong()
+        return if (r >= 100) "${(v).roundToLong()}" else "${r / 10}.${r % 10}"
+    }
+
+    /** OSRM's modifier ("left", "slight right", "uturn", ...) as an arrow. */
+    fun turnOf(type: String, modifier: String?): Turn = when {
+        type == "arrive" -> Turn.Arrive
+        type == "depart" -> Turn.Depart
+        type in ROUNDABOUTS -> Turn.Roundabout
+        else -> when (modifier) {
+            "uturn" -> Turn.UTurn
+            "sharp left" -> Turn.SharpLeft
+            "left" -> Turn.Left
+            "slight left" -> Turn.SlightLeft
+            "sharp right" -> Turn.SharpRight
+            "right" -> Turn.Right
+            "slight right" -> Turn.SlightRight
+            else -> Turn.Straight
+        }
+    }
+
+    /**
+     * One instruction from OSRM's manoeuvre [type], [modifier], the road's [road] name (empty when unnamed) and, at a roundabout,
+     * the [exit] number. Unknown types read as "Continue", which is never wrong for long.
+     */
+    fun instruction(type: String, modifier: String?, road: String, exit: Int? = null): String {
+        val onto = if (road.isBlank()) "" else " onto ${road.trim()}"
+        val side = modifier?.substringAfterLast(' ')?.takeIf { it == "left" || it == "right" }
+        return when (type) {
+            "depart" -> if (road.isBlank()) "Head off along the route" else "Head along ${road.trim()}"
+            "arrive" -> when (side) { null -> "You have arrived"; else -> "Your destination is on the $side" }
+            in ROUNDABOUTS -> if (exit != null && exit > 0) "At the roundabout, take the ${ordinal(exit)} exit$onto" else "Enter the roundabout$onto"
+            "exit roundabout", "exit rotary" -> "Exit the roundabout$onto"
+            "fork" -> if (side != null) "Keep $side at the fork$onto" else "Continue at the fork$onto"
+            "merge" -> "Merge$onto".let { if (onto.isEmpty() && side != null) "Merge $side" else it }
+            "on ramp" -> "Take the ramp${side?.let { " on the $it" }.orEmpty()}$onto"
+            "off ramp" -> "Take the exit${side?.let { " on the $it" }.orEmpty()}$onto"
+            "new name", "continue" -> continuing(modifier, onto)
+            else -> turning(modifier, onto)
+        }
+    }
+
+    private fun continuing(modifier: String?, onto: String) = when (modifier) {
+        "slight left", "left" -> "Keep left$onto"
+        "slight right", "right" -> "Keep right$onto"
+        "uturn" -> "Make a U-turn$onto"
+        else -> "Continue$onto"
+    }
+
+    private fun turning(modifier: String?, onto: String) = when (modifier) {
+        null, "straight" -> "Continue straight$onto"
+        "uturn" -> "Make a U-turn$onto"
+        else -> "Turn ${modifier.trim()}$onto".replaceFirstChar { it.uppercase() }
+    }
+
+    fun ordinal(n: Int): String {
+        val suffix = if (abs(n) % 100 in 11..13) "th" else when (abs(n) % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
+        return "$n$suffix"
+    }
+
+    private val ROUNDABOUTS = setOf("roundabout", "rotary", "roundabout turn")
+}
+
+/** Google's encoded polyline (OSRM's "polyline6" at [precision] 6). Stops at the first malformed character instead of throwing. */
+object Polyline {
+    private const val CHUNK = 0x1f
+    private const val MORE = 0x20
+    private const val OFFSET = 63
+    private const val CHUNK_BITS = 5
+
+    fun decode(s: String, precision: Int = 6): List<LatLon> {
+        val f = Math.pow(10.0, precision.toDouble())
+        val out = ArrayList<LatLon>()
+        var i = 0
+        var lat = 0L
+        var lon = 0L
+        while (i < s.length) {
+            val dLat = next(s, i) ?: break
+            val dLon = next(s, dLat.second) ?: break
+            i = dLon.second
+            lat += dLat.first
+            lon += dLon.first
+            val p = LatLon(lat / f, lon / f)
+            if (p.valid) out += p
+        }
+        return out
+    }
+
+    /** One zig-zag varint, and where the next starts; null on a truncated or foreign character. */
+    private fun next(s: String, from: Int): Pair<Long, Int>? {
+        var i = from
+        var shift = 0
+        var result = 0L
+        while (true) {
+            if (i >= s.length || shift > MAX_SHIFT) return null
+            val b = s[i++].code - OFFSET
+            if (b < 0 || b > OFFSET) return null
+            result = result or ((b and CHUNK).toLong() shl shift)
+            shift += CHUNK_BITS
+            if (b < MORE) break
+        }
+        val v = if (result and 1L != 0L) (result shr 1).inv() else result shr 1
+        return v to i
+    }
+
+    private const val MAX_SHIFT = 60
+}
+
+/** Why a search or a route came back empty: the driver is told which, because the fix differs (wait for signal, or try again). */
+enum class NetFail { Offline, Server, NotFound }
+
+/** A result or the reason there is none. */
+sealed interface Fetched<out T> {
+    data class Ok<T>(val value: T) : Fetched<T>
+    data class Failed(val why: NetFail) : Fetched<Nothing>
+}
+
+/** The split screen's own navigation, from "no destination" through finding a route and guiding to arriving. */
+sealed interface NavState {
+    /** No destination. */
+    data object Idle : NavState
+
+    /** A destination, and the route to it on its way ([waitingForGps] when there is no fix to route from yet). */
+    data class Planning(val to: Destination, val waitingForGps: Boolean = false) : NavState
+
+    /** Driving a route. [rerouting] while a new one is asked for (off the route); [offline] when that failed for want of signal. */
+    data class Guiding(
+        val route: Route,
+        val progress: RouteProgress?,
+        val rerouting: Boolean = false,
+        val offline: Boolean = false,
+    ) : NavState
+
+    /** No route came back; [why] says what to tell the driver. Retried on its own while it is [NetFail.Offline]. */
+    data class Failed(val to: Destination, val why: NetFail) : NavState
+
+    data class Arrived(val to: Destination) : NavState
+}
+
+/** Finding a place by name: what was asked, the places found, and whether the answer is still on its way or failed. */
+data class PlaceSearch(val query: String = "", val busy: Boolean = false, val results: List<Destination> = emptyList(), val failed: NetFail? = null)
+
+/** The split screen's navigation as the screen sees it (OpenNav on the unit, a fake in tests). */
+interface Navigator {
+    val state: kotlinx.coroutines.flow.StateFlow<NavState>
+    val search: kotlinx.coroutines.flow.StateFlow<PlaceSearch>
+    val recents: kotlinx.coroutines.flow.StateFlow<List<Destination>>
+    fun find(query: String)
+    fun clearSearch()
+    fun go(place: Destination)
+    fun stop()
+    fun retry()
+}

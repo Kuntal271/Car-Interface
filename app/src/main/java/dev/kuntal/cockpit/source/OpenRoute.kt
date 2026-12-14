@@ -1,0 +1,169 @@
+package dev.kuntal.cockpit.source
+
+import dev.kuntal.cockpit.data.Fetched
+import dev.kuntal.cockpit.data.LatLon
+import dev.kuntal.cockpit.data.MapMath
+import dev.kuntal.cockpit.data.NetFail
+import dev.kuntal.cockpit.data.Destination
+import dev.kuntal.cockpit.data.Polyline
+import dev.kuntal.cockpit.data.Route
+import dev.kuntal.cockpit.data.RouteWords
+import dev.kuntal.cockpit.data.Step
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.Locale
+
+/**
+ * The open map services the split screen routes with, all free and keyless: OSRM's public router for driving routes (OpenStreetMap
+ * roads, the same data the map draws) and Nominatim for finding a place by name. [get] is the HTTP GET (swapped in tests); it
+ * returns the body, or null when there is no connection, and throws [ServerError] on an HTTP error. Blocking: call off the main thread.
+ */
+class OpenRoute(private val get: (String) -> String? = ::httpGet) {
+
+    class ServerError(val code: Int) : IOException("HTTP $code")
+
+    /** Places called [query], nearest to [near] first when it is known. At most [limit]. */
+    fun search(query: String, near: LatLon?, limit: Int = SEARCH_LIMIT): Fetched<List<Destination>> {
+        val q = query.trim().take(MAX_QUERY)
+        if (q.isEmpty()) return Fetched.Ok(emptyList())
+        val bias = near?.takeIf { it.valid }?.let {
+            // A box of about 100 km around the car: results there come first, but a city far away is still found (bounded=0).
+            "&viewbox=${it.lon - BIAS_DEG},${it.lat + BIAS_DEG},${it.lon + BIAS_DEG},${it.lat - BIAS_DEG}"
+        }.orEmpty()
+        val url = "$NOMINATIM/search?format=jsonv2&addressdetails=0&limit=$limit&q=${enc(q)}$bias"
+        return fetch(url) { body -> parsePlaces(body) }
+    }
+
+    /** A driving route from [from] to [to]; [heading] (degrees, when moving) makes the router start the way the car points. */
+    fun route(from: LatLon, to: Destination, heading: Float? = null): Fetched<Route> {
+        if (!from.valid || !to.at.valid) return Fetched.Failed(NetFail.NotFound)
+        val bearings = heading?.takeIf { it.isFinite() }?.let { "&bearings=${Math.floorMod(it.toInt(), FULL)},$BEARING_SLACK;" }.orEmpty()
+        val url = "$OSRM/route/v1/driving/${coord(from)};${coord(to.at)}?overview=full&geometries=polyline6&steps=true$bearings"
+        return fetch(url) { body -> parseRoute(body, to) }
+    }
+
+    private fun <T> fetch(url: String, parse: (String) -> T?): Fetched<T> = try {
+        val body = get(url) ?: return Fetched.Failed(NetFail.Offline)
+        parse(body)?.let { Fetched.Ok(it) } ?: Fetched.Failed(NetFail.NotFound)
+    } catch (_: ServerError) {
+        Fetched.Failed(NetFail.Server)
+    } catch (_: JSONException) {
+        Fetched.Failed(NetFail.Server)
+    } catch (_: IOException) {
+        Fetched.Failed(NetFail.Offline)
+    }
+
+    companion object {
+        const val OSRM = "https://router.project-osrm.org"
+        const val NOMINATIM = "https://nominatim.openstreetmap.org"
+        private const val SEARCH_LIMIT = 6
+        private const val MAX_QUERY = 200
+        private const val BIAS_DEG = 0.5
+        private const val FULL = 360
+        private const val BEARING_SLACK = 60
+        private const val TIMEOUT_MS = 10_000
+        private const val MAX_BODY = 4 * 1024 * 1024
+
+        private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+        private fun coord(p: LatLon) = String.format(Locale.US, "%.6f,%.6f", p.lon, p.lat)
+
+        /** Nominatim's JSON: name (or the first part of the address) and the rest of the address as the second line. */
+        fun parsePlaces(body: String): List<Destination> {
+            val a = JSONArray(body)
+            return (0 until a.length()).mapNotNull { i ->
+                val o = a.optJSONObject(i) ?: return@mapNotNull null
+                val at = LatLon(o.optString("lat").toDoubleOrNull() ?: return@mapNotNull null, o.optString("lon").toDoubleOrNull() ?: return@mapNotNull null)
+                if (!at.valid) return@mapNotNull null
+                val full = o.optString("display_name").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                val name = o.optString("name").trim().ifEmpty { full.firstOrNull().orEmpty() }.ifEmpty { return@mapNotNull null }
+                val detail = full.filter { it != name }.take(DETAIL_PARTS).joinToString(", ")
+                Destination(name, detail, at)
+            }
+        }
+
+        /** OSRM's JSON: the first route's line and its manoeuvres, each pinned to the point of the line where it happens. */
+        fun parseRoute(body: String, to: Destination): Route? {
+            val root = JSONObject(body)
+            if (root.optString("code") != "Ok") return null
+            val r = root.optJSONArray("routes")?.optJSONObject(0) ?: return null
+            val points = Polyline.decode(r.optString("geometry"))
+            if (points.size < 2) return null
+            val steps = ArrayList<Step>()
+            var cursor = 0
+            val legs = r.optJSONArray("legs") ?: JSONArray()
+            for (l in 0 until legs.length()) {
+                val ss = legs.optJSONObject(l)?.optJSONArray("steps") ?: continue
+                for (s in 0 until ss.length()) {
+                    val st = ss.optJSONObject(s) ?: continue
+                    val m = st.optJSONObject("maneuver") ?: continue
+                    val loc = m.optJSONArray("location") ?: continue
+                    val at = LatLon(loc.optDouble(1), loc.optDouble(0))
+                    cursor = nearestIndex(points, at, cursor)
+                    val type = m.optString("type")
+                    val mod = m.optString("modifier").ifEmpty { null }
+                    val exit = m.optInt("exit", 0).takeIf { it > 0 }
+                    val road = st.optString("name").ifEmpty { st.optString("ref") }
+                    steps += Step(cursor, RouteWords.turnOf(type, mod), RouteWords.instruction(type, mod, road, exit), exit)
+                }
+            }
+            return Route(points, steps, r.optDouble("distance", 0.0), r.optDouble("duration", 0.0), to)
+        }
+
+        /** The index of the route point at a manoeuvre: searched forward from the last one, since manoeuvres come in order. */
+        private fun nearestIndex(points: List<LatLon>, at: LatLon, from: Int): Int {
+            var best = from
+            var bestD = Double.MAX_VALUE
+            for (i in from until points.size) {
+                val d = MapMath.distanceM(points[i], at)
+                if (d < bestD) { bestD = d; best = i }
+                if (d < EXACT_M) break
+            }
+            return best
+        }
+
+        private const val DETAIL_PARTS = 3
+        private const val EXACT_M = 1.0
+
+        /** A plain GET with timeouts and the identifying User-Agent the OpenStreetMap services ask for. */
+        fun httpGet(url: String): String? {
+            val c = try {
+                URL(url).openConnection() as HttpURLConnection
+            } catch (_: IOException) {
+                return null
+            }
+            c.connectTimeout = TIMEOUT_MS
+            c.readTimeout = TIMEOUT_MS
+            c.setRequestProperty("User-Agent", "Cockpit car launcher")
+            c.setRequestProperty("Accept-Language", Locale.getDefault().toLanguageTag())
+            return try {
+                val code = c.responseCode
+                if (code != HttpURLConnection.HTTP_OK) throw ServerError(code)
+                c.inputStream.use { s -> String(s.readNBytesCompat(MAX_BODY), Charsets.UTF_8) }
+            } catch (e: ServerError) {
+                throw e
+            } catch (_: IOException) {
+                null
+            } finally {
+                c.disconnect()
+            }
+        }
+
+        private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(BUF)
+            while (out.size() < max) {
+                val n = read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
+        }
+
+        private const val BUF = 16 * 1024
+    }
+}

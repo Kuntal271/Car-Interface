@@ -114,6 +114,10 @@ dependencies {
     // Meg's on-device wake word ("Hey Meg"): Vosk small model, downloaded at first run (docs/VOICE.md 3.2). JNA comes as an AAR.
     implementation(libs.vosk.android)
     implementation(libs.jna) { artifact { type = "aar" } }
+    // The split screen's map: MapLibre Native (open source, BSD) drawing OpenFreeMap's vector tiles, no key or account. The OpenGL ES
+    // build rather than the default Vulkan one: head units ship old, weak GPUs whose Vulkan drivers are the least tested. 13.0.x is the
+    // newest line built on the Kotlin 2.0 standard library; later ones pull in 2.2, a step for the whole app (and its compiler) first.
+    implementation("org.maplibre.gl:android-sdk-opengl:13.0.2")
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
