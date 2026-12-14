@@ -59,7 +59,7 @@ data class VoiceStatus(val picked: String, val hasKey: Boolean, val failure: Str
         return when {
             name == null -> "Speaking with the phone's own voice"
             failure != null && keyRefused(failure) -> "Phone voice for now: ${why(failure)}"
-            !hasKey -> "Phone voice for now: copy your ElevenLabs key, then tap $name"
+            !hasKey -> "Phone voice: this build has no ElevenLabs key (ELEVENLABS_API_KEY in .env)"
             failure != null -> "Last reply used the phone voice: ${why(failure)}"
             else -> "Speaking as $name (ElevenLabs)"
         }
@@ -68,7 +68,7 @@ data class VoiceStatus(val picked: String, val hasKey: Boolean, val failure: Str
     companion object {
         /** A failure as CloudSpeech reports it ("http 401", "SocketTimeoutException"...), in words. */
         fun why(reason: String): String = when {
-            reason == "http 401" || reason == "http 403" -> "ElevenLabs refused the key. Copy a new one and tap the voice again"
+            reason == "http 401" || reason == "http 403" -> "ElevenLabs refused the key. Put a new one in .env and rebuild"
             reason == "http 402" || reason == "http 429" -> "ElevenLabs credits or rate limit used up"
             reason.startsWith("http") -> "ElevenLabs answered $reason"
             "Timeout" in reason -> "ElevenLabs was too slow to answer"
@@ -76,7 +76,7 @@ data class VoiceStatus(val picked: String, val hasKey: Boolean, val failure: Str
             else -> reason
         }
 
-        /** Whether the failure means the key itself is bad, so it is dropped (and the next tap reads the clipboard again). */
+        /** Whether the failure means the key itself is bad: it stays refused until the app is built with a new one. */
         fun keyRefused(reason: String): Boolean = reason == "http 401" || reason == "http 403"
     }
 }
@@ -92,7 +92,7 @@ object CloudVoices {
     const val PHONE = "phone"
     const val MODEL = "eleven_v4_turbo"
     const val SAMPLE = "Hi, I'm Meg. This is how I'll sound in the car."
-    const val NEED_KEY = "To hear me in this voice, copy your ElevenLabs key, then pick me again."
+    const val NEED_KEY = "I can't use this voice yet: this version of the app was built without an ElevenLabs key."
 
     val ALL = listOf(
         CloudVoice("saavi", "Meg", "H8bdWZHK2OgZwTN7ponr"),            // ElevenLabs' "Saavi", shown as Meg: her own voice
@@ -105,10 +105,6 @@ object CloudVoices {
     /** The cloud voice for a Settings value; null for the phone's voice or an unknown value. */
     fun of(key: String): CloudVoice? = ALL.firstOrNull { it.key == key }
 
-    /** An ElevenLabs API key as pasted: trimmed; null when it cannot be one (empty, spaces inside, too short). */
-    fun cleanKey(pasted: String?): String? = pasted?.trim()?.takeIf { it.length >= MIN_KEY && it.none(Char::isWhitespace) }
-
-    private const val MIN_KEY = 20
 }
 
 /** "What's your name?", "who are you?", "tumhara naam kya hai": she is Meg, whatever voice she speaks with. Input is already normalised. */

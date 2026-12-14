@@ -15,7 +15,9 @@ class CockpitData(
     seed: Long = 1L,
     val canbox: CanboxSource? = if (demo) MockCanbox(seed) else null,
     realMedia: MediaSource? = null,
-    val media: MediaSource? = if (demo) MockMediaSource() else realMedia,
+    // Music is real whenever the phone or unit has a media session to read (YouTube Music...): demo data only fills in for car data
+    // the device cannot give. The demo player is left for builds with no session source at all (snapshots, tests).
+    val media: MediaSource? = realMedia ?: if (demo) MockMediaSource() else null,
     val audio: AudioSettings? = if (demo) MockAudioSettings(AudioState(preset = "Punch", bands = AudioPresets.bands("Punch")!!)) else null,
     val diag: DiagSource? = if (demo) MockDiagSource() else ObdDiagSource(),
     val cruise: CruiseSource? = if (demo) MockCruise() else null,

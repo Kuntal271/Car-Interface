@@ -271,3 +271,22 @@ choose to install anyway). First start: allow the microphone, contacts and phone
   say "yes" to start navigation. "Remember I parked on level 3", then "where did I park?"; "tell Mom we'll be late" opens the
   text ready to send.
 - The design is 16:10; on a 19.5:9 phone it is centred with dark bars at the sides.
+
+## API keys: one .env file
+
+Every key the app uses lives in one git-ignored file at the repository root, `.env`. Copy the template and fill it in:
+
+```
+cp .env.example .env
+```
+
+```
+OPENROUTER_API_KEY=sk-or-v1-...     # Meg's chat and actions
+ELEVENLABS_API_KEY=sk_...           # Meg's voice
+DEEPGRAM_API_KEY=...                # speech to text, when used
+```
+
+Then build (`./gradlew :app:assembleDemo`). The build compiles the keys in and the app reads them through `config/ApiKeys.kt`, so
+nothing is pasted or copied on the phone. Environment variables of the same names override the file (handy in CI). A key that is
+missing builds as empty and the feature says so: Settings › Meg › Voice shows "this build has no ElevenLabs key", and Meg says
+she cannot chat. Anyone with the APK can pull the keys out of it, so set a spending limit on each key and do not share the APK.
