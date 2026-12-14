@@ -46,6 +46,41 @@ enum class Mood(val tag: String) {
     }
 }
 
+/**
+ * What Settings > Meg shows under Voice: the voice she really speaks with, which is not always the one picked. A cloud voice needs a
+ * stored key, and any reply it cannot say (no network, a refused key, a slow answer) is said by the phone's voice instead.
+ */
+data class VoiceStatus(val picked: String, val hasKey: Boolean, val failure: String? = null) {
+    val cloud: Boolean get() = CloudVoices.of(picked) != null
+    val warn: Boolean get() = cloud && (!hasKey || failure != null)
+
+    fun line(): String {
+        val name = CloudVoices.of(picked)?.name
+        return when {
+            name == null -> "Speaking with the phone's own voice"
+            failure != null && keyRefused(failure) -> "Phone voice for now: ${why(failure)}"
+            !hasKey -> "Phone voice for now: copy your ElevenLabs key, then tap $name"
+            failure != null -> "Last reply used the phone voice: ${why(failure)}"
+            else -> "Speaking as $name (ElevenLabs)"
+        }
+    }
+
+    companion object {
+        /** A failure as CloudSpeech reports it ("http 401", "SocketTimeoutException"...), in words. */
+        fun why(reason: String): String = when {
+            reason == "http 401" || reason == "http 403" -> "ElevenLabs refused the key. Copy a new one and tap the voice again"
+            reason == "http 402" || reason == "http 429" -> "ElevenLabs credits or rate limit used up"
+            reason.startsWith("http") -> "ElevenLabs answered $reason"
+            "Timeout" in reason -> "ElevenLabs was too slow to answer"
+            "UnknownHost" in reason || "Connect" in reason -> "no internet"
+            else -> reason
+        }
+
+        /** Whether the failure means the key itself is bad, so it is dropped (and the next tap reads the clipboard again). */
+        fun keyRefused(reason: String): Boolean = reason == "http 401" || reason == "http 403"
+    }
+}
+
 /** A cloud voice Meg can speak with: [key] as stored in Settings, the ElevenLabs voice [id]. */
 data class CloudVoice(val key: String, val name: String, val id: String)
 

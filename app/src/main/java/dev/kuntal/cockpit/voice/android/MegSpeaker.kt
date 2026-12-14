@@ -18,7 +18,12 @@ import java.util.Locale
  * Meg's V0 voice: the unit's own TextToSpeech (the offline fallback of docs/VOICE.md 3.6a; V1 puts Eleven v4 Turbo in front of it).
  * Music ducks under her and comes back after. [onDone] runs on a binder thread: hop to the main thread before touching UI state.
  */
-class MegSpeaker(private val ctx: Context, private val cloudVoice: () -> Pair<String, String>? = { null }) {
+class MegSpeaker(
+    private val ctx: Context,
+    private val cloudVoice: () -> Pair<String, String>? = { null },
+    /** Main thread, after each reply the cloud voice was asked for: null when it spoke, else why not (the phone's voice said it). */
+    private val onCloud: (String?) -> Unit = {},
+) {
     private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val main = Handler(Looper.getMainLooper())
     private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
@@ -74,8 +79,8 @@ class MegSpeaker(private val ctx: Context, private val cloudVoice: () -> Pair<St
         am.requestAudioFocus(focus)
         cloud.speak(
             key, voiceId, (mood ?: Mood.of(text)).tagged(u.text),
-            onDone = { main.post { if (cloudTurn === turn) { cloudTurn = null; finish() } } },
-            onFail = { _ -> main.post { if (cloudTurn === turn) { cloudTurn = null; queue.request(u, ::speakNow) } } },
+            onDone = { main.post { onCloud(null); if (cloudTurn === turn) { cloudTurn = null; finish() } } },
+            onFail = { why -> main.post { onCloud(why); if (cloudTurn === turn) { cloudTurn = null; queue.request(u, ::speakNow) } } },
         )
     }
 

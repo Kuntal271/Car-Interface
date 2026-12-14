@@ -5,8 +5,10 @@ import dev.kuntal.cockpit.voice.core.IdentityPhrases
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.LocalGrammar
 import dev.kuntal.cockpit.voice.core.MegCommand
+import dev.kuntal.cockpit.voice.core.VoiceStatus
 import dev.kuntal.cockpit.voice.core.Mood
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,5 +45,16 @@ class MegVoiceTest {
         }
         assertTrue(IdentityPhrases.reply(Lang.En).startsWith("I'm Meg"))
         assertTrue(IdentityPhrases.reply(Lang.Hinglish).startsWith("Main Meg"))
+    }
+
+    @Test fun theVoiceRowSaysWhatSheReallySpeaksWith() {
+        assertEquals("Speaking with the phone's own voice", VoiceStatus(CloudVoices.PHONE, hasKey = true).line())
+        VoiceStatus("saavi", hasKey = false).let { assertTrue(it.warn); assertEquals("Phone voice for now: copy your ElevenLabs key, then tap Meg", it.line()) }
+        VoiceStatus("saavi", hasKey = true).let { assertFalse(it.warn); assertEquals("Speaking as Meg (ElevenLabs)", it.line()) }
+        assertEquals("Last reply used the phone voice: no internet", VoiceStatus("saavi", true, "UnknownHostException").line())
+        assertEquals("Last reply used the phone voice: ElevenLabs was too slow to answer", VoiceStatus("avani", true, "SocketTimeoutException").line())
+        assertTrue("refused" in VoiceStatus("saavi", hasKey = false, failure = "http 401").line())
+        assertTrue(VoiceStatus.keyRefused("http 401"))
+        assertFalse(VoiceStatus.keyRefused("http 429"))
     }
 }

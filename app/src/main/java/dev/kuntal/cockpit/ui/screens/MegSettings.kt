@@ -3,11 +3,14 @@ package dev.kuntal.cockpit.ui.screens
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,6 +34,7 @@ import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.voice.core.CloudVoices
+import dev.kuntal.cockpit.voice.core.VoiceStatus
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Memory
 import dev.kuntal.cockpit.voice.core.MemoryReplies
@@ -58,14 +62,20 @@ internal fun NotesPage(hooks: MegHooks?) = NoteList(hooks?.notes)
  */
 @Composable
 private fun VoiceRow(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
     val ctx = LocalContext.current
+    LaunchedEffect(hooks, s.megVoice) { hooks?.refreshVoice?.invoke() }
+    val status = hooks?.voiceStatus?.collectAsState()?.value ?: VoiceStatus(s.megVoice, hasKey = false)
     val options = listOf(CloudVoices.PHONE) + CloudVoices.ALL.map { it.key }
-    SettingRow(X, VOICE_Y, "Voice") {
+    Txt("Voice", 21, 26, p.text, Modifier.at(X, VOICE_Y + 23), weight = FontWeight.SemiBold)
+    Row(Modifier.at(X, VOICE_Y).size(708.dp, 72.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
         Chips(options, s.megVoice, { k -> CloudVoices.of(k)?.name ?: "Phone" }) { v ->
             set { it.copy(megVoice = v) }
             hooks?.voice?.pick(v) { clipText(ctx) }
         }
     }
+    Txt(status.line(), 18, 22, if (status.warn) p.warn else p.dim, Modifier.at(X, VOICE_Y + 74).width(708.dp), maxLines = 1)
+    Box(Modifier.at(X, VOICE_Y + VOICE_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
 }
 
 /**
@@ -98,16 +108,16 @@ private fun clipText(ctx: Context): String? =
 @Composable
 private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?) = Box(Modifier.fillMaxSize()) {
     val ctx = LocalContext.current
-    SettingRow(X, VOICE_Y + 72, "Chat", "Small talk and questions, through OpenRouter") {
+    SettingRow(X, VOICE_Y + VOICE_H, "Chat", "Small talk and questions, through OpenRouter") {
         Chips(listOf(true, false), s.megChat, { if (it) "On" else "Off" }) { v ->
             set { it.copy(megChat = v) }
             hooks?.chat?.pick(v) { clipText(ctx) }
         }
     }
-    SettingRow(X, VOICE_Y + 144, "Car alerts", "Engine hot, battery, low fuel and new fault codes") {
+    SettingRow(X, VOICE_Y + VOICE_H + 72, "Car alerts", "Engine hot, battery, low fuel and new fault codes") {
         Chips(listOf(true, false), s.spokenAlerts, { if (it) "On" else "Off" }) { v -> set { it.copy(spokenAlerts = v) } }
     }
-    SettingRow(X, VOICE_Y + 216, "Usual trips", "Offers the route when you usually leave for a place", last = true) {
+    SettingRow(X, VOICE_Y + VOICE_H + 144, "Usual trips", "Offers the route when you usually leave for a place", last = true) {
         Chips(listOf(true, false), s.megRoutines, { if (it) "On" else "Off" }) { v -> set { it.copy(megRoutines = v) } }
     }
 }
@@ -150,6 +160,7 @@ private const val X = 412
 private const val WAKE_Y = 150
 private const val WAKE_H = 96
 private const val VOICE_Y = WAKE_Y + WAKE_H
+private const val VOICE_H = 108                 // the chips, and under them the voice she really speaks with
 private const val NOTES_Y = 150
 private const val METER_X = 568
 private const val BAR_STEP = 14

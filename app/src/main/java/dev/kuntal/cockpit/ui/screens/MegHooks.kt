@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
 import dev.kuntal.cockpit.data.MemoStore
+import dev.kuntal.cockpit.voice.core.VoiceStatus
 import dev.kuntal.cockpit.voice.core.WakeCheck
 import kotlinx.coroutines.flow.StateFlow
 
@@ -11,6 +12,9 @@ class MegHooks(
     val retryWake: () -> Unit,
     val voice: KeyedPick<String>? = null,
     val chat: KeyedPick<Boolean>? = null,
+    /** The voice she really speaks with ([VoiceStatus]), and a way to work it out afresh when the page opens. */
+    val voiceStatus: StateFlow<VoiceStatus>? = null,
+    val refreshVoice: () -> Unit = {},
 )
 
 /**

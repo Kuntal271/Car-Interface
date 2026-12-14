@@ -32,6 +32,8 @@ import dev.kuntal.cockpit.voice.core.Question
 import dev.kuntal.cockpit.voice.core.ReplyGate
 import dev.kuntal.cockpit.voice.core.BrainFacts
 import dev.kuntal.cockpit.voice.core.MegBrain
+import dev.kuntal.cockpit.voice.core.VoiceStatus
+import dev.kuntal.cockpit.SettingsStore
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -99,12 +101,18 @@ class MegController(private val ctx: Context) {
     private val secrets = SecretBox(ctx)
     @Volatile private var keyCache: String? = null
     @Volatile private var keyRead = false
-    /** Settings > Meg > Voice: an ElevenLabs voice ([CloudVoices]) or the phone's own. */
-    @Volatile var voice: String = CloudVoices.DEFAULT
-    private val speaker = MegSpeaker(ctx) { cloudVoice() }
+    private val settings = SettingsStore.get(ctx)
+    /**
+     * Settings > Meg > Voice and Chat, read from the stored settings each time: Meg also runs from her service with no screen open,
+     * where nothing else would tell her the driver's choice.
+     */
+    private val voice: String get() = settings.flow.value.megVoice
+    private val chat: Boolean get() = settings.flow.value.megChat
+    private val _voiceStatus = MutableStateFlow(VoiceStatus(CloudVoices.DEFAULT, hasKey = false))
+    /** What Settings > Meg shows under Voice: the voice she really speaks with, and why when it is not the one picked. */
+    val voiceStatus: StateFlow<VoiceStatus> = _voiceStatus
+    private val speaker = MegSpeaker(ctx, { cloudVoice() }) { why -> cloudSaid(why) }
     private val brain = BrainClient(secrets)
-    /** Settings > Meg > Chat: anything that is not a command goes to her chat ([BrainClient]) instead of "quick commands only". */
-    @Volatile var chat = false
     private val wake = WakeWord(ctx, onWake = { main.post { begin(byVoice = true) } }, onStatus = { s -> _wakeStatus.value = s })
     /** Planning reads the phone book for "call X": on a big book that froze the UI, so it runs on its own thread. */
     private val offMain = OffMain(Executors.newSingleThreadExecutor { r -> Thread(r, "meg-plan").apply { isDaemon = true } }) { main.post(it) }
@@ -141,9 +149,28 @@ class MegController(private val ctx: Context) {
      * the first time (only then is [clipboard] read); with none there she says, in the phone's voice, how to give it.
      */
     fun pickVoice(v: String, clipboard: () -> String?) {
-        voice = v
+        if (voice != v) settings.update { it.copy(megVoice = v) }
         val needsKey = CloudVoices.of(v) != null && cloudVoice() == null
-        announce("Meg's voice", if (needsKey && !saveVoiceKey(clipboard())) CloudVoices.NEED_KEY else CloudVoices.SAMPLE, Mood.Warm)
+        val says = if (needsKey && !saveVoiceKey(clipboard())) CloudVoices.NEED_KEY else CloudVoices.SAMPLE
+        refreshVoice()
+        announce("Meg's voice", says, Mood.Warm)
+    }
+
+    /** Settings > Meg: the voice status, worked out afresh (reads the stored key once). */
+    fun refreshVoice() {
+        cloudVoice()
+        _voiceStatus.value = VoiceStatus(voice, keyCache != null, _voiceStatus.value.failure.takeIf { voice == _voiceStatus.value.picked })
+    }
+
+    /** After a reply the cloud voice was asked for. A refused key is dropped, so the next tap on a voice reads the clipboard again. */
+    private fun cloudSaid(why: String?) {
+        if (why != null && VoiceStatus.keyRefused(why)) dropVoiceKey(keyCache)
+        _voiceStatus.value = VoiceStatus(voice, keyCache != null, why)
+    }
+
+    private fun dropVoiceKey(k: String?) {
+        if (k == null || keyCache != k) return
+        secrets.remove(SecretBox.ELEVENLABS); keyCache = null
     }
 
     /** Keeps the key encrypted; one ElevenLabs turns down is dropped again, so the next pick reads the clipboard afresh. */
@@ -151,7 +178,7 @@ class MegController(private val ctx: Context) {
         val k = CloudVoices.cleanKey(pasted) ?: return false
         if (!secrets.put(SecretBox.ELEVENLABS, k)) return false
         keyCache = k; keyRead = true
-        Thread({ if (speaker.keyRejected(k) && keyCache == k) { secrets.remove(SecretBox.ELEVENLABS); keyCache = null } }, "meg-key-check").start()
+        Thread({ if (speaker.keyRejected(k)) main.post { dropVoiceKey(k); cloudSaid("http 401") } }, "meg-key-check").start()
         return true
     }
 
@@ -248,7 +275,7 @@ class MegController(private val ctx: Context) {
 
     /** Settings > Meg > Chat. Turning it on with no key yet takes an OpenRouter key from the clipboard (only then is it read). */
     fun setChat(on: Boolean, clipboard: () -> String?) {
-        chat = on
+        if (chat != on) settings.update { it.copy(megChat = on) }
         if (on) announce("Meg's chat", if (brain.hasKey || brain.saveKey(clipboard())) MegBrain.CHAT_ON else MegBrain.NEEDS_KEY, Mood.Warm)
     }
 

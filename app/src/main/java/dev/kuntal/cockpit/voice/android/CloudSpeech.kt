@@ -137,8 +137,8 @@ class CloudSpeech(private val attrs: AudioAttributes) {
         const val CHUNK = 4_096
         const val BUFFER_CHUNKS = 4
         const val BYTE = 0xFF
-        const val CONNECT_MS = 3_000
-        const val READ_MS = 3_000                     // no audio within this: the phone's voice says it instead
+        const val CONNECT_MS = 4_000
+        const val READ_MS = 4_000                     // no audio within this: the phone's voice says it instead
         const val NANOS_PER_S = 1_000_000_000L
         const val DRAIN_SLACK_NS = 500_000_000L
         const val POLL_MS = 20L
