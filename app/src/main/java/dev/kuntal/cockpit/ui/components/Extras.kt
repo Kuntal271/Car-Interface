@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -28,6 +30,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import dev.kuntal.cockpit.data.MotionMode
@@ -162,10 +165,13 @@ fun <T> TabPills(x: Int, y: Int, options: List<T>, selected: T, label: (T) -> St
     Row(Modifier.at(x - 2, y - (56 - h) / 2), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         for (o in options) {
             val on = o == selected
-            Box(Modifier.height(56.dp).padding(horizontal = 2.dp).minHit().tapSelect(on) { onSelect(o) }, contentAlignment = Alignment.Center) {
+            // Taller hit area only: a minimum width as well would widen a short pill's slot and shift the row.
+            val hit = Modifier.height(56.dp).padding(horizontal = 2.dp).requiredHeightIn(min = MIN_HIT.dp)
+            Box(hit.tapSelect(on) { onSelect(o) }, contentAlignment = Alignment.Center) {
                 Row(
-                    Modifier.height(h.dp).pill(fill = if (on) p.accent else p.chip, border = if (on) Color.Transparent else p.hair).padding(horizontal = 26.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    Modifier.height(h.dp).widthIn(min = MIN_HIT.dp)
+                        .pill(fill = if (on) p.accent else p.chip, border = if (on) Color.Transparent else p.hair).padding(horizontal = 26.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                 ) { Txt(label(o), 19, 23, if (on) p.onAccent else p.text, weight = FontWeight.SemiBold) }
             }
         }
@@ -208,13 +214,14 @@ private val ART_RINGS = floatArrayOf(.22f, .36f, .52f, .70f)
 
 /**
  * Segmented slider: [n] segments lit up to [frac] (read in the draw phase only), an optional round knob, and a touch strip at
- * least [hit] high ([MIN_HIT] by default; it overflows the bar evenly, nothing clips it). Dragging or tapping calls [onFrac] with 0..1.
+ * least [hit] high (56 by default and never less, whatever is passed: a slider is used while driving; pass [MIN_HIT] where the
+ * rows leave room). The strip overflows the bar evenly; nothing clips it. Dragging or tapping calls [onFrac] with 0..1.
  * Pass no [onFrac] for a display-only bar.
  */
 @Composable
-fun SegSlider(x: Int, y: Int, w: Int, h: Int, n: Int, frac: () -> Float, knob: Boolean = false, hit: Int = MIN_HIT, onFrac: ((Float) -> Unit)? = null) {
+fun SegSlider(x: Int, y: Int, w: Int, h: Int, n: Int, frac: () -> Float, knob: Boolean = false, hit: Int = 56, onFrac: ((Float) -> Unit)? = null) {
     val p = LocalPalette.current
-    val strip = maxOf(h, hit)
+    val strip = maxOf(h, hit, MIN_SLIDER_HIT)
     val unlit = p.unlit
     val pad = (strip - h) / 2
     // With a knob, its centre travels between knob-radius insets, so at 0 and 100 % it sits inside the slider's box instead of half
@@ -231,23 +238,31 @@ fun SegSlider(x: Int, y: Int, w: Int, h: Int, n: Int, frac: () -> Float, knob: B
         }
     }
     Canvas(m) {
-        val gap = 3.dp.toPx(); val sw = (size.width - gap * (n - 1)) / n; val hh = h.dp.toPx(); val top = (size.height - hh) / 2
+        // The segments run over the same inset track as the knob, so the knob always marks the end of the lit run.
+        val i0 = inset.dp.toPx(); val track = (size.width - 2 * i0).coerceAtLeast(0f)
+        val gap = 3.dp.toPx(); val sw = (track - gap * (n - 1)) / n; val hh = h.dp.toPx(); val top = (size.height - hh) / 2
         val raw = frac(); val f = if (raw.isNaN()) 0f else raw.coerceIn(0f, 1f); val lit = Math.round(f * n)
-        for (i in 0 until n) drawRoundRect(if (i < lit) p.cyan else unlit, androidx.compose.ui.geometry.Offset(i * (sw + gap), top), androidx.compose.ui.geometry.Size(sw, hh), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
+        val corner = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+        for (i in 0 until n) {
+            val at = androidx.compose.ui.geometry.Offset(i0 + i * (sw + gap), top)
+            drawRoundRect(if (i < lit) p.cyan else unlit, at, androidx.compose.ui.geometry.Size(sw, hh), corner)
+        }
         if (knob) {
-            val i = inset.dp.toPx()
-            val c = androidx.compose.ui.geometry.Offset(i + f * (size.width - 2 * i).coerceAtLeast(0f), size.height / 2)
-            drawCircle(p.cyan.copy(alpha = .22f), KNOB_HALO.dp.toPx(), c); drawCircle(p.text, KNOB_R.dp.toPx(), c)     // text colour: dims at night
+            // A slider narrower than the knob (it should not happen) gets a centred knob that still fits inside it.
+            val c = androidx.compose.ui.geometry.Offset(if (track > 0f) i0 + f * track else size.width / 2, size.height / 2)
+            val halo = minOf(KNOB_HALO.dp.toPx(), size.width / 2); val r = minOf(KNOB_R.dp.toPx(), size.width / 2)
+            drawCircle(p.cyan.copy(alpha = .22f), halo, c); drawCircle(p.text, r, c)     // text colour: dims at night
         }
     }
 }
 
 private const val KNOB_HALO = 24
+private const val MIN_SLIDER_HIT = 56
 private const val KNOB_R = 17
 
 /**
  * A 44 high toggle / action pill with a small icon in front, in a 56 high layout box with a 76 high touch area ([minHit]).
- * A button that is announced as selected while [on] (it is used both as a toggle and as a plain action); [enabled] false greys it
+ * A button that is announced as selected while [on] and as a plain button otherwise (it is used both as a toggle and as an action); [enabled] false greys it
  * out like [PillBtn].
  */
 @Composable
@@ -257,7 +272,7 @@ fun OptionChip(x: Int, y: Int, w: Int, label: String, ic: Ic?, on: Boolean, onCl
     val fill = when { !enabled -> Color.Transparent; on -> p.accent; else -> p.chip }
     val border = when { !enabled -> p.hairSoft; on -> Color.Transparent; else -> p.hair }
     Box(
-        Modifier.at(x, y - (56 - h) / 2).size(w.dp, 56.dp).minHit().tapSelect(on, Role.Button, enabled) { onClick() },
+        Modifier.at(x, y - (56 - h) / 2).size(w.dp, 56.dp).minHit().tap(enabled, Role.Button) { onClick() }.semantics { if (on) selected = true },
         contentAlignment = Alignment.Center,
     ) {
         Row(

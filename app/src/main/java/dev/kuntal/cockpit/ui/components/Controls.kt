@@ -100,7 +100,7 @@ private fun StepButton(ic: Ic, label: String, enabled: Boolean, onClick: () -> U
 fun SettingRow(x: Int, y: Int, title: String, help: String? = null, last: Boolean = false, helpWidth: Int = 460, content: @Composable () -> Unit) {
     val p = LocalPalette.current
     Txt(title, 21, 26, p.text, Modifier.at(x, y + if (help == null) 23 else 12), weight = FontWeight.SemiBold)
-    if (help != null) Txt(help, 18, 22, p.dim, Modifier.at(x, y + 39).width(helpWidth.dp), weight = FontWeight.Normal)
+    if (help != null) Para(help, 18, 22, p.dim, helpWidth, Modifier.at(x, y + 39), FontWeight.Normal)
     Row(Modifier.at(x, y).size(708.dp, 72.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { content() }
     if (!last) Box(Modifier.at(x, y + 71).size(708.dp, 1.dp).background(p.hairSoft))
 }
@@ -110,9 +110,13 @@ fun SettingRow(x: Int, y: Int, title: String, help: String? = null, last: Boolea
  * selected "Off" is a solid accent pill that reads as active.
  */
 @Composable
-fun SettingToggle(x: Int, y: Int, title: String, on: Boolean, help: String? = null, last: Boolean = false, onToggle: () -> Unit) {
-    SettingRow(x, y, title, help, last) {}
-    ToggleSwitch(x + 708 - 88, y + 14, on, onToggle)
+fun SettingToggle(
+    x: Int, y: Int, title: String, on: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, help: String? = null, last: Boolean = false,
+) {
+    Box(modifier) {
+        SettingRow(x, y, title, help, last) {}
+        ToggleSwitch(x + 708 - 88, y + 14, on, label = title, onToggle = onToggle)    // the title is what TalkBack says for the switch
+    }
 }
 
 /** A small heading above a group of rows or cards: 18 SemiBold, dim, slightly tracked. Leave 24 above it and 8 below. */
