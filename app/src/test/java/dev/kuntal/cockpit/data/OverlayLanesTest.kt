@@ -129,4 +129,33 @@ class OverlayLanesTest {
         val fired = listOf(13.0, 11.9, 12.0, 11.8, Double.NaN, 11.0, 16.0, 11.0).map { l.step(it) }
         assertEquals(listOf(false, true, false, false, false, false, false, true), fired)
     }
+
+    // ---- round 2: notices in the queue (PM N2), banner taps (PM N6) ----
+
+    @Test fun aNoticeShowsBesideAVolumeToastAndARepeatRestartsItsClock() {
+        val q = OverlayQueue()
+        q.show(Overlay.Notice("Wi-Fi settings aren't available"), 0)
+        q.show(Overlay.Volume(12, 30), 500)
+        assertTrue(q.shown(600).contains(Overlay.Notice("Wi-Fi settings aren't available")))
+        q.show(Overlay.Notice("Wi-Fi settings aren't available"), 2_000)          // tapped again
+        assertTrue(q.shown(4_400).contains(Overlay.Notice("Wi-Fi settings aren't available")))
+        assertTrue(q.shown(4_501).isEmpty())
+    }
+
+    @Test fun aTapOnAFreshFuelBannerIsSwallowedNotADismiss() {
+        val q = OverlayQueue()
+        q.show(Overlay.LowFuel(9, null), 0)
+        q.dismiss(Overlay.LowFuel(9, null), 1_000)       // a finger on its way to the shortcut under it
+        assertTrue(q.shown(1_000).contains(Overlay.LowFuel(9, null)))
+        q.dismiss(Overlay.LowFuel(9, null), 2_000)       // read, then put away
+        assertTrue(q.shown(2_000).isEmpty())
+    }
+
+    @Test fun aBannerWaitingOffScreenCannotBeDismissedUnseen() {
+        val q = OverlayQueue()
+        q.show(Overlay.LowBattery(11.5), 0); q.show(Overlay.LowFuel(9, null), 0)
+        q.dismiss(Overlay.LowFuel(9, null), 5_000)
+        q.clear("battery", 6_000)
+        assertTrue(q.shown(6_000).contains(Overlay.LowFuel(9, null)))
+    }
 }

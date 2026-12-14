@@ -47,13 +47,15 @@ import kotlinx.coroutines.delay
  * app's window brightness, volume is the music stream. Wi-Fi and Bluetooth show the real state and open the system page (a launcher
  * cannot switch them); Hotspot has no public state, so it is drawn as a link, neither on nor off. Night shows and flips the night
  * colours ([night] is whether they are on now); Screen off starts Standby; Simulator flips the data source; Edit Home opens
- * Settings > Home ([onEditHome]). With a safety banner up ([bannerUp]) the panel moves down below it, so no control sits under the banner.
+ * Settings > Home. With a safety banner up when it opens ([bannerUp]) the panel sits below it, so no control is under the banner;
+ * it never moves while open.
  */
 @Composable
 fun QuickPanel(
     brightness: Brightness, volume: SystemVolume, controls: QuickControls, night: Boolean,
     onNight: () -> Unit, onSimulator: () -> Unit, onStandby: () -> Unit, onSettings: () -> Unit, onDashcam: () -> Unit,
-    onNotice: (String) -> Unit, onClose: () -> Unit, onPower: () -> Unit = {}, onEditHome: (() -> Unit)? = null, bannerUp: Boolean = false,
+    onNotice: (String) -> Unit, onClose: () -> Unit, onEditHome: () -> Unit,
+    bannerUp: Boolean = false, dockShown: Boolean = true,
 ) {
     val p = LocalPalette.current
     val st = LocalSettings.current
@@ -63,12 +65,15 @@ fun QuickPanel(
     // Wi-Fi and Bluetooth have no broadcast we listen to: polled while the panel is open. The volume is not: its own broadcast
     // and the return-to-app refresh already keep it (and its mute) current (PERF-20).
     LaunchedEffect(Unit) { while (true) { delay(2_000); wifi = controls.wifiOn(); bt = controls.btOn() } }
-    val dy = if (bannerUp) BANNER_CLEAR else 0
+    // Where the panel opens stays put while it is open: a safety banner that comes up later must not move a slider away from
+    // the finger. (It then covers only the top of the card, above the brightness slider, and swallows taps there.)
+    val dy = remember { if (bannerUp) BANNER_CLEAR else 0 }
 
     // The backdrop stops at the dock: a dock tap goes to its screen (and closes the panel) instead of only closing the panel.
+    // Without a dock ([dockShown] false, Parking) it covers the full width, so no strip of the screen below stays live.
     Box(Modifier.fillMaxSize()) {
         Box(
-            Modifier.size(ShellFrame.DOCK_X.dp, ShellFrame.H.dp).background(p.bg.copy(alpha = .8f))
+            Modifier.size((if (dockShown) ShellFrame.DOCK_X else ShellFrame.W).dp, ShellFrame.H.dp).background(p.bg.copy(alpha = .8f))
                 .clickable(remember { MutableInteractionSource() }, null, onClick = onClose),
         )
         Box(Modifier.at(24, 72 + dy).size(1120.dp, 316.dp).card(s2 = true).clickable(remember { MutableInteractionSource() }, null) {})
@@ -86,10 +91,8 @@ fun QuickPanel(
         }
         SegSlider(60, 254 + dy, 458, 22, 22, frac = { volume.level.value / volume.max.toFloat() }, knob = true) { volume.set(Math.round(it * volume.max)) }
         PillBtn(48, 304 + dy, 250, "All settings", onSettings, h = 64, ic = Ic.Sliders)
-        // "Power menu" only said that the power menu is the unit's: a control must do something, so it becomes Edit Home once the
-        // caller passes [onEditHome]. [onPower] stays only until then (CockpitApp's wiring is the lead's change).
-        if (onEditHome != null) PillBtn(310, 304 + dy, 208, "Edit Home", onEditHome, h = 64, ic = Ic.Home)
-        else PillBtn(310, 304 + dy, 208, "Power menu", onPower, h = 64, ic = Ic.Power)
+        // was "Power menu", which only said that the power menu is the unit's: a control must do something
+        PillBtn(310, 304 + dy, 208, "Edit Home", onEditHome, h = 64, ic = Ic.Rows)      // not the dock's Home glyph: this arranges Home
 
         val sim = st.source == SourceKind.Simulator
         val tiles = listOf<Pair<Triple<String, Ic, Boolean?>, () -> Unit>>(
