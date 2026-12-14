@@ -57,4 +57,20 @@ class ClockAndPassTest {
         assertEquals("Monday, 14 December 2026, 7:40 PM (Asia/Kolkata, UTC+05:30)", MegHarness.now(now, "Asia/Kolkata"))
         assertTrue(MegHarness.now(now, "not/a-zone").contains("Asia/Kolkata"))
     }
+
+    @Test fun sheKnowsWhereTheCarIsTheWeatherAndWhatIsPlaying() {
+        val w = dev.kuntal.cockpit.voice.core.Weather(61, 24.4, 27.0)
+        assertEquals("Light rain, 24°C (feels 27°C)", w.words())
+        assertEquals("Clear sky, 30°C", dev.kuntal.cockpit.voice.core.Weather(0, 30.2, 31.0).words())
+        assertEquals("Weather code 42, 20°C", dev.kuntal.cockpit.voice.core.Weather(42, 20.0).words())
+        val place = dev.kuntal.cockpit.voice.core.WorldFacts.place("Indiranagar", "Bengaluru", "Karnataka")
+        assertEquals("Indiranagar, Bengaluru", place)
+        assertEquals("Bengaluru", dev.kuntal.cockpit.voice.core.WorldFacts.place(null, "Bengaluru", "Karnataka"))
+        assertEquals(null, dev.kuntal.cockpit.voice.core.WorldFacts.place(" ", null, null))
+        val world = dev.kuntal.cockpit.voice.core.WorldFacts.sentence(place, w)
+        assertEquals("The car is in Indiranagar, Bengaluru. Weather there now: Light rain, 24°C (feels 27°C).", world)
+        val f = dev.kuntal.cockpit.voice.core.BrainFacts("Monday", playing = "Tum Hi Ho by Arijit Singh", world = world)
+        assertTrue(MegHarness.facts(f).contains("Playing: Tum Hi Ho by Arijit Singh."))
+        assertTrue(MegHarness.facts(f).contains("Light rain"))
+    }
 }

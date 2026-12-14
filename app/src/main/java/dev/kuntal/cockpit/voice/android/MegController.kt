@@ -81,6 +81,8 @@ interface MegCarHost {
     fun markServiced(item: String): Boolean = false
     /** The last scored drive, for "how was my drive". Called off the main thread; null when no drive has a score. */
     fun drive(): DriveFacts? = null
+    /** What the player is playing, for her chat ("Tum Hi Ho by Arijit Singh"). Called off the main thread; null when nothing. */
+    fun playing(): String? = null
 }
 
 /**
@@ -142,6 +144,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /** A call that starts mid-turn ends it: she stops listening and talking, and nothing still pending is carried out. */
     private val callWatch = CallWatch({ inCall() }, { r, ms -> main.postDelayed(r, ms) }) { close() }
 
+    private val world = MegWorld(ctx)
+
     /** Arms "Hey Meg". Called when the app starts and after every turn. */
     fun arm() { if (_ui.value == MegUi.Idle) armWake() }
 
@@ -177,6 +181,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         brain.cancel()
         speaker.stop()
         speaker.prepare()                                   // the voice engine starts while the driver speaks, not at app start
+        if (chat) world.refresh()                           // where the car is and the weather, ready by the time she answers
         wake.pause()
         callWatch.start()
         if (!answering) {
@@ -312,7 +317,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /** What she knows when she chats. Off the main thread: the car's readings may be read from the vehicle source. */
     private fun facts(h: MegHost?) = BrainFacts(
         time = MegHarness.now(System.currentTimeMillis(), TimeZone.getDefault().id),
-        car = h?.car(), nav = nav, memos = memos.all(), seed = sparks.nextInt(),
+        car = h?.car(), nav = nav, memos = memos.all(), seed = sparks.nextInt(), playing = h?.playing(), world = world.sentence(),
     )
 
     private val sparks = java.util.Random()

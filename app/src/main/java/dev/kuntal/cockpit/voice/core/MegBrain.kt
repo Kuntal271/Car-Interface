@@ -19,6 +19,10 @@ data class BrainFacts(
     val car: CarFacts? = null,
     val nav: NavSession? = null,
     val memos: List<Memo> = emptyList(),
+    /** "Tum Hi Ho by Arijit Singh (paused)", when a player says. */
+    val playing: String? = null,
+    /** Where the car is and the weather there ([WorldFacts.sentence]); empty when unknown. */
+    val world: String = "",
     /** Picks the fresh angle she gets for a joke this time ([MegHarness.spark]): any number, new for every request. */
     val seed: Int = 0,
 )

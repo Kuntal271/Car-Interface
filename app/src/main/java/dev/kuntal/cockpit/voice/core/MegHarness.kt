@@ -67,6 +67,8 @@ object MegHarness {
         append("Right now: ").append(f.time).append('.')
         f.nav?.let { append(" Navigating to ").append(it.label).append(it.stops.joinToString("") { s -> ", stopping at $s" }).append('.') }
         f.car?.let { append(' ').append(car(it)) }
+        f.playing?.let { append(" Playing: ").append(it).append('.') }
+        if (f.world.isNotBlank()) append(' ').append(f.world)
         // Only for a joke: given as a plain hint, the model also used it to choose songs ("play filter coffee inspired mood").
         append("\nOnly if they ask for a joke: make it ").append(spark(f.seed)).append(". Never use this for anything else.")
         if (f.memos.isNotEmpty()) {
