@@ -94,13 +94,103 @@ val MidnightPalette = Palette(
     fordMark = false,
 )
 
+/**
+ * Daylight: a light look for bright sun, dark navy text on white cards. Links, data and warnings are darker than in the dark looks so
+ * they keep 4.5:1 on white. At night it does not just dim (a white screen still glares): [night] switches it to the dark Ford night look.
+ */
+val DaylightPalette = Palette(
+    bg = Color(0xFFE9EEF5), s1 = Color(0xFFFFFFFF), s2 = Color(0xFFF3F6FB), s3 = Color(0xFFE4EAF3),
+    text = Color(0xFF0B1830), dim = Color(0xFF4A5A78),
+    blue = Color(0xFF2457D6), sky = Color(0xFF3A6FD8), cyan = Color(0xFF0067A8),
+    accent = Color(0xFF1F5FD6), onAccent = Color(0xFFFFFFFF),
+    warn = Color(0xFF9A5800), onWarn = Color(0xFFFFFFFF),
+    hair = Color(0x29 shl 24 or 0x1B3A6B), hairSoft = Color(0x17 shl 24 or 0x1B3A6B),
+    bgTop = Color(0xFFF4F7FB),
+    glowA = Color(0x1F shl 24 or 0x3A6FD8), glowB = Color(0x14 shl 24 or 0x7FA6E6), glowC = Color(0x0F shl 24 or 0x3A6FD8),
+)
+
+/** OLED: true black behind everything (black pixels are off on an OLED panel), no glows, mint data, cobalt selection. */
+val OledPalette = Palette(
+    bg = Color(0xFF000000), s1 = Color(0xFF0B0B0E), s2 = Color(0xFF131317), s3 = Color(0xFF1D1D23),
+    text = Color(0xFFF2F2F5), dim = Color(0xFF9C9CA8),
+    blue = Color(0xFF3D7BFF), sky = Color(0xFF86A9FF), cyan = Color(0xFF4FE3C1),
+    accent = Color(0xFF2860EC), onAccent = Color(0xFFFFFFFF),
+    warn = Color(0xFFFFB81C), onWarn = Color(0xFF1A1200),
+    hair = Color(0x24 shl 24 or 0xFFFFFF), hairSoft = Color(0x12 shl 24 or 0xFFFFFF),
+    bgTop = Color(0xFF000000),
+    glowA = Color(0x00000000), glowB = Color(0x00000000), glowC = Color(0x00000000),
+    fordMark = false,
+)
+
+/** Graphite: neutral charcoal with no blue cast, steel structure and a teal accent; calm, and close to how many dashboards look. */
+val GraphitePalette = Palette(
+    bg = Color(0xFF0B0C0E), s1 = Color(0xFF15171A), s2 = Color(0xFF1D2024), s3 = Color(0xFF272B31),
+    text = Color(0xFFF1F3F5), dim = Color(0xFFA0A7B0),
+    blue = Color(0xFF3F8FB0), sky = Color(0xFF8DBBD2), cyan = Color(0xFF3FD3E2),
+    accent = Color(0xFF00A0B0), onAccent = Color(0xFF00171A),
+    warn = Color(0xFFFFB81C), onWarn = Color(0xFF1A1200),
+    hair = Color(0x2E shl 24 or 0xC8D2DC), hairSoft = Color(0x17 shl 24 or 0xC8D2DC),
+    bgTop = Color(0xFF111316),
+    glowA = Color(0x1F shl 24 or 0x3F8FB0), glowB = Color(0x29 shl 24 or 0x1D2A33), glowC = Color(0x12 shl 24 or 0x3FD3E2),
+    fordMark = false,
+)
+
+/** Aurora: deep indigo, a violet accent and mint data, the most characterful of the dark looks. Warnings stay amber. */
+val AuroraPalette = Palette(
+    bg = Color(0xFF07051A), s1 = Color(0xFF110D29), s2 = Color(0xFF191437), s3 = Color(0xFF231C49),
+    text = Color(0xFFF4F1FF), dim = Color(0xFFA99FD0),
+    blue = Color(0xFF6B4DFF), sky = Color(0xFFA48CFF), cyan = Color(0xFF5CF2D6),
+    accent = Color(0xFF7353FF), onAccent = Color(0xFFFFFFFF),
+    warn = Color(0xFFFFB81C), onWarn = Color(0xFF1A1200),
+    hair = Color(0x38 shl 24 or 0x9C88FF), hairSoft = Color(0x1C shl 24 or 0x9C88FF),
+    bgTop = Color(0xFF0D0926),
+    glowA = Color(0x4D shl 24 or 0x5B3DF0), glowB = Color(0x5C shl 24 or 0x221066), glowC = Color(0x24 shl 24 or 0x2EC9B0),
+    fordMark = false,
+)
+
+/**
+ * One look the driver can pick: a stable [id] (what Settings stores; never rename one), the [name] on the picker, a one-line
+ * [description], the day [palette] (the night look comes from [night]), and [swatches] for a picker card: background, card,
+ * selection, data, text. [light] is true for a light look (a picker may draw its card border differently).
+ */
+@Immutable
+class CockpitTheme(val id: String, val name: String, val description: String, val palette: Palette, val light: Boolean = false) {
+    val swatches: List<Color> get() = listOf(palette.bg, palette.s2, palette.accent, palette.cyan, palette.text)
+    val nightPalette: Palette get() = palette.night()
+}
+
+/**
+ * Every look on offer, in picker order; the first is the default. How a choice is applied: Settings stores [CockpitTheme.id], the app
+ * draws [byId] (its palette, or `.night()` of it when the night look is on). An id this version does not know falls back to the
+ * first, so a downgrade never leaves the screen without colours.
+ */
+object Themes {
+    val Ford = CockpitTheme("Ford", "Ford", "Ford blue on navy, ice-cyan data", FordPalette)
+    val Midnight = CockpitTheme("Midnight", "Midnight", "The original Cockpit: navy and lime", MidnightPalette)
+    val Daylight = CockpitTheme("Daylight", "Daylight", "Light, for bright sun; dark at night", DaylightPalette, light = true)
+    val Oled = CockpitTheme("Oled", "OLED black", "True black, mint data", OledPalette)
+    val Graphite = CockpitTheme("Graphite", "Graphite", "Neutral charcoal, teal accent", GraphitePalette)
+    val Aurora = CockpitTheme("Aurora", "Aurora", "Deep indigo, violet and mint", AuroraPalette)
+
+    val all: List<CockpitTheme> = listOf(Ford, Midnight, Daylight, Oled, Graphite, Aurora)
+
+    /** The theme with this id (case-insensitive), else the default. */
+    fun byId(id: String?): CockpitTheme = all.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) } ?: all.first()
+}
+
+/** The palette for a stored theme setting. Kept for existing callers; new code resolves through [Themes.byId]. */
 fun paletteFor(t: dev.kuntal.cockpit.data.ThemeId): Palette = if (t == dev.kuntal.cockpit.data.ThemeId.Midnight) MidnightPalette else FordPalette
 
 /**
  * The night colours of [base]: text, data and structure about a quarter dimmer and the background glows mostly off, so the screen
  * does not glare at night. Amber warnings dim less: they must still stand out.
  */
-fun Palette.night(): Palette {
+fun Palette.night(): Palette = if (this === DaylightPalette) DaylightNight else dimmedForNight()
+
+/** Daylight's night look: a light screen at night glares however much it is dimmed, so it becomes the dark Ford night look. */
+private val DaylightNight: Palette by lazy { FordPalette.dimmedForNight() }
+
+private fun Palette.dimmedForNight(): Palette {
     fun Color.fade(k: Float) = copy(alpha = alpha * k)
     val s1n = s1.scaled(NIGHT_SURFACE); val s2n = s2.scaled(NIGHT_SURFACE)
     // The lightest place text sits on at night is a secondary chip (the sky tint over a raised card), here with the undimmed sky so
@@ -113,7 +203,7 @@ fun Palette.night(): Palette {
         bg = bg, s1 = s1n, s2 = s2n, s3 = s3.scaled(NIGHT_SURFACE),
         text = text.night(NIGHT_TEXT, TEXT_FLOOR), dim = dim.night(NIGHT_TEXT, LABEL_FLOOR),
         blue = blue.night(NIGHT_DATA, ICON_FLOOR), sky = skyN, cyan = cyan.night(NIGHT_DATA, LABEL_FLOOR),
-        accent = accent.scaled(NIGHT_DATA), onAccent = onAccent,
+        accent = nightAccent(accent, s1n, onAccent), onAccent = onAccent,
         warn = warn.night(NIGHT_WARN, LABEL_FLOOR), onWarn = onWarn,
         hair = hair.fade(NIGHT_HAIR), hairSoft = hairSoft.fade(NIGHT_HAIR),     // row and card edges already sit near 1.2:1
         bgTop = bg, glowA = glowA.fade(NIGHT_GLOW), glowB = glowB.fade(NIGHT_GLOW), glowC = glowC.fade(NIGHT_GLOW),
@@ -122,6 +212,16 @@ fun Palette.night(): Palette {
 }
 
 private fun Color.scaled(k: Float) = Color(red * k, green * k, blue * k, alpha)
+
+/**
+ * The night fill of a selected pill: dimmed like the data colours, but less if it would stop standing out from its card (3:1) or its
+ * label ([on]) would drop under 4.5:1. Graphite's dark label on teal fell to 3.3:1. At worst it stays the day colour, which passes.
+ */
+private fun nightAccent(day: Color, card: Color, on: Color): Color {
+    var f = NIGHT_DATA
+    while (f < 1f && (contrast(day.scaled(f), card) < ICON_FLOOR || contrast(on, day.scaled(f)) < LABEL_FLOOR)) f = minOf(1f, f + DIM_STEP)
+    return day.scaled(f)
+}
 
 /** This colour dimmed by [k], or by less if that would put it under [floor]:1 against [against] (never brighter than it was). */
 fun Color.dimKeeping(k: Float, against: Color, floor: Float): Color {

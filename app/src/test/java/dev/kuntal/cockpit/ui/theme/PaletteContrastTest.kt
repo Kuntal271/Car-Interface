@@ -2,6 +2,8 @@ package dev.kuntal.cockpit.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -10,8 +12,7 @@ import org.junit.Test
  * Palette.night(), Midnight's labels fell to 3.8:1, its icons to 2.5:1 and every bar's unlit segments to 1.1:1.
  */
 class PaletteContrastTest {
-    private val looks = listOf("Ford day" to FordPalette, "Ford night" to FordPalette.night(),
-        "Midnight day" to MidnightPalette, "Midnight night" to MidnightPalette.night())
+    private val looks = Themes.all.flatMap { listOf("${it.name} day" to it.palette, "${it.name} night" to it.palette.night()) }
 
     private fun check(look: String, role: String, fg: Color, bg: Color, floor: Float) {
         val c = contrast(fg.compositeOver(bg), bg)
@@ -44,12 +45,34 @@ class PaletteContrastTest {
     }
 
     @Test fun nightIsNeverBrighterThanDay() {
-        for (day in listOf(FordPalette, MidnightPalette)) {
+        for (day in Themes.all.filter { !it.light }.map { it.palette }) {
             val night = day.night()
             for ((a, b) in listOf(day.text to night.text, day.dim to night.dim, day.cyan to night.cyan, day.sky to night.sky, day.accent to night.accent)) {
                 assertTrue(contrast(b, Color.Black) <= contrast(a, Color.Black) + .001f)
             }
         }
+    }
+
+    @Test fun aSelectedPillStandsOutFromItsCardDayAndNight() = looks.forEach { (n, p) ->
+        check(n, "accent on s1", p.accent, p.s1, 3f)
+    }
+
+    @Test fun aLightThemeIsDarkAtNight() {
+        for (t in Themes.all.filter { it.light }) {
+            val night = t.palette.night()
+            assertTrue("${t.name} night background must be dark", night.bg.luminance() < .05f)
+            assertTrue("${t.name} night text must be light", night.text.luminance() > .4f)
+        }
+    }
+
+    @Test fun themeIdsAreUniqueStableAndResolve() {
+        val ids = Themes.all.map { it.id }
+        assertEquals(ids.size, ids.map { it.lowercase() }.toSet().size)
+        assertEquals(listOf("Ford", "Midnight"), ids.take(2))            // stored by earlier versions: never rename these
+        for (t in Themes.all) assertTrue(Themes.byId(t.id) === t && Themes.byId(t.id.uppercase()) === t)
+        assertTrue(Themes.byId("no-such-theme") === Themes.all.first())
+        assertTrue(Themes.byId(null) === Themes.all.first())
+        for (t in Themes.all) assertEquals(5, t.swatches.size)
     }
 
     @Test fun dimKeepingNeverBrightensAndStopsAtFloor() {
