@@ -1,6 +1,5 @@
 package dev.kuntal.cockpit.data
 
-import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
 import java.util.Random
@@ -21,8 +20,8 @@ class AppIndexScaleTest {
     }
 
     // ---- the implementation before the change, verbatim ----
-    private val collator: Collator = Collator.getInstance(Locale.ROOT).apply { strength = Collator.PRIMARY }
-    private val order = Comparator<AppEntry> { a, b -> collator.compare(a.label, b.label).takeIf { it != 0 } ?: a.pkg.compareTo(b.pkg) }
+    // the reference keeps its own simple scan but the shipped order (numbers as numbers, then the collator)
+    private val order = Comparator<AppEntry> { a, b -> AppIndex.compareLabels(a.label, b.label).takeIf { it != 0 } ?: a.pkg.compareTo(b.pkg) }
     private fun oldKey(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase(Locale.ROOT)
     private fun oldFilter(apps: List<AppEntry>, query: String): List<AppEntry> {
         val q = oldKey(query.trim())
