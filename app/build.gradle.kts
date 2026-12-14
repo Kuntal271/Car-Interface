@@ -4,9 +4,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// Cloud keys built into the app (the owner's own demo builds): from a git-ignored .env at the repository root, or the environment.
-// Lines like OPENROUTER_API_KEY=sk-or-... ; never committed. Absent keys build as "" and the app asks for one on the phone instead.
-// Anyone holding the APK can extract a built-in key: give these keys a spending limit (docs/SECURITY.md).
+// Every API key the app uses, from the git-ignored .env at the repository root (template: .env.example) or the environment, compiled
+// in as BuildConfig fields and read through config/ApiKeys.kt. Never committed. A missing key builds as "" and its feature says so.
+// Anyone holding the APK can extract a built-in key: give each key a spending limit (docs/SECURITY.md).
+val apiKeyNames = listOf("OPENROUTER_API_KEY", "ELEVENLABS_API_KEY", "DEEPGRAM_API_KEY")
 val dotEnv: Map<String, String> = rootProject.file(".env").takeIf { it.isFile }?.readLines().orEmpty()
     .map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") && "=" in it }
     .associate { it.substringBefore("=").trim() to it.substringAfter("=").trim().removeSurrounding("\"") }
@@ -22,8 +23,7 @@ android {
         targetSdk = 30          // revisit after M4: match the unit's real Android version
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("String", "OPENROUTER_KEY", "\"${cloudKey("OPENROUTER_API_KEY")}\"")
-        buildConfigField("String", "ELEVENLABS_KEY", "\"${cloudKey("ELEVENLABS_API_KEY")}\"")
+        apiKeyNames.forEach { buildConfigField("String", it, "\"${cloudKey(it)}\"") }
     }
 
     signingConfigs {

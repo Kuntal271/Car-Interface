@@ -121,17 +121,6 @@ class CloudSpeech(private val attrs: AudioAttributes) {
             .build()
     }
 
-    /** Whether ElevenLabs turns [key] down (401 or 403); false when it is accepted or nothing could be learnt (no internet). Blocking. */
-    fun rejects(key: String): Boolean = try {
-        val c = (URL("https://api.elevenlabs.io/v1/user/subscription").openConnection() as HttpURLConnection).apply {
-            connectTimeout = CONNECT_MS; readTimeout = READ_MS
-            setRequestProperty("xi-api-key", key)
-        }
-        c.responseCode.let { it == HttpURLConnection.HTTP_UNAUTHORIZED || it == HttpURLConnection.HTTP_FORBIDDEN }.also { c.disconnect() }
-    } catch (_: IOException) {
-        false
-    }
-
     private companion object {
         const val RATE = 24_000
         const val CHUNK = 4_096

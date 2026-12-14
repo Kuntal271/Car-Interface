@@ -272,16 +272,21 @@ choose to install anyway). First start: allow the microphone, contacts and phone
   text ready to send.
 - The design is 16:10; on a 19.5:9 phone it is centred with dark bars at the sides.
 
-## Cloud keys built into the demo
+## API keys: one .env file
 
-Meg's chat (OpenRouter) and her voice (ElevenLabs) need keys. For your own demo build you can compile them in, so the phone needs no
-setup: create a `.env` file at the repository root (it is git-ignored and never committed) with
+Every key the app uses lives in one git-ignored file at the repository root, `.env`. Copy the template and fill it in:
 
 ```
-OPENROUTER_API_KEY=sk-or-v1-...
-ELEVENLABS_API_KEY=...
+cp .env.example .env
 ```
 
-then build (`./gradlew :app:assembleDemo`). Environment variables of the same names work too. A key pasted on the phone (Settings →
-Meg) still wins over a built-in one. Anyone with the APK can pull a built-in key out of it, so set a spending limit on each key and
-do not share the APK.
+```
+OPENROUTER_API_KEY=sk-or-v1-...     # Meg's chat and actions
+ELEVENLABS_API_KEY=sk_...           # Meg's voice
+DEEPGRAM_API_KEY=...                # speech to text, when used
+```
+
+Then build (`./gradlew :app:assembleDemo`). The build compiles the keys in and the app reads them through `config/ApiKeys.kt`, so
+nothing is pasted or copied on the phone. Environment variables of the same names override the file (handy in CI). A key that is
+missing builds as empty and the feature says so: Settings › Meg › Voice shows "this build has no ElevenLabs key", and Meg says
+she cannot chat. Anyone with the APK can pull the keys out of it, so set a spending limit on each key and do not share the APK.
