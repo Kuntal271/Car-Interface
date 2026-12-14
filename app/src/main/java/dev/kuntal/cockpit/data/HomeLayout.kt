@@ -7,7 +7,7 @@ import dev.kuntal.cockpit.voice.core.ServiceLine
 /** What one of Home's three big tiles shows (Settings > Home). */
 enum class HomeTile(val label: String) {
     Maps("Maps"), Radio("Radio"), Climate("Climate"), Service("Service due"), Mileage("Mileage"), LastTrip("Last trip"),
-    SideBySide("Side by side"),
+    SideBySide("Side by side"), DriveScore("Drive score"),
 }
 
 /** The reading in one of the two small cards at the bottom right of Home. */
@@ -90,6 +90,14 @@ object HomeTiles {
             Fmt.distance(t.distanceKm, u), if (u == SpeedUnit.KMH) "km" else "mi", TripFmt.title(t.startMs, nowMs, zone),
             TripFmt.duration(t.durationSec) + " · " + Fmt.speed(t.avgKmh, u) + " " + Units.label(u) + " avg",
         )
+
+    /** The newest scored trip's score, with the week's average when there is more than one scored drive this week. */
+    fun driveScore(trips: List<TripRecord>, nowMs: Long, zone: java.time.ZoneId): Shortcut {
+        val last = trips.firstNotNullOfOrNull { DriveScore.of(it) }
+            ?: return Shortcut(Fmt.DASH, "/100", "No scored drives yet", "Scores come with each drive")
+        val week = DriveScore.week(trips, nowMs, zone)?.takeIf { it.second > 1 }
+        return Shortcut(last.total.toString(), "/100", "${last.grade} drive", week?.let { "Week average ${it.first}" } ?: "Tap for the breakdown")
+    }
 
     fun sideBySide(left: String?, right: String?): Shortcut =
         if (left == null || right == null) Shortcut("Split", null, "Side by side", "Pick two apps in Apps")

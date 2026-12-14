@@ -146,8 +146,8 @@ How the system shows them depends on the device:
 Home's three big tiles, its five shortcuts and its two small readings are yours to choose: Home -> "Edit Home" (or Settings ->
 Home), tap a slot, pick what goes there. "Original layout" puts the design back.
 
-- **Big tiles**: Maps, Radio, Climate, Service due (from the service log), Mileage (from the fuel log), Last trip, Side by side
-  (opens the last pair).
+- **Big tiles**: Maps, Radio, Climate, Service due (from the service log), Mileage (from the fuel log), Last trip, Drive score,
+  Side by side (opens the last pair).
 - **Shortcuts**: Trips, Parking, Diagnose, Sound, Dash cam, Car, Media, Drive, Apps, Settings, Side by side, Phone, or any
   installed app (it shows with its own icon).
 - **Readings**: Coolant, Engine load, Battery, Oil temp, Intake air, Outside.
@@ -163,6 +163,21 @@ Settings -> Display -> "Night colours" dims text, data and the background glows 
 - **Always** / **Never**.
 
 The quick panel's "Night" button still darkens the whole screen on top of this, for a very dark road.
+
+## Drive score
+
+Every trip recorded from the OBD adapter gets a score out of 100 (Trips -> pick a trip: the score is at the top right, and its
+breakdown sits under the chart; tap the score to see the trip's events instead). Everyone starts at 100 and loses points for:
+
+- **Braking**: hard stops, slowing by more than 12.5 km/h in a second (about 3.5 m/s²). Counted per 10 km.
+- **Pull-aways**: hard starts, more than 11 km/h faster in a second. Counted per 10 km.
+- **Idling**: standing with the engine running, beyond the first tenth of the trip (start-stop with the engine off does not count,
+  and neither does the final stop).
+- **Over 120 km/h**: the share of the moving time above it.
+
+Each habit has a cap, so one cannot take the whole score. 90 and up is Smooth, 75 Good, 60 Fair, below that Rough. The card's
+line of advice names the habit that cost the most. Ask Meg "how was my drive?" for the same in a sentence, with the week's average,
+or put the "Drive score" tile on Home. Trips recorded before this version have no counts and show no score.
 
 ## Recording a drive for replay
 
@@ -194,6 +209,7 @@ choose to install anyway). First start: allow the microphone, contacts and phone
 - **Service reminders**: the demo records have the PUC certificate overdue, insurance due in 14 days and the oil change in
   about 290 km. Meg says so once a day, after the fault codes. Ask "what's due?", say "oil change done", or open Diagnostics →
   Service and tap Done twice.
+- **Drive score**: the demo trips are scored (one of them is a Fair 74). Ask "how was my drive?", or open Trips and tap a trip.
 - **Home and night colours**: Home -> "Edit Home" changes the tiles, shortcuts and readings. Settings -> Display -> "Night
   colours" -> Always shows the night look at once.
 - The design is 16:10; on a 19.5:9 phone it is centred with dark bars at the sides.

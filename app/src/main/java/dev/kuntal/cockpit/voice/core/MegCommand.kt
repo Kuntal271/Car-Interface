@@ -53,6 +53,8 @@ sealed interface MegCommand {
     data object CarHealth : MegCommand
     /** "What's due?": the service items that are due or close, else the next one. */
     data object ServiceReport : MegCommand
+    /** "How was my drive": the last scored drive and the week's average. */
+    data object DriveReport : MegCommand
     /** "Oil change done": [item] (a [ServiceItems] key) was done today. */
     data class MarkServiced(val item: String) : MegCommand
     /** Two apps side by side; null names mean the last pair (Maps and YouTube Music until another is picked). */

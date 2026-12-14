@@ -9,6 +9,7 @@ import dev.kuntal.cockpit.voice.core.CallWatch
 import dev.kuntal.cockpit.voice.core.CarFacts
 import dev.kuntal.cockpit.voice.core.MAX_VOLUME_DEFAULT
 import dev.kuntal.cockpit.voice.core.Effect
+import dev.kuntal.cockpit.voice.core.DriveFacts
 import dev.kuntal.cockpit.voice.core.FuelFacts
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.LocalGrammar
@@ -62,6 +63,8 @@ interface MegCarHost {
     fun service(): List<ServiceLine>? = null
     /** Records [item] as done today; false when there is no service log. */
     fun markServiced(item: String): Boolean = false
+    /** The last scored drive, for "how was my drive". Called off the main thread; null when no drive has a score. */
+    fun drive(): DriveFacts? = null
 }
 
 /**
@@ -242,7 +245,7 @@ class MegController(private val ctx: Context) {
         val h = host
         return PlanContext(
             lang, contacts = { ContactsReader.read(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
-            car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() },
+            car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() }, drive = { h?.drive() },
         )
     }
 

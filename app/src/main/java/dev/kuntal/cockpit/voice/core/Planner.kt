@@ -62,6 +62,7 @@ data class PlanContext(
     val car: () -> CarFacts? = { null },
     val fuel: () -> FuelFacts? = { null },
     val service: () -> List<ServiceLine>? = { null },
+    val drive: () -> DriveFacts? = { null },
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -108,6 +109,7 @@ object Planner {
             MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang).health(ctx.car()))
             is MegCommand.Split -> Outcome.Done(listOf(Effect.Split(cmd.left, cmd.right)), "")
             MegCommand.ServiceReport -> Outcome.Say(ServiceReplies(ctx.lang).report(ctx.service()))
+            MegCommand.DriveReport -> Outcome.Say(DriveReplies(ctx.lang).report(ctx.drive()))
             is MegCommand.MarkServiced -> Outcome.Done(
                 listOf(Effect.MarkServiced(cmd.item)),
                 ServiceReplies(ctx.lang).marked(cmd.item, ServiceItems.everyKm(cmd.item), ServiceItems.everyMonths(cmd.item)),

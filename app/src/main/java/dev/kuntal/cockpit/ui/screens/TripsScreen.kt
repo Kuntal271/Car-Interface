@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.kuntal.cockpit.data.CockpitData
+import dev.kuntal.cockpit.data.DriveScore
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.FuelFill
 import dev.kuntal.cockpit.data.WallClock
@@ -61,6 +62,7 @@ import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
+import dev.kuntal.cockpit.voice.core.DriveHabit
 import java.time.ZoneId
 
 private enum class TripFilter(val label: String) { All("All"), Week("Week") }
@@ -192,9 +194,16 @@ private fun Detail(
     val cond = CockpitFonts.Condensed
     // header
     Txt(TripFmt.title(t.startMs, nowMs, zone).substringBefore(" \u00B7") + " \u00B7 " + TripFmt.range(t.startMs, t.endMs, zone), 26, 29, p.text, Modifier.at(542, 101), cond, FontWeight.SemiBold)
-    Row(Modifier.at(924, 100).height(32.dp).width(196.dp).pill(border = p.hair), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        Txt(if (t.demo) "Demo trip" else "Recorded by Cockpit", 18, 22, p.dim, weight = FontWeight.SemiBold)
-    }
+    val score = remember(t) { DriveScore.of(t) }
+    var scoreView by rememberSaveable { mutableStateOf(true) }
+    if (score == null) {
+        Row(
+            Modifier.at(924, 100).height(32.dp).width(196.dp).pill(border = p.hair),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Txt(if (t.demo) "Demo trip" else "Recorded by Cockpit", 18, 22, p.dim, weight = FontWeight.SemiBold)
+        }
+    } else ScorePill(score, scoreView) { scoreView = !scoreView }
     val unitDist = if (u == SpeedUnit.KMH) "km" else "mi"
     Txt("Distance", 19, 21, p.dim, Modifier.at(560, 144)); Txt("Average", 19, 21, p.dim, Modifier.at(781, 144)); Txt("Top", 19, 21, p.dim, Modifier.at(960, 144))
     ValueUnit(560, 235, value = { Txt(Fmt.distance(t.distanceKm, u), 72, 65, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt(unitDist, 23, 28, p.dim, family = cond) })
@@ -213,6 +222,7 @@ private fun Detail(
     Txt("Speed & boost", 19, 21, p.dim, Modifier.at(542, 370))
     Chart(t, u)
 
+    if (score != null && scoreView) { ScoreCard(score, u); Buttons(armed, onExport, onDelete); return }
     // events
     val icons = mapOf(TripEventKind.PeakBoost to Ic.Bolt, TripEventKind.TopSpeed to Ic.Gauge, TripEventKind.LongestStop to Ic.Clock)
     t.events.take(3).forEachIndexed { i, e ->
@@ -221,12 +231,68 @@ private fun Detail(
         Txt(TripFmt.eventText(t, e, { Fmt.boost(it * 100.0, pu) + " " + Units.label(pu) }, { Fmt.speed(it, u) + " " + Units.label(u) }), 21, 25, p.text, Modifier.at(584, (cy - 12.5f).toInt()))
         TxtR(TripFmt.clockAt(t, e.atSec, zone), 28, 34, p.text, 1120, (cy - 17).toInt(), 80, cond, FontWeight.Bold, tnum = true)
     }
+    Buttons(armed, onExport, onDelete)
+}
 
-    PillBtn(518, 712, 461, "Export CSV", onExport, h = 64, ic = Ic.Export)
-    Row(Modifier.at(991, 712).size(153.dp, 64.dp).pill(fill = if (armed) p.warn else Color.Transparent, border = if (armed) Color.Transparent else p.hair).tap(onDelete), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Ic.Trash, 24, if (armed) p.onWarn else p.text)
-        Txt(if (armed) "Confirm" else "Delete", 21, 26, if (armed) p.onWarn else p.text, weight = FontWeight.SemiBold)
+/** Export and the two-tap Delete under the detail. */
+@Composable
+private fun Buttons(armed: Boolean, onExport: () -> Unit, onDelete: () -> Unit) {
+    val p = LocalPalette.current
+    Box {
+        PillBtn(518, 712, 461, "Export CSV", onExport, h = 64, ic = Ic.Export)
+        Row(
+            Modifier.at(991, 712).size(153.dp, 64.dp)
+                .pill(fill = if (armed) p.warn else Color.Transparent, border = if (armed) Color.Transparent else p.hair).tap(onDelete),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Ic.Trash, 24, if (armed) p.onWarn else p.text)
+            Txt(if (armed) "Confirm" else "Delete", 21, 26, if (armed) p.onWarn else p.text, weight = FontWeight.SemiBold)
+        }
     }
+}
+
+/** The trip's drive score in the header; a tap swaps the bottom card between the score's breakdown and the trip's events. */
+@Composable
+private fun ScorePill(score: DriveScore, on: Boolean, onTap: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.at(924, 96).height(40.dp).width(196.dp).pill(fill = if (on) p.accent else Color.Transparent, border = if (on) Color.Transparent else p.hair)
+            .tap(onTap),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Txt("Score ${score.total} \u00B7 ${score.grade}", 19, 23, if (on) p.onAccent else p.cyan, weight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** Where the points went: one column per habit (points lost, then how much of it), and one tip for the costliest. */
+@Composable
+private fun ScoreCard(score: DriveScore, u: SpeedUnit) {
+    val p = LocalPalette.current
+    val cond = CockpitFonts.Condensed
+    val cols = listOf(
+        DriveHabit.Braking to "Braking", DriveHabit.Starts to "Pull-aways", DriveHabit.Idling to "Idling",
+        DriveHabit.Speed to "Over " + DriveScore.fastLabel(u),
+    )
+    Box {
+        cols.forEachIndexed { i, (h, label) ->
+            val x = 542 + 150 * i
+            val l = score.loss(h)
+            val lost = l.points > 0
+            Txt(label, 18, 22, p.dim, Modifier.at(x, 574).width(140.dp), maxLines = 1)
+            Row(Modifier.at(x, 596).width(140.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Txt(if (lost) "\u2212${l.points}" else "0", 30, 34, if (lost) p.warn else p.text, family = cond, weight = FontWeight.Bold, tnum = true)
+                Txt(amount(h, l.amount), 18, 22, p.dim, maxLines = 1)
+            }
+        }
+        Box(Modifier.at(542, 640).size(578.dp, 1.dp).background(p.hairSoft))
+        Txt(score.tip(u), 20, 24, p.text, Modifier.at(542, 654).width(578.dp), maxLines = 1)
+    }
+}
+
+private fun amount(h: DriveHabit, n: Int): String = when (h) {
+    DriveHabit.Braking -> if (n == 1) "1 stop" else "$n stops"
+    DriveHabit.Starts -> if (n == 1) "1 start" else "$n starts"
+    DriveHabit.Idling, DriveHabit.Speed -> "$n min"
 }
 
 private const val CX0 = 592f

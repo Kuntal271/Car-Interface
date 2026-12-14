@@ -16,6 +16,7 @@ object HomeParts {
         HomeTile.Mileage -> Ic.Fuel
         HomeTile.LastTrip -> Ic.Route
         HomeTile.SideBySide -> Ic.Split
+        HomeTile.DriveScore -> Ic.Gauge
     }
 
     fun tileLabel(t: HomeTile): String = if (t == HomeTile.Radio) "Radio \u00B7 FM" else t.label
@@ -25,7 +26,7 @@ object HomeParts {
         HomeTile.Radio -> HomeAction.Launch("radio")
         HomeTile.Climate -> HomeAction.Go(Dest.Car)
         HomeTile.Service -> HomeAction.Go(Dest.Diagnostics)
-        HomeTile.Mileage, HomeTile.LastTrip -> HomeAction.Go(Dest.Trips)
+        HomeTile.Mileage, HomeTile.LastTrip, HomeTile.DriveScore -> HomeAction.Go(Dest.Trips)
         HomeTile.SideBySide -> HomeAction.Split
     }
 

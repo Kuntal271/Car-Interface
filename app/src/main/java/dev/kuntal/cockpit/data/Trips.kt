@@ -28,6 +28,8 @@ data class TripRecord(
     val points: List<TripPoint>,
     val events: List<TripEvent>,
     val demo: Boolean = false,
+    /** What the drive score is worked out from; null for trips saved before scores existed. */
+    val habits: DriveHabits? = null,
 ) {
     val durationSec: Int get() = ((endMs - startMs) / 1000).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()      // a damaged span wrapped Int
     val avgLPer100: Double? get() = if (fuelL != null && distanceKm > 0.5) fuelL / distanceKm * 100.0 else null
@@ -81,6 +83,7 @@ class MockTripStore(private val nowMs: Long, private val zone: ZoneId = ZoneId.s
             val start = today.minusDays(r[0].toLong()).atTime(r[1], r[2]).atZone(zone).toInstant().toEpochMilli()
             add(synth(n + 1L, start, r[3] * 60, r[4] / 10.0, r[5].toDouble(), r[6].toDouble(), seed + n, PEAKS[n]))
         }
+        forEachIndexed { i, t -> this[i] = t.copy(habits = HABITS[i]) }
     } }
 
     override fun all(): List<TripRecord> = trips.toList()
@@ -89,6 +92,8 @@ class MockTripStore(private val nowMs: Long, private val zone: ZoneId = ZoneId.s
 
     companion object {
         private val PEAKS = doubleArrayOf(1.04, .92, .98, .85, .90, .88)
+        // hard stops, hard starts, idling and over-120 seconds: mostly good drives, one fair one to show what a tip looks like
+        private val HABITS = "2,1,240,180 5,3,360,0 4,3,300,480 1,0,420,0 3,2,720,0 0,0,180,0".split(' ').map { DriveHabits.decode(it) }
 
         // The shape of the design's example trip (80 points, svg y: 111 = standing, 41 = top speed; boost 84.1 = 0 bar, 56 = +1.04 bar).
         private val TEMPLATE_Y_SPEED = intArrayOf(
@@ -167,12 +172,14 @@ class FileTripStore(
     private fun write(list: List<TripRecord>) = synchronized(file) { TextFiles.write(file, list.joinToString("") { encode(it) + "\n" }) }
 
     companion object {
+        private const val HABITS_FIELD = 10          // added later: older lines have ten fields and no score
         private fun d(v: Double?) = v?.toString() ?: "-"
         private fun clean(s: String) = s.replace('\t', ' ').replace(';', ' ').replace(',', ' ').replace('\n', ' ')
         fun encode(t: TripRecord): String = listOf(
             t.id, t.startMs, t.endMs, t.distanceKm, t.avgKmh, t.topKmh, d(t.maxBoostBar), d(t.fuelL),
             t.points.joinToString(";") { "${it.speedKmh},${d(it.boostBar)},${it.rpm ?: "-"}" },
             t.events.joinToString(";") { "${it.kind.name},${it.atSec},${clean(it.text)}" },
+            t.habits?.encode() ?: "-",
         ).joinToString("\t")
 
         /** "NaN" and "-5.0" parse as doubles and showed as "NaN km" or a negative average; an end before the start, a negative time. */
@@ -188,6 +195,7 @@ class FileTripStore(
                 points = f[8].split(';').filter { it.isNotEmpty() }.map { p -> val q = p.split(','); TripPoint(q[0].toDouble(), q.getOrNull(1)?.toDoubleOrNull(), q.getOrNull(2)?.toIntOrNull()) },
                 events = f[9].split(';').filter { it.isNotEmpty() }.map { e -> val q = e.split(',', limit = 3); TripEvent(TripEventKind.valueOf(q[0]), q[2], q[1].toInt()) },
                 demo = false,
+                habits = DriveHabits.decode(f.getOrNull(HABITS_FIELD)),
             )
         } catch (_: Exception) { null }
     }
@@ -228,6 +236,7 @@ class TripRecorder(
     private val points = ArrayList<TripPoint>()
     private var peakAt = 0
     private var topAt = 0
+    private val habits = HabitCounter()
 
     /** Returns a finished trip when this sample closes one. */
     fun accept(s: VehicleSample): TripRecord? {
@@ -239,6 +248,7 @@ class TripRecorder(
         }
         val dt = (t - lastMs).coerceAtLeast(0)
         if (dt > 30_000) { val r = finish(lastMs); active = false; return r }          // adapter was gone: close what we have
+        habits.accept(t, v, dt, s.rpm)
         km += (v + lastKmh) / 2.0 * dt / 3_600_000.0
         if (v >= MOVE_KMH) stopSec = 0.0 else { stopSec += dt / 1000.0; longestStop = max(longestStop, stopSec) }
         if (v > top) { top = v; topAt = ((t - startMs) / 1000).toInt() }
@@ -263,10 +273,12 @@ class TripRecorder(
             add(TripEvent(TripEventKind.TopSpeed, "Top speed ${top.roundToInt()} km/h", topAt))
             if (longestStop >= 60) add(TripEvent(TripEventKind.LongestStop, "Longest stop \u00B7 ${(longestStop / 60).roundToInt()} min", ((endMs - startMs) / 1000).toInt()))
         }
-        return TripRecord(nextId(), wallStartMs, wallStartMs + (endMs - startMs).coerceAtLeast(0), km, km / durH, top, maxBoost, null, points.toList(), ev)
+        return TripRecord(nextId(), wallStartMs, wallStartMs + (endMs - startMs).coerceAtLeast(0), km, km / durH, top, maxBoost, null, points.toList(), ev,
+            habits = habits.habits(),
+        )
     }
 
-    private fun reset() { km = 0.0; top = 0.0; maxBoost = null; stopSec = 0.0; longestStop = 0.0; points.clear(); peakAt = 0; topAt = 0 }
+    private fun reset() { km = 0.0; top = 0.0; maxBoost = null; stopSec = 0.0; longestStop = 0.0; points.clear(); peakAt = 0; topAt = 0; habits.reset() }
 }
 
 /** CSV for "Export": one row per trip, then nothing fancy. Units are fixed (km, km/h, bar) so the file means the same everywhere. */

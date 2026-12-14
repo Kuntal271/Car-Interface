@@ -46,6 +46,7 @@ import dev.kuntal.cockpit.data.DriveVariant
 import dev.kuntal.cockpit.data.Headlights
 import dev.kuntal.cockpit.data.HomeContent
 import dev.kuntal.cockpit.data.HomeLayout
+import dev.kuntal.cockpit.data.DriveScore
 import dev.kuntal.cockpit.data.HomeTile
 import dev.kuntal.cockpit.data.HomeTiles
 import dev.kuntal.cockpit.data.KeyPress
@@ -270,6 +271,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override fun service() = MegCar.service(data, canbox.value?.odometerKm)
         override fun markServiced(item: String): Boolean = MegCar.markServiced(data, item, canbox.value?.odometerKm)
         override fun clockSet(): Boolean = WallClock.plausible(System.currentTimeMillis())
+        override fun drive() = DriveScore.facts(data.trips.all(), System.currentTimeMillis(), ZoneId.systemDefault())
     }
     meg.host = host
     DisposableEffect(meg) { onDispose { meg.host = null } }
@@ -508,6 +510,7 @@ private fun homeExtras(ctx: android.content.Context, data: CockpitData, s: Setti
         if (HomeTile.LastTrip in tiles) {
             put(HomeTile.LastTrip, HomeTiles.lastTrip(data.trips.all().maxByOrNull { it.startMs }, nowMs, zone, s.speedUnit))
         }
+        if (HomeTile.DriveScore in tiles) put(HomeTile.DriveScore, HomeTiles.driveScore(data.trips.all(), nowMs, zone))
         if (HomeTile.SideBySide in tiles) {
             val apps = InstalledApps.lastQuery.ifEmpty { InstalledApps.query(ctx) }
             fun label(pkg: String) = apps.firstOrNull { it.pkg == pkg }?.label
