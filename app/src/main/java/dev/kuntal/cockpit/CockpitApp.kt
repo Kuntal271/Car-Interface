@@ -277,8 +277,14 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             }
         }
     }
+    fun realOrDemo(what: String, nice: String, demo: Dest) {
+        if (AppLauncher.launch(ctx, what)) return
+        if (data.demo) screen = demo else notice = "No $nice app found on this unit"
+    }
     fun go(d: Dest) = when (d) {
-        Dest.Phone -> if (data.demo) screen = Dest.PhoneDemo else launch("phone", "phone")       // demo: the in-app stand-in; off: the unit's own app
+        // The device's own app whenever there is one (a phone has its dialer, Demo data or not); the in-app stand-in only where
+        // the device has none and Demo data is on.
+        Dest.Phone -> realOrDemo("phone", "phone", Dest.PhoneDemo)
         Dest.Maps -> screen = Dest.Split              // the cockpit's own map and music; Google Maps navigates behind it
         else -> screen = d
     }
@@ -294,7 +300,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             wake()
             quick = false
             when (screen) {
-                "radio" -> if (data.demo) go(Dest.RadioDemo) else launch("radio", "radio")
+                "radio" -> realOrDemo("radio", "radio", Dest.RadioDemo)
                 else -> Dest.entries.firstOrNull { it.name.equals(screen, ignoreCase = true) }?.let { go(it) }
             }
         }
@@ -413,7 +419,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         MediaRoute(
                             data.media, volume, eq?.value?.preset,
                             onSound = { screen = Dest.Sound },
-                            onRadio = { if (data.demo) screen = Dest.RadioDemo else launch("radio", "radio") },
+                            onRadio = { realOrDemo("radio", "radio", Dest.RadioDemo) },
                             onOpenPlayer = { launch("media", "media") },
                             music = music,
                             onGrantAccess = {
