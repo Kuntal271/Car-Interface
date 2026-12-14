@@ -1,0 +1,199 @@
+# Team maps: the Maps & music split screen
+
+Branch `claude/team-maps`. Owner's goal: the best open alternative to Google Maps inside the app. The hand-made raster map
+(Esri canvas tiles) is gone. In its place:
+
+- **MapLibre Native** (`org.maplibre.gl:android-sdk-opengl:13.0.2`) draws **OpenFreeMap** vector styles: `dark` at night and the
+  colourful `liberty` by day. No key, no account.
+- The car is a puck that turns heading-up while moving and keeps its heading when the car stops.
+- Every gesture works: drag, pinch, two-finger rotate and tilt, double tap. Recentre appears after a drag, and the map comes back
+  on its own 10 s after the last drag while navigating. Zoom buttons and attribution are on the map.
+- **Open routing**: OSRM's public router plus Nominatim search. A drive has its own turn card, trip bar, rerouting, arrival,
+  spoken directions and a mute button. Google Maps' notification card still wins while Google Maps navigates.
+
+The team ran as PM, designer, architect, engineers and QA breakers (subagents), for three rounds of break, fix and review.
+
+## What the driver gets
+
+### Idle
+
+- **Set destination**: Meg asks where to and talks it through. This is the way to choose a place while driving.
+- **Where to?**: typed search for when the car is parked. While the car moves (over 10 km/h) the field is read-only and the
+  keyboard goes away. The panel offers "Set destination with Meg" and the recent places, each one tap away.
+- **Google Maps**: opens Google Maps.
+
+### Guiding
+
+- **Turn card**: an arrow drawn for the manoeuvre, the distance big, and the instruction ("Turn left onto 100 Feet Road").
+- **Notes under the card**:
+  - "Then ↱" when the following turn comes within 150 m.
+  - "Finding a new route…"
+  - "No signal: following the last route" (amber).
+  - "Your route is paused while Google Maps guides [End]".
+  - "The map needs internet once to load".
+  - "Finding your location…"
+- **Trip bar**: time left (big), the destination name, then distance and arrival time. The arrival time is in the owner's 12/24 h
+  format and is re-read every minute, so it moves on while the car waits in traffic. End is 112×56.
+- **Spoken prompts**:
+  - Distance bands that scale with speed: a far prompt (500 m in town, 1 km at speed), a near one (about 11 s ahead), and "now".
+  - "…, then …" when two turns come close together.
+  - "New route" after a reroute, and "You have arrived".
+  - Music ducks while she speaks. Nothing is said during a phone call.
+
+### Status cards
+
+- Finding a route, with a spinner.
+- Waiting for GPS.
+- Failed: no internet (retried on its own), route service down, or no route. Shown in amber, with Retry and Cancel.
+- Arrived, with Done.
+
+### Location
+
+- **Not allowed**: one card, Allow location. After two refusals Android stops asking, so the button opens the app's settings.
+- **Switched off for the whole unit**: a card that opens Android's location settings. Providers that are off are still listened
+  to, so turning location on works without reopening the map.
+
+### Offline
+
+- MapLibre's cache is raised to 256 MB, so roads driven before still draw without signal.
+- On a first run with no signal at all, a sketch of the route and car (drawn by Compose) stands in. The style is asked for again
+  every 15 s.
+- Routes already fetched keep guiding. A failed reroute keeps the last route and says so. A route that failed with no internet
+  is retried on its own.
+
+### Behind other screens
+
+The GPS is held while a drive is on, so progress, rerouting, arrival and prompts carry on while another screen is showing.
+
+### Restarts
+
+- The destination is kept for 2 h and refreshed during long drives, so a head unit losing power at a petrol pump carries on.
+- The last 5 places are kept as recents.
+- One `OpenMaps` per process, so a drive survives the activity being recreated.
+
+### Music half
+
+Kept minimal: title, artist, progress, three 96×88 transport buttons and "Up next". Merged with the lead's "Allow music access"
+state.
+
+## Architecture
+
+- **`ui/screens/SplitScreen.kt`**: the screen.
+  - `MapSurface` is the map behind an interface; this is the only thing that varies per platform.
+  - `MapCamera` holds zoom, follow, status and drag count.
+  - `MapScene` is what to draw.
+  - `SplitMap` is everything the screen reads.
+- **`ui/screens/SketchMap.kt`**: the Compose stand-in. It is what Robolectric screenshots show and what is drawn offline.
+- **`ui/screens/SplitMapParts.kt`**: `TurnArrow`, `Spinner`, `SearchPanel`.
+- **`ui/screens/SplitMusic.kt`**: the player half.
+- **`source/MapLibreSurface.kt`**: the GPU map.
+  - It is used only when `libmaplibre.so` loads **and** the GPU has OpenGL ES 3.0. Otherwise SketchMap is drawn, which is what
+    happens in Robolectric.
+  - All style edits happen in one effect, after checking the style is still the live one.
+  - Zoom is fed back only from gestures.
+  - The puck always uses the GPS arrow and is re-tinted for each style.
+- **`source/OpenRoute.kt`**: OSRM and Nominatim requests and their JSON (org.json); injectable GET.
+- **`source/OpenNav.kt`**: the navigator. It holds state, routing, following, rerouting (off route, or wrong way for three fixes)
+  and arrival (only when on the route). It also contains `PlaceFinder` and `NavStore` (prefs, tolerant of corrupt or wrong-typed
+  values).
+- **`source/NavVoice.kt`**: TextToSpeech with transient ducking focus; mute is persisted.
+- **`source/OpenMaps.kt`**: one per process. It owns `LocationFeed` (reference-counted `hold`/`release`), `OpenNav`, `NavVoice` and
+  `MapLibreSurface`.
+- **`data/MapMath.kt`**, **`data/Route.kt`** (`Route`, `RouteProgress`, `RouteWords`, `Manoeuvres`, `Polyline`, `NavState`,
+  `Navigator`) and **`data/NavPrompts.kt`**: pure, JVM-tested.
+- **`data/NavGuide.kt`**: Google's card parser, which now also reads an arrow from the words when Maps sends no image.
+
+## What broke, and the test that pins it
+
+| Break | Test |
+|---|---|
+| Day/night flip with a route on the map crashed. MapLibre throws "Calling getLayer when a newer style is loading" because two effects touched the old style after `setStyle`. | Architect review. Fixed by a single drawing effect that checks `isFullyLoaded` inside the coroutine. MapLibre cannot run in Robolectric, so this has no unit test (see below). |
+| A round trip was "arrived" 21 m after the start. A GPS wobble snapped the car to the way back. | `RouteBreakTest.aRoundTripIsNotArrivedAtTheStart`, `jitterOnTheWayOutDoesNotJumpToTheWayBack`, `losingTheGpsInATunnelStillFindsTheCarFurtherOn` |
+| Driving the route backwards never rerouted. | `OpenNavBreakTest.drivingTheRouteBackwardsAsksForANewRoute`, `stoppedInTrafficFacingAnyWayIsNotAWrongWay` |
+| A 500k-deep JSON body killed the app with StackOverflowError on the IO thread. | `OpenRouteBreakTest.aDeeplyNestedBodyIsAServerFailureNotACrash` |
+| Saved values of the wrong type crashed every start with ClassCastException. | `OpenNavBreakTest.savedValuesOfTheWrongTypeDoNotCrashTheStart`, `NavVoiceTest` |
+| A wild GPS fix (lon 1e15) hung the UI thread forever in the sketch's street grid, and would throw in MapLibre. | `SplitScreenBreakTest` (`nonsenseFixesDoNotHangOrCrashTheMap`) |
+| A drive started by voice stayed hidden under the open search panel. | `SplitScreenBreakTest` (`aDriveStartedElsewhereClosesTheSearch`) |
+| Search results started elsewhere (Meg, retry) never showed, because the field's text was only read once. | Designer, shot 06. Fixed by syncing the query; `SplitScreenBreakTest` (`setDestinationAsksMegAndShowsWhereTheDriveGoes`) |
+| The arrival time froze while the car stood in traffic. | PM. Fixed with a minute ticker; `RouteTest.durationsAndArrival` |
+| Guidance stopped when the driver left the screen, because the GPS was stopped. | PM and architect. Fixed by hold/release; `OpenNavTest` (gps hold) |
+| "No signal" never cleared once back on the route. Arrival fired from a parallel road near the end. Drives over 2 h were not resumed after a restart. | `OpenNav` fixes, covered by `OpenNavTest` and `OpenNavBreakTest` |
+| An endless spinner starved Robolectric's recomposer, so the screen stopped following state. | The host now runs real 60 Hz frames and settles layout before each tap (`SplitHost`) |
+| Other cases held up and are kept as tests. | Stop or new place while a route answer is pending; storms of 3,000 random go/stop/retry/find/fix flips (saved drive always matches the state); random taps over every state; OSRM/Nominatim bodies with nulls, BOM, NUL, emoji and Devanagari; 0, 1 or duplicate-point routes; steps out of range |
+
+## UI/UX changes, before and after
+
+- **Map**: before, grey raster tiles with no gestures; zoom by buttons only; "Map: Esri". After, vector OpenStreetMap with labels,
+  day/night styles, all gestures, Recentre and auto-recentre, a tilted navigation view, and proper attribution.
+- **Top of the map**: before, a "Not navigating. Say Hey Meg, navigate to…" pill, which then opened Google. After, "Set
+  destination" (Meg, primary) next to "Where to?" (typed, parked). Typing is unsafe while driving, so voice is primary.
+- **Turn card**: 128 high. The arrow is drawn for each manoeuvre (and from the words when Google sends none, rather than a wrong
+  arrow). Distance is 50 px condensed. Secondary information moved to notes under the card, so the card height never jumps while
+  driving.
+- **Trip bar**: one bar for our route and for Google's: time, destination, distance · arrival, then End or Open Maps (56 high).
+- **Sketch**: calm. Background-coloured land, thin streets, a thick route, and a car with a halo. It now reads as a backdrop
+  rather than a grid.
+- **States**: every waiting or failed state has a card with what is happening and what to do. Errors are amber. Nothing is red
+  (the palette has none on purpose).
+
+## Size and ABI
+
+- The demo APK (arm64-v8a only) went from 13.6 MB to about XX MB.
+- MapLibre's `libmaplibre.so` is 13.3 MB for arm64 (9.7 MB for armeabi-v7a). AGP stores it uncompressed and page-aligned for
+  minSdk 28, which loads faster and is how Google recommends shipping it, so the APK grows by about that much.
+- Release builds keep arm64-v8a and armeabi-v7a. Debug also has x86_64 for the emulator.
+- The S24's arm64 is covered.
+- I chose the OpenGL ES build over the default Vulkan one because head units have old GPUs. Version 13.0.x is the newest line on
+  the Kotlin 2.0 standard library; 13.1 and later pull in stdlib 2.2, which is a step for the whole app.
+
+## Still weak
+
+- **OSRM's public demo server and Nominatim are not production services.** OSRM is a demo with no guarantee. Nominatim allows at
+  most 1 request/s with an identifying User-Agent ("Cockpit car launcher"). Fine for the owner's own car; a fleet would need a
+  self-hosted or paid router and geocoder (Valhalla/OSRM plus Photon). The FOSSGIS Valhalla host was unreachable from this
+  container, so OSRM it is.
+- **No on-device proof of the MapLibre view.** Robolectric cannot run GL. MapLibreSurface was reviewed line by line against the
+  13.0.2 class files (javap), but nobody saw it draw on the S24 in this session.
+- **Manual checklist for the owner on the S24:**
+  - Pinch, drag, two-finger rotate and tilt.
+  - Recentre.
+  - Auto-recentre 10 s after a drag while navigating.
+  - Night flip while a route shows.
+  - Airplane mode on first run: the sketch and the note.
+  - Leave the screen mid-drive and come back.
+  - Mute.
+- **No lane guidance**, and no speed limit.
+- The roundabout arrow always exits to the right (it ignores the driving side).
+- "GPS lost in a tunnel" is not shown; the card keeps the last step.
+- No route overview or preview before starting: the drive starts at once, as the owner asked for while driving.
+- **Spoken prompts and Meg can talk over each other.** A turn instruction cannot wait for her to finish.
+- **Meg still routes "navigate to …" to Google Maps.** See the requests below.
+- **History**: a merge commit in this branch's history (the QA round 1 merge) briefly recorded a `.claude/worktrees` gitlink. It
+  is removed in the next commit, and `.claude/` is excluded from now on.
+
+## Touched outside my area
+
+- **`CockpitApp.kt`** wiring:
+  - `splitMap` now comes from `OpenMaps.of(ctx)` (GPS, navigation, map, voice).
+  - The permission launcher counts refusals and opens the app's settings after two.
+  - `SplitScreen(…, night = nightColours, grantAccess = …, askDestination = { meg.begin() })`.
+  - The voice mute flows are passed through.
+  - It went from about 15 lines to about 20.
+- **`app/build.gradle.kts`**: one dependency line (MapLibre OpenGL 13.0.2), with a comment.
+- Deleted **`source/TileCache.kt`**. The raster map is not kept as an offline fallback, because MapLibre's own cache does that job
+  better and the sketch covers the first-run case.
+- **Tests**: `MapMathTest` was rewritten, because the tile listing it tested is gone.
+
+## Requests to other teams
+
+- **Meg**:
+  - Wire `askDestination = { if (!meg.askDestination()) meg.begin() }` in CockpitApp once `askDestination()` lands.
+  - Meg's Navigate effect should call `OpenMaps.of(ctx).nav.navigateTo(query)`. It drives to a clear answer at once, otherwise
+    opens the pick list on the map.
+  - StopNavigation should call `OpenMaps.of(ctx).nav.stop()`.
+  - "How long left?" can read `nav.state` (RouteProgress).
+  - Do this when the owner wants our map rather than Google's, perhaps as a setting.
+- **Media**: the music half reads `media.needsAccess` once per composition. Switch it to collect `media.accessNeeded` when that
+  StateFlow lands.
+- **Core/lead**: `MonkeyHarness` and other Robolectric screen tests would hit the same frozen recomposer with any endless
+  animation unless they run with `ShadowChoreographer.setPaused(true)` and a 16 ms frame delay, as `SplitHost` does now.
