@@ -203,7 +203,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             "Saving the CSV…"
         }
     }
-    LaunchedEffect(homePresses) { if (homePresses > 0) screen = Dest.Home }
+    // HOME is a key, not a touch: it restarts the idle clock itself, or Standby put the unit back to sleep within 10 s
+    LaunchedEffect(homePresses) { if (homePresses > 0) { touch[0] = SystemClock.elapsedRealtime(); quick = false; screen = Dest.Home } }
     val content = remember { if (DebugHooks.snapshot) HomeContent.DEMO else HomeContent.EMPTY }
 
     // The theme's window background is a full-screen fill under everything and is only needed until Compose has drawn its first frames
@@ -258,6 +259,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             meg.ui.value.visible -> meg.cancel()
             quick -> quick = false
             screen == Dest.Parking && reverse.value -> Unit           // as the Exit button: the rear view stays while in reverse
+            screen == Dest.Standby -> { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }      // as a tap, and awake again
             else -> screen = Dest.Home
         }
     }
