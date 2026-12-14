@@ -268,9 +268,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         if (InstalledApps.launch(ctx, AppEntry("", pkg, ""))) InstalledApps.remember(ctx, pkg) else notice = "That app isn't installed any more"
     }
     // Home's side-by-side tile: the saved pair, run as Apps' "last pair" runs it, or Apps to choose one
-    fun splitPair() {
-        val (l, r) = HomeParts.splitPair(InstalledApps.lastQuery.ifEmpty { InstalledApps.query(ctx) }, settings.splitLeft, settings.splitRight)
-            ?: return go(Dest.Apps)
+    fun splitPair() = io.launch {
+        // after a cold start the app list has not been read yet: read it off the main thread, as Apps does
+        val apps = InstalledApps.lastQuery.ifEmpty { withContext(Dispatchers.IO) { InstalledApps.query(ctx) } }
+        val (l, r) = HomeParts.splitPair(apps, settings.splitLeft, settings.splitRight) ?: return@launch go(Dest.Apps)
         val out = tasks.splits.split(l.pkg, r.pkg)
         if (out != SplitOutcome.Windows) notice = SplitReplies(Lang.En).said(SplitResult(out, l.label, r.label))
     }
@@ -336,7 +337,17 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
     }
 
-    val nightColours by rememberNight(settings.nightLook, canbox)
+    val autoNight by rememberNight(settings.nightLook, canbox)
+    // The quick panel's Night tile over an automatic look (Sunset, Lights) flips the colours until that look changes by itself, and
+    // leaves the setting alone: one tap at night must not keep the next night in day colours. Saved as "look:automatic value".
+    var flipped by rememberSaveable { mutableStateOf<String?>(null) }
+    val flipKey = "${settings.nightLook}:$autoNight"
+    LaunchedEffect(flipKey) { if (flipped != null && flipped != flipKey) flipped = null }
+    val nightColours = if (flipped == flipKey) !autoNight else autoNight
+    fun toggleNight() = when (settings.nightLook) {
+        NightLook.Always, NightLook.Never -> vm.settings.update { it.copy(nightLook = if (nightColours) NightLook.Never else NightLook.Always) }
+        else -> { flipped = if (flipped == flipKey) null else flipKey; notice = nightNotice(settings.nightLook, !nightColours, flipped != null) }
+    }
     val palette = remember(settings.theme, nightColours) { paletteFor(settings.theme).let { if (nightColours) it.night() else it } }
     DesignCanvas(palette) {
         CompositionLocalProvider(LocalSettings provides settings) {
@@ -347,6 +358,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Home -> HomeRoute(
                         state, content, data.media, canbox, settings.tempUnit, settings.home.tiles,
                         extras = { homeExtras(ctx, data, settings, canbox.value?.odometerKm, clockNow(nowMs)) },
+                        onConnect = { settingsPage = SettingsPage.Connections; screen = Dest.Settings },
                     ) { a ->
                         when (a) {
                             is HomeAction.Go -> go(a.dest)
@@ -449,7 +461,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 if (quick && chrome) QuickPanel(
                     brightness, volume, controls, nightColours,
                     // the tile shows the colours on screen and turns them on or off for good: one night look, the one in Settings
-                    onNight = { vm.settings.update { it.copy(nightLook = if (nightColours) NightLook.Never else NightLook.Always) } },
+                    onNight = ::toggleNight,
                     onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
                     onDashcam = { quick = false; launch("dashcam", "dash cam") },
                     onSimulator = {
@@ -515,7 +527,7 @@ private fun PerfOverlay() {
 @Composable
 private fun HomeRoute(
     state: State<VehicleUiState>, base: HomeContent, media: MediaSource?, canbox: State<CanboxState?>, tempUnit: TempUnit,
-    tiles: List<HomeTile>, extras: () -> Map<HomeTile, Shortcut>, onAction: (HomeAction) -> Unit,
+    tiles: List<HomeTile>, extras: () -> Map<HomeTile, Shortcut>, onConnect: () -> Unit, onAction: (HomeAction) -> Unit,
 ) {
     // Service, mileage, last trip and the side-by-side pair read files and the app list: once per visit to Home, off the main thread.
     val latestExtras = rememberUpdatedState(extras)
@@ -531,7 +543,7 @@ private fun HomeRoute(
     val elapsed = remember { { playing.value?.positionSec ?: 0 } }
     HomeScreen(
         state, content, onAction, onPrev = { media?.prev() }, onPlayPause = { media?.toggle() }, onNext = { media?.next() },
-        elapsed = if (DebugHooks.snapshot) null else elapsed, onSplitPair = { onAction(HomeAction.Split) },
+        elapsed = if (DebugHooks.snapshot) null else elapsed, onSplitPair = { onAction(HomeAction.Split) }, onConnect = onConnect,
     )
 }
 
@@ -558,6 +570,14 @@ private fun rememberNight(look: NightLook, canbox: State<CanboxState?>): State<B
 }
 
 private const val NIGHT_CHECK_MS = 30_000L
+
+/** What the Night tile says when it overrides an automatic look, so the driver knows it will not stay that way. */
+private fun nightNotice(look: NightLook, night: Boolean, overridden: Boolean): String {
+    val colours = if (night) "Night colours" else "Day colours"
+    if (!overridden) return "$colours: back to automatic"
+    val until = when { look == NightLook.Headlights -> "the headlights change"; night -> "sunset"; else -> "sunrise" }
+    return "$colours until $until"
+}
 
 /** The words on the Home tiles that come from the app's own records. Off the main thread: it reads the stores and the app list. */
 private fun homeExtras(ctx: android.content.Context, data: CockpitData, s: Settings, odoKm: Int?, nowMs: Long): Map<HomeTile, Shortcut> {

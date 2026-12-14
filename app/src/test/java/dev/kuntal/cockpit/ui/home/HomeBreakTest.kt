@@ -42,6 +42,7 @@ import dev.kuntal.cockpit.ui.theme.LocalSettings
 import dev.kuntal.cockpit.vehicle.VehicleSample
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -277,17 +278,33 @@ class HomeBreakTest {
 
     // ------------------------------------------------------------------ the quick panel in the whole app
 
-    @Test fun nightDimmingChosenInTheQuickPanelSurvivesRecreation() {
+    /**
+     * Over an automatic night look (Sunset, Lights) the tile flips the colours only until that look changes by itself and leaves the
+     * owner's setting alone; over Always / Never it changes the stored look, which a process restart keeps.
+     */
+    @Test fun nightChosenInTheQuickPanelAgreesWithSettings() {
         val m = monkey()
         m.start("Settings")
         val day = m.region(400, 420, 1140, 770)
+        val store = dev.kuntal.cockpit.SettingsStore.get(m.activity)
+        val look = store.flow.value.nightLook
         openQuick(m)
         m.tapDesign(QUICK_X0 + QUICK_STEP * 0, QUICK_Y1); m.idle(SETTLE)   // Night: first tile of the second row
         m.key(android.view.KeyEvent.KEYCODE_BACK); m.idle(SETTLE)   // close the panel
+        m.idle(NOTICE_GONE_MS)                                      // the tile's "Night colours until ..." notice has gone
         val dimmed = m.region(400, 420, 1140, 770)
-        check(dimmed != day) { "Night did not dim the screen: the tile coordinates are off" }
-        m.recreate()                                                // a locale change or process restart
-        assertEquals("still dimmed after the activity was rebuilt", dimmed, m.region(400, 420, 1140, 770))
+        check(dimmed != day) { "Night did not change the colours: the tile coordinates are off" }
+        val stored = look == dev.kuntal.cockpit.data.NightLook.Always || look == dev.kuntal.cockpit.data.NightLook.Never
+        if (!stored) {
+            assertEquals("the stored night look is unchanged", look, store.flow.value.nightLook)
+            openQuick(m)                                            // the same tile again: back to the automatic colours
+            m.tapDesign(QUICK_X0 + QUICK_STEP * 0, QUICK_Y1); m.idle(SETTLE)
+            m.key(android.view.KeyEvent.KEYCODE_BACK); m.idle(SETTLE + NOTICE_GONE_MS)
+            assertNotEquals("a second tap returns to the automatic colours", dimmed, m.region(400, 420, 1140, 770))
+        } else {
+            m.processDeath()
+            assertEquals("a stored night look survives a restart", dimmed, m.region(400, 420, 1140, 770))
+        }
         m.finish()
     }
 
@@ -319,6 +336,7 @@ class HomeBreakTest {
 
     private companion object {
         const val SETTLE = 400L
+        const val NOTICE_GONE_MS = 3_000L
         const val FRAME = 16L
         const val QUICK_X0 = 542f + 67f
         const val QUICK_STEP = 147.5f
