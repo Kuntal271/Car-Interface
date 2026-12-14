@@ -16,6 +16,7 @@ import dev.kuntal.cockpit.voice.core.MegUi
 import dev.kuntal.cockpit.voice.core.Option
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,6 +42,15 @@ import java.util.concurrent.TimeUnit
 class MegMarkTest {
     private val dir = System.getProperty("phoneShot").orEmpty()
     private val looper get() = shadowOf(Looper.getMainLooper())
+
+    @Before fun freshFrames() {
+        // Compose caches its main-thread dispatcher (and with it the Choreographer of the first test in this JVM) in a ThreadLocal, and
+        // Robolectric resets the Choreographer between tests: after any other Compose test no frame would reach this one's Recomposer.
+        val f = Class.forName("androidx.compose.ui.platform.AndroidUiDispatcher").getDeclaredField("currentThread")
+        f.isAccessible = true
+        (f.get(null) as ThreadLocal<*>).remove()
+        android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 1f)
+    }
 
     @After fun quiet() = MegLevel.quiet()
 
