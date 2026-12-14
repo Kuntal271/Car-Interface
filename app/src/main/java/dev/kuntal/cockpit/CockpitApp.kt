@@ -449,7 +449,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 if (quick && chrome) QuickPanel(
                     brightness, volume, controls, nightColours,
                     // the tile shows the colours on screen and turns them on or off for good: one night look, the one in Settings
-                    onNight = { vm.settings.update { it.copy(nightLook = if (nightColours) NightLook.Never else NightLook.Always) } }, onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
+                    onNight = { vm.settings.update { it.copy(nightLook = if (nightColours) NightLook.Never else NightLook.Always) } },
+                    onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
                     onDashcam = { quick = false; launch("dashcam", "dash cam") },
                     onSimulator = {
                         val real = when { settings.tcpHost.isNotBlank() -> SourceKind.ObdTcp; settings.btName.isNotBlank() -> SourceKind.ObdBluetooth; else -> null }
