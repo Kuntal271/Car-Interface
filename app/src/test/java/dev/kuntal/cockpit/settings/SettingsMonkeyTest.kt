@@ -44,6 +44,8 @@ class SettingsMonkeyTest {
     private val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
 
     @Before fun setUp() {
+        // the store is a process singleton but Robolectric gives every test a fresh app and prefs file: start from this test's file
+        SettingsStore::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(MonkeyHarness.FRAME_MS))
         store.update { Settings(spokenAlerts = false, bootSplash = false) }
