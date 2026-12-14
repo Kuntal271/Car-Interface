@@ -69,7 +69,9 @@ internal fun HomePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Txt("Big tiles", 21, 26, p.text, Modifier.at(X, 166), weight = FontWeight.SemiBold)
         home.tiles.forEachIndexed { i, t -> SlotPill(X + 232 * i, 202, 220, t.label) { editing = Slot(SlotKind.Tile, i) } }
         Txt("Shortcuts", 21, 26, p.text, Modifier.at(X, 290), weight = FontWeight.SemiBold)
-        home.links.forEachIndexed { i, id -> SlotPill(X + 142 * i, 326, 132, linkLabel(id, read)) { editing = Slot(SlotKind.Link, i) } }
+        home.links.forEachIndexed { i, id -> SlotPill(X + 142 * i, 326, 132, homeLinkLabel(id, read), warn = isMissing(id, read)) {
+            editing = Slot(SlotKind.Link, i)
+        } }
         Txt("Readings", 21, 26, p.text, Modifier.at(X, 414), weight = FontWeight.SemiBold)
         home.vitals.forEachIndexed { i, v -> SlotPill(X + 232 * i, 450, 220, v.label) { editing = Slot(SlotKind.Vital, i) } }
         Txt("Tap a slot to choose what Home shows there. Changes show on Home straight away.", 18, 22, p.dim, Modifier.at(X, 546))
@@ -86,10 +88,15 @@ internal fun HomePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
 private const val X = 412
 
 /** A shortcut's words: the screen's name, the app's name, or (never a piece of the package) loading / not installed. */
-private fun linkLabel(id: String, apps: List<AppEntry>?): String =
+/** An app shortcut whose app is gone (once the app list has been read): the one slot that needs action. */
+private fun isMissing(id: String, apps: List<AppEntry>?): Boolean =
+    apps != null && id.startsWith(HomeLayout.APP) && apps.none { it.pkg == id.removePrefix(HomeLayout.APP) }
+
+/** "Missing" rather than "Not installed": the 132 px pill cut that to "Not instal…". */
+internal fun homeLinkLabel(id: String, apps: List<AppEntry>?): String =
     HomeLink.entries.firstOrNull { it.name == id }?.label
         ?: id.removePrefix(HomeLayout.APP).let { pkg ->
-            apps?.firstOrNull { it.pkg == pkg }?.label ?: if (apps == null) "Loading\u2026" else "Not installed"
+            apps?.firstOrNull { it.pkg == pkg }?.label ?: if (apps == null) "Loading\u2026" else "Missing"
         }
 
 private fun choices(kind: SlotKind, apps: List<AppEntry>): List<Choice> = when (kind) {
@@ -112,10 +119,11 @@ private fun pick(home: HomeLayout, slot: Slot, id: String): HomeLayout = when (s
 }
 
 @Composable
-private fun SlotPill(x: Int, y: Int, w: Int, label: String, onClick: () -> Unit) {
+private fun SlotPill(x: Int, y: Int, w: Int, label: String, warn: Boolean = false, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Box(Modifier.at(x, y).size(w.dp, 56.dp).pill(fill = p.s2).tap(onClick).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-        Txt(label, 19, 23, p.text, Modifier.fillMaxWidth(), weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 1)
+    val pill = if (warn) Modifier.pill(fill = p.s2, border = p.warn.copy(alpha = .6f)) else Modifier.pill(fill = p.s2)
+    Box(Modifier.at(x, y).size(w.dp, 56.dp).then(pill).tap(onClick).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+        Txt(label, 19, 23, if (warn) p.warn else p.text, Modifier.fillMaxWidth(), weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 1)
     }
 }
 

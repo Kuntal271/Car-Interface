@@ -23,6 +23,8 @@ data class Shortcut(
     val value: String, val unit: String?, val title: String, val subtitle: String, val accent: Boolean = false,
     /** A warning (an overdue service): the value in amber, which wins over [accent]. */
     val warn: Boolean = false,
+    /** Nothing behind the tile yet (no radio app, no Canbox): the value in the dim colour, so it does not promise what it cannot do. */
+    val muted: Boolean = false,
 )
 
 data class HomeContent(
@@ -48,10 +50,12 @@ data class HomeContent(
         /** Real app, before any source is connected: honest placeholders, no invented values. */
         val EMPTY = HomeContent(
             media = null,
-            maps = Shortcut("Navigate", null, "Map and music", "Opens Maps"),
+            maps = Shortcut("Navigate", null, "Where to?", "Opens Maps"),
             // the launcher knows no radio package yet (AppLauncher), so the tile says so before it is tapped
-            radio = Shortcut("FM", null, "No radio app", "On this unit yet"),
-            climate = Shortcut(Fmt.DASH, null, "Not connected", "Needs the Canbox"),      // short: the tile has room for about 16 characters
+            // its tap opens Settings > Home, to put something else in the slot
+            radio = Shortcut("FM", null, "No radio app", "Tap to replace", muted = true),
+            // a word, not a lone dash: the three default tiles read word / state / reason
+            climate = Shortcut("A/C", null, "Not connected", "Needs the Canbox", muted = true),      // short: the tile has room for about 16 characters
         )
 
         /** The Radio tile with demo data on: it opens the demo radio. */

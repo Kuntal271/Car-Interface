@@ -29,7 +29,9 @@ object HomeParts {
      */
     fun tileAction(t: HomeTile, demo: Boolean): HomeAction = when (t) {
         HomeTile.Maps -> HomeAction.Go(Dest.Maps)
-        HomeTile.Radio -> if (demo) HomeAction.Go(Dest.RadioDemo) else HomeAction.Launch("radio")
+        // no radio app can be started on a real unit yet (AppLauncher knows no radio package): the tile says so and its tap offers
+        // Settings > Home to put something else there, instead of a refusal
+        HomeTile.Radio -> if (demo) HomeAction.Go(Dest.RadioDemo) else HomeAction.Edit
         HomeTile.Climate -> HomeAction.Go(Dest.Car)
         HomeTile.Service -> HomeAction.Go(Dest.Diagnostics)
         HomeTile.Mileage, HomeTile.LastTrip, HomeTile.DriveScore -> HomeAction.Go(Dest.Trips)

@@ -13,7 +13,8 @@ import org.junit.Test
 class HomePartsTest {
     @Test fun theRadioTileTakesTheSamePathAsMediaRadio() {
         assertEquals(HomeAction.Go(Dest.RadioDemo), HomeParts.tileAction(HomeTile.Radio, demo = true))
-        assertEquals(HomeAction.Launch("radio"), HomeParts.tileAction(HomeTile.Radio, demo = false))
+        // no radio app can be launched on a real unit yet (AppLauncher): the tile offers to swap itself instead of a refusal
+        assertEquals(HomeAction.Edit, HomeParts.tileAction(HomeTile.Radio, demo = false))
     }
 
     @Test fun theMapsTileGoesWhereTheDockMapsGoes() {
