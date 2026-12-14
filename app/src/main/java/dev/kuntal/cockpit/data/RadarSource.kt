@@ -3,12 +3,13 @@ package dev.kuntal.cockpit.data
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** Parking radar readings. Real source: the Canbox radar frames (types 0x22 / 0x23); until then a mock. */
-interface RadarSource { fun readings(): Flow<Radar> }
+/** Parking radar readings; null while the car has sent no radar frame. Real source: the Canbox radar frames (types 0x22 / 0x23). */
+interface RadarSource { fun readings(): Flow<Radar?> }
 
 /** The radar of whatever Canbox is plugged in: the same frames the Car screen uses. */
 class CanboxRadar(private val canbox: CanboxSource) : RadarSource {
-    override fun readings(): Flow<Radar> = canbox.states().map { it.radar ?: Radar() }
+    // No radar frame is no reading, never "all clear": a Canbox that does not send radar showed a big "Clear" on Parking.
+    override fun readings(): Flow<Radar?> = canbox.states().map { it.radar }
 }
 
 /** Pure sweep for demos and tests: an obstacle approaches from far to close and goes away again, over [periodMs]. */

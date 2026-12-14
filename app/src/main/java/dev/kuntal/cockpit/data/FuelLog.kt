@@ -122,7 +122,9 @@ data class FuelStats(
         fun of(fills: List<FuelFill>, trips: List<TripRecord>, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): FuelStats {
             val f = fills.filter { it.litres.isFinite() && it.litres > 0 }.sortedBy { it.atMs }      // a 0 l fill made Infinity km/l
             val inMonth = f.filter { sameMonth(it.atMs, nowMs, zone) }
-            val pairs = f.zipWithNext()
+            // A pair with no known distance (no odometer, no trip recorded between) says nothing about mileage: its litres counted
+            // against the other pairs' kilometres and the mileage came out far too low.
+            val pairs = f.zipWithNext().filter { (a, b) -> km(a, b, trips) > 0.0 }
             val totalKm = pairs.sumOf { (a, b) -> km(a, b, trips) }
             val burned = pairs.sumOf { it.second.litres }
             val paid = pairs.mapNotNull { it.second.rupees }
@@ -132,7 +134,7 @@ data class FuelStats(
                 kmPerL = (totalKm / burned).takeIf { enough && burned > 0 },
                 // only when every fill in the window has a price: a missing one would make the cost look lower than it is
                 rupeesPerKm = (paid.sum() / totalKm).takeIf { enough && paid.isNotEmpty() && paid.size == pairs.size },
-                lastKmPerL = pairs.lastOrNull()
+                lastKmPerL = f.zipWithNext().lastOrNull()          // the latest fill, even when its distance is unknown (then null)
                     ?.let { (a, b) -> km(a, b, trips).takeIf { it >= MIN_KM }?.let { it / b.litres } }?.takeIf { it <= MAX_KM_PER_L },
                 monthRupees = inMonth.sumOf { it.rupees ?: 0 },
                 monthLitres = inMonth.sumOf { it.litres },
