@@ -3,6 +3,8 @@ package dev.kuntal.cockpit.voice.android
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import dev.kuntal.cockpit.config.ApiKey
+import dev.kuntal.cockpit.config.ApiKeys
 import dev.kuntal.cockpit.voice.core.BrainAnswer
 import dev.kuntal.cockpit.voice.core.BrainFacts
 import dev.kuntal.cockpit.voice.core.BrainMessage
@@ -15,35 +17,21 @@ import java.io.IOException
 import java.net.HttpURLConnection
 
 /**
- * Meg's chat through OpenRouter ([MegBrain] holds the prompt, [BrainWire] the request). Keeps the driver's OpenRouter key
- * (encrypted, in [SecretBox]) and the last few exchanges, forgotten after a pause. [ask] and [report] block: call them off the main
+ * Meg's chat through OpenRouter ([MegHarness] holds the prompt, [BrainWire] the request), with the key from [ApiKeys]. Keeps the
+ * last few exchanges, forgotten after a pause. [ask] and [report] block: call them off the main
  * thread. [cancel] (any thread) cuts off the request in flight, so a barge-in never waits behind an answer nobody wants.
  */
-class BrainClient(private val secrets: SecretBox, private val online: () -> Boolean = { true }) : Brain {
-    @Volatile private var key: String? = null
-    @Volatile private var keyRead = false
+class BrainClient(private val online: () -> Boolean = { true }) : Brain {
     private val history = ArrayList<ChatTurn>()          // guarded by itself
     @Volatile private var lastMs = 0L
     @Volatile private var inFlight: HttpURLConnection? = null
 
-    override val hasKey: Boolean get() = currentKey() != null
-
-    private fun currentKey(): String? {
-        if (!keyRead) { key = secrets.get(SecretBox.OPENROUTER); keyRead = true }
-        return key
-    }
-
-    /** Keeps a pasted key. False when [pasted] is not an OpenRouter key or the unit cannot store it safely. */
-    override fun saveKey(pasted: String?): Boolean {
-        val k = MegBrain.cleanKey(pasted) ?: return false
-        if (!secrets.put(SecretBox.OPENROUTER, k)) return false
-        key = k; keyRead = true
-        return true
-    }
+    /** The key comes from the build ([ApiKeys]): nothing is typed or pasted on the phone. */
+    override val hasKey: Boolean get() = ApiKeys.has(ApiKey.OpenRouter)
 
     /** Meg's answer to [said]: words, commands or both. Blocking. Nothing is remembered until [remember]: a cut-off turn leaves no trace. */
     override fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainAnswer {
-        val k = currentKey() ?: return BrainAnswer.KeyRefused
+        val k = ApiKeys.get(ApiKey.OpenRouter) ?: return BrainAnswer.KeyRefused
         // No network: say so at once, not after the connect timeout.
         if (!online()) return BrainAnswer.Unreachable
         val past = synchronized(history) {
@@ -51,14 +39,11 @@ class BrainClient(private val secrets: SecretBox, private val online: () -> Bool
             history.toList()
         }
         val sent = MegHarness.messages(facts, past, said)
-        return answer(call(k, BrainWire.body(sent), READ_MS), k, sent)
+        return answer(call(k, BrainWire.body(sent), READ_MS), sent)
     }
 
-    private fun answer(r: BrainWire.Reply?, k: String, sent: List<BrainMessage>): BrainAnswer {
-        if (r?.status in REFUSED) {
-            if (r?.status != HTTP_PAYMENT) forgetKey(k)                 // out of credit: the key itself is fine
-            return BrainAnswer.KeyRefused
-        }
+    private fun answer(r: BrainWire.Reply?, sent: List<BrainMessage>): BrainAnswer {
+        if (r?.status in REFUSED) return BrainAnswer.KeyRefused
         val body = r?.body ?: return BrainAnswer.Unreachable
         val turn = runCatching { BrainWire.parse(body) }.getOrNull()
         return if (turn == null) BrainAnswer.Empty else BrainAnswer.Said(turn, sent)
@@ -69,7 +54,7 @@ class BrainClient(private val secrets: SecretBox, private val online: () -> Bool
      * own words. Null when it does not answer in time; the caller then says [happened] itself. Blocking.
      */
     override fun report(first: BrainAnswer.Said, happened: String): BrainReply? {
-        val k = currentKey() ?: return null
+        val k = ApiKeys.get(ApiKey.OpenRouter) ?: return null
         val r = call(k, BrainWire.body(MegHarness.report(first.sent, first.turn, happened), act = false), REPORT_READ_MS) ?: return null
         return r.body?.let { b -> runCatching { BrainWire.parse(b) }.getOrNull() }?.reply
     }
@@ -98,21 +83,14 @@ class BrainClient(private val secrets: SecretBox, private val online: () -> Bool
         null
     }
 
-    /** A refused key is dropped, so the next tap on Chat On reads the clipboard for a new one. */
-    private fun forgetKey(k: String) {
-        if (key != k) return
-        secrets.remove(SecretBox.OPENROUTER); key = null
-    }
-
     companion object {
         const val CONNECT_MS = 3_000
         /** A spoken reply that takes longer than this is no longer a conversation; she says she cannot reach her chat. */
         const val READ_MS = 6_000
         /** The second round only rephrases a result she already has: past this she says the result as it is. */
         const val REPORT_READ_MS = 3_000
-        private const val HTTP_PAYMENT = 402
         /** Unauthorised, out of credit, forbidden: the key, not the network. */
-        private val REFUSED = setOf(401, HTTP_PAYMENT, 403)
+        private val REFUSED = setOf(401, 402, 403)
 
         /** Whether the unit has a network that reaches the internet; true when it cannot tell. */
         fun online(ctx: Context): () -> Boolean = {

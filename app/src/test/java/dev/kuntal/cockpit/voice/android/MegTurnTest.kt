@@ -84,7 +84,6 @@ class MegTurnTest {
         val remembered = mutableListOf<Pair<String, String>>()
         val happened = mutableListOf<String>()
         @Volatile var cancels = 0
-        override fun saveKey(pasted: String?) = false
         override fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainAnswer {
             gate?.await(WAIT_S, TimeUnit.SECONDS)
             return answer(said)

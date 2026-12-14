@@ -41,7 +41,6 @@ interface WakeEar {
 /** The chat model ([BrainClient]). [ask] and [report] block: called off the main thread. */
 interface Brain {
     val hasKey: Boolean
-    fun saveKey(pasted: String?): Boolean
     fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainAnswer
     fun report(first: BrainAnswer.Said, happened: String): BrainReply?
     fun remember(said: String, meg: String, nowMs: Long)

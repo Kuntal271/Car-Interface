@@ -103,17 +103,16 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /** Set by the app while it is composed. A screen asked for while the app was behind Maps opens once it is back. */
     @Volatile var host: MegHost? = null
         set(h) { field = h; if (h != null) effects.arrived(h) }
-    private val secrets = SecretBox(ctx)
     private val settings = SettingsStore.get(ctx)
     /** Settings > Meg > Chat, read from the stored settings each time (she also runs from her service with no screen open). */
     private val chat: Boolean get() = settings.flow.value.megChat
-    private val voices = MegVoiceChoice(settings, secrets, main)
+    private val voices = MegVoiceChoice(settings)
     /** What Settings > Meg shows under Voice: the voice she really speaks with, and why when it is not the one picked. */
     val voiceStatus: StateFlow<VoiceStatus> = voices.status
     private val cloudSpeaker by lazy { MegSpeaker(ctx, voices::cloudVoice, voices::said) }
     private val speech: Ears = parts.ears ?: SpeechInput(ctx)
     private val speaker: Mouth = parts.mouth ?: cloudSpeaker
-    private val brain: Brain = parts.brain ?: BrainClient(secrets, BrainClient.online(ctx))
+    private val brain: Brain = parts.brain ?: BrainClient(BrainClient.online(ctx))
     // WakeWord already hands the wake to the main thread and drops it when paused meanwhile: a second post let a car alert start
     // in between, which the wake then cut off.
     private val wake: WakeEar = parts.wake ?: WakeWord(ctx, onWake = { begin(byVoice = true) }, onStatus = { s -> _wakeStatus.value = s })
@@ -146,10 +145,13 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /** Arms "Hey Meg". Called when the app starts and after every turn. */
     fun arm() { if (_ui.value == MegUi.Idle) armWake() }
 
-    /** Settings > Meg > Voice: picks [v] and says a line in it (see [MegVoiceChoice.pick]). */
-    fun pickVoice(v: String, clipboard: () -> String?) {
-        announce("Meg's voice", voices.pick(v, clipboard, cloudSpeaker::keyRejected), Mood.Warm)
+    init {
+        // Keys pasted from the clipboard by older versions: every key now comes from the build (config/ApiKeys.kt).
+        ctx.deleteSharedPreferences(LEGACY_SECRETS)
     }
+
+    /** Settings > Meg > Voice: picks [v] and says a line in it (see [MegVoiceChoice.pick]). */
+    fun pickVoice(v: String) = announce("Meg's voice", voices.pick(v), Mood.Warm)
 
     /** Settings > Meg: the voice status, worked out afresh (reads the stored key once). */
     fun refreshVoice() = voices.refresh()
@@ -296,10 +298,10 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     private val sparks = java.util.Random()
 
-    /** Settings > Meg > Chat. Turning it on with no key yet takes an OpenRouter key from the clipboard (only then is it read). */
-    fun setChat(on: Boolean, clipboard: () -> String?) {
+    /** Settings > Meg > Chat. */
+    fun setChat(on: Boolean) {
         if (chat != on) settings.update { it.copy(megChat = on) }
-        if (on) announce("Meg's chat", if (brain.hasKey || brain.saveKey(clipboard())) MegBrain.CHAT_ON else MegBrain.NEEDS_KEY, Mood.Warm)
+        if (on) announce("Meg's chat", if (brain.hasKey) MegBrain.CHAT_ON else MegBrain.NEEDS_KEY, Mood.Warm)
     }
 
     private fun missed(code: Int) {
@@ -479,6 +481,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     companion object {
         const val LINGER_MS = 2_500L
+        private const val LEGACY_SECRETS = "meg_secrets"
         /** A question asked again this many times without an answer is dropped. */
         const val MAX_REASKS = 2
         const val CALL_POLL_MS = WakeArming.POLL_MS

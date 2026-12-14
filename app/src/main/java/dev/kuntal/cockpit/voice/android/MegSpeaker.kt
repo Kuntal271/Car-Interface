@@ -107,9 +107,6 @@ class MegSpeaker(
         )
     }
 
-    /** Whether ElevenLabs turns the key down. Blocking. */
-    fun keyRejected(key: String): Boolean = cloud.rejects(key)
-
     private fun speakNow(u: Utterance) {
         pending = u.onDone
         val e = tts ?: return finish()               // shut down while it waited: nothing to speak with

@@ -72,9 +72,6 @@ class MegBrainTest {
     }
 
     @Test fun keysAndTheGate() {
-        assertEquals("sk-or-v1-0123456789abcdef0123", MegBrain.cleanKey(" sk-or-v1-0123456789abcdef0123\n"))
-        assertNull(MegBrain.cleanKey("sk_0123456789abcdef0123456789"))
-        assertNull(MegBrain.cleanKey(null))
         val said = "I'm so bored stuck in this traffic"
         assertNull(LocalGrammar.parse(said))
         assertFalse(ReplyGate.replies(byVoice = true, answering = false, said, null))
