@@ -63,6 +63,7 @@ import dev.kuntal.cockpit.data.ServiceDue
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.Shortcut
 import dev.kuntal.cockpit.data.SourceKind
+import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.Standby
 import dev.kuntal.cockpit.data.TempUnit
 import dev.kuntal.cockpit.data.TripSelection
@@ -247,7 +248,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         if (settings.standbyMin == 0) return@LaunchedEffect            // standby off (the default): no 10 s timer at all (PERF-23)
         while (true) {
             delay(10_000)
-            if (screen != Dest.Standby && screen != Dest.Boot && Standby.shouldSleep(SystemClock.elapsedRealtime() - touch[0], settings.standbyMin, state.value.sample?.speedKmh)) sleep()
+            if (screen != Dest.Standby && screen != Dest.Boot && Standby.shouldSleep(SystemClock.elapsedRealtime() - touch[0], settings.standbyMin, standbySpeed(state.value))) sleep()
         }
     }
     fun go(d: Dest) = when (d) {
@@ -574,6 +575,9 @@ private fun rememberNight(look: NightLook, canbox: State<CanboxState?>): State<B
 }
 
 private const val NIGHT_CHECK_MS = 30_000L
+
+/** The speed Standby goes by: a link lost mid-drive counts as moving (no reading is not proof of being parked). */
+private fun standbySpeed(s: VehicleUiState): Double? = s.sample?.speedKmh ?: if (s.link == Link.Lost) Standby.MOVING_KMH else null
 
 /** What the Night tile says when it overrides an automatic look, so the driver knows it will not stay that way. */
 private fun nightNotice(look: NightLook, night: Boolean, overridden: Boolean): String {
