@@ -91,14 +91,16 @@ earlier versions stored; never rename an id. Until that hookup merges, `paletteF
 
 ## Touched outside my area
 
-Nothing in other teams' files. New test files: `ui/theme/PaletteContrastTest.kt`, `ui/components/ComponentBreakerTest.kt`.
+`ui/screens/ThemeChoices.kt` (team settings): the one-line hookup they asked for, `all = Themes.all.map { ... }`, after the
+lead merged settings into the integration branch and asked us to merge it in; and in `settings/SettingsModelTest.kt` the
+"unknown theme from a newer version" example id changed from "Aurora" (now a real theme) to "FromTheFuture". New test files: `ui/theme/PaletteContrastTest.kt`, `ui/components/ComponentBreakerTest.kt`.
 Docs: `docs/design/REVIEW.md`, this report.
 
 ## Requests to other teams
 
 The full list, per screen with P0/P1/P2, file, line and exact change, is `docs/design/REVIEW.md`. The ones that matter most:
 
-1. **Settings** (`ThemeChoices.kt`): the one-line hookup above, so the picker offers all six looks.
+1. **Settings**: done by us (see above); the picker now offers all six looks. With six cards the theme row scrolls and the third card is cut at the card edge with no hint (render checked): give the row an end fade, or lay the six looks out as a 3 x 2 grid on their own row.
 2. **Screens** `EngineSoundUi.kt` L42: drop `hit = 28` (the slider now enforces 56; there is room for 76 by moving the chips up 6).
    With style Off, pass `onFrac = null` and draw "Level" in `p.dim`.
 3. **Screens** `RadioScreen.kt` L83-87: a frequency of 100 MHz or more overprints the station name; move the right column to x 500

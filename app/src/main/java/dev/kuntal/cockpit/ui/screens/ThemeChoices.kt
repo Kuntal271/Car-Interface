@@ -2,9 +2,8 @@ package dev.kuntal.cockpit.ui.screens
 
 import androidx.compose.runtime.Immutable
 import dev.kuntal.cockpit.data.ThemeId
-import dev.kuntal.cockpit.ui.theme.FordPalette
-import dev.kuntal.cockpit.ui.theme.MidnightPalette
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.Themes
 
 /** One look the driver can pick in Settings > Display: its stored id, the name on the picker, and the palette it draws with. */
 @Immutable
@@ -18,10 +17,7 @@ data class ThemeChoice(val id: ThemeId, val name: String, val palette: Palette)
  * `Themes.all.map { ThemeChoice(ThemeId(it.id), it.name, it.palette) }`. Nothing else changes.
  */
 object ThemeChoices {
-    val all: List<ThemeChoice> = listOf(
-        ThemeChoice(ThemeId.Ford, "Ford", FordPalette),
-        ThemeChoice(ThemeId.Midnight, "Midnight", MidnightPalette),
-    )
+    val all: List<ThemeChoice> = Themes.all.map { ThemeChoice(ThemeId(it.id), it.name, it.palette) }
 
     /** The theme for [id], or the first (the default look) when this version does not know it. */
     fun resolve(id: ThemeId): ThemeChoice = all.firstOrNull { it.id == id } ?: all.first()

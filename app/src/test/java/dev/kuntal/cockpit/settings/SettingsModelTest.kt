@@ -96,9 +96,9 @@ class OlderFileTest {
 
 class ThemeSettingTest {
     @Test fun aThemeFromANewerVersionIsKeptAndDrawnAsTheDefault() {
-        val s = Settings.fromMap(mapOf("theme" to "Aurora"))
-        assertEquals("kept for the version that knows it", "Aurora", s.theme.id)
-        assertEquals("Aurora", Settings.fromMap(s.toMap()).theme.id)
+        val s = Settings.fromMap(mapOf("theme" to "FromTheFuture"))
+        assertEquals("kept for the version that knows it", "FromTheFuture", s.theme.id)
+        assertEquals("FromTheFuture", Settings.fromMap(s.toMap()).theme.id)
         assertEquals("drawn and marked as the default", dev.kuntal.cockpit.data.ThemeId.DEFAULT,
             dev.kuntal.cockpit.ui.screens.ThemeChoices.resolve(s.theme).id)
     }
