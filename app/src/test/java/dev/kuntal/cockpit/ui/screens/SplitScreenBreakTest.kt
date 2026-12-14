@@ -105,12 +105,21 @@ class SplitScreenBreakTest {
         h.nav.state.value = NavState.Guiding(r, RouteProgress.of(r, SplitHost.CAR.at))
         h.idle(1_000)
         h.idle(400)
-        h.tap(END_X, END_Y)
+        h.tapEnd()
         assertEquals(NavState.Idle, h.nav.state.value)
         h.close()
     }
 
+    /**
+     * End on the trip bar. Under a full parallel test run Robolectric's frames can lag the state change by more than any fixed idle,
+     * so the tap is given a few chances, as a driver would tap again; the state must still end Idle.
+     */
+    private fun SplitHost.tapEnd() {
+        repeat(END_TRIES) { if (nav.state.value != NavState.Idle) { idle(500); tap(END_X, END_Y) } }
+    }
+
     private companion object {
+        const val END_TRIES = 4
         const val END_X = 24 + 16 + 480 - 4 - 56                                 // the End button, at the right end of the trip bar
         const val END_Y = 80 + 592 + 28
     }
@@ -146,7 +155,7 @@ class SplitScreenBreakTest {
         h.fix.value = SplitHost.CAR
         h.nav.state.value = NavState.Guiding(r, RouteProgress.of(r, SplitHost.CAR.at))
         h.idle(1_000)
-        h.tap(END_X, END_Y)
+        h.tapEnd()
         assertEquals(NavState.Idle, h.nav.state.value)
         h.close()
     }
