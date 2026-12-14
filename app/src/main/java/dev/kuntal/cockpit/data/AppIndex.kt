@@ -9,7 +9,34 @@ data class AppEntry(val label: String, val pkg: String, val activity: String)
 
 object AppIndex {
     private val collator: Collator = Collator.getInstance(Locale.ROOT).apply { strength = Collator.PRIMARY }       // a = A = a-acute for ordering
-    private val order = Comparator<AppEntry> { a, b -> collator.compare(a.label, b.label).takeIf { it != 0 } ?: a.pkg.compareTo(b.pkg) }
+    private val RUNS = Regex("\\d+|\\D+")
+
+    /**
+     * Labels in the order a person reads them: runs of digits compare as numbers ("Radio 2" before "Radio 11"; plain text order put
+     * "App 11" between "App 109" and "App 110"), the rest through the collator.
+     */
+    internal fun compareLabels(a: String, b: String): Int {
+        val ra = RUNS.findAll(a).map { it.value }.toList(); val rb = RUNS.findAll(b).map { it.value }.toList()
+        for (i in 0 until minOf(ra.size, rb.size)) {
+            val x = ra[i]; val y = rb[i]
+            // a number run before a text run, always: letting the collator place "10" against text that sorts among the digits
+            // (Arabic-Indic digits are text here) could make a cycle, and the sort then throws
+            val dx = x[0].isAsciiDigit(); val dy = y[0].isAsciiDigit()
+            val c = if (dx && dy) compareNumbers(x, y) else if (dx != dy) (if (dx) -1 else 1) else collator.compare(x, y)
+            if (c != 0) return c
+        }
+        return ra.size.compareTo(rb.size)
+    }
+
+    /** Two digit runs by value, however long ("007" = "7"; a 40-digit run does not overflow). */
+    private fun compareNumbers(x: String, y: String): Int {
+        val a = x.trimStart('0'); val b = y.trimStart('0')
+        return if (a.length != b.length) a.length.compareTo(b.length) else a.compareTo(b)
+    }
+
+    private fun Char.isAsciiDigit() = this in '0'..'9'
+
+    private val order = Comparator<AppEntry> { a, b -> compareLabels(a.label, b.label).takeIf { it != 0 } ?: a.pkg.compareTo(b.pkg) }
 
     private val MARKS = Regex("\\p{M}+")          // compiled once: it used to be rebuilt for every label on every keystroke
 
@@ -25,16 +52,20 @@ object AppIndex {
 
     fun clampQuery(q: String): String = q.take(MAX_QUERY)
 
-    /** Everything except this launcher, sorted by label (case-insensitive), then package. */
+    /**
+     * Everything except this launcher, once each, sorted by label (case-insensitive), then package. A package manager can list the
+     * same activity twice (a work profile, an app updating mid-query); the grid keys its tiles by package and activity and a
+     * duplicate key crashes it.
+     */
     fun visible(apps: List<AppEntry>, own: String): List<AppEntry> =
-        apps.filter { it.pkg != own }.sortedWith(order)
+        apps.filter { it.pkg != own }.distinctBy { it.pkg to it.activity }.sortedWith(order)
 
     /**
      * An app list prepared for searching: sorted once, search keys computed once. Build it when the list changes (remember(apps)),
      * then call [filter] per keystroke, which is a plain substring scan over precomputed strings (no collator, no Normalizer).
      */
     class Search(apps: List<AppEntry>) {
-        private val sorted = apps.sortedWith(order)
+        private val sorted = apps.distinctBy { it.pkg to it.activity }.sortedWith(order)      // the grid's keys must be unique
         private val keys = sorted.map { key(it.label) }
 
         /** Case-insensitive substring search. Labels that start with the query come first, then the rest; each group alphabetical. */

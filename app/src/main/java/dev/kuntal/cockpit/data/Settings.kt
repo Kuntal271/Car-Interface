@@ -19,6 +19,7 @@ data class Settings(
     val pressureUnit: PressureUnit = PressureUnit.BAR,
     val tempUnit: TempUnit = TempUnit.C,
     val source: SourceKind = SourceKind.Simulator,
+    val lastObd: SourceKind = SourceKind.ObdTcp,   // the adapter last used, so "Simulator off" (quick panel) goes back to it; kept by [sanitized]
     val tcpHost: String = DEFAULT_HOST,
     val tcpPort: Int = DEFAULT_PORT,
     val btAddress: String = "",
@@ -44,6 +45,10 @@ data class Settings(
     val engineStyle: EngineStyle = EngineStyle.Off,        // the synthetic engine note (Sound > Engine sound); off by default
     val engineVolume: Int = EngineSoundLevel.DEFAULT,      // its level, 0..100, on top of the media volume
 ) {
+    /** The adapter "Simulator off" returns to, or null when that is Bluetooth and no adapter has been chosen yet. */
+    val realSource: SourceKind?
+        get() = lastObd.takeIf { it != SourceKind.ObdBluetooth || btAddress.isNotBlank() }
+
     /** Changes only when the connection itself would have to change: theme and units never reconnect. */
     val sourceKey: String
         get() = when (source) {
@@ -57,6 +62,7 @@ data class Settings(
         val red = redlineRpm.coerceIn(3000, tach)
         val shift = shiftRpm.coerceIn(2000, red)
         return copy(
+            lastObd = if (source != SourceKind.Simulator) source else lastObd.takeIf { it != SourceKind.Simulator } ?: SourceKind.ObdTcp,
             tachMaxRpm = tach, redlineRpm = red, shiftRpm = shift,
             speedScaleKmh = speedScaleKmh.coerceIn(120, 300),
             standbyMin = if (standbyMin in Standby.CHOICES) standbyMin else 0,
@@ -66,13 +72,14 @@ data class Settings(
             btName = cleanName(btName),
             engineVolume = engineVolume.coerceIn(0, EngineSoundLevel.MAX),
             megVoice = megVoice.takeIf { it == CloudVoices.PHONE || CloudVoices.of(it) != null } ?: CloudVoices.DEFAULT,
+            splitLeft = cleanPkg(splitLeft, SPLIT_LEFT), splitRight = cleanPkg(splitRight, SPLIT_RIGHT),
         )
     }
 
     fun toMap(): Map<String, String> = mapOf(
         "theme" to theme.name, "clock" to clock.name, "motion" to motion.name,
         "speed" to speedUnit.name, "pressure" to pressureUnit.name, "temp" to tempUnit.name,
-        "source" to source.name, "tcpHost" to tcpHost, "tcpPort" to tcpPort.toString(), "bt" to btAddress, "btName" to btName,
+        "source" to source.name, "lastObd" to lastObd.name, "tcpHost" to tcpHost, "tcpPort" to tcpPort.toString(), "bt" to btAddress, "btName" to btName,
         "redline" to redlineRpm.toString(), "tach" to tachMaxRpm.toString(), "shift" to shiftRpm.toString(), "speedScale" to speedScaleKmh.toString(),
         "perfOverlay" to perfOverlay.toString(),
         "demoData" to demoData.toString(), "bootSplash" to bootSplash.toString(), "standbyMin" to standbyMin.toString(),
@@ -91,6 +98,7 @@ data class Settings(
         const val MAX_HOST = 253              // longest valid DNS name; a pasted megabyte used to be stored, drawn on every redraw and resolved on every keystroke
         const val MAX_BT_NAME = 64
         const val MAX_BT_ADDRESS = 17         // AA:BB:CC:DD:EE:FF
+        const val MAX_PKG = 255               // Android's own limit for a package name
 
         // Settings come from SharedPreferences and (debug builds) launch extras, names from other devices: nothing in them is trusted.
         private val MAC = Regex("^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
@@ -107,10 +115,20 @@ data class Settings(
             raw.filter { Character.getType(it).let { t -> t != Character.CONTROL.toInt() && t != Character.FORMAT.toInt() && t != Character.LINE_SEPARATOR.toInt() && t != Character.PARAGRAPH_SEPARATOR.toInt() } }
                 .trim().take(64)
 
+        private val PACKAGE = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
+
+        /**
+         * An Android package name (the side-by-side pair), else [default]. The pair is matched against the app list and handed to
+         * the system as a package: a stored megabyte or a name with spaces used to be kept and searched for on every Apps visit.
+         */
+        internal fun cleanPkg(raw: String, default: String): String = raw.trim().takeIf { it.length <= MAX_PKG && PACKAGE.matches(it) } ?: default
+
         private inline fun <reified E : Enum<E>> Map<String, String>.enum(key: String, default: E): E =
             enumValues<E>().firstOrNull { it.name == this[key] } ?: default
 
-        private fun Map<String, String>.bool(key: String, default: Boolean): Boolean = this[key]?.toBooleanStrictOrNull() ?: default
+        /** "true" / "false" in any case and with stray spaces (a hand-edited or older file); anything else is the default. */
+        private fun Map<String, String>.bool(key: String, default: Boolean): Boolean =
+            this[key]?.trim()?.lowercase()?.toBooleanStrictOrNull() ?: default
 
         private fun Map<String, String>.text(key: String, default: String): String = this[key] ?: default
 
@@ -119,7 +137,7 @@ data class Settings(
             return Settings(
                 theme = m.enum("theme", d.theme), clock = m.enum("clock", d.clock), motion = m.enum("motion", d.motion),
                 speedUnit = m.enum("speed", d.speedUnit), pressureUnit = m.enum("pressure", d.pressureUnit), tempUnit = m.enum("temp", d.tempUnit),
-                source = m.enum("source", d.source),
+                source = m.enum("source", d.source), lastObd = m.enum("lastObd", d.lastObd),
                 tcpHost = m["tcpHost"] ?: d.tcpHost, tcpPort = m["tcpPort"]?.toIntOrNull() ?: d.tcpPort,
                 btAddress = m.text("bt", d.btAddress), btName = m.text("btName", d.btName),
                 redlineRpm = m["redline"]?.toIntOrNull() ?: d.redlineRpm, tachMaxRpm = m["tach"]?.toIntOrNull() ?: d.tachMaxRpm,

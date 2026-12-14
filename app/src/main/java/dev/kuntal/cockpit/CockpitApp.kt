@@ -76,6 +76,7 @@ import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.pill
 import dev.kuntal.cockpit.ui.screens.AppsScreen
+import dev.kuntal.cockpit.ui.screens.rememberInstalledApps
 import dev.kuntal.cockpit.ui.screens.BootScreen
 import dev.kuntal.cockpit.ui.screens.CarScreen
 import dev.kuntal.cockpit.ui.screens.DemoCall
@@ -396,7 +397,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         )
                     }
                     Dest.Apps -> {
-                        val apps by produceState(InstalledApps.lastQuery) { value = withContext(Dispatchers.IO) { InstalledApps.query(ctx) } }
+                        val loaded by rememberInstalledApps()
+                        val apps = loaded.orEmpty()
                         var recents by remember { mutableStateOf(InstalledApps.recents(ctx)) }
                         val pair = remember(apps, settings.splitLeft, settings.splitRight) {
                             val l = apps.firstOrNull { it.pkg == settings.splitLeft }
@@ -408,7 +410,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             if (out != SplitOutcome.Windows) notice = SplitReplies(Lang.En).said(SplitResult(out, l.label, r.label))
                         }
                         AppsScreen(
-                            apps, recents,
+                            apps, recents, loading = loaded == null,
                             onLaunch = { a ->
                                 if (InstalledApps.launch(ctx, a)) { InstalledApps.remember(ctx, a.pkg); recents = InstalledApps.recents(ctx) }
                                 else notice = "Couldn't open ${a.label}"
@@ -425,7 +427,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     }
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
                     Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
-                    Dest.Projection -> ProjectionDemoScreen { launch("maps", "navigation") }
+                    Dest.Projection -> ProjectionDemoScreen({ launch("maps", "navigation") }) { notice = it }
                     Dest.Split -> SplitScreen(splitMap, data.media) { launch("media", "media") }
                     Dest.Boot -> BootScreen { screen = returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home }
                     Dest.Standby -> StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
@@ -439,7 +441,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     onNight = { night = !night }, onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
                     onDashcam = { quick = false; launch("dashcam", "dash cam") },
                     onSimulator = {
-                        val real = when { settings.tcpHost.isNotBlank() -> SourceKind.ObdTcp; settings.btName.isNotBlank() -> SourceKind.ObdBluetooth; else -> null }
+                        val real = settings.realSource      // the adapter last used: the host is never blank, so it used to be Wi-Fi every time
                         if (settings.source == SourceKind.Simulator) { if (real == null) notice = "Choose an OBD adapter in Settings first" else vm.settings.update { it.copy(source = real) } }
                         else vm.settings.update { it.copy(source = SourceKind.Simulator) }
                     },

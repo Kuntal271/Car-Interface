@@ -39,6 +39,7 @@ import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Memory
 import dev.kuntal.cockpit.voice.core.MemoryReplies
 import dev.kuntal.cockpit.voice.core.WakeCheck
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -74,7 +75,8 @@ private fun VoiceRow(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: 
             hooks?.voice?.pick(v) { clipText(ctx) }
         }
     }
-    Txt(status.line(), 18, 22, if (status.warn) p.warn else p.dim, Modifier.at(X, VOICE_Y + 74).width(708.dp), maxLines = 1)
+    // two lines: "ElevenLabs refused the key. Copy a new one and tap the voice again" was cut off at its instruction
+    Txt(status.line(), 18, 22, if (status.warn) p.warn else p.dim, Modifier.at(X, VOICE_Y + 74).width(708.dp), maxLines = 2)
     Box(Modifier.at(X, VOICE_Y + VOICE_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
 }
 
@@ -96,7 +98,7 @@ private fun WakeRow(wake: StateFlow<WakeCheck>?, retry: () -> Unit) = Box(Modifi
                 .background(if (lit) p.accent else p.s2, androidx.compose.foundation.shape.RoundedCornerShape(3.dp)))
         }
     } else if (c.status != "paused" && c.status != "loading" && c.status != "downloading") {
-        PillBtn(X + 512, WAKE_Y + 24, 196, "Try again", retry, h = 48, size = 19)
+        PillBtn(X + 512, WAKE_Y + 20, 196, "Try again", retry, h = 56, size = 19)
     }
     Box(Modifier.at(X, WAKE_Y + WAKE_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
 }
@@ -129,12 +131,14 @@ private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
     var version by remember { mutableIntStateOf(0) }
     var armed by remember { mutableStateOf(false) }
     val list = remember(notes, version) { notes?.all().orEmpty() }
-    Txt("Notes", 21, 26, p.text, Modifier.at(X, NOTES_Y), weight = FontWeight.SemiBold)
-    Txt("Kept on this unit only", 18, 22, p.dim, Modifier.at(X, NOTES_Y + 28))
+    // "Tap to confirm" stands down by itself: left armed, a tap minutes later wiped every note at once
+    LaunchedEffect(armed) { if (armed) { delay(CONFIRM_MS); armed = false } }
+    // the page title already says "Meg's notes": a second "Notes" heading under it only repeated it
+    Txt("Kept on this unit only. Delete one here, or say \u201Cforget that\u201D", 18, 22, p.dim, Modifier.at(X, NOTES_Y + 14))
     if (list.isNotEmpty()) {
         PillBtn(X + 512, NOTES_Y - 2, 196, if (armed) "Tap to confirm" else "Forget all", {
             if (armed) { notes?.delete(list.map { it.id }.toSet()); version++; armed = false } else armed = true
-        }, h = 48, size = 19)
+        }, h = 56, size = 19)
     }
     if (list.isEmpty()) {
         Txt("Nothing yet. Say “remember I parked on level 3”, then ask “where did I park?”", 19, 24, p.dim,
@@ -160,9 +164,10 @@ private const val X = 412
 private const val WAKE_Y = 150
 private const val WAKE_H = 96
 private const val VOICE_Y = WAKE_Y + WAKE_H
-private const val VOICE_H = 108                 // the chips, and under them the voice she really speaks with
+private const val VOICE_H = 128                 // the chips, and under them (up to two lines) the voice she really speaks with
 private const val NOTES_Y = 150
 private const val METER_X = 568
 private const val BAR_STEP = 14
 private const val ROWS = 6
+private const val CONFIRM_MS = 4_000L
 private const val ROW_H = 72
