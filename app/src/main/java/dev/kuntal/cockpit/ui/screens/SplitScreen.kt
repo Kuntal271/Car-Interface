@@ -222,12 +222,13 @@ private fun SearchFollowsNav(nav: Navigator, state: NavState, open: (Boolean) ->
 private fun Chrome(
     m: SplitMap, nav: NavState, g: NavGuide?, fix: GeoFix?, loc: LocationState, askDestination: () -> Unit, search: () -> Unit,
 ) = Box(Modifier.fillMaxSize()) {
-        if (loc.allowed) MapButtons(m.camera, fix != null)
+        if (loc.allowed && fix != null) MapButtons(m.camera, true)
         Attribution(m.camera.status)
         val cardH = when {
             g != null -> { GoogleTurnCard(g, m.arrow, m.openMaps); TURN_H }
             nav != NavState.Idle -> { NavCard(nav, m.nav); if (nav is NavState.Guiding) TURN_H else STATUS_H }
-            else -> { WhereTo(askDestination, search); WHERE_H }
+            loc.allowed -> { WhereTo(askDestination, search); WHERE_H }
+            else -> 0
         }
         Notes(m, nav, g, fix, loc.allowed && loc.enabled, 16 + cardH + 8)
         BottomBar(m, nav, fix, g)
@@ -397,7 +398,7 @@ private fun thenStep(route: Route, progress: RouteProgress?): Step? {
 private fun Note(y: Int, text: String, color: Color, action: String? = null, onAction: () -> Unit = {}, warn: Boolean = false, turn: Turn? = null) {
     val p = LocalPalette.current
     Row(
-        Modifier.at(16, y).height(if (action != null) BTN.dp else NOTE_H.dp)
+        Modifier.at(16, y).height(if (action != null) (BTN + 8).dp else NOTE_H.dp)
             .pill(fill = if (warn) p.warn.copy(alpha = .16f) else p.s2, border = if (warn) p.warn.copy(alpha = .4f) else p.hair)
             .padding(start = 18.dp, end = if (action != null) 4.dp else 18.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
@@ -405,8 +406,8 @@ private fun Note(y: Int, text: String, color: Color, action: String? = null, onA
         Txt(text, 18, 22, color, weight = FontWeight.SemiBold, maxLines = 1)
         if (turn != null) TurnArrow(turn, p.text, Modifier.size(28.dp))
         if (action != null) {
-            Box(Modifier.size(96.dp, 48.dp).pill(fill = p.s3, border = p.hair).tap(onAction), contentAlignment = Alignment.Center) {
-                Txt(action, 19, 23, p.text, weight = FontWeight.SemiBold)
+            Box(Modifier.size(112.dp, BTN.dp).pill(fill = p.s3, border = p.hair).tap(onAction), contentAlignment = Alignment.Center) {
+                Txt(action, 20, 24, p.text, weight = FontWeight.SemiBold)
             }
         }
     }
@@ -418,7 +419,7 @@ private fun BottomBar(m: SplitMap, nav: NavState, fix: GeoFix?, google: NavGuide
     val g = nav as? NavState.Guiding
     val progress = g?.progress ?: g?.route?.let { r -> fix?.let { RouteProgress.of(r, it.at) } }
     when {
-        google != null -> TripBar(null, "Google Maps", google.eta, "Maps", m.openMaps)
+        google != null -> TripBar(google.etaLead, "Google Maps", google.etaRest, "Open Maps", m.openMaps)
         g != null && progress != null -> {
             val miles = LocalSettings.current.speedUnit == SpeedUnit.MPH
             val sub = RouteWords.distance(progress.leftM, miles) + " · " + arrival(progress.leftS)
@@ -448,12 +449,12 @@ private fun TripBar(lead: String?, where: String, sub: String?, action: String, 
         Modifier.at(16, BOTTOM_Y - 4).size(TRIP_W.dp, TRIP_H.dp).pill(fill = p.s1, border = p.hair).padding(start = 24.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (lead != null) Txt(lead, 26, 30, p.cyan, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, maxLines = 1)
+        if (lead != null) Txt(lead, 30, 34, p.cyan, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, maxLines = 1)
         androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
-            Txt(where, 18, 22, p.text, weight = FontWeight.SemiBold, maxLines = 1)
-            if (sub != null) Txt(sub, 16, 20, p.dim, maxLines = 1)
+            Txt(where, 20, 24, p.text, weight = FontWeight.SemiBold, maxLines = 1)
+            if (sub != null) Txt(sub, 18, 22, p.text.copy(alpha = .8f), maxLines = 1)
         }
-        Box(Modifier.size(112.dp, BTN.dp).pill(fill = p.s3, border = p.hair).tap(onAction), contentAlignment = Alignment.Center) {
+        Box(Modifier.size((if (action.length > 4) 136 else 112).dp, BTN.dp).pill(fill = p.s3, border = p.hair).tap(onAction), contentAlignment = Alignment.Center) {
             Txt(action, 20, 24, p.text, weight = FontWeight.SemiBold)
         }
     }
@@ -469,7 +470,8 @@ private fun GoogleTurnCard(g: NavGuide, arrow: StateFlow<Bitmap?>, openMaps: () 
         if (image != null) {
             Image(image, "Next turn", Modifier.at(24, 20).size(88.dp), colorFilter = ColorFilter.tint(p.text))
         } else {
-            TurnArrow(Turn.Straight, p.text, Modifier.at(24, 20).size(88.dp))
+            val turn = g.turn
+            if (turn != null) TurnArrow(turn, p.text, Modifier.at(24, 20).size(88.dp)) else Icon(Ic.Nav, 64, p.text, Modifier.at(36, 32))
         }
         TurnText(g.distance, g.instruction, p.text)
     }
@@ -480,8 +482,8 @@ private fun GoogleTurnCard(g: NavGuide, arrow: StateFlow<Bitmap?>, openMaps: () 
 private fun TurnText(distance: String?, instruction: String, color: Color) = Box(Modifier.fillMaxSize()) {
     val textX = 136
     val textW = CARD_W - textX - 24
-    distance?.let { Txt(it, 50, 56, color, Modifier.at(textX, 8).width(textW.dp), CockpitFonts.Condensed, FontWeight.SemiBold, maxLines = 1) }
-    Txt(instruction, 22, 26, color, Modifier.at(textX, if (distance != null) 64 else 38).width(textW.dp), maxLines = 2)
+    distance?.let { Txt(it, 50, 56, color, Modifier.at(textX, 14).width(textW.dp), CockpitFonts.Condensed, FontWeight.SemiBold, maxLines = 1) }
+    Txt(instruction, 22, 26, color, Modifier.at(textX, if (distance != null) 70 else 38).width(textW.dp), maxLines = 2)
 }
 
 /** Our own navigation's card: the next turn while guiding, or what is happening (finding a route, failed, arrived). */
@@ -492,7 +494,7 @@ private fun NavCard(s: NavState, nav: Navigator) {
         when (s) {
             is NavState.Guiding -> GuideTurn(s)
             is NavState.Planning -> StatusCard(null, if (s.waitingForGps) "Waiting for GPS…" else "Finding a route…", "to ${s.to.name}", "Cancel", nav::stop)
-            is NavState.Failed -> StatusCard(Ic.Route, failText(s.why), "to ${s.to.name}", "Cancel", nav::stop, "Retry", nav::retry)
+            is NavState.Failed -> StatusCard(Ic.Warn, failText(s.why), "to ${s.to.name}", "Cancel", nav::stop, "Retry", nav::retry)
             is NavState.Arrived -> StatusCard(Ic.Flag, "You have arrived", s.to.name, "Done", nav::stop)
             NavState.Idle -> Unit
         }
@@ -511,7 +513,7 @@ private fun GuideTurn(s: NavState.Guiding) = Box(Modifier.fillMaxSize()) {
 
 private fun failText(why: NetFail) = when (why) {
     NetFail.Offline -> "No internet · retrying…"
-    NetFail.Server -> "Route service not responding"
+    NetFail.Server -> "Route service is down"
     NetFail.NotFound -> "No driving route"
 }
 
@@ -521,7 +523,7 @@ private fun StatusCard(
     ic: Ic?, title: String, detail: String, action: String, onAction: () -> Unit, primary: String? = null, onPrimary: () -> Unit = {},
 ) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
-    if (ic != null) Icon(ic, 40, p.cyan, Modifier.at(24, 36)) else Spinner(p.cyan, Modifier.at(26, 38).size(36.dp))
+    if (ic != null) Icon(ic, 40, if (ic == Ic.Warn) p.warn else p.cyan, Modifier.at(24, 36)) else Spinner(p.cyan, Modifier.at(26, 38).size(36.dp))
     val buttons = if (primary != null) 2 * STATUS_BTN + 12 else STATUS_BTN
     val textW = CARD_W - 88 - 24 - buttons - 16
     Txt(title, 26, 32, p.text, Modifier.at(88, 22).width(textW.dp), CockpitFonts.Condensed, FontWeight.SemiBold, maxLines = 1)

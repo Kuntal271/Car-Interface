@@ -79,12 +79,17 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
 
     fun idle(ms: Long = 50) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
 
+    private val frame by lazy {
+        val v = activity.window.decorView
+        Bitmap.createBitmap(v.width.coerceAtLeast(1), v.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+    }
+
     fun tap(x: Int, y: Int) {
         // Let the last state change reach the screen before touching it: frames, then a draw (which settles any pending layout,
         // so the touch is hit-tested against what is really on screen).
         idle(100)
         val v = activity.window.decorView
-        v.draw(Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)))
+        v.draw(Canvas(frame))
         idle(50)
         val t = SystemClock.uptimeMillis()
         v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x.toFloat(), y.toFloat(), 0))

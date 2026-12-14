@@ -131,8 +131,8 @@ private fun DrawScope.head(tip: Offset, deg: Double, w: Float, color: Color, str
 
 private const val ARROW_STROKE = 0.1f
 private const val HALF = 0.5f
-private const val ARROW_BASE = 0.92f
-private const val ARROW_KNEE = 0.52f
+private const val ARROW_BASE = 0.84f
+private const val ARROW_KNEE = 0.44f
 private const val LIMB = 0.36f
 private const val HEAD_LEN = 0.2f
 private const val HEAD_DEG = 40.0
@@ -177,8 +177,8 @@ fun SearchPanel(nav: Navigator, fix: GeoFix?, askDestination: () -> Unit, onClos
     Box(modifier.at(16, 16).size(CARD_W.dp, (H - 32).dp).card()) {
         SearchField(query, driving, { query = it }, { query = ""; nav.clearSearch() }) { keyboard?.hide(); nav.find(query) }
         RoundClose("Close search", ::close, Modifier.at(CARD_W - 20 - BTN, 24))
-        if (driving) AskMegRow(askDestination)
-        SearchBody(search, recents, query, fix, if (driving) 160 else 108, ::pick) { nav.find(query) }
+        AskMegRow(askDestination)
+        SearchBody(search, recents, query, fix, LIST_Y, ::pick) { nav.find(query) }
     }
 }
 
@@ -227,16 +227,17 @@ private fun RoundClose(label: String, onTap: () -> Unit, modifier: Modifier = Mo
     ) { Icon(Ic.Close, 24, p.text) }
 }
 
-/** While driving: Meg instead of the keyboard. */
+/** Meg instead of the keyboard: the way while driving, and a shortcut when parked. */
 @Composable
 private fun AskMegRow(askDestination: () -> Unit) {
     val p = LocalPalette.current
     Row(
-        Modifier.at(24, 100).height(BTN.dp).tap(askDestination), horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.at(20, 100).size((CARD_W - 40).dp, BTN.dp).pill(fill = p.accent.copy(alpha = .16f), border = p.accent.copy(alpha = .4f))
+            .tap(askDestination).padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Ic.Mic, 22, p.cyan)
-        Txt("Say “Hey Meg, navigate to…”", 20, 24, p.cyan, weight = FontWeight.SemiBold)
+        Icon(Ic.Mic, 24, p.cyan)
+        Txt("Set destination with Meg", 20, 24, p.text, weight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -248,17 +249,17 @@ private fun SearchBody(
     val showResults = search.query.isNotEmpty() && search.query == query.trim()
     val failed = search.failed.takeIf { showResults && search.results.isEmpty() }
     when {
-        showResults && search.busy -> Row(Modifier.at(28, y + 8), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        showResults && search.busy -> Row(Modifier.at(40, y + 8), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Spinner(p.cyan, Modifier.size(24.dp))
             Txt("Searching…", 21, 26, p.dim)
         }
         showResults && search.results.isNotEmpty() -> PlaceList(search.results, fix, y, Ic.Route, pick)
         failed != null -> SearchFailed(failed, search.query, y, retry)
         recents.isNotEmpty() -> {
-            Txt("Recent", 18, 22, p.dim, Modifier.at(28, y), weight = FontWeight.SemiBold)
+            Txt("Recent", 18, 22, p.dim, Modifier.at(40, y), weight = FontWeight.SemiBold)
             PlaceList(recents, fix, y + 30, Ic.Clock, pick)
         }
-        else -> Txt("Type a place, then Search.", 21, 28, p.dim, Modifier.at(28, y + 8).width((CARD_W - 56).dp), maxLines = 2)
+        else -> Txt("Type a place, then Search.", 21, 28, p.dim, Modifier.at(40, y + 8).width((CARD_W - 56).dp), maxLines = 2)
     }
 }
 
@@ -270,18 +271,18 @@ private fun SearchFailed(why: NetFail, q: String, y: Int, retry: () -> Unit) {
         NetFail.Offline -> "No internet connection. Recent places still work."
         NetFail.Server -> "The search service didn't answer."
     }
-    Txt(text, 21, 28, p.text, Modifier.at(28, y + 8).width((CARD_W - 56).dp), maxLines = 2)
-    if (why != NetFail.NotFound) PillBtn(28, y + 80, 200, "Try again", retry, primary = true)
+    Txt(text, 21, 28, p.text, Modifier.at(40, y + 8).width((CARD_W - 56).dp), maxLines = 2)
+    if (why != NetFail.NotFound) PillBtn(40, y + 80, 200, "Try again", retry, primary = true)
 }
 
 @Composable
 private fun PlaceList(places: List<Destination>, fix: GeoFix?, y: Int, ic: Ic, pick: (Destination) -> Unit) {
     val p = LocalPalette.current
     val miles = LocalSettings.current.speedUnit == SpeedUnit.MPH
-    val rowW = CARD_W - 32
+    val rowW = CARD_W - 40
     places.take(MAX_ROWS).forEachIndexed { i, d ->
-        Box(Modifier.at(16, y + i * ROW_PITCH).size(rowW.dp, ROW_H.dp).card(radius = 16.dp, s2 = true).tap { pick(d) }) {
-            Icon(ic, 24, p.cyan, Modifier.at(22, 24))
+        Box(Modifier.at(20, y + i * ROW_PITCH).size(rowW.dp, ROW_H.dp).card(radius = 16.dp, s2 = true).tap { pick(d) }) {
+            Icon(ic, 24, p.cyan, Modifier.at(20, 24))
             val textW = rowW - 64 - 120
             Txt(d.name, 21, 26, p.text, Modifier.at(64, 12).width(textW.dp), weight = FontWeight.SemiBold, maxLines = 1)
             Txt(d.detail, 16, 20, p.dim, Modifier.at(64, 40).width(textW.dp), maxLines = 1)
@@ -297,6 +298,7 @@ private fun PlaceList(places: List<Destination>, fix: GeoFix?, y: Int, ic: Ic, p
 
 private const val TYPING_MPS = 2.8f          // ~10 km/h: a crawl in traffic still allows it, driving does not
 private const val MAX_QUERY = 120
-private const val MAX_ROWS = 6
+private const val MAX_ROWS = 5
+private const val LIST_Y = 172
 private const val ROW_H = 72
 private const val ROW_PITCH = 80

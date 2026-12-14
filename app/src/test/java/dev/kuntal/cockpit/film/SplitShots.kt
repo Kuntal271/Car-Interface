@@ -7,7 +7,10 @@ import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.NetFail
 import dev.kuntal.cockpit.data.PlaceSearch
+import dev.kuntal.cockpit.data.Route
 import dev.kuntal.cockpit.data.RouteProgress
+import dev.kuntal.cockpit.data.Step
+import dev.kuntal.cockpit.data.Turn
 import dev.kuntal.cockpit.ui.screens.SplitHost
 import dev.kuntal.cockpit.ui.theme.MidnightPalette
 import dev.kuntal.cockpit.ui.theme.night
@@ -51,7 +54,7 @@ class SplitShots {
         shoot("06-search-results") {
             fix.value = SplitHost.CAR.copy(speedMps = 0f)
             tap(420, 128)
-            nav.search.value = PlaceSearch("", results = (1..6).map { Destination("Indiranagar $it with a very long name that goes on", "Jogpalya, Bengaluru Central City Corporation, Bengaluru", LatLon(12.97 + it * 0.01, 77.64)) })
+            nav.search.value = PlaceSearch("Indiranagar", results = (1..6).map { Destination("Indiranagar $it with a very long name that goes on", "Jogpalya, Bengaluru Central City Corporation, Bengaluru", LatLon(12.97 + it * 0.01, 77.64)) })
         }
         shoot("07-planning") { fix.value = SplitHost.CAR; nav.state.value = NavState.Planning(SplitHost.TO) }
         shoot("08-failed") { fix.value = SplitHost.CAR; nav.state.value = NavState.Failed(SplitHost.TO, NetFail.Server) }
@@ -69,5 +72,20 @@ class SplitShots {
             fix.value = SplitHost.CAR; nav.state.value = NavState.Guiding(r, RouteProgress.of(r, SplitHost.CAR.at))
         }
         shoot("15-no-media", SplitHost()) { fix.value = SplitHost.CAR }
+        shoot("16-google-with-our-route-paused") {
+            fix.value = SplitHost.CAR
+            nav.state.value = NavState.Guiding(r, RouteProgress.of(r, SplitHost.CAR.at))
+            guide.value = NavGuide("Turn left onto 100 Feet Road", "250 m", "12 min · 4.5 km · 21:41")
+        }
+        shoot("17-then-right") {
+            // the left at point 20 is followed ~65 m later by a right: the card says so
+            val close = r.let { Route(it.points, it.steps.take(2) + Step(21, Turn.Right, "Turn right onto CMH Road") + it.steps.last(), it.distanceM, it.durationS, it.to) }
+            fix.value = SplitHost.CAR
+            nav.state.value = NavState.Guiding(close, RouteProgress.of(close, SplitHost.CAR.at))
+        }
+        shoot("18-google-no-arrow-image") {
+            fix.value = SplitHost.CAR
+            guide.value = NavGuide("Keep right at the fork onto NH 44", "1.2 km", null)
+        }
     }
 }

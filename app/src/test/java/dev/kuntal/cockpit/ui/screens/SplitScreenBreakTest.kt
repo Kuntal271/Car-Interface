@@ -50,7 +50,7 @@ class SplitScreenBreakTest {
         // Meg heard a name with several matches: the list opens for a pick
         h.nav.search.value = PlaceSearch("toit", results = List(3) { SplitHost.TO.copy(name = "Toit $it") })
         h.idle(400)
-        h.tap(24 + 16 + 200, 80 + 16 + 138 + 36)                              // the first place in the list
+        h.tap(24 + 16 + 200, 80 + 16 + 172 + 36)                              // the first place in the list
         assertEquals(listOf("go:Toit 0"), h.nav.calls.filter { it.startsWith("go:") })
         h.close()
     }
