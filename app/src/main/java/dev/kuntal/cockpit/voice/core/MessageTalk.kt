@@ -8,26 +8,56 @@ package dev.kuntal.cockpit.voice.core
 /** The phrases. Input is already normalised. */
 object MessagePhrases {
     fun parse(s: String): MegCommand.Message? {
-        RX_EN.matchEntire(s)?.let { m -> return m.groupValues[1].takeIf { it.split(' ').size >= 2 }?.let { MegCommand.Message(it) } }
+        RX_EN.matchEntire(s)?.let { m -> return english(m.groupValues[1]) }
         val hi = RX_HI.matchEntire(s) ?: RX_HI_MSG.matchEntire(s) ?: return null
         val body = hi.groupValues[2].trim().takeIf { it.isNotEmpty() } ?: return null
         return MegCommand.Message(body, name = hi.groupValues[1].trim())
     }
 
-    private val RX_EN = Regex("^(?:tell|message|text|msg|sms|whatsapp|send a message to|send a text to|send a text message to) (?!me |us )(.+)$")
-    private val RX_HI = Regex("^(.+?) ko (?:bolo|bol do|batao|bata do|message karo|msg karo|message bhejo|text karo|sms karo)(?: ki)? (.+)$")
-    private val RX_HI_MSG = Regex("^(.+?) ko (?:message|msg|text|sms) (?:karo|bhejo|kar do|bhej do) (?:ki )?(.+)$")
+    /**
+     * "Rahul saying I'm on my way", "my wife that I'm stuck": the name ends at the joiner, when what comes before it can be a name.
+     * Without one ("Rahul I'll be late") the words stay together and the phone book finds where the name ends when it is planned.
+     * "My" goes: "my wife" is saved as "Wife", and "my" alone was taken as a contact called "My".
+     */
+    private fun english(rest: String): MegCommand.Message? {
+        val r = rest.removePrefix("my ")
+        RX_JOINER.find(r)?.let { j ->
+            val name = r.substring(0, j.range.first).trim()
+            val body = r.substring(j.range.last + 1).trim()
+            val words = name.split(' ')
+            // "tell Mom I said that it's fine": "mom i said" is not a name, so the "that" belongs to the message.
+            if (words.size <= MessageText.MAX_NAME_WORDS && words.none { it in NOT_A_NAME } && body.isNotEmpty()) {
+                return MegCommand.Message(body, name = name)
+            }
+        }
+        return r.takeIf { it.split(' ').size >= 2 }?.let { MegCommand.Message(it) }
+    }
+
+    /** "Tell me a joke", "tell us a story", "tell a joke": talk for Meg, nobody to message. */
+    private val RX_EN = Regex(
+        "^(?:tell|message|text|msg|sms|whatsapp|send a message to|send a text to|send a text message to) (?!me |us |a |an |something |anything )(.+)$",
+    )
+    private val RX_JOINER = Regex(" (?:saying|that|to say|and say|ki|ke) ")
+    /** Words of a sentence, never of a contact's name. */
+    private val NOT_A_NAME = setOf(
+        "i", "we", "you", "he", "she", "they", "it", "m", "s", "ll", "re", "ve", "d", "t", "am", "is", "are", "was", "were", "will",
+        "said", "say", "not", "be", "have", "has", "can", "just", "also", "main", "hum",
+    )
+    private val RX_HI = Regex("^(.+?) ko (?:bolo|bol do|batao|bata do|message karo|msg karo|message bhejo|text karo|sms karo)(?: ki| ke)? (.+)$")
+    private val RX_HI_MSG = Regex("^(.+?) ko (?:message|msg|text|sms) (?:karo|bhejo|kar do|bhej do) (?:ki |ke )?(.+)$")
 }
 
 /** Splitting "mom we ll be late" into the contact and the words, against the phone book. */
 object MessageText {
     /** At most this many words of a name: "Rahul Kumar Sharma". */
-    private const val MAX_NAME_WORDS = 3
+    const val MAX_NAME_WORDS = 3
 
     /**
      * The contact a message is for and its text: the longest start of [words] that names a contact. Null when no start names one
      * (then the first word is taken as the name Meg could not find).
      */
+    private val RX_LEAD_JOINER = Regex("^(?:saying|that|to say|ki|ke)(?: |$)")
+
     fun split(words: String, contacts: List<Contact>): Pair<List<Contact>, String>? {
         val w = words.split(' ').filter { it.isNotEmpty() }
         for (k in minOf(MAX_NAME_WORDS, w.size - 1) downTo 1) {
@@ -37,9 +67,12 @@ object MessageText {
         return null
     }
 
-    /** The message as it is sent: without a leading "that", contractions put back, a capital letter, and a full stop. */
+    /**
+     * The message as it is sent: without a leading joiner ("saying", "that", "ki"), contractions put back, a capital letter, and
+     * a full stop. The chat model writes "message Mom saying I'm on my way", and the body was "Saying I'm on my way."
+     */
     fun body(text: String): String {
-        val t = Memory.tidy(text.trim().removePrefix("that ").removePrefix("ki ").trim())
+        val t = Memory.tidy(text.trim().replaceFirst(RX_LEAD_JOINER, "").trim())
         if (t.isEmpty()) return t
         val cap = t.replaceFirstChar { it.uppercase() }
         return if (cap.last() in ".!?") cap else "$cap."
