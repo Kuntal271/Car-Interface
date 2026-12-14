@@ -103,7 +103,6 @@ import dev.kuntal.cockpit.ui.screens.SplitMap
 import dev.kuntal.cockpit.ui.screens.SplitScreen
 import dev.kuntal.cockpit.source.LocationFeed
 import dev.kuntal.cockpit.source.NavWatch
-import dev.kuntal.cockpit.source.TileCache
 import dev.kuntal.cockpit.ui.screens.SoundScreen
 import dev.kuntal.cockpit.ui.screens.StandbyScreen
 import dev.kuntal.cockpit.ui.screens.TripsScreen
@@ -160,6 +159,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // value taken once made trips from the day it started read "Today" for ever.
     val settings by vm.settings.flow.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var screen by rememberSaveable {
         mutableStateOf(when {
             (DebugHooks.snapshot && DebugHooks.screen.startsWith("overlay")) || DebugHooks.screen.startsWith("drive-") -> Dest.Drive
@@ -229,22 +229,35 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
     ) { }
+    // Built on the first visit to the split screen, not at start-up: the tile cache scans its folder and starts threads. The cache
+    // itself is the process's (one pool, one memory cache, whatever happens to the activity).
+    val gps = remember { GpsWhileShown(LocationFeed(ctx.applicationContext)) }
     val splitMap = remember {
-        val tiles = TileCache(ctx.applicationContext)
-        val gps = LocationFeed(ctx.applicationContext)
-        SplitMap(
-            gps.fix, NavWatch.guide, NavWatch.arrow,
-            object : MapTiles {
-                override val loaded = tiles.loaded
-                override fun tile(z: Int, x: Int, y: Int, dark: Boolean) = tiles.tile(z, x, y, dark)
-            },
-            LocationAccess(
-                allowed = { gps.allowed },
-                ask = { askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) },
-                start = gps::start, stop = gps::stop,
-            ),
-            openMaps = { launch("maps", "navigation") },
-        )
+        lazy {
+            val tiles = vm.tiles
+            SplitMap(
+                gps.feed.fix, NavWatch.guide, NavWatch.arrow,
+                object : MapTiles {
+                    override val loaded = tiles.loaded
+                    override fun tile(z: Int, x: Int, y: Int, dark: Boolean) = tiles.tile(z, x, y, dark)
+                },
+                LocationAccess(
+                    allowed = { gps.feed.allowed },
+                    ask = { askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) },
+                    start = gps::start, stop = gps::stop,
+                ),
+                openMaps = { launch("maps", "navigation") },
+            )
+        }
+    }
+    // The map's GPS stops when the launcher leaves the screen (full Google Maps opened from the split screen kept it at 1 Hz for an
+    // invisible map) and starts again when it comes back to the split screen.
+    DisposableEffect(lifecycle) {
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_STOP) gps.pause() else if (e == Lifecycle.Event.ON_START) gps.resume()
+        }
+        lifecycle.addObserver(watch)
+        onDispose { lifecycle.removeObserver(watch) }
     }
     fun sleep() { returnTo = screen; screen = Dest.Standby; quick = false }
     val meg = remember { Meg.get(ctx) }
@@ -267,7 +280,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
     }
     LaunchedEffect(homePresses) { if (homePresses > 0) home(key = true) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(settings.standbyMin) {
         if (settings.standbyMin == 0) return@LaunchedEffect            // standby off (the default): no 10 s timer at all (PERF-23)
         // Only while the launcher is on screen: behind Maps nothing is touched and it went to sleep there, so coming back showed
@@ -462,7 +474,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
                     Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
                     Dest.Projection -> ProjectionDemoScreen { launch("maps", "navigation") }
-                    Dest.Split -> SplitScreen(splitMap, data.media, grantAccess = grantMediaAccess) { launch("media", "media") }
+                    Dest.Split -> SplitScreen(splitMap.value, data.media, grantAccess = grantMediaAccess) { launch("media", "media") }
                     Dest.Boot -> BootScreen { screen = returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home }
                     Dest.Standby -> StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
                     else -> NotYet(screen)
@@ -625,4 +637,14 @@ private class LastSpeed {
         return kmh?.takeIf { nowMs - atMs < HOLD_MS }
     }
     private companion object { const val HOLD_MS = 120_000L }
+}
+
+/** The split screen's GPS: on while the map wants it AND the launcher is on screen. */
+private class GpsWhileShown(val feed: LocationFeed) {
+    private var wanted = false
+    private var paused = false
+    fun start(): Boolean { wanted = true; return paused || feed.start() }
+    fun stop() { wanted = false; feed.stop() }
+    fun pause() { paused = true; feed.stop() }
+    fun resume() { paused = false; if (wanted) feed.start() }
 }
