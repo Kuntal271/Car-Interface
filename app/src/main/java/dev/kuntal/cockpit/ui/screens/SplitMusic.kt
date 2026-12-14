@@ -45,7 +45,9 @@ internal fun MusicSide(media: MediaSource?, grantAccess: () -> Unit, openMusic: 
     val none = remember { MutableStateFlow<MediaState?>(null) }
     val st = (media?.state ?: none).collectAsStateWithLifecycle()
     val hasTrack by remember { derivedStateOf { st.value?.track != null } }
-    if (media?.needsAccess == true) {          // Android shows other apps' players only to an app with notification access
+    val noAccess = remember { MutableStateFlow(false) }
+    val access by (media?.accessNeeded ?: noAccess).collectAsStateWithLifecycle()
+    if (access) {          // Android shows other apps' players only to an app with notification access (followed live: granted, it goes)
         Txt("Allow music access", 36, 42, p.text, Modifier.at(28, 210).width(328.dp), CockpitFonts.Condensed, FontWeight.SemiBold, maxLines = 2)
         Txt(
             "Turn on notification access for Cockpit once; then YouTube Music shows and plays here.", 19, 24, p.dim,
