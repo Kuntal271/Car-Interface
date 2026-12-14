@@ -7,7 +7,7 @@ import dev.kuntal.cockpit.data.NetFail
 import dev.kuntal.cockpit.data.Destination
 import dev.kuntal.cockpit.data.Polyline
 import dev.kuntal.cockpit.data.Route
-import dev.kuntal.cockpit.data.RouteWords
+import dev.kuntal.cockpit.data.Manoeuvres
 import dev.kuntal.cockpit.data.Step
 import org.json.JSONArray
 import org.json.JSONException
@@ -116,7 +116,7 @@ class OpenRoute(private val get: (String) -> String? = ::httpGet) {
             val mod = m.optString("modifier").ifEmpty { null }
             val exit = m.optInt("exit", 0).takeIf { it > 0 }
             val road = st.optString("name").ifEmpty { st.optString("ref") }
-            return Step(nearestIndex(points, at, from), RouteWords.turnOf(type, mod), RouteWords.instruction(type, mod, road, exit), exit)
+            return Step(nearestIndex(points, at, from), Manoeuvres.turnOf(type, mod), Manoeuvres.instruction(type, mod, road, exit), exit)
         }
 
         /** The index of the route point at a manoeuvre: searched forward from the last one, since manoeuvres come in order. */

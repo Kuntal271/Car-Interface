@@ -253,13 +253,21 @@ class MapLibreSurface(private val app: Context) : MapSurface {
                 else -> CameraMode.TRACKING
             }
         }
-        LaunchedEffect(camera.zoom, camera.follow, has) {
-            if (camera.follow && has) lc.zoomWhileTracking(camera.zoom, ZOOM_MS)
+        ZoomAndTilt(m, scene.tilt, camera, has)
+    }
+
+    /** The buttons' zoom, and the navigating lean: through the puck while it is followed, on the camera itself otherwise. */
+    @Composable
+    private fun ZoomAndTilt(m: MapLibreMap, tilt: Boolean, camera: MapCamera, has: Boolean) {
+        val lc = m.locationComponent
+        val tracking = camera.follow && has
+        LaunchedEffect(camera.zoom, tracking) {
+            if (tracking) lc.zoomWhileTracking(camera.zoom, ZOOM_MS)
             else if (abs(m.cameraPosition.zoom - camera.zoom) > ZOOM_EPS) m.animateCamera(CameraUpdateFactory.zoomTo(camera.zoom), ZOOM_MS.toInt())
         }
-        LaunchedEffect(scene.tilt, camera.follow, has) {
-            if (camera.follow && has) lc.tiltWhileTracking(if (scene.tilt) NAV_TILT else 0.0, ZOOM_MS)
-            else if (!scene.tilt) m.animateCamera(CameraUpdateFactory.tiltTo(0.0), ZOOM_MS.toInt())     // a drive ended while panned
+        LaunchedEffect(tilt, tracking) {
+            if (tracking) lc.tiltWhileTracking(if (tilt) NAV_TILT else 0.0, ZOOM_MS)
+            else if (!tilt) m.animateCamera(CameraUpdateFactory.tiltTo(0.0), ZOOM_MS.toInt())     // a drive ended while panned
         }
     }
 
@@ -286,9 +294,11 @@ class MapLibreSurface(private val app: Context) : MapSurface {
         s.addSource(GeoJsonSource(ROUTE))
         s.addSource(GeoJsonSource(DEST))
         val below = s.layers.firstOrNull { it is SymbolLayer }?.id
-        val round = arrayOf(PropertyFactory.lineCap(Property.LINE_CAP_ROUND), PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND))
-        val casing = LineLayer(ROUTE_EDGE, ROUTE).withProperties(*round, PropertyFactory.lineWidth(EDGE_W))
-        val line = LineLayer(ROUTE_LINE, ROUTE).withProperties(*round, PropertyFactory.lineWidth(LINE_W))
+        fun line(id: String, width: Float) = LineLayer(id, ROUTE).withProperties(
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND), PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND), PropertyFactory.lineWidth(width),
+        )
+        val casing = line(ROUTE_EDGE, EDGE_W)
+        val line = line(ROUTE_LINE, LINE_W)
         val dot = CircleLayer(DEST_DOT, DEST).withProperties(PropertyFactory.circleRadius(DOT_R), PropertyFactory.circleStrokeWidth(DOT_EDGE))
         if (below != null) { s.addLayerBelow(casing, below); s.addLayerBelow(line, below) } else { s.addLayer(casing); s.addLayer(line) }
         s.addLayer(dot)

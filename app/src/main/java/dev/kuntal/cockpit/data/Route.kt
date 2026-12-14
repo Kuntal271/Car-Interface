@@ -62,24 +62,13 @@ data class RouteProgress(
             val pts = route.points
             if (pts.size < 2 || !fix.valid) return null
             val n = pts.size - 1
-            var best = -1
-            var bestOff = Double.MAX_VALUE
-            var bestT = 0.0
             val start = hint.coerceIn(0, n - 1)
             val floor = route.along[start] - BEHIND_M
             val reach = route.along[start + 1] + AHEAD_M
-            for (i in 0 until n) {
-                if (route.along[i + 1] < floor) continue                  // behind where the car already was
-                if (route.along[i] > reach) break                         // a later pass of the same road, not where the car is now
-                val (t, off) = MapMath.onSegment(fix, pts[i], pts[i + 1])
-                if (off < bestOff - SAME_OFF_M) { best = i; bestOff = off; bestT = t }
-            }
-            if (best < 0 || bestOff > FAR_OFF_M) {                    // not near the road ahead: look at the whole route
-                for (i in 0 until n) {
-                    val (t, off) = MapMath.onSegment(fix, pts[i], pts[i + 1])
-                    if (off < bestOff) { best = i; bestOff = off; bestT = t }
-                }
-            }
+            // Behind where the car already was, or a later pass of the same road: not where the car is now.
+            val near = nearest(route, fix, SAME_OFF_M) { i -> route.along[i + 1] >= floor && route.along[i] <= reach }
+            // Not near the road ahead (a tunnel, a detour): look at the whole route.
+            val (best, bestOff, bestT) = near?.takeIf { it.second <= FAR_OFF_M } ?: nearest(route, fix, 0.0) { true } ?: return null
             val along = route.along[best] + bestT * (route.along[best + 1] - route.along[best])
             val next = route.steps.firstOrNull { it.pointIndex > best } ?: route.steps.lastOrNull()
             val nextAt = next?.let { route.along[it.pointIndex.coerceIn(0, n)] } ?: route.lengthM
@@ -87,6 +76,20 @@ data class RouteProgress(
             return RouteProgress(best, along, bestOff, next, (nextAt - along).coerceAtLeast(0.0), left, left * route.secondsPerMetre)
         }
     }
+}
+
+/**
+ * The segment of [route] nearest to [fix] among those [allowed]: its index, the distance off it and the fraction along it. A later
+ * segment must be nearer by [margin] to win, so of two passes of the same road the earlier one is kept.
+ */
+private fun nearest(route: Route, fix: LatLon, margin: Double, allowed: (Int) -> Boolean): Triple<Int, Double, Double>? {
+    var best: Triple<Int, Double, Double>? = null
+    for (i in 0 until route.points.size - 1) {
+        if (!allowed(i)) continue
+        val (t, off) = MapMath.onSegment(fix, route.points[i], route.points[i + 1])
+        if (best == null || off < best.second - margin) best = Triple(i, off, t)
+    }
+    return best
 }
 
 /**
@@ -148,7 +151,10 @@ object RouteWords {
     }
 
     private const val TENTHS = 10
+}
 
+/** The router's manoeuvres in words and arrows: OSRM's "turn"/"left"/"MG Road" becomes "Turn left onto MG Road". */
+object Manoeuvres {
     /** OSRM's modifier ("left", "slight right", "uturn", ...) as an arrow. */
     fun turnOf(type: String, modifier: String?): Turn = when {
         type == "arrive" -> Turn.Arrive

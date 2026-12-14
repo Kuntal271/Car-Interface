@@ -49,14 +49,13 @@ class OpenNav(
     private val store = NavStore(prefs, wall)
     private val _state = MutableStateFlow<NavState>(NavState.Idle)
     override val state: StateFlow<NavState> = _state
-    private val _search = MutableStateFlow(PlaceSearch())
-    override val search: StateFlow<PlaceSearch> = _search
+    private val finder by lazy { PlaceFinder(client, scope, io) }
+    override val search: StateFlow<PlaceSearch> get() = finder.results
     private val _recents = MutableStateFlow(store.recents())
     override val recents: StateFlow<List<Destination>> = _recents
 
     private var fix: GeoFix? = null
     private var routing: Job? = null
-    private var searching: Job? = null
     private var segment = 0
     private var offCount = 0
     private var routedAt = Long.MIN_VALUE / 2
@@ -71,32 +70,11 @@ class OpenNav(
     }
 
     /** Looks for places called [query] near the car. A newer search replaces one still on its way. */
-    override fun find(query: String) = search(query, drive = false)
+    override fun find(query: String) = finder.find(query, fix?.at) { }
 
-    override fun navigateTo(query: String) = search(query, drive = true)
+    override fun navigateTo(query: String) = finder.find(query, fix?.at) { clear -> go(clear) }
 
-    private fun search(query: String, drive: Boolean) {
-        val q = query.trim()
-        searching?.cancel()
-        if (q.isEmpty()) { _search.value = PlaceSearch(); return }
-        _search.value = PlaceSearch(q, busy = true)
-        val near = fix?.at
-        searching = scope.launch {
-            val r = withContext(io) { client.search(q, near) }
-            _search.value = when (r) {
-                is Fetched.Ok -> PlaceSearch(q, results = r.value, failed = if (r.value.isEmpty()) NetFail.NotFound else null)
-                is Fetched.Failed -> PlaceSearch(q, failed = r.why)
-            }
-            val clear = (r as? Fetched.Ok)?.value?.let { clearAnswer(q, it) }
-            if (drive && clear != null) go(clear)
-        }
-    }
-
-    /** The one place meant by [q], when the answer leaves no doubt: a single result, or the first one named exactly as asked. */
-    private fun clearAnswer(q: String, found: List<Destination>): Destination? =
-        found.singleOrNull() ?: found.firstOrNull()?.takeIf { it.name.equals(q, ignoreCase = true) }
-
-    override fun clearSearch() { searching?.cancel(); _search.value = PlaceSearch() }
+    override fun clearSearch() = finder.clear()
 
     /** Starts guiding to [place]: routes now from the last fix, or as soon as there is one. */
     override fun go(place: Destination) {
@@ -167,12 +145,6 @@ class OpenNav(
      * Driving along the line but against it (the driver turned back): every fix is on the route, so only the heading tells. Counted
      * like a fix off the route, and the new route starts the way the car now points.
      */
-    private fun wrongWay(r: Route, seg: Int, f: GeoFix): Boolean {
-        val heading = f.bearing ?: return false
-        if (!f.moving || r.along[seg + 1] - r.along[seg] < SHORT_SEGMENT_M) return false     // a stub's direction means nothing
-        val turn = Math.floorMod((MapMath.bearingDeg(r.points[seg], r.points[seg + 1]) - heading).roundToInt(), FULL_TURN)
-        return turn in WRONG_WAY_DEG..FULL_TURN - WRONG_WAY_DEG
-    }
 
     private fun route(to: Destination, rerouteOf: Route?) {
         val from = fix
@@ -208,10 +180,50 @@ class OpenNav(
         const val RETRY_MS = 20_000L
         const val ARRIVED_SHOWN_MS = 60_000L
         const val SAVE_EVERY_MS = 5 * 60 * 1000L
-        const val SHORT_SEGMENT_M = 5.0
-        const val WRONG_WAY_DEG = 135                   // facing more than this away from the line: going back along it, not turning
-        const val FULL_TURN = 360
     }
+}
+
+/** Driving against the line: a moving car facing more than [WRONG_WAY_DEG] away from the segment it is on. */
+private fun wrongWay(r: Route, seg: Int, f: GeoFix): Boolean {
+    val heading = f.bearing ?: return false
+    if (!f.moving || r.along[seg + 1] - r.along[seg] < SHORT_SEGMENT_M) return false     // a stub's direction means nothing
+    val turn = Math.floorMod((MapMath.bearingDeg(r.points[seg], r.points[seg + 1]) - heading).roundToInt(), FULL_TURN)
+    return turn in WRONG_WAY_DEG..FULL_TURN - WRONG_WAY_DEG
+}
+
+private const val SHORT_SEGMENT_M = 5.0
+private const val WRONG_WAY_DEG = 135                   // facing more than this away from the line: going back along it, not turning
+private const val FULL_TURN = 360
+
+/**
+ * Finding places by name for the navigation: one search at a time (a newer one replaces one still on its way), and, for a place
+ * said in words, a hand-over of the clear answer ([find]'s `clear`).
+ */
+private class PlaceFinder(private val client: OpenRoute, private val scope: CoroutineScope, private val io: CoroutineDispatcher) {
+    private val _results = MutableStateFlow(PlaceSearch())
+    val results: StateFlow<PlaceSearch> = _results
+    private var job: Job? = null
+
+    fun find(query: String, near: LatLon?, clear: (Destination) -> Unit) {
+        val q = query.trim()
+        job?.cancel()
+        if (q.isEmpty()) { _results.value = PlaceSearch(); return }
+        _results.value = PlaceSearch(q, busy = true)
+        job = scope.launch {
+            val r = withContext(io) { client.search(q, near) }
+            _results.value = when (r) {
+                is Fetched.Ok -> PlaceSearch(q, results = r.value, failed = if (r.value.isEmpty()) NetFail.NotFound else null)
+                is Fetched.Failed -> PlaceSearch(q, failed = r.why)
+            }
+            (r as? Fetched.Ok)?.value?.let { clearAnswer(q, it) }?.let(clear)
+        }
+    }
+
+    fun clear() { job?.cancel(); _results.value = PlaceSearch() }
+
+    /** The one place meant by [q], when the answer leaves no doubt: a single result, or the first one named exactly as asked. */
+    private fun clearAnswer(q: String, found: List<Destination>): Destination? =
+        found.singleOrNull() ?: found.firstOrNull()?.takeIf { it.name.equals(q, ignoreCase = true) }
 }
 
 /**

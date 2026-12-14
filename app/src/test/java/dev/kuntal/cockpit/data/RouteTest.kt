@@ -64,19 +64,19 @@ class RouteTest {
     }
 
     @Test fun manoeuvresBecomeInstructions() {
-        assertEquals("Turn left onto 100 Feet Road", RouteWords.instruction("turn", "left", "100 Feet Road"))
-        assertEquals("Turn slight right", RouteWords.instruction("turn", "slight right", ""))
-        assertEquals("Continue onto Swamy Vivekananda Road", RouteWords.instruction("new name", "straight", "Swamy Vivekananda Road"))
-        assertEquals("At the roundabout, take the 2nd exit onto Hosur Road", RouteWords.instruction("roundabout", "right", "Hosur Road", 2))
-        assertEquals("Keep left at the fork", RouteWords.instruction("fork", "slight left", ""))
-        assertEquals("Take the exit on the right onto NH 44", RouteWords.instruction("off ramp", "slight right", "NH 44"))
-        assertEquals("Your destination is on the left", RouteWords.instruction("arrive", "left", "X"))
-        assertEquals("Make a U-turn", RouteWords.instruction("turn", "uturn", ""))
-        assertEquals("Continue straight", RouteWords.instruction("some future type", null, ""))
-        assertEquals(Turn.SharpLeft, RouteWords.turnOf("turn", "sharp left"))
-        assertEquals(Turn.Roundabout, RouteWords.turnOf("rotary", "left"))
-        assertEquals(Turn.Straight, RouteWords.turnOf("turn", null))
-        assertEquals("11th", RouteWords.ordinal(11)); assertEquals("22nd", RouteWords.ordinal(22)); assertEquals("3rd", RouteWords.ordinal(3))
+        assertEquals("Turn left onto 100 Feet Road", Manoeuvres.instruction("turn", "left", "100 Feet Road"))
+        assertEquals("Turn slight right", Manoeuvres.instruction("turn", "slight right", ""))
+        assertEquals("Continue onto Swamy Vivekananda Road", Manoeuvres.instruction("new name", "straight", "Swamy Vivekananda Road"))
+        assertEquals("At the roundabout, take the 2nd exit onto Hosur Road", Manoeuvres.instruction("roundabout", "right", "Hosur Road", 2))
+        assertEquals("Keep left at the fork", Manoeuvres.instruction("fork", "slight left", ""))
+        assertEquals("Take the exit on the right onto NH 44", Manoeuvres.instruction("off ramp", "slight right", "NH 44"))
+        assertEquals("Your destination is on the left", Manoeuvres.instruction("arrive", "left", "X"))
+        assertEquals("Make a U-turn", Manoeuvres.instruction("turn", "uturn", ""))
+        assertEquals("Continue straight", Manoeuvres.instruction("some future type", null, ""))
+        assertEquals(Turn.SharpLeft, Manoeuvres.turnOf("turn", "sharp left"))
+        assertEquals(Turn.Roundabout, Manoeuvres.turnOf("rotary", "left"))
+        assertEquals(Turn.Straight, Manoeuvres.turnOf("turn", null))
+        assertEquals("11th", Manoeuvres.ordinal(11)); assertEquals("22nd", Manoeuvres.ordinal(22)); assertEquals("3rd", Manoeuvres.ordinal(3))
     }
 
     @Test fun progressAlongAStraightRoad() {

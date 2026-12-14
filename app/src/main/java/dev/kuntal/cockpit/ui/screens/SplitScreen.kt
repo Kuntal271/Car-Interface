@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -160,20 +161,7 @@ fun SplitScreen(
 
 @Composable
 private fun MapSide(m: SplitMap, night: Boolean, askDestination: () -> Unit) = Box(Modifier.fillMaxSize()) {
-    var allowed by remember { mutableStateOf(m.location.allowed()) }
-    var enabled by remember { mutableStateOf(m.location.enabled()) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {                    // the permission dialog and Settings return through a resume
-        val o = LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_RESUME) { allowed = m.location.allowed(); enabled = m.location.enabled() }
-        }
-        lifecycle.addObserver(o)
-        onDispose { lifecycle.removeObserver(o) }
-    }
-    DisposableEffect(allowed) {
-        if (allowed) m.location.start()
-        onDispose { m.location.stop() }
-    }
+    val loc = rememberLocation(m.location)
     LaunchedEffect(Unit) { m.camera.follow = true }          // a visit starts on the car, wherever the map was left
     val gps by m.fix.collectAsStateWithLifecycle()
     // A fix that is not a place on the earth (a broken GPS, a mock-location app) is no fix: drawn, it would hang the sketch's street
@@ -182,36 +170,69 @@ private fun MapSide(m: SplitMap, night: Boolean, askDestination: () -> Unit) = B
     val nav by m.nav.state.collectAsStateWithLifecycle()
     val guide by m.guide.collectAsStateWithLifecycle()
     var searching by remember { mutableStateOf(false) }
-    // A drive started elsewhere (Meg, by voice) while the search is open closes it: the panel would hide the turn card and End.
-    val goingTo = goingTo(nav)
-    LaunchedEffect(goingTo) { if (goingTo != null) searching = false }
-    // Places found from elsewhere (Meg heard a name with several matches): the list opens for the driver to pick one.
-    val asked by m.nav.search.collectAsStateWithLifecycle()
-    LaunchedEffect(asked.results) { if (asked.results.size > 1) searching = true }
+    SearchFollowsNav(m.nav, nav) { searching = it }
     val g = guide
-    val guiding = nav is NavState.Guiding
-    AutoRecentre(m.camera, guiding || g != null)
-    LaunchedEffect(guiding) { if (guiding) m.camera.follow = true }
+    AutoRecentre(m.camera, nav is NavState.Guiding || g != null)
+    LaunchedEffect(nav is NavState.Guiding) { if (nav is NavState.Guiding) m.camera.follow = true }
     // While Google Maps navigates its card is the one to follow: our line would only disagree with it.
     val scene = scene(fix, if (g != null) NavState.Idle else nav, night)
     m.surface.Map(scene, m.camera, Modifier.fillMaxSize())
     if (m.camera.status == MapStatus.Offline) SketchMap.Map(scene, m.camera, Modifier.fillMaxSize())
-    if (allowed && !searching) MapButtons(m.camera, fix != null)
-    if (!searching) Attribution(m.camera.status)
-    when {
-        searching -> SearchPanel(m.nav, fix, askDestination) { searching = false }
-        g != null -> GoogleTurnCard(g, m.arrow, m.openMaps)
-        nav != NavState.Idle -> NavCard(nav, m.nav)
-        else -> WhereTo(askDestination) { searching = true }
-    }
-    if (!searching) {
-        val cardH = when { g != null || nav is NavState.Guiding -> TURN_H; nav != NavState.Idle -> STATUS_H; else -> WHERE_H }
-        Notes(m, nav, g, fix, allowed && enabled, 16 + cardH + 8)
-        BottomBar(m, nav, fix, g)
-    }
-    if (!allowed) LocationAsk(m.location.ask)
-    else if (!enabled) LocationOff(m.location.openSettings)
+    if (searching) SearchPanel(m.nav, fix, askDestination, { searching = false })
+    else Chrome(m, nav, g, fix, loc, askDestination) { searching = true }
 }
+
+/** Whether location is allowed and switched on, checked again each time the screen resumes (the dialog and Settings return so). */
+private class LocationState(val allowed: Boolean, val enabled: Boolean)
+
+@Composable
+private fun rememberLocation(access: LocationAccess): LocationState {
+    var allowed by remember { mutableStateOf(access.allowed()) }
+    var enabled by remember { mutableStateOf(access.enabled()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val o = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) { allowed = access.allowed(); enabled = access.enabled() }
+        }
+        lifecycle.addObserver(o)
+        onDispose { lifecycle.removeObserver(o) }
+    }
+    DisposableEffect(allowed) {
+        if (allowed) access.start()
+        onDispose { access.stop() }
+    }
+    return LocationState(allowed, enabled)
+}
+
+/**
+ * The search panel follows the drive: a drive started elsewhere (Meg, by voice) closes it, since it would hide the turn card and End;
+ * places found elsewhere (Meg heard a name with several matches) open it, for the driver to pick one.
+ */
+@Composable
+private fun SearchFollowsNav(nav: Navigator, state: NavState, open: (Boolean) -> Unit) {
+    val setOpen by rememberUpdatedState(open)
+    val goingTo = goingTo(state)
+    LaunchedEffect(goingTo) { if (goingTo != null) setOpen(false) }
+    val asked by nav.search.collectAsStateWithLifecycle()
+    LaunchedEffect(asked.results) { if (asked.results.size > 1) setOpen(true) }
+}
+
+/** Everything over the map but the search: buttons, the top card, notes under it, the bottom bar and the location cards. */
+@Composable
+private fun Chrome(
+    m: SplitMap, nav: NavState, g: NavGuide?, fix: GeoFix?, loc: LocationState, askDestination: () -> Unit, search: () -> Unit,
+) = Box(Modifier.fillMaxSize()) {
+        if (loc.allowed) MapButtons(m.camera, fix != null)
+        Attribution(m.camera.status)
+        val cardH = when {
+            g != null -> { GoogleTurnCard(g, m.arrow, m.openMaps); TURN_H }
+            nav != NavState.Idle -> { NavCard(nav, m.nav); if (nav is NavState.Guiding) TURN_H else STATUS_H }
+            else -> { WhereTo(askDestination, search); WHERE_H }
+        }
+        Notes(m, nav, g, fix, loc.allowed && loc.enabled, 16 + cardH + 8)
+        BottomBar(m, nav, fix, g)
+        if (!loc.allowed) LocationAsk(m.location.ask) else if (!loc.enabled) LocationOff(m.location.openSettings)
+    }
 
 /** Brings the map back to the car ten seconds after the driver last dragged it, while there is a route to follow. */
 @Composable
@@ -324,7 +345,7 @@ private fun LocationOff(open: () -> Unit) {
  * the typed search for when the car is parked.
  */
 @Composable
-private fun WhereTo(askDestination: () -> Unit, onTap: () -> Unit) {
+private fun WhereTo(askDestination: () -> Unit, onTap: () -> Unit) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     Row(
         Modifier.at(16, 16).size(SET_W.dp, WHERE_H.dp).pill(fill = p.accent).tap(askDestination).padding(horizontal = 22.dp)
@@ -382,7 +403,7 @@ private fun Note(y: Int, text: String, color: Color, action: String? = null, onA
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Txt(text, 18, 22, color, weight = FontWeight.SemiBold, maxLines = 1)
-        if (turn != null) TurnArrow(turn, Modifier.size(28.dp), p.text)
+        if (turn != null) TurnArrow(turn, p.text, Modifier.size(28.dp))
         if (action != null) {
             Box(Modifier.size(96.dp, 48.dp).pill(fill = p.s3, border = p.hair).tap(onAction), contentAlignment = Alignment.Center) {
                 Txt(action, 19, 23, p.text, weight = FontWeight.SemiBold)
@@ -448,7 +469,7 @@ private fun GoogleTurnCard(g: NavGuide, arrow: StateFlow<Bitmap?>, openMaps: () 
         if (image != null) {
             Image(image, "Next turn", Modifier.at(24, 20).size(88.dp), colorFilter = ColorFilter.tint(p.text))
         } else {
-            TurnArrow(Turn.Straight, Modifier.at(24, 20).size(88.dp), p.text)
+            TurnArrow(Turn.Straight, p.text, Modifier.at(24, 20).size(88.dp))
         }
         TurnText(g.distance, g.instruction, p.text)
     }
@@ -456,7 +477,7 @@ private fun GoogleTurnCard(g: NavGuide, arrow: StateFlow<Bitmap?>, openMaps: () 
 
 /** The distance and the instruction, laid out the same for Google's turn and ours. */
 @Composable
-private fun TurnText(distance: String?, instruction: String, color: Color) {
+private fun TurnText(distance: String?, instruction: String, color: Color) = Box(Modifier.fillMaxSize()) {
     val textX = 136
     val textW = CARD_W - textX - 24
     distance?.let { Txt(it, 50, 56, color, Modifier.at(textX, 8).width(textW.dp), CockpitFonts.Condensed, FontWeight.SemiBold, maxLines = 1) }
@@ -479,12 +500,12 @@ private fun NavCard(s: NavState, nav: Navigator) {
 }
 
 @Composable
-private fun GuideTurn(s: NavState.Guiding) {
+private fun GuideTurn(s: NavState.Guiding) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     val miles = LocalSettings.current.speedUnit == SpeedUnit.MPH
     val step = s.progress?.next ?: s.route.steps.getOrNull(1)
     val color = if (s.rerouting) p.dim else p.text                // the old instruction may no longer be right
-    TurnArrow(step?.turn ?: Turn.Straight, Modifier.at(24, 20).size(88.dp), color)
+    TurnArrow(step?.turn ?: Turn.Straight, color, Modifier.at(24, 20).size(88.dp))
     TurnText(s.progress?.let { RouteWords.distance(it.toNextM, miles) }, step?.instruction ?: "Follow the route", color)
 }
 
@@ -498,9 +519,9 @@ private fun failText(why: NetFail) = when (why) {
 @Composable
 private fun StatusCard(
     ic: Ic?, title: String, detail: String, action: String, onAction: () -> Unit, primary: String? = null, onPrimary: () -> Unit = {},
-) {
+) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
-    if (ic != null) Icon(ic, 40, p.cyan, Modifier.at(24, 36)) else Spinner(Modifier.at(26, 38).size(36.dp), p.cyan)
+    if (ic != null) Icon(ic, 40, p.cyan, Modifier.at(24, 36)) else Spinner(p.cyan, Modifier.at(26, 38).size(36.dp))
     val buttons = if (primary != null) 2 * STATUS_BTN + 12 else STATUS_BTN
     val textW = CARD_W - 88 - 24 - buttons - 16
     Txt(title, 26, 32, p.text, Modifier.at(88, 22).width(textW.dp), CockpitFonts.Condensed, FontWeight.SemiBold, maxLines = 1)

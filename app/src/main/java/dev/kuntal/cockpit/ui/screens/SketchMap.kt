@@ -33,7 +33,8 @@ object SketchMap : MapSurface {
             val heading = if (camera.follow && scene.fix?.moving == true) f.bearing ?: 0f else 0f
             val cx = MapMath.worldX(f.lon, z)
             val cy = MapMath.worldY(f.lat, z)
-            fun at(p: LatLon) = Offset(car.x + ((MapMath.worldX(p.lon, z) - cx) * density).toFloat(), car.y + ((MapMath.worldY(p.lat, z) - cy) * density).toFloat())
+            fun at(p: LatLon) =
+                Offset(car.x + ((MapMath.worldX(p.lon, z) - cx) * density).toFloat(), car.y + ((MapMath.worldY(p.lat, z) - cy) * density).toFloat())
             drawRect(ink.land)
             rotate(-heading, car) {
                 grid(cx, cy, car, ink.street)

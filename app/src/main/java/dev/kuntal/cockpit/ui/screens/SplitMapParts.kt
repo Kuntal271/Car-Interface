@@ -72,7 +72,7 @@ import kotlin.math.sin
 
 /** The manoeuvre's arrow, drawn: a stem coming up from below and a head turned by the turn's angle. */
 @Composable
-fun TurnArrow(turn: Turn, modifier: Modifier, color: Color) {
+fun TurnArrow(turn: Turn, color: Color, modifier: Modifier = Modifier) {
     if (turn == Turn.Arrive) { Icon(Ic.Flag, 80, color, modifier); return }
     Canvas(modifier) {
         val w = size.minDimension
@@ -146,7 +146,7 @@ private const val RING_Y = 0.42f
 
 /** An indeterminate progress arc: something is on its way. */
 @Composable
-fun Spinner(modifier: Modifier, color: Color) {
+fun Spinner(color: Color, modifier: Modifier = Modifier) {
     val spin = remember { Animatable(0f) }
     LaunchedEffect(Unit) { spin.animateTo(360f, infiniteRepeatable(tween(SPIN_MS, easing = LinearEasing))) }
     // Turned in the layer (read at draw time): the arc itself is drawn once, nothing recomposes per frame.
@@ -164,8 +164,7 @@ private const val SPIN_SWEEP = 270f
  * moves (a driver must not type): the keyboard goes away, recent places stay one tap away, and Meg can be asked instead ([askDestination]).
  */
 @Composable
-fun SearchPanel(nav: Navigator, fix: GeoFix?, askDestination: () -> Unit, onClose: () -> Unit) {
-    val p = LocalPalette.current
+fun SearchPanel(nav: Navigator, fix: GeoFix?, askDestination: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val search by nav.search.collectAsStateWithLifecycle()
     val recents by nav.recents.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf(search.query) }
@@ -173,56 +172,71 @@ fun SearchPanel(nav: Navigator, fix: GeoFix?, askDestination: () -> Unit, onClos
     LaunchedEffect(search.query) { if (search.query.isNotEmpty() && query.isBlank()) query = search.query }
     val driving = (fix?.speedMps ?: 0f) > TYPING_MPS
     val keyboard = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
-    val focus = remember { FocusRequester() }
     fun close() { keyboard?.hide(); nav.clearSearch(); onClose() }
     fun pick(d: Destination) { keyboard?.hide(); nav.go(d); onClose() }
-    fun submit() { if (query.isNotBlank() && !driving) { keyboard?.hide(); nav.find(query) } }
+    Box(modifier.at(16, 16).size(CARD_W.dp, (H - 32).dp).card()) {
+        SearchField(query, driving, { query = it }, { query = ""; nav.clearSearch() }) { keyboard?.hide(); nav.find(query) }
+        RoundClose("Close search", ::close, Modifier.at(CARD_W - 20 - BTN, 24))
+        if (driving) AskMegRow(askDestination)
+        SearchBody(search, recents, query, fix, if (driving) 160 else 108, ::pick) { nav.find(query) }
+    }
+}
+
+/** The field, with Clear and Search once something is typed. While [driving] it is read-only and the keyboard goes away. */
+@Composable
+private fun SearchField(query: String, driving: Boolean, edit: (String) -> Unit, clear: () -> Unit, submit: () -> Unit) {
+    val p = LocalPalette.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val focus = remember { FocusRequester() }
+    fun go() { if (query.isNotBlank() && !driving) submit() }
     LaunchedEffect(driving) {
         if (driving) { keyboard?.hide(); focusManager.clearFocus() } else runCatching { focus.requestFocus() }
     }
-    Box(Modifier.at(16, 16).size(CARD_W.dp, (H - 32).dp).card()) {
-        val fieldW = CARD_W - 40 - BTN - 12
-        Row(
-            Modifier.at(20, 20).size(fieldW.dp, 64.dp).pill(fill = if (driving) p.s1 else p.s2, border = p.hair).padding(start = 20.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Icon(Ic.Search, 26, if (driving) p.dim else p.cyan)
-            Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Txt(if (driving) "Pull over to type" else "Search a place or address", 22, 28, p.dim, maxLines = 1)
-                BasicTextField(
-                    value = query, onValueChange = { query = it.take(MAX_QUERY) }, singleLine = true, readOnly = driving,
-                    textStyle = TextStyle(color = p.text, fontSize = 22.sp, fontFamily = CockpitFonts.Barlow, fontWeight = FontWeight.Medium),
-                    cursorBrush = SolidColor(p.cyan), modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { submit() }),
-                )
-            }
-            if (query.isNotEmpty() && !driving) {
-                Box(Modifier.size(48.dp).tap { query = ""; nav.clearSearch() }, contentAlignment = Alignment.Center) { Icon(Ic.Close, 20, p.dim) }
-                Box(Modifier.size(112.dp, BTN.dp).pill(fill = p.accent).tap(::submit), contentAlignment = Alignment.Center) {
-                    Txt("Search", 20, 24, p.onAccent, weight = FontWeight.SemiBold)
-                }
+    Row(
+        Modifier.at(20, 20).size((CARD_W - 40 - BTN - 12).dp, 64.dp).pill(fill = if (driving) p.s1 else p.s2, border = p.hair)
+            .padding(start = 20.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(Ic.Search, 26, if (driving) p.dim else p.cyan)
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) Txt(if (driving) "Pull over to type" else "Search a place or address", 22, 28, p.dim, maxLines = 1)
+            BasicTextField(
+                value = query, onValueChange = { edit(it.take(MAX_QUERY)) }, singleLine = true, readOnly = driving,
+                textStyle = TextStyle(color = p.text, fontSize = 22.sp, fontFamily = CockpitFonts.Barlow, fontWeight = FontWeight.Medium),
+                cursorBrush = SolidColor(p.cyan), modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { go() }),
+            )
+        }
+        if (query.isNotEmpty() && !driving) {
+            Box(Modifier.size(48.dp).tap(clear), contentAlignment = Alignment.Center) { Icon(Ic.Close, 20, p.dim) }
+            Box(Modifier.size(112.dp, BTN.dp).pill(fill = p.accent).tap(::go), contentAlignment = Alignment.Center) {
+                Txt("Search", 20, 24, p.onAccent, weight = FontWeight.SemiBold)
             }
         }
-        Box(
-            Modifier.at(CARD_W - 20 - BTN, 24).size(BTN.dp).pill(fill = p.sky.copy(alpha = .14f), border = p.hair).tap(::close)
-                .semantics { contentDescription = "Close search" },
-            contentAlignment = Alignment.Center,
-        ) { Icon(Ic.Close, 24, p.text) }
-        val top = if (driving) {
-            Row(
-                Modifier.at(24, 100).height(BTN.dp).tap(askDestination), horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Ic.Mic, 22, p.cyan)
-                Txt("Say “Hey Meg, navigate to…”", 20, 24, p.cyan, weight = FontWeight.SemiBold)
-            }
-            160
-        } else {
-            108
-        }
-        SearchBody(search, recents, query, fix, top, ::pick) { nav.find(query) }
+    }
+}
+
+@Composable
+private fun RoundClose(label: String, onTap: () -> Unit, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    Box(
+        modifier.size(BTN.dp).pill(fill = p.sky.copy(alpha = .14f), border = p.hair).tap(onTap).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Ic.Close, 24, p.text) }
+}
+
+/** While driving: Meg instead of the keyboard. */
+@Composable
+private fun AskMegRow(askDestination: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.at(24, 100).height(BTN.dp).tap(askDestination), horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Ic.Mic, 22, p.cyan)
+        Txt("Say “Hey Meg, navigate to…”", 20, 24, p.cyan, weight = FontWeight.SemiBold)
     }
 }
 
@@ -235,7 +249,7 @@ private fun SearchBody(
     val failed = search.failed.takeIf { showResults && search.results.isEmpty() }
     when {
         showResults && search.busy -> Row(Modifier.at(28, y + 8), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Spinner(Modifier.size(24.dp), p.cyan)
+            Spinner(p.cyan, Modifier.size(24.dp))
             Txt("Searching…", 21, 26, p.dim)
         }
         showResults && search.results.isNotEmpty() -> PlaceList(search.results, fix, y, Ic.Route, pick)
