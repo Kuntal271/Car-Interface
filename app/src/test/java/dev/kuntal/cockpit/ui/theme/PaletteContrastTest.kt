@@ -73,6 +73,15 @@ class PaletteContrastTest {
         assertTrue(Themes.byId("no-such-theme") === Themes.all.first())
         assertTrue(Themes.byId(null) === Themes.all.first())
         for (t in Themes.all) assertEquals(5, t.swatches.size)
+        // the stored setting reaches the right palette whether ThemeId is an enum or a value class
+        assertEquals("Midnight", themeKey("Midnight"))
+        assertEquals("Oled", themeKey("ThemeId(id=Oled)"))
+        assertTrue(paletteFor(dev.kuntal.cockpit.data.ThemeId.Midnight) === MidnightPalette)
+    }
+
+    @Test fun knobsAndTipsStandOutOnEveryLook() = looks.forEach { (n, p) ->
+        check(n, "knob on s1", p.knob, p.s1, 3f)
+        check(n, "knob on the unlit track", p.knob, p.unlit.compositeOver(p.s1), 3f)
     }
 
     @Test fun dimKeepingNeverBrightensAndStopsAtFloor() {
