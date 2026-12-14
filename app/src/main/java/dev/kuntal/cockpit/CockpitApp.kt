@@ -393,7 +393,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     }
                     Dest.Settings -> {
                         val link by remember { derivedStateOf { state.value.link } }        // only a link change recomposes the page
-                        SettingsScreen(settings, link, { change -> vm.settings.update(change) }, settingsPage, notes = meg.memos)
+                        SettingsScreen(settings, link, { change -> vm.settings.update(change) }, settingsPage, notes = meg.memos,
+                            wake = meg.wakeCheck, retryWake = meg::retryWake)
                         DisposableEffect(Unit) { onDispose { settingsPage = startPage } }       // the next visit opens where it used to
                     }
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })

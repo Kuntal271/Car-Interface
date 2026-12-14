@@ -3,6 +3,7 @@ package dev.kuntal.cockpit.voice.android
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import dev.kuntal.cockpit.voice.core.WakeCheck
 import dev.kuntal.cockpit.voice.core.WakePhrase
 import dev.kuntal.cockpit.voice.core.WakeRetry
 import org.vosk.Model
@@ -11,6 +12,9 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * "Hey Meg", heard on the unit (docs/VOICE.md 3.2). Vosk's small Indian-English model, in two stages ([WakeMic]): a grammar of the wake
@@ -38,20 +42,28 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var failures = 0                   // main thread: failures since the wake word last heard anything
     private val retry = Runnable { if (wanted) start() }
+    private val _check = MutableStateFlow(WakeCheck())
+    /** For Settings > Meg: status, mic level and the words last heard. Written from the mic thread too (update is atomic). */
+    val check: StateFlow<WakeCheck> = _check
 
     private val dir get() = File(ctx.filesDir, "vosk/$MODEL_NAME")
     val modelReady: Boolean get() = File(dir, "am/final.mdl").exists()
 
-    /** Loads (downloading the first time) on a background thread, then starts listening. Safe to call repeatedly. */
-    fun start() {
-        if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { onStatus("no-mic-permission"); return }
+    /**
+     * Loads (downloading the first time) on a background thread, then starts listening. Safe to call repeatedly. [now] (Settings >
+     * Meg > Try again): starts over at once instead of waiting for the next retry.
+     */
+    fun start(now: Boolean = false) {
+        if (now) { failures = 0; main.removeCallbacks(retry) }
+        if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { status("no-mic-permission"); return }
         wanted = true
         model?.let { listen(it); return }
         if (loading) return
         loading = true
         Thread({
             try {
-                if (!modelReady) { onStatus("downloading"); download() }
+                if (!modelReady) { status("downloading"); download() }
+                status("loading")
                 val m = try { Model(dir.absolutePath) } catch (e: java.io.IOException) { dir.deleteRecursively(); throw e }   // corrupt: fetch again next time
                 // Only open the mic if nobody paused meanwhile: a load that ends while Meg is listening must not take the mic from her.
                 main.post {
@@ -62,13 +74,14 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
                 }
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                 // Last stop on a bare thread: anything uncaught here would crash the whole launcher, not just the wake word.
-                main.post { loading = false; onStatus("unavailable: ${e.message}"); retryLater() }
+                main.post { loading = false; status("unavailable: ${e.message}"); retryLater() }
             }
         }, "meg-wake-load").start()
     }
 
     /** Gives the mic back without blocking: the loop's thread lets go of the AudioRecord and hands the recogniser back itself. */
     fun pause() {
+        if (wanted) status("paused")
         wanted = false
         main.removeCallbacks(retry)
         drop()
@@ -79,6 +92,12 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
      * closed or kept by that loop ([giveBack]). Vosk counts references to the model, so closing it under a live recogniser is safe.
      */
     fun shutdown() { pause(); model?.close(); model = null; spare.getAndSet(null)?.second?.close() }
+
+    /** Any thread. */
+    private fun status(s: String) {
+        onStatus(s)
+        _check.update { it.copy(status = s, level = if (s == "listening") it.level else 0) }
+    }
 
     private fun listen(m: Model) {
         if (mic != null) return
@@ -93,10 +112,11 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
             onHealthy = { main.post { if (g == generation) failures = 0 } },
             onError = { status -> main.post { if (g == generation) { onStatus(status); drop(); retryLater() } } },
             onExit = { r -> giveBack(m, r) },
+            check = _check,
         )
         mic = loop
         loop.start()
-        onStatus("listening")
+        status("listening")
     }
 
     /** Loop thread: the kept recogniser, reset, when it was built on [m]; one on an older model (after a shutdown) is closed. */

@@ -5,8 +5,12 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import dev.kuntal.cockpit.voice.core.AudioRing
+import dev.kuntal.cockpit.voice.core.WakeCheck
 import dev.kuntal.cockpit.voice.core.WakePhrase
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import org.vosk.Recognizer
+import kotlin.math.abs
 
 /**
  * The pair of recognisers the loop uses: [quick] decodes only the wake phrases (cheap, runs on every buffer, but it forces ordinary speech
@@ -32,6 +36,7 @@ class WakeMic(
     private val onHealthy: () -> Unit,
     private val onError: (String) -> Unit,
     private val onExit: (WakeRecognizers) -> Unit,
+    private val check: MutableStateFlow<WakeCheck>,
 ) {
     @Volatile private var running = true
     private var record: AudioRecord? = null     // guarded by [lock]: stop() from the main thread, release() here
@@ -73,7 +78,7 @@ class WakeMic(
 
     private fun loop(rec: AudioRecord, r: WakeRecognizers) {
         val buf = ShortArray(BUFFER_SAMPLES)
-        val check = TwoStage(r)
+        val stages = TwoStage(r, check)
         var healthy = false
         while (running) {
             val n = rec.read(buf, 0, buf.size)
@@ -81,7 +86,8 @@ class WakeMic(
             if (n < 0) { onError("error: microphone read failed ($n)"); return }
             if (n > 0) {
                 if (!healthy) { healthy = true; onHealthy() }
-                if (check.feed(buf, n)) { running = false; onHit(); return }
+                level(buf, n)
+                if (stages.feed(buf, n)) { running = false; onHit(); return }
             }
         }
     }
@@ -91,7 +97,15 @@ class WakeMic(
      * a candidate. 0.4 s later the full recogniser, which knows the whole language, re-decodes the last 2.5 s: only if it also hears
      * the phrase does Meg wake. On recorded car talk this took false wakes from 48 in 282 clips to none.
      */
-    private class TwoStage(private val r: WakeRecognizers) {
+    /** The loudest sample of this read, in [WakeCheck.LEVELS] steps; written only when it changes. */
+    private fun level(buf: ShortArray, n: Int) {
+        var peak = 0
+        for (i in 0 until n) peak = maxOf(peak, abs(buf[i].toInt()))
+        val lv = (peak * WakeCheck.LEVELS / FULL_SCALE).coerceAtMost(WakeCheck.LEVELS)
+        if (check.value.level != lv) check.update { it.copy(level = lv) }
+    }
+
+    private class TwoStage(private val r: WakeRecognizers, private val check: MutableStateFlow<WakeCheck>) {
         private val ring = AudioRing(RING_SAMPLES)
         private var confirmIn = -1           // buffers still to read before the full check runs; -1 = no candidate
 
@@ -104,8 +118,10 @@ class WakeMic(
                     confirmed().also { if (!it) r.quick.reset() }   // a false candidate: start clean, so its leftover partial cannot fire again
                 }
                 else -> {
-                    val json = if (r.quick.acceptWaveForm(buf, n)) r.quick.result else r.quick.partialResult
+                    val done = r.quick.acceptWaveForm(buf, n)
+                    val json = if (done) r.quick.result else r.quick.partialResult
                     if (WakePhrase.inResult(json)) confirmIn = CONFIRM_AFTER_BUFFERS
+                    if (done) WakeCheck.textOf(json).takeIf { it.isNotEmpty() }?.let { w -> check.update { it.copy(heard = w, woke = null) } }
                     false
                 }
             }
@@ -116,7 +132,10 @@ class WakeMic(
             r.full.reset()
             val audio = ring.snapshot()
             r.full.acceptWaveForm(audio, audio.size)
-            return WakePhrase.inResult(r.full.finalResult)
+            val json = r.full.finalResult
+            val yes = WakePhrase.inResult(json)
+            check.update { it.copy(heard = WakeCheck.textOf(json).ifEmpty { "nothing clear" }, woke = yes) }
+            return yes
         }
     }
 
@@ -124,6 +143,7 @@ class WakeMic(
         const val SAMPLE_RATE = 16_000                         // what the small Vosk models are trained on
         private const val BUFFER_SAMPLES = SAMPLE_RATE / 5     // 0.2 s per read, as SpeechService used
         private const val RING_SAMPLES = SAMPLE_RATE * 5 / 2   // 2.5 s: the phrase and a little before it
-        private const val CONFIRM_AFTER_BUFFERS = 2            // 0.4 s more after the quick hit, so the name is not cut off
+        private const val CONFIRM_AFTER_BUFFERS = 2
+        private const val FULL_SCALE = 32_768            // 0.4 s more after the quick hit, so the name is not cut off
     }
 }

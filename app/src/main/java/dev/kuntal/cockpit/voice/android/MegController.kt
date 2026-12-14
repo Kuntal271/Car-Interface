@@ -114,6 +114,12 @@ class MegController(private val ctx: Context) {
     /** Arms "Hey Meg". Called when the app starts and after every turn. */
     fun arm() { if (_ui.value == MegUi.Idle) wake.start() }
 
+    /** The "Hey Meg" listener as Settings > Meg shows it. */
+    val wakeCheck get() = wake.check
+
+    /** Settings > Meg > Try again. */
+    fun retryWake() { if (_ui.value == MegUi.Idle) wake.start(now = true) }
+
     /**
      * A wake from the steering key or the wake word. Barge-in: a wake while she talks stops her and listens. During a phone call a
      * wake is ignored (holding PICKUP then belongs to the call, and "Hey Meg" said to the caller is not for her).
