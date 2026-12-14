@@ -66,6 +66,7 @@ import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -136,6 +137,8 @@ class SplitMap(
     val location: LocationAccess,
     val nav: Navigator,
     val openMaps: () -> Unit,
+    val voiceMuted: StateFlow<Boolean> = MutableStateFlow(false),
+    val toggleVoice: () -> Unit = {},
 ) {
     val camera = MapCamera()
 }
@@ -226,7 +229,7 @@ private fun Chrome(
         Attribution(m.camera.status)
         val cardH = when {
             g != null -> { GoogleTurnCard(g, m.arrow, m.openMaps); TURN_H }
-            nav != NavState.Idle -> { NavCard(nav, m.nav); if (nav is NavState.Guiding) TURN_H else STATUS_H }
+            nav != NavState.Idle -> { NavCard(nav, m); if (nav is NavState.Guiding) TURN_H else STATUS_H }
             loc.allowed -> { WhereTo(askDestination, search); WHERE_H }
             else -> 0
         }
@@ -482,24 +485,37 @@ private fun GoogleTurnCard(g: NavGuide, arrow: StateFlow<Bitmap?>, openMaps: () 
 @Composable
 private fun TurnText(distance: String?, instruction: String, color: Color) = Box(Modifier.fillMaxSize()) {
     val textX = 136
-    val textW = CARD_W - textX - 24
+    val textW = CARD_W - textX - 24 - BTN - 16
     distance?.let { Txt(it, 50, 56, color, Modifier.at(textX, 14).width(textW.dp), CockpitFonts.Condensed, FontWeight.SemiBold, maxLines = 1) }
     Txt(instruction, 22, 26, color, Modifier.at(textX, if (distance != null) 70 else 38).width(textW.dp), maxLines = 2)
 }
 
 /** Our own navigation's card: the next turn while guiding, or what is happening (finding a route, failed, arrived). */
 @Composable
-private fun NavCard(s: NavState, nav: Navigator) {
+private fun NavCard(s: NavState, m: SplitMap) {
+    val nav = m.nav
     val h = if (s is NavState.Guiding) TURN_H else STATUS_H
     Box(Modifier.at(16, 16).size(CARD_W.dp, h.dp).card()) {
         when (s) {
-            is NavState.Guiding -> GuideTurn(s)
+            is NavState.Guiding -> { GuideTurn(s); VoiceButton(m) }
             is NavState.Planning -> StatusCard(null, if (s.waitingForGps) "Waiting for GPS…" else "Finding a route…", "to ${s.to.name}", "Cancel", nav::stop)
             is NavState.Failed -> StatusCard(Ic.Warn, failText(s.why), "to ${s.to.name}", "Cancel", nav::stop, "Retry", nav::retry)
             is NavState.Arrived -> StatusCard(Ic.Flag, "You have arrived", s.to.name, "Done", nav::stop)
             NavState.Idle -> Unit
         }
     }
+}
+
+/** Our spoken directions on or off, at the turn card's right edge where the driver's hand finds it. */
+@Composable
+private fun VoiceButton(m: SplitMap) {
+    val p = LocalPalette.current
+    val muted by m.voiceMuted.collectAsStateWithLifecycle()
+    Box(
+        Modifier.at(CARD_W - 24 - BTN, (TURN_H - BTN) / 2).size(BTN.dp).pill(fill = p.s2, border = p.hair).tap(m.toggleVoice)
+            .semantics { contentDescription = if (muted) "Turn directions voice on" else "Mute directions voice" },
+        contentAlignment = Alignment.Center,
+    ) { Icon(if (muted) Ic.Mute else Ic.Vol, 26, if (muted) p.warn else p.text) }
 }
 
 @Composable

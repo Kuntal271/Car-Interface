@@ -237,6 +237,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             ),
             nav = maps.nav,
             openMaps = { launch("maps", "navigation") },
+            voiceMuted = maps.voiceMuted, toggleVoice = maps::toggleVoice,
         )
     }
     fun sleep() { returnTo = screen; screen = Dest.Standby; quick = false }
