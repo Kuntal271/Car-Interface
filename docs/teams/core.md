@@ -99,7 +99,20 @@ previous handler, installing twice does not chain, an unwritable folder never re
   dimmed with the rest.
 - Notices: the same words again show for the full 2.5 s.
 - Standby: wakes with the steering-wheel key, HOME, BACK and Meg as with a touch; never sleeps behind another app or at speed.
-- Boot splash: not replayed mid-drive on the head unit.
+- Boot splash: not replayed mid-drive on the head unit; the first screen fades in from the background over 320 ms (none with Reduced
+  motion) instead of cutting from the big oval to a full Home.
+
+Design round (a designer reviewed Robolectric shots of every shell state, head unit and phone shape, day, night and Midnight):
+- Notice pill: before, its fill was almost the card colour, so over Home's shortcuts, Drive's bottom strip or Trips' Export it looked
+  like a rendering glitch, and a tap on it fell through to the card underneath (it opened Sound). After: a lighter fill than any card,
+  a sky edge and a ring of the background around it (the design has no shadows); a tap dismisses it and goes no further; long
+  notices wrap to two lines (880 px) instead of an ellipsis; centred on the full width where there is no dock (Standby, Parking).
+- "Cockpit restarted after an error" ran out its time under the boot splash and was never seen on the phone demo: notices wait for
+  the first real screen.
+- "Not built yet" was a 96 px title and a dead end: now the screen's icon, a plain sentence and a 64 px "Back to Home" button.
+  `--es screen maps` opens the Maps & music screen, as the dock does.
+- Night dim 45 % -> 38 %: over the night colours, 45 % took body text below 4.5:1 and labels to about 2:1.
+- Left alone after review: the perf overlay strip, the quick panel, standby.
 
 ## Monkey
 
@@ -131,6 +144,10 @@ previous handler, installing twice does not chain, an unwritable folder never re
 - `lifecycle/LauncherBackgroundingTest.kt` (existing test): inverted against the hub, as its own header asked when the hub landed.
 
 ## Requests to other teams
+
+- Media: the empty state's "Open the music player" and "Get YouTube Music" buttons reach y 688, 12 px above any notice.
+- Theme: the night palette with the quick panel's dim still puts dim labels near 2.5:1; a slightly brighter night `dim` token helps.
+- Boot screen: its `delay(250)` before handing over runs on wall time in Robolectric, so in tests the splash never leaves untapped.
 
 - Voice (`MegController` lines ~124-125): build `FileMemoStore` / `FileNavLog` with a background `writer` executor (the new
   parameter): their writes are now synced to disk and run on the main thread today.
