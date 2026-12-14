@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.Door
 import dev.kuntal.cockpit.data.Fmt
+import dev.kuntal.cockpit.data.Tyres
 import dev.kuntal.cockpit.data.PressureUnit
 import dev.kuntal.cockpit.data.Radar
 import dev.kuntal.cockpit.data.TempUnit
@@ -41,6 +42,7 @@ import dev.kuntal.cockpit.ui.components.DemoMark
 import dev.kuntal.cockpit.ui.components.drawCarTop
 import dev.kuntal.cockpit.ui.components.rememberCarArt
 import dev.kuntal.cockpit.ui.components.Ic
+import dev.kuntal.cockpit.ui.components.Para
 import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.IconLabelAt
 import dev.kuntal.cockpit.ui.components.LiveTxt
@@ -100,7 +102,8 @@ fun CarScreen(canbox: State<CanboxState?>, onParking: () -> Unit = {}) {
         // ---- live: odometer, status list, outside, climate, car, banner ----
         ValueUnit(
             48, 180,
-            value = { LiveTxt({ canbox.value?.odometerKm?.let { Fmt.grouped(it) } ?: Fmt.DASH }, 56, 50, p.text, family = cond, weight = FontWeight.SemiBold, letterSpacing = 0.sp, tnum = true) },
+            value = { LiveTxt({ canbox.value?.odometerKm?.let { Fmt.odometer(it, st.speedUnit) } ?: Fmt.DASH },
+                56, 50, p.text, family = cond, weight = FontWeight.SemiBold, letterSpacing = 0.sp, tnum = true) },
             unit = { Txt(if (st.speedUnit == dev.kuntal.cockpit.data.SpeedUnit.KMH) "km" else "mi", 23, 28, p.dim, family = cond) },
         )
         StatusList(canbox)
@@ -132,13 +135,16 @@ fun CarScreen(canbox: State<CanboxState?>, onParking: () -> Unit = {}) {
 
 private const val STATUS_H = 560          // the status card: y 216 to 776
 
-private class Row6(val icon: Ic, val label: String, val value: (CanboxState) -> String?)
+private class Row6(
+    val icon: Ic, val label: String, val warn: (CanboxState) -> Boolean = { false }, val value: (CanboxState) -> String?,
+)
 
 private val ROWS = listOf(
     Row6(Ic.Lights, "Headlights") { it.headlights?.label },
     Row6(Ic.Fog, "Fog lights") { c -> c.fog?.let { if (it) "On" else "Off" } },
     Row6(Ic.Brake, "Handbrake") { c -> c.handbrake?.let { if (it) "Applied" else "Released" } },
-    Row6(Ic.Belt, "Seat belts") { c -> c.driverBelt?.let { if (it) "Driver \u2713" else "Driver unbuckled" } },
+    // "Driver unbuckled" was cut off in the value column; unbuckled is amber
+    Row6(Ic.Belt, "Driver belt", warn = { it.driverBelt == false }) { c -> c.driverBelt?.let { if (it) "Buckled" else "Unbuckled" } },
     Row6(Ic.Key, "Ignition") { it.ignition?.label },
     Row6(Ic.Steer, "Steering") { c -> c.steeringDeg?.let { d -> if (d == 0) "Straight" else "${abs(d)}\u00B0 ${if (d < 0) "left" else "right"}" } },
 )
@@ -156,7 +162,11 @@ private fun StatusList(canbox: State<CanboxState?>) {
         val cy = 222f + pitch * (slot + .5f)
         Icon(r.icon, 26, p.sky, Modifier.at(48, (cy - 13).toInt()))
         Txt(r.label, 21, 25, p.text, Modifier.at(86, (cy - 13).toInt()), weight = FontWeight.SemiBold)
-        LiveTxt({ canbox.value?.let { r.value(it) } ?: "" }, 18, 22, p.text, Modifier.at(192, (cy - 11).toInt()).width(126.dp), weight = FontWeight.Bold, align = TextAlign.End)
+        val warn by remember(ri) { derivedStateOf { canbox.value?.let(r.warn) == true } }
+        LiveTxt(
+            { canbox.value?.let { r.value(it) } ?: "" }, 18, 22, if (warn) p.warn else p.text, Modifier.at(192, (cy - 11).toInt()).width(126.dp),
+            weight = FontWeight.Bold, align = TextAlign.End,
+        )
         if (slot < n - 1) Box(Modifier.at(48, (222f + pitch * (slot + 1)).toInt()).size(270.dp, 1.dp).background(p.hair))
     }
 }
@@ -168,7 +178,7 @@ private fun Climate(canbox: State<CanboxState?>, tu: TempUnit) {
     val c by remember { derivedStateOf { canbox.value?.climate } }
     val cl = c
     if (cl == null) {
-        Txt("No climate frames from the Canbox", 19, 24, p.dim, Modifier.at(850, 300))
+        Para("The Canbox has not sent the climate settings.", 19, 25, p.dim, 270, Modifier.at(850, 300))
         return
     }
     LiveTxt({ canbox.value?.climate?.let { if (it.acOn) "A/C on" else "A/C off" } ?: "" }, 18, 22, if (cl.acOn) p.cyan else p.dim, Modifier.at(1020, 241).width(100.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
@@ -186,7 +196,7 @@ private fun Climate(canbox: State<CanboxState?>, tu: TempUnit) {
         { canbox.value?.climate?.let { "${it.fan ?: Fmt.DASH} / ${it.fanMax}" }.orEmpty() }, 19, 21, p.text, Modifier.at(1020, 527).width(100.dp),
         align = TextAlign.End,
     )
-    SegBar(7, 20.dp, Modifier.at(850, 555).width(270.dp), litCount = { canbox.value?.climate?.fan?.coerceIn(0, 7) ?: 0 })
+    SegBar(7, 20.dp, Modifier.at(850, 555).width(270.dp), litCount = { canbox.value?.climate?.let { dev.kuntal.cockpit.data.Climate.fanSegments(it, 7) } ?: 0 })
     // airflow: view only indicators, lit = data colour
     val vents = listOf(Ic.User to { x: CanboxState -> x.climate?.face == true }, Ic.Chevd to { x: CanboxState -> x.climate?.feet == true },
         Ic.Defrost to { x: CanboxState -> x.climate?.defrost == true }, Ic.Recirc to { x: CanboxState -> x.climate?.recirc == true })
@@ -229,11 +239,12 @@ private fun CarTopView(canbox: State<CanboxState?>) {
         cells.forEachIndexed { i, (x, y, end) ->
             val v = t.getOrNull(i) ?: return@forEachIndexed
             val px = sx(x); val by = sy(y)
+            val tone = if (Tyres.warn(v)) p.warn else p.text           // 0.8 bar looked as fine as 2.4
             if (end) {
-                TxtR(tyre(v), 31, 37, p.text, px.toInt(), (by - 31).toInt(), 80, cond, FontWeight.Bold, tnum = true)
+                TxtR(tyre(v), 31, 37, tone, px.toInt(), (by - 31).toInt(), 80, cond, FontWeight.Bold, tnum = true)
                 TxtR(unit, 18, 22, p.text, px.toInt(), (by + 3).toInt(), 80)
             } else {
-                Txt(tyre(v), 31, 37, p.text, Modifier.at(px.toInt(), (by - 31).toInt()), cond, FontWeight.Bold, tnum = true)
+                Txt(tyre(v), 31, 37, tone, Modifier.at(px.toInt(), (by - 31).toInt()), cond, FontWeight.Bold, tnum = true)
                 Txt(unit, 18, 22, p.text, Modifier.at(px.toInt(), (by + 3).toInt()))
             }
         }

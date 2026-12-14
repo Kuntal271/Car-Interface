@@ -33,8 +33,11 @@ object FuelEstimate {
             val prev = lastMs; lastMs = tsMs
             if (prev == null || speedKmh == null) return
             val dtH = ((tsMs - prev).coerceIn(0, 5_000)) / 3_600_000.0
+            // Only stretches with both numbers count: km without litres (MAP or intake dropped out) made the average too low and the
+            // range far too high.
+            if (lPerHour == null || !lPerHour.isFinite() || !speedKmh.isFinite()) return
             km += speedKmh * dtH
-            if (lPerHour != null) litres += lPerHour * dtH
+            litres += lPerHour * dtH
         }
         val distanceKm get() = km
         fun avgLPer100(): Double? = if (km >= 0.5) litres / km * 100.0 else null
@@ -65,10 +68,15 @@ class ZeroTo100(startArmed: Boolean = false) {
 
     /** Returns the run time in seconds when this sample completes a run. */
     fun accept(tsMs: Long, kmh: Double): Double? {
+        if (!kmh.isFinite() || kmh < 0.0) return null                     // a damaged reading is not a speed
+        // A run that has gone on longer than any car needs, or lost its readings for a while (adapter gone, clock stepped), is no
+        // longer a 0-100: pulling out of the drive and joining the highway twenty minutes later was saved as "0-100 in 1,200 s".
+        if (phase == Phase.Running && void(tsMs)) phase = Phase.Waiting
         var done: Double? = null
         when (phase) {
             Phase.Waiting -> if (kmh < 1.0) phase = Phase.Armed
-            Phase.Armed -> if (kmh >= 1.0) { phase = Phase.Running; startMs = if (lastMs > 0) lastMs else tsMs }
+            // a start that cannot be timed (readings were away, or the car is already past 100) waits for the next standstill
+            Phase.Armed -> if (kmh >= 1.0) start(tsMs, kmh)
             Phase.Running -> when {
                 kmh >= 100.0 -> {
                     val f = if (kmh > lastKmh) (100.0 - lastKmh) / (kmh - lastKmh) else 1.0
@@ -81,7 +89,20 @@ class ZeroTo100(startArmed: Boolean = false) {
         lastMs = tsMs; lastKmh = kmh
         return done
     }
-    fun elapsedSec(nowMs: Long): Double? = if (phase == Phase.Running) (nowMs - startMs) / 1000.0 else null
+    private fun start(tsMs: Long, kmh: Double) {
+        val fresh = lastMs <= 0 || tsMs - lastMs in 0..MAX_GAP_MS
+        phase = if (fresh && kmh < 100.0) Phase.Running else Phase.Waiting
+        startMs = if (lastMs > 0) lastMs else tsMs
+    }
+
+    private fun void(tsMs: Long) = tsMs - startMs > MAX_RUN_MS || tsMs - lastMs !in 0..MAX_GAP_MS
+
+    fun elapsedSec(nowMs: Long): Double? = if (phase == Phase.Running && nowMs - startMs in 0..MAX_RUN_MS) (nowMs - startMs) / 1000.0 else null
+
+    companion object {
+        const val MAX_RUN_MS = 30_000L        // the slowest car on sale does 0-100 in about 20 s
+        const val MAX_GAP_MS = 5_000L         // more than this between readings and the crossing cannot be timed
+    }
 }
 
 /** One finished 0-100 run; [daysAgo] 0 is today. */

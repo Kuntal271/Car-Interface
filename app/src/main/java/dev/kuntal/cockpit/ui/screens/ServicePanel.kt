@@ -50,9 +50,12 @@ internal fun ServiceTile(rows: List<ServiceRow>, open: Boolean, onTap: () -> Uni
     Box {
         Box(Modifier.at(778, 80).size(177.dp, 120.dp).tap(onTap))
         Icon(if (open) Ic.Close else Ic.ChevR, 22, p.dim, Modifier.at(909, 99))
+        // "OK" only when every item is known to be fine: with five of six never recorded it said OK
+        val unset = rows.count { it.line.state == DueState.Unknown }
         val big = when {
             urgent.isNotEmpty() -> "${urgent.size} due"
             rows.all { it.doneMs == null } -> "Not set"
+            unset > 0 -> "$unset not set"
             else -> "OK"
         }
         val bigTone = if (urgent.any { it.state == DueState.Due }) p.warn else p.text
@@ -89,10 +92,10 @@ private fun ServiceRowView(r: ServiceRow, y: Int, zone: ZoneId, armed: Boolean, 
     val tone = when (l.state) { DueState.Due -> p.warn; DueState.Soon -> p.cyan; else -> p.text }
     Box {
         Txt(ServiceItems.name(l.item), 22, 26, p.text, Modifier.at(424, y + 6), weight = FontWeight.SemiBold)
-        Txt(sub(r, zone), 18, 22, p.dim, Modifier.at(424, y + 36), weight = FontWeight.Normal)
+        Txt(sub(r, zone), 18, 22, p.dim, Modifier.at(424, y + 36).width(330.dp), weight = FontWeight.Normal)      // clear of the value on the right
         TxtR(left(l), 30, 34, tone, 960, y + 14, 260, CockpitFonts.Condensed, FontWeight.Bold, tnum = true)
         Row(
-            Modifier.at(984, y + 8).size(136.dp, 48.dp)
+            Modifier.at(984, y + 6).size(136.dp, 56.dp)                      // 56: tapped at a light
                 .pill(fill = if (armed) p.accent else Color.Transparent, border = if (armed) Color.Transparent else p.hair)
                 .tap(onMark).padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,

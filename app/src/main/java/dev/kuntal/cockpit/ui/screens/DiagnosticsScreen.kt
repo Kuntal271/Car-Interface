@@ -3,6 +3,8 @@ package dev.kuntal.cockpit.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -193,7 +195,7 @@ fun DiagnosticsScreen(
             else -> fl.size.toString() to if (diag.demo) DiagNote.DEMO_SUB else (if (fl.size == 1) "Code" else "Codes") + " \u00B7 tap to see"
         }
         Txt(big, 34, 31, if (fl.isNullOrEmpty()) p.text else p.warn, Modifier.at(991, 124), cond, FontWeight.Bold)
-        Txt(sub, 18, 22, p.dim, Modifier.at(991, 158), weight = FontWeight.Normal)
+        Txt(sub, 18, 22, p.dim, Modifier.at(991, 158).width(140.dp), weight = FontWeight.Normal)
 
         when {
             panel == DiagPanel.Faults && diag != null -> FaultList(diag, faults.orEmpty(), onClose = { panel = DiagPanel.Live })
@@ -214,8 +216,8 @@ private fun Kv(i: Int, v: String) {
 
 private fun describe(s: Settings): Triple<String, String, String> = when (s.source) {
     SourceKind.Simulator -> Triple("Simulator", "Built-in drive cycle", "No adapter")
-    SourceKind.ObdTcp -> Triple("ELM327 \u00B7 Wi-Fi", "CAN 11-bit / 500 kbit/s", "${s.tcpHost}:${s.tcpPort}")
-    SourceKind.ObdBluetooth -> Triple("ELM327 \u00B7 Bluetooth", "CAN 11-bit / 500 kbit/s", s.btName.ifBlank { "Not chosen" })
+    SourceKind.ObdTcp -> Triple("ELM327 \u00B7 Wi-Fi", "CAN 11-bit 500k", "${s.tcpHost}:${s.tcpPort}")
+    SourceKind.ObdBluetooth -> Triple("ELM327 \u00B7 Bluetooth", "CAN 11-bit 500k", s.btName.ifBlank { "Not chosen" })
 }
 
 /** Updates per second, measured from the sample timestamps (each emitted sample is one poll cycle). */
@@ -223,7 +225,8 @@ private class RateMeter {
     private val ts = LongArray(24); private var n = 0; private var last = -1L
     var hz by mutableStateOf(if (dev.kuntal.cockpit.DebugHooks.snapshot) 12.0 else 0.0)
     fun update(t: Long?) {
-        if (t == null || t == last) return
+        if (t == null) { n = 0; last = -1L; hz = 0.0; return }          // adapter gone: "12 Hz" stayed on screen as if it were still polling
+        if (t == last) return
         last = t; ts[n % ts.size] = t; n++
         if (n >= 3) { val cnt = minOf(n, ts.size); val newest = ts[(n - 1) % ts.size]; val oldest = ts[(n - cnt) % ts.size]; hz = if (newest > oldest) (cnt - 1) * 1000.0 / (newest - oldest) else 0.0 }
     }
@@ -274,22 +277,25 @@ private fun rateFor(pid: Pid, cycleHz: Double): String {
 private fun FaultList(diag: DiagSource, all: List<Dtc>, onClose: () -> Unit) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
-    val codes = all.take(MAX_ROWS)
+    val codes = all
     var sel by remember { mutableIntStateOf(0) }
-    val cur: Dtc? = codes.getOrNull(sel.coerceAtMost(codes.size - 1))
+    val cur: Dtc? = codes.getOrNull(sel.coerceIn(0, (codes.size - 1).coerceAtLeast(0)))
     Txt("Fault codes", 26, 29, p.text, Modifier.at(424, 232), cond, FontWeight.SemiBold)
     if (diag.demo) DemoMark(560, 230)
     PillBtn(1000, 220, 120, "Close", onClose, h = 56)
     Para(if (diag.demo) DiagNote.EXPLAIN_DEMO else DiagNote.EXPLAIN_REAL, 19, 25, p.dim, 560, Modifier.at(424, 284))
     val empty = if (diag.faults() == null) DiagNote.WAITING else "No fault codes stored or pending"
     if (codes.isEmpty()) Txt(empty, 22, 26, p.text, Modifier.at(424, 360), weight = FontWeight.SemiBold)
-    if (all.size > MAX_ROWS) Txt("+${all.size - MAX_ROWS} more", 18, 22, p.dim, Modifier.at(990, 530).width(130.dp), align = TextAlign.End)
-    codes.forEachIndexed { i, c ->
-        val on = i == sel
-        Box(Modifier.at(414, 342 + 66 * i).size(716.dp, 60.dp).then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else Modifier).tap { sel = i }) {
-            Txt(c.code, 26, 30, if (on) p.onAccent else p.text, Modifier.at(18, 15), cond, FontWeight.Bold)
-            Txt(c.title, 21, 26, if (on) p.onAccent else p.text, Modifier.at(120, 17), weight = FontWeight.SemiBold)
-            Txt(c.status.label, 18, 22, if (on) p.onAccent else p.dim, Modifier.at(560, 19).width(138.dp), align = TextAlign.End)
+    // Every code can be reached: the list scrolls (it showed three and a "+27 more" that led nowhere).
+    if (all.size > MAX_ROWS) TxtR("${all.size} codes \u00B7 scroll", 18, 22, p.dim, 980, 238, 220)
+    LazyColumn(Modifier.at(414, 342).size(716.dp, (66 * MAX_ROWS - 6).dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        itemsIndexed(codes) { i, c ->
+            val on = c === cur
+            Box(Modifier.size(716.dp, 60.dp).then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else Modifier).tap { sel = i }) {
+                Txt(c.code, 26, 30, if (on) p.onAccent else p.text, Modifier.at(18, 15), cond, FontWeight.Bold)
+                Txt(c.title, 21, 26, if (on) p.onAccent else p.text, Modifier.at(120, 17).width(430.dp), weight = FontWeight.SemiBold)
+                Txt(c.status.label, 18, 22, if (on) p.onAccent else p.dim, Modifier.at(560, 19).width(138.dp), align = TextAlign.End)
+            }
         }
     }
     if (cur != null) {
@@ -300,14 +306,20 @@ private fun FaultList(diag: DiagSource, all: List<Dtc>, onClose: () -> Unit) {
         if (f == null) Txt(noFreeze, 19, 24, p.dim, Modifier.at(424, 626))
         else {
             Txt("Freeze frame", 19, 21, p.dim, Modifier.at(424, 622))
-            val cells = listOf("RPM" to Fmt.grouped(f.rpm), "Speed" to "${f.speedKmh} km/h", "Coolant" to "${f.coolantC} \u00B0C", "Load" to "${f.loadPct} %", "Boost" to "${f.boostKpa} kPa", "Fuel trim" to Fmt.signed(f.fuelTrimPct, 1) + " %")
+            val st = LocalSettings.current          // in the units the tiles above use (the Coolant tile said \u00B0F, the freeze frame \u00B0C)
+            val cells = listOf(
+                "RPM" to Fmt.grouped(f.rpm), "Speed" to "${Fmt.speed(f.speedKmh.toDouble(), st.speedUnit)} ${Units.label(st.speedUnit)}",
+                "Coolant" to "${Fmt.temp(f.coolantC.toDouble(), st.tempUnit)} ${Units.label(st.tempUnit)}", "Load" to "${f.loadPct} %",
+                "Boost" to "${Fmt.boost(f.boostKpa.toDouble(), st.pressureUnit)} ${Units.label(st.pressureUnit)}",
+                "Fuel trim" to Fmt.signed(f.fuelTrimPct, 1) + " %",
+            )
             cells.forEachIndexed { i, (k, v) ->
                 val x = 424 + 116 * i
-                Txt(k, 18, 22, p.dim, Modifier.at(x, 658)); Txt(v, 24, 28, p.text, Modifier.at(x, 684), cond, FontWeight.SemiBold, tnum = true)
+                Txt(k, 18, 22, p.dim, Modifier.at(x, 658)); Txt(v, 24, 28, p.text, Modifier.at(x, 684).width(110.dp), cond, FontWeight.SemiBold, tnum = true)
             }
         }
     }
 }
 
-/** Rows that fit between the explanation and the detail panel. */
+/** Rows visible at once between the explanation and the detail panel; the rest scroll. */
 private const val MAX_ROWS = 3

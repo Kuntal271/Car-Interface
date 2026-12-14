@@ -106,9 +106,14 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
         val outside = canbox.value?.outsideC ?: state.value.sample?.ambientC
         Fact(90, "Outside", outside?.let { Fmt.temp(it, st.tempUnit) } ?: Fmt.DASH, Units.label(st.tempUnit).takeIf { outside != null })
         Fact(379, "12 V battery", state.value.sample?.batteryV?.let { Fmt.dec(it, 1) } ?: Fmt.DASH, "V".takeIf { state.value.sample?.batteryV != null })
-        val doors = canbox.value?.let { c -> c.doorSummary ?: if (c.locked == true) "Locked" else if (c.locked == false) "Unlocked" else "Closed" }
-        Fact(668, "Doors", doors ?: Fmt.DASH, null)
-        Fact(1190, "Last trip", lastTripKm?.let { Fmt.distance(it, st.speedUnit) } ?: Fmt.DASH, (if (st.speedUnit == dev.kuntal.cockpit.data.SpeedUnit.KMH) "km" else "mi").takeIf { lastTripKm != null }, alignEnd = true)
+        // open doors as a count ("2 open"): "Front right door open" at 48 sp ran across the Last trip column
+        val open = canbox.value?.doorsOpen?.size ?: 0
+        val doors = canbox.value?.let { c ->
+            if (open > 0) open.toString() else if (c.locked == true) "Locked" else if (c.locked == false) "Unlocked" else "Closed"
+        }
+        Fact(668, "Doors", doors ?: Fmt.DASH, "open".takeIf { open > 0 })
+        val tripText = lastTripKm?.let { Fmt.distance(it, st.speedUnit) } ?: Fmt.DASH
+        Fact(1190, "Last trip", tripText, Fmt.distUnit(st.speedUnit).takeIf { lastTripKm != null }, alignEnd = true)
     }
 }
 

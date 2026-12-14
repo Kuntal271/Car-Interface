@@ -37,6 +37,23 @@ data class Climate(
         hi -> "HI"
         else -> setC?.let { Fmt.dec(Units.temp(it, tu), 1) }
     }
+
+    companion object {
+        /** Lit segments of an [n]-segment fan bar: the level scaled to this car's own top speed (a 4-speed fan at 4 is full, not 4 of 7). */
+        fun fanSegments(c: Climate, n: Int): Int {
+            val f = c.fan ?: return 0
+            if (c.fanMax <= 0) return 0
+            return Fmt.lit(f.toDouble() / c.fanMax, n)
+        }
+    }
+}
+
+/** Tyre pressures the screens pick out: a road tyre on this car runs about 2.2 to 2.5 bar cold. */
+object Tyres {
+    const val LOW_BAR = 1.9
+    const val HIGH_BAR = 3.0
+    /** Too soft or too hard to drive on as it is; a damaged reading (NaN) is not a warning. */
+    fun warn(bar: Double): Boolean = bar.isFinite() && (bar < LOW_BAR || bar > HIGH_BAR)
 }
 
 /** Parking radar: four sensors per bumper, left to right, level 0 (clear) .. 3 (closest). */
@@ -47,7 +64,11 @@ data class Radar(val front: List<Int> = List(4) { 0 }, val rear: List<Int> = Lis
     val nearestRearM: Double? get() = distanceM(rearMax)
 
     /** Where the nearest rear obstacle is: index 0..3 of the strongest sensor (first one on a tie), or null when clear. */
-    val rearIndex: Int? get() = rear.indices.maxByOrNull { rear[it] }?.takeIf { rear[it] > 0 }
+    val rearIndex: Int? get() = strongest(rear)
+    val frontIndex: Int? get() = strongest(front)
+
+    // Only the four places a bumper has: a frame with more entries put the Parking marker at index 8 of 4 and stopped the screen.
+    private fun strongest(l: List<Int>): Int? = (0 until minOf(l.size, SENSORS)).maxByOrNull { l[it] }?.takeIf { l[it] > 0 }
 
     companion object {
         /** A sensor level as a distance. The Canbox sends levels, not metres, so these are the nominal band edges. */
@@ -55,6 +76,7 @@ data class Radar(val front: List<Int> = List(4) { 0 }, val rear: List<Int> = Lis
         /** A level from a source: 0..3 as is; anything else (0xFF "no reading", noise) is clear, never the closest band. */
         fun level(v: Int): Int = if (v in 0..MAX_LEVEL) v else 0
         const val MAX_LEVEL = 3
+        const val SENSORS = 4
         fun place(i: Int?): String = when (i) { 0 -> "Left"; 1 -> "Centre-left"; 2 -> "Centre-right"; 3 -> "Right"; else -> "Clear" }
     }
 }

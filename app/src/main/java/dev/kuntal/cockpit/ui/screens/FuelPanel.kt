@@ -34,6 +34,8 @@ import dev.kuntal.cockpit.ui.components.pill
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
+import dev.kuntal.cockpit.ui.theme.LocalSettings
+import dev.kuntal.cockpit.data.Units
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
@@ -88,14 +90,19 @@ private fun FuelFigures(stats: FuelStats, demo: Boolean) {
         Row(
             Modifier.at(924, 100).height(32.dp).width(196.dp).pill(border = p.hair),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-        ) { Txt(if (demo) "Includes demo fills" else "${stats.fills} fill-ups", 18, 22, p.dim, weight = FontWeight.SemiBold) }
+        ) {
+            val count = if (demo) "Includes demo fills" else if (stats.fills == 1) "1 fill-up" else "${stats.fills} fill-ups"
+            Txt(count, 18, 22, p.dim, weight = FontWeight.SemiBold)
+        }
         Label(560, 144, "Mileage"); Label(781, 144, "Cost"); Label(960, 144, "This month")
         Stat(560, 235, stats.kmPerL?.let { Fmt.dec(it, 1) }, "km/L", big = true)
         Stat(781, 235, stats.rupeesPerKm?.let { "\u20B9" + Fmt.dec(it, 1) }, "/ km")
         Stat(960, 235, stats.monthRupees.takeIf { it > 0 }?.let(::rupees), "")
         Box(Modifier.at(542, 252).size(578.dp, 1.dp).background(p.hairSoft))
         Label(560, 265, "Since last fill"); Label(781, 265, "Last price"); Label(960, 265, "Fuel this month")
-        Stat(560, 328, stats.kmSinceLast?.let { Fmt.dec(it, 0) }, "km")
+        // in the chosen unit, as Trip B beside it ("62 mi since last fill-up" next to "100 km")
+        val u = LocalSettings.current.speedUnit
+        Stat(560, 328, stats.kmSinceLast?.let { Fmt.dec(Units.distance(it, u), 0) }, Fmt.distUnit(u))
         Stat(781, 328, stats.lastPerLitre?.let { "\u20B9" + Fmt.dec(it, 1) }, "/ L")
         Stat(960, 328, stats.monthLitres.takeIf { it > 0 }?.let { Fmt.dec(it, 0) }, "L")
     }

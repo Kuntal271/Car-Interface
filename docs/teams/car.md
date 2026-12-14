@@ -1,0 +1,99 @@
+# Team car: report
+
+The car screens (Drive and its Boost and Cruise faces, Car, Parking, Diagnostics with Faults and Service, Trips with the fuel log,
+Standby) and the vehicle data behind them. Three rounds of break, fix and review, run as a PM, a QA breaker on the data layer, a
+QA breaker on the screens (a Robolectric monkey), an architect who reviewed every diff, and a design pass over rendered screenshots
+of every screen in normal, missing, extreme, imperial and night states.
+
+Every break below has a test that failed before its fix: `app/src/test/java/dev/kuntal/cockpit/data/CarBreakTest.kt` (pure) and
+`app/src/test/java/dev/kuntal/cockpit/ui/car/CarScreensMonkeyTest.kt` (Robolectric).
+
+## What broke, and its test
+
+Readings that misled the driver
+
+| What the driver saw | Why | Test |
+| --- | --- | --- |
+| Parking said a big "Clear / No obstacle" with a Canbox that sends no radar frames | `CanboxRadar` turned a missing radar into `Radar()` (all sensors clear) | `noRadarFrameIsNoReadingNotAllClear` |
+| Odometer "48,213 mi" in mph | the km figure was printed with the mi label | `odometerFollowsTheUnit` |
+| "0-100 mph" on the Boost face, timed to 100 km/h (0-62 mph) | the label took the speed unit, the timer is km/h | (label; see UI) |
+| "0-100 in 1,200 s": pull out of the drive, crawl through town, join the highway | `ZeroTo100` and Trip A's best had no upper limit or gap rule | `zeroTo100OfTwentyMinutesIsNotARun`, `zeroTo100AcrossAnAdapterGapIsNotARun`, `tripABestIgnoresACrawlThatLaterReaches100` |
+| A negative or fake 0-100 after arming, leaving Drive and coming back at 130 | the Armed-to-Running step used a stale start and accepted a start past 100 | `zeroTo100ArmedThenSeenAlreadyFastIsNotATime` |
+| A saved trip's top speed 240 from one damaged speed byte (Trip A said 131) | `TripRecorder` had no rate check | `aSingleGlitchedSpeedIsNotTheSavedTopSpeed`, `aShortDamagedBurstIsNotTheSavedTop` |
+| A damaged first reading became the top and ate the next seconds of the trip | nothing to check the first reading of a trip (or after a gap) against | `aGlitchedFirstSampleIsNotTheTopAndDoesNotEatTheTrip`, `aBadReadingAfterAGapIsNotTheTop`, `tripAAlsoDropsAGlitchedFirstSample`, `tripATopIsNotALoneUncheckedReading` |
+| Boost "0.00 bar" and "Peak 0.00" with the adapter lost | `?: 0.0` before formatting | (monkey + screenshots) |
+| "Poll rate 12 Hz" frozen on screen after the adapter dropped | `RateMeter` ignored a null sample | (monkey) |
+| Cruise range far too high (and 0.0 L/100 km with no MAP) | km counted while litres were unknown | `fuelAverageCountsOnlyStretchesWithBothNumbers` |
+| Mileage far too low after a fill with no distance known | that pair's litres still counted | `fillsWithNoKnownDistanceDoNotDragMileageDown`, `lastFillMileageIsTheLatestFillsOrNothing` |
+| Every saved trip had "Longest stop · 3 min", dated at the end | the parking that ends a trip counted, and the stop was stamped at the end | `theParkingThatEndsATripIsNotItsLongestStop`, `aLongestStopIsDatedWhenItHappened` |
+| Freeze frame "+0.88 bar" for an absolute 88 kPa (really -0.13) | the field was MAP absolute, shown as gauge boost | `freezeFrameBoostIsGauge` |
+| Night colours hours early in Melbourne, Auckland, Sao Paulo | unknown zones got 25 degrees north | `southernZonesGetTheirOwnSeasons` |
+| NaN boost lit the whole vacuum side; NaN fractions reached sliders | `coerceIn` passes NaN | `nanBoostLightsNothing`, `fractionIsAlwaysZeroToOne` |
+| "-0.0" for a tiny negative | `String.format` keeps the sign | `smallNegativesHaveNoSign` |
+| "Ease off above 120 km/h. 0 min cost 20 points" | minutes rounded to 0 | `aSpeedingTipNeverSaysZeroMinutes` |
+
+Alerts that spammed or went quiet
+
+| What happened | Test |
+| --- | --- |
+| One missing fuel reading ended the low-fuel episode, so Meg said "Fuel is low" again every 15 minutes | `aMissingFuelReadingDoesNotEndTheLowFuelEpisode` |
+| An overheat that started inside the 15 min cooldown was never said, however long it lasted | `anOverheatThatStartsInsideTheCooldownIsSaidOnceItEnds` |
+| "mAP sensor" and "o2 sensor" in Meg's captions | `faultCaptionsKeepAcronyms` |
+
+Corruption and crashes
+
+| What happened | Test |
+| --- | --- |
+| Parking stopped updating for good (the recomposer died) on a radar frame with more than four entries | `everyCarScreenSurvivesGarbageTapsAndFlips`, `aRadarFrameWithExtraEntriesPointsAtARealSensor` |
+| A NaN rpm would crash the trip recorder's coroutine (`roundToInt`) | `nanRpmDoesNotCrashTheRecorder` |
+| One unknown event kind in trips.tsv (a newer build, then a downgrade) dropped the whole trip | `anUnknownEventKindLosesTheEventNotTheTrip` |
+| A "NaN" chart point drew the trip chart off the card | `damagedChartPointsAreDroppedNotDrawn` |
+| A NaN first boost froze Trip A's peak | `aNanBoostFirstDoesNotFreezeThePeak` |
+
+The monkey itself was broken at first, and that is worth knowing for every team: a crash while recomposing lands on the
+recomposer's coroutine, not the test thread, so it went to stderr, the screen froze, and the test passed. Only the first activity
+of a Robolectric run gets frames from the paused choreographer, too. `CarScreensMonkeyTest` hosts every screen in one activity,
+collects uncaught exceptions and fails on them, and asserts that the storm really rebuilt the screens (600+ fresh builds on
+damaged readings: NaN, Infinity, negative, 1e9, Int.MIN_VALUE, radar lists of 0 to 9 entries, 40 fault codes with Devanagari and
+emoji titles, a 1,000 L fill, units and night look flipping).
+
+## UI and UX changes
+
+- **Diagnostics, Faults:** every code can be reached. It showed three codes and a "+27 more" that led nowhere; the list now
+  scrolls, says how many there are, and long titles end in an ellipsis before the status column.
+- **Diagnostics:** the freeze frame is in the chosen units (it said °C under a °F Coolant tile), the Faults tile text stays in
+  its card, the protocol line is short enough to read.
+- **Car:** tyre pressures outside 1.9-3.0 bar are amber (0.8 bar looked as fine as 2.4); "Driver belt: Unbuckled" is amber and
+  no longer cut off ("Driver unbuckl…"); the fan bar is scaled to the car's own top speed; "no climate frames" wraps inside its
+  card.
+- **Parking:** the Beep volume and Brightness sliders changed nothing; that card now shows all eight sensors, front and rear,
+  coloured by distance. The Front and 360° views put the obstacle marker, the "Front view" label and the place on the bumper
+  they speak of. Exit while reversing says "out of reverse" (there is no P on this car).
+- **Drive, Boost face:** no runs yet reads as one line that says how to get one, not four rows of dashes; the 0-100 timer is a
+  dash unless a run is going; the 25 s trace breaks across an adapter dropout instead of bridging it; 0-100 is labelled km/h on
+  both faces.
+- **Trips:** the speed axis has round ticks in the chosen unit (90/60/30 mph, not 93/62/31) and grows for a fast trip (a
+  180 km/h stretch was drawn flat on the 150 line); a trip too short to chart says so; Trip A's Reset is two taps like Delete,
+  disarms after 5 s and has a 76 px tall target; the fuel log's "since last fill" follows the unit and "1 fill-up" is singular.
+- **Service:** the tile says "n not set" instead of "OK" while items are unrecorded; the Done button is 56 px; the "Every …"
+  line no longer runs under the value.
+- **Standby:** open doors read as "2 open" ("Front right door open" at 48 sp ran over Last trip).
+
+## Still weak
+
+- Fuel figures stay metric (km/L, L/100 km, litres) in mph mode. India-first product; a fuel unit setting is a product call.
+- Parking and Car distances are always metres.
+- `Smoothness` has no timestamps, so the score dips after Drive was closed for a while.
+- An adapter timeout ("NO DATA") on a fault read counts as "no codes"; the existing tests encode that on purpose, so it was left.
+- Canbox data has no staleness check: if its frames stop, doors and radar stay as they were.
+
+## Touched outside my area
+
+Nothing.
+
+## Requests to other teams
+
+- **Shell (CockpitApp.kt):** Standby's "Last trip" is `remember(data)`, so it never shows a trip recorded since the app started.
+  It should re-read on a trip store change.
+- **Shell:** `Standby.shouldSleep` treats a null speed as parked. With the adapter lost mid-drive and no touch for 5 minutes the
+  clock covers the map at speed. The caller could pass the last known speed or the link state.

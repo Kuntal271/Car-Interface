@@ -52,6 +52,7 @@ import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.IconLabelAt
 import dev.kuntal.cockpit.ui.components.LiveTxt
+import dev.kuntal.cockpit.ui.components.Para
 import dev.kuntal.cockpit.ui.components.SegSlider
 import dev.kuntal.cockpit.ui.components.StaticLayer
 import dev.kuntal.cockpit.ui.components.TabPills
@@ -105,6 +106,9 @@ fun DriveHost(state: State<VehicleUiState>, view: DriveVariant, onView: (DriveVa
                 extras.zeroTimer = extras.zero.elapsedSec(s.tsMs)
                 if (n % 2 == 0) { extras.smooth.add(s.speedKmh); extras.score = extras.smooth.score() }
                 extras.history.add(s.boostKpa?.let { it / 100.0 }, s.rpm); extras.tick++
+            } else if (extras.history.size > 0) {
+                // no reading (adapter lost): a gap in the trace, not the last 25 s before the dropout drawn on as if live
+                extras.history.add(null, null); extras.tick++; extras.zeroTimer = null
             }
             n++; delay(500)
         }
@@ -205,7 +209,7 @@ fun DriveBoostScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Driv
             Box(Modifier.at(708, 368).size(436.dp, 408.dp).card())
             Txt("Throttle", 19, 21, p.dim, Modifier.at(732, 100)); Txt("Engine load", 19, 21, p.dim, Modifier.at(956, 100))
             Txt("Manifold abs.", 19, 21, p.dim, Modifier.at(732, 244)); Txt("Intake air", 19, 21, p.dim, Modifier.at(956, 244))
-            IconLabelAt(732, 391, Ic.Flag, "0\u2013100 ${Units.label(u)}")
+            IconLabelAt(732, 391, Ic.Flag, "0\u2013100 km/h")        // the run is timed to 100 km/h whatever the display unit ("0-100 mph" was 0-62)
         }
         Tabs(DriveVariant.Boost, onView)
 
@@ -225,8 +229,10 @@ fun DriveBoostScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Driv
             }
         })
         Txt("Peak", 20, 24, p.text, Modifier.at(619, 230), weight = FontWeight.SemiBold)
-        LiveTxt({ "${Fmt.boost(state.value.trip.peakBoostKpa ?: 0.0, pu)} ${Units.label(pu)}" }, 20, 24, p.text, Modifier.at(540, 254).width(122.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
-        LiveTxt({ Fmt.boost(state.value.sample?.boostKpa ?: 0.0, pu) }, 118, 140, p.text, Modifier.at(198, 305).width(280.dp), cond, FontWeight.Bold, TextAlign.Center, letterSpacing = 0.sp, tnum = true)
+        LiveTxt({ state.value.trip.peakBoostKpa?.let { "${Fmt.boost(it, pu)} ${Units.label(pu)}" } ?: Fmt.DASH },
+            20, 24, p.text, Modifier.at(540, 254).width(122.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
+        LiveTxt({ state.value.sample?.boostKpa?.let { Fmt.boost(it, pu) } ?: Fmt.DASH },
+            118, 140, p.text, Modifier.at(198, 305).width(280.dp), cond, FontWeight.Bold, TextAlign.Center, letterSpacing = 0.sp, tnum = true)
 
         // chart traces
         Canvas(Modifier.at(100, 574).size(504.dp, 182.dp)) {
@@ -236,8 +242,14 @@ fun DriveBoostScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Driv
             for (i in 0 until h.size) {
                 val xx = (504f * (cap - h.size + i) / (cap - 1)) * d
                 val bv = h.boost(i); val rv = h.rpm(i)
-                if (!bv.isNaN()) { val yy = (106 - bv.coerceIn(-1.0, 1.5) * 48 ).toFloat() * d; if (!b0) { boost.moveTo(xx, yy); b0 = true } else boost.lineTo(xx, yy) }
-                if (!rv.isNaN()) { val yy = (154 - rv.coerceIn(0.0, 7500.0) / 7500.0 * 120).toFloat() * d; if (!r0) { rpm.moveTo(xx, yy); r0 = true } else rpm.lineTo(xx, yy) }
+                // a missing reading breaks the line: the trace resumes after a dropout instead of bridging it
+                if (bv.isNaN()) b0 = false
+                else { val yy = (106 - bv.coerceIn(-1.0, 1.5) * 48 ).toFloat() * d; if (!b0) { boost.moveTo(xx, yy); b0 = true } else boost.lineTo(xx, yy) }
+                if (rv.isNaN()) r0 = false
+                else {
+                    val yy = (154 - rv.coerceIn(0.0, 7500.0) / 7500.0 * 120).toFloat() * d
+                    if (!r0) { rpm.moveTo(xx, yy); r0 = true } else rpm.lineTo(xx, yy)
+                }
             }
             drawPath(rpm, p.text, style = Stroke(2.5f * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(7 * d, 5 * d))))
             drawPath(boost, p.cyan, style = Stroke(3 * d))
@@ -261,14 +273,21 @@ fun DriveBoostScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Driv
                 LiveTxt({ when (x.zero.phase) { ZeroTo100.Phase.Armed -> "Armed"; ZeroTo100.Phase.Running -> "Running"; ZeroTo100.Phase.Waiting -> "Stop to arm" } }, 18, 22, if (armed) p.cyan else p.dim, weight = FontWeight.SemiBold)
             }
         }
-        ValueUnit(732, 489, value = { LiveTxt({ Fmt.dec(x.zeroTimer ?: 0.0, 1) }, 64, 58, p.text, family = cond, weight = FontWeight.SemiBold, letterSpacing = 0.sp, tnum = true) }, unit = { Txt("s", 23, 28, p.dim, family = cond) })
+        ValueUnit(732, 489, value = {
+            LiveTxt(
+                { x.zeroTimer?.let { Fmt.dec(it, 1) } ?: Fmt.DASH }, 64, 58, p.text, family = cond, weight = FontWeight.SemiBold,
+                letterSpacing = 0.sp, tnum = true,
+            )
+        }, unit = { Txt("s", 23, 28, p.dim, family = cond) })
         BaselineRow(1120, 489, gap = 4, alignEnd = true) {
             Txt("Best", 22, 24, p.cyan, weight = FontWeight.SemiBold)
             LiveTxt({ state.value.trip.zeroTo100Best?.let { Fmt.dec(it, 1) } ?: Fmt.DASH }, 22, 24, p.cyan, weight = FontWeight.Black, tnum = true)
             Txt("s", 23, 28, p.cyan, family = cond)
         }
         val best by remember { derivedStateOf { state.value.trip.zeroTo100Best } }
-        for (k in 0 until 4) {
+        // no runs yet: one line that says how to get one, not four rows of dashes
+        if (x.runs.isEmpty()) Para("Stop, then pull away hard: each run to 100\u00A0km/h is timed and listed here.", 20, 27, p.dim, 388, Modifier.at(732, 530))
+        else for (k in 0 until 4) {
             val y = 520 + 64 * k
             val shown = x.runs.getOrNull(k)
             val n = x.runs.size - k
@@ -323,7 +342,7 @@ fun DriveCruiseScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Dri
         val avg by remember { androidx.compose.runtime.derivedStateOf { x.avg } }
         val range = { FuelEstimate.rangeKm(state.value.sample?.fuelPct, x.avg)?.let { Units.distance(it, u) } }
         LiveTxt({ range()?.let { Fmt.whole(it) } ?: Fmt.DASH }, 72, 65, p.text, Modifier.baselineAt(48, 294), cond, FontWeight.Bold, letterSpacing = 0.9.sp, tnum = true)
-        SegSlider(48, 378, 202, 22, 12, frac = { (state.value.sample?.fuelPct ?: 0.0).toFloat() / 100f })
+        SegSlider(48, 378, 202, 22, 12, frac = { Fmt.fraction(state.value.sample?.fuelPct, 0.0, 100.0).toFloat() })
         LiveTxt({ Fmt.whole(state.value.sample?.fuelPct) + "%" }, 20, 24, p.text, Modifier.at(48, 406).width(202.dp), cond, FontWeight.SemiBold, TextAlign.Center)
         ValueUnit(48, 620, value = { LiveTxt({ Fmt.temp(state.value.sample?.coolantC, tu) }, 72, 65, p.text, family = cond, weight = FontWeight.Bold, letterSpacing = 0.9.sp, tnum = true) }, unit = { Txt(Units.label(tu), 23, 28, p.dim, family = cond) })
         LiveTxt({ CruiseText.coolant(state.value.sample?.coolantC) }, 23, 28, p.dim, Modifier.at(48, 625), cond)
@@ -332,7 +351,7 @@ fun DriveCruiseScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Dri
         LiveTxt({ "Trip A \u00B7 ${Fmt.distance(state.value.trip.distanceKm, u)} ${if (u == SpeedUnit.KMH) "km" else "mi"}" }, 20, 24, p.dim, Modifier.at(918, 406), cond, letterSpacing = 0.4.sp)
         ValueUnit(918, 620, value = { LiveTxt({ x.score?.toString() ?: Fmt.DASH }, 72, 65, p.text, family = cond, weight = FontWeight.Bold, letterSpacing = 0.9.sp, tnum = true) }, unit = { Txt("/ 100", 23, 28, p.dim, family = cond) })
         LiveTxt({ x.score?.let { CruiseText.smooth(it) } ?: "" }, 23, 28, p.dim, Modifier.at(918, 625), cond)
-        SegSlider(918, 704, 202, 22, 12, frac = { (x.score ?: 0) / 100f })
+        SegSlider(918, 704, 202, 22, 12, frac = { (x.score ?: 0).coerceIn(0, 100) / 100f })
 
         // the big speed
         LiveTxt({ Fmt.speed(state.value.sample?.speedKmh, u) }, 330, 297, p.text, Modifier.width(572.dp).baselineAt(298, 491), cond, FontWeight.SemiBold, TextAlign.Center, letterSpacing = 0.sp, tnum = true)
