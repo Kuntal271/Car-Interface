@@ -1,0 +1,109 @@
+package dev.kuntal.cockpit.ui.screens
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.mutableStateOf
+import dev.kuntal.cockpit.data.Destination
+import dev.kuntal.cockpit.data.GeoFix
+import dev.kuntal.cockpit.data.LatLon
+import dev.kuntal.cockpit.data.MediaSource
+import dev.kuntal.cockpit.data.NavGuide
+import dev.kuntal.cockpit.data.NavState
+import dev.kuntal.cockpit.data.Navigator
+import dev.kuntal.cockpit.data.PlaceSearch
+import dev.kuntal.cockpit.data.Route
+import dev.kuntal.cockpit.data.Step
+import dev.kuntal.cockpit.data.Turn
+import dev.kuntal.cockpit.ui.theme.DesignCanvas
+import dev.kuntal.cockpit.ui.theme.FordPalette
+import dev.kuntal.cockpit.ui.theme.Palette
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/** A navigator that only records what the screen asked of it; tests set its state directly. */
+class FakeNav : Navigator {
+    override val state = MutableStateFlow<NavState>(NavState.Idle)
+    override val search = MutableStateFlow(PlaceSearch())
+    override val recents = MutableStateFlow<List<Destination>>(emptyList())
+    val calls = mutableListOf<String>()
+    override fun find(query: String) { calls += "find:$query"; search.value = PlaceSearch(query, busy = true) }
+    override fun clearSearch() { calls += "clear"; search.value = PlaceSearch() }
+    override fun go(place: Destination) { calls += "go:${place.name}" }
+    override fun stop() { calls += "stop"; state.value = NavState.Idle }
+    override fun retry() { calls += "retry" }
+}
+
+/**
+ * The split screen alone in a bare activity at 1280x800 (mdpi: one design px is one pixel), with fakes for everything it reads, so a
+ * test can set any state, tap at design coordinates and take a picture.
+ */
+class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: MediaSource? = null) {
+    val fix = MutableStateFlow<GeoFix?>(null)
+    val guide = MutableStateFlow<NavGuide?>(null)
+    val nav = FakeNav()
+    var allowed = allowed
+    var asked = 0
+    var opened = 0
+    var started = 0
+    var stopped = 0
+    val night = mutableStateOf(false)
+    val map = SplitMap(
+        fix, guide, MutableStateFlow(null), SketchMap,
+        LocationAccess({ this.allowed }, { asked++ }, { started++; true }, { stopped++ }),
+        nav, openMaps = { opened++ },
+    )
+    private val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    val activity: ComponentActivity get() = controller.get()
+
+    init {
+        activity.setContent { DesignCanvas(palette) { SplitScreen(map, media, night = night.value) { opened++ } } }
+        idle()
+    }
+
+    fun idle(ms: Long = 50) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
+
+    fun tap(x: Int, y: Int) {
+        val v = activity.window.decorView
+        val t = SystemClock.uptimeMillis()
+        v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x.toFloat(), y.toFloat(), 0))
+        idle(30)
+        v.dispatchTouchEvent(MotionEvent.obtain(t, t + 30, MotionEvent.ACTION_UP, x.toFloat(), y.toFloat(), 0))
+        idle(200)
+    }
+
+    fun shot(dir: String, name: String) {
+        if (dir.isEmpty()) return
+        idle(400)
+        val v = activity.window.decorView
+        val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(b))
+        File(dir).mkdirs()
+        File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    fun close() = controller.pause().stop().destroy()
+
+    companion object {
+        val TO = Destination("Toit Brewpub", "100 Feet Road, Indiranagar, Bengaluru", LatLon(12.9719, 77.6412))
+        val CAR = GeoFix(12.9756, 77.6066, bearing = 92f, speedMps = 11f)
+
+        /** An L-shaped route from the car: east along MG Road, then north. */
+        fun route(): Route {
+            val east = (0..20).map { LatLon(12.9756, 77.6066 + it * 0.0006) }
+            val north = (1..12).map { LatLon(12.9756 + it * 0.0006, 77.6186) }
+            return Route(
+                east + north,
+                listOf(Step(0, Turn.Depart, "Head along Mahatma Gandhi Road"), Step(20, Turn.Left, "Turn left onto 100 Feet Road"), Step(32, Turn.Arrive, "You have arrived")),
+                2_800.0, 420.0, TO,
+            )
+        }
+    }
+}
