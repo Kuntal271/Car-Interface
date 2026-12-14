@@ -247,13 +247,13 @@ class HomeStormTest {
         repeat(300) {
             when (r.nextInt(4)) {
                 0, 1 -> OverlayBus.post(all[r.nextInt(all.size)])
-                2 -> ctl!!.dismiss()
+                2 -> ctl!!.current.value?.let(ctl!!.dismiss)        // a tap on the card on top (dismiss acts on the card tapped)
                 else -> idle(r.nextLong(0, 40))
             }
             if (it % 10 == 0) { idle(16); c.get().window.decorView.let { v -> v.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888))) } }
         }
         idle(400)
-        repeat(20) { ctl!!.dismiss(); idle(16) }
+        repeat(20) { ctl!!.current.value?.let(ctl!!.dismiss); idle(16) }
         idle(31_000)            // past every time-to-live
         assertEquals("nothing left on screen (coolant reminder aside)", null, ctl!!.current.value)
         c.pause().stop().destroy(); idle(16)

@@ -74,8 +74,9 @@ class HomeHostileTest {
     @Test fun lowFuelDoesNotFlapWhenTheGaugeHoversAtTheLimit() {
         // A fuel sender sloshing around 12 % on a bend: the banner must come once, not on every dip.
         val samples = listOf(13.0, 12.0, 11.9, 12.0, 11.9, 12.1, 11.8, 12.0, 11.7)
-        var prev: Double? = null; var fired = 0
-        for (f in samples) { if (OverlayRules.lowFuel(prev, f)) fired++; prev = f }
+        // (the latch the host now uses: a pure two-sample rule cannot have hysteresis)
+        val latch = FuelLatch(); var fired = 0
+        for (f in samples) { if (latch.step(f)) fired++ }
         assertEquals(1, fired)
     }
 

@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,9 +31,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.Fmt
+import dev.kuntal.cockpit.data.Lane
 import dev.kuntal.cockpit.data.Overlay
 import dev.kuntal.cockpit.data.OverlayQueue
 import dev.kuntal.cockpit.data.OverlayRules
+import dev.kuntal.cockpit.data.OverlayWatch
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.Units
@@ -50,20 +53,35 @@ import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.math.roundToInt
 
-/** Anything can post an overlay (a failed launch, a demo phone call, ...); the host decides what is visible by priority. */
+/**
+ * Anything can post an overlay (a failed launch, a demo phone call, ...); the host decides what is visible by priority.
+ * Posts wait in an inbox, newest per kind, until the host takes them: a burst of toasts can never push out a call or a safety
+ * banner posted just before (a fixed-size buffer that dropped the oldest did), and posts made before the host starts are kept.
+ */
 object OverlayBus {
-    val events = MutableSharedFlow<Overlay>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    fun post(o: Overlay) { events.tryEmit(o) }
+    private val pending = LinkedHashMap<String, Overlay>()
+    private val posted = MutableStateFlow(0L)
+    fun post(o: Overlay) {
+        synchronized(pending) { pending.remove(o.kind); pending[o.kind] = o }
+        posted.update { it + 1 }
+    }
+    /** Everything posted since the last call, oldest kind first. */
+    internal fun drain(): List<Overlay> = synchronized(pending) { pending.values.toList().also { pending.clear() } }
+    internal val signal: StateFlow<Long> get() = posted
 }
 
 /**
- * Decides which overlay is visible: the pure rules in [OverlayRules] watched on the live data, then [OverlayQueue] for priority and
- * expiry. Mock Canbox values never raise overlays (a simulated open door must not interrupt a real drive).
+ * Decides which overlays are visible: the pure rules in [OverlayWatch] / [OverlayRules] watched on the live data, then [OverlayQueue]
+ * for lanes, priority and expiry. Mock Canbox values never raise overlays (a simulated open door must not interrupt a real drive).
  */
 @Composable
 fun rememberOverlay(
@@ -71,92 +89,110 @@ fun rememberOverlay(
     screen: Dest, quickOpen: Boolean, forced: Overlay?, settings: Settings,
 ): OverlayCtl {
     val queue = remember { OverlayQueue() }
-    val current = remember { mutableStateOf(forced?.takeUnless { it.safetyBanner }) }
+    val watch = remember { OverlayWatch(queue) }
+    val shown = remember { mutableStateOf(listOfNotNull(forced?.takeUnless { it.safetyBanner })) }
+    val top = remember { mutableStateOf(forced?.takeUnless { it.safetyBanner }) }
     val banner = remember { mutableStateOf(forced?.takeIf { it.safetyBanner }) }
-    val kick = remember { MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST) }   // not Compose state: bumping it must not recompose the app
+    // not Compose state: bumping it must not recompose the app
+    val kick = remember { MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST) }
     val screenNow by rememberUpdatedStateOf(screen)
-    val quickNow by rememberUpdatedStateOf(quickOpen)
+    val quickNow = rememberUpdatedStateOf(quickOpen)
     fun now() = SystemClock.elapsedRealtime()
     fun refresh() {
         if (forced != null) return
-        current.value = queue.visible(now()); banner.value = queue.banner(now())
+        shown.value = queue.shown(now()); top.value = queue.visible(now()); banner.value = queue.banner(now())
     }
-    fun show(o: Overlay) { queue.show(o, now()); kick.tryEmit(Unit); refresh() }
-    fun clear(kind: String) { queue.clear(kind); kick.tryEmit(Unit); refresh() }
+    /** After any change to the queue: re-arm the expiry timer and redraw. */
+    fun changed() { kick.tryEmit(Unit); refresh() }
+    fun show(o: Overlay) { queue.show(o, now()); changed() }
 
-    fun dismiss() { queue.dismiss(now()); kick.tryEmit(Unit); refresh() }
-    LaunchedEffect(Unit) { OverlayBus.events.collect { show(it) } }
-    LaunchedEffect(Unit) { kick.collectLatest { queue.nextExpiry()?.let { kotlinx.coroutines.delay((it - now()).coerceAtLeast(0) + 20); refresh() } } }
+    LaunchedEffect(Unit) { OverlayBus.signal.collect { _ -> OverlayBus.drain().forEach { o -> show(o) } } }
+    LaunchedEffect(Unit) { kick.collectLatest { expireLoop(queue, ::now, ::refresh) } }
 
     LaunchedEffect(Unit) {
         snapshotFlow { volume.level.value }.drop(1).collect { v ->
-            if (screenNow != Dest.Sound && screenNow != Dest.Media && !quickNow) show(Overlay.Volume(v, volume.max, volume.muted))
+            if (screenNow != Dest.Sound && screenNow != Dest.Media && !quickNow.value) show(Overlay.Volume(v, volume.max, volume.muted))
         }
     }
     LaunchedEffect(demo) {
-        if (demo) { clear("door"); clear("climate"); return@LaunchedEffect }
-        snapshotFlow { canbox.value?.climate?.setC }.drop(1).filterNotNull().collect { if (screenNow != Dest.Car) show(Overlay.ClimateChange(it)) }
+        if (demo) { queue.clear("door", now()); queue.clear("climate", now()); changed(); return@LaunchedEffect }
+        snapshotFlow { canbox.value?.climate?.setC }.drop(1).filterNotNull().collect {
+            if (screenNow != Dest.Car && !quickNow.value) show(Overlay.ClimateChange(it))
+        }
     }
     LaunchedEffect(demo) {
         if (demo) return@LaunchedEffect
-        snapshotFlow { OverlayRules.doorMoving(canbox.value?.doorsOpen ?: emptySet(), state.value.sample?.speedKmh) }
+        snapshotFlow { OverlayRules.doorMoving(canbox.value?.doorsOpen.orEmpty(), state.value.sample?.speedKmh) }
             .distinctUntilChanged { x, y -> x?.door == y?.door }      // not on every km/h
-            .collect { if (it != null) show(it) else clear("door") }
+            .collect { if (it != null) show(it) else { queue.clear("door", now()); changed() } }
+    }
+    // coolant in whole degrees, battery in tenths: what the overlays show, so a jittery last digit does no work
+    LaunchedEffect(Unit) {
+        snapshotFlow { state.value.sample?.coolantC?.takeIf { it.isFinite() }?.roundToInt() }.distinctUntilChanged()
+            .collect { watch.coolant(it?.toDouble(), now()); changed() }
     }
     LaunchedEffect(Unit) {
-        var active = false
-        snapshotFlow { state.value.sample?.coolantC?.let { Math.round(it).toInt() } }.distinctUntilChanged().collect { t ->
-            val on = OverlayRules.coolantHigh(t?.toDouble(), active)
-            when {
-                on && !active -> show(Overlay.CoolantHigh(t ?: 0))                                       // once per episode
-                on && t != null && queue.banner(now()) is Overlay.CoolantReminder -> show(Overlay.CoolantReminder(t))   // keep the banner live
-                !on -> clear("coolant")
-            }
-            active = on
-        }
+        val running = OverlayRules.ENGINE_RUNNING_RPM
+        snapshotFlow { state.value.sample?.let { s -> s.batteryV?.let { Math.round(it * 10) / 10.0 } to ((s.rpm ?: 0.0) >= running) } }
+            .distinctUntilChanged().collect { r -> watch.battery(r?.first, if (r?.second == true) running else 0.0, now()); changed() }
     }
-    LaunchedEffect(Unit) {
-        snapshotFlow { state.value.sample?.let { OverlayRules.lowBattery(it.batteryV, it.rpm) to it.batteryV } }.distinctUntilChanged().collect { r ->
-            if (r?.first == true) show(Overlay.LowBattery(r.second ?: 0.0)) else clear("battery")
-        }
-    }
-    LaunchedEffect(Unit) {
-        var prev: Double? = null
-        snapshotFlow { state.value.sample?.fuelPct }.collect { f ->
-            if (OverlayRules.lowFuel(prev, f) && f != null) show(Overlay.LowFuel(Math.round(f).toInt(), null))
-            if (f != null) prev = f
-        }
-    }
-    return OverlayCtl(current, banner) { dismiss() }
+    LaunchedEffect(Unit) { snapshotFlow { state.value.sample?.fuelPct }.collect { watch.fuel(it, now()); changed() } }
+    return OverlayCtl(shown, top, banner, quickNow) { o -> queue.dismiss(o, now()); changed() }
 }
 
-/** [current] is the shared slot; [banner] the safety lane, drawn beside it. */
-class OverlayCtl(val current: State<Overlay?>, val banner: State<Overlay?>, val dismiss: () -> Unit)
+/**
+ * Re-runs [refresh] at every expiry until nothing timed is on screen. One wait per change was not enough: a banner shown before a
+ * shorter toast was never timed out once the toast had gone, and stayed until some other overlay happened.
+ */
+internal suspend fun expireLoop(queue: OverlayQueue, now: () -> Long, refresh: () -> Unit) {
+    while (true) {
+        val next = queue.nextExpiry() ?: return
+        kotlinx.coroutines.delay((next - now()).coerceAtLeast(0) + EXPIRY_SLACK_MS)
+        queue.shown(now()); refresh()
+    }
+}
+private const val EXPIRY_SLACK_MS = 20L
+
+/**
+ * [shown] is one overlay per lane, in drawing order; [current] the most important of them; [banner] the safety lane, drawn over
+ * them. [dismiss] acts on the overlay whose button was tapped (never on whatever else happens to be on top by then).
+ */
+class OverlayCtl(
+    val shown: State<List<Overlay>>, val current: State<Overlay?>, val banner: State<Overlay?>, val quickOpen: State<Boolean>,
+    val dismiss: (Overlay) -> Unit,
+)
 
 @Composable
 private fun <T> rememberUpdatedStateOf(v: T): State<T> = androidx.compose.runtime.rememberUpdatedState(v)
 
 /**
- * Draws the overlays over everything else. Layout: toasts (volume, climate, notices) and safety banners share the top lane (a banner
- * covers a toast), always on top of anything else; modal cards in the middle. Banners and toasts let touches through; the coolant card and
- * the call card take them, and the coolant card goes away only through its own button (a stray tap must not hide it).
+ * Draws the overlays over everything else, one per lane: warning banners at the bottom, toasts (volume, climate, notices) at the top
+ * over the left column, modal cards in the middle, and the safety banner in the top lane over all of them. Every banner and card
+ * takes the touches that land on it (a tap aimed at a warning must not press what is underneath); the coolant card goes away only
+ * through its own button. While the quick panel is open its sliders are where the toasts would be, so toasts are not drawn.
  */
 @Composable
-fun OverlayLayer(ctl: OverlayCtl, onAnswer: () -> Unit, onDecline: () -> Unit, modifier: Modifier = Modifier) {
-    val shown = ctl.current.value
+fun OverlayLayer(ctl: OverlayCtl, onAnswer: (Overlay) -> Unit, onDecline: (Overlay) -> Unit, modifier: Modifier = Modifier) {
+    val quick = ctl.quickOpen.value
+    val shown = ctl.shown.value.filterNot { quick && it.lane == Lane.Toast }
     val b = ctl.banner.value
-    if (shown == null && b == null) return
+    if (shown.isEmpty() && b == null) return
     Box(modifier.fillMaxSize()) {
-        shown?.let { Slot(it, ctl.dismiss, onAnswer, onDecline) }
-        val tu = LocalSettings.current.tempUnit
-        when (b) {
-            is Overlay.DoorMoving -> SafetyBanner(Ic.Warn, b.door + " open", "Stop safely and close it.", pulse = true)
-            is Overlay.CoolantReminder -> {
-                val temp = "Coolant ${Fmt.temp(b.tempC.toDouble(), tu)} ${Units.label(tu)}"
-                SafetyBanner(Ic.Thermo, temp, "Reduce load. Stop safely when possible.", pulse = false)
-            }
-            else -> Unit
+        shown.forEach { o -> key(o.kind) { Slot(o, ctl.dismiss, onAnswer, onDecline) } }
+        if (b != null) SafetyLane(b)
+    }
+}
+
+@Composable
+private fun SafetyLane(b: Overlay) {
+    val tu = LocalSettings.current.tempUnit
+    when (b) {
+        is Overlay.DoorMoving -> SafetyBanner(Ic.Warn, b.door + " open", "Stop safely and close it.", pulse = true)
+        is Overlay.CoolantReminder -> {
+            val temp = "Coolant ${Fmt.temp(b.tempC.toDouble(), tu)} ${Units.label(tu)}"
+            SafetyBanner(Ic.Thermo, temp, "Reduce load. Stop safely when possible.", pulse = false)
         }
+        else -> Unit
     }
 }
 
@@ -164,34 +200,35 @@ fun OverlayLayer(ctl: OverlayCtl, onAnswer: () -> Unit, onDecline: () -> Unit, m
 private fun range(km: Int, u: SpeedUnit) = "${Fmt.whole(Units.distance(km.toDouble(), u))} ${if (u == SpeedUnit.KMH) "km" else "mi"}"
 
 @Composable
-private fun Slot(o: Overlay, onDismiss: () -> Unit, onAnswer: () -> Unit, onDecline: () -> Unit) {
+private fun Slot(o: Overlay, onDismiss: (Overlay) -> Unit, onAnswer: (Overlay) -> Unit, onDecline: (Overlay) -> Unit) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     val st = LocalSettings.current        // temperatures and distances in the units chosen in Settings, as on the screens
     val tu = st.tempUnit
     Box(Modifier.fillMaxSize()) {
         when (o) {
-            is Overlay.Volume -> Toast(if (o.muted) Ic.Mute else Ic.Vol, "Volume") {
-                SegSlider(TOAST_X + 152, TOAST_Y + 35, 273, 22, 30, frac = { o.level / o.max.toFloat() }, knob = true)
-                dev.kuntal.cockpit.ui.components.BaselineRow(TOAST_X + 446, TOAST_Y + 70, gap = 6) {
-                    Txt(o.level.toString(), 56, 50, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
-                    Txt("/ ${o.max}", 23, 28, p.dim, family = cond)
+            is Overlay.Volume -> Toast(if (o.muted) Ic.Mute else Ic.Vol, "Volume", 80) {
+                SegSlider(TOAST_X + 150, TOAST_Y + 33, 130, 22, 15, frac = { o.level / o.max.toFloat() }, knob = true)
+                dev.kuntal.cockpit.ui.components.BaselineRow(TOAST_X + 298, TOAST_Y + 62, gap = 4) {
+                    Txt(o.level.toString(), 44, 44, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
+                    Txt("/ ${o.max}", 22, 26, p.dim, family = cond)
                 }
             }
-            is Overlay.ClimateChange -> Toast(Ic.Fan, "Climate set to") {
-                dev.kuntal.cockpit.ui.components.BaselineRow(TOAST_X + 260, TOAST_Y + 70, gap = 6) {
-                    Txt(Fmt.dec(Units.temp(o.setC, tu), 1), 64, 58, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
+            is Overlay.ClimateChange -> Toast(Ic.Fan, "Climate set to", 176) {
+                dev.kuntal.cockpit.ui.components.BaselineRow(TOAST_X + 250, TOAST_Y + 64, gap = 6) {
+                    Txt(Fmt.dec(Units.temp(o.setC, tu), 1), 52, 52, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
                     Txt(Units.label(tu), 28, 34, p.dim, family = cond)
                 }
             }
-            is Overlay.LowBattery -> Banner(708, 68, Ic.Batt) {
+            // facts and the one thing that helps; a tap on the banner puts it away early (never presses what is under it)
+            is Overlay.LowBattery -> Banner(708, 68, Ic.Batt, { onDismiss(o) }) {
                 Txt("Battery ${Fmt.dec(o.volts, 1)} V", 30, 36, p.onWarn, family = cond, weight = FontWeight.Bold)
-                Txt(" \u00B7 unit will sleep to protect the battery", 20, 24, p.onWarn.copy(alpha = .8f), weight = FontWeight.SemiBold)
+                Txt(" \u00B7 low: start the engine to charge it", 22, 26, p.onWarn, weight = FontWeight.SemiBold)
             }
-            is Overlay.LowFuel -> Banner(708, 68, Ic.Fuel) {
+            is Overlay.LowFuel -> Banner(708, 68, Ic.Fuel, { onDismiss(o) }) {
                 Txt("Low fuel ${o.pct} %", 30, 36, p.onWarn, family = cond, weight = FontWeight.Bold)
                 val left = if (o.rangeKm != null) " \u00B7 about ${range(o.rangeKm, st.speedUnit)} left" else " \u00B7 find a station soon"
-                Txt(left, 20, 24, p.onWarn.copy(alpha = .8f), weight = FontWeight.SemiBold)
+                Txt(left, 22, 26, p.onWarn, weight = FontWeight.SemiBold)
             }
             // A hint, not a warning: a compact chip under the tach (over its "rpm × 1000" caption), clear of the needle and readouts.
             is Overlay.ShiftUp -> Box(Modifier.at(144, 620).size(360.dp, 60.dp).background(p.accent, RoundedCornerShape(30.dp)), contentAlignment = Alignment.Center) {
@@ -213,7 +250,7 @@ private fun Slot(o: Overlay, onDismiss: () -> Unit, onAnswer: () -> Unit, onDecl
                 }
                 // Acknowledge, don't dismiss: the warning becomes a banner until the temperature is back to normal.
                 Box(
-                    Modifier.at(500, 620).size(280.dp, 80.dp).background(p.onWarn, RoundedCornerShape(40.dp)).tap(onDismiss),
+                    Modifier.at(500, 620).size(280.dp, 80.dp).background(p.onWarn, RoundedCornerShape(40.dp)).tap { onDismiss(o) },
                     contentAlignment = Alignment.Center,
                 ) { Txt("OK", 32, 38, p.warn, family = cond, weight = FontWeight.Bold) }
             }
@@ -226,8 +263,8 @@ private fun Slot(o: Overlay, onDismiss: () -> Unit, onAnswer: () -> Unit, onDecl
                 }
                 Txt("Incoming call", 20, 24, p.dim, Modifier.at(760, 212))
                 Txt(o.name, 36, 40, p.text, Modifier.at(760, 238).width(360.dp), cond, FontWeight.SemiBold)
-                PillBtn(656, 312, 228, "Decline", onDecline, h = 76)
-                PillBtn(896, 312, 228, "Answer", onAnswer, h = 76, primary = true)
+                PillBtn(656, 312, 228, "Decline", { onDecline(o) }, h = 76)
+                PillBtn(896, 312, 228, "Answer", { onAnswer(o) }, h = 76, primary = true)
             }
             is Overlay.Reverse -> {
                 Dimmer(.66f)
@@ -246,7 +283,7 @@ private fun Slot(o: Overlay, onDismiss: () -> Unit, onAnswer: () -> Unit, onDecl
                 }
             }
             is Overlay.Notice -> Row(
-                Modifier.at(334, TOAST_Y + 18).size(500.dp, 60.dp).background(p.s2, RoundedCornerShape(50)).padding(horizontal = 24.dp),
+                Modifier.at(TOAST_X, TOAST_Y + 14).size(TOAST_W.dp, 60.dp).background(p.s2, RoundedCornerShape(50)).padding(horizontal = 24.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) { Txt(o.text, 22, 26, p.text, weight = FontWeight.SemiBold) }
             is Overlay.DoorMoving, is Overlay.CoolantReminder -> Unit     // drawn in the safety lane
@@ -260,18 +297,19 @@ private fun Dimmer(a: Float) { Box(Modifier.fillMaxSize().background(LocalPalett
 
 private const val TOAST_X = 304
 private const val TOAST_Y = 64
+private const val TOAST_W = 400      // ends at 704, inside the left column: a toast never covers the Speed card and its gear
 
 /**
  * The toast lane, at the top under the status bar: one card for every short-lived confirmation, so they all appear in the same place,
  * over headers rather than readouts. A safety banner, drawn after, covers a toast; never the other way round.
  */
 @Composable
-private fun Toast(ic: Ic, label: String, content: @Composable () -> Unit) {
+private fun Toast(ic: Ic, label: String, labelW: Int, content: @Composable () -> Unit) {
     val p = LocalPalette.current
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.at(TOAST_X, TOAST_Y).size(560.dp, 96.dp).card(s2 = true))
-        Icon(ic, 34, p.cyan, Modifier.at(TOAST_X + 22, TOAST_Y + 31))
-        Txt(label, 20, 24, p.dim, Modifier.at(TOAST_X + 70, TOAST_Y + 36).width(180.dp))
+        Box(Modifier.at(TOAST_X, TOAST_Y).size(TOAST_W.dp, 88.dp).card(s2 = true))
+        Icon(ic, 34, p.cyan, Modifier.at(TOAST_X + 20, TOAST_Y + 27))
+        Txt(label, 20, 24, p.dim, Modifier.at(TOAST_X + 66, TOAST_Y + 32).width(labelW.dp), maxLines = 1)
         content()
     }
 }
@@ -287,20 +325,22 @@ private fun SafetyBanner(ic: Ic, title: String, detail: String, pulse: Boolean) 
         t.animateFloat(1f, .15f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(500),
             androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
     } else null
+    // 76 high, ending at y 140: clear of the Speed card's digits and gear, the one number a driver needs while a door is open.
+    // It has no action, so a tap on it does nothing (it used to fall through to whatever was underneath).
     Row(
-        Modifier.at(24, 64).size(1120.dp, 100.dp).background(p.warn, RoundedCornerShape(24.dp)).padding(horizontal = 26.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp),
+        Modifier.at(24, 64).size(1120.dp, 76.dp).background(p.warn, RoundedCornerShape(22.dp)).tap {}.padding(horizontal = 22.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Box(Modifier.graphicsLayer { alpha = a?.value ?: 1f }) { Icon(ic, 48, p.onWarn) }      // the banner stays solid; only the icon blinks
-        Txt(title, 42, 48, p.onWarn, family = CockpitFonts.Condensed, weight = FontWeight.Bold)
-        Txt(detail, 24, 28, p.onWarn.copy(alpha = .85f), Modifier.weight(1f), weight = FontWeight.SemiBold)
+        Box(Modifier.graphicsLayer { alpha = a?.value ?: 1f }) { Icon(ic, 40, p.onWarn) }      // the banner stays solid; only the icon blinks
+        Txt(title, 34, 40, p.onWarn, family = CockpitFonts.Condensed, weight = FontWeight.Bold)
+        Txt(detail, 22, 26, p.onWarn.copy(alpha = .85f), Modifier.weight(1f), weight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun Banner(y: Int, h: Int, ic: Ic, content: @Composable () -> Unit) {
+private fun Banner(y: Int, h: Int, ic: Ic, onTap: () -> Unit, content: @Composable () -> Unit) {
     val p = LocalPalette.current
-    Box(Modifier.at(24, y).size(1120.dp, h.dp).background(p.warn, RoundedCornerShape(24.dp)))
+    Box(Modifier.at(24, y).size(1120.dp, h.dp).background(p.warn, RoundedCornerShape(24.dp)).tap(onTap))
     Icon(ic, 36, p.onWarn, Modifier.at(46, y + 16))
     dev.kuntal.cockpit.ui.components.BaselineRow(102, y + 48) { content() }
 }

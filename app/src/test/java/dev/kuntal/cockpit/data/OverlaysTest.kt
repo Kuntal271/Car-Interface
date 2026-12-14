@@ -18,7 +18,7 @@ class OverlaysTest {
         val q = OverlayQueue()
         q.show(Overlay.DoorMoving("Rear left door", 12), 0); q.show(Overlay.IncomingCall("Aarav", "AM"), 10)
         assertEquals(Overlay.IncomingCall("Aarav", "AM"), q.visible(20)); assertEquals(Overlay.DoorMoving("Rear left door", 12), q.banner(20))
-        q.dismiss(20); assertNull(q.visible(30)); assertEquals(Overlay.DoorMoving("Rear left door", 12), q.banner(30))   // answering does not clear the door
+        q.dismiss(Overlay.IncomingCall("Aarav", "AM"), 20); assertNull(q.visible(30)); assertEquals(Overlay.DoorMoving("Rear left door", 12), q.banner(30))   // answering does not clear the door
     }
 
     @Test fun acknowledgedCoolantBecomesAReminderUntilItCools() {
@@ -51,7 +51,7 @@ class OverlaysTest {
 
     @Test fun coolantHasHysteresis() {
         assertFalse(OverlayRules.coolantHigh(104.0, active = false)); assertTrue(OverlayRules.coolantHigh(105.0, active = false))
-        assertTrue(OverlayRules.coolantHigh(102.0, active = true)); assertFalse(OverlayRules.coolantHigh(99.0, active = true)); assertFalse(OverlayRules.coolantHigh(null, true))
+        assertTrue(OverlayRules.coolantHigh(102.0, active = true)); assertFalse(OverlayRules.coolantHigh(99.0, active = true)); assertTrue(OverlayRules.coolantHigh(null, true)); assertFalse(OverlayRules.coolantHigh(null, false))   // no reading keeps the state
     }
 
     @Test fun doorWarnsOnlyWhenMoving() {
