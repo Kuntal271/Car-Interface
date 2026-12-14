@@ -61,7 +61,12 @@ class SessionRecorder(
         val existing = files()
         existing.drop(keep - 1).forEach { it.delete() }   // room for the new one: the oldest by sequence, whatever their dates say
         val seq = (existing.maxOfOrNull { seqOf(it.name) } ?: 0L) + 1
-        writerFor(fresh(String.format(java.util.Locale.ROOT, SEQ_FORMAT, seq) + "-" + name)).also { it.write(SessionCsv.HEADER); it.write("\n"); out = it }
+        val w = writerFor(fresh(String.format(java.util.Locale.ROOT, SEQ_FORMAT, seq) + "-" + name))
+        try { w.write(SessionCsv.HEADER); w.write("\n") } catch (e: IOException) {
+            try { w.close() } catch (_: IOException) { }      // the header did not fit: close the file, or its handle stays open for good
+            throw e
+        }
+        w.also { out = it }
     } catch (_: IOException) { null }
 
     /** [name], or name_1.csv, name_2.csv... when it exists ('_' sorts after '.', so the newer file still sorts first). */
