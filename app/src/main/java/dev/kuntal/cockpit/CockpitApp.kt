@@ -124,7 +124,7 @@ import dev.kuntal.cockpit.ui.theme.DesignCanvas
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 import dev.kuntal.cockpit.ui.theme.night
-import dev.kuntal.cockpit.ui.theme.paletteFor
+import dev.kuntal.cockpit.ui.screens.ThemeChoices
 import dev.kuntal.cockpit.ui.voice.MegLayer
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.MegHost
@@ -326,7 +326,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
 
     val nightColours by rememberNight(settings.nightLook, canbox)
-    val palette = remember(settings.theme, nightColours) { paletteFor(settings.theme).let { if (nightColours) it.night() else it } }
+    val palette = remember(settings.theme, nightColours) { ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it } }
     DesignCanvas(palette) {
         CompositionLocalProvider(LocalSettings provides settings) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {

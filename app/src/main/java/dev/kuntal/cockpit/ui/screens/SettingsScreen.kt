@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.lifecycle.Lifecycle
@@ -122,9 +125,7 @@ private const val Y0 = 150
 
 @Composable
 private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
-    SettingRow(X, Y0, "Theme", "Ford: blue accents. Midnight: black with lime readouts") {
-        Chips(ThemeId.entries, s.theme, { it.label }) { t -> set { it.copy(theme = t) } }
-    }
+    ThemeRow(s.theme) { t -> set { it.copy(theme = t) } }
     SettingRow(X, Y0 + 72, "Clock") { Chips(ClockFormat.entries, s.clock, { it.label }) { v -> set { it.copy(clock = v) } } }
     SettingRow(X, Y0 + 144, "Motion", "Reduced: needles jump to a value instead of sweeping") {
         Chips(MotionMode.entries, s.motion, { it.label }) { v -> set { it.copy(motion = v) } }
@@ -148,6 +149,42 @@ private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Chips(NightLook.entries, s.nightLook, { it.label }) { v -> set { it.copy(nightLook = v) } }
     }
 }
+
+/**
+ * Theme: one card per look, each with that look's own background, surface, accent and data colours, so the choice is seen before it
+ * is made; a tap applies it everywhere at once. The row scrolls sideways when there are more looks than fit. The card marked is
+ * the look being drawn: an id this version does not know shows (and draws) the default.
+ */
+@Composable
+private fun ThemeRow(current: ThemeId, onPick: (ThemeId) -> Unit) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    val shown = ThemeChoices.resolve(current).id
+    Txt("Theme", 21, 26, p.text, Modifier.at(X, Y0 + 23), weight = FontWeight.SemiBold)
+    LazyRow(
+        Modifier.at(X + THEME_LIST_X, Y0 + 8).size((708 - THEME_LIST_X).dp, 56.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), reverseLayout = false,
+    ) {
+        items(ThemeChoices.all, key = { it.id.id }) { t -> ThemeCard(t, t.id == shown) { onPick(t.id) } }
+    }
+    Box(Modifier.at(X, Y0 + 71).size(708.dp, 1.dp).background(p.hairSoft))
+}
+
+@Composable
+private fun ThemeCard(t: ThemeChoice, on: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val c = t.palette
+    Row(
+        Modifier.height(56.dp).pill(fill = c.s1, border = if (on) p.cyan else p.hair).tap(onClick).padding(start = 12.dp, end = 20.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (sw in listOf(c.bg, c.s3, c.accent, c.cyan)) Box(Modifier.size(18.dp).background(sw, CircleShape).border(1.dp, c.hair, CircleShape))
+        Box(Modifier.width(6.dp))
+        Txt(t.name, 19, 23, c.text, weight = FontWeight.SemiBold, maxLines = 1)
+        if (on) Icon(Ic.Check, 20, c.cyan)
+    }
+}
+
+private const val THEME_LIST_X = 160
 
 @Composable
 private fun VehiclePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {

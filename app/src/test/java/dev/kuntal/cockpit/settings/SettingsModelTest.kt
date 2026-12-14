@@ -93,3 +93,32 @@ class OlderFileTest {
         assertEquals(SourceKind.ObdTcp, Settings.fromMap(mapOf("source" to "Simulator")).realSource)
     }
 }
+
+class ThemeSettingTest {
+    @Test fun aThemeFromANewerVersionIsKeptAndDrawnAsTheDefault() {
+        val s = Settings.fromMap(mapOf("theme" to "Aurora"))
+        assertEquals("kept for the version that knows it", "Aurora", s.theme.id)
+        assertEquals("Aurora", Settings.fromMap(s.toMap()).theme.id)
+        assertEquals("drawn and marked as the default", dev.kuntal.cockpit.data.ThemeId.DEFAULT,
+            dev.kuntal.cockpit.ui.screens.ThemeChoices.resolve(s.theme).id)
+    }
+
+    @Test fun storedThemesFromOlderBuildsStillWork() {
+        assertEquals(dev.kuntal.cockpit.data.ThemeId.Midnight, Settings.fromMap(mapOf("theme" to "Midnight")).theme)
+        assertEquals(dev.kuntal.cockpit.data.ThemeId.Ford, Settings.fromMap(mapOf("theme" to "Ford")).theme)
+    }
+
+    @Test fun aMalformedThemeIsTheDefault() {
+        for (bad in listOf("", " ", "x".repeat(33), "Mid night", "<script>", "日本", "a\u0000b", "../x")) {
+            assertEquals(bad.take(10), dev.kuntal.cockpit.data.ThemeId.DEFAULT, Settings.fromMap(mapOf("theme" to bad)).theme)
+            assertEquals(dev.kuntal.cockpit.data.ThemeId.DEFAULT, Settings(theme = dev.kuntal.cockpit.data.ThemeId(bad)).sanitized().theme)
+        }
+    }
+
+    @Test fun everyOfferedThemeResolvesToItself() {
+        val all = dev.kuntal.cockpit.ui.screens.ThemeChoices.all
+        assertEquals("ids are unique", all.size, all.map { it.id }.toSet().size)
+        assertEquals("the first is the default look", dev.kuntal.cockpit.data.ThemeId.DEFAULT, all.first().id)
+        for (t in all) assertEquals(t, dev.kuntal.cockpit.ui.screens.ThemeChoices.resolve(t.id))
+    }
+}

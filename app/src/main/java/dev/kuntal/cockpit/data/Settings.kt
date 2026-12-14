@@ -2,7 +2,24 @@ package dev.kuntal.cockpit.data
 
 import dev.kuntal.cockpit.voice.core.CloudVoices
 
-enum class ThemeId(val label: String) { Ford("Ford"), Midnight("Midnight") }
+/**
+ * Which look the app wears, by id. An id rather than a fixed list: the themes themselves live in the UI (ui/theme), more arrive with
+ * new versions, and an id this version does not know (written by a newer one, or a theme since removed) is kept as it is and drawn
+ * as [DEFAULT] until a version that knows it reads it again. Only the characters an id can have are kept.
+ */
+@JvmInline
+value class ThemeId(val id: String) {
+    companion object {
+        val Ford = ThemeId("Ford")
+        val Midnight = ThemeId("Midnight")
+        val DEFAULT = Ford
+        const val MAX = 32
+        private val ID = Regex("^[A-Za-z0-9_-]{1,$MAX}$")
+
+        /** A well-formed id (letters, digits, - and _, at most [MAX]), else [DEFAULT]. */
+        fun clean(raw: String?): ThemeId = raw?.trim()?.takeIf { ID.matches(it) }?.let(::ThemeId) ?: DEFAULT
+    }
+}
 enum class ClockFormat(val label: String) { H24("24 h"), H12("12 h") }
 enum class MotionMode(val label: String) { Full("Full"), Reduced("Reduced") }
 enum class SourceKind { Simulator, ObdTcp, ObdBluetooth }
@@ -12,7 +29,7 @@ enum class SourceKind { Simulator, ObdTcp, ObdBluetooth }
  * parsing, clamping and "what counts as a reconnect" rules are plain JVM tests.
  */
 data class Settings(
-    val theme: ThemeId = ThemeId.Ford,
+    val theme: ThemeId = ThemeId.DEFAULT,
     val clock: ClockFormat = ClockFormat.H24,
     val motion: MotionMode = MotionMode.Full,
     val speedUnit: SpeedUnit = SpeedUnit.KMH,
@@ -62,6 +79,7 @@ data class Settings(
         val red = redlineRpm.coerceIn(3000, tach)
         val shift = shiftRpm.coerceIn(2000, red)
         return copy(
+            theme = ThemeId.clean(theme.id),
             lastObd = if (source != SourceKind.Simulator) source else lastObd.takeIf { it != SourceKind.Simulator } ?: SourceKind.ObdTcp,
             tachMaxRpm = tach, redlineRpm = red, shiftRpm = shift,
             speedScaleKmh = speedScaleKmh.coerceIn(120, 300),
@@ -77,7 +95,7 @@ data class Settings(
     }
 
     fun toMap(): Map<String, String> = mapOf(
-        "theme" to theme.name, "clock" to clock.name, "motion" to motion.name,
+        "theme" to theme.id, "clock" to clock.name, "motion" to motion.name,
         "speed" to speedUnit.name, "pressure" to pressureUnit.name, "temp" to tempUnit.name,
         "source" to source.name, "lastObd" to lastObd.name, "tcpHost" to tcpHost, "tcpPort" to tcpPort.toString(), "bt" to btAddress, "btName" to btName,
         "redline" to redlineRpm.toString(), "tach" to tachMaxRpm.toString(), "shift" to shiftRpm.toString(), "speedScale" to speedScaleKmh.toString(),
@@ -135,7 +153,7 @@ data class Settings(
         fun fromMap(m: Map<String, String>): Settings {
             val d = Settings()
             return Settings(
-                theme = m.enum("theme", d.theme), clock = m.enum("clock", d.clock), motion = m.enum("motion", d.motion),
+                theme = ThemeId.clean(m["theme"]), clock = m.enum("clock", d.clock), motion = m.enum("motion", d.motion),
                 speedUnit = m.enum("speed", d.speedUnit), pressureUnit = m.enum("pressure", d.pressureUnit), tempUnit = m.enum("temp", d.tempUnit),
                 source = m.enum("source", d.source),
                 // a file from before lastObd: a driver with an adapter chosen goes back to Bluetooth, not to the default Wi-Fi
