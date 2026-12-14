@@ -454,7 +454,8 @@ private fun TripBar(lead: String?, where: String, sub: String?, action: String, 
             Txt(where, 20, 24, p.text, weight = FontWeight.SemiBold, maxLines = 1)
             if (sub != null) Txt(sub, 18, 22, p.text.copy(alpha = .8f), maxLines = 1)
         }
-        Box(Modifier.size((if (action.length > 4) 136 else 112).dp, BTN.dp).pill(fill = p.s3, border = p.hair).tap(onAction), contentAlignment = Alignment.Center) {
+        val w = if (action.length > SHORT_LABEL) 136 else 112
+        Box(Modifier.size(w.dp, BTN.dp).pill(fill = p.s3, border = p.hair).tap(onAction), contentAlignment = Alignment.Center) {
             Txt(action, 20, 24, p.text, weight = FontWeight.SemiBold)
         }
     }
@@ -558,3 +559,4 @@ private const val WHERE_H = 64
 private const val THEN_M = 150.0
 private const val RECENTRE_MS = 10_000L
 private const val MINUTE_MS = 60_000L
+private const val SHORT_LABEL = 4
