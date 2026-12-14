@@ -55,6 +55,12 @@ and huge sizes), `SessionMapping.windowStart`, `MediaState.source`.
   unknown show no time instead of "0:00"; a stream shows "Live" as its length. The counter hides for a single row.
 - **Seek bar.** A drag sent dozens of seeks a second over IPC and the knob snapped back between them. Now one seek per 150 ms of
   stillness, sized with the track at send time, and the bar draws the dragged place until the player answers.
+- **Search YouTube Music.** A Search tab (on the player and on the nothing-playing card while YouTube Music is installed): a
+  box, a "Play in YouTube Music" button, the last five searches to tap again, and the hands-free hint for driving. A search goes
+  to the YouTube Music session when it is the player and offers play-from-search (nothing comes to the front); else through the
+  library connection when YouTube Music accepted it; else to YouTube Music's own play-from-search screen
+  (`MEDIA_PLAY_FROM_SEARCH`), which needs no allowlist and works when it is not running. The library connection is now dropped
+  after a tap or a search instead of staying bound.
 - **Library.** Hidden while the demo plays (a row would start real music behind invented tracks). After a tap the panel goes
   back to Up next so the driver sees the choice arrive.
 - **Video chip** only while YouTube Music is the player (it brings YouTube Music to the front; under Spotify it was about another
@@ -85,6 +91,7 @@ and huge sizes), `SessionMapping.windowStart`, `MediaState.source`.
 
 - `CockpitApp.kt`: Meg's `media()` / `control()` return false when no player is there (she said "done" to a command that went
   nowhere); the Allow access button opens `MediaListener.accessPage()` then the list page.
+- `CockpitApp.kt`: `MusicApp.onSearch` starts YouTube Music's play-from-search screen.
 - `source/SessionMediaSource.kt` `MediaListener`: a companion with the access page intents only; NavWatch forwarding untouched.
 
 ## Requests to other teams

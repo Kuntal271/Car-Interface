@@ -107,7 +107,7 @@ fun MediaRoute(
     val needsAccess by (media?.accessNeeded ?: noAccess).collectAsStateWithLifecycle()
     when {
         media != null && needsAccess -> Waiting(
-            music, Ic.Key, "Allow access to media sessions",
+            music, Ic.Key, "Allow media access",
             "Android shows other players' sessions only to apps with notification access. Allow it for Cockpit once; it reads " +
                 "only Google Maps' navigation card, nothing else. If the switch is greyed out: App info, \u22EE, Allow restricted settings.",
             "Allow access", onGrantAccess, modifier,
@@ -143,17 +143,24 @@ private fun Waiting(music: MusicApp, ic: Ic, title: String, body: String, action
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<LibraryState>(LibraryState.Unavailable) }
     val lib by (music.library?.state ?: none).collectAsStateWithLifecycle()
     val ready = lib as? LibraryState.Ready
+    // YouTube Music installed: its search (and its library when shared) stands beside the card. With nothing playing, starting
+    // something is exactly what the driver came for.
+    val browse = music.installed || ready != null
     Box(modifier.fillMaxSize()) {
-        val w = if (ready == null) 1120 else 650
+        val w = if (browse) 650 else 1120
         val x = 24 + (w - 280) / 2
         WaitingCard(24, 80, w, 696, ic, title, body)
         PillBtn(x, 580, 280, action, onAction, ic = ic, primary = true)
         if (!music.installed) PillBtn(x, 652, 280, "Get YouTube Music", music.onGet, ic = Ic.Music, size = 19)
-        if (ready != null) {
-            val p = LocalPalette.current
+        if (browse) {
             Box(Modifier.at(698, 80).size(446.dp, 696.dp).card())
-            Txt("Library", 26, 29, p.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
-            LibraryList(ready.rows) { id -> music.library?.play(id) }
+            val tabs = listOfNotNull(Panel.Search.takeIf { music.installed }, Panel.Library.takeIf { ready != null })
+            var chosen by rememberSaveable { mutableStateOf(tabs.first()) }
+            val panel = chosen.takeIf { it in tabs } ?: tabs.first()
+            if (tabs.size > 1) TabPills(718, 92, tabs, panel, { it.label }, h = 40) { chosen = it }
+            else Txt(panel.label, 26, 29, LocalPalette.current.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
+            if (panel == Panel.Library) LibraryList(ready?.rows.orEmpty()) { id -> music.library?.play(id) }
+            else SearchPane { q -> if (ready != null) music.library?.playSearch(q) else music.onSearch(q) }
         }
     }
 }
