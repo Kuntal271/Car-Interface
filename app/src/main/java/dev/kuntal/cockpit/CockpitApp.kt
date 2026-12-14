@@ -146,6 +146,8 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -476,7 +478,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 // Composed only while one is open, so it registers after the screen's own handlers (the Home slot chooser has one)
                 // and the newest handler, this one, wins.
                 val card = overlay.shown.value.firstOrNull { it.lane == dev.kuntal.cockpit.data.Lane.Card }
-                if (meg.ui.value.visible || quick || card != null) BackHandler {
+                // Meg's visibility only, collected: reading meg.ui.value here would not recompose when she appears
+                val megUp by remember(meg) { meg.ui.map { it.visible }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
+                if (megUp || quick || card != null) BackHandler {
                     when {
                         meg.ui.value.visible -> meg.cancel()
                         quick -> quick = false
