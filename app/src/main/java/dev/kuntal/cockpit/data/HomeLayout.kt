@@ -6,7 +6,7 @@ import dev.kuntal.cockpit.voice.core.ServiceLine
 
 /** What one of Home's three big tiles shows (Settings > Home). */
 enum class HomeTile(val label: String) {
-    Maps("Maps"), Radio("Radio"), Climate("Climate"), Service("Service due"), Mileage("Mileage"), LastTrip("Last trip"),
+    Maps("Maps"), Radio("Radio"), Climate("Climate"), Service("Service"), Mileage("Mileage"), LastTrip("Last trip"),
     SideBySide("Side by side"), DriveScore("Drive score"),
 }
 
@@ -17,7 +17,7 @@ enum class HomeVital(val label: String) {
 
 /** A screen or action a shortcut can open. Any installed app can be a shortcut too: its id is [HomeLayout.APP] + package. */
 enum class HomeLink(val label: String) {
-    Trips("Trips"), Parking("Parking"), Diagnose("Diagnose"), Sound("Sound"), DashCam("Dash cam"), Car("Car"), Media("Media"),
+    Trips("Trips"), Parking("Parking"), Diagnose("Diagnostics"), Sound("Sound"), DashCam("Dash cam"), Car("Car"), Media("Media"),
     Drive("Drive"), Apps("Apps"), Settings("Settings"), SideBySide("Side by side"), Phone("Phone"),
 }
 
@@ -80,15 +80,15 @@ object HomeTiles {
 
     fun mileage(stats: FuelStats?): Shortcut {
         val k = stats?.kmPerL ?: stats?.lastKmPerL
-        return if (k == null) Shortcut(Fmt.DASH, "km/l", "No fill-ups yet", "Log one in Trips")
-        else Shortcut(Fmt.dec(k, 1), "km/l", if (stats?.kmPerL != null) "Average" else "Last tank", "From ${stats?.fills ?: 0} fill-ups")
+        return if (k == null) Shortcut(Fmt.DASH, "km/L", "No fill-ups yet", "Log one in Trips")
+        else Shortcut(Fmt.dec(k, 1), "km/L", if (stats?.kmPerL != null) "Average" else "Last tank", "From ${stats?.fills ?: 0} fill-ups")
     }
 
     fun lastTrip(t: TripRecord?, nowMs: Long, zone: java.time.ZoneId, u: SpeedUnit): Shortcut =
-        if (t == null) Shortcut(Fmt.DASH, if (u == SpeedUnit.KMH) "km" else "mi", "No trips yet", "They record as you drive")
+        if (t == null) Shortcut(Fmt.DASH, if (u == SpeedUnit.KMH) "km" else "mi", "No trips yet", "Start driving")
         else Shortcut(
             Fmt.distance(t.distanceKm, u), if (u == SpeedUnit.KMH) "km" else "mi", TripFmt.title(t.startMs, nowMs, zone),
-            TripFmt.duration(t.durationSec) + " · " + Fmt.speed(t.avgKmh, u) + " " + Units.label(u) + " avg",
+            TripFmt.duration(t.durationSec) + " · " + Fmt.speed(t.avgKmh, u) + " " + Units.label(u),       // the average; "avg" did not fit the tile
         )
 
     /** The newest scored trip's score, with the week's average when there is more than one scored drive this week. */
@@ -100,6 +100,6 @@ object HomeTiles {
     }
 
     fun sideBySide(left: String?, right: String?): Shortcut =
-        if (left == null || right == null) Shortcut("Split", null, "Side by side", "Pick two apps in Apps")
-        else Shortcut("Split", null, "$left + $right", "Opens both")
+        if (left == null || right == null) Shortcut("2 apps", null, "Side by side", "Set up in Apps")
+        else Shortcut("2 apps", null, "$left + $right", "Opens both")
 }

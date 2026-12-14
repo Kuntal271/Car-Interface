@@ -58,7 +58,7 @@ class ServiceTalkTest {
     )
 
     @Test fun reportPutsOverdueFirst() {
-        assertEquals("PUC certificate overdue by 30 days; oil change due in 286 km; insurance due in 14 days.", ServiceReplies(Lang.En).report(demo))
+        assertEquals("PUC certificate overdue by 30 days. Oil change due in 286 km. Insurance due in 14 days.", ServiceReplies(Lang.En).report(demo))
         val fine = listOf(ServiceLine(ServiceItems.OIL, DueState.Ok, 4_000, 200), ServiceLine(ServiceItems.PUC, DueState.Ok, daysLeft = 90))
         assertEquals("Nothing is due. Next: PUC certificate due in 3 months.", ServiceReplies(Lang.En).report(fine))
     }

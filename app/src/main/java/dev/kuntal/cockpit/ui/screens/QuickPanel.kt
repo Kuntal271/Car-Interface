@@ -71,9 +71,9 @@ fun QuickPanel(
 
         val sim = st.source == SourceKind.Simulator
         val tiles = listOf(
-            Triple("Wi-Fi", Ic.Wifi, wifi) to { if (!controls.openWifi()) onNotice("Wi-Fi settings are not available") },
-            Triple("Bluetooth", Ic.Bt, bt) to { if (!controls.openBluetooth()) onNotice("Bluetooth settings are not available") },
-            Triple("Hotspot", Ic.Signal, false) to { if (!controls.openHotspot()) onNotice("Hotspot settings are not available") },
+            Triple("Wi-Fi", Ic.Wifi, wifi) to { if (!controls.openWifi()) onNotice("Wi-Fi settings aren't available") },
+            Triple("Bluetooth", Ic.Bt, bt) to { if (!controls.openBluetooth()) onNotice("Bluetooth settings aren't available") },
+            Triple("Hotspot", Ic.Signal, false) to { if (!controls.openHotspot()) onNotice("Hotspot settings aren't available") },
             Triple("Mute", Ic.Mute, volume.muted) to { volume.toggleMute(restore = volume.max / 2) },
             Triple("Night", Ic.Moon, night) to onNight,
             Triple("Screen off", Ic.Power, false) to onStandby,

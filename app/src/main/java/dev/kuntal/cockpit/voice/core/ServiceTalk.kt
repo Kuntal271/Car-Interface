@@ -102,7 +102,8 @@ class ServiceReplies(private val lang: Lang) {
     fun report(lines: List<ServiceLine>?): String {
         if (lines.isNullOrEmpty()) return t("I don't have any service records yet.", "Abhi koi service record nahi hai.")
         val urgent = urgent(lines)
-        if (urgent.isNotEmpty()) return urgent.joinToString("; ", postfix = ".") { phrase(it) }.replaceFirstChar { it.uppercase(Locale.US) }
+        // one sentence per item (Meg's reply is shown as well as said; the UI uses no semicolons)
+        if (urgent.isNotEmpty()) return urgent.joinToString(". ", postfix = ".") { l -> phrase(l).replaceFirstChar { it.uppercase(Locale.US) } }
         val next = lines.filter { it.state == DueState.Ok }.minByOrNull { soonness(it) }
             ?: return t("No service records yet. Tell me when you do one, for example: oil change done.",
                 "Abhi koi record nahi. Service ke baad boliye: oil change ho gaya.")

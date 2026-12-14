@@ -90,7 +90,7 @@ private fun FuelFigures(stats: FuelStats, demo: Boolean) {
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) { Txt(if (demo) "Includes demo fills" else "${stats.fills} fill-ups", 18, 22, p.dim, weight = FontWeight.SemiBold) }
         Label(560, 144, "Mileage"); Label(781, 144, "Cost"); Label(960, 144, "This month")
-        Stat(560, 235, stats.kmPerL?.let { Fmt.dec(it, 1) }, "km/l", big = true)
+        Stat(560, 235, stats.kmPerL?.let { Fmt.dec(it, 1) }, "km/L", big = true)
         Stat(781, 235, stats.rupeesPerKm?.let { "\u20B9" + Fmt.dec(it, 1) }, "/ km")
         Stat(960, 235, stats.monthRupees.takeIf { it > 0 }?.let(::rupees), "")
         Box(Modifier.at(542, 252).size(578.dp, 1.dp).background(p.hairSoft))
@@ -145,7 +145,7 @@ private fun DeleteLatest(enabled: Boolean, armed: Boolean, onTap: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Ic.Trash, 24, fg)
-        Txt(if (armed) "Confirm" else "Last", 21, 26, fg, weight = FontWeight.SemiBold)
+        Txt(if (armed) "Confirm" else "Delete last", 21, 26, fg, weight = FontWeight.SemiBold)
     }
 }
 

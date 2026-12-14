@@ -181,7 +181,9 @@ fun HomeScreen(
                 unit = { Txt("%", 23, 28, p.dim, family = cond) },
             )
             SegBar(20, 24.dp, Modifier.at(930, 563).width(190.dp), litCount = { Fmt.lit(Fmt.fraction(s.value.sample?.fuelPct, 0.0, 100.0), 20) })
-            LiveTxt({ Range.km(s.value.sample?.fuelPct)?.let { "\u2248 $it km range" } ?: Fmt.DASH }, 19, 21, p.dim, Modifier.at(930, 595).width(190.dp), align = TextAlign.End)
+            val range = { Range.km(s.value.sample?.fuelPct)?.let { Fmt.whole(Units.distance(it.toDouble(), u)) + if (u == SpeedUnit.KMH) " km" else " mi" } }
+            // in the distance unit that goes with the speed unit, as Trip A above it
+            LiveTxt({ range()?.let { "\u2248 $it range" } ?: Fmt.DASH }, 19, 21, p.dim, Modifier.at(930, 595).width(190.dp), align = TextAlign.End)
 
             st.home.vitals.forEachIndexed { i, v -> Vital(VITAL_X[i], v, s, tu) }
         }
@@ -365,7 +367,10 @@ private fun VitalValue(x: Int, unit: String, value: () -> String, barX: Int?, ho
         value = { LiveTxt(value, 56, 56, if (warn) p.warn else p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, tnum = true) },
         unit = { Txt(unit, 23, 28, p.dim, family = CockpitFonts.Condensed) },
     )
-    if (barX != null) SegBar(6, 10.dp, Modifier.at(barX, 733).width(64.dp), litCount = lit)
+    // a three-digit value ("113 °F", "100 %") reaches the bar's place: the bar steps aside rather than run under it.
+    // Derived, so only a change between two and three digits recomposes this, not every sample.
+    val roomy by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { value().length <= 2 } }
+    if (barX != null && roomy) SegBar(6, 10.dp, Modifier.at(barX, 733).width(64.dp), litCount = lit)
 }
 
 /** Coolant at or over the warning limit: its readout stays amber after the alert is acknowledged. */

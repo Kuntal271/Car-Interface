@@ -34,6 +34,7 @@ import dev.kuntal.cockpit.data.Overlay
 import dev.kuntal.cockpit.data.OverlayQueue
 import dev.kuntal.cockpit.data.OverlayRules
 import dev.kuntal.cockpit.data.Settings
+import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.Units
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.ui.components.Ic
@@ -46,6 +47,7 @@ import dev.kuntal.cockpit.ui.components.card
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
+import dev.kuntal.cockpit.ui.theme.LocalSettings
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -146,18 +148,27 @@ fun OverlayLayer(ctl: OverlayCtl, onAnswer: () -> Unit, onDecline: () -> Unit, m
     if (shown == null && b == null) return
     Box(modifier.fillMaxSize()) {
         shown?.let { Slot(it, ctl.dismiss, onAnswer, onDecline) }
+        val tu = LocalSettings.current.tempUnit
         when (b) {
-            is Overlay.DoorMoving -> SafetyBanner(Ic.Warn, b.door + " open", "Stop safely and close it", pulse = true)
-            is Overlay.CoolantReminder -> SafetyBanner(Ic.Thermo, "Coolant ${b.tempC} \u00B0C", "Reduce load. Stop safely when possible.", pulse = false)
+            is Overlay.DoorMoving -> SafetyBanner(Ic.Warn, b.door + " open", "Stop safely and close it.", pulse = true)
+            is Overlay.CoolantReminder -> {
+                val temp = "Coolant ${Fmt.temp(b.tempC.toDouble(), tu)} ${Units.label(tu)}"
+                SafetyBanner(Ic.Thermo, temp, "Reduce load. Stop safely when possible.", pulse = false)
+            }
             else -> Unit
         }
     }
 }
 
+/** "70 km" or "43 mi": a range in the distance unit that goes with the speed unit. */
+private fun range(km: Int, u: SpeedUnit) = "${Fmt.whole(Units.distance(km.toDouble(), u))} ${if (u == SpeedUnit.KMH) "km" else "mi"}"
+
 @Composable
 private fun Slot(o: Overlay, onDismiss: () -> Unit, onAnswer: () -> Unit, onDecline: () -> Unit) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
+    val st = LocalSettings.current        // temperatures and distances in the units chosen in Settings, as on the screens
+    val tu = st.tempUnit
     Box(Modifier.fillMaxSize()) {
         when (o) {
             is Overlay.Volume -> Toast(if (o.muted) Ic.Mute else Ic.Vol, "Volume") {
@@ -169,8 +180,8 @@ private fun Slot(o: Overlay, onDismiss: () -> Unit, onAnswer: () -> Unit, onDecl
             }
             is Overlay.ClimateChange -> Toast(Ic.Fan, "Climate set to") {
                 dev.kuntal.cockpit.ui.components.BaselineRow(TOAST_X + 260, TOAST_Y + 70, gap = 6) {
-                    Txt(Fmt.dec(o.setC, 1), 64, 58, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
-                    Txt("\u00B0C", 28, 34, p.dim, family = cond)
+                    Txt(Fmt.dec(Units.temp(o.setC, tu), 1), 64, 58, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
+                    Txt(Units.label(tu), 28, 34, p.dim, family = cond)
                 }
             }
             is Overlay.LowBattery -> Banner(708, 68, Ic.Batt) {
@@ -179,9 +190,10 @@ private fun Slot(o: Overlay, onDismiss: () -> Unit, onAnswer: () -> Unit, onDecl
             }
             is Overlay.LowFuel -> Banner(708, 68, Ic.Fuel) {
                 Txt("Low fuel ${o.pct} %", 30, 36, p.onWarn, family = cond, weight = FontWeight.Bold)
-                Txt(if (o.rangeKm != null) " \u00B7 about ${o.rangeKm} km left" else " \u00B7 find a station soon", 20, 24, p.onWarn.copy(alpha = .8f), weight = FontWeight.SemiBold)
+                val left = if (o.rangeKm != null) " \u00B7 about ${range(o.rangeKm, st.speedUnit)} left" else " \u00B7 find a station soon"
+                Txt(left, 20, 24, p.onWarn.copy(alpha = .8f), weight = FontWeight.SemiBold)
             }
-            // A hint, not a warning: a compact chip under the tach (over its "rpm x 1000" caption), clear of the needle and readouts.
+            // A hint, not a warning: a compact chip under the tach (over its "rpm × 1000" caption), clear of the needle and readouts.
             is Overlay.ShiftUp -> Box(Modifier.at(144, 620).size(360.dp, 60.dp).background(p.accent, RoundedCornerShape(30.dp)), contentAlignment = Alignment.Center) {
                 Txt("Shift up \u00B7 gear ${o.gear}", 34, 40, p.onAccent, family = cond, weight = FontWeight.SemiBold)
             }
@@ -194,8 +206,8 @@ private fun Slot(o: Overlay, onDismiss: () -> Unit, onAnswer: () -> Unit, onDecl
                     Icon(Ic.Thermo, 52, p.onWarn)
                     Txt("Coolant high", 50, 56, p.onWarn, family = cond, weight = FontWeight.SemiBold)
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Txt(o.tempC.toString(), 110, 110, p.onWarn, Modifier.alignByBaseline(), cond, FontWeight.SemiBold, tnum = true)
-                        Txt(" \u00B0C", 44, 48, p.onWarn, Modifier.alignByBaseline(), cond, FontWeight.SemiBold)
+                        Txt(Fmt.temp(o.tempC.toDouble(), tu), 110, 110, p.onWarn, Modifier.alignByBaseline(), cond, FontWeight.SemiBold, tnum = true)
+                        Txt(" " + Units.label(tu), 44, 48, p.onWarn, Modifier.alignByBaseline(), cond, FontWeight.SemiBold)
                     }
                     Txt("Reduce load. Stop safely when possible.", 26, 32, p.onWarn, weight = FontWeight.SemiBold)
                 }

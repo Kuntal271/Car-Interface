@@ -65,7 +65,7 @@ The Ford theme adds gradients, glass, a tip glow, an ambient light and a boot an
 3. Rpm, speed and boost are smoothed with a frame-rate-independent exponential filter (about 55 ms time constant) in the frame callback, not with animation objects. State is read in the draw phase (`drawBehind`), so a new value redraws one layer and never recomposes.
 4. Entrance motion is capped: 460 ms, cards staggered 38 ms, first six columns only. No animation runs while a gauge is changing except the gauge itself.
 5. Boot animation is pre-rendered (animated vector or frame sequence), never computed at runtime. It must not delay the launcher becoming interactive.
-6. Quality tiers: Rich (all of the above) and Lite (no stagger, no ambient drift, solid cards, no tip glow). `FrameMetrics` samples the last 30 s; if more than 2 % of frames exceed 12 ms the app switches to Lite and says so in Diagnose.
+6. Quality tiers: Rich (all of the above) and Lite (no stagger, no ambient drift, solid cards, no tip glow). `FrameMetrics` samples the last 30 s; if more than 2 % of frames exceed 12 ms the app switches to Lite and says so in Diagnostics.
 7. Escape ladder if Compose still misses the gate on the real unit: gauge as a Kotlin `SurfaceView`, then NDK GLES for the Drive screen only. Decided by measurement, not before.
 
 What the design site proves and does not prove:

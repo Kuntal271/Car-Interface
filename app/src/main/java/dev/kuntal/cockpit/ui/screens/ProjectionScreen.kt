@@ -90,7 +90,7 @@ fun ProjectionDemoScreen(onLaunch: () -> Unit) {
             Triple("Return to Cockpit", "Switch back when ignition goes off", t3) to { t3 = !t3 },
             Triple("Keep Drive gauges on top", "Show a slim rpm / boost strip over projection", t4) to { t4 = !t4 },
         )
-        val ys = listOf(400, 488, 587, 664)
+        val ys = listOf(400, 492, 584, 676)        // one step for every row, whether its help text takes one line or two
         opts.forEachIndexed { i, (o, act) ->
             val (n, sub, on) = o
             Txt(n, 22, 26, p.text, Modifier.at(722, ys[i]), weight = FontWeight.SemiBold)

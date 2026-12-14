@@ -77,10 +77,10 @@ object RadioDemo {
     const val MIN = 875
     const val MAX = 1080
     val STATIONS = listOf(
-        RadioStation(98.3, "Radio Mirchi", "Kesariya \u2014 Arijit Singh"), RadioStation(91.1, "Radio City", "Kal Ho Naa Ho \u2014 Sonu Nigam"),
-        RadioStation(93.5, "Red FM", "Tum Hi Ho \u2014 Arijit Singh"), RadioStation(92.7, "Big FM", "Chaiyya Chaiyya \u2014 Sukhwinder Singh"),
-        RadioStation(104.0, "Fever", "Senorita \u2014 Farhan Akhtar"), RadioStation(94.3, "Radio One", "Taare \u2014 Ritviz"),
-        RadioStation(95.0, "Ishq", "Raabta \u2014 Arijit Singh"), RadioStation(101.9, "Vividh Bharati", "Aap Ki Farmaish"),
+        RadioStation(98.3, "Radio Mirchi", "Kesariya \u00B7 Arijit Singh"), RadioStation(91.1, "Radio City", "Kal Ho Naa Ho \u00B7 Sonu Nigam"),
+        RadioStation(93.5, "Red FM", "Tum Hi Ho \u00B7 Arijit Singh"), RadioStation(92.7, "Big FM", "Chaiyya Chaiyya \u00B7 Sukhwinder Singh"),
+        RadioStation(104.0, "Fever", "Senorita \u00B7 Farhan Akhtar"), RadioStation(94.3, "Radio One", "Taare \u00B7 Ritviz"),
+        RadioStation(95.0, "Ishq", "Raabta \u00B7 Arijit Singh"), RadioStation(101.9, "Vividh Bharati", "Aap Ki Farmaish"),
         RadioStation(89.4, "", "Station name not sent"),
     )
     fun mhzText(tenths: Int) = "%d.%d".format(tenths / 10, tenths % 10)

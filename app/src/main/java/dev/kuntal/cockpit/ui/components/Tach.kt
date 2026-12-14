@@ -70,7 +70,7 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
                 Triple(layout, t.x - layout.size.width / 2f, t.y + 13f * s - layout.firstBaseline)
             }
             val caption = measurer.measure(
-                "rpm x 1000",
+                "rpm \u00D7 1000",
                 TextStyle(fontFamily = CockpitFonts.Barlow, fontWeight = FontWeight.Medium, fontSize = (24f * s).toSp(), color = p.dim, platformStyle = PlatformTextStyle(includeFontPadding = false)),
             )
             onDrawBehind {

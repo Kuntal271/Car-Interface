@@ -33,5 +33,5 @@ behind an interface, labelled "Demo data", and replaced by "Waiting for ..." whe
 
 Overlay compare numbers: overlay1 2.77, overlay2 3.19, overlay3 7.47, overlay4 3.21, overlay5 9.47, overlay6 1.76, overlay7 2.71, overlay8 7.25 %.
 
-Ways in, besides the dock: Home recent row (Trips, Parking, Diagnose, Sound), Car -> Parking, Media -> Sound / Radio, status bar tap -> Quick panel.
+Ways in, besides the dock: Home recent row (Trips, Parking, Diagnostics, Sound), Car -> Parking, Media -> Sound / Radio, status bar tap -> Quick panel.
 Tools: `tools/ship.sh <screen>...` builds, installs, snapshots and compares; `tools/perf.sh <screen>...` measures idle fps; screenshots are `docs/shots/m3-*.png`.

@@ -66,7 +66,7 @@ object SnapshotFixtures {
         "overlay8" -> Overlay.Reverse
         "overlay9" -> Overlay.CoolantReminder(106)
         "overlay10" -> Overlay.LowFuel(9, 70)
-        "overlay11" -> Overlay.Notice("Couldn\u2019t open YouTube Music")
+        "overlay11" -> Overlay.Notice("Couldn't open YouTube Music")
         else -> null
     }
 
