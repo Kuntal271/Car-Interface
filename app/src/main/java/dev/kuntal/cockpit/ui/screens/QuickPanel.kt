@@ -47,13 +47,13 @@ import kotlinx.coroutines.delay
  * app's window brightness, volume is the music stream. Wi-Fi and Bluetooth show the real state and open the system page (a launcher
  * cannot switch them); Hotspot has no public state, so it is drawn as a link, neither on nor off. Night shows and flips the night
  * colours ([night] is whether they are on now); Screen off starts Standby; Simulator flips the data source; Edit Home opens
- * Settings > Home. With a safety banner up ([bannerUp]) the panel moves down below it, so no control sits under the banner.
+ * Settings > Home ([onEditHome]). With a safety banner up ([bannerUp]) the panel moves down below it, so no control sits under the banner.
  */
 @Composable
 fun QuickPanel(
     brightness: Brightness, volume: SystemVolume, controls: QuickControls, night: Boolean,
-    onNight: () -> Unit, onSimulator: () -> Unit, onStandby: () -> Unit, onSettings: () -> Unit, onDashcam: () -> Unit, onEditHome: () -> Unit,
-    onNotice: (String) -> Unit, onClose: () -> Unit, bannerUp: Boolean = false,
+    onNight: () -> Unit, onSimulator: () -> Unit, onStandby: () -> Unit, onSettings: () -> Unit, onDashcam: () -> Unit,
+    onNotice: (String) -> Unit, onClose: () -> Unit, onPower: () -> Unit = {}, onEditHome: (() -> Unit)? = null, bannerUp: Boolean = false,
 ) {
     val p = LocalPalette.current
     val st = LocalSettings.current
@@ -86,8 +86,10 @@ fun QuickPanel(
         }
         SegSlider(60, 254 + dy, 458, 22, 22, frac = { volume.level.value / volume.max.toFloat() }, knob = true) { volume.set(Math.round(it * volume.max)) }
         PillBtn(48, 304 + dy, 250, "All settings", onSettings, h = 64, ic = Ic.Sliders)
-        // was "Power menu", which only said that the power menu is the unit's: a control must do something
-        PillBtn(310, 304 + dy, 208, "Edit Home", onEditHome, h = 64, ic = Ic.Home)
+        // "Power menu" only said that the power menu is the unit's: a control must do something, so it becomes Edit Home once the
+        // caller passes [onEditHome]. [onPower] stays only until then (CockpitApp's wiring is the lead's change).
+        if (onEditHome != null) PillBtn(310, 304 + dy, 208, "Edit Home", onEditHome, h = 64, ic = Ic.Home)
+        else PillBtn(310, 304 + dy, 208, "Power menu", onPower, h = 64, ic = Ic.Power)
 
         val sim = st.source == SourceKind.Simulator
         val tiles = listOf<Pair<Triple<String, Ic, Boolean?>, () -> Unit>>(
