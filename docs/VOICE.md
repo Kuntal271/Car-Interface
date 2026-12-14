@@ -160,33 +160,51 @@ becomes the regression test for prompts and model upgrades.
 
 ### 2.5 Meg's harness: a small model that talks and acts
 
-Commands she recognises ("navigate to Indiranagar", "volume 12") stay with LocalGrammar: instant, offline, tested. Everything
-else ("crack a joke", "bahut bhookh lagi hai", "kuch romantic sa bajao", "I'm so tired") goes to a small model through
-OpenRouter (`voice/core/MegBrain.kt`, `voice/android/BrainClient.kt`). Chat is on by default; it needs the driver's OpenRouter
-key, which is read from the clipboard when Settings → Meg → Chat is tapped On. Without a key she says how to add one.
+Commands she recognises ("navigate to Indiranagar", "volume 12", "what's the time") stay with LocalGrammar: instant, offline,
+tested. Everything else ("crack a joke", "bahut bhookh lagi hai", "kuch romantic sa bajao", "I'm so tired", "what's the weather")
+goes to a small model through OpenRouter. The key comes from the build (`.env`, read through `config/ApiKeys.kt`); nothing is
+typed or pasted on the phone. Without a key she says the app was built without one.
 
-The model has one tool, `act`, whose argument is a list of commands written as phrases of her own grammar (the forms are listed
-in `MegBrain.TOOL_ABOUT`, and a test checks that every one of them parses). Those phrases go through LocalGrammar and Planner
-exactly as if the driver had said them, so the model can do anything the grammar can and nothing it cannot: contacts are still
-matched against the phone book, "which Rahul?" is still asked, and nothing is invented. She speaks the model's own words when every
-command was carried out, the planner's reply when it asked a question or reported a fact, and the problem when something failed.
-After words alone she listens again, as after "Hey Meg", so the talk can go on; silence ends it.
+**The harness is four parts** (`voice/core/MegHarness.kt`), each its own function and JVM test:
 
-Measured in December 2026 with the same prompt and tool, 13 requests (jokes, chat, Hinglish, several commands at once):
+- *Persona*: who she is (a warm, witty co-driver), how she talks (one or two spoken sentences, a tone tag the ElevenLabs voice
+  acts out, Hinglish in Latin letters when the driver uses Hindi), honesty (never claim what she did not do, say plainly what the
+  car cannot do), safety, and `[asking]` when she needs an answer.
+- *Facts*: the full date, time and time zone; the trip; the car's readings; what is playing; where the car is and the weather
+  there (`voice/android/MegWorld.kt`: last known position, the phone's geocoder, Open-Meteo, no key, fetched in the background when
+  a turn starts); her notes; and a fresh topic and style for a joke, different every time (without it, twelve "tell me a joke"
+  gave two setups).
+- *Tool*: one tool, `act`, whose description is written from `voice/core/ActForms.kt`: every phrase form of her grammar the model
+  may use, with an example each. A test parses every example and checks it lands on its own form; `ActForms.of` is an exhaustive
+  `when` over `MegCommand`, so a new command does not compile until someone decides whether the model may use it.
+- *History*: the last six exchanges as they really ended (what she said, not what the model first wrote), forgotten after five
+  quiet minutes. Grammar turns go in too, so "that song again" works after "play Arijit". Stock lines ("I can't reach my chat")
+  stay out.
 
-| Model | Reply | Per reply | Right action | Notes |
+**What she says after acting** (`MegHarness.telling`): the commands go through LocalGrammar and Planner exactly as if the driver
+had said them, so the model can do anything the grammar can and nothing it cannot. Her own first words are spoken only when she
+sent one command, it was done, and nothing is left for the driver (a message still needs Send). Otherwise a short **second round**
+sends the model what really happened (a report, a failure, a phrase the car does not know) and she says that in her own words;
+if it does not answer in time she says the planner's line. A question from the planner ("Which Rahul?") is asked as for any
+command.
+
+**Not the grammar's after all** (`Outcome.Pass`): a "what's the ..." with no note about it, a bare "yes" with no question asked,
+and "who are you" go to the model; only with the chat off does she say the plain line. "What's the time" used to fall into this
+gap and get "I can only do quick commands".
+
+**Benchmark**: `MegBenchTest` (`./gradlew :app:testDebugUnitTest --tests '*MegBenchTest*' -PmegBench=<dir> --rerun`) sends the
+59 requests of `app/src/test/resources/meg/bench.tsv` (English, Hindi, Hinglish, jokes, feelings, several commands at once,
+ambiguous and adversarial talk, follow-ups) through the real request (`BrainWire`), planner and second round, scores each by rules
+(right action, nothing claimed that was not done, no other scripts, no "I am an AI", length) and writes every answer. December
+2026, Tencent Hy4 Flash:
+
+| | Passed | Median to final words | 90th percentile | Notes |
 |---|---|---|---|---|
-| **Tencent Hy4 Flash** | **0.7 to 1.9 s** | **about $0.00004** | **13 of 13** | Real jokes, warm Hinglish, short. Chosen |
-| NVIDIA Nemotron 3.5 Lightning | 0.3 to 0.7 s | about $0.00003 | 9 of 13 | Missed "remember", "romantic songs", "hungry"; adds emoji and stage directions |
-| Claude Haiku 5.5 | 0.7 to 1.2 s | about $0.0002 | 13 of 13 | Twice spoke its reasoning instead of a reply |
-| GPT-6 Luna | 0.5 to 0.9 s | about $0.0001 | 12 of 13 | Called a tool for "crack a joke"; often silent while acting |
+| Before (one round, old prompt) | 51 of 59 on the first scored run | 1.2 s | 1.8 s | Said "remembered" without remembering, sent "open settings" for the AC, a form's note copied into a command, Chinese characters, two joke setups in twelve tries |
+| After | 55 to 56 of 59 | 0.9 s | 1.3 to 1.5 s | Second round on about one in six; the misses are judgement calls (unmute for "I can't hear anything") |
 
-What she is told (the prompt is a JVM test): who she is (a warm, witty co-driver); one or two sentences, under 35 words, starting
-with a tone tag the ElevenLabs voice acts out; Hinglish in Latin letters when the driver uses Hindi; to act only when asked or
-clearly wanted; to tell a real joke when asked; the time, the trip, the car's readings and her notes; and the last six exchanges
-(forgotten after five quiet minutes). What comes back loses its tag, markdown, emoji and stage directions, and is cut at a sentence
-within 260 characters. Talk after "Hey Meg" that is not a command is answered if it is at most 30 words
-(`ReplyGate.MAX_CHAT_WORDS`). No network or a refused key: she says the chat is unreachable and that quick commands still work.
+Talk after "Hey Meg" that is not a command is answered if it is at most 30 words (`ReplyGate.MAX_CHAT_WORDS`) and the chat has a
+key. No network: she says so at once (the unit's connectivity is checked first). A refused key: she says the key stopped working.
 
 ## 3. Architecture
 
@@ -205,12 +223,23 @@ within 260 characters. Talk after "Hey Meg" that is not a command is answered if
 
 ### 3.1 States
 
-`Idle → Listening → Understanding → Acting → Speaking → FollowUp (5 s) → Idle`
+What the layer shows is `MegUi` (`voice/core/MegUi.kt`), driven by `MegController`:
 
-- A barge-in (the trigger again, or speech during `Speaking`) stops TTS and goes back to `Listening`.
-- "Cancel", "stop" or "never mind" go straight to `Idle` from any state.
-- `FollowUp` keeps the mic open for 5 s after a question ("Which trip?"), so the driver does not say "Hey Meg" again.
-- The state machine is pure Kotlin (no Android types), so every transition is a JVM test, like `MediaReducer`.
+`Idle → Listening → Working → Speaking → (linger 2.5 s) → Idle`, and `Asking → Listening (your turn) → Working → ...`
+
+- **Your turn.** When she asks something (the planner's "Which Rahul?", her chat's `[asking]` question, a routine offer, or
+  "Where to?" from `askDestination()`), she listens with `answering = true`: the question stays as the caption, its cards stay on
+  screen (and can be tapped), and the reply gate never drops a short "haan". Silence gets one gentle "didn't catch that", then a
+  quiet close. A question re-asked twice without an answer is dropped; a chain of her own questions and follow-ups ends after four.
+- **Every state has a deadline** (`TurnDeadline`): listening 12 s (each new word restarts it, 30 s at most), working 20 s, speaking
+  16 s plus the time to read the words. A recogniser or voice that never calls back ends the turn instead of leaving the layer up
+  and "Hey Meg" deaf.
+- **Barge-in**: a tap or the steering key while she listens, thinks or talks starts a new turn; a chat request in flight is cut
+  off. "Hey Meg" itself is paused while she talks (her own voice would wake her) and listens again the moment she stops, not
+  after the caption fades.
+- **Calls**: a call during a turn ends it; while she is idle, a call takes the wake mic away and it comes back when the call ends.
+- The parts (`Ears`, `Mouth`, `WakeEar`, `Brain` in `voice/android/MegParts.kt`) are interfaces, so every turn above is a
+  Robolectric test with fakes (`MegTurnTest`).
 
 ### 3.2 Triggers
 
