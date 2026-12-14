@@ -48,11 +48,13 @@ data class RouteProgress(
         const val ARRIVED_M = 30.0
         const val OFF_ROUTE_M = 60.0
         private const val BEHIND_M = 40.0          // a fix may lag a little behind the last one without the car going backwards
+        private const val AHEAD_M = 250.0          // further than a car gets between two fixes; a bigger jump is found by the whole-route look
 
         /**
-         * Snaps [fix] onto [route]. [hint] is the segment the car was last on: the search looks forward from just behind it first, so
-         * a road that doubles back past itself (a flyover, a U-turn loop) does not throw the car onto the wrong pass. Null for a route
-         * with fewer than two points or a fix that is not a real place.
+         * Snaps [fix] onto [route]. [hint] is the segment the car was last on: the search looks from just behind it to a little ahead
+         * first, so a road that doubles back past itself (a flyover, a U-turn loop, a round trip home) does not throw the car onto the
+         * wrong pass, whichever pass the GPS wobble lands nearer. Null for a route with fewer than two points or a fix that is not a
+         * real place.
          */
         fun of(route: Route, fix: LatLon, hint: Int = 0): RouteProgress? {
             val pts = route.points
@@ -63,8 +65,10 @@ data class RouteProgress(
             var bestT = 0.0
             val start = hint.coerceIn(0, n - 1)
             val floor = route.along[start] - BEHIND_M
+            val reach = route.along[start + 1] + AHEAD_M
             for (i in 0 until n) {
                 if (route.along[i + 1] < floor) continue                  // behind where the car already was
+                if (route.along[i] > reach) break                         // a later pass of the same road, not where the car is now
                 val (t, off) = MapMath.onSegment(fix, pts[i], pts[i + 1])
                 if (off < bestOff - 0.5) { best = i; bestOff = off; bestT = t }
             }
