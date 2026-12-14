@@ -62,6 +62,7 @@ class SecretBox(ctx: Context) {
 
     companion object {
         const val ELEVENLABS = "elevenlabs"
+        const val OPENROUTER = "openrouter"
         private const val KEYSTORE = "AndroidKeyStore"
         private const val ALIAS = "meg-secrets"
         private const val AES_GCM = "AES/GCM/NoPadding"

@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
 import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,7 +45,7 @@ import kotlinx.coroutines.flow.StateFlow
 internal fun MegPage(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?) = Box(Modifier.fillMaxSize()) {
     WakeRow(hooks?.wake, hooks?.retryWake ?: {})
     VoiceRow(s, set, hooks)
-    MegRows(s, set)
+    MegRows(s, set, hooks)
 }
 
 /** Settings > Meg's notes: the notes Meg keeps, each of which can be deleted here as well as by voice ("forget that"). */
@@ -62,9 +63,7 @@ private fun VoiceRow(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: 
     SettingRow(X, VOICE_Y, "Voice") {
         Chips(options, s.megVoice, { k -> CloudVoices.of(k)?.name ?: "Phone" }) { v ->
             set { it.copy(megVoice = v) }
-            hooks?.voice?.pick(v) {
-                ctx.getSystemService(ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()
-            }
+            hooks?.voice?.pick(v) { clipText(ctx) }
         }
     }
 }
@@ -92,12 +91,23 @@ private fun WakeRow(wake: StateFlow<WakeCheck>?, retry: () -> Unit) = Box(Modifi
     Box(Modifier.at(X, WAKE_Y + WAKE_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
 }
 
+/** The clipboard's text, read only when a key is needed (Android shows the driver a notice when an app reads it). */
+private fun clipText(ctx: Context): String? =
+    ctx.getSystemService(ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()
+
 @Composable
-private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(Modifier.fillMaxSize()) {
-    SettingRow(X, VOICE_Y + 72, "Car alerts", "Engine hot, battery, low fuel and new fault codes") {
+private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?) = Box(Modifier.fillMaxSize()) {
+    val ctx = LocalContext.current
+    SettingRow(X, VOICE_Y + 72, "Chat", "Small talk and questions, through OpenRouter") {
+        Chips(listOf(true, false), s.megChat, { if (it) "On" else "Off" }) { v ->
+            set { it.copy(megChat = v) }
+            hooks?.chat?.pick(v) { clipText(ctx) }
+        }
+    }
+    SettingRow(X, VOICE_Y + 144, "Car alerts", "Engine hot, battery, low fuel and new fault codes") {
         Chips(listOf(true, false), s.spokenAlerts, { if (it) "On" else "Off" }) { v -> set { it.copy(spokenAlerts = v) } }
     }
-    SettingRow(X, VOICE_Y + 144, "Usual trips", "Offers the route when you usually leave for a place", last = true) {
+    SettingRow(X, VOICE_Y + 216, "Usual trips", "Offers the route when you usually leave for a place", last = true) {
         Chips(listOf(true, false), s.megRoutines, { if (it) "On" else "Off" }) { v -> set { it.copy(megRoutines = v) } }
     }
 }

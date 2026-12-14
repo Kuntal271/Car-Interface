@@ -11,10 +11,13 @@ object ReplyGate {
     /** Spoken commands are short; a long stretch of talk that happens to contain "call" or "play" is conversation. */
     const val MAX_COMMAND_WORDS = 16
 
-    /** After a turn that heard [text] and understood it as [parsed] (null: not understood). */
-    fun replies(byVoice: Boolean, answering: Boolean, text: String, parsed: MegCommand?): Boolean = when {
+    /** With her chat on, talk addressed to her by name is answered too, if it is a sentence or two, not a stretch of conversation. */
+    const val MAX_CHAT_WORDS = 30
+
+    /** After a turn that heard [text] and understood it as [parsed] (null: not understood); [chats]: her chat is on and can answer. */
+    fun replies(byVoice: Boolean, answering: Boolean, text: String, parsed: MegCommand?, chats: Boolean = false): Boolean = when {
         !byVoice || answering -> true
-        parsed == null -> false
+        parsed == null -> chats && words(text) <= MAX_CHAT_WORDS
         else -> words(text) <= MAX_COMMAND_WORDS
     }
 

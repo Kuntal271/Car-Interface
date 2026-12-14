@@ -11,6 +11,8 @@ enum class Mood(val tag: String) {
     Cheerful("[cheerfully]"),
     Concerned("[concerned]"),
     Sorry("[apologetic]"),
+    Playful("[playfully]"),
+    Calm("[gently]"),
     ;
 
     /** [text] with this mood's tag in front, as the cloud voice reads it. */

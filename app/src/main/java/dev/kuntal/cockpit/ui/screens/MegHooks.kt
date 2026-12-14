@@ -9,10 +9,14 @@ class MegHooks(
     val notes: MemoStore?,
     val wake: StateFlow<WakeCheck>?,
     val retryWake: () -> Unit,
-    val voice: VoicePick? = null,
+    val voice: KeyedPick<String>? = null,
+    val chat: KeyedPick<Boolean>? = null,
 )
 
-/** Her cloud voice: picking one (says a line in it), with a way to read the clipboard for the ElevenLabs key the first time. */
-fun interface VoicePick {
-    fun pick(voice: String, clipboard: () -> String?)
+/**
+ * A choice that needs a key the first time (her ElevenLabs voice, her OpenRouter chat): [pick] with a way to read the clipboard,
+ * which is read only when no key is stored yet. She says a line either way.
+ */
+fun interface KeyedPick<T> {
+    fun pick(value: T, clipboard: () -> String?)
 }

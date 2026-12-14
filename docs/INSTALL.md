@@ -187,6 +187,11 @@ or put the "Drive score" tile on Home. Trips recorded before this version have n
   With no key copied she says so, in the phone's voice. With no network, or if ElevenLabs turns the key down, she falls back to
   the phone's voice; a refused key is dropped, so copying a new one and tapping again replaces it. Ask "what's your name?" and she
   says she is Meg.
+- **Chat with Meg**: copy your OpenRouter API key on the phone, then Settings → Meg → Chat → On (the key is taken from the
+  clipboard once and kept encrypted on the phone). Anything that is not a command ("I'm bored in this traffic", "yaar bura din
+  tha", "will I make it to Mysore?") is then answered by a small model (NVIDIA Nemotron Lightning, about $0.00003 a reply), with
+  the car's readings, the trip and her notes in mind. After she answers she keeps listening, so you can talk back; stay quiet
+  and she stops. Commands still work offline and instantly.
 - **Notes**: "remember I parked on level 3", then "where did I park?". "What did I tell you about the locker?", "forget that",
   "forget everything". Notes stay on the unit (at most 50); Settings → Meg lists them, each with a delete button.
 - **Usual trips**: Meg learns from the navigations she starts. When a place has been driven to on at least three working days (or

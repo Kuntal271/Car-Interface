@@ -280,8 +280,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
     meg.host = host
     meg.voice = settings.megVoice
+    meg.chat = settings.megChat
     val megHooks = remember(meg) {
-        MegHooks(meg.memos, meg.wakeCheck, meg::retryWake, meg::pickVoice)
+        MegHooks(meg.memos, meg.wakeCheck, meg::retryWake, meg::pickVoice, meg::setChat)
     }
     DisposableEffect(meg) { onDispose { meg.host = null } }
     // Later than the first frames: arming loads the ~37 MB Vosk model, which competed with cold start on the unit's SoC.

@@ -158,6 +158,31 @@ Run them through ElevenLabs Scribe v2 Realtime, Deepgram Nova-3 multilingual (on
 turn passes only if Claude calls the right tool with the right arguments. The winner per language goes into config. The same set
 becomes the regression test for prompts and model upgrades.
 
+### 2.5 Chat now: a small model through OpenRouter
+
+Section 2.2's tool-calling brain is still the plan for commands. Until then the commands stay with LocalGrammar (instant, offline),
+and only talk that is not a command ("I'm bored in this traffic", "tell me about the moon", "yaar bura din tha") goes to a small
+model through OpenRouter (`voice/core/MegBrain.kt`, `voice/android/BrainClient.kt`), when Settings → Meg → Chat is on.
+
+Measured in December 2026 with the same Meg prompt, through the account's OpenRouter key:
+
+| Model | First reply | Per reply | Notes |
+|---|---|---|---|
+| **NVIDIA Nemotron 3.5 Lightning** | **0.4 to 0.6 s** | **about $0.00003** | Warm, Hinglish when spoken to in Hindi, uses the car facts. Chosen |
+| Meta Muse Ember | about 2 s | about $0.00007 | Reasoning cannot be turned off; it spent the whole budget thinking, then was rate-limited |
+| Llama 3.1 8B (Groq) | 0.3 s | about $0.00001 | Flat, garbled Hinglish |
+| Gemma 4 26B | 0.5 s | about $0.00003 | Warmest; the upgrade if Nemotron feels thin |
+| Tencent HY4 Flash | 0.8 to 1.2 s | about $0.00001 | Kind, slower |
+
+What she is told (the prompt is a JVM test): who she is (a warm, witty co-driver); one or two sentences, under 35 words, starting
+with a tone tag the ElevenLabs voice acts out; Hinglish in Latin letters when the driver uses Hindi; never to ask the driver to
+look at anything; that she cannot act from the chat, so she names the command to say instead of pretending; the time, the trip,
+the car's readings and her notes; and the last six exchanges (forgotten after five quiet minutes). What comes back loses its
+tag, markdown and emoji, and is cut at a sentence within 260 characters. After a chat reply she listens again, as after
+"Hey Meg", so the talk can go on; silence ends it. With chat on, talk after "Hey Meg" that is not a command is answered if it is
+at most 30 words (`ReplyGate.MAX_CHAT_WORDS`); with it off, such talk is still ignored. No network or a refused key: she says
+the chat is unreachable and that quick commands still work.
+
 ## 3. Architecture
 
 ```

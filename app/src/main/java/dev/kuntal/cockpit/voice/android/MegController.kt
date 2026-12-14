@@ -30,6 +30,11 @@ import dev.kuntal.cockpit.voice.core.Compound
 import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Question
 import dev.kuntal.cockpit.voice.core.ReplyGate
+import dev.kuntal.cockpit.voice.core.BrainFacts
+import dev.kuntal.cockpit.voice.core.MegBrain
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import dev.kuntal.cockpit.voice.core.ServiceLine
 import dev.kuntal.cockpit.voice.core.SplitReplies
 import dev.kuntal.cockpit.voice.core.Replies
@@ -97,6 +102,9 @@ class MegController(private val ctx: Context) {
     /** Settings > Meg > Voice: an ElevenLabs voice ([CloudVoices]) or the phone's own. */
     @Volatile var voice: String = CloudVoices.DEFAULT
     private val speaker = MegSpeaker(ctx) { cloudVoice() }
+    private val brain = BrainClient(secrets)
+    /** Settings > Meg > Chat: anything that is not a command goes to her chat ([BrainClient]) instead of "quick commands only". */
+    @Volatile var chat = false
     private val wake = WakeWord(ctx, onWake = { main.post { begin(byVoice = true) } }, onStatus = { s -> _wakeStatus.value = s })
     /** Planning reads the phone book for "call X": on a big book that froze the UI, so it runs on its own thread. */
     private val offMain = OffMain(Executors.newSingleThreadExecutor { r -> Thread(r, "meg-plan").apply { isDaemon = true } }) { main.post(it) }
@@ -200,8 +208,9 @@ class MegController(private val ctx: Context) {
             val spoken = LocalGrammar.detectLang(text)              // once: it normalises the whole text
             val parsed = LocalGrammar.parse(text, spoken)
             // A wake by voice that led to talk she cannot act on was most likely not for her: she closes without a word.
-            if (!ReplyGate.replies(byVoice, answering = false, text, parsed?.command)) { close(); return }
-            if (parsed == null) { finishWith(text, Replies(spoken).offlineOnly(), spoken); return }
+            val chats = chat && brain.hasKey
+            if (!ReplyGate.replies(byVoice, answering = false, text, parsed?.command, chats)) { close(); return }
+            if (parsed == null) { if (chats) talk(text, spoken) else finishWith(text, Replies(spoken).offlineOnly(), spoken); return }
             if (parsed.command == MegCommand.Cancel) { close(); return }
             lang = parsed.lang
             val c = context(lang); plan = { Planner.plan(parsed.command, c) }
@@ -211,6 +220,36 @@ class MegController(private val ctx: Context) {
         offMain.run(plan, stillWanted = { t == turn }) { r ->
             r.fold({ handle(it, text, lang) }, { finishWith(text, Replies(lang).somethingWentWrong(), lang) })
         }
+    }
+
+    /**
+     * Not a command, and her chat is on: the answer comes from [BrainClient] and is spoken with the mood it was tagged with. Then she
+     * listens again, as after "Hey Meg", so the chat can go on; silence ends it without a word.
+     */
+    private fun talk(text: String, lang: Lang) {
+        val t = turn
+        val h = host
+        offMain.run({ brain.ask(facts(h), text, System.currentTimeMillis()) }, stillWanted = { t == turn }) { r ->
+            val reply = r.getOrNull()
+            if (reply == null) {
+                finishWith(text, MegBrain.offline(lang), lang)
+            } else {
+                _ui.value = MegUi.Speaking(text, reply.text)
+                speaker.speak(reply.text, LocalGrammar.detectLang(reply.text), reply.mood) { main.post { if (t == turn) begin(byVoice = true) } }
+            }
+        }
+    }
+
+    /** What she knows when she chats. Off the main thread: the car's readings may be read from the vehicle source. */
+    private fun facts(h: MegHost?) = BrainFacts(
+        time = SimpleDateFormat("EEEE, h:mm a", Locale.US).format(Date()),
+        car = h?.car(), nav = nav, memos = memos.all(),
+    )
+
+    /** Settings > Meg > Chat. Turning it on with no key yet takes an OpenRouter key from the clipboard (only then is it read). */
+    fun setChat(on: Boolean, clipboard: () -> String?) {
+        chat = on
+        if (on) announce("Meg's chat", if (brain.hasKey || brain.saveKey(clipboard())) MegBrain.CHAT_ON else MegBrain.NEEDS_KEY, Mood.Warm)
     }
 
     /** A call ringing or in progress, from the audio mode the hands-free profile sets and (when the unit has telephony) the call state. */
