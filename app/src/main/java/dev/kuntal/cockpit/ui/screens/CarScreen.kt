@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.Door
 import dev.kuntal.cockpit.data.Fmt
+import dev.kuntal.cockpit.data.PressureUnit
 import dev.kuntal.cockpit.data.Radar
 import dev.kuntal.cockpit.data.TempUnit
 import dev.kuntal.cockpit.data.Units
@@ -220,13 +221,21 @@ private fun CarTopView(canbox: State<CanboxState?>) {
     }
     // tyre pressures, radar distances and the driver label: text on top of the drawing
     val tyres by remember { derivedStateOf { canbox.value?.tyresBar } }
+    val pu = LocalSettings.current.pressureUnit       // in the unit Settings > Vehicle > Pressure chose, as boost is
+    val unit = Units.label(pu)
+    fun tyre(bar: Double) = Fmt.dec(Units.boost(bar * 100.0, pu), if (pu == PressureUnit.BAR) 1 else 0)
     tyres?.let { t ->
         val cells = listOf(Triple(36f, 122f, true), Triple(284f, 122f, false), Triple(36f, 406f, true), Triple(284f, 406f, false))
         cells.forEachIndexed { i, (x, y, end) ->
             val v = t.getOrNull(i) ?: return@forEachIndexed
             val px = sx(x); val by = sy(y)
-            if (end) { TxtR(Fmt.dec(v, 1), 31, 37, p.text, px.toInt(), (by - 31).toInt(), 80, cond, FontWeight.Bold, tnum = true); TxtR("bar", 18, 22, p.text, px.toInt(), (by + 3).toInt(), 80) }
-            else { Txt(Fmt.dec(v, 1), 31, 37, p.text, Modifier.at(px.toInt(), (by - 31).toInt()), cond, FontWeight.Bold, tnum = true); Txt("bar", 18, 22, p.text, Modifier.at(px.toInt(), (by + 3).toInt())) }
+            if (end) {
+                TxtR(tyre(v), 31, 37, p.text, px.toInt(), (by - 31).toInt(), 80, cond, FontWeight.Bold, tnum = true)
+                TxtR(unit, 18, 22, p.text, px.toInt(), (by + 3).toInt(), 80)
+            } else {
+                Txt(tyre(v), 31, 37, p.text, Modifier.at(px.toInt(), (by - 31).toInt()), cond, FontWeight.Bold, tnum = true)
+                Txt(unit, 18, 22, p.text, Modifier.at(px.toInt(), (by + 3).toInt()))
+            }
         }
         Txt("Driver", 18, 22, p.dim, Modifier.at(sx(292f).toInt(), (sy(249f) - 17).toInt()))
     }

@@ -146,9 +146,9 @@ How the system shows them depends on the device:
 Home's three big tiles, its five shortcuts and its two small readings are yours to choose: Home -> "Edit Home" (or Settings ->
 Home), tap a slot, pick what goes there. "Original layout" puts the design back.
 
-- **Big tiles**: Maps, Radio, Climate, Service due (from the service log), Mileage (from the fuel log), Last trip, Side by side
+- **Big tiles**: Maps, Radio, Climate, Service (from the service log), Mileage (from the fuel log), Last trip, Side by side
   (opens the last pair).
-- **Shortcuts**: Trips, Parking, Diagnose, Sound, Dash cam, Car, Media, Drive, Apps, Settings, Side by side, Phone, or any
+- **Shortcuts**: Trips, Parking, Diagnostics, Sound, Dash cam, Car, Media, Drive, Apps, Settings, Side by side, Phone, or any
   installed app (it shows with its own icon).
 - **Readings**: Coolant, Engine load, Battery, Oil temp, Intake air, Outside.
 

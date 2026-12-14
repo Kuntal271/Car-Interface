@@ -41,14 +41,14 @@ data class HomeContent(
         /** Real app, before any source is connected: honest placeholders, no invented values. */
         val EMPTY = HomeContent(
             media = null,
-            maps = Shortcut("Navigation", null, "Maps", "Opens the maps app"),
+            maps = Shortcut("Navigation", null, "Maps", "Opens your maps"),
             radio = Shortcut(Fmt.DASH, "MHz", "Radio", "Opens the radio"),     // the station is the radio app's; no tuner source here yet
-            climate = Shortcut(Fmt.DASH, null, "Climate", "Waiting for Canbox"),
+            climate = Shortcut(Fmt.DASH, null, "Climate", "No Canbox data"),      // short: the tile has room for about 16 characters
         )
 
         /**
          * Home as the sources say it: the media card from whatever plays ([media]), the Climate tile from the Canbox ([canbox]).
-         * Anything without a source keeps [base]'s honest placeholder, so a missing Canbox still reads "Waiting for Canbox".
+         * Anything without a source keeps [base]'s honest placeholder, so a missing Canbox still reads "No Canbox data".
          */
         fun live(base: HomeContent, media: NowPlaying?, canbox: CanboxState?, tempUnit: TempUnit = TempUnit.C): HomeContent {
             val c = canbox?.climate ?: return base.copy(media = media ?: base.media)

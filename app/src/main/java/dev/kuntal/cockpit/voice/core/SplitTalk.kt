@@ -43,7 +43,7 @@ class SplitReplies(private val lang: Lang) {
             "I've asked Android to put ${r.left} and ${r.right} side by side.",
             "${r.left} aur ${r.right} ko side by side lagane ko bola hai.",
         )
-        SplitOutcome.SameApp -> t("Pick two different apps for split screen.", "Split screen ke liye do alag apps chuniye.")
+        SplitOutcome.SameApp -> t("Pick two different apps to open side by side.", "Side by side ke liye do alag apps chuniye.")
         SplitOutcome.Unknown -> t("I couldn't find an app called ${r.unknown}.", "${r.unknown} naam ka koi app nahi mila.")
         SplitOutcome.NoApp -> t("One of those apps isn't installed.", "In mein se ek app installed nahi hai.")
         SplitOutcome.Refused -> t(

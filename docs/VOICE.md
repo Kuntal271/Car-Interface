@@ -361,7 +361,7 @@ codes", Meg says: "I can read codes but never clear them. A garage tool can."
 | --- | --- | --- |
 | `CarHealth` | "how's the car?", "check the car", "gaadi kaisi hai" | One sentence from the live readings: problems first ("Heads up: the battery isn't charging, 12.1 volts, …"), else "All good. Engine 90 degrees, battery charging at 14.2 volts, fuel 62 percent, about 410 km left, and no fault codes." Without adapter data she says so. |
 | `LogFuel` | "filled 30 litres for 3,200", "30 litre petrol dalwaya 3200 ka", "filled 25 litres for 2,650 at 45,210 km" | Saves a fill-up to the fuel log (litres required; price and odometer optional) and says the price per litre. |
-| `FuelReport` | "what's my mileage?", "mileage kitna hai", "fuel stats" | Mileage (km/l), cost per km and this month's spend from the fuel log. |
+| `FuelReport` | "what's my mileage?", "mileage kitna hai", "fuel stats" | Mileage (km/L), cost per km and this month's spend from the fuel log. |
 
 #### 4.3a Proactive alerts (built)
 

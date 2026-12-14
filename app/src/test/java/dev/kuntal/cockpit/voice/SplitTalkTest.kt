@@ -37,6 +37,6 @@ class SplitTalkTest {
         val r = SplitReplies(Lang.En)
         assertEquals("Maps on the left, Spotify on the right.", r.said(SplitResult(SplitOutcome.Windows, "Maps", "Spotify")))
         assertEquals("I couldn't find an app called netflix.", r.said(SplitResult(SplitOutcome.Unknown, unknown = "netflix")))
-        assertEquals("Pick two different apps for split screen.", r.said(SplitResult(SplitOutcome.SameApp)))
+        assertEquals("Pick two different apps to open side by side.", r.said(SplitResult(SplitOutcome.SameApp)))
     }
 }

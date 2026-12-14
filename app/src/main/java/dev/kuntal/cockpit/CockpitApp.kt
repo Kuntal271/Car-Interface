@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -337,7 +340,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         val music = remember(library, installed) {
                             MusicApp(
                                 installed = installed, library = library,
-                                onShow = { if (!tasks.showApp(TaskLauncher.YOUTUBE_MUSIC)) notice = "Could not open YouTube Music" },
+                                onShow = { if (!tasks.showApp(TaskLauncher.YOUTUBE_MUSIC)) notice = "Couldn't open YouTube Music" },
                                 onGet = { if (!tasks.openStore(TaskLauncher.YOUTUBE_MUSIC)) notice = "No app store or browser on this unit" },
                             )
                         }
@@ -370,7 +373,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             apps, recents,
                             onLaunch = { a ->
                                 if (InstalledApps.launch(ctx, a)) { InstalledApps.remember(ctx, a.pkg); recents = InstalledApps.recents(ctx) }
-                                else notice = "Could not open ${a.label}"
+                                else notice = "Couldn't open ${a.label}"
                             },
                             lastPair = pair?.let { (l, r) -> l.label + " + " + r.label },
                             onLastPair = { pair?.let { (l, r) -> split(l, r) } },
@@ -410,10 +413,14 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
                 notice?.let { n ->
                     LaunchedEffect(n) { delay(2_500); notice = null }
-                    Row(
-                        Modifier.at(404, 700).size(360.dp, 56.dp).pill(fill = LocalPalette.current.s2, border = LocalPalette.current.hair),
-                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                    ) { Txt(n, 20, 24, LocalPalette.current.text, weight = FontWeight.SemiBold) }
+                    // centred on the content area, as wide as its words (a fixed 360 px pill let longer notices run out of it)
+                    Box(Modifier.at(24, 700).size(1120.dp, 56.dp), contentAlignment = Alignment.Center) {
+                        Row(
+                            Modifier.height(56.dp).widthIn(min = 360.dp)
+                                .pill(fill = LocalPalette.current.s2, border = LocalPalette.current.hair).padding(horizontal = 28.dp),
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                        ) { Txt(n, 20, 24, LocalPalette.current.text, weight = FontWeight.SemiBold) }
+                    }
                 }
             }
         }

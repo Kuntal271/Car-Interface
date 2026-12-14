@@ -108,7 +108,7 @@ fun RadioDemoScreen(onOpenReal: () -> Unit, onNotice: (String) -> Unit) {
             Box(Modifier.at(cx.toInt(), cy).size(177.dp, 97.dp).background(if (on) p.accent else p.sky.copy(alpha = .12f), RoundedCornerShape(22.dp)).then(if (pr != null) Modifier.tap { radio = radio.select(i) } else Modifier)) {
                 Txt("P${i + 1}", 18, 18, if (on) p.onAccent else p.dim, Modifier.at(16, 8), weight = FontWeight.Bold)
                 if (pr != null) BaselineRow(16, 62, gap = 6) { Txt(RadioDemo.mhzText(pr), 44, 39, if (on) p.onAccent else p.text, family = cond, weight = FontWeight.Bold, tnum = true); Txt("MHz", 18, 22, if (on) p.onAccent else p.dim, family = cond) }
-                else Txt("\u2014", 44, 35, p.text, Modifier.at(16, 25), cond, FontWeight.Medium)
+                else Txt(Fmt.DASH, 44, 35, p.text, Modifier.at(16, 25), cond, FontWeight.Medium)
                 Txt(if (pr == null) "Empty" else st?.name?.ifEmpty { "Unnamed" } ?: "Unnamed", 18, 20, if (on) p.onAccent else p.dim, Modifier.at(16, 66), weight = FontWeight.SemiBold)
             }
         }

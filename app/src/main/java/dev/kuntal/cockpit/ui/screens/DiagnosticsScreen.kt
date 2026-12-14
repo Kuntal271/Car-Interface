@@ -90,7 +90,7 @@ private fun rows(tu: dev.kuntal.cockpit.data.TempUnit): List<PidRow> = listOf(
 private class Trend(n: Int) { val v = Array(n) { DoubleArray(30) { Double.NaN } }; var count by mutableIntStateOf(0) }
 
 /**
- * Diagnose: the live OBD adapter state and every PID being read (real data from the current source), the read-only command
+ * Diagnostics: the live OBD adapter state and every PID being read (real data from the current source), the read-only command
  * guard, and a Faults card. A live adapter session reads the fault memory (modes 03 and 07; never 04, which would clear it);
  * with Demo data on the code list is invented and labelled.
  */
@@ -135,7 +135,7 @@ fun DiagnosticsScreen(
 
     Box(Modifier.fillMaxSize()) {
         StaticLayer {
-            Txt("Diagnose", 34, 34, p.text, Modifier.at(24, 85), cond, FontWeight.SemiBold)
+            Txt("Diagnostics", 34, 34, p.text, Modifier.at(24, 85), cond, FontWeight.SemiBold)
             Row(Modifier.at(242, 86).height(32.dp).pill(border = p.cyan.copy(alpha = .5f)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Ic.Key, 16, p.cyan); Txt("Read-only", 18, 22, p.cyan, weight = FontWeight.SemiBold)
             }

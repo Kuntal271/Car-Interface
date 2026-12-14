@@ -27,14 +27,14 @@ object TripExport {
         val out = ctx.contentResolver.openOutputStream(uri, "wt") ?: error("no stream")
         out.bufferedWriter().use { it.write(TripCsv.build(trips, zone)) }
         "Saved ${count(trips.size)} as CSV"
-    } catch (_: Exception) { "Could not save the CSV file there" }
+    } catch (_: Exception) { "Couldn't save the CSV file there" }
 
     fun save(ctx: Context, trips: List<TripRecord>, zone: ZoneId = ZoneId.systemDefault()): String = try {
         val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "exports").apply { mkdirs() }
         val f = File(dir, fileName(zone))
         f.writeText(TripCsv.build(trips, zone))
         "Saved ${f.name} (${count(trips.size)}) to the unit's storage"
-    } catch (_: Exception) { "Could not save the CSV file" }
+    } catch (_: Exception) { "Couldn't save the CSV file" }
 }
 
 /**

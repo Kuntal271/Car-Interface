@@ -237,10 +237,11 @@ private fun bY(bar: Double) = (484.0 - bar.coerceIn(-1.0, 2.0) * 27.0).toFloat()
 @Composable
 private fun Chart(t: TripRecord, u: SpeedUnit) {
     val p = LocalPalette.current
-    Txt("km/h", 18, 22, p.text, Modifier.at(542, 396)); Txt("bar", 18, 22, p.text, Modifier.at(1092, 396))
+    val pu = LocalSettings.current.pressureUnit       // both axes in the units chosen in Settings, as their numbers are
+    Txt(Units.label(u), 18, 22, p.text, Modifier.at(542, 396)); Txt(Units.label(pu), 18, 22, p.text, Modifier.at(1092, 396))
     listOf(150, 100, 50, 0).forEachIndexed { i, v ->
         TxtR(Fmt.speed(v.toDouble(), u), 18, 22, p.text, 576, 418 + 27 * i, 40)
-        Txt(listOf("+2", "+1", "0", "\u22121")[i], 18, 22, p.text, Modifier.at(1092, 418 + 27 * i))
+        Txt(Fmt.boostTick(listOf(200.0, 100.0, 0.0, -100.0)[i], pu), 18, 22, p.text, Modifier.at(1092, 418 + 27 * i))
     }
     // legend
     Canvas(Modifier.at(0, 0).fillMaxSize()) {

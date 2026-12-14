@@ -178,7 +178,7 @@ fun DriveBoostScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Driv
                 }
             }
             Txt("Last 25 seconds", 19, 21, p.dim, Modifier.at(48, 543))
-            Txt("boost", 20, 24, p.dim, Modifier.at(531, 542), cond); Txt("rpm", 20, 24, p.dim, Modifier.at(631, 542), cond)
+            Txt("Boost", 20, 24, p.dim, Modifier.at(531, 542), cond); Txt("rpm", 20, 24, p.dim, Modifier.at(631, 542), cond)
             Box(Modifier.at(495, 553).size(28.dp, 3.dp).background(p.cyan))
             Canvas(Modifier.at(595, 552).size(28.dp, 5.dp)) { val d = 1.dp.toPx(); drawLine(p.text, Offset(0f, 2.5f * d), Offset(28 * d, 2.5f * d), 2.5f * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(7 * d, 5 * d))) }
             // chart frame
@@ -189,7 +189,11 @@ fun DriveBoostScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Driv
                 drawLine(p.dim, Offset(52 * d, 106 * d), Offset(556 * d, 106 * d), 1.5f * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2 * d, 4 * d)))
             }
             val bars = listOf(1.5, 1.0, 0.5, 0.0, -0.5, -1.0); val rpms = listOf("7,500", "6,000", "4,500", "3,000", "1,500", "0")
-            bars.forEachIndexed { k, b -> TxtR(if (b == 0.0) Units.label(pu).let { "0 $it" } else Fmt.boostTick(b * 100.0, pu), 18, 22, p.text, 92, 596 + 24 * k, 60, weight = FontWeight.Medium); Txt(rpms[k], 18, 22, p.text, Modifier.at(612, 596 + 24 * k)) }
+            bars.forEachIndexed { k, b ->
+                // plain numbers: the unit heads the axis ("0 bar" here repeated it)
+                TxtR(if (b == 0.0) "0" else Fmt.boostTick(b * 100.0, pu), 18, 22, p.text, 92, 596 + 24 * k, 60, weight = FontWeight.Medium)
+                Txt(rpms[k], 18, 22, p.text, Modifier.at(612, 596 + 24 * k))
+            }
             TxtR(Units.label(pu), 18, 22, p.text, 92, 572, 60); Txt("rpm", 18, 22, p.text, Modifier.at(612, 572))
             for (k in 0..5) Txt(if (k == 5) "0 s" else "\u2212${25 - 5 * k} s", 18, 22, p.text, Modifier.at((100 + 100.8f * k - 60f).toInt(), 734).width(120.dp), align = TextAlign.Center)
             // arc tick labels
@@ -300,9 +304,9 @@ fun DriveCruiseScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Dri
     Box(Modifier.fillMaxSize()) {
         StaticLayer {
             for ((cx, cy) in listOf(24 to 136, 24 to 462, 894 to 136, 894 to 462)) Box(Modifier.at(cx, cy).size(250.dp, 314.dp).card())
-            Txt("Consumption is estimated \u00B7 no fuel-rate PID", 19, 23, p.dim, Modifier.at(777, 90))
+            Txt("Consumption is estimated \u00B7 no fuel-rate PID", 19, 23, p.dim, Modifier.at(644, 90).width(500.dp), align = TextAlign.End)
             IconLabelAt(48, 156, Ic.Fuel, "Range"); IconLabelAt(48, 482, Ic.Thermo, "Coolant"); IconLabelAt(918, 156, Ic.Route, "Average"); IconLabelAt(918, 482, Ic.Pulse, "Smoothness")
-            Txt("km", 23, 28, p.dim, Modifier.at(48, 298), cond); Txt("L/100 km", 23, 28, p.dim, Modifier.at(918, 298), cond)
+            Txt(if (u == SpeedUnit.KMH) "km" else "mi", 23, 28, p.dim, Modifier.at(48, 298), cond); Txt("L/100 km", 23, 28, p.dim, Modifier.at(918, 298), cond)
             Txt("E", 20, 24, p.dim, Modifier.at(48, 406), cond); Txt("F", 20, 24, p.dim, Modifier.at(241, 406), cond)
             Txt("C", 20, 24, p.dim, Modifier.at(48, 732), cond); Txt("H", 20, 24, p.dim, Modifier.at(240, 732), cond)
             Txt("0", 20, 24, p.dim, Modifier.at(918, 732), cond); Txt("100", 20, 24, p.dim, Modifier.at(1092, 732), cond)

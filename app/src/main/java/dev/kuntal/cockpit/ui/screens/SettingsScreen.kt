@@ -113,7 +113,7 @@ private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     SettingRow(X, Y0 + 144, "Motion", "Reduced snaps gauges instead of gliding") {
         Chips(MotionMode.entries, s.motion, { it.label }) { v -> set { it.copy(motion = v) } }
     }
-    SettingRow(X, Y0 + 216, "Start-up splash", "A short welcome on a cold start; any touch skips it") {
+    SettingRow(X, Y0 + 216, "Start-up splash", "A short welcome on a cold start. Any touch skips it") {
         Chips(listOf(true, false), s.bootSplash, { if (it) "On" else "Off" }) { v -> set { it.copy(bootSplash = v) } }
     }
     SettingRow(X, Y0 + 288, "Standby clock", "Only while parked") {
@@ -283,7 +283,7 @@ private fun DeveloperGroup(s: Settings, set: ((Settings) -> Settings) -> Unit, y
         Txt(if (perf.count == 0) Fmt.DASH else "%.1f / %.1f ms".format(perf.p50, perf.p99), 21, 26, if (perf.count > 0 && perf.meetsGate()) p.cyan else p.text, weight = FontWeight.SemiBold)
     }
     SettingRow(X, y + 166, "Frame-time overlay", "Live verdict on every screen, for testing", last = true) {
-        Chips(listOf(false, true), s.perfOverlay, { if (it) "On" else "Off" }) { v -> set { it.copy(perfOverlay = v) } }
+        Chips(listOf(true, false), s.perfOverlay, { if (it) "On" else "Off" }) { v -> set { it.copy(perfOverlay = v) } }
     }
 }
 

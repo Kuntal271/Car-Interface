@@ -175,6 +175,7 @@ private fun PercentSlider(top: Int, value: Float, onValue: (Float) -> Unit) {
     SegSlider(934, top + 47, 286, 22, 20, frac = { value }, knob = true, hit = MIN_HIT, onFrac = onValue)
 }
 
+private const val LABEL_MAX_X = 874 - 16 - 64       // camera card's right edge, padding, width of "0.5 m"
 private fun half(y: Float) = 70f + (y - 200f) * 0.78f
 
 /** Distance (m) to the y of the design's guideline bars: 0.5 m = 520, 1 m = 390, 2 m = 270 (card coordinates). */
@@ -205,8 +206,9 @@ private fun Guidelines(show: Boolean) {
     }
     for ((y, label) in listOf(270f to "2.0", 390f to "1.0", 520f to "0.5")) {
         val h = half(y)
-        // 44 px right of the bar's end, clear of the dashed corridor edge; the number and "m" share a baseline, 4 px apart
-        BaselineRow((24 + cx + h + 44).toInt(), (80 + y + 6).toInt(), gap = 4) {
+        // 44 px right of the bar's end, clear of the dashed corridor edge; the number and "m" share a baseline, 4 px apart.
+        // The nearest bar is the widest: its label is held 16 px inside the camera card (it used to run over the card's edge).
+        BaselineRow(minOf((24 + cx + h + 44).toInt(), LABEL_MAX_X), (80 + y + 6).toInt(), gap = 4) {
             Txt(label, 32, 38, p.text, family = cond, weight = FontWeight.Bold, tnum = true)
             Txt("m", 22, 26, p.dim)
         }

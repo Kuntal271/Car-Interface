@@ -63,7 +63,7 @@ enum class Dest(val label: String, val icon: Ic, val dock: Boolean = true) {
     Home("Home", Ic.Home), Drive("Drive", Ic.Gauge), Car("Car", Ic.Car), Media("Media", Ic.Music),
     Phone("Phone", Ic.Phone), Maps("Maps", Ic.Nav), Apps("Apps", Ic.Grid), Settings("Settings", Ic.Sliders),
     // screens without a dock slot of their own (reached from Home, Drive, Car, Media and Settings)
-    Trips("Trips", Ic.Route, dock = false), Parking("Parking", Ic.Park, dock = false), Diagnostics("Diagnose", Ic.Pulse, dock = false),
+    Trips("Trips", Ic.Route, dock = false), Parking("Parking", Ic.Park, dock = false), Diagnostics("Diagnostics", Ic.Pulse, dock = false),
     Sound("Sound", Ic.Eq, dock = false), PhoneDemo("Phone", Ic.Phone, dock = false), RadioDemo("Radio", Ic.Radio, dock = false),
     Projection("Projection", Ic.Cast, dock = false),
     // full-screen states with no status bar or dock
@@ -71,7 +71,7 @@ enum class Dest(val label: String, val icon: Ic, val dock: Boolean = true) {
 }
 
 /**
- * Which dock slot lights up for a screen. Trips, Diagnose and Sound are opened from Home's tiles, so Home stays lit (lighting Apps or
+ * Which dock slot lights up for a screen. Trips, Diagnostics and Sound are opened from Home's tiles, so Home stays lit (lighting Apps or
  * Media pointed at a dock slot that does not lead there). Radio is one of Media's own tabs.
  */
 fun Dest.dockSlot(): Dest? = when (this) {

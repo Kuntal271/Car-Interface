@@ -66,7 +66,10 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, onOpenEq: () -> Uni
     val cond = CockpitFonts.Condensed
     if (audio == null) {
         Box(Modifier.fillMaxSize()) {
-            WaitingCard(24, 80, 1120, 696, Ic.Eq, "Sound is set on the unit", "The equalizer, balance and fader belong to the unit's own sound app. This screen can control them once the unit shares its sound service.")
+            WaitingCard(
+                24, 80, 1120, 696, Ic.Eq, "Sound is set on the unit",
+                "The equaliser, balance and fader belong to the unit's own sound app. This screen can control them once the unit shares its sound service.",
+            )
             PillBtn(504, 560, 280, "Open the unit's EQ", onOpenEq, ic = Ic.Eq, primary = true)
         }
         return
@@ -80,7 +83,7 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, onOpenEq: () -> Uni
             Box(Modifier.at(24, 626).size(690.dp, 150.dp).card())
             Box(Modifier.at(738, 80).size(406.dp, 410.dp).card())
             Box(Modifier.at(738, 502).size(406.dp, 274.dp).card())
-            Txt("Equalizer \u00B7 8 band", 19, 21, p.dim, Modifier.at(48, 162))
+            Txt("Equaliser \u00B7 8 band", 19, 21, p.dim, Modifier.at(48, 162))
             Txt("+12 dB", 18, 18, p.dim, Modifier.at(34, 241).size(65.dp, 18.dp), align = TextAlign.End)
             Txt("0 dB", 18, 18, p.dim, Modifier.at(48, 395).size(51.dp, 18.dp), align = TextAlign.End)
             Txt("\u221212 dB", 18, 18, p.dim, Modifier.at(34, 549).size(65.dp, 18.dp), align = TextAlign.End)
@@ -114,7 +117,7 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, onOpenEq: () -> Uni
         Row(Modifier.at(762, 102).size(358.dp, 23.dp)) {
             Txt("Balance ", 19, 23, p.dim)
             LiveTxt({ side(st.value.balance, "L", "R") }, 19, 23, p.text, weight = FontWeight.SemiBold)
-            Txt("  \u00B7  Fade ", 19, 23, p.dim)
+            Txt(" \u00B7 Fade ", 19, 23, p.dim)
             LiveTxt({ side(st.value.fader, "R", "F") }, 19, 23, p.text, weight = FontWeight.SemiBold)
         }
         Pad(st, audio)
