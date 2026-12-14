@@ -274,7 +274,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         override fun chatted(heard: String, words: BrainReply) {
             val t = turn
             remember(heard, words.text)
-            if (words.asks) { chatAsks(heard, words); return }
+            // A question of hers reopens the mic too: counted with the follow-ups, so a chain of them always ends.
+            if (words.asks && followUps < MAX_CHAT_TURNS) { followUps++; chatAsks(heard, words); return }
             show(MegUi.Speaking(heard, words.text))
             // With chat still on she listens again, so the talk can go on; silence then ends it without a word. Only a few times in
             // a row: radio or passengers talking would otherwise keep her answering forever.
@@ -521,6 +522,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         const val CALL_POLL_MS = WakeArming.POLL_MS
         /** Chat replies in a row after which she stops reopening the mic by herself. */
         const val MAX_FOLLOW_UPS = 2
+        /** Her own questions and follow-ups in a row, at most: past this she answers and closes. */
+        const val MAX_CHAT_TURNS = 4
         private val ORDINALS = listOf("first", "second", "third")
     }
 }

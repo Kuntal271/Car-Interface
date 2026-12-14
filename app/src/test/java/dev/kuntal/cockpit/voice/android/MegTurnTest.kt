@@ -420,6 +420,22 @@ class MegTurnTest {
         assertTrue(mouth.said.last(), mouth.said.last().startsWith("It's "))
     }
 
+    @Test fun aChainOfHerQuestionsAlwaysEnds() {
+        brain.answer = { said(BrainTurn(BrainReply(Mood.Playful, "And then what?", asks = true), emptyList())) }
+        meg.begin()
+        var rounds = 0
+        while (rounds < MegController.MAX_CHAT_TURNS + 3) {
+            ears.hear("blah blah radio talk $rounds")
+            settle { ui is MegUi.Asking || ui is MegUi.Speaking }
+            mouth.finish(); idle()
+            rounds++
+            if (!ears.open) break
+        }
+        assertTrue("rounds=$rounds", rounds <= MegController.MAX_CHAT_TURNS + 1)
+        idle(MegController.LINGER_MS + 1)
+        assertEquals(MegUi.Idle, ui)
+    }
+
     private fun said(t: BrainTurn) = BrainAnswer.Said(t, listOf(BrainMessage("user", "x")))
 
     private companion object {
