@@ -11,7 +11,7 @@ class HomeContentLiveTest {
     @Test fun noSourcesMeansTheHonestPlaceholders() {
         val c = HomeContent.live(HomeContent.EMPTY, media = null, canbox = null)
         assertEquals(HomeContent.EMPTY, c)
-        assertEquals("No Canbox data", c.climate.subtitle); assertNull(c.media)
+        assertEquals("Needs the Canbox", c.climate.subtitle); assertNull(c.media)
     }
 
     @Test fun theMediaCardFollowsWhatPlays() = assertEquals(playing, HomeContent.live(HomeContent.EMPTY, playing, null).media)

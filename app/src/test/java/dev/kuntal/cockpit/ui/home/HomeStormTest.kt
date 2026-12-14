@@ -144,14 +144,15 @@ class HomeStormTest {
         m.assertClean()
     }
 
-    @Test fun anUninstalledAppShortcutSaysSoWhenTapped() {
+    @Test fun anUninstalledAppShortcutOpensSettingsHomeWhenTapped() {
         store.update { it.copy(home = HomeLayout.parse(null, "app:com.gone.app,Parking,Diagnose,Sound,DashCam", null)) }
         val m = MonkeyHarness(0)
         m.start("Home")
         m.tapDesign(24f + 63f, 666f + 55f); m.idle(200)
         val t = texts(m.activity)
         m.finish()
-        assertTrue(t.toString(), "That app isn't installed any more" in t)
+        // round 1 (PM #15): the shortcut says "Not installed" (HomeScreenTest), and a tap opens Settings > Home to choose another
+        assertTrue(t.toString(), "Big tiles" in t)
     }
 
     @Test fun settingsHomePageChooserStorm() {

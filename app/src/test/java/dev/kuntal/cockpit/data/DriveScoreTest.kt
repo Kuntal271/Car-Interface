@@ -115,7 +115,7 @@ class DriveScoreTest {
 
     @Test fun theHomeTile() {
         val now = 1_765_000_000_000L
-        assertEquals("No scored drives yet", HomeTiles.driveScore(emptyList(), now, zone).title)
+        assertEquals("No scores yet", HomeTiles.driveScore(emptyList(), now, zone).title)
         val a = MockTripStore.synth(1, now - 3_600_000, 1_800, 20.0, 40.0, 90.0, 1).copy(habits = DriveHabits())
         val b = MockTripStore.synth(2, now - 7_200_000, 1_800, 20.0, 40.0, 90.0, 2).copy(habits = DriveHabits(hardBrakes = 4))
         val tile = HomeTiles.driveScore(listOf(a, b), now, zone)

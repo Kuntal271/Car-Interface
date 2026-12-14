@@ -1,8 +1,10 @@
 package dev.kuntal.cockpit.ui.screens
 
+import dev.kuntal.cockpit.data.AppEntry
 import dev.kuntal.cockpit.data.HomeLink
 import dev.kuntal.cockpit.data.HomeTile
 import dev.kuntal.cockpit.data.HomeVital
+import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.shell.Dest
 
@@ -19,15 +21,19 @@ object HomeParts {
         HomeTile.DriveScore -> Ic.Gauge
     }
 
-    fun tileLabel(t: HomeTile): String = if (t == HomeTile.Radio) "Radio \u00B7 FM" else t.label
+    fun tileLabel(t: HomeTile): String = t.label           // the value line says "FM": "Radio · FM" above it said it twice
 
-    fun tileAction(t: HomeTile): HomeAction = when (t) {
-        HomeTile.Maps -> HomeAction.Launch("maps")
-        HomeTile.Radio -> HomeAction.Launch("radio")
+    /**
+     * Maps goes where the dock's Maps goes. Radio takes the same path as Media > Radio and Meg's "radio": the demo radio with [demo]
+     * data on, else the unit's radio app.
+     */
+    fun tileAction(t: HomeTile, demo: Boolean): HomeAction = when (t) {
+        HomeTile.Maps -> HomeAction.Go(Dest.Maps)
+        HomeTile.Radio -> if (demo) HomeAction.Go(Dest.RadioDemo) else HomeAction.Launch("radio")
         HomeTile.Climate -> HomeAction.Go(Dest.Car)
         HomeTile.Service -> HomeAction.Go(Dest.Diagnostics)
         HomeTile.Mileage, HomeTile.LastTrip, HomeTile.DriveScore -> HomeAction.Go(Dest.Trips)
-        HomeTile.SideBySide -> HomeAction.Split
+        HomeTile.SideBySide -> HomeAction.Go(Dest.Apps)      // HomeScreen opens the saved pair through onSplitPair when it has one
     }
 
     fun linkIcon(l: HomeLink): Ic = when (l) {
@@ -56,9 +62,26 @@ object HomeParts {
         HomeLink.Drive -> HomeAction.Go(Dest.Drive)
         HomeLink.Apps -> HomeAction.Go(Dest.Apps)
         HomeLink.Settings -> HomeAction.Go(Dest.Settings)
-        HomeLink.SideBySide -> HomeAction.Split
+        HomeLink.SideBySide -> HomeAction.Go(Dest.Apps)
         HomeLink.Phone -> HomeAction.Go(Dest.Phone)
     }
+
+    /** The saved side-by-side pair when both apps are installed ([apps]), else null: the caller then opens Apps to pick one. */
+    fun splitPair(apps: List<AppEntry>, left: String, right: String): Pair<AppEntry, AppEntry>? {
+        val l = apps.firstOrNull { it.pkg == left } ?: return null
+        val r = apps.firstOrNull { it.pkg == right } ?: return null
+        return l to r
+    }
+
+    /** Home's header: "Engine off" only from a live reading of a stopped engine, never from missing data. */
+    fun engineText(link: Link, rpm: Double?): String = when {
+        link == Link.Connecting || link == Link.Lost -> "Not connected"
+        link == Link.Off || rpm == null -> "No OBD data"
+        rpm > ENGINE_ON_RPM -> "Engine on"
+        else -> "Engine off"
+    }
+
+    private const val ENGINE_ON_RPM = 400.0
 
     fun vitalIcon(v: HomeVital): Ic = when (v) {
         HomeVital.Coolant, HomeVital.Oil -> Ic.Thermo
