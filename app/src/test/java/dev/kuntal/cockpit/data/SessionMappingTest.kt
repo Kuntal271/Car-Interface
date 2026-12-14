@@ -55,7 +55,7 @@ class SessionMappingTest {
         assertEquals(10_000, SessionMapping.positionNow(10_000, 9_000, 6_000, 1f, playing = true))   // clock went backwards
     }
 
-    @Test fun homeCardUsesTheRealSessionWhenDemoIsOff() {
+    @Test fun homeCardUsesTheRealSessionWhateverDemoSays() {
         val real = object : MediaSource {
             override val state = kotlinx.coroutines.flow.MutableStateFlow(SessionMapping.toState(snap))
             override fun play() = Unit; override fun pause() = Unit; override fun next() = Unit; override fun prev() = Unit
@@ -65,6 +65,8 @@ class SessionMappingTest {
         val d = CockpitData(demo = false, realTrips = MemoryTripStore(), realMedia = real)
         val home = HomeContent.live(HomeContent.EMPTY, d.media!!.state.value?.nowPlaying, null)
         assertEquals("Nightcall", home.media!!.title)
-        assertTrue(CockpitData(demo = true, realTrips = MemoryTripStore(), realMedia = real).media is MockMediaSource)
+        // Demo data never hides a real player: the owner's YouTube Music wins; the demo player only stands in when there is none.
+        assertTrue(CockpitData(demo = true, realTrips = MemoryTripStore(), realMedia = real).media === real)
+        assertTrue(CockpitData(demo = true, realTrips = MemoryTripStore(), realMedia = null).media is MockMediaSource)
     }
 }

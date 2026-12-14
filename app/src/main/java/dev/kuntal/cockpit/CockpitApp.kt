@@ -181,6 +181,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val forcedOverlay = remember { if (DebugHooks.snapshot) SnapshotFixtures.overlayFor(DebugHooks.screen) else null }
     val overlay = rememberOverlay(state, canbox, data.demo, volume, screen, quick, forcedOverlay, settings)
     var notice by remember { mutableStateOf<String?>(null) }
+    /** Android's notification-access page: the one grant that lets Cockpit read and control YouTube Music (Media and the split screen). */
+    val grantMediaAccess: () -> Unit = {
+        val page = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+        try { ctx.startActivity(page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        catch (_: android.content.ActivityNotFoundException) { notice = "No access page on this unit: use adb (docs/INSTALL.md)" }
+    }
     // Trip export: the system save dialog (USB stick, Downloads...), or the app's own folder when the unit has no such dialog.
     // The pending trips are saved as ids (STRESS-17): the dialog's answer can arrive after a rotation or a process death.
     var pendingExport by rememberPendingExport()
@@ -388,11 +394,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             onRadio = { if (data.demo) screen = Dest.RadioDemo else launch("radio", "radio") },
                             onOpenPlayer = { launch("media", "media") },
                             music = music,
-                            onGrantAccess = {
-                                val page = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                                try { ctx.startActivity(page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                                catch (_: android.content.ActivityNotFoundException) { notice = "No access page on this unit: use adb (docs/INSTALL.md)" }
-                            },
+                            onGrantAccess = grantMediaAccess,
                         )
                     }
                     Dest.Apps -> {
@@ -426,7 +428,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
                     Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
                     Dest.Projection -> ProjectionDemoScreen { launch("maps", "navigation") }
-                    Dest.Split -> SplitScreen(splitMap, data.media) { launch("media", "media") }
+                    Dest.Split -> SplitScreen(splitMap, data.media, grantAccess = grantMediaAccess) { launch("media", "media") }
                     Dest.Boot -> BootScreen { screen = returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home }
                     Dest.Standby -> StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
                     else -> NotYet(screen)
