@@ -3,11 +3,16 @@ package dev.kuntal.cockpit
 import android.app.Activity
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -30,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -54,6 +60,7 @@ import dev.kuntal.cockpit.data.DriveScore
 import dev.kuntal.cockpit.data.HomeTile
 import dev.kuntal.cockpit.data.HomeTiles
 import dev.kuntal.cockpit.data.KeyPress
+import dev.kuntal.cockpit.data.MotionMode
 import dev.kuntal.cockpit.data.MediaSource
 import dev.kuntal.cockpit.data.MediaState
 import dev.kuntal.cockpit.data.NightLook
@@ -73,9 +80,13 @@ import dev.kuntal.cockpit.data.seekBy
 import dev.kuntal.cockpit.data.toggle
 import dev.kuntal.cockpit.perf.Perf
 import dev.kuntal.cockpit.ui.SnapshotFixtures
+import dev.kuntal.cockpit.ui.components.Ic
+import dev.kuntal.cockpit.ui.components.Icon
+import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.screens.AppsScreen
 import dev.kuntal.cockpit.ui.screens.rememberInstalledApps
 import dev.kuntal.cockpit.ui.screens.BootScreen
@@ -139,6 +150,7 @@ import dev.kuntal.cockpit.voice.core.SplitReplies
 import dev.kuntal.cockpit.voice.core.SplitResult
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -168,6 +180,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             DebugHooks.screen == "radio" -> Dest.RadioDemo
             DebugHooks.screen == "projection" -> Dest.Projection        // overlays are shot over the Drive screen
             boot && settings.bootSplash && !DebugHooks.snapshot -> Dest.Boot
+            startOn == Dest.Maps -> Dest.Split           // as the dock does: "--es screen maps" opened the "Not built yet" page
             else -> startOn
         })
     }
@@ -215,6 +228,16 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             io.launch { notice = withContext(Dispatchers.IO) { TripExport.save(ctx, trips) } }
             "Saving the CSV…"
         }
+    }
+    // Boot splash -> first screen: the screen fades in from the background instead of cutting from the big oval to a full Home.
+    // Set before the screen changes (UNDISPATCHED), so the new screen's first frame is already under the veil: no one-frame flash.
+    val veil = remember { Animatable(0f) }
+    val motion = rememberCoroutineScope()
+    fun leaveBoot(to: Dest) {
+        if (settings.motion != MotionMode.Reduced) {
+            motion.launch(start = CoroutineStart.UNDISPATCHED) { veil.snapTo(1f); veil.animateTo(0f, tween(VEIL_MS, easing = FastOutSlowInEasing)) }
+        }
+        screen = to
     }
     fun wake() { touch[0] = SystemClock.elapsedRealtime() }           // any input counts as use: keys and Meg as much as a touch
     val content = remember { if (DebugHooks.snapshot) HomeContent.DEMO else HomeContent.EMPTY }
@@ -479,13 +502,14 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
                     Dest.Projection -> ProjectionDemoScreen({ launch("maps", "navigation") }) { notice = it }
                     Dest.Split -> SplitScreen(splitMap.value, data.media, grantAccess = grantMediaAccess) { launch("media", "media") }
-                    Dest.Boot -> BootScreen { screen = returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home }
+                    Dest.Boot -> BootScreen { leaveBoot(returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home) }
                     Dest.Standby -> StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
-                    else -> NotYet(screen)
+                    else -> NotYet(screen) { home(key = true) }
                 }
                 val chrome = screen != Dest.Boot && screen != Dest.Standby
                 if (chrome) StatusBar(state, volume.level, onMeg = { meg.begin() }) { quick = !quick }
                 if (chrome && screen != Dest.Parking) Dock(screen) { quick = false; go(it) }      // the parking view uses the whole width (design: no dock)
+                VeilLayer(veil)
                 if (quick && chrome) QuickPanel(
                     brightness, volume, controls, night,
                     onNight = { night = !night }, onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
@@ -501,29 +525,62 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss)
                 MegLayer(meg.ui, onDismiss = { meg.cancel() })        // collects inside: a partial transcript recomposes only the layer
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
-                notice?.let { n ->
-                    LaunchedEffect(n, notices.seq) { delay(2_500); notice = null }        // the same words again show for the full time
-                    // centred on the content area, as wide as its words (a fixed 360 px pill let longer notices run out of it)
-                    Box(Modifier.at(24, 700).size(1120.dp, 56.dp), contentAlignment = Alignment.Center) {
-                        Row(
-                            Modifier.height(56.dp).widthIn(min = 360.dp)
-                                .pill(fill = LocalPalette.current.s2, border = LocalPalette.current.hair).padding(horizontal = 28.dp),
-                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                        ) { Txt(n, 20, 24, LocalPalette.current.text, weight = FontWeight.SemiBold) }
-                    }
-                }
-                // last, over the notice too: a notice was the one bright thing left on a dimmed screen
-                if (night) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)))
+                // Not over the boot splash: a notice raised at start ("Cockpit restarted after an error") ran out its time under the
+                // splash and was never seen; it now waits for the first real screen. Screens without the dock centre it on the canvas.
+                if (screen != Dest.Boot) notice?.let { n -> NoticePill(n, notices.seq, wide = !chrome || screen == Dest.Parking) { notice = null } }
+                // last, over the notice too: a notice was the one bright thing left on a dimmed screen. 38 %, not 45: over the night
+                // colours (text already at 78 %) 45 % took body text below 4.5:1 and labels to about 2:1; 38 % keeps body text at 4.5:1.
+                if (night) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = NIGHT_DIM)))
             }
         }
     }
 }
 
+/**
+ * A screen this build has no page for (reached by a launch extra such as "--es screen phone"). It used to be a big title and
+ * "Not built yet" with no way out but the dock: now it says so in words a driver understands and offers the way Home.
+ */
 @Composable
-private fun NotYet(d: Dest) {
+private fun NotYet(d: Dest, onHome: () -> Unit) {
     val p = LocalPalette.current
-    Txt(d.label, 96, 110, p.text, Modifier.at(24, 330).width(1120.dp), CockpitFonts.Condensed, FontWeight.SemiBold, TextAlign.Center)
-    Txt("Not built yet", 24, 30, p.dim, Modifier.at(24, 450).width(1120.dp), align = TextAlign.Center)
+    Column(Modifier.at(24, 236).width(1120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(d.icon, 64, p.sky)
+        Txt(d.label, 56, 64, p.text, Modifier.padding(top = 24.dp), CockpitFonts.Condensed, FontWeight.SemiBold, TextAlign.Center)
+        Txt("This screen isn't part of this version of Cockpit", 22, 30, p.dim, Modifier.padding(top = 8.dp), align = TextAlign.Center)
+    }
+    PillBtn(444, 480, 280, "Back to Home", onHome, h = 64, ic = Ic.Home, primary = true)
+}
+
+/**
+ * The notice pill, bottom centre for [NOTICE_MS]. It floats over the bottom row of cards, so it must read as something on top:
+ * a lighter fill than any card, a sky edge and a ring of the background around it (no shadows in this design). A tap on it
+ * dismisses it and goes no further: the driver taps what they see, and it used to fall through to the card underneath (Home's
+ * Sound and Dash cam shortcuts, Trips' Export). Two lines at most; the bottom edge stays put and a second line grows upward.
+ */
+@Composable
+private fun NoticePill(text: String, seq: Int, wide: Boolean, onDismiss: () -> Unit) {
+    val p = LocalPalette.current
+    val dismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(text, seq) { delay(NOTICE_MS); dismiss() }        // the same words again show for the full time
+    val (x, w) = if (wide) 0 to DESIGN_W else 24 to CONTENT_W
+    Box(Modifier.at(x, 0).size(w.dp, NOTICE_BOTTOM.dp), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.pill(fill = p.bg, border = p.bg).padding(4.dp)) {
+            Row(
+                Modifier.heightIn(min = 56.dp).widthIn(min = 320.dp, max = NOTICE_MAX_W.dp)
+                    .pill(fill = p.s3, border = p.sky.copy(alpha = .55f)).tap(onDismiss).padding(horizontal = 32.dp, vertical = 15.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) { Txt(text, 20, 26, p.text, weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 2) }
+        }
+    }
+}
+
+/** The fade from the boot splash: the background colour over everything, from opaque to clear. Drawn only while it runs. */
+@Composable
+private fun VeilLayer(veil: Animatable<Float, *>) {
+    val on by remember { derivedStateOf { veil.value > 0f } }
+    if (!on) return
+    val bg = LocalPalette.current.bg
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(bg.copy(alpha = veil.value)) })     // read in draw: no recomposition per frame
 }
 
 /** Debug overlay (launch with --ez perf true): the live frame statistics and the gate verdict. */
@@ -596,6 +653,13 @@ private fun rememberNight(look: NightLook, canbox: State<CanboxState?>): State<B
 }
 
 private const val NIGHT_CHECK_MS = 30_000L
+private const val NOTICE_MS = 2_500L
+private const val NOTICE_BOTTOM = 760                 // the pill's outer ring ends here: 16 px above the cards' bottom edge
+private const val NOTICE_MAX_W = 880                  // longer notices wrap to a second line instead of crossing both columns
+private const val DESIGN_W = 1280
+private const val CONTENT_W = 1120                    // the content area beside the dock (24 .. 1144)
+private const val VEIL_MS = 320
+private const val NIGHT_DIM = .38f
 
 /** The words on the Home tiles that come from the app's own records. Off the main thread: it reads the stores and the app list. */
 private fun homeExtras(ctx: android.content.Context, data: CockpitData, s: Settings, odoKm: Int?, nowMs: Long): Map<HomeTile, Shortcut> {
