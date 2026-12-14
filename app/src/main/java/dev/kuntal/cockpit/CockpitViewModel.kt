@@ -8,6 +8,7 @@ import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.FileFuelLog
 import dev.kuntal.cockpit.data.FileServiceLog
 import dev.kuntal.cockpit.data.FileTripStore
+import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.MemoryTripStore
 import dev.kuntal.cockpit.data.MockMediaSource
 import dev.kuntal.cockpit.data.MusicLibrary
@@ -20,6 +21,7 @@ import dev.kuntal.cockpit.perf.Perf
 import dev.kuntal.cockpit.sound.EngineSoundPlayer
 import dev.kuntal.cockpit.source.MediaLibraryBrowser
 import dev.kuntal.cockpit.source.Sources
+import dev.kuntal.cockpit.source.TileCache
 import dev.kuntal.cockpit.ui.SnapshotFixtures
 import dev.kuntal.cockpit.voice.android.TaskLauncher
 import kotlinx.coroutines.CoroutineDispatcher
@@ -57,6 +59,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     val fuel = FileFuelLog(File(app.filesDir, "fuel.tsv"), writer = writer)
     val service = FileServiceLog(File(app.filesDir, "service.tsv"), writer = writer)
     val media = dev.kuntal.cockpit.source.SessionMediaSource(app)
+    /** The split screen's map tiles, made on its first visit. */
+    val tiles by lazy { TileCache(app) }
     val hub = VehicleHub(
         scope, settings.flow, Sources::states, trips, io,
         session = SessionRecorder(File(app.filesDir, SessionRecorder.DIR)),
@@ -129,6 +133,9 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The map tiles: the process's, or (snapshot mode) this ViewModel's own. */
+    val tiles: TileCache by lazy { core?.tiles ?: TileCache(app) }
+
     // ---- YouTube Music around the Media screen: asked once per app session, not on every visit ----
     private val tasks by lazy { TaskLauncher(app) }
     private var library: MediaLibraryBrowser? = null
@@ -157,6 +164,13 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
             if (now != installed.value.value) { installed.value.value = now; library?.reload() }
         }
     }
+
+    /**
+     * The car as it is now, for what keeps working while another app is in front (Meg's alerts and answers): the hub's newest
+     * value, not [state], which stops with the screen. With nothing live (the simulator nobody watches), no reading at all.
+     */
+    fun live(): VehicleUiState =
+        if (core == null) state.value else core.hub.states.replayCache.lastOrNull() ?: VehicleUiState(link = Link.Lost)
 
     // The last run crashed (CrashRecord): told once, by the first screen that asks. Not in snapshot mode (no core).
     private var crashed = core != null && CrashRecord.takeEarlier(app.filesDir)

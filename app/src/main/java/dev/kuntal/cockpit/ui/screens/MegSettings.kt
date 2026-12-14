@@ -1,7 +1,5 @@
 package dev.kuntal.cockpit.ui.screens
 
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.data.MemoStore
@@ -57,13 +54,12 @@ internal fun MegPage(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: 
 internal fun NotesPage(hooks: MegHooks?) = NoteList(hooks?.notes)
 
 /**
- * Her voice: the phone's own, or an ElevenLabs voice that acts out each reply's mood. Picking one says a line in it. The first pick of
- * an ElevenLabs voice takes the key from the clipboard (kept encrypted on the unit); with none there she says how to give it.
+ * Her voice: the phone's own, or an ElevenLabs voice that acts out each reply's mood. Picking one says a line in it. The ElevenLabs key
+ * comes with the build (config/ApiKeys.kt); the line under the chips says which voice she really speaks with.
  */
 @Composable
 private fun VoiceRow(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
-    val ctx = LocalContext.current
     LaunchedEffect(hooks, s.megVoice) { hooks?.refreshVoice?.invoke() }
     val status = hooks?.voiceStatus?.collectAsState()?.value ?: VoiceStatus(s.megVoice, hasKey = false)
     val options = listOf(CloudVoices.PHONE) + CloudVoices.ALL.map { it.key }
@@ -71,7 +67,7 @@ private fun VoiceRow(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: 
     Row(Modifier.at(X, VOICE_Y).size(708.dp, 72.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
         Chips(options, s.megVoice, { k -> CloudVoices.of(k)?.name ?: "Phone" }) { v ->
             set { it.copy(megVoice = v) }
-            hooks?.voice?.pick(v) { clipText(ctx) }
+            hooks?.voice?.invoke(v)
         }
     }
     Txt(status.line(), 18, 22, if (status.warn) p.warn else p.dim, Modifier.at(X, VOICE_Y + 74).width(708.dp), maxLines = 1)
@@ -101,17 +97,12 @@ private fun WakeRow(wake: StateFlow<WakeCheck>?, retry: () -> Unit) = Box(Modifi
     Box(Modifier.at(X, WAKE_Y + WAKE_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
 }
 
-/** The clipboard's text, read only when a key is needed (Android shows the driver a notice when an app reads it). */
-private fun clipText(ctx: Context): String? =
-    ctx.getSystemService(ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()
-
 @Composable
 private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?) = Box(Modifier.fillMaxSize()) {
-    val ctx = LocalContext.current
     SettingRow(X, VOICE_Y + VOICE_H, "Chat", "Small talk and questions, through OpenRouter") {
         Chips(listOf(true, false), s.megChat, { if (it) "On" else "Off" }) { v ->
             set { it.copy(megChat = v) }
-            hooks?.chat?.pick(v) { clipText(ctx) }
+            hooks?.chat?.invoke(v)
         }
     }
     SettingRow(X, VOICE_Y + VOICE_H + 72, "Car alerts", "Engine hot, battery, low fuel and new fault codes") {

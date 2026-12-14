@@ -34,10 +34,9 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()            // now, not only at the first window focus: the bars were drawn over the boot splash until then
         // The one place launch extras are read for dev hooks; see DevLaunch for what a release build ignores.
-        val dev = DevLaunch.parse(
-            debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
-            bool = { intent.getBooleanExtra(it, false) }, str = { intent.getStringExtra(it) },
-        )
+        val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val dev = DevLaunch.parse(debuggable, bool = { intent.getBooleanExtra(it, false) }, str = { intent.getStringExtra(it) })
+        val nav = Nav.of(intent)
         DebugHooks.snapshot = dev.snapshot
         DebugHooks.perf = dev.perf
         DebugHooks.freeze = dev.freeze
@@ -45,15 +44,17 @@ class MainActivity : ComponentActivity() {
         DebugHooks.replayFile = dev.replay?.let { java.io.File(java.io.File(filesDir, SessionRecorder.DIR), it) }
         DebugHooks.pinMode = dev.perfMode?.let { n -> PerfMode.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } }
         DebugHooks.pinMode?.let { Perf.publish(Perf.summary.value, it) }
-        DebugHooks.screen = intent.getStringExtra("screen") ?: ""          // navigation hint only (validated against Dest when used)
+        // The screen fixtures it selects ("phone-call", "quick"...) show made-up content: debuggable builds only. A release build takes
+        // only real screen names (below).
+        DebugHooks.screen = if (debuggable) nav.screen.orEmpty() else ""
         meter = FrameMeter(window, log = DebugHooks.perf)
         applyDevSettings(dev)
         // `adb shell am start -n dev.kuntal.cockpit/.MainActivity --es screen drive` opens a given screen (used by tools/shot.sh and tests)
-        val start = intent.getStringExtra("screen")?.let { n -> Dest.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: Dest.Home
-        val page = intent.getStringExtra("page")?.let { n -> SettingsPage.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: SettingsPage.Display
+        val start = nav.screen?.let { n -> Dest.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: Dest.Home
+        val page = nav.page?.let { n -> SettingsPage.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: SettingsPage.Display
         // the boot splash plays on a plain launch; an explicit --es screen (tests, tools) or --ez noboot true skips it
-        val boot = !intent.hasExtra("screen") && !intent.getBooleanExtra("noboot", false)
-        startMeg(applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0, firstStart = savedInstanceState == null)
+        val boot = nav.screen == null && !nav.noBoot && splashDue(this)
+        startMeg(debuggable, firstStart = savedInstanceState == null)
         setContent { CockpitApp(startOn = start, startPage = page, boot = boot, homePresses = homePresses.intValue) }
     }
 
@@ -110,7 +111,7 @@ class MainActivity : ComponentActivity() {
     /** A launcher answers the HOME key with its home screen. Before this, HOME on Drive/Apps/Settings did nothing (the intent was dropped). */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME) && intent.getStringExtra("screen") == null) homePresses.intValue++
+        if (intent.hasCategory(Intent.CATEGORY_HOME) && Nav.of(intent).screen == null) homePresses.intValue++
     }
 
     // The same ViewModel CockpitApp gets from viewModel(). Media access and YouTube Music are re-checked when the app comes back
@@ -183,3 +184,33 @@ object CrashRecord {
         }
     }
 }
+
+/**
+ * The navigation extras of the launch intent, read once. MainActivity is exported (it is the HOME activity), so any app can start it
+ * with a Bundle that does not unparcel; DevLaunch.parse survived that, but the extras read after it crashed the launcher.
+ */
+private data class Nav(val screen: String?, val page: String?, val noBoot: Boolean) {
+    companion object {
+        fun of(i: Intent): Nav = try {
+            Nav(i.getStringExtra("screen")?.take(MAX), i.getStringExtra("page")?.take(MAX), i.getBooleanExtra("noboot", false))
+        } catch (_: android.os.BadParcelableException) { Nav(null, null, noBoot = false) }
+        private const val MAX = 64
+    }
+}
+
+/**
+ * The head unit plays the splash once per power-on. Its process can be killed while Maps is in front (memory, a vendor task killer,
+ * a crash) and the next HOME press played the start-up animation again in the middle of a drive. The phone demo is an app opened
+ * from its icon, so it plays on every fresh start there.
+ */
+private fun splashDue(ctx: Context): Boolean {
+    if (BuildConfig.BUILD_TYPE == "demo") return true
+    val boot = android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
+    val prefs = ctx.getSharedPreferences(SPLASH_PREFS, Context.MODE_PRIVATE)
+    if (boot >= 0 && prefs.getInt(SPLASH_BOOT, -1) == boot) return false
+    prefs.edit().putInt(SPLASH_BOOT, boot).apply()
+    return true
+}
+
+private const val SPLASH_PREFS = "cockpit_boot"
+private const val SPLASH_BOOT = "splashBoot"

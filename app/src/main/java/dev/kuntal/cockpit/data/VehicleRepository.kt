@@ -32,32 +32,59 @@ data class VehicleUiState(
  * Wraps one [VehicleSource] into UI state. A real source that fails goes Lost, waits 1 s, 2 s, 4 s, 8 s, then 10 s
  * between attempts (Connecting), and returns to Connected on the first sample. A simulated source is always Simulated.
  * The collector decides the emission rate (the UI samples at 20 Hz).
+ *
+ * The wait goes back to 1 s only after [STEADY_MS] of answers: an adapter that handshakes, answers once and drops was reset to
+ * the shortest wait each time and re-initialised (ATZ...) every second for ever. Failures that are not the adapter's (anything but
+ * an I/O error) go to [onError] before the retry: a bug in the protocol code was a silent reconnect loop with no trace anywhere.
  */
 class VehicleRepository(
     private val source: VehicleSource,
     private val simulated: Boolean,
     private val trip: TripTracker = TripTracker(),
+    private val onError: (Throwable) -> Unit = {},
 ) {
     fun states(): Flow<VehicleUiState> = flow {
-        var state = VehicleUiState(link = if (simulated) Link.Simulated else Link.Connecting)
+        val idle = if (simulated) Link.Simulated else Link.Connecting
+        var state = VehicleUiState(link = idle)
         emit(state)
         var attempt = 0
         while (true) {
+            var firstTs = Long.MIN_VALUE
             source.samples()
-                .catch { }                               // upstream failures only: a failing collector is never swallowed
+                // upstream failures only: a failing collector is never swallowed
+                .catch { e -> if (e !is java.io.IOException && e !is kotlinx.coroutines.CancellationException) onError(e) }
                 .collect { s ->
-                    attempt = 0
+                    if (firstTs == Long.MIN_VALUE) firstTs = s.tsMs
+                    if (s.tsMs - firstTs >= STEADY_MS) attempt = 0
                     if (TripResets.a.getAndSet(false)) trip.reset()
                     trip.accept(s)
-                    state = state.copy(sample = s, link = if (simulated) Link.Simulated else Link.Connected, trip = trip.snapshot(), gear = GearEstimator.estimate(s.speedKmh, s.rpm))
+                    val link = if (simulated) Link.Simulated else Link.Connected
+                    state = state.copy(sample = s, link = link, trip = trip.snapshot(), gear = GearEstimator.estimate(s.speedKmh, s.rpm))
                     emit(state)
                 }
-            state = state.copy(sample = null, gear = null, link = Link.Lost); emit(state)          // the trip is history and stays; the last speed and rpm are not live any more
-            val waitMs = minOf(10_000L, 1_000L shl minOf(attempt, 4))
+            // the trip is history and stays; the last speed and rpm are not live any more. A simulator that ended (a replay file
+            // played to its end) is still the simulator: it never reads "OBD lost".
+            state = state.copy(sample = null, gear = null, link = if (simulated) Link.Simulated else Link.Lost); emit(state)
+            val waitMs = minOf(MAX_WAIT_MS, FIRST_WAIT_MS shl minOf(attempt, MAX_DOUBLINGS))
             attempt++
-            delay(waitMs)
-            state = state.copy(link = Link.Connecting); emit(state)
+            // waited in short steps: "Reset Trip A" while the adapter is away (parked, ignition off) showed its notice and left the
+            // old figures on screen until the next answer, possibly hours later
+            var waited = 0L
+            while (waited < waitMs) {
+                val step = minOf(RESET_POLL_MS, waitMs - waited)
+                delay(step); waited += step
+                if (TripResets.a.getAndSet(false)) { trip.reset(); state = state.copy(trip = trip.snapshot()); emit(state) }
+            }
+            state = state.copy(link = idle); emit(state)
         }
+    }
+
+    private companion object {
+        const val FIRST_WAIT_MS = 1_000L
+        const val MAX_WAIT_MS = 10_000L
+        const val MAX_DOUBLINGS = 4
+        const val STEADY_MS = 30_000L
+        const val RESET_POLL_MS = 250L
     }
 }
 

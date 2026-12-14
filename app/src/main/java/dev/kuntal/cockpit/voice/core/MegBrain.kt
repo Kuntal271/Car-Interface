@@ -119,7 +119,7 @@ object MegBrain {
     }
 
     const val CHAT_ON = "Chat's on. Talk to me about anything, just start with Hey Meg."
-    const val NEEDS_KEY = "To talk with me like this, copy your OpenRouter key, then tap Chat, On, in Settings, Meg."
+    const val NEEDS_KEY = "I can't chat yet: this version of the app was built without an OpenRouter key."
 
     /** When the chat could not be reached: no network, or the key was refused. */
     fun offline(lang: Lang): String = if (lang == Lang.En) {
@@ -128,10 +128,6 @@ object MegBrain {
         "Abhi chat se connect nahi ho pa rahi, par quick commands chal rahe hain."
     }
 
-    /** An OpenRouter API key as pasted: "sk-or-" and the rest, no spaces; null otherwise. */
-    fun cleanKey(pasted: String?): String? = pasted?.trim()?.takeIf { it.startsWith("sk-or-") && it.length >= MIN_KEY && it.none(Char::isWhitespace) }
-
-    private const val MIN_KEY = 24
 
     private val TAGS = mapOf(
         "warmly" to Mood.Warm, "cheerfully" to Mood.Cheerful, "playfully" to Mood.Playful, "excited" to Mood.Cheerful,

@@ -10,10 +10,21 @@ import kotlin.math.exp
 object Smoother {
     private const val SNAP = 1e-3f
 
-    fun step(current: Float, target: Float, dtSec: Float, tauSec: Float): Float {
-        if (dtSec <= 0f) return current
-        val next = current + (target - current) * (1f - exp(-dtSec / tauSec))
-        return if (abs(target - next) < SNAP) target else next
+    fun step(current: Float, target: Float, dtSec: Float, tauSec: Float): Float = when {
+        // A NaN anywhere spread into the value and stayed there for good (NaN + anything is NaN), so a bad reading holds the value,
+        // a value that already went bad jumps to the next good reading, and a bad frame time (NaN, zero, backwards) moves nothing.
+        target.isNaN() -> current
+        !current.isFinite() -> target
+        !(dtSec > 0f) -> current
+        !(tauSec > 0f) || tauSec.isInfinite() -> target            // no usable time constant: no smoothing, rather than running away
+        else -> {
+            val raw = current + (target - current) * (1f - exp(-dtSec / tauSec))
+            // Near 10 000 000 floats are 1 apart: a fraction of the last gap rounds back to the value itself, which then never
+            // reached its goal and the glide loop drew frames forever. Move at least to the neighbouring float instead.
+            val next = if (raw == current) Math.nextAfter(current, target.toDouble()) else raw
+            // the gap between two huge opposite values overflows to infinity: that step lands on the goal
+            if (!next.isFinite() || abs(target - next) < SNAP) target else next
+        }
     }
 
     /** The step a first frame after idling takes (one 60 Hz frame), so a value starts moving on the very first frame. */
@@ -34,7 +45,8 @@ object Smoother {
         var fresh = true                     // the first frame after idling has no previous frame to measure from
         var skip = false
         while (true) {
-            if (value() == goal()) { awaitMove(); fresh = true }
+            // a NaN goal can never be reached (NaN equals nothing), so it counts as settled instead of drawing frames for ever
+            if (goal().let { it.isNaN() || it == value() }) { awaitMove(); fresh = true }
             val now = frame()
             if (fresh) { last = now - NOMINAL_FRAME_NS; fresh = false }
             if (light()) { skip = !skip; if (skip) continue }
