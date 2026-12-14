@@ -57,7 +57,7 @@ class HomeLayoutTest {
         assertEquals("12.3", last.value)
         assertTrue(last.subtitle, last.subtitle.startsWith("30 min"))
         assertEquals("Maps + Spotify", HomeTiles.sideBySide("Maps", "Spotify").title)
-        assertEquals("Set up in Apps", HomeTiles.sideBySide(null, "Spotify").subtitle)
+        assertEquals("Pick in Apps", HomeTiles.sideBySide(null, "Spotify").subtitle)
     }
 
     @Test fun homeContentServesEveryTile() {
