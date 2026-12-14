@@ -106,3 +106,21 @@ and huge sizes), `SessionMapping.windowStart`, `MediaState.source`.
   the "allow access" prompt after the grant. Collect `media.accessNeeded` (a StateFlow now) as MediaRoute does.
 - **Components:** `SegSlider` keys its touch handling on the callback object, so any caller that builds a new lambda per
   recomposition loses drags (we fixed ours). Keying on `Unit` with `rememberUpdatedState` inside would fix every caller.
+
+## Build gate status (this container)
+
+Maven Central answers 429 for `org.robolectric:nativeruntime-dist-compat:1.0.16.jar` here (curl sees the same), and changing the
+project's or the machine's repositories is not allowed, so every task that resolves the unit-test classpath is blocked. Pushed at
+the lead's request; the lead runs the full gate where the artifact is cached.
+
+| Step | Result |
+|---|---|
+| `:app:detektDebug` | passed |
+| `:vehicle:detektMain`, `:vehicle:test` | passed |
+| `:app:assembleDebug`, `:app:assembleDemo` | passed |
+| `:app:compileDebugUnitTestKotlin` (all tests, new ones included, compile) | passed |
+| `:app:testDebugUnitTest` | blocked (429 on the Robolectric runtime jar): the new tests have not run yet |
+| `:app:lintDebug`, `:app:lintRelease` | blocked (lint models the unit-test classpath, same jar) |
+
+The new tests are `data/MediaHardeningTest`, `source/SessionMediaSourceControlTest` and `film/MediaShots` (opt-in screenshots of
+every media state, day and night, with `-PphoneShot=<dir>`). The designer's screenshot pass waits on the same jar.
