@@ -122,3 +122,17 @@ class ThemeSettingTest {
         for (t in all) assertEquals(t, dev.kuntal.cockpit.ui.screens.ThemeChoices.resolve(t.id))
     }
 }
+
+class WakePhraseSettingTest {
+    private val W = dev.kuntal.cockpit.data.WakePhrases
+
+    @Test fun defaultsWhenTheFileHasNone() = assertEquals(W.DEFAULT, Settings.fromMap(emptyMap()).wakePhrases)
+
+    @Test fun unknownIdsAreDroppedAndEveryPhraseOffIsKept() {
+        assertEquals(setOf(W.HEY_MEG), Settings.fromMap(mapOf("wake" to " hey_meg ,bogus,,${"x".repeat(5000)}")).wakePhrases)
+        val off = Settings.fromMap(mapOf("wake" to ""))
+        assertEquals("all off is a choice, not a reset", emptySet<String>(), off.wakePhrases)
+        assertEquals(off, Settings.fromMap(off.toMap()))
+        assertEquals(emptySet<String>(), Settings(wakePhrases = setOf("nope")).sanitized().wakePhrases)
+    }
+}

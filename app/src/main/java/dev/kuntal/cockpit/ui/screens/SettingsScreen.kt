@@ -82,7 +82,7 @@ import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
 
 enum class SettingsPage(val label: String, val icon: Ic) {
-    Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Notes("Meg's notes", Ic.Chat),
+    Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Wake("Wake phrases", Ic.Bell), Notes("Meg's notes", Ic.Chat),
     Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car),
     About("About", Ic.Flag),
 }
@@ -112,6 +112,7 @@ fun SettingsScreen(
             SettingsPage.Display -> DisplayPage(settings, onChange)
             SettingsPage.Home -> HomePage(settings, onChange)
             SettingsPage.Meg -> MegPage(settings, onChange, meg)
+            SettingsPage.Wake -> WakePage(settings, onChange)
             SettingsPage.Notes -> NotesPage(meg)
             SettingsPage.Connections -> ConnectionsPage(settings, link, onChange)
             SettingsPage.Vehicle -> VehiclePage(settings, onChange)
@@ -133,7 +134,7 @@ private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     SettingRow(X, Y0 + 216, "Start-up splash", "A short welcome on a cold start. Any touch skips it") {
         Chips(listOf(true, false), s.bootSplash, { if (it) "On" else "Off" }) { v -> set { it.copy(bootSplash = v) } }
     }
-    SettingRow(X, Y0 + 288, "Standby clock", "A big clock after this long untouched, only while parked") {
+    SettingRow(X, Y0 + 288, "Standby clock", "Only while parked") {
         Chips(Standby.CHOICES, s.standbyMin, { Standby.label(it) }) { v -> set { it.copy(standbyMin = v) } }
     }
     // Needs freeform windows switched on once over adb (docs/INSTALL.md); without them the apps open full screen whatever this says.
@@ -141,11 +142,11 @@ private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val freeform = remember { FreeformWindow(ctx).supported() }
     // Without freeform windows (switched on once over adb, docs/INSTALL.md) the apps open full screen whatever the chips say: the
     // subtitle used to promise a window regardless. It now says what will really happen on this unit.
-    val windowSub = if (freeform) "YouTube Music and YouTube beside the dock" else "This unit opens them full screen: freeform windows are off"
+    val windowSub = if (freeform) "YouTube Music and YouTube beside the dock" else "Full screen here: freeform windows are off"
     SettingRow(X, Y0 + 360, "Open music apps in a window", windowSub) {
         Chips(listOf(true, false), s.musicInWindow, { if (it) "On" else "Off" }) { v -> set { it.copy(musicInWindow = v) } }
     }
-    SettingRow(X, Y0 + 432, "Night colours", "When to switch to the dimmer colours", last = true) {
+    SettingRow(X, Y0 + 432, "Night colours", "When they come on", last = true) {
         Chips(NightLook.entries, s.nightLook, { it.label }) { v -> set { it.copy(nightLook = v) } }
     }
 }

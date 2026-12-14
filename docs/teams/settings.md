@@ -53,7 +53,23 @@ storm over every page and over Apps while apps come and go (`SettingsMonkeyTest`
   do not stick; they now say where the real choice lives. "+ Add" has a 56 px target.
 - **Phone (demo)**: Keypad, Add call and Phone did nothing in a call; each now says it is not part of the demo. A long caller name
   stays inside its card. Recents names end in "..." clear of the time. Dead code on the dial pad removed.
-- **Copy**: Theme, Motion, Standby clock, Night colours and Canbox subtitles say what the choice does.
+- **Copy**: Motion and Canbox subtitles say what the choice does (subtitles of rows with wide chip sets stay short: a longer
+  Standby or Night colours line ran under the chips).
+- **Themes** (owner request via the lead): `Settings.theme` is now a `ThemeId` id (a value class over a string), cleaned to
+  letters, digits, `-` and `_`, at most 32. An id this version does not know (written by a newer version) is kept as it is and
+  drawn as the default, so a downgrade and upgrade round trip keeps the driver's choice. `ui/screens/ThemeChoices.kt` is the one
+  place an id becomes a palette: the Display picker and `CockpitApp` both call `ThemeChoices.resolve`, so the card marked is
+  always the look drawn. The picker is a row of cards, each drawn in its own look (background, surface, accent and data
+  swatches, name in the look's own text colour), scrolling sideways when there are more looks than fit; a tap applies at once
+  everywhere (the palette is keyed on the setting). **Hookup for design's theme list:** replace the body of `ThemeChoices.all`
+  with a mapping of their list, e.g. `Themes.all.map { ThemeChoice(ThemeId(it.id), it.name, it.palette) }`, keeping the
+  default look first. Stored values from older builds ("Ford", "Midnight") are the same ids.
+- **Wake phrases** (lead's heads-up for team meg): `Settings.wakePhrases`, a set of phrase ids stored as `wake=hey_meg,...`,
+  validated against `WakePhrases.KNOWN` (unknown ids dropped; every phrase off is a real choice and is kept). Default `hey_meg`.
+  A "Wake phrases" page under Meg lists every known id with On/Off and its false-wake note, and says what still calls her when
+  all are off. **Hookup for team meg:** replace `WakePhrases.KNOWN` / `DEFAULT` in `data/Settings.kt` with their table's ids and
+  defaults, and `WAKE_INFO` in `MegSettings.kt` (label, false-wake note per id) with their table; their listener reads
+  `settings.flow.value.wakePhrases` at use time (as Meg already does for voice and chat) so a change takes effect at once.
 
 ## Still weak
 

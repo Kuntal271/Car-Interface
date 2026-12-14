@@ -25,6 +25,23 @@ enum class MotionMode(val label: String) { Full("Full"), Reduced("Reduced") }
 enum class SourceKind { Simulator, ObdTcp, ObdBluetooth }
 
 /**
+ * The phrases that wake Meg, by id, as Settings stores them. Hookup: team meg's phrase table (voice/core) replaces [KNOWN] and
+ * [DEFAULT] with its own ids and defaults; until it lands there is the one phrase that exists. An id not in [KNOWN] (a phrase
+ * removed in an update) is dropped when read.
+ */
+object WakePhrases {
+    const val HEY_MEG = "hey_meg"
+    val KNOWN: List<String> = listOf(HEY_MEG)
+    val DEFAULT: Set<String> = setOf(HEY_MEG)
+
+    /** Only known ids; an empty set is kept (every phrase off: the steering key and the mic button still call her). */
+    fun clean(ids: Set<String>): Set<String> = ids.filterTo(LinkedHashSet()) { it in KNOWN }
+
+    fun parse(raw: String?): Set<String> = if (raw == null) DEFAULT else clean(raw.split(',').map { it.trim() }.toSet())
+    fun text(ids: Set<String>): String = KNOWN.filter { it in ids }.joinToString(",")
+}
+
+/**
  * Everything the owner can change. Pure data, no Android types: the stored form is a string map ([toMap] / [fromMap]), so the
  * parsing, clamping and "what counts as a reconnect" rules are plain JVM tests.
  */
@@ -53,6 +70,7 @@ data class Settings(
     val musicInWindow: Boolean = true,         // YouTube Music / YouTube open in a window over the content area, when the system allows it
     val megChat: Boolean = true,               // anything that is not a command goes to Meg's chat (OpenRouter), not "quick commands only"
     val megRoutines: Boolean = true,           // Meg offers the route when the driver usually leaves for a place
+    val wakePhrases: Set<String> = WakePhrases.DEFAULT,  // which phrases wake her (Settings > Wake phrases)
     val megVoice: String = CloudVoices.DEFAULT, // her voice: an ElevenLabs voice (needs a key) or "phone"
     val spokenAlerts: Boolean = true,          // Meg says engine hot, battery not charging, fuel low and new fault codes out loud
     val splitLeft: String = SPLIT_LEFT,        // the last "side by side" pair (Apps > Side by side, or "Hey Meg, split screen"): packages
@@ -90,6 +108,7 @@ data class Settings(
             btName = cleanName(btName),
             engineVolume = engineVolume.coerceIn(0, EngineSoundLevel.MAX),
             megVoice = megVoice.takeIf { it == CloudVoices.PHONE || CloudVoices.of(it) != null } ?: CloudVoices.DEFAULT,
+            wakePhrases = WakePhrases.clean(wakePhrases),
             splitLeft = cleanPkg(splitLeft, SPLIT_LEFT), splitRight = cleanPkg(splitRight, SPLIT_RIGHT),
         )
     }
@@ -102,7 +121,7 @@ data class Settings(
         "perfOverlay" to perfOverlay.toString(),
         "demoData" to demoData.toString(), "bootSplash" to bootSplash.toString(), "standbyMin" to standbyMin.toString(),
         "record" to recordSessions.toString(), "musicWindow" to musicInWindow.toString(), "alerts" to spokenAlerts.toString(),
-        "routines" to megRoutines.toString(), "voice" to megVoice, "chat" to megChat.toString(),
+        "routines" to megRoutines.toString(), "voice" to megVoice, "wake" to WakePhrases.text(wakePhrases), "chat" to megChat.toString(),
         "splitL" to splitLeft, "splitR" to splitRight, "nightLook" to nightLook.name,
         "homeTiles" to home.tilesText(), "homeLinks" to home.linksText(), "homeVitals" to home.vitalsText(),
         "engineStyle" to engineStyle.name, "engineVol" to engineVolume.toString(),
@@ -172,6 +191,7 @@ data class Settings(
                 megRoutines = m.bool("routines", d.megRoutines),
                 megChat = m.bool("chat", d.megChat),
                 megVoice = m.text("voice", d.megVoice),
+                wakePhrases = WakePhrases.parse(m["wake"]),
                 splitLeft = m["splitL"]?.takeIf { it.isNotBlank() } ?: d.splitLeft,
                 splitRight = m["splitR"]?.takeIf { it.isNotBlank() } ?: d.splitRight,
                 nightLook = NightLook.entries.firstOrNull { it.name == m["nightLook"] } ?: d.nightLook,

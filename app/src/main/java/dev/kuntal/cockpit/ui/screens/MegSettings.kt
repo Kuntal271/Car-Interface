@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import dev.kuntal.cockpit.config.ApiKey
 import dev.kuntal.cockpit.config.ApiKeys
 import dev.kuntal.cockpit.data.MemoStore
+import dev.kuntal.cockpit.data.WakePhrases
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.ui.components.Chips
 import dev.kuntal.cockpit.ui.components.Ic
@@ -53,6 +54,36 @@ internal fun MegPage(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: 
     MegRows(s, set, hooks)
     Services()
 }
+
+/**
+ * Settings > Wake phrases: each phrase on or off, with how often it wakes her by mistake (a short everyday word like "girl" is heard
+ * in passing far more often than "Hey Meg"). Hookup: team meg's phrase table replaces [WAKE_INFO]'s entries (label and false-wake
+ * note per id) and [dev.kuntal.cockpit.data.WakePhrases]' ids; the page lists whatever ids are known.
+ */
+@Composable
+internal fun WakePage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    val known = WakePhrases.KNOWN
+    known.forEachIndexed { i, id ->
+        val (label, note) = WAKE_INFO[id] ?: (id.replace('_', ' ').replaceFirstChar { it.uppercase() } to "")
+        val on = id in s.wakePhrases
+        SettingRow(X, WAKE_LIST_Y + WAKE_ROW * i, "\u201C$label\u201D", note.ifEmpty { null }, last = i == known.lastIndex) {
+            Chips(listOf(true, false), on, { if (it) "On" else "Off" }) { v ->
+                set { st -> st.copy(wakePhrases = if (v) st.wakePhrases + id else st.wakePhrases - id) }
+            }
+        }
+    }
+    // every phrase off is allowed, and says what is left rather than leaving her silently deaf
+    val y = WAKE_LIST_Y + WAKE_ROW * known.size + 16
+    val help = if (s.wakePhrases.isEmpty()) "No phrase wakes her now. The steering-wheel key and the mic button still call her."
+    else "She listens for the phrases that are on. One that wakes her by mistake can be turned off here."
+    Txt(help, 18, 22, if (s.wakePhrases.isEmpty()) p.warn else p.dim, Modifier.at(X, y).width(708.dp), maxLines = 2)
+}
+
+/** Label and false-wake note per phrase id, until team meg's table supplies them. */
+private val WAKE_INFO = mapOf(
+    WakePhrases.HEY_MEG to ("Hey Meg" to "Rarely wakes her by mistake"),
+)
 
 /** Settings > Meg's notes: the notes Meg keeps, each of which can be deleted here as well as by voice ("forget that"). */
 @Composable
@@ -187,6 +218,8 @@ private const val WAKE_H = 96
 private const val VOICE_Y = WAKE_Y + WAKE_H
 private const val VOICE_H = 128                 // the chips, and under them (up to two lines) the voice she really speaks with
 private const val NOTES_Y = 150
+private const val WAKE_LIST_Y = 150
+private const val WAKE_ROW = 72
 private const val SERVICES_Y = VOICE_Y + VOICE_H + 236
 private const val SERVICE_ROW = 40
 private const val METER_X = 568

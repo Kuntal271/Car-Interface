@@ -26,7 +26,8 @@ class SettingsTest {
 
     @Test fun unknownOrBrokenValuesFallBackToDefaults() {
         val s = Settings.fromMap(mapOf("theme" to "purple", "speed" to "furlongs", "redline" to "abc", "tcpPort" to "-4", "source" to "42"))
-        assertEquals(Settings(), s)
+        // a theme id this version does not know is kept for the version that does (it is drawn as the default look)
+        assertEquals(Settings(theme = ThemeId("purple")), s)
     }
 
     @Test fun missingKeysUseDefaults() = assertEquals(Settings(), Settings.fromMap(emptyMap()))
