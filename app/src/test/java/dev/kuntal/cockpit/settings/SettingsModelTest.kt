@@ -85,3 +85,11 @@ class AppOrderContractTest {
         }
     }
 }
+
+class OlderFileTest {
+    @Test fun aBluetoothDriverFromBeforeLastObdGoesBackToBluetooth() {
+        val old = mapOf("source" to "Simulator", "bt" to "AA:BB:CC:DD:EE:FF", "btName" to "OBDII")
+        assertEquals(SourceKind.ObdBluetooth, Settings.fromMap(old).realSource)
+        assertEquals(SourceKind.ObdTcp, Settings.fromMap(mapOf("source" to "Simulator")).realSource)
+    }
+}

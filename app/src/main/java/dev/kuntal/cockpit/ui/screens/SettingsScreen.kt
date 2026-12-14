@@ -225,7 +225,8 @@ private fun AdapterList(s: Settings, set: ((Settings) -> Settings) -> Unit, onPa
     var reads by remember { mutableIntStateOf(0) }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
-        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) reads++ }
+        var first = true           // adding the observer replays the current resume: the first read is the remember below
+        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) { if (first) first = false else reads++ } }
         owner.lifecycle.addObserver(o)
         onDispose { owner.lifecycle.removeObserver(o) }
     }

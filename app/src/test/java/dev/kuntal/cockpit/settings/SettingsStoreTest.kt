@@ -30,31 +30,25 @@ class SettingsStoreTest {
 
     @Before fun clean() { prefs.edit().clear().commit(); reopen() }
 
+    /** What the file holds, read the way a restarted process reads it. */
+    private fun fileSettings() = Settings.fromMap(prefs.all.mapValues { it.value.toString() })
+
     @Test fun concurrentWritersLoseNothing() {
         // Meg (her threads), the split launcher and the screen all write: each read-change-write used to race, losing changes
         val store = SettingsStore.get(ctx)
         val n = 8; val per = 200
         val go = CountDownLatch(1)
+        val port0 = store.flow.value.tcpPort
         val ts = (0 until n).map { t ->
             thread {
                 go.await()
-                repeat(per) { store.update { s -> s.copy(engineVolume = (s.engineVolume + 1) % 1000, redlineRpm = if (t % 2 == 0) 6000 else 6100) } }
+                repeat(per) { store.update { s -> s.copy(tcpPort = s.tcpPort % 60000 + 1, redlineRpm = if (t % 2 == 0) 6000 else 6100) } }
             }
         }
-        val start = store.flow.value.engineVolume
         go.countDown(); ts.forEach { it.join() }
-        // engineVolume is clamped to its max, so count with a field that is not: speed scale steps would clamp too. Use a counter
-        // that cannot clamp instead: the number of updates that landed is checked through a second pass below.
-        assertEquals(store.flow.value, reopen().flow.value)
-        val s2 = SettingsStore.get(ctx)
-        val counted = java.util.concurrent.atomic.AtomicInteger()
-        val go2 = CountDownLatch(1)
-        val ts2 = (0 until n).map { thread { go2.await(); repeat(per) { s2.update { s -> counted.incrementAndGet(); s.copy(tcpPort = s.tcpPort % 60000 + 1) } } } }
-        val port0 = s2.flow.value.tcpPort
-        go2.countDown(); ts2.forEach { it.join() }
-        assertEquals("every update applied exactly once", (port0 - 1 + n * per) % 60000 + 1, s2.flow.value.tcpPort)
-        assertEquals("the file holds what the screen shows", s2.flow.value, reopen().flow.value)
-        check(start >= 0)
+        assertEquals("every update applied exactly once", (port0 - 1 + n * per) % 60000 + 1, store.flow.value.tcpPort)
+        assertEquals("the file holds what the screen shows", store.flow.value, fileSettings())
+        assertEquals("and a restart shows it too", store.flow.value, reopen().flow.value)
     }
 
     @Test fun aDamagedFileStillLoads() {
@@ -62,6 +56,7 @@ class SettingsStoreTest {
         prefs.edit().clear().putInt("tcpPort", 35001).putBoolean("theme", true).putFloat("redline", 6500.5f)
             .putString("source", "ObdTcp").putStringSet("chat", setOf("x")).putLong("standbyMin", 5L).commit()
         val s = reopen().flow.value
+        assertEquals(s, fileSettings())
         assertEquals(35001, s.tcpPort)
         assertEquals(ThemeId.Ford, s.theme)
         assertEquals(SourceKind.ObdTcp, s.source)

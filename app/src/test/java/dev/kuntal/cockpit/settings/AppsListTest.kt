@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.monkey.MonkeyHarness
+import dev.kuntal.cockpit.ui.shell.InstalledApps
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -36,6 +37,8 @@ class AppsListTest {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(MonkeyHarness.FRAME_MS))
         SettingsStore.get(app).update { Settings(spokenAlerts = false, bootSplash = false) }
+        // the last list read is kept for the process: start every test from "never read"
+        InstalledApps::class.java.getDeclaredField("lastQuery").apply { isAccessible = true }.set(InstalledApps, emptyList<Any>())
     }
 
     private fun install(pkg: String, label: String) {
@@ -48,14 +51,16 @@ class AppsListTest {
         shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(pkg, "$pkg.Main"))
     }
 
-    /** Lets the background read finish and its result reach the screen (the query runs on a real IO thread). */
-    private fun settle(m: MonkeyHarness) = repeat(SETTLE_STEPS) { Thread.sleep(STEP_MS); m.idle(STEP_MS) }
+    /** Lets real time pass until the screen shows what [done] waits for (the read runs on a real IO thread), at most [SETTLE_STEPS]. */
+    private fun settle(m: MonkeyHarness, done: (List<String>) -> Boolean) {
+        repeat(SETTLE_STEPS) { if (done(screenText(m.activity.window.decorView))) return; Thread.sleep(STEP_MS); m.idle(STEP_MS) }
+    }
 
     private fun broadcast(action: String, pkg: String) = app.sendBroadcast(Intent(action, Uri.parse("package:$pkg")))
 
     @Test fun noAppsSaysSoInsteadOfLoadingForever() {
         val m = MonkeyHarness(0)
-        m.start("Apps", mapOf("noboot" to true)); settle(m)
+        m.start("Apps", mapOf("noboot" to true)); settle(m) { "No apps to show" in it }
         val text = screenText(m.activity.window.decorView)
         assertFalse("still says Loading: $text", text.any { it.startsWith("Loading apps") })
         assertTrue(text.toString(), "No apps to show" in text)
@@ -65,19 +70,19 @@ class AppsListTest {
     @Test fun anAppInstalledOrRemovedWhileAppsIsOpenShowsUpAtOnce() {
         install("com.example.first", "First app")
         val m = MonkeyHarness(0)
-        m.start("Apps", mapOf("noboot" to true)); settle(m)
+        m.start("Apps", mapOf("noboot" to true)); settle(m) { "First app" in it }
         assertTrue("First app" in screenText(m.activity.window.decorView))
         install("com.example.second", "Second app")
-        broadcast(Intent.ACTION_PACKAGE_ADDED, "com.example.second"); settle(m)
+        broadcast(Intent.ACTION_PACKAGE_ADDED, "com.example.second"); settle(m) { "Second app" in it }
         assertTrue("an install shows without leaving Apps", "Second app" in screenText(m.activity.window.decorView))
         shadowOf(app.packageManager).removeResolveInfosForIntent(launcher, "com.example.first")
-        broadcast(Intent.ACTION_PACKAGE_REMOVED, "com.example.first"); settle(m)
+        broadcast(Intent.ACTION_PACKAGE_REMOVED, "com.example.first"); settle(m) { "First app" !in it }
         assertFalse("a removed app's tile goes", "First app" in screenText(m.activity.window.decorView))
         m.finish()
     }
 
     private companion object {
-        const val SETTLE_STEPS = 10
+        const val SETTLE_STEPS = 100
         const val STEP_MS = 100L
     }
 }

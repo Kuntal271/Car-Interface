@@ -8,7 +8,10 @@ import java.util.Locale
 data class AppEntry(val label: String, val pkg: String, val activity: String)
 
 object AppIndex {
-    private val collator: Collator = Collator.getInstance(Locale.ROOT).apply { strength = Collator.PRIMARY }       // a = A = a-acute for ordering
+    // a = A = a-acute for ordering. One per thread: the list is sorted on the IO thread (a fresh read) and on main (search) at once,
+    // and a collator is not safe to share.
+    private val collators = ThreadLocal.withInitial { Collator.getInstance(Locale.ROOT).apply { strength = Collator.PRIMARY } }
+    private val collator: Collator get() = collators.get()
     private val RUNS = Regex("\\d+|\\D+")
 
     /**

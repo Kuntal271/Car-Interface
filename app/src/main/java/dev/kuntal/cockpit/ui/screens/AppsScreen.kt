@@ -64,6 +64,7 @@ import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -141,6 +142,8 @@ fun AppsScreen(
 
 private fun Modifier.weightFill(): Modifier = this.width(340.dp)
 
+private const val BURST_MS = 300L
+
 /** The key to the diamonds (only when some tile carries one) and the count, right aligned to the 1144 edge. */
 @Composable
 private fun Legend(total: Int, shown: Int, all: Boolean, anyRecent: Boolean) {
@@ -188,8 +191,7 @@ fun rememberInstalledApps(io: CoroutineDispatcher = Dispatchers.IO): State<List<
             addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED)
             addAction(Intent.ACTION_PACKAGE_CHANGED); addAction(Intent.ACTION_PACKAGE_REPLACED); addDataScheme("package")
         }
-        // Exported because the sender is the system: package broadcasts are protected, so no app can fake one. (Not-exported is
-        // emulated below Android 13 with a permission of the app's own, which these broadcasts never carry.)
+        // Package broadcasts are protected (only the system sends them), so an exported receiver lets no app fake one.
         val ok = runCatching { ContextCompat.registerReceiver(ctx, r, f, ContextCompat.RECEIVER_EXPORTED) }.isSuccess
         onDispose { if (ok) runCatching { ctx.unregisterReceiver(r) } }
     }
@@ -201,7 +203,12 @@ fun rememberInstalledApps(io: CoroutineDispatcher = Dispatchers.IO): State<List<
         onDispose { owner.lifecycle.removeObserver(o) }
     }
     val apps = remember { mutableStateOf(InstalledApps.lastQuery.takeIf { it.isNotEmpty() }) }
-    LaunchedEffect(reads) { apps.value = withContext(io) { InstalledApps.query(ctx) } }
+    // One app update sends removed, added and replaced in a row: wait for the burst to end, then read once (each read is a binder
+    // call that cannot be cancelled half way, and three in parallel could finish out of order).
+    LaunchedEffect(reads) {
+        if (reads > 0) delay(BURST_MS)
+        apps.value = withContext(io) { InstalledApps.query(ctx) }
+    }
     return apps
 }
 

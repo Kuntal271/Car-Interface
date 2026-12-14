@@ -137,7 +137,9 @@ data class Settings(
             return Settings(
                 theme = m.enum("theme", d.theme), clock = m.enum("clock", d.clock), motion = m.enum("motion", d.motion),
                 speedUnit = m.enum("speed", d.speedUnit), pressureUnit = m.enum("pressure", d.pressureUnit), tempUnit = m.enum("temp", d.tempUnit),
-                source = m.enum("source", d.source), lastObd = m.enum("lastObd", d.lastObd),
+                source = m.enum("source", d.source),
+                // a file from before lastObd: a driver with an adapter chosen goes back to Bluetooth, not to the default Wi-Fi
+                lastObd = m.enum("lastObd", if (m["bt"].isNullOrBlank()) d.lastObd else SourceKind.ObdBluetooth),
                 tcpHost = m["tcpHost"] ?: d.tcpHost, tcpPort = m["tcpPort"]?.toIntOrNull() ?: d.tcpPort,
                 btAddress = m.text("bt", d.btAddress), btName = m.text("btName", d.btName),
                 redlineRpm = m["redline"]?.toIntOrNull() ?: d.redlineRpm, tachMaxRpm = m["tach"]?.toIntOrNull() ?: d.tachMaxRpm,
