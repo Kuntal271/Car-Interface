@@ -175,7 +175,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     var demoCall by remember { mutableStateOf(if (DebugHooks.screen == "phone-call") DemoCall(PhoneDemo.RECENTS[1].contact) else null) }
     var quick by remember { mutableStateOf(DebugHooks.screen == "quick") }
     var settingsPage by rememberSaveable { mutableStateOf(startPage) }       // "Edit Home" opens Settings on its Home page
-    var night by remember { mutableStateOf(false) }
+    // Quick panel > Night: overrides the automatic choice (Settings > Night colours) until the app restarts. It switches the theme's
+    // night palette, the same look the automatic choice uses, instead of dimming the screen with a scrim nobody else knew about.
+    var nightOverride by remember { mutableStateOf<Boolean?>(null) }
     val touch = remember { longArrayOf(SystemClock.elapsedRealtime()) }
     val brightness = rememberBrightness()
     val controls = rememberQuickControls()
@@ -332,7 +334,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
     }
 
-    val nightColours by rememberNight(settings.nightLook, canbox)
+    val autoNight by rememberNight(settings.nightLook, canbox)
+    val nightColours = nightOverride ?: autoNight
     val palette = remember(settings.theme, nightColours) { ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it } }
     DesignCanvas(palette) {
         CompositionLocalProvider(LocalSettings provides settings) {
@@ -446,8 +449,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 if (chrome) StatusBar(state, volume.level, onMeg = { meg.begin() }) { quick = !quick }
                 if (chrome && screen != Dest.Parking) Dock(screen) { quick = false; go(it) }      // the parking view uses the whole width (design: no dock)
                 if (quick && chrome) QuickPanel(
-                    brightness, volume, controls, night,
-                    onNight = { night = !night }, onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
+                    brightness, volume, controls, nightColours,
+                    onNight = { nightOverride = !nightColours }, onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
                     onDashcam = { quick = false; launch("dashcam", "dash cam") },
                     onSimulator = {
                         val real = settings.realSource      // the adapter last used: the host is never blank, so it used to be Wi-Fi every time
@@ -459,7 +462,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 )
                 OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss)
                 MegLayer(meg.ui, onDismiss = { meg.cancel() })        // collects inside: a partial transcript recomposes only the layer
-                if (night) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)))
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
                 notice?.let { n ->
                     LaunchedEffect(n) { delay(2_500); notice = null }
