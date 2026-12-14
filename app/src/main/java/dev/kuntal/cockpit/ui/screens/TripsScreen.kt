@@ -37,6 +37,7 @@ import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.FuelFill
 import dev.kuntal.cockpit.data.WallClock
 import dev.kuntal.cockpit.data.FuelStats
+import dev.kuntal.cockpit.data.PressureUnit
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.TripEventKind
 import dev.kuntal.cockpit.data.TripFmt
@@ -307,7 +308,9 @@ private fun Chart(t: TripRecord, u: SpeedUnit) {
     Txt(Units.label(u), 18, 22, p.text, Modifier.at(542, 396)); Txt(Units.label(pu), 18, 22, p.text, Modifier.at(1092, 396))
     listOf(150, 100, 50, 0).forEachIndexed { i, v ->
         TxtR(Fmt.speed(v.toDouble(), u), 18, 22, p.text, 576, 418 + 27 * i, 40)
-        Txt(Fmt.boostTick(listOf(200.0, 100.0, 0.0, -100.0)[i], pu), 18, 22, p.text, Modifier.at(1092, 418 + 27 * i))
+        // whole bars read as the design's "+2"; psi and kPa need their own figures
+        val tick = if (pu == PressureUnit.BAR) listOf("+2", "+1", "0", "\u22121")[i] else Fmt.boostTick(listOf(200.0, 100.0, 0.0, -100.0)[i], pu)
+        Txt(tick, 18, 22, p.text, Modifier.at(1092, 418 + 27 * i))
     }
     // legend
     Canvas(Modifier.at(0, 0).fillMaxSize()) {
