@@ -318,6 +318,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private fun facts(h: MegHost?) = BrainFacts(
         time = MegHarness.now(System.currentTimeMillis(), TimeZone.getDefault().id),
         car = h?.car(), nav = nav, memos = memos.all(), seed = sparks.nextInt(), playing = h?.playing(), world = world.sentence(),
+        temp = settings.flow.value.tempUnit, dist = settings.flow.value.speedUnit,
     )
 
     private val sparks = java.util.Random()
@@ -402,6 +403,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             lang, contacts = { ContactsReader.read(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
             car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() }, drive = { h?.drive() },
             memos = { memos.all() }, nowMs = { System.currentTimeMillis() }, zone = TimeZone.getDefault().id,
+            temp = settings.flow.value.tempUnit, dist = settings.flow.value.speedUnit,
         )
     }
 

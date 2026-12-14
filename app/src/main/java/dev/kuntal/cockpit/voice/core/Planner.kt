@@ -1,5 +1,8 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.SpeedUnit
+import dev.kuntal.cockpit.data.TempUnit
+
 /** Something Meg does to the app or hands to another app. voice/android carries these out. */
 sealed interface Effect {
     data class OpenScreen(val screen: String) : Effect
@@ -93,6 +96,9 @@ data class PlanContext(
     val nowMs: () -> Long = { 0L },
     /** The unit's time zone, for "what's the time". */
     val zone: String = ClockReplies.DEFAULT_ZONE,
+    /** The units the screens show, for what she says about the car. */
+    val temp: TempUnit = TempUnit.C,
+    val dist: SpeedUnit = SpeedUnit.KMH,
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -136,7 +142,7 @@ object Planner {
             is MegCommand.LogFuel ->
                 Outcome.Done(listOf(Effect.LogFuel(cmd.litres, cmd.rupees, cmd.odoKm)), CarReplies(ctx.lang).logged(cmd.litres, cmd.rupees))
             MegCommand.FuelReport -> Outcome.Say(CarReplies(ctx.lang).fuelReport(ctx.fuel()))
-            MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang).health(ctx.car()))
+            MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist).health(ctx.car()))
             is MegCommand.Split -> if (SplitPhrases.native(cmd.left, cmd.right)) {
                 Outcome.Done(listOf(Effect.OpenScreen("split")), SplitReplies(ctx.lang).native())
             } else {

@@ -73,4 +73,15 @@ class ClockAndPassTest {
         assertTrue(MegHarness.facts(f).contains("Playing: Tum Hi Ho by Arijit Singh."))
         assertTrue(MegHarness.facts(f).contains("Light rain"))
     }
+
+    @Test fun sheSpeaksTheUnitsTheScreensShow() {
+        val c = dev.kuntal.cockpit.voice.core.CarFacts(coolantC = 90.0, running = true, fuelPct = 40.0, rangeKm = 160.0)
+        val f = dev.kuntal.cockpit.voice.core.CarReplies(Lang.En, dev.kuntal.cockpit.data.TempUnit.F, dev.kuntal.cockpit.data.SpeedUnit.MPH).health(c)
+        assertTrue(f, "194 degrees" in f && "100 miles left" in f)
+        val metric = dev.kuntal.cockpit.voice.core.CarReplies(Lang.En).health(c)
+        assertTrue(metric, "90 degrees" in metric && "160 km left" in metric)
+        val facts = MegHarness.facts(dev.kuntal.cockpit.voice.core.BrainFacts("Monday", car = c,
+            temp = dev.kuntal.cockpit.data.TempUnit.F, dist = dev.kuntal.cockpit.data.SpeedUnit.MPH))
+        assertTrue(facts, "Coolant 194°F" in facts && "99 miles of range" in facts)
+    }
 }
