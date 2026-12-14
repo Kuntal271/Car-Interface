@@ -1,0 +1,118 @@
+# Team core: app core and state
+
+Area: `CockpitApp.kt`, `CockpitViewModel.kt`, `MainActivity.kt`, `DebugHooks.kt`, `source/Sources.kt`, `BluetoothTransport.kt`,
+`FrozenSource.kt`, `data/CockpitData.kt`, `VehicleRepository.kt`, `Smoother.kt`, `Throttle.kt`, `WallClock.kt`, `SessionRecorder.kt`,
+`TextFiles.kt`, `MegMemory.kt`, the manifest and the app's Gradle file.
+
+How the team ran: an architect/PM pass read the whole area and ranked 17 findings by how much they hurt a driver; a QA breaker
+attacked the pure data files with hostile tests (each break a failing test first, then the fix); a second QA breaker ran the monkey
+for thousands of events per screen with many seeds and added storms the monkey lacked; the lead (architect) implemented the state
+and lifecycle work, reviewed every diff before merging it, and ran the full gate before every push.
+
+## The big one: the car's state belongs to the process, not to a screen (ARCH-01)
+
+Before: the vehicle pipeline, the trip recorder and the trip / fuel / service files lived in `CockpitViewModel`. Anything that
+destroyed the activity (memory pressure in the background, "don't keep activities", a crash of the UI) dropped the adapter link and
+the trip being recorded, and a second ViewModel opened a second set of stores over the same files, each with its own in-memory copy
+that the other's writes never reached.
+
+Now: `CockpitCore` (one per process, `CockpitViewModel.kt`) owns `VehicleHub` (`data/VehicleRepository.kt`, pure Kotlin) and the
+record stores.
+- A real adapter is read for as long as the process lives, whichever app is in front: Trip A, the trip history and the link recovery
+  keep going while Maps is open.
+- The simulator stops 5 s after the last screen stops watching (PERF-17 kept) and its replay is dropped with it, so the first frame
+  back is never a minutes-old reading.
+- A theme or unit change never reconnects; a new adapter address does.
+- One store per file, one writer thread, one in-memory copy, whatever happens to the activity.
+- Test: `lifecycle/LauncherBackgroundingTest` was written to characterise the defect and said "invert me when the hub lands": it is
+  inverted (6 tests: adapter still read 2 min after onStop, Trip A counts the km driven behind Maps, a trip driven with no screen at
+  all is saved, the simulator stops and restarts fresh, the first live reading back is fresh with no "Connecting" flash, theme vs
+  address changes).
+
+Decision: the hub's shared state stays on the main dispatcher, as before (per sample it is a few additions); moving it to a
+background dispatcher would make every Robolectric test non-deterministic (real threads instead of the paused looper) for a gain
+not measured. The recording (file writes) runs on IO as before.
+
+## What broke, and the test that proves each fix
+
+| # | What broke | Test | Fix |
+|---|---|---|---|
+| 1 | Meg's spoken alerts (overheat, not charging, low fuel), routines and "how's the engine" read the screen's state, which freezes at onStop: behind Maps an alert was never spoken, or a frozen low voltage was "held" long enough to raise a false one | covered by the hub tests; reviewed by reading | they read `vm.live()`, the hub's newest value |
+| 2 | Standby only counted touches as use: after HOME, BACK, the steering-wheel key or "Hey Meg, open Drive" the screen went back to sleep within 10 s; and the timer ran behind Maps, so coming back showed the clock | by reading (Compose `delay` runs on wall time in this runtime, so a 70 s Robolectric wait is not reliable) | `wake()` on every key and Meg; the loop runs only while STARTED (`repeatOnLifecycle`) |
+| 3 | A dropped OBD link (no reading) counted as "parked": standby could blank the screen at 100 km/h | by reading | `LastSpeed`: the last real reading stands for 2 min |
+| 4 | HOME changed only the screen: the quick panel or Meg stayed over Home, and HOME took the rear view away in reverse (BACK deliberately does not) | `monkey/HomeKeyTest` | one `home(key)` path for HOME and BACK |
+| 5 | "Today" for Trips was taken once when the launcher started: days later, trips from the start day still read "Today" | by reading | read again on each screen change |
+| 6 | "Reset Trip A" with the adapter away showed its notice but left the old figures until the next answer, possibly hours later | `data/VehicleRepositoryLinkTest.resettingTripAWhileTheAdapterIsAwayShowsAtOnce` | the retry wait checks the flag every 250 ms |
+| 7 | A simulator that ends (a replay file) read "OBD lost" | `VehicleRepositoryLinkTest.aSimulatorThatEndsNeverReadsLost` | it stays Simulated |
+| 8 | An adapter that handshakes, answers once and drops was re-initialised every second for ever | `anAdapterThatAnswersOnceAndDropsBacksOff`, `aSteadyLinkThatDropsRetriesQuicklyAgain` | backoff resets only after 30 s of answers |
+| 9 | Any source failure was swallowed by `.catch { }`: a protocol bug or a missing Bluetooth permission was a silent reconnect loop | `aFailureThatIsNotTheAdaptersIsReportedAndStillRetried`, `anAdapterIoErrorIsNormalAndNotReported` | non-I/O failures go to `onError` (logged with the trace), then retried |
+| 10 | Split screen, a freeform window, font size or language recreated the activity and dropped the quick panel, the night dim, a demo call | by reading the manifest | `configChanges` covers them; `quick` and `night` are saveable |
+| 11 | The night dim was a second, unsaved night state: lost on recreate (sudden glare at night), or left on into the morning; a notice was the one bright thing on a dimmed screen | by reading | saved, cleared when the day colours return, drawn over the notice |
+| 12 | The same notice twice in a row vanished early (its timer was keyed on the text) | by reading | `Notice` bumps a sequence on every set |
+| 13 | The boot splash replayed mid-drive whenever the process was relaunched (killed behind Maps) | by reading | once per power-on (`Settings.Global.BOOT_COUNT`) on the head unit; every fresh start on the phone demo |
+| 14 | A launch Bundle that does not unparcel (any app can start the exported HOME activity) survived `DevLaunch.parse` but crashed on the next extra read | by reading | all navigation extras read once, guarded (`Nav.of`) |
+| 15 | The screen fixtures (`--es screen phone-call`, `quick`...) showing made-up content worked in release builds | `DevLaunchTest` (existing) still green | debuggable builds only |
+| 16 | The map tile cache (folder scan, thread pool) was built on every activity start, even if the split screen was never opened; its GPS kept running at 1 Hz behind full Google Maps | by reading | built on the first visit, one per process; GPS paused while stopped |
+| 17 | With Demo data on, Phone always opened the in-app stand-in, even on a phone with a real dialer | by reading | the device's own app first; the stand-in only where there is none |
+| 18 | `data` built a second `CockpitData` (a second demo player and Canbox) when the settings changed between the ViewModel's first value and its first collection | by reading | one `CockpitData` per "Demo data" value |
+
+Data layer (QA breaker, every row a failing test first: `SmootherHostileTest`, `MegMemoryHostileTest`, `CoreFilesHostileTest`):
+- `Smoother`: a NaN frame time or reading made the value NaN for good; a negative tau ran away; huge opposite values overflowed to
+  Infinity; near 1e7 a step rounded back to the same float, so the value never reached its goal and the glide loop drew frames for
+  ever; a NaN goal also drew frames for ever. All fixed.
+- `MegMemory`: a "\r" split a note on reload; a newline broke the navigation log; what was kept in memory differed from what a restart
+  read back; a note said while the clock read 1970 was dropped the moment it was added at the cap (now sorted by id); "  The Office "
+  was a second destination.
+- `TextFiles`: a failed write left a stray `.tmp`; the temp file is now synced before the rename (power cut).
+- `SessionRecorder`: a header write that failed leaked the file handle.
+
+## Crash-proofing that never hides a bug
+
+`CockpitApplication` (new, `MainActivity.kt`) installs `CrashRecord` before anything else runs (Meg's sticky service can start the
+process without the activity). A crash is written to `files/last-crash.txt` and then handed to the previous handler, so the app still
+stops: a launcher that carried on after an unknown error could show a frozen speed as live. The next start says "Cockpit restarted
+after an error" once; the file stays as `last-crash-seen.txt` for `adb pull`. Test: `CrashRecordTest` (the crash still reaches the
+previous handler, installing twice does not chain, an unwritable folder never replaces the real crash, told once, bounded size).
+
+## UI and UX changes (before / after)
+
+- HOME: before, it changed the screen under an open panel or Meg; after, one press closes everything and goes Home. BACK still closes
+  one thing at a time (that is what BACK means), and neither takes the rear view away in reverse.
+- Night dim: before, lost on rotation and kept into the day, with a bright notice on top; after, kept, ended at daybreak, the notice
+  dimmed with the rest.
+- Notices: the same words again show for the full 2.5 s.
+- Standby: wakes with the steering-wheel key, HOME, BACK and Meg as with a touch; never sleeps behind another app or at speed.
+- Boot splash: not replayed mid-drive on the head unit.
+
+## Monkey
+
+The existing monkey (every screen, lifecycle abuse, phone shape, real-data path, three forms) ran at 300 events per screen and form
+with seeds 11, 23, 37, 41, 53, 67, 79 and 97: no crash, no ANR-length step. One wedge (seed 23, phone shape, projection screen): see
+"Still weak" for its root cause. `monkey/ShellStormTest` (HOME / BACK storms, multi-window size changes, process death on every
+screen, background longer than the simulator's keep-alive) is in the normal suite.
+
+## Still weak
+
+- Trips are not checkpointed: a process killed mid-trip loses the open trip (ADR-0008 part 4). The hub now makes that the only gap.
+- No foreground service holds the process for the vehicle hub (ADR-0008 part 3); MegService (microphone) usually does in practice.
+- Standby behaviour (wake on keys, last speed) is covered by reading, not by a Robolectric test: Compose's `delay` runs on wall time
+  in this runtime, so a test of a 1 min timeout would take a real minute.
+
+## Touched outside my area
+
+- `ui/shell/AppLauncher` untouched; `CockpitApp` only calls it. No edits outside the area except new test files.
+
+## Requests to other teams
+
+- Voice (`ui/components/Smoothed.kt` owner): `awaitMove` is `snapshotFlow { read() }.first { it != out.floatValue }`; for a NaN
+  reading it returns at once (NaN equals nothing), so a NaN reading still costs one frame per vsync. Use
+  `it != out.floatValue && !it.isNaN()`.
+- Voice (`MegController.bringAppToFront`): on Android 10+ starting an activity from the background is blocked silently, and
+  `runCatching` hides it; Meg says she opened the screen while YouTube Music stays in front, and `pendingScreen` fires on a later
+  open. Check `inFront` after the start and say "Open Cockpit to see it", or go through the service notification's PendingIntent.
+- Trips (`TripsScreen`): "Reset Trip A" still goes through the global `TripResets` flag; a `resetTripA()` on the hub would remove it.
+- Maps (`TileCache.load`): only `IOException` is caught; a `RuntimeException` from URL or decode skips `loading.remove(key)` and that
+  tile never loads again.
+- Settings (`SettingsScreen` line ~174): `pairedAdapters()` runs during composition on the main thread.
+- `data/Standby.shouldSleep` treats an unknown speed as parked; the shell now feeds it the last real speed, but the rule itself
+  could say so.
