@@ -10,11 +10,9 @@ import dev.kuntal.cockpit.ui.theme.Themes
 data class ThemeChoice(val id: ThemeId, val name: String, val palette: Palette)
 
 /**
- * The looks on offer, and the one place an id becomes a palette: the picker and the app (CockpitApp) both resolve through [resolve],
- * so what the picker marks is always what is drawn, an unknown id included (both fall back to the first theme).
- *
- * Hookup for design's theme list (ui/theme/Theme.kt): replace the body of [all] with a mapping of that list, e.g.
- * `Themes.all.map { ThemeChoice(ThemeId(it.id), it.name, it.palette) }`. Nothing else changes.
+ * The looks on offer (design's list in ui/theme/Theme.kt), and the one place an id becomes a palette: the picker and the app
+ * (CockpitApp) both resolve through [resolve], so what the picker marks is always what is drawn, an unknown id included (both fall
+ * back to the first theme).
  */
 object ThemeChoices {
     val all: List<ThemeChoice> = Themes.all.map { ThemeChoice(ThemeId(it.id), it.name, it.palette) }

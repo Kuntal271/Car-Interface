@@ -91,24 +91,21 @@ earlier versions stored; never rename an id. Until that hookup merges, `paletteF
 
 ## Touched outside my area
 
-`ui/screens/ThemeChoices.kt` (team settings): the one-line hookup they asked for, `all = Themes.all.map { ... }`, after the
-lead merged settings into the integration branch and asked us to merge it in; and in `settings/SettingsModelTest.kt` the
-"unknown theme from a newer version" example id changed from "Aurora" (now a real theme) to "FromTheFuture". New test files: `ui/theme/PaletteContrastTest.kt`, `ui/components/ComponentBreakerTest.kt`.
-Docs: `docs/design/REVIEW.md`, this report.
+Nothing that remains: the theme hookup in `ui/screens/ThemeChoices.kt`, the unknown-theme example in `SettingsModelTest`, the boot
+"Welcome" colour and the quick panel's Night toggle were done by the lead on the integration branch (1113e4c), merged here.
+New test files: `ui/theme/PaletteContrastTest.kt`, `ui/components/ComponentBreakerTest.kt`. Docs: `docs/design/REVIEW.md`, this report.
 
 ## Requests to other teams
 
 The full list, per screen with P0/P1/P2, file, line and exact change, is `docs/design/REVIEW.md`. The ones that matter most:
 
-1. **Settings**: done by us (see above); the picker now offers all six looks. With six cards the theme row scrolls and the third card is cut at the card edge with no hint (render checked): give the row an end fade, or lay the six looks out as a 3 x 2 grid on their own row.
+1. **Settings**: the picker offers all six looks (hookup done by the lead). With six cards the theme row scrolls and the third card is cut at the card edge with no hint (render checked): give the row an end fade, or lay the six looks out as a 3 x 2 grid on their own row.
 2. **Screens** `EngineSoundUi.kt` L42: drop `hit = 28` (the slider now enforces 56; there is room for 76 by moving the chips up 6).
    With style Off, pass `onFrac = null` and draw "Level" in `p.dim`.
 3. **Screens** `RadioScreen.kt` L83-87: a frequency of 100 MHz or more overprints the station name; move the right column to x 500
    and use 190 sp.
-4. **Screens** `StandbyScreen.kt` L199: boot "Welcome" is `Color.White`, unreadable on Daylight; use `p.text`. L200: show the
-   model name only when `p.fordMark`.
-5. **App** `CockpitApp.kt` L451: the quick panel Night toggle draws a 45 % black scrim; force the night palette instead.
-   L432 / L470: a direct start on Phone or Maps shows the developer fallback "Not built yet"; route through `go()`.
+4. **Screens** `StandbyScreen.kt` L200: show the boot model name only when `p.fordMark` ("Welcome" colour: done by the lead).
+5. **App** `CockpitApp.kt` (Night toggle scrim: done by the lead). L432 / L470: a direct start on Phone or Maps shows the developer fallback "Not built yet"; route through `go()`.
 6. **Everyone**: status markers (Stereo, RDS, Connected, Peak, Gear, FLAC, Mode xx, the trip score) use the round outlined pill of
    a button: use `StatusTag`. On/off settings as "On | Off" chips (a selected "Off" reads as on): use `SettingToggle`.
 7. **Screens / shell**: hand-built small targets: `Shell.kt` L157 Meg mic 58x38 (add `.minHit()`, `p.chip`), Home "Edit Home ›"
