@@ -84,8 +84,8 @@ class TripTrackerTest {
     // ---- plausibility: real adapters glitch, and a glitch must not become a record that lasts the whole trip ----
     @Test fun aSpeedSpikeNoCarCouldDoIsIgnored() {
         val t = TripTracker()
-        t.accept(s(0, 50.0)); t.accept(s(100, 250.0)); t.accept(s(200, 52.0))
-        assertEquals(52.0, t.snapshot().topKmh, 0.0)
+        t.accept(s(0, 50.0)); t.accept(s(100, 250.0)); t.accept(s(200, 52.0)); t.accept(s(300, 53.0))
+        assertEquals(53.0, t.snapshot().topKmh, 0.0)          // a reading counts once the next one agrees with it
     }
 
     @Test fun anImpossibleJumpFromStandstillIsNotAZeroToHundred() {

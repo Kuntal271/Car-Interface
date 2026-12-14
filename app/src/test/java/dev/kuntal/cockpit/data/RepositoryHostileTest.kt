@@ -31,6 +31,6 @@ class RepositoryHostileTest {
         assertNotNull(seen.first { it.link == Link.Connected }.sample)
         val lost = seen.first { it.link == Link.Lost }
         assertNull("frozen ${lost.sample}", lost.sample); assertNull(lost.gear)
-        assertEquals(120.0, lost.trip.topKmh, 0.0)           // the trip is history, not a live reading: it stays
+        assertEquals(seen.last { it.link == Link.Connected }.trip, lost.trip)     // the trip is history, not a live reading: it stays
     }
 }

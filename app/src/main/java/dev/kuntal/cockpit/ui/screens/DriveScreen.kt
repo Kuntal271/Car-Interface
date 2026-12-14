@@ -76,7 +76,7 @@ fun DriveScreen(s: State<VehicleUiState>) {
             Txt("Trip A", 19, 21, p.dim, Modifier.at(46, 704))
             Txt("Average", 19, 21, p.dim, Modifier.at(270, 704))
             Txt("Top speed", 19, 21, p.dim, Modifier.at(494, 704))
-            Txt("0\u2013100 best", 19, 21, p.dim, Modifier.at(719, 704))
+            Txt("0\u2013100 km/h best", 19, 21, p.dim, Modifier.at(719, 704))
             Txt("Engine load", 19, 21, p.dim, Modifier.at(943, 704))
         }
 
@@ -114,12 +114,15 @@ fun DriveScreen(s: State<VehicleUiState>) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
             ) {
                 Txt("Peak", 18, 22, p.cyan, weight = FontWeight.SemiBold)
-                LiveTxt({ Fmt.boost(s.value.trip.peakBoostKpa ?: 0.0, pu) }, 18, 22, p.cyan, weight = FontWeight.SemiBold)
+                LiveTxt({ s.value.trip.peakBoostKpa?.let { Fmt.boost(it, pu) } ?: Fmt.DASH }, 18, 22, p.cyan, weight = FontWeight.SemiBold)
                 Txt(Units.label(pu), 18, 22, p.cyan, weight = FontWeight.SemiBold)
             }
             ValueUnit(
                 676, 261,
-                value = { LiveTxt({ Fmt.boost(s.value.sample?.boostKpa ?: 0.0, pu) }, 120, 120, p.text, family = cond, weight = FontWeight.SemiBold, letterSpacing = 0.sp, tnum = true) },
+                value = {
+                    LiveTxt({ s.value.sample?.boostKpa?.let { Fmt.boost(it, pu) } ?: Fmt.DASH }, 120, 120, p.text, family = cond, weight = FontWeight.SemiBold,
+                        letterSpacing = 0.sp, tnum = true)
+                },
                 unit = { Txt(Units.label(pu), 23, 28, p.dim, family = cond) },
             )
 
