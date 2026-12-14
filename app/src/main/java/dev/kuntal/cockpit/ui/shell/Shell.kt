@@ -65,7 +65,7 @@ enum class Dest(val label: String, val icon: Ic, val dock: Boolean = true) {
     // screens without a dock slot of their own (reached from Home, Drive, Car, Media and Settings)
     Trips("Trips", Ic.Route, dock = false), Parking("Parking", Ic.Park, dock = false), Diagnostics("Diagnostics", Ic.Pulse, dock = false),
     Sound("Sound", Ic.Eq, dock = false), PhoneDemo("Phone", Ic.Phone, dock = false), RadioDemo("Radio", Ic.Radio, dock = false),
-    Projection("Projection", Ic.Cast, dock = false),
+    Projection("Projection", Ic.Cast, dock = false), Split("Maps & music", Ic.Split, dock = false),
     // full-screen states with no status bar or dock
     Boot("Boot", Ic.Power, dock = false), Standby("Standby", Ic.Moon, dock = false),
 }
@@ -78,7 +78,7 @@ fun Dest.dockSlot(): Dest? = when (this) {
     Dest.Trips, Dest.Diagnostics, Dest.Sound -> Dest.Home
     Dest.RadioDemo -> Dest.Media
     Dest.PhoneDemo -> Dest.Phone
-    Dest.Projection -> Dest.Maps
+    Dest.Projection, Dest.Split -> Dest.Maps
     else -> if (dock) this else null
 }
 

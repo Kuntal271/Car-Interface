@@ -2,6 +2,11 @@ package dev.kuntal.cockpit.voice
 
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.LocalGrammar
+import dev.kuntal.cockpit.voice.core.Screens
+import dev.kuntal.cockpit.voice.core.Effect
+import dev.kuntal.cockpit.voice.core.Outcome
+import dev.kuntal.cockpit.voice.core.Planner
+import dev.kuntal.cockpit.voice.core.PlanContext
 import dev.kuntal.cockpit.voice.core.MegCommand
 import dev.kuntal.cockpit.voice.core.SplitOutcome
 import dev.kuntal.cockpit.voice.core.SplitReplies
@@ -38,5 +43,16 @@ class SplitTalkTest {
         assertEquals("Maps on the left, Spotify on the right.", r.said(SplitResult(SplitOutcome.Windows, "Maps", "Spotify")))
         assertEquals("I couldn't find an app called netflix.", r.said(SplitResult(SplitOutcome.Unknown, unknown = "netflix")))
         assertEquals("Pick two different apps to open side by side.", r.said(SplitResult(SplitOutcome.SameApp)))
+    }
+
+    @Test fun mapsAndMusicIsTheCockpitsOwnScreen() {
+        val c = PlanContext(Lang.En)
+        for (said in listOf("split screen", "split YouTube Music and Maps", "maps aur youtube music saath mein kholo", "open maps and music side by side")) {
+            val out = Planner.plan(cmd(said)!!, c) as Outcome.Done
+            assertEquals(said, listOf(Effect.OpenScreen("split")), out.effects)
+        }
+        val other = Planner.plan(cmd("Open Maps and Spotify side by side")!!, c) as Outcome.Done
+        assertEquals(listOf(Effect.Split("maps", "spotify")), other.effects)
+        assertEquals("split", Screens.find("maps and music"))
     }
 }

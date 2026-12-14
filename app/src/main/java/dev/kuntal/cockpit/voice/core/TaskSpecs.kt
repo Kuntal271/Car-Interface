@@ -21,6 +21,9 @@ object TaskSpecs {
         append("&travelmode=driving&dir_action=navigate")
     }
 
+    /** Whether a Maps link starts turn-by-turn at once (Maps then keeps navigating behind the cockpit). */
+    fun startsNavigation(url: String): Boolean = "dir_action=navigate" in url
+
     /** A Maps search around the car's current location ("petrol pump"): the driver picks one from the list, Meg does not guess. */
     fun mapsSearchNearby(query: String): String = "https://www.google.com/maps/search/?api=1&query=${enc(query)}"
 

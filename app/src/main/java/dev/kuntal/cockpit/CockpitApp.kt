@@ -96,6 +96,13 @@ import dev.kuntal.cockpit.ui.screens.RadioDemoScreen
 import dev.kuntal.cockpit.ui.screens.SettingsPage
 import dev.kuntal.cockpit.ui.screens.MegHooks
 import dev.kuntal.cockpit.ui.screens.SettingsScreen
+import dev.kuntal.cockpit.ui.screens.LocationAccess
+import dev.kuntal.cockpit.ui.screens.MapTiles
+import dev.kuntal.cockpit.ui.screens.SplitMap
+import dev.kuntal.cockpit.ui.screens.SplitScreen
+import dev.kuntal.cockpit.source.LocationFeed
+import dev.kuntal.cockpit.source.NavWatch
+import dev.kuntal.cockpit.source.TileCache
 import dev.kuntal.cockpit.ui.screens.SoundScreen
 import dev.kuntal.cockpit.ui.screens.StandbyScreen
 import dev.kuntal.cockpit.ui.screens.TripsScreen
@@ -207,6 +214,26 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
 
     fun launch(what: String, nice: String) { if (!AppLauncher.launch(ctx, what)) notice = "No $nice app found on this unit" }
+    val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
+    ) { }
+    val splitMap = remember {
+        val tiles = TileCache(ctx.applicationContext)
+        val gps = LocationFeed(ctx.applicationContext)
+        SplitMap(
+            gps.fix, NavWatch.guide, NavWatch.arrow,
+            object : MapTiles {
+                override val loaded = tiles.loaded
+                override fun tile(z: Int, x: Int, y: Int, dark: Boolean) = tiles.tile(z, x, y, dark)
+            },
+            LocationAccess(
+                allowed = { gps.allowed },
+                ask = { askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) },
+                start = gps::start, stop = gps::stop,
+            ),
+            openMaps = { launch("maps", "navigation") },
+        )
+    }
     fun sleep() { returnTo = screen; screen = Dest.Standby; quick = false }
     LaunchedEffect(settings.standbyMin) {
         if (settings.standbyMin == 0) return@LaunchedEffect            // standby off (the default): no 10 s timer at all (PERF-23)
@@ -217,7 +244,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
     fun go(d: Dest) = when (d) {
         Dest.Phone -> if (data.demo) screen = Dest.PhoneDemo else launch("phone", "phone")       // demo: the in-app stand-in; off: the unit's own app
-        Dest.Maps -> if (data.demo) screen = Dest.Projection else launch("maps", "navigation")
+        Dest.Maps -> screen = Dest.Split              // the cockpit's own map and music; Google Maps navigates behind it
         else -> screen = d
     }
 
@@ -270,6 +297,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             }
         }
         override val inFront get() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        override val onSplit get() = screen == Dest.Split
         override fun car() = MegCar.car(state.value, data)
         override fun fuel() = MegCar.fuel(data)
         override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean = MegCar.log(data, litres, rupees, odoKm)
@@ -312,12 +340,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             is HomeAction.Go -> go(a.dest)
                             is HomeAction.Launch -> launch(a.what, a.what)
                             is HomeAction.OpenApp -> if (!InstalledApps.launch(ctx, AppEntry("", a.pkg, ""))) notice = "That app isn't installed any more"
-                            HomeAction.Split -> {
-                                val out = tasks.splits.split(settings.splitLeft, settings.splitRight)
-                                fun label(pkg: String) = InstalledApps.lastQuery.firstOrNull { it.pkg == pkg }?.label ?: pkg.substringAfterLast('.')
-                                val said = SplitResult(out, label(settings.splitLeft), label(settings.splitRight))
-                                if (out != SplitOutcome.Windows) notice = SplitReplies(Lang.En).said(said)
-                            }
+                            HomeAction.Split -> go(Dest.Split)
                             HomeAction.Edit -> { settingsPage = SettingsPage.Home; screen = Dest.Settings }
                         }
                     }
@@ -403,6 +426,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
                     Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
                     Dest.Projection -> ProjectionDemoScreen { launch("maps", "navigation") }
+                    Dest.Split -> SplitScreen(splitMap, data.media) { launch("media", "media") }
                     Dest.Boot -> BootScreen { screen = returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home }
                     Dest.Standby -> StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
                     else -> NotYet(screen)

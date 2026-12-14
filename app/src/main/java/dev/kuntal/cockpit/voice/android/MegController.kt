@@ -60,6 +60,8 @@ interface MegHost : MegCarHost {
     fun control(ctl: MediaCtl): Boolean
     /** False while the app is composed but behind another app (Maps): a screen change then also brings it to the front. */
     val inFront: Boolean get() = true
+    /** The cockpit's own Maps and music screen is showing: after starting a route in Google Maps she brings it back. */
+    val onSplit: Boolean get() = false
 }
 
 /** What Meg can ask the car side of the app: readings, the fuel log and the service log. Every method has a "not here" default. */
@@ -332,7 +334,10 @@ class MegController(private val ctx: Context) {
         is Effect.StepVolume -> withHost(r) { it.stepVolume(e.step); null }
         is Effect.Mute -> withHost(r) { it.mute(e.on); null }
         is Effect.Media -> if (host?.media(e.op) == true) null else r.failed("the music player")
-        is Effect.OpenUrl -> when (launcher.openUrl(e.url, e.pkg, e.fallback)) { Handoff.NoApp -> r.failed("Maps"); else -> null }
+        is Effect.OpenUrl -> when (launcher.openUrl(e.url, e.pkg, e.fallback)) {
+            Handoff.NoApp -> r.failed("Maps")
+            else -> backToSplit(e.url)
+        }
         is Effect.Call -> when (launcher.call(TaskSpecs.tel(e.number))) {
             Handoff.Done -> null
             Handoff.NeedsTap -> r.needsPermission("calls")
@@ -360,6 +365,12 @@ class MegController(private val ctx: Context) {
     }
 
     /** A new route (not a stop added to one) goes into the log routines are learned from. */
+    /** A route started from the split screen: Maps keeps guiding behind it, and the split screen comes back. Nothing to say. */
+    private fun backToSplit(url: String): String? {
+        if (host?.onSplit == true && TaskSpecs.startsNavigation(url)) main.postDelayed({ bringAppToFront(null) }, BACK_TO_SPLIT_MS)
+        return null
+    }
+
     private fun started(n: NavSession) {
         if (n.stops.isEmpty() && n != nav) navLog.add(NavStart(System.currentTimeMillis(), n.destination, n.label))
     }
@@ -431,7 +442,10 @@ class MegController(private val ctx: Context) {
         runCatching { ctx.startActivity(i) }
     }
 
-    companion object { const val LINGER_MS = 2_500L }
+    companion object {
+        const val LINGER_MS = 2_500L
+        const val BACK_TO_SPLIT_MS = 6_000L          // long enough for Maps to start the route and speak its first instruction
+    }
 }
 
 /** The one MegController of the process. */

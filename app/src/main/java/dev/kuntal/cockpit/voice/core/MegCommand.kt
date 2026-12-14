@@ -92,6 +92,7 @@ object Screens {
         "media" to listOf("media", "music player", "player", "now playing"),
         "phone" to listOf("phone", "dialer", "dialler", "calls"),
         "maps" to listOf("maps", "map", "navigation"),
+        "split" to listOf("maps and music", "music and maps", "drive mode", "split", "split mode"),
         "apps" to listOf("apps", "all apps", "app list"),
         "settings" to listOf("settings", "setting"),
         "trips" to listOf("trips", "trip", "trip history", "my trips"),

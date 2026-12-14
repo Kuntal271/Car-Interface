@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
 import dev.kuntal.cockpit.data.MediaKind
 import dev.kuntal.cockpit.data.MediaReducer
 import dev.kuntal.cockpit.data.MediaSource
@@ -34,11 +35,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Exists only so the owner can grant this app notification-listener access, which is what Android requires before it lists other
- * apps' media sessions. It reads no notifications. Grant: Settings -> Apps -> Special access -> Notification access, or
+ * The grant Android requires before it lists other apps' media sessions; with it, this app also reads the one notification Google
+ * Maps keeps up while it navigates, for the split screen's turn card ([NavWatch]). Every other notification is ignored, and nothing
+ * is stored. Grant: Settings -> Apps -> Special access -> Notification access, or
  * `adb shell cmd notification allow_listener dev.kuntal.cockpit/dev.kuntal.cockpit.source.MediaListener`.
  */
-class MediaListener : NotificationListenerService()
+class MediaListener : NotificationListenerService() {
+    override fun onListenerConnected() {
+        NavWatch.clear()
+        runCatching { activeNotifications }.getOrNull().orEmpty().forEach { NavWatch.posted(it, this) }
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?) { sbn?.let { NavWatch.posted(it, this) } }
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) { sbn?.let(NavWatch::removed) }
+    override fun onListenerDisconnected() = NavWatch.clear()
+}
 
 /**
  * Any app's MediaSession as a [MediaSource]: the one that is playing, else the most recent. Controls go to that player through its

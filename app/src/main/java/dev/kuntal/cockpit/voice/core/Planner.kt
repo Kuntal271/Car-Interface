@@ -127,7 +127,11 @@ object Planner {
                 Outcome.Done(listOf(Effect.LogFuel(cmd.litres, cmd.rupees, cmd.odoKm)), CarReplies(ctx.lang).logged(cmd.litres, cmd.rupees))
             MegCommand.FuelReport -> Outcome.Say(CarReplies(ctx.lang).fuelReport(ctx.fuel()))
             MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang).health(ctx.car()))
-            is MegCommand.Split -> Outcome.Done(listOf(Effect.Split(cmd.left, cmd.right)), "")
+            is MegCommand.Split -> if (SplitPhrases.native(cmd.left, cmd.right)) {
+                Outcome.Done(listOf(Effect.OpenScreen("split")), SplitReplies(ctx.lang).native())
+            } else {
+                Outcome.Done(listOf(Effect.Split(cmd.left, cmd.right)), "")
+            }
             MegCommand.ServiceReport -> Outcome.Say(ServiceReplies(ctx.lang).report(ctx.service()))
             MegCommand.DriveReport -> Outcome.Say(DriveReplies(ctx.lang).report(ctx.drive()))
             MegCommand.Identity -> Outcome.Say(IdentityPhrases.reply(ctx.lang))

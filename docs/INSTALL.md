@@ -121,15 +121,32 @@ The Media screen also shows:
   service. YouTube Music decides which apps it shares this with (Google allowlists Android Auto and its own apps); if it
   refuses Cockpit, the tab is simply not there.
 
-## Two apps side by side
+## Maps and music (the split screen)
 
+The Maps button in the dock, Home's "Side by side" tile and shortcut, and "Hey Meg, split screen" (or "maps and music", "drive
+mode") open Cockpit's own Maps and music screen. Nothing is opened in a window: both halves are drawn by Cockpit.
+
+- **Map (left)**: a minimal grey map (Esri's free basemap, dark at night) that follows the car, turning so the road ahead points
+  up once you move. The first time, tap "Allow location". Tiles are kept on the phone, so roads you have driven show with no
+  signal. +/− zoom; "Google Maps" opens Maps itself.
+- **Next turn**: while Google Maps navigates, its next turn shows on top: the arrow, the distance, the street and the ETA. It is
+  read from the notification Maps shows while navigating, so it needs the same notification access the Media screen uses
+  (Settings -> Apps -> Special access -> Notification access -> Cockpit). Maps keeps its own voice guidance and traffic.
+- **Starting a route**: "Hey Meg, navigate to Indiranagar". Maps opens to start the route, and about 6 seconds later Cockpit
+  comes back to the split screen while Maps guides in the background. Tapping the turn card opens Maps.
+- **Music (right)**: what YouTube Music is playing, its progress, previous / play-pause / next, and the next song. "Open YouTube
+  Music" starts it when nothing plays.
+
+## Any two apps side by side
+
+Other pairs (Spotify, Waze, …) still open as two apps.
 Any two installed apps can share the screen: the left one gets 60 % of the content area (usually the map), the right one the rest,
 and Cockpit's status bar and dock stay around them.
 
 - **By touch**: Apps -> "Side by side", tap the left app (it is marked "Left"), then the right one. Tapping the left one again
   un-picks it; "Cancel" leaves without opening anything. The last pair is remembered and shown as one button ("Maps + YouTube
   Music") the next time, to open it again in one tap.
-- **By voice**: "Hey Meg, split screen" opens the last pair (Maps and YouTube Music until another is picked). "Open Maps and Spotify
+- **By voice**: "Open Maps and Spotify
   side by side", "split YouTube Music and Waze", "maps aur youtube music saath mein kholo" open those two; Meg finds them by the
   name on their icon.
 
@@ -147,7 +164,7 @@ Home's three big tiles, its five shortcuts and its two small readings are yours 
 Home), tap a slot, pick what goes there. "Original layout" puts the design back.
 
 - **Big tiles**: Maps, Radio, Climate, Service (from the service log), Mileage (from the fuel log), Last trip, Drive score,
-  Side by side (opens the last pair).
+  Side by side (opens the Maps and music screen).
 - **Shortcuts**: Trips, Parking, Diagnostics, Sound, Dash cam, Car, Media, Drive, Apps, Settings, Side by side, Phone, or any
   installed app (it shows with its own icon).
 - **Readings**: Coolant, Engine load, Battery, Oil temp, Intake air, Outside.

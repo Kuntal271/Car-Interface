@@ -25,6 +25,20 @@ object SplitPhrases {
         Regex("^(?:split|split screen|split view|side by side)(?: with)? $APP $AND $APP$"),
     )
 
+    /**
+     * Whether a split asked for is the cockpit's own Maps and music screen: a bare "split screen", or one side a map and the other
+     * YouTube Music (or just "music"). Any other pair opens the two apps in windows.
+     */
+    fun native(left: String?, right: String?): Boolean {
+        if (left == null && right == null) return true
+        val a = left?.trim()?.lowercase() ?: return false
+        val b = right?.trim()?.lowercase() ?: return false
+        return (a in MAPS && b in MUSIC) || (a in MUSIC && b in MAPS)
+    }
+
+    private val MAPS = setOf("maps", "map", "google maps", "navigation", "the map")
+    private val MUSIC = setOf("youtube music", "yt music", "music", "youtube", "songs", "gaane")
+
     fun parse(s: String): MegCommand? {
         if (s in BARE) return MegCommand.Split()
         val m = NAMED.firstNotNullOfOrNull { it.matchEntire(s) } ?: return null
@@ -35,6 +49,9 @@ object SplitPhrases {
 
 class SplitReplies(private val lang: Lang) {
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
+
+    /** The cockpit's own Maps and music screen opened. */
+    fun native() = t("Maps and music, side by side.", "Maps aur music, saath mein.")
 
     /** What she says once the launcher has tried. */
     fun said(r: SplitResult): String = when (r.outcome) {
