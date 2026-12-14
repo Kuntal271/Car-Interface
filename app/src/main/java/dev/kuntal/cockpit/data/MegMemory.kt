@@ -1,0 +1,123 @@
+package dev.kuntal.cockpit.data
+
+import dev.kuntal.cockpit.voice.core.Memo
+import dev.kuntal.cockpit.voice.core.Memory
+import dev.kuntal.cockpit.voice.core.Routine
+import java.io.File
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.math.abs
+
+/**
+ * Meg's notes on the unit: one tab-separated line per note (id, time, text). A new note replaces older ones on the same subject
+ * ([Memory.replaced]); at most [Memory.MAX] are kept, the oldest going first. Damaged lines are skipped.
+ */
+/** The notes as the Settings page sees them: read and delete. */
+interface MemoStore {
+    fun all(): List<Memo>
+    fun delete(ids: Set<Long>)
+}
+
+class FileMemoStore(private val file: File) : MemoStore {
+    private val lock = Any()
+    private var cache: List<Memo>? = null
+
+    override fun all(): List<Memo> = synchronized(lock) { cache ?: load().also { cache = it } }
+
+    /** Keeps [text] said at [atMs]; returns the notes it replaced. */
+    fun add(text: String, atMs: Long): List<Memo> = synchronized(lock) {
+        val clean = text.replace('\t', ' ').replace('\n', ' ').trim()
+        if (clean.isEmpty()) return emptyList()
+        val old = all()
+        val gone = Memory.replaced(old, clean)
+        val id = maxOf(atMs, (old.maxOfOrNull { it.id } ?: 0L) + 1)
+        save((old - gone.toSet() + Memo(id, atMs, clean)).sortedByDescending { it.atMs }.take(Memory.MAX))
+        gone
+    }
+
+    override fun delete(ids: Set<Long>) = synchronized(lock) { save(all().filter { it.id !in ids }) }
+
+    private fun save(list: List<Memo>) {
+        cache = list
+        TextFiles.write(file, list.joinToString("") { "${it.id}\t${it.atMs}\t${it.text}\n" })
+    }
+
+    private fun load(): List<Memo> = TextFiles.lines(file).mapNotNull { line ->
+        val c = TextFiles.cells(line)
+        val id = c.getOrNull(0)?.toLongOrNull()
+        val at = c.getOrNull(1)?.toLongOrNull()
+        val text = c.getOrNull(2)?.takeIf { it.isNotBlank() }
+        if (id == null || at == null || text == null) null else Memo(id, at, text)
+    }.sortedByDescending { it.atMs }.take(Memory.MAX)
+}
+
+/** One navigation Meg started: where to (as said and as shown) and when. */
+data class NavStart(val atMs: Long, val destination: String, val label: String)
+
+/** The navigations Meg started, newest last, for learning routines. At most [MAX] are kept. */
+class FileNavLog(private val file: File) {
+    private val lock = Any()
+    private var cache: List<NavStart>? = null
+
+    fun all(): List<NavStart> = synchronized(lock) { cache ?: load().also { cache = it } }
+
+    fun add(n: NavStart) = synchronized(lock) {
+        val list = (all() + n.copy(destination = n.destination.replace('\t', ' '), label = n.label.replace('\t', ' '))).takeLast(MAX)
+        cache = list
+        TextFiles.write(file, list.joinToString("") { "${it.atMs}\t${it.destination}\t${it.label}\n" })
+    }
+
+    private fun load(): List<NavStart> = TextFiles.lines(file).mapNotNull { line ->
+        val c = TextFiles.cells(line)
+        val at = c.getOrNull(0)?.toLongOrNull()
+        val dest = c.getOrNull(1)?.takeIf { it.isNotBlank() }
+        if (at == null || dest == null) null else NavStart(at, dest, c.getOrNull(2)?.takeIf { it.isNotBlank() } ?: dest)
+    }.takeLast(MAX)
+
+    companion object { const val MAX = 400 }
+}
+
+/**
+ * Trips the driver makes regularly, learned from the navigations Meg started: the same destination on at least [MIN_DAYS] different
+ * days of the same kind (working days, or the weekend) within [LOOKBACK_DAYS], starting within [WINDOW_MIN] of the same time.
+ */
+object RoutineFinder {
+    const val MIN_DAYS = 3
+    const val LOOKBACK_DAYS = 42L
+    const val WINDOW_MIN = 30
+
+    private const val MS_PER_MIN = 60_000L
+    private const val MIN_PER_HOUR = 60
+    private const val MIN_PER_DAY = 1_440L
+
+    /**
+     * The routine that fits [nowMs]: its usual start within [WINDOW_MIN] of now, not already driven to today and not in [skip]
+     * (offered already today). The one seen on most days wins. Null when none fits.
+     */
+    fun suggest(log: List<NavStart>, nowMs: Long, zone: ZoneId, skip: Set<String> = emptySet()): Routine? {
+        val now = Instant.ofEpochMilli(nowMs).atZone(zone)
+        val today = now.toLocalDate()
+        val nowMin = now.hour * MIN_PER_HOUR + now.minute
+        val recent = log.filter { it.atMs <= nowMs && it.atMs > nowMs - LOOKBACK_DAYS * MIN_PER_DAY * MS_PER_MIN }
+        return recent.groupBy { key(it.destination) }.mapNotNull { (k, starts) ->
+            if (k in skip || starts.any { day(it, zone) == today }) return@mapNotNull null
+            val sameKind = starts.filter { weekend(day(it, zone)) == weekend(today) }
+            val mins = sameKind.map { minuteOf(it, zone) }.filter { abs(it - nowMin) <= WINDOW_MIN * 2 }
+            val days = sameKind.filter { abs(minuteOf(it, zone) - nowMin) <= WINDOW_MIN * 2 }.map { day(it, zone) }.distinct().size
+            if (days < MIN_DAYS) return@mapNotNull null
+            val usual = mins.sorted()[mins.size / 2]
+            if (abs(usual - nowMin) > WINDOW_MIN) return@mapNotNull null
+            val newest = starts.maxBy { it.atMs }
+            Routine(newest.destination, newest.label, usual, days)
+        }.maxByOrNull { it.days }
+    }
+
+    /** The same place said slightly differently ("the office", "Office") is one destination. */
+    fun key(destination: String) = destination.lowercase().removePrefix("the ").trim()
+
+    private fun day(n: NavStart, zone: ZoneId): LocalDate = Instant.ofEpochMilli(n.atMs).atZone(zone).toLocalDate()
+    private fun minuteOf(n: NavStart, zone: ZoneId): Int = Instant.ofEpochMilli(n.atMs).atZone(zone).let { it.hour * MIN_PER_HOUR + it.minute }
+    private fun weekend(d: LocalDate) = d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY
+}

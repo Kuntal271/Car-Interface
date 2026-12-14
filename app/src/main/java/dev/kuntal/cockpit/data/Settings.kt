@@ -31,6 +31,7 @@ data class Settings(
     val standbyMin: Int = 0,                   // idle minutes before the clock screen; 0 = never
     val recordSessions: Boolean = false,       // write every live OBD session to sessions/*.csv (for replay on the emulator)
     val musicInWindow: Boolean = true,         // YouTube Music / YouTube open in a window over the content area, when the system allows it
+    val megRoutines: Boolean = true,           // Meg offers the route when the driver usually leaves for a place
     val spokenAlerts: Boolean = true,          // Meg says engine hot, battery not charging, fuel low and new fault codes out loud
     val splitLeft: String = SPLIT_LEFT,        // the last "side by side" pair (Apps > Side by side, or "Hey Meg, split screen"): packages
     val splitRight: String = SPLIT_RIGHT,
@@ -68,6 +69,7 @@ data class Settings(
         "perfOverlay" to perfOverlay.toString(),
         "demoData" to demoData.toString(), "bootSplash" to bootSplash.toString(), "standbyMin" to standbyMin.toString(),
         "record" to recordSessions.toString(), "musicWindow" to musicInWindow.toString(), "alerts" to spokenAlerts.toString(),
+        "routines" to megRoutines.toString(),
         "splitL" to splitLeft, "splitR" to splitRight, "nightLook" to nightLook.name,
         "homeTiles" to home.tilesText(), "homeLinks" to home.linksText(), "homeVitals" to home.vitalsText(),
     )
@@ -118,6 +120,7 @@ data class Settings(
                 recordSessions = m.bool("record", d.recordSessions),
                 musicInWindow = m.bool("musicWindow", d.musicInWindow),
                 spokenAlerts = m.bool("alerts", d.spokenAlerts),
+                megRoutines = m.bool("routines", d.megRoutines),
                 splitLeft = m["splitL"]?.takeIf { it.isNotBlank() } ?: d.splitLeft,
                 splitRight = m["splitR"]?.takeIf { it.isNotBlank() } ?: d.splitRight,
                 nightLook = NightLook.entries.firstOrNull { it.name == m["nightLook"] } ?: d.nightLook,

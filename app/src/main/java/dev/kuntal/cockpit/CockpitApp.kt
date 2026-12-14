@@ -281,6 +281,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // Later than the first frames: arming loads the ~37 MB Vosk model, which competed with cold start on the unit's SoC.
     LaunchedEffect(meg) { if (!DebugHooks.snapshot) { delay(MainActivity.MEG_START_DELAY_MS); meg.arm() } }
     CarAlertsEffect(ctx, meg, state, data, settings.spokenAlerts) { canbox.value?.odometerKm }
+    RoutinesEffect(ctx, meg, state, settings.megRoutines, data.demo)
     // Hold PICKUP on the steering wheel: Meg listens (the backup to "Hey Meg").
     LaunchedEffect(canbox) {
         var last: KeyPress? = null
@@ -384,7 +385,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     }
                     Dest.Settings -> {
                         val link by remember { derivedStateOf { state.value.link } }        // only a link change recomposes the page
-                        SettingsScreen(settings, link, { change -> vm.settings.update(change) }, settingsPage)
+                        SettingsScreen(settings, link, { change -> vm.settings.update(change) }, settingsPage, notes = meg.memos)
                         DisposableEffect(Unit) { onDispose { settingsPage = startPage } }       // the next visit opens where it used to
                     }
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })

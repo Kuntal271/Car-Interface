@@ -179,6 +179,17 @@ Each habit has a cap, so one cannot take the whole score. 90 and up is Smooth, 7
 line of advice names the habit that cost the most. Ask Meg "how was my drive?" for the same in a sentence, with the week's average,
 or put the "Drive score" tile on Home. Trips recorded before this version have no counts and show no score.
 
+## Meg's memory
+
+- **Notes**: "remember I parked on level 3", then "where did I park?". "What did I tell you about the locker?", "forget that",
+  "forget everything". Notes stay on the unit (at most 50); Settings → Meg lists them, each with a delete button.
+- **Usual trips**: Meg learns from the navigations she starts. When a place has been driven to on at least three working days (or
+  weekends) at about the same time, she offers it in the first five minutes of a drive: "Heading to Office? You usually leave
+  around 9:10. Shall I start navigation?". Once a day per place; Settings → Meg → "Usual trips" turns it off. She knows nothing
+  about traffic: that would need an online traffic service and a key.
+- **Messages**: "tell Mom we'll be late" opens the text to Mom's mobile number with the words filled in; tap send.
+- **Several at once**: "navigate to the office and call Rahul", "call Mom and then tell her I'm on the way" (up to three).
+
 ## Recording a drive for replay
 
     adb shell am start -n dev.kuntal.cockpit/.MainActivity --es set "record=true"        # debug builds; stored until set false
@@ -203,7 +214,7 @@ choose to install anyway). First start: allow the microphone, contacts and phone
 - Music is the demo player. The demo declares no notification listener: Play Protect's fraud protection (India and other regions)
   blocks a sideloaded app that does, and without one Android does not let an app see or control other apps' players.
 - **Car alerts**: about 8 s after the first start Meg announces the three demo fault codes (once; they are remembered). Ask "how's
-  the car?" for a check of the simulated readings. Settings → Display → "Meg speaks car alerts" turns the announcements off.
+  the car?" for a check of the simulated readings. Settings → Meg → "Car alerts" turns the announcements off.
 - **Fuel log**: say "filled 30 litres for 3,200", or open Trips → Trip B → "Fuel log" and log one by touch. "What's my mileage?"
   answers from the log (two demo fills are in it while Demo data is on).
 - **Service reminders**: the demo records have the PUC certificate overdue, insurance due in 14 days and the oil change in
@@ -212,4 +223,7 @@ choose to install anyway). First start: allow the microphone, contacts and phone
 - **Drive score**: the demo trips are scored (one of them is a Fair 74). Ask "how was my drive?", or open Trips and tap a trip.
 - **Home and night colours**: Home -> "Edit Home" changes the tiles, shortcuts and readings. Settings -> Display -> "Night
   colours" -> Always shows the night look at once.
+- **Meg's memory**: about 12 s after the start (once a day) Meg asks "Heading to Office? ..." from a made-up week of trips;
+  say "yes" to start navigation. "Remember I parked on level 3", then "where did I park?"; "tell Mom we'll be late" opens the
+  text ready to send.
 - The design is 16:10; on a 19.5:9 phone it is centred with dark bars at the sides.

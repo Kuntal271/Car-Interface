@@ -380,7 +380,7 @@ when it starts, then not again until it has cleared (hysteresis) and 15 minutes 
   are kept apart from the car's own. Captions show "P0420"; the voice reads it letter by letter (`SpokenForm`).
 - She waits until she is free: never during a turn or a phone call. Several waiting alerts are said most urgent first, and one that
   waited more than 10 minutes is dropped (it may no longer be true). The first alert comes 8 s after start, after her wake word.
-- Settings → Display → "Meg speaks car alerts" turns them off; the screen overlays (Overlays.kt) stay either way.
+- Settings → Meg → "Car alerts" turns them off; the screen overlays (Overlays.kt) stay either way.
 - Fuel log: Trips → Trip B card → "Fuel log". Mileage uses the full-tank method (the litres of a fill are what was burned since the
   one before, so the first fill's litres do not count); the distance is the odometer when both fills have it, else the recorded trips.
   It is honest only when each fill tops the tank up. Stored in `fuel.tsv`; Demo data adds two invented fills (14.2 km/l).
@@ -404,7 +404,7 @@ whichever limit it reaches first: a distance or a time since it was last done.
 - Distance comes from the odometer when the car reports one (Canbox): the odometer at the record is kept. Otherwise the recorded
   trips since the record are added up. Time limits use calendar months.
 - Once a day, after Meg's start-up (and after any fault-code announcement), she says a reminder when something is due or close. It
-  follows "Meg speaks car alerts" in Settings.
+  follows Settings → Meg → "Car alerts".
 - Diagnostics → the Service tile (in place of Engine load) opens the list: what each needs next, when it was last done, and a Done
   button (tap twice) that records it as done today at the current odometer. Stored in `service.tsv`; a real record replaces the
   demo one for that item.
@@ -420,6 +420,26 @@ She answers from what happened: "Maps on the left, Spotify on the right.", "I co
 system would not open windows. A pair that opened is remembered (Settings fields `splitLeft` / `splitRight`). Parser:
 `SplitPhrases` (voice/core/SplitTalk.kt); launching: `SplitLauncher` (voice/android). Details and device notes: docs/INSTALL.md,
 "Two apps side by side".
+
+#### 4.3d Memory, usual trips, messages and several commands at once (built)
+
+| Say | Does |
+| --- | --- |
+| "remember I parked on level 3 pillar B12", "remember the locker code is 4417", "locker code 4417 yaad rakhna" | keeps the note on the unit; a new parking note replaces the old one, and a note about the same thing replaces the earlier one |
+| "where did I park?", "what did I tell you about the locker?", "what's the locker code?", "what do you remember?" | says the best match back in the second person ("You told me 2 hours ago: you parked on level 3 ...") |
+| "forget that", "forget the locker code", "forget everything" | deletes the newest note, the best match, or all of them |
+| "tell Mom we'll be late", "message Rahul that I'm outside", "Mom ko bolo ki main aa raha hoon" | opens the text message to the contact's mobile number, ready to send: one tap (sending on its own would need SEND_SMS) |
+| "navigate to the office and call Rahul", "call Mom and then tell her I'm on the way", "next song then volume up" | up to three commands joined by "and", "then", "aur phir"... each part a command of its own; "her", "him", "them", "unhe" mean the person named before. A question on the way ("which Rahul?") is asked, and the rest is done after the answer |
+
+**Usual trips.** Every navigation Meg starts is logged (place, time). In the first five minutes of a drive she looks for a place
+driven to on at least 3 days of the same kind (working days or weekends) in the last 6 weeks, at a usual time (the median) within
+30 minutes of now, and not driven to yet today. She asks "Heading to Office? You usually leave around 9:10. Shall I start
+navigation?"; "yes" starts it, "no" leaves it. Each place is offered at most once a day. Settings → Meg → "Usual trips" turns it
+off; Settings → Meg lists the notes, with a delete button each.
+
+Everything is understood on the unit: there is no traffic data ("leave now to beat traffic" needs an online traffic service and a
+key) and no open-ended planning by an online model. Code: `MemoryPhrases`, `MessagePhrases`, `RoutineReplies` (voice/core),
+`Compound` (notes, messages, several commands), `FileMemoStore`, `FileNavLog`, `RoutineFinder` (data), `RoutinesEffect`.
 
 ### 4.4 Settings (every field of `Settings`)
 

@@ -16,13 +16,44 @@ object LocalGrammar {
 
     private fun rules(s: String): MegCommand? {
         commandOnTheWay(s)?.let { return rules(it) }
-        return controls(s) ?: places(s)
+        return controls(s) ?: multi(s) ?: places(s) ?: MemoryPhrases.loose(s)
     }
+
+    /** One command, never split: a part of a several-part request. */
+    private fun single(s: String): MegCommand? = (commandOnTheWay(s)?.let { single(it) }) ?: controls(s) ?: places(s)
+
+    /**
+     * "Navigate to the airport and call Rahul", "next song then volume up": split at an "and" / "then" whose next word starts a
+     * command, when every part is a command of its own. "Play rock and roll" stays one song: "roll" starts nothing.
+     */
+    private fun multi(s: String, depth: Int = 0): MegCommand.Multi? {
+        if (depth >= MAX_PARTS - 1) return null
+        return RX_JOIN.findAll(s).firstNotNullOfOrNull { m -> joined(s.substring(0, m.range.first).trim(), s.substring(m.range.last + 1).trim(), depth) }
+    }
+
+    private fun joined(left: String, right: String, depth: Int): MegCommand.Multi? {
+        if (left.isEmpty() || right.substringBefore(' ') !in STARTERS) return null
+        val first = single(left)?.takeIf { it != MegCommand.Cancel } ?: return null
+        val rest = multi(right, depth + 1)?.parts ?: single(right)?.takeIf { it != MegCommand.Cancel }?.let { listOf(it) } ?: return null
+        return MegCommand.Multi(listOf(first) + rest)
+    }
+
+    private const val MAX_PARTS = 3
+    private val RX_JOIN = Regex(" (?:and then|and also|and|then|after that|aur phir|phir|uske baad) ")
+    private val STARTERS = setOf(
+        "play", "call", "phone", "dial", "ring", "navigate", "open", "show", "set", "volume", "go", "take", "skip", "pause", "tell", "message",
+        "text", "msg", "send", "remember", "note", "find", "add", "stop", "next", "previous", "mute", "unmute", "turn", "search", "resume",
+        "louder", "quieter", "whatsapp", "sms",
+    )
 
     /** Commands about the car and the player, tried first: their phrases are fixed and must never become a search. */
     private fun controls(s: String): MegCommand? =
-        CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?:
-            CarPhrases.parse(s) ?: ServicePhrases.parse(s) ?: DrivePhrases.parse(s) ?: SplitPhrases.parse(s) ?: goHome(s) ?: openScreen(s)
+        CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: talk(s) ?: goHome(s) ?: openScreen(s)
+
+    /** The phrase books of the car, the service log, driving, notes, messages and split view. */
+    private fun talk(s: String): MegCommand? =
+        CarPhrases.parse(s) ?: ServicePhrases.parse(s) ?: DrivePhrases.parse(s) ?: MemoryPhrases.parse(s) ?: MessagePhrases.parse(s) ?:
+            SplitPhrases.parse(s)
 
     /** Then the ones that carry a name: a contact, a video, a place nearby, a song, a destination. */
     private fun places(s: String): MegCommand? {

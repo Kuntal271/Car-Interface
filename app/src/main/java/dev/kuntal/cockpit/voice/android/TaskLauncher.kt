@@ -129,11 +129,17 @@ class TaskLauncher(
         if (opts == null) Outcome.Missing else Outcome.Refused
     }
 
-    private fun start(i: Intent): Boolean = launch(i, null) == Outcome.Started
+    internal fun start(i: Intent): Boolean = launch(i, null) == Outcome.Started
 
     companion object {
         /** YouTube (videos). Meant for TaskSpecs (voice/core) once Meg searches YouTube; kept here until then. */
         const val YOUTUBE = TaskSpecs.YOUTUBE
         const val YOUTUBE_MUSIC = TaskSpecs.YOUTUBE_MUSIC
     }
+}
+
+/** Opens the text message to [number] with [body] written in; the driver taps send (sending by itself needs SEND_SMS). */
+fun TaskLauncher.message(number: String, body: String): Handoff {
+    val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number))).putExtra("sms_body", body)
+    return if (start(i)) Handoff.NeedsTap else Handoff.NoApp
 }

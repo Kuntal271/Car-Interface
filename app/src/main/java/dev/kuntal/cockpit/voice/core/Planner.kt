@@ -20,12 +20,18 @@ sealed interface Effect {
     data class MarkServiced(val item: String) : Effect
     /** The launcher decides what she says (which apps, or why not), so the planned reply is empty. */
     data class Split(val left: String?, val right: String?) : Effect
+    /** Keep a note; it replaces older notes on the same subject. */
+    data class Remember(val text: String) : Effect
+    data class Forget(val ids: Set<Long>) : Effect
+    /** Open the text message to [number], written and ready to send. */
+    data class Message(val number: String, val body: String) : Effect
 }
 
 /** A choice or yes/no Meg asks about, answered by voice. */
 sealed interface Question {
     val options: List<Option> get() = emptyList()
-    data class PickContact(val contacts: List<Contact>) : Question {
+    /** Which contact: to call, or to send [message] to when it is not null. */
+    data class PickContact(val contacts: List<Contact>, val message: String? = null) : Question {
         // Two contacts with the same name ("Rahul", "Rahul") are told apart by their number, not only "Mobile" twice.
         override val options get() = contacts.take(3).let { shown ->
             shown.map { c ->
@@ -38,6 +44,10 @@ sealed interface Question {
     data class PickNumber(val contact: Contact) : Question {
         override val options get() = contact.byType().take(3).map { Option(it.type.label(), PhoneFormat.pretty(it.number)) }
     }
+    /** Yes or no; yes carries out [then]. */
+    data class Confirm(val then: MegCommand, val yes: String, val no: String) : Question {
+        override val options get() = listOf(Option("Yes", yes), Option("No", no))
+    }
 }
 
 data class Option(val title: String, val detail: String)
@@ -45,7 +55,14 @@ data class Option(val title: String, val detail: String)
 sealed interface Outcome {
     /** Do [effects], say [says]. [nav] is the navigation session after this turn (unchanged when null and [clearNav] is false). */
     data class Done(val effects: List<Effect>, val says: String, val nav: NavSession? = null, val clearNav: Boolean = false) : Outcome
-    data class Ask(val says: String, val hint: String, val question: Question) : Outcome
+    /**
+     * Ask [question]. [before]: effects of the earlier parts of a several-part request, carried out first; [after]: its later parts,
+     * carried out once the question is answered. [nav]: the navigation session the earlier parts left.
+     */
+    data class Ask(
+        val says: String, val hint: String, val question: Question,
+        val before: List<Effect> = emptyList(), val after: List<MegCommand> = emptyList(), val nav: NavSession? = null,
+    ) : Outcome
     data class Say(val says: String) : Outcome
     data object Close : Outcome
 }
@@ -63,6 +80,9 @@ data class PlanContext(
     val fuel: () -> FuelFacts? = { null },
     val service: () -> List<ServiceLine>? = { null },
     val drive: () -> DriveFacts? = { null },
+    /** Meg's notes and the time now, read only when a note is asked about. */
+    val memos: () -> List<Memo> = { emptyList() },
+    val nowMs: () -> Long = { 0L },
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -73,7 +93,7 @@ const val MAX_VOLUME_DEFAULT = 30
  */
 object Planner {
     /** At most this many answer cards: three fit across the screen and are easy to say ("first", "second", "third"). */
-    private const val MAX_CHOICES = 3
+    internal const val MAX_CHOICES = 3
 
     fun plan(cmd: MegCommand, ctx: PlanContext): Outcome {
         val r = Replies(ctx.lang)
@@ -114,6 +134,13 @@ object Planner {
                 listOf(Effect.MarkServiced(cmd.item)),
                 ServiceReplies(ctx.lang).marked(cmd.item, ServiceItems.everyKm(cmd.item), ServiceItems.everyMonths(cmd.item)),
             )
+            is MegCommand.Remember -> Outcome.Done(
+                listOf(Effect.Remember(cmd.text)), MemoryReplies(ctx.lang).saved(cmd.text, Memory.replaced(ctx.memos(), cmd.text).isNotEmpty()),
+            )
+            is MegCommand.Recall -> Compound.recall(cmd, ctx, r)
+            is MegCommand.Forget -> Compound.forget(cmd, ctx)
+            is MegCommand.Message -> Compound.message(cmd, ctx, r)
+            is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
             MegCommand.Yes, is MegCommand.Pick -> Outcome.Say(r.notSure())
         }
@@ -134,20 +161,29 @@ object Planner {
         val a = LocalGrammar.parseAnswer(text)
         if (a == MegCommand.Cancel || a == MegCommand.No) return Outcome.Say(r.okayLeftIt())
         return when (q) {
-            is Question.PickContact -> {
-                val pick = (a as? MegCommand.Pick)?.index?.let { q.contacts.getOrNull(it) }
-                    ?: ContactMatch.match(text, q.contacts).singleOrNull()
-                    ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
-                dial(pick, r)
-            }
-            is Question.PickNumber -> {
-                val n = text.lowercase()
-                val num = (a as? MegCommand.Pick)?.index?.let { q.contact.byType().getOrNull(it) }
-                    ?: q.contact.numbers.firstOrNull { p -> TYPE_WORDS[p.type].orEmpty().any { it in n } }
-                    ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichNumber(q.contact), r.hintNumber(q.contact), q)
-                Outcome.Done(listOf(Effect.Call(num.number)), r.calling(q.contact.name, num.type))
+            is Question.PickContact -> pickContact(q, a, text, ctx, r)
+            is Question.PickNumber -> pickNumber(q, a, text, ctx, r)
+            is Question.Confirm -> when {
+                a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 -> plan(q.then, ctx)
+                (a as? MegCommand.Pick)?.index == 1 -> Outcome.Say(RoutineReplies(ctx.lang).okay())
+                else -> newCommand(a, text, ctx) ?: Outcome.Ask(RoutineReplies(ctx.lang).yesOrNo(), r.hintYesNo(), q)
             }
         }
+    }
+
+    private fun pickContact(q: Question.PickContact, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
+        val pick = (a as? MegCommand.Pick)?.index?.let { q.contacts.getOrNull(it) }
+            ?: ContactMatch.match(text, q.contacts).singleOrNull()
+            ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
+        return if (q.message != null) Compound.text(pick, q.message, r) else dial(pick, r)
+    }
+
+    private fun pickNumber(q: Question.PickNumber, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
+        val n = text.lowercase()
+        val num = (a as? MegCommand.Pick)?.index?.let { q.contact.byType().getOrNull(it) }
+            ?: q.contact.numbers.firstOrNull { p -> TYPE_WORDS[p.type].orEmpty().any { it in n } }
+            ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichNumber(q.contact), r.hintNumber(q.contact), q)
+        return Outcome.Done(listOf(Effect.Call(num.number)), r.calling(q.contact.name, num.type))
     }
 
     /** Not an answer at all but a command of its own, planned as a fresh turn; null when it is neither (then she asks again). */

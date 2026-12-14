@@ -59,6 +59,19 @@ sealed interface MegCommand {
     data class MarkServiced(val item: String) : MegCommand
     /** Two apps side by side; null names mean the last pair (Maps and YouTube Music until another is picked). */
     data class Split(val left: String? = null, val right: String? = null) : MegCommand
+    /** "Remember I parked on level 3": [text] as said, kept on the unit. */
+    data class Remember(val text: String) : MegCommand
+    /**
+     * "Where did I park", "what's the locker code": the note about [query] (all of them when null). [loose]: a general question
+     * ("what's the ...") that is only hers when a note matches.
+     */
+    data class Recall(val query: String?, val loose: Boolean = false) : MegCommand
+    /** "Forget that" (the newest note, [query] null), "forget the locker code", "forget everything" ([all]). */
+    data class Forget(val query: String?, val all: Boolean = false) : MegCommand
+    /** "Tell Mom we'll be late": [name] when the grammar knows it, else [text] starts with the name ("mom we ll be late"). */
+    data class Message(val text: String, val name: String? = null) : MegCommand
+    /** Several commands said as one ("navigate to the airport and call Rahul"), carried out in order. */
+    data class Multi(val parts: List<MegCommand>) : MegCommand
     data object Cancel : MegCommand
     data object Yes : MegCommand
     data object No : MegCommand

@@ -9,6 +9,9 @@ import dev.kuntal.cockpit.voice.core.CallWatch
 import dev.kuntal.cockpit.voice.core.CarFacts
 import dev.kuntal.cockpit.voice.core.MAX_VOLUME_DEFAULT
 import dev.kuntal.cockpit.voice.core.Effect
+import dev.kuntal.cockpit.data.FileMemoStore
+import dev.kuntal.cockpit.data.FileNavLog
+import dev.kuntal.cockpit.data.NavStart
 import dev.kuntal.cockpit.voice.core.DriveFacts
 import dev.kuntal.cockpit.voice.core.FuelFacts
 import dev.kuntal.cockpit.voice.core.Lang
@@ -21,6 +24,7 @@ import dev.kuntal.cockpit.voice.core.NavSession
 import dev.kuntal.cockpit.voice.core.OffMain
 import dev.kuntal.cockpit.voice.core.Outcome
 import dev.kuntal.cockpit.voice.core.PlanContext
+import dev.kuntal.cockpit.voice.core.Compound
 import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Question
 import dev.kuntal.cockpit.voice.core.ReplyGate
@@ -91,7 +95,12 @@ class MegController(private val ctx: Context) {
     private val offMain = OffMain(Executors.newSingleThreadExecutor { r -> Thread(r, "meg-plan").apply { isDaemon = true } }) { main.post(it) }
 
     private var nav: NavSession? = null
+    /** Her notes and the navigations she started (for routines): files of the app's own, on the unit. */
+    val memos = FileMemoStore(java.io.File(ctx.filesDir, "meg-notes.tsv"))
+    val navLog = FileNavLog(java.io.File(ctx.filesDir, "meg-navigations.tsv"))
     private var question: Question? = null
+    /** The rest of a several-part request, carried out once [question] is answered. */
+    private var after: List<MegCommand> = emptyList()
     private var questionLang = Lang.En
     private var misses = 0
     private var byVoice = false                // this turn was opened by the wake word, not a tap or the key: see [ReplyGate]
@@ -120,7 +129,7 @@ class MegController(private val ctx: Context) {
         speaker.prepare()                                   // the voice engine starts while the driver speaks, not at app start
         wake.pause()
         callWatch.start()
-        if (!answering) { question = null; misses = 0; this.byVoice = byVoice }
+        if (!answering) { question = null; after = emptyList(); misses = 0; this.byVoice = byVoice }
         _ui.value = MegUi.Listening("", answering)
         // No recogniser installed: say so, not "quick commands only".
         if (!speech.available) { finishWith("", Replies(questionLang).noRecognizer(), questionLang); return }
@@ -146,7 +155,8 @@ class MegController(private val ctx: Context) {
         val plan: () -> Outcome
         if (q != null) {
             question = null; lang = questionLang
-            val c = context(lang); plan = { Planner.answer(q, text, c) }
+            val rest = after; after = emptyList()
+            val c = context(lang); plan = { Compound.then(Planner.answer(q, text, c), rest, c) }
         } else {
             val spoken = LocalGrammar.detectLang(text)              // once: it normalises the whole text
             val parsed = LocalGrammar.parse(text, spoken)
@@ -192,11 +202,13 @@ class MegController(private val ctx: Context) {
             is Outcome.Done -> {
                 val problem = out.effects.firstNotNullOfOrNull { run(it, r) }
                 if (out.clearNav) nav = null
-                out.nav?.let { nav = it }
+                out.nav?.let { started(it); nav = it }
                 finishWith(heard, problem ?: out.says, lang)
             }
             is Outcome.Ask -> {
-                question = out.question; questionLang = lang
+                out.before.forEach { run(it, r) }
+                out.nav?.let { started(it); nav = it }
+                question = out.question; questionLang = lang; after = out.after
                 _ui.value = MegUi.Asking(heard, out.says, out.hint, out.question.options)
                 val t = turn
                 speaker.speak(out.says, lang) { main.post { if (t == turn) begin(answering = true) } }
@@ -232,11 +244,19 @@ class MegController(private val ctx: Context) {
         is Effect.LogFuel -> withHost(r) { h ->
             if (!h.clockSet()) r.clockNotSet() else if (h.logFuel(e.litres, e.rupees, e.odoKm)) null else r.failed("the fuel log")
         }
+        is Effect.Remember -> { memos.add(e.text, System.currentTimeMillis()); null }
+        is Effect.Forget -> { memos.delete(e.ids); null }
+        is Effect.Message -> when (launcher.message(e.number, e.body)) { Handoff.NoApp -> r.failed("Messages"); else -> null }
         is Effect.PlayFromSearch -> when (launcher.playFromSearch(e.query, e.pkg)) {
             Handoff.Done -> null
             Handoff.NeedsTap -> r.searchOpened(Planner.titleCase(e.query))        // only the web search opened: nothing plays yet
             Handoff.NoApp -> r.failed("YouTube Music")
         }
+    }
+
+    /** A new route (not a stop added to one) goes into the log routines are learned from. */
+    private fun started(n: NavSession) {
+        if (n.stops.isEmpty() && n != nav) navLog.add(NavStart(System.currentTimeMillis(), n.destination, n.label))
     }
 
     private inline fun withHost(r: Replies, act: (MegHost) -> String?): String? = host.let { h -> if (h == null) r.appClosed() else act(h) }
@@ -246,6 +266,7 @@ class MegController(private val ctx: Context) {
         return PlanContext(
             lang, contacts = { ContactsReader.read(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
             car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() }, drive = { h?.drive() },
+            memos = { memos.all() }, nowMs = { System.currentTimeMillis() },
         )
     }
 
@@ -267,6 +288,23 @@ class MegController(private val ctx: Context) {
         speaker.speak(says, Lang.En) { main.postDelayed({ if (t == turn) close() }, LINGER_MS) }
     }
 
+    /**
+     * Meg asks first (a routine trip): [says] is spoken, then she listens for the answer to [q] as in any turn. Only when
+     * [canAnnounce]. False when she could not ask now.
+     */
+    fun offer(says: String, q: Question, lang: Lang = Lang.En): Boolean {
+        if (!canAnnounce || !speech.available) return false
+        val t = ++turn
+        wake.pause()
+        callWatch.start()
+        speaker.prepare()
+        byVoice = false; misses = 0
+        question = q; questionLang = lang; after = emptyList()
+        _ui.value = MegUi.Asking("", says, Replies(lang).hintYesNo(), q.options)
+        speaker.speak(says, lang) { main.post { if (t == turn) begin(answering = true) } }
+        return true
+    }
+
     private fun finishWith(heard: String, says: String, lang: Lang) {
         val t = turn
         _ui.value = MegUi.Speaking(heard, says)
@@ -275,7 +313,7 @@ class MegController(private val ctx: Context) {
 
     private fun close() {
         callWatch.stop()
-        speech.stop(); speaker.stop(); question = null           // cancel while she talks: she stops talking too
+        speech.stop(); speaker.stop(); question = null; after = emptyList()           // cancel while she talks: she stops talking too
         _ui.value = MegUi.Idle
         wake.start()
     }
