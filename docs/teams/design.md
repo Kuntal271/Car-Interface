@@ -36,7 +36,7 @@ storm over every component, drags far outside a slider, both night palettes and 
 - **States.** One press look for all (squeeze 4 % and dim to 80 %, the whole pill; it used to be only `PillBtn`'s label), snapping
   under Reduced motion; disabled looks for `PillBtn`, `OptionChip`, `Stepper` ends, `ToggleSwitch`, `IconBtn`, `LinkBtn`. Semantics:
   buttons, tabs and radio buttons with selected state, switches with on/off, named icon buttons.
-- **Components.** Slider segments run on the knob's track (the knob marks the end of the lit run); the switch knob slides and takes
+- **Components.** The Ford oval dims with the night look (brand colours kept). Slider segments run on the knob's track (the knob marks the end of the lit run); the switch knob slides and takes
   the accent's label colour; stacked steppers share a right edge; one icon line weight at every size; ISO fog lamp icon.
 - **New pieces** (all additive): `StatusTag`, `LinkBtn`, `IconBtn`, `SettingToggle`, `SectionLabel`, `Stepper(..., canMinus,
   canPlus)`, `ToggleSwitch(x, y, on, label, enabled)`, `Icon(..., contentDescription)`, `SettingRow(..., helpWidth)`,
@@ -78,7 +78,6 @@ earlier versions stored; never rename an id. Until that hookup merges, `paletteF
 
 ## Still weak
 
-- The Ford oval does not dim at night (brand colours; it is the brightest thing on the night Standby screen).
 - No focus ring or D-pad / rotary handling in the shared components; no keyboard steps on `SegSlider`.
 - Cards on Midnight, Aurora and OLED differ from the background by 1.05-1.07:1 and rely on their hairline.
 - Light looks get no card shadow (the white sheen on cards does nothing on Daylight); Daylight cards are separated by colour and
