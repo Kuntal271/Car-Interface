@@ -254,7 +254,8 @@ class HomeStormTest {
             if (it % 10 == 0) { idle(16); c.get().window.decorView.let { v -> v.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888))) } }
         }
         idle(400)
-        repeat(20) { ctl!!.current.value?.let(ctl!!.dismiss); idle(16) }
+        // 1.6 s apart: a fuel or battery banner takes a tap only once it has been on screen 1.5 s (PM r2 N6)
+        repeat(20) { ctl!!.current.value?.let(ctl!!.dismiss); idle(1_600) }
         idle(31_000)            // past every time-to-live
         assertEquals("nothing left on screen (coolant reminder aside)", null, ctl!!.current.value)
         c.pause().stop().destroy(); idle(16)

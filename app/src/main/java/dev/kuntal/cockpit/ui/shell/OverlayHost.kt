@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -47,6 +49,7 @@ import dev.kuntal.cockpit.ui.components.SegSlider
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
+import dev.kuntal.cockpit.ui.components.pill
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -174,7 +177,7 @@ private fun <T> rememberUpdatedStateOf(v: T): State<T> = androidx.compose.runtim
 @Composable
 fun OverlayLayer(ctl: OverlayCtl, onAnswer: (Overlay) -> Unit, onDecline: (Overlay) -> Unit, modifier: Modifier = Modifier) {
     val quick = ctl.quickOpen.value
-    val shown = ctl.shown.value.filterNot { quick && it.lane == Lane.Toast }
+    val shown = drawnOverlays(ctl.shown.value, quick)
     val b = ctl.banner.value
     if (shown.isEmpty() && b == null) return
     Box(modifier.fillMaxSize()) {
@@ -195,6 +198,20 @@ private fun SafetyLane(b: Overlay) {
         else -> Unit
     }
 }
+
+/**
+ * What the layer draws: while the quick panel is open its sliders are where the toasts would be, so toasts wait; notices stay (the
+ * panel raises its own, "Wi-Fi settings aren't available").
+ */
+internal fun drawnOverlays(shown: List<Overlay>, quickOpen: Boolean) = shown.filterNot { quickOpen && it.lane == Lane.Toast }
+
+/**
+ * The notice band, y 480 to 536, centred across the content area: the one band clear of everything a notice must not cover. It is
+ * under the quick panel's card (which ends at 468 at its lowest), over Meg's caption (from 560) and the fuel / battery banners (708),
+ * away from the safety banner (64 to 140) and the call card's buttons (312 to 388). A coolant card, drawn after it, covers it.
+ */
+internal const val NOTICE_Y = 480
+internal const val NOTICE_H = 56
 
 /** "70 km" or "43 mi": a range in the distance unit that goes with the speed unit. */
 private fun range(km: Int, u: SpeedUnit) = "${Fmt.whole(Units.distance(km.toDouble(), u))} ${if (u == SpeedUnit.KMH) "km" else "mi"}"
@@ -282,12 +299,21 @@ private fun Slot(o: Overlay, onDismiss: (Overlay) -> Unit, onAnswer: (Overlay) -
                     Icon(Ic.Camera, 40, p.cyan)
                 }
             }
-            is Overlay.Notice -> Row(
-                Modifier.at(TOAST_X, TOAST_Y + 14).size(TOAST_W.dp, 60.dp).background(p.s2, RoundedCornerShape(50)).padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-            ) { Txt(o.text, 22, 26, p.text, weight = FontWeight.SemiBold) }
+            is Overlay.Notice -> NoticePill(o.text)
             is Overlay.DoorMoving, is Overlay.CoolantReminder -> Unit     // drawn in the safety lane
         }
+    }
+}
+
+/** A short notice: a pill as wide as its words (at least 360), centred in the notice band. Touches pass through it. */
+@Composable
+private fun NoticePill(text: String) {
+    val p = LocalPalette.current
+    Box(Modifier.at(24, NOTICE_Y).size(1120.dp, NOTICE_H.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.height(NOTICE_H.dp).widthIn(min = 360.dp).pill(fill = p.s2, border = p.hair).padding(horizontal = 28.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) { Txt(text, 20, 24, p.text, weight = FontWeight.SemiBold) }
     }
 }
 

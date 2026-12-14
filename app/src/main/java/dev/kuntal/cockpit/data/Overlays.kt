@@ -11,8 +11,8 @@ import kotlin.math.roundToInt
  * the driver acknowledged it) have their own lane, so an incoming call can never hide them.
  */
 
-/** Where an overlay is drawn, in drawing order (later lanes cover earlier ones). */
-enum class Lane { Bottom, Hint, Toast, Card, Safety }
+/** Where an overlay is drawn, in drawing order (later lanes cover earlier ones: a modal card covers a notice). */
+enum class Lane { Bottom, Hint, Toast, Notice, Card, Safety }
 
 sealed class Overlay(val priority: Int, val ttlMs: Long?, val kind: String) {
     data class Volume(val level: Int, val max: Int, val muted: Boolean = false) : Overlay(5, 1_500, "volume")
@@ -35,7 +35,8 @@ sealed class Overlay(val priority: Int, val ttlMs: Long?, val kind: String) {
     val safetyBanner: Boolean get() = this is DoorMoving || this is CoolantReminder
 
     val lane: Lane get() = when (this) {
-        is Volume, is ClimateChange, is Notice -> Lane.Toast
+        is Volume, is ClimateChange -> Lane.Toast
+        is Notice -> Lane.Notice
         is LowBattery, is LowFuel -> Lane.Bottom
         is ShiftUp -> Lane.Hint
         is CoolantHigh, is IncomingCall, is Reverse -> Lane.Card
@@ -82,7 +83,11 @@ class OverlayQueue {
      */
     fun dismiss(target: Overlay, nowMs: Long) {
         items.settle(nowMs)
-        val o = items.firstOrNull { it.o.kind == target.kind && !it.o.safetyBanner }?.o ?: return
+        val e = items.firstOrNull { it.o.kind == target.kind && !it.o.safetyBanner } ?: return
+        // a fuel or battery banner lies over Home's shortcut row: a tap in its first moments is a finger on its way to a shortcut,
+        // not a dismiss (it is swallowed, and the warning, raised once per episode, is not lost unread)
+        if (e.o.lane == Lane.Bottom && e.onScreenFor(nowMs) < BANNER_READ_MS) return
+        val o = e.o
         if (o is Overlay.CoolantHigh) show(Overlay.CoolantReminder(o.tempC), nowMs) else clear(o.kind, nowMs)
     }
 
@@ -111,10 +116,19 @@ class OverlayQueue {
 
 /** One queued overlay: [left] is its remaining time while it waits off screen, [until] its deadline while it is on screen. */
 private class QueueEntry(val o: Overlay, val seq: Long, var left: Long?, var until: Long? = null) {
+    /** How long it has been on screen so far (a timed overlay; an untimed one counts as long seen). */
+    fun onScreenFor(nowMs: Long): Long {
+        val ttl = o.ttlMs ?: return Long.MAX_VALUE
+        return ttl - (until?.let { it - nowMs } ?: left ?: ttl)
+    }
+
     companion object {
         val ORDER = compareBy<QueueEntry> { it.o.priority }.thenBy { if (it.o.modal) 0 else 1 }.thenByDescending { it.seq }
     }
 }
+
+/** A banner must have been on screen this long before a tap can put it away. */
+private const val BANNER_READ_MS = 1_500L
 
 private fun List<QueueEntry>.winners(): List<QueueEntry> = Lane.entries.mapNotNull { l -> filter { it.o.lane == l }.minWithOrNull(QueueEntry.ORDER) }
 
