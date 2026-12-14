@@ -180,7 +180,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val controls = rememberQuickControls()
     val forcedOverlay = remember { if (DebugHooks.snapshot) SnapshotFixtures.overlayFor(DebugHooks.screen) else null }
     val overlay = rememberOverlay(state, canbox, data.demo, volume, screen, quick, forcedOverlay, settings)
-    var notice by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf(vm.takeStartNotice()) }
     // Trip export: the system save dialog (USB stick, Downloads...), or the app's own folder when the unit has no such dialog.
     // The pending trips are saved as ids (STRESS-17): the dialog's answer can arrive after a rotation or a process death.
     var pendingExport by rememberPendingExport()

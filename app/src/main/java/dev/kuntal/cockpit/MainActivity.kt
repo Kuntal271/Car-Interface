@@ -131,3 +131,55 @@ class MainActivity : ComponentActivity() {
         c.hide(WindowInsetsCompat.Type.systemBars())
     }
 }
+
+/**
+ * The process's Application. Its only job is to install [CrashRecord] before anything else runs: Meg's service can start the
+ * process without the activity (Android restarts a sticky service on its own), and a crash there was lost with the process.
+ */
+class CockpitApplication : android.app.Application() {
+    override fun onCreate() {
+        super.onCreate()
+        CrashRecord.install(java.io.File(filesDir, CrashRecord.FILE))
+    }
+}
+
+/**
+ * A crash is written to a file, then handed on to the handler that was there before, so the app still stops (a launcher that
+ * carried on after an unknown error could show a frozen speed as live). Nothing is hidden: the next start tells the owner once,
+ * logcat has the trace as always, and the file stays for `adb pull` (renamed to [SEEN] once told).
+ */
+object CrashRecord {
+    const val FILE = "last-crash.txt"
+    const val SEEN = "last-crash-seen.txt"
+    private const val MAX_CHARS = 32_000
+
+    fun install(file: java.io.File) {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        if (previous is Recorder) return                        // once per process
+        Thread.setDefaultUncaughtExceptionHandler(Recorder(file, previous))
+    }
+
+    /** What the file says: when, on which thread, and the whole chain of causes. Bounded, so a deep recursion cannot fill the disk. */
+    fun text(thread: String, e: Throwable, atMs: Long): String {
+        val trace = java.io.StringWriter().also { e.printStackTrace(java.io.PrintWriter(it)) }.toString()
+        return "time $atMs\nthread $thread\n$trace".take(MAX_CHARS)
+    }
+
+    /** True once after a run that crashed: the record is renamed to [SEEN] so it is told only once (and still there to read). */
+    fun takeEarlier(dir: java.io.File): Boolean {
+        val f = java.io.File(dir, FILE)
+        if (!f.isFile) return false
+        val seen = java.io.File(dir, SEEN)
+        seen.delete()
+        if (!f.renameTo(seen)) f.delete()
+        return true
+    }
+
+    private class Recorder(private val file: java.io.File, private val previous: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
+        override fun uncaughtException(t: Thread, e: Throwable) {
+            // Writing must never replace the real crash with its own: a full or read-only disk is ignored here.
+            try { file.writeText(text(t.name, e, System.currentTimeMillis())) } catch (_: java.io.IOException) { } catch (_: SecurityException) { }
+            previous?.uncaughtException(t, e)
+        }
+    }
+}
