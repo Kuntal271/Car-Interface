@@ -25,6 +25,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -59,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kuntal.cockpit.data.Artwork
 import dev.kuntal.cockpit.data.MediaFmt
 import dev.kuntal.cockpit.data.MediaSearch
+import dev.kuntal.cockpit.voice.core.TaskSpecs
 import dev.kuntal.cockpit.data.MediaKind
 import dev.kuntal.cockpit.data.LibRow
 import dev.kuntal.cockpit.data.LibraryState
@@ -105,24 +110,27 @@ fun MediaRoute(
     // only "is there a player" matters here: a position tick must not recompose this branch (MediaScreen reads its own leaves)
     val empty by remember { derivedStateOf { st.value == null } }
     val needsAccess by (media?.accessNeeded ?: noAccess).collectAsStateWithLifecycle()
+    // the last searches live here, above every card that shows the search box: a search switches to Up next (or a player
+    // appears on the waiting card), which leaves the box, and the list must still be there next time
+    val recent = rememberSaveable(saver = SearchHistory.Saver) { SearchHistory() }
     when {
         media != null && needsAccess -> Waiting(
             music, Ic.Key, "Allow media access",
             "Android shows other players' sessions only to apps with notification access. Allow it for Cockpit once; it reads " +
                 "only Google Maps' navigation card, nothing else. If the switch is greyed out: App info, \u22EE, Allow restricted settings.",
-            "Allow access", onGrantAccess, modifier,
+            "Allow access", onGrantAccess, recent, modifier,
         )
-        media != null && !empty -> MediaScreen(media, volume, eqPreset, onSound, onRadio, music)
+        media != null && !empty -> MediaScreen(media, volume, eqPreset, onSound, onRadio, music, recent)
         // YouTube Music when it is there (the generic music player is often another app), else the unit's own player
         music.installed -> Waiting(
             music, Ic.Music, "Nothing playing",
             "No player has shared a session yet. Start music in YouTube Music or any player and it shows up here.",
-            "Open YouTube Music", music.onShow, modifier,
+            "Open YouTube Music", music.onShow, recent, modifier,
         )
         else -> Waiting(
             music, Ic.Music, "Nothing playing",
             "No player has shared a session yet. Start music in the player app and it shows up here.",
-            "Open the music player", onOpenPlayer, modifier,
+            "Open the music player", onOpenPlayer, recent, modifier,
         )
     }
 }
@@ -130,7 +138,8 @@ fun MediaRoute(
 private const val SEEK_SETTLE_MS = 150L
 /** How long the dragged place stays drawn after the seek went out, while the player answers with its new position. */
 private const val SEEK_SHOW_MS = 600L
-private const val YTM = "YouTube Music"
+/** YouTube Music, known by its package (its label differs by language and version). */
+private const val YTM = TaskSpecs.YOUTUBE_MUSIC
 
 private val noAccess = kotlinx.coroutines.flow.MutableStateFlow(false)
 
@@ -139,7 +148,10 @@ private val noAccess = kotlinx.coroutines.flow.MutableStateFlow(false)
  * shares its library, the library stands beside the card: with nothing playing it is the quickest way to start something.
  */
 @Composable
-private fun Waiting(music: MusicApp, ic: Ic, title: String, body: String, action: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
+private fun Waiting(
+    music: MusicApp, ic: Ic, title: String, body: String, action: String, onAction: () -> Unit, recent: SearchHistory,
+    modifier: Modifier = Modifier,
+) {
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<LibraryState>(LibraryState.Unavailable) }
     val lib by (music.library?.state ?: none).collectAsStateWithLifecycle()
     val ready = lib as? LibraryState.Ready
@@ -150,8 +162,9 @@ private fun Waiting(music: MusicApp, ic: Ic, title: String, body: String, action
         val w = if (browse) 650 else 1120
         val x = 24 + (w - 280) / 2
         WaitingCard(24, 80, w, 696, ic, title, body)
-        PillBtn(x, 580, 280, action, onAction, ic = ic, primary = true)
-        if (!music.installed) PillBtn(x, 652, 280, "Get YouTube Music", music.onGet, ic = Ic.Music, size = 19)
+        // low in the card: the narrower card's text runs to five lines and must never reach the buttons
+        PillBtn(x, 636, 280, action, onAction, ic = ic, primary = true)
+        if (!music.installed) PillBtn(x, 704, 280, "Get YouTube Music", music.onGet, ic = Ic.Music, size = 19)
         if (browse) {
             Box(Modifier.at(698, 80).size(446.dp, 696.dp).card())
             val tabs = listOfNotNull(Panel.Search.takeIf { music.installed }, Panel.Library.takeIf { ready != null })
@@ -160,7 +173,7 @@ private fun Waiting(music: MusicApp, ic: Ic, title: String, body: String, action
             if (tabs.size > 1) TabPills(718, 92, tabs, panel, { it.label }, h = 40) { chosen = it }
             else Txt(panel.label, 26, 29, LocalPalette.current.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
             if (panel == Panel.Library) LibraryList(ready?.rows.orEmpty()) { id -> music.library?.play(id) }
-            else SearchPane { q -> if (ready != null) music.library?.playSearch(q) else music.onSearch(q) }
+            else SearchPane(recent) { q -> if (ready != null) music.library?.playSearch(q) else music.onSearch(q) }
         }
     }
 }
@@ -170,9 +183,9 @@ private fun Waiting(music: MusicApp, ic: Ic, title: String, body: String, action
  * [MediaRoute] shows this only while there is something to show; the reasons there is not are its waiting cards.
  */
 @Composable
-fun MediaScreen(
+private fun MediaScreen(
     media: MediaSource, volume: SystemVolume, eqPreset: String?,
-    onSound: () -> Unit, onRadio: () -> Unit, music: MusicApp,
+    onSound: () -> Unit, onRadio: () -> Unit, music: MusicApp, recent: SearchHistory,
 ) {
     val st = media.state.collectAsStateWithLifecycle()
     val kind by remember { derivedStateOf { st.value?.kind ?: MediaKind.Bluetooth } }
@@ -194,12 +207,12 @@ fun MediaScreen(
         NowPlaying(media, st)
         // Under the art, inside the card: YouTube Music in front (its Song / Video switch) while it is the player, or its store page
         // while it is missing and only the demo plays. Another app playing gets neither: the chip would be about a different app.
-        val ytm by remember { derivedStateOf { st.value?.app == YTM } }
+        val ytm by remember { derivedStateOf { st.value?.pkg == YTM } }
         if (music.installed && (ytm || demo)) OptionChip(46, 497, 140, "Video", Ic.Video, false, music.onShow, h = 36)
         else if (!music.installed && demo) OptionChip(46, 497, 290, "Get YouTube Music", Ic.Music, false, music.onGet, h = 36)
         VolumeAndOptions(media, st, volume, eqPreset, onSound)
         // the demo plays invented tracks: a library row would start real music behind it
-        RightPanel(media, st, music, demo)
+        RightPanel(media, st, music, demo, recent)
     }
 }
 
@@ -260,11 +273,14 @@ private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
         if (e != null) Txt(e, 19, 21, p.warn, Modifier.at(360, 365).width(292.dp), weight = FontWeight.SemiBold)
         else LiveTxt({ st.value?.track?.let { t -> t.album.takeIf { it != t.artist } }.orEmpty() }, 19, 21, p.dim, Modifier.at(360, 365).width(292.dp))
         // a live stream (no length) or a player without seeking: the bar shows progress but a tap does nothing
-        // A drag reports every move; the player gets one seek per [SEEK_SETTLE_MS] (the last place), not dozens a second over IPC.
+        // A drag reports every move; the player gets one seek once the finger rests [SEEK_SETTLE_MS] (the last place), not dozens a
+        // second over IPC.
         // While a seek is on its way the bar shows where the finger put it, not the player's old position snapping back.
         val scope = rememberCoroutineScope()
         val pending = remember { arrayOfNulls<Job>(1) }
         val dragged = remember { mutableStateOf<Float?>(null) }
+        val track by remember { derivedStateOf { st.value?.track } }
+        LaunchedEffect(track) { pending[0]?.cancel(); dragged.value = null }     // a new track: no seek or knob left over from the old one
         SegSlider(360, 397, 292, 10, 40, frac = { dragged.value ?: st.value?.progress?.toFloat() ?: 0f }) { f ->
             if (st.value?.canSeek != true) return@SegSlider
             dragged.value = f
@@ -318,7 +334,7 @@ private enum class Panel(val label: String) { Queue("Up next"), Library("Library
  * search would start real music behind the invented tracks.
  */
 @Composable
-private fun RightPanel(media: MediaSource, st: State<MediaState?>, music: MusicApp, demo: Boolean) {
+private fun RightPanel(media: MediaSource, st: State<MediaState?>, music: MusicApp, demo: Boolean, recent: SearchHistory) {
     val p = LocalPalette.current
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<LibraryState>(LibraryState.Unavailable) }
     val library = music.library.takeIf { !demo }
@@ -331,12 +347,12 @@ private fun RightPanel(media: MediaSource, st: State<MediaState?>, music: MusicA
     else TabPills(718, 92, tabs, panel, { it.label }, h = 40) { chosen = it }
     // after a choice the player starts it: show it arriving in Up next rather than leave the driver on a list that did nothing
     when (panel) {
-        Panel.Queue -> Queue(media, st)
+        Panel.Queue -> Queue(media, st, counter = tabs.size < 3)        // three tabs leave no room for "1-8 of 50"
         Panel.Library -> LibraryList(ready?.rows.orEmpty()) { id -> library?.play(id); chosen = Panel.Queue }
-        Panel.Search -> SearchPane { q ->
+        Panel.Search -> SearchPane(recent) { q ->
             // YouTube Music already playing takes the search quietly; else through its library connection when it accepted us;
             // else its own search screen, which comes to the front
-            val sent = st.value?.app == YTM && media.playSearch(q)
+            val sent = st.value?.pkg == YTM && media.playSearch(q)
             if (!sent) { if (ready != null) library?.playSearch(q) else music.onSearch(q) }
             chosen = Panel.Queue
         }
@@ -345,14 +361,17 @@ private fun RightPanel(media: MediaSource, st: State<MediaState?>, music: MusicA
 
 /** A search box for YouTube Music, the last searches to tap again, and the hands-free way while driving. */
 @Composable
-private fun SearchPane(onSearch: (String) -> Unit) {
+private fun SearchPane(history: SearchHistory, onSearch: (String) -> Unit) {
     val p = LocalPalette.current
     var query by rememberSaveable { mutableStateOf("") }
-    var recent by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val recent = history.items
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
     fun go(raw: String) {
         val q = MediaSearch.clean(raw).takeIf { it.isNotEmpty() } ?: return
-        recent = (listOf(q) + recent.filter { it != q }).take(RECENT_SEARCHES)
+        history.add(q)
         query = ""
+        keyboard?.hide(); focus.clearFocus()          // the waiting card keeps the box on screen: the keyboard must not stay over it
         onSearch(q)
     }
     Box(Modifier.fillMaxSize()) {      // one node: everything below is placed absolutely on the canvas
@@ -386,7 +405,19 @@ private fun SearchPane(onSearch: (String) -> Unit) {
     }
 }
 
-private const val RECENT_SEARCHES = 5
+/** The last searches, newest first, kept across a trip away from the screen (and a process restart). */
+@Stable
+private class SearchHistory(initial: List<String> = emptyList()) {
+    var items by mutableStateOf(initial)
+        private set
+
+    fun add(q: String) { items = (listOf(q) + items.filter { it != q }).take(RECENT_SEARCHES) }
+
+    companion object {
+        const val RECENT_SEARCHES = 5
+        val Saver = Saver<SearchHistory, ArrayList<String>>({ ArrayList(it.items) }, { SearchHistory(it.take(RECENT_SEARCHES)) })
+    }
+}
 
 @Composable
 private fun LibraryList(rows: List<LibRow>, onPlay: (String) -> Unit) {
@@ -410,13 +441,13 @@ private fun LibraryList(rows: List<LibRow>, onPlay: (String) -> Unit) {
 }
 
 @Composable
-private fun Queue(media: MediaSource, st: State<MediaState?>) {       // the screen's own collector, not a third one
+private fun Queue(media: MediaSource, st: State<MediaState?>, counter: Boolean = true) {       // the screen's own collector, not a third one
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     val list = rememberLazyListState()
     val n by remember { derivedStateOf { st.value?.queue?.size ?: 0 } }
     LiveTxt(
-        { val a = list.firstVisibleItemIndex; if (n <= 1) "" else "${a + 1}\u2013${minOf(a + 8, n)} of $n" }, 19, 21, p.dim,
+        { val a = list.firstVisibleItemIndex; if (n <= 1 || !counter) "" else "${a + 1}\u2013${minOf(a + 8, n)} of $n" }, 19, 21, p.dim,
         Modifier.at(924, 98).width(200.dp), align = TextAlign.End,
     )
     val queue by remember { derivedStateOf { st.value?.queue ?: emptyList() } }

@@ -73,6 +73,21 @@ and huge sizes), `SessionMapping.windowStart`, `MediaState.source`.
   says "Saved as P3" / "Presets full" instead of doing nothing, an empty tile saves the station there ("Tap to save"), and the
   invented "Bajao!" tagline is gone.
 
+## Round 2 (QA break of the search, waiting card and cover work)
+
+Fixed:
+- A new test expected the wrong default label (`MediaState.kind` defaults to Bluetooth); corrected.
+- Recent searches vanished: they lived inside the search box, which leaves the screen after every search. They now live in
+  `MediaRoute` (`SearchHistory`, saved with the instance state), above every card that shows the box.
+- After a library tap or search the connection was dropped at once; when YouTube Music was not running, that connection was all
+  that kept its service alive while the search resolved. It now stays 15 s, then goes.
+- With three tabs (Up next, Library, Search) the "1-8 of 50" counter ran into the third tab; it hides then.
+- The narrower waiting card's five-line text could reach its button: the buttons moved down to y 636 / 704.
+- A hardware cover whose copy fails returned null and would have crashed on the next line; now no cover.
+- YouTube Music is recognised by its package, not its label (labels change by language and version).
+- A track change mid-drag left the dragged knob and a pending seek from the old track; both are cleared.
+- The keyboard stayed over the waiting card after a search; it now hides.
+
 ## Still weak
 
 - Shuffle and repeat cannot be read from a player through the platform API; a player that was already shuffling shows off until
@@ -80,6 +95,10 @@ and huge sizes), `SessionMapping.windowStart`, `MediaState.source`.
 - If a paused player is on screen and another, already listed session starts playing without the list order changing, the
   screen may keep the paused one until the next list change. Listening to every listed controller would close it.
 - Library rows give no "starting..." state, and a failed play after the library settled is silent.
+- A library tap or search that YouTube Music refuses after the library loaded fails silently (no fallback to its search screen).
+- Covers are scaled on the main thread inside the metadata callback (one cover per track change; a frame may drop on a slow unit).
+- A queue tap at the exact moment the track advances can land one row off (the window moves with the track).
+- A cover swapped for another of the same size on the same track keeps the first picture (the reuse check is text and size).
 - Queue row numbers count within the 50-row window, not the player's whole queue.
 - The compact engine slider (44 px) is still under the 56 px floor; the card has no more room without a redesign of the Sound
   screen's bottom row.

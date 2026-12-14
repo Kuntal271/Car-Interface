@@ -54,7 +54,7 @@ class MediaHardeningTest {
         assertEquals("YouTube Music", SessionMapping.toState(snap("T"))!!.source)
         assertEquals("YouTube Music", SessionMapping.toState(snap("T"))!!.nowPlaying!!.source)
         assertEquals("Demo audio", DemoLibrary.state().source)
-        assertEquals("Streaming", MediaState(queue = listOf(Track("T", "", "", 1))).source)
+        assertEquals("Streaming", MediaState(MediaKind.Streaming, queue = listOf(Track("T", "", "", 1))).source)
     }
 
     @Test fun `play intent holds only until the player answers or the hold ends`() {

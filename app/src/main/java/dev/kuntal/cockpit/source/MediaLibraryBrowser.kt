@@ -45,6 +45,7 @@ class MediaLibraryBrowser(context: Context, private val pkg: String) : MusicLibr
     private var settled = false                     // the session's answer is out ([state] is no longer Connecting)
     private var pendingPlay: Ask? = null            // a tap (or a search) that is waiting for the connection
     private val settleLate = Runnable { settle() }
+    private val dropLater = Runnable { if (settled && pendingPlay == null) drop() }
     @Volatile private var started = false
     @Volatile private var closed = false
 
@@ -78,7 +79,10 @@ class MediaLibraryBrowser(context: Context, private val pkg: String) : MusicLibr
                 c == null -> { pendingPlay = a; if (browser == null) open() }
                 else -> {
                     if (!c.send(a)) fail()
-                    if (settled) drop()          // being bound would keep the other app's process alive
+                    // Drop the connection later, not now: when the app was not running our connection is what keeps its service
+                    // alive, and a search still has to resolve over the network. Being bound for good would keep it alive forever.
+                    handler.removeCallbacks(dropLater)
+                    if (settled) handler.postDelayed(dropLater, LINGER_MS)
                 }
             }
         }
@@ -163,6 +167,8 @@ class MediaLibraryBrowser(context: Context, private val pkg: String) : MusicLibr
         const val TIMEOUT_MS = 8_000L
         /** How long the shelves get to answer after the root did; a slow shelf is then left out. */
         const val SETTLE_MS = 3_000L
+        /** How long the connection stays after a tap or a search, while the other app starts the music. */
+        const val LINGER_MS = 15_000L
     }
 }
 

@@ -310,7 +310,7 @@ private data class MetaInfo(
             var small: Bitmap? = null
             return try {
                 // a cover from another process can be a HARDWARE bitmap (Android 12+), whose pixels cannot be read: copy it first
-                val b = if (sent.config == Bitmap.Config.HARDWARE) sent.copy(Bitmap.Config.ARGB_8888, false).also { copy = it } else sent
+                val b = if (sent.config == Bitmap.Config.HARDWARE) (sent.copy(Bitmap.Config.ARGB_8888, false) ?: return null).also { copy = it } else sent
                 val (w, h) = Artwork.fit(b.width, b.height)
                 val px = IntArray(w * h)
                 val s = if (w == b.width && h == b.height) b else Bitmap.createScaledBitmap(b, w, h, true).also { small = it }

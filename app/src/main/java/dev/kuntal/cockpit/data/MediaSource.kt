@@ -31,6 +31,7 @@ data class MediaState(
     val app: String? = null,                     // the player app's name ("YouTube Music"), for a real session
     val art: Artwork? = null,                    // the current track's cover, only ever the one sent with this track's metadata
     val error: String? = null,                   // the player's own words when it stopped on an error ("No connection")
+    val pkg: String? = null,                     // the player app's package, for a real session
 ) {
     val track: Track? get() = queue.getOrNull(index)
     /** Seeking needs a known length: a live stream (duration 0 / unknown) has nowhere to seek to, and the player does not offer it. */
@@ -310,7 +311,7 @@ object SessionMapping {
         return MediaState(
             kind = kindOf(s.pkg), format = null, queue = queue, index = if (useQueue) s.activeQueueIndex else 0,
             positionSec = pos, playing = s.playing, shuffle = s.shuffle, repeat = s.repeat, demo = false, seekable = s.seekable,
-            app = s.app?.let(LibraryMapper::clean)?.takeIf { it.isNotEmpty() }, art = s.art,
+            app = s.app?.let(LibraryMapper::clean)?.takeIf { it.isNotEmpty() }, art = s.art, pkg = s.pkg.ifEmpty { null },
             error = s.error?.let { LibraryMapper.clean(it).ifEmpty { "The player stopped on an error" } },
         )
     }
