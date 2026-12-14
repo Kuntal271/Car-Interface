@@ -1,0 +1,121 @@
+# Team meg: report
+
+Area: Meg, the voice assistant (`voice/**`, `MegCar.kt`, `MegRoutines.kt`, voice tests, `docs/VOICE.md`). Branch `claude/team-meg`.
+
+How the team ran: a PM (journeys, a 59-request corpus, a live baseline against the model), a QA breaker + architect (turn
+lifecycle audit), an architect (fresh-eyes review of the whole diff), three engineers in their own worktrees (grammar hijacks, wake
+phrases, the animation, the last doubling as designer with screenshot review) and me as lead engineer on the harness and the
+turn controller. Three rounds of break -> fix -> review; every break below has its test.
+
+## What broke, and the test that pins it
+
+### A turn could get stuck or say the wrong thing (`voice/android/MegTurnTest.kt`, Robolectric with fake parts)
+
+| Break | Test |
+|---|---|
+| A recogniser that never calls back left the layer on "Listening" forever and "Hey Meg" paused | `aRecogniserThatNeverAnswersEndsTheTurnAndHeyMegListensAgain` |
+| A voice that never says it finished left "Speaking" up, music ducked, wake word deaf | `aVoiceThatNeverFinishesStillEndsTheTurn` |
+| An answer that never came back left "Working" up | `anAnswerThatNeverComesEndsTheTurn` |
+| A barge-in after a chat question waited up to 9 s behind the stale network call (one shared thread) | `aSlowChatAnswerNeverHoldsUpTheNextCommand` |
+| "Hey Meg" was deaf for the 2.5 s caption linger after every reply | `heyMegListensAgainAsSoonAsSheStopsTalkingNotAfterTheCaption` |
+| A false wake with no chat key read the key instructions aloud; a failed recogniser said "I couldn't hear you" out of the blue | `aWakeByVoiceWithNoChatKeyStaysQuiet`, `aWakeByVoiceWhoseRecogniserFailsStaysQuiet` |
+| The answer cards vanished the moment she started listening for "the second one"; tapping a card closed Meg | `theCardsStayWhileSheWaitsForTheAnswer`, `tappingACardAnswersWithIt` |
+| Passenger talk re-asked the same yes/no question forever | `talkThatIsNoAnswerDoesNotLoopTheQuestion` |
+| The wake mic stayed open through phone calls (competes with hands-free audio) | `aCallMidTurnEndsItAndHeyMegWaitsForTheCallToEnd`, `aCallWhileSheIsIdleTakesTheWakeMicAndGivesItBack` |
+| After the service's `shutdown()` the layer state survived and `arm()` never armed again | `afterShutdownTheServiceCanArmHerAgain` |
+| Radio talk kept a chat going forever (every reply reopened the mic) | `chatFollowUpsStopAfterAFew`, `aChainOfHerQuestionsAlwaysEnds` |
+| Stock lines ("I can't reach my chat") went into the model's history as her own words | `herStockLinesAreNotTakenForHerOwnWords` |
+
+Also fixed with tests in `SpeechInput`/`MegSpeaker`/`CloudSpeech` reviewed by the architect: a late recogniser error after a result
+closed a turn whose command was running (one result per listen now); a quick barge-in got "recogniser busy" and said "couldn't
+hear" (retried once); one failed TTS start left her mute until a restart (engine rebuilt); a network stall mid-sentence made the
+phone voice repeat the sentence from the top; an `AudioTrack` exception on a bare thread could crash the launcher; `shutdown()`
+mid-sentence left the music ducked; the cloud voice's onDone could fire twice.
+
+### She said what did not happen (`MegTurnTest`, `MegBrainTest`, live `MegBenchTest`)
+
+| Break | Test |
+|---|---|
+| The model's words were written before the planner ran and spoken as if true ("Calling Rahul!" with no Rahul) | `aReportGoesBackToHerSoSheSaysWhatReallyHappened`, `sheTellsWhatReallyHappened` |
+| A phrase the grammar did not know ("turn on the AC") was dropped silently while her words claimed it | `whatTheCarCannotDoIsSaidNotPretended`, `aCommandTheGrammarDoesNotKnowIsToldEvenWhenAnotherWorked` |
+| One failed effect stopped the rest of a several-part request | reviewed fix in `MegController.done` (all effects run) |
+| "Remind me to buy milk": "Got it, I'll remember" with no note kept (live bench, rows i05/i06) | bench + persona rule |
+| The model copied a form's note into the command ("check the car (fuel, range, ...)") and it parsed as nothing | `everyFormTheModelIsShownParsesToItself` |
+| Chinese characters and Devanagari vowel signs reached the voice; the model's reasoning ("[Hinglish? The driver used...") was spoken | `otherScriptsAndThinkingAloudAreNeverSpoken` |
+
+### The grammar grabbed what was not its (`GrammarHijackTest`, `ClockAndPassTest`)
+
+- "ek joke sunao", "kahani sunao" played songs called "ek joke"; "AC chala do" played a song called "AC" (`switchingOnAPartOfTheCarIsNeverASong`).
+- "message Mom saying I'm on my way" texted "Saying I'm on my way."; "text my wife that ..." lost the contact.
+- "find parking nearby" parsed as nothing ("parking" is a screen name); two-part Hinglish requests mis-split.
+- **Owner's bug:** "what's the time", "aaj kya date hai" got "I can only do quick commands" (a loose note question with no note).
+  Now time and date are answered by the grammar offline, and any other "what's the ..." with no note, a bare "yes" and "who are
+  you" are a new `Outcome.Pass` that goes to the model (`timeAndDateAreAnsweredAtOnceAndOffline`,
+  `aWhatsTheQuestionWithNoNoteGoesToTheChat`, `whatsTheWeatherGoesToTheChatNotToAStockLine`).
+
+## What we built
+
+- **The harness** (`voice/core/MegHarness.kt`): persona, facts, tool, history as four tested functions. The `act` tool's
+  description is written from `ActForms`, every phrase form the grammar parses with an example; an exhaustive `when` over
+  `MegCommand` means a new command cannot be forgotten. Facts now carry the full date, time and zone, the trip, the car in the
+  driver's units, what is playing, where the car is and the weather (Open-Meteo, keyless, fetched in the background), notes, and a
+  fresh joke angle each time (twelve "tell me a joke" went from two setups to twelve different jokes; no canned jokes anywhere).
+- **The second round** (`MegHarness.telling`, `voice/android/MegChat.kt`): her own first words only for one command that worked;
+  otherwise the planner's result goes back to the model and she says what really happened, with the planner's line as the
+  fallback. About one turn in six takes it, adding about 0.8 s.
+- **"Your turn"**: the model marks questions with `[asking]`; her questions and the planner's share one state (question as
+  caption, cards kept and tappable, reply gate open, one re-prompt, quiet close). `askDestination()` for team maps.
+- **Live benchmark** `MegBenchTest` (`-PmegBench=<dir>`): 59 requests through the real request, planner and second round, scored by
+  rules; and a joke-variety run. First scored run 51/59, median 1.2 s; now 55-56/59, median 0.9 s, p90 1.3-1.5 s to final words.
+  The remaining misses are judgement calls (unmute for "I can't hear anything", offering a parking spot instead of finding one).
+- **Turn controller**: `MegParts` interfaces (`Ears`, `Mouth`, `WakeEar`, `Brain`) so every turn is a fake-driven test;
+  `TurnDeadline` on every state; `WakeArming` (wake mic off during calls), `MegEffects`, `MegVoiceChoice`, `MegChat` split out.
+- **Wake phrases** (`voice/core/WakeOption.kt`): "Hey Meg", "Meg", "Hey girl", "Girl", "Hey AI" from one table that generates the
+  Vosk grammar and both matchers, wired to team settings' page. Words checked against the real Vosk model's vocabulary. Measured
+  at text level on 140 hard non-wake sentences; a default-on phrase may false-wake on at most 1 % (test-enforced). Only "Hey Meg"
+  is on by default: the others were not measured on recorded speech (the 282 clips are not in the repo).
+- **Meg's own animation** (`ui/voice/MegMark.kt`, `MegMotion.kt`, `voice/core/MegLook.kt`): a core in a 12-segment ring and a twin
+  light line, one rule for every state (light drawn in = taking your words, pushed out = talking, turning = working, amber only
+  for car alerts), reacting to the real mic level. One frame loop, draw-phase only, no blur, no per-frame allocation. Used in the
+  layer, the status bar and Settings > Meg. Design note: `docs/VOICE.md` 3.7b.
+- **Units**: her car replies and the model's facts follow Settings > Units (°F, miles).
+
+## UI/UX changes, before -> after
+
+- Answer cards disappeared when she started listening -> they stay, with the question above them, and a tap answers.
+- A plain orb and glow line that looked the same listening and talking -> one mark whose motion tells listening, your turn,
+  thinking, speaking and alert apart in peripheral vision; nothing flashes; amber only for warnings.
+- She reopened the mic after every chat reply, so radio talk kept her answering -> she waits for an answer only after a real
+  question, and the chain ends after four.
+- "Hey Meg" deaf during the 2.5 s caption -> listening the moment she stops talking.
+
+## What is still weak
+
+- No streaming: the first word of a chat reply comes after the whole answer (about 0.9 s median) plus the voice's start.
+- The new wake phrases need measuring on recorded speech before any goes on by default; "Hey AI" is often misheard by the model.
+- Car alerts (`data/CarAlerts.kt`) still speak °C and km; alerts and routines run only while the activity is up.
+- `ReplyGate.MAX_CHAT_WORDS` (30) is a guess; a long genuine question after "Hey Meg" is dropped.
+- The QA storm test (random event storms against the controller) was started but its agent hit the usage limit; the targeted
+  turn tests cover the cases it found so far, not a random storm.
+- The deprecated `Geocoder.getFromLocation` is used (the unit is Android 11).
+
+## Touched outside my area
+
+- `app/src/main/AndroidManifest.xml`: `ACCESS_NETWORK_STATE` (one line + comment), so no network is said at once.
+- `app/build.gradle.kts`: one line passing `-PmegBench` to the tests.
+- `ui/voice/MegLayer.kt`: cards shown while listening, tappable (`onPick`); the mark and line from the animation work.
+- `CockpitApp.kt`: `MegLayer(..., onPick = meg::pick)` and `override fun playing() = MegCar.playing(data)`.
+- `ui/screens/Shell.kt`: the status-bar mic glyph is the still mark (one line + imports).
+- `ui/screens/MegSettings.kt`: `WAKE_INFO` from the wake table; the mark next to the level meter.
+- `data/Settings.kt`: `WakePhrases.KNOWN` lists the table's ids (`DEFAULT` unchanged), kept equal by `WakeOptionsTest`.
+
+## Requests to other teams
+
+- **Maps**: `MegController.askDestination(lang: Lang = Lang.En): Boolean` (via `Meg.get(ctx)`). It asks "Where to?", keeps asking
+  until a place is clear, then navigates. False when she cannot ask now (a turn or call in progress, no recogniser): show a short
+  notice then.
+- **Car**: pass the units into `CarAlerts.check` (or return numbers, not sentences) so proactive alerts follow Settings > Units.
+- **Shell**: run car alerts and usual-trip offers from the service, not `CockpitApp` effects, so they work with only the service
+  alive; and pass a `location()` to `MegHost` if the shell has a fresher fix than the last known one.
+- **Settings**: hide "Try again" when every wake phrase is off (status "no-phrases"); rename the "Hey Meg" row to "Wake word".
+- **Lead**: re-measure the four new wake phrases on the 282 recorded clips before turning any on by default.
