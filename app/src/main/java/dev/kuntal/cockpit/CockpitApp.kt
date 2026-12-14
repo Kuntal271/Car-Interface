@@ -265,6 +265,16 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
     }
     val tasks = remember { TaskLauncher(ctx.applicationContext) }       // YouTube Music from the Media screen (in the window when there is one)
+    fun openShortcut(pkg: String) {
+        if (InstalledApps.launch(ctx, AppEntry("", pkg, ""))) InstalledApps.remember(ctx, pkg) else notice = "That app isn't installed any more"
+    }
+    // Home's side-by-side tile: the saved pair, run as Apps' "last pair" runs it, or Apps to choose one
+    fun splitPair() {
+        val (l, r) = HomeParts.splitPair(InstalledApps.lastQuery.ifEmpty { InstalledApps.query(ctx) }, settings.splitLeft, settings.splitRight)
+            ?: return go(Dest.Apps)
+        val out = tasks.splits.split(l.pkg, r.pkg)
+        if (out != SplitOutcome.Windows) notice = SplitReplies(Lang.En).said(SplitResult(out, l.label, r.label))
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val host = object : MegHost {
         override fun openScreen(screen: String) {
@@ -342,10 +352,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         when (a) {
                             is HomeAction.Go -> go(a.dest)
                             is HomeAction.Launch -> launch(a.what, a.what)
-                            is HomeAction.OpenApp -> if (InstalledApps.launch(ctx, AppEntry("", a.pkg, ""))) InstalledApps.remember(ctx, a.pkg) else notice = "That app isn't installed any more"
-                            // Home's side-by-side tile: the saved pair as Apps' "last pair" runs it, or Apps to choose one
-                            HomeAction.Split -> HomeParts.splitPair(InstalledApps.lastQuery.ifEmpty { InstalledApps.query(ctx) }, settings.splitLeft, settings.splitRight)
-                                ?.let { (l, r) -> tasks.splits.split(l.pkg, r.pkg).let { if (it != SplitOutcome.Windows) notice = SplitReplies(Lang.En).said(SplitResult(it, l.label, r.label)) } } ?: go(Dest.Apps)
+                            is HomeAction.OpenApp -> openShortcut(a.pkg)
+                            HomeAction.Split -> splitPair()
                             HomeAction.Edit -> { settingsPage = SettingsPage.Home; screen = Dest.Settings }
                         }
                     }
