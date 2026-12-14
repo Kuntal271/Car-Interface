@@ -38,6 +38,21 @@ class SplitScreenBreakTest {
         oddRoutesDrawAndTapSafely()
         aDriveStartedElsewhereClosesTheSearch()
         aTapStormInEveryStateNeverThrowsAndEndAlwaysEnds()
+        setDestinationAsksMegAndShowsWhereTheDriveGoes()
+    }
+
+    /** The owner's Set destination: one tap hands over to Meg; the drive she starts shows its destination and arrival time. */
+    private fun setDestinationAsksMegAndShowsWhereTheDriveGoes() {
+        val h = SplitHost(media = MockMediaSource())
+        h.fix.value = SplitHost.CAR
+        h.tap(24 + 16 + 130, 80 + 48)
+        assertEquals(1, h.destinationAsked)
+        // Meg heard a name with several matches: the list opens for a pick
+        h.nav.search.value = PlaceSearch("toit", results = List(3) { SplitHost.TO.copy(name = "Toit $it") })
+        h.idle(400)
+        h.tap(24 + 16 + 200, 80 + 16 + 138 + 36)                              // the first place in the list
+        assertEquals(listOf("go:Toit 0"), h.nav.calls.filter { it.startsWith("go:") })
+        h.close()
     }
 
     private fun SplitHost.draw() {
@@ -58,7 +73,7 @@ class SplitScreenBreakTest {
         )) {
             h.fix.value = f
             h.draw()
-            h.tap(260, 128)
+            h.tap(420, 128)
             h.tap(700, 120)
         }
         h.close()
@@ -85,7 +100,7 @@ class SplitScreenBreakTest {
         val h = SplitHost(media = MockMediaSource())
         val r = SplitHost.route()
         h.fix.value = SplitHost.CAR.copy(speedMps = 0f)
-        h.tap(260, 128)                                                          // Where to?
+        h.tap(420, 128)                                                          // Where to?
         assertEquals(listOf<String>(), h.nav.calls)
         h.nav.state.value = NavState.Guiding(r, RouteProgress.of(r, SplitHost.CAR.at))
         h.idle(1_000)
@@ -96,7 +111,7 @@ class SplitScreenBreakTest {
     }
 
     private companion object {
-        const val END_X = 24 + 16 + 440 - 4 - 56                                 // the End button, at the right end of the trip bar
+        const val END_X = 24 + 16 + 480 - 4 - 56                                 // the End button, at the right end of the trip bar
         const val END_Y = 80 + 592 + 28
     }
 

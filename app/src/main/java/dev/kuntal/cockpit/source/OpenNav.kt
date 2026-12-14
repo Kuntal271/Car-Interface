@@ -71,7 +71,11 @@ class OpenNav(
     }
 
     /** Looks for places called [query] near the car. A newer search replaces one still on its way. */
-    override fun find(query: String) {
+    override fun find(query: String) = search(query, drive = false)
+
+    override fun navigateTo(query: String) = search(query, drive = true)
+
+    private fun search(query: String, drive: Boolean) {
         val q = query.trim()
         searching?.cancel()
         if (q.isEmpty()) { _search.value = PlaceSearch(); return }
@@ -83,8 +87,14 @@ class OpenNav(
                 is Fetched.Ok -> PlaceSearch(q, results = r.value, failed = if (r.value.isEmpty()) NetFail.NotFound else null)
                 is Fetched.Failed -> PlaceSearch(q, failed = r.why)
             }
+            val clear = (r as? Fetched.Ok)?.value?.let { clearAnswer(q, it) }
+            if (drive && clear != null) go(clear)
         }
     }
+
+    /** The one place meant by [q], when the answer leaves no doubt: a single result, or the first one named exactly as asked. */
+    private fun clearAnswer(q: String, found: List<Destination>): Destination? =
+        found.singleOrNull() ?: found.firstOrNull()?.takeIf { it.name.equals(q, ignoreCase = true) }
 
     override fun clearSearch() { searching?.cancel(); _search.value = PlaceSearch() }
 

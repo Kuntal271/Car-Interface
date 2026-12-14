@@ -142,7 +142,7 @@ class SplitMap(
 /**
  * Maps and music side by side, drawn by this app: an open map (OpenStreetMap data) that follows the car, with turn-by-turn either from
  * Google Maps' notification (when Maps navigates, voice included) or from the open router, and a minimal player for YouTube Music.
- * [onVoice] starts Meg: the way to choose a place while driving. [grantAccess] asks for the notification access the player needs.
+ * [askDestination] has Meg ask where to (by voice, the way to choose a place while driving). [grantAccess] asks for the notification access the player needs.
  */
 @Composable
 fun SplitScreen(
@@ -151,15 +151,15 @@ fun SplitScreen(
     modifier: Modifier = Modifier,
     night: Boolean = false,
     grantAccess: () -> Unit = {},
-    onVoice: () -> Unit = {},
+    askDestination: () -> Unit = {},
     openMusic: () -> Unit,
 ) = Box(modifier.fillMaxSize()) {
-    Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(24.dp))) { MapSide(map, night, onVoice) }
+    Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(24.dp))) { MapSide(map, night, askDestination) }
     Box(Modifier.at(MUSIC_X, TOP).size(MUSIC_W.dp, H.dp).card()) { MusicSide(media, grantAccess, openMusic) }
 }
 
 @Composable
-private fun MapSide(m: SplitMap, night: Boolean, onVoice: () -> Unit) = Box(Modifier.fillMaxSize()) {
+private fun MapSide(m: SplitMap, night: Boolean, askDestination: () -> Unit) = Box(Modifier.fillMaxSize()) {
     var allowed by remember { mutableStateOf(m.location.allowed()) }
     var enabled by remember { mutableStateOf(m.location.enabled()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -185,6 +185,9 @@ private fun MapSide(m: SplitMap, night: Boolean, onVoice: () -> Unit) = Box(Modi
     // A drive started elsewhere (Meg, by voice) while the search is open closes it: the panel would hide the turn card and End.
     val goingTo = goingTo(nav)
     LaunchedEffect(goingTo) { if (goingTo != null) searching = false }
+    // Places found from elsewhere (Meg heard a name with several matches): the list opens for the driver to pick one.
+    val asked by m.nav.search.collectAsStateWithLifecycle()
+    LaunchedEffect(asked.results) { if (asked.results.size > 1) searching = true }
     val g = guide
     val guiding = nav is NavState.Guiding
     AutoRecentre(m.camera, guiding || g != null)
@@ -196,10 +199,10 @@ private fun MapSide(m: SplitMap, night: Boolean, onVoice: () -> Unit) = Box(Modi
     if (allowed && !searching) MapButtons(m.camera, fix != null)
     if (!searching) Attribution(m.camera.status)
     when {
-        searching -> SearchPanel(m.nav, fix, onVoice) { searching = false }
+        searching -> SearchPanel(m.nav, fix, askDestination) { searching = false }
         g != null -> GoogleTurnCard(g, m.arrow, m.openMaps)
         nav != NavState.Idle -> NavCard(nav, m.nav)
-        else -> WhereTo(onVoice) { searching = true }
+        else -> WhereTo(askDestination) { searching = true }
     }
     if (!searching) {
         val cardH = when { g != null || nav is NavState.Guiding -> TURN_H; nav != NavState.Idle -> STATUS_H; else -> WHERE_H }
@@ -316,22 +319,28 @@ private fun LocationOff(open: () -> Unit) {
     }
 }
 
-/** The idle top bar: one big target that opens the search, and Meg's microphone, the way to pick a place while driving. */
+/**
+ * The idle top bar: Set destination (Meg asks where to and talks it through: the way to pick a place while driving) and Where to?,
+ * the typed search for when the car is parked.
+ */
 @Composable
-private fun WhereTo(onVoice: () -> Unit, onTap: () -> Unit) {
+private fun WhereTo(askDestination: () -> Unit, onTap: () -> Unit) {
     val p = LocalPalette.current
     Row(
-        Modifier.at(16, 16).size(WHERE_W.dp, WHERE_H.dp).pill(fill = p.s2, border = p.hair).tap(onTap).padding(start = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+        Modifier.at(16, 16).size(SET_W.dp, WHERE_H.dp).pill(fill = p.accent).tap(askDestination).padding(horizontal = 22.dp)
+            .semantics { contentDescription = "Set destination with Meg" },
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Ic.Search, 26, p.cyan)
-        Txt("Where to?", 23, 28, p.text, Modifier.width((WHERE_W - 24 - 26 - 28 - BTN - 8).dp), weight = FontWeight.SemiBold)
+        Icon(Ic.Mic, 24, p.onAccent)
+        Txt("Set destination", 22, 26, p.onAccent, weight = FontWeight.SemiBold, maxLines = 1)
     }
-    Box(
-        Modifier.at(16 + WHERE_W - 4 - BTN, 16 + (WHERE_H - BTN) / 2).size(BTN.dp).pill(fill = p.sky.copy(alpha = .14f)).tap(onVoice)
-            .semantics { contentDescription = "Ask Meg" },
-        contentAlignment = Alignment.Center,
-    ) { Icon(Ic.Mic, 24, p.cyan) }
+    Row(
+        Modifier.at(16 + SET_W + 12, 16).size(WHERE_W.dp, WHERE_H.dp).pill(fill = p.s2, border = p.hair).tap(onTap).padding(horizontal = 22.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Ic.Search, 24, p.cyan)
+        Txt("Where to?", 22, 26, p.text, weight = FontWeight.SemiBold, maxLines = 1)
+    }
 }
 
 /**
@@ -388,10 +397,11 @@ private fun BottomBar(m: SplitMap, nav: NavState, fix: GeoFix?, google: NavGuide
     val g = nav as? NavState.Guiding
     val progress = g?.progress ?: g?.route?.let { r -> fix?.let { RouteProgress.of(r, it.at) } }
     when {
-        google != null -> TripBar(null, google.eta ?: "Google Maps is guiding", "Maps", m.openMaps)
+        google != null -> TripBar(null, "Google Maps", google.eta, "Maps", m.openMaps)
         g != null && progress != null -> {
             val miles = LocalSettings.current.speedUnit == SpeedUnit.MPH
-            TripBar(RouteWords.duration(progress.leftS), RouteWords.distance(progress.leftM, miles) + " · " + arrival(progress.leftS), "End", m.nav::stop)
+            val sub = RouteWords.distance(progress.leftM, miles) + " · " + arrival(progress.leftS)
+            TripBar(RouteWords.duration(progress.leftS), g.route.to.name, sub, "End", m.nav::stop)
         }
         nav == NavState.Idle -> PillBtn(16, BOTTOM_Y, 210, "Google Maps", m.openMaps, h = BTN, ic = Ic.Nav, size = 19)
     }
@@ -409,15 +419,19 @@ private fun arrival(leftS: Double): String {
 
 private fun nowMinute() = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
 
+/** The trip: time left big, then where to (the destination) over how far and when, and one button. */
 @Composable
-private fun TripBar(lead: String?, middle: String, action: String, onAction: () -> Unit) {
+private fun TripBar(lead: String?, where: String, sub: String?, action: String, onAction: () -> Unit) {
     val p = LocalPalette.current
     Row(
         Modifier.at(16, BOTTOM_Y - 4).size(TRIP_W.dp, TRIP_H.dp).pill(fill = p.s1, border = p.hair).padding(start = 24.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (lead != null) Txt(lead, 26, 30, p.cyan, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, maxLines = 1)
-        Txt(middle, 19, 24, p.dim, Modifier.weight(1f), maxLines = 1)
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+            Txt(where, 18, 22, p.text, weight = FontWeight.SemiBold, maxLines = 1)
+            if (sub != null) Txt(sub, 16, 20, p.dim, maxLines = 1)
+        }
         Box(Modifier.size(112.dp, BTN.dp).pill(fill = p.s3, border = p.hair).tap(onAction), contentAlignment = Alignment.Center) {
             Txt(action, 20, 24, p.text, weight = FontWeight.SemiBold)
         }
@@ -512,10 +526,11 @@ private const val STATUS_BTN = 136
 internal const val BTN = 56
 private const val BOTTOM_Y = H - 48 - BTN
 private const val RECENTRE_W = 176
-private const val TRIP_W = 440
+private const val TRIP_W = 480
 private const val TRIP_H = 64
 private const val NOTE_H = 40
-private const val WHERE_W = 440
+private const val WHERE_W = 220
+private const val SET_W = 260
 private const val WHERE_H = 64
 private const val THEN_M = 150.0
 private const val RECENTRE_MS = 10_000L

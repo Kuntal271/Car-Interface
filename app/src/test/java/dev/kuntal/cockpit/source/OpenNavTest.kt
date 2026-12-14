@@ -177,6 +177,21 @@ class OpenNavTest {
         assertEquals("", n.search.value.query)
     }
 
+    @Test fun aClearSpokenPlaceIsDrivenToAndAnUnclearOneWaitsForAPick() = runTest {
+        val n = nav()
+        fixes.value = start
+        n.navigateTo("indiranagar")                                             // three places, the first named exactly so
+        assertTrue(n.state.value is NavState.Guiding)
+        assertEquals("Indiranagar", n.recents.value.first().name)
+        n.stop()
+        n.navigateTo("Indira")                                                  // three places, none named so: the driver picks
+        assertEquals(NavState.Idle, n.state.value)
+        assertEquals(3, n.search.value.results.size)
+        answer = { url -> if (url.contains("nominatim")) """[{"lat":"12.9","lon":"77.6","name":"Kempegowda International Airport"}]""" else osrm }
+        n.navigateTo("the airport")                                             // one answer: no doubt
+        assertTrue(n.state.value is NavState.Guiding)
+    }
+
     @Test fun nonsenseFixesAndPlacesAreIgnored() = runTest {
         val n = nav()
         fixes.value = GeoFix(Double.NaN, Double.NaN)

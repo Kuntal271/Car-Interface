@@ -308,6 +308,12 @@ interface Navigator {
     val search: kotlinx.coroutines.flow.StateFlow<PlaceSearch>
     val recents: kotlinx.coroutines.flow.StateFlow<List<Destination>>
     fun find(query: String)
+
+    /**
+     * Navigates to a place said or typed as words ("Toit Indiranagar", "the airport"): it is looked up, a clear answer (one place, or
+     * one whose name is what was asked) is driven to at once, and otherwise the places found wait in [search] for the driver to pick.
+     */
+    fun navigateTo(query: String)
     fun clearSearch()
     fun go(place: Destination)
     fun stop()

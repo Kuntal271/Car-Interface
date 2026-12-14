@@ -42,15 +42,15 @@ class SplitShots {
         shoot("01-no-permission", SplitHost(allowed = false)) { }
         shoot("02-idle-no-fix") { }
         shoot("03-idle-fix") { fix.value = SplitHost.CAR.copy(speedMps = 0f) }
-        shoot("04-search-empty") { fix.value = SplitHost.CAR.copy(speedMps = 0f); tap(260, 128) }
+        shoot("04-search-empty") { fix.value = SplitHost.CAR.copy(speedMps = 0f); tap(420, 128) }
         shoot("05-search-recents-driving") {
             fix.value = SplitHost.CAR
             nav.recents.value = listOf(SplitHost.TO, Destination("Home", "HSR Layout, Bengaluru", LatLon(12.91, 77.64)))
-            tap(260, 128)
+            tap(420, 128)
         }
         shoot("06-search-results") {
             fix.value = SplitHost.CAR.copy(speedMps = 0f)
-            tap(260, 128)
+            tap(420, 128)
             nav.search.value = PlaceSearch("", results = (1..6).map { Destination("Indiranagar $it with a very long name that goes on", "Jogpalya, Bengaluru Central City Corporation, Bengaluru", LatLon(12.97 + it * 0.01, 77.64)) })
         }
         shoot("07-planning") { fix.value = SplitHost.CAR; nav.state.value = NavState.Planning(SplitHost.TO) }

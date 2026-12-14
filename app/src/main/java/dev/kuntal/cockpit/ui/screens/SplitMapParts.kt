@@ -161,10 +161,10 @@ private const val SPIN_SWEEP = 270f
 
 /**
  * Finding a place: a search field, then the places found (or the recent ones while the field is empty). Typing is off while the car
- * moves (a driver must not type): the keyboard goes away, recent places stay one tap away, and Meg can be asked instead ([onVoice]).
+ * moves (a driver must not type): the keyboard goes away, recent places stay one tap away, and Meg can be asked instead ([askDestination]).
  */
 @Composable
-fun SearchPanel(nav: Navigator, fix: GeoFix?, onVoice: () -> Unit, onClose: () -> Unit) {
+fun SearchPanel(nav: Navigator, fix: GeoFix?, askDestination: () -> Unit, onClose: () -> Unit) {
     val p = LocalPalette.current
     val search by nav.search.collectAsStateWithLifecycle()
     val recents by nav.recents.collectAsStateWithLifecycle()
@@ -212,7 +212,7 @@ fun SearchPanel(nav: Navigator, fix: GeoFix?, onVoice: () -> Unit, onClose: () -
         ) { Icon(Ic.Close, 24, p.text) }
         val top = if (driving) {
             Row(
-                Modifier.at(24, 100).height(BTN.dp).tap(onVoice), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.at(24, 100).height(BTN.dp).tap(askDestination), horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Ic.Mic, 22, p.cyan)

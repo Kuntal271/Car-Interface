@@ -36,6 +36,7 @@ class FakeNav : Navigator {
     override val recents = MutableStateFlow<List<Destination>>(emptyList())
     val calls = mutableListOf<String>()
     override fun find(query: String) { calls += "find:$query"; search.value = PlaceSearch(query, busy = true) }
+    override fun navigateTo(query: String) { calls += "navigate:$query" }
     override fun clearSearch() { calls += "clear"; search.value = PlaceSearch() }
     override fun go(place: Destination) { calls += "go:${place.name}" }
     override fun stop() { calls += "stop"; state.value = NavState.Idle }
@@ -53,6 +54,7 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
     var allowed = allowed
     var asked = 0
     var opened = 0
+    var destinationAsked = 0
     var started = 0
     var stopped = 0
     val night = mutableStateOf(false)
@@ -71,15 +73,19 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
     val activity: ComponentActivity get() = controller.get()
 
     init {
-        activity.setContent { DesignCanvas(palette) { SplitScreen(map, media, night = night.value) { opened++ } } }
+        activity.setContent { DesignCanvas(palette) { SplitScreen(map, media, night = night.value, askDestination = { destinationAsked++ }) { opened++ } } }
         idle()
     }
 
     fun idle(ms: Long = 50) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
 
     fun tap(x: Int, y: Int) {
-        idle(100)                                         // let the last state change reach the screen before touching it
+        // Let the last state change reach the screen before touching it: frames, then a draw (which settles any pending layout,
+        // so the touch is hit-tested against what is really on screen).
+        idle(100)
         val v = activity.window.decorView
+        v.draw(Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)))
+        idle(50)
         val t = SystemClock.uptimeMillis()
         v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x.toFloat(), y.toFloat(), 0))
         idle(30)
