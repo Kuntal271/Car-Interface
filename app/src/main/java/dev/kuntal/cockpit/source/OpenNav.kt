@@ -44,7 +44,7 @@ class OpenNav(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     wall: () -> Long = System::currentTimeMillis,
-    gps: (Boolean) -> Unit = {},
+    private val gps: (Boolean) -> Unit = {},
 ) : Navigator {
     private val store = NavStore(prefs, wall)
     private val _state = MutableStateFlow<NavState>(NavState.Idle)
@@ -70,9 +70,9 @@ class OpenNav(
     }
 
     /** Looks for places called [query] near the car. A newer search replaces one still on its way. */
-    override fun find(query: String) = finder.find(query, fix?.at) { }
+    override fun find(query: String) = finder.find(query, fix?.at, drive = false) { }
 
-    override fun navigateTo(query: String) = finder.find(query, fix?.at) { clear -> go(clear) }
+    override fun navigateTo(query: String) = finder.find(query, fix?.at, drive = true) { clear -> go(clear) }
 
     override fun clearSearch() = finder.clear()
 
@@ -90,6 +90,7 @@ class OpenNav(
 
     /** Ends the drive: no destination, nothing kept for a restart. */
     override fun stop() {
+        if (finder.drives) clearSearch()                  // a place said a moment ago must not start the drive just ended
         routing?.cancel()
         routing = null
         store.save(null)
@@ -105,8 +106,11 @@ class OpenNav(
         }
     }
 
-    /** Stops everything this navigator runs (a replaced one, in tests). */
-    fun close() = scope.cancel()
+    /** Stops everything this navigator runs (a replaced one, in tests), the GPS it may hold for a drive included. */
+    fun close() {
+        scope.cancel()
+        gps(false)
+    }
 
     /** Every GPS fix: moves the car along the route, notices arrival and leaving the route, and starts a route that was waiting. */
     fun onFix(f: GeoFix) {
@@ -204,9 +208,14 @@ private class PlaceFinder(private val client: OpenRoute, private val scope: Coro
     val results: StateFlow<PlaceSearch> = _results
     private var job: Job? = null
 
-    fun find(query: String, near: LatLon?, clear: (Destination) -> Unit) {
+    /** The search on its way starts a drive on a clear answer (navigateTo). */
+    var drives = false
+        private set
+
+    fun find(query: String, near: LatLon?, drive: Boolean, clear: (Destination) -> Unit) {
         val q = query.trim()
         job?.cancel()
+        drives = drive
         if (q.isEmpty()) { _results.value = PlaceSearch(); return }
         _results.value = PlaceSearch(q, busy = true)
         job = scope.launch {

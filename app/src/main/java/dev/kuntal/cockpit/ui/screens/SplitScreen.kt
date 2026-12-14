@@ -425,7 +425,7 @@ private fun BottomBar(m: SplitMap, nav: NavState, fix: GeoFix?, google: NavGuide
         google != null -> TripBar(google.etaLead, "Google Maps", google.etaRest, "Open Maps", m.openMaps)
         g != null && progress != null -> {
             val miles = LocalSettings.current.speedUnit == SpeedUnit.MPH
-            val sub = RouteWords.distance(progress.leftM, miles) + " · " + arrival(progress.leftS)
+            val sub = listOf(RouteWords.distance(progress.leftM, miles), arrival(progress.leftS)).filter { it.isNotEmpty() }.joinToString(" · ")
             TripBar(RouteWords.duration(progress.leftS), g.route.to.name, sub, "End", m.nav::stop)
         }
         nav == NavState.Idle -> PillBtn(16, BOTTOM_Y, 210, "Google Maps", m.openMaps, h = BTN, ic = Ic.Nav, size = 19)

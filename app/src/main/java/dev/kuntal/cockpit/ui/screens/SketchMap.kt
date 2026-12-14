@@ -28,7 +28,7 @@ object SketchMap : MapSurface {
         val ink = scene.ink
         Canvas(modifier) {
             val f = scene.fix ?: MapMath.FALLBACK
-            val z = camera.zoom
+            val z = safeZoom(camera.zoom)
             val car = Offset(size.width / 2, size.height * CAR_Y)
             val heading = if (camera.follow && scene.fix?.moving == true) f.bearing ?: 0f else 0f
             val cx = MapMath.worldX(f.lon, z)
@@ -39,10 +39,7 @@ object SketchMap : MapSurface {
             rotate(-heading, car) {
                 grid(cx, cy, car, ink.street)
                 if (scene.route.size >= 2) {
-                    val path = Path().apply {
-                        val first = at(scene.route[0]); moveTo(first.x, first.y)
-                        for (i in 1 until scene.route.size) { val o = at(scene.route[i]); lineTo(o.x, o.y) }
-                    }
+                    val path = line(scene.route, MIN_STEP * density, ::at)
                     drawPath(path, ink.casing, style = Stroke(ROUTE_EDGE * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
                     drawPath(path, ink.route, style = Stroke(ROUTE_W * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
@@ -56,6 +53,27 @@ object SketchMap : MapSurface {
                 drawCircle(ink.car.copy(alpha = .35f), HALO_R * density, car, style = Stroke(2 * density))
             }
             if (scene.fix != null) drawCar(car, if (heading != 0f) 0f else f.bearing ?: 0f, ink.car, ink.carEdge)
+        }
+    }
+
+    /**
+     * The camera's own range: far beyond it the world is so big that one street step no longer moves a coordinate (the grid would
+     * loop for ever, from about zoom 54), and NaN draws nothing.
+     */
+    private fun safeZoom(z: Double) = if (z.isFinite()) z.coerceIn(MapMath.MIN_ZOOM, MapMath.MAX_ZOOM) else MapMath.DRIVE_ZOOM
+
+    /**
+     * The route as one path. Points closer than [minStep] to the last one drawn add nothing to the line but cost the stroker dearly:
+     * a long route zoomed out (tens of thousands of points in a few pixels) took seconds a frame with round joins. The end is kept.
+     */
+    private fun line(route: List<LatLon>, minStep: Float, at: (LatLon) -> Offset) = Path().apply {
+        var last = at(route[0])
+        moveTo(last.x, last.y)
+        for (i in 1 until route.size) {
+            val o = at(route[i])
+            if (i < route.size - 1 && (o - last).getDistanceSquared() < minStep * minStep) continue
+            lineTo(o.x, o.y)
+            last = o
         }
     }
 
@@ -99,6 +117,7 @@ object SketchMap : MapSurface {
     private const val WING_DEG = 140.0
     private const val NOTCH = 0.45f
     private const val GRID = 192
+    private const val MIN_STEP = 1.5f
     private const val STREET_W = 3f
     private const val ROUTE_W = 12f
     private const val ROUTE_EDGE = 18f

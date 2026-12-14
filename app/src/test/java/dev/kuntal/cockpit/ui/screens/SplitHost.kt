@@ -108,7 +108,19 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
         File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    fun close() = controller.pause().stop().destroy()
+    /**
+     * Ends the activity, lets the frame it may still have asked for run, and puts the choreographer back the way Robolectric starts
+     * it. Compose keeps one frame clock per thread for the whole JVM: a frame left pending when Robolectric clears the queue at the
+     * end of a test leaves that clock waiting for ever, and every Compose test of a later class (MonkeyTest, the next SplitHost test)
+     * then stops recomposing.
+     */
+    fun close() {
+        controller.pause().stop().destroy()
+        idle(100)
+        ShadowChoreographer.setPaused(false)
+        ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(1))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
 
     companion object {
         val TO = Destination("Toit Brewpub", "100 Feet Road, Indiranagar, Bengaluru", LatLon(12.9719, 77.6412))

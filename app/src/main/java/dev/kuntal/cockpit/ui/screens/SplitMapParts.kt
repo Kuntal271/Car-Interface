@@ -168,8 +168,9 @@ fun SearchPanel(nav: Navigator, fix: GeoFix?, askDestination: () -> Unit, onClos
     val search by nav.search.collectAsStateWithLifecycle()
     val recents by nav.recents.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf(search.query) }
-    // A search started elsewhere (Meg, a retry) fills an empty field, so its results show.
-    LaunchedEffect(search.query) { if (search.query.isNotEmpty() && query.isBlank()) query = search.query }
+    // A search started elsewhere (Meg, a retry) takes over the field, so its results show: a half-typed word left there would hide
+    // them (results only show for the words in the field). The driver's own search is already the field's words and changes nothing.
+    LaunchedEffect(search.query) { if (search.query.isNotEmpty() && search.query != query.trim()) query = search.query }
     val driving = (fix?.speedMps ?: 0f) > TYPING_MPS
     val keyboard = LocalSoftwareKeyboardController.current
     fun close() { keyboard?.hide(); nav.clearSearch(); onClose() }
