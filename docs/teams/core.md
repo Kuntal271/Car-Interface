@@ -86,10 +86,17 @@ previous handler, installing twice does not chain, an unwritable folder never re
 
 ## Monkey
 
-The existing monkey (every screen, lifecycle abuse, phone shape, real-data path, three forms) ran at 300 events per screen and form
-with seeds 11, 23, 37, 41, 53, 67, 79 and 97: no crash, no ANR-length step. One wedge (seed 23, phone shape, projection screen): see
-"Still weak" for its root cause. `monkey/ShellStormTest` (HOME / BACK storms, multi-window size changes, process death on every
-screen, background longer than the simulator's keep-alive) is in the normal suite.
+- `MonkeyTest` (every screen, lifecycle abuse, phone shape, real-data path, three forms) at 300 events per screen and form, seeds 11,
+  23, 37, 41, 53, 67, 79, 97 (about 27k events per seed), and at 500 with seeds 5 and 131: no crash, no exception on any thread, no
+  ANR-length step.
+- The only failures were "wedged" probes (seed 23 phone shape, seeds 5 and 131 at 500). Root cause, with screenshots: the probe landed
+  in the demo car's reverse window (`MockCanbox` reverses 36-52 s into every 90 s loop), and on Parking in reverse the dock is hidden
+  and HOME / BACK keep the rear view, which is the intended behaviour. The probe now waits out reverse (`probeOutOfReverse`); seed 23
+  passes.
+- New `monkey/ShellStormTest` (8 tests, in the normal suite, about 60 s): HOME storms (also with a finger on the dock), BACK storms
+  (the launcher never finishes), split-screen and freeform window sizes, split-screen flip-flop, process death on every screen, stops of
+  3, 6, 12 and 61 s (the vehicle state stops while stopped and moves again after return), storms during the boot splash, and all mixed.
+  About 66k storm events across seeds 0-9: 0 failures.
 
 ## Still weak
 
@@ -100,7 +107,9 @@ screen, background longer than the simulator's keep-alive) is in the normal suit
 
 ## Touched outside my area
 
-- `ui/shell/AppLauncher` untouched; `CockpitApp` only calls it. No edits outside the area except new test files.
+- `monkey/MonkeyTest.kt` (existing test): its probes call `probeOutOfReverse` (a new helper in `StormOps.kt`), so a probe never lands
+  in the demo car's reverse window. One identifier per call, no change to what is tested.
+- `lifecycle/LauncherBackgroundingTest.kt` (existing test): inverted against the hub, as its own header asked when the hub landed.
 
 ## Requests to other teams
 
