@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -23,6 +26,22 @@ import dev.kuntal.cockpit.ui.theme.LocalPalette
 /** The synthetic engine note on the Sound screen: a style (Off by default) and its level, 0..100. */
 class EngineSoundUi(val style: EngineStyle, val level: Int, val onStyle: (EngineStyle) -> Unit, val onLevel: (Int) -> Unit)
 
+/**
+ * The level slider's callback, the same object for the whole drag. Each move saves the setting, which builds a new [EngineSoundUi];
+ * a new callback every time restarted the slider's touch handling, so a drag stopped after its first step.
+ */
+@Composable
+private fun levelDrag(e: EngineSoundUi): (Float) -> Unit {
+    val onLevel by rememberUpdatedState(e.onLevel)
+    val level by rememberUpdatedState(e.level)
+    return remember {
+        { f: Float ->
+            val v = Math.round(f * EngineSoundLevel.MAX)
+            if (v != level) onLevel(v)        // one settings write per step, not per pixel
+        }
+    }
+}
+
 /** Chip widths for the compact card (Off, Sport 4, V8, Rally): measured to fit 305 px with 8 px gaps. */
 private val COMPACT_W = intArrayOf(60, 92, 54, 74)
 
@@ -39,9 +58,8 @@ fun EngineSoundCompact(e: EngineSoundUi, modifier: Modifier = Modifier) = Box(mo
         OptionChip(x, 682, w, s.label, null, s == e.style, { e.onStyle(s) }, h = 40)
         x += w + 8
     }
-    SegSlider(393, 748, 297, 12, 20, frac = { e.level / EngineSoundLevel.MAX.toFloat() }, hit = 28) { f ->
-        e.onLevel(Math.round(f * EngineSoundLevel.MAX))
-    }
+    // 44 high to touch: as much as the card leaves under the chips without the two touch areas overlapping
+    SegSlider(393, 748, 297, 12, 20, frac = { e.level / EngineSoundLevel.MAX.toFloat() }, hit = 44, onFrac = levelDrag(e))
 }
 
 /** The full-width card under the "Sound is set on the unit" panel (1120 x 160 at 24, 616). */
@@ -54,7 +72,5 @@ fun EngineSoundWide(e: EngineSoundUi, modifier: Modifier = Modifier) = Box(modif
     Box(Modifier.at(48, 700)) { Chips(EngineStyle.entries, e.style, { it.label }) { e.onStyle(it) } }
     IconLabelAt(700, 636, Ic.Vol, "Level")
     TxtR(e.level.toString(), 23, 28, p.text, right = 1096, y = 636, w = 80, weight = FontWeight.SemiBold)
-    SegSlider(700, 717, 396, 22, 20, frac = { e.level / EngineSoundLevel.MAX.toFloat() }, knob = true) { f ->
-        e.onLevel(Math.round(f * EngineSoundLevel.MAX))
-    }
+    SegSlider(700, 717, 396, 22, 20, frac = { e.level / EngineSoundLevel.MAX.toFloat() }, knob = true, onFrac = levelDrag(e))
 }

@@ -28,6 +28,10 @@ data class MediaState(
     val repeat: RepeatMode = RepeatMode.Off,
     val demo: Boolean = false,
     val seekable: Boolean = true,                // false when the player does not offer seeking (many live streams)
+    val app: String? = null,                     // the player app's name ("YouTube Music"), for a real session
+    val art: Artwork? = null,                    // the current track's cover, only ever the one sent with this track's metadata
+    val error: String? = null,                   // the player's own words when it stopped on an error ("No connection")
+    val pkg: String? = null,                     // the player app's package, for a real session
 ) {
     val track: Track? get() = queue.getOrNull(index)
     /** Seeking needs a known length: a live stream (duration 0 / unknown) has nowhere to seek to, and the player does not offer it. */
@@ -35,7 +39,31 @@ data class MediaState(
     val remainingSec: Int get() = ((track?.durationSec ?: 0) - positionSec).coerceAtLeast(0)
     val progress: Double get() = track?.let { if (it.durationSec <= 0) 0.0 else (positionSec.toDouble() / it.durationSec).coerceIn(0.0, 1.0) } ?: 0.0
     val nowPlaying: NowPlaying?
-        get() = track?.let { NowPlaying(it.title, it.artist, it.album, if (demo) "Demo audio" else kind.label, positionSec, it.durationSec, playing) }
+        get() = track?.let { NowPlaying(it.title, it.artist, it.album, source, positionSec, it.durationSec, playing) }
+    /** Where the sound comes from, as a person would say it: the player app by name when it is known. */
+    val source: String get() = if (demo) "Demo audio" else app?.takeIf { it.isNotBlank() } ?: kind.label
+}
+
+/**
+ * A cover as plain pixels (ARGB, row by row), so the data layer stays free of Android types. It travels inside the [MediaState] of
+ * the track it was sent with: a new track without a cover shows the placeholder, never the last track's picture. Compared by
+ * identity: the same cover is the same object for as long as the track lasts.
+ */
+class Artwork(val width: Int, val height: Int, val argb: IntArray) {
+    init { require(width > 0 && height > 0 && argb.size == width * height) { "bad artwork ${width}x$height/${argb.size}" } }
+
+    companion object {
+        /** The longest side kept: the Media screen draws the cover at 290 px of the 1280 x 800 canvas (about 390 real pixels). */
+        const val MAX_SIDE = 384
+
+        /** [w] x [h] scaled to fit [MAX_SIDE] on its longer side, keeping the shape; never below 1 px. */
+        fun fit(w: Int, h: Int): Pair<Int, Int> {
+            if (w <= 0 || h <= 0) return 0 to 0
+            val big = maxOf(w, h)
+            if (big <= MAX_SIDE) return w to h
+            return maxOf(1, (w.toLong() * MAX_SIDE / big).toInt()) to maxOf(1, (h.toLong() * MAX_SIDE / big).toInt())
+        }
+    }
 }
 
 @Suppress("TooManyFunctions")     // one function per player control the screens and Meg use
@@ -49,12 +77,19 @@ interface MediaSource {
     fun setKind(kind: MediaKind)
     /** Sets repeat to [mode] (the Repeat button only cycles). */
     fun setRepeat(mode: RepeatMode) = Unit
+    /**
+     * Plays what [query] finds in this player's own search ("Kesariya", "lofi beats"), without bringing the player to the front.
+     * False when there is no player or it does not offer search (then nothing was sent).
+     */
+    fun playSearch(query: String): Boolean = false
     /** Thumbs up or down on the current song. False when the player offers neither (then nothing was sent). */
     fun like(up: Boolean): Boolean = false
 
 
-    /** True when the system has not granted this app access to media sessions yet (the screen explains how). */
-    val needsAccess: Boolean get() = false
+    /** True while the system has not granted this app access to media sessions (the screen explains how). A flow, so the screen
+     *  leaves the "allow access" card the moment access is given, even when nothing is playing yet. */
+    val accessNeeded: StateFlow<Boolean> get() = NoAccessNeeded
+    val needsAccess: Boolean get() = accessNeeded.value
 
     /**
      * [state] with the position brought up to now. A real player's position only ticks while someone collects [state]; a reader of
@@ -62,6 +97,8 @@ interface MediaSource {
      */
     fun current(): MediaState? = state.value
 }
+
+private val NoAccessNeeded: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
 
 /** [sec] forward (negative: back) from where it is; false when the player cannot seek (a live stream). */
 fun MediaSource.seekBy(sec: Int): Boolean {
@@ -71,6 +108,12 @@ fun MediaSource.seekBy(sec: Int): Boolean {
 }
 
 fun MediaSource.toggle() { if (state.value?.playing == true) pause() else play() }
+
+/** What a typed or spoken search may be: one clean line, short enough for any player. Empty means "nothing to search". */
+object MediaSearch {
+    const val MAX = 100
+    fun clean(raw: String): String = LibraryMapper.clean(raw, MAX)
+}
 
 /** All media rules as pure functions of the state, so the mock, the tests and any future real player share them. */
 object MediaReducer {
@@ -229,6 +272,10 @@ data class SessionSnapshot(
     val queue: List<Pair<String, String>> = emptyList(),     // (title, subtitle) of the player's queue, if it shares one
     val activeQueueIndex: Int = -1,
     val seekable: Boolean = true,                            // the player lists ACTION_SEEK_TO
+    val app: String? = null,
+    val art: Artwork? = null,
+    val error: String? = null,                               // the player is in its error state, with its message (or "")
+    val queueStart: Int = 0,                                 // where [queue] starts in the player's whole queue
 )
 
 /** A real player's session as the app's [MediaState]. Null when there is nothing to show (no title). */
@@ -246,22 +293,60 @@ object SessionMapping {
         else -> MediaKind.Streaming
     }
 
+    /**
+     * Everything another app sends is cleaned the way the library rows are ([LibraryMapper.clean]): one line, no direction
+     * overrides, bounded. A 10 000 character title or a newline in an artist name would otherwise reach the 64 sp title as is.
+     */
     fun toState(s: SessionSnapshot?): MediaState? {
-        if (s == null || s.title.isNullOrBlank()) return null
-        val cur = Track(s.title, s.artist.orEmpty(), s.album.orEmpty(), seconds(s.durationMs).let { if (it > MAX_DURATION_SEC) 0 else it })
+        val title = s?.title?.let(LibraryMapper::clean)
+        if (s == null || title.isNullOrBlank()) return null
+        val len = seconds(s.durationMs).let { if (it > MAX_DURATION_SEC) 0 else it }
+        val cur = Track(title, LibraryMapper.clean(s.artist.orEmpty()), LibraryMapper.clean(s.album.orEmpty()), len)
         val useQueue = s.activeQueueIndex in s.queue.indices
-        val queue = if (useQueue) s.queue.mapIndexed { i, (t, sub) -> if (i == s.activeQueueIndex) cur else Track(t, sub, "", 0) } else listOf(cur)
-        val pos = seconds(s.positionMs).let { if (cur.durationSec > 0) it.coerceIn(0, cur.durationSec) else it.coerceAtLeast(0) }
+        val queue = if (useQueue) s.queue.mapIndexed { i, (t, sub) ->
+            if (i == s.activeQueueIndex) cur else Track(LibraryMapper.clean(t), LibraryMapper.clean(sub), "", 0)
+        } else listOf(cur)
+        // a stream without a length can report anything (some send a wall-clock time): never more than the "unknown" bound
+        val pos = seconds(s.positionMs).coerceIn(0, if (cur.durationSec > 0) cur.durationSec else MAX_DURATION_SEC)
         return MediaState(
             kind = kindOf(s.pkg), format = null, queue = queue, index = if (useQueue) s.activeQueueIndex else 0,
             positionSec = pos, playing = s.playing, shuffle = s.shuffle, repeat = s.repeat, demo = false, seekable = s.seekable,
+            app = s.app?.let(LibraryMapper::clean)?.takeIf { it.isNotEmpty() }, art = s.art, pkg = s.pkg.ifEmpty { null },
+            error = s.error?.let { LibraryMapper.clean(it).ifEmpty { "The player stopped on an error" } },
         )
     }
+
+    /**
+     * The first row of a [max]-row window over a queue of [size] rows that shows the row [active] with a few played ones above it;
+     * 0 when the current row is unknown (-1). Always a valid start: 0..size-max.
+     */
+    fun windowStart(size: Int, active: Int, max: Int): Int {
+        if (size <= max || active < 0) return 0
+        return (active - HISTORY_ROWS).coerceIn(0, size - max)
+    }
+    private const val HISTORY_ROWS = 3
 
     /** Where a playing track is now: the last reported position moved on by the time since, at the reported speed. */
     fun positionNow(reportedMs: Long, reportedAtMs: Long, nowMs: Long, speed: Float, playing: Boolean): Long =
         if (!playing || reportedAtMs <= 0 || !speed.isFinite()) reportedMs
         else (reportedMs + (nowMs - reportedAtMs).coerceAtLeast(0) * speed.toDouble()).coerceIn(0.0, Long.MAX_VALUE.toDouble()).toLong()
+}
+
+/**
+ * What the play button shows between a tap and the player's answer. A player takes a moment (often a buffering report first) to say
+ * it plays; meanwhile the button already shows what was asked, so a second quick tap means "pause" and not "play" again. The ask
+ * ends as soon as the player reports that state, and is dropped after [HOLD_MS] whatever happens: a player that ignores the tap is
+ * then shown as it really is. Pure, the clock passed in.
+ */
+object PlayIntent {
+    const val HOLD_MS = 2_500L
+
+    /** The playing flag to show: [want] while the ask made at [askedAtMs] is younger than [HOLD_MS], else what the player said. */
+    fun shown(reported: Boolean, want: Boolean?, askedAtMs: Long, nowMs: Long): Boolean =
+        if (want != null && nowMs - askedAtMs in 0..HOLD_MS) want else reported
+
+    /** The ask still open after the player reported [reported]: none once it got there. */
+    fun after(reported: Boolean, want: Boolean?): Boolean? = want?.takeIf { it != reported }
 }
 
 /**

@@ -25,6 +25,12 @@ sealed interface LibraryState {
 interface MusicLibrary {
     val state: StateFlow<LibraryState>
     fun play(mediaId: String)
+    /**
+     * Plays what [query] finds, through the same connection as [play]; only worth asking once the library is [LibraryState.Ready].
+     * [onRefused] runs (on the main thread) when the app turned the search down or could not be reached, so the caller can try
+     * another way instead of leaving the driver with nothing.
+     */
+    fun playSearch(query: String, onRefused: () -> Unit = {}) = onRefused()
 }
 
 /**
@@ -66,19 +72,27 @@ object LibraryMapper {
     fun state(rows: List<LibRow>): LibraryState =
         if (rows.any { it is LibRow.Item && it.playable }) LibraryState.Ready(rows) else LibraryState.Unavailable
 
-    /** Printable text only, on one line, at most [MAX_TITLE] characters. */
-    fun clean(raw: String): String {
+    /**
+     * Printable text only, on one line, at most [max] characters. Joiners stay (ZWJ / ZWNJ shape Devanagari half forms and join
+     * emoji sequences), as do the plain direction marks; the direction overrides and isolates, which can turn the rest of a row
+     * backwards, go. The cut never splits a surrogate pair (half an emoji draws as a box).
+     */
+    fun clean(raw: String, max: Int = MAX_TITLE): String {
         val sb = StringBuilder()
         for (c in raw) {
             val t = Character.getType(c)
             when {
                 c == '\n' || c == '\r' || c == '\t' -> sb.append(' ')
+                c in KEPT_FORMAT -> sb.append(c)
                 t == Character.CONTROL.toInt() || t == Character.FORMAT.toInt() -> Unit
                 t == Character.LINE_SEPARATOR.toInt() || t == Character.PARAGRAPH_SEPARATOR.toInt() -> sb.append(' ')
                 else -> sb.append(c)
             }
         }
-        return sb.toString().replace(SPACES, " ").trim().take(MAX_TITLE)
+        val one = sb.toString().replace(SPACES, " ").trim()
+        if (one.length <= max) return one
+        val end = if (max > 0 && Character.isHighSurrogate(one[max - 1])) max - 1 else max
+        return one.substring(0, end.coerceAtLeast(0)).trimEnd()
     }
 
     /** Cut at [MAX_ROWS] without leaving a header as the last row. */
@@ -90,4 +104,6 @@ object LibraryMapper {
 
     private const val UNTITLED = "Untitled"
     private val SPACES = Regex("\\s+")
+    /** Zero-width joiner and non-joiner, left-to-right and right-to-left marks. */
+    private val KEPT_FORMAT = setOf('\u200C', '\u200D', '\u200E', '\u200F')
 }
