@@ -248,7 +248,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         if (settings.standbyMin == 0) return@LaunchedEffect            // standby off (the default): no 10 s timer at all (PERF-23)
         while (true) {
             delay(10_000)
-            if (screen != Dest.Standby && screen != Dest.Boot && Standby.shouldSleep(SystemClock.elapsedRealtime() - touch[0], settings.standbyMin, standbySpeed(state.value))) sleep()
+            val idleMs = SystemClock.elapsedRealtime() - touch[0]
+            if (screen != Dest.Standby && screen != Dest.Boot && Standby.shouldSleep(idleMs, settings.standbyMin, standbySpeed(state.value))) sleep()
         }
     }
     fun go(d: Dest) = when (d) {
