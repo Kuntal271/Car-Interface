@@ -101,3 +101,77 @@ storm over every page and over Apps while apps come and go (`SettingsMonkeyTest`
   both Drive reads are `remember { derivedStateOf { } }` with no key.
 - **Shell**: the status bar's right cluster shifts about 60 px when the OBD "sim" tag disappears.
 - **Theme**: lift night `dim` text to at least 5:1.
+
+## Wave 2: everyday QA (settings, apps, phone)
+
+The journeys and their end-to-end tests are listed in [settings-daily.md](settings-daily.md): 20 things a driver does every day,
+voice phrased as recognition delivers it, from real device states (screen in front, permissions refused, offline, no chat key,
+warm start, restart). A recorded phone book in the Phone table's real shape is in `app/src/test/resources/contacts/phonebook.tsv`.
+
+### What broke, each with its test (all fixed)
+
+| Break | Test |
+|---|---|
+| Contacts refused: "call Aarav" and "message Aarav ..." answered "I couldn't find Aarav in your contacts" (the book reads empty), sending the driver to look for a contact that is there. Team meg fixed the same in parallel (`noContactsAccess`); the merge keeps theirs, these tests hold it | `PhoneVoiceDailyTest.contacts refused, ...` (both) |
+| Call permission refused: the dialer opened with the number, and she said "I need permission for calls. Allow it once on the screen", when no permission prompt was shown, only a dialer waiting for Call | `calls refused, the dialer opens with the number and she says one tap is needed` |
+| "umm call Aarav please" went to the chat model: with no key or offline, "I can't reach my chat right now" and no call (team meg added the same fillers in parallel; merged, plus "okay" / "acha" in front of a command, never alone since alone they answer yes) | `Hinglish, fillers and Hey Meg still call` |
+| A command after the opt-in wake phrases ("hey girl ...", "girl ...", "hey AI ...") did not parse: only "hey Meg" / "Meg" were taken off the front | grammar, through the same tests' normaliser |
+| Settings pages by voice did not exist: "wake phrases", "change the theme" went to the chat model, which could say "here are your wake phrase settings" while opening Display, or claim a change it never made; "go to wake phrases" became a Maps route to "Wake Phrases" | `SettingsDailyTest.wake phrases, said from Home, ...`, `change the theme opens Display, ...` |
+| A theme by name did not exist ("switch to Midnight theme"); the chat model could say "Switched!" with nothing changed | `switch to Midnight theme applies it, says so only then, ...`, `a theme that does not exist ...`, `PhoneVoiceDailyTest.the model's act for a theme ...` |
+| An installed app by name did not exist: "open WhatsApp" went to the chat model, "go to WhatsApp" became a Maps route | `open WhatsApp ...`, `WhatsApp kholo and go to WhatsApp open the app, not a route`, `an app that is not installed ...`, `go to the airport is still a route` |
+| "change the theme" first parsed as a theme called "Change The" (found by the test; pages are now checked first) | `change the theme opens Display, where the theme is` |
+| The wake listener's loader thread caught `Exception` but not `Error`: a missing or unloadable native library (`UnsatisfiedLinkError`) crashed the whole launcher. Found by `SettingsMonkeyTest` tapping "Try again" | `SettingsMonkeyTest.everySettingsPage` |
+| `TaskLauncher.showApp` (Media's Video button, "open YouTube Music") skipped the background-start check every other hand-off makes, so a start Android blocked behind another app still counted as opened | none: Robolectric does not model Android's background-start rule (read and fixed; `openApp` shares the check) |
+
+| Settings > Display showed about three of the six looks in a sideways row with no scroll hint: with Midnight picked Daylight's name was cut and OLED black, Graphite and Aurora were out of sight (found by team home). Now a 3-column grid under its own heading: six fit in two rows, each name whole, more would scroll | `ThemeGridTest` (head unit, phone at 1.3x text, the last theme tapped) |
+
+### What changed
+
+- **Voice, new commands** (`voice/core/SettingsTalk.kt`, phrases, plan and replies in one file): `OpenSettings(page)` for Settings
+  pages by the words people use ("display", "theme", "wake phrases", "change your voice", "units", "bluetooth settings"...),
+  `SetTheme(name)` for "switch to / use / change theme to X", "X theme lagao", and `OpenApp(name)` for "open / launch X", "X kholo",
+  and "go to / switch to X" when an installed app is called exactly X (otherwise the place, as before; the answer to "Where to?" is
+  always the place). Car parts ("open the door", "khidki kholo") are never taken for apps. The chat model has matching `act` forms
+  (`settings_page`, `theme`, `app`), so it acts through the same planner instead of claiming. A name that holds one of the
+  cockpit's screen words ("open settings menu") is never taken for an app, and a name no installed app has goes on to the chat
+  (whose claims core now checks); with the chat off or out of reach she says "I couldn't find an app called X on this unit".
+- **Honest replies**: the theme switch is said only once the store holds it ("Switched to the Midnight theme."), a theme that does
+  not exist names the ones that do, an app that is not installed is said so, and nothing is said in advance of the effect.
+- **Cockpit host**: `openScreen("settings/<page>")` opens Settings on that page (`SettingsPage.byKey`), `themeNames` / `setTheme`
+  from `ThemeChoices`.
+- **Calls and messages**: the dialer reply `dialerReady()` ("The dialer is open with the number. Tap Call.").
+
+### Touched outside my area (wave 2)
+
+The everyday journeys the lead gave this team run through Meg, so the fixes are in her files; each is small and has its test:
+- `voice/core`: `LocalGrammar.kt` (fillers and the opt-in wake phrases in front; the settings and app phrases hooked in),
+  `MegCommand.kt` (three commands), `Planner.kt` (`apps`, two effects, the three commands delegated),
+  `Compound.kt` ("Where to?" answered with "go to X"), `Replies.kt` (`dialerReady`), `ActForms.kt` (three forms),
+  new `SettingsTalk.kt`.
+- `voice/android`: `MegController.kt` (MegHost `themeNames` / `setTheme`, the plan context gets the apps),
+  `MegEffects.kt` (OpenApp, SetTheme; the dialer reply), `TaskLauncher.kt` (`openApp`, `showApp` checks background starts),
+  `WakeWord.kt` (catches `LinkageError`).
+- `CockpitApp.kt`: the host's settings page and theme (6 lines). After core's ShellNav (every screen request through one route,
+  `MegHost.opened`), the page key is set first and the request goes through `open("settings")`; `Replies.screenName` names
+  "settings/<page>" as Settings. The plan context moved to meg's `MegKnows.kt`, which now passes the apps.
+- Team home's `daily/DailyShellTest` swiped the old sideways theme row and counted x 572 as its left edge; with the grid the themes
+  start at the card's content edge (x 412), so that one constant and its comment changed.
+
+### Requests to other teams (wave 2)
+
+- **Meg**: a chat reply with words and no `act` is spoken as written (MegChat `answered`): "Done, I changed your wallpaper!" with
+  nothing done is still possible; only the prompt rule guards it. A check that a reply claiming an action ("done", "switched",
+  "opened", "calling", "set") came with an act, else the honest line, would close the class of bug the owner hit.
+- **Meg**: with one working `act`, `MegHarness.telling` speaks the model's own words, which can over-claim ("opened display settings
+  and switched to dark mode" for an act that only opened settings).
+- **Meg**: `TaskLauncher.placeCall` reports success whenever `TelecomManager.placeCall` does not throw; on a unit with no phone account
+  or hands-free link nothing rings and she says "Calling ...". Checking `TelecomManager.getCallCapablePhoneAccounts()` (needs
+  READ_PHONE_STATE) or the call state a few seconds later would make it honest.
+- **Meg**: `ContactMatch.close` (score 40-50) calls a one-letter mishearing ("Amit" for Ankit) straight away; a confirm for
+  close-only matches would avoid ringing the wrong person.
+- **Meg**: "Mobile or office?" after a pick between two people does not say whose numbers; "Rahul Sharma, mobile or office?" would
+  (my change was reverted at the merge, since `MegDailyTest` pins the current words).
+- **Meg**: "open radio" with Demo data off says "Opening Radio." while only a "No radio app found" notice appears
+  (`AppLauncher.launch("radio")` is always false; CockpitApp `realOrDemo`); "open phone" the same with no dialer.
+- **Meg**: "text mom" (one word after the name) goes to the chat, and "call nine eight four five ..." in number words is looked up as a
+  contact name.

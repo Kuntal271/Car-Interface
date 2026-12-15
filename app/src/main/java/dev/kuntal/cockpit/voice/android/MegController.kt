@@ -74,6 +74,9 @@ interface MegHost : MegCarHost {
     val onSplit: Boolean get() = false
     /** The cockpit's own map, when it has one: routes go there instead of to Google Maps. Null: Google Maps, as before. */
     val navigator: MegNavigator? get() = null
+    /** The themes Settings > Display offers, by name, and the switch to one ("switch to Midnight theme"). False: not switched. */
+    val themeNames: List<String> get() = emptyList()
+    fun setTheme(name: String): Boolean = false
 }
 
 /**

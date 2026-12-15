@@ -86,6 +86,10 @@ class WakeWord(
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                 // Last stop on a bare thread: anything uncaught here would crash the whole launcher, not just the wake word.
                 main.post { loading = false; status("unavailable: ${e.message}"); retryLater() }
+            } catch (e: LinkageError) {
+                // The recogniser's native library missing or unloadable (an ABI it was not built for): an Error, not an Exception,
+                // and it took the whole launcher down. "Hey Meg" is unavailable; the key and the mic button still work.
+                main.post { loading = false; status("unavailable: ${e.javaClass.simpleName}") }
             }
         }, "meg-wake-load").start()
     }

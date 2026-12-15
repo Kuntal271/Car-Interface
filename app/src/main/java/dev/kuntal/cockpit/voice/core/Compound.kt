@@ -21,7 +21,8 @@ internal object Compound {
      * until a destination is clear (the controller caps the re-asks).
      */
     fun destination(text: String, ctx: PlanContext, r: Replies): Outcome {
-        val said = LocalGrammar.parse(text)?.command
+        // the answer to "Where to?" is a place: "go to the airport" is the route even if an app by that name could be meant
+        val said = LocalGrammar.parse(text)?.command.let { (it as? MegCommand.OpenApp)?.otherwise ?: it }
         if (said is MegCommand.Navigate || said is MegCommand.FindNearby || said is MegCommand.AddStop) return Planner.plan(said, ctx)
         val place = LocalGrammar.normalize(text).removePrefix("to ").removePrefix("the ").trim()
         val words = place.split(' ').count { it.isNotEmpty() }

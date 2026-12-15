@@ -371,10 +371,17 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val lastOpened = remember { booleanArrayOf(true) }               // what Meg's last "open ..." really did
     val host = object : MegHost {
         override val navigator get() = megNavigator
+        override val themeNames get() = ThemeChoices.all.map { it.name }
+        // true only once the store holds it: what she says follows what the screen will draw
+        override fun setTheme(name: String) = ThemeChoices.all.firstOrNull { it.name == name }
+            ?.let { t -> vm.settings.update { it.copy(theme = t.id) }; vm.settings.flow.value.theme == t.id } ?: false
         override fun openScreen(screen: String) {
             wake()
             quick = false
-            lastOpened[0] = open(screen)
+            // "change the theme", "wake phrases": Settings on that page (key() below rebuilds it on the new page)
+            val page = if (screen.startsWith("settings/")) SettingsPage.byKey(screen.substringAfter('/')) else null
+            page?.let { settingsPage = it }
+            lastOpened[0] = open(if (screen.startsWith("settings/")) "settings" else screen)
         }
         override val opened get() = lastOpened[0]
         override val volumeMax get() = volume.max
