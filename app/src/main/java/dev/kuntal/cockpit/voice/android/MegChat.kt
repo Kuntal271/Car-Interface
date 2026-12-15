@@ -74,6 +74,9 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
             // It meant to act but sent nothing her grammar knows ("turn on the AC"): she says so in her own words, never pretends.
             a.turn.commands.isNotEmpty() -> retold(talk, text, lang, MegHarness.cannotDo(a.turn.commands), Replies(lang).notSure())
             words == null -> turn.finish(text, Replies(lang).notSure(), lang, keep = false)
+            // Words that say she did something ("I've opened the settings", "Volume set to 10") with no act behind them: nothing
+            // happened, so they are not spoken (the driver heard "done" and nothing changed). The model hears that and says so.
+            claims(words.text) -> retold(talk, text, lang, NOTHING_DONE, Replies(lang).somethingWentWrong(), trusted = false)
             else -> turn.chatted(text, words)
         }
     }
@@ -91,11 +94,41 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
      * The second round: what really happened ([happened]: a report, or a problem) goes back to the model, which says it in her own
      * words. When it does not answer in time she says [fallback], so she is never left silent.
      */
-    private fun retold(talk: Talk, heard: String, lang: Lang, happened: String, fallback: String) {
+    private fun retold(talk: Talk, heard: String, lang: Lang, happened: String, fallback: String, trusted: Boolean = true) {
         val t = turn.now
         thinking.run({ brain.report(talk.answer, happened) }, stillWanted = { t == turn.now }) { r ->
-            val again = r.getOrNull()
+            // Not [trusted]: nothing was done, so a second round that claims it again is not spoken either.
+            val again = r.getOrNull()?.takeIf { trusted || !claims(it.text) }
             if (again != null) turn.finish(heard, again.text, lang, again.mood) else turn.finish(heard, fallback, lang)
         }
+    }
+
+    private companion object {
+        const val NOTHING_DONE = "Nothing was done: you called no act, so nothing in the car changed. Do not say it was done; " +
+            "say honestly you could not do it this time."
+
+        /**
+         * What reads as "I did it", in English and Hinglish: "I've opened", "Opening", "Volume set to 10", "chala diya". Asked of a
+         * reply with no act only (with one, the effects decide), and of statements only: "Want me to open settings?" is an offer.
+         */
+        private val CLAIM = Regex(
+            listOf(
+                // Past tense only after "I": "I'll take that as a compliment" is talk, not a claim.
+                "\\bi(?:'ve| have)?\\s+(?:just |already )?(?:opened|set|turned|switched|changed|started|muted|unmuted|raised|lowered|" +
+                    "increased|decreased|bumped|cranked|played|skipped|paused|resumed|noted|saved|remembered|added|called|sent|pulled)\\b",
+                "\\bi(?:'m| am)\\s+(?:now )?(?:opening|setting|turning|switching|starting|muting|playing|bringing|pulling|calling)\\b",
+                "^(?:opening|turning|setting|switching|bumping|cranking|muting|unmuting|playing|skipping|pausing|taking you|" +
+                    "bringing up|pulling up|starting|calling|navigating|done|all set)\\b",
+                "\\b(?:volume|sound|destination|route)\\s+(?:is |has been )?(?:now )?(?:set|up|down|muted)\\b",
+                "\\b(?:settings|radio|music|maps?|screen|navigation)\\s+(?:is|are|has been|have been)\\s+(?:now )?(?:open|opened|on|started)\\b",
+                // Not a bare "kar diya": "kamaal kar diya" is praise.
+                "\\b(?:khol|chala|laga|badha|ghata|baja)\\s+(?:diya|di|diye|dia)\\b",
+                "\\b(?:band|chalu|set|on|off|kam|zyada|tez)\\s+kar\\s+(?:diya|di|diye|dia)\\b",
+            ).joinToString("|"),
+        )
+
+        fun claims(text: String): Boolean = text.lowercase().replace('\u2019', '\'')
+            .split(Regex("(?<=[.!?])\\s+"))
+            .any { s -> !s.trim().endsWith("?") && CLAIM.containsMatchIn(s.trim()) }
     }
 }
