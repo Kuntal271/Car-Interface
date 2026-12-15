@@ -111,7 +111,7 @@ class CallWatch(
  * until the app restarted. Long enough never to cut off a real turn.
  */
 object TurnDeadline {
-    const val LISTEN_MS = 12_000L               // the recogniser ends an utterance itself after 0.8 s of silence; each new word restarts it
+    const val LISTEN_MS = 12_000L               // the recogniser ends an utterance itself after 1.5 s of silence; each new word restarts it
     const val LISTEN_CAP_MS = 30_000L           // a dictated message, however long, ends here
     const val WORK_MS = 20_000L                 // planning, the brain (up to 9 s) and its second round (up to 6 s)
     // The cloud voice may take 8 s to give up (4 s to connect, 4 s for the first audio), then the phone's voice says it all; at a
