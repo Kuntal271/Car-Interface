@@ -155,12 +155,12 @@ class MapsEverydayVoiceTest {
     private val ears = Ears1()
     private val mouth = Mouth1()
     private val brain = Brain1()
-    private val meg = MegController(ctx, MegParts(ears, mouth, Wake1(), brain) { false })
+    private val meg = MegController(ctx, MegParts(ears, mouth, Wake1(), brain, inCall = { false }, online = { online }))
     private var shown = 0
     private val screens = mutableListOf<String>()
 
-    /** As CockpitApp wires it: a place the open map cannot find (or look up) goes to Google Maps, and she says so. */
-    private val navigator = OpenMapsNavigator({ nav }, lost = { meg.notOnMap(it) }) { shown++ }
+    /** As CockpitApp wires it: the map's answer reaches Meg through navigate()'s callback; she waits for it before she speaks. */
+    private val navigator = OpenMapsNavigator({ nav }) { shown++ }
 
     private val host = object : MegHost {
         override val navigator: MegNavigator get() = this@MapsEverydayVoiceTest.navigator
@@ -193,11 +193,18 @@ class MapsEverydayVoiceTest {
         val before = mouth.said.size
         meg.begin(byVoice = byVoice)
         ears.hear(text)
-        settle { mouth.said.size > before }
+        // The network answers while she waits: she speaks once the map has said whether it found the place.
+        settleServing { mouth.said.size > before }
         val reply = mouth.said[before]
         network()
         finishTalking()
         return reply
+    }
+
+    private fun settleServing(until: () -> Boolean) {
+        val end = System.currentTimeMillis() + WAIT_MS
+        while (!until() && System.currentTimeMillis() < end) { network(); Thread.sleep(POLL_MS); idle() }
+        assertTrue("timed out; ui=${meg.ui.value} said=${mouth.said} brain=${brain.asked}", until())
     }
 
     private fun finishTalking() {
@@ -258,8 +265,7 @@ class MapsEverydayVoiceTest {
         mouth.finish(); idle()
         assertTrue("she listens for the answer", ears.open)
         ears.hear("Orion mall")
-        settle { mouth.said.size == 2 }
-        network()
+        settleServing { mouth.said.size == 2 }
         assertEquals("Orion Mall", guidingTo())
         assertTrue(mouth.said.last(), mouth.said.last().startsWith("Starting navigation to"))
     }
@@ -331,11 +337,10 @@ class MapsEverydayVoiceTest {
         online = false
         val reply = say("navigate to the airport")
         assertEquals(NavState.Idle, state)
-        // The lookup fails a moment after her reply has started (it runs off the main thread): she corrects it in the same turn,
-        // before the caption goes, rather than leaving "Starting navigation" as the last word on a trip that never started.
-        assertEquals("Starting navigation to Airport.", reply)
-        assertEquals("I couldn't find Airport on our map, so Google Maps is taking you there.", mouth.said.last())
-        assertEquals(2, mouth.said.size)
+        // She waits for the map's answer (team maps' finding: she used to say "Starting navigation" and correct herself), and
+        // offline nothing was searched, so she does not say she couldn't find it.
+        assertEquals("There's no internet for our map, so Google Maps is taking you to Airport.", reply)
+        assertEquals(1, mouth.said.size)
     }
 
     @Test fun aPlaceTheMapDoesNotKnowGoesToGoogleMapsAndSheSaysSo() {
@@ -345,16 +350,18 @@ class MapsEverydayVoiceTest {
         assertEquals("I couldn't find Xyzzy Plaza on our map, so Google Maps is taking you there.", mouth.said.last())
     }
 
-    @Test fun theCorrectionIsNotLostWhenTheAnswerComesAfterSheClosed() {
+    @Test fun aSlowLookupGetsAHoldingLineThenTheTruth() {
         inBengaluru()
         online = false
         meg.begin()
         ears.hear("navigate to the airport")
-        settle { mouth.said.isNotEmpty() }
-        finishTalking()
-        assertEquals(MegUi.Idle, meg.ui.value)
-        network()                                                   // a slow network: the failure comes after she is done
-        assertEquals("I couldn't find Airport on our map, so Google Maps is taking you there.", mouth.said.last())
+        settle { shown > 0 }                                        // planned off the main thread, then handed to the map
+        idle(MegController.MAP_HOLD_MS + 1)                         // a slow network: no answer yet, so she says she is looking
+        assertEquals("Looking up Airport.", mouth.said.single())
+        network()
+        settle { mouth.said.size == 2 }
+        assertEquals("There's no internet for our map, so Google Maps is taking you to Airport.", mouth.said.last())
+        assertFalse(mouth.said.any { it.startsWith("Starting navigation") })
     }
 
     @Test fun noPositionAtAllSendsTheTripToGoogleMapsAndSheSaysSo() {
@@ -364,6 +371,7 @@ class MapsEverydayVoiceTest {
         assertTrue("never searched the whole world: $asked", asked.none { it.startsWith(OpenRoute.NOMINATIM) })
         val all = mouth.said.joinToString(" | ")
         assertTrue("she must tell the driver Google Maps has the trip: $all", all.contains("Google Maps"))
+        assertFalse("nothing was searched, so not 'couldn't find': $all", all.contains("couldn't find"))
         assertNotClaimed(reply)
     }
 

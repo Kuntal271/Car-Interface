@@ -135,6 +135,20 @@ Bugs found and fixed, each with its test:
 - Offline, "how much fuel is left" got "I can't reach my chat" with the readings at hand: now answered from them
   (`offlineAFuelQuestionIsStillAnsweredFromTheReadings`); online it stays the chat's.
 
+### Team maps' three findings (same round)
+
+- **She said "Starting navigation to Airport." and then corrected herself** offline. Now `MegNavigator.navigate` has an `answer`
+  callback (the open map calls it: found or not) and her reply waits for it (`MapWait`): "Looking up Airport." past 1.5 s, the
+  trip taken as routing with no answer by 8 s. Tests: `shePromisesNoRouteBeforeTheMapHasFoundThePlace`,
+  `aSlowMapGetsAHoldingLineAndNeverSilence`, maps' `aSlowLookupGetsAHoldingLineThenTheTruth`.
+- **"I couldn't find X" when nothing was searched**: offline she says there is no internet; with no position (the map answers
+  inside `navigate()`, before any search) she says she could not look it up without the car's position (`MapMiss`, `MapMissTest`).
+- **"Google Maps is taking you there" without checking the hand-off**: the Google Maps start is now checked; when it did not open
+  she says so (`eachMissSaysWhatReallyHappened`).
+- Structure: the turn's lifecycle moved into `MegTurnLife` (composition, so the controller's header and its detekt baseline entry
+  stay as they were), what she knows into `MegKnows`, the map wait into `MapWait`. CockpitApp no longer wires `lost` to Meg (the
+  answer callback replaces it); maps' `MapsEverydayVoiceTest` follows (she speaks after the map answers).
+
 ## What is still weak
 
 - No streaming: the first word of a chat reply comes after the whole answer (about 0.9 s median) plus the voice's start.
@@ -154,6 +168,8 @@ Bugs found and fixed, each with its test:
 - `app/src/main/AndroidManifest.xml`: `ACCESS_NETWORK_STATE` (one line + comment), so no network is said at once.
 - `app/build.gradle.kts`: one line passing `-PmegBench` to the tests.
 - `ui/voice/MegLayer.kt`: cards shown while listening, tappable (`onPick`); the mark and line from the animation work.
+- `source/OpenMaps.kt`: `OpenMapsNavigator.navigate` calls the new `answer` callback (2 lines); `CockpitApp.kt` drops `lost = { meg.notOnMap(it) }`;
+  `source/MapsEverydayVoiceTest.kt` updated to the wait-for-the-map behaviour (offline line, holding line, no lost wiring).
 - `CockpitApp.kt`: `MegLayer(..., onPick = meg::pick)` and `override fun playing() = MegCar.playing(data)`.
 - `ui/screens/Shell.kt`: the status-bar mic glyph is the still mark (one line + imports).
 - `MainActivity.kt`: `onStart` starts Meg's service again (idempotent) and re-arms her.
