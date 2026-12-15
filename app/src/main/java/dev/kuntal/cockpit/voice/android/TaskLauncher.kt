@@ -22,8 +22,9 @@ import dev.kuntal.cockpit.voice.core.TaskSpecs
 /**
  * How a hand-off to another app went, so Meg can say the truth. [Blocked]: Android does not let an app in the background open
  * another app's screen (Android 10's background activity start rule), so nothing would have appeared while she said it had.
+ * [NoPhone]: a phone with no SIM: nothing could ring.
  */
-enum class Handoff { Done, NeedsTap, NoApp, Blocked }
+enum class Handoff { Done, NeedsTap, NoApp, Blocked, NoPhone }
 
 /**
  * Hands tasks to the apps that own them (docs/VOICE.md 4.7): Google Maps for navigation, the paired phone for calls, YouTube Music
@@ -60,10 +61,14 @@ class TaskLauncher(
         val granted = ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
         // The phone's own call API opens no screen of ours, so it works from the background too (an ACTION_CALL activity start
         // was silently blocked there while she said "Calling").
-        if (granted && placeCall(ctx, telUri)) return Handoff.Done
-        if (!canStartUi()) return Handoff.Blocked
-        if (granted && start(Intent(Intent.ACTION_CALL, Uri.parse(telUri)))) return Handoff.Done
-        return if (start(Intent(Intent.ACTION_DIAL, Uri.parse(telUri)))) Handoff.NeedsTap else Handoff.NoApp
+        return when {
+            noSim(ctx) -> Handoff.NoPhone
+            granted && placeCall(ctx, telUri) -> Handoff.Done
+            !canStartUi() -> Handoff.Blocked
+            granted && start(Intent(Intent.ACTION_CALL, Uri.parse(telUri))) -> Handoff.Done
+            start(Intent(Intent.ACTION_DIAL, Uri.parse(telUri))) -> Handoff.NeedsTap
+            else -> Handoff.NoApp
+        }
     }
 
     /**
@@ -158,6 +163,15 @@ class TaskLauncher(
         const val YOUTUBE_MUSIC = TaskSpecs.YOUTUBE_MUSIC
     }
 }
+
+/**
+ * A phone (it has telephony) with no SIM in it: "Calling Mom" while nothing could ring. A head unit without telephony calls through
+ * the paired phone over Bluetooth, which this cannot see: there it is never "no SIM". Needs no permission.
+ */
+private fun noSim(ctx: Context): Boolean = runCatching {
+    ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY) &&
+        ctx.getSystemService(android.telephony.TelephonyManager::class.java)?.simState == android.telephony.TelephonyManager.SIM_STATE_ABSENT
+}.getOrDefault(false)
 
 /** A call through the phone's own call API: no screen of ours opens, so it works from the background too. */
 private fun placeCall(ctx: Context, telUri: String): Boolean = try {

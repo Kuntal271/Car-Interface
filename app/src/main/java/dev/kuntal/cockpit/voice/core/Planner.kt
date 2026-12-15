@@ -21,6 +21,8 @@ sealed interface Effect {
         val url: String, val pkg: String? = null, val fallback: String? = null,
         val nav: NavSession? = null, val nearby: String? = null,
     ) : Effect
+    /** The trip meter back to zero (the same request as the Trip screen's reset). */
+    data object ResetTrip : Effect
     /** End the route in the cockpit's own map (Google Maps' cannot be ended from outside: then she says so instead). */
     data object EndNavigation : Effect
     data class Call(val number: String) : Effect
@@ -61,6 +63,9 @@ sealed interface Question {
     data class PickNumber(val contact: Contact) : Question {
         override val options get() = contact.byType().take(3).map { Option(it.type.label(), PhoneFormat.pretty(it.number)) }
     }
+    /** "What should I say to Mom?": the answer is the text of the message to [contact]. */
+    data class WriteMessage(val contact: Contact) : Question
+
     /** "Where to?": the answer is a place to navigate to (the split screen's Set destination asks it). */
     data object Destination : Question
 
@@ -112,6 +117,8 @@ data class PlanContext(
     val zone: String = ClockReplies.DEFAULT_ZONE,
     /** False when the app may not read the phone book: a name then cannot be looked up, and she says why. */
     val contactsAllowed: Boolean = true,
+    /** The unit's volume now, on its own scale; null when the host cannot tell. */
+    val volumeLevel: Int? = null,
     /** The cockpit has its own map that routes in the app (the host's navigator): a stopped route really stops. */
     val inAppNav: Boolean = false,
     /** The units the screens show, for what she says about the car. */
@@ -136,10 +143,7 @@ object Planner {
         val r = Replies(ctx.lang)
         return when (cmd) {
             is MegCommand.OpenScreen -> Outcome.Done(listOf(Effect.OpenScreen(cmd.screen)), r.opened(cmd.screen))
-            is MegCommand.Volume -> if (cmd.level != null) {
-                val v = cmd.level.coerceIn(0, ctx.volumeMax)
-                Outcome.Done(listOf(Effect.SetVolume(v)), if (v == 0) r.muted() else r.volume(v))
-            } else Outcome.Done(listOf(Effect.StepVolume(cmd.step)), if (cmd.step > 0) r.louder() else r.quieter())
+            is MegCommand.Volume -> VolumePlan.plan(cmd, ctx, r)
             is MegCommand.Mute -> Outcome.Done(listOf(Effect.Mute(cmd.on)), if (cmd.on) r.muted() else r.unmuted())
             is MegCommand.Media -> Outcome.Done(listOf(Effect.Media(cmd.op)), r.media(cmd.op))
             is MegCommand.Navigate -> {
@@ -176,6 +180,8 @@ object Planner {
             MegCommand.DriveReport -> Outcome.Say(DriveReplies(ctx.lang).report(ctx.drive()))
             // Who she is is hers to say in her own words when the chat is there; the plain line is for when it is not.
             MegCommand.Identity -> Outcome.Pass(IdentityPhrases.reply(ctx.lang))
+            is MegCommand.ResetTrip -> if (cmd.confirmed) Outcome.Done(listOf(Effect.ResetTrip), r.tripReset())
+                else Outcome.Ask(r.resetTripAsk(), r.hintYesNo(), Question.Confirm(MegCommand.ResetTrip(confirmed = true), "Reset", "Keep it"))
             is MegCommand.Clock -> Outcome.Say(ClockReplies(ctx.lang).say(cmd.date, ctx.nowMs(), ctx.zone))
             is MegCommand.MarkServiced -> Outcome.Done(
                 listOf(Effect.MarkServiced(cmd.item)),
@@ -213,6 +219,7 @@ object Planner {
             is Question.PickContact -> pickContact(q, a, text, ctx, r)
             is Question.PickNumber -> pickNumber(q, a, text, ctx, r)
             Question.Destination -> Compound.destination(text, ctx, r)
+            is Question.WriteMessage -> Compound.text(q.contact, MessageText.body(text), r)
             is Question.Confirm -> when {
                 a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 -> plan(q.then, ctx)
                 (a as? MegCommand.Pick)?.index == 1 -> Outcome.Say(RoutineReplies(ctx.lang).okay())
@@ -241,10 +248,9 @@ object Planner {
 
     private fun call(name: String, ctx: PlanContext, r: Replies): Outcome {
         // "call 98450 12345": a number said aloud is dialled, not looked up as a contact called "98450 12345".
-        if (DIALLED.matches(name) && name.count(Char::isDigit) >= MIN_DIALLED) {
-            val number = name.filter { it.isDigit() || it == '+' }
-            return Outcome.Done(listOf(Effect.Call(number)), r.callingNumber(PhoneFormat.pretty(number)))
-        }
+        // "call nine eight four five ...": the same, read out in words.
+        val digits = SpokenDigits.of(name)
+        if (digits != null) return Outcome.Done(listOf(Effect.Call(digits)), r.callingNumber(PhoneFormat.pretty(digits)))
         // Without the permission the phone book reads empty: "I couldn't find Mom" would send the driver looking for a contact that is there.
         if (!ctx.contactsAllowed) return Outcome.Say(r.noContactsAccess())
         val book = ctx.contacts()
@@ -259,6 +265,8 @@ object Planner {
             found.size > 1 -> Question.PickContact(found.take(MAX_CHOICES)).let {
                 Outcome.Ask(r.severalContacts(found.size.coerceAtMost(MAX_CHOICES), titleCase(asked)), r.hintPick(), it)
             }
+            // A near miss ("Raul" for Rahul, "Amit" for Ankit) rang the wrong person: she asks first, and a yes calls that contact.
+            !ContactMatch.sure(asked, found[0]) -> CallPlan.confirm(found[0], typed?.second, r)
             else -> dial(found[0], r, typed?.second)
         }
     }
@@ -271,8 +279,6 @@ object Planner {
         return Outcome.Done(listOf(Effect.Call(n.number)), r.calling(c.name, n.type))
     }
 
-    private val DIALLED = Regex("^\\+?[0-9][0-9 -]*$")
-    private const val MIN_DIALLED = 3                     // 100, 112: short codes are numbers too
 
     private fun navigateEffect(nav: NavSession) =
         Effect.OpenUrl(nav.url(), TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.googleNavigation(nav.destination), nav = nav)

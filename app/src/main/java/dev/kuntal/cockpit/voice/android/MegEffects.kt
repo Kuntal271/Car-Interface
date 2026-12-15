@@ -42,7 +42,7 @@ class MegEffects(
     /** Carries out one effect; returns what to say instead of the planned reply when it could not be done. */
     fun run(e: Effect, r: Replies): String? = when (e) {
         is Effect.OpenScreen, is Effect.SetVolume, is Effect.StepVolume, is Effect.Mute, is Effect.Media, is Effect.Control -> cockpit(e, r)
-        is Effect.MarkServiced, is Effect.LogFuel, is Effect.Remember, is Effect.Forget -> record(e, r)
+        is Effect.MarkServiced, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> record(e, r)
         is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
         is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
         is Effect.SetTheme -> withHost(r) { theme(it, e.name, SettingsReplies(r.lang)) }
@@ -73,6 +73,8 @@ class MegEffects(
         }
         is Effect.Remember -> { memos.add(e.text, System.currentTimeMillis()); null }
         is Effect.Forget -> { memos.delete(e.ids); null }
+        // The same request the Trip screen's reset makes: the data source honours it on its next sample.
+        Effect.ResetTrip -> { dev.kuntal.cockpit.data.TripResets.a.set(true); null }
         else -> null
     }
 
@@ -160,6 +162,7 @@ private fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done:
     Handoff.NeedsTap -> tap ?: done()
     Handoff.NoApp -> r.failed(app)
     Handoff.Blocked -> r.blocked(app)
+    Handoff.NoPhone -> r.noPhone()
 }
 
 /** "Switch to Midnight theme": the theme the cockpit has by that name, applied, and said only once it is. */

@@ -91,8 +91,9 @@ class MegDailyTest {
         var level = 10
         override fun openScreen(screen: String) { this.screen = screen; did += "screen $screen" }
         override val volumeMax = 30
+        override val volumeLevel: Int get() = level
         override fun setVolume(level: Int) { this.level = level; did += "volume $level" }
-        override fun stepVolume(step: Int) { level += step; did += "step $step" }
+        override fun stepVolume(step: Int) { level = dev.kuntal.cockpit.data.ShellNav.stepped(level, step, volumeMax); did += "step $step" }
         override fun mute(on: Boolean) { did += "mute $on" }
         override fun media(op: MediaOp): Boolean { if (player) did += "media $op"; return player }
         override fun control(ctl: MediaCtl): Boolean { if (player) did += "control $ctl"; return player }
@@ -229,7 +230,11 @@ class MegDailyTest {
     }
 
     @Test fun callRaulAsMisheardStillCallsRahulAfterAskingWhichNumber() {
-        val q = say("umm call raul")
+        // A near miss: she asks who first (settings' finding: "Amit" for Ankit rang the wrong person), then which number.
+        assertEquals("Rahul Sharma?", say("umm call raul"))
+        assertTrue(calls.isEmpty())
+        done()
+        val q = answer("haan")
         assertEquals("Mobile or office?", q)
         assertTrue((ui as MegUi.Asking).options.size == 2)
         assertTrue(calls.isEmpty())
@@ -345,6 +350,45 @@ class MegDailyTest {
     @Test fun mummyKoMessageKaroOpensTheMessage() {
         say("mummy ko message karo ki main late hoon")
         assertEquals(Intent.ACTION_SENDTO, started.single().action)
+    }
+
+    // ---- settings' call findings ----------------------------------------------------------------------------------------------------
+
+    @Test fun textMomAsksWhatToSayThenWritesIt() {
+        assertEquals("What should I say to Mom?", say("text mom"))
+        assertTrue("she waits for the words", ui is MegUi.Asking)
+        done()
+        val s = answer("I'm on my way")
+        val sms = started.single()
+        assertEquals(Intent.ACTION_SENDTO, sms.action)
+        assertEquals("I'm on my way.", sms.getStringExtra("sms_body"))
+        assertTrue(s, "Mom" in s)
+        assertNoChat()
+    }
+
+    @Test fun aNumberReadOutInWordsIsDialled() {
+        val s = say("call nine eight four five zero one two three four five")
+        assertEquals(listOf("tel:9845012345"), calls)
+        assertTrue(s, s.startsWith("Calling"))
+        over()
+        say("call double nine eight eight zero one two three four five")
+        assertEquals("tel:9988012345", calls.last())
+    }
+
+    @Test fun aPhoneWithNoSimSaysSoAndRingsNobody() {
+        shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY, true)
+        shadowOf(app.getSystemService(android.telephony.TelephonyManager::class.java)).setSimState(android.telephony.TelephonyManager.SIM_STATE_ABSENT)
+        assertEquals("There's no SIM or connected phone to call from.", say("call mom"))
+        assertTrue(calls.isEmpty())
+        assertTrue(started.isEmpty())
+    }
+
+    @Test fun aCallThatNeverRingsIsSaidOnceSheIsFree() {
+        say("call mom")
+        assertEquals(1, calls.size)
+        over()                                                // no call ever starts (the fake phone never rings)
+        idle(MegController.CALL_CHECK_MS)
+        assertEquals("The call didn't go through. Is your phone connected?", mouth.said.last())
     }
 
     // ---- music and volume -----------------------------------------------------------------------------------------------------------
@@ -489,6 +533,55 @@ class MegDailyTest {
         val s = say("stop navigation")
         assertFalse("Google Maps is still guiding: $s", s == "Navigation stopped.")
         assertTrue(s, "Maps" in s)
+    }
+
+    // ---- core's, car's and settings' gaps: said plainly, done by the grammar, never by the chat -----------------------------------------
+
+    @Test fun everyScreenSaidOnItsOwnOpensIt() {
+        val cases = mapOf(
+            "back to home" to "home", "home screen" to "home", "car status" to "car", "parking sensors" to "parking",
+            "maps and music" to "split", "show speed" to "drive", "open settings menu" to "settings", "settings" to "settings",
+            "drive screen" to "drive", "show me the car" to "car", "radio chalao" to "radio", "radio pe kuch lagao" to "radio",
+        )
+        cases.forEach { (phrase, screen) ->
+            h.did.clear()
+            val s = say(phrase); over()
+            assertEquals(phrase, listOf("screen $screen"), h.did)
+            assertTrue("$phrase: $s", s.startsWith("Opening") || s.endsWith("khol diya."))      // Hinglish asked, Hinglish answered
+        }
+        assertTrue("never the chat: $chatted", chatted.isEmpty())
+    }
+
+    @Test fun louderSaysTheNewLevelOnTheUnitsScale() {
+        h.level = 10
+        assertEquals("Volume 12.", say("make it louder")); over()
+        assertEquals(12, h.level)
+        assertEquals("Volume 10.", say("make it quieter")); over()
+        assertEquals("Volume 15.", say("half volume")); over()
+        assertEquals(15, h.level)
+    }
+
+    @Test fun louderAtTheTopSaysSoAndMovesNothing() {
+        h.level = 30
+        h.did.clear()
+        assertEquals("It's already at full volume.", say("louder")); over()
+        assertTrue(h.did.isEmpty())
+        h.level = 0
+        assertEquals("It's already as low as it goes.", say("volume down")); over()
+        assertEquals("Awaaz pehle se sabse kam hai.", say("volume kam karo")); over()
+        assertTrue(h.did.isEmpty())
+    }
+
+    @Test fun resetTripAsksFirstAndOnlyAYesResetsIt() {
+        dev.kuntal.cockpit.data.TripResets.a.set(false)
+        assertEquals("Reset the trip meter to zero?", say("reset trip"))
+        done()
+        answer("no")
+        assertFalse("a no resets nothing", dev.kuntal.cockpit.data.TripResets.a.get())
+        over()
+        say("reset the trip meter"); done()
+        assertEquals("Trip meter reset.", answer("haan"))
+        assertTrue(dev.kuntal.cockpit.data.TripResets.a.getAndSet(false))
     }
 
     // ---- team maps' findings: she waits for the map's answer, and says what really happened ----------------------------------------

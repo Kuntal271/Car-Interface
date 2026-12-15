@@ -23,6 +23,11 @@ object ContactMatch {
         }
     }
 
+    /** Whether [spoken] names [c] for sure (the full name, its first name, or its words): a near miss of a letter is not sure. */
+    fun sure(spoken: String, c: Contact): Boolean = score(tokens(spoken), tokens(c.name)) >= SURE
+
+    private const val SURE = 70
+
     private fun score(q: List<String>, name: List<String>): Int {
         if (name.isEmpty()) return 0
         if (q == name) return 100

@@ -8,7 +8,7 @@ package dev.kuntal.cockpit.voice.core
 /** The phrases. Input is already normalised. */
 object MessagePhrases {
     fun parse(s: String): MegCommand.Message? {
-        RX_EN.matchEntire(s)?.let { m -> return english(m.groupValues[1]) }
+        RX_EN.matchEntire(s)?.let { m -> return english(m.groupValues[2], texting = m.groupValues[1] != "tell") }
         val hi = RX_HI.matchEntire(s) ?: RX_HI_MSG.matchEntire(s) ?: return null
         val body = hi.groupValues[2].trim().takeIf { it.isNotEmpty() } ?: return null
         return MegCommand.Message(body, name = hi.groupValues[1].trim())
@@ -19,7 +19,7 @@ object MessagePhrases {
      * Without one ("Rahul I'll be late") the words stay together and the phone book finds where the name ends when it is planned.
      * "My" goes: "my wife" is saved as "Wife", and "my" alone was taken as a contact called "My".
      */
-    private fun english(rest: String): MegCommand.Message? {
+    private fun english(rest: String, texting: Boolean): MegCommand.Message? {
         val r = rest.removePrefix("my ")
         RX_JOINER.find(r)?.let { j ->
             val name = r.substring(0, j.range.first).trim()
@@ -30,14 +30,18 @@ object MessagePhrases {
                 return MegCommand.Message(body, name = name)
             }
         }
+        // "text mom": only a name, so she asks what to write. ("tell Rahul" alone stays out: it is as often the start of chat.)
+        if (texting && r.isNotEmpty() && ' ' !in r && r !in OPEN_WORDS) return MegCommand.Message("", name = r)
         return r.takeIf { it.split(' ').size >= 2 }?.let { MegCommand.Message(it) }
     }
 
     /** "Tell me a joke", "tell us a story", "tell a joke": talk for Meg, nobody to message. */
     private val RX_EN = Regex(
-        "^(?:tell|message|text|msg|sms|whatsapp|send a message to|send a text to|send a text message to) (?!me |us |a |an |something |anything )(.+)$",
+        "^(tell|message|text|msg|sms|whatsapp|send a message to|send a text to|send a text message to) (?!me |us |a |an |something |anything )(.+)$",
     )
     private val RX_JOINER = Regex(" (?:saying|that|to say|and say|ki|ke) ")
+    /** "WhatsApp kholo", "WhatsApp open karo": the app opened, not a message to someone called "kholo". */
+    private val OPEN_WORDS = setOf("kholo", "khol", "open", "dikhao", "chalao", "launch", "start", "karo", "kholiye", "खोलो")
     /** Words of a sentence, never of a contact's name. */
     private val NOT_A_NAME = setOf(
         "i", "we", "you", "he", "she", "they", "it", "m", "s", "ll", "re", "ve", "d", "t", "am", "is", "are", "was", "were", "will",

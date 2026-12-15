@@ -126,7 +126,7 @@ class GrammarHijackTest {
         val her = plan("call Wife and tell her that we're late") as Outcome.Done
         assertEquals(listOf(Effect.Call("+91 98450 33333"), Effect.Message("+91 98450 33333", "We're late.")), her.effects)
         // A name and a joiner but no words: she asks what to say instead of sending "Saying."
-        assertTrue(plan("message Mom saying") is Outcome.Say)
+        assertTrue((plan("message Mom saying") as Outcome.Ask).question is Question.WriteMessage)
         // Somebody to tell must be a person, not "a joke".
         assertNull(cmd("tell a joke"))
         assertNull(cmd("tell us a story"))

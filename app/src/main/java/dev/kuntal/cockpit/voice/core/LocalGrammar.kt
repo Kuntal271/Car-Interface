@@ -171,6 +171,7 @@ object LocalGrammar {
         if (s in MUTE) return MegCommand.Mute(true)
         if (s in UNMUTE) return MegCommand.Mute(false)
         if (s in FULL_VOLUME) return MegCommand.Volume(level = MegCommand.Volume.MAX)
+        if (s in HALF_VOLUME) return MegCommand.Volume(level = MegCommand.Volume.HALF)
         RX_VOL_MAX.matchEntire(s)?.let { return MegCommand.Volume(level = MegCommand.Volume.MAX) }
         return null
     }
@@ -267,11 +268,11 @@ object LocalGrammar {
     }
 
     private fun openScreen(s: String): MegCommand? {
-        RX_OPEN.matchEntire(s)?.let { m -> Screens.find(m.groupValues[1])?.let { return MegCommand.OpenScreen(it) } }
-        RX_OPEN_HI.matchEntire(s)?.let { m -> Screens.find(m.groupValues[1])?.let { return MegCommand.OpenScreen(it) } }
-        // "kholo settings", "dikhao trips": the verb first, as people also say it.
-        RX_OPEN_VERB_FIRST.matchEntire(s)?.let { m -> Screens.find(m.groupValues[1])?.let { return MegCommand.OpenScreen(it) } }
-        return null
+        if (RX_RESET_TRIP.matches(s)) return MegCommand.ResetTrip()
+        if (RX_RADIO_ON.matches(s)) return MegCommand.OpenScreen("radio")
+        // "open X", "X kholo", "kholo X" (the verb first, as people also say it), and a screen said on its own ("settings", "back to
+        // home", "drive screen"), which went to the chat model and could only be talked about.
+        return SCREEN_FORMS.firstNotNullOfOrNull { rx -> rx.matchEntire(s)?.groupValues?.get(1)?.let(Screens::find) }?.let { MegCommand.OpenScreen(it) }
     }
 
     /**
@@ -441,13 +442,27 @@ private val RX_VOL_UP = Regex("^$VOL_NOUN $VOL_BIT(up|badhao|badha do|tez karo|t
 private val RX_VOL_DOWN = Regex("^$VOL_NOUN $VOL_BIT(down|kam karo|kam kar do|kam|ghatao|dheere karo|decrease|lower|quieter|कम करो)$")
 private val RX_VOL_MAX = Regex("^$VOL_NOUN (?:ko )?(max|maximum|full|poora|poori|puri|pura|full on|sabse tez|पूरी|फुल)" +
     "(?: kar do| karo| kijiye| कर दो| करो)?$")
-private val LOUDER = setOf("louder", "turn it up", "turn up the volume", "turn the volume up", "increase the volume", "increase volume")
+private val LOUDER = setOf("louder", "turn it up", "turn up the volume", "turn the volume up", "increase the volume", "increase volume",
+    "make it louder", "a bit louder", "little louder", "a little louder", "more volume", "louder music", "make it a lot louder",
+    "pump up the volume", "pump it up")
 /** "turn the music down a bit", "turn it up a little": up or down, and the "bit" changes nothing (one step is already small). */
 private val RX_TURN_VOL = Regex(
     "^turn (?:it|this|the music|the volume|the sound|music|volume|sound) (up|down)(?: a bit| a little| a little bit| a tad| some)?$",
 )
 private val QUIETER = setOf("quieter", "turn it down", "turn down the volume", "turn the volume down", "decrease the volume", "decrease volume",
-    "lower the volume")
+    "lower the volume", "make it quieter", "make it softer", "softer", "a bit quieter", "a little quieter", "less volume")
+/** "Half volume", "aadha volume": half the unit's own scale (the planner knows the scale). */
+private val HALF_VOLUME = setOf("half volume", "volume half", "volume to half", "volume at half", "set volume to half", "aadha volume",
+    "volume aadha", "volume aadha karo", "volume aadhi karo", "awaaz aadhi karo", "half")
+/** "Radio chalao", "FM lagao": the radio, not a song called "radio". */
+private val RX_RADIO_ON = Regex(
+    "^(?:radio|fm)(?: ko| pe kuch| pe| par kuch| par)? (?:chalao|chala do|lagao|laga do|bajao|baja do|sunao|on karo|on kar do|chalu karo|chalu kar do)$",
+)
+/** "Reset trip", "trip reset karo": the trip meter back to zero (she asks first). */
+private val RX_RESET_TRIP = Regex("^(?:reset|clear|zero)(?: the| my)? trip(?: meter| a| counter| distance)?$|^trip (?:reset|zero) (?:karo|kar do)$")
+/** "Back to home", "home screen", "settings menu": a screen named on its own. */
+private val RX_SCREEN_ALONE = Regex("^(?:(?:go )?back to |the )?(.+?)(?: screen| menu| page| please)?$")
+private val SCREEN_FORMS by lazy { listOf(RX_OPEN, RX_OPEN_HI, RX_OPEN_VERB_FIRST, RX_SCREEN_ALONE) }
 
 private val NEXT = setOf("next", "next song", "next track", "skip", "skip song", "skip this", "skip this song", "agla", "agla gaana", "agla gana",
     "gaana badlo", "gana badlo", "song badlo", "change the song", "change song", "अगला गाना", "गाना बदलो",
@@ -493,7 +508,7 @@ private val RX_PLAY_BY_HI = Regex("^(.+?) (?:ka|ki|ke|का|की|के) (?:k
 private val RX_PLAY_HI = Regex("^(.+?) (?:lagao|bajao|chalao|sunao|play karo|laga do|baja do|chala do|suna do|लगाओ|बजाओ|चलाओ|सुनाओ)$")
 
 // longer verbs first: with "show" tried before "show me", "show me the dashboard" left "me the dashboard" as the screen name
-private val RX_OPEN = Regex("^(?:open up|open|show me|show|go to|go|switch to|take me to|take me|launch) (?:the |my )?(.+?)(?: screen| page| app)?$")
+private val RX_OPEN = Regex("^(?:open up|open|show me|show|go to|go|switch to|take me to|take me|launch) (?:the |my )?(.+?)(?: screen| page| app| menu)?$")
 private val RX_OPEN_HI = Regex("^(.+?)(?: screen| page)? (?:kholo|khol do|dikhao|dikha do|pe jao|par jao|pe chalo|kholiye|खोलो|दिखाओ)$")
 private val RX_OPEN_VERB_FIRST = Regex("^(?:kholo|khol do|dikhao|dikha do|kholiye|खोलो|दिखाओ) (?:the |my |mera |meri )?(.+?)(?: screen| page| app)?$")
 private val HOME_PHRASES = setOf("take me home", "take me back home", "drive home", "drive me home", "let s go home", "lets go home", "let s head home",
