@@ -157,6 +157,8 @@ class MonkeyHarness(seed: Long, private val log: (String) -> Unit = ::println) {
 
     fun pauseResume() = controller!!.pause().resume()
     fun stopStart() { controller!!.pause().stop(); idle(if (rnd.nextInt(4) == 0) LONG_BACKGROUND_MS else rnd.nextLong(FRAME_MS, BACKGROUND_MS)); controller!!.restart(); ensureResumed() }
+    /** The driver opens another app (YouTube Music, Google Maps) for [ms] of virtual time, then comes back to the launcher. */
+    fun away(ms: Long) { controller!!.pause().stop(); idle(ms); controller!!.restart(); ensureResumed() }
     fun recreate() {
         try { controller!!.recreate() } catch (e: NullPointerException) {
             // Robolectric's own bookkeeping after the new activity is up (ActivityController.windowFocusChanged: no window root when the
