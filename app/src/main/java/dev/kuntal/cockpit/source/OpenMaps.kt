@@ -102,9 +102,9 @@ class OpenMapsNavigator(
 
     private val nav = lazy(nav)
 
-    override fun navigate(destination: String, stops: List<String>): Boolean {
+    override fun navigate(destination: String, stops: List<String>, answer: (Boolean) -> Unit): Boolean {
         if (stops.isNotEmpty() || destination.isBlank()) return false
-        nav.value.navigateTo(destination) { found -> if (found == null) lost(destination) }
+        nav.value.navigateTo(destination) { found -> answer(found != null); if (found == null) lost(destination) }
         show()
         return true
     }

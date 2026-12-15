@@ -51,9 +51,27 @@ class Replies(val lang: Lang) {
     /** The player did not take the control (no like button offered, nothing playing). */
     fun controlUnsupported() = t("The music app didn't let me do that.", "Music app ne yeh karne nahi diya.")
     fun navigating(place: String) = t("Starting navigation to $place.", "Chalo, $place. Navigation shuru.")
-    /** The cockpit's own map could not find [place] (or look it up): Google Maps has the trip instead. */
+    /** The cockpit's own map searched and did not find [place]: Google Maps has the trip instead. */
     fun notOnMap(place: String) =
         t("I couldn't find $place on our map, so Google Maps is taking you there.", "$place humare map pe nahi mila, Google Maps le chalega.")
+    /** No internet, so nothing was searched: the trip went to Google Maps. */
+    fun offlineToGoogle(place: String) =
+        t("There's no internet for our map, so Google Maps is taking you to $place.", "Internet nahi hai, isliye $place tak Google Maps le chalega.")
+    /** Nothing was searched (no internet) and Google Maps did not open either. */
+    fun offlineNoRoute(place: String) =
+        t("There's no internet, so I couldn't look up $place, and Google Maps didn't open.",
+            "Internet nahi hai, $place nahi dhoond paayi, aur Google Maps bhi nahi khula.")
+    /** The map found nothing and handing the trip to Google Maps failed too: [why] is that failure. */
+    fun notFoundNoRoute(place: String, why: String) = t("I couldn't find $place on our map. $why", "$place humare map pe nahi mila. $why")
+    /** No position to search around, so nothing was looked up: the trip went to Google Maps, which finds the car itself. */
+    fun noPositionToGoogle(place: String) =
+        t("I couldn't look up $place here without the car's position, so Google Maps is taking you there.",
+            "Gaadi ki location nahi mili, isliye $place tak Google Maps le chalega.")
+    fun noPositionNoRoute(place: String) =
+        t("I couldn't look up $place without the car's position, and Google Maps didn't open.",
+            "Gaadi ki location nahi mili, aur Google Maps bhi nahi khula.")
+    /** The map takes longer than a moment to look [place] up: said while she waits, so she is not silent. */
+    fun lookingUp(place: String) = t("Looking up $place.", "$place dhoond rahi hoon.")
     fun stopAdded(stop: String, dest: String) = t("Added a stop for $stop on the way to $dest.", "Raste mein $stop ka stop add kar diya.")
     fun searchingNearby(q: String) = t("Looking for $q near you in Maps.", "Paas mein $q Maps pe dhoond rahi hoon.")
     fun noTrip() = t("There's no trip running. Tell me where to go first.", "Abhi koi trip nahi chal rahi. Pehle bataiye kahan jaana hai.")
@@ -112,9 +130,10 @@ class Replies(val lang: Lang) {
     fun dialerReady() = t("The dialer is open with the number. Tap Call.", "Dialer mein number daal diya hai. Call dabaiye.")
     fun needsPermission(what: String) = t("I need permission for $what. Allow it once on the screen.", "$what ki permission chahiye. Screen pe ek baar allow kar dijiye.")
 
-    private fun screenName(s: String) = when (s) {
+    // "settings/wake" (a page of Settings) is named as Settings in a reply about the screen
+    private fun screenName(s: String) = when (s.substringBefore('/')) {
         "home" -> "Home"; "drive" -> "Drive"; "car" -> "Car"; "media" -> "Media"; "phone" -> "Phone"; "maps" -> "Maps"; "apps" -> "Apps"
         "settings" -> "Settings"; "trips" -> "Trips"; "parking" -> "Parking"; "diagnostics" -> "Diagnostics"; "sound" -> "Sound"; "radio" -> "Radio"
-        else -> s.replaceFirstChar { it.uppercase() }
+        else -> s.substringBefore('/').replaceFirstChar { it.uppercase() }
     }
 }

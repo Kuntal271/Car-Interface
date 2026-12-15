@@ -75,7 +75,8 @@ object AppPhrases {
         val n = raw.trim()
         val words = n.split(' ')
         val notAName = n.isEmpty() || n in NOT_APPS || words.size > MAX_APP_WORDS
-        val other = Screens.find(n) != null || words.any { it in CAR_PARTS }        // a screen of the cockpit's own, a part of the car
+        // a screen of the cockpit's own ("open settings menu" is the chat's to make sense of), a part of the car
+        val other = Screens.find(n) != null || n.removePrefix("google ").split(' ').any { it in SCREEN_WORDS || it in CAR_PARTS }
         return if (notAName || other) null else n
     }
 
@@ -86,6 +87,7 @@ object AppPhrases {
         "khidki", "dikki", "gaadi", "car", "roof", "mirror", "mirrors",
     )
     private const val MAX_APP_WORDS = 4
+    private val SCREEN_WORDS = Screens.SYNONYMS.values.flatten().filter { ' ' !in it }.toSet()
 
     /**
      * The installed app [name] means: the label that equals it, else one that starts with it or contains it (AppIndex.best), also
@@ -128,7 +130,8 @@ internal object SettingsPlan {
                 when {
                     found != null -> Outcome.Done(listOf(Effect.OpenApp(found.pkg, found.label)), r.openingApp(found.label))
                     cmd.otherwise != null -> Planner.plan(cmd.otherwise, ctx)
-                    else -> Outcome.Say(r.noApp(Planner.titleCase(cmd.name)))
+                    // not an app on the unit: the chat may still make sense of it (its claims are checked); without it, the plain line
+                    else -> Outcome.Pass(r.noApp(Planner.titleCase(cmd.name)))
                 }
             }
             else -> null

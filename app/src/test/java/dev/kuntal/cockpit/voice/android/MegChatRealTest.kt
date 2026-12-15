@@ -93,7 +93,9 @@ class MegChatRealTest {
         override fun car(): CarFacts = MegChatRecordTest.CAR
         override val navigator: MegNavigator get() = this
         var routing = false
-        override fun navigate(destination: String, stops: List<String>): Boolean { did += "route $destination"; routing = true; return true }
+        override fun navigate(destination: String, stops: List<String>, answer: (Boolean) -> Unit): Boolean {
+            did += "route $destination"; routing = true; answer(true); return true
+        }
         override fun search(query: String): Boolean { did += "search $query"; return true }
         override fun stop() { did += "stop"; routing = false }
         override val active: Boolean get() = routing

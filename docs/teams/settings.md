@@ -132,7 +132,9 @@ warm start, restart). A recorded phone book in the Phone table's real shape is i
   `SetTheme(name)` for "switch to / use / change theme to X", "X theme lagao", and `OpenApp(name)` for "open / launch X", "X kholo",
   and "go to / switch to X" when an installed app is called exactly X (otherwise the place, as before; the answer to "Where to?" is
   always the place). Car parts ("open the door", "khidki kholo") are never taken for apps. The chat model has matching `act` forms
-  (`settings_page`, `theme`, `app`), so it acts through the same planner instead of claiming.
+  (`settings_page`, `theme`, `app`), so it acts through the same planner instead of claiming. A name that holds one of the
+  cockpit's screen words ("open settings menu") is never taken for an app, and a name no installed app has goes on to the chat
+  (whose claims core now checks); with the chat off or out of reach she says "I couldn't find an app called X on this unit".
 - **Honest replies**: the theme switch is said only once the store holds it ("Switched to the Midnight theme."), a theme that does
   not exist names the ones that do, an app that is not installed is said so, and nothing is said in advance of the effect.
 - **Cockpit host**: `openScreen("settings/<page>")` opens Settings on that page (`SettingsPage.byKey`), `themeNames` / `setTheme`
@@ -149,7 +151,9 @@ The everyday journeys the lead gave this team run through Meg, so the fixes are 
 - `voice/android`: `MegController.kt` (MegHost `themeNames` / `setTheme`, the plan context gets the apps),
   `MegEffects.kt` (OpenApp, SetTheme; the dialer reply), `TaskLauncher.kt` (`openApp`, `showApp` checks background starts),
   `WakeWord.kt` (catches `LinkageError`).
-- `CockpitApp.kt`: the host's settings page and theme (6 lines).
+- `CockpitApp.kt`: the host's settings page and theme (6 lines). After core's ShellNav (every screen request through one route,
+  `MegHost.opened`), the page key is set first and the request goes through `open("settings")`; `Replies.screenName` names
+  "settings/<page>" as Settings. The plan context moved to meg's `MegKnows.kt`, which now passes the apps.
 - Team home's `daily/DailyShellTest` swiped the old sideways theme row and counted x 572 as its left edge; with the grid the themes
   start at the card's content edge (x 412), so that one constant and its comment changed.
 

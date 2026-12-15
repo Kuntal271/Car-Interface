@@ -31,6 +31,11 @@ class MegEffects(
      */
     private var mapsGuides = false
 
+    /** The place the cockpit's own map is looking up for this turn, until [mapAnswer] reports it; null when none. */
+    var lookingUp: String? = null
+    /** Where the map's answer goes (the controller): the place, whether the map found it, and whether it searched at all. Main thread. */
+    var mapAnswer: (String, Boolean, Boolean) -> Unit = { _, _, _ -> }
+
     /** The app registered its host again: a screen asked for while it was behind Maps opens now. */
     fun arrived(h: MegHost) { pendingScreen?.let { pendingScreen = null; h.openScreen(it) } }
 
@@ -46,14 +51,7 @@ class MegEffects(
 
     /** In the cockpit itself, through its host. */
     private fun cockpit(e: Effect, r: Replies): String? = when (e) {
-        // Behind another app (or gone) the cockpit must come to the front, which Android refuses a background app: the screen is
-        // then ready for when the driver opens it, and she says so rather than "Opening Settings." over the other app.
-        is Effect.OpenScreen -> {
-            val h = host()
-            h?.openScreen(e.screen)
-            val shown = (h != null && h.inFront) || bringAppToFront(if (h == null) e.screen else null)
-            if (shown) null else r.readyBehind(e.screen)
-        }
+        is Effect.OpenScreen -> openScreen(host(), e.screen, r, ::bringAppToFront)
         // No host: the cockpit is not composed, nothing would change, so she must not say "Volume 12."
         // (Not `host()?.let { …; null } ?: closed`: the let's null would fall through to the elvis after every success.)
         is Effect.SetVolume -> withHost(r) { it.setVolume(e.level); null }
@@ -114,7 +112,16 @@ class MegEffects(
     private fun inApp(e: Effect.OpenUrl): Boolean {
         val h = host() ?: return false
         val n = h.navigator ?: return false
-        val taken = e.nav?.let { n.navigate(it.destination, it.stops) } ?: e.nearby?.let { n.search(it) } ?: false
+        val taken = e.nav?.let { trip ->
+            lookingUp = trip.destination
+            // Always posted: the map may answer at once or seconds later (a search over the network). An answer that comes while
+            // navigate() is still running was not searched for at all (no position to search around): she must not say "couldn't find".
+            var calling = true
+            n.navigate(trip.destination, trip.stops) { found ->
+                val searched = !calling
+                main.post { mapAnswer(trip.destination, found, searched) }
+            }.also { calling = false; if (!it) lookingUp = null }
+        } ?: e.nearby?.let { n.search(it) } ?: false
         if (taken && !h.onSplit) cockpit(Effect.OpenScreen("split"), Replies(dev.kuntal.cockpit.voice.core.Lang.En))
         return taken
     }
@@ -163,5 +170,19 @@ private fun theme(h: MegHost, name: String, s: SettingsReplies): String {
         match == null -> s.noTheme(Planner.titleCase(name), names)
         h.setTheme(match) -> s.themeSet(match)
         else -> s.noTheme(Planner.titleCase(name), names)
+    }
+}
+
+/**
+ * A screen of the cockpit. Behind another app (or gone) the cockpit must come to the front ([front]), which Android refuses a
+ * background app: the screen is then ready for when the driver opens it, and she says so rather than "Opening Settings." over the
+ * other app. Nothing opened at all (a unit with no radio app and no stand-in): she says so instead of "Opening Radio."
+ */
+private fun openScreen(h: MegHost?, screen: String, r: Replies, front: (String?) -> Boolean): String? {
+    h?.openScreen(screen)
+    return when {
+        h != null && !h.opened -> r.failed("the $screen")
+        (h != null && h.inFront) || front(if (h == null) screen else null) -> null
+        else -> r.readyBehind(screen)
     }
 }

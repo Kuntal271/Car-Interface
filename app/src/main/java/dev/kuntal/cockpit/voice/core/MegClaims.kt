@@ -13,7 +13,12 @@ object MegClaims {
      * "Playing some jazz", "daal rahi hoon", "kar diya". Asked only of an answer that called no act, where any such claim is false:
      * nothing in the car happened. First person and sentence starts only, so a joke about someone "playing cricket" is no claim.
      */
-    fun claims(words: String): Boolean = CLAIMS.any { it.containsMatchIn(words) }
+    fun claims(words: String): Boolean = SENTENCE.split(words).filterNot { SECOND_PERSON.containsMatchIn(it) }.any { s -> CLAIMS.any { it.containsMatchIn(s) } }
+
+    // A sentence about what the driver did is no claim of hers: "Arre, tumne toh kamaal kar diya!" was praise, and was replaced
+    // with "Sorry, I didn't actually do that."
+    private val SENTENCE = Regex("""(?<=[.!?])\s+""")
+    private val SECOND_PERSON = Regex("""\b(tumne|aapne|apne|tune|you've|you have|you did)\b""", RegexOption.IGNORE_CASE)
 
     /**
      * The round after an answer that claimed an action but called no act ([claims]): the driver's words are asked again, with a note

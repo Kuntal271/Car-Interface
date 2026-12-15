@@ -71,9 +71,13 @@ class MegDailyTest {
     class Map : MegNavigator {
         val did = mutableListOf<String>()
         var routing: String? = null
-        override fun navigate(destination: String, stops: List<String>): Boolean {
+        /** What the map's look-up answers: found, or not (no such place, no internet). Null: it never answers. */
+        var finds: Boolean? = true
+        override fun navigate(destination: String, stops: List<String>, answer: (Boolean) -> Unit): Boolean {
             if (stops.isNotEmpty() || destination.isBlank()) return false
             did += "route $destination"; routing = destination
+            // A real look-up answers a moment later (a search over the network); an answer inside navigate() means nothing was searched.
+            finds?.let { f -> if (!f) routing = null; android.os.Handler(android.os.Looper.getMainLooper()).post { answer(f) } }
             return true
         }
         override fun search(query: String): Boolean { did += "search $query"; return true }
@@ -109,7 +113,7 @@ class MegDailyTest {
     private val seeing = object : Brain by brain {
         override fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainAnswer { this@MegDailyTest.facts += facts; return brain.ask(facts, said, nowMs) }
     }
-    private val meg = MegController(app, MegParts(ears, mouth, wake, seeing) { false })
+    private val meg = MegController(app, MegParts(ears, mouth, wake, seeing, online = { true }, inCall = { false }))
     private var host: Host? = Host()
 
     @Before fun setUp() {
@@ -485,6 +489,32 @@ class MegDailyTest {
         val s = say("stop navigation")
         assertFalse("Google Maps is still guiding: $s", s == "Navigation stopped.")
         assertTrue(s, "Maps" in s)
+    }
+
+    // ---- team maps' findings: she waits for the map's answer, and says what really happened ----------------------------------------
+
+    @Test fun shePromisesNoRouteBeforeTheMapHasFoundThePlace() {
+        h.map!!.finds = false                                 // searched, nothing found
+        val s = say("navigate to Nandi Hills")
+        assertEquals("I couldn't find Nandi Hills on our map, so Google Maps is taking you there.", s)
+        assertFalse(mouth.said.any { it.startsWith("Starting navigation") })
+        assertEquals(TaskSpecs.GOOGLE_MAPS, started.single().`package`)
+    }
+
+    @Test fun aMapThatFindsItThenHearsStartingNavigation() {
+        assertEquals("Starting navigation to Indiranagar.", say("navigate to Indiranagar"))
+        assertTrue(started.isEmpty())                         // nothing handed to Google Maps
+    }
+
+    @Test fun aSlowMapGetsAHoldingLineAndNeverSilence() {
+        h.map!!.finds = null                                  // the look-up never answers
+        meg.begin()
+        ears.hear("navigate to Nandi Hills")
+        settle { h.map!!.did.isNotEmpty() }                   // planned off the main thread, then handed to the map
+        idle(MegController.MAP_HOLD_MS + 1)
+        assertEquals("Looking up Nandi Hills.", mouth.said.single())
+        idle(MegController.MAP_WAIT_MS)
+        assertEquals("Starting navigation to Nandi Hills.", mouth.said.last())   // the map is still routing: taken
     }
 
     @Test fun aStopOnTheWayGoesToGoogleMapsAndStopNavigationSaysToEndItThere() {

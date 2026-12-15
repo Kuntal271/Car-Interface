@@ -438,7 +438,11 @@ class MegTurnTest {
 
     private class Map(var routing: Boolean? = false, val takes: Boolean = true) : MegNavigator {
         val did = mutableListOf<String>()
-        override fun navigate(destination: String, stops: List<String>): Boolean { did += "route $destination $stops"; if (takes) routing = true; return takes }
+        override fun navigate(destination: String, stops: List<String>, answer: (Boolean) -> Unit): Boolean {
+            did += "route $destination $stops"
+            if (takes) { routing = true; answer(true) }
+            return takes
+        }
         override fun search(query: String): Boolean { did += "search $query"; return takes }
         override fun stop() { did += "stop"; routing = false }
         override val active: Boolean? get() = routing

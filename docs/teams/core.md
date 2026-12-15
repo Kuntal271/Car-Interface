@@ -166,3 +166,17 @@ Design round (a designer reviewed Robolectric shots of every shell state, head u
 - Settings (`SettingsScreen` line ~174): `pairedAdapters()` runs during composition on the main thread.
 - `data/Standby.shouldSleep` treats an unknown speed as parked; the shell now feeds it the last real speed, but the rule itself
   could say so.
+
+## Everyday QA round (wave 2)
+
+The journeys, their device states and their tests are in `docs/teams/core-daily.md`: 10 voice journeys through the pure chain
+(`data/CoreDailyTest.kt`), the chat model's side (`voice/android/ShellChatTest.kt`, 20 tests) and 15 journeys through the real
+activity (`lifecycle/ShellDailyTest.kt`, 19 tests). Bugs found and fixed, and those left for the voice team, are listed at its end.
+
+New in our area: `data/ShellNav.kt` (one route for every screen request, and Meg's volume steps), the `DebugHooks.shown` / `notice`
+test seam. Touched outside: MegController.kt (`MegHost.opened`), MegEffects.kt (says when a screen did not open), LocalGrammar.kt
+and MegCommand.kt (fillers, "show me", "music"), MegChat.kt (a claim without act is not spoken).
+
+Test-runtime traps found on the way (they make activity-level tests lie): androidx keeps one AndroidViewModelFactory per JVM built
+with the first test's Application, and Meg is a process singleton holding it; `ShellRig` resets both. MainActivity handles rotation
+itself (configChanges), so `ActivityController.recreate` is not a rotation.
