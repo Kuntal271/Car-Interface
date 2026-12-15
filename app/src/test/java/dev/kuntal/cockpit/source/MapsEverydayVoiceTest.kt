@@ -313,15 +313,16 @@ class MapsEverydayVoiceTest {
 
     // ---- the phone's states ----
 
-    @Test fun noFixYetButALastKnownPlaceSearchesAroundItAndDrivesOnTheFirstFix() {
+    @Test fun noFixYetButALastKnownPlaceSearchesAroundItAndRoutesFromThere() {
         lastKnown = blr
         val reply = say("navigate to the airport")
-        assertTrue(asked.first(), asked.first().contains("bounded=1"))
-        assertEquals(NavState.Planning::class, state::class)
-        assertTrue("waiting for the GPS: $state", (state as NavState.Planning).waitingForGps)
-        assertEquals("the GPS is held for the drive", true, gpsHeld.last())
+        assertTrue(asked.first(), asked.first().contains("bounded=1"))            // around the car, not the world
         assertTrue(reply, reply.startsWith("Starting navigation to"))
-        inBengaluru(); network()
+        // No fix yet (the map's GPS rests on this screen): the route starts from the last known position, not "Waiting for GPS".
+        network()
+        assertEquals("Kempegowda International Airport", guidingTo())
+        assertEquals("the GPS is held for the drive", true, gpsHeld.last())
+        inBengaluru(); network()                                                   // the first fixes follow the same route
         assertEquals("Kempegowda International Airport", guidingTo())
     }
 
