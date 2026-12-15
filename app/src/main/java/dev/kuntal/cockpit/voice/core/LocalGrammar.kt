@@ -198,7 +198,7 @@ object LocalGrammar {
 
     /** Seconds to seek: "forward 30 seconds", "go back 10 seconds", "30 second aage", "rewind"; null when it is not a seek. */
     private fun seek(s: String): Int? {
-        val fwd = RX_SEEK_FWD.matchEntire(s) ?: RX_SEEK_FWD_AFTER.matchEntire(s)
+        val fwd = RX_SEEK_FWD.matchEntire(s) ?: RX_SEEK_FWD_AFTER.matchEntire(s) ?: RX_SEEK_SKIP.matchEntire(s)
         val back = RX_SEEK_BACK.matchEntire(s) ?: RX_SEEK_BACK_AFTER.matchEntire(s)
         val m = fwd ?: back
         val n = m?.let { number(it.groupValues[1]) ?: TENS[it.groupValues[1]] }
@@ -457,6 +457,8 @@ private val PLAY = setOf("play", "resume", "play music", "resume music", "resume
 private const val SEEK_AMOUNT = "(\\w+|twenty \\w+|thirty|forty|fifty|sixty) (seconds|second|secs|sec|minutes|minute|mins|min)"
 private val RX_SEEK_FWD = Regex("^(?:skip |go |jump |fast )?(?:forward|ahead|aage)(?: by)? $SEEK_AMOUNT$")
 private val RX_SEEK_FWD_AFTER = Regex("^$SEEK_AMOUNT (?:forward|ahead|aage)(?: karo| kar do| jao)?$")
+// "skip 30 seconds", the everyday way to say it: it went to the chat model, which could answer without seeking
+private val RX_SEEK_SKIP = Regex("^skip(?: by)? $SEEK_AMOUNT$")
 private val RX_SEEK_BACK = Regex("^(?:go |jump |skip )?(?:back|backward|backwards|rewind|peeche|piche)(?: by)? $SEEK_AMOUNT$")
 private val RX_SEEK_BACK_AFTER = Regex("^$SEEK_AMOUNT (?:back|backward|backwards|peeche|piche)(?: karo| kar do| jao)?$")
 

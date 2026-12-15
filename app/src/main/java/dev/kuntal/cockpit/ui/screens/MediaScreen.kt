@@ -118,19 +118,27 @@ fun MediaRoute(
             music, Ic.Key, "Allow media access",
             "Android shows other players' sessions only to apps with notification access. Allow it for Cockpit once; it reads " +
                 "only Google Maps' navigation card, nothing else. If the switch is greyed out: App info, \u22EE, Allow restricted settings.",
-            "Allow access", onGrantAccess, recent, modifier,
+            "Allow access", onGrantAccess, recent, modifier, keys = media,
+        )
+        // the phone demo without the listener: there is no access to ask for, but the keys still reach the player
+        media != null && empty && media.sessionsUnavailable -> Waiting(
+            music, Ic.Music, "Music controls",
+            "This build cannot show what other apps play (the phone demo leaves out notification access). The controls still " +
+                "reach the app that played last, and so do Meg's play, pause and skip.",
+            if (music.installed) "Open YouTube Music" else "Open the music player", if (music.installed) music.onShow else onOpenPlayer,
+            recent, modifier, keys = media,
         )
         media != null && !empty -> MediaScreen(media, volume, eqPreset, onSound, onRadio, music, recent)
         // YouTube Music when it is there (the generic music player is often another app), else the unit's own player
         music.installed -> Waiting(
             music, Ic.Music, "Nothing playing",
             "No player has shared a session yet. Start music in YouTube Music or any player and it shows up here.",
-            "Open YouTube Music", music.onShow, recent, modifier,
+            "Open YouTube Music", music.onShow, recent, modifier, keys = media,
         )
         else -> Waiting(
             music, Ic.Music, "Nothing playing",
             "No player has shared a session yet. Start music in the player app and it shows up here.",
-            "Open the music player", onOpenPlayer, recent, modifier,
+            "Open the music player", onOpenPlayer, recent, modifier, keys = media,
         )
     }
 }
@@ -150,14 +158,16 @@ private val noAccess = kotlinx.coroutines.flow.MutableStateFlow(false)
 @Composable
 private fun Waiting(
     music: MusicApp, ic: Ic, title: String, body: String, action: String, onAction: () -> Unit, recent: SearchHistory,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier, keys: MediaSource? = null,
 ) {
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<LibraryState>(LibraryState.Unavailable) }
     val lib by (music.library?.state ?: none).collectAsStateWithLifecycle()
     val ready = lib as? LibraryState.Ready
     // YouTube Music installed: its search (and its library when shared) stands beside the card. With nothing playing, starting
     // something is exactly what the driver came for.
-    val browse = music.installed || ready != null
+    // With no session to show, the transport still works as media keys: a Controls tab, first, so a paused song is one tap away.
+    val controls = keys?.keyFallback == true
+    val browse = music.installed || ready != null || controls
     Box(modifier.fillMaxSize()) {
         val w = if (browse) 650 else 1120
         val x = 24 + (w - 280) / 2
@@ -167,13 +177,18 @@ private fun Waiting(
         if (!music.installed) PillBtn(x, 704, 280, "Get YouTube Music", music.onGet, ic = Ic.Music, size = 19)
         if (browse) {
             Box(Modifier.at(698, 80).size(446.dp, 696.dp).card())
-            val tabs = listOfNotNull(Panel.Search.takeIf { music.installed }, Panel.Library.takeIf { ready != null })
+            val tabs = listOfNotNull(
+                Panel.Controls.takeIf { controls }, Panel.Search.takeIf { music.installed }, Panel.Library.takeIf { ready != null },
+            )
             var chosen by rememberSaveable { mutableStateOf(tabs.first()) }
             val panel = chosen.takeIf { it in tabs } ?: tabs.first()
             if (tabs.size > 1) TabPills(718, 92, tabs, panel, { it.label }, h = 40) { chosen = it }
             else Txt(panel.label, 26, 29, LocalPalette.current.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
-            if (panel == Panel.Library) LibraryList(ready?.rows.orEmpty()) { id -> music.library?.play(id) }
-            else SearchPane(recent) { q -> searchYtm(q, music, ready != null) }
+            when (panel) {
+                Panel.Library -> LibraryList(ready?.rows.orEmpty()) { id -> music.library?.play(id) }
+                Panel.Controls -> keys?.let { KeyControls(it) }
+                else -> SearchPane(recent) { q -> searchYtm(q, music, ready != null) }
+            }
         }
     }
 }
@@ -251,7 +266,8 @@ private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
         val p = LocalPalette.current
         val cond = CockpitFonts.Condensed
         // format badge
-        val fmt by remember { derivedStateOf { st.value?.format } }
+        // the format badge, or "Ad" while the player says an advertisement plays (skips and seeks may be refused then)
+        val fmt by remember { derivedStateOf { if (st.value?.ad == true) "Ad" else st.value?.format } }
         fmt?.let { f -> Row(Modifier.at(360, 162).height(32.dp).pill(border = p.hair).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Txt(f, 18, 22, p.text, weight = FontWeight.SemiBold) } }
 
         // title block: two-line slot, bottom aligned so the artist always sits right under it
@@ -326,7 +342,27 @@ private fun VolumeAndOptions(media: MediaSource, st: State<MediaState?>, volume:
     }
 }
 
-private enum class Panel(val label: String) { Queue("Up next"), Library("Library"), Search("Search") }
+private enum class Panel(val label: String) { Queue("Up next"), Library("Library"), Search("Search"), Controls("Controls") }
+
+/**
+ * Previous, play / pause and next with no session to show: they go out as media keys, which Android hands to the app that played
+ * last (the way a steering-wheel button works). Nothing here can know whether it plays, so there is one play / pause key.
+ */
+@Composable
+private fun KeyControls(media: MediaSource) {
+    val p = LocalPalette.current
+    Box(Modifier.fillMaxSize()) {      // one node: everything below is placed absolutely on the canvas
+        Box(Modifier.at(718, 156).size(122.dp, 96.dp).roundBtn().tap { media.prev() }) { Icon(Ic.Prev, 34, p.text, Modifier.at(44, 31)) }
+        Box(Modifier.at(860, 156).size(122.dp, 96.dp).roundBtn(primary = true).tap { media.playPause() }) {
+            Icon(Ic.Play, 30, p.onAccent, Modifier.at(30, 33)); Icon(Ic.Pause, 30, p.onAccent, Modifier.at(62, 33))
+        }
+        Box(Modifier.at(1002, 156).size(122.dp, 96.dp).roundBtn().tap { media.next() }) { Icon(Ic.Next, 34, p.text, Modifier.at(44, 31)) }
+        Txt(
+            "These reach the app that played last, like a steering-wheel button. Cockpit cannot see what it plays.",
+            19, 26, p.dim, Modifier.at(718, 272).width(406.dp), weight = FontWeight.Normal, maxLines = 3,
+        )
+    }
+}
 
 /**
  * The right-hand card: the player's queue; YouTube Music's library when it shares one with this app (a refused, empty or loading
@@ -347,7 +383,7 @@ private fun RightPanel(media: MediaSource, st: State<MediaState?>, music: MusicA
     else TabPills(718, 92, tabs, panel, { it.label }, h = 40) { chosen = it }
     // after a choice the player starts it: show it arriving in Up next rather than leave the driver on a list that did nothing
     when (panel) {
-        Panel.Queue -> Queue(media, st, counter = tabs.size < 3)        // three tabs leave no room for "1-8 of 50"
+        Panel.Queue, Panel.Controls -> Queue(media, st, counter = tabs.size < 3)        // three tabs leave no room for "1-8 of 50"
         Panel.Library -> LibraryList(ready?.rows.orEmpty()) { id -> library?.play(id); chosen = Panel.Queue }
         Panel.Search -> SearchPane(recent) { q ->
             // YouTube Music already playing takes the search quietly; else through its library connection when it accepted us;

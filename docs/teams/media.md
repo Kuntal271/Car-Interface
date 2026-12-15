@@ -93,6 +93,19 @@ Fixed:
 - A search through the library connection that YouTube Music refuses, or that times out, now goes on to YouTube Music's own
   search screen instead of ending in nothing (`MusicLibrary.playSearch(query, onRefused)`, called back on the main thread).
 
+## Everyday QA round (docs/teams/media-daily.md)
+
+23 driver journeys, each walked end to end in `source/MediaDailyTest.kt` against fixtures shaped like real YouTube Music and
+Spotify sessions (`source/YtmFixtures.kt`). What it found and fixed:
+- **No dead ends without session access:** play, pause, next and previous go out as media keys when there is no session to talk
+  to (access not given, revoked mid-drive, or the phone demo without the listener). That build no longer shows an access card it
+  can never satisfy; it shows a Controls tab instead.
+- **Meg is honest:** her host logic is `data/MegMedia.kt`. It returns true only when a player got the control (a session, or a key
+  while sound plays; play always tries the key, since Android resumes the app that played last).
+- **"Play X" stays in Cockpit:** it goes to YouTube Music's session when that is the player.
+- **Ads are labelled "Ad".**
+- **"Skip 30 seconds" is understood locally** (one regex in Meg's grammar).
+
 ## Still weak
 
 - Shuffle and repeat cannot be read from a player through the platform API; a player that was already shuffling shows off until
@@ -112,6 +125,11 @@ Fixed:
   That is the honest answer (nothing would have happened), but she could open YouTube Music instead.
 
 ## Touched outside my area
+
+- `voice/core/LocalGrammar.kt`: "skip N seconds / minutes" is a seek (`RX_SEEK_SKIP`), with its test.
+- `voice/android/MegController.kt`: `MegHost.playSearch(query, pkg)` (default false); `MegEffects.kt` tries it before opening
+  YouTube Music's search screen. CockpitApp's host delegates media, control and playSearch to `data/MegMedia`.
+
 
 - `CockpitApp.kt`: Meg's `media()` / `control()` return false when no player is there (she said "done" to a command that went
   nowhere); the Allow access button opens `MediaListener.accessPage()` then the list page.

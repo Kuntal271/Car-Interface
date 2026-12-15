@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.graphics.Bitmap
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.Rating
 import android.os.Bundle
@@ -16,6 +17,7 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import dev.kuntal.cockpit.data.Artwork
@@ -30,6 +32,7 @@ import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.SessionAccess
 import dev.kuntal.cockpit.data.SessionMapping
 import dev.kuntal.cockpit.data.SessionSnapshot
+import dev.kuntal.cockpit.data.toggle
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -85,11 +88,24 @@ class SessionMediaSource(context: Context) : MediaSource {
     fun onForeground() = watcher.onForeground()
     override fun current(): MediaState? = watcher.fresh()
 
-    // The button shows the ask at once (see PlayIntent), so a quick second tap undoes the first instead of repeating it.
-    override fun play() { if (watcher.intend(want = true)) watcher.controller.act { it.play() } }
-    override fun pause() { if (watcher.intend(want = false)) watcher.controller.act { it.pause() } }
-    override fun next() = watcher.controller.act { it.skipToNext() }
-    override fun prev() = watcher.controller.act { it.skipToPrevious() }
+    // The button shows the ask at once (see PlayIntent), so a quick second tap undoes the first instead of repeating it. With no
+    // session to send to, the same control goes out as a media key.
+    override fun play() { if (watcher.intend(want = true)) watcher.controller.act { it.play() } else key(KeyEvent.KEYCODE_MEDIA_PLAY) }
+    override fun pause() { if (watcher.intend(want = false)) watcher.controller.act { it.pause() } else key(KeyEvent.KEYCODE_MEDIA_PAUSE) }
+    override fun next() { watcher.controller?.act { it.skipToNext() } ?: key(KeyEvent.KEYCODE_MEDIA_NEXT) }
+    override fun prev() { watcher.controller?.act { it.skipToPrevious() } ?: key(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
+
+    override fun playPause() { if (watcher.controller == null) key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) else toggle() }
+    override val keyFallback: Boolean get() = watcher.controller == null
+    override val sessionsUnavailable: Boolean get() = !watcher.declared
+    override fun soundPlaying(): Boolean = runCatching { audio?.isMusicActive == true }.getOrDefault(false)
+
+    private val audio = context.getSystemService(AudioManager::class.java)
+    /** A media key press (down and up), as a headset or steering-wheel button sends it. */
+    private fun key(code: Int) {
+        val a = audio ?: return
+        runCatching { a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) }
+    }
     /** Ignored for a live stream (no length) or a player that does not offer seeking; clamped to the track otherwise. */
     override fun seekTo(sec: Int) { MediaReducer.seekTarget(state.value, sec)?.let { t -> watcher.controller.act { it.seekTo(t * MS) } } }
     override fun select(index: Int) { watcher.queueId(index)?.let { id -> watcher.controller.act { it.skipToQueueItem(id) } } }
@@ -167,8 +183,13 @@ private class SessionWatcher(context: Context) {
     }
     private val sessions = MediaSessionManager.OnActiveSessionsChangedListener { pick(it) }
 
+    /** The build declares the listener (the phone demo without -PdemoListener removes it, and then there is no access to ask for). */
+    val declared: Boolean = try { app.packageManager.getServiceInfo(listener, 0); true }
+    catch (_: android.content.pm.PackageManager.NameNotFoundException) { false }
+
     /** Without the grant the system refuses with SecurityException: ask again at each resume; if it is revoked, drop the player. */
     suspend fun run() = coroutineScope {
+        if (!declared) return@coroutineScope          // nothing to register with, nothing to ask for: controls go out as media keys
         launch { tickWhileWatched() }
         SessionAccess.run(
             register = ::register,
@@ -273,6 +294,7 @@ private val GOING = setOf(
 private data class MetaInfo(
     val title: String?, val artist: String?, val album: String?, val durationMs: Long,
     val art: Artwork? = null, val artSize: Pair<Int, Int>? = null,       // the size the player sent the cover at
+    val ad: Boolean = false,
 ) {
     companion object {
         /**
@@ -294,7 +316,10 @@ private data class MetaInfo(
                 ?: m.text(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: m.description.subtitle?.toString(),
             album = m.text(MediaMetadata.METADATA_KEY_ALBUM),
             durationMs = m.getLong(MediaMetadata.METADATA_KEY_DURATION),
+            // the compat library's advertisement flag (no platform constant): 1 while an ad plays
+            ad = runCatching { m.getLong(KEY_ADVERTISEMENT) == 1L }.getOrDefault(false),
         )
+        private const val KEY_ADVERTISEMENT = "android.media.metadata.ADVERTISEMENT"
 
         private fun coverOf(m: MediaMetadata): Bitmap? =
             listOf(MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON)
@@ -355,7 +380,7 @@ private data class SessionCache(
             positionMs = pos, playing = PlayIntent.shown(shownPlaying, want, askedAt, nowMs), queue = queue.subList(start, end),
             activeQueueIndex = if (active < 0) -1 else active - start, queueStart = start,
             seekable = p == null || (p.actions and PlaybackState.ACTION_SEEK_TO) != 0L,
-            shuffle = shuffle, repeat = repeat, app = app, art = meta?.art, error = error,
+            shuffle = shuffle, repeat = repeat, app = app, art = meta?.art, error = error, ad = meta?.ad == true,
         )
     }
 }
@@ -365,8 +390,9 @@ private fun Context.labelOf(pkg: String): String? = try {
     packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString().takeIf { it.isNotBlank() && it != pkg }
 } catch (_: android.content.pm.PackageManager.NameNotFoundException) { null } catch (_: SecurityException) { null }
 
-/** A control sent to a session that went away (player killed, access revoked a moment ago) is dropped, never a crash. */
-private fun MediaController?.act(f: (MediaController.TransportControls) -> Unit) {
-    val c = this?.transportControls ?: return
+/** A control sent to a session that went away (player killed, access revoked a moment ago) is dropped, never a crash. Unit when sent. */
+private fun MediaController?.act(f: (MediaController.TransportControls) -> Unit): Unit? {
+    val c = this?.transportControls ?: return null
     try { f(c) } catch (_: SecurityException) { } catch (_: IllegalStateException) { }
+    return Unit
 }
