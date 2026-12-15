@@ -150,6 +150,8 @@ The everyday journeys the lead gave this team run through Meg, so the fixes are 
   `MegEffects.kt` (OpenApp, SetTheme; the dialer reply), `TaskLauncher.kt` (`openApp`, `showApp` checks background starts),
   `WakeWord.kt` (catches `LinkageError`).
 - `CockpitApp.kt`: the host's settings page and theme (6 lines).
+- Team home's `daily/DailyShellTest` swiped the old sideways theme row and counted x 572 as its left edge; with the grid the themes
+  start at the card's content edge (x 412), so that one constant and its comment changed.
 
 ### Requests to other teams (wave 2)
 

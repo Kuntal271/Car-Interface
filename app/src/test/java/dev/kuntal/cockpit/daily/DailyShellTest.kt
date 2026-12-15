@@ -320,8 +320,8 @@ class DailyShellTest {
     }
 
     /**
-     * Swipes the theme row sideways, as the driver does, until [name] is fully in view. The row shows about three cards: with
-     * Midnight picked (its card is wider for the tick) Daylight's name is cut off at the card's edge (reported to settings).
+     * Swipes the theme row sideways, as the driver does, until [name] is fully in view. The row used to show about three cards, with
+     * Daylight's name cut off (reported to settings); the themes are now a grid with all six in view, so no swipe is needed.
      */
     private fun revealTheme(r: DailyRig, name: String) {
         fun shown(n: String) = r.bounds(n)?.takeIf { it[2] > it[0] }
@@ -495,7 +495,7 @@ class DailyShellTest {
         const val STATUS_X = 600f
         const val STATUS_Y = 28f
         const val THEME_SWIPES = 10
-        const val THEME_ROW_LEFT = 572f
+        const val THEME_ROW_LEFT = 412f        // the themes are a grid from the card's content edge now (settings), all six in view
         const val THEME_ROW_RIGHT = 1120f
         const val THEME_ROW_Y = 186f
         const val THEME_SWIPE_FROM = 1080f
