@@ -21,6 +21,20 @@ object FuelEstimate {
         return fuelGPerS * 3600.0 / FUEL_G_PER_L
     }
 
+    /** A range and where its consumption came from: the owner's fuel log, or this estimate (no fuel-rate PID on this car). */
+    data class Range(val km: Double, val fromLog: Boolean)
+
+    /**
+     * The one range the Cruise face shows and Meg says: by the fuel log's real mileage ([logKmPerL]) when there is one, else by the
+     * speed-density estimate ([estLPer100], which only the Cruise face has; Meg then says she needs fill-ups). They were two figures.
+     */
+    fun range(fuelPct: Double?, logKmPerL: Double?, estLPer100: Double? = null): Range? {
+        val log = logKmPerL?.takeIf { it.isFinite() && it > 0 }
+        log?.let { k -> rangeKm(fuelPct, LITRES_PER_100 / k)?.let { return Range(it, fromLog = true) } }
+        return rangeKm(fuelPct, estLPer100)?.let { Range(it, fromLog = false) }
+    }
+    private const val LITRES_PER_100 = 100.0
+
     /** Range from the fuel level and the average use; null while either is unknown. */
     fun rangeKm(fuelPct: Double?, avgLPer100: Double?): Double? =
         if (fuelPct == null || avgLPer100 == null || avgLPer100 <= 0.0) null else fuelPct / 100.0 * TANK_L / avgLPer100 * 100.0

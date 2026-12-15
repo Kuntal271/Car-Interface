@@ -33,7 +33,6 @@ import java.time.ZoneId
 
 /** What Meg knows about the car and the fuel log, built from the app's own state (docs/VOICE.md, "Car talk"). */
 object MegCar {
-    private const val LITRES_PER_100 = 100.0
 
     /** Null when no vehicle data is coming in: she then says the adapter is not connected rather than reading stale numbers. */
     /** What is playing, for her chat: "Tum Hi Ho by Arijit Singh", "(paused)" when it is; null when no player has a track. */
@@ -54,7 +53,7 @@ object MegCar {
         val kmpl = stats(data).kmPerL
         return CarFacts(
             coolantC = smp.coolantC, batteryV = smp.batteryV, running = (smp.rpm ?: 0.0) >= CarAlerts.ENGINE_RUNNING_RPM,
-            fuelPct = smp.fuelPct, rangeKm = kmpl?.let { FuelEstimate.rangeKm(smp.fuelPct, LITRES_PER_100 / it) },
+            fuelPct = smp.fuelPct, rangeKm = FuelEstimate.range(smp.fuelPct, kmpl)?.km,
             faults = data.diag?.faults()?.map { it.code }, tyresBar = tyresBar, demoFaults = data.diag?.demo == true,
         )
     }

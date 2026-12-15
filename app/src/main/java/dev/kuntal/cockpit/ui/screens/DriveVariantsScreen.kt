@@ -89,6 +89,8 @@ class DriveExtras(
     var phase by mutableStateOf(ZeroTo100.Phase.Waiting)       // the timer's phase as state: the pill read a plain field and froze
     var avgKm by mutableDoubleStateOf(0.0)                          // the distance the average is over
     var lastMs = 0L
+    /** The fuel log's mileage, kept current by the app: the range is then the one Meg says ([FuelEstimate.range]). */
+    var logKmPerL by mutableStateOf<Double?>(null)
 }
 
 /**
@@ -337,7 +339,7 @@ fun DriveCruiseScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Dri
             for ((cx, cy) in listOf(24 to 136, 24 to 462, 894 to 136, 894 to 462)) Box(Modifier.at(cx, cy).size(250.dp, 314.dp).card())
             Txt("Consumption is estimated \u00B7 no fuel-rate PID", 19, 23, p.dim, Modifier.at(644, 90).width(500.dp), align = TextAlign.End)
             IconLabelAt(48, 156, Ic.Fuel, "Range"); IconLabelAt(48, 482, Ic.Thermo, "Coolant"); IconLabelAt(918, 156, Ic.Route, "Average"); IconLabelAt(918, 482, Ic.Pulse, "Smoothness")
-            Txt(if (u == SpeedUnit.KMH) "km" else "mi", 23, 28, p.dim, Modifier.at(48, 298), cond); Txt("L/100 km", 23, 28, p.dim, Modifier.at(918, 298), cond)
+            Txt("L/100 km", 23, 28, p.dim, Modifier.at(918, 298), cond)
             Txt("E", 20, 24, p.dim, Modifier.at(48, 406), cond); Txt("F", 20, 24, p.dim, Modifier.at(241, 406), cond)
             Txt("C", 20, 24, p.dim, Modifier.at(48, 732), cond); Txt("H", 20, 24, p.dim, Modifier.at(240, 732), cond)
             Txt("0", 20, 24, p.dim, Modifier.at(918, 732), cond); Txt("100", 20, 24, p.dim, Modifier.at(1092, 732), cond)
@@ -352,8 +354,16 @@ fun DriveCruiseScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Dri
 
         // range / coolant / average / smoothness
         val avg by remember { androidx.compose.runtime.derivedStateOf { x.avg } }
-        val range = { FuelEstimate.rangeKm(state.value.sample?.fuelPct, x.avg)?.let { Units.distance(it, u) } }
-        LiveTxt({ range()?.let { Fmt.whole(it) } ?: Fmt.DASH }, 72, 65, p.text, Modifier.baselineAt(48, 294), cond, FontWeight.Bold, letterSpacing = 0.9.sp, tnum = true)
+        val range = { FuelEstimate.range(state.value.sample?.fuelPct, x.logKmPerL, x.avg) }
+        LiveTxt(
+            { range()?.let { Fmt.whole(Units.distance(it.km, u)) } ?: Fmt.DASH }, 72, 65, p.text, Modifier.baselineAt(48, 294), cond, FontWeight.Bold,
+            letterSpacing = 0.9.sp, tnum = true,
+        )
+        // which mileage the figure is from, under it: the fuel log's (the range Meg says) or the estimate
+        LiveTxt(
+            { Fmt.distUnit(u) + when (range()?.fromLog) { true -> " \u00B7 fuel log"; false -> " \u00B7 estimate"; null -> "" } },
+            23, 28, p.dim, Modifier.at(48, 298), cond,
+        )
         SegSlider(48, 378, 202, 22, 12, frac = { Fmt.fraction(state.value.sample?.fuelPct, 0.0, 100.0).toFloat() })
         LiveTxt({ Fmt.whole(state.value.sample?.fuelPct) + "%" }, 20, 24, p.text, Modifier.at(48, 406).width(202.dp), cond, FontWeight.SemiBold, TextAlign.Center)
         ValueUnit(48, 620, value = { LiveTxt({ Fmt.temp(state.value.sample?.coolantC, tu) }, 72, 65, p.text, family = cond, weight = FontWeight.Bold, letterSpacing = 0.9.sp, tnum = true) }, unit = { Txt(Units.label(tu), 23, 28, p.dim, family = cond) })

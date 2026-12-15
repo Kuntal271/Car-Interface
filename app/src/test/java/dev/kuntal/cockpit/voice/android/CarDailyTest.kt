@@ -196,6 +196,16 @@ class CarDailyTest {
         assertTrue(r2, r2.contains("about $left km left"))
     }
 
+    @Test fun `Meg's range and the Cruise face's range are one figure from the fuel log`() {
+        device(demo = false, vehicle = sample(fuelPct = 50.0))
+        fuel.add(FuelFill(1, now - 9 * DAY, 30.0, odoKm = 10_000)); fuel.add(FuelFill(2, now - DAY, 30.0, odoKm = 10_450))
+        val kmpl = FuelStats.of(fuel.all(), emptyList(), now, zone).kmPerL
+        val cruise = dev.kuntal.cockpit.data.FuelEstimate.range(50.0, kmpl, estLPer100 = 9.0)!!     // the face also has its own estimate
+        assertTrue("the fuel log wins on the screen too", cruise.fromLog)
+        assertEquals(cruise.km, host.car()!!.rangeKm!!, 1e-9)                                        // what Meg says it from
+        assertTrue(say("range").contains("about ${(cruise.km / 5).roundToInt() * 5} km left"))
+    }
+
     // ---- the fuel log by voice ---------------------------------------------------------------------------------------
 
     @Test fun `filled forty litres for four thousand, in words, is logged as 40 L and 4,000 and the mileage counts it`() {

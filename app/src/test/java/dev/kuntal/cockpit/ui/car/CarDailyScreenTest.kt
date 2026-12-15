@@ -78,4 +78,22 @@ class CarDailyScreenTest {
         assertTrue(after.toString(), "12.4" in after)
         c.pause().stop().destroy()
     }
+
+    @Test fun `the Cruise range says which mileage it is from`() {
+        ComposeMain.unstick()
+        ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        val live = mutableStateOf(VehicleUiState(sample = dev.kuntal.cockpit.vehicle.VehicleSample(1, fuelPct = 50.0), link = Link.Simulated))
+        val x = dev.kuntal.cockpit.ui.screens.DriveExtras().apply { avg = 9.0 }
+        val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        c.get().setContent { DesignCanvas { dev.kuntal.cockpit.ui.screens.DriveCruiseScreen(live, x) {} } }
+        idle()
+        val root = c.get().window.decorView
+        assertTrue(texts(root).toString(), "km \u00B7 estimate" in texts(root))
+        x.logKmPerL = 15.0
+        idle()
+        val after = texts(root)
+        assertTrue(after.toString(), "km \u00B7 fuel log" in after)
+        assertTrue("45 L x 50 % at 15 km/l: ${after}", "338" in after)
+        c.pause().stop().destroy()
+    }
 }

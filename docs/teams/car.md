@@ -155,5 +155,7 @@ file: `docs/teams/car-daily.md` lists them with their tests (`voice/android/CarD
 - **Meg (harness):** a chat reply with no command was spoken as it was ("Logged 25 litres." with nothing logged). Their 1c6dfea
   (ask again on a claim with no act) landed while this round ran; `CarDailyTest` keeps the fuel-log side of it (nothing stored).
 - **Meg (grammar):** "drive screen" and "show me the car" open nothing; "reset trip" and "trip distance" go to the chat.
-- **Shell:** the Cruise face's Range uses the speed-density estimate, Meg's uses the fuel log's real mileage, so the two can differ;
-  `DriveExtras` could be given the fuel log's mileage.
+- ~~Cruise range vs Meg's range~~: done after the merge. Both read `FuelEstimate.range`: the fuel log's mileage when there is one
+  (the app keeps `DriveExtras.logKmPerL` current on every fill-up), else the Cruise face's own estimate, and its unit line says
+  which ("km · fuel log", "km · estimate"); Meg then says she needs fill-ups. Tests: `CarDailyTest` "Meg's range and the Cruise
+  face's range are one figure from the fuel log", `CarDailyScreenTest` "the Cruise range says which mileage it is from".
