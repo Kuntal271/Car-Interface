@@ -17,13 +17,13 @@ Daylight), and a font-size or configuration change in the middle of a screen.
 | 4 | HOME key at each depth | Closes everything and goes Home in one press; from Standby wakes and stays awake | `DailyShellTest.homeKeyAtEachDepth` |
 | 5 | Quick panel: open from the status bar, brightness and volume | The sliders move and the values change; the status bar volume follows | `DailyQuickPanelTest.brightnessAndVolume*` |
 | 6 | Quick panel: Night | The colours change through the night palette, no scrim; Settings agrees; a second tap undoes it | `DailyQuickPanelTest.night*` |
-| 7 | Quick panel: Standby (Screen off) and wake | Standby shows; a tap wakes to the screen it left | `DailyQuickPanelTest.standbyAndWake` |
+| 7 | Quick panel: Standby (Screen off) and wake | Standby shows; a tap wakes to the screen it left | `DailyShellTest.quickPanelStandbyAndWake` |
 | 8 | Quick panel: Edit Home | Settings > Home opens, also from Settings itself | `DailyQuickPanelTest.editHome*` |
 | 9 | Notices | In their band, readable, a tap closes it and goes no further; two in a row both show in turn | `DailyNoticeTest.*` |
 | 10 | Standby by idle and wake | After the idle minutes the clock shows; a tap wakes to the same screen | `DailyShellTest.idleStandbyAndWake` |
 | 11 | Switching themes | Ford, Midnight, Daylight: Home redraws in the theme, the dock and status bar too; survives a restart | `DailyShellTest.switchThemes` |
 | 12 | Edit Home: swap a tile, change a shortcut and a reading | Home shows the new choice at once, in the right slot, with no duplicate | `DailyEditHomeTest.*` |
-| 13 | Home media card | Play / pause / next act on the player (demo); with nothing playing, Open Media opens Media | `DailyHomeTest.mediaCard*` |
+| 13 | Home media card | Play / pause / next act on the player (the session media source); with nothing playing, Open Media opens Media | `DailyHomeTest.mediaCard*` |
 | 14 | Home's Meg button | Meg opens listening; BACK closes her; the screen under her is unchanged | `DailyHomeTest.megButton` |
 | 15 | Home tiles and shortcuts | Each default tile and shortcut opens what it says (Maps, Radio, Climate, Trips, Parking, Diagnostics, Sound, Dash cam) | `DailyHomeTest.tilesAndShortcuts` |
 | 16 | Apps: open an app, recents, split two apps | The app opens (or a true notice), it joins recents, the pair opens side by side or says why not | `DailyAppsTest.*` |
