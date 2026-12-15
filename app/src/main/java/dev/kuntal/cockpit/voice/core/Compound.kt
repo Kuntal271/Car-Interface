@@ -21,7 +21,8 @@ internal object Compound {
      * until a destination is clear (the controller caps the re-asks).
      */
     fun destination(text: String, ctx: PlanContext, r: Replies): Outcome {
-        val said = LocalGrammar.parse(text)?.command
+        // the answer to "Where to?" is a place: "go to the airport" is the route even if an app by that name could be meant
+        val said = LocalGrammar.parse(text)?.command.let { (it as? MegCommand.OpenApp)?.otherwise ?: it }
         if (said is MegCommand.Navigate || said is MegCommand.FindNearby || said is MegCommand.AddStop) return Planner.plan(said, ctx)
         val place = LocalGrammar.normalize(text).removePrefix("to ").removePrefix("the ").trim()
         val words = place.split(' ').count { it.isNotEmpty() }
@@ -47,6 +48,7 @@ internal object Compound {
 
     /** "Tell Mom we'll be late": the contact from the phone book, then the message opened ready to send (one tap). */
     fun message(cmd: MegCommand.Message, ctx: PlanContext, r: Replies): Outcome {
+        if (!ctx.contactsAllowed()) return Outcome.Say(r.needsContacts())          // not "couldn't find": the book is closed to her
         val contacts = ctx.contacts()
         val (found, body) = if (cmd.name != null) ContactMatch.match(cmd.name, contacts) to MessageText.body(cmd.text)
             else MessageText.split(cmd.text, contacts) ?: (emptyList<Contact>() to "")

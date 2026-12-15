@@ -68,7 +68,8 @@ class Replies(val lang: Lang) {
     fun noContact(name: String) = t("I couldn't find $name in your contacts.", "$name naam ka contact nahi mila.")
     fun severalContacts(n: Int, name: String) = t("I found $n people called $name. Which one?", "$n $name hain. Kaunse wale?")
     fun whichOne() = t("Which one?", "Kaunsa?")
-    fun whichNumber(c: Contact) = c.byType().take(2).map { it.type.label().lowercase() }.let { t("${it[0].replaceFirstChar(Char::uppercase)} or ${it[1]}?", "${it[0].replaceFirstChar(Char::uppercase)} ya ${it[1]}?") }
+    // whose numbers they are, too: "Mobile or home?" alone, after a pick between two Rahuls, left the driver guessing who was meant
+    fun whichNumber(c: Contact) = c.byType().take(2).map { it.type.label().lowercase() }.let { t("${c.name}, ${it[0]} or ${it[1]}?", "${c.name}: ${it[0]} ya ${it[1]}?") }
     fun hintPick() = t("Say “first” or “second”", "Boliye “pehla” ya “doosra”")
     fun whereTo() = t("Where to?", "Kahan chalein?")
     fun hintWhereTo() = t("Say a place, like “Indiranagar” or “the airport”", "Jagah boliye, jaise “Indiranagar” ya “airport”")
@@ -93,6 +94,12 @@ class Replies(val lang: Lang) {
         "I can't open $what while Cockpit is in the background. Open Cockpit and ask me again.",
         "Cockpit background mein hai, isliye $what nahi khol paayi. Cockpit kholke phir boliye.",
     )
+    fun needsContacts() = t(
+        "I can't see your contacts. Allow Contacts for Cockpit in the phone's settings, then ask me again.",
+        "Contacts dekhne ki permission nahi hai. Phone ki settings mein Cockpit ko Contacts allow kar dijiye, phir dobara boliye.",
+    )
+    /** The call is not placed by itself (no call permission): the dialer is open with the number and waits for one tap. */
+    fun dialerReady() = t("The dialer is open with the number. Tap Call.", "Dialer mein number daal diya hai. Call dabaiye.")
     fun needsPermission(what: String) = t("I need permission for $what. Allow it once on the screen.", "$what ki permission chahiye. Screen pe ek baar allow kar dijiye.")
 
     private fun screenName(s: String) = when (s) {

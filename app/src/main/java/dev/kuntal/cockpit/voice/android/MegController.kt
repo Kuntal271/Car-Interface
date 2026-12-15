@@ -69,6 +69,9 @@ interface MegHost : MegCarHost {
     val onSplit: Boolean get() = false
     /** The cockpit's own map, when it has one: routes go there instead of to Google Maps. Null: Google Maps, as before. */
     val navigator: MegNavigator? get() = null
+    /** The themes Settings > Display offers, by name, and the switch to one ("switch to Midnight theme"). False: not switched. */
+    val themeNames: List<String> get() = emptyList()
+    fun setTheme(name: String): Boolean = false
 }
 
 /**
@@ -424,7 +427,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         // Her idea of the trip was a guess that never learnt when the route ended: the cockpit's own map knows, so it wins.
         if (h?.navigator?.active == false) nav = null
         return PlanContext(
-            lang, contacts = { ContactsReader.read(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
+            lang, contacts = { ContactsReader.read(ctx) }, contactsAllowed = { ContactsReader.granted(ctx) },
+            apps = { dev.kuntal.cockpit.ui.shell.InstalledApps.query(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
             car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() }, drive = { h?.drive() },
             memos = { memos.all() }, nowMs = { System.currentTimeMillis() }, zone = TimeZone.getDefault().id,
             temp = settings.flow.value.tempUnit, dist = settings.flow.value.speedUnit, inAppNav = h?.navigator != null,

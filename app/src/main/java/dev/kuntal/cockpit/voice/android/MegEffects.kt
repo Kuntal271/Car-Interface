@@ -8,6 +8,7 @@ import dev.kuntal.cockpit.data.FileMemoStore
 import dev.kuntal.cockpit.voice.core.Effect
 import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Replies
+import dev.kuntal.cockpit.voice.core.SettingsReplies
 import dev.kuntal.cockpit.voice.core.SplitReplies
 import dev.kuntal.cockpit.voice.core.TaskSpecs
 
@@ -32,6 +33,8 @@ class MegEffects(
         is Effect.OpenScreen, is Effect.SetVolume, is Effect.StepVolume, is Effect.Mute, is Effect.Media, is Effect.Control -> cockpit(e, r)
         is Effect.MarkServiced, is Effect.LogFuel, is Effect.Remember, is Effect.Forget -> record(e, r)
         is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
+        is Effect.OpenApp -> said(launcher.openApp(e.pkg), e.label, r)
+        is Effect.SetTheme -> withHost(r) { theme(it, e.name, SettingsReplies(r.lang)) }
         else -> handOff(e, r)
     }
 
@@ -65,7 +68,8 @@ class MegEffects(
     private fun handOff(e: Effect, r: Replies): String? = when (e) {
         is Effect.OpenUrl -> if (inApp(e)) null else said(launcher.openUrl(e.url, e.pkg, e.fallback), "Maps", r) { backToSplit(e.url) }
         Effect.EndNavigation -> { host()?.navigator?.stop(); null }
-        is Effect.Call -> said(launcher.call(TaskSpecs.tel(e.number)), "the phone", r, tap = r.needsPermission("calls"))
+        // Without the call permission the dialer opens with the number filled in: one tap on Call, not a permission prompt
+        is Effect.Call -> said(launcher.call(TaskSpecs.tel(e.number)), "the phone", r, tap = r.dialerReady())
         is Effect.Message -> said(launcher.message(e.number, e.body), "Messages", r)
         else -> null
     }
@@ -98,6 +102,17 @@ class MegEffects(
     private fun backToSplit(url: String): String? {
         if (host()?.onSplit == true && TaskSpecs.startsNavigation(url)) main.postDelayed({ bringAppToFront(null) }, BACK_TO_SPLIT_MS)
         return null
+    }
+
+    /** "Switch to Midnight theme": the theme the cockpit has by that name, applied, and said only once it is. */
+    private fun theme(h: MegHost, name: String, s: SettingsReplies): String {
+        val names = h.themeNames
+        val match = names.firstOrNull { it.equals(name, ignoreCase = true) } ?: names.firstOrNull { it.startsWith(name, ignoreCase = true) }
+        return when {
+            match == null -> s.noTheme(Planner.titleCase(name), names)
+            h.setTheme(match) -> s.themeSet(match)
+            else -> s.noTheme(Planner.titleCase(name), names)
+        }
     }
 
     private inline fun withHost(r: Replies, act: (MegHost) -> String?): String? = host().let { h -> if (h == null) r.appClosed() else act(h) }

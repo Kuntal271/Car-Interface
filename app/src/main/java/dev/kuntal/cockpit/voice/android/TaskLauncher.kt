@@ -97,8 +97,16 @@ class TaskLauncher(
      * The Media screen's Video button and "show YouTube Music". False when the app is not installed or refused to open.
      */
     fun showApp(pkg: String): Boolean {
+        if (!canStartUi()) return false                 // blocked behind another app: no false "opening"
         val launch = try { ctx.packageManager.getLaunchIntentForPackage(pkg) } catch (_: SecurityException) { null } ?: return false
         return startInWindow(launch.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+    }
+
+    /** An installed app asked for by name ("open WhatsApp"): in front, in the window when it is a music app and windows are on. */
+    fun openApp(pkg: String): Handoff {
+        if (!canStartUi()) return Handoff.Blocked
+        val launch = try { ctx.packageManager.getLaunchIntentForPackage(pkg) } catch (_: SecurityException) { null } ?: return Handoff.NoApp
+        return if (startInWindow(launch.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))) Handoff.Done else Handoff.NoApp
     }
 
     /** Two apps side by side (Apps > Side by side, "Hey Meg, split screen"). */

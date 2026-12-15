@@ -37,6 +37,10 @@ sealed interface Effect {
     data class Forget(val ids: Set<Long>) : Effect
     /** Open the text message to [number], written and ready to send. */
     data class Message(val number: String, val body: String) : Effect
+    /** An installed app, in front (in its window when it is a music app and the owner wants one). */
+    data class OpenApp(val pkg: String, val label: String) : Effect
+    /** The theme called [name]; the cockpit says whether there is one. */
+    data class SetTheme(val name: String) : Effect
 }
 
 /** A choice or yes/no Meg asks about, answered by voice. */
@@ -110,6 +114,10 @@ data class PlanContext(
     /** The units the screens show, for what she says about the car. */
     val temp: TempUnit = TempUnit.C,
     val dist: SpeedUnit = SpeedUnit.KMH,
+    /** The launchable apps, read only when an app is asked for by name ("open WhatsApp"). */
+    val apps: () -> List<dev.kuntal.cockpit.data.AppEntry> = { emptyList() },
+    /** Whether the phone book may be read at all: with it refused, an empty book is not "no such contact". */
+    val contactsAllowed: () -> Boolean = { true },
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -177,6 +185,7 @@ object Planner {
             is MegCommand.Forget -> Compound.forget(cmd, ctx)
             is MegCommand.Message -> Compound.message(cmd, ctx, r)
             is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
+            is MegCommand.OpenSettings, is MegCommand.SetTheme, is MegCommand.OpenApp -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
             // "Yes", "the second one" with no question asked: most likely an answer to something she said in the chat.
             MegCommand.Yes, is MegCommand.Pick -> Outcome.Pass(r.notSure())
@@ -233,6 +242,8 @@ object Planner {
             val number = name.filter { it.isDigit() || it == '+' }
             return Outcome.Done(listOf(Effect.Call(number)), r.callingNumber(PhoneFormat.pretty(number)))
         }
+        // Contacts refused: the book reads empty, and "I couldn't find Rahul" sent the driver looking for a contact that is there.
+        if (!ctx.contactsAllowed()) return Outcome.Say(r.needsContacts())
         val found = ContactMatch.match(name, ctx.contacts())
         return when {
             found.isEmpty() -> Outcome.Say(r.noContact(titleCase(name)))

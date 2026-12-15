@@ -85,6 +85,15 @@ enum class SettingsPage(val label: String, val icon: Ic) {
     Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Wake("Wake phrases", Ic.Bell), Notes("Meg's notes", Ic.Chat),
     Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car),
     About("About", Ic.Flag),
+    ;
+
+    companion object {
+        /** The page Meg opens by its spoken key (voice/core SettingsPhrases: "display", "wake", "meg"...), or null. */
+        fun byKey(key: String): SettingsPage? = when (key) {
+            "display" -> Display; "home" -> Home; "meg" -> Meg; "wake" -> Wake; "notes" -> Notes
+            "connections" -> Connections; "vehicle" -> Vehicle; "about" -> About; else -> null
+        }
+    }
 }
 
 /** Only categories with something real behind them are listed; the rest of the design's list (Sound, Shortcuts, Storage...) arrives with its feature. */

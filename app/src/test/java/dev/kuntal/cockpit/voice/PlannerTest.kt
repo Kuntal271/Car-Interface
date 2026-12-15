@@ -55,7 +55,7 @@ class PlannerTest {
 
     @Test fun callingOneContactWithTwoKindsOfNumberAsksWhich() {
         val ask = Planner.plan(MegCommand.Call("aarav mehta"), ctx()) as Outcome.Ask
-        assertEquals("Mobile ya office?", ask.says)
+        assertEquals("Aarav Mehta: mobile ya office?", ask.says)        // whose numbers, after a pick between two people
         val done = Planner.answer(ask.question, "office", ctx()) as Outcome.Done
         assertEquals(Effect.Call("080-4123 4567"), done.effects.single())
         val byOrdinal = Planner.answer(ask.question, "pehla", ctx()) as Outcome.Done

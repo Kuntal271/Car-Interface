@@ -60,6 +60,12 @@ sealed interface MegCommand {
     /** "Oil change done": [item] (a [ServiceItems] key) was done today. */
     data class MarkServiced(val item: String) : MegCommand
     /** Two apps side by side; null names mean the last pair (Maps and YouTube Music until another is picked). */
+    /** A page of Settings by its key ("display", "wake", "meg"...): "change the theme", "wake phrases". */
+    data class OpenSettings(val page: String) : MegCommand
+    /** "Switch to Midnight theme": the cockpit checks the name against its themes. */
+    data class SetTheme(val name: String) : MegCommand
+    /** An installed app by name; with [exact] only a label equal to it, else [otherwise] (the place "go to X" also means). */
+    data class OpenApp(val name: String, val otherwise: MegCommand? = null, val exact: Boolean = false) : MegCommand
     data class Split(val left: String? = null, val right: String? = null) : MegCommand
     /** "Remember I parked on level 3": [text] as said, kept on the unit. */
     data class Remember(val text: String) : MegCommand

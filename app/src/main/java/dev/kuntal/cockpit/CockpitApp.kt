@@ -366,11 +366,17 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val megNavigator = remember { dev.kuntal.cockpit.source.OpenMapsNavigator(openMaps, lost = { meg.notOnMap(it) }) { wake(); quick = false } }
     val host = object : MegHost {
         override val navigator get() = megNavigator
+        override val themeNames get() = ThemeChoices.all.map { it.name }
+        // true only once the store holds it: what she says follows what the screen will draw
+        override fun setTheme(name: String) = ThemeChoices.all.firstOrNull { it.name == name }
+            ?.let { t -> vm.settings.update { it.copy(theme = t.id) }; vm.settings.flow.value.theme == t.id } ?: false
         override fun openScreen(screen: String) {
             wake()
             quick = false
-            when (screen) {
-                "radio" -> realOrDemo("radio", "radio", Dest.RadioDemo)
+            when {
+                screen == "radio" -> realOrDemo("radio", "radio", Dest.RadioDemo)
+                // "change the theme", "wake phrases": Settings on that page (key() below rebuilds it on the new page)
+                screen.startsWith("settings/") -> { SettingsPage.byKey(screen.substringAfter('/'))?.let { settingsPage = it }; go(Dest.Settings) }
                 else -> Dest.entries.firstOrNull { it.name.equals(screen, ignoreCase = true) }?.let { go(it) }
             }
         }

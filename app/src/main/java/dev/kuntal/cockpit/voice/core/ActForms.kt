@@ -45,6 +45,10 @@ object ActForms {
         ActForm("forget", "forget <thing> | forget that", "forget the locker code"),
         ActForm("open", "open <" + Screens.SYNONYMS.keys.filter { it != "split" }.joinToString("|") + ">", "open trips"),
         ActForm("split", "open maps and music", "open maps and music"),
+        ActForm("settings_page", "open <display|wake phrases|meg settings|connections|units> settings", "open wake phrases",
+            "the Settings page itself; nothing is changed"),
+        ActForm("theme", "switch to <theme name> theme", "switch to Midnight theme", "only a theme Settings offers; she says which exist"),
+        ActForm("app", "open <installed app name>", "open WhatsApp", "any app on the unit by its name"),
         ActForm("car", "check the car", "check the car", "reads fuel, range, coolant, battery and fault codes; no tyre data"),
         ActForm("mileage", "what is my mileage", "what is my mileage"),
         ActForm("service", "when is my next service", "when is my next service"),
@@ -64,6 +68,9 @@ object ActForms {
         is MegCommand.Call, is MegCommand.Message -> if (c is MegCommand.Call) "call" else "message"
         is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget -> notes(c)
         is MegCommand.OpenScreen, is MegCommand.Split, is MegCommand.ShowApp -> screen(c)
+        is MegCommand.OpenSettings -> "settings_page"
+        is MegCommand.SetTheme -> "theme"
+        is MegCommand.OpenApp -> "app"
         MegCommand.CarHealth, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
         is MegCommand.MarkServiced -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,

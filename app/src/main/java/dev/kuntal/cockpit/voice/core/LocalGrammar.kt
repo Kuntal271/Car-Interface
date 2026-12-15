@@ -31,11 +31,11 @@ object LocalGrammar {
         // The fill-up and service logs read words anywhere in the sentence, so "filled 30 litres and then navigate to the office"
         // was one fill-up and the navigation was dropped. For those two, a split into several commands wins when there is one.
         if (c is MegCommand.LogFuel || c is MegCommand.MarkServiced) return multi(s) ?: c
-        return c ?: multi(s) ?: places(s) ?: MemoryPhrases.loose(s)
+        return c ?: multi(s) ?: AppPhrases.parse(s, places(s)) ?: MemoryPhrases.loose(s)
     }
 
     /** One command, never split: a part of a several-part request. */
-    private fun single(s: String): MegCommand? = (commandOnTheWay(s)?.let { single(it) }) ?: controls(s) ?: places(s)
+    private fun single(s: String): MegCommand? = (commandOnTheWay(s)?.let { single(it) }) ?: controls(s) ?: AppPhrases.parse(s, places(s))
 
     /**
      * "Navigate to the airport and call Rahul", "next song then volume up": split at an "and" / "then" whose next word starts a
@@ -71,7 +71,8 @@ object LocalGrammar {
 
     /** Commands about the car and the player, tried first: their phrases are fixed and must never become a search. */
     private fun controls(s: String): MegCommand? =
-        CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: talk(s) ?: goHome(s) ?: openScreen(s)
+        CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: talk(s) ?: goHome(s) ?: openScreen(s) ?:
+            SettingsPhrases.parse(s)
 
     /**
      * The phrase books of the car, the service log, driving, notes, messages and split view. Notes and messages come before the
@@ -125,6 +126,7 @@ object LocalGrammar {
         while (changed) {
             changed = false
             for (p in LEADING) if (s == p || s.startsWith("$p ")) { s = s.removePrefix(p).trim(); changed = true }
+            for (f in FILLERS) if (s.startsWith("$f ")) { s = s.removePrefix(f).trim(); changed = true }
         }
         changed = true
         while (changed) {                                       // "next song please na": every trailing filler, in any order
@@ -333,8 +335,12 @@ object LocalGrammar {
     /** Digits, English words (zero..thirty) or Hindi number words (ek..tees). */
     fun number(w: String): Int? = w.toIntOrNull() ?: EN_NUMBERS.indexOf(w).takeIf { it >= 0 } ?: HI_NUMBERS[w]
 
-    private val LEADING = listOf("hey meg", "hi meg", "ok meg", "okay meg", "meg", "hey", "please", "plz", "zara", "jara", "can you", "could you",
-        "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग")
+    // The wake phrases the driver can switch on (Settings > Wake phrases: "hey girl", "girl", "hey AI") lead a sentence as "hey Meg"
+    // does, and so do the fillers recognition writes down ("umm call Rahul"): both used to send the whole sentence to the chat.
+    private val LEADING = listOf("hey meg", "hi meg", "ok meg", "okay meg", "meg", "hey girl", "girl", "hey ai", "hey", "please", "plz",
+        "zara", "jara", "can you", "could you", "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग")
+    /** Only in front of more words: "okay" or "acha" on its own is an answer (yes), not a filler. */
+    private val FILLERS = listOf("umm", "um", "uh", "uhm", "hmm", "erm", "okay", "ok", "acha", "achha")
     private const val NOW = "now"
     private val TRAILING = listOf("please", "plz", "na", "yaar", "jaldi", "now", "for me", "meg")
     /** What is left when the place or song itself was cut off ("navigate to", "play the"): never a destination or a search. */
