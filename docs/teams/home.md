@@ -114,15 +114,12 @@ The shell
 
 ## What is still weak
 
-- **The full unit suite has order-dependent failures in our Robolectric classes** (HomeBreakTest, HomeStormTest, HomeScreenTest,
-  ShellBreakR2Test, ShellStormR2Test: taps never apply, "the quick panel never opened", "wedged: the dock no longer changes the
-  screen"). Every one of these classes passes alone and with the rest of our area. They fail only when they run after
-  `ui/components/ComponentBreakerTest` in the shared test JVM, the same place and symptom as the known `ui.voice.MegMarkTest`
-  failure. ComponentBreakerTest clears Compose's cached main-thread dispatcher (`AndroidUiDispatcher.currentThread`) in its setUp;
-  classes that do it and classes that do not disagree about which Choreographer the dispatcher (and the global snapshot manager)
-  are bound to, so whichever kind runs later wedges. Proven pieces: our StandbyWakeTest leaked standby = 5 min to every later class
-  (fixed); flushing snapshot notices in MonkeyHarness fixed our classes but broke the monkey classes that run before them (reverted).
-  The real fix is one shared JUnit rule (or MonkeyHarness.start) that resets the Compose globals the same way for every class.
+- **Order-dependent Robolectric tests (fixed at the end)**: our UI classes failed only in the full suite, and in turn broke the
+  monkey classes when Gradle ran last time's failures first. Cause: a Compose test that ends with work queued leaves Compose's
+  process-wide main dispatcher waiting for a wake-up Robolectric threw away, so in every later class taps never applied ("the quick
+  panel never opened", "wedged: the dock no longer changes the screen"). Our StandbyWakeTest also leaked standby = 5 min to later
+  classes (it now resets the settings and Meg after itself). meg's `testing/ComposeMain.unstick()` wakes the dispatcher; the lead
+  added it before every Compose test host (MonkeyHarness and the rest), and the integration's unit suite run on its own is green.
 - No screenshot regression test covers the overlay lanes, the notice band or quick panel + banner combinations; the designer
   reviewed Home and Settings > Home only (round 2), not the shell states after Engineer A's changes.
 - Home's record tiles (last trip, mileage, drive score) are read once per visit: they flash "Loading" on return and do not update
@@ -143,8 +140,8 @@ The shell
 
 ## Requests to other teams
 
-- **Lead / core (tests)**: a shared rule that resets Compose's `AndroidUiDispatcher.currentThread` (and idles the main looper) before
-  every Robolectric class, or MonkeyHarness doing it in `start()`, so classes stop depending on the order they run in (see above).
+- **Shell (notice lane)**: the notice now lives in OverlayHost's band at y 480 with core's tap-to-dismiss and two lines (grafted by
+  the lead); a screenshot of it over each screen is still owed.
 - **Lead (CockpitApp)**: refresh Home's record tiles when the trip, fuel or service stores change; wire Answer (open the call) and
   the reverse overlay or delete them; make BACK on Standby return where a tap does (`returnTo`), as before the integration.
 - **Settings**: show in Settings > Display when the quick panel has flipped the night colours for now.
