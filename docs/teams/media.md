@@ -164,5 +164,9 @@ the lead's request; the lead runs the full gate where the artifact is cached.
 | `:app:testDebugUnitTest` | blocked (429 on the Robolectric runtime jar): the new tests have not run yet |
 | `:app:lintDebug`, `:app:lintRelease` | blocked (lint models the unit-test classpath, same jar) |
 
+Everyday QA round (d73b00c): unit tests not run here, for the same reason. `compileDebugUnitTestKotlin`, `:app:detektDebug`,
+`:vehicle:detektMain`, `:vehicle:test`, `assembleDebug` and `assembleDemo` passed. New tests: `source/MediaDailyTest` (23 journeys,
+recorded fixtures only, no network), `source/YtmFixtures`, and the grammar case in `data/MediaHardeningTest`.
+
 The new tests are `data/MediaHardeningTest`, `source/SessionMediaSourceControlTest` and `film/MediaShots` (opt-in screenshots of
 every media state, day and night, with `-PphoneShot=<dir>`). The designer's screenshot pass waits on the same jar.
