@@ -1,0 +1,43 @@
+package dev.kuntal.cockpit.voice.core
+
+/**
+ * A phone number read out digit by digit, as people say one: "nine eight four five zero one two three four five", "double nine",
+ * "oh" for zero, digits mixed in. "Call nine eight four five ..." was looked up as a contact with that name. Null when any word is
+ * not part of a number (then it is a name).
+ */
+object SpokenDigits {
+    fun of(spoken: String): String? {
+        // Already digits ("98450 12345", "+91 98450-12345"): dialled as written.
+        if (DIALLED.matches(spoken) && spoken.count(Char::isDigit) >= MIN_DIGITS) return spoken.filter { it.isDigit() || it == '+' }
+        val out = StringBuilder()
+        var repeat = 1
+        for (w in spoken.lowercase().split(' ').filter { it.isNotBlank() }) {
+            when {
+                w in REPEATS -> { repeat = REPEATS.getValue(w); continue }
+                w.all(Char::isDigit) -> out.append(w.repeat(repeat))
+                w == "plus" && out.isEmpty() -> out.append('+')
+                DIGITS[w] != null -> out.append(DIGITS.getValue(w).toString().repeat(repeat))
+                else -> return null
+            }
+            repeat = 1
+        }
+        return out.toString().takeIf { it.count(Char::isDigit) >= MIN_DIGITS }
+    }
+
+    private val DIALLED = Regex("^\\+?[0-9][0-9 -]*$")
+    private const val MIN_DIGITS = 3                     // 100, 112: short codes are numbers too
+    private val REPEATS = mapOf("double" to 2, "triple" to 3)
+    private val DIGITS = mapOf(
+        "zero" to 0, "oh" to 0, "o" to 0, "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6, "seven" to 7,
+        "eight" to 8, "nine" to 9, "ek" to 1, "do" to 2, "teen" to 3, "char" to 4, "chaar" to 4, "paanch" to 5, "panch" to 5,
+        "chhe" to 6, "chhah" to 6, "saat" to 7, "aath" to 8, "nau" to 9, "shunya" to 0,
+    )
+}
+
+/** "Raul" for Rahul: a near miss is asked about before anyone rings ([confirm]); a yes calls that contact by its full name. */
+object CallPlan {
+    fun confirm(c: Contact, type: NumberType?, r: Replies): Outcome = Outcome.Ask(
+        r.confirmContact(c.name), r.hintYesNo(),
+        Question.Confirm(MegCommand.Call(c.name + type?.let { " " + it.label().lowercase() }.orEmpty()), c.name, r.someoneElse()),
+    )
+}

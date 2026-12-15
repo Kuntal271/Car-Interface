@@ -405,10 +405,19 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         // a search. She tells the first problem.
         val problem = out.effects.map { effects.run(it, Replies(lang)) }.firstOrNull { it != null } ?: life.mapNotice.also { life.mapNotice = null }
         knows.after(out)
+        if (problem == null && out.effects.any { it is Effect.Call }) watchTheCall()
         val place = effects.lookingUp
         if (place != null && problem == null) { maps.await(MapWait.Pending(life.turn, place, out, heard, lang, talk)); return }
         effects.lookingUp = null
         told(out, problem, heard, lang, talk)
+    }
+
+    /**
+     * A call handed to the phone: if no call has started a few seconds later (no phone linked, no account), she says so once she is
+     * free, rather than leaving "Calling Mom" as the last word on a call that never rang.
+     */
+    private fun watchTheCall() {
+        life.main.postDelayed({ if (!life.inCall()) { if (life.canAnnounce) announce("Phone", Replies(Lang.En).callDidNotStart()) } }, CALL_CHECK_MS)
     }
 
     private fun told(out: Outcome.Done, problem: String?, heard: String, lang: Lang, talk: MegChat.Talk?) =
@@ -513,6 +522,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         private const val LEGACY_SECRETS = "meg_secrets"
         /** A question asked again this many times without an answer is dropped. */
         const val MAX_REASKS = 2
+        /** How long after placing a call it must have started (ringing counts) before she says it did not go through. */
+        const val CALL_CHECK_MS = 8_000L
         const val CALL_POLL_MS = WakeArming.POLL_MS
         /** Chat replies in a row after which she stops reopening the mic by herself. */
         const val MAX_FOLLOW_UPS = 2

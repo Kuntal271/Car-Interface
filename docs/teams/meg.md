@@ -149,6 +149,24 @@ Bugs found and fixed, each with its test:
   stay as they were), what she knows into `MegKnows`, the map wait into `MapWait`. CockpitApp no longer wires `lost` to Meg (the
   answer callback replaces it); maps' `MapsEverydayVoiceTest` follows (she speaks after the map answers).
 
+### Core's, car's and settings' items (combined voice round)
+
+- **Grammar gaps** (all went to the chat model, which could only talk): "back to home", "home screen", "car status", "parking
+  sensors", "maps and music", "show speed", "open settings menu", a bare "settings", "drive screen", "make it louder", "half volume",
+  "radio chalao" / "radio pe kuch lagao" (was a song called "radio pe"), "pump up the volume", and "reset trip" (asks "Reset the trip
+  meter to zero?", then the Trip screen's own reset; a no resets nothing). Tests: `everyScreenSaidOnItsOwnOpensIt`,
+  `resetTripAsksFirstAndOnlyAYesResetsIt`; core's `ShellChatTest` now asserts these are the grammar's (its chat-state tests use
+  phrasings that still miss). "Opening Split." now says "Opening Maps and music."
+- **Volume honesty** (`VolumePlan`, `MegHost.volumeLevel`): she says the new number on the unit's scale ("Volume 12."), worked out
+  exactly as the host applies it (`ShellNav.stepped`), and "It's already at full volume." / "as low as it goes" when nothing would
+  move (`louderSaysTheNewLevelOnTheUnitsScale`, `louderAtTheTopSaysSoAndMovesNothing`).
+- **Calls**: a near miss ("Raul" for Rahul) asks "Rahul Sharma?" before anything rings (`ContactMatch.sure`, `CallPlan`); "text mom"
+  asks "What should I say to Mom?" and the answer is the message (`Question.WriteMessage`, `textMomAsksWhatToSayThenWritesIt`); a
+  number read out in words ("nine eight four five ...", "double nine") is dialled (`SpokenDigits`, `aNumberReadOutInWordsIsDialled`);
+  a phone with no SIM says so and rings nobody (`aPhoneWithNoSimSaysSoAndRingsNobody`); a call that has not started 8 s later is
+  said once she is free (`aCallThatNeverRingsIsSaidOnceSheIsFree`). Without READ_PHONE_STATE the phone accounts cannot be listed, so
+  a head unit's Bluetooth link is not checked up front: the after-check covers it.
+
 ## What is still weak
 
 - No streaming: the first word of a chat reply comes after the whole answer (about 0.9 s median) plus the voice's start.
@@ -170,6 +188,7 @@ Bugs found and fixed, each with its test:
 - `ui/voice/MegLayer.kt`: cards shown while listening, tappable (`onPick`); the mark and line from the animation work.
 - `source/OpenMaps.kt`: `OpenMapsNavigator.navigate` calls the new `answer` callback (2 lines); `CockpitApp.kt` drops `lost = { meg.notOnMap(it) }`;
   `source/MapsEverydayVoiceTest.kt` updated to the wait-for-the-map behaviour (offline line, holding line, no lost wiring).
+- `CockpitApp.kt`: `override val volumeLevel get() = volume.level.value` (one line).
 - `CockpitApp.kt`: `MegLayer(..., onPick = meg::pick)` and `override fun playing() = MegCar.playing(data)`.
 - `ui/screens/Shell.kt`: the status-bar mic glyph is the still mark (one line + imports).
 - `MainActivity.kt`: `onStart` starts Meg's service again (idempotent) and re-arms her.

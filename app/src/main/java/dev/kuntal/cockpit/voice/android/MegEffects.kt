@@ -162,6 +162,7 @@ private fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done:
     Handoff.NeedsTap -> tap ?: done()
     Handoff.NoApp -> r.failed(app)
     Handoff.Blocked -> r.blocked(app)
+    Handoff.NoPhone -> r.noPhone()
 }
 
 /** "Switch to Midnight theme": the theme the cockpit has by that name, applied, and said only once it is. */

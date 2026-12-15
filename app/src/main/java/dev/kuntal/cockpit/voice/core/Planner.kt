@@ -63,6 +63,9 @@ sealed interface Question {
     data class PickNumber(val contact: Contact) : Question {
         override val options get() = contact.byType().take(3).map { Option(it.type.label(), PhoneFormat.pretty(it.number)) }
     }
+    /** "What should I say to Mom?": the answer is the text of the message to [contact]. */
+    data class WriteMessage(val contact: Contact) : Question
+
     /** "Where to?": the answer is a place to navigate to (the split screen's Set destination asks it). */
     data object Destination : Question
 
@@ -216,6 +219,7 @@ object Planner {
             is Question.PickContact -> pickContact(q, a, text, ctx, r)
             is Question.PickNumber -> pickNumber(q, a, text, ctx, r)
             Question.Destination -> Compound.destination(text, ctx, r)
+            is Question.WriteMessage -> Compound.text(q.contact, MessageText.body(text), r)
             is Question.Confirm -> when {
                 a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 -> plan(q.then, ctx)
                 (a as? MegCommand.Pick)?.index == 1 -> Outcome.Say(RoutineReplies(ctx.lang).okay())
@@ -244,10 +248,9 @@ object Planner {
 
     private fun call(name: String, ctx: PlanContext, r: Replies): Outcome {
         // "call 98450 12345": a number said aloud is dialled, not looked up as a contact called "98450 12345".
-        if (DIALLED.matches(name) && name.count(Char::isDigit) >= MIN_DIALLED) {
-            val number = name.filter { it.isDigit() || it == '+' }
-            return Outcome.Done(listOf(Effect.Call(number)), r.callingNumber(PhoneFormat.pretty(number)))
-        }
+        // "call nine eight four five ...": the same, read out in words.
+        val digits = SpokenDigits.of(name)
+        if (digits != null) return Outcome.Done(listOf(Effect.Call(digits)), r.callingNumber(PhoneFormat.pretty(digits)))
         // Without the permission the phone book reads empty: "I couldn't find Mom" would send the driver looking for a contact that is there.
         if (!ctx.contactsAllowed) return Outcome.Say(r.noContactsAccess())
         val book = ctx.contacts()
@@ -262,6 +265,8 @@ object Planner {
             found.size > 1 -> Question.PickContact(found.take(MAX_CHOICES)).let {
                 Outcome.Ask(r.severalContacts(found.size.coerceAtMost(MAX_CHOICES), titleCase(asked)), r.hintPick(), it)
             }
+            // A near miss ("Raul" for Rahul, "Amit" for Ankit) rang the wrong person: she asks first, and a yes calls that contact.
+            !ContactMatch.sure(asked, found[0]) -> CallPlan.confirm(found[0], typed?.second, r)
             else -> dial(found[0], r, typed?.second)
         }
     }
@@ -274,8 +279,6 @@ object Planner {
         return Outcome.Done(listOf(Effect.Call(n.number)), r.calling(c.name, n.type))
     }
 
-    private val DIALLED = Regex("^\\+?[0-9][0-9 -]*$")
-    private const val MIN_DIALLED = 3                     // 100, 112: short codes are numbers too
 
     private fun navigateEffect(nav: NavSession) =
         Effect.OpenUrl(nav.url(), TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.googleNavigation(nav.destination), nav = nav)

@@ -230,7 +230,11 @@ class MegDailyTest {
     }
 
     @Test fun callRaulAsMisheardStillCallsRahulAfterAskingWhichNumber() {
-        val q = say("umm call raul")
+        // A near miss: she asks who first (settings' finding: "Amit" for Ankit rang the wrong person), then which number.
+        assertEquals("Rahul Sharma?", say("umm call raul"))
+        assertTrue(calls.isEmpty())
+        done()
+        val q = answer("haan")
         assertEquals("Mobile or office?", q)
         assertTrue((ui as MegUi.Asking).options.size == 2)
         assertTrue(calls.isEmpty())
@@ -346,6 +350,45 @@ class MegDailyTest {
     @Test fun mummyKoMessageKaroOpensTheMessage() {
         say("mummy ko message karo ki main late hoon")
         assertEquals(Intent.ACTION_SENDTO, started.single().action)
+    }
+
+    // ---- settings' call findings ----------------------------------------------------------------------------------------------------
+
+    @Test fun textMomAsksWhatToSayThenWritesIt() {
+        assertEquals("What should I say to Mom?", say("text mom"))
+        assertTrue("she waits for the words", ui is MegUi.Asking)
+        done()
+        val s = answer("I'm on my way")
+        val sms = started.single()
+        assertEquals(Intent.ACTION_SENDTO, sms.action)
+        assertEquals("I'm on my way.", sms.getStringExtra("sms_body"))
+        assertTrue(s, "Mom" in s)
+        assertNoChat()
+    }
+
+    @Test fun aNumberReadOutInWordsIsDialled() {
+        val s = say("call nine eight four five zero one two three four five")
+        assertEquals(listOf("tel:9845012345"), calls)
+        assertTrue(s, s.startsWith("Calling"))
+        over()
+        say("call double nine eight eight zero one two three four five")
+        assertEquals("tel:9988012345", calls.last())
+    }
+
+    @Test fun aPhoneWithNoSimSaysSoAndRingsNobody() {
+        shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY, true)
+        shadowOf(app.getSystemService(android.telephony.TelephonyManager::class.java)).setSimState(android.telephony.TelephonyManager.SIM_STATE_ABSENT)
+        assertEquals("There's no SIM or connected phone to call from.", say("call mom"))
+        assertTrue(calls.isEmpty())
+        assertTrue(started.isEmpty())
+    }
+
+    @Test fun aCallThatNeverRingsIsSaidOnceSheIsFree() {
+        say("call mom")
+        assertEquals(1, calls.size)
+        over()                                                // no call ever starts (the fake phone never rings)
+        idle(MegController.CALL_CHECK_MS)
+        assertEquals("The call didn't go through. Is your phone connected?", mouth.said.last())
     }
 
     // ---- music and volume -----------------------------------------------------------------------------------------------------------
