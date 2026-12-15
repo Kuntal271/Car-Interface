@@ -90,7 +90,7 @@ fun DrawScope.drawCarTop(art: CarArt, c: CanboxState, p: Palette, front: Boolean
         drawCircle(p.blue, 13f, Offset(160f, 514f), style = Stroke(2.5f)); drawPath(art.spareTick, p.sky, style = Stroke(3f))
     }
     c.radar?.let { r ->
-        val unlit = p.blue.copy(alpha = .22f)
+        val unlit = p.unlit                // the palette's off-segment colour: the old blue .22 vanished at night (1.2:1)
         val rearClose = (r.nearestRearM ?: 9.0) < 0.8             // under 0.8 m every lit rear arc turns amber
         fun row(arcs: List<List<Path>>, levels: List<Int>, warnAll: Boolean) {
             for (i in 0 until 4) for (k in 1..3) {

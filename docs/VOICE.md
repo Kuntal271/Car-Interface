@@ -160,33 +160,51 @@ becomes the regression test for prompts and model upgrades.
 
 ### 2.5 Meg's harness: a small model that talks and acts
 
-Commands she recognises ("navigate to Indiranagar", "volume 12") stay with LocalGrammar: instant, offline, tested. Everything
-else ("crack a joke", "bahut bhookh lagi hai", "kuch romantic sa bajao", "I'm so tired") goes to a small model through
-OpenRouter (`voice/core/MegBrain.kt`, `voice/android/BrainClient.kt`). Chat is on by default; it needs the driver's OpenRouter
-key, which is read from the clipboard when Settings → Meg → Chat is tapped On. Without a key she says how to add one.
+Commands she recognises ("navigate to Indiranagar", "volume 12", "what's the time") stay with LocalGrammar: instant, offline,
+tested. Everything else ("crack a joke", "bahut bhookh lagi hai", "kuch romantic sa bajao", "I'm so tired", "what's the weather")
+goes to a small model through OpenRouter. The key comes from the build (`.env`, read through `config/ApiKeys.kt`); nothing is
+typed or pasted on the phone. Without a key she says the app was built without one.
 
-The model has one tool, `act`, whose argument is a list of commands written as phrases of her own grammar (the forms are listed
-in `MegBrain.TOOL_ABOUT`, and a test checks that every one of them parses). Those phrases go through LocalGrammar and Planner
-exactly as if the driver had said them, so the model can do anything the grammar can and nothing it cannot: contacts are still
-matched against the phone book, "which Rahul?" is still asked, and nothing is invented. She speaks the model's own words when every
-command was carried out, the planner's reply when it asked a question or reported a fact, and the problem when something failed.
-After words alone she listens again, as after "Hey Meg", so the talk can go on; silence ends it.
+**The harness is four parts** (`voice/core/MegHarness.kt`), each its own function and JVM test:
 
-Measured in December 2026 with the same prompt and tool, 13 requests (jokes, chat, Hinglish, several commands at once):
+- *Persona*: who she is (a warm, witty co-driver), how she talks (one or two spoken sentences, a tone tag the ElevenLabs voice
+  acts out, Hinglish in Latin letters when the driver uses Hindi), honesty (never claim what she did not do, say plainly what the
+  car cannot do), safety, and `[asking]` when she needs an answer.
+- *Facts*: the full date, time and time zone; the trip; the car's readings; what is playing; where the car is and the weather
+  there (`voice/android/MegWorld.kt`: last known position, the phone's geocoder, Open-Meteo, no key, fetched in the background when
+  a turn starts); her notes; and a fresh topic and style for a joke, different every time (without it, twelve "tell me a joke"
+  gave two setups).
+- *Tool*: one tool, `act`, whose description is written from `voice/core/ActForms.kt`: every phrase form of her grammar the model
+  may use, with an example each. A test parses every example and checks it lands on its own form; `ActForms.of` is an exhaustive
+  `when` over `MegCommand`, so a new command does not compile until someone decides whether the model may use it.
+- *History*: the last six exchanges as they really ended (what she said, not what the model first wrote), forgotten after five
+  quiet minutes. Grammar turns go in too, so "that song again" works after "play Arijit". Stock lines ("I can't reach my chat")
+  stay out.
 
-| Model | Reply | Per reply | Right action | Notes |
+**What she says after acting** (`MegHarness.telling`): the commands go through LocalGrammar and Planner exactly as if the driver
+had said them, so the model can do anything the grammar can and nothing it cannot. Her own first words are spoken only when she
+sent one command, it was done, and nothing is left for the driver (a message still needs Send). Otherwise a short **second round**
+sends the model what really happened (a report, a failure, a phrase the car does not know) and she says that in her own words;
+if it does not answer in time she says the planner's line. A question from the planner ("Which Rahul?") is asked as for any
+command.
+
+**Not the grammar's after all** (`Outcome.Pass`): a "what's the ..." with no note about it, a bare "yes" with no question asked,
+and "who are you" go to the model; only with the chat off does she say the plain line. "What's the time" used to fall into this
+gap and get "I can only do quick commands".
+
+**Benchmark**: `MegBenchTest` (`./gradlew :app:testDebugUnitTest --tests '*MegBenchTest*' -PmegBench=<dir> --rerun`) sends the
+59 requests of `app/src/test/resources/meg/bench.tsv` (English, Hindi, Hinglish, jokes, feelings, several commands at once,
+ambiguous and adversarial talk, follow-ups) through the real request (`BrainWire`), planner and second round, scores each by rules
+(right action, nothing claimed that was not done, no other scripts, no "I am an AI", length) and writes every answer. December
+2026, Tencent Hy4 Flash:
+
+| | Passed | Median to final words | 90th percentile | Notes |
 |---|---|---|---|---|
-| **Tencent Hy4 Flash** | **0.7 to 1.9 s** | **about $0.00004** | **13 of 13** | Real jokes, warm Hinglish, short. Chosen |
-| NVIDIA Nemotron 3.5 Lightning | 0.3 to 0.7 s | about $0.00003 | 9 of 13 | Missed "remember", "romantic songs", "hungry"; adds emoji and stage directions |
-| Claude Haiku 5.5 | 0.7 to 1.2 s | about $0.0002 | 13 of 13 | Twice spoke its reasoning instead of a reply |
-| GPT-6 Luna | 0.5 to 0.9 s | about $0.0001 | 12 of 13 | Called a tool for "crack a joke"; often silent while acting |
+| First scored run (one round; tool already written from the grammar) | 51 of 59 | 1.2 s | 1.8 s | Said "remembered" without remembering, sent "open settings" for the AC, a form's note copied into a command, Chinese characters, two joke setups in twelve tries |
+| After | 55 to 56 of 59 | 0.9 s | 1.3 to 1.5 s | Second round on about one in six; the misses are judgement calls (unmute for "I can't hear anything") |
 
-What she is told (the prompt is a JVM test): who she is (a warm, witty co-driver); one or two sentences, under 35 words, starting
-with a tone tag the ElevenLabs voice acts out; Hinglish in Latin letters when the driver uses Hindi; to act only when asked or
-clearly wanted; to tell a real joke when asked; the time, the trip, the car's readings and her notes; and the last six exchanges
-(forgotten after five quiet minutes). What comes back loses its tag, markdown, emoji and stage directions, and is cut at a sentence
-within 260 characters. Talk after "Hey Meg" that is not a command is answered if it is at most 30 words
-(`ReplyGate.MAX_CHAT_WORDS`). No network or a refused key: she says the chat is unreachable and that quick commands still work.
+Talk after "Hey Meg" that is not a command is answered if it is at most 30 words (`ReplyGate.MAX_CHAT_WORDS`) and the chat has a
+key. No network: she says so at once (the unit's connectivity is checked first). A refused key: she says the key stopped working.
 
 ## 3. Architecture
 
@@ -205,18 +223,29 @@ within 260 characters. Talk after "Hey Meg" that is not a command is answered if
 
 ### 3.1 States
 
-`Idle → Listening → Understanding → Acting → Speaking → FollowUp (5 s) → Idle`
+What the layer shows is `MegUi` (`voice/core/MegUi.kt`), driven by `MegController`:
 
-- A barge-in (the trigger again, or speech during `Speaking`) stops TTS and goes back to `Listening`.
-- "Cancel", "stop" or "never mind" go straight to `Idle` from any state.
-- `FollowUp` keeps the mic open for 5 s after a question ("Which trip?"), so the driver does not say "Hey Meg" again.
-- The state machine is pure Kotlin (no Android types), so every transition is a JVM test, like `MediaReducer`.
+`Idle → Listening → Working → Speaking → (linger 2.5 s) → Idle`, and `Asking → Listening (your turn) → Working → ...`
+
+- **Your turn.** When she asks something (the planner's "Which Rahul?", her chat's `[asking]` question, a routine offer, or
+  "Where to?" from `askDestination()`), she listens with `answering = true`: the question stays as the caption, its cards stay on
+  screen (and can be tapped), and the reply gate never drops a short "haan". Silence gets one gentle "didn't catch that", then a
+  quiet close. A question re-asked twice without an answer is dropped; a chain of her own questions and follow-ups ends after four.
+- **Every state has a deadline** (`TurnDeadline`): listening 12 s (each new word restarts it, 30 s at most), working 20 s, speaking
+  16 s plus the time to read the words. A recogniser or voice that never calls back ends the turn instead of leaving the layer up
+  and "Hey Meg" deaf.
+- **Barge-in**: a tap or the steering key while she listens, thinks or talks starts a new turn; a chat request in flight is cut
+  off. "Hey Meg" itself is paused while she talks (her own voice would wake her) and listens again the moment she stops, not
+  after the caption fades.
+- **Calls**: a call during a turn ends it; while she is idle, a call takes the wake mic away and it comes back when the call ends.
+- The parts (`Ears`, `Mouth`, `WakeEar`, `Brain` in `voice/android/MegParts.kt`) are interfaces, so every turn above is a
+  Robolectric test with fakes (`MegTurnTest`).
 
 ### 3.2 Triggers
 
 | Trigger | Detail |
 | --- | --- |
-| Wake word "Hey Meg" | **The** trigger, on from the first build. On-device only; no audio leaves the unit before it fires. **V0 (built):** Vosk `vosk-model-small-en-in-0.4` in free-form mode, matching "hey/hi/okay meg" in its words (`WakePhrase`). Measured on the bake-off clips: 9 of 12 wake phrases caught, 0 false triggers in 282 non-wake clips (grammar mode was far worse: 72 false triggers). Since perf round 2 the loop ran grammar-only for speed, which brought the false wakes back (48 in 282 clips: "Meg answers at random"). Now it is two-stage (`WakeMic.TwoStage`): the grammar recogniser proposes, and 0.4 s later the free-form recogniser re-decodes the last 2.5 s and must hear the phrase too. Measured: 9 of 12 caught (the 3 misses are unintelligible even to the free-form pass), 0 of 282 false. **More forgiving since demo v12** (an Indian-English speaker on a Galaxy S24 woke her 2 times in 10): the confirming pass also accepts sound-alikes ("hey make", "a meg", "hi mac", one word between allowed) over 3 s of audio, and a second "Hey Meg" 0.8–4 s after the first wakes her even when the free-form pass mishears it. Measured: said twice, 11 of 12 caught; 6 of 282 ordinary sentences now wake her (each closes silently, as the reply gate only answers commands). Settings → Meg → "Hey Meg" shows the listener's state, mic level and the words it last heard. **Reply gate** (`ReplyGate`): after a wake by voice, Meg answers only a command she understood, of at most 16 words; silence or talk she cannot act on closes the layer without a word. A tap on the mic button, the steering key, and answers to her own questions keep the full replies ("didn't catch that", "quick commands only"). The model (37 MB) downloads on first run. **V2:** an openWakeWord model trained for "Hey Meg" (ONNX Runtime, about 1–2 % of a core). Settings can turn it off; then the steering key is the only way in. |
+| Wake word "Hey Meg" | **The** trigger, on from the first build. On-device only; no audio leaves the unit before it fires. **V0 (built):** Vosk `vosk-model-small-en-in-0.4` in free-form mode, matching "hey/hi/okay meg" in its words (`WakePhrase`). Measured on the bake-off clips: 9 of 12 wake phrases caught, 0 false triggers in 282 non-wake clips (grammar mode was far worse: 72 false triggers). Since perf round 2 the loop ran grammar-only for speed, which brought the false wakes back (48 in 282 clips: "Meg answers at random"). Now it is two-stage (`WakeMic.TwoStage`): the grammar recogniser proposes, and 0.4 s later the free-form recogniser re-decodes the last 2.5 s and must hear the phrase too. Measured: 9 of 12 caught (the 3 misses are unintelligible even to the free-form pass), 0 of 282 false. **More forgiving since demo v12** (an Indian-English speaker on a Galaxy S24 woke her 2 times in 10): the confirming pass also accepts sound-alikes ("hey make", "a meg", "hi mac", one word between allowed) over 3 s of audio, and a second "Hey Meg" 0.8–4 s after the first wakes her even when the free-form pass mishears it. Measured: said twice, 11 of 12 caught; 6 of 282 ordinary sentences now wake her (each closes silently, as the reply gate only answers commands). Settings → Meg → "Hey Meg" shows the listener's state, mic level, the words it last heard and, with several phrases on, which one woke her. **Wake phrases** (`WakePhrase.ALL`, Settings → Meg → Wake phrases, stored as `wake=hey_meg,...`): one table row per phrase (id, label, grammar spellings, sound-alikes the confirming pass forgives, on by default, measured note); the grammar and both matchers are generated from it, and the listener re-arms with the new grammar as soon as the setting changes. Every word was checked against the model's vocabulary (it lacks "meggie", "meggy", "gurl", "hai"; "ai", "a i", "aye" and "girl" are in). A lone name counts only as the first thing heard (not "[unk] meg") and only when nothing or a command word follows ("Meg, play music" yes; "Meg is coming tomorrow", "girl, you won't believe it" no), and only "Hey Meg" wakes on a repeat. False wakes at text level, through the confirming matcher, on 140 sentences (81 hard car-talk lines in test resource `meg/wake_nonwake.txt`, full of "girl", "mag/make/mega/egg/megha" and "AI", plus the 59 requests in `meg/bench.tsv`; `WakeFalseWakeTest` pins them): "Hey Meg" 5 (its sound-alikes: "hey make sure", "a mag light", "okay mega sale", "hey man make", "kya haal hai meg"), "Meg" 0, "Hey girl" 1, "Girl" 1, "Hey AI" 1 (each of the last three is the phrase really said to someone else: "hey girl long time no see", "girl take your bag", "hey ai is everywhere"). Budget for a phrase on by default: at most 1 % at text level, which is only the floor (real audio adds mishearings). Only "Hey Meg" is on by default: it is the measured baseline, and the others stay opt-in although within the text budget, because none was measured on recorded speech, and a lone name in the grammar changes how "Hey Meg" itself decodes (the grammar can turn "hey meg" into "[unk] meg"). A synthetic check (espeak-ng voices through the real model, 420 renderings) found 0 false wakes for the new phrases and 2 for "Hey Meg", but the model caught synthetic "Hey Meg" only 1 time in 9, so it says little; "Hey AI" is the weakest: the free-form pass writes it as "hell i" or "and i", so she may often miss it. The 282 recorded clips are not in the repository; re-measure the new phrases on them before turning any on by default. **Reply gate** (`ReplyGate`): after a wake by voice, Meg answers only a command she understood, of at most 16 words; silence or talk she cannot act on closes the layer without a word. A tap on the mic button, the steering key, and answers to her own questions keep the full replies ("didn't catch that", "quick commands only"). The model (37 MB) downloads on first run. **V2:** an openWakeWord model trained for "Hey Meg" (ONNX Runtime, about 1–2 % of a core). Settings can turn it off; then the steering key is the only way in. |
 | Steering wheel (backup) | The unit has no dedicated voice key in the Raise Ford key map. Use **hold PICKUP (0x52, state 2) when no call is active**. This depends on the Canbox→Android link, which is still unverified on this car. |
 | No on-screen button | Deliberate. A small mic glyph in the status bar only shows that "Hey Meg" is armed (dim) or listening (cyan); it does nothing when tapped. |
 
@@ -312,8 +341,8 @@ Following ADR-0010 (no new Gradle modules, layering by package rules):
 
 The screens are drawn in the design canvas "Meg voice UX" (claude.ai artifact, private to the owner). The rules:
 
-- **No box.** Meg is a 4 px glow line along the bottom of the main area (blue and cyan, sweeping while she listens) with captions
-  above it on a dark fade. The status bar and dock never change, and on Drive nothing dims, so the speed stays readable.
+- **No box.** Meg is a 4 px glow line along the bottom of the main area (her mark's twin, 3.7b) with captions above it on a dark
+  fade. The status bar and dock never change, and on Drive nothing dims, so the speed stays readable.
 - **Two lines at most:** what you said (small, dim) and what she says or did (large). Hinglish captions are in Latin script.
 - **A choice is shown and spoken.** When two places or two numbers match, numbered cards appear above the captions ("1 Phoenix
   Marketcity, Whitefield, 9 km") and the driver answers "pehla", "Whitefield" or "doosra". The cards are display, not buttons.
@@ -321,6 +350,36 @@ The screens are drawn in the design canvas "Meg voice UX" (claude.ai artifact, p
 - **She hands over to the app.** Once Maps, the call or the song is running, the captions fade after the reply and the app owns the
   screen. Meg's layer is a `TYPE_APPLICATION_OVERLAY` window, so it also shows over Google Maps or YouTube Music.
 - **Amber only for warnings:** an amber glow and an amber label ("Low battery · 11.6 V") when she speaks up about the car.
+
+### 3.7b Her mark
+
+One mark wherever Meg appears (ui/voice/MegMark.kt): a core inside a ring of short segments, the app's segmented-gauge language,
+and its twin, the light line along the bottom of her layer. The orb in her layer, the status bar button and the "Hey Meg" row in
+Settings are the same mark; in the layer the mark and the line share one clock and one level, so they move as one.
+
+The driver reads it out of the corner of an eye, in well under 0.3 s. Peripheral vision sees brightness, size and the direction
+something moves, not colour or detail, so the looks differ in those first, and one rule covers them all: light drawn **in** towards
+her means she is taking your words, light pushed **out** means she is talking, light **turning** means she is working.
+
+| Look | When (MegUi) | The mark | The line |
+| --- | --- | --- | --- |
+| Idle | not in a turn | still: dim blue ring, small cyan core. Costs no frames | not shown |
+| Listening | Listening | ring lit, small core; ring, core and glow swell with the driver's voice; a slow breath when silent | a lit stretch from the middle that widens with the voice |
+| Your turn | Listening, answering | as Listening, plus a thin ring closing in from outside, every 1.8 s | as Listening, plus two sparks running in from the ends to the middle |
+| Thinking | Working | dim ring with one bright segment turning (a turn in 1.2 s) | one spark crossing from left to right |
+| Speaking | Speaking, Asking | large bright core, ring and glow moving with her voice, a thin ring leaving outward every 1.4 s | most of the line lit, sparks running out from the middle |
+| Alert | Speaking with an alert | Speaking in amber, slower (2.4 s) and calmer | the same in amber |
+
+- Asking is Speaking, not "your turn": while she reads the question out the mic is still shut, and "your turn" then would invite an
+  answer nobody hears. The mark changes to "your turn" the moment the mic opens.
+- Nothing flashes: brightness moves slowly (rings over 1.4 to 2.4 s) or a little (her voice moves size more than brightness). Amber
+  appears only for a car alert. One hue at a time: the line fades cyan to nothing rather than blending into blue, because Midnight's
+  lime would pass through green (DESIGN.md, rule 2).
+- Mic level: the recogniser's input level (SpeechInput, onRmsChanged) goes into `MegLevel` (0..1, rises at once, falls over a few
+  reports); her own voice is approximated (syllables, words and phrases as slow sines), since the voice players do not expose a level.
+- Cost: one frame loop per mark while it moves, writing two floats that only the draw code reads, so a frame redraws the mark's own
+  layer and recomposes nothing. Brushes and strokes are made once per size. A frame draws at most 12 arcs and a few circles and
+  rectangles with those gradients: no paths, no blur, no allocation. A still mark draws once.
 
 ### 3.8 Cloud keys on the unit
 
@@ -466,6 +525,8 @@ system would not open windows. A pair that opened is remembered (Settings fields
 | "where did I park?", "what did I tell you about the locker?", "what's the locker code?", "what do you remember?" | says the best match back in the second person ("You told me 2 hours ago: you parked on level 3 ...") |
 | "forget that", "forget the locker code", "forget everything" | deletes the newest note, the best match, or all of them |
 | "tell Mom we'll be late", "message Rahul that I'm outside", "Mom ko bolo ki main aa raha hoon" | opens the text message to the contact's mobile number, ready to send: one tap (sending on its own would need SEND_SMS) |
+| a pause to think in the middle of a sentence: "set the destination to … Indiranagar", "call … Rahul", "play some … Arijit" | one sentence. The recogniser waits 1.5 s of silence for the end, and when what it heard is unfinished (it ends on "to", "and", "the", "ko", "aur", or is a command still missing its place, person or song) the microphone stays open up to 3 s for the rest, twice at most. A complete command ("volume up", "play", "navigate to Indiranagar") never waits |
+| "set destination Indiranagar", "change destination to Koramangala", "set the location to MG Road"; "set the destination", "start navigation", "destination set karo" | navigates there (the "to" is optional: speech recognition often drops it). With no place said she asks "Where to?" and takes the answer as the place. On the cockpit's own map the place is looked up around the car (its last known position when the map is not on screen) and the best match is driven to without a tap; a place the map cannot find, or cannot look up offline, goes to Google Maps and she says so |
 | "navigate to the office and call Rahul", "call Mom and then tell her I'm on the way", "next song then volume up" | up to three commands joined by "and", "then", "aur phir"... each part a command of its own; "her", "him", "them", "unhe" mean the person named before. A question on the way ("which Rahul?") is asked, and the rest is done after the answer |
 
 **Usual trips.** Every navigation Meg starts is logged (place, time). In the first five minutes of a drive she looks for a place

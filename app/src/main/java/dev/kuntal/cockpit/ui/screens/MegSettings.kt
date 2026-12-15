@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,12 +35,15 @@ import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.LocalPalette
+import dev.kuntal.cockpit.ui.voice.MegMark
 import dev.kuntal.cockpit.voice.core.CloudVoices
 import dev.kuntal.cockpit.voice.core.VoiceStatus
 import dev.kuntal.cockpit.voice.core.Lang
+import dev.kuntal.cockpit.voice.core.MegLook
 import dev.kuntal.cockpit.voice.core.Memory
 import dev.kuntal.cockpit.voice.core.MemoryReplies
 import dev.kuntal.cockpit.voice.core.WakeCheck
+import dev.kuntal.cockpit.voice.core.WakePhrase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
@@ -80,10 +84,8 @@ internal fun WakePage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(
     Txt(help, 18, 22, if (s.wakePhrases.isEmpty()) p.warn else p.dim, Modifier.at(X, y).width(708.dp), maxLines = 2)
 }
 
-/** Label and false-wake note per phrase id, until team meg's table supplies them. */
-private val WAKE_INFO = mapOf(
-    WakePhrases.HEY_MEG to ("Hey Meg" to "Rarely wakes her by mistake"),
-)
+/** Label and false-wake note per phrase id, from Meg's phrase table (voice/core WakePhrase.ALL). */
+private val WAKE_INFO = WakePhrase.ALL.associate { it.id to (it.label to it.note) }
 
 /** Settings > Meg's notes: the notes Meg keeps, each of which can be deleted here as well as by voice ("forget that"). */
 @Composable
@@ -123,6 +125,9 @@ private fun WakeRow(wake: StateFlow<WakeCheck>?, retry: () -> Unit) = Box(Modifi
     Txt(c.state(), 18, 22, if (c.listening) p.dim else p.warn, Modifier.at(X, WAKE_Y + 38).width(480.dp), maxLines = 1)
     Txt(c.heardLine(), 18, 22, p.dim, Modifier.at(X, WAKE_Y + 62).width(480.dp), maxLines = 1)
     if (c.listening) {
+        // Her mark, still but for its ring and core following the mic: the same mark that answers once the phrase is heard.
+        val level by rememberUpdatedState(c.level / WakeCheck.LEVELS.toFloat())
+        MegMark(MegLook.Idle, Modifier.at(X + MARK_X, WAKE_Y + 23).size(48.dp), level = { level })
         repeat(WakeCheck.LEVELS) { i ->
             val lit = i < c.level
             Box(Modifier.at(X + METER_X + i * BAR_STEP, WAKE_Y + 30).size(10.dp, 34.dp)
@@ -223,6 +228,7 @@ private const val WAKE_ROW = 72
 private const val SERVICES_Y = VOICE_Y + VOICE_H + 236
 private const val SERVICE_ROW = 40
 private const val METER_X = 568
+private const val MARK_X = 500
 private const val BAR_STEP = 14
 private const val ROWS = 6
 private const val CONFIRM_MS = 4_000L

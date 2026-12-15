@@ -59,7 +59,7 @@ object ServicePhrases {
     fun parse(s: String): MegCommand? {
         if (s in REPORT) return MegCommand.ServiceReport
         val words = s.split(' ')
-        if (words.none { it in DONE_WORDS } || words.any { it in NOT_DONE }) return null
+        if (words.first() in ASKING || words.none { it in DONE_WORDS } || words.any { it in NOT_DONE }) return null
         val item = ITEM_WORDS.entries.firstOrNull { (_, names) -> names.any { n -> containsPhrase(s, n) } }?.key ?: return null
         return MegCommand.MarkServiced(item)
     }
@@ -71,8 +71,17 @@ object ServicePhrases {
         "when is my next service", "when is the next service", "when is my service due", "is my service due", "when is service due",
         "what service is due", "service kab hai", "service kab due hai", "agli service kab hai", "kya due hai",
     )
-    /** A question about it is not a report that it was done: "when is the oil change due". */
-    private val NOT_DONE = setOf("when", "due", "kab", "should", "need", "needs", "remind", "kya")
+    /**
+     * A question about it is not a report that it was done: "when is the oil change due", "did you check the oil". Nor is trouble
+     * with it: "I got a puncture, find a tyre shop" has a done-word and a tyre, and it reset the tyre rotation. "You" means the
+     * driver is asking Meg, not telling her what was done to the car.
+     */
+    private val NOT_DONE = setOf(
+        "when", "due", "kab", "should", "need", "needs", "remind", "kya", "you", "puncture", "punctured", "flat", "find", "nearest",
+        "shop", "where", "how", "what", "why",
+    )
+    /** First words of a question ("did I get the oil changed", "is the oil done"). "Had" stays a report: "had the brakes checked". */
+    private val ASKING = setOf("did", "do", "does", "is", "are", "was", "were", "have", "has", "can", "could", "will", "would", "shall")
     private val DONE_WORDS = setOf(
         "done", "did", "changed", "got", "had", "rotated", "replaced", "checked", "serviced", "renewed", "paid",
         "finished", "completed", "karwa", "karwaya", "karvaya", "liya", "lia", "gaya", "gayi", "ho",

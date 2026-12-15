@@ -20,7 +20,11 @@ interface MemoStore {
     fun delete(ids: Set<Long>)
 }
 
-class FileMemoStore(private val file: File) : MemoStore {
+/**
+ * [writer] runs the file write (synced to disk, so tens of ms on a slow card); the list in memory is the truth and changes at once.
+ * The caller on the UI thread passes a background executor; the default writes inline, as tests want.
+ */
+class FileMemoStore(private val file: File, private val writer: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() }) : MemoStore {
     private val lock = Any()
     private var cache: List<Memo>? = null
 
@@ -28,12 +32,12 @@ class FileMemoStore(private val file: File) : MemoStore {
 
     /** Keeps [text] said at [atMs]; returns the notes it replaced. */
     fun add(text: String, atMs: Long): List<Memo> = synchronized(lock) {
-        val clean = text.replace('\t', ' ').replace('\n', ' ').trim()
+        val clean = oneCell(text)
         if (clean.isEmpty()) return emptyList()
         val old = all()
         val gone = Memory.replaced(old, clean)
         val id = maxOf(atMs, (old.maxOfOrNull { it.id } ?: 0L) + 1)
-        save((old - gone.toSet() + Memo(id, atMs, clean)).sortedByDescending { it.atMs }.take(Memory.MAX))
+        save(newestFirst(old - gone.toSet() + Memo(id, atMs, clean)).take(Memory.MAX))
         gone
     }
 
@@ -41,7 +45,8 @@ class FileMemoStore(private val file: File) : MemoStore {
 
     private fun save(list: List<Memo>) {
         cache = list
-        TextFiles.write(file, list.joinToString("") { "${it.id}\t${it.atMs}\t${it.text}\n" })
+        val text = list.joinToString("") { "${it.id}\t${it.atMs}\t${it.text}\n" }
+        writer.execute { TextFiles.write(file, text) }
     }
 
     private fun load(): List<Memo> = TextFiles.lines(file).mapNotNull { line ->
@@ -50,23 +55,38 @@ class FileMemoStore(private val file: File) : MemoStore {
         val at = c.getOrNull(1)?.toLongOrNull()
         val text = c.getOrNull(2)?.takeIf { it.isNotBlank() }
         if (id == null || at == null || text == null) null else Memo(id, at, text)
-    }.sortedByDescending { it.atMs }.take(Memory.MAX)
+    }.let(::newestFirst).take(Memory.MAX)
+
+    /**
+     * By id, which only ever grows with each note added, not by the time said: a unit whose clock still read 1970 stamped a new
+     * note as the oldest of all, and with the list full it was dropped the moment it was added.
+     */
+    private fun newestFirst(list: List<Memo>) = list.sortedByDescending { it.id }
 }
+
+/**
+ * [text] as one cell of a line-per-record file: tabs, line breaks of any kind ("\r" split a record too) and other control characters
+ * become spaces, and the ends are trimmed as reading them back does, so what is kept in memory equals what a restart reads.
+ */
+internal fun oneCell(text: String): String = text.map { if (it.isISOControl()) ' ' else it }.joinToString("").trim()
 
 /** One navigation Meg started: where to (as said and as shown) and when. */
 data class NavStart(val atMs: Long, val destination: String, val label: String)
 
 /** The navigations Meg started, newest last, for learning routines. At most [MAX] are kept. */
-class FileNavLog(private val file: File) {
+class FileNavLog(private val file: File, private val writer: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() }) {
     private val lock = Any()
     private var cache: List<NavStart>? = null
 
     fun all(): List<NavStart> = synchronized(lock) { cache ?: load().also { cache = it } }
 
     fun add(n: NavStart) = synchronized(lock) {
-        val list = (all() + n.copy(destination = n.destination.replace('\t', ' '), label = n.label.replace('\t', ' '))).takeLast(MAX)
+        val dest = oneCell(n.destination)
+        if (dest.isEmpty()) return@synchronized                   // reading it back would skip it: do not keep it now either
+        val list = (all() + NavStart(n.atMs, dest, oneCell(n.label).ifEmpty { dest })).takeLast(MAX)
         cache = list
-        TextFiles.write(file, list.joinToString("") { "${it.atMs}\t${it.destination}\t${it.label}\n" })
+        val text = list.joinToString("") { "${it.atMs}\t${it.destination}\t${it.label}\n" }
+        writer.execute { TextFiles.write(file, text) }
     }
 
     private fun load(): List<NavStart> = TextFiles.lines(file).mapNotNull { line ->
@@ -115,7 +135,7 @@ object RoutineFinder {
     }
 
     /** The same place said slightly differently ("the office", "Office") is one destination. */
-    fun key(destination: String) = destination.lowercase().removePrefix("the ").trim()
+    fun key(destination: String) = destination.trim().lowercase().removePrefix("the ").trim()
 
     private fun day(n: NavStart, zone: ZoneId): LocalDate = Instant.ofEpochMilli(n.atMs).atZone(zone).toLocalDate()
     private fun minuteOf(n: NavStart, zone: ZoneId): Int = Instant.ofEpochMilli(n.atMs).atZone(zone).let { it.hour * MIN_PER_HOUR + it.minute }

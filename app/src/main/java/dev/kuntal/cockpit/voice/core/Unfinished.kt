@@ -1,0 +1,34 @@
+package dev.kuntal.cockpit.voice.core
+
+/**
+ * Whether the driver stopped in the middle of a sentence: a pause to think of a place or a name ("set the destination to … Indiranagar",
+ * "call … Rahul", "play some … Arijit"). The recogniser ends an utterance at the first pause of a second or so, whatever its settings
+ * say on some phones, and Meg then acted on half a sentence: she said "Where to?" or answered the half. When this says unfinished,
+ * the microphone stays open for the rest and the two parts are read as one.
+ *
+ * Unfinished: the last word leaves the sentence hanging ("to", "and", "the", "ko", "aur"), or the whole is a command still missing
+ * what it acts on ("set the destination", "call", "play some", "remind me"). A complete command ("volume up", "navigate to
+ * Indiranagar", "play" to resume, "forget that") or a question is finished: it must not wait.
+ */
+object Unfinished {
+    fun isUnfinished(text: String): Boolean {
+        val s = LocalGrammar.normalize(text)
+        if (s.isEmpty()) return false
+        val last = s.substringAfterLast(' ')
+        return last in HANGING || s in OPENINGS || LocalGrammar.parse(text)?.command == MegCommand.AskDestination
+    }
+
+    /** Words a sentence does not end on. */
+    private val HANGING = setOf(
+        "to", "and", "the", "a", "an", "for", "of", "at", "with", "then", "or", "from", "near", "on", "in", "into", "my", "our",
+        "towards", "via", "is", "are", "about", "set", "called", "named",
+        "ko", "ki", "ka", "ke", "se", "mein", "aur", "phir", "tak", "par", "wala", "wali", "liye",
+    )
+
+    /** Commands said up to the thing they need, and no further. */
+    private val OPENINGS = setOf(
+        "call", "phone", "dial", "ring", "message", "text", "send a message", "tell", "play some", "play the song", "put on",
+        "navigate", "take me", "go", "remind me", "remind me to", "remember", "remember that", "find", "search", "search for", "look for",
+        "open", "show me", "mujhe", "gaana bajao", "call karo", "phone karo",
+    )
+}

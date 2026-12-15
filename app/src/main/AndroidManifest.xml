@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Meg checks for a network before asking her chat, so with none she says so at once instead of after a timeout. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- the split screen's map follows the car -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -51,18 +53,21 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
     <application
+        android:name=".CockpitApplication"
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
         android:label="${appLabel}"
         android:theme="@style/Theme.Cockpit">
 
-        <!-- One activity, one intent-filter: HOME (so it can replace the stock launcher), DEFAULT, and LAUNCHER (so `am start` and the app list find it). -->
+        <!-- Every configuration change is handled in place (the design canvas lays itself out for any window): split screen, a
+             freeform window, a font size or a language change used to recreate the activity and drop what the shell keeps in memory.
+             One activity, one intent-filter: HOME (so it can replace the stock launcher), DEFAULT, and LAUNCHER (so `am start` and the app list find it). -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="landscape"
-            android:configChanges="orientation|screenSize|keyboardHidden|uiMode|density">
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="${homeCategory}" />

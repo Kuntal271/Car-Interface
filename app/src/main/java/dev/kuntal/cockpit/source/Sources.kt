@@ -33,15 +33,23 @@ object Sources {
     }
 
     private fun build(s: Settings): Flow<VehicleUiState> = when {
-        s.sourceKey == "sim" && DebugHooks.freeze -> VehicleRepository(FrozenSource(DebugHooks.driveState.sample!!), simulated = true).states()
-        s.sourceKey == "sim" -> VehicleRepository(DebugHooks.replayFile?.let(::replay) ?: SimSource(), simulated = true).states()
+        s.sourceKey == "sim" && DebugHooks.freeze ->
+            VehicleRepository(FrozenSource(DebugHooks.driveState.sample!!), simulated = true, onError = ::report).states()
+        s.sourceKey == "sim" -> VehicleRepository(DebugHooks.replayFile?.let(::replay) ?: SimSource(), simulated = true, onError = ::report).states()
         s.sourceKey.startsWith("tcp:") -> {
             val tcp = TcpTransport(s.tcpHost.trim(), s.tcpPort, timeoutMs = TCP_TIMEOUT_MS)
-            VehicleRepository(ElmClient(tcp, onFaults = FaultHub::publish), simulated = false).states()
+            VehicleRepository(ElmClient(tcp, onFaults = FaultHub::publish), simulated = false, onError = ::report).states()
         }
-        s.sourceKey.startsWith("bt:") -> VehicleRepository(ElmClient(BluetoothTransport(s.btAddress), onFaults = FaultHub::publish), simulated = false).states()
+        s.sourceKey.startsWith("bt:") ->
+            VehicleRepository(ElmClient(BluetoothTransport(s.btAddress), onFaults = FaultHub::publish), simulated = false, onError = ::report).states()
         else -> flowOf(VehicleUiState(link = Link.Off))
     }
+
+    /**
+     * A source failure that is not an I/O error (a missing Bluetooth permission, a bug in the protocol code): logged with its trace.
+     * The connection is retried as for any failure, so the car keeps its display, but the cause is never silent.
+     */
+    private fun report(e: Throwable) = android.util.Log.w("Cockpit", "vehicle source failed, retrying", e)
 
     /** A recorded drive, read off the main thread when the source starts; a missing or empty file simply ends (and is retried). */
     private fun replay(file: java.io.File, io: CoroutineDispatcher = Dispatchers.IO): VehicleSource = object : VehicleSource {

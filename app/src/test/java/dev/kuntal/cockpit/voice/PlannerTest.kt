@@ -34,6 +34,14 @@ class PlannerTest {
         assertEquals("phoenix marketcity", out.nav?.destination)
     }
 
+    /** "Set the destination" with no place: "Where to?", and the answer is taken as the place (Question.Destination). */
+    @Test fun aDestinationWithNoPlaceIsAskedFor() {
+        val out = Planner.plan(MegCommand.AskDestination, ctx(Lang.En)) as Outcome.Ask
+        assertEquals("Where to?", out.says)
+        assertEquals(Question.Destination, out.question)
+        assertTrue(out.before.isEmpty())
+    }
+
     @Test fun aStopReplansTheTripMegStarted() {
         val trip = NavSession("phoenix marketcity", "Phoenix Marketcity")
         val out = Planner.plan(MegCommand.AddStop("petrol pump"), ctx(nav = trip)) as Outcome.Done

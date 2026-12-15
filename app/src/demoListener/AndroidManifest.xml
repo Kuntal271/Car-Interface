@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The phone demo built with -PdemoListener uses this manifest in place of src/demo's: nothing is removed, so the notification
+     listener stays (your own YouTube Music and the Google Maps turn card on the split screen). Play Protect's fraud protection blocks
+     a sideloaded app that declares one: install it with Play Protect paused, then App info > Allow restricted settings, then grant
+     notification access. docs/INSTALL.md. -->
+<manifest />

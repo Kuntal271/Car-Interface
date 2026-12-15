@@ -25,13 +25,14 @@ enum class MotionMode(val label: String) { Full("Full"), Reduced("Reduced") }
 enum class SourceKind { Simulator, ObdTcp, ObdBluetooth }
 
 /**
- * The phrases that wake Meg, by id, as Settings stores them. Hookup: team meg's phrase table (voice/core) replaces [KNOWN] and
- * [DEFAULT] with its own ids and defaults; until it lands there is the one phrase that exists. An id not in [KNOWN] (a phrase
- * removed in an update) is dropped when read.
+ * The phrases that wake Meg, by id, as Settings stores them: the ids and on-by-default set of voice/core's WakePhrase table (only
+ * "Hey Meg" is on by default; see docs/VOICE.md 3.2 for why the others are opt-in). An id not in [KNOWN] (a phrase removed in an
+ * update) is dropped when read.
  */
 object WakePhrases {
     const val HEY_MEG = "hey_meg"
-    val KNOWN: List<String> = listOf(HEY_MEG)
+    /** The ids of voice/core's WakePhrase.ALL, in its order (data/ cannot import it; WakeOptionsTest keeps the two the same). */
+    val KNOWN: List<String> = listOf(HEY_MEG, "meg", "hey_girl", "girl", "hey_ai")
     val DEFAULT: Set<String> = setOf(HEY_MEG)
 
     /** Only known ids; an empty set is kept (every phrase off: the steering key and the mic button still call her). */
@@ -102,6 +103,7 @@ data class Settings(
             tachMaxRpm = tach, redlineRpm = red, shiftRpm = shift,
             speedScaleKmh = speedScaleKmh.coerceIn(120, 300),
             standbyMin = if (standbyMin in Standby.CHOICES) standbyMin else 0,
+            home = home.normalised(),          // exactly the slots Home draws, whatever was stored or built
             tcpHost = cleanHost(tcpHost),
             tcpPort = if (tcpPort in 1..65535) tcpPort else DEFAULT_PORT,
             btAddress = cleanMac(btAddress),

@@ -254,6 +254,10 @@ choose to install anyway). First start: allow the microphone, contacts and phone
   commands change the phone's media volume. Screens, music and car data are the demo's.
 - Music is the demo player. The demo declares no notification listener: Play Protect's fraud protection (India and other regions)
   blocks a sideloaded app that does, and without one Android does not let an app see or control other apps' players.
+- **Your own YouTube Music (and Google Maps' turn card)**: build `./gradlew :app:assembleDemo -PdemoListener` instead. It is the
+  same demo (version name ends in `-demo-media`) with the notification listener kept. Pause Play Protect (Play Store → profile →
+  Play Protect → settings → "Scan apps with Play Protect" off), install, then App info → ⋮ → "Allow restricted settings", then on
+  Media or the split screen tap "Allow access" and switch Cockpit Demo on. Turn Play Protect back on afterwards; the app keeps working.
 - **Car alerts**: about 8 s after the first start Meg announces the three demo fault codes (once; they are remembered). Ask "how's
   the car?" for a check of the simulated readings. Settings → Meg → "Car alerts" turns the announcements off.
 - **Fuel log**: say "filled 30 litres for 3,200", or open Trips → Trip B → "Fuel log" and log one by touch. "What's my mileage?"

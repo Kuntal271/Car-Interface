@@ -55,6 +55,7 @@ class ScreenCostProbe {
             intent.putExtra("replay", "probe.csv")
         }
         val t0 = cpuTime
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
         val controller = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
         val looper = shadowOf(Looper.getMainLooper())
         looper.idleFor(SETTLE_MS, TimeUnit.MILLISECONDS)

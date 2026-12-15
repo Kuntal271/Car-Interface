@@ -34,6 +34,8 @@ sealed interface MegCommand {
     /** Add a stop on the active route ("petrol pump", "ATM"). */
     data class AddStop(val query: String) : MegCommand
     data object StopNavigation : MegCommand
+    /** "Set the destination" with no place said: she asks "Where to?" and takes the answer as the place. */
+    data object AskDestination : MegCommand
     /** "Find a petrol pump": a stop on the trip when one is running, otherwise a search for [query] near the car in Maps. */
     data class FindNearby(val query: String) : MegCommand
     /** Call the contact whose name was spoken. */
@@ -72,6 +74,8 @@ sealed interface MegCommand {
     data class Message(val text: String, val name: String? = null) : MegCommand
     /** Several commands said as one ("navigate to the airport and call Rahul"), carried out in order. */
     data class Multi(val parts: List<MegCommand>) : MegCommand
+    /** "What's the time", "aaj kya date hai": the time, or with [date] the day and date. */
+    data class Clock(val date: Boolean) : MegCommand
     /** "What's your name?": she says she is Meg. */
     data object Identity : MegCommand
     data object Cancel : MegCommand

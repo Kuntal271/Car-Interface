@@ -3,11 +3,16 @@ package dev.kuntal.cockpit
 import android.app.Activity
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -22,6 +27,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -39,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.kuntal.cockpit.data.AppEntry
@@ -53,6 +61,7 @@ import dev.kuntal.cockpit.data.DriveScore
 import dev.kuntal.cockpit.data.HomeTile
 import dev.kuntal.cockpit.data.HomeTiles
 import dev.kuntal.cockpit.data.KeyPress
+import dev.kuntal.cockpit.data.MotionMode
 import dev.kuntal.cockpit.data.MediaSource
 import dev.kuntal.cockpit.data.MediaState
 import dev.kuntal.cockpit.data.NightLook
@@ -72,9 +81,13 @@ import dev.kuntal.cockpit.data.seekBy
 import dev.kuntal.cockpit.data.toggle
 import dev.kuntal.cockpit.perf.Perf
 import dev.kuntal.cockpit.ui.SnapshotFixtures
+import dev.kuntal.cockpit.ui.components.Ic
+import dev.kuntal.cockpit.ui.components.Icon
+import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.screens.AppsScreen
 import dev.kuntal.cockpit.ui.screens.rememberInstalledApps
 import dev.kuntal.cockpit.ui.screens.BootScreen
@@ -86,6 +99,7 @@ import dev.kuntal.cockpit.ui.screens.DriveHost
 import dev.kuntal.cockpit.ui.screens.DriveScreen
 import dev.kuntal.cockpit.ui.screens.EngineSoundUi
 import dev.kuntal.cockpit.ui.screens.HomeAction
+import dev.kuntal.cockpit.ui.screens.HomeParts
 import dev.kuntal.cockpit.ui.screens.HomeScreen
 import dev.kuntal.cockpit.ui.screens.MediaRoute
 import dev.kuntal.cockpit.ui.screens.MusicApp
@@ -98,12 +112,10 @@ import dev.kuntal.cockpit.ui.screens.SettingsPage
 import dev.kuntal.cockpit.ui.screens.MegHooks
 import dev.kuntal.cockpit.ui.screens.SettingsScreen
 import dev.kuntal.cockpit.ui.screens.LocationAccess
-import dev.kuntal.cockpit.ui.screens.MapTiles
 import dev.kuntal.cockpit.ui.screens.SplitMap
 import dev.kuntal.cockpit.ui.screens.SplitScreen
-import dev.kuntal.cockpit.source.LocationFeed
 import dev.kuntal.cockpit.source.NavWatch
-import dev.kuntal.cockpit.source.TileCache
+import dev.kuntal.cockpit.source.OpenMaps
 import dev.kuntal.cockpit.ui.screens.SoundScreen
 import dev.kuntal.cockpit.ui.screens.StandbyScreen
 import dev.kuntal.cockpit.ui.screens.TripsScreen
@@ -112,6 +124,9 @@ import dev.kuntal.cockpit.ui.shell.Dest
 import dev.kuntal.cockpit.ui.shell.Dock
 import dev.kuntal.cockpit.ui.shell.InstalledApps
 import dev.kuntal.cockpit.ui.shell.OverlayLayer
+import dev.kuntal.cockpit.ui.shell.OverlayBus
+import dev.kuntal.cockpit.ui.shell.SafetyLayer
+import dev.kuntal.cockpit.data.Overlay
 import dev.kuntal.cockpit.ui.shell.StatusBar
 import dev.kuntal.cockpit.ui.shell.TripExport
 import dev.kuntal.cockpit.ui.shell.rememberBrightness
@@ -139,8 +154,11 @@ import dev.kuntal.cockpit.voice.core.SplitReplies
 import dev.kuntal.cockpit.voice.core.SplitResult
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -152,11 +170,15 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val canbox = vm.canbox.collectAsStateWithLifecycle()
     val radar = vm.radar.collectAsStateWithLifecycle()
     val reverse = remember { derivedStateOf { canbox.value?.reverse == true } }
+    // Meg's alerts and answers read the car's state as it is now, also while Maps is in front: [state] stops with the screen.
+    val live = remember(vm) { object : State<VehicleUiState> { override val value get() = vm.live() } }
     val data by vm.data.collectAsStateWithLifecycle()
     val volume = rememberSystemVolume()
-    val nowMs = remember { if (DebugHooks.snapshot) SnapshotFixtures.NOW_MS else System.currentTimeMillis() }
+    // Read again on each screen change: a launcher process lives for days (and may have started before the clock was set), and a
+    // value taken once made trips from the day it started read "Today" for ever.
     val settings by vm.settings.flow.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var screen by rememberSaveable {
         mutableStateOf(when {
             (DebugHooks.snapshot && DebugHooks.screen.startsWith("overlay")) || DebugHooks.screen.startsWith("drive-") -> Dest.Drive
@@ -164,24 +186,26 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             DebugHooks.screen == "radio" -> Dest.RadioDemo
             DebugHooks.screen == "projection" -> Dest.Projection        // overlays are shot over the Drive screen
             boot && settings.bootSplash && !DebugHooks.snapshot -> Dest.Boot
+            startOn == Dest.Maps -> Dest.Split           // as the dock does: "--es screen maps" opened the "Not built yet" page
             else -> startOn
         })
     }
+    val nowMs = remember(screen) { if (DebugHooks.snapshot) SnapshotFixtures.NOW_MS else System.currentTimeMillis() }
     var returnTo by rememberSaveable { mutableStateOf(if (startOn == Dest.Boot || startOn == Dest.Standby) Dest.Home else startOn) }
     var driveView by rememberSaveable {
         mutableStateOf(when (DebugHooks.screen) { "drive-boost" -> DriveVariant.Boost; "drive-cruise" -> DriveVariant.Cruise; else -> DriveVariant.Cluster })
     }
     val driveExtras = remember { if (DebugHooks.snapshot) SnapshotFixtures.driveExtras() else DriveExtras() }
     var demoCall by remember { mutableStateOf(if (DebugHooks.screen == "phone-call") DemoCall(PhoneDemo.RECENTS[1].contact) else null) }
-    var quick by remember { mutableStateOf(DebugHooks.screen == "quick") }
+    var quick by rememberSaveable { mutableStateOf(DebugHooks.screen == "quick") }
     var settingsPage by rememberSaveable { mutableStateOf(startPage) }       // "Edit Home" opens Settings on its Home page
-    var night by remember { mutableStateOf(false) }
     val touch = remember { longArrayOf(SystemClock.elapsedRealtime()) }
     val brightness = rememberBrightness()
     val controls = rememberQuickControls()
     val forcedOverlay = remember { if (DebugHooks.snapshot) SnapshotFixtures.overlayFor(DebugHooks.screen) else null }
     val overlay = rememberOverlay(state, canbox, data.demo, volume, screen, quick, forcedOverlay, settings)
-    var notice by remember { mutableStateOf<String?>(null) }
+    val notices = remember { Notice(vm.takeStartNotice()) }
+    var notice by notices
     /** Android's notification-access page: the one grant that lets Cockpit read and control YouTube Music (Media and the split screen). */
     val grantMediaAccess: () -> Unit = {
         // this listener's own switch (Android 11+), else the list of listeners
@@ -211,7 +235,17 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             "Saving the CSV…"
         }
     }
-    LaunchedEffect(homePresses) { if (homePresses > 0) screen = Dest.Home }
+    // Boot splash -> first screen: the screen fades in from the background instead of cutting from the big oval to a full Home.
+    // Set before the screen changes (UNDISPATCHED), so the new screen's first frame is already under the veil: no one-frame flash.
+    val veil = remember { Animatable(0f) }
+    val motion = rememberCoroutineScope()
+    fun leaveBoot(to: Dest) {
+        if (settings.motion != MotionMode.Reduced) {
+            motion.launch(start = CoroutineStart.UNDISPATCHED) { veil.snapTo(1f); veil.animateTo(0f, tween(VEIL_MS, easing = FastOutSlowInEasing)) }
+        }
+        screen = to
+    }
+    fun wake() { touch[0] = SystemClock.elapsedRealtime() }           // any input counts as use: keys and Meg as much as a touch
     val content = remember { if (DebugHooks.snapshot) HomeContent.DEMO else HomeContent.EMPTY }
 
     // The theme's window background is a full-screen fill under everything and is only needed until Compose has drawn its first frames
@@ -222,60 +256,121 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
 
     fun launch(what: String, nice: String) { if (!AppLauncher.launch(ctx, what)) notice = "No $nice app found on this unit" }
+    val locationDenials = remember { intArrayOf(0) }        // after two refusals Android stops asking: Settings is the only way back
     val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
-    ) { }
+    ) { granted -> if (granted.values.none { it }) locationDenials[0]++ }
+    // Built on the first visit to the split screen, not at start-up: OpenMaps starts the map engine, the router and the GPS feed. They
+    // are the process's (one engine, one feed, whatever happens to the activity), so navigation carries on behind other apps.
+    val openMaps = remember { lazy { OpenMaps.of(ctx) } }
+    val gps = remember { GpsWhileShown(openMaps) }
     val splitMap = remember {
-        val tiles = TileCache(ctx.applicationContext)
-        val gps = LocationFeed(ctx.applicationContext)
-        SplitMap(
-            gps.fix, NavWatch.guide, NavWatch.arrow,
-            object : MapTiles {
-                override val loaded = tiles.loaded
-                override fun tile(z: Int, x: Int, y: Int, dark: Boolean) = tiles.tile(z, x, y, dark)
-            },
-            LocationAccess(
-                allowed = { gps.allowed },
-                ask = { askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) },
-                start = gps::start, stop = gps::stop,
-            ),
-            openMaps = { launch("maps", "navigation") },
-        )
-    }
-    fun sleep() { returnTo = screen; screen = Dest.Standby; quick = false }
-    LaunchedEffect(settings.standbyMin) {
-        if (settings.standbyMin == 0) return@LaunchedEffect            // standby off (the default): no 10 s timer at all (PERF-23)
-        while (true) {
-            delay(10_000)
-            if (screen != Dest.Standby && screen != Dest.Boot && Standby.shouldSleep(SystemClock.elapsedRealtime() - touch[0], settings.standbyMin, state.value.sample?.speedKmh)) sleep()
+        lazy {
+            val maps = openMaps.value
+            SplitMap(
+                maps.gps.fix, NavWatch.guide, NavWatch.arrow, maps.surface,
+                LocationAccess(
+                    allowed = { maps.gps.allowed },
+                    ask = {
+                        if (locationDenials[0] >= 2) OpenMaps.appSettings(ctx)
+                        else askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                    },
+                    start = gps::start, stop = gps::stop,
+                    enabled = { maps.gps.enabled }, openSettings = { OpenMaps.locationSettings(ctx) },
+                ),
+                nav = maps.nav,
+                openMaps = { launch("maps", "navigation") },
+                voiceMuted = maps.voiceMuted, toggleVoice = maps::toggleVoice,
+            )
         }
     }
+    // The map's GPS stops when the launcher leaves the screen (full Google Maps opened from the split screen kept it at 1 Hz for an
+    // invisible map) and starts again when it comes back to the split screen.
+    DisposableEffect(lifecycle) {
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_STOP) gps.pause() else if (e == Lifecycle.Event.ON_START) gps.resume()
+        }
+        lifecycle.addObserver(watch)
+        onDispose { lifecycle.removeObserver(watch) }
+    }
+    fun sleep() { returnTo = screen; screen = Dest.Standby; quick = false }
+    val meg = remember { Meg.get(ctx) }
+    // HOME and BACK close what is open over the screen first. HOME used to change only the screen under an open quick panel or Meg,
+    // and took the rear view away in reverse, which BACK deliberately does not.
+    // BACK closes one thing at a time; the HOME key closes everything and goes Home in one press.
+    fun home(key: Boolean) {
+        wake()
+        val inReverse = screen == Dest.Parking && reverse.value      // as the Exit button: the rear view stays while in reverse
+        if (key) {
+            quick = false
+            if (meg.ui.value.visible) meg.cancel()
+            if (!inReverse) screen = Dest.Home
+            return
+        }
+        when {
+            meg.ui.value.visible -> meg.cancel()
+            quick -> quick = false
+            !inReverse -> screen = Dest.Home
+        }
+    }
+    LaunchedEffect(homePresses) { if (homePresses > 0) home(key = true) }
+    // A talk with Meg is use too: without this the screen went to standby seconds after she answered a parked driver.
+    LaunchedEffect(meg) { androidx.compose.runtime.snapshotFlow { meg.ui.value.visible }.collect { if (it) wake() } }
+    LaunchedEffect(settings.standbyMin) {
+        if (settings.standbyMin == 0) return@LaunchedEffect            // standby off (the default): no 10 s timer at all (PERF-23)
+        // Only while the launcher is on screen: behind Maps nothing is touched and it went to sleep there, so coming back showed
+        // the clock instead of the screen the driver left. Coming back counts as use.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            wake()
+            val speed = LastSpeed()
+            while (true) {
+                delay(10_000)
+                val kmh = speed.of(state.value.sample?.speedKmh, SystemClock.elapsedRealtime())
+                val busy = screen == Dest.Standby || screen == Dest.Boot || meg.ui.value.visible
+                if (!busy && Standby.shouldSleep(SystemClock.elapsedRealtime() - touch[0], settings.standbyMin, kmh)) sleep()
+            }
+        }
+    }
+    fun realOrDemo(what: String, nice: String, demo: Dest) {
+        if (AppLauncher.launch(ctx, what)) return
+        if (data.demo) screen = demo else notice = "No $nice app found on this unit"
+    }
     fun go(d: Dest) = when (d) {
-        Dest.Phone -> if (data.demo) screen = Dest.PhoneDemo else launch("phone", "phone")       // demo: the in-app stand-in; off: the unit's own app
+        // The device's own app whenever there is one (a phone has its dialer, Demo data or not); the in-app stand-in only where
+        // the device has none and Demo data is on.
+        Dest.Phone -> realOrDemo("phone", "phone", Dest.PhoneDemo)
         Dest.Maps -> screen = Dest.Split              // the cockpit's own map and music; Google Maps navigates behind it
         else -> screen = d
     }
 
     // Meg (docs/VOICE.md): she changes screens, volume and music in here; Maps, calls and YouTube Music she hands to their apps.
-    val meg = remember { Meg.get(ctx) }
     // A launcher is never "finished" by BACK: from a sub-screen it goes Home, on Home it does nothing. Finishing the activity cleared the
     // ViewModel, which closed the adapter link and reset every trip counter (see docs/reviews/monkey.md, MONKEY-14).
     // BACK closes what is open over the screen first (Meg, the quick panel): it used to change the screen underneath and leave them up.
-    BackHandler(enabled = true) {
-        when {
-            meg.ui.value.visible -> meg.cancel()
-            quick -> quick = false
-            screen == Dest.Parking && reverse.value -> Unit           // as the Exit button: the rear view stays while in reverse
-            else -> screen = Dest.Home
-        }
-    }
+    BackHandler(enabled = true) { home(key = false) }
     val tasks = remember { TaskLauncher(ctx.applicationContext) }       // YouTube Music from the Media screen (in the window when there is one)
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    fun openShortcut(pkg: String) {
+        if (InstalledApps.launch(ctx, AppEntry("", pkg, ""))) InstalledApps.remember(ctx, pkg) else notice = "That app isn't installed any more"
+    }
+    // Home's side-by-side tile: the saved pair, run as Apps' "last pair" runs it, or Apps to choose one
+    fun splitPair() = io.launch {
+        // after a cold start the app list has not been read yet: read it off the main thread, as Apps does
+        val apps = InstalledApps.lastQuery.ifEmpty { withContext(Dispatchers.IO) { InstalledApps.query(ctx) } }
+        val (l, r) = HomeParts.splitPair(apps, settings.splitLeft, settings.splitRight) ?: return@launch go(Dest.Apps)
+        val out = tasks.splits.split(l.pkg, r.pkg)
+        if (out != SplitOutcome.Windows) notice = SplitReplies(Lang.En).said(SplitResult(out, l.label, r.label))
+    }
+    // Meg routes on the open map (OpenMaps is built on her first route, not at start-up). Her own effects then bring the split screen,
+    // and the app if it is behind another, to the front: changing the screen here would make her skip that.
+    // A place the open map cannot find (or look up without internet) goes to Google Maps, as before there was a map.
+    val megNavigator = remember { dev.kuntal.cockpit.source.OpenMapsNavigator(openMaps, lost = { meg.notOnMap(it) }) { wake(); quick = false } }
     val host = object : MegHost {
+        override val navigator get() = megNavigator
         override fun openScreen(screen: String) {
+            wake()
             quick = false
             when (screen) {
-                "radio" -> if (data.demo) go(Dest.RadioDemo) else launch("radio", "radio")
+                "radio" -> realOrDemo("radio", "radio", Dest.RadioDemo)
                 else -> Dest.entries.firstOrNull { it.name.equals(screen, ignoreCase = true) }?.let { go(it) }
             }
         }
@@ -306,13 +401,14 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
         override val inFront get() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         override val onSplit get() = screen == Dest.Split
-        override fun car() = MegCar.car(state.value, data)
+        override fun car() = MegCar.car(live.value, data)
         override fun fuel() = MegCar.fuel(data)
         override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean = MegCar.log(data, litres, rupees, odoKm)
         override fun service() = MegCar.service(data, canbox.value?.odometerKm)
         override fun markServiced(item: String): Boolean = MegCar.markServiced(data, item, canbox.value?.odometerKm)
         override fun clockSet(): Boolean = WallClock.plausible(System.currentTimeMillis())
         override fun drive() = DriveScore.facts(data.trips.all(), System.currentTimeMillis(), ZoneId.systemDefault())
+        override fun playing() = MegCar.playing(data)
     }
     meg.host = host
     val megHooks = remember(meg) {
@@ -321,18 +417,28 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     DisposableEffect(meg) { onDispose { meg.host = null } }
     // Later than the first frames: arming loads the ~37 MB Vosk model, which competed with cold start on the unit's SoC.
     LaunchedEffect(meg) { if (!DebugHooks.snapshot) { delay(MainActivity.MEG_START_DELAY_MS); meg.arm() } }
-    CarAlertsEffect(ctx, meg, state, data, settings.spokenAlerts) { canbox.value?.odometerKm }
-    RoutinesEffect(ctx, meg, state, settings.megRoutines, data.demo)
+    CarAlertsEffect(ctx, meg, live, data, settings.spokenAlerts) { canbox.value?.odometerKm }
+    RoutinesEffect(ctx, meg, live, settings.megRoutines, data.demo)
     // Hold PICKUP on the steering wheel: Meg listens (the backup to "Hey Meg").
     LaunchedEffect(canbox) {
         var last: KeyPress? = null
         androidx.compose.runtime.snapshotFlow { canbox.value?.key }.collect { k ->
-            if (k?.wakesMeg(last) == true) meg.begin()
+            if (k?.wakesMeg(last) == true) { wake(); meg.begin() }
             last = k
         }
     }
 
-    val nightColours by rememberNight(settings.nightLook, canbox)
+    val autoNight by rememberNight(settings.nightLook, canbox)
+    // The quick panel's Night tile over an automatic look (Sunset, Lights) flips the colours until that look changes by itself, and
+    // leaves the setting alone: one tap at night must not keep the next night in day colours. Saved as "look:automatic value".
+    var flipped by rememberSaveable { mutableStateOf<String?>(null) }
+    val flipKey = "${settings.nightLook}:$autoNight"
+    LaunchedEffect(flipKey) { if (flipped != null && flipped != flipKey) flipped = null }
+    val nightColours = if (flipped == flipKey) !autoNight else autoNight
+    fun toggleNight() = when (settings.nightLook) {
+        NightLook.Always, NightLook.Never -> vm.settings.update { it.copy(nightLook = if (nightColours) NightLook.Never else NightLook.Always) }
+        else -> { flipped = if (flipped == flipKey) null else flipKey; notice = nightNotice(settings.nightLook, !nightColours, flipped != null) }
+    }
     val palette = remember(settings.theme, nightColours) { ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it } }
     DesignCanvas(palette) {
         CompositionLocalProvider(LocalSettings provides settings) {
@@ -343,12 +449,13 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Home -> HomeRoute(
                         state, content, data.media, canbox, settings.tempUnit, settings.home.tiles,
                         extras = { homeExtras(ctx, data, settings, canbox.value?.odometerKm, clockNow(nowMs)) },
+                        onConnect = { settingsPage = SettingsPage.Connections; screen = Dest.Settings },
                     ) { a ->
                         when (a) {
                             is HomeAction.Go -> go(a.dest)
-                            is HomeAction.Launch -> launch(a.what, a.what)
-                            is HomeAction.OpenApp -> if (!InstalledApps.launch(ctx, AppEntry("", a.pkg, ""))) notice = "That app isn't installed any more"
-                            HomeAction.Split -> go(Dest.Split)
+                            is HomeAction.Launch -> if (!AppLauncher.launch(ctx, a.what)) notice = AppLauncher.notFound(a.what)
+                            is HomeAction.OpenApp -> openShortcut(a.pkg)
+                            HomeAction.Split -> splitPair()
                             HomeAction.Edit -> { settingsPage = SettingsPage.Home; screen = Dest.Settings }
                         }
                     }
@@ -399,7 +506,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         MediaRoute(
                             data.media, volume, eq?.value?.preset,
                             onSound = { screen = Dest.Sound },
-                            onRadio = { if (data.demo) screen = Dest.RadioDemo else launch("radio", "radio") },
+                            onRadio = { realOrDemo("radio", "radio", Dest.RadioDemo) },
                             onOpenPlayer = { launch("media", "media") },
                             music = music,
                             onGrantAccess = grantMediaAccess,
@@ -431,57 +538,89 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     }
                     Dest.Settings -> {
                         val link by remember { derivedStateOf { state.value.link } }        // only a link change recomposes the page
-                        SettingsScreen(settings, link, { change -> vm.settings.update(change) }, settingsPage, meg = megHooks)
+                        // keyed on the page asked for: Edit Home (quick panel) while Settings is already open must still land on Home
+                        key(settingsPage) { SettingsScreen(settings, link, { change -> vm.settings.update(change) }, settingsPage, meg = megHooks) }
                         DisposableEffect(Unit) { onDispose { settingsPage = startPage } }       // the next visit opens where it used to
                     }
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
                     Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
                     Dest.Projection -> ProjectionDemoScreen({ launch("maps", "navigation") }) { notice = it }
-                    Dest.Split -> SplitScreen(splitMap, data.media, grantAccess = grantMediaAccess) { launch("media", "media") }
-                    Dest.Boot -> BootScreen { screen = returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home }
+                    Dest.Split -> SplitScreen(
+                        splitMap.value, data.media, night = nightColours, grantAccess = grantMediaAccess,
+                        askDestination = { if (!meg.askDestination()) meg.begin() },
+                    ) { launch("media", "media") }
+                    Dest.Boot -> BootScreen { leaveBoot(returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home) }
                     Dest.Standby -> StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
-                    else -> NotYet(screen)
+                    else -> NotYet(screen) { home(key = true) }
+                }
+                // What is open over the screen closes first: Meg, then the quick panel, then a call or coolant card (Decline / OK).
+                // Composed only while one is open, so it registers after the screen's own handlers (the Home slot chooser has one)
+                // and the newest handler, this one, wins.
+                val card = overlay.shown.value.firstOrNull { it.lane == dev.kuntal.cockpit.data.Lane.Card }
+                // Meg's visibility only, collected: reading meg.ui.value here would not recompose when she appears
+                val megUp by remember(meg) { meg.ui.map { it.visible }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
+                if (megUp || quick || card != null) BackHandler {
+                    when {
+                        meg.ui.value.visible -> meg.cancel()
+                        quick -> quick = false
+                        card != null -> overlay.dismiss(card)
+                    }
                 }
                 val chrome = screen != Dest.Boot && screen != Dest.Standby
                 if (chrome) StatusBar(state, volume.level, onMeg = { meg.begin() }) { quick = !quick }
                 if (chrome && screen != Dest.Parking) Dock(screen) { quick = false; go(it) }      // the parking view uses the whole width (design: no dock)
+                VeilLayer(veil)
                 if (quick && chrome) QuickPanel(
-                    brightness, volume, controls, night,
-                    onNight = { night = !night }, onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
+                    brightness, volume, controls, nightColours,
+                    // the tile shows the colours on screen; over an automatic look it flips them only until that look changes
+                    onNight = ::toggleNight,
+                    onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
                     onDashcam = { quick = false; launch("dashcam", "dash cam") },
                     onSimulator = {
                         val real = settings.realSource      // the adapter last used: the host is never blank, so it used to be Wi-Fi every time
                         if (settings.source == SourceKind.Simulator) { if (real == null) notice = "Choose an OBD adapter in Settings first" else vm.settings.update { it.copy(source = real) } }
                         else vm.settings.update { it.copy(source = SourceKind.Simulator) }
                     },
-                    onPower = { notice = "The power menu belongs to the unit, not the launcher" },
-                    onNotice = { notice = it }, onClose = { quick = false },
+                    onEditHome = { quick = false; settingsPage = SettingsPage.Home; screen = Dest.Settings },
+                    onNotice = { notice = it }, onClose = { quick = false }, bannerUp = overlay.banner.value != null,
+                    dockShown = screen != Dest.Parking,
                 )
-                OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss)
-                MegLayer(meg.ui, onDismiss = { meg.cancel() })        // collects inside: a partial transcript recomposes only the layer
-                if (night) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)))
+                OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss, safety = false)
+                MegLayer(meg.ui, onDismiss = { meg.cancel() }, onPick = meg::pick)        // collects inside: a partial transcript recomposes only the layer
+                SafetyLayer(overlay)                                   // a door open while moving shows over Meg too
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
-                notice?.let { n ->
-                    LaunchedEffect(n) { delay(2_500); notice = null }
-                    // centred on the content area, as wide as its words (a fixed 360 px pill let longer notices run out of it)
-                    Box(Modifier.at(24, 700).size(1120.dp, 56.dp), contentAlignment = Alignment.Center) {
-                        Row(
-                            Modifier.height(56.dp).widthIn(min = 360.dp)
-                                .pill(fill = LocalPalette.current.s2, border = LocalPalette.current.hair).padding(horizontal = 28.dp),
-                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                        ) { Txt(n, 20, 24, LocalPalette.current.text, weight = FontWeight.SemiBold) }
-                    }
-                }
+                // Notices go through the overlay queue: their own lane, clear of the banners, cards, Meg and the quick panel's sliders.
+                // Not during the boot splash (a notice raised at start, "Cockpit restarted after an error", waits for the first real
+                // screen), and the same words asked for again are posted again (notices.seq).
+                val booting = screen == Dest.Boot
+                LaunchedEffect(notice, notices.seq, booting) { if (!booting) notice?.let { OverlayBus.post(Overlay.Notice(it)); notice = null } }
             }
         }
     }
 }
 
+/**
+ * A screen this build has no page for (reached by a launch extra such as "--es screen phone"). It used to be a big title and
+ * "Not built yet" with no way out but the dock: now it says so in words a driver understands and offers the way Home.
+ */
 @Composable
-private fun NotYet(d: Dest) {
+private fun NotYet(d: Dest, onHome: () -> Unit) {
     val p = LocalPalette.current
-    Txt(d.label, 96, 110, p.text, Modifier.at(24, 330).width(1120.dp), CockpitFonts.Condensed, FontWeight.SemiBold, TextAlign.Center)
-    Txt("Not built yet", 24, 30, p.dim, Modifier.at(24, 450).width(1120.dp), align = TextAlign.Center)
+    Column(Modifier.at(24, 236).width(1120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(d.icon, 64, p.sky)
+        Txt(d.label, 56, 64, p.text, Modifier.padding(top = 24.dp), CockpitFonts.Condensed, FontWeight.SemiBold, TextAlign.Center)
+        Txt("This screen isn't part of this version of Cockpit", 22, 30, p.dim, Modifier.padding(top = 8.dp), align = TextAlign.Center)
+    }
+    PillBtn(444, 480, 280, "Back to Home", onHome, h = 64, ic = Ic.Home, primary = true)
+}
+
+/** The fade from the boot splash: the background colour over everything, from opaque to clear. Drawn only while it runs. */
+@Composable
+private fun VeilLayer(veil: Animatable<Float, *>) {
+    val on by remember { derivedStateOf { veil.value > 0f } }
+    if (!on) return
+    val bg = LocalPalette.current.bg
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(bg.copy(alpha = veil.value)) })     // read in draw: no recomposition per frame
 }
 
 /** Debug overlay (launch with --ez perf true): the live frame statistics and the gate verdict. */
@@ -511,7 +650,7 @@ private fun PerfOverlay() {
 @Composable
 private fun HomeRoute(
     state: State<VehicleUiState>, base: HomeContent, media: MediaSource?, canbox: State<CanboxState?>, tempUnit: TempUnit,
-    tiles: List<HomeTile>, extras: () -> Map<HomeTile, Shortcut>, onAction: (HomeAction) -> Unit,
+    tiles: List<HomeTile>, extras: () -> Map<HomeTile, Shortcut>, onConnect: () -> Unit, onAction: (HomeAction) -> Unit,
 ) {
     // Service, mileage, last trip and the side-by-side pair read files and the app list: once per visit to Home, off the main thread.
     val latestExtras = rememberUpdatedState(extras)
@@ -527,7 +666,7 @@ private fun HomeRoute(
     val elapsed = remember { { playing.value?.positionSec ?: 0 } }
     HomeScreen(
         state, content, onAction, onPrev = { media?.prev() }, onPlayPause = { media?.toggle() }, onNext = { media?.next() },
-        elapsed = if (DebugHooks.snapshot) null else elapsed,
+        elapsed = if (DebugHooks.snapshot) null else elapsed, onSplitPair = { onAction(HomeAction.Split) }, onConnect = onConnect,
     )
 }
 
@@ -554,6 +693,15 @@ private fun rememberNight(look: NightLook, canbox: State<CanboxState?>): State<B
 }
 
 private const val NIGHT_CHECK_MS = 30_000L
+private const val VEIL_MS = 320
+
+/** What the Night tile says when it overrides an automatic look, so the driver knows it will not stay that way. */
+private fun nightNotice(look: NightLook, night: Boolean, overridden: Boolean): String {
+    val colours = if (night) "Night colours" else "Day colours"
+    if (!overridden) return "$colours: back to automatic"
+    val until = when { look == NightLook.Headlights -> "the headlights change"; night -> "sunset"; else -> "sunrise" }
+    return "$colours until $until"
+}
 
 /** The words on the Home tiles that come from the app's own records. Off the main thread: it reads the stores and the app list. */
 private fun homeExtras(ctx: android.content.Context, data: CockpitData, s: Settings, odoKm: Int?, nowMs: Long): Map<HomeTile, Shortcut> {
@@ -576,3 +724,37 @@ private fun homeExtras(ctx: android.content.Context, data: CockpitData, s: Setti
 
 /** Now, for the figures that follow the calendar (fuel this month, service due dates); frozen in snapshot mode like the rest. */
 private fun clockNow(startMs: Long) = if (DebugHooks.snapshot) startMs else System.currentTimeMillis()
+
+/** The notice pill's text. Setting it, even to the words already shown, bumps [seq], so its 2.5 s start again from that moment. */
+private class Notice(first: String?) {
+    private val text = mutableStateOf(first)
+    var seq by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+    operator fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>): String? = text.value
+    operator fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: String?) { text.value = value; seq++ }
+}
+
+/**
+ * The speed standby goes by. While the adapter is lost or reconnecting there is no reading at all, and "no reading" counted as
+ * parked, so a link that dropped on the motorway let the screen go to standby at 100 km/h. The last real reading stands in for
+ * [HOLD_MS] after it.
+ */
+private class LastSpeed {
+    private var kmh: Double? = null
+    private var atMs = 0L
+    fun of(reading: Double?, nowMs: Long): Double? {
+        if (reading != null) { kmh = reading; atMs = nowMs; return reading }
+        return kmh?.takeIf { nowMs - atMs < HOLD_MS }
+    }
+    private companion object { const val HOLD_MS = 120_000L }
+}
+
+/** The split screen's GPS: on while the map wants it AND the launcher is on screen. */
+private class GpsWhileShown(private val maps: Lazy<OpenMaps>) {
+    private var wanted = false
+    private var paused = false
+    fun start(): Boolean { wanted = true; return paused || maps.value.gps.hold(OpenMaps.SCREEN) }
+    fun stop() { wanted = false; if (maps.isInitialized()) maps.value.gps.release(OpenMaps.SCREEN) }
+    fun pause() { paused = true; if (maps.isInitialized()) maps.value.gps.release(OpenMaps.SCREEN) }
+    fun resume() { paused = false; if (wanted) maps.value.gps.hold(OpenMaps.SCREEN) }
+}

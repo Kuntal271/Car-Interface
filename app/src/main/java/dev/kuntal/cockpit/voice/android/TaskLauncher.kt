@@ -1,5 +1,10 @@
 package dev.kuntal.cockpit.voice.android
 
+import android.app.ActivityManager
+import android.app.role.RoleManager
+import android.os.Build
+import android.provider.Settings
+
 import android.Manifest
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
@@ -14,8 +19,11 @@ import dev.kuntal.cockpit.data.AppWindow
 import dev.kuntal.cockpit.data.LaunchStyle
 import dev.kuntal.cockpit.voice.core.TaskSpecs
 
-/** How a hand-off to another app went, so Meg can say the truth. */
-enum class Handoff { Done, NeedsTap, NoApp }
+/**
+ * How a hand-off to another app went, so Meg can say the truth. [Blocked]: Android does not let an app in the background open
+ * another app's screen (Android 10's background activity start rule), so nothing would have appeared while she said it had.
+ */
+enum class Handoff { Done, NeedsTap, NoApp, Blocked }
 
 /**
  * Hands tasks to the apps that own them (docs/VOICE.md 4.7): Google Maps for navigation, the paired phone for calls, YouTube Music
@@ -30,12 +38,15 @@ enum class Handoff { Done, NeedsTap, NoApp }
 class TaskLauncher(
     private val ctx: Context,
     private val windowed: () -> Boolean = { SettingsStore.get(ctx).flow.value.musicInWindow },
+    /** Whether this app may open another app's screen now; [UiStarts.allowed] by default. */
+    private val canStartUi: () -> Boolean = { UiStarts.allowed(ctx) },
     private val starter: (Intent, Bundle?) -> Unit = { i, opts -> ctx.startActivity(i, opts) },
 ) {
     private val window = FreeformWindow(ctx)
 
     /** Opens [url] in [pkg] (Maps), then in whatever handles it, then [fallback]. Maps opens already navigating from the current fix. */
     fun openUrl(url: String, pkg: String?, fallback: String?): Handoff {
+        if (!canStartUi()) return Handoff.Blocked
         if (pkg != null && start(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg))) return Handoff.Done
         if (fallback != null && start(Intent(Intent.ACTION_VIEW, Uri.parse(fallback)))) return Handoff.Done
         return if (start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))) Handoff.Done else Handoff.NoApp
@@ -47,6 +58,10 @@ class TaskLauncher(
      */
     fun call(telUri: String): Handoff {
         val granted = ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        // The phone's own call API opens no screen of ours, so it works from the background too (an ACTION_CALL activity start
+        // was silently blocked there while she said "Calling").
+        if (granted && placeCall(ctx, telUri)) return Handoff.Done
+        if (!canStartUi()) return Handoff.Blocked
         if (granted && start(Intent(Intent.ACTION_CALL, Uri.parse(telUri)))) return Handoff.Done
         return if (start(Intent(Intent.ACTION_DIAL, Uri.parse(telUri)))) Handoff.NeedsTap else Handoff.NoApp
     }
@@ -56,6 +71,7 @@ class TaskLauncher(
      * best match on its own, in the window when there is one. When the app is missing, its web search opens instead.
      */
     fun playFromSearch(query: String, pkg: String): Handoff {
+        if (!canStartUi()) return Handoff.Blocked
         val search = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
             .putExtra(SearchManager.QUERY, query)
             .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
@@ -69,6 +85,7 @@ class TaskLauncher(
      * video: [Handoff.NeedsTap]); [Handoff.NoApp] when nothing on the unit opens either.
      */
     fun youTubeSearch(query: String): Handoff {
+        if (!canStartUi()) return Handoff.Blocked
         val search = Intent(Intent.ACTION_SEARCH).setPackage(YOUTUBE).putExtra(SearchManager.QUERY, query)
         if (startInWindow(search)) return Handoff.Done
         val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query)))
@@ -131,6 +148,9 @@ class TaskLauncher(
 
     internal fun start(i: Intent): Boolean = launch(i, null) == Outcome.Started
 
+    internal val mayStartUi: Boolean get() = canStartUi()
+
+
     companion object {
         /** YouTube (videos). Meant for TaskSpecs (voice/core) once Meg searches YouTube; kept here until then. */
         const val YOUTUBE = TaskSpecs.YOUTUBE
@@ -138,8 +158,35 @@ class TaskLauncher(
     }
 }
 
+/** A call through the phone's own call API: no screen of ours opens, so it works from the background too. */
+private fun placeCall(ctx: Context, telUri: String): Boolean = try {
+    val tm = ctx.getSystemService(android.telecom.TelecomManager::class.java)
+    val granted = ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+    granted && tm != null && run { tm.placeCall(Uri.parse(telUri), Bundle()); true }
+} catch (_: SecurityException) {
+    false
+} catch (_: UnsupportedOperationException) {
+    false
+}
+
 /** Opens the text message to [number] with [body] written in; the driver taps send (sending by itself needs SEND_SMS). */
 fun TaskLauncher.message(number: String, body: String): Handoff {
+    if (!mayStartUi) return Handoff.Blocked
     val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number))).putExtra("sms_body", body)
     return if (start(i)) Handoff.NeedsTap else Handoff.NoApp
+}
+
+/**
+ * Whether this app may open another app's screen right now. Since Android 10 an app in the background may not (the start is dropped
+ * without an error), unless it is the home app, has a visible window, or may draw over other apps. When it cannot tell, it says yes:
+ * the old behaviour.
+ */
+object UiStarts {
+    fun allowed(ctx: Context): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
+        val me = ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }
+        me.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE ||
+            ctx.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true ||
+            Settings.canDrawOverlays(ctx)
+    }.getOrDefault(true)
 }

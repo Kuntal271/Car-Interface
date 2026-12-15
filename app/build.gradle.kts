@@ -60,7 +60,7 @@ android {
         create("demo") {
             initWith(getByName("release"))
             applicationIdSuffix = ".demo"
-            versionNameSuffix = "-demo"
+            versionNameSuffix = if (project.hasProperty("demoListener")) "-demo-media" else "-demo"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
             ndk { abiFilters.clear(); abiFilters += (project.findProperty("demoAbi") as String? ?: "arm64-v8a") }     // -PdemoAbi=x86_64: emulator smoke test
@@ -68,6 +68,8 @@ android {
             manifestPlaceholders["appLabel"] = "Cockpit Demo"
         }
     }
+    // -PdemoListener: the phone demo keeps the notification listener (src/demoListener), for a phone whose Play Protect is paused.
+    if (project.hasProperty("demoListener")) sourceSets.getByName("demo").manifest.srcFile("src/demoListener/AndroidManifest.xml")
 
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
@@ -79,6 +81,8 @@ android {
         unitTests.isIncludeAndroidResources = true     // Robolectric tests run against the merged manifest and resources
         // The demo film (DemoFilm.kt) renders only when asked: ./gradlew :app:testDebugUnitTest --tests '*DemoFilm*' -PdemoFilm=out.mp4
         unitTests.all {
+            // Every Robolectric class runs in one test JVM; with all the teams' suites the default 512 MB heap ran out part way through.
+            it.maxHeapSize = "2g"
             it.systemProperty("demoFilm", project.findProperty("demoFilm")?.toString().orEmpty())
             project.findProperty("demoFilmSeconds")?.let { s -> it.systemProperty("demoFilm.seconds", s.toString()) }
             project.findProperty("demoFilmTrace")?.let { _ -> it.systemProperty("demoFilm.trace", "1") }
@@ -86,6 +90,7 @@ android {
             project.findProperty("perfProbeScreens")?.let { p -> it.systemProperty("perfProbe.screens", p.toString()) }
             project.findProperty("perfProbeJfr")?.let { f -> it.jvmArgs("-XX:StartFlightRecording=filename=$f,settings=profile") }
             project.findProperty("phoneShot")?.let { d -> it.systemProperty("phoneShot", d.toString()) }
+            project.findProperty("megBench")?.let { d -> it.systemProperty("megBench", d.toString()) }       // MegBenchTest: live chat benchmark
             project.findProperty("engineWav")?.let { d -> it.systemProperty("engineWav", d.toString()) }      // EngineSoundSamples: one WAV per style
             // The monkey (MonkeyTest.kt): a short run is always on; -Pmonkey=<events per screen> makes it long, -PmonkeySeed=<n> picks other seeds.
             project.findProperty("monkey")?.let { n -> it.systemProperty("monkey", n.toString()) }
@@ -124,6 +129,10 @@ dependencies {
     // Meg's on-device wake word ("Hey Meg"): Vosk small model, downloaded at first run (docs/VOICE.md 3.2). JNA comes as an AAR.
     implementation(libs.vosk.android)
     implementation(libs.jna) { artifact { type = "aar" } }
+    // The split screen's map: MapLibre Native (open source, BSD) drawing OpenFreeMap's vector tiles, no key or account. The OpenGL ES
+    // build rather than the default Vulkan one: head units ship old, weak GPUs whose Vulkan drivers are the least tested. 13.0.x is the
+    // newest line built on the Kotlin 2.0 standard library; later ones pull in 2.2, a step for the whole app (and its compiler) first.
+    implementation("org.maplibre.gl:android-sdk-opengl:13.0.2")
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

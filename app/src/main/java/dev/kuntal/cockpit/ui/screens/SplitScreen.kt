@@ -1,7 +1,6 @@
 package dev.kuntal.cockpit.ui.screens
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,287 +13,566 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.GeoFix
+import dev.kuntal.cockpit.data.LatLon
 import dev.kuntal.cockpit.data.MapMath
-import dev.kuntal.cockpit.data.MediaFmt
 import dev.kuntal.cockpit.data.MediaSource
-import dev.kuntal.cockpit.data.MediaState
 import dev.kuntal.cockpit.data.NavGuide
-import dev.kuntal.cockpit.data.toggle
-import dev.kuntal.cockpit.ui.theme.CockpitFonts
+import dev.kuntal.cockpit.data.NavState
+import dev.kuntal.cockpit.data.Navigator
+import dev.kuntal.cockpit.data.NetFail
+import dev.kuntal.cockpit.data.Route
+import dev.kuntal.cockpit.data.RouteProgress
+import dev.kuntal.cockpit.data.RouteWords
+import dev.kuntal.cockpit.data.SpeedUnit
+import dev.kuntal.cockpit.data.Step
+import dev.kuntal.cockpit.data.Turn
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
-import dev.kuntal.cockpit.ui.components.LiveTxt
 import dev.kuntal.cockpit.ui.components.PillBtn
-import dev.kuntal.cockpit.ui.components.SegSlider
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
 import dev.kuntal.cockpit.ui.components.pill
-import dev.kuntal.cockpit.ui.components.roundBtn
 import dev.kuntal.cockpit.ui.components.tap
+import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
+import dev.kuntal.cockpit.ui.theme.LocalSettings
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlin.math.ceil
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.roundToInt
-import kotlin.math.sin
 
-/** Map tiles, from wherever the app keeps them: null while one is still on its way ([loaded] ticks when it arrives). */
-interface MapTiles {
-    val loaded: StateFlow<Int>
-    fun tile(z: Int, x: Int, y: Int, dark: Boolean): ImageBitmap?
+/**
+ * The location permission and the GPS, which runs while the map is on screen. [enabled] is Android's own location switch;
+ * [openSettings] opens it.
+ */
+class LocationAccess(
+    val allowed: () -> Boolean,
+    val ask: () -> Unit,
+    val start: () -> Boolean,
+    val stop: () -> Unit,
+    val enabled: () -> Boolean = { true },
+    val openSettings: () -> Unit = {},
+)
+
+/** Whether the map has drawn: [Offline] when its style could not be loaded (no signal on a first run) and the sketch stands in. */
+enum class MapStatus { Loading, Ready, Offline }
+
+/**
+ * Where the map looks, shared by the screen's buttons and the map's own gestures: the zoom, and whether it follows the car ([follow]
+ * goes false when the driver drags the map, and Recentre sets it back). [touches] counts the driver's drags, so the map can come
+ * back to the car on its own a while after the last one. Lives as long as the app, so the zoom is kept between visits.
+ */
+@Stable
+class MapCamera {
+    var zoom by mutableDoubleStateOf(MapMath.DRIVE_ZOOM)
+    var follow by mutableStateOf(true)
+    var status by mutableStateOf(MapStatus.Loading)
+    var touches by mutableIntStateOf(0)
+
+    fun zoomBy(d: Double) { zoom = (zoom + d).coerceIn(MapMath.MIN_ZOOM, MapMath.MAX_ZOOM) }
 }
 
-/** The location permission and the GPS, which runs only while the map is on screen. */
-class LocationAccess(val allowed: () -> Boolean, val ask: () -> Unit, val start: () -> Boolean, val stop: () -> Unit)
+/** The map's colours, from the palette: the route, its darker edge, the car and destination, and the sketch's land and streets. */
+@Immutable
+data class MapInk(val route: Color, val casing: Color, val car: Color, val carEdge: Color, val land: Color, val street: Color)
 
-/** What the map side needs: where the car is, Google Maps' next turn (with its arrow image), tiles, the GPS, and full Google Maps. */
+/**
+ * What the map draws: the car, day or night, the part of the route still ahead and the destination, and whether to lean the view
+ * forward the way a navigating map does ([tilt]).
+ */
+@Immutable
+data class MapScene(
+    val fix: GeoFix?,
+    val night: Boolean,
+    val route: List<LatLon> = emptyList(),
+    val destination: LatLon? = null,
+    val tilt: Boolean = false,
+    val ink: MapInk,
+)
+
+/**
+ * The map itself, behind an interface so the screen does not care what draws it: MapLibre (vector tiles, GPU) on the unit, and
+ * [SketchMap] where the GPU map cannot run (Robolectric screenshot tests) or has nothing to draw yet (offline on a first run).
+ */
+@Stable
+interface MapSurface {
+    @Composable
+    fun Map(scene: MapScene, camera: MapCamera, modifier: Modifier)
+}
+
+/** What the map side needs: where the car is, Google Maps' next turn (with its arrow image), the map, the GPS, our own navigation. */
 class SplitMap(
     val fix: StateFlow<GeoFix?>,
     val guide: StateFlow<NavGuide?>,
     val arrow: StateFlow<Bitmap?>,
-    val tiles: MapTiles,
+    val surface: MapSurface,
     val location: LocationAccess,
+    val nav: Navigator,
     val openMaps: () -> Unit,
-)
+    val voiceMuted: StateFlow<Boolean> = MutableStateFlow(false),
+    val toggleVoice: () -> Unit = {},
+) {
+    val camera = MapCamera()
+}
 
 /**
- * Maps and music side by side, drawn by this app: a minimal map that follows the car with Google Maps' next turn on top (Maps itself
- * navigates in the background, voice included), and a minimal player for YouTube Music. Nothing is opened in a window.
+ * Maps and music side by side, drawn by this app: an open map (OpenStreetMap data) that follows the car, with turn-by-turn either from
+ * Google Maps' notification (when Maps navigates, voice included) or from the open router, and a minimal player for YouTube Music.
+ * [askDestination] has Meg ask where to (by voice, the way to choose a place while driving). [grantAccess] asks for the notification access the player needs.
  */
 @Composable
 fun SplitScreen(
     map: SplitMap,
     media: MediaSource?,
     modifier: Modifier = Modifier,
+    night: Boolean = false,
     grantAccess: () -> Unit = {},
+    askDestination: () -> Unit = {},
     openMusic: () -> Unit,
 ) = Box(modifier.fillMaxSize()) {
-    Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(24.dp))) { MapSide(map) }
+    Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(24.dp))) { MapSide(map, night, askDestination) }
     Box(Modifier.at(MUSIC_X, TOP).size(MUSIC_W.dp, H.dp).card()) { MusicSide(media, grantAccess, openMusic) }
 }
 
 @Composable
-private fun MapSide(m: SplitMap) = Box(Modifier.fillMaxSize()) {
-    val p = LocalPalette.current
-    var allowed by remember { mutableStateOf(m.location.allowed()) }
+private fun MapSide(m: SplitMap, night: Boolean, askDestination: () -> Unit) = Box(Modifier.fillMaxSize()) {
+    val loc = rememberLocation(m.location)
+    LaunchedEffect(Unit) { m.camera.follow = true }          // a visit starts on the car, wherever the map was left
+    val gps by m.fix.collectAsStateWithLifecycle()
+    // A fix that is not a place on the earth (a broken GPS, a mock-location app) is no fix: drawn, it would hang the sketch's street
+    // grid (a step too small to move a huge number) and throw inside MapLibre.
+    val fix = gps?.takeIf { it.at.valid }
+    val nav by m.nav.state.collectAsStateWithLifecycle()
+    val guide by m.guide.collectAsStateWithLifecycle()
+    var searching by remember { mutableStateOf(false) }
+    SearchFollowsNav(m.nav, nav) { searching = it }
+    val g = guide
+    AutoRecentre(m.camera, nav is NavState.Guiding || g != null)
+    LaunchedEffect(nav is NavState.Guiding) { if (nav is NavState.Guiding) m.camera.follow = true }
+    // While Google Maps navigates its card is the one to follow: our line would only disagree with it.
+    val scene = scene(fix, if (g != null) NavState.Idle else nav, night)
+    m.surface.Map(scene, m.camera, Modifier.fillMaxSize())
+    if (m.camera.status == MapStatus.Offline) SketchMap.Map(scene, m.camera, Modifier.fillMaxSize())
+    if (searching) SearchPanel(m.nav, fix, askDestination, { searching = false })
+    else Chrome(m, nav, g, fix, loc, askDestination) { searching = true }
+}
+
+/** Whether location is allowed and switched on, checked again each time the screen resumes (the dialog and Settings return so). */
+private class LocationState(val allowed: Boolean, val enabled: Boolean)
+
+@Composable
+private fun rememberLocation(access: LocationAccess): LocationState {
+    var allowed by remember { mutableStateOf(access.allowed()) }
+    var enabled by remember { mutableStateOf(access.enabled()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {                    // the permission dialog returns through a resume
-        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) allowed = m.location.allowed() }
+    DisposableEffect(lifecycle) {
+        val o = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) { allowed = access.allowed(); enabled = access.enabled() }
+        }
         lifecycle.addObserver(o)
         onDispose { lifecycle.removeObserver(o) }
     }
     DisposableEffect(allowed) {
-        if (allowed) m.location.start()
-        onDispose { m.location.stop() }
+        if (allowed) access.start()
+        onDispose { access.stop() }
     }
-    var zoom by rememberSaveable { mutableIntStateOf(MapMath.DRIVE_ZOOM) }
-    MapCanvas(m, zoom)
-    TurnCard(m)
-    PillBtn(16, H - 72, 196, "Google Maps", m.openMaps, h = 56, ic = Ic.Nav, size = 19)
-    ZoomBtn(MAP_W - 16 - 56 - 12 - 56, Ic.Minus) { zoom = (zoom - 1).coerceAtLeast(MapMath.MIN_ZOOM) }
-    ZoomBtn(MAP_W - 16 - 56, Ic.Plus) { zoom = (zoom + 1).coerceAtMost(MapMath.MAX_ZOOM) }
-    Txt("Map: Esri", 13, 16, p.dim, Modifier.at(MAP_W / 2 - 40, H - 22).width(80.dp), align = TextAlign.Center)
-    if (!allowed) {
-        Box(Modifier.at(MAP_W / 2 - 230, H / 2 - 90).size(460.dp, 180.dp).card()) {
-            Txt("Allow location so the map follows the car", 21, 26, p.text, Modifier.at(24, 26).width(412.dp), weight = FontWeight.SemiBold)
-            PillBtn(24, 96, 412, "Allow location", m.location.ask, primary = true)
+    return LocationState(allowed, enabled)
+}
+
+/**
+ * The search panel follows the drive: a drive started elsewhere (Meg, by voice) closes it, since it would hide the turn card and End;
+ * places found elsewhere (Meg's "find a petrol pump", or a name with several matches) open it, for the driver to pick one.
+ */
+@Composable
+private fun SearchFollowsNav(nav: Navigator, state: NavState, open: (Boolean) -> Unit) {
+    val setOpen by rememberUpdatedState(open)
+    val goingTo = goingTo(state)
+    LaunchedEffect(goingTo) { if (goingTo != null) setOpen(false) }
+    val asked by nav.search.collectAsStateWithLifecycle()
+    LaunchedEffect(asked.results) { if (asked.results.isNotEmpty() && goingTo(state) == null) setOpen(true) }
+}
+
+/** Everything over the map but the search: buttons, the top card, notes under it, the bottom bar and the location cards. */
+@Composable
+private fun Chrome(
+    m: SplitMap, nav: NavState, g: NavGuide?, fix: GeoFix?, loc: LocationState, askDestination: () -> Unit, search: () -> Unit,
+) = Box(Modifier.fillMaxSize()) {
+        if (loc.allowed && fix != null) MapButtons(m.camera, true)
+        Attribution(m.camera.status)
+        val cardH = when {
+            g != null -> { GoogleTurnCard(g, m.arrow, m.openMaps); TURN_H }
+            nav != NavState.Idle -> { NavCard(nav, m); if (nav is NavState.Guiding) TURN_H else STATUS_H }
+            loc.allowed -> { WhereTo(askDestination, search); WHERE_H }
+            else -> 0
+        }
+        Notes(m, nav, g, fix, loc.allowed && loc.enabled, 16 + cardH + 8)
+        BottomBar(m, nav, fix, g)
+        if (!loc.allowed) LocationAsk(m.location.ask) else if (!loc.enabled) LocationOff(m.location.openSettings)
+    }
+
+/** Brings the map back to the car ten seconds after the driver last dragged it, while there is a route to follow. */
+@Composable
+private fun AutoRecentre(camera: MapCamera, navigating: Boolean) {
+    LaunchedEffect(camera.follow, camera.touches, navigating) {
+        if (camera.follow || !navigating) return@LaunchedEffect
+        delay(RECENTRE_MS)
+        camera.follow = true
+    }
+}
+
+private fun goingTo(s: NavState) = when (s) {
+    is NavState.Guiding -> s.route.to
+    is NavState.Planning -> s.to
+    is NavState.Failed -> s.to
+    else -> null
+}
+
+/** The scene for this fix and drive: the route is cut at the car, so only the road still ahead is drawn. */
+@Composable
+private fun scene(fix: GeoFix?, nav: NavState, night: Boolean): MapScene {
+    val p = LocalPalette.current
+    val ink = remember(p, night) {
+        MapInk(route = if (night) p.sky else p.blue, casing = p.bg, car = p.cyan, carEdge = p.bg, land = p.bg, street = p.s2)
+    }
+    val route = (nav as? NavState.Guiding)?.route
+    val progress = (nav as? NavState.Guiding)?.progress
+    val ahead = remember(route, progress?.segment, fix?.lat, fix?.lon) { ahead(route, progress, fix) }
+    val dest = when (nav) {
+        is NavState.Guiding -> nav.route.to.at
+        is NavState.Planning -> nav.to.at
+        is NavState.Failed -> nav.to.at
+        else -> null
+    }
+    return MapScene(fix, night, ahead, dest, tilt = route != null, ink = ink)
+}
+
+private fun ahead(route: Route?, progress: RouteProgress?, fix: GeoFix?): List<LatLon> {
+    if (route == null || route.points.size < 2) return emptyList()
+    if (progress == null || fix == null || progress.offM > RouteProgress.OFF_ROUTE_M) return route.points
+    val i = progress.segment.coerceIn(0, route.points.size - 2)
+    val a = route.points[i]
+    val b = route.points[i + 1]
+    val (t, _) = MapMath.onSegment(fix.at, a, b)
+    val snap = LatLon(a.lat + (b.lat - a.lat) * t, a.lon + (b.lon - a.lon) * t)
+    return listOf(snap) + route.points.subList(i + 1, route.points.size)
+}
+
+/** Zoom out, zoom in, and Recentre once the map was dragged away from the car. */
+@Composable
+private fun MapButtons(camera: MapCamera, hasFix: Boolean) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    val x = MAP_W - 16 - BTN
+    if (!camera.follow && hasFix) {
+        Row(
+            Modifier.at(MAP_W - 16 - RECENTRE_W, BOTTOM_Y - BTN - 12).size(RECENTRE_W.dp, BTN.dp).pill(fill = p.accent).tap { camera.follow = true },
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Ic.Nav, 24, p.onAccent)
+            Txt("Recentre", 20, 24, p.onAccent, weight = FontWeight.SemiBold)
         }
     }
+    MapBtn(x - BTN - 12, Ic.Minus, "Zoom out") { camera.zoomBy(-1.0) }
+    MapBtn(x, Ic.Plus, "Zoom in") { camera.zoomBy(1.0) }
 }
 
 @Composable
-private fun ZoomBtn(x: Int, ic: Ic, onTap: () -> Unit) {
+private fun MapBtn(x: Int, ic: Ic, label: String, onTap: () -> Unit) {
     val p = LocalPalette.current
-    Box(Modifier.at(x, H - 72).size(56.dp).roundBtn().tap(onTap), contentAlignment = Alignment.Center) { Icon(ic, 26, p.text) }
+    Box(
+        Modifier.at(x, BOTTOM_Y).size(BTN.dp).pill(fill = p.s2, border = p.hair).tap(onTap).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(ic, 26, p.text) }
 }
 
-/** The map: tiles around the car, turned so the road ahead points up once the car moves, and the car's arrow. */
+/** The data's licence asks for this line wherever the map shows. */
 @Composable
-private fun MapCanvas(m: SplitMap, zoom: Int) {
+private fun Attribution(status: MapStatus) {
     val p = LocalPalette.current
-    val dark = p.bg.luminance() < DARK_LUMINANCE
-    val fix = m.fix.collectAsStateWithLifecycle()
-    val loaded = m.tiles.loaded.collectAsStateWithLifecycle()
-    Canvas(Modifier.fillMaxSize()) {
-        loaded.value                                         // a tile arrived: draw again
-        val f = fix.value ?: MapMath.FALLBACK
-        val scale = density                                  // one tile pixel is one dp
-        val car = Offset(size.width / 2, size.height * CAR_Y)
-        val heading = f.bearing?.takeIf { (f.speedMps ?: 0f) > MOVING_MPS }
-        val reach = hypot(size.width / 2, size.height * CAR_Y).toDouble() / scale * 2   // covers the view however it turns
-        drawRect(p.s1)
-        rotate(-(heading ?: 0f), car) {
-            val px = ceil(MapMath.TILE * scale).toInt()
-            for (t in MapMath.visible(f, zoom, reach, reach)) {
-                val img = m.tiles.tile(t.z, t.x, t.y, dark) ?: continue
-                val at = IntOffset((car.x + t.left * scale).roundToInt(), (car.y + t.top * scale).roundToInt())
-                drawImage(img, dstOffset = at, dstSize = IntSize(px, px))
+    val text = if (status == MapStatus.Offline) "© OpenStreetMap contributors" else "© OpenFreeMap  © OpenMapTiles  © OpenStreetMap contributors"
+    Box(Modifier.at(0, H - 32).width(MAP_W.dp), contentAlignment = Alignment.Center) {
+        Txt(text, 12, 16, p.dim, Modifier.pill(fill = p.bg.copy(alpha = .7f)).padding(horizontal = 10.dp, vertical = 2.dp), maxLines = 1)
+    }
+}
+
+@Composable
+private fun LocationAsk(ask: () -> Unit) {
+    val p = LocalPalette.current
+    Box(Modifier.at(MAP_W / 2 - 250, H / 2 - 100).size(500.dp, 200.dp).card()) {
+        Icon(Ic.Nav, 28, p.cyan, Modifier.at(24, 30))
+        Txt("Allow location", 26, 32, p.text, Modifier.at(64, 28), CockpitFonts.Condensed, FontWeight.SemiBold)
+        Txt("The map follows the car and guides you to places.", 19, 24, p.dim, Modifier.at(24, 72).width(452.dp), maxLines = 2)
+        PillBtn(24, 120, 452, "Allow location", ask, primary = true)
+    }
+}
+
+@Composable
+private fun LocationOff(open: () -> Unit) {
+    val p = LocalPalette.current
+    Box(Modifier.at(MAP_W / 2 - 250, H / 2 - 100).size(500.dp, 200.dp).card()) {
+        Icon(Ic.Nav, 28, p.warn, Modifier.at(24, 30))
+        Txt("Location is off", 26, 32, p.text, Modifier.at(64, 28), CockpitFonts.Condensed, FontWeight.SemiBold)
+        Txt("Turn it on in Android's settings so the map can find the car.", 19, 24, p.dim, Modifier.at(24, 72).width(452.dp), maxLines = 2)
+        PillBtn(24, 120, 452, "Open location settings", open, primary = true)
+    }
+}
+
+/**
+ * The idle top bar: Set destination (Meg asks where to and talks it through: the way to pick a place while driving) and Where to?,
+ * the typed search for when the car is parked.
+ */
+@Composable
+private fun WhereTo(askDestination: () -> Unit, onTap: () -> Unit) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.at(16, 16).size(SET_W.dp, WHERE_H.dp).pill(fill = p.accent).tap(askDestination).padding(horizontal = 22.dp)
+            .semantics { contentDescription = "Set destination with Meg" },
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Ic.Mic, 24, p.onAccent)
+        Txt("Set destination", 22, 26, p.onAccent, weight = FontWeight.SemiBold, maxLines = 1)
+    }
+    Row(
+        Modifier.at(16 + SET_W + 12, 16).size(WHERE_W.dp, WHERE_H.dp).pill(fill = p.s2, border = p.hair).tap(onTap).padding(horizontal = 22.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Ic.Search, 24, p.cyan)
+        Txt("Where to?", 22, 26, p.text, weight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/**
+ * Small notes under the top card, one at a time, most useful first: a turn coming straight after the next, our drive paused while
+ * Google Maps navigates, rerouting or no signal, the map waiting for internet, and the GPS still looking for the car.
+ */
+@Composable
+private fun Notes(m: SplitMap, nav: NavState, google: NavGuide?, fix: GeoFix?, located: Boolean, y: Int) {
+    val p = LocalPalette.current
+    val g = nav as? NavState.Guiding
+    val then = g?.let { thenStep(it.route, it.progress) }
+    when {
+        google != null && nav != NavState.Idle -> Note(y, "Your route is paused while Google Maps guides", p.dim, "End", m.nav::stop)
+        g?.rerouting == true -> Note(y, "Finding a new route…", p.cyan)
+        g?.offline == true -> Note(y, "No signal: following the last route", p.warn, warn = true)
+        then != null -> Note(y, "Then", p.text, turn = then.turn)
+        m.camera.status == MapStatus.Offline -> Note(y, "The map needs internet once to load. Routes still work.", p.dim)
+        located && fix == null -> Note(y, "Finding your location…", p.dim)
+    }
+}
+
+/** The step after the next one, when it comes so soon after it (under 150 m) that the driver should know now. */
+private fun thenStep(route: Route, progress: RouteProgress?): Step? {
+    val next = progress?.next ?: return null
+    val i = route.steps.indexOf(next)
+    val after = route.steps.getOrNull(i + 1) ?: return null
+    if (after.turn == Turn.Arrive || i < 0) return null
+    val gap = route.along.getOrElse(after.pointIndex) { 0.0 } - route.along.getOrElse(next.pointIndex) { 0.0 }
+    return after.takeIf { gap in 0.0..THEN_M }
+}
+
+@Composable
+private fun Note(y: Int, text: String, color: Color, action: String? = null, onAction: () -> Unit = {}, warn: Boolean = false, turn: Turn? = null) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.at(16, y).height(if (action != null) (BTN + 8).dp else NOTE_H.dp)
+            .pill(fill = if (warn) p.warn.copy(alpha = .16f) else p.s2, border = if (warn) p.warn.copy(alpha = .4f) else p.hair)
+            .padding(start = 18.dp, end = if (action != null) 4.dp else 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Txt(text, 18, 22, color, weight = FontWeight.SemiBold, maxLines = 1)
+        if (turn != null) TurnArrow(turn, p.text, Modifier.size(28.dp))
+        if (action != null) {
+            Box(Modifier.size(112.dp, BTN.dp).pill(fill = p.s3, border = p.hair).tap(onAction), contentAlignment = Alignment.Center) {
+                Txt(action, 20, 24, p.text, weight = FontWeight.SemiBold)
             }
         }
-        if (fix.value != null) drawCar(car, if (heading != null) 0f else f.bearing ?: 0f, p.cyan, p.bg)
     }
 }
 
-private fun DrawScope.drawCar(at: Offset, deg: Float, fill: Color, edge: Color) {
-    val r = CAR_R * density
-    val a = Math.toRadians(deg.toDouble())
-    fun pt(angle: Double, len: Float) = Offset(at.x + (len * sin(a + angle)).toFloat(), at.y - (len * cos(a + angle)).toFloat())
-    val path = Path().apply {
-        val tip = pt(0.0, r); moveTo(tip.x, tip.y)
-        val right = pt(Math.toRadians(WING_DEG), r); lineTo(right.x, right.y)
-        val back = pt(Math.PI, r * NOTCH); lineTo(back.x, back.y)
-        val left = pt(-Math.toRadians(WING_DEG), r); lineTo(left.x, left.y)
-        close()
-    }
-    drawPath(path, fill)
-    drawPath(path, edge, style = Stroke(width = 3 * density))
-}
-
-/** Google Maps' next turn, big; or, when Maps is not navigating, how to start. A tap opens Google Maps itself. */
+/** The bottom bar: the trip (time, distance, arrival) and End or Maps while navigating; Google Maps when idle. */
 @Composable
-private fun TurnCard(m: SplitMap) {
-    val p = LocalPalette.current
-    val guide by m.guide.collectAsStateWithLifecycle()
-    val arrow by m.arrow.collectAsStateWithLifecycle()
-    val image = remember(arrow) { arrow?.asImageBitmap() }
-    val g = guide
-    if (g == null) {
-        Row(
-            Modifier.at(16, 16).height(52.dp).pill(fill = p.s1, border = p.hair).padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Ic.Nav, 22, p.cyan)
-            Txt("Not navigating. Say “Hey Meg, navigate to…”", 19, 23, p.text)
+private fun BottomBar(m: SplitMap, nav: NavState, fix: GeoFix?, google: NavGuide?) {
+    val g = nav as? NavState.Guiding
+    val progress = g?.progress ?: g?.route?.let { r -> fix?.let { RouteProgress.of(r, it.at) } }
+    when {
+        google != null -> TripBar(google.etaLead, "Google Maps", google.etaRest, "Open Maps", m.openMaps)
+        g != null && progress != null -> {
+            val miles = LocalSettings.current.speedUnit == SpeedUnit.MPH
+            val sub = listOf(RouteWords.distance(progress.leftM, miles), arrival(progress.leftS)).filter { it.isNotEmpty() }.joinToString(" · ")
+            TripBar(RouteWords.duration(progress.leftS), g.route.to.name, sub, "End", m.nav::stop)
         }
-        return
+        nav == NavState.Idle -> PillBtn(16, BOTTOM_Y, 210, "Google Maps", m.openMaps, h = BTN, ic = Ic.Nav, size = 19)
     }
-    Box(Modifier.at(16, 16).size((MAP_W - 32).dp, TURN_H.dp).card().tap(m.openMaps)) {
+}
+
+/** "21:41", or "9:41" on a 12-hour clock: re-read every minute, so the arrival time moves on while the car waits in traffic. */
+@Composable
+private fun arrival(leftS: Double): String {
+    val minute by produceState(nowMinute()) {
+        while (true) { delay(MINUTE_MS - System.currentTimeMillis() % MINUTE_MS); value = nowMinute() }
+    }
+    val at = RouteWords.arrival(minute, leftS) ?: return ""
+    return Fmt.clock(at / 60, at % 60, LocalSettings.current.clock)
+}
+
+private fun nowMinute() = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+
+/** The trip: time left big, then where to (the destination) over how far and when, and one button. */
+@Composable
+private fun TripBar(lead: String?, where: String, sub: String?, action: String, onAction: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.at(16, BOTTOM_Y - 4).size(TRIP_W.dp, TRIP_H.dp).pill(fill = p.s1, border = p.hair).padding(start = 24.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (lead != null) Txt(lead, 30, 34, p.cyan, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, maxLines = 1)
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+            Txt(where, 20, 24, p.text, weight = FontWeight.SemiBold, maxLines = 1)
+            if (sub != null) Txt(sub, 18, 22, p.text.copy(alpha = .8f), maxLines = 1)
+        }
+        val w = if (action.length > SHORT_LABEL) 136 else 112
+        Box(Modifier.size(w.dp, BTN.dp).pill(fill = p.s3, border = p.hair).tap(onAction), contentAlignment = Alignment.Center) {
+            Txt(action, 20, 24, p.text, weight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** Google Maps' next turn, big. A tap opens Google Maps itself. */
+@Composable
+private fun GoogleTurnCard(g: NavGuide, arrow: StateFlow<Bitmap?>, openMaps: () -> Unit) {
+    val p = LocalPalette.current
+    val bmp by arrow.collectAsStateWithLifecycle()
+    val image = remember(bmp) { bmp?.asImageBitmap() }
+    Box(Modifier.at(16, 16).size(CARD_W.dp, TURN_H.dp).card().tap(openMaps)) {
         if (image != null) {
-            Image(image, "Next turn", Modifier.at(20, 22).size(96.dp), colorFilter = ColorFilter.tint(p.text))
+            Image(image, "Next turn", Modifier.at(24, 20).size(88.dp), colorFilter = ColorFilter.tint(p.text))
         } else {
-            Icon(Ic.Nav, 72, p.text, Modifier.at(32, 34))
+            val turn = g.turn
+            if (turn != null) TurnArrow(turn, p.text, Modifier.at(24, 20).size(88.dp)) else Icon(Ic.Nav, 64, p.text, Modifier.at(36, 32))
         }
-        val textX = 136
-        val textW = MAP_W - 32 - textX - 20
-        g.distance?.let { Txt(it, 46, 50, p.text, Modifier.at(textX, 12), CockpitFonts.Condensed, FontWeight.SemiBold) }
-        Txt(g.instruction, 22, 26, p.text, Modifier.at(textX, if (g.distance != null) 64 else 26).width(textW.dp), maxLines = 2)
-        g.eta?.let { Txt(it, 19, 23, p.cyan, Modifier.at(textX, TURN_H - 36).width(textW.dp), weight = FontWeight.SemiBold, maxLines = 1) }
+        TurnText(g.distance, g.instruction, p.text)
     }
 }
 
-/** The player: what plays, where it is, and the three buttons that matter while driving. */
+/** The distance and the instruction, laid out the same for Google's turn and ours. */
 @Composable
-private fun MusicSide(media: MediaSource?, grantAccess: () -> Unit, openMusic: () -> Unit) = Box(Modifier.fillMaxSize()) {
+private fun TurnText(distance: String?, instruction: String, color: Color) = Box(Modifier.fillMaxSize()) {
+    val textX = 136
+    val textW = CARD_W - textX - 24 - BTN - 16
+    distance?.let { Txt(it, 50, 56, color, Modifier.at(textX, 14).width(textW.dp), CockpitFonts.Condensed, FontWeight.SemiBold, maxLines = 1) }
+    Txt(instruction, 22, 26, color, Modifier.at(textX, if (distance != null) 70 else 38).width(textW.dp), maxLines = 2)
+}
+
+/** Our own navigation's card: the next turn while guiding, or what is happening (finding a route, failed, arrived). */
+@Composable
+private fun NavCard(s: NavState, m: SplitMap) {
+    val nav = m.nav
+    val h = if (s is NavState.Guiding) TURN_H else STATUS_H
+    Box(Modifier.at(16, 16).size(CARD_W.dp, h.dp).card()) {
+        when (s) {
+            is NavState.Guiding -> { GuideTurn(s); VoiceButton(m) }
+            is NavState.Planning -> StatusCard(null, if (s.waitingForGps) "Waiting for GPS…" else "Finding a route…", "to ${s.to.name}", "Cancel", nav::stop)
+            is NavState.Failed -> StatusCard(Ic.Warn, failText(s.why), "to ${s.to.name}", "Cancel", nav::stop, "Retry", nav::retry)
+            is NavState.Arrived -> StatusCard(Ic.Flag, "You have arrived", s.to.name, "Done", nav::stop)
+            NavState.Idle -> Unit
+        }
+    }
+}
+
+/** Our spoken directions on or off, at the turn card's right edge where the driver's hand finds it. */
+@Composable
+private fun VoiceButton(m: SplitMap) {
     val p = LocalPalette.current
-    Row(Modifier.at(28, 26), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Ic.Music, 22, p.dim)
-        Txt("YouTube Music", 19, 23, p.dim, weight = FontWeight.SemiBold)
-    }
-    val none = remember { kotlinx.coroutines.flow.MutableStateFlow<MediaState?>(null) }
-    val st = (media?.state ?: none).collectAsStateWithLifecycle()
-    val hasTrack by remember { derivedStateOf { st.value?.track != null } }
-    if (media?.needsAccess == true) {          // Android shows other apps' players only to an app with notification access
-        Txt("Allow music access", 36, 42, p.text, Modifier.at(28, 230).width(328.dp), CockpitFonts.Condensed, FontWeight.SemiBold, maxLines = 2)
-        Txt("Turn on notification access for Cockpit once; then YouTube Music shows and plays here.", 19, 24, p.dim,
-            Modifier.at(28, 320).width(328.dp), maxLines = 3)
-        PillBtn(28, 410, 328, "Allow access", grantAccess, ic = Ic.Key, primary = true)
-        return@Box
-    }
-    if (media == null || !hasTrack) {
-        Txt("Nothing playing", 40, 46, p.text, Modifier.at(28, 250).width(328.dp), CockpitFonts.Condensed, FontWeight.SemiBold)
-        Txt("Start a song in YouTube Music and it shows up here.", 19, 24, p.dim, Modifier.at(28, 306).width(328.dp), maxLines = 2)
-        PillBtn(28, 380, 328, "Open YouTube Music", openMusic, ic = Ic.Music, primary = true)
-        return@Box
-    }
-    Track(st)
-    Transport(media, st)
-    UpNext(st)
+    val muted by m.voiceMuted.collectAsStateWithLifecycle()
+    Box(
+        Modifier.at(CARD_W - 24 - BTN, (TURN_H - BTN) / 2).size(BTN.dp).pill(fill = p.s2, border = p.hair).tap(m.toggleVoice)
+            .semantics { contentDescription = if (muted) "Turn directions voice on" else "Mute directions voice" },
+        contentAlignment = Alignment.Center,
+    ) { Icon(if (muted) Ic.Mute else Ic.Vol, 26, if (muted) p.warn else p.text) }
 }
 
 @Composable
-private fun Track(st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
+private fun GuideTurn(s: NavState.Guiding) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
-    val cond = CockpitFonts.Condensed
-    Box(Modifier.at(28, 70).size(328.dp, 160.dp), contentAlignment = Alignment.BottomStart) {
-        val title by remember { derivedStateOf { st.value?.track?.title.orEmpty() } }
-        Txt(title, 44, 46, p.text, Modifier.width(328.dp), cond, FontWeight.SemiBold, maxLines = 3)
-    }
-    LiveTxt({ st.value?.track?.artist.orEmpty() }, 24, 28, p.dim, Modifier.at(28, 242).width(328.dp), cond, FontWeight.SemiBold)
-    SegSlider(28, 300, 328, 10, 30, frac = { st.value?.progress?.toFloat() ?: 0f })
-    LiveTxt({ MediaFmt.clock(st.value?.positionSec ?: 0) }, 19, 23, p.dim, Modifier.at(28, 322), cond, tnum = true)
-    LiveTxt(
-        { MediaFmt.clock(st.value?.track?.durationSec ?: 0) }, 19, 23, p.dim, Modifier.at(206, 322).width(150.dp), cond,
-        align = TextAlign.End, tnum = true,
-    )
+    val miles = LocalSettings.current.speedUnit == SpeedUnit.MPH
+    val step = s.progress?.next ?: s.route.steps.getOrNull(1)
+    val color = if (s.rerouting) p.dim else p.text                // the old instruction may no longer be right
+    TurnArrow(step?.turn ?: Turn.Straight, color, Modifier.at(24, 20).size(88.dp))
+    TurnText(s.progress?.let { RouteWords.distance(it.toNextM, miles) }, step?.instruction ?: "Follow the route", color)
 }
 
-@Composable
-private fun Transport(media: MediaSource, st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
-    val p = LocalPalette.current
-    val playing by remember { derivedStateOf { st.value?.playing == true } }
-    Box(Modifier.at(28, BTN_Y).size(BTN_W.dp, BTN_H.dp).roundBtn().tap { media.prev() }) { Icon(Ic.Prev, 32, p.text, Modifier.at(32, 28)) }
-    Box(Modifier.at(144, BTN_Y).size(BTN_W.dp, BTN_H.dp).roundBtn(primary = true).tap { media.toggle() }) {
-        Icon(if (playing) Ic.Pause else Ic.Play, 42, p.onAccent, Modifier.at(27, 23))
-    }
-    Box(Modifier.at(260, BTN_Y).size(BTN_W.dp, BTN_H.dp).roundBtn().tap { media.next() }) { Icon(Ic.Next, 32, p.text, Modifier.at(32, 28)) }
+private fun failText(why: NetFail) = when (why) {
+    NetFail.Offline -> "No internet · retrying…"
+    NetFail.Server -> "Route service is down"
+    NetFail.NotFound -> "No driving route"
 }
 
+/** A status in the top card: an icon (a spinner while [ic] is null), what is happening, and one or two buttons, the main one right. */
 @Composable
-private fun UpNext(st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
+private fun StatusCard(
+    ic: Ic?, title: String, detail: String, action: String, onAction: () -> Unit, primary: String? = null, onPrimary: () -> Unit = {},
+) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
-    val next by remember { derivedStateOf { st.value?.let { s -> s.queue.getOrNull(s.index + 1) } } }
-    val n = next ?: return@Box
-    Txt("Up next", 18, 22, p.dim, Modifier.at(28, 520), weight = FontWeight.SemiBold)
-    Txt(n.title, 22, 27, p.text, Modifier.at(28, 548).width(328.dp), weight = FontWeight.SemiBold, maxLines = 1)
-    Txt(n.artist, 19, 23, p.dim, Modifier.at(28, 578).width(328.dp), maxLines = 1)
+    if (ic != null) Icon(ic, 40, if (ic == Ic.Warn) p.warn else p.cyan, Modifier.at(24, 36)) else Spinner(p.cyan, Modifier.at(26, 38).size(36.dp))
+    val buttons = if (primary != null) 2 * STATUS_BTN + 12 else STATUS_BTN
+    val textW = CARD_W - 88 - 24 - buttons - 16
+    Txt(title, 26, 32, p.text, Modifier.at(88, 22).width(textW.dp), CockpitFonts.Condensed, FontWeight.SemiBold, maxLines = 1)
+    Txt(detail, 19, 24, p.dim, Modifier.at(88, 58).width(textW.dp), maxLines = 1)
+    var x = CARD_W - 24 - STATUS_BTN
+    if (primary != null) {
+        PillBtn(x, (STATUS_H - BTN) / 2, STATUS_BTN, primary, onPrimary, h = BTN, primary = true, size = 20)
+        x -= STATUS_BTN + 12
+    }
+    PillBtn(x, (STATUS_H - BTN) / 2, STATUS_BTN, action, onAction, h = BTN, size = 20)
 }
 
 private const val TOP = 80
-private const val H = 696
+internal const val H = 696
 private const val MAP_X = 24
-private const val MAP_W = 720
+internal const val MAP_W = 720
 private const val MUSIC_X = MAP_X + MAP_W + 16
 private const val MUSIC_W = 384
-private const val TURN_H = 160
-private const val BTN_Y = 392
-private const val BTN_W = 96
-private const val BTN_H = 88
-private const val CAR_Y = 0.64f                 // the car sits low, so more of the road ahead shows
-private const val CAR_R = 18f
-private const val WING_DEG = 140.0
-private const val NOTCH = 0.45f
-private const val MOVING_MPS = 2f               // under ~7 km/h the GPS heading wanders: the map stays north-up
-private const val DARK_LUMINANCE = 0.5f
+internal const val CARD_W = MAP_W - 32
+private const val TURN_H = 128
+private const val STATUS_H = 112
+private const val STATUS_BTN = 136
+internal const val BTN = 56
+private const val BOTTOM_Y = H - 48 - BTN
+private const val RECENTRE_W = 176
+private const val TRIP_W = 480
+private const val TRIP_H = 64
+private const val NOTE_H = 40
+private const val WHERE_W = 220
+private const val SET_W = 260
+private const val WHERE_H = 64
+private const val THEN_M = 150.0
+private const val RECENTRE_MS = 10_000L
+private const val MINUTE_MS = 60_000L
+private const val SHORT_LABEL = 4

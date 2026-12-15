@@ -1,0 +1,115 @@
+package dev.kuntal.cockpit.source
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import dev.kuntal.cockpit.data.NavState
+import dev.kuntal.cockpit.voice.android.MegNavigator
+import dev.kuntal.cockpit.SettingsStore
+import dev.kuntal.cockpit.data.SpeedUnit
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * The split screen's map, GPS and navigation, one of each for the whole process: a drive under way survives the activity being
+ * recreated (a locale or font change), and the GPS listener and the navigation's coroutines are never left running twice.
+ */
+class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker) {
+    private val prefs = app.getSharedPreferences("opennav", Context.MODE_PRIVATE)
+    val gps = LocationFeed(app)
+    val nav = OpenNav(OpenRoute(), prefs, gps.fix, gps = { on ->
+        if (on) gps.hold(NAV) else gps.release(NAV)
+    }, lastKnown = gps::lastKnown)
+    val surface = MapLibreSurface(app).also { it.warm() }
+
+    // Spoken turn-by-turn for our own navigation (Google Maps speaks for itself). It talks over Meg if both speak at once: both duck
+    // the music, and a turn instruction is too time-bound to wait for her to finish.
+    private val voice = NavVoice(
+        prefs, speaker,
+        speedMps = { gps.fix.value?.speedMps?.toDouble() },
+        miles = { SettingsStore.get(app).flow.value.speedUnit == SpeedUnit.MPH },
+    )
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, _ -> })
+
+    /** The driver's mute for the turn-by-turn voice (kept across restarts). */
+    val voiceMuted: StateFlow<Boolean> = voice.muted
+
+    init {
+        scope.launch { nav.state.collect { voice.on(it) } }
+    }
+
+    fun toggleVoice() = voice.toggle()
+
+    private fun close() {
+        scope.cancel()
+        nav.close()
+        voice.shutdown()
+    }
+
+    companion object {
+        private const val NAV = "nav"
+        const val SCREEN = "map"
+        @Volatile private var one: OpenMaps? = null
+
+        /**
+         * The one for this process. A different Application (a new Robolectric test) gets a fresh one and the old one is closed, so
+         * no navigation or GPS state leaks from one to the next.
+         */
+        fun of(ctx: Context): OpenMaps = of(ctx) { TtsNavSpeaker(it) }
+
+        /** The same, speaking through [speaker] instead of the phone's TextToSpeech (tests). */
+        internal fun of(ctx: Context, speaker: (Context) -> NavSpeaker): OpenMaps = synchronized(this) {
+            val app = ctx.applicationContext
+            one?.takeIf { it.app === app } ?: OpenMaps(app, speaker(app)).also { one?.close(); one = it }
+        }
+
+        /** Android's location switch, for when the owner turned location off for the whole unit. */
+        fun locationSettings(ctx: Context) = runCatching {
+            ctx.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+
+        /** This app's own page in Settings: the only way back after location was denied for good. */
+        fun appSettings(ctx: Context) = runCatching {
+            ctx.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.isSuccess
+    }
+}
+
+/**
+ * Meg's way into the open map: "navigate to Toit" routes here instead of to Google Maps, "find a petrol pump" opens the pick list,
+ * "stop navigation" ends the drive. [maps] is only built on Meg's first route or search (not at app start); [show] runs once it is
+ * asked. A place the map cannot find goes to [lost]; stops along the way are not supported yet: false, and Meg hands that trip to
+ * Google Maps.
+ */
+class OpenMapsNavigator(
+    private val maps: Lazy<OpenMaps>,
+    /** The map found no such place, or could not look it up (no internet): the trip goes to Google Maps instead. */
+    private val lost: (String) -> Unit = {},
+    private val show: () -> Unit,
+) : MegNavigator {
+    override fun navigate(destination: String, stops: List<String>): Boolean {
+        if (stops.isNotEmpty() || destination.isBlank()) return false
+        maps.value.nav.navigateTo(destination) { found -> if (found == null) lost(destination) }
+        show()
+        return true
+    }
+
+    override fun search(query: String): Boolean {
+        if (query.isBlank()) return false
+        maps.value.nav.find(query)
+        show()
+        return true
+    }
+
+    override fun stop() { if (maps.isInitialized()) maps.value.nav.stop() }
+
+    override val active: Boolean? get() = if (maps.isInitialized()) maps.value.nav.state.value != NavState.Idle else null
+}

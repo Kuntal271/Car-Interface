@@ -1,5 +1,8 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.SpeedUnit
+import dev.kuntal.cockpit.data.TempUnit
+
 /** Something Meg does to the app or hands to another app. voice/android carries these out. */
 sealed interface Effect {
     data class OpenScreen(val screen: String) : Effect
@@ -8,8 +11,17 @@ sealed interface Effect {
     /** The real mute where the unit has one; unmuting restores the level from before. */
     data class Mute(val on: Boolean) : Effect
     data class Media(val op: MediaOp) : Effect
-    /** Open a URL in a given app ([pkg]) or whichever handles it: used for Maps navigation. */
-    data class OpenUrl(val url: String, val pkg: String? = null, val fallback: String? = null) : Effect
+    /**
+     * Open a URL in a given app ([pkg]) or whichever handles it: Google Maps navigation and nearby searches. When the cockpit has
+     * its own map (the host's navigator), it takes the route ([nav]) or the search ([nearby]) instead, and the URL is only the
+     * fallback.
+     */
+    data class OpenUrl(
+        val url: String, val pkg: String? = null, val fallback: String? = null,
+        val nav: NavSession? = null, val nearby: String? = null,
+    ) : Effect
+    /** End the route in the cockpit's own map (Google Maps' cannot be ended from outside: then she says so instead). */
+    data object EndNavigation : Effect
     data class Call(val number: String) : Effect
     data class PlayFromSearch(val query: String, val pkg: String) : Effect
     /** Seek, restart, shuffle, repeat or like on the player that is playing now. */
@@ -44,6 +56,9 @@ sealed interface Question {
     data class PickNumber(val contact: Contact) : Question {
         override val options get() = contact.byType().take(3).map { Option(it.type.label(), PhoneFormat.pretty(it.number)) }
     }
+    /** "Where to?": the answer is a place to navigate to (the split screen's Set destination asks it). */
+    data object Destination : Question
+
     /** Yes or no; yes carries out [then]. */
     data class Confirm(val then: MegCommand, val yes: String, val no: String) : Question {
         override val options get() = listOf(Option("Yes", yes), Option("No", no))
@@ -64,6 +79,11 @@ sealed interface Outcome {
         val before: List<Effect> = emptyList(), val after: List<MegCommand> = emptyList(), val nav: NavSession? = null,
     ) : Outcome
     data class Say(val says: String) : Outcome
+    /**
+     * Not the grammar's to answer after all: a "what's the ..." with no note about it, a bare "yes" with no question asked. With her
+     * chat on, the model answers (it knows far more); without it she says [fallback].
+     */
+    data class Pass(val fallback: String) : Outcome
     data object Close : Outcome
 }
 
@@ -83,6 +103,13 @@ data class PlanContext(
     /** Meg's notes and the time now, read only when a note is asked about. */
     val memos: () -> List<Memo> = { emptyList() },
     val nowMs: () -> Long = { 0L },
+    /** The unit's time zone, for "what's the time". */
+    val zone: String = ClockReplies.DEFAULT_ZONE,
+    /** The cockpit has its own map that routes in the app (the host's navigator): a stopped route really stops. */
+    val inAppNav: Boolean = false,
+    /** The units the screens show, for what she says about the car. */
+    val temp: TempUnit = TempUnit.C,
+    val dist: SpeedUnit = SpeedUnit.KMH,
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -110,14 +137,16 @@ object Planner {
                 Outcome.Done(listOf(navigateEffect(nav)), r.navigating(nav.label), nav = nav)
             }
             is MegCommand.AddStop -> ctx.nav?.let { addStop(it, cmd.query, r) } ?: Outcome.Say(r.noTrip())
+            MegCommand.AskDestination -> Outcome.Ask(r.whereTo(), r.hintWhereTo(), Question.Destination)
             // On a trip, "find a petrol pump" is a stop on the way; otherwise Maps lists the nearest ones and the driver picks.
             is MegCommand.FindNearby -> ctx.nav?.let { addStop(it, cmd.query, r) } ?: Outcome.Done(
-                listOf(Effect.OpenUrl(TaskSpecs.mapsSearchNearby(cmd.query), TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.geoSearch(cmd.query))),
-                r.searchingNearby(cmd.query),
+                listOf(Effect.OpenUrl(TaskSpecs.mapsSearchNearby(cmd.query), TaskSpecs.GOOGLE_MAPS, TaskSpecs.geoSearch(cmd.query), nearby = cmd.query)),
+                if (ctx.inAppNav) r.searchingNearbyHere(cmd.query) else r.searchingNearby(cmd.query),
             )
-            // 4.7: clears the trip and goes back to Home. No public API lets a launcher end Google Maps' navigation, so she says Maps
-            // still has to be told, rather than "navigation stopped". Meg cannot see a trip started in Maps by hand either: no "no trip".
-            MegCommand.StopNavigation -> Outcome.Done(listOf(Effect.OpenScreen("home")), r.navStopped(), clearNav = true)
+            // 4.7: with the cockpit's own map the route really ends. With Google Maps no public API lets a launcher end its navigation,
+            // so she goes Home and says Maps still has to be told. Meg cannot see a trip started in Maps by hand either: no "no trip".
+            MegCommand.StopNavigation -> if (ctx.inAppNav) Outcome.Done(listOf(Effect.EndNavigation), r.navEnded(), clearNav = true)
+                else Outcome.Done(listOf(Effect.OpenScreen("home")), r.navStopped(), clearNav = true)
             is MegCommand.Call -> call(cmd.name, ctx, r)
             is MegCommand.PlayMusic -> Outcome.Done(listOf(Effect.PlayFromSearch(cmd.query, ctx.musicApp)), r.playing(titleCase(cmd.query)))
             is MegCommand.Control -> Outcome.Done(listOf(Effect.Control(cmd.ctl)), r.control(cmd.ctl))
@@ -126,7 +155,7 @@ object Planner {
             is MegCommand.LogFuel ->
                 Outcome.Done(listOf(Effect.LogFuel(cmd.litres, cmd.rupees, cmd.odoKm)), CarReplies(ctx.lang).logged(cmd.litres, cmd.rupees))
             MegCommand.FuelReport -> Outcome.Say(CarReplies(ctx.lang).fuelReport(ctx.fuel()))
-            MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang).health(ctx.car()))
+            MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist).health(ctx.car()))
             is MegCommand.Split -> if (SplitPhrases.native(cmd.left, cmd.right)) {
                 Outcome.Done(listOf(Effect.OpenScreen("split")), SplitReplies(ctx.lang).native())
             } else {
@@ -134,7 +163,9 @@ object Planner {
             }
             MegCommand.ServiceReport -> Outcome.Say(ServiceReplies(ctx.lang).report(ctx.service()))
             MegCommand.DriveReport -> Outcome.Say(DriveReplies(ctx.lang).report(ctx.drive()))
-            MegCommand.Identity -> Outcome.Say(IdentityPhrases.reply(ctx.lang))
+            // Who she is is hers to say in her own words when the chat is there; the plain line is for when it is not.
+            MegCommand.Identity -> Outcome.Pass(IdentityPhrases.reply(ctx.lang))
+            is MegCommand.Clock -> Outcome.Say(ClockReplies(ctx.lang).say(cmd.date, ctx.nowMs(), ctx.zone))
             is MegCommand.MarkServiced -> Outcome.Done(
                 listOf(Effect.MarkServiced(cmd.item)),
                 ServiceReplies(ctx.lang).marked(cmd.item, ServiceItems.everyKm(cmd.item), ServiceItems.everyMonths(cmd.item)),
@@ -147,7 +178,8 @@ object Planner {
             is MegCommand.Message -> Compound.message(cmd, ctx, r)
             is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
-            MegCommand.Yes, is MegCommand.Pick -> Outcome.Say(r.notSure())
+            // "Yes", "the second one" with no question asked: most likely an answer to something she said in the chat.
+            MegCommand.Yes, is MegCommand.Pick -> Outcome.Pass(r.notSure())
         }
     }
 
@@ -168,6 +200,7 @@ object Planner {
         return when (q) {
             is Question.PickContact -> pickContact(q, a, text, ctx, r)
             is Question.PickNumber -> pickNumber(q, a, text, ctx, r)
+            Question.Destination -> Compound.destination(text, ctx, r)
             is Question.Confirm -> when {
                 a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 -> plan(q.then, ctx)
                 (a as? MegCommand.Pick)?.index == 1 -> Outcome.Say(RoutineReplies(ctx.lang).okay())
@@ -184,9 +217,8 @@ object Planner {
     }
 
     private fun pickNumber(q: Question.PickNumber, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
-        val n = text.lowercase()
         val num = (a as? MegCommand.Pick)?.index?.let { q.contact.byType().getOrNull(it) }
-            ?: q.contact.numbers.firstOrNull { p -> TYPE_WORDS[p.type].orEmpty().any { it in n } }
+            ?: SpokenNumberType.of(text)?.let { t -> q.contact.numbers.firstOrNull { it.type == t } }
             ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichNumber(q.contact), r.hintNumber(q.contact), q)
         return Outcome.Done(listOf(Effect.Call(num.number)), r.calling(q.contact.name, num.type))
     }
@@ -218,13 +250,43 @@ object Planner {
     private val DIALLED = Regex("^\\+?[0-9][0-9 -]*$")
     private const val MIN_DIALLED = 3                     // 100, 112: short codes are numbers too
 
-    private fun navigateEffect(nav: NavSession) = Effect.OpenUrl(nav.url(), TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.googleNavigation(nav.destination))
+    private fun navigateEffect(nav: NavSession) =
+        Effect.OpenUrl(nav.url(), TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.googleNavigation(nav.destination), nav = nav)
 
     fun titleCase(s: String) = s.trim().split(' ').filter { it.isNotEmpty() }
         .joinToString(" ") { w -> if (w in ACRONYMS) w.uppercase() else w.replaceFirstChar { it.uppercase() } }
     private val ACRONYMS = setOf("atm", "hp", "mg", "itc", "ub", "hsr", "btm", "jp", "iit", "iim")
+}
 
-    private val TYPE_WORDS = mapOf(
+/**
+ * The kind of number named in an answer to "mobile or office?". "Mobile nahi, office" and "not the mobile, the office" name the
+ * office: a type word with a no right after it (or a not before it) is the one not wanted, and of the rest the last one said wins,
+ * as a driver who corrects themselves says the right one last. Whole words only: "network" is not "work".
+ */
+object SpokenNumberType {
+    fun of(text: String): NumberType? {
+        val w = text.lowercase().replace(NOT_A_LETTER, " ").trim().split(' ')
+        return WORDS.flatMap { (type, names) -> names.flatMap { name -> wanted(w, name.split(' ')).map { it to type } } }
+            .maxByOrNull { it.first }?.second
+    }
+
+    /** Where [name] is said in [w] and not turned down. */
+    private fun wanted(w: List<String>, name: List<String>): List<Int> =
+        w.indices.filter { i -> w.subList(i, minOf(w.size, i + name.size)) == name && !negated(w, i, i + name.size) }
+
+    /** "mobile nahi", "mobile wala nahi", "not mobile", "not the mobile". */
+    private fun negated(w: List<String>, start: Int, end: Int): Boolean {
+        val after = w.drop(end).dropWhile { it in FILLER }.firstOrNull()
+        val before = w.take(start).dropLastWhile { it in FILLER }.lastOrNull()
+        return after in AFTER_NO || before in BEFORE_NO
+    }
+
+    private val NOT_A_LETTER = Regex("[^\\p{L}\\p{M}\\p{N}]+")
+    private val FILLER = setOf("the", "a", "that", "one", "wala", "wali", "wale", "number", "pe", "par")
+    private val AFTER_NO = setOf("nahi", "nahin", "not", "mat", "नहीं", "नही")
+    /** Only "not": "no, the office" and "office nahi, mobile" put their no before the one that is wanted. */
+    private val BEFORE_NO = setOf("not")
+    private val WORDS = mapOf(
         NumberType.Mobile to listOf("mobile", "cell", "personal", "मोबाइल"),
         NumberType.Work to listOf("work", "office", "ofis", "ऑफिस", "दफ्तर"),
         NumberType.Home to listOf("home", "ghar", "landline", "घर"),

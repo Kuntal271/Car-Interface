@@ -34,6 +34,36 @@ class LocalGrammarTest {
         cases.forEach { (said, want) -> assertEquals(said, want, cmd(said)) }
     }
 
+    /**
+     * The owner's report: "set the destination" was answered but nothing was set. These went to the chat model, which may say it set
+     * a destination without doing so; the grammar now takes them, a dropped "to" included.
+     */
+    @Test fun destinationSaidEveryOtherWayIsANavigation() {
+        val cases = mapOf(
+            "set destination Indiranagar" to Navigate("indiranagar"),
+            "set the destination Toit Indiranagar" to Navigate("toit indiranagar"),
+            "set my destination for the airport" to Navigate("airport"),
+            "change destination to Koramangala" to Navigate("koramangala"),
+            "change my destination to the airport" to Navigate("airport"),
+            "set the location to MG Road" to Navigate("mg road"),
+            "set navigation to Phoenix Marketcity" to Navigate("phoenix marketcity"),
+            "start navigation to HSR Layout" to Navigate("hsr layout"),
+            "navigate me to Whitefield" to Navigate("whitefield"),
+            "destination to Jayanagar" to Navigate("jayanagar"),
+            "set destination home" to Navigate("home"),
+        )
+        cases.forEach { (said, want) -> assertEquals(said, want, cmd(said)) }
+    }
+
+    /** No place said: she asks "Where to?" and waits, instead of the chat model answering and setting nothing. */
+    @Test fun destinationWithNoPlaceIsAskedFor() {
+        listOf(
+            "set the destination", "Hey Meg, set destination", "set a destination", "I want to set a destination", "change the destination",
+            "set a new destination", "start navigation", "navigate", "set the destination to", "destination set karo", "kahan chalna hai",
+        ).forEach { assertEquals(it, MegCommand.AskDestination, cmd(it)) }
+        assertEquals(Navigate("phoenix"), cmd("destination Phoenix set karo"))       // a place said with it is still the place
+    }
+
     @Test fun screensWinOverPlaces() {
         assertEquals(OpenScreen("settings"), cmd("go to settings"))
         assertEquals(OpenScreen("trips"), cmd("open my trips"))

@@ -18,7 +18,7 @@ import dev.kuntal.cockpit.ui.theme.LocalPalette
 
 /**
  * Segmented bar: [n] rounded segments with a 3 dp gap. [litCount] and [litFrom] are read in the draw phase only, so a value
- * change repaints this one canvas and does not recompose anything. Unlit segments are the sky tint at 18 %.
+ * change repaints this one canvas and does not recompose anything. Unlit segments are the palette's [dev.kuntal.cockpit.ui.theme.Palette.unlit].
  * For a bar with a zero point (boost), [litFrom] is the first lit index and [vacuumTo] the last vacuum index.
  */
 @Composable
@@ -31,7 +31,7 @@ fun SegBar(
     litColor: Color = LocalPalette.current.cyan,
     vacuumColor: Color = LocalPalette.current.sky,
 ) {
-    val unlit = LocalPalette.current.sky.copy(alpha = .18f)
+    val unlit = LocalPalette.current.unlit
     // The four readers are folded into ONE packed Int that the draw lambda reads: a telemetry sample that leaves every segment
     // unchanged (most of them, once the car is cruising) then invalidates nothing, instead of re-recording the canvas at 20 Hz.
     val lc = rememberUpdatedState(litCount); val lf = rememberUpdatedState(litFrom)

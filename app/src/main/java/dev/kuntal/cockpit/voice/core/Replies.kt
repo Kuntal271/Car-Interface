@@ -46,12 +46,17 @@ class Replies(val lang: Lang) {
     /** The player did not take the control (no like button offered, nothing playing). */
     fun controlUnsupported() = t("The music app didn't let me do that.", "Music app ne yeh karne nahi diya.")
     fun navigating(place: String) = t("Starting navigation to $place.", "Chalo, $place. Navigation shuru.")
+    /** The cockpit's own map could not find [place] (or look it up): Google Maps has the trip instead. */
+    fun notOnMap(place: String) =
+        t("I couldn't find $place on our map, so Google Maps is taking you there.", "$place humare map pe nahi mila, Google Maps le chalega.")
     fun stopAdded(stop: String, dest: String) = t("Added a stop for $stop on the way to $dest.", "Raste mein $stop ka stop add kar diya.")
     fun searchingNearby(q: String) = t("Looking for $q near you in Maps.", "Paas mein $q Maps pe dhoond rahi hoon.")
     fun noTrip() = t("There's no trip running. Tell me where to go first.", "Abhi koi trip nahi chal rahi. Pehle bataiye kahan jaana hai.")
     fun tooManyStops(max: Int) = t("This trip already has $max stops, the most Maps takes. I didn't add another.",
         "Is trip mein pehle se $max stops hain, Maps isse zyada nahi leta. Aur stop add nahi kiya.")
     /** A launcher cannot end Google Maps' navigation: she goes Home and says so, never "navigation stopped". */
+    fun navEnded() = t("Navigation stopped.", "Navigation band kar diya.")
+    fun searchingNearbyHere(q: String) = t("Looking for $q near you.", "Paas mein $q dhoond rahi hoon.")
     fun navStopped() = t("Back to the home screen. End navigation in Maps.", "Home screen pe aa gayi. Navigation Maps mein band kijiye.")
     fun playing(q: String) = t("Playing $q on YouTube Music.", "$q, YouTube Music pe.")
     fun calling(name: String, type: NumberType) = t("Calling $name, ${type.label().lowercase()}.", "$name ko ${type.label().lowercase()} pe call kar rahi hoon.")
@@ -65,6 +70,8 @@ class Replies(val lang: Lang) {
     fun whichOne() = t("Which one?", "Kaunsa?")
     fun whichNumber(c: Contact) = c.byType().take(2).map { it.type.label().lowercase() }.let { t("${it[0].replaceFirstChar(Char::uppercase)} or ${it[1]}?", "${it[0].replaceFirstChar(Char::uppercase)} ya ${it[1]}?") }
     fun hintPick() = t("Say “first” or “second”", "Boliye “pehla” ya “doosra”")
+    fun whereTo() = t("Where to?", "Kahan chalein?")
+    fun hintWhereTo() = t("Say a place, like “Indiranagar” or “the airport”", "Jagah boliye, jaise “Indiranagar” ya “airport”")
     fun hintYesNo() = t("Say “yes” or “no”", "Boliye “haan” ya “nahi”")
     fun whatMessage() = t("What should the message say?", "Message mein kya likhun?")
     /** The message is open in the messaging app; the driver sends it with one tap. */
@@ -81,6 +88,11 @@ class Replies(val lang: Lang) {
     fun clockNotSet() = t("The unit's clock isn't set yet, so I can't date that. Ask me again once it shows the right time.",
         "Unit ki ghadi abhi set nahi hai, isliye date nahi daal sakti. Time aa jaye toh phir boliye.")
     fun failed(what: String) = t("I couldn't open $what on this unit.", "$what is unit pe nahi khula.")
+    /** Android kept Cockpit, in the background, from opening [what]: nothing appeared, so she does not say it did. */
+    fun blocked(what: String) = t(
+        "I can't open $what while Cockpit is in the background. Open Cockpit and ask me again.",
+        "Cockpit background mein hai, isliye $what nahi khol paayi. Cockpit kholke phir boliye.",
+    )
     fun needsPermission(what: String) = t("I need permission for $what. Allow it once on the screen.", "$what ki permission chahiye. Screen pe ek baar allow kar dijiye.")
 
     private fun screenName(s: String) = when (s) {

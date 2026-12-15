@@ -19,7 +19,13 @@ data class NowPlaying(
 }
 
 /** Content of one Home shortcut tile (Maps, Radio, Climate). Values come from sources that do not exist yet, so the defaults say so. */
-data class Shortcut(val value: String, val unit: String?, val title: String, val subtitle: String, val accent: Boolean = false)
+data class Shortcut(
+    val value: String, val unit: String?, val title: String, val subtitle: String, val accent: Boolean = false,
+    /** A warning (an overdue service): the value in amber, which wins over [accent]. */
+    val warn: Boolean = false,
+    /** Nothing behind the tile yet (no radio app, no Canbox): the value in the dim colour, so it does not promise what it cannot do. */
+    val muted: Boolean = false,
+)
 
 data class HomeContent(
     val media: NowPlaying?,
@@ -29,29 +35,42 @@ data class HomeContent(
     /** The other tiles (Service, Mileage, Last trip, Side by side), filled in by the app when Home shows one of them. */
     val extra: Map<HomeTile, Shortcut> = emptyMap(),
 ) {
-    /** What [t] shows; a tile nobody filled in yet shows its name and a dash. */
-    fun tile(t: HomeTile): Shortcut = when (t) {
+    /**
+     * What [t] shows. A tile whose figures are still being read says "Loading" (its icon label already names it). With [demo] on, the
+     * Radio tile opens the demo radio, so it does not say that the unit has no radio app.
+     */
+    fun tile(t: HomeTile, demo: Boolean = false): Shortcut = when (t) {
         HomeTile.Maps -> maps
-        HomeTile.Radio -> radio
+        HomeTile.Radio -> if (demo && radio == EMPTY.radio) RADIO_DEMO else radio
         HomeTile.Climate -> climate
-        else -> extra[t] ?: Shortcut(Fmt.DASH, null, t.label, "")
+        else -> extra[t] ?: LOADING
     }
 
     companion object {
         /** Real app, before any source is connected: honest placeholders, no invented values. */
         val EMPTY = HomeContent(
             media = null,
-            maps = Shortcut("Navigation", null, "Maps", "Opens your maps"),
-            radio = Shortcut(Fmt.DASH, "MHz", "Radio", "Opens the radio"),     // the station is the radio app's; no tuner source here yet
-            climate = Shortcut(Fmt.DASH, null, "Climate", "No Canbox data"),      // short: the tile has room for about 16 characters
+            maps = Shortcut("Navigate", null, "Where to?", "Opens Maps"),
+            // the launcher knows no radio package yet (AppLauncher), so the tile says so before it is tapped
+            // its tap opens Settings > Home, to put something else in the slot
+            radio = Shortcut("FM", null, "No radio app", "Tap to replace", muted = true),
+            // a word, not a lone dash: the three default tiles read word / state / reason
+            climate = Shortcut("A/C", null, "Not connected", "Needs the Canbox", muted = true),      // short: the tile has room for about 16 characters
         )
+
+        /** The Radio tile with demo data on: it opens the demo radio. */
+        val RADIO_DEMO = Shortcut("FM", null, "Tune in", "Demo stations")
+
+        private val LOADING = Shortcut("\u2026", null, "Loading", "")
 
         /**
          * Home as the sources say it: the media card from whatever plays ([media]), the Climate tile from the Canbox ([canbox]).
-         * Anything without a source keeps [base]'s honest placeholder, so a missing Canbox still reads "No Canbox data".
+         * Anything without a source keeps [base]'s honest placeholder, so a missing Canbox still reads "Needs the Canbox".
          */
         fun live(base: HomeContent, media: NowPlaying?, canbox: CanboxState?, tempUnit: TempUnit = TempUnit.C): HomeContent {
-            val c = canbox?.climate ?: return base.copy(media = media ?: base.media)
+            val raw = canbox?.climate ?: return base.copy(media = media ?: base.media)
+            // an unreadable set point (NaN, infinite: a bad frame) is an unknown one: a dash, never "NaN" or "– °C"
+            val c = if (raw.setC?.isFinite() == false) raw.copy(setC = null) else raw
             val climate = Shortcut(
                 value = c.setText(tempUnit) ?: Fmt.DASH,
                 unit = c.setC?.takeIf { !c.lo && !c.hi }?.let { Units.label(tempUnit) },
@@ -74,5 +93,7 @@ data class HomeContent(
 object Range {
     /** Provisional: km of range per % of fuel (about 52 L tank at about 8 L/100 km). Replace with the logged average consumption. */
     const val KM_PER_FUEL_PCT = 6.6
-    fun km(fuelPct: Double?): Int? = fuelPct?.let { Math.round(it * KM_PER_FUEL_PCT).toInt() }
+    private const val FULL_PCT = 100.0
+    /** Null for an unreadable level (NaN, infinite); a level outside 0..100 % is held to it, so the range is never negative. */
+    fun km(fuelPct: Double?): Int? = fuelPct?.takeIf { it.isFinite() }?.let { Math.round(it.coerceIn(0.0, FULL_PCT) * KM_PER_FUEL_PCT).toInt() }
 }

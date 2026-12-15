@@ -68,12 +68,12 @@ class MonkeyTest {
             m.phase("screen $screen")
             m.act("open $screen") { m.start(screen) }
             m.chaos(n, lifecycle = false)
-            m.probe(screen)
+            m.probeOutOfReverse(screen)          // the demo car reverses 36-52 s into every 90 s: Parking then keeps the dock away on purpose
         }
         m.phase("boot splash")
         m.act("cold start with splash") { m.start(null) }
         m.chaos(n / 2 + 1, lifecycle = false)
-        m.probe("boot")
+        m.probeOutOfReverse("boot")
     }
 
     /** Random input mixed with pause/resume, stop/start, recreate, rotation, phone qualifiers, font scale, night mode and process death. */
@@ -84,7 +84,7 @@ class MonkeyTest {
             m.act("open $screen") { m.start(screen) }
             m.chaos(n, lifecycle = true)
             m.act("back to head unit") { m.configChange(HEAD_UNIT, 1f) }
-            m.probe("lifecycle $screen")
+            m.probeOutOfReverse("lifecycle $screen")
         }
     }
 
@@ -96,7 +96,7 @@ class MonkeyTest {
             m.act("open $screen") { m.start(screen) }
             m.chaos(n / 2 + 1, lifecycle = true)
             m.act("back to phone") { m.configChange(PHONE, 1f) }
-            m.probe("phone $screen")
+            m.probeOutOfReverse("phone $screen")
         }
     }
 
@@ -108,7 +108,7 @@ class MonkeyTest {
             m.phase("real $screen")
             m.act("open $screen") { m.start(screen) }
             m.chaos(n / 2 + 1, lifecycle = false)
-            m.probe("real $screen")
+            m.probeOutOfReverse("real $screen")
         }
     }
 
@@ -117,7 +117,7 @@ class MonkeyTest {
         m.phase("fuel log")
         m.act("open Trips") { m.start("Trips") }
         Forms.fuel(m, n * FORM_FACTOR)
-        m.probe("fuel log")
+        m.probeOutOfReverse("fuel log")
     }
 
     @Test fun servicePanel() {
@@ -125,7 +125,7 @@ class MonkeyTest {
         m.phase("service panel")
         m.act("open Diagnostics") { m.start("Diagnostics") }
         Forms.service(m, n * FORM_FACTOR)
-        m.probe("service")
+        m.probeOutOfReverse("service")
     }
 
     @Test fun settingsForms() {
@@ -133,7 +133,7 @@ class MonkeyTest {
         m.phase("settings")
         m.act("open Settings") { m.start("Settings") }
         Forms.settings(m, n * FORM_FACTOR)
-        m.probe("settings")
+        m.probeOutOfReverse("settings")
     }
 
     @After fun resetQualifiers() { RuntimeEnvironment.setFontScale(1f) }

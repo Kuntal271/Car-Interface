@@ -9,10 +9,32 @@ internal object Compound {
         val best = Memory.find(memos, q).firstOrNull()
         return when {
             best != null -> Outcome.Say(m.recall(best, ctx.nowMs()))
-            cmd.loose -> Outcome.Say(r.offlineOnly())
+            // "What's the weather", "what's the capital of France": no note, so not a note question at all. The chat answers.
+            cmd.loose -> Outcome.Pass(r.offlineOnly())
             else -> Outcome.Say(m.nothingAbout(q))
         }
     }
+
+    /**
+     * The answer to "Where to?": a command the grammar knows ("take me home", "nearest petrol pump") is carried out; a place name
+     * ("Indiranagar", "the airport") is navigated to; anything else ("umm", "what can you do") is asked again, so she keeps going
+     * until a destination is clear (the controller caps the re-asks).
+     */
+    fun destination(text: String, ctx: PlanContext, r: Replies): Outcome {
+        val said = LocalGrammar.parse(text)?.command
+        if (said is MegCommand.Navigate || said is MegCommand.FindNearby || said is MegCommand.AddStop) return Planner.plan(said, ctx)
+        val place = LocalGrammar.normalize(text).removePrefix("to ").removePrefix("the ").trim()
+        val words = place.split(' ').count { it.isNotEmpty() }
+        return if (said == null && words in 1..MAX_PLACE_WORDS && place !in NOT_PLACES) Planner.plan(MegCommand.Navigate(place), ctx)
+        else Outcome.Ask(r.whereTo(), r.hintWhereTo(), Question.Destination)
+    }
+
+    private const val MAX_PLACE_WORDS = 6
+    /** Fillers and doubts that are no place: "umm", "I don't know". */
+    private val NOT_PLACES = setOf(
+        "um", "umm", "hmm", "uh", "i don t know", "dont know", "pata nahi", "malum nahi", "kahin bhi", "anywhere", "nowhere", "wait",
+        "ek minute", "let me think", "sochne do",
+    )
 
     fun forget(cmd: MegCommand.Forget, ctx: PlanContext): Outcome {
         val m = MemoryReplies(ctx.lang)
@@ -66,6 +88,7 @@ internal object Compound {
                     o.nav?.let { nav = it; navChanged = true }
                 }
                 is Outcome.Say -> says += o.says
+                is Outcome.Pass -> says += o.fallback
                 is Outcome.Ask -> return o.copy(
                     says = (says + o.says).joinToString(" "), before = effects + o.before, after = o.after + parts.drop(i + 1).map { withName(it, lastName) },
                     nav = if (navChanged) nav else o.nav,

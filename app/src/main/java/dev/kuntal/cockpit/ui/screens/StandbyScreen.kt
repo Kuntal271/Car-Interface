@@ -211,7 +211,7 @@ fun BootScreen(onDone: () -> Unit) {
             }
         }
         Box(Modifier.at(0, 421).width(1280.dp).graphicsLayer { val w = BootAnim.welcome(t.longValue); alpha = w; translationY = (1f - w) * 14.dp.toPx() }) {
-            Txt("Welcome", 68, 68, Color.White, Modifier.width(1280.dp), cond, FontWeight.SemiBold, TextAlign.Center)
+            Txt("Welcome", 68, 68, p.text, Modifier.width(1280.dp), cond, FontWeight.SemiBold, TextAlign.Center)
             Txt("EcoSport \u00B7 1.0 EcoBoost", 24, 29, p.text.copy(alpha = .8f), Modifier.at(0, 80).width(1280.dp), align = TextAlign.Center)
         }
         Canvas(Modifier.at(430, 578).size(420.dp, 6.dp)) {
