@@ -143,8 +143,6 @@ import dev.kuntal.cockpit.ui.screens.ThemeChoices
 import dev.kuntal.cockpit.ui.voice.MegLayer
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.MegHost
-import dev.kuntal.cockpit.data.NavState
-import dev.kuntal.cockpit.voice.android.MegNavigator
 import dev.kuntal.cockpit.voice.android.TaskLauncher
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Loop
@@ -362,8 +360,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         val out = tasks.splits.split(l.pkg, r.pkg)
         if (out != SplitOutcome.Windows) notice = SplitReplies(Lang.En).said(SplitResult(out, l.label, r.label))
     }
-    // Meg routes on the open map (OpenMaps is built on her first route, not at start-up) and shows it.
-    val megNavigator = remember { dev.kuntal.cockpit.source.OpenMapsNavigator(openMaps) { wake(); quick = false; screen = Dest.Split } }
+    // Meg routes on the open map (OpenMaps is built on her first route, not at start-up). Her own effects then bring the split screen,
+    // and the app if it is behind another, to the front: changing the screen here would make her skip that.
+    val megNavigator = remember { dev.kuntal.cockpit.source.OpenMapsNavigator(openMaps) { wake(); quick = false } }
     val host = object : MegHost {
         override val navigator get() = megNavigator
         override fun openScreen(screen: String) {
@@ -409,21 +408,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override fun clockSet(): Boolean = WallClock.plausible(System.currentTimeMillis())
         override fun drive() = DriveScore.facts(data.trips.all(), System.currentTimeMillis(), ZoneId.systemDefault())
         override fun playing() = MegCar.playing(data)
-        // Routes and place searches go to the cockpit's own map; Meg then brings the split screen (map and music) to the front.
-        // Stops it can't do yet: false, and Meg hands that route to Google Maps.
-        override val navigator: MegNavigator = object : MegNavigator {
-            override fun navigate(destination: String, stops: List<String>): Boolean {
-                if (stops.isNotEmpty()) return false
-                openMaps.value.nav.navigateTo(destination)
-                return true
-            }
-            override fun search(query: String): Boolean { openMaps.value.nav.find(query); return true }
-            override fun stop() { if (openMaps.isInitialized()) openMaps.value.nav.stop() }
-            // Before the map has started there is no route of its own to speak of: null, so a Google Maps trip Meg started stays known.
-            override val active: Boolean? get() = if (!openMaps.isInitialized()) null else openMaps.value.nav.state.value.let {
-                it is NavState.Planning || it is NavState.Guiding
-            }
-        }
     }
     meg.host = host
     val megHooks = remember(meg) {
