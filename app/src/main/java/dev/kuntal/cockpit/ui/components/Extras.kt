@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -228,13 +229,15 @@ fun SegSlider(x: Int, y: Int, w: Int, h: Int, n: Int, frac: () -> Float, knob: B
     // over the card edge; a touch maps through the same insets, so the knob lands under the finger.
     val inset = if (knob) KNOB_HALO else 0
     var m = Modifier.at(x, y - pad).size(w.dp, strip.dp)
-    if (onFrac != null) m = m.pointerInput(onFrac, inset) {
+    // Callers pass a fresh lambda on every value they set; keyed on it, the gesture would restart (and the drag die) at each step.
+    val latest by rememberUpdatedState(onFrac)
+    if (onFrac != null) m = m.pointerInput(inset) {
         val i = inset.dp.toPx()
         fun f(px: Float) = if (size.width <= 2 * i) 0f else ((px - i) / (size.width - 2 * i)).coerceIn(0f, 1f)
         awaitEachGesture {
             val d = awaitFirstDown()
-            onFrac(f(d.position.x))
-            drag(d.id) { ch -> onFrac(f(ch.position.x)); ch.consume() }
+            latest?.invoke(f(d.position.x))
+            drag(d.id) { ch -> latest?.invoke(f(ch.position.x)); ch.consume() }
         }
     }
     Canvas(m) {
