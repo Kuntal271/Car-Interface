@@ -132,7 +132,8 @@ private fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done:
  */
 private fun openScreen(host: MegHost?, screen: String, r: Replies, front: (String?) -> Unit): String? {
     if (host == null) { front(screen); return null }
-    if (!host.show(screen)) return r.failed("the $screen")
+    host.openScreen(screen)
+    if (!host.opened) return r.failed("the $screen")
     if (!host.inFront) front(null)
     return null
 }

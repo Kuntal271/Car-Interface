@@ -93,7 +93,7 @@ object Screens {
         "home" to listOf("home", "home screen", "ghar", "main screen"),
         "drive" to listOf("drive", "dashboard", "gauges", "cluster", "speedometer", "meter"),
         "car" to listOf("car", "car status", "gaadi", "gadi", "doors"),
-        "media" to listOf("media", "music player", "player", "now playing"),
+        "media" to listOf("media", "music", "music player", "player", "now playing"),
         "phone" to listOf("phone", "dialer", "dialler", "calls"),
         "maps" to listOf("maps", "map", "navigation"),
         "split" to listOf("maps and music", "music and maps", "drive mode", "split", "split mode"),

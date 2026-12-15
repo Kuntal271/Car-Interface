@@ -333,7 +333,9 @@ object LocalGrammar {
     /** Digits, English words (zero..thirty) or Hindi number words (ek..tees). */
     fun number(w: String): Int? = w.toIntOrNull() ?: EN_NUMBERS.indexOf(w).takeIf { it >= 0 } ?: HI_NUMBERS[w]
 
-    private val LEADING = listOf("hey meg", "hi meg", "ok meg", "okay meg", "meg", "hey", "please", "plz", "zara", "jara", "can you", "could you",
+    // "umm", "uh", "so", "acha": what speech recognition writes down before a command; left in, "umm open the settings" went to the chat
+    private val LEADING = listOf("hey meg", "hi meg", "ok meg", "okay meg", "meg", "hey", "umm", "um", "uhh", "uh", "hmm", "so", "acha", "achha",
+        "please", "plz", "zara", "jara", "can you", "could you",
         "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग")
     private const val NOW = "now"
     private val TRAILING = listOf("please", "plz", "na", "yaar", "jaldi", "now", "for me", "meg")
@@ -483,7 +485,8 @@ private val RX_PLAY_BY_HI = Regex("^(.+?) (?:ka|ki|ke|का|की|के) (?:k
     "(?:lagao|chalao|bajao|sunao|play karo|laga do|chala do|baja do|suna do|लगाओ|चलाओ|बजाओ|सुनाओ)$")
 private val RX_PLAY_HI = Regex("^(.+?) (?:lagao|bajao|chalao|sunao|play karo|laga do|baja do|chala do|suna do|लगाओ|बजाओ|चलाओ|सुनाओ)$")
 
-private val RX_OPEN = Regex("^(?:open|show|show me|go to|go|switch to|take me to|take me|launch|open up) (?:the |my )?(.+?)(?: screen| page| app)?$")
+// longer verbs first: with "show" tried before "show me", "show me the dashboard" left "me the dashboard" as the screen name
+private val RX_OPEN = Regex("^(?:open up|open|show me|show|go to|go|switch to|take me to|take me|launch) (?:the |my )?(.+?)(?: screen| page| app)?$")
 private val RX_OPEN_HI = Regex("^(.+?)(?: screen| page)? (?:kholo|khol do|dikhao|dikha do|pe jao|par jao|pe chalo|kholiye|खोलो|दिखाओ)$")
 private val RX_OPEN_VERB_FIRST = Regex("^(?:kholo|khol do|dikhao|dikha do|kholiye|खोलो|दिखाओ) (?:the |my |mera |meri )?(.+?)(?: screen| page| app)?$")
 private val HOME_PHRASES = setOf("take me home", "take me back home", "drive home", "drive me home", "let s go home", "lets go home", "let s head home",

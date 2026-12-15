@@ -51,8 +51,11 @@ import java.util.concurrent.Executors
 /** What Meg may change inside the cockpit app. The app registers itself while it is composed (CockpitApp). */
 interface MegHost : MegCarHost {
     fun openScreen(screen: String)
-    /** Opens [screen]; false when nothing opened (no such app on the unit), so she does not say it did. */
-    fun show(screen: String): Boolean { openScreen(screen); return true }
+    /**
+     * Whether the last [openScreen] opened anything (false: the unit has no such app and there is no stand-in), so she does not say
+     * it did. A property, not a second open method: a host made by delegation keeps its own openScreen and still answers this.
+     */
+    val opened: Boolean get() = true
     /** Top of the unit's volume scale (what the volume bar shows as "/ max"). */
     val volumeMax: Int
     fun setVolume(level: Int)

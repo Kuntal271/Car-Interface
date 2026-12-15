@@ -365,14 +365,15 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // and the app if it is behind another, to the front: changing the screen here would make her skip that.
     // A place the open map cannot find (or look up without internet) goes to Google Maps, as before there was a map.
     val megNavigator = remember { dev.kuntal.cockpit.source.OpenMapsNavigator(openMaps, lost = { meg.notOnMap(it) }) { wake(); quick = false } }
+    val lastOpened = remember { booleanArrayOf(true) }               // what Meg's last "open ..." really did
     val host = object : MegHost {
         override val navigator get() = megNavigator
-        override fun openScreen(screen: String) { show(screen) }
-        override fun show(screen: String): Boolean {
+        override fun openScreen(screen: String) {
             wake()
             quick = false
-            return open(screen)
+            lastOpened[0] = open(screen)
         }
+        override val opened get() = lastOpened[0]
         override val volumeMax get() = volume.max
         override fun setVolume(level: Int) = volume.set(level)          // Meg already speaks the unit's own scale (PlanContext.volumeMax)
         override fun stepVolume(step: Int) = volume.set(ShellNav.stepped(volume.level.value, step, volume.max))
