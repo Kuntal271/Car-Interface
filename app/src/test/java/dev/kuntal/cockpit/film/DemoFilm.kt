@@ -54,6 +54,7 @@ class DemoFilm {
 
         val intent = Intent(app, MainActivity::class.java).putExtra("replay", CSV_NAME).putExtra("noboot", true)
         dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
+        dev.kuntal.cockpit.testing.FreshViewModels.reset()   // and no ViewModel built on an earlier test's Application
         val controller = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
         val activity = controller.get()
         val root = activity.window.decorView

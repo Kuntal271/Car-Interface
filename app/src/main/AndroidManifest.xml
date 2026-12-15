@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Meg (docs/VOICE.md): the microphone for "Hey Meg" and commands, contacts and calls for "call Aarav". -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- "Display over other apps", offered once after Android hid a screen Meg started from the background (ui/shell/FrontAccess.kt) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- Calls go through the phone paired over Bluetooth; the unit itself has no SIM. -->
