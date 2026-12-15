@@ -144,6 +144,9 @@ import dev.kuntal.cockpit.ui.voice.MegLayer
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.MegHost
 import dev.kuntal.cockpit.voice.android.TaskLauncher
+import dev.kuntal.cockpit.voice.android.UiStarts
+import dev.kuntal.cockpit.ui.shell.FrontAccess
+import dev.kuntal.cockpit.ui.shell.FrontAccessCard
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Loop
 import dev.kuntal.cockpit.voice.core.MediaCtl
@@ -425,6 +428,17 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         NightLook.Always, NightLook.Never -> vm.settings.update { it.copy(nightLook = if (nightColours) NightLook.Never else NightLook.Always) }
         else -> { flipped = if (flipped == flipKey) null else flipKey; notice = nightNotice(settings.nightLook, !nightColours, flipped != null) }
     }
+    // "Display over other apps", offered once, after Android hid a screen Meg started from behind another app (FrontAccess)
+    val startBlocked by UiStarts.blocked.collectAsStateWithLifecycle()
+    var frontOffer by remember { mutableStateOf(false) }
+    LaunchedEffect(startBlocked, screen) {
+        val onScreen = screen != Dest.Boot && screen != Dest.Standby       // not over the splash or the standby clock
+        if (onScreen && !DebugHooks.snapshot && FrontAccess.shouldOffer(ctx, startBlocked)) frontOffer = true
+    }
+    fun answerFrontOffer(allow: Boolean) {
+        frontOffer = false; FrontAccess.markAsked(ctx)
+        if (allow && !FrontAccess.openPage(ctx)) notice = "No such settings page on this unit"
+    }
     val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()     // only Standby keeps what it covers: see below
     LaunchedEffect(screen) { if (screen != Dest.Standby) Dest.entries.filter { it != screen }.forEach { screens.removeState(it.name) } }
     val palette = remember(settings.theme, nightColours) { ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it } }
@@ -548,8 +562,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 val card = overlay.shown.value.firstOrNull { it.lane == dev.kuntal.cockpit.data.Lane.Card }
                 // Meg's visibility only, collected: reading meg.ui.value here would not recompose when she appears
                 val megUp by remember(meg) { meg.ui.map { it.visible }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
-                if (megUp || quick || card != null) BackHandler {
+                val overScreen = megUp || quick || card != null
+                if (overScreen || frontOffer) BackHandler {
                     when {
+                        frontOffer -> answerFrontOffer(allow = false)
                         meg.ui.value.visible -> meg.cancel()
                         quick -> quick = false
                         card != null -> overlay.dismiss(card)
@@ -575,6 +591,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     dockShown = screen != Dest.Parking,
                 )
                 OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss, safety = false)
+                if (frontOffer) FrontAccessCard(onAllow = { answerFrontOffer(allow = true) }, onLater = { answerFrontOffer(allow = false) })
                 MegLayer(meg.ui, onDismiss = { meg.cancel() }, onPick = meg::pick)        // collects inside: a partial transcript recomposes only the layer
                 SafetyLayer(overlay)                                   // a door open while moving shows over Meg too
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()

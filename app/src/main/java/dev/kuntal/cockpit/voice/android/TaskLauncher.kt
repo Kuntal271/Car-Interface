@@ -182,11 +182,14 @@ fun TaskLauncher.message(number: String, body: String): Handoff {
  * the old behaviour.
  */
 object UiStarts {
+    /** Set once a start was refused here: the shell then offers "Display over other apps" (ui/shell/FrontAccess.kt), once. */
+    val blocked = kotlinx.coroutines.flow.MutableStateFlow(false)
+
     fun allowed(ctx: Context): Boolean = runCatching {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
         val me = ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }
         me.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE ||
             ctx.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true ||
             Settings.canDrawOverlays(ctx)
-    }.getOrDefault(true)
+    }.getOrDefault(true).also { if (!it) blocked.value = true }
 }

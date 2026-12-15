@@ -129,6 +129,14 @@ Bugs found and fixed, each with a test that failed first:
 | Screen off (or idle standby) on Settings > Vehicle woke on Settings > Display; after Edit Home it woke on Display, not Home | Standby replaces the screen, so the screen's own saved state was thrown away, and the Settings page was reset on leaving | `DailyShellTest.quickPanelStandbyAndWake`, `idleStandbyAndWake` | CockpitApp keeps the covered screen's saved state while Standby shows (a SaveableStateHolder, dropped on any other change) |
 | Muted from the quick panel, the status bar still read "7" beside a speaker | the bar showed the level only | `DailyQuickPanelTest.muteInThePanelSilencesTheStreamAndTheStatusBarDoesNotStillShowTheOldVolume` | StatusBar shows the mute icon and "Muted" (Shell.kt; split into LinkRow / Readouts to stay under the complexity limit) |
 
+Display over other apps (team meg's S24 finding: behind YouTube Music or Maps, Android hid the screen a route Meg started, so it
+ran unseen): Cockpit now offers the access once, the first time a start was really refused (`UiStarts.blocked`, set where the
+refusal is decided), only when it is missing, and never again whatever the answer. The card sits over the content area with the
+dock usable and the screen under it not tappable; Allow opens Android's page for this app, Not now and BACK record the answer
+(app preferences, `ui/shell/FrontAccess.kt`). The manifest asks for SYSTEM_ALERT_WINDOW, in every build type. Tests:
+`daily/DailyFrontAccessTest.kt` (no offer before a refusal, Not now for good across a restart, Allow opens the right page, BACK,
+no tap-through, no offer when already allowed).
+
 Test infrastructure findings: `ViewModelProvider.AndroidViewModelFactory` keeps the first test's Application in a static, so a
 later test's CockpitViewModel read an earlier test's files (a crash record written for this test was never found). The daily
 tests reset it before each test (`DailyRig.freshViewModelFactory`, `DailyBase`); MonkeyHarness and other suites still have it.
@@ -142,7 +150,9 @@ ThemeCard, about lines 160-190) shows only about three of the six looks with no 
 (its card is wider by the tick) Daylight's card is cut at the row's edge with its name not drawn, and OLED black, Graphite and
 Aurora cannot be seen. Repro: Settings > Display, tap Midnight, leave Settings and come back.
 
-Touched outside my area in this round: `CockpitApp.kt` (the Standby state holder, 6 lines; `muted` passed to StatusBar, 1 line);
+Touched outside my area in this round: `CockpitApp.kt` (the Standby state holder, 6 lines; `muted` passed to StatusBar, 1 line; the
+one-time offer, about 12 lines); `voice/android/TaskLauncher.kt` (`UiStarts.blocked`, 2 lines); `AndroidManifest.xml`
+(SYSTEM_ALERT_WINDOW);
 `monkey/MonkeyHarness.kt` (`away(ms)`, 2 lines).
 
 ## What is still weak
