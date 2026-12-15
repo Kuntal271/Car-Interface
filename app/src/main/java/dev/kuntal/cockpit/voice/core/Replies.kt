@@ -85,6 +85,11 @@ class Replies(val lang: Lang) {
     fun clockNotSet() = t("The unit's clock isn't set yet, so I can't date that. Ask me again once it shows the right time.",
         "Unit ki ghadi abhi set nahi hai, isliye date nahi daal sakti. Time aa jaye toh phir boliye.")
     fun failed(what: String) = t("I couldn't open $what on this unit.", "$what is unit pe nahi khula.")
+    /** Android kept Cockpit, in the background, from opening [what]: nothing appeared, so she does not say it did. */
+    fun blocked(what: String) = t(
+        "I can't open $what while Cockpit is in the background. Open Cockpit and ask me again.",
+        "Cockpit background mein hai, isliye $what nahi khol paayi. Cockpit kholke phir boliye.",
+    )
     fun needsPermission(what: String) = t("I need permission for $what. Allow it once on the screen.", "$what ki permission chahiye. Screen pe ek baar allow kar dijiye.")
 
     private fun screenName(s: String) = when (s) {

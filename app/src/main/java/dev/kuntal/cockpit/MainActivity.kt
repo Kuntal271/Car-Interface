@@ -117,7 +117,20 @@ class MainActivity : ComponentActivity() {
     // The same ViewModel CockpitApp gets from viewModel(). Media access and YouTube Music are re-checked when the app comes back
     // (from Settings, the store, a full-screen app), never on a timer.
     private val vm: CockpitViewModel by viewModels()
-    override fun onStart() { super.onStart(); meter?.start(); vm.onForeground() }
+    /**
+     * Also starts Meg's service each time the app comes to the front (idempotent), so "Hey Meg" works after the microphone was
+     * allowed later in system settings, and after Android stopped a service it would not let run from the background. The first
+     * start waits for the first frames, as in [startMeg].
+     */
+    override fun onStart() {
+        super.onStart(); meter?.start(); vm.onForeground()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED || DebugHooks.snapshot) return
+        val wait = if (megPromoted) 0L else MEG_START_DELAY_MS
+        megPromoted = true
+        window.decorView.postDelayed({ if (!isFinishing) { MegService.start(this); Meg.get(this).arm() } }, wait)
+    }
+
+    private var megPromoted = false
     override fun onStop() { meter?.stop(); super.onStop() }
     override fun onDestroy() { meter?.release(); megSay?.let { runCatching { unregisterReceiver(it) } }; super.onDestroy() }
 
