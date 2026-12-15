@@ -11,6 +11,16 @@ data class NavGuide(
     val distance: String? = null,
     val eta: String? = null,
 ) {
+    /**
+     * The arrow the instruction's words describe, for when Maps' notification carries no arrow image of its own; null when the words
+     * name no direction (then no arrow at all is better than a wrong one).
+     */
+    val turn: Turn? get() = TURNS.firstOrNull { (words, _) -> words.containsMatchIn(instruction) }?.second
+
+    /** "12 min" out of "12 min · 4.5 km · 21:41 ETA", for the trip bar's big number; the rest is [etaRest]. */
+    val etaLead: String? get() = eta?.split(" · ")?.firstOrNull()?.takeIf { it.isNotBlank() }
+    val etaRest: String? get() = eta?.split(" · ")?.drop(1)?.joinToString(" · ")?.takeIf { it.isNotBlank() }
+
     companion object {
         const val MAPS = "com.google.android.apps.maps"
 
@@ -35,6 +45,22 @@ data class NavGuide(
 
         /** "12 min · 4.5 km · 9:41 PM ETA" stays as it is, just with even separators. */
         private fun tidyEta(s: String) = s.replace(Regex("\\s*[·•|]\\s*"), " · ")
+
+        private fun words(w: String) = Regex(w, RegexOption.IGNORE_CASE)
+
+        /** Most specific first: "slight left" must not be read as "left". */
+        private val TURNS = listOf(
+            words("""\bu-?turn\b""") to Turn.UTurn,
+            words("""roundabout|rotary""") to Turn.Roundabout,
+            words("""\b(arrive|destination)\b""") to Turn.Arrive,
+            words("""\bsharp left""") to Turn.SharpLeft,
+            words("""\bsharp right""") to Turn.SharpRight,
+            words("""\b(slight|keep|bear) left""") to Turn.SlightLeft,
+            words("""\b(slight|keep|bear) right""") to Turn.SlightRight,
+            words("""\bleft\b""") to Turn.Left,
+            words("""\bright\b""") to Turn.Right,
+            words("""\b(continue|straight|head)\b""") to Turn.Straight,
+        )
 
         private val SPACE = Regex("\\s+")
         private val DIST = Regex("""(?<![\w.])\d+(?:[.,]\d+)?\s?(?:km|m|mi|ft|yd)\b""", RegexOption.IGNORE_CASE)

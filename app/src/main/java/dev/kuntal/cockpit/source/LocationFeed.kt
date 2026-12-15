@@ -12,28 +12,48 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The car's position for the split screen's map, from the unit's GPS (and the network fix until GPS has one). Runs only between
- * [start] and [stop], that is while the map is on screen.
+ * The car's position for the split screen's map and its navigation, from the unit's GPS (and the network fix until GPS has one).
+ * Runs only while someone holds it ([hold]): the map while it is on screen, the navigation while a drive is on, so guidance carries
+ * on behind other screens and the GPS rests otherwise. Main thread only.
  */
 class LocationFeed(ctx: Context) {
     private val app = ctx.applicationContext
     private val lm = app.getSystemService(LocationManager::class.java)
     private val _fix = MutableStateFlow<GeoFix?>(null)
     val fix: StateFlow<GeoFix?> = _fix
-    private var gpsAt = 0L
+    private var gpsAt: Long? = null                 // when the last GPS fix came; none yet: the network's is all there is
     private val listener = LocationListener { l -> onFix(l) }
     private var running = false
+    private val holders = HashSet<String>()
 
     val allowed: Boolean
         get() = app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             app.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    /** False when location is not allowed (ask first) or the unit has no location service. Main thread. */
+    /** False when the owner has switched location off for the whole unit (the map then says so, with a way to Settings). */
+    val enabled: Boolean get() = lm != null && runCatching { lm.isLocationEnabled }.getOrDefault(true)
+
+    /** [who] wants fixes; the GPS starts if it can. False when location is not allowed (ask first) or there is no location service. */
+    fun hold(who: String): Boolean {
+        holders += who
+        return start()
+    }
+
+    /** [who] is done; the GPS stops when nobody holds it any more. */
+    fun release(who: String) {
+        holders -= who
+        if (holders.isEmpty()) stop()
+    }
+
+    /**
+     * Listens to GPS and network whether they are on or off right now: a provider switched on later starts delivering without the
+     * map having to be reopened.
+     */
     @Suppress("MissingPermission")                    // checked by [allowed] just before
-    fun start(): Boolean {
+    private fun start(): Boolean {
         if (running) return true
         if (!allowed || lm == null) return false
-        val providers = lm.getProviders(true)
+        val providers = runCatching { lm.allProviders }.getOrDefault(emptyList())
         providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }?.let(::onFix)
         for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             if (p in providers) runCatching { lm.requestLocationUpdates(p, INTERVAL_MS, 0f, listener, Looper.getMainLooper()) }
@@ -42,16 +62,20 @@ class LocationFeed(ctx: Context) {
         return true
     }
 
-    fun stop() {
+    private fun stop() {
         if (!running) return
         runCatching { lm?.removeUpdates(listener) }
         running = false
     }
 
     private fun onFix(l: Location) {
+        if (!l.latitude.isFinite() || !l.longitude.isFinite()) return
         val gps = l.provider == LocationManager.GPS_PROVIDER
-        if (gps) gpsAt = l.elapsedRealtimeNanos else if (l.elapsedRealtimeNanos - gpsAt < GPS_FRESH_NS) return   // GPS wins while fresh
-        _fix.value = GeoFix(l.latitude, l.longitude, if (l.hasBearing()) l.bearing else null, if (l.hasSpeed()) l.speed else null)
+        val lastGps = gpsAt
+        if (gps) gpsAt = l.elapsedRealtimeNanos else if (lastGps != null && l.elapsedRealtimeNanos - lastGps < GPS_FRESH_NS) return   // GPS wins while fresh
+        // A speed that is not a number would slip past the typing lock (NaN is never "faster than"): no speed is the honest answer.
+        val speed = l.speed.takeIf { l.hasSpeed() && it.isFinite() && it >= 0f }
+        _fix.value = GeoFix(l.latitude, l.longitude, l.bearing.takeIf { l.hasBearing() && it.isFinite() }, speed)
     }
 
     private companion object {

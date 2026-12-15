@@ -1,0 +1,203 @@
+package dev.kuntal.cockpit.source
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.kuntal.cockpit.data.Destination
+import dev.kuntal.cockpit.data.GeoFix
+import dev.kuntal.cockpit.data.LatLon
+import dev.kuntal.cockpit.data.NavState
+import dev.kuntal.cockpit.data.NetFail
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** The split screen's own navigation: routing, following, rerouting, arriving, and what survives a restart. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [30])
+class OpenNavTest {
+    private fun res(name: String) = requireNotNull(javaClass.classLoader!!.getResource("maps/$name")).readText()
+    private val osrm by lazy { res("osrm_mg_road_indiranagar.json") }
+    private val places by lazy { res("nominatim_indiranagar.json") }
+    private val to = Destination("100 Feet Road", "Indiranagar", LatLon(12.9719, 77.6412))
+    private val start = GeoFix(12.9756, 77.6066, bearing = 92f, speedMps = 10f)
+    private lateinit var prefs: SharedPreferences
+    private var now = 1_000_000L
+    private var wall = 1_700_000_000_000L
+    private val asked = mutableListOf<String>()
+    private var answer: (String) -> String? = { url -> if (url.contains("nominatim")) places else osrm }
+    private val fixes = MutableStateFlow<GeoFix?>(null)
+
+    @Before fun setUp() {
+        prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("opennav-test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+    }
+
+    private fun TestScope.nav(p: SharedPreferences? = prefs): OpenNav {
+        val d = UnconfinedTestDispatcher(testScheduler)
+        return OpenNav(OpenRoute { url -> asked += url; answer(url) }, p, fixes, kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + d), d, { now }, { wall })
+    }
+
+    @Test fun aDestinationBeforeTheFirstFixWaitsForTheGps() = runTest {
+        val n = nav()
+        n.go(to)
+        assertEquals(NavState.Planning(to, waitingForGps = true), n.state.value)
+        assertEquals(0, asked.size)
+        fixes.value = start
+        val g = n.state.value as NavState.Guiding
+        assertEquals(5, g.route.steps.size)
+        assertTrue(g.progress!!.leftM > 4_000)
+        assertEquals(listOf(to), n.recents.value)
+    }
+
+    @Test fun leavingTheRouteAsksForANewOneAfterThreeFixes() = runTest {
+        val n = nav()
+        fixes.value = start
+        n.go(to)
+        assertEquals(1, asked.size)
+        now += 10_000
+        val away = GeoFix(12.99, 77.60, 0f, 10f)                                 // ~2 km north of the route
+        fixes.value = away
+        fixes.value = away.copy(lat = 12.9901)
+        assertEquals(1, asked.size)
+        fixes.value = away.copy(lat = 12.9902)
+        assertEquals(2, asked.size)
+        assertTrue(asked.last(), asked.last().contains("12.990200"))
+    }
+
+    @Test fun aFailedRerouteKeepsTheOldRouteAndSaysSo() = runTest {
+        val n = nav()
+        fixes.value = start
+        n.go(to)
+        answer = { null }
+        now += 10_000
+        for (i in 0..2) fixes.value = GeoFix(12.99 + i * 1e-4, 77.60, 0f, 10f)
+        val g = n.state.value as NavState.Guiding
+        assertTrue(g.offline)
+        assertTrue(!g.rerouting)
+    }
+
+    @Test fun noInternetIsRetriedOnItsOwn() = runTest {
+        answer = { null }
+        val n = nav()
+        fixes.value = start
+        n.go(to)
+        assertEquals(NavState.Failed(to, NetFail.Offline), n.state.value)
+        answer = { osrm }
+        fixes.value = start.copy(lat = 12.97561)
+        assertEquals(1, asked.size)                                              // too soon
+        now += 25_000
+        fixes.value = start.copy(lat = 12.97562)
+        assertTrue(n.state.value is NavState.Guiding)
+    }
+
+    @Test fun arrivingEndsTheDriveAndForgetsIt() = runTest {
+        val n = nav()
+        fixes.value = start
+        n.go(to)
+        assertTrue(prefs.contains("nav.to"))
+        fixes.value = GeoFix(12.97192, 77.64118)
+        assertEquals(NavState.Arrived(to), n.state.value)
+        assertTrue(!prefs.contains("nav.to"))
+        now += 61_000
+        fixes.value = GeoFix(12.97193, 77.64118)
+        assertEquals(NavState.Idle, n.state.value)
+    }
+
+    @Test fun aRestartMidDriveCarriesOn() = runTest {
+        nav().let { fixes.value = start; it.go(to) }
+        fixes.value = null
+        val again = nav()
+        assertEquals(NavState.Planning(to, waitingForGps = true), again.state.value)
+        assertEquals(listOf(to), again.recents.value)
+        fixes.value = start
+        assertTrue(again.state.value is NavState.Guiding)
+    }
+
+    @Test fun anOldDriveIsNotResumed() = runTest {
+        nav().let { fixes.value = start; it.go(to) }
+        wall += 3 * 60 * 60 * 1000L
+        assertEquals(NavState.Idle, nav().state.value)
+        assertTrue(!prefs.contains("nav.to"))
+    }
+
+    @Test fun stopForgetsTheDestinationButNotTheRecents() = runTest {
+        val n = nav()
+        fixes.value = start
+        n.go(to)
+        n.stop()
+        assertEquals(NavState.Idle, n.state.value)
+        assertEquals(NavState.Idle, nav().state.value)
+        assertEquals(listOf(to), nav().recents.value)
+    }
+
+    @Test fun recentsAreFewAndUnique() = runTest {
+        val n = nav()
+        fixes.value = start
+        for (i in 0..8) n.go(Destination("Place $i", "", LatLon(12.9 + i * 0.01, 77.6)))
+        n.go(Destination("Place 3", "", LatLon(12.93, 77.6)))
+        assertEquals(listOf("Place 3", "Place 8", "Place 7", "Place 6", "Place 5"), n.recents.value.map { it.name })
+    }
+
+    @Test fun corruptStoredPlacesAreIgnored() = runTest {
+        prefs.edit().putString("nav.recents", "\n\tonly\tthree\nGood\t\t12.9\t77.6\nNaN\t\tNaN\t1\nBad\t\t1\t999").putString("nav.to", "x").commit()
+        val n = nav()
+        assertEquals(listOf("Good"), n.recents.value.map { it.name })
+        assertEquals(NavState.Idle, n.state.value)
+    }
+
+    @Test fun tabsAndNewlinesInANameCannotBreakTheStore() = runTest {
+        val n = nav()
+        fixes.value = start
+        n.go(Destination("Café\t\"Blue\"\nTokai 🚗", "a\tb", LatLon(12.95, 77.6)))
+        assertEquals("Café \"Blue\" Tokai 🚗", nav().recents.value.single().name)
+    }
+
+    @Test fun searchFindsPlacesAndSaysWhenItCannot() = runTest {
+        val n = nav()
+        n.find("Indiranagar")
+        assertEquals(3, n.search.value.results.size)
+        answer = { "[]" }
+        n.find("zzzz")
+        assertEquals(NetFail.NotFound, n.search.value.failed)
+        answer = { null }
+        n.find("x")
+        assertEquals(NetFail.Offline, n.search.value.failed)
+        n.find("   ")
+        assertEquals("", n.search.value.query)
+    }
+
+    @Test fun aClearSpokenPlaceIsDrivenToAndAnUnclearOneWaitsForAPick() = runTest {
+        val n = nav()
+        fixes.value = start
+        n.navigateTo("indiranagar")                                             // three places, the first named exactly so
+        assertTrue(n.state.value is NavState.Guiding)
+        assertEquals("Indiranagar", n.recents.value.first().name)
+        n.stop()
+        n.navigateTo("Indira")                                                  // three places, none named so: the driver picks
+        assertEquals(NavState.Idle, n.state.value)
+        assertEquals(3, n.search.value.results.size)
+        answer = { url -> if (url.contains("nominatim")) """[{"lat":"12.9","lon":"77.6","name":"Kempegowda International Airport"}]""" else osrm }
+        n.navigateTo("the airport")                                             // one answer: no doubt
+        assertTrue(n.state.value is NavState.Guiding)
+    }
+
+    @Test fun nonsenseFixesAndPlacesAreIgnored() = runTest {
+        val n = nav()
+        fixes.value = GeoFix(Double.NaN, Double.NaN)
+        n.go(Destination("Nowhere", "", LatLon(Double.NaN, 1.0)))
+        assertEquals(NavState.Idle, n.state.value)
+        n.go(to)
+        assertEquals(NavState.Planning(to, waitingForGps = true), n.state.value)
+    }
+}

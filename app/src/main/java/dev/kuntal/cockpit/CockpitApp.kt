@@ -112,11 +112,10 @@ import dev.kuntal.cockpit.ui.screens.SettingsPage
 import dev.kuntal.cockpit.ui.screens.MegHooks
 import dev.kuntal.cockpit.ui.screens.SettingsScreen
 import dev.kuntal.cockpit.ui.screens.LocationAccess
-import dev.kuntal.cockpit.ui.screens.MapTiles
 import dev.kuntal.cockpit.ui.screens.SplitMap
 import dev.kuntal.cockpit.ui.screens.SplitScreen
-import dev.kuntal.cockpit.source.LocationFeed
 import dev.kuntal.cockpit.source.NavWatch
+import dev.kuntal.cockpit.source.OpenMaps
 import dev.kuntal.cockpit.ui.screens.SoundScreen
 import dev.kuntal.cockpit.ui.screens.StandbyScreen
 import dev.kuntal.cockpit.ui.screens.TripsScreen
@@ -144,6 +143,8 @@ import dev.kuntal.cockpit.ui.screens.ThemeChoices
 import dev.kuntal.cockpit.ui.voice.MegLayer
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.MegHost
+import dev.kuntal.cockpit.data.NavState
+import dev.kuntal.cockpit.voice.android.MegNavigator
 import dev.kuntal.cockpit.voice.android.TaskLauncher
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Loop
@@ -257,27 +258,31 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
 
     fun launch(what: String, nice: String) { if (!AppLauncher.launch(ctx, what)) notice = "No $nice app found on this unit" }
+    val locationDenials = remember { intArrayOf(0) }        // after two refusals Android stops asking: Settings is the only way back
     val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
-    ) { }
-    // Built on the first visit to the split screen, not at start-up: the tile cache scans its folder and starts threads. The cache
-    // itself is the process's (one pool, one memory cache, whatever happens to the activity).
-    val gps = remember { GpsWhileShown(LocationFeed(ctx.applicationContext)) }
+    ) { granted -> if (granted.values.none { it }) locationDenials[0]++ }
+    // Built on the first visit to the split screen, not at start-up: OpenMaps starts the map engine, the router and the GPS feed. They
+    // are the process's (one engine, one feed, whatever happens to the activity), so navigation carries on behind other apps.
+    val openMaps = remember { lazy { OpenMaps.of(ctx) } }
+    val gps = remember { GpsWhileShown(openMaps) }
     val splitMap = remember {
         lazy {
-            val tiles = vm.tiles
+            val maps = openMaps.value
             SplitMap(
-                gps.feed.fix, NavWatch.guide, NavWatch.arrow,
-                object : MapTiles {
-                    override val loaded = tiles.loaded
-                    override fun tile(z: Int, x: Int, y: Int, dark: Boolean) = tiles.tile(z, x, y, dark)
-                },
+                maps.gps.fix, NavWatch.guide, NavWatch.arrow, maps.surface,
                 LocationAccess(
-                    allowed = { gps.feed.allowed },
-                    ask = { askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) },
+                    allowed = { maps.gps.allowed },
+                    ask = {
+                        if (locationDenials[0] >= 2) OpenMaps.appSettings(ctx)
+                        else askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                    },
                     start = gps::start, stop = gps::stop,
+                    enabled = { maps.gps.enabled }, openSettings = { OpenMaps.locationSettings(ctx) },
                 ),
+                nav = maps.nav,
                 openMaps = { launch("maps", "navigation") },
+                voiceMuted = maps.voiceMuted, toggleVoice = maps::toggleVoice,
             )
         }
     }
@@ -401,6 +406,21 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override fun clockSet(): Boolean = WallClock.plausible(System.currentTimeMillis())
         override fun drive() = DriveScore.facts(data.trips.all(), System.currentTimeMillis(), ZoneId.systemDefault())
         override fun playing() = MegCar.playing(data)
+        // Routes and place searches go to the cockpit's own map; Meg then brings the split screen (map and music) to the front.
+        // Stops it can't do yet: false, and Meg hands that route to Google Maps.
+        override val navigator: MegNavigator = object : MegNavigator {
+            override fun navigate(destination: String, stops: List<String>): Boolean {
+                if (stops.isNotEmpty()) return false
+                openMaps.value.nav.navigateTo(destination)
+                return true
+            }
+            override fun search(query: String): Boolean { openMaps.value.nav.find(query); return true }
+            override fun stop() { if (openMaps.isInitialized()) openMaps.value.nav.stop() }
+            // Before the map has started there is no route of its own to speak of: null, so a Google Maps trip Meg started stays known.
+            override val active: Boolean? get() = if (!openMaps.isInitialized()) null else openMaps.value.nav.state.value.let {
+                it is NavState.Planning || it is NavState.Guiding
+            }
+        }
     }
     meg.host = host
     val megHooks = remember(meg) {
@@ -537,7 +557,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
                     Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
                     Dest.Projection -> ProjectionDemoScreen({ launch("maps", "navigation") }) { notice = it }
-                    Dest.Split -> SplitScreen(splitMap.value, data.media, grantAccess = grantMediaAccess) { launch("media", "media") }
+                    Dest.Split -> SplitScreen(
+                        splitMap.value, data.media, night = nightColours, grantAccess = grantMediaAccess,
+                        askDestination = { if (!meg.askDestination()) meg.begin() },
+                    ) { launch("media", "media") }
                     Dest.Boot -> BootScreen { leaveBoot(returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home) }
                     Dest.Standby -> StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
                     else -> NotYet(screen) { home(key = true) }
@@ -739,11 +762,11 @@ private class LastSpeed {
 }
 
 /** The split screen's GPS: on while the map wants it AND the launcher is on screen. */
-private class GpsWhileShown(val feed: LocationFeed) {
+private class GpsWhileShown(private val maps: Lazy<OpenMaps>) {
     private var wanted = false
     private var paused = false
-    fun start(): Boolean { wanted = true; return paused || feed.start() }
-    fun stop() { wanted = false; feed.stop() }
-    fun pause() { paused = true; feed.stop() }
-    fun resume() { paused = false; if (wanted) feed.start() }
+    fun start(): Boolean { wanted = true; return paused || maps.value.gps.hold(OpenMaps.SCREEN) }
+    fun stop() { wanted = false; if (maps.isInitialized()) maps.value.gps.release(OpenMaps.SCREEN) }
+    fun pause() { paused = true; if (maps.isInitialized()) maps.value.gps.release(OpenMaps.SCREEN) }
+    fun resume() { paused = false; if (wanted) maps.value.gps.hold(OpenMaps.SCREEN) }
 }

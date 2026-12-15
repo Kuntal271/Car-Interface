@@ -34,4 +34,18 @@ class NavGuideTest {
     @Test fun etaSeparatorsAreEven() {
         assertEquals("18 min · 7 km", NavGuide.from("300 m", "Turn right", "18 min • 7 km")!!.eta)
     }
+
+    @Test fun theArrowComesFromTheWordsWhenMapsSendsNoImage() {
+        assertEquals(Turn.Left, NavGuide("Turn left onto 100 Feet Road").turn)
+        assertEquals(Turn.SlightRight, NavGuide("Keep right at the fork").turn)
+        assertEquals(Turn.SharpLeft, NavGuide("Sharp left onto MG Road").turn)
+        assertEquals(Turn.UTurn, NavGuide("Make a U-turn").turn)
+        assertEquals(Turn.Roundabout, NavGuide("At the roundabout, take the 2nd exit").turn)
+        assertEquals(Turn.Arrive, NavGuide("Your destination is on the right").turn)
+        assertEquals(Turn.Straight, NavGuide("Continue on Outer Ring Road").turn)
+        assertEquals(null, NavGuide("Outer Ring Road").turn)                    // "Ring" is not "right"; no direction: no arrow
+        assertEquals("12 min", NavGuide("x", eta = "12 min · 4.5 km · 9:41 PM").etaLead)
+        assertEquals("4.5 km · 9:41 PM", NavGuide("x", eta = "12 min · 4.5 km · 9:41 PM").etaRest)
+        assertEquals(null, NavGuide("x", eta = "9:41 PM").etaRest)
+    }
 }

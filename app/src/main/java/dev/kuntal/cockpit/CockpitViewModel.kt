@@ -21,7 +21,6 @@ import dev.kuntal.cockpit.perf.Perf
 import dev.kuntal.cockpit.sound.EngineSoundPlayer
 import dev.kuntal.cockpit.source.MediaLibraryBrowser
 import dev.kuntal.cockpit.source.Sources
-import dev.kuntal.cockpit.source.TileCache
 import dev.kuntal.cockpit.ui.SnapshotFixtures
 import dev.kuntal.cockpit.voice.android.TaskLauncher
 import kotlinx.coroutines.CoroutineDispatcher
@@ -59,8 +58,6 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     val fuel = FileFuelLog(File(app.filesDir, "fuel.tsv"), writer = writer)
     val service = FileServiceLog(File(app.filesDir, "service.tsv"), writer = writer)
     val media = dev.kuntal.cockpit.source.SessionMediaSource(app)
-    /** The split screen's map tiles, made on its first visit. */
-    val tiles by lazy { TileCache(app) }
     val hub = VehicleHub(
         scope, settings.flow, Sources::states, trips, io,
         session = SessionRecorder(File(app.filesDir, SessionRecorder.DIR)),
@@ -132,9 +129,6 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch { data.collectLatestMedia() }
         }
     }
-
-    /** The map tiles: the process's, or (snapshot mode) this ViewModel's own. */
-    val tiles: TileCache by lazy { core?.tiles ?: TileCache(app) }
 
     // ---- YouTube Music around the Media screen: asked once per app session, not on every visit ----
     private val tasks by lazy { TaskLauncher(app) }
