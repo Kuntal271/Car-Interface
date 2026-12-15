@@ -18,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.kuntal.cockpit.data.AppWindow
 import dev.kuntal.cockpit.voice.android.Handoff
 import dev.kuntal.cockpit.voice.android.TaskLauncher
+import dev.kuntal.cockpit.voice.android.message
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
