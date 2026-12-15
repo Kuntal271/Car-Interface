@@ -63,31 +63,35 @@ class MegEffects(
 
     /** Handed to another app: Maps, the phone, Messages. */
     private fun handOff(e: Effect, r: Replies): String? = when (e) {
-        is Effect.OpenUrl -> when (launcher.openUrl(e.url, e.pkg, e.fallback)) {
-            Handoff.NoApp -> r.failed("Maps")
-            else -> backToSplit(e.url)
-        }
-        is Effect.Call -> when (launcher.call(TaskSpecs.tel(e.number))) {
-            Handoff.Done -> null
-            Handoff.NeedsTap -> r.needsPermission("calls")
-            Handoff.NoApp -> r.failed("the phone")
-        }
-        is Effect.Message -> when (launcher.message(e.number, e.body)) { Handoff.NoApp -> r.failed("Messages"); else -> null }
+        is Effect.OpenUrl -> if (inApp(e)) null else said(launcher.openUrl(e.url, e.pkg, e.fallback), "Maps", r) { backToSplit(e.url) }
+        Effect.EndNavigation -> { host()?.navigator?.stop(); null }
+        is Effect.Call -> said(launcher.call(TaskSpecs.tel(e.number)), "the phone", r, tap = r.needsPermission("calls"))
+        is Effect.Message -> said(launcher.message(e.number, e.body), "Messages", r)
         else -> null
     }
 
     /** YouTube, YouTube Music, and two apps side by side. */
     private fun media(e: Effect, r: Replies): String? = when (e) {
         // The planned reply already says to tap a video: YouTube never starts one by itself, so Done and NeedsTap read the same.
-        is Effect.YouTubeSearch -> when (launcher.youTubeSearch(e.query)) { Handoff.NoApp -> r.failed("YouTube"); else -> null }
+        is Effect.YouTubeSearch -> said(launcher.youTubeSearch(e.query), "YouTube", r)
         is Effect.ShowApp -> if (launcher.showApp(e.pkg)) null else r.failed(if (e.pkg == TaskSpecs.YOUTUBE) "YouTube" else "YouTube Music")
         is Effect.Split -> SplitReplies(r.lang).said(launcher.splits.open(e.left, e.right))
-        is Effect.PlayFromSearch -> when (launcher.playFromSearch(e.query, e.pkg)) {
-            Handoff.Done -> null
-            Handoff.NeedsTap -> r.searchOpened(Planner.titleCase(e.query))        // only the web search opened: nothing plays yet
-            Handoff.NoApp -> r.failed("YouTube Music")
-        }
+        // Only the web search opened: nothing plays yet, so she says so.
+        is Effect.PlayFromSearch ->
+            said(launcher.playFromSearch(e.query, e.pkg), "YouTube Music", r, tap = r.searchOpened(Planner.titleCase(e.query)))
         else -> null
+    }
+
+    /**
+     * The cockpit's own map takes the route or the search when there is one, and the split screen (map and music) comes to the
+     * front; Google Maps is only the fallback. True when it was taken.
+     */
+    private fun inApp(e: Effect.OpenUrl): Boolean {
+        val h = host() ?: return false
+        val n = h.navigator ?: return false
+        val taken = e.nav?.let { n.navigate(it.destination, it.stops) } ?: e.nearby?.let { n.search(it) } ?: false
+        if (taken && !h.onSplit) cockpit(Effect.OpenScreen("split"), Replies(dev.kuntal.cockpit.voice.core.Lang.En))
+        return taken
     }
 
     /** A route started from the split screen: Maps keeps guiding behind it, and the split screen comes back. Nothing to say. */
@@ -109,4 +113,15 @@ class MegEffects(
     companion object {
         const val BACK_TO_SPLIT_MS = 6_000L          // long enough for Maps to start the route and speak its first instruction
     }
+}
+
+/**
+ * What she says after a hand-off to [app]: nothing when it went through ([done] runs then), else why not. [tap]: what she says when
+ * it still needs a tap; without one, a tap counts as done.
+ */
+private fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done: () -> String? = { null }): String? = when (h) {
+    Handoff.Done -> done()
+    Handoff.NeedsTap -> tap ?: done()
+    Handoff.NoApp -> r.failed(app)
+    Handoff.Blocked -> r.blocked(app)
 }

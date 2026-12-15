@@ -11,12 +11,27 @@ object LocalGrammar {
     fun parse(text: String, lang: Lang = detectLang(text)): Parsed? {
         val s = normalize(text)
         if (s.isEmpty()) return null
-        return rules(s)?.let { Parsed(it, lang) }
+        return rules(s)?.let { Parsed(songWithNow(text, s, it), lang) }
+    }
+
+    /**
+     * "Play Right Now" is a song: "now" is dropped from the end of every command ("next song now"), but in a song's name it is a
+     * word of the title, and the search was for "right". A played song keeps it; "play Arijit now" then searches "arijit now",
+     * which still finds Arijit.
+     */
+    private fun songWithNow(text: String, s: String, c: MegCommand): MegCommand {
+        if (c !is MegCommand.PlayMusic) return c
+        val kept = normalize(text, keepNow = true)
+        return if (kept == s) c else playMusic(kept) ?: c
     }
 
     private fun rules(s: String): MegCommand? {
         commandOnTheWay(s)?.let { return rules(it) }
-        return controls(s) ?: multi(s) ?: places(s) ?: MemoryPhrases.loose(s)
+        val c = controls(s)
+        // The fill-up and service logs read words anywhere in the sentence, so "filled 30 litres and then navigate to the office"
+        // was one fill-up and the navigation was dropped. For those two, a split into several commands wins when there is one.
+        if (c is MegCommand.LogFuel || c is MegCommand.MarkServiced) return multi(s) ?: c
+        return c ?: multi(s) ?: places(s) ?: MemoryPhrases.loose(s)
     }
 
     /** One command, never split: a part of a several-part request. */
@@ -58,10 +73,14 @@ object LocalGrammar {
     private fun controls(s: String): MegCommand? =
         CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: talk(s) ?: goHome(s) ?: openScreen(s)
 
-    /** The phrase books of the car, the service log, driving, notes, messages and split view. */
+    /**
+     * The phrase books of the car, the service log, driving, notes, messages and split view. Notes and messages come before the
+     * fill-up and service logs: those match on words anywhere in the sentence, so "tell Mom I got the oil changed" and "tell Rahul
+     * to fill 20 litres" were logged instead of sent. A sentence that starts with tell / message / remember is never a log entry.
+     */
     private fun talk(s: String): MegCommand? =
-        ClockPhrases.parse(s) ?: CarPhrases.parse(s) ?: ServicePhrases.parse(s) ?: DrivePhrases.parse(s) ?: MemoryPhrases.parse(s) ?: MessagePhrases.parse(s) ?:
-            SplitPhrases.parse(s) ?: IdentityPhrases.parse(s)
+        ClockPhrases.parse(s) ?: MemoryPhrases.parse(s) ?: MessagePhrases.parse(s) ?: CarPhrases.parse(s) ?: ServicePhrases.parse(s) ?:
+            DrivePhrases.parse(s) ?: SplitPhrases.parse(s) ?: IdentityPhrases.parse(s)
 
     /** Then the ones that carry a name: a contact, a video, a place nearby, a song, a destination. */
     private fun places(s: String): MegCommand? {
@@ -70,7 +89,7 @@ object LocalGrammar {
 
     /** An answer while Meg waits for one: yes, no, cancel or the n-th option. Returns null for anything else (it may be an option's name). */
     fun parseAnswer(text: String): MegCommand? {
-        val s = normalize(text)
+        val s = normalize(text).ifEmpty { withoutWakeName(text) }
         if (s.isEmpty()) return null
         CANCEL(s)?.let { return it }
         if (s in YES) return MegCommand.Yes
@@ -80,6 +99,16 @@ object LocalGrammar {
         return null
     }
 
+    /**
+     * "Okay Meg" as an answer is a yes, but the whole of it is the wake phrase that [normalize] cuts from the front of a command,
+     * which left nothing. Here only her name goes, so "okay" is left ("hey Meg" leaves "hey", which is no answer).
+     */
+    private fun withoutWakeName(text: String): String =
+        text.lowercase().split(NOT_A_LETTER).filter { it.isNotEmpty() && it !in WAKE_NAME }.joinToString(" ")
+
+    private val WAKE_NAME = setOf("meg", "मेग")
+    private val NOT_A_LETTER = Regex("[^\\p{L}\\p{M}\\p{N}]+")
+
     fun detectLang(text: String): Lang = when {
         text.any { it in 'ऀ'..'ॿ' } -> Lang.Hi
         normalize(text).split(' ').any { it in HINGLISH_MARKERS } -> Lang.Hinglish
@@ -87,7 +116,9 @@ object LocalGrammar {
     }
 
     /** Lower case, no punctuation, single spaces, and without the wake phrase or politeness words in front. */
-    fun normalize(text: String): String {
+    fun normalize(text: String): String = normalize(text, keepNow = false)
+
+    private fun normalize(text: String, keepNow: Boolean): String {
         // "3,200" and "1,20,000" are one number each and "32.5" keeps its point (a fill-up); every other comma and dot is punctuation.
         var s = text.replace(ZERO_WIDTH, "").lowercase().replace(THOUSANDS, "").replace(NON_WORD, " ").replace(STRAY_DOT, " ").replace(SPACES, " ").trim()
         var changed = true
@@ -98,7 +129,7 @@ object LocalGrammar {
         changed = true
         while (changed) {                                       // "next song please na": every trailing filler, in any order
             changed = false
-            for (t in TRAILING) if (s.endsWith(" $t")) { s = s.removeSuffix(" $t").trim(); changed = true }
+            for (t in TRAILING) if (s.endsWith(" $t") && !(keepNow && t == NOW)) { s = s.removeSuffix(" $t").trim(); changed = true }
         }
         return s
     }
@@ -303,6 +334,7 @@ object LocalGrammar {
 
     private val LEADING = listOf("hey meg", "hi meg", "ok meg", "okay meg", "meg", "hey", "please", "plz", "zara", "jara", "can you", "could you",
         "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग")
+    private const val NOW = "now"
     private val TRAILING = listOf("please", "plz", "na", "yaar", "jaldi", "now", "for me", "meg")
     /** What is left when the place or song itself was cut off ("navigate to", "play the"): never a destination or a search. */
     private val CUT_OFF = setOf("to", "the", "a", "an", "there", "here", "it", "that", "this")

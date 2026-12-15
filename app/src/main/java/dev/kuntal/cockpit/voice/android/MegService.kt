@@ -17,6 +17,10 @@ import android.os.IBinder
 class MegService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // Android restarts this sticky service on its own after the process was killed behind Maps: the car's state starts with it, so
+    // the adapter is read and the trip recorded although no screen exists yet.
+    override fun onCreate() { super.onCreate(); if (!dev.kuntal.cockpit.DebugHooks.snapshot) dev.kuntal.cockpit.CockpitCore.get(application) }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Meg", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
@@ -26,9 +30,22 @@ class MegService : Service() {
             .setContentText("Say “Hey Meg”")
             .setOngoing(true)
             .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(ID, n)
+        // Started while the app is in the background (a restart, a late start), Android refuses a microphone foreground service:
+        // without one the wake mic would record silence while Settings said "listening". It stops instead, and MainActivity starts
+        // it again each time the app comes to the front.
+        val promoted = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            else startForeground(ID, n)
+            true
+        } catch (_: IllegalStateException) {
+            false                                     // ForegroundServiceStartNotAllowedException is one
+        } catch (_: SecurityException) {
+            false
+        }
+        if (!promoted) { stopSelf(); return START_NOT_STICKY }
         Meg.get(this).arm()
-        return START_STICKY
+        // Not sticky: a restart from the background could not get the microphone anyway; the app's next start brings it back.
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() { Meg.get(this).shutdown(); super.onDestroy() }

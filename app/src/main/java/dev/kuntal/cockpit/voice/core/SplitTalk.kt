@@ -21,7 +21,8 @@ object SplitPhrases {
     private const val OPEN = "(?:open |show |put |launch |kholo )?"
     private const val TAIL = "(?:side by side|in split screen|in split view|on split screen|split screen|split view|saath mein|ek saath)"
     private val NAMED = listOf(
-        Regex("^$OPEN$APP $AND $APP $TAIL(?: kholo| karo)?$"),
+        // "open Maps and open Spotify side by side": the verb may come again before the second app, and is not part of its name
+        Regex("^$OPEN$APP $AND $OPEN$APP $TAIL(?: kholo| karo)?$"),
         Regex("^(?:split|split screen|split view|side by side)(?: with)? $APP $AND $APP$"),
     )
 
