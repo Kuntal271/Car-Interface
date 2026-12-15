@@ -39,6 +39,7 @@ class PendingExportRestoreTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     @Test fun `pending export survives activity recreation`() {
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             var first: ComponentActivity? = null
             scenario.onActivity { first = it; host(it) }
@@ -56,6 +57,7 @@ class PendingExportRestoreTest {
     }
 
     @Test fun `pending export survives process death (saved state parcelled and read back)`() {
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
         val before = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         host(before.get()); idle()
         pending!!.value = TripSelection.ids(chosen)
@@ -69,6 +71,7 @@ class PendingExportRestoreTest {
             parcel.readBundle(ComponentActivity::class.java.classLoader)!!
         } finally { parcel.recycle() }
 
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
         val after = Robolectric.buildActivity(ComponentActivity::class.java).create(restored)
         host(after.get())
         after.start().restoreInstanceState(restored).postCreate(restored).resume().visible()

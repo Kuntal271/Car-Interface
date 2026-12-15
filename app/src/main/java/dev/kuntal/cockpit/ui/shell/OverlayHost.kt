@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.kuntal.cockpit.data.CanboxState
@@ -256,6 +258,7 @@ internal fun drawnOverlays(shown: List<Overlay>, quickOpen: Boolean) = shown.fil
  */
 internal const val NOTICE_Y = 480
 internal const val NOTICE_H = 56
+private const val NOTICE_MAX_W = 880              // longer notices wrap to a second line instead of crossing both columns
 
 /** "70 km" or "43 mi": a range in the distance unit that goes with the speed unit. */
 private fun range(km: Int, u: SpeedUnit) = "${Fmt.whole(Units.distance(km.toDouble(), u))} ${if (u == SpeedUnit.KMH) "km" else "mi"}"
@@ -343,21 +346,29 @@ private fun Slot(o: Overlay, onDismiss: (Overlay) -> Unit, onAnswer: (Overlay) -
                     Icon(Ic.Camera, 40, p.cyan)
                 }
             }
-            is Overlay.Notice -> NoticePill(o.text)
+            is Overlay.Notice -> NoticePill(o.text) { onDismiss(o) }
             is Overlay.DoorMoving, is Overlay.CoolantReminder -> Unit     // drawn in the safety lane
         }
     }
 }
 
-/** A short notice: a pill as wide as its words (at least 360), centred in the notice band. Touches pass through it. */
+/**
+ * A short notice, centred in the notice band: a pill as wide as its words (360 to [NOTICE_MAX_W]; longer ones wrap to a second line
+ * that grows down, still clear of Meg's caption at 560). It floats over cards, so it must read as something on top: lighter than any
+ * card, a sky edge and a ring of the background around it (no shadows in this design). A tap on it dismisses it and goes no further:
+ * the driver taps what they see, and it used to fall through to the card underneath.
+ */
 @Composable
-private fun NoticePill(text: String) {
+private fun NoticePill(text: String, onDismiss: () -> Unit) {
     val p = LocalPalette.current
-    Box(Modifier.at(24, NOTICE_Y).size(1120.dp, NOTICE_H.dp), contentAlignment = Alignment.Center) {
-        Row(
-            Modifier.height(NOTICE_H.dp).widthIn(min = 360.dp).pill(fill = p.s2, border = p.hair).padding(horizontal = 28.dp),
-            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-        ) { Txt(text, 20, 24, p.text, weight = FontWeight.SemiBold) }
+    Box(Modifier.at(24, NOTICE_Y).width(1120.dp), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.pill(fill = p.bg, border = p.bg).padding(4.dp)) {
+            Row(
+                Modifier.heightIn(min = (NOTICE_H - 8).dp).widthIn(min = 360.dp, max = NOTICE_MAX_W.dp)
+                    .pill(fill = p.s3, border = p.sky.copy(alpha = .55f)).tap(onDismiss).padding(horizontal = 28.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) { Txt(text, 20, 24, p.text, weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 2) }
+        }
     }
 }
 

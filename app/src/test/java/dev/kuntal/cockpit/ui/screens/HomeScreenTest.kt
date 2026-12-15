@@ -41,6 +41,7 @@ class HomeScreenTest {
     private var ctl: ActivityController<ComponentActivity>? = null
 
     private fun host(content: HomeContent, settings: Settings = Settings(), pair: (() -> Unit)? = null) {
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
         val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         ctl = c
         val s = mutableStateOf(VehicleUiState())

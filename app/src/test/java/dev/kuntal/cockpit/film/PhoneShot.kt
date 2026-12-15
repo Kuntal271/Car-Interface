@@ -32,6 +32,7 @@ class PhoneShot {
         ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
         for (screen in listOf("Home", "Drive", "Media")) {
+            dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
             val c = Robolectric.buildActivity(MainActivity::class.java, Intent(app, MainActivity::class.java).putExtra("screen", screen)).setup()
             shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS)
             val v = c.get().window.decorView

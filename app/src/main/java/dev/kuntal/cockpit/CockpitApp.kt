@@ -579,9 +579,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 SafetyLayer(overlay)                                   // a door open while moving shows over Meg too
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
                 // Notices go through the overlay queue: their own lane, clear of the banners, cards, Meg and the quick panel's sliders.
-                // Not over the boot splash: a notice raised at start ("Cockpit restarted after an error") waits for the first real screen.
+                // Not during the boot splash (a notice raised at start, "Cockpit restarted after an error", waits for the first real
+                // screen), and the same words asked for again are posted again (notices.seq).
                 val booting = screen == Dest.Boot
-                LaunchedEffect(notice, booting) { if (!booting) notice?.let { OverlayBus.post(Overlay.Notice(it)); notice = null } }
+                LaunchedEffect(notice, notices.seq, booting) { if (!booting) notice?.let { OverlayBus.post(Overlay.Notice(it)); notice = null } }
             }
         }
     }

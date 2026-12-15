@@ -53,6 +53,7 @@ class DemoFilm {
         File(System.getProperty("demoFilm.csv") ?: CSV).copyTo(File(app.filesDir, "sessions/$CSV_NAME"), overwrite = true)
 
         val intent = Intent(app, MainActivity::class.java).putExtra("replay", CSV_NAME).putExtra("noboot", true)
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
         val controller = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
         val activity = controller.get()
         val root = activity.window.decorView

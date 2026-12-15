@@ -216,6 +216,7 @@ class HomeStormTest {
             val sample = VehicleSample(0, n, n, n, n, n, n, n, n, n, n, n, n)
             val st: State<VehicleUiState> = mutableStateOf(VehicleUiState(sample = sample, gear = Int.MIN_VALUE))
             val layout = HomeLayout(tiles = HomeTile.entries.take(3).let { if (i % 2 == 0) it else HomeTile.entries.takeLast(3) })
+            dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
             val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
             c.get().setContent {
                 DesignCanvas { CompositionLocalProvider(LocalSettings provides Settings(home = layout)) { HomeScreen(st, content, onAction = {}) } }
@@ -229,6 +230,7 @@ class HomeStormTest {
     @Test fun overlaysArrivingAndDismissedRapidlyNeverCrashOrStick() {
         var ctl: OverlayCtl? = null
         val st = mutableStateOf(VehicleUiState())
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
         val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         c.get().setContent {
             DesignCanvas {

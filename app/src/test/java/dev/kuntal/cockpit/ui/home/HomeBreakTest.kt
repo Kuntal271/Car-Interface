@@ -94,6 +94,7 @@ class HomeBreakTest {
     private fun idle(ms: Long = SETTLE) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
 
     private fun host(settings: Settings = Settings(), content: @Composable () -> Unit): ComponentActivity {
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
         val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         hosts += c
         c.get().setContent { DesignCanvas { CompositionLocalProvider(LocalSettings provides settings) { content() } } }
