@@ -11,6 +11,7 @@ import dev.kuntal.cockpit.voice.core.BrainMessage
 import dev.kuntal.cockpit.voice.core.BrainReply
 import dev.kuntal.cockpit.voice.core.ChatTurn
 import dev.kuntal.cockpit.voice.core.MegBrain
+import dev.kuntal.cockpit.voice.core.MegClaims
 import dev.kuntal.cockpit.voice.core.MegHarness
 import org.json.JSONException
 import java.io.IOException
@@ -57,6 +58,16 @@ class BrainClient(private val online: () -> Boolean = { true }) : Brain {
         val k = ApiKeys.get(ApiKey.OpenRouter) ?: return null
         val r = call(k, BrainWire.body(MegHarness.report(first.sent, first.turn, happened), act = false), REPORT_READ_MS) ?: return null
         return r.body?.let { b -> runCatching { BrainWire.parse(b) }.getOrNull() }?.reply
+    }
+
+    /**
+     * The round after an answer that claimed an action without calling act: the model may act now or take the claim back. Its
+     * answer continues from these messages, so a second round after it ([report]) sees the whole exchange. Blocking.
+     */
+    override fun again(first: BrainAnswer.Said): BrainAnswer {
+        val k = ApiKeys.get(ApiKey.OpenRouter) ?: return BrainAnswer.KeyRefused
+        val sent = MegClaims.unclaim(first.sent)
+        return answer(call(k, BrainWire.body(sent), REPORT_READ_MS), sent)
     }
 
     /** The exchange as it really ended (what she said, or did), kept for the next few turns. */

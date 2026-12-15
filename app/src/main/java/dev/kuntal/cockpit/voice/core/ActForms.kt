@@ -23,7 +23,7 @@ object ActForms {
         ActForm("home", "take me home", "take me home"),
         ActForm("add_stop", "add a stop at <place>", "add a stop at Starbucks", "only while navigating"),
         ActForm("stop_nav", "stop navigation", "stop navigation"),
-        ActForm("find_nearby", "find <thing> nearby", "find petrol pump nearby", "petrol, ATM, food, chai, pharmacy, parking..."),
+        ActForm("find_nearby", "find <thing> nearby", "find petrol pump nearby", "petrol, ATM, food, chai, coffee, pharmacy, parking..."),
         ActForm("play", "play <song, artist, album, genre or mood>", "play old Kishore Kumar songs"),
         ActForm("youtube", "play <video> on youtube", "play cricket highlights on youtube"),
         ActForm("pause", "pause", "pause"),
