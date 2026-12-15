@@ -426,6 +426,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() }, drive = { h?.drive() },
             memos = { memos.all() }, nowMs = { System.currentTimeMillis() }, zone = TimeZone.getDefault().id,
             temp = settings.flow.value.tempUnit, dist = settings.flow.value.speedUnit, inAppNav = h?.navigator != null,
+            contactsAllowed = ContactsReader.granted(ctx),          // refused, "call Mom" says so instead of "no such contact"
         )
     }
 

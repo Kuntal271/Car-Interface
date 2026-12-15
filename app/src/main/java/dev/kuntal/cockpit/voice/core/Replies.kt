@@ -43,6 +43,11 @@ class Replies(val lang: Lang) {
         pkg == TaskSpecs.YOUTUBE -> t("Opening YouTube.", "YouTube khol diya.")
         else -> t("Opening YouTube Music.", "YouTube Music khol diya.")
     }
+    /** No player Meg can reach: nothing has played since the app started, or the cockpit is closed. */
+    fun noPlayer() = t(
+        "Nothing's playing that I can control. Start your music app first.",
+        "Abhi koi music nahi chal raha jise main chala sakun. Pehle music app kholiye.",
+    )
     /** The player did not take the control (no like button offered, nothing playing). */
     fun controlUnsupported() = t("The music app didn't let me do that.", "Music app ne yeh karne nahi diya.")
     fun navigating(place: String) = t("Starting navigation to $place.", "Chalo, $place. Navigation shuru.")
@@ -66,6 +71,11 @@ class Replies(val lang: Lang) {
     fun appClosed() = t("I can't do that while the cockpit is closed. Open it and ask again.", "Cockpit band hai, abhi nahi kar sakti. Kholke phir boliye.")
     fun somethingWentWrong() = t("Sorry, something went wrong there. Please try again.", "Sorry, kuch gadbad ho gayi. Phir se boliye.")
     fun noContact(name: String) = t("I couldn't find $name in your contacts.", "$name naam ka contact nahi mila.")
+    /** READ_CONTACTS was refused: the phone book reads empty, so no name can be found. */
+    fun noContactsAccess() = t(
+        "I can't see your contacts: Cockpit isn't allowed to read them. Allow Contacts for Cockpit in the phone's settings.",
+        "Contacts dekhne ki permission nahi hai. Phone ki settings mein Cockpit ko Contacts allow kar dijiye.",
+    )
     fun severalContacts(n: Int, name: String) = t("I found $n people called $name. Which one?", "$n $name hain. Kaunse wale?")
     fun whichOne() = t("Which one?", "Kaunsa?")
     fun whichNumber(c: Contact) = c.byType().take(2).map { it.type.label().lowercase() }.let { t("${it[0].replaceFirstChar(Char::uppercase)} or ${it[1]}?", "${it[0].replaceFirstChar(Char::uppercase)} ya ${it[1]}?") }
@@ -92,6 +102,11 @@ class Replies(val lang: Lang) {
     fun blocked(what: String) = t(
         "I can't open $what while Cockpit is in the background. Open Cockpit and ask me again.",
         "Cockpit background mein hai, isliye $what nahi khol paayi. Cockpit kholke phir boliye.",
+    )
+    /** The screen is set in Cockpit, but Android keeps Cockpit, in the background, from coming to the front. */
+    fun readyBehind(screen: String) = t(
+        "${screenName(screen)} is ready in Cockpit, but Android won't let me bring Cockpit to the front. Open Cockpit to see it.",
+        "${screenName(screen)} Cockpit mein taiyaar hai, par Android Cockpit ko aage nahi laane deta. Cockpit kholiye.",
     )
     fun needsPermission(what: String) = t("I need permission for $what. Allow it once on the screen.", "$what ki permission chahiye. Screen pe ek baar allow kar dijiye.")
 
