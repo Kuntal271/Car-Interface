@@ -43,6 +43,11 @@ interface Brain {
     val hasKey: Boolean
     fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainAnswer
     fun report(first: BrainAnswer.Said, happened: String): BrainReply?
+    /**
+     * The first answer claimed an action but sent no command ([dev.kuntal.cockpit.voice.core.MegClaims.claims]): asked again with
+     * a note that nothing was done, it may act now. [BrainAnswer.Empty] for a brain that cannot ask again.
+     */
+    fun again(first: BrainAnswer.Said): BrainAnswer = BrainAnswer.Empty
     fun remember(said: String, meg: String, nowMs: Long)
     fun cancel()
 }

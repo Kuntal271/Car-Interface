@@ -20,7 +20,7 @@ Test classes (app/src/test/java/dev/kuntal/cockpit/settings/):
 | 2 | "Aarav ko call karo", "umm call Aarav please", "Hey Meg call Priya" | same | `Hinglish, fillers and Hey Meg still call` |
 | 3 | "Call Rahul" with two Rahuls, "the second one", "mobile" | same | `two Rahuls, she asks which, and the second one is called` |
 | 4 | "Call Rahul Sharma" whose number is synced twice | same | `the same number synced twice is one contact, not a question` |
-| 5 | "Call mom", "call 98450 12345", "call 112" | contacts allowed or refused | `call mom finds the nickname`, `a number said aloud is dialled`, `...even with contacts refused` |
+| 5 | "Call mom" (Amma and Mom both saved), "call 98450 12345", "call 112" | contacts allowed or refused | `call mom, with both Amma and Mom saved, asks which...`, `a number said aloud is dialled`, `...even with contacts refused` |
 | 6 | Calling someone not in the book | same | `a name that is not in the phone book places no call and says so` |
 | 7 | Calling with contacts refused | READ_CONTACTS denied | `contacts refused, she says she needs the permission, not that Rahul does not exist` |
 | 8 | Calling with the call permission refused | CALL_PHONE denied | `calls refused, the dialer opens with the number and she says one tap is needed` |

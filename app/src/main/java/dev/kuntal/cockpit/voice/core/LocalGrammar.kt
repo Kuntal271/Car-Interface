@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.PlaceQuery
+
 /**
  * The offline fast path: common commands in English, Hindi (Devanagari) and Hinglish, matched on the device with no network
  * (docs/VOICE.md 3.4). Pure functions, so every phrase is a JVM test. Anything it does not know returns null and goes to the
@@ -282,13 +284,13 @@ object LocalGrammar {
     /** "Find a petrol pump", "nearest ATM", "petrol pump near me", "paas mein ATM dhundo": somewhere near the car, not a named place. */
     /**
      * "petrol pump dhundo" on its own is a search; "kahan hai" and "chahiye" only with "paas mein" / "nearest" in front ("Aarav kahan
-     * hai" is not a place to find).
+     * hai" is not a place to find), or after a kind of place: "petrol pump kahan hai" can only mean the nearest one.
      */
     private fun hinglishNearby(s: String): String? {
         val m = RX_NEARBY_HI.matchEntire(s) ?: return null
         val nearWord = m.groups["near"] != null
         val search = m.groups["verb"]?.value in SEARCH_VERBS
-        return m.groups["what"]?.value?.takeIf { nearWord || search }
+        return m.groups["what"]?.value?.takeIf { nearWord || search || PlaceQuery.of(it).kind }
     }
 
     private fun findNearby(s: String): MegCommand? {
@@ -335,12 +337,13 @@ object LocalGrammar {
     /** Digits, English words (zero..thirty) or Hindi number words (ek..tees). */
     fun number(w: String): Int? = w.toIntOrNull() ?: EN_NUMBERS.indexOf(w).takeIf { it >= 0 } ?: HI_NUMBERS[w]
 
-    // The wake phrases the driver can switch on (Settings > Wake phrases: "hey girl", "girl", "hey AI") lead a sentence as "hey Meg"
-    // does, and so do the fillers recognition writes down ("umm call Rahul"): both used to send the whole sentence to the chat.
-    private val LEADING = listOf("hey meg", "hi meg", "ok meg", "okay meg", "meg", "hey girl", "girl", "hey ai", "hey", "please", "plz",
-        "zara", "jara", "can you", "could you", "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग")
+    // The recogniser writes the driver's hesitation down too: "umm play Arijit" was no command, and went to the chat model. The wake
+    // phrases the driver can switch on (Settings > Wake phrases: "hey girl", "girl", "hey AI") lead a sentence as "hey Meg" does.
+    private val LEADING = listOf("hey meg", "hi meg", "ok meg", "okay meg", "meg", "hey girl", "girl", "hey ai", "hey", "please", "plz", "zara",
+        "jara", "can you", "could you", "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग", "umm", "um", "uhh", "uh",
+        "hmm", "erm", "er", "okay so", "ok so", "so")
     /** Only in front of more words: "okay" or "acha" on its own is an answer (yes), not a filler. */
-    private val FILLERS = listOf("umm", "um", "uh", "uhm", "hmm", "erm", "okay", "ok", "acha", "achha")
+    private val FILLERS = listOf("okay", "ok", "acha", "achha", "uhm")
     private const val NOW = "now"
     private val TRAILING = listOf("please", "plz", "na", "yaar", "jaldi", "now", "for me", "meg")
     /** What is left when the place or song itself was cut off ("navigate to", "play the"): never a destination or a search. */

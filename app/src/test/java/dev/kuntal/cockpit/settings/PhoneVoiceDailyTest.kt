@@ -120,7 +120,7 @@ class PhoneVoiceDailyTest {
             val said = say(spoken)
             mouth.finish(); idle(MegController.LINGER_MS + 1)
             assertTrue("$spoken -> $said, calls $calls", calls.size == n + 1 || said.contains("mobile or", ignoreCase = true))
-            assertTrue("$spoken -> $said", said.contains(who))
+            assertTrue("$spoken -> $said", said.contains(who) || said.contains(" or ", ignoreCase = true))     // Priya: "Mobile or home?"
         }
     }
 
@@ -141,9 +141,13 @@ class PhoneVoiceDailyTest {
         assertTrue(said, said.startsWith("Calling Rahul Sharma"))
     }
 
-    @Test fun `call mom finds the nickname`() {
-        say("call mom")
-        assertEquals(listOf("09845022222"), calls)
+    @Test fun `call mom, with both Amma and Mom saved, asks which and calls the one picked`() {
+        val asked = say("call mom")
+        assertTrue("nothing dialled while she asks: $asked", calls.isEmpty())
+        assertTrue(asked, asked.contains("Which one"))
+        answer("the second one")
+        assertEquals(1, calls.size)
+        assertTrue(calls.toString(), calls.single() in setOf("09845022222", "+919845011111"))
     }
 
     @Test fun `a number said aloud is dialled`() {

@@ -24,6 +24,12 @@ class MegEffects(
 ) {
     private val launcher = TaskLauncher(ctx)
     private var pendingScreen: String? = null
+    /**
+     * A route went to Google Maps (the open map could not find the place, or a stop was added, which only Maps takes). Maps keeps
+     * guiding behind the cockpit until the driver ends it there: no app can end it from outside, so "stop navigation" must not
+     * answer "Navigation stopped." while Maps still talks.
+     */
+    private var mapsGuides = false
 
     /** The app registered its host again: a screen asked for while it was behind Maps opens now. */
     fun arrived(h: MegHost) { pendingScreen?.let { pendingScreen = null; h.openScreen(it) } }
@@ -40,13 +46,21 @@ class MegEffects(
 
     /** In the cockpit itself, through its host. */
     private fun cockpit(e: Effect, r: Replies): String? = when (e) {
-        is Effect.OpenScreen -> { host()?.let { h -> h.openScreen(e.screen); if (!h.inFront) bringAppToFront(null) } ?: bringAppToFront(e.screen); null }
+        // Behind another app (or gone) the cockpit must come to the front, which Android refuses a background app: the screen is
+        // then ready for when the driver opens it, and she says so rather than "Opening Settings." over the other app.
+        is Effect.OpenScreen -> {
+            val h = host()
+            h?.openScreen(e.screen)
+            val shown = (h != null && h.inFront) || bringAppToFront(if (h == null) e.screen else null)
+            if (shown) null else r.readyBehind(e.screen)
+        }
         // No host: the cockpit is not composed, nothing would change, so she must not say "Volume 12."
         // (Not `host()?.let { …; null } ?: closed`: the let's null would fall through to the elvis after every success.)
         is Effect.SetVolume -> withHost(r) { it.setVolume(e.level); null }
         is Effect.StepVolume -> withHost(r) { it.stepVolume(e.step); null }
         is Effect.Mute -> withHost(r) { it.mute(e.on); null }
-        is Effect.Media -> if (host()?.media(e.op) == true) null else r.failed("the music player")
+        // No media session (nothing started yet, or the app is gone): "I couldn't open the music player" read as if the unit had none.
+        is Effect.Media -> if (host()?.media(e.op) == true) null else r.noPlayer()
         is Effect.Control -> withHost(r) { if (it.control(e.ctl)) null else r.controlUnsupported() }
         else -> null
     }
@@ -66,10 +80,16 @@ class MegEffects(
 
     /** Handed to another app: Maps, the phone, Messages. */
     private fun handOff(e: Effect, r: Replies): String? = when (e) {
-        is Effect.OpenUrl -> if (inApp(e)) null else said(launcher.openUrl(e.url, e.pkg, e.fallback), "Maps", r) { backToSplit(e.url) }
-        Effect.EndNavigation -> { host()?.navigator?.stop(); null }
-        // Without the call permission the dialer opens with the number filled in: one tap on Call, not a permission prompt
-        is Effect.Call -> said(launcher.call(TaskSpecs.tel(e.number)), "the phone", r, tap = r.dialerReady())
+        is Effect.OpenUrl -> if (inApp(e)) null else said(launcher.openUrl(e.url, e.pkg, e.fallback), "Maps", r) {
+            if (TaskSpecs.startsNavigation(e.url)) mapsGuides = true
+            backToSplit(e.url)
+        }
+        // The open map's route ends; when Google Maps has one too she goes Home and says to end it there, as without the open map.
+        Effect.EndNavigation -> {
+            host()?.navigator?.stop()
+            if (mapsGuides) { mapsGuides = false; cockpit(Effect.OpenScreen("home"), r); r.navStopped() } else null
+        }
+        is Effect.Call -> said(launcher.call(TaskSpecs.tel(e.number)), "the phone", r, tap = r.dialerReady())          // the dialer waits for one tap on Call, not a permission prompt
         is Effect.Message -> said(launcher.message(e.number, e.body), "Messages", r)
         else -> null
     }
@@ -117,12 +137,16 @@ class MegEffects(
 
     private inline fun withHost(r: Replies, act: (MegHost) -> String?): String? = host().let { h -> if (h == null) r.appClosed() else act(h) }
 
-    /** Brings the cockpit back over Maps; [screen], when given, opens as soon as the app registers its host again. */
-    private fun bringAppToFront(screen: String?) {
+    /**
+     * Brings the cockpit back over Maps; [screen], when given, opens as soon as the app registers its host again. False when Android
+     * does not let it come forward (it would drop the start without a word) or the start failed.
+     */
+    private fun bringAppToFront(screen: String?): Boolean {
         if (screen != null) pendingScreen = screen
+        if (!launcher.mayStartUi) return false
         val i = Intent(ctx, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        runCatching { ctx.startActivity(i) }
+        return runCatching { ctx.startActivity(i) }.isSuccess
     }
 
     companion object {

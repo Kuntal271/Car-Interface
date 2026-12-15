@@ -34,6 +34,12 @@ object ContactsReader {
         return load(ctx).also { fresh -> synchronized(lock) { if (version == v) cached = fresh } }
     }
 
+    /**
+     * Drops what is kept and watched. Tests: each one runs with a fresh application (its own ContentResolver), and a phone book kept
+     * from the test before would answer for a different book.
+     */
+    internal fun forget() = synchronized(lock) { version++; cached = null; watching = false }
+
     /** Under [lock]. Registered on the first read, not at start: nothing watches the phone book until Meg is asked to call someone. */
     private fun watch(ctx: Context) {
         if (watching) return

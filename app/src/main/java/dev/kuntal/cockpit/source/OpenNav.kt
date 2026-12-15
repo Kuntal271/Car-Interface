@@ -74,8 +74,12 @@ class OpenNav(
     /** Looks for places called [query] near the car. A newer search replaces one still on its way. */
     override fun find(query: String) = finder.find(query, near, drive = false) { }
 
-    override fun navigateTo(query: String, outcome: (Destination?) -> Unit) =
-        finder.find(query, near, drive = true) { found -> found?.let(::go); outcome(found) }
+    override fun navigateTo(query: String, outcome: (Destination?) -> Unit) {
+        // Nowhere to search around and nothing to route from (location off, never had a fix): the whole world's first "airport" could
+        // be in another country. The trip goes to Google Maps, which finds the car itself.
+        val around = near ?: return outcome(null)
+        finder.find(query, around, drive = true) { found -> found?.let(::go); outcome(found) }
+    }
 
     private val near: LatLon? get() = fix?.at ?: lastKnown()?.takeIf { it.valid }
 
@@ -156,7 +160,9 @@ class OpenNav(
      */
 
     private fun route(to: Destination, rerouteOf: Route?) {
-        val from = fix
+        // No fix yet (a trip asked for from another screen, the GPS just woken): the phone's last known position starts the route
+        // now; if it was stale the first fixes put the car off it, and the usual reroute corrects it.
+        val from = fix ?: lastKnown()?.takeIf { it.valid }?.let { GeoFix(it.lat, it.lon) }
         if (from == null) { _state.value = NavState.Planning(to, waitingForGps = true); return }
         routing?.cancel()
         routedAt = clock()

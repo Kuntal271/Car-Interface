@@ -48,7 +48,7 @@ internal object Compound {
 
     /** "Tell Mom we'll be late": the contact from the phone book, then the message opened ready to send (one tap). */
     fun message(cmd: MegCommand.Message, ctx: PlanContext, r: Replies): Outcome {
-        if (!ctx.contactsAllowed()) return Outcome.Say(r.needsContacts())          // not "couldn't find": the book is closed to her
+        if (!ctx.contactsAllowed) return Outcome.Say(r.noContactsAccess())
         val contacts = ctx.contacts()
         val (found, body) = if (cmd.name != null) ContactMatch.match(cmd.name, contacts) to MessageText.body(cmd.text)
             else MessageText.split(cmd.text, contacts) ?: (emptyList<Contact>() to "")

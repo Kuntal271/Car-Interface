@@ -105,6 +105,36 @@ mid-sentence left the music ducked; the cloud voice's onDone could fire twice.
   calls via `TelecomManager.placeCall`; `MegService` stops instead of recording silence when a microphone service is refused, and
   `MainActivity.onStart` brings it back; a silenced wake mic (2 s of exact zeros) is noticed and retried (`aSilencedMicIsNoticed`).
 
+## Round 5: everyday QA, the way the owner uses her
+
+The daily list and its tests are in `docs/teams/meg-daily.md`: 22 things a driver does with Meg, each with end-to-end tests
+(`MegDailyTest`, 54 tests: voice text -> real grammar, planner and effects -> a recording fake car -> what happened and what she said,
+from Home, Drive, Media, Split, Settings, behind another app and with the app gone, permissions granted and refused). The chat path
+is tested against **real recorded OpenRouter answers** (`app/src/test/resources/meg/fixtures/`, 44 bodies, ids stripped, no keys;
+recorder `MegChatRecordTest -PmegRecord=<dir>`; replay `MegChatRealTest`, 20 tests whose main check is that every recorded answer's
+final words match what really happened). Wake phrases as the recogniser delivers them: `WakeDailyTest`.
+
+Bugs found and fixed, each with its test:
+- "call mum", "mummy ko call karo" found nobody saved as "Mom" (`callMumAsTheRecogniserSpellsItCallsMom`).
+- "call rahul mobile", "rahul ko office pe call karo" said "I couldn't find Rahul Mobile" (`callRahulMobileDialsTheMobileWithoutAsking`).
+- With contacts refused she said Mom was not in the contacts (`withoutContactsPermissionSheSaysSoNotThatMomIsMissing`).
+- "umm call raul": a filler in front sent the command to the chat (`callRaulAsMisheardStillCallsRahulAfterAskingWhichNumber`).
+- "Navigation stopped." while Google Maps kept guiding a route handed to it (`aStopOnTheWayGoesToGoogleMapsAndStopNavigationSaysToEndItThere`).
+- "Opening Settings." while Android kept Cockpit behind another app (`openSettingsWhileAndroidKeepsTheCockpitBehindIsNotOpeningSettings`).
+- A pause after "volume" or "tell mom" cut the sentence (`volumeWithAPauseBeforeTheNumberSetsIt`).
+- No player: "I couldn't open the music player" -> "Nothing's playing that I can control" (`pauseWithNoPlayerIsNotPaused`).
+- **The owner's class of bug in the chat:** "Done, destination set to the airport!" with no act, and real answers like "maine playlist
+  ... kar di". A words-only answer that claims an action (`MegClaims`) is asked once more; if it claims again, she says she did not
+  do it. Claimed words are never spoken (`doneDestinationSetWithNoActIsNeverSaidAndTheRouteReallyStarts`,
+  `everyRecordedAnswerDoesWhatSheSaysItDid`).
+- "Remind me to buy milk" promised a timed reminder (`remindMeToBuyMilkKeepsANoteAndPromisesNoReminder`).
+- "ek joke sunao" played music: the joke angle leaked into a command (`herJokeAngleSentAsACommandIsNotTheDrivers`).
+- The second round answered English in Hinglish (`theSecondRoundIsToldTheDriversLanguageEvenAfterTheNote`).
+- Her question after acting ("Better now?") closed the mic; a trailing `[asking]` was ignored (`anAskingTagAtTheEndStillWaitsForTheAnswer`).
+- "meg meg play music", "um meg ...", "meg awaaz kam karo" did not wake her with "Meg" on (`WakeDailyTest`).
+- Offline, "how much fuel is left" got "I can't reach my chat" with the readings at hand: now answered from them
+  (`offlineAFuelQuestionIsStillAnsweredFromTheReadings`); online it stays the chat's.
+
 ## What is still weak
 
 - No streaming: the first word of a chat reply comes after the whole answer (about 0.9 s median) plus the voice's start.
@@ -114,6 +144,8 @@ mid-sentence left the music ducked; the cloud voice's onDone could fire twice.
 - The QA storm test (random event storms against the controller) was started but its agent hit the usage limit; the targeted
   turn tests cover the cases it found so far, not a random storm.
 - The deprecated `Geocoder.getFromLocation` is used (the unit is Android 11).
+- The model sometimes leaves out `[asking]` on a real question (the mic then closes), and `MegClaims` can flag a joking "maine ... kar
+  di" as a claim (one extra round).
 - Not done from FINDINGS: Meg's layer as a real overlay window above other apps (it is drawn inside the activity), the wake model
   download through WorkManager with a checksum, audio focus with a listener, StrictMode, and moving her stores off the main thread.
 
@@ -129,6 +161,11 @@ mid-sentence left the music ducked; the cloud voice's onDone could fire twice.
 - `data/Settings.kt`: `WakePhrases.KNOWN` lists the table's ids (`DEFAULT` unchanged), kept equal by `WakeOptionsTest`.
 
 ## Requests to other teams
+
+- **Maps**: `OpenMapsNavigator.navigate` always returns true and reports failure later through `lost()`, after she said "Starting
+  navigation". Return false (or call `lost()` at once) when there is no position fix or no route, so she falls back before speaking.
+- **Shell**: behind another app on the S24, a route our map takes starts but is not shown (Android blocks the bring-to-front) while
+  she says "Starting navigation". An overlay-permission flow (`Settings.canDrawOverlays`, which `UiStarts` honours) would fix it.
 
 - **Maps**: `MegController.askDestination(lang: Lang = Lang.En): Boolean` (via `Meg.get(ctx)`). It asks "Where to?", keeps asking
   until a place is clear, then navigates. False when she cannot ask now (a turn or call in progress, no recogniser): show a short
