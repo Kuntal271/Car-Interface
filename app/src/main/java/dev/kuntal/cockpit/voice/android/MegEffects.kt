@@ -37,7 +37,7 @@ class MegEffects(
 
     /** In the cockpit itself, through its host. */
     private fun cockpit(e: Effect, r: Replies): String? = when (e) {
-        is Effect.OpenScreen -> { host()?.let { h -> h.openScreen(e.screen); if (!h.inFront) bringAppToFront(null) } ?: bringAppToFront(e.screen); null }
+        is Effect.OpenScreen -> openScreen(host(), e.screen, r, ::bringAppToFront)
         // No host: the cockpit is not composed, nothing would change, so she must not say "Volume 12."
         // (Not `host()?.let { …; null } ?: closed`: the let's null would fall through to the elvis after every success.)
         is Effect.SetVolume -> withHost(r) { it.setVolume(e.level); null }
@@ -124,4 +124,15 @@ private fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done:
     Handoff.NeedsTap -> tap ?: done()
     Handoff.NoApp -> r.failed(app)
     Handoff.Blocked -> r.blocked(app)
+}
+
+/**
+ * A screen of the cockpit, through [host]; with none, [front] brings the app back and the screen opens when it registers. Nothing
+ * opened (a unit with no radio app and no stand-in): she says so instead of "Opening Radio."
+ */
+private fun openScreen(host: MegHost?, screen: String, r: Replies, front: (String?) -> Unit): String? {
+    if (host == null) { front(screen); return null }
+    if (!host.show(screen)) return r.failed("the $screen")
+    if (!host.inFront) front(null)
+    return null
 }

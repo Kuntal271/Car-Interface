@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -70,6 +71,7 @@ import dev.kuntal.cockpit.data.Place
 import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.ServiceDue
 import dev.kuntal.cockpit.data.Settings
+import dev.kuntal.cockpit.data.ShellNav
 import dev.kuntal.cockpit.data.Shortcut
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.Standby
@@ -247,6 +249,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
     fun wake() { touch[0] = SystemClock.elapsedRealtime() }           // any input counts as use: keys and Meg as much as a touch
     val content = remember { if (DebugHooks.snapshot) HomeContent.DEMO else HomeContent.EMPTY }
+    SideEffect { DebugHooks.shown = screen.name; DebugHooks.notice = notice }
 
     // The theme's window background is a full-screen fill under everything and is only needed until Compose has drawn its first frames
     // (it is what you see while the process starts). The canvas paints every pixel itself, so drop the fill: one full-screen draw less per frame.
@@ -331,17 +334,15 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             }
         }
     }
-    fun realOrDemo(what: String, nice: String, demo: Dest) {
-        if (AppLauncher.launch(ctx, what)) return
-        if (data.demo) screen = demo else notice = "No $nice app found on this unit"
+    // Every request for a screen (dock, Home's tiles, Meg) goes through ShellNav: true only when something really opened, so Meg
+    // never says "Opening Radio" on a unit that has no radio app.
+    fun open(name: String): Boolean = when (val r = ShellNav.route(name, data.demo, DEST_NAMES) { AppLauncher.launch(ctx, it) }) {
+        is ShellNav.Route.Show -> { screen = Dest.valueOf(r.dest); true }
+        is ShellNav.Route.App -> true
+        is ShellNav.Route.Missing -> { notice = "No ${r.what} app found on this unit"; false }
+        ShellNav.Route.Unknown -> false
     }
-    fun go(d: Dest) = when (d) {
-        // The device's own app whenever there is one (a phone has its dialer, Demo data or not); the in-app stand-in only where
-        // the device has none and Demo data is on.
-        Dest.Phone -> realOrDemo("phone", "phone", Dest.PhoneDemo)
-        Dest.Maps -> screen = Dest.Split              // the cockpit's own map and music; Google Maps navigates behind it
-        else -> screen = d
-    }
+    fun go(d: Dest) { open(d.name) }
 
     // Meg (docs/VOICE.md): she changes screens, volume and music in here; Maps, calls and YouTube Music she hands to their apps.
     // A launcher is never "finished" by BACK: from a sub-screen it goes Home, on Home it does nothing. Finishing the activity cleared the
@@ -366,20 +367,15 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val megNavigator = remember { dev.kuntal.cockpit.source.OpenMapsNavigator(openMaps, lost = { meg.notOnMap(it) }) { wake(); quick = false } }
     val host = object : MegHost {
         override val navigator get() = megNavigator
-        override fun openScreen(screen: String) {
+        override fun openScreen(screen: String) { show(screen) }
+        override fun show(screen: String): Boolean {
             wake()
             quick = false
-            when (screen) {
-                "radio" -> realOrDemo("radio", "radio", Dest.RadioDemo)
-                else -> Dest.entries.firstOrNull { it.name.equals(screen, ignoreCase = true) }?.let { go(it) }
-            }
+            return open(screen)
         }
         override val volumeMax get() = volume.max
         override fun setVolume(level: Int) = volume.set(level)          // Meg already speaks the unit's own scale (PlanContext.volumeMax)
-        override fun stepVolume(step: Int) {
-            val scaled = Math.round(step * volume.max / 30f).let { if (it == 0) step.coerceIn(-1, 1) else it }      // at least one notch
-            volume.set(volume.level.value + scaled)
-        }
+        override fun stepVolume(step: Int) = volume.set(ShellNav.stepped(volume.level.value, step, volume.max))
         override fun mute(on: Boolean) = volume.setMuted(on)
         // only true when it reached a player: Meg must not say "Paused." to nobody (data/MegMedia.kt)
         override fun media(op: MediaOp): Boolean = dev.kuntal.cockpit.data.MegMedia.media(data.media, op)
@@ -492,7 +488,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         MediaRoute(
                             data.media, volume, eq?.value?.preset,
                             onSound = { screen = Dest.Sound },
-                            onRadio = { realOrDemo("radio", "radio", Dest.RadioDemo) },
+                            onRadio = { open("radio") },
                             onOpenPlayer = { launch("media", "media") },
                             music = music,
                             onGrantAccess = grantMediaAccess,
@@ -679,6 +675,7 @@ private fun rememberNight(look: NightLook, canbox: State<CanboxState?>): State<B
 }
 
 private const val NIGHT_CHECK_MS = 30_000L
+private val DEST_NAMES = Dest.entries.map { it.name }
 private const val VEIL_MS = 320
 
 /** What the Night tile says when it overrides an automatic look, so the driver knows it will not stay that way. */

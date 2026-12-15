@@ -65,6 +65,13 @@ object DebugHooks {
     @Volatile var replayFile: java.io.File? = null   // --es replay session-....csv: replay a recorded drive in place of the simulator
     @Volatile var pinMode: dev.kuntal.cockpit.perf.PerfMode? = null   // --es perfmode full|light: bypass PerfGovernor (repeatable benchmarks)
 
+    /**
+     * What the shell shows right now (a `Dest` name) and its notice, written after each composition: tests that drive the real
+     * activity read them to check that what Meg said is what happened. Never read by the app itself.
+     */
+    @Volatile var shown = ""
+    @Volatile var notice: String? = null
+
     const val CLOCK = "21:47"
     const val DATE = "Fri 30 Oct"
     const val VOLUME = 18
