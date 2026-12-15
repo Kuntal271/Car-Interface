@@ -32,6 +32,7 @@ data class MediaState(
     val art: Artwork? = null,                    // the current track's cover, only ever the one sent with this track's metadata
     val error: String? = null,                   // the player's own words when it stopped on an error ("No connection")
     val pkg: String? = null,                     // the player app's package, for a real session
+    val ad: Boolean = false,                     // the player says an advertisement is playing
 ) {
     val track: Track? get() = queue.getOrNull(index)
     /** Seeking needs a known length: a live stream (duration 0 / unknown) has nowhere to seek to, and the player does not offer it. */
@@ -86,6 +87,18 @@ interface MediaSource {
     fun like(up: Boolean): Boolean = false
 
 
+    /**
+     * Play, pause, next and previous still work with no session to talk to (access not given, or a build without the listener):
+     * they go out as the system's media keys, which Android hands to the app that played last. True while that is the way.
+     */
+    val keyFallback: Boolean get() = false
+    /** True when this build cannot read other apps' players at all (the phone demo without the listener): no access to ask for. */
+    val sessionsUnavailable: Boolean get() = false
+    /** Some app is playing sound right now, as the system says (needs no session access). */
+    fun soundPlaying(): Boolean = false
+    /** The play / pause key: a toggle for when the playing state is not known (no session); otherwise as [toggle]. */
+    fun playPause() = toggle()
+
     /** True while the system has not granted this app access to media sessions (the screen explains how). A flow, so the screen
      *  leaves the "allow access" card the moment access is given, even when nothing is playing yet. */
     val accessNeeded: StateFlow<Boolean> get() = NoAccessNeeded
@@ -108,6 +121,12 @@ fun MediaSource.seekBy(sec: Int): Boolean {
 }
 
 fun MediaSource.toggle() { if (state.value?.playing == true) pause() else play() }
+
+/**
+ * Whether a play ([play] true) or a pause / skip would reach a player, so Meg never says "Paused." to nobody: a known session does;
+ * without one a media key does for play (Android resumes the app that played last) and, for the others, only while sound plays.
+ */
+fun MediaSource.reaches(play: Boolean): Boolean = current() != null || (keyFallback && (play || soundPlaying()))
 
 /** What a typed or spoken search may be: one clean line, short enough for any player. Empty means "nothing to search". */
 object MediaSearch {
@@ -276,6 +295,7 @@ data class SessionSnapshot(
     val art: Artwork? = null,
     val error: String? = null,                               // the player is in its error state, with its message (or "")
     val queueStart: Int = 0,                                 // where [queue] starts in the player's whole queue
+    val ad: Boolean = false,                                 // the metadata's advertisement flag
 )
 
 /** A real player's session as the app's [MediaState]. Null when there is nothing to show (no title). */
@@ -311,7 +331,7 @@ object SessionMapping {
         return MediaState(
             kind = kindOf(s.pkg), format = null, queue = queue, index = if (useQueue) s.activeQueueIndex else 0,
             positionSec = pos, playing = s.playing, shuffle = s.shuffle, repeat = s.repeat, demo = false, seekable = s.seekable,
-            app = s.app?.let(LibraryMapper::clean)?.takeIf { it.isNotEmpty() }, art = s.art, pkg = s.pkg.ifEmpty { null },
+            app = s.app?.let(LibraryMapper::clean)?.takeIf { it.isNotEmpty() }, art = s.art, pkg = s.pkg.ifEmpty { null }, ad = s.ad,
             error = s.error?.let { LibraryMapper.clean(it).ifEmpty { "The player stopped on an error" } },
         )
     }

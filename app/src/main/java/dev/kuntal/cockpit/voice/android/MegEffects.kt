@@ -98,7 +98,7 @@ class MegEffects(
         is Effect.ShowApp -> if (launcher.showApp(e.pkg)) null else r.failed(if (e.pkg == TaskSpecs.YOUTUBE) "YouTube" else "YouTube Music")
         is Effect.Split -> SplitReplies(r.lang).said(launcher.splits.open(e.left, e.right))
         // Only the web search opened: nothing plays yet, so she says so.
-        is Effect.PlayFromSearch ->
+        is Effect.PlayFromSearch -> if (host()?.playSearch(e.query, e.pkg) == true) null else
             said(launcher.playFromSearch(e.query, e.pkg), "YouTube Music", r, tap = r.searchOpened(Planner.titleCase(e.query)))
         else -> null
     }

@@ -100,4 +100,14 @@ class MediaHardeningTest {
         assertTrue(RadioState.fromInts(IntArray(13) { 99_999 }).presets.all { it == null })
         assertEquals(tile, tile.saveAt(-1)); assertEquals(tile, tile.saveAt(99))
     }
+
+    @Test fun `skip 30 seconds is a seek understood on the phone, not a question for the chat model`() {
+        fun cmd(t: String) = dev.kuntal.cockpit.voice.core.LocalGrammar.parse(t)?.command
+        val seek = { n: Int -> dev.kuntal.cockpit.voice.core.MegCommand.Control(dev.kuntal.cockpit.voice.core.MediaCtl.SeekBy(n)) }
+        assertEquals(seek(30), cmd("skip 30 seconds"))
+        assertEquals(seek(30), cmd("Hey Meg, skip thirty seconds"))
+        assertEquals(seek(120), cmd("skip 2 minutes"))
+        assertEquals("skip alone is still the next song",
+            dev.kuntal.cockpit.voice.core.MegCommand.Media(dev.kuntal.cockpit.voice.core.MediaOp.Next), cmd("skip"))
+    }
 }

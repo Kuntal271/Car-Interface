@@ -55,11 +55,13 @@ const val SPLIT_SDK = 35
  * The split screen alone in a bare activity at 1280x800 (mdpi: one design px is one pixel), with fakes for everything it reads, so a
  * test can set any state, tap at design coordinates and take a picture.
  */
-class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: MediaSource? = null) {
+class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: MediaSource? = null, enabled: Boolean = true) {
     val fix = MutableStateFlow<GeoFix?>(null)
     val guide = MutableStateFlow<NavGuide?>(null)
     val nav = FakeNav()
     var allowed = allowed
+    var enabled = enabled
+    var settingsOpened = 0
     var asked = 0
     var opened = 0
     var destinationAsked = 0
@@ -68,7 +70,7 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
     val night = mutableStateOf(false)
     val map = SplitMap(
         fix, guide, MutableStateFlow(null), SketchMap,
-        LocationAccess({ this.allowed }, { asked++ }, { started++; true }, { stopped++ }),
+        LocationAccess({ this.allowed }, { asked++ }, { started++; true }, { stopped++ }, { enabled }, { settingsOpened++ }),
         nav, openMaps = { opened++ },
     )
     private val controller = run {

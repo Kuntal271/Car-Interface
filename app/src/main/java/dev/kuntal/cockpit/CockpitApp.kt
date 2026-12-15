@@ -381,24 +381,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             volume.set(volume.level.value + scaled)
         }
         override fun mute(on: Boolean) = volume.setMuted(on)
-        override fun media(op: MediaOp): Boolean {
-            val m = data.media?.takeIf { it.state.value != null } ?: return false      // no player: Meg must not say "done"
-            when (op) { MediaOp.Play -> m.play(); MediaOp.Pause -> m.pause(); MediaOp.Next -> m.next(); MediaOp.Prev -> m.prev() }
-            return true
-        }
-        override fun control(ctl: MediaCtl): Boolean {
-            val m = data.media?.takeIf { it.state.value != null } ?: return false      // no player: Meg must not say "done"
-            return when (ctl) {
-                is MediaCtl.SeekBy -> m.seekBy(ctl.sec)
-                MediaCtl.Restart -> m.state.value?.canSeek == true && run { m.seekTo(0); true }
-                is MediaCtl.Shuffle -> { m.setShuffle(ctl.on); true }
-                is MediaCtl.Repeat -> {
-                    m.setRepeat(when (ctl.mode) { Loop.Off -> RepeatMode.Off; Loop.One -> RepeatMode.One; Loop.All -> RepeatMode.All })
-                    true
-                }
-                is MediaCtl.Like -> m.like(ctl.up)
-            }
-        }
+        // only true when it reached a player: Meg must not say "Paused." to nobody (data/MegMedia.kt)
+        override fun media(op: MediaOp): Boolean = dev.kuntal.cockpit.data.MegMedia.media(data.media, op)
+        override fun control(ctl: MediaCtl): Boolean = dev.kuntal.cockpit.data.MegMedia.control(data.media, ctl)
+        override fun playSearch(query: String, pkg: String): Boolean = dev.kuntal.cockpit.data.MegMedia.playSearch(data.media, query, pkg)
         override val inFront get() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         override val onSplit get() = screen == Dest.Split
         override fun car() = MegCar.car(live.value, data)

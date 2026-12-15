@@ -61,6 +61,8 @@ interface MegHost : MegCarHost {
     fun media(op: MediaOp): Boolean
     /** Seek, restart, shuffle, repeat, like. False when no player is known or it did not take the control. */
     fun control(ctl: MediaCtl): Boolean
+    /** "Play X" through the music app's own session when it is the player and takes searches: it plays with nothing coming to the front. */
+    fun playSearch(query: String, pkg: String): Boolean = false
     /** False while the app is composed but behind another app (Maps): a screen change then also brings it to the front. */
     val inFront: Boolean get() = true
     /** The cockpit's own Maps and music screen is showing: after starting a route in Google Maps she brings it back. */
@@ -141,6 +143,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private val offMain = OffMain(Executors.newSingleThreadExecutor { r -> Thread(r, "meg-plan").apply { isDaemon = true } }) { main.post(it) }
 
     private var nav: NavSession? = null
+    /** The open map gave the trip to Google Maps during a turn ([notOnMap]): said instead of her reply, or as soon as she has said it. */
+    private var mapNotice: String? = null
     /** Her notes and the navigations she started (for routines): files of the app's own, on the unit. */
     val memos = FileMemoStore(java.io.File(ctx.filesDir, "meg-notes.tsv"))
     val navLog = FileNavLog(java.io.File(ctx.filesDir, "meg-navigations.tsv"))
@@ -248,7 +252,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     fun shutdown() {
         ++turn; brain.cancel(); callWatch.stop(); deadline.cancel(); arming.stop()
         speech.stop(); speaker.shutdown(); wake.shutdown()
-        question = null; after = emptyList()
+        question = null; after = emptyList(); mapNotice = null
         _ui.value = MegUi.Idle
     }
 
@@ -397,7 +401,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private fun done(out: Outcome.Done, heard: String, lang: Lang, talk: MegChat.Talk?) {
         // Every effect runs, even after one fails: "play jazz and take me home" must still take her home when the song only opened
         // a search. She tells the first problem.
-        val problem = out.effects.map { effects.run(it, Replies(lang)) }.firstOrNull { it != null }
+        val problem = out.effects.map { effects.run(it, Replies(lang)) }.firstOrNull { it != null } ?: mapNotice.also { mapNotice = null }
         if (out.clearNav) nav = null
         out.nav?.let { started(it); nav = it }
         if (talk == null) finishWith(heard, problem ?: out.says, lang) else chats.tell(talk, out, problem, heard, lang)
@@ -463,7 +467,10 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         val r = Replies(Lang.En)
         val url = TaskSpecs.mapsDirections(destination)
         effects.run(Effect.OpenUrl(url, TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.googleNavigation(destination)), r)
-        announce("Maps", r.notOnMap(Planner.titleCase(destination)), Mood.Warm)
+        val says = r.notOnMap(Planner.titleCase(destination))
+        // Mid-turn (no internet or no position: the map answers at once, before or while she says "Starting navigation"), an
+        // announcement was dropped and the driver only heard the start that never happened. She says it in that turn instead.
+        if (canAnnounce) announce("Maps", says, Mood.Warm) else mapNotice = says
     }
 
     /**
@@ -509,8 +516,15 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
      * She has finished talking: "Hey Meg" listens again at once (it was deaf for the whole linger before), while the caption stays
      * a moment to be read. A wake meanwhile bumps [turn], so the close is skipped.
      */
-    private fun lingerThenClose(t: Int) = main.post {
+    private fun lingerThenClose(t: Int): Boolean = main.post {
         if (t != turn) return@post
+        val n = mapNotice
+        if (n != null) {
+            mapNotice = null
+            show(MegUi.Speaking("", n, alert = "Maps"))
+            speaker.speak(n, Lang.En, Mood.Warm) { lingerThenClose(t) }
+            return@post
+        }
         deadline.cancel()
         armWake()
         main.postDelayed({ if (t == turn) close() }, LINGER_MS)
