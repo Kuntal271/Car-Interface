@@ -13,27 +13,80 @@ Each journey is walked end to end as far as the JVM goes, from a realistic devic
 
 The rule under all of them: what the driver sees and hears is what happened. Meg says "Opening X" only when X opened.
 
+## By voice, through the pure chain (`data/CoreDailyTest.kt`) and the chat model (`voice/android/ShellChatTest.kt`)
+
 | # | What the driver does | Device state | Test |
 |---|---|---|---|
-| 1 | Starts the car: splash, then Home | first launch, permissions not granted yet | ShellDailyTest (first launch) |
-| 2 | Comes back from Maps with HOME | warm start, app stopped behind Maps | ShellDailyTest (warm start), `monkey/HomeKeyTest` |
-| 3 | "Open drive", "drive kholo", "dashboard dikhao", "switch to drive", "open speedometer" | on Home | CoreDailyTest `open drive, drive kholo...`; ShellDailyTest |
-| 4 | "Umm open the settings please", "uh open settings", "acha settings kholo" | on any screen | CoreDailyTest `fillers and politeness...` |
-| 5 | "Show me the dashboard", "open up settings", "open music" | on any screen | CoreDailyTest `show me the dashboard...`, `open music...` |
-| 6 | "Go home", "home pe jao" (the screen); "take me home" (a route) | on Drive | CoreDailyTest `go home and home pe jao...` |
-| 7 | "Open my trips", "open parking", "open diagnostics", "open equalizer" | on Home | CoreDailyTest `trips, parking, diagnostics...` |
-| 8 | "Open phone" / the dock's Phone | phone with a dialer; head unit without one, Demo data on / off | CoreDailyTest `the phone opens the device's own dialer...` |
-| 9 | "Open radio" | no radio app, Demo data off | CoreDailyTest `open radio on a unit with no radio app...`; ShellDailyTest |
-| 10 | Asks Meg for a screen while Maps is in front | app stopped | ShellDailyTest |
-| 11 | "Volume 15", "louder", "awaaz badhao", "mute", "unmute" | phone (15 steps) and head unit (30 steps) | CoreDailyTest volume tests; ShellDailyTest (the system volume really moves) |
-| 12 | "Volume 100" on the phone | 15-step scale | CoreDailyTest `volume 100 on a 15 step phone...` |
-| 13 | BACK / HOME with Meg listening or speaking | Meg's layer open | ShellDailyTest; `monkey/BackKeyTest`, `HomeKeyTest` |
-| 14 | Leaves for Maps for a while and comes back | 10 s, 70 s behind another app | ShellDailyTest; `lifecycle/LauncherBackgroundingTest` |
-| 15 | The phone kills the app behind Maps; the driver comes back | process death on Drive, Settings, Split | ShellDailyTest; `monkey/ShellStormTest` |
-| 16 | A notice during the boot splash, or while Meg speaks | boot; Meg's layer open | ShellDailyTest |
-| 17 | Dusk falls while driving: night colours | nightLook Sunset / Always / Never on Drive | ShellDailyTest |
-| 18 | Low memory: the activity is destroyed in the background | not finishing, recreated | ShellDailyTest |
-| 19 | A shell request the grammar misses ("back to home", "make it louder") | chat on/off, no key, offline, slow, a reply that claims without acting | ShellChatTest |
+| V1 | "Open drive", "drive kholo", "dashboard dikhao", "switch to drive", "open speedometer" | on Home | CoreDailyTest `open drive, drive kholo...`; ShellDailyTest |
+| V2 | "Umm open the settings please", "uh open settings", "acha settings kholo" | on any screen | CoreDailyTest `fillers and politeness...` |
+| V3 | "Show me the dashboard", "open up settings", "open music" | on any screen | CoreDailyTest `show me the dashboard...`, `open music...` |
+| V4 | "Go home", "home pe jao" (the screen); "take me home" (a route) | on Drive | CoreDailyTest `go home and home pe jao...` |
+| V5 | "Open my trips", "open parking", "open diagnostics", "open equalizer" | on Home | CoreDailyTest `trips, parking, diagnostics...` |
+| V6 | "Open phone" / the dock's Phone | phone with a dialer; head unit without one, Demo data on / off | CoreDailyTest `the phone opens the device's own dialer...` |
+| V7 | "Open radio" | no radio app, Demo data off | CoreDailyTest `open radio on a unit with no radio app...`; ShellDailyTest |
+| V8 | "Volume 15", "louder", "awaaz badhao", "mute", "unmute" | phone (15 steps) and head unit (30 steps) | CoreDailyTest volume tests; ShellDailyTest (the system volume really moves) |
+| V9 | "Volume 100" on the phone | 15-step scale | CoreDailyTest `volume 100 on a 15 step phone...` |
+| V10 | A shell request the grammar misses ("back to home", "make it louder") | chat on/off, no key, offline, slow, a reply that claims without acting | ShellChatTest |
 
-## Bugs this round found
-(see the end of docs/teams/core.md)
+## Through the real activity (`lifecycle/ShellDailyTest.kt`, driven by `lifecycle/ShellRig.kt`)
+
+Read back from the shell (`DebugHooks.shown`, `DebugHooks.notice`), the words on screen and the pixels; what really happened from the
+system (the AudioManager, the intent that brought the app back, the process core).
+
+| # | What the driver does | Device state | Test |
+|---|---|---|---|
+| 1 | Opens the cockpit | first launch, no microphone grant | `firstLaunchPlaysTheSplashThenHomeAsksForTheMicOnceAndArmsMegOnlyAfterTheFirstFrames` |
+| 2 | Presses HOME in Maps | quick panel or Meg left open, activity stopped | `homeFromAnotherAppComesBackHomeWithNoSplashAndNothingOpenOverIt`, `homeFromAnotherAppClosesMegToo` |
+| 3 | "Hey Meg, open drive", "drive kholo", "umm open the settings please" | Home | `megOpensDriveAndSettingsFromHomeAndSaysSo` |
+| 4 | "Open the drive screen" with Maps in front | activity stopped; or gone (swiped away, Meg's service alive) | `aScreenAskedForWhileBehindMapsOpensAndTheAppComesToTheFront`, `aScreenAskedForAfterTheActivityWasGoneOpens...` |
+| 5 | "Open radio" | Demo data off, no radio app | `openRadioWithNoRadioAppAndNoDemoDataSaysSoAndChangesNothing` |
+| 6 | "Volume 15", "louder", "mute", "unmute" | music stream at 3 | `volumeByVoiceChangesTheSystemVolumeAndSaysWhatTheBarShows` |
+| 7 | BACK / HOME while Meg listens or speaks | Drive, Trips | `backWithMegOpenClosesHerAndKeepsTheScreen`, `homeWithMegSpeakingClosesHerAndGoesHome` |
+| 8 | Back from another app after 10 s and 70 s | Simulator, Drive | `backFromTenSecondsAndSeventySecondsInAnotherAppSameScreenLiveAndNeverConnecting` |
+| 9 | The phone kills the app on Drive / Settings / Split, Meg half-open | process death | `processDeathOnDriveSettingsAndSplitBringsTheSameScreenBackWithNoSplashAndMegClosed` |
+| 10 | Reads a notice raised during the splash, or while Meg answers | crash record at start; no radio app | `aNoticeRaisedDuringTheSplashShowsAfterIt`, `aNoticeRaisedWhileMegIsOpenIsStillReadableAfterSheCloses` |
+| 11 | Night look Always -> Never -> Sunset while driving | Drive | `nightLookChangesWhileDrivingKeepTheScreenAndFollowThePalette` |
+| 12 | Low memory | activity destroyed while stopped | `destroyedWhileStoppedAndRecreatedKeepsTheProcessCoreAndTheTrips` |
+| 13 | Rotates the phone with the quick panel open | Drive | `theQuickPanelStaysOpenAcrossARotation` |
+| 14 | BACK as Meg's caption runs out | Drive | `backPressedAsMegClosesByHerselfIsNotSwallowed` |
+| 15 | "Open drive" to a sleeping unit | Standby | `megWakesTheUnitFromStandbyStraightIntoTheScreenAsked` |
+
+## What broke, and the fix (CockpitApp.kt)
+- A notice raised while Meg's layer was up ("No radio app found on this unit", as she said "I couldn't open the radio") ran its
+  2.5 s out under her caption and was gone when she closed. It now waits for her to close, as it already waited for the splash.
+- BACK in the frame in which Meg closed by herself did nothing: her layer's BACK handler was still registered for that frame and
+  found nothing to close. It now falls through to the screen's BACK.
+- The `DebugHooks.notice` seam held the notice only until it was posted (one frame), so a test reading it after a settle saw null.
+  It is now the notice pill on screen.
+
+## Test-runtime traps (not app bugs, but they make tests lie)
+- androidx keeps one AndroidViewModelFactory per JVM, built with the first test's Application: later tests' ViewModels read that
+  test's files and key the process core on it. ShellDailyTest resets it (`freshViewModelFactory`).
+- Meg is a process singleton holding the first Application: reset per test (`freshMeg`).
+- MainActivity handles rotation, night mode, font scale and locale itself (manifest configChanges): `ActivityController.recreate`
+  is not what a rotation does; `ShellRig.rotate` changes the configuration instead.
+
+## Everything this round found
+
+Fixed, each with its test (in our area unless marked):
+- **"Open radio" said "Opening Radio." on a unit with no radio app and Demo data off**, while the screen said "No radio app found".
+  Every screen request (dock, Home's tiles, Meg) now goes through `data/ShellNav.kt`; the shell's host reports `opened`, and
+  MegEffects says "I couldn't open the radio on this unit." (MegController.kt / MegEffects.kt: a property and four lines, voice team.)
+- **A notice raised while Meg answered was lost** under her caption. It waits for her to close.
+- **BACK in the frame Meg closed by herself did nothing** (pressed twice). It falls through to the screen's BACK.
+- **Fillers sent shell commands to the chat model** ("umm open the settings please", "uh open settings", "acha settings kholo"), and
+  "show me the dashboard", "open up settings", "open music" missed. (LocalGrammar.kt / MegCommand.kt: three lines, voice team.)
+- **A chat reply that claimed an action without calling act was spoken** ("I've opened the settings for you", "Volume set to 10",
+  "Radio chala diya!"): the driver heard "done" and nothing changed. It is no longer spoken; the model is told nothing was done and
+  says so, or she says she could not. (MegChat.kt, voice team: a claim check of about 30 lines; it catches claims by wording, so a
+  claim phrased some other way could still slip through.)
+
+For the voice team (not fixed):
+- Grammar gaps (each goes to the chat model today; with no key, "Hey Meg, car status" gets silence): "back to home" / "home screen"
+  -> open home; "car status" -> open car; "parking sensors" -> open parking; "maps and music" / "maps aur music" -> open split;
+  "show speed" -> open drive; "open settings menu", "settings" -> open settings; "make it louder" -> volume up; "half volume" ->
+  half the scale; "radio chalao" -> open radio.
+- "Louder" at the top of the scale still says "Louder." and nothing moves; neither "louder" nor "quieter" says the number the bar
+  shows (Planner.kt:132, MegEffects StepVolume).
+- A clear shell request after "Hey Meg" with no chat key closes silently; the fallback after a refused claim is the generic "something
+  went wrong" line.

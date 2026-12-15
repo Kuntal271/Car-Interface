@@ -66,8 +66,9 @@ object DebugHooks {
     @Volatile var pinMode: dev.kuntal.cockpit.perf.PerfMode? = null   // --es perfmode full|light: bypass PerfGovernor (repeatable benchmarks)
 
     /**
-     * What the shell shows right now (a `Dest` name) and its notice, written after each composition: tests that drive the real
-     * activity read them to check that what Meg said is what happened. Never read by the app itself.
+     * What the shell shows right now (a `Dest` name, written after each composition) and the notice pill on screen (null when none
+     * is: one waiting for the splash or for Meg to close is not on screen yet): tests that drive the real activity read them to check
+     * that what Meg said is what happened. Never read by the app itself.
      */
     @Volatile var shown = ""
     @Volatile var notice: String? = null

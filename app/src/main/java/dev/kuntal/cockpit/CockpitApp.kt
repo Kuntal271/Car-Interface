@@ -249,7 +249,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
     fun wake() { touch[0] = SystemClock.elapsedRealtime() }           // any input counts as use: keys and Meg as much as a touch
     val content = remember { if (DebugHooks.snapshot) HomeContent.DEMO else HomeContent.EMPTY }
-    SideEffect { DebugHooks.shown = screen.name; DebugHooks.notice = notice }
+    SideEffect { DebugHooks.shown = screen.name }
 
     // The theme's window background is a full-screen fill under everything and is only needed until Compose has drawn its first frames
     // (it is what you see while the process starts). The canvas paints every pixel itself, so drop the fill: one full-screen draw less per frame.
@@ -547,6 +547,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         meg.ui.value.visible -> meg.cancel()
                         quick -> quick = false
                         card != null -> overlay.dismiss(card)
+                        // Meg closed on her own a moment ago and this handler is not gone yet (it goes at the next frame): the
+                        // BACK is the screen's, not swallowed (it did nothing, and the driver had to press it twice).
+                        else -> home(key = false)
                     }
                 }
                 val chrome = screen != Dest.Boot && screen != Dest.Standby
@@ -575,8 +578,17 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 // Notices go through the overlay queue: their own lane, clear of the banners, cards, Meg and the quick panel's sliders.
                 // Not during the boot splash (a notice raised at start, "Cockpit restarted after an error", waits for the first real
                 // screen), and the same words asked for again are posted again (notices.seq).
+                // Nor while Meg's layer is up: "No radio app found" raised as she answers ran its 2.5 s out under her caption and was
+                // gone when she closed. It waits and shows, whole, once she has.
                 val booting = screen == Dest.Boot
-                LaunchedEffect(notice, notices.seq, booting) { if (!booting) notice?.let { OverlayBus.post(Overlay.Notice(it)); notice = null } }
+                LaunchedEffect(notice, notices.seq, booting, megUp) {
+                    if (!booting && !megUp) notice?.let { OverlayBus.post(Overlay.Notice(it)); notice = null }
+                }
+                // The test seam: the notice the driver can read now (the pill on screen), not the one waiting to be posted.
+                LaunchedEffect(overlay) {
+                    androidx.compose.runtime.snapshotFlow { overlay.shown.value.firstNotNullOfOrNull { it as? Overlay.Notice }?.text }
+                        .collect { DebugHooks.notice = it }
+                }
             }
         }
     }
