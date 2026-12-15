@@ -33,10 +33,11 @@ object SettingsPhrases {
     /** Words that name no theme ("change the theme" is the page, "a new theme" nothing in particular). */
     private val NOT_A_THEME = setOf("the", "a", "new", "different", "another", "my", "this", "that", "dark", "light", "night")
 
+    /** A page first: "change the theme" is the Display page, not a theme called "change the". */
     fun parse(s: String): MegCommand? {
-        theme(s)?.let { return it }
-        val said = RX_PAGE_HI.matchEntire(s)?.groupValues?.get(1) ?: RX_PAGE.matchEntire(s)?.groupValues?.get(1) ?: return null
-        return (page(said) ?: page(said.removeSuffix(" settings")))?.let { MegCommand.OpenSettings(it) }
+        val said = RX_PAGE_HI.matchEntire(s)?.groupValues?.get(1) ?: RX_PAGE.matchEntire(s)?.groupValues?.get(1)
+        val page = said?.let { page(it) ?: page(it.removeSuffix(" settings")) }
+        return page?.let { MegCommand.OpenSettings(it) } ?: theme(s)
     }
 
     /** The page key for [spoken], or null. "settings" alone is the Settings screen, not a page: Screens has it. */
@@ -44,11 +45,13 @@ object SettingsPhrases {
 
     private fun theme(s: String): MegCommand? {
         val name = RX_THEME.firstNotNullOfOrNull { it.matchEntire(s)?.groupValues?.get(1) }?.trim() ?: return null
-        if (name.isEmpty() || name in NOT_A_THEME || name.split(' ').size > MAX_THEME_WORDS) return null
+        val words = name.split(' ')
+        if (name.isEmpty() || name in NOT_A_THEME || words.size > MAX_THEME_WORDS || words.first() in VERBS) return null
         return MegCommand.SetTheme(name)
     }
 
     private const val MAX_THEME_WORDS = 3
+    private val VERBS = setOf("change", "open", "show", "switch", "set", "use", "pick", "choose", "select", "apply")
 }
 
 /** "open WhatsApp", "launch Spotify", "WhatsApp kholo": an installed app that is not one of the cockpit's own screens. */
