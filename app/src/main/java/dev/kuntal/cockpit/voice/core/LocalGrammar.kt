@@ -333,7 +333,9 @@ object LocalGrammar {
     /** Digits, English words (zero..thirty) or Hindi number words (ek..tees). */
     fun number(w: String): Int? = w.toIntOrNull() ?: EN_NUMBERS.indexOf(w).takeIf { it >= 0 } ?: HI_NUMBERS[w]
 
-    private val LEADING = listOf("hey meg", "hi meg", "ok meg", "okay meg", "meg", "hey", "please", "plz", "zara", "jara", "can you", "could you",
+    // "umm", "uh": speech recognition writes the hesitation down, and "umm hey Meg how's the car" matched nothing
+    private val LEADING = listOf("umm", "um", "uh", "uhh", "hmm", "er",
+        "hey meg", "hi meg", "ok meg", "okay meg", "meg", "hey", "please", "plz", "zara", "jara", "can you", "could you",
         "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग")
     private const val NOW = "now"
     private val TRAILING = listOf("please", "plz", "na", "yaar", "jaldi", "now", "for me", "meg")

@@ -44,6 +44,8 @@ import dev.kuntal.cockpit.data.TripEventKind
 import dev.kuntal.cockpit.data.TripFmt
 import dev.kuntal.cockpit.data.TripRecord
 import dev.kuntal.cockpit.data.TripResets
+import dev.kuntal.cockpit.data.StoreChanges
+import androidx.compose.runtime.collectAsState
 import dev.kuntal.cockpit.data.Units
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.ui.components.DemoMark
@@ -90,8 +92,10 @@ fun TripsScreen(
     var armed by remember { mutableStateOf(false) }
     var fuelView by rememberSaveable { mutableStateOf(false) }
     var fuelVersion by remember { mutableIntStateOf(0) }
-    val all = remember(data, version) { data.trips.all() }
-    val fills = remember(data, fuelVersion) { data.fuel.all() }
+    // StoreChanges: a trip the recorder saved, or a fill-up Meg logged, while this screen is open shows at once
+    val stored by StoreChanges.changes.collectAsState()
+    val all = remember(data, version, stored) { data.trips.all() }
+    val fills = remember(data, fuelVersion, stored) { data.fuel.all() }
     val fuel = remember(fills, all) { FuelStats.of(fills, all, clock(), zone) }
     val shown = remember(all, filter) { if (filter == TripFilter.All) all else all.filter { TripFmt.isWeek(it, nowMs, zone) } }
     val cur = shown.getOrNull(sel.coerceIn(0, (shown.size - 1).coerceAtLeast(0)))

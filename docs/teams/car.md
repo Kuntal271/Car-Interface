@@ -117,3 +117,41 @@ Nothing.
   left"). `CarAlerts.check` would need the units passed in from the caller.
 - **Shell:** `Standby.shouldSleep` treats a null speed as parked. With the adapter lost mid-drive and no touch for 5 minutes the
   clock covers the map at speed. The caller could pass the last known speed or the link state.
+
+## Wave 2: everyday QA
+
+The driver's daily car journeys, walked end to end through Meg's real controller and the app's own car host (`CarHost`, now one
+class in `MegCar.kt` that CockpitApp registers, so the tests run the app's code), and through the real screens, vehicle hub and trips
+file: `docs/teams/car-daily.md` lists them with their tests (`voice/android/CarDailyTest.kt`, `data/CarDailyStateTest.kt`,
+`ui/car/CarDailyScreenTest.kt`). Every test below failed before its fix.
+
+| What the driver met | Fix |
+| --- | --- |
+| "Filled thirty two point five litres for three thousand" was logged as **5 litres** with no price; "filled forty litres for four thousand" was not understood at all | `NumberWords`: spoken numbers become digits before the fill-up is read |
+| "How much fuel", "petrol kitna hai", "kitna chalegi", "tyre pressure", "battery voltage", "is the engine hot", "any fault codes" went to the chat model (which had no tyre pressures, and nothing offline); "what's my fuel level", "what's my range" and "what's the tyre pressure" went to her *notes* | `MegCommand.CarQuery` answered on the unit from the same readings the screens show, in their units (pressure included) |
+| "Umm hey Meg how's the car please" matched nothing | the hesitations speech recognition writes down ("umm", "uh", "hmm") are dropped like "hey Meg" |
+| "Filled … (pause) … 30 litres for 3200": Meg answered "filled" alone | a fill-up said up to the fuel word keeps the microphone open (`Unfinished`) |
+| With Demo data, "how's the car" said "Heads up: there are 3 fault codes" about the demo's invented codes | said as "3 demo fault codes, as on the Diagnostics screen", not as a problem |
+| A fill-up Meg logged, or a trip the recorder saved, with Trips open stayed missing from it ("Logged 30 litres", and "No fill-ups logged yet" beside it); Standby's Last trip never changed after start-up | `StoreChanges`: every write bumps it, Trips, the Service panel and Standby re-read on it |
+| The app killed mid-drive lost the whole trip (it lived in memory until it ended) | the trip so far is saved every 5 min under the id the finished trip replaces it with |
+| A fill-up said without the odometer lost the one the Canbox sends | the Canbox odometer is kept with it, so mileage uses it |
+
+### Touched outside my area (wave 2)
+
+- `voice/core`: `CarTalk.kt` (car questions, number words, demo codes, tyres), new `NumberWords.kt`, `MegCommand.kt` (`CarQuery`,
+  `CarTopic`), `Planner.kt` (one case and the pressure unit), `ActForms.kt` (`CarQuery` is the "car" form), `LocalGrammar.kt`
+  (hesitation words), `Unfinished.kt` (fill-up openings); `voice/android/MegController.kt` (the pressure unit, one line).
+- `MegCar.kt` (`CarHost`) and `CockpitApp.kt` (the host's car half delegates to it; Standby's last trip re-reads on `StoreChanges`).
+- `data/VehicleRepository.kt` (one line: the trip checkpoint), `data/CockpitData.kt` (MemoryTripStore bumps `StoreChanges`).
+- `voice/GrammarHijackTest.kt`: "how much fuel do I have left" and "is my tyre pressure okay" left the stays-chat corpus on
+  purpose; a new test there asserts they are on-unit car questions. Decided with the lead's brief: what Meg says about the car
+  must match the screen, and the chat had no tyre pressures at all.
+
+### Requests to other teams (wave 2)
+
+- **Meg (harness):** a chat reply with no command is spoken as it is, so the model can still say "Logged 25 litres." with nothing
+  logged (`CarDailyTest`, "the chat claiming a fill-up it never logged"). The grammar now takes the fill-ups people say, but a claim
+  guard (a past-tense action in the words with no command sent) belongs in the harness.
+- **Meg (grammar):** "drive screen" and "show me the car" open nothing; "reset trip" and "trip distance" go to the chat.
+- **Shell:** the Cruise face's Range uses the speed-density estimate, Meg's uses the fuel log's real mileage, so the two can differ;
+  `DriveExtras` could be given the fuel log's mileage.

@@ -427,7 +427,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             lang, contacts = { ContactsReader.read(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
             car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() }, drive = { h?.drive() },
             memos = { memos.all() }, nowMs = { System.currentTimeMillis() }, zone = TimeZone.getDefault().id,
-            temp = settings.flow.value.tempUnit, dist = settings.flow.value.speedUnit, inAppNav = h?.navigator != null,
+            temp = settings.flow.value.tempUnit, dist = settings.flow.value.speedUnit, press = settings.flow.value.pressureUnit,
+            inAppNav = h?.navigator != null,
         )
     }
 

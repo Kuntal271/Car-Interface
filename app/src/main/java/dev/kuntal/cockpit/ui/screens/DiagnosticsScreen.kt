@@ -48,6 +48,7 @@ import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.ServiceRow
 import dev.kuntal.cockpit.data.Settings
+import dev.kuntal.cockpit.data.StoreChanges
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.Units
 import dev.kuntal.cockpit.data.VehicleUiState
@@ -112,7 +113,8 @@ fun DiagnosticsScreen(
     var panel by remember { mutableStateOf(DiagPanel.Live) }
     var serviceVersion by remember { mutableIntStateOf(0) }
     val odo by remember { derivedStateOf { odoKm() } }
-    val serviceRows = remember(serviceVersion, odo) { service(odo) }
+    val stored by StoreChanges.changes.collectAsState()           // "oil change done" said with the Service panel open
+    val serviceRows = remember(serviceVersion, odo, stored) { service(odo) }
     val faults by remember(diag) { diag?.updates() ?: kotlinx.coroutines.flow.flowOf(null) }.collectAsState(initial = diag?.faults())
     val rs = remember(st.tempUnit) { rows(st.tempUnit) }
     val trend = remember { Trend(rs.size) }
