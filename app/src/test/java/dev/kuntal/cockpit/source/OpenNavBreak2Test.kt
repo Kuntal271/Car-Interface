@@ -73,13 +73,15 @@ class OpenNavBreak2Test {
         assertEquals("state ${n.state.value} search ${n.search.value}", "Indiranagar", g?.route?.to?.name)
     }
 
-    /** A name with several matches only lists them: no drive starts on a guess. */
-    @Test fun navigateToWithSeveralMatchesOnlyLists() = runTest {
+    /**
+     * A spoken name with several matches drives to the best one: a destination said while driving must not wait for a tap (it used
+     * to only list them, and with the map off screen nothing at all seemed to happen after Meg said she was starting navigation).
+     */
+    @Test fun navigateToWithSeveralMatchesDrivesToTheBestOne() = runTest {
         val n = nav()
         fixes.value = start
         n.navigateTo("indira")
-        assertEquals(NavState.Idle, n.state.value)
-        assertTrue(n.search.value.results.size > 1)
+        assertEquals("Indiranagar", (n.state.value as? NavState.Guiding)?.route?.to?.name)
     }
 
     /** The GPS is held from the start of a drive to its end, and let go once an arrival has been shown. */

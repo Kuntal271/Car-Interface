@@ -45,6 +45,8 @@ class OpenNav(
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     wall: () -> Long = System::currentTimeMillis,
     private val gps: (Boolean) -> Unit = {},
+    // Where the car is when the GPS is not running (Meg asked from another screen): searches are still made around it.
+    private val lastKnown: () -> LatLon? = { null },
 ) : Navigator {
     private val store = NavStore(prefs, wall)
     private val _state = MutableStateFlow<NavState>(NavState.Idle)
@@ -70,9 +72,12 @@ class OpenNav(
     }
 
     /** Looks for places called [query] near the car. A newer search replaces one still on its way. */
-    override fun find(query: String) = finder.find(query, fix?.at, drive = false) { }
+    override fun find(query: String) = finder.find(query, near, drive = false) { }
 
-    override fun navigateTo(query: String) = finder.find(query, fix?.at, drive = true) { clear -> go(clear) }
+    override fun navigateTo(query: String, outcome: (Destination?) -> Unit) =
+        finder.find(query, near, drive = true) { found -> found?.let(::go); outcome(found) }
+
+    private val near: LatLon? get() = fix?.at ?: lastKnown()?.takeIf { it.valid }
 
     override fun clearSearch() = finder.clear()
 
@@ -212,7 +217,12 @@ private class PlaceFinder(private val client: OpenRoute, private val scope: Coro
     var drives = false
         private set
 
-    fun find(query: String, near: LatLon?, drive: Boolean, clear: (Destination) -> Unit) {
+    /**
+     * Looks [query] up near [near]. A [drive] search (a spoken destination) then hands [done] the place to drive to: the one named
+     * exactly so, else the best match; or null when nothing was found or the search failed. Not called for an empty query, nor when a
+     * newer search or [clear] overtook this one.
+     */
+    fun find(query: String, near: LatLon?, drive: Boolean, done: (Destination?) -> Unit) {
         val q = query.trim()
         job?.cancel()
         drives = drive
@@ -224,13 +234,16 @@ private class PlaceFinder(private val client: OpenRoute, private val scope: Coro
                 is Fetched.Ok -> PlaceSearch(q, results = r.value, failed = if (r.value.isEmpty()) NetFail.NotFound else null)
                 is Fetched.Failed -> PlaceSearch(q, failed = r.why)
             }
-            (r as? Fetched.Ok)?.value?.let { clearAnswer(q, it) }?.let(clear)
+            if (drive) done((r as? Fetched.Ok)?.value?.let { clearAnswer(q, it) ?: it.firstOrNull() })
         }
     }
 
     fun clear() { job?.cancel(); _results.value = PlaceSearch() }
 
-    /** The one place meant by [q], when the answer leaves no doubt: a single result, or the first one named exactly as asked. */
+    /**
+     * The one place meant by [q], when the answer leaves no doubt: a single result, or the first one named exactly as asked. Otherwise
+     * a spoken destination goes to the first result, the search's own best match around the car.
+     */
     private fun clearAnswer(q: String, found: List<Destination>): Destination? =
         found.singleOrNull() ?: found.firstOrNull()?.takeIf { it.name.equals(q, ignoreCase = true) }
 }

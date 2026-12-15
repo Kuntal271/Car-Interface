@@ -316,10 +316,12 @@ interface Navigator {
     fun find(query: String)
 
     /**
-     * Navigates to a place said or typed as words ("Toit Indiranagar", "the airport"): it is looked up, a clear answer (one place, or
-     * one whose name is what was asked) is driven to at once, and otherwise the places found wait in [search] for the driver to pick.
+     * Navigates to a place said or typed as words ("Toit Indiranagar", "the airport"): it is looked up near the car and driven to at
+     * once, the place named exactly so when there is one, else the best match (a spoken destination must not wait for a tap while
+     * driving). [outcome] gets the place driven to, or null when nothing was found or the search failed; not called when a newer
+     * search or Stop overtook it.
      */
-    fun navigateTo(query: String)
+    fun navigateTo(query: String, outcome: (Destination?) -> Unit = {})
     fun clearSearch()
     fun go(place: Destination)
     fun stop()

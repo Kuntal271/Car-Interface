@@ -8,6 +8,7 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Looper
 import dev.kuntal.cockpit.data.GeoFix
+import dev.kuntal.cockpit.data.LatLon
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -37,6 +38,19 @@ class LocationFeed(ctx: Context) {
     fun hold(who: String): Boolean {
         holders += who
         return start()
+    }
+
+    /**
+     * Where the car most likely is when the GPS is not running (the map is not on screen): the fix being followed, else the newest
+     * position any provider remembers, read without starting anything. Null when location is not allowed or nothing is known.
+     */
+    @Suppress("MissingPermission")                    // checked by [allowed] just before
+    fun lastKnown(): LatLon? {
+        _fix.value?.at?.takeIf { it.valid }?.let { return it }
+        if (!allowed || lm == null) return null
+        val l = runCatching { lm.allProviders }.getOrDefault(emptyList())
+            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } ?: return null
+        return LatLon(l.latitude, l.longitude).takeIf { it.valid }
     }
 
     /** [who] is done; the GPS stops when nobody holds it any more. */

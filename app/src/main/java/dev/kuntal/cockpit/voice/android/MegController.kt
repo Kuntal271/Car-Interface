@@ -15,6 +15,7 @@ import dev.kuntal.cockpit.voice.core.BrainFacts
 import dev.kuntal.cockpit.voice.core.BrainReply
 import dev.kuntal.cockpit.voice.core.CallWatch
 import dev.kuntal.cockpit.voice.core.CarFacts
+import dev.kuntal.cockpit.voice.core.Effect
 import dev.kuntal.cockpit.voice.core.Compound
 import dev.kuntal.cockpit.voice.core.DriveFacts
 import dev.kuntal.cockpit.voice.core.FuelFacts
@@ -37,6 +38,7 @@ import dev.kuntal.cockpit.voice.core.Question
 import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.ReplyGate
 import dev.kuntal.cockpit.voice.core.ServiceLine
+import dev.kuntal.cockpit.voice.core.TaskSpecs
 import dev.kuntal.cockpit.voice.core.Telling
 import dev.kuntal.cockpit.voice.core.TurnDeadline
 import dev.kuntal.cockpit.voice.core.VoiceStatus
@@ -443,6 +445,17 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         question = null
         show(MegUi.Speaking("", says, alert = title))
         speaker.speak(says, Lang.En, mood) { lingerThenClose(t) }
+    }
+
+    /**
+     * The open map could not find [destination] she sent it (or could not look it up: no internet). Google Maps takes the trip, as it
+     * did before there was a map, and she says so when she is free to (the map answers a moment after her own "Starting navigation").
+     */
+    fun notOnMap(destination: String) {
+        val r = Replies(Lang.En)
+        val url = TaskSpecs.mapsDirections(destination)
+        effects.run(Effect.OpenUrl(url, TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.googleNavigation(destination)), r)
+        announce("Maps", r.notOnMap(Planner.titleCase(destination)), Mood.Warm)
     }
 
     /**

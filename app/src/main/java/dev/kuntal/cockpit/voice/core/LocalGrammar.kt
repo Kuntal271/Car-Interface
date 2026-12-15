@@ -309,10 +309,11 @@ object LocalGrammar {
     }
 
     private fun navigate(s: String): MegCommand? {
-        RX_NAVIGATE.matchEntire(s)?.let { return placeOrNull(it.groupValues[1])?.let { q -> MegCommand.Navigate(q) } }
-        RX_NAVIGATE_HI.matchEntire(s)?.let { return placeOrNull(it.groupValues[1])?.let { q -> MegCommand.Navigate(q) } }
-        RX_DESTINATION.matchEntire(s)?.let { return placeOrNull(it.groupValues[1])?.let { q -> MegCommand.Navigate(q) } }
-        return null
+        if (RX_ASK_DESTINATION.matches(s)) return MegCommand.AskDestination
+        val m = RX_NAVIGATE.matchEntire(s) ?: RX_NAVIGATE_HI.matchEntire(s) ?: RX_DESTINATION.matchEntire(s) ?: return null
+        val place = placeOrNull(m.groupValues[1])
+        // "set the destination to" with the place cut off: she asks for it rather than leaving it to the model
+        return if (place != null) MegCommand.Navigate(place) else MegCommand.AskDestination.takeIf { RX_SET_DESTINATION.containsMatchIn(s) }
     }
 
     // ---- helpers ---------------------------------------------------------------------------------------------------------------
@@ -508,8 +509,15 @@ private val RX_NEARBY = listOf(
     Regex("^$NEAR_ARTICLE(.+?) (?:near me|nearby|near here|around here|close by)$"),
 )
 
-private val RX_NAVIGATE = Regex("^(?:set (?:the |my )?destination (?:to|as)|navigate to|navigate|take me to|directions to|get directions to|" +
-    "drive to|go to|navigation to|route to|start navigation to|let s go to|lets go to) (.+)$")
+// "set destination Indiranagar": speech recognition often drops the "to", so it is optional after destination / location / navigation.
+private val RX_NAVIGATE = Regex("^(?:(?:set|change|update) (?:the |my |a |our |new |a new )?(?:destination|location|navigation|route)(?: to| as| for)?|" +
+    "navigate (?:me )?to|navigate|take me to|directions to|get directions to|drive to|go to|navigation to|route to|" +
+    "start (?:the )?navigation (?:to|for)|start navigating to|let s go to|lets go to|destination to) (.+)$")
+private val RX_SET_DESTINATION = Regex("^(?:set|change|update) ")
+/** A destination asked for with no place: "set the destination", "change destination", "start navigation", "destination set karo". */
+private val RX_ASK_DESTINATION = Regex("^(?:(?:set|change|update|enter|choose|pick|add) (?:the |my |a |our |new |a new )?(?:destination|location)|" +
+    "(?:set|start) (?:the |a )?(?:navigation|route)|navigate|navigation|start navigating|where to|take me somewhere|" +
+    "(?:destination|मंज़िल|manzil) (?:set karo|set kar do|batati hoon|सेट करो)|kahan chalna hai|kahin chalo)$")
 private val RX_NAVIGATE_HI = Regex("^(?:mujhe |humein |hume |मुझे )?(.+?) (?:tak |ko |को |तक )?(?:chalo|chaliye|chalte hain|le chalo|" +
     "le chalo na|jaana hai|jana hai|jaana he|ka rasta dikhao|ka raasta dikhao|ka rasta|ka raasta|navigate karo|ki taraf chalo|चलो|ले चलो|जाना है)$")
 private val RX_DESTINATION = Regex("^(?:destination|मंज़िल) (.+?)(?: set karo| set kar do| rakho| सेट करो)?$")

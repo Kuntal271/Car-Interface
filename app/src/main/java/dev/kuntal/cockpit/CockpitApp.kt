@@ -362,7 +362,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
     // Meg routes on the open map (OpenMaps is built on her first route, not at start-up). Her own effects then bring the split screen,
     // and the app if it is behind another, to the front: changing the screen here would make her skip that.
-    val megNavigator = remember { dev.kuntal.cockpit.source.OpenMapsNavigator(openMaps) { wake(); quick = false } }
+    // A place the open map cannot find (or look up without internet) goes to Google Maps, as before there was a map.
+    val megNavigator = remember { dev.kuntal.cockpit.source.OpenMapsNavigator(openMaps, lost = { meg.notOnMap(it) }) { wake(); quick = false } }
     val host = object : MegHost {
         override val navigator get() = megNavigator
         override fun openScreen(screen: String) {

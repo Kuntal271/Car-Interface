@@ -25,7 +25,7 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
     val gps = LocationFeed(app)
     val nav = OpenNav(OpenRoute(), prefs, gps.fix, gps = { on ->
         if (on) gps.hold(NAV) else gps.release(NAV)
-    })
+    }, lastKnown = gps::lastKnown)
     val surface = MapLibreSurface(app).also { it.warm() }
 
     // Spoken turn-by-turn for our own navigation (Google Maps speaks for itself). It talks over Meg if both speak at once: both duck
@@ -85,13 +85,19 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
 
 /**
  * Meg's way into the open map: "navigate to Toit" routes here instead of to Google Maps, "find a petrol pump" opens the pick list,
- * "stop navigation" ends the drive. [maps] is only built on Meg's first route or search (not at app start); [show] brings the split
- * screen up. Stops along the way are not supported yet: false, and Meg hands that trip to Google Maps.
+ * "stop navigation" ends the drive. [maps] is only built on Meg's first route or search (not at app start); [show] runs once it is
+ * asked. A place the map cannot find goes to [lost]; stops along the way are not supported yet: false, and Meg hands that trip to
+ * Google Maps.
  */
-class OpenMapsNavigator(private val maps: Lazy<OpenMaps>, private val show: () -> Unit) : MegNavigator {
+class OpenMapsNavigator(
+    private val maps: Lazy<OpenMaps>,
+    /** The map found no such place, or could not look it up (no internet): the trip goes to Google Maps instead. */
+    private val lost: (String) -> Unit = {},
+    private val show: () -> Unit,
+) : MegNavigator {
     override fun navigate(destination: String, stops: List<String>): Boolean {
         if (stops.isNotEmpty() || destination.isBlank()) return false
-        maps.value.nav.navigateTo(destination)
+        maps.value.nav.navigateTo(destination) { found -> if (found == null) lost(destination) }
         show()
         return true
     }

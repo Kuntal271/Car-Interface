@@ -137,6 +137,7 @@ object Planner {
                 Outcome.Done(listOf(navigateEffect(nav)), r.navigating(nav.label), nav = nav)
             }
             is MegCommand.AddStop -> ctx.nav?.let { addStop(it, cmd.query, r) } ?: Outcome.Say(r.noTrip())
+            MegCommand.AskDestination -> Outcome.Ask(r.whereTo(), r.hintWhereTo(), Question.Destination)
             // On a trip, "find a petrol pump" is a stop on the way; otherwise Maps lists the nearest ones and the driver picks.
             is MegCommand.FindNearby -> ctx.nav?.let { addStop(it, cmd.query, r) } ?: Outcome.Done(
                 listOf(Effect.OpenUrl(TaskSpecs.mapsSearchNearby(cmd.query), TaskSpecs.GOOGLE_MAPS, TaskSpecs.geoSearch(cmd.query), nearby = cmd.query)),

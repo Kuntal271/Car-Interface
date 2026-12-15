@@ -34,6 +34,8 @@ sealed interface MegCommand {
     /** Add a stop on the active route ("petrol pump", "ATM"). */
     data class AddStop(val query: String) : MegCommand
     data object StopNavigation : MegCommand
+    /** "Set the destination" with no place said: she asks "Where to?" and takes the answer as the place. */
+    data object AskDestination : MegCommand
     /** "Find a petrol pump": a stop on the trip when one is running, otherwise a search for [query] near the car in Maps. */
     data class FindNearby(val query: String) : MegCommand
     /** Call the contact whose name was spoken. */

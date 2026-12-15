@@ -46,6 +46,9 @@ class Replies(val lang: Lang) {
     /** The player did not take the control (no like button offered, nothing playing). */
     fun controlUnsupported() = t("The music app didn't let me do that.", "Music app ne yeh karne nahi diya.")
     fun navigating(place: String) = t("Starting navigation to $place.", "Chalo, $place. Navigation shuru.")
+    /** The cockpit's own map could not find [place] (or look it up): Google Maps has the trip instead. */
+    fun notOnMap(place: String) =
+        t("I couldn't find $place on our map, so Google Maps is taking you there.", "$place humare map pe nahi mila, Google Maps le chalega.")
     fun stopAdded(stop: String, dest: String) = t("Added a stop for $stop on the way to $dest.", "Raste mein $stop ka stop add kar diya.")
     fun searchingNearby(q: String) = t("Looking for $q near you in Maps.", "Paas mein $q Maps pe dhoond rahi hoon.")
     fun noTrip() = t("There's no trip running. Tell me where to go first.", "Abhi koi trip nahi chal rahi. Pehle bataiye kahan jaana hai.")

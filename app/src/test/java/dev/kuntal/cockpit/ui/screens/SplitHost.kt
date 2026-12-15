@@ -37,7 +37,7 @@ class FakeNav : Navigator {
     override val recents = MutableStateFlow<List<Destination>>(emptyList())
     val calls = mutableListOf<String>()
     override fun find(query: String) { calls += "find:$query"; search.value = PlaceSearch(query, busy = true) }
-    override fun navigateTo(query: String) { calls += "navigate:$query" }
+    override fun navigateTo(query: String, outcome: (Destination?) -> Unit) { calls += "navigate:$query" }
     override fun clearSearch() { calls += "clear"; search.value = PlaceSearch() }
     override fun go(place: Destination) { calls += "go:${place.name}" }
     override fun stop() { calls += "stop"; state.value = NavState.Idle }

@@ -177,19 +177,47 @@ class OpenNavTest {
         assertEquals("", n.search.value.query)
     }
 
-    @Test fun aClearSpokenPlaceIsDrivenToAndAnUnclearOneWaitsForAPick() = runTest {
+    /**
+     * A spoken destination is driven to without a tap: the place named exactly so, else the search's best match (the owner's report:
+     * "set the destination" was answered and nothing was set, because several matches waited for a pick on a screen not shown).
+     */
+    @Test fun aSpokenPlaceIsDrivenToWithoutATap() = runTest {
         val n = nav()
         fixes.value = start
-        n.navigateTo("indiranagar")                                             // three places, the first named exactly so
+        val got = mutableListOf<Destination?>()
+        n.navigateTo("indiranagar") { got += it }                               // three places, the first named exactly so
         assertTrue(n.state.value is NavState.Guiding)
         assertEquals("Indiranagar", n.recents.value.first().name)
         n.stop()
-        n.navigateTo("Indira")                                                  // three places, none named so: the driver picks
-        assertEquals(NavState.Idle, n.state.value)
-        assertEquals(3, n.search.value.results.size)
-        answer = { url -> if (url.contains("nominatim")) """[{"lat":"12.9","lon":"77.6","name":"Kempegowda International Airport"}]""" else osrm }
-        n.navigateTo("the airport")                                             // one answer: no doubt
+        n.navigateTo("Indira") { got += it }                                    // three places, none named so: the best match
         assertTrue(n.state.value is NavState.Guiding)
+        answer = { url -> if (url.contains("nominatim")) """[{"lat":"12.9","lon":"77.6","name":"Kempegowda International Airport"}]""" else osrm }
+        n.stop()
+        n.navigateTo("the airport") { got += it }                               // one answer: no doubt
+        assertTrue(n.state.value is NavState.Guiding)
+        assertEquals(listOf("Indiranagar", "Indiranagar", "Kempegowda International Airport"), got.map { it?.name })
+    }
+
+    /** Meg asked from another screen: the map's GPS is not running, so the place is looked up around where the car was last known. */
+    @Test fun withNoFixTheSearchIsAroundTheLastKnownPosition() = runTest {
+        val d = UnconfinedTestDispatcher(testScheduler)
+        val scope = kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + d)
+        val n = OpenNav(OpenRoute { url -> asked += url; answer(url) }, prefs, fixes, scope, d, { now }, { wall }, lastKnown = { LatLon(12.97, 77.6) })
+        n.find("Indiranagar")
+        assertTrue(asked.toString(), asked.first { it.contains("nominatim") }.contains("&viewbox="))
+    }
+
+    /** Nothing found, or no internet: no drive, and the caller hears null (Meg then hands the trip to Google Maps). */
+    @Test fun aSpokenPlaceThatCannotBeFoundSaysSo() = runTest {
+        val n = nav()
+        fixes.value = start
+        val got = mutableListOf<Destination?>()
+        answer = { url -> if (url.contains("nominatim")) "[]" else osrm }
+        n.navigateTo("zzzz") { got += it }
+        answer = { null }
+        n.navigateTo("Indiranagar") { got += it }
+        assertEquals(listOf<Destination?>(null, null), got)
+        assertEquals(NavState.Idle, n.state.value)
     }
 
     @Test fun nonsenseFixesAndPlacesAreIgnored() = runTest {

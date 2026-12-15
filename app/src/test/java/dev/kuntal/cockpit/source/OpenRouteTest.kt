@@ -52,6 +52,23 @@ class OpenRouteTest {
         assertEquals(12.9732913, places[0].at.lat, 1e-9)
         assertTrue(urls.single().contains("q=Indiranagar&"))
         assertTrue(urls.single().contains("&viewbox="))
+        assertTrue("around the car first", urls.single().endsWith("&bounded=1"))
+    }
+
+    /**
+     * "airport" from Bengaluru with the box only a bias answered Kerala, Helsinki and Hong Kong (Nominatim, 2026-12). The box alone
+     * is asked first; everywhere only when it has nothing; and without a position there is no box at all.
+     */
+    @Test fun placesAroundTheCarComeFirstAndEverywhereOnlyWhenThereAreNone() {
+        val urls = mutableListOf<String>()
+        val near = OpenRoute { url -> urls += url; if (url.contains("bounded=1")) "[]" else res("nominatim_indiranagar.json") }
+        assertEquals(3, (near.search("Indiranagar", from) as Fetched.Ok).value.size)
+        assertEquals(2, urls.size)
+        assertTrue(urls[0].contains("&viewbox=") && urls[0].endsWith("&bounded=1"))
+        assertTrue(urls[1].contains("&viewbox=") && !urls[1].contains("bounded"))
+        urls.clear()
+        assertEquals(Fetched.Failed(NetFail.Offline), OpenRoute { url -> urls += url; null }.search("Indiranagar", from))
+        assertEquals("a failed local search is not retried everywhere", 1, urls.size)
     }
 
     @Test fun failuresSayWhy() {

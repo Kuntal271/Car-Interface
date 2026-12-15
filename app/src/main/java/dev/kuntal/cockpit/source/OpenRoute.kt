@@ -31,12 +31,14 @@ class OpenRoute(private val get: (String) -> String? = ::httpGet) {
     fun search(query: String, near: LatLon?, limit: Int = SEARCH_LIMIT): Fetched<List<Destination>> {
         val q = query.trim().take(MAX_QUERY)
         if (q.isEmpty()) return Fetched.Ok(emptyList())
-        val bias = near?.takeIf { it.valid }?.let {
-            // A box of about 100 km around the car: results there come first, but a city far away is still found (bounded=0).
+        val url = "$NOMINATIM/search?format=jsonv2&addressdetails=0&limit=$limit&q=${enc(q)}"
+        val box = near?.takeIf { it.valid }?.let {
+            // A box of about 100 km around the car. Only a bias, it still let "airport" answer with Kerala, Helsinki and Hong Kong
+            // from Bengaluru, so the box alone is asked first (bounded=1), and everywhere (nearest first) only when it has nothing.
             "&viewbox=${it.lon - BIAS_DEG},${it.lat + BIAS_DEG},${it.lon + BIAS_DEG},${it.lat - BIAS_DEG}"
-        }.orEmpty()
-        val url = "$NOMINATIM/search?format=jsonv2&addressdetails=0&limit=$limit&q=${enc(q)}$bias"
-        return fetch(url) { body -> parsePlaces(body) }
+        } ?: return fetch(url) { body -> parsePlaces(body) }
+        val local = fetch("$url$box&bounded=1") { body -> parsePlaces(body) }
+        return if (local is Fetched.Ok && local.value.isEmpty()) fetch("$url$box") { body -> parsePlaces(body) } else local
     }
 
     /** A driving route from [from] to [to]; [heading] (degrees, when moving) makes the router start the way the car points. */
