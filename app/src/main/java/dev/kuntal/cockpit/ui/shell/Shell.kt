@@ -86,9 +86,12 @@ fun Dest.dockSlot(): Dest? = when (this) {
 /** "Fri 30 Oct": the status bar's date, also used by Standby so the two read alike. */
 val DATE_FORMAT: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", Locale.US)
 
-/** 1280 x 56 status bar. Positions are the measured design coordinates. */
+/**
+ * 1280 x 56 status bar. Positions are the measured design coordinates. [muted] is whether the music is muted: the volume readout then
+ * says so (the quick panel's Mute kept the level, and the bar went on showing "7" beside a speaker while nothing played).
+ */
 @Composable
-fun StatusBar(state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Unit = {}, onTap: () -> Unit = {}) {
+fun StatusBar(state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Unit = {}, muted: () -> Boolean = { false }, onTap: () -> Unit = {}) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     // The face shows hours and minutes only, so `now` is truncated to the minute: an equal value writes nothing, invalidates nothing
@@ -116,22 +119,42 @@ fun StatusBar(state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Uni
             if (snap) DebugHooks.DATE else DATE_FORMAT.format(now),
             19, 23, p.dim, Modifier.at(118, 16), letterSpacing = 0.02.em,
         )
-        // connection indicators, centred on the bar: dot + label. Only OBD has a live source so far. Canbox, BT and Android Auto follow
-        // Demo data, the same switch that makes the Phone and Maps screens show their simulated "connected" link, tagged "sim" like OBD.
-        val link by remember { derivedStateOf { state.value.link } }       // recompose on a link change, not on every sample
-        val obdOn = link == Link.Connected || link == Link.Simulated
-        Row(Modifier.at(0, 17).width(1280.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally)) {
-            LinkItem("OBD", if (link == Link.Simulated && !snap) "sim" else null, on = obdOn, warn = link == Link.Lost)
-            LinkItem("Canbox", if (st.demoData && !snap) "sim" else null, on = snap || st.demoData)
-            LinkItem("BT", if (st.demoData && !snap) "sim" else null, on = snap || st.demoData)
-            LinkItem("Android Auto", if (st.demoData && !snap) "sim" else null, on = snap || st.demoData)
-        }
-        // readouts, right-aligned 28 px from the edge
-        Row(Modifier.at(0, 16).width(1252.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.End)) {
-            MegButton(onMeg)
-            StatusReadout(Ic.Sun) { state.value.sample?.ambientC?.let { Fmt.temp(it, st.tempUnit) + "\u00B0" } ?: Fmt.DASH }
-            StatusReadout(Ic.Batt) { state.value.sample?.batteryV?.let { Fmt.dec(it, 1) + " V" } ?: Fmt.DASH }
-            StatusReadout(Ic.Vol) { (if (snap) DebugHooks.VOLUME else volume.value).toString() }
+        LinkRow(state, snap)
+        Readouts(state, volume, onMeg, muted, snap)
+    }
+}
+
+/**
+ * The connection indicators, centred on the bar: dot + label. Only OBD has a live source so far. Canbox, BT and Android Auto follow
+ * Demo data, the same switch that makes the Phone and Maps screens show their simulated "connected" link, tagged "sim" like OBD.
+ */
+@Composable
+private fun LinkRow(state: State<VehicleUiState>, snap: Boolean) {
+    val st = LocalSettings.current
+    val link by remember { derivedStateOf { state.value.link } }       // recompose on a link change, not on every sample
+    val obdOn = link == Link.Connected || link == Link.Simulated
+    val sim = if (st.demoData && !snap) "sim" else null
+    Row(Modifier.at(0, 17).width(1280.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally)) {
+        LinkItem("OBD", if (link == Link.Simulated && !snap) "sim" else null, on = obdOn, warn = link == Link.Lost)
+        LinkItem("Canbox", sim, on = snap || st.demoData)
+        LinkItem("BT", sim, on = snap || st.demoData)
+        LinkItem("Android Auto", sim, on = snap || st.demoData)
+    }
+}
+
+/** Meg's button and the readouts, right-aligned 28 px from the edge. A muted volume says "Muted" beside the mute icon. */
+@Composable
+private fun Readouts(state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Unit, muted: () -> Boolean, snap: Boolean) {
+    val st = LocalSettings.current
+    Row(Modifier.at(0, 16).width(1252.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.End)) {
+        MegButton(onMeg)
+        StatusReadout(Ic.Sun) { state.value.sample?.ambientC?.let { Fmt.temp(it, st.tempUnit) + "\u00B0" } ?: Fmt.DASH }
+        StatusReadout(Ic.Batt) { state.value.sample?.batteryV?.let { Fmt.dec(it, 1) + " V" } ?: Fmt.DASH }
+        // read here, not in the readout's lambda: the icon changes with it (rarely: a mute or unmute, never per volume step)
+        val off = !snap && muted()
+        StatusReadout(if (off) Ic.Mute else Ic.Vol) {
+            val level = if (snap) DebugHooks.VOLUME else volume.value
+            if (off && level > 0) "Muted" else level.toString()        // at 0 the number says it already
         }
     }
 }

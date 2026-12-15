@@ -112,6 +112,39 @@ The shell
   once-per-refill fuel warning unseen.
 - Fuel and battery banners stay under Meg's card (they would cover her orb); only the safety lane draws over her.
 
+## Everyday QA round (end to end, as the owner uses it)
+
+The owner found a Meg feature that answered but did nothing although every layer had passing tests. This round tests the shell
+the way it is used: end to end through the real MainActivity (MonkeyHarness), from realistic device states (cold first launch
+with the boot splash, permission dialogs answered no then yes, warm start, back from YouTube Music and Google Maps, after standby,
+demo data on, night look on, each theme, a font-size change and a process death mid-screen), checking that what the driver sees
+matches what happened. The list of everyday journeys and their tests is in `docs/teams/home-daily.md`; the tests are in
+`app/src/test/java/dev/kuntal/cockpit/daily/` (DailyShellTest, DailyQuickPanelTest, DailyNoticeTest, DailyEditHomeTest,
+DailyHomeTest, DailyAppsTest), run by two QA engineers in parallel.
+
+Bugs found and fixed, each with a test that failed first:
+
+| What the driver saw | Why | Test | Fix |
+| --- | --- | --- | --- |
+| Screen off (or idle standby) on Settings > Vehicle woke on Settings > Display; after Edit Home it woke on Display, not Home | Standby replaces the screen, so the screen's own saved state was thrown away, and the Settings page was reset on leaving | `DailyShellTest.quickPanelStandbyAndWake`, `idleStandbyAndWake` | CockpitApp keeps the covered screen's saved state while Standby shows (a SaveableStateHolder, dropped on any other change) |
+| Muted from the quick panel, the status bar still read "7" beside a speaker | the bar showed the level only | `DailyQuickPanelTest.muteInThePanelSilencesTheStreamAndTheStatusBarDoesNotStillShowTheOldVolume` | StatusBar shows the mute icon and "Muted" (Shell.kt; split into LinkRow / Readouts to stay under the complexity limit) |
+
+Test infrastructure findings: `ViewModelProvider.AndroidViewModelFactory` keeps the first test's Application in a static, so a
+later test's CockpitViewModel read an earlier test's files (a crash record written for this test was never found). The daily
+tests reset it before each test (`DailyRig.freshViewModelFactory`, `DailyBase`); MonkeyHarness and other suites still have it.
+
+Decisions: BACK on Standby goes Home (a tap returns to the screen it left). Two notices posted in the same instant show only the
+newest (the bus's burst protection; the app posts one at a time through CockpitApp's notice, and two in a row both show). The
+real app's media card drives the session media source, not the demo player, so its test uses a real MediaController session.
+
+Out-of-area bug found (no failing test committed): **Settings > Display, theme row** (`ui/screens/SettingsScreen.kt`, ThemeRow /
+ThemeCard, about lines 160-190) shows only about three of the six looks with no sign that it scrolls; with Midnight picked
+(its card is wider by the tick) Daylight's card is cut at the row's edge with its name not drawn, and OLED black, Graphite and
+Aurora cannot be seen. Repro: Settings > Display, tap Midnight, leave Settings and come back.
+
+Touched outside my area in this round: `CockpitApp.kt` (the Standby state holder, 6 lines; `muted` passed to StatusBar, 1 line);
+`monkey/MonkeyHarness.kt` (`away(ms)`, 2 lines).
+
 ## What is still weak
 
 - **Order-dependent Robolectric tests (fixed at the end)**: our UI classes failed only in the full suite, and in turn broke the
@@ -144,7 +177,10 @@ The shell
   the lead); a screenshot of it over each screen is still owed.
 - **Lead (CockpitApp)**: refresh Home's record tiles when the trip, fuel or service stores change; wire Answer (open the call) and
   the reverse overlay or delete them; make BACK on Standby return where a tap does (`returnTo`), as before the integration.
-- **Settings**: show in Settings > Display when the quick panel has flipped the night colours for now.
+- **Settings**: show in Settings > Display when the quick panel has flipped the night colours for now; make the theme row show
+  that it scrolls and never cut a card's name (see the everyday round above).
+- **Lead / core (tests)**: reset `ViewModelProvider.AndroidViewModelFactory`'s static instance in MonkeyHarness, as the daily
+  tests do, so a test's ViewModel never reads an earlier test's files.
 - **Design (DesignCanvas)**: a phone layout scale for the S24 demo, or a written decision that the head-unit layout is the demo.
 - **Trips**: the Last-trip tile's time ignores the 12-hour clock setting (`data/Trips.kt` calls the 24 h `Fmt.clock`).
 - **Fuel / range**: Home's range and the low-fuel banner should use the logged km/L when there is one, the same number in both.

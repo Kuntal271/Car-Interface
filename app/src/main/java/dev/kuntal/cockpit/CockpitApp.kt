@@ -422,13 +422,16 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         NightLook.Always, NightLook.Never -> vm.settings.update { it.copy(nightLook = if (nightColours) NightLook.Never else NightLook.Always) }
         else -> { flipped = if (flipped == flipKey) null else flipKey; notice = nightNotice(settings.nightLook, !nightColours, flipped != null) }
     }
+    val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()     // only Standby keeps what it covers: see below
+    LaunchedEffect(screen) { if (screen != Dest.Standby) Dest.entries.filter { it != screen }.forEach { screens.removeState(it.name) } }
     val palette = remember(settings.theme, nightColours) { ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it } }
     DesignCanvas(palette) {
         CompositionLocalProvider(LocalSettings provides settings) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); touch[0] = SystemClock.elapsedRealtime() } }
             }) {
-                when (screen) {
+                // Standby and back keeps the screen's own state (Settings' page, Apps' search): a tap wakes to the screen it left
+                screens.SaveableStateProvider(screen.name) { when (screen) {
                     Dest.Home -> HomeRoute(
                         state, content, data.media, canbox, settings.tempUnit, settings.home.tiles,
                         extras = { homeExtras(ctx, data, settings, canbox.value?.odometerKm, clockNow(nowMs)) },
@@ -523,7 +526,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         val link by remember { derivedStateOf { state.value.link } }        // only a link change recomposes the page
                         // keyed on the page asked for: Edit Home (quick panel) while Settings is already open must still land on Home
                         key(settingsPage) { SettingsScreen(settings, link, { change -> vm.settings.update(change) }, settingsPage, meg = megHooks) }
-                        DisposableEffect(Unit) { onDispose { settingsPage = startPage } }       // the next visit opens where it used to
+                        DisposableEffect(Unit) { onDispose { if (screen != Dest.Standby) settingsPage = startPage } }   // the next visit opens where it used to
                     }
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
                     Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
@@ -535,7 +538,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Boot -> BootScreen { leaveBoot(returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home) }
                     Dest.Standby -> StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
                     else -> NotYet(screen) { home(key = true) }
-                }
+                } }
                 // What is open over the screen closes first: Meg, then the quick panel, then a call or coolant card (Decline / OK).
                 // Composed only while one is open, so it registers after the screen's own handlers (the Home slot chooser has one)
                 // and the newest handler, this one, wins.
@@ -553,7 +556,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     }
                 }
                 val chrome = screen != Dest.Boot && screen != Dest.Standby
-                if (chrome) StatusBar(state, volume.level, onMeg = { meg.begin() }) { quick = !quick }
+                if (chrome) StatusBar(state, volume.level, onMeg = { meg.begin() }, muted = { volume.muted }) { quick = !quick }
                 if (chrome && screen != Dest.Parking) Dock(screen) { quick = false; go(it) }      // the parking view uses the whole width (design: no dock)
                 VeilLayer(veil)
                 if (quick && chrome) QuickPanel(
