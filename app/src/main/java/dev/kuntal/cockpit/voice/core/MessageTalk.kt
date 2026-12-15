@@ -31,7 +31,7 @@ object MessagePhrases {
             }
         }
         // "text mom": only a name, so she asks what to write. ("tell Rahul" alone stays out: it is as often the start of chat.)
-        if (texting && r.isNotEmpty() && ' ' !in r) return MegCommand.Message("", name = r)
+        if (texting && r.isNotEmpty() && ' ' !in r && r !in OPEN_WORDS) return MegCommand.Message("", name = r)
         return r.takeIf { it.split(' ').size >= 2 }?.let { MegCommand.Message(it) }
     }
 
@@ -40,6 +40,8 @@ object MessagePhrases {
         "^(tell|message|text|msg|sms|whatsapp|send a message to|send a text to|send a text message to) (?!me |us |a |an |something |anything )(.+)$",
     )
     private val RX_JOINER = Regex(" (?:saying|that|to say|and say|ki|ke) ")
+    /** "WhatsApp kholo", "WhatsApp open karo": the app opened, not a message to someone called "kholo". */
+    private val OPEN_WORDS = setOf("kholo", "khol", "open", "dikhao", "chalao", "launch", "start", "karo", "kholiye", "खोलो")
     /** Words of a sentence, never of a contact's name. */
     private val NOT_A_NAME = setOf(
         "i", "we", "you", "he", "she", "they", "it", "m", "s", "ll", "re", "ve", "d", "t", "am", "is", "are", "was", "were", "will",
