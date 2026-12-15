@@ -251,7 +251,7 @@ fun SegSlider(x: Int, y: Int, w: Int, h: Int, n: Int, frac: () -> Float, knob: B
             // A slider narrower than the knob (it should not happen) gets a centred knob that still fits inside it.
             val c = androidx.compose.ui.geometry.Offset(if (track > 0f) i0 + f * track else size.width / 2, size.height / 2)
             val halo = minOf(KNOB_HALO.dp.toPx(), size.width / 2); val r = minOf(KNOB_R.dp.toPx(), size.width / 2)
-            drawCircle(p.cyan.copy(alpha = .22f), halo, c); drawCircle(p.text, r, c)     // text colour: dims at night
+            drawCircle(p.cyan.copy(alpha = .22f), halo, c); drawCircle(p.knob, r, c)     // dims at night, white on a light look
         }
     }
 }
@@ -310,7 +310,7 @@ fun ToggleSwitch(x: Int, y: Int, on: Boolean, label: String?, enabled: Boolean =
                 val edge = p.hair.copy(alpha = p.hair.alpha * (1f - t))
                 drawRoundRect(edge, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
             }
-            val knob = androidx.compose.ui.graphics.lerp(p.text.copy(alpha = .78f), p.text, t)       // text colour: dims at night
+            val knob = androidx.compose.ui.graphics.lerp(p.dim, p.onAccent, t)       // the label colour of a selected pill: legible on any accent
             val cx = 22.dp.toPx() + (size.width - 44.dp.toPx()) * t
             drawCircle(knob, 16.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, size.height / 2))
         }

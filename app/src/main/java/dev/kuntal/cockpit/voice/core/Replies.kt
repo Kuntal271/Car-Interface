@@ -65,6 +65,8 @@ class Replies(val lang: Lang) {
     fun whichOne() = t("Which one?", "Kaunsa?")
     fun whichNumber(c: Contact) = c.byType().take(2).map { it.type.label().lowercase() }.let { t("${it[0].replaceFirstChar(Char::uppercase)} or ${it[1]}?", "${it[0].replaceFirstChar(Char::uppercase)} ya ${it[1]}?") }
     fun hintPick() = t("Say “first” or “second”", "Boliye “pehla” ya “doosra”")
+    fun whereTo() = t("Where to?", "Kahan chalein?")
+    fun hintWhereTo() = t("Say a place, like “Indiranagar” or “the airport”", "Jagah boliye, jaise “Indiranagar” ya “airport”")
     fun hintYesNo() = t("Say “yes” or “no”", "Boliye “haan” ya “nahi”")
     fun whatMessage() = t("What should the message say?", "Message mein kya likhun?")
     /** The message is open in the messaging app; the driver sends it with one tap. */

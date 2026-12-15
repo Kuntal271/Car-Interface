@@ -3,6 +3,7 @@ package dev.kuntal.cockpit.voice.android
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.voice.core.WakeCheck
 import dev.kuntal.cockpit.voice.core.WakePhrase
 import dev.kuntal.cockpit.voice.core.WakeRetry
@@ -27,8 +28,17 @@ import kotlinx.coroutines.flow.update
  * A mic error, a busy mic or a failed model load used to switch "Hey Meg" off until the next turn, which never came without the
  * steering key. Now it tries again after [WakeRetry.delayMs] (2 s, 5 s, 15 s, then every minute), and only while still [wanted]:
  * a retry never takes the mic while Meg is listening for a command.
+ *
+ * [phrases] gives the ids of the wake phrases turned on (Settings > Meg > Wake phrases). It is read when the loop is armed, and the
+ * loop checks it on every read of the mic: a change ends the loop and a new one starts with the new grammar, so it applies at once.
+ * With every phrase off the mic stays closed, and the setting is looked at again every [RECHECK_MS].
  */
-class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private val onStatus: (String) -> Unit = {}) {
+class WakeWord(
+    private val ctx: Context,
+    private val onWake: () -> Unit,
+    private val onStatus: (String) -> Unit = {},
+    private val phrases: () -> Set<String> = { SettingsStore.get(ctx).flow.value.wakePhrases },
+) : WakeEar {
     private var model: Model? = null
     private var mic: WakeMic? = null           // main thread: the running loop
     private var generation = 0                 // main thread: bumps when a loop is dropped, so its late callbacks are ignored
@@ -42,9 +52,10 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var failures = 0                   // main thread: failures since the wake word last heard anything
     private val retry = Runnable { if (wanted) start() }
+    private val recheck = Runnable { model?.let { if (wanted) listen(it) } }
     private val _check = MutableStateFlow(WakeCheck())
     /** For Settings > Meg: status, mic level and the words last heard. Written from the mic thread too (update is atomic). */
-    val check: StateFlow<WakeCheck> = _check
+    override val check: StateFlow<WakeCheck> = _check
 
     private val dir get() = File(ctx.filesDir, "vosk/$MODEL_NAME")
     val modelReady: Boolean get() = File(dir, "am/final.mdl").exists()
@@ -53,7 +64,7 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
      * Loads (downloading the first time) on a background thread, then starts listening. Safe to call repeatedly. [now] (Settings >
      * Meg > Try again): starts over at once instead of waiting for the next retry.
      */
-    fun start(now: Boolean = false) {
+    override fun start(now: Boolean) {
         if (now) { failures = 0; main.removeCallbacks(retry) }
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { status("no-mic-permission"); return }
         wanted = true
@@ -80,10 +91,11 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
     }
 
     /** Gives the mic back without blocking: the loop's thread lets go of the AudioRecord and hands the recogniser back itself. */
-    fun pause() {
+    override fun pause() {
         if (wanted) status("paused")
         wanted = false
         main.removeCallbacks(retry)
+        main.removeCallbacks(recheck)
         drop()
     }
 
@@ -91,7 +103,7 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
      * The recogniser is native memory (JNA, no finaliser), so the spare one is closed here; one still in a stopping loop's hands is
      * closed or kept by that loop ([giveBack]). Vosk counts references to the model, so closing it under a live recogniser is safe.
      */
-    fun shutdown() { pause(); model?.close(); model = null; spare.getAndSet(null)?.second?.close() }
+    override fun shutdown() { pause(); model?.close(); model = null; spare.getAndSet(null)?.second?.close() }
 
     /** Any thread. */
     private fun status(s: String) {
@@ -102,11 +114,20 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
     private fun listen(m: Model) {
         if (mic != null) return
         val g = generation
+        val ids = phrases()
+        val enabled = WakePhrase.options(ids)
+        _check.update { it.copy(phrases = enabled.map { o -> o.label }) }
+        if (enabled.isEmpty()) {
+            if (_check.value.status != NO_PHRASES) status(NO_PHRASES)
+            main.removeCallbacks(recheck); main.postDelayed(recheck, RECHECK_MS); return
+        }
+        val grammar = WakePhrase.grammar(enabled)
         // Callbacks come on the loop thread; each hops to the main thread and is dropped once this loop is no longer the current one.
         val loop = WakeMic(
+            arm = WakeArm(enabled, changed = { phrases() != ids }, onChanged = { main.post { if (g == generation) { drop(); if (wanted) listen(m) } } }),
             recognizers = {
                 val rate = WakeMic.SAMPLE_RATE.toFloat()
-                reuse(m) ?: WakeRecognizers(quick = Recognizer(m, rate, WakePhrase.GRAMMAR), full = Recognizer(m, rate))
+                reuse(m, grammar) ?: WakeRecognizers(quick = Recognizer(m, rate, grammar), full = Recognizer(m, rate), grammar = grammar)
             },
             onHit = { main.post { if (g == generation) { pause(); onWake() } } },
             onHealthy = { main.post { if (g == generation) failures = 0 } },
@@ -119,10 +140,13 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
         status("listening")
     }
 
-    /** Loop thread: the kept recogniser, reset, when it was built on [m]; one on an older model (after a shutdown) is closed. */
-    private fun reuse(m: Model): WakeRecognizers? {
+    /**
+     * Loop thread: the kept recogniser, reset, when it was built on [m] with the same [grammar]; one on an older model (after a
+     * shutdown) or for other wake phrases is closed.
+     */
+    private fun reuse(m: Model, grammar: String): WakeRecognizers? {
         val (sm, r) = spare.getAndSet(null) ?: return null
-        if (sm === m) { r.reset(); return r }
+        if (sm === m && r.grammar == grammar) { r.reset(); return r }
         r.close(); return null
     }
 
@@ -154,6 +178,8 @@ class WakeWord(private val ctx: Context, private val onWake: () -> Unit, private
     companion object {
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 30_000
+        private const val NO_PHRASES = "no-phrases"
+        private const val RECHECK_MS = 2_000L          // every phrase off: how often to look whether one was turned on
         const val MODEL_NAME = "vosk-model-small-en-in-0.4"
         const val MODEL_URL = "https://alphacephei.com/vosk/models/$MODEL_NAME.zip"
     }

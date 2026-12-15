@@ -55,7 +55,8 @@ class MegMemoryTest {
         assertEquals("You told me 2 hours ago: you parked on level 3 pillar b12.", (plan("where did I park") as Outcome.Say).says)
         assertEquals("You told me 30 days ago: the locker code is 4521.", (plan("what's the locker code") as Outcome.Say).says)
         // a general question with no note is not hers
-        assertEquals(dev.kuntal.cockpit.voice.core.Replies(Lang.En).offlineOnly(), (plan("what's the time") as Outcome.Say).says)
+        // A "what's the ..." with no note is not a note question: the chat answers it (it used to be "quick commands only").
+        assertEquals(Outcome.Pass(dev.kuntal.cockpit.voice.core.Replies(Lang.En).offlineOnly()), plan("what's the weather"))
         val none = ctx.copy(memos = { emptyList() })
         assertTrue((plan("where did I park", none) as Outcome.Say).says.startsWith("You haven't told me where you parked"))
         assertTrue((plan("what do you remember") as Outcome.Say).says.startsWith("2 notes. You parked on level 3"))
