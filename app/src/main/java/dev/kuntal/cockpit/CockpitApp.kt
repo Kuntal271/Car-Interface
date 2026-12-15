@@ -385,6 +385,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
         override val opened get() = lastOpened[0]
         override val volumeMax get() = volume.max
+        override val volumeLevel get() = volume.level.value
         override fun setVolume(level: Int) = volume.set(level)          // Meg already speaks the unit's own scale (PlanContext.volumeMax)
         override fun stepVolume(step: Int) = volume.set(ShellNav.stepped(volume.level.value, step, volume.max))
         override fun mute(on: Boolean) = volume.setMuted(on)

@@ -13,6 +13,10 @@ class Replies(val lang: Lang) {
     fun volume(v: Int) = t("Volume $v.", "Volume $v kar diya.")
     fun muted() = t("Muted.", "Awaaz band kar di.")
     fun unmuted() = t("Sound's back on.", "Awaaz wapas chalu kar di.")
+    fun alreadyMax() = t("It's already at full volume.", "Awaaz pehle se full hai.")
+    fun alreadyMin() = t("It's already as low as it goes.", "Awaaz pehle se sabse kam hai.")
+    fun resetTripAsk() = t("Reset the trip meter to zero?", "Trip meter zero kar doon?")
+    fun tripReset() = t("Trip meter reset.", "Trip meter zero kar diya.")
     fun louder() = t("Louder.", "Awaaz badha di.")
     fun quieter() = t("Quieter.", "Awaaz kam kar di.")
     fun media(op: MediaOp) = when (op) {
@@ -134,6 +138,7 @@ class Replies(val lang: Lang) {
     private fun screenName(s: String) = when (s.substringBefore('/')) {
         "home" -> "Home"; "drive" -> "Drive"; "car" -> "Car"; "media" -> "Media"; "phone" -> "Phone"; "maps" -> "Maps"; "apps" -> "Apps"
         "settings" -> "Settings"; "trips" -> "Trips"; "parking" -> "Parking"; "diagnostics" -> "Diagnostics"; "sound" -> "Sound"; "radio" -> "Radio"
+        "split" -> "Maps and music"
         else -> s.substringBefore('/').replaceFirstChar { it.uppercase() }
     }
 }

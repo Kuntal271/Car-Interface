@@ -27,7 +27,11 @@ sealed interface MegCommand {
     data class OpenScreen(val screen: String) : MegCommand
     /** An absolute [level] (0..30, clamped by the device; [MAX] is the top of the unit's scale), or a relative [step] when [level] is null. */
     data class Volume(val level: Int? = null, val step: Int = 0) : MegCommand {
-        companion object { const val MAX = Int.MAX_VALUE }
+        companion object {
+            const val MAX = Int.MAX_VALUE
+            /** Half the unit's own scale, worked out by the planner. */
+            const val HALF = Int.MAX_VALUE - 1
+        }
     }
     /** Mute ([on]) or unmute: unmuting brings back the level from before the mute, not a guess. */
     data class Mute(val on: Boolean) : MegCommand
@@ -85,6 +89,8 @@ sealed interface MegCommand {
     data class Message(val text: String, val name: String? = null) : MegCommand
     /** Several commands said as one ("navigate to the airport and call Rahul"), carried out in order. */
     data class Multi(val parts: List<MegCommand>) : MegCommand
+    /** "Reset trip": the trip meter back to zero, once the driver said yes ([confirmed]). */
+    data class ResetTrip(val confirmed: Boolean = false) : MegCommand
     /** "What's the time", "aaj kya date hai": the time, or with [date] the day and date. */
     data class Clock(val date: Boolean) : MegCommand
     /** "What's your name?": she says she is Meg. */
@@ -102,7 +108,7 @@ data class Parsed(val command: MegCommand, val lang: Lang)
 object Screens {
     val SYNONYMS: Map<String, List<String>> = linkedMapOf(
         "home" to listOf("home", "home screen", "ghar", "main screen"),
-        "drive" to listOf("drive", "dashboard", "gauges", "cluster", "speedometer", "meter"),
+        "drive" to listOf("drive", "dashboard", "gauges", "cluster", "speedometer", "meter", "speed", "speedo"),
         "car" to listOf("car", "car status", "gaadi", "gadi", "doors"),
         "media" to listOf("media", "music", "music player", "player", "now playing"),
         "phone" to listOf("phone", "dialer", "dialler", "calls"),

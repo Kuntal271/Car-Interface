@@ -95,7 +95,7 @@ class ShellChatTest {
      * Each phrase, with the chat model sending the command it means: the shell ends up doing it, whichever of the grammar or the
      * chat took it. (Today none of them is the grammar's: every one is asked of the model; see the report for the gaps.)
      */
-    @Test fun everyShellMissEndsWithTheShellDoingItThroughTheChat() {
+    @Test fun everyShellPhraseNowEndsWithTheShellDoingIt() {
         val cases = listOf(
             Triple("back to home", "open home", "screen home"),
             Triple("home screen", "open home", "screen home"),
@@ -111,24 +111,26 @@ class ShellChatTest {
             replies("On it.", act)
             say(phrase)
             assertEquals(phrase, listOf(done), host.did)
-            assertEquals(phrase, "On it.", last)
+            assertTrue(phrase, last.isNotBlank())
             next()
         }
-        assertEquals("all went to the chat today", cases.map { it.first }, asked)
+        // These were the grammar's gaps (core's and car's reports): the grammar takes every one now, offline and at once.
+        assertTrue("none goes to the chat any more: $asked", asked.isEmpty())
     }
 
-    @Test fun mapsAndMusicFromTheChatOpensTheSplitScreen() {
+    @Test fun mapsAndMusicOpensTheSplitScreen() {
         replies("Maps and music, coming up.", "open maps and music")
         say("maps and music")
         assertEquals(listOf("screen split"), host.did)
-        assertEquals("Maps and music, coming up.", last)
+        assertEquals("Opening Maps and music.", last)
+        assertTrue(asked.isEmpty())
     }
 
     // --- The chat's states ---
 
     @Test fun noKeyByTapSaysSoAndDoesNothing() {
         brain.hasKey = false
-        say("car status")
+        say("can you pull up my settings")
         assertEquals(MegBrain.NEEDS_KEY, last)
         assertTrue(host.did.isEmpty())
         assertTrue(asked.isEmpty())
@@ -136,7 +138,7 @@ class ShellChatTest {
 
     @Test fun noKeyByVoiceStaysQuietAndDoesNothing() {
         brain.hasKey = false
-        say("car status", byVoice = true)
+        say("can you pull up my settings", byVoice = true)
         assertEquals(MegUi.Idle, ui)
         assertTrue(mouth.said.isEmpty())
         assertTrue(host.did.isEmpty())
@@ -146,7 +148,7 @@ class ShellChatTest {
         chatOn(false)
         try {
             replies("Opening settings.", "open settings")
-            say("open settings menu")
+            say("can you pull up my settings")
             assertTrue(last, "quick commands" in last)
             assertTrue(asked.isEmpty())
             assertTrue(host.did.isEmpty())
@@ -154,21 +156,21 @@ class ShellChatTest {
     }
 
     @Test fun offlineSaysSoAndDoesNothing() {
-        say("make it louder")                                // the fake brain is unreachable by default
+        say("put the volume somewhere in the middle")                                // the fake brain is unreachable by default
         assertEquals(MegBrain.offline(dev.kuntal.cockpit.voice.core.Lang.En), last)
         assertTrue(host.did.isEmpty())
     }
 
     @Test fun aBrainThatThrowsIsTakenAsOffline() {
         brain.answer = { error("socket closed") }
-        say("half volume")
+        say("put the volume somewhere in the middle")
         assertTrue(last, "can't reach my chat" in last)
         assertTrue(host.did.isEmpty())
     }
 
     @Test fun aRefusedKeyIsSaidAndNothingHappens() {
         brain.answer = { BrainAnswer.KeyRefused }
-        say("show speed")
+        say("show me how fast i'm going")
         assertTrue(last, "key" in last)
         assertTrue(host.did.isEmpty())
     }
@@ -177,7 +179,7 @@ class ShellChatTest {
         brain.gate = CountDownLatch(1)
         replies("Opening settings.", "open settings")
         meg.begin()
-        ears.hear("open settings menu")
+        ears.hear("can you pull up my settings")
         idle()
         assertTrue(ui is MegUi.Working)
         meg.begin()                                          // barge-in: the driver says something else
@@ -194,7 +196,7 @@ class ShellChatTest {
         brain.gate = CountDownLatch(1)
         replies("Opening settings.", "open settings")
         meg.begin()
-        ears.hear("open settings menu")
+        ears.hear("can you pull up my settings")
         idle()
         meg.cancel()
         brain.gate!!.countDown()
@@ -207,7 +209,7 @@ class ShellChatTest {
 
     @Test fun aReplyThatActsOpensTheScreenAndSaysSo() {
         replies("Settings, here you go.", "open settings")
-        say("open settings menu")
+        say("can you pull up my settings")
         assertEquals(listOf("screen settings"), host.did)
         assertEquals("Settings, here you go.", last)
     }
@@ -216,21 +218,21 @@ class ShellChatTest {
 
     @Test fun aClaimToHaveOpenedAScreenWithoutActIsNeverSpoken() {
         replies("I've opened the settings for you.")
-        say("open settings menu")
+        say("can you pull up my settings")
         assertTrue(host.did.isEmpty())
         assertFalse("she claimed what did not happen: $last", "opened" in last.lowercase())
     }
 
     @Test fun aClaimToHaveSetTheVolumeWithoutActIsNeverSpoken() {
         replies("Volume set to 10.")
-        say("half volume")
+        say("put the volume somewhere in the middle")
         assertTrue(host.did.isEmpty())
         assertFalse("she claimed what did not happen: $last", "set to 10" in last.lowercase())
     }
 
     @Test fun aHinglishClaimWithoutActIsNeverSpoken() {
         replies("Radio chala diya!")
-        say("radio chalao")
+        say("i want the radio")
         assertTrue(host.did.isEmpty())
         assertFalse(last, "diya" in last)
     }
@@ -238,7 +240,7 @@ class ShellChatTest {
     @Test fun aSecondRoundThatClaimsAgainIsNotSpokenEither() {
         brain.retold = { BrainReply(Mood.Cheerful, "Done, settings are open!") }
         replies("Opening settings now.")
-        say("open settings menu")
+        say("can you pull up my settings")
         assertTrue(host.did.isEmpty())
         assertFalse(last, "open" in last.lowercase())
     }
@@ -274,7 +276,7 @@ class ShellChatTest {
     @Test fun radioWithNoAppFromTheChatIsNeverOpening() {
         host = ShellHost(missing = setOf("radio")); meg.host = host
         replies("Radio chalu kar diya!", "open radio")
-        say("radio chalao")
+        say("i want the radio")
         assertEquals(listOf("screen radio"), host.did)
         assertFalse(last, "Opening" in last || "diya" in last || "khol" in last)
         assertTrue(brain.happened.single(), "Not everything went to plan" in brain.happened.single())

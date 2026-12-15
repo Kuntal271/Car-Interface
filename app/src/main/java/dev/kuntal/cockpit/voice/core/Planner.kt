@@ -21,6 +21,8 @@ sealed interface Effect {
         val url: String, val pkg: String? = null, val fallback: String? = null,
         val nav: NavSession? = null, val nearby: String? = null,
     ) : Effect
+    /** The trip meter back to zero (the same request as the Trip screen's reset). */
+    data object ResetTrip : Effect
     /** End the route in the cockpit's own map (Google Maps' cannot be ended from outside: then she says so instead). */
     data object EndNavigation : Effect
     data class Call(val number: String) : Effect
@@ -112,6 +114,8 @@ data class PlanContext(
     val zone: String = ClockReplies.DEFAULT_ZONE,
     /** False when the app may not read the phone book: a name then cannot be looked up, and she says why. */
     val contactsAllowed: Boolean = true,
+    /** The unit's volume now, on its own scale; null when the host cannot tell. */
+    val volumeLevel: Int? = null,
     /** The cockpit has its own map that routes in the app (the host's navigator): a stopped route really stops. */
     val inAppNav: Boolean = false,
     /** The units the screens show, for what she says about the car. */
@@ -136,10 +140,7 @@ object Planner {
         val r = Replies(ctx.lang)
         return when (cmd) {
             is MegCommand.OpenScreen -> Outcome.Done(listOf(Effect.OpenScreen(cmd.screen)), r.opened(cmd.screen))
-            is MegCommand.Volume -> if (cmd.level != null) {
-                val v = cmd.level.coerceIn(0, ctx.volumeMax)
-                Outcome.Done(listOf(Effect.SetVolume(v)), if (v == 0) r.muted() else r.volume(v))
-            } else Outcome.Done(listOf(Effect.StepVolume(cmd.step)), if (cmd.step > 0) r.louder() else r.quieter())
+            is MegCommand.Volume -> VolumePlan.plan(cmd, ctx, r)
             is MegCommand.Mute -> Outcome.Done(listOf(Effect.Mute(cmd.on)), if (cmd.on) r.muted() else r.unmuted())
             is MegCommand.Media -> Outcome.Done(listOf(Effect.Media(cmd.op)), r.media(cmd.op))
             is MegCommand.Navigate -> {
@@ -176,6 +177,8 @@ object Planner {
             MegCommand.DriveReport -> Outcome.Say(DriveReplies(ctx.lang).report(ctx.drive()))
             // Who she is is hers to say in her own words when the chat is there; the plain line is for when it is not.
             MegCommand.Identity -> Outcome.Pass(IdentityPhrases.reply(ctx.lang))
+            is MegCommand.ResetTrip -> if (cmd.confirmed) Outcome.Done(listOf(Effect.ResetTrip), r.tripReset())
+                else Outcome.Ask(r.resetTripAsk(), r.hintYesNo(), Question.Confirm(MegCommand.ResetTrip(confirmed = true), "Reset", "Keep it"))
             is MegCommand.Clock -> Outcome.Say(ClockReplies(ctx.lang).say(cmd.date, ctx.nowMs(), ctx.zone))
             is MegCommand.MarkServiced -> Outcome.Done(
                 listOf(Effect.MarkServiced(cmd.item)),
