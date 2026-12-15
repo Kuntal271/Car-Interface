@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import dev.kuntal.cockpit.testing.ComposeMain
 import dev.kuntal.cockpit.ui.theme.DesignCanvas
 import dev.kuntal.cockpit.ui.theme.FordPalette
 import dev.kuntal.cockpit.ui.theme.MidnightPalette
@@ -44,11 +45,9 @@ class MegMarkTest {
     private val looper get() = shadowOf(Looper.getMainLooper())
 
     @Before fun freshFrames() {
-        // Compose caches its main-thread dispatcher (and with it the Choreographer of the first test in this JVM) in a ThreadLocal, and
-        // Robolectric resets the Choreographer between tests: after any other Compose test no frame would reach this one's Recomposer.
-        val f = Class.forName("androidx.compose.ui.platform.AndroidUiDispatcher").getDeclaredField("currentThread")
-        f.isAccessible = true
-        (f.get(null) as ThreadLocal<*>).remove()
+        // An earlier Compose test in this JVM can leave Compose's main dispatcher waiting for a wake-up Robolectric threw away; then
+        // no frame and no state change would ever reach this test's layer (see ComposeMain).
+        ComposeMain.unstick()
         android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 1f)
     }
 
@@ -82,15 +81,11 @@ class MegMarkTest {
             }
             if (dir.isNotEmpty()) File(dir).also { it.mkdirs() }.resolve("meg-mark-$name.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, PNG_Q, it) }
             c.pause().stop().destroy()
+            frames(2)       // let the layer's cancelled frame loop wind down, so the next test starts with Compose idle
         }
     }
 
-    // Compose's GlobalSnapshotManager is bound to the main looper of the first test in this JVM: in any later test a state write (the
-    // layer collecting the flow) is never announced unless the test does it, and the layer would stay idle.
-    private fun frames(n: Int) = repeat(n) {
-        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-        looper.idleFor(FRAME_MS, TimeUnit.MILLISECONDS)
-    }
+    private fun frames(n: Int) = repeat(n) { looper.idleFor(FRAME_MS, TimeUnit.MILLISECONDS) }
 
     private fun grab(v: android.view.View) = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
 
