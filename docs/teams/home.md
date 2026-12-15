@@ -139,7 +139,8 @@ no tap-through, no offer when already allowed).
 
 Test infrastructure findings: `ViewModelProvider.AndroidViewModelFactory` keeps the first test's Application in a static, so a
 later test's CockpitViewModel read an earlier test's files (a crash record written for this test was never found). The daily
-tests reset it before each test (`DailyRig.freshViewModelFactory`, `DailyBase`); MonkeyHarness and other suites still have it.
+tests reset it before each test; now one helper, `testing/FreshViewModels.reset()`, does it in MonkeyHarness and every other test
+host that builds MainActivity (PhoneShot, DemoFilm, ScreenCostProbe), next to `ComposeMain.unstick()`.
 
 Decisions: BACK on Standby goes Home (a tap returns to the screen it left). Two notices posted in the same instant show only the
 newest (the bus's burst protection; the app posts one at a time through CockpitApp's notice, and two in a row both show). The
@@ -189,8 +190,6 @@ one-time offer, about 12 lines); `voice/android/TaskLauncher.kt` (`UiStarts.bloc
   the reverse overlay or delete them; make BACK on Standby return where a tap does (`returnTo`), as before the integration.
 - **Settings**: show in Settings > Display when the quick panel has flipped the night colours for now; make the theme row show
   that it scrolls and never cut a card's name (see the everyday round above).
-- **Lead / core (tests)**: reset `ViewModelProvider.AndroidViewModelFactory`'s static instance in MonkeyHarness, as the daily
-  tests do, so a test's ViewModel never reads an earlier test's files.
 - **Design (DesignCanvas)**: a phone layout scale for the S24 demo, or a written decision that the head-unit layout is the demo.
 - **Trips**: the Last-trip tile's time ignores the 12-hour clock setting (`data/Trips.kt` calls the 24 h `Fmt.clock`).
 - **Fuel / range**: Home's range and the low-fuel banner should use the logged km/L when there is one, the same number in both.
