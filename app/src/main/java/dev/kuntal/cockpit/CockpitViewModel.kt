@@ -97,7 +97,7 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<VehicleUiState> =
         if (core == null) MutableStateFlow(DebugHooks.driveState)
         else Perf.mode.flatMapLatest { m -> core.hub.states.throttleLatest(m.telemetryPeriodMs) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VehicleUiState())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), VehicleUiState())       // the hub alone holds the 5 s grace
 
     // ---- mock-backed sources (Canbox, media, sound, trips...): rebuilt when the "Demo data" setting flips ----
     // The data for the current "Demo data" value, built once per change: the stateIn's first value and the flow's first emission

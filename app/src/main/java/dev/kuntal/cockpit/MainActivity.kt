@@ -178,9 +178,10 @@ object CrashRecord {
 
     private class Recorder(private val file: java.io.File, private val previous: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
         override fun uncaughtException(t: Thread, e: Throwable) {
-            // Writing must never replace the real crash with its own: a full or read-only disk is ignored here.
+            // Writing must never replace the real crash with its own: a full or read-only disk is ignored here, and whatever else
+            // goes wrong while writing (out of memory again), the crash is still handed on, so the app stops rather than freezes.
             try { file.writeText(text(t.name, e, System.currentTimeMillis())) } catch (_: java.io.IOException) { } catch (_: SecurityException) { }
-            previous?.uncaughtException(t, e)
+            finally { previous?.uncaughtException(t, e) }
         }
     }
 }

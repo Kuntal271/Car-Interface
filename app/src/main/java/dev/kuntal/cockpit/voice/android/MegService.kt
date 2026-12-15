@@ -17,6 +17,10 @@ import android.os.IBinder
 class MegService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // Android restarts this sticky service on its own after the process was killed behind Maps: the car's state starts with it, so
+    // the adapter is read and the trip recorded although no screen exists yet.
+    override fun onCreate() { super.onCreate(); if (!dev.kuntal.cockpit.DebugHooks.snapshot) dev.kuntal.cockpit.CockpitCore.get(application) }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Meg", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })

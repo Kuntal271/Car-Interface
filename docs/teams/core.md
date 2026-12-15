@@ -19,8 +19,10 @@ that the other's writes never reached.
 Now: `CockpitCore` (one per process, `CockpitViewModel.kt`) owns `VehicleHub` (`data/VehicleRepository.kt`, pure Kotlin) and the
 record stores.
 - A real adapter is read for as long as the process lives, whichever app is in front: Trip A, the trip history and the link recovery
-  keep going while Maps is open.
-- The simulator stops 5 s after the last screen stops watching (PERF-17 kept) and its replay is dropped with it, so the first frame
+  keep going while Maps is open. A process that Android restarted for Meg's sticky service (killed behind Maps, no screen yet)
+  starts the core too (`MegService.onCreate`).
+- The simulator stops 5 s after the last screen stops watching (PERF-17 kept; the ViewModel no longer adds a second 5 s on top),
+  unless an engine sound is chosen, which follows the simulator by design and its replay is dropped with it, so the first frame
   back is never a minutes-old reading.
 - A theme or unit change never reconnects; a new adapter address does.
 - One store per file, one writer thread, one in-memory copy, whatever happens to the activity.
@@ -66,6 +68,21 @@ Data layer (QA breaker, every row a failing test first: `SmootherHostileTest`, `
 - `TextFiles`: a failed write left a stray `.tmp`; the temp file is now synced before the rename (power cut).
 - `SessionRecorder`: a header write that failed leaked the file handle.
 
+## Review round (an independent architect read of the whole diff)
+
+Found and fixed:
+- A process restarted by Meg's sticky service had no hub (no ViewModel yet): the drive behind Maps went unrecorded. Fixed in
+  `MegService.onCreate` (one line, outside the area).
+- If writing the crash record itself failed with something other than an I/O error (out of memory again, an exception whose
+  `toString` throws), the previous handler was skipped and the main thread died with the process alive: a frozen screen. It is now
+  handed on in `finally` (`CrashRecordTest.aCrashThatCannotEvenBeDescribedIsStillHandedOn`).
+- The simulator ran about 10 s after leaving (5 s in the ViewModel, then 5 s in the hub): the ViewModel now stops at once.
+- Standby went to sleep seconds after Meg answered a parked driver: Meg's layer showing counts as use.
+- Meg's note stores write (and now fsync) on the caller's thread: they take a `writer` executor (see requests).
+Kept as is, with the reason: launch extras that fail with a plain RuntimeException (not BadParcelableException) still crash; catching
+RuntimeException is what detekt forbids, and the Android framework throws BadParcelableException for the cases seen. After the
+simulator was stopped, the first frames back are old reading, then "no reading", then live: cosmetic, and only for the simulator.
+
 ## Crash-proofing that never hides a bug
 
 `CockpitApplication` (new, `MainActivity.kt`) installs `CrashRecord` before anything else runs (Meg's sticky service can start the
@@ -82,7 +99,20 @@ previous handler, installing twice does not chain, an unwritable folder never re
   dimmed with the rest.
 - Notices: the same words again show for the full 2.5 s.
 - Standby: wakes with the steering-wheel key, HOME, BACK and Meg as with a touch; never sleeps behind another app or at speed.
-- Boot splash: not replayed mid-drive on the head unit.
+- Boot splash: not replayed mid-drive on the head unit; the first screen fades in from the background over 320 ms (none with Reduced
+  motion) instead of cutting from the big oval to a full Home.
+
+Design round (a designer reviewed Robolectric shots of every shell state, head unit and phone shape, day, night and Midnight):
+- Notice pill: before, its fill was almost the card colour, so over Home's shortcuts, Drive's bottom strip or Trips' Export it looked
+  like a rendering glitch, and a tap on it fell through to the card underneath (it opened Sound). After: a lighter fill than any card,
+  a sky edge and a ring of the background around it (the design has no shadows); a tap dismisses it and goes no further; long
+  notices wrap to two lines (880 px) instead of an ellipsis; centred on the full width where there is no dock (Standby, Parking).
+- "Cockpit restarted after an error" ran out its time under the boot splash and was never seen on the phone demo: notices wait for
+  the first real screen.
+- "Not built yet" was a 96 px title and a dead end: now the screen's icon, a plain sentence and a 64 px "Back to Home" button.
+  `--es screen maps` opens the Maps & music screen, as the dock does.
+- Night dim 45 % -> 38 %: over the night colours, 45 % took body text below 4.5:1 and labels to about 2:1.
+- Left alone after review: the perf overlay strip, the quick panel, standby.
 
 ## Monkey
 
@@ -107,11 +137,22 @@ previous handler, installing twice does not chain, an unwritable folder never re
 
 ## Touched outside my area
 
+- `voice/android/MegService.kt`: `onCreate` starts the process core (one line; see the review round).
+
 - `monkey/MonkeyTest.kt` (existing test): its probes call `probeOutOfReverse` (a new helper in `StormOps.kt`), so a probe never lands
   in the demo car's reverse window. One identifier per call, no change to what is tested.
 - `lifecycle/LauncherBackgroundingTest.kt` (existing test): inverted against the hub, as its own header asked when the hub landed.
 
 ## Requests to other teams
+
+- Media: the empty state's "Open the music player" and "Get YouTube Music" buttons reach y 688, 12 px above any notice.
+- Theme: the night palette with the quick panel's dim still puts dim labels near 2.5:1; a slightly brighter night `dim` token helps.
+- Boot screen: its `delay(250)` before handing over runs on wall time in Robolectric, so in tests the splash never leaves untapped.
+
+- Voice (`MegController` lines ~124-125): build `FileMemoStore` / `FileNavLog` with a background `writer` executor (the new
+  parameter): their writes are now synced to disk and run on the main thread today.
+- Phone demo: with a real dialer on the phone, the dock's Phone now opens it (the lead's rule: Demo data stands in only for what the
+  device cannot provide). If the owner wants the in-app phone screen in the demo, it needs its own entry point.
 
 - Voice (`ui/components/Smoothed.kt` owner): `awaitMove` is `snapshotFlow { read() }.first { it != out.floatValue }`; for a NaN
   reading it returns at once (NaN equals nothing), so a NaN reading still costs one frame per vsync. Use
