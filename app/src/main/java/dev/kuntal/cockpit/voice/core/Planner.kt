@@ -106,6 +106,8 @@ data class PlanContext(
     val nowMs: () -> Long = { 0L },
     /** The unit's time zone, for "what's the time". */
     val zone: String = ClockReplies.DEFAULT_ZONE,
+    /** False when the app may not read the phone book: a name then cannot be looked up, and she says why. */
+    val contactsAllowed: Boolean = true,
     /** The cockpit has its own map that routes in the app (the host's navigator): a stopped route really stops. */
     val inAppNav: Boolean = false,
     /** The units the screens show, for what she says about the car. */
@@ -236,19 +238,31 @@ object Planner {
             val number = name.filter { it.isDigit() || it == '+' }
             return Outcome.Done(listOf(Effect.Call(number)), r.callingNumber(PhoneFormat.pretty(number)))
         }
-        val found = ContactMatch.match(name, ctx.contacts())
+        // Without the permission the phone book reads empty: "I couldn't find Mom" would send the driver looking for a contact that is there.
+        if (!ctx.contactsAllowed) return Outcome.Say(r.noContactsAccess())
+        val book = ctx.contacts()
+        // "call Rahul mobile", "Rahul ko office pe": the kind of number said after the name, with the small words dropped. The whole
+        // phrase is tried first, so a contact saved as "Ravi Office" is still found by its name.
+        val whole = ContactMatch.match(name, book)
+        val typed = if (whole.isEmpty()) SpokenNumberType.after(name) else null
+        val found = typed?.let { ContactMatch.match(it.first, book) } ?: whole
+        val asked = typed?.first ?: name
         return when {
-            found.isEmpty() -> Outcome.Say(r.noContact(titleCase(name)))
+            found.isEmpty() -> Outcome.Say(r.noContact(titleCase(asked)))
             found.size > 1 -> Question.PickContact(found.take(MAX_CHOICES)).let {
-                Outcome.Ask(r.severalContacts(found.size.coerceAtMost(MAX_CHOICES), titleCase(name)), r.hintPick(), it)
+                Outcome.Ask(r.severalContacts(found.size.coerceAtMost(MAX_CHOICES), titleCase(asked)), r.hintPick(), it)
             }
-            else -> dial(found[0], r)
+            else -> dial(found[0], r, typed?.second)
         }
     }
 
-    private fun dial(c: Contact, r: Replies): Outcome =
-        if (c.numbers.map { it.type }.distinct().size <= 1) Outcome.Done(listOf(Effect.Call(c.numbers[0].number)), r.calling(c.name, c.numbers[0].type))
-        else Outcome.Ask(r.whichNumber(c), r.hintNumber(c), Question.PickNumber(c))
+    /** Calls [c]: the number of [type] when one was said and the contact has it, the only kind it has, or asks which. */
+    private fun dial(c: Contact, r: Replies, type: NumberType? = null): Outcome {
+        val n = type?.let { t -> c.numbers.firstOrNull { it.type == t } }
+            ?: c.numbers.takeIf { ns -> ns.map { it.type }.distinct().size <= 1 }?.first()
+            ?: return Outcome.Ask(r.whichNumber(c), r.hintNumber(c), Question.PickNumber(c))
+        return Outcome.Done(listOf(Effect.Call(n.number)), r.calling(c.name, n.type))
+    }
 
     private val DIALLED = Regex("^\\+?[0-9][0-9 -]*$")
     private const val MIN_DIALLED = 3                     // 100, 112: short codes are numbers too
@@ -272,6 +286,22 @@ object SpokenNumberType {
         return WORDS.flatMap { (type, names) -> names.flatMap { name -> wanted(w, name.split(' ')).map { it to type } } }
             .maxByOrNull { it.first }?.second
     }
+
+    /**
+     * "rahul mobile", "rahul ko office pe", "mom on her mobile", "rahul s work": the name and the kind of number said after it (the
+     * recogniser drops "on his"). Null when no kind ends the phrase or nothing is left of the name.
+     */
+    fun after(name: String): Pair<String, NumberType>? {
+        val w = name.lowercase().replace(NOT_A_LETTER, " ").trim().split(' ').toMutableList()
+        while (w.size > 1 && w.last() in TAIL) w.removeAt(w.lastIndex)
+        val type = WORDS.entries.firstOrNull { (_, names) -> w.last() in names }?.key ?: return null
+        w.removeAt(w.lastIndex)
+        while (w.isNotEmpty() && w.last() in LINK) w.removeAt(w.lastIndex)
+        return w.joinToString(" ").takeIf { it.isNotEmpty() }?.let { it to type }
+    }
+
+    private val TAIL = setOf("pe", "par", "number", "wala", "phone", "पे", "पर")
+    private val LINK = setOf("on", "at", "his", "her", "their", "s", "ko", "ke", "ka", "ki", "को", "के", "का")
 
     /** Where [name] is said in [w] and not turned down. */
     private fun wanted(w: List<String>, name: List<String>): List<Int> =

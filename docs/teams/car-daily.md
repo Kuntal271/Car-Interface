@@ -32,3 +32,18 @@ The rule under all of them: what Meg says is what was read or stored, in the num
 | 18 | The chat logs a fill-up through act | chat on | `the chat logging a fill-up through act stores it` |
 | 19 | "Fuel kitna hai" with no chat key, offline | no key | `no chat key and offline, a car question still has its answer on the unit` |
 | 20 | Every daily car phrase, and the ones that must stay something else ("find a petrol pump") | grammar | `the grammar reads every daily car phrase as its command` |
+| 21 | A fault code, then the app starts again the next morning | stored codes in the app's preferences | `a fault code is announced once, and not again after the app restarts the next morning` |
+| 22 | The app is started several times a day | | `the service reminder comes once a day however often the app starts` |
+| 23 | An hour of driving on reserve with a flaky fuel PID | low fuel, readings missing now and then | `low fuel with a flaky fuel reading is said once in an hour of driving, not every quarter` |
+| 24 | The adapter drops: the last readings said low fuel | link Lost | `no alert is said about a car that is not connected` |
+| 25 | "Filled 30 litres" with Trips open; a trip ends with Trips open | Trips on screen | `ui/car/CarDailyScreenTest`: `a fill-up Meg logs and a trip the recorder saves show on the open Trips screen` |
+| 26 | The phone kills the app twenty minutes into a drive, then it starts again | adapter connected, real trips file | `data/CarDailyStateTest`: `the app killed twenty minutes into a drive keeps the trip so far...`, `a checkpoint is replaced by the finished trip, never listed twice` |
+
+Drive, Trips, Diagnostics, Car, Parking and Standby with no vehicle, with Demo data and with damaged readings are walked by the
+monkey (`ui/car/CarScreensMonkeyTest`, from the first round): every screen rebuilt 600+ times on missing and absurd readings.
+
+## Real formats
+
+The OBD replies and Canbox frames the car side reads are recorded shapes already: `vehicle/src/test` (ELM327 replies with echo,
+spaces, `SEARCHING...`, `NO DATA`, `CAN ERROR`, multi-frame DTC replies) and `CanboxTest` / `CanboxHostileTest` (Raise Ford frames).
+This round added no new external format; the phone has no adapter to record more from.

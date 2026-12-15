@@ -1,0 +1,150 @@
+package dev.kuntal.cockpit.ui.screens
+
+import android.view.inputmethod.EditorInfo
+import dev.kuntal.cockpit.data.Destination
+import dev.kuntal.cockpit.data.LatLon
+import dev.kuntal.cockpit.data.MapMath
+import dev.kuntal.cockpit.data.MockMediaSource
+import dev.kuntal.cockpit.data.NavGuide
+import dev.kuntal.cockpit.data.NavState
+import dev.kuntal.cockpit.data.PlaceSearch
+import dev.kuntal.cockpit.data.RouteProgress
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.LooperMode
+
+/**
+ * The map's everyday journeys by touch, as the driver does them (docs/teams/maps-daily.md): typed search and a pick, zoom and
+ * Recentre, the location cards, Google Maps' card. What the screen shows must match what happened.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [SPLIT_SDK], qualifiers = "w1280dp-h800dp-land-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@LooperMode(LooperMode.Mode.PAUSED)
+class SplitEverydayTest {
+    /** One method for every case: see SplitScreenBreakTest. */
+    @Test fun everyday() {
+        typeSearchAndPickWhileParked()
+        zoomAndRecentre()
+        noPermissionAsksAndLocationOffOpensSettings()
+        googleMapsCardOpensGoogleMaps()
+        endEndsTheDriveAndTheTopBarComesBack()
+    }
+
+    private fun SplitHost.type(text: String) {
+        idle(300)
+        if (activity.window.decorView.findFocus() == null) tap(FIELD_X, FIELD_Y)
+        val v = requireNotNull(activity.window.decorView.findFocus()) { "nothing has focus" }
+        requireNotNull(v.onCreateInputConnection(EditorInfo())).commitText(text, 1)
+        idle(300)
+    }
+
+    /** Parked: Where to?, type, Search, the list, one tap: the drive starts to that place. */
+    private fun typeSearchAndPickWhileParked() {
+        val h = SplitHost(media = MockMediaSource())
+        h.fix.value = SplitHost.CAR.copy(speedMps = 0f)
+        h.tap(WHERE_X, WHERE_Y)
+        h.type("Orion Mall")
+        h.tapUntil(SEARCH_X, SEARCH_Y) { "find:Orion Mall" in h.nav.calls }
+        assertTrue(h.nav.calls.toString(), "find:Orion Mall" in h.nav.calls)
+        h.nav.search.value = PlaceSearch(
+            "Orion Mall",
+            results = listOf(Destination("Orion Mall", "Brigade Gateway, Rajajinagar", LatLon(13.0109, 77.5552)), Destination("PVR Orion Mall", "", LatLon(13.0106, 77.5553))),
+        )
+        h.idle(300)
+        h.tapUntil(ROW_X, FIRST_ROW_Y) { h.nav.calls.any { it.startsWith("go:") } }
+        assertEquals(listOf("go:Orion Mall"), h.nav.calls.filter { it.startsWith("go:") })
+        h.close()
+    }
+
+    /** The zoom buttons change the map's zoom; a drag (follow off) shows Recentre, which brings the map back to the car. */
+    private fun zoomAndRecentre() {
+        val h = SplitHost(media = MockMediaSource())
+        h.fix.value = SplitHost.CAR
+        h.idle(300)
+        val z = h.map.camera.zoom
+        h.tapUntil(PLUS_X, BTN_Y) { h.map.camera.zoom > z }
+        assertEquals(z + 1, h.map.camera.zoom, 1e-9)
+        h.tapUntil(MINUS_X, BTN_Y) { h.map.camera.zoom < z + 1 }
+        h.tapUntil(MINUS_X, BTN_Y) { h.map.camera.zoom < z }
+        assertEquals(z - 1, h.map.camera.zoom, 1e-9)
+        repeat(30) { h.tap(MINUS_X, BTN_Y) }                                      // never past the far end
+        assertEquals(MapMath.MIN_ZOOM, h.map.camera.zoom, 1e-9)
+        h.map.camera.follow = false                                               // the driver dragged the map away
+        h.idle(300)
+        h.tapUntil(RECENTRE_X, RECENTRE_Y) { h.map.camera.follow }
+        assertTrue(h.map.camera.follow)
+        h.close()
+    }
+
+    /** No permission: one card, one button that asks. Location off for the whole phone: the card opens Android's switch. */
+    private fun noPermissionAsksAndLocationOffOpensSettings() {
+        val h = SplitHost(allowed = false, media = MockMediaSource())
+        h.idle(300)
+        h.tapUntil(CARD_BTN_X, CARD_BTN_Y) { h.asked > 0 }
+        assertEquals(1, h.asked)
+        assertEquals(0, h.started)                                                // no GPS without the permission
+        h.close()
+        val off = SplitHost(media = MockMediaSource(), enabled = false)
+        off.fix.value = SplitHost.CAR
+        off.idle(300)
+        off.tapUntil(CARD_BTN_X, CARD_BTN_Y) { off.settingsOpened > 0 }
+        assertEquals(1, off.settingsOpened)
+        off.close()
+    }
+
+    /** While Google Maps navigates its card is shown; a tap on it opens Google Maps itself. */
+    private fun googleMapsCardOpensGoogleMaps() {
+        val h = SplitHost(media = MockMediaSource())
+        h.fix.value = SplitHost.CAR
+        h.guide.value = NavGuide("Turn left onto 100 Feet Road", "250 m", "12 min · 4.5 km · 9:41 PM")
+        h.idle(300)
+        h.tapUntil(CARD_X, CARD_Y) { h.opened > 0 }
+        assertEquals(1, h.opened)
+        h.close()
+    }
+
+    /** End on the trip bar ends the drive, and Set destination / Where to? come back. */
+    private fun endEndsTheDriveAndTheTopBarComesBack() {
+        val h = SplitHost(media = MockMediaSource())
+        val r = SplitHost.route()
+        h.fix.value = SplitHost.CAR
+        h.nav.state.value = NavState.Guiding(r, RouteProgress.of(r, SplitHost.CAR.at))
+        h.idle(500)
+        h.tapUntil(END_X, END_Y) { h.nav.state.value == NavState.Idle }
+        assertEquals(NavState.Idle, h.nav.state.value)
+        h.tapUntil(SET_X, WHERE_Y) { h.destinationAsked > 0 }
+        assertEquals(1, h.destinationAsked)
+        assertFalse(h.nav.calls.any { it.startsWith("go:") })
+        h.close()
+    }
+
+    private companion object {
+        const val FIELD_X = 24 + 16 + 20 + 120
+        const val FIELD_Y = 80 + 16 + 20 + 32
+        const val SET_X = 24 + 16 + 130
+        const val WHERE_X = 24 + 16 + 260 + 12 + 110
+        const val WHERE_Y = 80 + 16 + 32
+        const val SEARCH_X = 24 + 16 + 20 + 580 - 4 - 56
+        const val SEARCH_Y = 80 + 16 + 20 + 32
+        const val ROW_X = 24 + 16 + 200
+        const val FIRST_ROW_Y = 80 + 16 + 172 + 36
+        const val PLUS_X = 24 + 648 + 28
+        const val MINUS_X = 24 + 580 + 28
+        const val BTN_Y = 80 + 592 + 28
+        const val RECENTRE_X = 24 + 528 + 88
+        const val RECENTRE_Y = 80 + 524 + 28
+        const val CARD_BTN_X = 24 + 110 + 24 + 226
+        const val CARD_BTN_Y = 80 + 248 + 120 + 28
+        const val CARD_X = 24 + 16 + 300
+        const val CARD_Y = 80 + 16 + 64
+        const val END_X = 24 + 16 + 480 - 4 - 56
+        const val END_Y = 80 + 592 + 28
+    }
+}

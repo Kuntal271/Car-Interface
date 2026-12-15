@@ -43,9 +43,11 @@ class OpenNavTest {
         prefs.edit().clear().commit()
     }
 
+    private var known: LatLon? = null
+
     private fun TestScope.nav(p: SharedPreferences? = prefs): OpenNav {
         val d = UnconfinedTestDispatcher(testScheduler)
-        return OpenNav(OpenRoute { url -> asked += url; answer(url) }, p, fixes, kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + d), d, { now }, { wall })
+        return OpenNav(OpenRoute { url -> asked += url; answer(url) }, p, fixes, kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + d), d, { now }, { wall }, lastKnown = { known })
     }
 
     @Test fun aDestinationBeforeTheFirstFixWaitsForTheGps() = runTest {
@@ -227,5 +229,24 @@ class OpenNavTest {
         assertEquals(NavState.Idle, n.state.value)
         n.go(to)
         assertEquals(NavState.Planning(to, waitingForGps = true), n.state.value)
+    }
+
+    @Test fun aSpokenPlaceWithNoPositionAtAllGoesToGoogleMapsNotAcrossTheWorld() = runTest {
+        val n = nav()
+        var outcome: Destination? = Destination("unset", "", LatLon(0.0, 0.0))
+        n.navigateTo("airport") { outcome = it }
+        assertEquals(null, outcome)                         // handed on (Meg's "lost": Google Maps), nothing looked up
+        assertEquals(0, asked.size)
+        assertEquals(NavState.Idle, n.state.value)
+    }
+
+    @Test fun aTripFromAnotherScreenStartsFromTheLastKnownPositionAtOnce() = runTest {
+        known = LatLon(12.9756, 77.6066)                    // the GPS rests (the map is not on screen); the phone knows where the car was
+        val n = nav()
+        var outcome: Destination? = null
+        n.navigateTo("Indiranagar") { outcome = it }
+        assertEquals("Indiranagar", outcome?.name)
+        assertTrue(n.state.value.toString(), n.state.value is NavState.Guiding)      // routed now, not "Waiting for GPS"
+        assertTrue(asked.first(), asked.first().contains("viewbox=77.1066"))         // searched around the car
     }
 }

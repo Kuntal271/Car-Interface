@@ -1,0 +1,616 @@
+package dev.kuntal.cockpit.voice.android
+
+import android.Manifest
+import android.app.ActivityManager
+import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Intent
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.Looper
+import android.os.Process
+import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.telecom.TelecomManager
+import androidx.test.core.app.ApplicationProvider
+import dev.kuntal.cockpit.MainActivity
+import dev.kuntal.cockpit.voice.core.BrainAnswer
+import dev.kuntal.cockpit.voice.core.BrainFacts
+import dev.kuntal.cockpit.voice.core.CarFacts
+import dev.kuntal.cockpit.voice.core.MediaCtl
+import dev.kuntal.cockpit.voice.core.MediaOp
+import dev.kuntal.cockpit.voice.core.MegUi
+import dev.kuntal.cockpit.voice.core.TaskSpecs
+import dev.kuntal.cockpit.voice.core.Unfinished
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/**
+ * Meg's everyday commands end to end (docs/teams/meg-daily.md), the way the owner uses them on the phone: the words as speech
+ * recognition delivers them -> MegController with the real grammar, planner and effects -> a host, a map, a phone book and an Android
+ * that record what really happened. Every test checks both what HAPPENED (a call placed, an intent started, the volume, the route) and
+ * what she SAID: a reply that claims something was done when nothing happened is a bug.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30])
+class MegDailyTest {
+    /** The phone book as ContactsContract serves it: one row per number, like a PBAP sync. */
+    class PhoneBook : ContentProvider() {
+        override fun onCreate() = true
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
+            val cols = projection ?: arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER, Phone.TYPE, Phone.CONTACT_ID)
+            val c = MatrixCursor(cols)
+            rows.forEach { r ->
+                c.addRow(cols.map { col -> when (col) { Phone.DISPLAY_NAME -> r.name; Phone.NUMBER -> r.number; Phone.TYPE -> r.type; else -> r.id } })
+            }
+            return c
+        }
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
+
+        data class Row(val id: Long, val name: String, val number: String, val type: Int)
+        companion object { var rows: List<Row> = emptyList() }
+    }
+
+    /** The cockpit's own map as OpenMapsNavigator behaves: it takes a destination (and finds it later), never stops on the way. */
+    class Map : MegNavigator {
+        val did = mutableListOf<String>()
+        var routing: String? = null
+        override fun navigate(destination: String, stops: List<String>): Boolean {
+            if (stops.isNotEmpty() || destination.isBlank()) return false
+            did += "route $destination"; routing = destination
+            return true
+        }
+        override fun search(query: String): Boolean { did += "search $query"; return true }
+        override fun stop() { did += "stop"; routing = null }
+        override val active: Boolean get() = routing != null
+    }
+
+    /** The cockpit as CockpitApp registers it, on [screen]; [player]: a media session is there. */
+    class Host(var screen: String = "home", override var inFront: Boolean = true, val map: Map? = Map(), var player: Boolean = true) : MegHost {
+        val did = mutableListOf<String>()
+        var level = 10
+        override fun openScreen(screen: String) { this.screen = screen; did += "screen $screen" }
+        override val volumeMax = 30
+        override fun setVolume(level: Int) { this.level = level; did += "volume $level" }
+        override fun stepVolume(step: Int) { level += step; did += "step $step" }
+        override fun mute(on: Boolean) { did += "mute $on" }
+        override fun media(op: MediaOp): Boolean { if (player) did += "media $op"; return player }
+        override fun control(ctl: MediaCtl): Boolean { if (player) did += "control $ctl"; return player }
+        override val onSplit get() = screen == "split"
+        override val navigator: MegNavigator? get() = map
+        override fun car() = CarFacts(coolantC = 90.0, batteryV = 14.1, running = true, fuelPct = 23.0, rangeKm = 140.0, faults = emptyList())
+    }
+
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private val ears = MegTurnTest.FakeEars()
+    private val mouth = MegTurnTest.FakeMouth()
+    private val wake = MegTurnTest.FakeWake()
+    private val brain = MegTurnTest.FakeBrain()
+    /** What went to the chat model: an everyday command must never end up there. */
+    private val chatted = mutableListOf<String>()
+    /** What the chat model was told about the world with each question. */
+    private val facts = mutableListOf<BrainFacts>()
+    private val seeing = object : Brain by brain {
+        override fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainAnswer { this@MegDailyTest.facts += facts; return brain.ask(facts, said, nowMs) }
+    }
+    private val meg = MegController(app, MegParts(ears, mouth, wake, seeing) { false })
+    private var host: Host? = Host()
+
+    @Before fun setUp() {
+        brain.answer = { chatted += it; BrainAnswer.Unreachable }
+        Robolectric.setupContentProvider(PhoneBook::class.java, ContactsContract.AUTHORITY)
+        ContactsReader.forget()
+        PhoneBook.rows = listOf(
+            PhoneBook.Row(1, "Mom", "+91 98450 11111", Phone.TYPE_MOBILE),
+            PhoneBook.Row(2, "Rahul Sharma", "+91 98860 22222", Phone.TYPE_MOBILE),
+            PhoneBook.Row(2, "Rahul Sharma", "080 4111 2222", Phone.TYPE_WORK),
+            PhoneBook.Row(3, "Priya", "+91 99000 33333", Phone.TYPE_MOBILE),
+        )
+        grant(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
+        meg.host = host
+    }
+
+    @After fun end() { meg.shutdown(); PhoneBook.rows = emptyList(); ContactsReader.forget() }
+
+    // ---- the harness ----------------------------------------------------------------------------------------------------------------
+
+    private fun grant(vararg p: String) = shadowOf(app).grantPermissions(*p)
+    private fun deny(vararg p: String) = shadowOf(app).denyPermissions(*p)
+    private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private val ui get() = meg.ui.value
+    private val h get() = host!!
+
+    /** The app is gone (the activity destroyed): only her service runs, and Android keeps a background app from opening screens. */
+    private fun noActivity() {
+        host = null; meg.host = null
+        inBackground()
+    }
+
+    /** Android sees the app in the background: it may not open screens (Android 10's background activity start rule). */
+    private fun inBackground() {
+        val me = ActivityManager.RunningAppProcessInfo().apply { pid = Process.myPid(); importance = ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED }
+        shadowOf(app.getSystemService(ActivityManager::class.java)).setProcesses(listOf(me))
+    }
+
+    private fun settle(until: () -> Boolean) {
+        val end = System.currentTimeMillis() + WAIT_MS
+        while (!until() && System.currentTimeMillis() < end) { Thread.sleep(POLL_MS); idle() }
+        assertTrue("timed out; ui=$ui said=${mouth.said}", until())
+    }
+
+    /** A turn: the wake, then [heard] as the recogniser hands it over. Returns what she said (or asked). */
+    private fun say(heard: String): String {
+        meg.begin()
+        return answer(heard)
+    }
+
+    /** The driver's next words while she listens (an answer to her question). */
+    private fun answer(heard: String): String {
+        val n = mouth.said.size
+        ears.hear(heard)
+        settle { mouth.said.size > n && (ui is MegUi.Speaking || ui is MegUi.Asking) }
+        return mouth.said.last()
+    }
+
+    /** She finishes talking; when she asked something, she now listens for the answer. */
+    private fun done() { mouth.finish(); idle() }
+
+    /** She finishes and the caption goes: the next turn is a fresh one. */
+    private fun over() { mouth.finish(); idle(MegController.LINGER_MS + 1) }
+
+    /** A sentence split by a pause, as SpeechInput joins it: the first half must be held as unfinished, then both are one. */
+    private fun sayWithPause(first: String, rest: String): String {
+        assertTrue("\"$first\" must wait for the rest", Unfinished.isUnfinished(first))
+        return say("$first $rest")
+    }
+
+    private val seen = mutableListOf<Intent>()
+    /** Every screen of another app (or of ours) that was really asked to open, in order. */
+    private val started: List<Intent> get() { generateSequence { shadowOf(app).nextStartedActivity }.forEach { seen += it }; return seen.toList() }
+    private val calls get() = shadowOf(app.getSystemService(TelecomManager::class.java)).allOutgoingCalls.map { it.address.toString() }
+
+    private fun assertNoChat() = assertTrue("went to the chat model: $chatted", chatted.isEmpty())
+
+    // ---- calls ----------------------------------------------------------------------------------------------------------------------
+
+    @Test fun callMomPlacesTheCall() {
+        val s = say("call mom")
+        assertEquals(listOf("tel:+919845011111"), calls)
+        assertEquals("Calling Mom, mobile.", s)
+        assertNoChat()
+    }
+
+    @Test fun mummyKoCallKaroCallsMom() {
+        val s = say("mummy ko call karo")
+        assertEquals(listOf("tel:+919845011111"), calls)
+        assertTrue(s, "Mom" in s)
+    }
+
+    @Test fun callMumAsTheRecogniserSpellsItCallsMom() {
+        say("call mum")
+        assertEquals(listOf("tel:+919845011111"), calls)
+    }
+
+    @Test fun callMomMobileWithTheSmallWordsDroppedCallsMom() {
+        val s = say("call mom mobile")
+        assertEquals(listOf("tel:+919845011111"), calls)
+        assertEquals("Calling Mom, mobile.", s)
+    }
+
+    @Test fun callRahulMobileDialsTheMobileWithoutAsking() {
+        val s = say("call rahul mobile")
+        assertEquals(listOf("tel:+919886022222"), calls)
+        assertEquals("Calling Rahul Sharma, mobile.", s)
+    }
+
+    @Test fun rahulKoOfficePeCallKaroDialsTheOffice() {
+        say("rahul ko office pe call karo")
+        assertEquals(listOf("tel:08041112222"), calls)
+    }
+
+    @Test fun callRaulAsMisheardStillCallsRahulAfterAskingWhichNumber() {
+        val q = say("umm call raul")
+        assertEquals("Mobile or office?", q)
+        assertTrue((ui as MegUi.Asking).options.size == 2)
+        assertTrue(calls.isEmpty())
+        done()
+        val s = answer("mobile")
+        assertEquals(listOf("tel:+919886022222"), calls)
+        assertEquals("Calling Rahul Sharma, mobile.", s)
+        assertNoChat()
+    }
+
+    @Test fun whichRahulWaitsForTheAnswerAndCallsThatOne() {
+        PhoneBook.rows = PhoneBook.rows + PhoneBook.Row(4, "Rahul Verma", "+91 97400 44444", Phone.TYPE_MOBILE)
+        val q = say("call rahul")
+        assertTrue(q, q.startsWith("I found 2 people called Rahul"))
+        assertEquals(2, (ui as MegUi.Asking).options.size)
+        done()
+        assertTrue("her turn is over, the driver's begins", (ui as MegUi.Listening).answering)
+        val s = answer("the second one")
+        assertEquals(listOf("tel:+919740044444"), calls)
+        assertEquals("Calling Rahul Verma, mobile.", s)
+    }
+
+    @Test fun mobileOrOfficeAnsweredInHinglishCallsTheOffice() {
+        assertEquals("Mobile or office?", say("call rahul")); done()
+        answer("office wala")
+        assertEquals(listOf("tel:08041112222"), calls)
+    }
+
+    @Test fun neverMindToWhichRahulCallsNobody() {
+        PhoneBook.rows = PhoneBook.rows + PhoneBook.Row(4, "Rahul Verma", "+91 97400 44444", Phone.TYPE_MOBILE)
+        say("call rahul"); done()
+        val s = answer("never mind")
+        assertTrue(calls.isEmpty())
+        assertEquals("Okay, leaving it.", s)
+    }
+
+    @Test fun aBargeInWhileSheAsksWhichNumberCallsNobody() {
+        say("call rahul")                                     // "Mobile or office?" being said
+        meg.begin()                                           // the driver taps over her
+        ears.hear("cancel"); idle()
+        assertEquals(MegUi.Idle, ui)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun callSaidWithAPauseBeforeTheNameStillCalls() {
+        sayWithPause("call", "Priya")
+        assertEquals(listOf("tel:+919900033333"), calls)
+    }
+
+    @Test fun mummyKoWithAPauseThenCallKaroCallsMom() {
+        sayWithPause("mummy ko", "call karo")
+        assertEquals(listOf("tel:+919845011111"), calls)
+    }
+
+    @Test fun tellMomWithAPauseBeforeTheMessageWritesIt() {
+        sayWithPause("tell mom", "I'll be late")
+        assertEquals(Intent.ACTION_SENDTO, started.single().action)
+    }
+
+    @Test fun withoutCallPermissionTheDialerOpensAndSheDoesNotSayCalling() {
+        deny(Manifest.permission.CALL_PHONE)
+        val s = say("call mom")
+        assertTrue(calls.isEmpty())
+        val dial = started.single()
+        assertEquals(Intent.ACTION_DIAL, dial.action)
+        assertEquals("tel:+919845011111", dial.dataString)
+        assertFalse(s, s.startsWith("Calling"))
+    }
+
+    @Test fun withoutContactsPermissionSheSaysSoNotThatMomIsMissing() {
+        deny(Manifest.permission.READ_CONTACTS)
+        val s = say("call mom")
+        assertTrue(calls.isEmpty())
+        assertFalse(s, "couldn't find" in s)
+        assertTrue(s, "contacts" in s)
+    }
+
+    @Test fun anUnknownNameIsSaidAndNothingIsDialled() {
+        val s = say("call zebediah")
+        assertTrue(calls.isEmpty())
+        assertTrue(started.isEmpty())
+        assertEquals("I couldn't find Zebediah in your contacts.", s)
+    }
+
+    @Test fun aCallWorksWithTheAppGoneBecauseThePhoneApiNeedsNoScreen() {
+        noActivity()
+        val s = say("call mom")
+        assertEquals(listOf("tel:+919845011111"), calls)
+        assertEquals("Calling Mom, mobile.", s)
+    }
+
+    @Test fun aCallWithTheAppGoneAndNoCallPermissionIsBlockedAndSaidSo() {
+        noActivity()
+        deny(Manifest.permission.CALL_PHONE)
+        val s = say("call mom")
+        assertTrue(calls.isEmpty())
+        assertTrue(started.isEmpty())
+        assertTrue(s, "background" in s)
+    }
+
+    // ---- messages -------------------------------------------------------------------------------------------------------------------
+
+    @Test fun tellMomOpensTheMessageReadyToSend() {
+        val s = say("tell mom I'll be late")
+        val sms = started.single()
+        assertEquals(Intent.ACTION_SENDTO, sms.action)
+        assertEquals("smsto:" + Uri.encode("+91 98450 11111"), sms.dataString)
+        assertTrue(sms.getStringExtra("sms_body")!!, "late" in sms.getStringExtra("sms_body")!!)
+        assertTrue(s, s.startsWith("Message to Mom is ready") && s.endsWith("Tap send."))
+        assertNoChat()
+    }
+
+    @Test fun mummyKoMessageKaroOpensTheMessage() {
+        say("mummy ko message karo ki main late hoon")
+        assertEquals(Intent.ACTION_SENDTO, started.single().action)
+    }
+
+    // ---- music and volume -----------------------------------------------------------------------------------------------------------
+
+    @Test fun playASongAsksYouTubeMusicToPlayIt() {
+        val s = say("play arijit singh")
+        val i = started.single()
+        assertEquals(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH, i.action)
+        assertEquals(TaskSpecs.YOUTUBE_MUSIC, i.`package`)
+        assertEquals("arijit singh", i.getStringExtra(android.app.SearchManager.QUERY))
+        assertEquals("Playing Arijit Singh on YouTube Music.", s)
+    }
+
+    @Test fun fillersAndHerNameInFrontAreNotPartOfTheSong() {
+        say("umm hey meg play arijit singh please")
+        assertEquals("arijit singh", started.single().getStringExtra(android.app.SearchManager.QUERY))
+        assertNoChat()
+    }
+
+    @Test fun pauseNextAndGaanaBadloReachThePlayer() {
+        assertEquals("Paused.", say("pause")); over()
+        assertEquals("Next song.", say("next song")); over()
+        say("gaana badlo"); over()
+        say("pichla gaana")
+        assertEquals(listOf("media Pause", "media Next", "media Next", "media Prev"), h.did)
+    }
+
+    @Test fun arijitKeGaaneBajaoPlaysArijit() {
+        say("arijit ke gaane bajao")
+        assertEquals("arijit", started.single().getStringExtra(android.app.SearchManager.QUERY))
+        assertNoChat()
+    }
+
+    @Test fun nextSongWithNoPlayerSaysSoAndNothingHappens() {
+        h.player = false
+        val s = say("gaana badlo")
+        assertTrue(h.did.isEmpty())
+        assertFalse(s, s.startsWith("Agla"))
+    }
+
+    @Test fun pauseWithNoPlayerIsNotPaused() {
+        h.player = false
+        val s = say("pause the music")
+        assertTrue(h.did.isEmpty())
+        assertEquals("Nothing's playing that I can control. Start your music app first.", s)
+    }
+
+    @Test fun volumeAsSaidSetsTheBarAndSaysTheSameNumber() {
+        assertEquals("Volume 12.", say("volume 12")); over()
+        say("volume kam karo"); over()
+        say("volume up please")
+        assertEquals(listOf("volume 12", "step -2", "step 2"), h.did)
+    }
+
+    @Test fun volumeWithAPauseBeforeTheNumberSetsIt() {
+        sayWithPause("volume", "12")
+        assertEquals(listOf("volume 12"), h.did)
+    }
+
+    @Test fun aVolumeAboveTheScaleIsSetAndSaidAsTheTop() {
+        assertEquals("Volume 30.", say("volume 45"))
+        assertEquals(30, h.level)
+    }
+
+    @Test fun volumeWorksWhileTheAppIsBehindAnotherApp() {
+        h.inFront = false
+        assertEquals("Volume 20.", say("set volume to 20"))
+        assertEquals(20, h.level)
+    }
+
+    @Test fun volumeWithTheAppGoneSaysItCannotNotVolume12() {
+        noActivity()
+        val s = say("volume 12")
+        assertFalse(s, "12" in s)
+        assertTrue(s, "closed" in s)
+    }
+
+    // ---- navigation -----------------------------------------------------------------------------------------------------------------
+
+    @Test fun setDestinationWithTheToDroppedRoutesInTheCockpitMap() {
+        val s = say("set destination Indiranagar")
+        assertEquals(listOf("route indiranagar"), h.map!!.did)
+        assertEquals("split", h.screen)
+        assertEquals("Starting navigation to Indiranagar.", s)
+        assertTrue("no Google Maps on top of our map", started.isEmpty())
+        assertNoChat()
+    }
+
+    @Test fun setTheDestinationAsksWhereToThenRoutes() {
+        h.screen = "drive"
+        assertEquals("Where to?", say("hey meg set the destination"))
+        done()
+        assertTrue((ui as MegUi.Listening).answering)
+        val s = answer("Indiranagar")
+        assertEquals(listOf("route indiranagar"), h.map!!.did)
+        assertEquals("split", h.screen)
+        assertEquals("Starting navigation to Indiranagar.", s)
+    }
+
+    @Test fun setTheDestinationToWithAPauseBeforeThePlaceRoutes() {
+        sayWithPause("set the destination to", "Indiranagar")
+        assertEquals(listOf("route indiranagar"), h.map!!.did)
+    }
+
+    @Test fun takeMeToTheAirportFromBehindAnotherAppBringsTheCockpitBack() {
+        h.inFront = false
+        h.screen = "media"
+        say("take me to the airport")
+        assertEquals(listOf("route airport"), h.map!!.did)
+        assertEquals("split", h.screen)
+        assertEquals(MainActivity::class.java.name, started.single().component!!.className)
+    }
+
+    @Test fun withNoCockpitMapGoogleMapsNavigates() {
+        host = Host(map = null); meg.host = host
+        val s = say("navigate to Indiranagar")
+        val i = started.single()
+        assertEquals(TaskSpecs.GOOGLE_MAPS, i.`package`)
+        assertTrue(i.dataString!!, TaskSpecs.startsNavigation(i.dataString!!))
+        assertEquals("Starting navigation to Indiranagar.", s)
+    }
+
+    @Test fun withTheAppGoneNavigationThatCannotOpenIsSaidSo() {
+        noActivity()
+        val s = say("navigate to Indiranagar")
+        assertTrue(started.isEmpty())
+        assertFalse(s, s.startsWith("Starting navigation"))
+    }
+
+    @Test fun stopNavigationStopsTheCockpitMap() {
+        say("navigate to Indiranagar"); over()
+        assertEquals("Navigation stopped.", say("stop navigation"))
+        assertEquals(listOf("route indiranagar", "stop"), h.map!!.did)
+        assertNull(h.map!!.routing)
+    }
+
+    @Test fun aPlaceTheMapCouldNotFindGoesToGoogleMapsAndStopIsNotPretended() {
+        say("navigate to Nandi Hills"); over()
+        h.map!!.routing = null                                // the open map found nothing: OpenMapsNavigator calls lost()
+        meg.notOnMap("nandi hills"); over()
+        assertEquals(TaskSpecs.GOOGLE_MAPS, started.single().`package`)
+        val s = say("stop navigation")
+        assertFalse("Google Maps is still guiding: $s", s == "Navigation stopped.")
+        assertTrue(s, "Maps" in s)
+    }
+
+    @Test fun aStopOnTheWayGoesToGoogleMapsAndStopNavigationSaysToEndItThere() {
+        say("navigate to the airport"); over()
+        val s = say("add a stop at petrol pump")
+        assertEquals("Added a stop for petrol pump on the way to Airport.", s)
+        val maps = started.single()
+        assertEquals(TaskSpecs.GOOGLE_MAPS, maps.`package`)
+        assertTrue(maps.dataString!!, "waypoints=petrol" in maps.dataString!!)
+        over()
+        val stop = say("stop navigation")
+        assertFalse("Google Maps still guides to the stop: $stop", stop == "Navigation stopped.")
+    }
+
+    @Test fun findAPetrolPumpWithNoTripSearchesTheCockpitMap() {
+        val s = say("find petrol pump nearby")
+        assertEquals(listOf("search petrol pump"), h.map!!.did)
+        assertEquals("Looking for petrol pump near you.", s)
+    }
+
+    @Test fun navigateAndCallMomInOneBreathDoesBoth() {
+        val s = say("navigate to the office and call mom")
+        assertEquals(listOf("route office"), h.map!!.did)
+        assertEquals(listOf("tel:+919845011111"), calls)
+        assertTrue(s, "Office" in s && "Mom" in s)
+    }
+
+    // ---- time, notes, the car ---------------------------------------------------------------------------------------------------------
+
+    @Test fun timeAndDateAreSaidAtOnce() {
+        assertTrue(say("what's the time").startsWith("It's ")); over()
+        assertTrue(say("aaj kya date hai").startsWith("Aaj "))
+        assertNoChat()
+    }
+
+    @Test fun rememberWhereIParkedThenAskWhereDidIPark() {
+        val saved = say("remember I parked on level 3")
+        assertTrue(saved, saved.startsWith("Got it") && "level 3" in saved)
+        over()
+        val s = say("where did I park")
+        assertTrue(s, "level 3" in s)
+        assertNoChat()
+    }
+
+    @Test fun howsTheCarReadsTheCar() {
+        val s = say("how's the car")
+        assertTrue(s, "23 percent" in s && "140 km" in s)
+        assertNoChat()
+    }
+
+    /**
+     * "How much fuel is left" and "what's my range" are answered on the unit now, one reading each in the numbers the screens show
+     * (team car's CarQuery; the chat had no answer offline and could round differently from the Drive tile). What a car question the
+     * grammar does not know needs is that the model gets the car's live readings to answer from.
+     */
+    @Test fun fuelAndRangeQuestionsAreAnsweredFromTheCarsReadings() {
+        for (q in listOf("how much fuel is left", "kitna petrol hai", "what's my range")) {
+            val s = say(q); over()
+            assertNoChat()
+            assertTrue(s, s.contains("23 percent") && s.contains("140"))
+        }
+        say("can I make it to Mysore without filling up"); over()
+        assertEquals(23.0, facts.last().car!!.fuelPct!!, 0.0)
+        assertEquals(140.0, facts.last().car!!.rangeKm!!, 0.0)
+    }
+
+    @Test fun whatsDueWithNoServiceLogIsNotMadeUp() {
+        val s = say("what's due")
+        assertNoChat()
+        assertFalse(s, "due" in s.lowercase() && Regex("\\d").containsMatchIn(s))
+    }
+
+    // ---- screens, cancel ------------------------------------------------------------------------------------------------------------
+
+    @Test fun openSettingsFromEveryScreen() {
+        for (from in listOf("home", "drive", "media", "split")) {
+            h.screen = from
+            assertEquals("Opening Settings.", say("open settings"))
+            assertEquals("settings", h.screen)
+            over()
+        }
+        assertTrue(started.isEmpty())
+    }
+
+    @Test fun openSettingsFromBehindAnotherAppBringsTheCockpitForward() {
+        h.inFront = false
+        say("settings kholo")
+        assertEquals("settings", h.screen)
+        assertEquals(MainActivity::class.java.name, started.single().component!!.className)
+    }
+
+    @Test fun openSettingsWhileAndroidKeepsTheCockpitBehindIsNotOpeningSettings() {
+        h.inFront = false
+        inBackground()
+        val s = say("open settings")
+        assertEquals("settings", h.screen)                    // there when the driver comes back
+        assertTrue(started.isEmpty())
+        assertFalse(s, s == "Opening Settings.")
+        assertTrue(s, "Settings" in s)
+    }
+
+    @Test fun openSettingsWithTheAppGoneAndAndroidBlockingIsNotOpeningSettings() {
+        noActivity()
+        val s = say("open settings")
+        assertFalse(s, s == "Opening Settings.")
+    }
+
+    @Test fun cancelEndsTheTurnWithoutAWord() {
+        meg.begin()
+        ears.hear("cancel"); idle()
+        assertEquals(MegUi.Idle, ui)
+        assertTrue(mouth.said.isEmpty())
+        assertTrue(wake.listening)
+    }
+
+    @Test fun aBargeInWhileSheTalksStopsHerAndTakesTheNewCommand() {
+        say("what's the time")
+        assertTrue(mouth.talking)
+        meg.begin()
+        assertFalse(mouth.talking)
+        answer("volume 8")
+        assertEquals(listOf("volume 8"), h.did)
+    }
+
+    private companion object {
+        const val WAIT_MS = 5_000L
+        const val POLL_MS = 10L
+    }
+}

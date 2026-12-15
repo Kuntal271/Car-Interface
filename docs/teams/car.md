@@ -146,12 +146,14 @@ file: `docs/teams/car-daily.md` lists them with their tests (`voice/android/CarD
 - `voice/GrammarHijackTest.kt`: "how much fuel do I have left" and "is my tyre pressure okay" left the stays-chat corpus on
   purpose; a new test there asserts they are on-unit car questions. Decided with the lead's brief: what Meg says about the car
   must match the screen, and the chat had no tyre pressures at all.
+- `voice/android/MegDailyTest.kt` (Meg's, merged this round): its fuel and range test expected those questions to go to the chat
+  on purpose; it now asserts the on-unit answer (23 percent, 140 km, no chat) and that a question the grammar does not know still
+  reaches the chat with the live readings.
 
 ### Requests to other teams (wave 2)
 
-- **Meg (harness):** a chat reply with no command is spoken as it is, so the model can still say "Logged 25 litres." with nothing
-  logged (`CarDailyTest`, "the chat claiming a fill-up it never logged"). The grammar now takes the fill-ups people say, but a claim
-  guard (a past-tense action in the words with no command sent) belongs in the harness.
+- **Meg (harness):** a chat reply with no command was spoken as it was ("Logged 25 litres." with nothing logged). Their 1c6dfea
+  (ask again on a claim with no act) landed while this round ran; `CarDailyTest` keeps the fuel-log side of it (nothing stored).
 - **Meg (grammar):** "drive screen" and "show me the car" open nothing; "reset trip" and "trip distance" go to the chat.
 - **Shell:** the Cruise face's Range uses the speed-density estimate, Meg's uses the fuel log's real mileage, so the two can differ;
   `DriveExtras` could be given the fuel log's mileage.
