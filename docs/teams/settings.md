@@ -122,7 +122,7 @@ warm start, restart). A recorded phone book in the Phone table's real shape is i
 | An installed app by name did not exist: "open WhatsApp" went to the chat model, "go to WhatsApp" became a Maps route | `open WhatsApp ...`, `WhatsApp kholo and go to WhatsApp open the app, not a route`, `an app that is not installed ...`, `go to the airport is still a route` |
 | "change the theme" first parsed as a theme called "Change The" (found by the test; pages are now checked first) | `change the theme opens Display, where the theme is` |
 | The wake listener's loader thread caught `Exception` but not `Error`: a missing or unloadable native library (`UnsatisfiedLinkError`) crashed the whole launcher. Found by `SettingsMonkeyTest` tapping "Try again" | `SettingsMonkeyTest.everySettingsPage` |
-| `TaskLauncher.showApp` (Media's Video button, "open YouTube Music") skipped the background-start check every other hand-off makes, so a start Android blocked behind another app still counted as opened | covered by the shared `openApp` path in `SettingsDailyTest` |
+| `TaskLauncher.showApp` (Media's Video button, "open YouTube Music") skipped the background-start check every other hand-off makes, so a start Android blocked behind another app still counted as opened | none: Robolectric does not model Android's background-start rule (read and fixed; `openApp` shares the check) |
 
 ### What changed
 
