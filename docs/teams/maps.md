@@ -196,4 +196,3 @@ state.
   - StopNavigation should call `OpenMaps.of(ctx).nav.stop()`.
   - "How long left?" can read `nav.state` (RouteProgress).
   - Do this when the owner wants our map rather than Google's, perhaps as a setting.
-  animation unless they run with `ShadowChoreographer.setPaused(true)` and a 16 ms frame delay, as `SplitHost` does now.
