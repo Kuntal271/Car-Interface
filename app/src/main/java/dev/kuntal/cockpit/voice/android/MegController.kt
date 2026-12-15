@@ -296,6 +296,13 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
                 p.fold({ handle(it, heard, lang, talk) }, { finishWith(heard, Replies(lang).somethingWentWrong(), lang, keep = false) })
             }
         }
+        override fun planOwn(cmd: MegCommand, heard: String, lang: Lang) {
+            val t = turn
+            val c = context(lang)
+            offMain.run({ Planner.plan(cmd, c) }, stillWanted = { t == turn }) { p ->
+                p.fold({ handle(it, heard, lang) }, { finishWith(heard, Replies(lang).somethingWentWrong(), lang, keep = false) })
+            }
+        }
         override fun chatted(heard: String, words: BrainReply) {
             val t = turn
             remember(heard, words.text)

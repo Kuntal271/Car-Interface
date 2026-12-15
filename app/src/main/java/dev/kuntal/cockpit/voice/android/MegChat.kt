@@ -11,6 +11,7 @@ import dev.kuntal.cockpit.voice.core.MegClaims
 import dev.kuntal.cockpit.voice.core.MegHarness
 import dev.kuntal.cockpit.voice.core.Mood
 import dev.kuntal.cockpit.voice.core.OffMain
+import dev.kuntal.cockpit.voice.core.OfflineAnswers
 import dev.kuntal.cockpit.voice.core.Outcome
 import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.Telling
@@ -32,6 +33,8 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
         fun plan(cmd: MegCommand, heard: String, lang: Lang, talk: Talk)
         /** Words alone: she says them, and the chat may go on. */
         fun chatted(heard: String, words: BrainReply)
+        /** Plans [cmd] as if the driver had said it (her own answer when the chat is out of reach). */
+        fun planOwn(cmd: MegCommand, heard: String, lang: Lang)
         /** Runs [r] on the main thread. */
         fun post(r: Runnable)
     }
@@ -57,7 +60,9 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
         val t = turn.now
         thinking.run({ brain.ask(facts(), text, System.currentTimeMillis()) }, stillWanted = { t == turn.now }) { r ->
             when (val a = r.getOrNull() ?: BrainAnswer.Unreachable) {
-                BrainAnswer.Unreachable -> turn.finish(text, MegBrain.offline(lang), lang, Mood.Sorry, keep = false)
+                // With no chat, a question about the car is still answered from its readings ([OfflineAnswers]).
+                BrainAnswer.Unreachable -> OfflineAnswers.carQuestion(text)?.let { turn.planOwn(it, text, lang) }
+                    ?: turn.finish(text, MegBrain.offline(lang), lang, Mood.Sorry, keep = false)
                 BrainAnswer.KeyRefused -> turn.finish(text, MegBrain.keyRefused(lang), lang, Mood.Sorry, keep = false)
                 BrainAnswer.Empty -> turn.finish(text, Replies(lang).notSure(), lang, keep = false)
                 is BrainAnswer.Said -> answered(a, text, lang)
