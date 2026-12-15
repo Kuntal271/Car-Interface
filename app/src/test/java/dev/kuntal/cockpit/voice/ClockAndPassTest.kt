@@ -84,4 +84,13 @@ class ClockAndPassTest {
             temp = dev.kuntal.cockpit.data.TempUnit.F, dist = dev.kuntal.cockpit.data.SpeedUnit.MPH))
         assertTrue(facts, "Coolant 194°F" in facts && "99 miles of range" in facts)
     }
+
+    /** FINDINGS (Platform): a silenced wake mic records exact zeros; two seconds of them is "silenced", any real sound is not. */
+    @Test fun aSilencedMicIsNoticed() {
+        val m = dev.kuntal.cockpit.voice.core.SilencedMic()
+        repeat(19) { assertTrue(!m.silenced(0, 1600)) }
+        assertTrue(m.silenced(0, 1600))
+        val quiet = dev.kuntal.cockpit.voice.core.SilencedMic()
+        repeat(100) { assertTrue(!quiet.silenced(if (it % 10 == 0) 3 else 0, 1600)) }
+    }
 }

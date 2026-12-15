@@ -22,7 +22,16 @@ object NavWatch {
     val guide: StateFlow<NavGuide?> = _guide
     private val _arrow = MutableStateFlow<Bitmap?>(null)
     val arrow: StateFlow<Bitmap?> = _arrow
-    @Volatile private var key: String? = null
+
+    /** One of Maps' live notifications: its turn and arrow, and whether Maps marked it as navigation. */
+    private class Live(val guide: NavGuide, val arrow: Bitmap?, val navigation: Boolean)
+
+    /**
+     * Every live Maps notification that reads as a turn, newest last. Maps can keep a second ongoing one up (a trip summary, a
+     * location share): the turn shown is the newest one marked as navigation, and one going away falls back to the others instead of
+     * clearing the card while Maps still navigates.
+     */
+    private val live = LinkedHashMap<String, Live>()
 
     fun posted(sbn: StatusBarNotification, ctx: Context) {
         if (!isNav(sbn)) return
@@ -33,16 +42,23 @@ object NavWatch {
             e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
             e.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
         ) ?: return
-        key = sbn.key
-        _arrow.value = arrow(sbn, ctx)
-        _guide.value = guide
+        val entry = Live(guide, arrow(sbn, ctx), sbn.notification.category == Notification.CATEGORY_NAVIGATION)
+        synchronized(live) { live.remove(sbn.key); live[sbn.key] = entry }
+        show()
     }
 
     fun removed(sbn: StatusBarNotification) {
-        if (sbn.key == key) clear()
+        val had = synchronized(live) { live.remove(sbn.key) != null }
+        if (had) show()
     }
 
-    fun clear() { key = null; _guide.value = null; _arrow.value = null }
+    fun clear() { synchronized(live) { live.clear() }; show() }
+
+    private fun show() {
+        val now = synchronized(live) { live.values.lastOrNull { it.navigation } ?: live.values.lastOrNull() }
+        _arrow.value = now?.arrow
+        _guide.value = now?.guide
+    }
 
     /** Maps' navigation notification: ongoing, and in the navigation category when Maps sets one. */
     private fun isNav(sbn: StatusBarNotification): Boolean {

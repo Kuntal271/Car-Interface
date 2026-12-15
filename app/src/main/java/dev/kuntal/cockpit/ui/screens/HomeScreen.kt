@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -12,15 +13,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -32,11 +36,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import dev.kuntal.cockpit.data.AppIndex
 import dev.kuntal.cockpit.data.BoostBar
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.HomeContent
 import dev.kuntal.cockpit.data.HomeLayout
 import dev.kuntal.cockpit.data.HomeLink
+import dev.kuntal.cockpit.data.HomeTile
 import dev.kuntal.cockpit.data.HomeVital
 import dev.kuntal.cockpit.data.NowPlaying
 import dev.kuntal.cockpit.data.Range
@@ -68,6 +74,7 @@ import dev.kuntal.cockpit.ui.shell.InstalledApps
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
+import kotlin.math.roundToInt
 import kotlinx.coroutines.withContext
 
 /** Where a Home tap goes. Dock destinations stay in-app; the rest launch stock apps (wired in CockpitApp). */
@@ -76,7 +83,7 @@ sealed interface HomeAction {
     data class Launch(val what: String) : HomeAction
     /** An installed app chosen as a shortcut (Settings > Home). */
     data class OpenApp(val pkg: String) : HomeAction
-    /** The last side-by-side pair (Apps > Side by side). */
+    /** The cockpit's own Maps & music screen (no Home tile sends it any more: Maps goes to Dest.Maps, Side by side to the pair). */
     data object Split : HomeAction
     /** "Edit Home": Settings > Home. */
     data object Edit : HomeAction
@@ -85,21 +92,29 @@ sealed interface HomeAction {
 /**
  * Home: media card, three shortcut tiles, recents, and the live vitals column. Layout is the measured design (1280 x 800 grid).
  * Numerals are placed by baseline (design-measured), everything reads telemetry in leaf lambdas.
- * [onPrev], [onPlayPause] and [onNext] drive the media source (as the Media screen's transport does); a caller that passes none
- * gets buttons that open the Media screen instead of buttons that do nothing. [elapsed] is the playing position, read only in the live
- * layer (the card's static part changes with the track, never with the position); null takes it from [content].
+ * [onPrev], [onPlayPause] and [onNext] drive the media source (as the Media screen's transport does). With nothing playing
+ * ([content] has no media) the card shows one "Open Media" button instead, so no transport tap is ever a no-op.
+ * [elapsed] is the playing position, read only in the live layer (the card's static part changes with the track, never with the
+ * position); null takes it from [content]. [onSplitPair] opens the saved side-by-side app pair (Side by side tile and shortcut);
+ * without it, or when the caller finds no installed pair, they open Apps, where a pair is set up. [onConnect] opens Settings >
+ * Connections: the Speed card's tap while there is no reading; without it the card opens Settings.
  */
 @Composable
 fun HomeScreen(
     s: State<VehicleUiState>, content: HomeContent, onAction: (HomeAction) -> Unit,
     onPrev: (() -> Unit)? = null, onPlayPause: (() -> Unit)? = null, onNext: (() -> Unit)? = null, elapsed: (() -> Int)? = null,
+    onSplitPair: (() -> Unit)? = null, onConnect: (() -> Unit)? = null,
 ) {
     val p = LocalPalette.current
     val openMedia = { onAction(HomeAction.Go(Dest.Media)) }
+    val pair = onSplitPair ?: { onAction(HomeAction.Go(Dest.Apps)) }
+    val connect = onConnect ?: { onAction(HomeAction.Go(Dest.Settings)) }
     val st = LocalSettings.current
-    val u = st.speedUnit; val pu = st.pressureUnit; val tu = st.tempUnit
+    val u = st.speedUnit; val tu = st.tempUnit
     val cond = CockpitFonts.Condensed
     val m = content.media
+    // whatever list Settings holds (an in-memory change skips parse()), Home draws exactly its 3 / 5 / 2 slots, never a hole
+    val home = remember(st.home) { st.home.normalised() }
     Box(Modifier.fillMaxSize()) {
         // Static layer: cards, labels, icons, artwork, buttons. Cached as one render node; telemetry never re-records it.
         StaticLayer {
@@ -114,79 +129,99 @@ fun HomeScreen(
             MediaCard(m, openMedia, onPrev, onPlayPause, onNext)
 
             // the three tiles, the five shortcuts and the two readings are the owner's choice (Settings > Home)
-            st.home.tiles.forEachIndexed { i, t ->
-                ShortcutTile(TILE_X[i], HomeParts.tileIcon(t), HomeParts.tileLabel(t), content.tile(t)) { onAction(HomeParts.tileAction(t)) }
-            }
-
-            Txt("Shortcuts", 19, 20, p.dim, Modifier.at(24, 635))
-            Box(Modifier.at(584, 628).size(120.dp, 32.dp).tap { onAction(HomeAction.Edit) }, contentAlignment = Alignment.CenterEnd) {
-                Txt("Edit Home \u203A", 19, 21, p.cyan, Modifier.width(120.dp), align = TextAlign.End)
-            }
-            st.home.links.forEachIndexed { i, id ->
-                val pkg = id.removePrefix(HomeLayout.APP).takeIf { id.startsWith(HomeLayout.APP) }
-                if (pkg != null) AppShortcut(LINK_X[i], pkg) { onAction(HomeAction.OpenApp(pkg)) }
-                else HomeLink.entries.firstOrNull { it.name == id }?.let { l ->
-                    Recent(LINK_X[i], HomeParts.linkIcon(l), l.label) { onAction(HomeParts.linkAction(l)) }
+            val demo = st.demoData
+            home.tiles.forEachIndexed { i, t ->
+                ShortcutTile(TILE_X[i], HomeParts.tileIcon(t), HomeParts.tileLabel(t), content.tile(t, demo)) {
+                    if (t == HomeTile.SideBySide) pair() else onAction(HomeParts.tileAction(t, demo))
                 }
             }
 
-            Box(Modifier.at(728, 80).size(416.dp, 250.dp).card().tap { onAction(HomeAction.Go(Dest.Drive)) })
+            Txt("Shortcuts", 19, 20, p.dim, Modifier.at(24, 635))
+            // the whole 42 px gap between the tiles and the shortcuts, 200 wide: a 56 px target would reach into the shortcut below
+            Box(Modifier.at(504, 624).size(200.dp, 42.dp).tap { onAction(HomeAction.Edit) }, contentAlignment = Alignment.CenterEnd) {
+                Txt("Edit Home \u203A", 19, 21, p.cyan, Modifier.width(200.dp), align = TextAlign.End)
+            }
+            Links(home.links, onAction, pair)
+
+            // read at tap time, not in composition: no reading yet means the card's caption is the action (connect the adapter)
+            Box(Modifier.at(728, 80).size(416.dp, 250.dp).card().tap { if (s.value.sample == null) connect() else onAction(HomeAction.Go(Dest.Drive)) })
             Txt("Speed", 19, 21, p.dim, Modifier.at(752, 105))
             Box(Modifier.at(728, 342).size(416.dp, 170.dp).card())
             Txt("Engine", 19, 21, p.dim, Modifier.at(752, 370))
             Txt("Boost", 19, 21, p.dim, Modifier.at(752, 441))
             Box(Modifier.at(728, 524).size(416.dp, 130.dp).card())
             IconLabel(752, 544, Ic.Fuel, "Fuel")
-            st.home.vitals.forEachIndexed { i, v -> VitalFrame(VITAL_X[i], v.label, HomeParts.vitalIcon(v)) }
+            home.vitals.forEachIndexed { i, v -> VitalFrame(VITAL_X[i], v.label, HomeParts.vitalIcon(v)) }
         }
 
         // Live layer: only values that change with telemetry. A sample re-records this node and nothing else.
         Layer {
             MediaProgress(m, elapsed)
             BaselineRow(x = 704, baseline = 107, gap = 4, alignEnd = true) {
-                LiveTxt({ (if ((s.value.sample?.rpm ?: 0.0) > 400.0) "Engine on" else "Engine off") + " \u00B7 Trip A" }, 19, 21, p.dim)
+                LiveTxt({ HomeParts.engineText(s.value.link, s.value.sample?.rpm) + " \u00B7 Trip A" }, 19, 21, p.dim)
                 LiveTxt({ Fmt.distance(s.value.trip.distanceKm, u) + (if (u == SpeedUnit.KMH) " km" else " mi") }, 19, 21, p.text, weight = FontWeight.SemiBold)
             }
 
-            Row(Modifier.at(1037, 100).size(83.dp, 32.dp).pill(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            EngineColumn(s)
+            val none by remember(s) { derivedStateOf { s.value.sample == null } }
+            home.vitals.forEachIndexed { i, v -> Vital(VITAL_X[i], v, s, tu, none) }
+        }
+    }
+}
+
+/**
+ * The live right column: gear, speed, engine, boost and fuel. Before the first reading (no adapter yet) the values are dim dashes
+ * without units and the Gear pill is hidden, so the column reads as "not connected" in one voice, not as bright broken numbers.
+ * Only a change between "no reading" and "a reading" recomposes this; the values themselves are read in leaf lambdas.
+ */
+@Composable
+private fun EngineColumn(s: State<VehicleUiState>) {
+    val p = LocalPalette.current
+    val st = LocalSettings.current
+    val u = st.speedUnit; val pu = st.pressureUnit
+    val cond = CockpitFonts.Condensed
+    val none by remember(s) { derivedStateOf { s.value.sample == null } }
+    val ink = if (none) p.dim else p.text
+    Box(Modifier.fillMaxSize()) {
+        if (!none) {
+            Row(
+                Modifier.at(1037, 100).size(83.dp, 32.dp).pill(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Txt("Gear", 18, 22, p.text, weight = FontWeight.SemiBold)
                 LiveTxt({ Fmt.gear(s.value.gear) }, 18, 22, p.text, weight = FontWeight.SemiBold)
             }
-            ValueUnit(
-                752, 282,
-                value = { LiveTxt({ Fmt.speed(s.value.sample?.speedKmh, u) }, 168, 168, p.text, family = cond, weight = FontWeight.SemiBold, letterSpacing = 0.sp, tnum = true) },
-                unit = { Txt(Units.label(u), 23, 28, p.dim, family = cond) },
-                gap = 20,
-            )
-            SegBar(40, 10.dp, Modifier.at(752, 300).width(368.dp), litCount = { Fmt.lit(Fmt.fraction(s.value.sample?.speedKmh, 0.0, st.speedScaleKmh.toDouble()), 40) })
-
-            BaselineRow(1120, 396, gap = 11, alignEnd = true) {
-                LiveTxt({ Fmt.grouped(Math.round(s.value.sample?.rpm ?: 0.0).toInt()) }, 40, 40, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
-                Txt("rpm", 23, 28, p.dim, family = cond)
-            }
-            SegBar(34, 8.dp, Modifier.at(752, 413).width(368.dp), litCount = { Fmt.lit(Fmt.fraction(s.value.sample?.rpm, 0.0, st.tachMaxRpm.toDouble()), 34) })
-            BaselineRow(1120, 467, gap = 11, alignEnd = true) {
-                LiveTxt({ Fmt.boost(s.value.sample?.boostKpa ?: 0.0, pu) }, 40, 40, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
-                Txt(Units.label(pu), 23, 28, p.dim, family = cond)
-            }
-            val segs = { BoostBar.segments((s.value.sample?.boostKpa ?: 0.0) / 100.0, 34) }
-            SegBar(
-                34, 8.dp, Modifier.at(752, 484).width(368.dp),
-                litFrom = { segs().litFrom }, litCount = { segs().litCount }, vacuumFrom = { segs().vacFrom }, vacuumCount = { segs().vacCount },
-            )
-
-            ValueUnit(
-                752, 627,
-                value = { LiveTxt({ Fmt.whole(s.value.sample?.fuelPct) }, 56, 56, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true) },
-                unit = { Txt("%", 23, 28, p.dim, family = cond) },
-            )
-            SegBar(20, 24.dp, Modifier.at(930, 563).width(190.dp), litCount = { Fmt.lit(Fmt.fraction(s.value.sample?.fuelPct, 0.0, 100.0), 20) })
-            val range = { Range.km(s.value.sample?.fuelPct)?.let { Fmt.whole(Units.distance(it.toDouble(), u)) + if (u == SpeedUnit.KMH) " km" else " mi" } }
-            // in the distance unit that goes with the speed unit, as Trip A above it
-            LiveTxt({ range()?.let { "\u2248 $it range" } ?: Fmt.DASH }, 19, 21, p.dim, Modifier.at(930, 595).width(190.dp), align = TextAlign.End)
-
-            st.home.vitals.forEachIndexed { i, v -> Vital(VITAL_X[i], v, s, tu) }
         }
+        SpeedReadout(s, u)
+        SegBar(40, 10.dp, Modifier.at(752, 300).width(368.dp), litCount = {
+            Fmt.lit(Fmt.fraction(s.value.sample?.speedKmh, 0.0, st.speedScaleKmh.toDouble()), 40)
+        })
+
+        BaselineRow(1120, 396, gap = 11, alignEnd = true) {
+            LiveTxt({ rpmText(s.value.sample?.rpm) }, 40, 40, ink, family = cond, weight = FontWeight.SemiBold, tnum = true)
+            if (!none) Txt("rpm", 23, 28, p.dim, family = cond)
+        }
+        SegBar(34, 8.dp, Modifier.at(752, 413).width(368.dp), litCount = { Fmt.lit(Fmt.fraction(s.value.sample?.rpm, 0.0, st.tachMaxRpm.toDouble()), 34) })
+        BaselineRow(1120, 467, gap = 11, alignEnd = true) {
+            LiveTxt({ s.value.sample?.boostKpa?.takeIf { it.isFinite() }?.let { Fmt.boost(it, pu) } ?: Fmt.DASH }, 40, 40, ink,
+                family = cond, weight = FontWeight.SemiBold, tnum = true)
+            if (!none) Txt(Units.label(pu), 23, 28, p.dim, family = cond)
+        }
+        val segs = { BoostBar.segments((s.value.sample?.boostKpa ?: 0.0) / 100.0, 34) }
+        SegBar(
+            34, 8.dp, Modifier.at(752, 484).width(368.dp),
+            litFrom = { segs().litFrom }, litCount = { segs().litCount }, vacuumFrom = { segs().vacFrom }, vacuumCount = { segs().vacCount },
+        )
+
+        ValueUnit(
+            752, 627,
+            value = { LiveTxt({ Fmt.whole(s.value.sample?.fuelPct) }, 56, 56, ink, family = cond, weight = FontWeight.SemiBold, tnum = true) },
+            unit = { if (!none) Txt("%", 23, 28, p.dim, family = cond) },
+        )
+        SegBar(20, 24.dp, Modifier.at(930, 563).width(190.dp), litCount = { Fmt.lit(Fmt.fraction(s.value.sample?.fuelPct, 0.0, 100.0), 20) })
+        val range = { Range.km(s.value.sample?.fuelPct)?.let { Fmt.whole(Units.distance(it.toDouble(), u)) + if (u == SpeedUnit.KMH) " km" else " mi" } }
+        // in the distance unit that goes with the speed unit, as Trip A above it
+        LiveTxt({ range()?.let { "\u2248 $it range" } ?: "Range ${Fmt.DASH}" }, 19, 21, p.dim, Modifier.at(930, 595).width(190.dp), align = TextAlign.End)
     }
 }
 
@@ -196,45 +231,108 @@ private val VITAL_X = intArrayOf(728, 942)
 
 /** One of the two reading cards, by kind: its value, unit and 6-segment bar over a range that suits it. */
 @Composable
-private fun Vital(x: Int, v: HomeVital, s: State<VehicleUiState>, tu: TempUnit) {
+private fun Vital(x: Int, v: HomeVital, s: State<VehicleUiState>, tu: TempUnit, none: Boolean) {
     val sample = { s.value.sample }
+    // before the first reading: a dim dash and no unit, like the rest of the column
+    val unit: (String) -> String = { if (none) "" else it }
     when (v) {
-        HomeVital.Coolant -> VitalValue(x, Units.label(tu), { Fmt.temp(sample()?.coolantC, tu) }, x + 114, hot = { coolantHot(s) }) {
+        HomeVital.Coolant -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.coolantC, tu) }, x + 114, hot = { coolantHot(s) }) {
             Fmt.lit(Fmt.fraction(sample()?.coolantC, 60.0, 120.0), 6)
         }
-        HomeVital.EngineLoad -> VitalValue(x, "%", { Fmt.whole(sample()?.loadPct) }, x + 114) {
+        HomeVital.EngineLoad -> VitalValue(x, unit("%"), { Fmt.whole(sample()?.loadPct) }, x + 114) {
             Fmt.lit(Fmt.fraction(sample()?.loadPct, 0.0, 100.0), 6)
         }
         // "14.2 V" fills the card: no bar beside it
-        HomeVital.Battery -> VitalValue(x, "V", { sample()?.batteryV?.let { Fmt.dec(it, 1) } ?: Fmt.DASH }, barX = null) { 0 }
-        HomeVital.Oil -> VitalValue(x, Units.label(tu), { Fmt.temp(sample()?.oilC, tu) }, x + 114) {
+        HomeVital.Battery -> VitalValue(x, unit("V"), { sample()?.batteryV?.let { Fmt.dec(it, 1) } ?: Fmt.DASH }, barX = null) { 0 }
+        HomeVital.Oil -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.oilC, tu) }, x + 114) {
             Fmt.lit(Fmt.fraction(sample()?.oilC, 60.0, 140.0), 6)
         }
-        HomeVital.Intake -> VitalValue(x, Units.label(tu), { Fmt.temp(sample()?.intakeC, tu) }, x + 114) {
+        HomeVital.Intake -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.intakeC, tu) }, x + 114) {
             Fmt.lit(Fmt.fraction(sample()?.intakeC, -10.0, 70.0), 6)
         }
-        HomeVital.Outside -> VitalValue(x, Units.label(tu), { Fmt.temp(sample()?.ambientC, tu) }, x + 114) {
+        HomeVital.Outside -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.ambientC, tu) }, x + 114) {
             Fmt.lit(Fmt.fraction(sample()?.ambientC, -10.0, 50.0), 6)
         }
     }
 }
 
-/** An installed app as a shortcut: its own icon and name, or a plain tile while the app list is still loading. */
+/** The five shortcuts: a screen of the cockpit, or an installed app. */
 @Composable
-private fun AppShortcut(x: Int, pkg: String, onClick: () -> Unit) {
+private fun Links(links: List<String>, onAction: (HomeAction) -> Unit, pair: () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        links.forEachIndexed { i, id ->
+            val x = LINK_X.getOrNull(i) ?: return@forEachIndexed
+            val pkg = id.removePrefix(HomeLayout.APP).takeIf { id.startsWith(HomeLayout.APP) }
+            if (pkg != null) AppShortcut(x, pkg, { onAction(HomeAction.OpenApp(pkg)) }, { onAction(HomeAction.Edit) })
+            else HomeLink.entries.firstOrNull { it.name == id }?.let { l ->
+                Recent(x, HomeParts.linkIcon(l), l.label) { if (l == HomeLink.SideBySide) pair() else onAction(HomeParts.linkAction(l)) }
+            }
+        }
+    }
+}
+
+/** An installed app's name, or null when it is not installed (or not visible to the launcher). A package manager call: off main. */
+internal fun appLabel(ctx: Context, pkg: String): String? = try {
+    val pm = ctx.packageManager
+    AppIndex.cleanLabel(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString(), fallback = "App")
+} catch (_: Exception) { null }
+
+private class AppName(val label: String, val installed: Boolean)
+
+/**
+ * An installed app as a shortcut: its own icon and name. The name comes from the package manager (the Apps list may not have been
+ * read since the start), never from a piece of the package. An app that is gone shows "Not installed", dimmed, and its tap opens
+ * Settings > Home ([onMissing]) to choose another.
+ */
+@Composable
+private fun AppShortcut(x: Int, pkg: String, onOpen: () -> Unit, onMissing: () -> Unit) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
-    val label = remember(pkg) { InstalledApps.lastQuery.firstOrNull { it.pkg == pkg }?.label ?: pkg.substringAfterLast('.') }
+    var name by remember(pkg) { mutableStateOf(InstalledApps.lastQuery.firstOrNull { it.pkg == pkg }?.label?.let { AppName(it, true) }) }
     var icon by remember(pkg) { mutableStateOf(InstalledApps.cachedIcon(pkg)) }
     LaunchedEffect(pkg) {
-        if (icon == null) icon = withContext(InstalledApps.iconDispatcher) { InstalledApps.icon(ctx, pkg) }
+        val label = withContext(InstalledApps.iconDispatcher) { appLabel(ctx, pkg) }
+        name = if (label != null) AppName(label, true) else AppName("Not installed", false)
+        if (icon == null && label != null) icon = withContext(InstalledApps.iconDispatcher) { InstalledApps.icon(ctx, pkg) }
     }
-    Box(Modifier.at(x, 666).size(126.dp, 110.dp).tile().tap(onClick)) {
-        icon?.let { Image(it, null, Modifier.at(46, 19).size(34.dp)) } ?: Icon(Ic.Grid, 34, p.sky, Modifier.at(46, 21))
+    val missing = name?.installed == false
+    Box(Modifier.at(x, 666).size(126.dp, 110.dp).tile().tap { if (missing) onMissing() else onOpen() }) {
+        val img = icon
+        when {
+            missing -> Icon(Ic.Grid, 34, p.dim.copy(alpha = .6f), Modifier.at(46, 21))
+            img != null -> Image(img, null, Modifier.at(46, 19).size(34.dp))
+            else -> Icon(Ic.Grid, 34, p.sky, Modifier.at(46, 21))
+        }
         Txt(
-            label, 19, 23, p.text, Modifier.width(126.dp).padding(horizontal = 6.dp).at(0, 67), weight = FontWeight.SemiBold,
-            align = TextAlign.Center, maxLines = 1,
+            name?.label ?: "\u2026", 19, 23, if (missing || name == null) p.dim else p.text, Modifier.width(126.dp).padding(horizontal = 6.dp).at(0, 67),
+            weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 1,
         )
+    }
+}
+
+/** The speed, or plainly "No data" while there is no reading: a lone 168 px dash reads as broken, not as "not connected". */
+@Composable
+private fun SpeedReadout(s: State<VehicleUiState>, u: SpeedUnit) {
+    val p = LocalPalette.current
+    val cond = CockpitFonts.Condensed
+    val none by remember(s) { derivedStateOf { s.value.sample == null } }
+    Box(Modifier.fillMaxSize()) {
+        if (none) {
+            Txt("No data", 40, 40, p.dim, Modifier.baselineAt(752, 240), cond, FontWeight.SemiBold)
+            Txt("Tap to connect the OBD adapter", 19, 21, p.dim, Modifier.at(752, 262).width(368.dp))
+        } else {
+            ValueUnit(
+                752, 282,
+                value = {
+                    LiveTxt(
+                        { Fmt.speed(s.value.sample?.speedKmh, u) }, 168, 168, p.text,
+                        family = cond, weight = FontWeight.SemiBold, letterSpacing = 0.sp, tnum = true,
+                    )
+                },
+                unit = { Txt(Units.label(u), 23, 28, p.dim, family = cond) },
+                gap = 20,
+            )
+        }
     }
 }
 
@@ -244,31 +342,69 @@ private fun Layer(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().graphicsLayer()) { content() }
 }
 
-/** The media card: art, source, title, byline, length and the transport. Static: it changes only with the track or play / pause. */
+/** The media card. Static: it changes only with the track or play / pause, never with the position. */
 @Composable
 private fun MediaCard(m: NowPlaying?, openMedia: () -> Unit, onPrev: (() -> Unit)?, onPlayPause: (() -> Unit)?, onNext: (() -> Unit)?) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.at(24, 132).size(680.dp, 310.dp).card())
+        if (m == null) NothingPlaying(openMedia)
+        else PlayingCard(m, openMedia, onPrev ?: openMedia, onPlayPause ?: openMedia, onNext ?: openMedia)
+    }
+}
+
+/** Nothing to control: no times, no dead transport, one clear next step. */
+@Composable
+private fun NothingPlaying(openMedia: () -> Unit) {
+    val p = LocalPalette.current
+    val cond = CockpitFonts.Condensed
+    Box(Modifier.fillMaxSize()) {
+        AlbumArt(Modifier.at(44, 152).size(270.dp).graphicsLayer { alpha = .35f })
+        Txt("Nothing playing", 56, 56, p.text, Modifier.width(346.dp).baselineAt(338, 240), cond, FontWeight.SemiBold)
+        Txt("Bluetooth, USB or radio", 26, 26, p.dim, Modifier.width(346.dp).baselineAt(338, 284), cond, FontWeight.SemiBold)
+        Row(
+            Modifier.at(338, 342).size(346.dp, 80.dp).roundBtn(primary = true).tap(openMedia),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Ic.Music, 32, p.onAccent)
+            Txt("Open Media", 26, 30, p.onAccent, family = cond, weight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** Art, source, title, byline, length and the transport of what plays. */
+@Composable
+private fun PlayingCard(m: NowPlaying, openMedia: () -> Unit, onPrev: () -> Unit, onPlayPause: () -> Unit, onNext: () -> Unit) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     val fits = rememberFit()
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.at(24, 132).size(680.dp, 310.dp).card())
         AlbumArt(Modifier.at(44, 152).size(270.dp))
-        Row(Modifier.at(338, 152).size(187.dp, 40.dp).pill(fill = p.blue.copy(alpha = .30f), border = Color.Transparent), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Txt(m?.source ?: "No source", 19, 23, p.text, weight = FontWeight.SemiBold)
+        Row(
+            Modifier.at(338, 152).size(187.dp, 40.dp).pill(fill = p.blue.copy(alpha = .30f), border = Color.Transparent),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Txt(m.source, 19, 23, p.text, weight = FontWeight.SemiBold)
         }
+        // it opens the Media screen, so it says so ("Queue" promised a queue view that does not exist)
         Box(Modifier.at(619, 162).size(65.dp, 21.dp).minHit().tap(openMedia), contentAlignment = Alignment.Center) {
-            Txt("Queue \u203A", 19, 21, p.cyan, Modifier.width(65.dp), align = TextAlign.End)
+            Txt("Media \u203A", 19, 21, p.cyan, Modifier.width(65.dp), align = TextAlign.End)
         }
-        Txt(m?.title ?: "Nothing playing", 56, 56, p.text, Modifier.width(346.dp).baselineAt(338, 246), cond, FontWeight.SemiBold)
+        // a long title steps down before it is cut ("BBC Radio 6 Music" reads whole at 46); the ellipsis only below 40
+        val titleSize = remember(m.title) { listOf(56, 46, 40).firstOrNull { fits(m.title, it, FontWeight.SemiBold, 346) } ?: 40 }
+        Txt(m.title, titleSize, titleSize, p.text, Modifier.width(346.dp).baselineAt(338, 240), cond, FontWeight.SemiBold)
         // artist and album when both fit, else the artist alone (the album is the first thing to go); never the same name twice
         val byline = when {
-            m == null -> "Open Media to choose a source"
             m.album.isBlank() || m.album == m.artist -> m.artist
             else -> "${m.artist} \u00B7 ${m.album}".takeIf { fits(it, 26, FontWeight.SemiBold, 346) } ?: m.artist
         }
-        Txt(byline, 26, 26, p.dim, Modifier.width(346.dp).baselineAt(338, 293), cond, FontWeight.SemiBold)
-        Txt(clock(m?.durationSec ?: 0), 20, 24, p.text, Modifier.width(346.dp).baselineAt(338, 336), cond, FontWeight.Medium, TextAlign.End, tnum = true)
-        MediaTransport(m?.playing == true, onPrev ?: openMedia, onPlayPause ?: openMedia, onNext ?: openMedia)
+        Txt(byline, 26, 26, p.dim, Modifier.width(346.dp).baselineAt(338, 284), cond, FontWeight.SemiBold)
+        // a live stream has no length: "Live" in place of a total of 0:00
+        val live = m.durationSec <= 0
+        Txt(
+            if (live) "Live" else clock(m.durationSec), 20, 24, if (live) p.cyan else p.text, Modifier.width(346.dp).baselineAt(338, 332), cond,
+            FontWeight.Medium, TextAlign.End, tnum = true,
+        )
+        MediaTransport(m.playing, onPrev, onPlayPause, onNext)
     }
 }
 
@@ -276,11 +412,13 @@ private fun MediaCard(m: NowPlaying?, openMedia: () -> Unit, onPrev: (() -> Unit
 @Composable
 private fun MediaProgress(m: NowPlaying?, elapsed: (() -> Int)?) {
     val p = LocalPalette.current
-    val pos: () -> Int = if (m == null) ({ 0 }) else elapsed ?: { m.elapsedSec }
-    val len = m?.durationSec ?: 0
+    if (m == null) return
+    val pos: () -> Int = elapsed ?: { m.elapsedSec }
+    val len = m.durationSec
     Box(Modifier.fillMaxSize()) {
-        SegBar(64, 10.dp, Modifier.at(338, 300).width(346.dp), litCount = { Fmt.lit(NowPlaying.progress(pos(), len), 64) })
-        LiveTxt({ clock(pos()) }, 20, 24, p.text, Modifier.baselineAt(338, 336), CockpitFonts.Condensed, FontWeight.Medium, tnum = true)
+        if (len > 0) SegBar(64, 10.dp, Modifier.at(338, 300).width(346.dp), litCount = { Fmt.lit(NowPlaying.progress(pos(), len), 64) })
+        // a live stream has no position worth counting: "Live" alone at the right edge
+        if (len > 0) LiveTxt({ clock(pos()) }, 20, 24, p.text, Modifier.baselineAt(338, 332), CockpitFonts.Condensed, FontWeight.Medium, tnum = true)
     }
 }
 
@@ -314,7 +452,17 @@ private fun rememberFit(): (String, Int, FontWeight, Int) -> Boolean {
     }
 }
 
-private fun clock(sec: Int) = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+/** Engine speed for the Engine card: a dash when unknown or unreadable (never "0", which reads as a stalled engine), never negative. */
+private fun rpmText(rpm: Double?): String = rpm?.takeIf { it.isFinite() }?.let { Fmt.grouped(it.coerceIn(0.0, MAX_RPM).roundToInt()) } ?: Fmt.DASH
+
+private const val MAX_RPM = 99_999.0
+
+/** "3:05", or "1:02:05" from an hour up (a 62-minute track read "62:05"). */
+private fun clock(sec: Int): String {
+    val s = sec.coerceAtLeast(0)
+    val ss = (s % 60).toString().padStart(2, '0')
+    return if (s < 3600) "${s / 60}:$ss" else "${s / 3600}:${(s / 60 % 60).toString().padStart(2, '0')}:$ss"
+}
 
 @Composable
 private fun IconLabel(x: Int, y: Int, ic: Ic, text: String) {
@@ -334,13 +482,28 @@ private fun ShortcutTile(x: Int, ic: Ic, label: String, t: Shortcut, onClick: ()
     val size = remember(t.value) { listOf(54, 46, 40, 34).firstOrNull { fits(t.value, it, FontWeight.Bold, 171) } ?: 34 }
     Box(Modifier.at(x, 454).size(219.dp, 170.dp).card().tap(onClick))
     IconLabel(x + 24, 472, ic, label)
-    ValueUnit(
-        x + 24, 548,
-        value = { Txt(t.value, size, size, if (t.accent) p.cyan else p.text, family = cond, weight = FontWeight.Bold) },
-        unit = { if (t.unit != null) Txt(t.unit, 23, 28, p.dim, family = cond) },
-    )
+    val tint = when { t.warn -> p.warn; t.muted -> p.dim; t.accent -> p.cyan; else -> p.text }
+    // a value still too wide at the smallest size is cut at the tile's text edge, never drawn over the next tile or the right column
+    val clip = Modifier.fillMaxSize().drawWithContent {
+        clipRect((x + 24).dp.toPx(), 454.dp.toPx(), (x + 195).dp.toPx(), 624.dp.toPx()) { this@drawWithContent.drawContent() }
+    }
+    Box(clip) {
+        ValueUnit(
+            x + 24, 548,
+            value = { Txt(t.value, size, size, tint, family = cond, weight = FontWeight.Bold) },
+            unit = { if (t.unit != null) Txt(t.unit, 23, 28, p.dim, family = cond) },
+        )
+    }
     Txt(t.title, 26, 26, p.text, Modifier.width(171.dp).baselineAt(x + 24, 579), cond, FontWeight.SemiBold)
-    Txt(t.subtitle, 19, 21, p.dim, Modifier.width(171.dp).at(x + 24, 582), letterSpacing = 0.04.em)
+    // 5 px under the title's descenders ("p" of "Maps" touched the subtitle at 582)
+    Txt(t.subtitle, 19, 21, p.dim, Modifier.width(171.dp).at(x + 24, 587), letterSpacing = 0.04.em)
+}
+
+/** The big tiles' title and subtitle as drawn above: HomeTileFitTest measures the fixed words against [WIDTH]. */
+internal object HomeTileText {
+    const val WIDTH = 171
+    val title = TextStyle(fontSize = 26.sp, fontFamily = CockpitFonts.Condensed, fontWeight = FontWeight.SemiBold, letterSpacing = 0.012.em)
+    val subtitle = TextStyle(fontSize = 19.sp, fontFamily = CockpitFonts.Barlow, fontWeight = FontWeight.Medium, letterSpacing = 0.04.em)
 }
 
 @Composable
@@ -364,8 +527,11 @@ private fun VitalValue(x: Int, unit: String, value: () -> String, barX: Int?, ho
     val warn by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf(hot) }   // stays amber after the alert is acknowledged
     ValueUnit(
         x + 24, 759,
-        value = { LiveTxt(value, 56, 56, if (warn) p.warn else p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, tnum = true) },
-        unit = { Txt(unit, 23, 28, p.dim, family = CockpitFonts.Condensed) },
+        value = {
+            val ink = if (warn) p.warn else if (unit.isEmpty()) p.dim else p.text
+            LiveTxt(value, 56, 56, ink, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, tnum = true)
+        },
+        unit = { if (unit.isNotEmpty()) Txt(unit, 23, 28, p.dim, family = CockpitFonts.Condensed) },
     )
     // a three-digit value ("113 °F", "100 %") reaches the bar's place: the bar steps aside rather than run under it.
     // Derived, so only a change between two and three digits recomposes this, not every sample.

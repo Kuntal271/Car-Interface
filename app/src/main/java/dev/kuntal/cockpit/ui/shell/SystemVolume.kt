@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -21,14 +22,32 @@ class SystemVolume(private val am: AudioManager?, private val frozen: Boolean) {
     val max: Int = if (frozen) 30 else (am?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15).coerceAtLeast(1)
     private val _level = mutableIntStateOf(if (frozen) DebugHooks.VOLUME else am?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0)
     val level: State<Int> get() = _level
-    val muted: Boolean get() = !frozen && (am?.isStreamMute(AudioManager.STREAM_MUSIC) == true || _level.intValue == 0)
+
+    /** The stream's own mute, as last read (a binder call: read on a refresh, never per frame or per recomposition). */
+    private var streamMute = readStreamMute()
+    private val _muted = mutableStateOf(false)
+
+    /**
+     * Muted: the stream's mute, or level 0. Snapshot state of its own, so a reader (the quick panel's Mute tile) is told when it
+     * changes, including a mute by another app that keeps the level, and is not recomposed by every volume step.
+     */
+    val muted: Boolean get() = _muted.value
 
     /** The last level above 0: what unmuting brings back when the unit had no real mute and went to 0 instead. */
     private var lastAudible = _level.intValue.takeIf { it > 0 }
 
+    init { sync() }
+
+    private fun readStreamMute() = !frozen && runCatching { am?.isStreamMute(AudioManager.STREAM_MUSIC) == true }.getOrDefault(false)
+    private fun sync() { _muted.value = !frozen && (streamMute || _level.intValue == 0) }
+
     fun refresh() {
-        if (!frozen && am != null) _level.intValue = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        if (!frozen && am != null) {
+            _level.intValue = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+            streamMute = readStreamMute()
+        }
         remember()
+        sync()
     }
     fun set(v: Int) {
         val n = v.coerceIn(0, max)
@@ -36,6 +55,7 @@ class SystemVolume(private val am: AudioManager?, private val frozen: Boolean) {
         if (!frozen) runCatching { am?.setStreamVolume(AudioManager.STREAM_MUSIC, n, 0) }
         _level.intValue = n
         remember()
+        sync()                                        // the system's volume broadcast follows and re-reads the stream mute
     }
     private fun remember() { _level.intValue.takeIf { it > 0 }?.let { lastAudible = it } }
 
@@ -44,14 +64,19 @@ class SystemVolume(private val am: AudioManager?, private val frozen: Boolean) {
 
     /** Mutes, or unmutes back to the level before the mute ([restore] only when there never was one). Already in that state: no change. */
     fun setMuted(on: Boolean, restore: Int = max / 2) {
-        val a = am ?: return
         if (frozen || on == muted) return
-        if (on) runCatching { a.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0) }
-        else {
+        val back = (lastAudible ?: restore).coerceAtLeast(1)
+        val a = am
+        if (a == null) { set(if (on) 0 else back); return }          // no audio service to ask: the volume-0 mute is all there is
+        if (on) {
+            runCatching { a.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0) }
+            refresh()
+            if (!muted) set(0)                        // a unit that ignores the stream mute: volume 0 instead, as promised above
+        } else {
             runCatching { a.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0) }
-            if (a.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) set((lastAudible ?: restore).coerceAtLeast(1))
+            if (a.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) set(back)
+            refresh()
         }
-        refresh()
     }
 }
 

@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.AudioManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -155,10 +154,12 @@ private fun LinkItem(label: String, tag: String?, on: Boolean, warn: Boolean = f
 @Composable
 private fun MegButton(onClick: () -> Unit) {
     val p = LocalPalette.current
-    Box(
-        Modifier.offset(y = (-7).dp).size(58.dp, 38.dp).pill(fill = p.sky.copy(alpha = .16f), border = p.hair).tap(onClick),
-        contentAlignment = Alignment.Center,
-    ) { MegMark(MegLook.Idle, Modifier.size(30.dp)) }         // her own mark, still (no frames), the same one her layer animates
+    // the pill is 58x38 to look at; the target is 76x56 around it (it is used while driving)
+    Box(Modifier.offset(y = (-16).dp).size(76.dp, 56.dp).tap(onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(58.dp, 38.dp).pill(fill = p.sky.copy(alpha = .16f), border = p.hair), contentAlignment = Alignment.Center) {
+            MegMark(MegLook.Idle, Modifier.size(30.dp))         // her own mark, still (no frames), the same one her layer animates
+        }
+    }
 }
 
 @Composable

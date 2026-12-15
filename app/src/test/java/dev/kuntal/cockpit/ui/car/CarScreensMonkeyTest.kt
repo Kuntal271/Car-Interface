@@ -162,6 +162,7 @@ class CarScreensMonkeyTest {
             { TripsScreen(st, data, now, zone, { "" }, {}, { now }) },
             { StandbyScreen(st, cb, Double.NaN) {} },
         )
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
         val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         c.get().setContent {
             CompositionLocalProvider(LocalSettings provides s) {

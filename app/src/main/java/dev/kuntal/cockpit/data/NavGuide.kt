@@ -31,13 +31,15 @@ data class NavGuide(
         fun from(title: String?, text: String?, sub: String?, big: String? = null): NavGuide? {
             val lines = listOfNotNull(title, text, big, sub).map { it.replace(SPACE, " ").trim() }.filter { it.isNotEmpty() }.distinct()
             if (lines.isEmpty()) return null
-            val eta = lines.firstOrNull { ETA.containsMatchIn(it) && !isOnlyDistance(it) }
+            // The ETA line is the sub text or one of the last lines: the turn ("Arrive at …", "H Block") comes first, never as the ETA.
+            val eta = lines.asReversed().firstOrNull { ETA.containsMatchIn(it) && !isOnlyDistance(it) }
             val distLine = lines.firstOrNull { DIST.containsMatchIn(it) && it != eta }
             val distance = distLine?.let { DIST.find(it)?.value?.trim() }
             val rest = lines.filter { it != eta }
                 .map { if (it == distLine) it.replace(DIST, "").trim(' ', '-', '·', ',', '.') else it }
                 .filter { it.isNotEmpty() }
-            val instruction = rest.firstOrNull() ?: distance ?: return null
+            // What to do is a line of words: in any script, one that does not start with a number (a distance or a time).
+            val instruction = rest.firstOrNull { !LEADING_NUMBER.containsMatchIn(it) } ?: rest.firstOrNull() ?: distance ?: return null
             return NavGuide(instruction, distance, eta?.let { tidyEta(it) })
         }
 
@@ -63,7 +65,13 @@ data class NavGuide(
         )
 
         private val SPACE = Regex("\\s+")
-        private val DIST = Regex("""(?<![\w.])\d+(?:[.,]\d+)?\s?(?:km|m|mi|ft|yd)\b""", RegexOption.IGNORE_CASE)
-        private val ETA = Regex("""\b(?:eta|arrival|arrive|min|mins|hr|hrs|h)\b|\d{1,2}:\d{2}""", RegexOption.IGNORE_CASE)
+        /** A distance: a number and a unit, Latin or Devanagari (Maps in Hindi writes मी / मीटर / किमी), not followed by more letters. */
+        private val DIST = Regex(
+            """(?<![\w.])\d+(?:[.,]\d+)?\s?(?:km|m|mi|ft|yd|किमी|कि\.मी\.|मीटर|मी)(?![\p{L}\p{M}])""", RegexOption.IGNORE_CASE,
+        )
+
+        /** An ETA: a clock time, a number of minutes or hours, or the word ETA / arrival. A lone "H" (H Block) or "Arrive" is not one. */
+        private val ETA = Regex("""\b(?:eta|arrival)\b|\d+\s?(?:min|mins|h|hr|hrs)\b|\d{1,2}:\d{2}""", RegexOption.IGNORE_CASE)
+        private val LEADING_NUMBER = Regex("""^\s*\d""")
     }
 }

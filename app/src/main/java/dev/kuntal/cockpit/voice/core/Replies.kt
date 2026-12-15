@@ -52,6 +52,8 @@ class Replies(val lang: Lang) {
     fun tooManyStops(max: Int) = t("This trip already has $max stops, the most Maps takes. I didn't add another.",
         "Is trip mein pehle se $max stops hain, Maps isse zyada nahi leta. Aur stop add nahi kiya.")
     /** A launcher cannot end Google Maps' navigation: she goes Home and says so, never "navigation stopped". */
+    fun navEnded() = t("Navigation stopped.", "Navigation band kar diya.")
+    fun searchingNearbyHere(q: String) = t("Looking for $q near you.", "Paas mein $q dhoond rahi hoon.")
     fun navStopped() = t("Back to the home screen. End navigation in Maps.", "Home screen pe aa gayi. Navigation Maps mein band kijiye.")
     fun playing(q: String) = t("Playing $q on YouTube Music.", "$q, YouTube Music pe.")
     fun calling(name: String, type: NumberType) = t("Calling $name, ${type.label().lowercase()}.", "$name ko ${type.label().lowercase()} pe call kar rahi hoon.")
@@ -83,6 +85,11 @@ class Replies(val lang: Lang) {
     fun clockNotSet() = t("The unit's clock isn't set yet, so I can't date that. Ask me again once it shows the right time.",
         "Unit ki ghadi abhi set nahi hai, isliye date nahi daal sakti. Time aa jaye toh phir boliye.")
     fun failed(what: String) = t("I couldn't open $what on this unit.", "$what is unit pe nahi khula.")
+    /** Android kept Cockpit, in the background, from opening [what]: nothing appeared, so she does not say it did. */
+    fun blocked(what: String) = t(
+        "I can't open $what while Cockpit is in the background. Open Cockpit and ask me again.",
+        "Cockpit background mein hai, isliye $what nahi khol paayi. Cockpit kholke phir boliye.",
+    )
     fun needsPermission(what: String) = t("I need permission for $what. Allow it once on the screen.", "$what ki permission chahiye. Screen pe ek baar allow kar dijiye.")
 
     private fun screenName(s: String) = when (s) {

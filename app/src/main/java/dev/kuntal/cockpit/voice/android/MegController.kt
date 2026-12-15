@@ -63,6 +63,24 @@ interface MegHost : MegCarHost {
     val inFront: Boolean get() = true
     /** The cockpit's own Maps and music screen is showing: after starting a route in Google Maps she brings it back. */
     val onSplit: Boolean get() = false
+    /** The cockpit's own map, when it has one: routes go there instead of to Google Maps. Null: Google Maps, as before. */
+    val navigator: MegNavigator? get() = null
+}
+
+/**
+ * The cockpit's own (open) map, as Meg drives it. The shell wires it to the map it shows (team maps' OpenMaps navigator). Every call
+ * comes on the main thread.
+ */
+interface MegNavigator {
+    /** Starts a route to [destination] through [stops] in the app (or shows its pick list when the name is ambiguous). False: it
+     * could not (no route, stops not supported), and Meg falls back to Google Maps. */
+    fun navigate(destination: String, stops: List<String> = emptyList()): Boolean
+    /** Shows what matches [query] near the car. False when the map cannot search: Meg falls back to Google Maps. */
+    fun search(query: String): Boolean = false
+    /** Ends the route. */
+    fun stop()
+    /** Whether a route is running right now: true, false, or null when the map cannot tell. A false clears Meg's own idea of the trip. */
+    val active: Boolean? get() = null
 }
 
 /** What Meg can ask the car side of the app: readings, the fuel log and the service log. Every method has a "not here" default. */
@@ -399,11 +417,13 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     private fun context(lang: Lang): PlanContext {
         val h = host
+        // Her idea of the trip was a guess that never learnt when the route ended: the cockpit's own map knows, so it wins.
+        if (h?.navigator?.active == false) nav = null
         return PlanContext(
             lang, contacts = { ContactsReader.read(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
             car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() }, drive = { h?.drive() },
             memos = { memos.all() }, nowMs = { System.currentTimeMillis() }, zone = TimeZone.getDefault().id,
-            temp = settings.flow.value.tempUnit, dist = settings.flow.value.speedUnit,
+            temp = settings.flow.value.tempUnit, dist = settings.flow.value.speedUnit, inAppNav = h?.navigator != null,
         )
     }
 

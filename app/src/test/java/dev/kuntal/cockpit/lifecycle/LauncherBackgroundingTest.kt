@@ -61,7 +61,7 @@ class LauncherBackgroundingTest {
     /** The ViewModel's view of the hub. */
     private fun screenState(scope: CoroutineScope, hub: VehicleHub): StateFlow<VehicleUiState> =
         MutableStateFlow(PerfMode.Full).flatMapLatest { m -> hub.states.throttleLatest(m.telemetryPeriodMs) }
-            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), VehicleUiState())
+            .stateIn(scope, SharingStarted.WhileSubscribed(), VehicleUiState())
 
     private suspend fun TestScope.passTime(ms: Long) { advanceTimeBy(ms); runCurrent() }
 
