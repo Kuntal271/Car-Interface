@@ -30,6 +30,11 @@ class MegEffects(
      */
     private var mapsGuides = false
 
+    /** The place the cockpit's own map is looking up for this turn, until [mapAnswer] reports it; null when none. */
+    var lookingUp: String? = null
+    /** Where the map's answer goes (the controller): the place, whether the map found it, and whether it searched at all. Main thread. */
+    var mapAnswer: (String, Boolean, Boolean) -> Unit = { _, _, _ -> }
+
     /** The app registered its host again: a screen asked for while it was behind Maps opens now. */
     fun arrived(h: MegHost) { pendingScreen?.let { pendingScreen = null; h.openScreen(it) } }
 
@@ -110,7 +115,16 @@ class MegEffects(
     private fun inApp(e: Effect.OpenUrl): Boolean {
         val h = host() ?: return false
         val n = h.navigator ?: return false
-        val taken = e.nav?.let { n.navigate(it.destination, it.stops) } ?: e.nearby?.let { n.search(it) } ?: false
+        val taken = e.nav?.let { trip ->
+            lookingUp = trip.destination
+            // Always posted: the map may answer at once or seconds later (a search over the network). An answer that comes while
+            // navigate() is still running was not searched for at all (no position to search around): she must not say "couldn't find".
+            var calling = true
+            n.navigate(trip.destination, trip.stops) { found ->
+                val searched = !calling
+                main.post { mapAnswer(trip.destination, found, searched) }
+            }.also { calling = false; if (!it) lookingUp = null }
+        } ?: e.nearby?.let { n.search(it) } ?: false
         if (taken && !h.onSplit) cockpit(Effect.OpenScreen("split"), Replies(dev.kuntal.cockpit.voice.core.Lang.En))
         return taken
     }
