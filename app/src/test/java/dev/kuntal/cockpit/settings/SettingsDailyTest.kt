@@ -210,7 +210,32 @@ class SettingsDailyTest {
         assertFalse(restarted().demoData)
     }
 
+    @Test fun `an app tapped in Apps opens, and comes back marked recent`() {
+        install("com.whatsapp", "WhatsApp")
+        open("Apps"); settle { "WhatsApp" in text }
+        assertFalse("no recents yet, no key to them", "Recent" in text)
+        m!!.tapDesign(FIRST_TILE_X, FIRST_TILE_Y); m!!.idle(MonkeyHarness.SETTLE_MS)
+        val started = shadowOf(m!!.activity).nextStartedActivity ?: shadowOf(app).nextStartedActivity      // the grid starts it from the activity
+        assertEquals("com.whatsapp", started?.`package` ?: started?.component?.packageName)
+        assertEquals(listOf("com.whatsapp"), InstalledApps.recents(app))
+        m!!.finish(); open("Apps"); settle { "Recent" in text }
+        assertTrue("the diamond's key shows once a tile carries one: $text", "Recent" in text)
+    }
+
+    @Test fun `the phone's voice picked in Settings is stored and survives a restart`() {
+        open("Settings", mapOf("page" to "Meg"))
+        m!!.tapDesign(PHONE_VOICE_X, VOICE_ROW_Y); m!!.idle(MonkeyHarness.SETTLE_MS)
+        assertEquals("phone", store.flow.value.megVoice)
+        assertEquals("phone", restarted().megVoice)
+        settle { "Speaking with the phone's own voice" in text }
+        assertTrue("the line under the chips says what she uses: $text", "Speaking with the phone's own voice" in text)
+    }
+
     private companion object {
+        const val FIRST_TILE_X = 112f
+        const val FIRST_TILE_Y = 222f
+        const val PHONE_VOICE_X = 601f
+        const val VOICE_ROW_Y = 283f
         const val STEPS = 60
         const val STEP_MS = 50L
         const val MPH_X = 1080f            // Vehicle > Speed and distance: the second chip, right-aligned at 1120

@@ -13,7 +13,12 @@ import dev.kuntal.cockpit.voice.android.MegParts
 import dev.kuntal.cockpit.voice.android.MegTurnTest
 import dev.kuntal.cockpit.voice.core.MediaCtl
 import dev.kuntal.cockpit.voice.core.MediaOp
+import dev.kuntal.cockpit.voice.core.BrainAnswer
+import dev.kuntal.cockpit.voice.core.BrainMessage
+import dev.kuntal.cockpit.voice.core.BrainReply
+import dev.kuntal.cockpit.voice.core.BrainTurn
 import dev.kuntal.cockpit.voice.core.MegUi
+import dev.kuntal.cockpit.voice.core.Mood
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -196,6 +201,38 @@ class PhoneVoiceDailyTest {
         val said = say("message Aarav I'm running late")
         assertNull(started())
         assertTrue(said, said.contains("Allow Contacts"))
+    }
+
+    // ---- when the grammar misses: the chat model's path ----------------------------------------------------------------------------
+
+    private fun chat(reply: String?, vararg acts: String) {
+        brain.answer = { BrainAnswer.Said(BrainTurn(reply?.let { BrainReply(Mood.Warm, it) }, acts.toList()), listOf(BrainMessage("user", "x"))) }
+    }
+
+    @Test fun `the model's act for a Settings page opens that page, through the same planner`() {
+        chat("Here are your wake phrases.", "open wake phrases")
+        say("where do I change what wakes you up")
+        assertTrue(host.did.toString(), "screen settings/wake" in host.did)
+    }
+
+    @Test fun `the model's act for a theme with no theme switch in this host says so instead of claiming it`() {
+        chat("Switched to Midnight!", "switch to midnight theme")
+        val said = say("make it look darker")
+        assertFalse("claimed: $said", said.contains("Switched", ignoreCase = true))
+    }
+
+    @Test fun `offline, a sentence the grammar does not know changes nothing and says chat is out of reach`() {
+        brain.answer = { BrainAnswer.Unreachable }
+        val said = say("change my wallpaper to something nice")
+        assertTrue(host.did.isEmpty() && calls.isEmpty())
+        assertTrue(said, said.contains("can't reach", ignoreCase = true))
+    }
+
+    @Test fun `no chat key, a tap-opened turn says quick commands still work and does nothing`() {
+        brain.hasKey = false
+        val said = say("change my wallpaper to something nice")
+        assertTrue(host.did.isEmpty())
+        assertTrue(said, said.isNotBlank())
     }
 
     private companion object {

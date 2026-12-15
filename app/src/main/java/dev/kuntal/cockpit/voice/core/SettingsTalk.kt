@@ -105,7 +105,7 @@ class SettingsReplies(private val lang: Lang) {
     fun openingApp(label: String) = t("Opening $label.", "$label khol rahi hoon.")
     fun noApp(name: String) = t("I couldn't find an app called $name on this unit.", "$name naam ka app is unit pe nahi mila.")
     fun themeSet(name: String) = t("Switched to the $name theme.", "$name theme laga diya.")
-    fun noTheme(name: String, have: List<String>) =
+    fun noTheme(name: String, have: List<String>) = if (have.isEmpty()) t("I can't change the theme from here.", "Yahan se theme nahi badal sakti.") else
         t("There's no theme called $name. I have ${have.joinToString(" and ")}.", "$name naam ki theme nahi hai. ${have.joinToString(" aur ")} hain.")
 
     private fun pageName(page: String) = when (page) {
