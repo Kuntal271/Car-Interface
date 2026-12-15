@@ -1,6 +1,10 @@
 # Meg: the cockpit voice assistant
 
-Status: design, not built yet. Model picks are candidates until the bake-off in section 2.4. The decision record is [ADR-0015](adr/0015-meg-voice-assistant.md).
+Status: built and in daily use on the phone demo. This document began as the design; where it differs, section 2.5 (her harness), the phrasing table in
+section 4.3 and the code say what she does now: chat runs through OpenRouter (`tencent/hy4-flash`) acting only through her own grammar, her voice is ElevenLabs
+(Saavi, shown as Meg) with the phone's voice as fallback, and the keys come from the build's `.env` (README, "API keys"), not from
+the unit. The everyday journeys and their tests are in [teams/meg-daily.md](teams/meg-daily.md). The decision record is
+[ADR-0015](adr/0015-meg-voice-assistant.md).
 
 Meg is the voice of the cockpit. Anything you can tap, you can say, and there is nothing to tap to call her: you say "Hey Meg".
 She carries a task to the end in whichever app owns it ("set destination to Phoenix" opens Maps and starts navigation from where

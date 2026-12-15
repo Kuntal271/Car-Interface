@@ -198,16 +198,16 @@ or put the "Drive score" tile on Home. Trips recorded before this version have n
 
 ## Meg's memory
 
-- **Meg's voice**: Settings → Meg → Voice. "Meg" (the default), Avani, Simran and Monika are ElevenLabs voices that act out each
-  reply's mood; "Phone" is the phone's own voice. To use them, copy your ElevenLabs API key on the phone, then tap a voice: the
-  first time, she takes the key from the clipboard (kept encrypted on the phone, never in the APK) and says a line in that voice.
-  With no key copied she says so, in the phone's voice. With no network, or if ElevenLabs turns the key down, she falls back to
-  the phone's voice; a refused key is dropped, so copying a new one and tapping again replaces it. Ask "what's your name?" and she
-  says she is Meg.
-- **Chat with Meg**: copy your OpenRouter API key on the phone, then Settings → Meg → Chat → On (the key is taken from the
-  clipboard once and kept encrypted on the phone). Anything that is not a command ("I'm bored in this traffic", "yaar bura din
-  tha", "will I make it to Mysore?") is then answered by a small model (NVIDIA Nemotron Lightning, about $0.00003 a reply), with
-  the car's readings, the trip and her notes in mind. After she answers she keeps listening, so you can talk back; stay quiet
+- **Keys**: Meg's chat and her ElevenLabs voices use the keys in the git-ignored `.env` at the repository root (template:
+  `.env.example`), compiled into the build; nothing is typed or pasted on the phone. Settings → Meg shows which keys the build has.
+  Keys inside an APK can be extracted: set a spending limit on each and do not share an APK built with yours.
+- **Meg's voice**: Settings → Meg → Voice. "Meg" (the default, ElevenLabs' Saavi), Avani, Simran and Monika are ElevenLabs voices
+  that act out each reply's mood; "Phone" is the phone's own voice. With no ElevenLabs key, no network, or a key ElevenLabs turns
+  down, she speaks with the phone's voice. Ask "what's your name?" and she says she is Meg.
+- **Chat with Meg**: on by default (Settings → Meg → Chat) when the build has an OpenRouter key. Anything that is not a command
+  ("I'm bored in this traffic", "yaar bura din tha", "will I make it to Mysore?") is answered by a small model through OpenRouter
+  (`tencent/hy4-flash`), with the car's readings, the trip and her notes in mind. The model acts only through Meg's own commands,
+  and a reply that claims something it did not do is never spoken. After she answers she keeps listening, so you can talk back; stay quiet
   and she stops. Commands still work offline and instantly.
 - **Notes**: "remember I parked on level 3", then "where did I park?". "What did I tell you about the locker?", "forget that",
   "forget everything". Notes stay on the unit (at most 50); Settings → Meg lists them, each with a delete button.
