@@ -188,4 +188,14 @@ class TaskLauncherTest {
         assertTrue(launcher.openStore(TaskLauncher.YOUTUBE_MUSIC))
         assertEquals(market, shadowOf(app).nextStartedActivity.dataString)
     }
+
+    /** FINDINGS (Platform): in the background Android drops the start silently; she must not say it worked. */
+    @Test fun inTheBackgroundAHandOffIsBlockedNotDone() {
+        val background = TaskLauncher(app, windowed = { false }, canStartUi = { false }) { i, opts -> attempts += i to opts; app.startActivity(i, opts) }
+        org.junit.Assert.assertEquals(Handoff.Blocked, background.openUrl("https://maps.google.com", "com.google.android.apps.maps", null))
+        org.junit.Assert.assertEquals(Handoff.Blocked, background.youTubeSearch("lofi"))
+        org.junit.Assert.assertEquals(Handoff.Blocked, background.playFromSearch("arijit", TaskLauncher.YOUTUBE_MUSIC))
+        org.junit.Assert.assertEquals(Handoff.Blocked, background.message("9845012345", "on my way"))
+        org.junit.Assert.assertTrue("nothing was started", attempts.isEmpty())
+    }
 }
