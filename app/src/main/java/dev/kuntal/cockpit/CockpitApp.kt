@@ -362,7 +362,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         val out = tasks.splits.split(l.pkg, r.pkg)
         if (out != SplitOutcome.Windows) notice = SplitReplies(Lang.En).said(SplitResult(out, l.label, r.label))
     }
+    // Meg routes on the open map (OpenMaps is built on her first route, not at start-up) and shows it.
+    val megNavigator = remember { dev.kuntal.cockpit.source.OpenMapsNavigator(openMaps) { wake(); quick = false; screen = Dest.Split } }
     val host = object : MegHost {
+        override val navigator get() = megNavigator
         override fun openScreen(screen: String) {
             wake()
             quick = false

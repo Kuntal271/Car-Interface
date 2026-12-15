@@ -209,7 +209,7 @@ private fun rememberLocation(access: LocationAccess): LocationState {
 
 /**
  * The search panel follows the drive: a drive started elsewhere (Meg, by voice) closes it, since it would hide the turn card and End;
- * places found elsewhere (Meg heard a name with several matches) open it, for the driver to pick one.
+ * places found elsewhere (Meg's "find a petrol pump", or a name with several matches) open it, for the driver to pick one.
  */
 @Composable
 private fun SearchFollowsNav(nav: Navigator, state: NavState, open: (Boolean) -> Unit) {
@@ -217,7 +217,7 @@ private fun SearchFollowsNav(nav: Navigator, state: NavState, open: (Boolean) ->
     val goingTo = goingTo(state)
     LaunchedEffect(goingTo) { if (goingTo != null) setOpen(false) }
     val asked by nav.search.collectAsStateWithLifecycle()
-    LaunchedEffect(asked.results) { if (asked.results.size > 1) setOpen(true) }
+    LaunchedEffect(asked.results) { if (asked.results.isNotEmpty() && goingTo(state) == null) setOpen(true) }
 }
 
 /** Everything over the map but the search: buttons, the top card, notes under it, the bottom bar and the location cards. */

@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import dev.kuntal.cockpit.data.NavState
+import dev.kuntal.cockpit.voice.android.MegNavigator
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.SpeedUnit
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -79,4 +81,29 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
             )
         }.isSuccess
     }
+}
+
+/**
+ * Meg's way into the open map: "navigate to Toit" routes here instead of to Google Maps, "find a petrol pump" opens the pick list,
+ * "stop navigation" ends the drive. [maps] is only built on Meg's first route or search (not at app start); [show] brings the split
+ * screen up. Stops along the way are not supported yet: false, and Meg hands that trip to Google Maps.
+ */
+class OpenMapsNavigator(private val maps: Lazy<OpenMaps>, private val show: () -> Unit) : MegNavigator {
+    override fun navigate(destination: String, stops: List<String>): Boolean {
+        if (stops.isNotEmpty() || destination.isBlank()) return false
+        maps.value.nav.navigateTo(destination)
+        show()
+        return true
+    }
+
+    override fun search(query: String): Boolean {
+        if (query.isBlank()) return false
+        maps.value.nav.find(query)
+        show()
+        return true
+    }
+
+    override fun stop() { if (maps.isInitialized()) maps.value.nav.stop() }
+
+    override val active: Boolean? get() = if (maps.isInitialized()) maps.value.nav.state.value != NavState.Idle else null
 }

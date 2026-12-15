@@ -120,6 +120,8 @@ state.
 | "No signal" never cleared once back on the route. Arrival fired from a parallel road near the end. Drives over 2 h were not resumed after a restart. | `OpenNav` fixes, covered by `OpenNavTest` and `OpenNavBreakTest` |
 | An endless spinner starved Robolectric's recomposer, so the screen stopped following state. | The host now runs a paused 60 Hz Choreographer and draws a frame after each idle, as MonkeyHarness does (`SplitHost`) |
 | After the merge, the full suite had about 25 failures (monkey, AddressBox, AppsList, ComponentBreaker and our own), and every one passed alone. | Compose's frame dispatcher and GlobalSnapshotManager are per sandbox and belong to whichever test drew first. Our bare-activity host, with its paused clock, broke the MainActivity tests that ran after it, and they broke it. The split-screen break tests now run on their own Robolectric SDK (`SPLIT_SDK = 35`), so they have their own sandbox; they forget Compose's cached dispatcher at start and put the Choreographer back on close. The full `:app:testDebugUnitTest` is green apart from MegMarkTest, which team Meg is fixing. |
+| Google Maps' card: "Arrive at …" was read as the ETA, a lone "H" (H Block) as hours, and a Hindi notification lost its turn. A second ongoing Maps notification replaced the turn, and its removal cleared the card (FINDINGS.md, maps). | `NavGuideTest.arriveInstructionIsNotMistakenForEta`, `streetNamedHBlockIsAnInstruction`, `hindiNotificationKeepsTheTurn`; `NavWatchTest.secondOngoingMapsNotificationDoesNotHijackOrClearTheTurn` |
+| Meg's routes go to the open map, not Google. Nothing is built until her first route. | `OpenMapsNavigatorTest` |
 | Other cases held up and are kept as tests. | Stop or new place while a route answer is pending; storms of 3,000 random go/stop/retry/find/fix flips (saved drive always matches the state); random taps over every state; OSRM/Nominatim bodies with nulls, BOM, NUL, emoji and Devanagari; 0, 1 or duplicate-point routes; steps out of range |
 
 ## UI/UX changes, before and after
@@ -168,7 +170,7 @@ state.
 - "GPS lost in a tunnel" is not shown; the card keeps the last step.
 - No route overview or preview before starting: the drive starts at once, as the owner asked for while driving.
 - **Spoken prompts and Meg can talk over each other.** A turn instruction cannot wait for her to finish.
-- **Meg still routes "navigate to …" to Google Maps.** See the requests below.
+- **Trips with stops** ("navigate to X via Y") still go to Google Maps.
 - **History**: a merge commit in this branch's history (the QA round 1 merge) briefly recorded a `.claude/worktrees` gitlink. It
   is removed in the next commit, and `.claude/` is excluded from now on.
 
@@ -189,10 +191,7 @@ state.
 
 ## Requests to other teams
 
-- **Meg**:
-  - Set destination is wired to `askDestination()`.
-  - Meg's Navigate effect should call `OpenMaps.of(ctx).nav.navigateTo(query)`. It drives to a clear answer at once, otherwise
-    opens the pick list on the map.
-  - StopNavigation should call `OpenMaps.of(ctx).nav.stop()`.
-  - "How long left?" can read `nav.state` (RouteProgress).
-  - Do this when the owner wants our map rather than Google's, perhaps as a setting.
+- **Meg**: done on both sides. Set destination calls `askDestination()`. `MegHost.navigator` is `OpenMapsNavigator`, so
+  "navigate to X" routes on our map (a clear answer is driven to at once, otherwise the pick list opens), "find a petrol pump"
+  opens the list, and "stop navigation" ends our drive. Trips with stops still go to Google Maps, since the open router call has no
+  via points yet. "How long left?" could read `nav.state` (RouteProgress) next.

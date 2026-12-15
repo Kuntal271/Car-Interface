@@ -83,6 +83,7 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
         // recomposer and the screen stops following its state. Put back in close().
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(FRAME_MS))
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
         Robolectric.buildActivity(ComponentActivity::class.java).setup()
     }
     val activity: ComponentActivity get() = controller.get()
