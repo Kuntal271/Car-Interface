@@ -43,10 +43,7 @@ abstract class DailyBase {
      * every test, so from the second test on CockpitViewModel was built on a dead one (its files, its CockpitCore, the crash record of
      * an earlier test). One process has one Application on a unit: forget the stale factory so each journey starts as the app does.
      */
-    private fun freshViewModelFactory() {
-        androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory::class.java.getDeclaredField("_instance")
-            .apply { isAccessible = true }.set(null, null)
-    }
+    private fun freshViewModelFactory() = dev.kuntal.cockpit.testing.FreshViewModels.reset()
 
     /** The settings the journey starts from, on top of the defaults. */
     protected fun settings(change: (Settings) -> Settings) = SettingsStore.get(app).update(change)

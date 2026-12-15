@@ -3,6 +3,9 @@ package dev.kuntal.cockpit.voice.core
 /** The language a turn was spoken in. Replies follow it: Hindi and Hinglish get Hinglish captions in Latin script (docs/VOICE.md 3.6a). */
 enum class Lang { En, Hi, Hinglish }
 
+/** What a [MegCommand.CarQuery] is about. */
+enum class CarTopic { Fuel, Range, Tyres, Battery, Engine, Faults }
+
 enum class MediaOp { Play, Pause, Next, Prev }
 
 enum class Loop { Off, One, All }
@@ -53,6 +56,8 @@ sealed interface MegCommand {
     data object FuelReport : MegCommand
     /** "How's the car": the live readings and fault codes in one sentence. */
     data object CarHealth : MegCommand
+    /** One reading asked about on its own: "how much fuel", "range", "tyre pressure", "battery", "engine temperature", "fault codes". */
+    data class CarQuery(val topic: CarTopic) : MegCommand
     /** "What's due?": the service items that are due or close, else the next one. */
     data object ServiceReport : MegCommand
     /** "How was my drive": the last scored drive and the week's average. */
@@ -60,6 +65,12 @@ sealed interface MegCommand {
     /** "Oil change done": [item] (a [ServiceItems] key) was done today. */
     data class MarkServiced(val item: String) : MegCommand
     /** Two apps side by side; null names mean the last pair (Maps and YouTube Music until another is picked). */
+    /** A page of Settings by its key ("display", "wake", "meg"...): "change the theme", "wake phrases". */
+    data class OpenSettings(val page: String) : MegCommand
+    /** "Switch to Midnight theme": the cockpit checks the name against its themes. */
+    data class SetTheme(val name: String) : MegCommand
+    /** An installed app by name; with [exact] only a label equal to it, else [otherwise] (the place "go to X" also means). */
+    data class OpenApp(val name: String, val otherwise: MegCommand? = null, val exact: Boolean = false) : MegCommand
     data class Split(val left: String? = null, val right: String? = null) : MegCommand
     /** "Remember I parked on level 3": [text] as said, kept on the unit. */
     data class Remember(val text: String) : MegCommand
@@ -93,7 +104,7 @@ object Screens {
         "home" to listOf("home", "home screen", "ghar", "main screen"),
         "drive" to listOf("drive", "dashboard", "gauges", "cluster", "speedometer", "meter"),
         "car" to listOf("car", "car status", "gaadi", "gadi", "doors"),
-        "media" to listOf("media", "music player", "player", "now playing"),
+        "media" to listOf("media", "music", "music player", "player", "now playing"),
         "phone" to listOf("phone", "dialer", "dialler", "calls"),
         "maps" to listOf("maps", "map", "navigation"),
         "split" to listOf("maps and music", "music and maps", "drive mode", "split", "split mode"),

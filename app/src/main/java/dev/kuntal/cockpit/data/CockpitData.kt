@@ -36,6 +36,6 @@ class CockpitData(
 class MemoryTripStore : TripStore {
     private val l = mutableListOf<TripRecord>()
     override fun all() = l.sortedByDescending { it.startMs }
-    override fun add(t: TripRecord) { l.removeAll { it.id == t.id }; l.add(t) }
-    override fun delete(id: Long) { l.removeAll { it.id == id } }
+    override fun add(t: TripRecord) { l.removeAll { it.id == t.id }; l.add(t); StoreChanges.bump() }
+    override fun delete(id: Long) { l.removeAll { it.id == id }; StoreChanges.bump() }
 }

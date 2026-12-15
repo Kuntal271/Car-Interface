@@ -83,6 +83,7 @@ class MonkeyHarness(seed: Long, private val log: (String) -> Unit = ::println) {
     private fun rebuild(saved: Bundle?) {
         controller?.let { c -> runCatching { if (!c.get().isDestroyed) c.pause().stop().destroy() } }
         dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
+        dev.kuntal.cockpit.testing.FreshViewModels.reset()   // and no ViewModel built on an earlier test's Application
         controller = Robolectric.buildActivity(MainActivity::class.java, Intent(launch)).let { if (saved != null) it.setup(saved) else it.setup() }
         idle(BOOT_IDLE_MS)
     }

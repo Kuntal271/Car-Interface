@@ -44,14 +44,18 @@ object MegCar {
         return t.title.takeIf { it.isNotBlank() }?.let { "$it$by" + if (s.playing) "" else " (paused)" }
     }
 
-    fun car(s: VehicleUiState, data: CockpitData): CarFacts? {
-        val smp = s.sample ?: return null
-        if (s.link != Link.Connected && s.link != Link.Simulated) return null
+    /**
+     * The car as Meg reads it: OBD readings while a vehicle is connected, and the tyre pressures when the Canbox sends them (a
+     * phone with no adapter but the demo Canbox still knows its tyres). Null when neither is there.
+     */
+    fun car(s: VehicleUiState, data: CockpitData, tyresBar: List<Double>? = null): CarFacts? {
+        val smp = s.sample?.takeIf { s.link == Link.Connected || s.link == Link.Simulated }
+        if (smp == null) return tyresBar?.takeIf { it.isNotEmpty() }?.let { CarFacts(tyresBar = it) }
         val kmpl = stats(data).kmPerL
         return CarFacts(
             coolantC = smp.coolantC, batteryV = smp.batteryV, running = (smp.rpm ?: 0.0) >= CarAlerts.ENGINE_RUNNING_RPM,
             fuelPct = smp.fuelPct, rangeKm = kmpl?.let { FuelEstimate.rangeKm(smp.fuelPct, LITRES_PER_100 / it) },
-            faults = data.diag?.faults()?.map { it.code },
+            faults = data.diag?.faults()?.map { it.code }, tyresBar = tyresBar, demoFaults = data.diag?.demo == true,
         )
     }
 
@@ -78,6 +82,27 @@ object MegCar {
 
     /** Message for the screens when a record was refused because the clock is not set. */
     const val CLOCK_NOT_SET = "The unit's clock isn't set yet, so it can't be dated. Try again once it shows the right time."
+}
+
+/**
+ * The car half of Meg's host (what CockpitApp registers): the live readings, the Canbox, the fuel and service logs and the trips.
+ * One class, so the end-to-end tests drive the same code the app does. [now] is the wall clock.
+ */
+class CarHost(
+    private val data: CockpitData,
+    private val live: () -> VehicleUiState,
+    private val canbox: () -> dev.kuntal.cockpit.data.CanboxState?,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
+) : dev.kuntal.cockpit.voice.android.MegCarHost {
+    override fun car() = MegCar.car(live(), data, canbox()?.tyresBar)
+    override fun fuel() = MegCar.stats(data, now()).let { FuelFacts(it.fills, it.kmPerL, it.rupeesPerKm, it.monthRupees, it.monthLitres) }
+    override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean = MegCar.log(data, litres, rupees, odoKm ?: canbox()?.odometerKm, now())
+    override fun service() = MegCar.service(data, canbox()?.odometerKm, now())
+    override fun markServiced(item: String): Boolean = MegCar.markServiced(data, item, canbox()?.odometerKm, now())
+    override fun clockSet(): Boolean = WallClock.plausible(now())
+    override fun drive() = dev.kuntal.cockpit.data.DriveScore.facts(data.trips.all(), now(), zone())
+    override fun playing() = MegCar.playing(data)
 }
 
 /** The day the start-up service reminder was last given, so it comes at most once a day however often the app starts. */

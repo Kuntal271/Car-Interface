@@ -33,11 +33,11 @@ object LocalGrammar {
         // The fill-up and service logs read words anywhere in the sentence, so "filled 30 litres and then navigate to the office"
         // was one fill-up and the navigation was dropped. For those two, a split into several commands wins when there is one.
         if (c is MegCommand.LogFuel || c is MegCommand.MarkServiced) return multi(s) ?: c
-        return c ?: multi(s) ?: places(s) ?: MemoryPhrases.loose(s)
+        return c ?: multi(s) ?: AppPhrases.parse(s, places(s)) ?: MemoryPhrases.loose(s)
     }
 
     /** One command, never split: a part of a several-part request. */
-    private fun single(s: String): MegCommand? = (commandOnTheWay(s)?.let { single(it) }) ?: controls(s) ?: places(s)
+    private fun single(s: String): MegCommand? = (commandOnTheWay(s)?.let { single(it) }) ?: controls(s) ?: AppPhrases.parse(s, places(s))
 
     /**
      * "Navigate to the airport and call Rahul", "next song then volume up": split at an "and" / "then" whose next word starts a
@@ -73,7 +73,8 @@ object LocalGrammar {
 
     /** Commands about the car and the player, tried first: their phrases are fixed and must never become a search. */
     private fun controls(s: String): MegCommand? =
-        CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: talk(s) ?: goHome(s) ?: openScreen(s)
+        CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: talk(s) ?: goHome(s) ?: openScreen(s) ?:
+            SettingsPhrases.parse(s)
 
     /**
      * The phrase books of the car, the service log, driving, notes, messages and split view. Notes and messages come before the
@@ -127,6 +128,7 @@ object LocalGrammar {
         while (changed) {
             changed = false
             for (p in LEADING) if (s == p || s.startsWith("$p ")) { s = s.removePrefix(p).trim(); changed = true }
+            for (f in FILLERS) if (s.startsWith("$f ")) { s = s.removePrefix(f).trim(); changed = true }
         }
         changed = true
         while (changed) {                                       // "next song please na": every trailing filler, in any order
@@ -335,10 +337,13 @@ object LocalGrammar {
     /** Digits, English words (zero..thirty) or Hindi number words (ek..tees). */
     fun number(w: String): Int? = w.toIntOrNull() ?: EN_NUMBERS.indexOf(w).takeIf { it >= 0 } ?: HI_NUMBERS[w]
 
-    // The recogniser writes the driver's hesitation down too: "umm play Arijit" was no command, and went to the chat model.
-    private val LEADING = listOf("hey meg", "hi meg", "ok meg", "okay meg", "meg", "hey", "please", "plz", "zara", "jara", "can you", "could you",
-        "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग", "umm", "um", "uhh", "uh", "hmm", "erm", "er", "okay so",
-        "ok so", "so")
+    // The recogniser writes the driver's hesitation down too: "umm play Arijit" was no command, and went to the chat model. The wake
+    // phrases the driver can switch on (Settings > Wake phrases: "hey girl", "girl", "hey AI") lead a sentence as "hey Meg" does.
+    private val LEADING = listOf("hey meg", "hi meg", "ok meg", "okay meg", "meg", "hey girl", "girl", "hey ai", "hey", "please", "plz", "zara",
+        "jara", "can you", "could you", "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग", "umm", "um", "uhh", "uh",
+        "hmm", "erm", "er", "okay so", "ok so", "so")
+    /** Only in front of more words: "okay" or "acha" on its own is an answer (yes), not a filler. */
+    private val FILLERS = listOf("okay", "ok", "acha", "achha", "uhm")
     private const val NOW = "now"
     private val TRAILING = listOf("please", "plz", "na", "yaar", "jaldi", "now", "for me", "meg")
     /** What is left when the place or song itself was cut off ("navigate to", "play the"): never a destination or a search. */
@@ -487,7 +492,8 @@ private val RX_PLAY_BY_HI = Regex("^(.+?) (?:ka|ki|ke|का|की|के) (?:k
     "(?:lagao|chalao|bajao|sunao|play karo|laga do|chala do|baja do|suna do|लगाओ|चलाओ|बजाओ|सुनाओ)$")
 private val RX_PLAY_HI = Regex("^(.+?) (?:lagao|bajao|chalao|sunao|play karo|laga do|baja do|chala do|suna do|लगाओ|बजाओ|चलाओ|सुनाओ)$")
 
-private val RX_OPEN = Regex("^(?:open|show|show me|go to|go|switch to|take me to|take me|launch|open up) (?:the |my )?(.+?)(?: screen| page| app)?$")
+// longer verbs first: with "show" tried before "show me", "show me the dashboard" left "me the dashboard" as the screen name
+private val RX_OPEN = Regex("^(?:open up|open|show me|show|go to|go|switch to|take me to|take me|launch) (?:the |my )?(.+?)(?: screen| page| app)?$")
 private val RX_OPEN_HI = Regex("^(.+?)(?: screen| page)? (?:kholo|khol do|dikhao|dikha do|pe jao|par jao|pe chalo|kholiye|खोलो|दिखाओ)$")
 private val RX_OPEN_VERB_FIRST = Regex("^(?:kholo|khol do|dikhao|dikha do|kholiye|खोलो|दिखाओ) (?:the |my |mera |meri )?(.+?)(?: screen| page| app)?$")
 private val HOME_PHRASES = setOf("take me home", "take me back home", "drive home", "drive me home", "let s go home", "lets go home", "let s head home",

@@ -126,11 +126,14 @@ class Replies(val lang: Lang) {
         "${screenName(screen)} is ready in Cockpit, but Android won't let me bring Cockpit to the front. Open Cockpit to see it.",
         "${screenName(screen)} Cockpit mein taiyaar hai, par Android Cockpit ko aage nahi laane deta. Cockpit kholiye.",
     )
+    /** The call is not placed by itself (no call permission): the dialer is open with the number and waits for one tap. */
+    fun dialerReady() = t("The dialer is open with the number. Tap Call.", "Dialer mein number daal diya hai. Call dabaiye.")
     fun needsPermission(what: String) = t("I need permission for $what. Allow it once on the screen.", "$what ki permission chahiye. Screen pe ek baar allow kar dijiye.")
 
-    private fun screenName(s: String) = when (s) {
+    // "settings/wake" (a page of Settings) is named as Settings in a reply about the screen
+    private fun screenName(s: String) = when (s.substringBefore('/')) {
         "home" -> "Home"; "drive" -> "Drive"; "car" -> "Car"; "media" -> "Media"; "phone" -> "Phone"; "maps" -> "Maps"; "apps" -> "Apps"
         "settings" -> "Settings"; "trips" -> "Trips"; "parking" -> "Parking"; "diagnostics" -> "Diagnostics"; "sound" -> "Sound"; "radio" -> "Radio"
-        else -> s.replaceFirstChar { it.uppercase() }
+        else -> s.substringBefore('/').replaceFirstChar { it.uppercase() }
     }
 }

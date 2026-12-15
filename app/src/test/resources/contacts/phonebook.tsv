@@ -1,0 +1,17 @@
+# A phone book in the shape Android's ContactsContract.CommonDataKinds.Phone hands back (one row per number, sorted by
+# DISPLAY_NAME): contact_id, display_name, number, type (Phone.TYPE_*: 1 home, 2 mobile, 3 work, 7 other, 17 work mobile).
+# Invented names and numbers; the shapes are real: two people with the same first name, one person with two numbers, the same
+# number twice (WhatsApp and the SIM both sync it), a number written with spaces and a +91, a "N/A" row, a Devanagari name,
+# a nickname ("Mom"), a business.
+11	Aarav Mehta	+91 98765 43210	2
+12	Amma	+91 98450 11111	2
+13	Mom	098450 22222	2
+14	Rahul Sharma	+91 99001 23456	2
+14	Rahul Sharma	+919900123456	2
+15	Rahul Verma	+91 99002 34567	2
+15	Rahul Verma	080 4123 4567	3
+16	Priya	+91 97400 55555	2
+16	Priya	080 2222 3333	1
+17	Delivery Guy	N/A	7
+18	राहुल भैया	+91 99003 45678	2
+19	Dr. Kavita Rao Clinic	080 4567 8900	3

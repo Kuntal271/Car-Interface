@@ -96,12 +96,7 @@ class DailyRig(val m: MonkeyHarness) {
          * test got an EARLIER test's Application (and so that test's files folder: a crash record written for this test was never
          * found). A device has one Application per process; this puts the test back in that world.
          */
-        fun freshViewModelFactory() {
-            val type = androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory::class.java
-            (type.declaredFields + (type.declaredClasses.flatMap { it.declaredFields.toList() }))
-                .filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == type }
-                .forEach { it.isAccessible = true; it.set(null, null) }
-        }
+        fun freshViewModelFactory() = dev.kuntal.cockpit.testing.FreshViewModels.reset()
 
         const val SETTLE = 600L
         const val PUMP_SLEEP_MS = 40L

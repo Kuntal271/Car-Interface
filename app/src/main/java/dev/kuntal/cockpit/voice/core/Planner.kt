@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.PressureUnit
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.TempUnit
 
@@ -37,6 +38,10 @@ sealed interface Effect {
     data class Forget(val ids: Set<Long>) : Effect
     /** Open the text message to [number], written and ready to send. */
     data class Message(val number: String, val body: String) : Effect
+    /** An installed app, in front (in its window when it is a music app and the owner wants one). */
+    data class OpenApp(val pkg: String, val label: String) : Effect
+    /** The theme called [name]; the cockpit says whether there is one. */
+    data class SetTheme(val name: String) : Effect
 }
 
 /** A choice or yes/no Meg asks about, answered by voice. */
@@ -112,6 +117,9 @@ data class PlanContext(
     /** The units the screens show, for what she says about the car. */
     val temp: TempUnit = TempUnit.C,
     val dist: SpeedUnit = SpeedUnit.KMH,
+    val press: PressureUnit = PressureUnit.BAR,
+    /** The launchable apps, read only when an app is asked for by name ("open WhatsApp"). */
+    val apps: () -> List<dev.kuntal.cockpit.data.AppEntry> = { emptyList() },
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -157,7 +165,8 @@ object Planner {
             is MegCommand.LogFuel ->
                 Outcome.Done(listOf(Effect.LogFuel(cmd.litres, cmd.rupees, cmd.odoKm)), CarReplies(ctx.lang).logged(cmd.litres, cmd.rupees))
             MegCommand.FuelReport -> Outcome.Say(CarReplies(ctx.lang).fuelReport(ctx.fuel()))
-            MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist).health(ctx.car()))
+            MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist, ctx.press).health(ctx.car()))
+            is MegCommand.CarQuery -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist, ctx.press).topic(cmd.topic, ctx.car()))
             is MegCommand.Split -> if (SplitPhrases.native(cmd.left, cmd.right)) {
                 Outcome.Done(listOf(Effect.OpenScreen("split")), SplitReplies(ctx.lang).native())
             } else {
@@ -179,6 +188,7 @@ object Planner {
             is MegCommand.Forget -> Compound.forget(cmd, ctx)
             is MegCommand.Message -> Compound.message(cmd, ctx, r)
             is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
+            is MegCommand.OpenSettings, is MegCommand.SetTheme, is MegCommand.OpenApp -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
             // "Yes", "the second one" with no question asked: most likely an answer to something she said in the chat.
             MegCommand.Yes, is MegCommand.Pick -> Outcome.Pass(r.notSure())

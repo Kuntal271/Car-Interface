@@ -566,16 +566,19 @@ class MegDailyTest {
     }
 
     /**
-     * "How much fuel is left" and "what's my range" are the chat model's on purpose (GrammarHijackTest's corpus: the full car sentence
-     * is no answer to a fuel question). What matters here is that the model gets the car's live readings to answer from.
+     * "How much fuel is left" and "what's my range" are answered on the unit now, one reading each in the numbers the screens show
+     * (team car's CarQuery; the chat had no answer offline and could round differently from the Drive tile). What a car question the
+     * grammar does not know needs is that the model gets the car's live readings to answer from.
      */
-    @Test fun fuelAndRangeQuestionsReachTheChatWithTheCarsReadings() {
+    @Test fun fuelAndRangeQuestionsAreAnsweredFromTheCarsReadings() {
         for (q in listOf("how much fuel is left", "kitna petrol hai", "what's my range")) {
-            say(q); over()
-            assertEquals(q, chatted.last())
-            assertEquals(23.0, facts.last().car!!.fuelPct!!, 0.0)
-            assertEquals(140.0, facts.last().car!!.rangeKm!!, 0.0)
+            val s = say(q); over()
+            assertNoChat()
+            assertTrue(s, s.contains("23 percent") && s.contains("140"))
         }
+        say("can I make it to Mysore without filling up"); over()
+        assertEquals(23.0, facts.last().car!!.fuelPct!!, 0.0)
+        assertEquals(140.0, facts.last().car!!.rangeKm!!, 0.0)
     }
 
     @Test fun whatsDueWithNoServiceLogIsNotMadeUp() {

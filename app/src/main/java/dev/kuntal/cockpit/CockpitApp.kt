@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -70,6 +71,7 @@ import dev.kuntal.cockpit.data.Place
 import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.ServiceDue
 import dev.kuntal.cockpit.data.Settings
+import dev.kuntal.cockpit.data.ShellNav
 import dev.kuntal.cockpit.data.Shortcut
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.Standby
@@ -144,6 +146,9 @@ import dev.kuntal.cockpit.ui.voice.MegLayer
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.MegHost
 import dev.kuntal.cockpit.voice.android.TaskLauncher
+import dev.kuntal.cockpit.voice.android.UiStarts
+import dev.kuntal.cockpit.ui.shell.FrontAccess
+import dev.kuntal.cockpit.ui.shell.FrontAccessCard
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Loop
 import dev.kuntal.cockpit.voice.core.MediaCtl
@@ -247,6 +252,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
     fun wake() { touch[0] = SystemClock.elapsedRealtime() }           // any input counts as use: keys and Meg as much as a touch
     val content = remember { if (DebugHooks.snapshot) HomeContent.DEMO else HomeContent.EMPTY }
+    SideEffect { DebugHooks.shown = screen.name }
 
     // The theme's window background is a full-screen fill under everything and is only needed until Compose has drawn its first frames
     // (it is what you see while the process starts). The canvas paints every pixel itself, so drop the fill: one full-screen draw less per frame.
@@ -331,17 +337,15 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             }
         }
     }
-    fun realOrDemo(what: String, nice: String, demo: Dest) {
-        if (AppLauncher.launch(ctx, what)) return
-        if (data.demo) screen = demo else notice = "No $nice app found on this unit"
+    // Every request for a screen (dock, Home's tiles, Meg) goes through ShellNav: true only when something really opened, so Meg
+    // never says "Opening Radio" on a unit that has no radio app.
+    fun open(name: String): Boolean = when (val r = ShellNav.route(name, data.demo, DEST_NAMES) { AppLauncher.launch(ctx, it) }) {
+        is ShellNav.Route.Show -> { screen = Dest.valueOf(r.dest); true }
+        is ShellNav.Route.App -> true
+        is ShellNav.Route.Missing -> { notice = "No ${r.what} app found on this unit"; false }
+        ShellNav.Route.Unknown -> false
     }
-    fun go(d: Dest) = when (d) {
-        // The device's own app whenever there is one (a phone has its dialer, Demo data or not); the in-app stand-in only where
-        // the device has none and Demo data is on.
-        Dest.Phone -> realOrDemo("phone", "phone", Dest.PhoneDemo)
-        Dest.Maps -> screen = Dest.Split              // the cockpit's own map and music; Google Maps navigates behind it
-        else -> screen = d
-    }
+    fun go(d: Dest) { open(d.name) }
 
     // Meg (docs/VOICE.md): she changes screens, volume and music in here; Maps, calls and YouTube Music she hands to their apps.
     // A launcher is never "finished" by BACK: from a sub-screen it goes Home, on Home it does nothing. Finishing the activity cleared the
@@ -364,22 +368,25 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // and the app if it is behind another, to the front: changing the screen here would make her skip that.
     // A place the open map cannot find (or look up without internet) goes to Google Maps, as before there was a map.
     val megNavigator = remember { dev.kuntal.cockpit.source.OpenMapsNavigator(openMaps) { wake(); quick = false } }
+    val lastOpened = remember { booleanArrayOf(true) }               // what Meg's last "open ..." really did
     val host = object : MegHost {
         override val navigator get() = megNavigator
+        override val themeNames get() = ThemeChoices.all.map { it.name }
+        // true only once the store holds it: what she says follows what the screen will draw
+        override fun setTheme(name: String) = ThemeChoices.all.firstOrNull { it.name == name }
+            ?.let { t -> vm.settings.update { it.copy(theme = t.id) }; vm.settings.flow.value.theme == t.id } ?: false
         override fun openScreen(screen: String) {
             wake()
             quick = false
-            when (screen) {
-                "radio" -> realOrDemo("radio", "radio", Dest.RadioDemo)
-                else -> Dest.entries.firstOrNull { it.name.equals(screen, ignoreCase = true) }?.let { go(it) }
-            }
+            // "change the theme", "wake phrases": Settings on that page (key() below rebuilds it on the new page)
+            val page = if (screen.startsWith("settings/")) SettingsPage.byKey(screen.substringAfter('/')) else null
+            page?.let { settingsPage = it }
+            lastOpened[0] = open(if (screen.startsWith("settings/")) "settings" else screen)
         }
+        override val opened get() = lastOpened[0]
         override val volumeMax get() = volume.max
         override fun setVolume(level: Int) = volume.set(level)          // Meg already speaks the unit's own scale (PlanContext.volumeMax)
-        override fun stepVolume(step: Int) {
-            val scaled = Math.round(step * volume.max / 30f).let { if (it == 0) step.coerceIn(-1, 1) else it }      // at least one notch
-            volume.set(volume.level.value + scaled)
-        }
+        override fun stepVolume(step: Int) = volume.set(ShellNav.stepped(volume.level.value, step, volume.max))
         override fun mute(on: Boolean) = volume.setMuted(on)
         // only true when it reached a player: Meg must not say "Paused." to nobody (data/MegMedia.kt)
         override fun media(op: MediaOp): Boolean = dev.kuntal.cockpit.data.MegMedia.media(data.media, op)
@@ -387,14 +394,16 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override fun playSearch(query: String, pkg: String): Boolean = dev.kuntal.cockpit.data.MegMedia.playSearch(data.media, query, pkg)
         override val inFront get() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         override val onSplit get() = screen == Dest.Split
-        override fun car() = MegCar.car(live.value, data)
-        override fun fuel() = MegCar.fuel(data)
-        override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean = MegCar.log(data, litres, rupees, odoKm)
-        override fun service() = MegCar.service(data, canbox.value?.odometerKm)
-        override fun markServiced(item: String): Boolean = MegCar.markServiced(data, item, canbox.value?.odometerKm)
-        override fun clockSet(): Boolean = WallClock.plausible(System.currentTimeMillis())
-        override fun drive() = DriveScore.facts(data.trips.all(), System.currentTimeMillis(), ZoneId.systemDefault())
-        override fun playing() = MegCar.playing(data)
+        // the car half is one class (MegCar.kt), so the everyday tests run what the app runs
+        private val carHost = CarHost(data, { live.value }, { canbox.value })
+        override fun car() = carHost.car()
+        override fun fuel() = carHost.fuel()
+        override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean = carHost.logFuel(litres, rupees, odoKm)
+        override fun service() = carHost.service()
+        override fun markServiced(item: String): Boolean = carHost.markServiced(item)
+        override fun clockSet(): Boolean = carHost.clockSet()
+        override fun drive() = carHost.drive()
+        override fun playing() = carHost.playing()
     }
     meg.host = host
     val megHooks = remember(meg) {
@@ -424,6 +433,17 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     fun toggleNight() = when (settings.nightLook) {
         NightLook.Always, NightLook.Never -> vm.settings.update { it.copy(nightLook = if (nightColours) NightLook.Never else NightLook.Always) }
         else -> { flipped = if (flipped == flipKey) null else flipKey; notice = nightNotice(settings.nightLook, !nightColours, flipped != null) }
+    }
+    // "Display over other apps", offered once, after Android hid a screen Meg started from behind another app (FrontAccess)
+    val startBlocked by UiStarts.blocked.collectAsStateWithLifecycle()
+    var frontOffer by remember { mutableStateOf(false) }
+    LaunchedEffect(startBlocked, screen) {
+        val onScreen = screen != Dest.Boot && screen != Dest.Standby       // not over the splash or the standby clock
+        if (onScreen && !DebugHooks.snapshot && FrontAccess.shouldOffer(ctx, startBlocked)) frontOffer = true
+    }
+    fun answerFrontOffer(allow: Boolean) {
+        frontOffer = false; FrontAccess.markAsked(ctx)
+        if (allow && !FrontAccess.openPage(ctx)) notice = "No such settings page on this unit"
     }
     val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()     // only Standby keeps what it covers: see below
     LaunchedEffect(screen) { if (screen != Dest.Standby) Dest.entries.filter { it != screen }.forEach { screens.removeState(it.name) } }
@@ -495,7 +515,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         MediaRoute(
                             data.media, volume, eq?.value?.preset,
                             onSound = { screen = Dest.Sound },
-                            onRadio = { realOrDemo("radio", "radio", Dest.RadioDemo) },
+                            onRadio = { open("radio") },
                             onOpenPlayer = { launch("media", "media") },
                             music = music,
                             onGrantAccess = grantMediaAccess,
@@ -539,7 +559,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         askDestination = { if (!meg.askDestination()) meg.begin() },
                     ) { launch("media", "media") }
                     Dest.Boot -> BootScreen { leaveBoot(returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home) }
-                    Dest.Standby -> StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
+                    Dest.Standby -> StandbyScreen(state, canbox, lastTripKm(data)) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
                     else -> NotYet(screen) { home(key = true) }
                 } }
                 // What is open over the screen closes first: Meg, then the quick panel, then a call or coolant card (Decline / OK).
@@ -548,11 +568,16 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 val card = overlay.shown.value.firstOrNull { it.lane == dev.kuntal.cockpit.data.Lane.Card }
                 // Meg's visibility only, collected: reading meg.ui.value here would not recompose when she appears
                 val megUp by remember(meg) { meg.ui.map { it.visible }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
-                if (megUp || quick || card != null) BackHandler {
+                val overScreen = megUp || quick || card != null
+                if (overScreen || frontOffer) BackHandler {
                     when {
+                        frontOffer -> answerFrontOffer(allow = false)
                         meg.ui.value.visible -> meg.cancel()
                         quick -> quick = false
                         card != null -> overlay.dismiss(card)
+                        // Meg closed on her own a moment ago and this handler is not gone yet (it goes at the next frame): the
+                        // BACK is the screen's, not swallowed (it did nothing, and the driver had to press it twice).
+                        else -> home(key = false)
                     }
                 }
                 val chrome = screen != Dest.Boot && screen != Dest.Standby
@@ -575,14 +600,24 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     dockShown = screen != Dest.Parking,
                 )
                 OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss, safety = false)
+                if (frontOffer) FrontAccessCard(onAllow = { answerFrontOffer(allow = true) }, onLater = { answerFrontOffer(allow = false) })
                 MegLayer(meg.ui, onDismiss = { meg.cancel() }, onPick = meg::pick)        // collects inside: a partial transcript recomposes only the layer
                 SafetyLayer(overlay)                                   // a door open while moving shows over Meg too
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
                 // Notices go through the overlay queue: their own lane, clear of the banners, cards, Meg and the quick panel's sliders.
                 // Not during the boot splash (a notice raised at start, "Cockpit restarted after an error", waits for the first real
                 // screen), and the same words asked for again are posted again (notices.seq).
+                // Nor while Meg's layer is up: "No radio app found" raised as she answers ran its 2.5 s out under her caption and was
+                // gone when she closed. It waits and shows, whole, once she has.
                 val booting = screen == Dest.Boot
-                LaunchedEffect(notice, notices.seq, booting) { if (!booting) notice?.let { OverlayBus.post(Overlay.Notice(it)); notice = null } }
+                LaunchedEffect(notice, notices.seq, booting, megUp) {
+                    if (!booting && !megUp) notice?.let { OverlayBus.post(Overlay.Notice(it)); notice = null }
+                }
+                // The test seam: the notice the driver can read now (the pill on screen), not the one waiting to be posted.
+                LaunchedEffect(overlay) {
+                    androidx.compose.runtime.snapshotFlow { overlay.shown.value.firstNotNullOfOrNull { it as? Overlay.Notice }?.text }
+                        .collect { DebugHooks.notice = it }
+                }
             }
         }
     }
@@ -682,6 +717,7 @@ private fun rememberNight(look: NightLook, canbox: State<CanboxState?>): State<B
 }
 
 private const val NIGHT_CHECK_MS = 30_000L
+private val DEST_NAMES = Dest.entries.map { it.name }
 private const val VEIL_MS = 320
 
 /** What the Night tile says when it overrides an automatic look, so the driver knows it will not stay that way. */
@@ -746,4 +782,11 @@ private class GpsWhileShown(private val maps: Lazy<OpenMaps>) {
     fun stop() { wanted = false; if (maps.isInitialized()) maps.value.gps.release(OpenMaps.SCREEN) }
     fun pause() { paused = true; if (maps.isInitialized()) maps.value.gps.release(OpenMaps.SCREEN) }
     fun resume() { paused = false; if (wanted) maps.value.gps.hold(OpenMaps.SCREEN) }
+}
+
+/** The newest trip's distance for Standby, read again whenever a trip is saved (it stayed on the trip before the app started). */
+@Composable
+private fun lastTripKm(data: CockpitData): Double? {
+    val n by dev.kuntal.cockpit.data.StoreChanges.changes.collectAsStateWithLifecycle()
+    return remember(data, n) { data.trips.all().firstOrNull()?.distanceKm }
 }

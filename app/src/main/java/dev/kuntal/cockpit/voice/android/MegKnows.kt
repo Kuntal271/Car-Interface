@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.voice.android
 
 import android.content.Context
+import dev.kuntal.cockpit.ui.shell.InstalledApps
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.FileMemoStore
 import dev.kuntal.cockpit.data.FileNavLog
@@ -38,11 +39,11 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
         if (h?.navigator?.active == false) nav = null
         val s = settings.flow.value
         return PlanContext(
-            lang, contacts = { ContactsReader.read(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
+            lang, contacts = { ContactsReader.read(ctx) }, apps = { InstalledApps.query(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
             car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() }, drive = { h?.drive() },
             memos = { memos.all() }, nowMs = { System.currentTimeMillis() }, zone = TimeZone.getDefault().id,
             temp = s.tempUnit, dist = s.speedUnit, inAppNav = h?.navigator != null,
-            contactsAllowed = ContactsReader.granted(ctx),          // refused, "call Mom" says so instead of "no such contact"
+            contactsAllowed = ContactsReader.granted(ctx), press = s.pressureUnit,  // refused contacts: "call Mom" says so
         )
     }
 

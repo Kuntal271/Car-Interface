@@ -51,6 +51,11 @@ import java.util.concurrent.Executors
 /** What Meg may change inside the cockpit app. The app registers itself while it is composed (CockpitApp). */
 interface MegHost : MegCarHost {
     fun openScreen(screen: String)
+    /**
+     * Whether the last [openScreen] opened anything (false: the unit has no such app and there is no stand-in), so she does not say
+     * it did. A property, not a second open method: a host made by delegation keeps its own openScreen and still answers this.
+     */
+    val opened: Boolean get() = true
     /** Top of the unit's volume scale (what the volume bar shows as "/ max"). */
     val volumeMax: Int
     fun setVolume(level: Int)
@@ -69,6 +74,9 @@ interface MegHost : MegCarHost {
     val onSplit: Boolean get() = false
     /** The cockpit's own map, when it has one: routes go there instead of to Google Maps. Null: Google Maps, as before. */
     val navigator: MegNavigator? get() = null
+    /** The themes Settings > Display offers, by name, and the switch to one ("switch to Midnight theme"). False: not switched. */
+    val themeNames: List<String> get() = emptyList()
+    fun setTheme(name: String): Boolean = false
 }
 
 /**
