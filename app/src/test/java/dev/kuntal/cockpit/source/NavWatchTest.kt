@@ -24,7 +24,7 @@ class NavWatchTest {
 
     private fun sbn(id: Int, title: String, text: String, category: String?): StatusBarNotification {
         val n = Notification.Builder(ctx, "x").setContentTitle(title).setContentText(text).setOngoing(true).setCategory(category).build()
-        return StatusBarNotification(NavGuide.MAPS, NavGuide.MAPS, id, null, Process.myUid(), 0, n, Process.myUserHandle(), null, 0L)
+        return StatusBarNotification(NavGuide.MAPS, NavGuide.MAPS, id, null, Process.myUid(), 0, 0, n, Process.myUserHandle(), 0L)
     }
 
     @Test fun secondOngoingMapsNotificationDoesNotHijackOrClearTheTurn() {
