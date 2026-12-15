@@ -63,10 +63,11 @@ class MegEffects(
 
     /** Handed to another app: Maps, the phone, Messages. */
     private fun handOff(e: Effect, r: Replies): String? = when (e) {
-        is Effect.OpenUrl -> when (launcher.openUrl(e.url, e.pkg, e.fallback)) {
+        is Effect.OpenUrl -> if (inApp(e)) null else when (launcher.openUrl(e.url, e.pkg, e.fallback)) {
             Handoff.NoApp -> r.failed("Maps")
             else -> backToSplit(e.url)
         }
+        Effect.EndNavigation -> { host()?.navigator?.stop(); null }
         is Effect.Call -> when (launcher.call(TaskSpecs.tel(e.number))) {
             Handoff.Done -> null
             Handoff.NeedsTap -> r.needsPermission("calls")
@@ -88,6 +89,18 @@ class MegEffects(
             Handoff.NoApp -> r.failed("YouTube Music")
         }
         else -> null
+    }
+
+    /**
+     * The cockpit's own map takes the route or the search when there is one, and the split screen (map and music) comes to the
+     * front; Google Maps is only the fallback. True when it was taken.
+     */
+    private fun inApp(e: Effect.OpenUrl): Boolean {
+        val h = host() ?: return false
+        val n = h.navigator ?: return false
+        val taken = e.nav?.let { n.navigate(it.destination, it.stops) } ?: e.nearby?.let { n.search(it) } ?: false
+        if (taken && !h.onSplit) cockpit(Effect.OpenScreen("split"), Replies(dev.kuntal.cockpit.voice.core.Lang.En))
+        return taken
     }
 
     /** A route started from the split screen: Maps keeps guiding behind it, and the split screen comes back. Nothing to say. */
