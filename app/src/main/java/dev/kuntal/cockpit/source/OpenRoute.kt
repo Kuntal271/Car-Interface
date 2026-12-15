@@ -4,6 +4,7 @@ import dev.kuntal.cockpit.data.Fetched
 import dev.kuntal.cockpit.data.LatLon
 import dev.kuntal.cockpit.data.MapMath
 import dev.kuntal.cockpit.data.NetFail
+import dev.kuntal.cockpit.data.PlaceQuery
 import dev.kuntal.cockpit.data.Destination
 import dev.kuntal.cockpit.data.Polyline
 import dev.kuntal.cockpit.data.Route
@@ -23,22 +24,52 @@ import java.util.Locale
  * roads, the same data the map draws) and Nominatim for finding a place by name. [get] is the HTTP GET (swapped in tests); it
  * returns the body, or null when there is no connection, and throws [ServerError] on an HTTP error. Blocking: call off the main thread.
  */
-class OpenRoute(private val get: (String) -> String? = ::httpGet) {
+class OpenRoute(private val get: (String) -> String? = ::httpGet, private val pause: (Long) -> Unit = Thread::sleep) {
 
     class ServerError(val code: Int) : IOException("HTTP $code")
 
-    /** Places called [query], nearest to [near] first when it is known. At most [limit]. */
+    /**
+     * Places called [query] around [near] (the car), as a driver says them ([PlaceQuery]: fillers dropped, "petrol pump" asked for as
+     * fuel). A kind of place or an explicit "nearest" is searched in growing circles around the car and sorted closest first; a named
+     * place is asked around the car first (bounded: a 100 km box only biased the ranking, so "airport" from Bengaluru answered Kerala,
+     * Helsinki and Hong Kong), and everywhere only when that has nothing. With no position, everywhere. At most [limit].
+     */
     fun search(query: String, near: LatLon?, limit: Int = SEARCH_LIMIT): Fetched<List<Destination>> {
-        val q = query.trim().take(MAX_QUERY)
-        if (q.isEmpty()) return Fetched.Ok(emptyList())
-        val url = "$NOMINATIM/search?format=jsonv2&addressdetails=0&limit=$limit&q=${enc(q)}"
-        val box = near?.takeIf { it.valid }?.let {
-            // A box of about 100 km around the car. Only a bias, it still let "airport" answer with Kerala, Helsinki and Hong Kong
-            // from Bengaluru, so the box alone is asked first (bounded=1), and everywhere (nearest first) only when it has nothing.
-            "&viewbox=${it.lon - BIAS_DEG},${it.lat + BIAS_DEG},${it.lon + BIAS_DEG},${it.lat - BIAS_DEG}"
-        } ?: return fetch(url) { body -> parsePlaces(body) }
-        val local = fetch("$url$box&bounded=1") { body -> parsePlaces(body) }
-        return if (local is Fetched.Ok && local.value.isEmpty()) fetch("$url$box") { body -> parsePlaces(body) } else local
+        val pq = PlaceQuery.of(query.take(MAX_QUERY))
+        if (pq.text.isEmpty()) return Fetched.Ok(emptyList())
+        val url = "$NOMINATIM/search?format=jsonv2&addressdetails=0&limit=$limit&q=${enc(pq.text)}"
+        val car = near?.takeIf { it.valid } ?: return named(pq, fetch(url) { body -> parsePlaces(body) })
+        val rings = if (pq.nearest) NEAR_RINGS else listOf(BIAS_DEG)
+        var last: Fetched<List<Destination>> = Fetched.Ok(emptyList())
+        for ((i, deg) in rings.withIndex()) {
+            if (i > 0) pause(GAP_MS)                                 // Nominatim's rule: at most one request a second
+            last = fetch("$url${box(car, deg)}&bounded=1") { body -> parsePlaces(body) }
+            if (last !is Fetched.Ok || last.value.isNotEmpty()) break
+        }
+        if (last is Fetched.Ok && last.value.isEmpty() && !pq.kind) {
+            pause(GAP_MS)
+            last = fetch("$url${box(car, BIAS_DEG)}") { body -> parsePlaces(body) }
+        }
+        val sorted = if (pq.nearest) (last as? Fetched.Ok)?.let { Fetched.Ok(it.value.sortedBy { d -> MapMath.distanceM(car, d.at) }) } else null
+        return named(pq, sorted ?: last)
+    }
+
+    /** A box [deg] degrees either side of [p], as Nominatim's viewbox (left, top, right, bottom). */
+    private fun box(p: LatLon, deg: Double) = "&viewbox=${p.lon - deg},${p.lat + deg},${p.lon + deg},${p.lat - deg}"
+
+    /**
+     * A place found inside a bigger one is called by what was asked for: "Phoenix Marketcity" came back as the Starbucks inside it, and
+     * a driver who asked for the mall must see the mall in the list and on the card.
+     */
+    private fun named(pq: PlaceQuery, r: Fetched<List<Destination>>): Fetched<List<Destination>> {
+        if (r !is Fetched.Ok || pq.kind) return r
+        val words = pq.text.lowercase().split(' ').filter { it.length > 1 }
+        fun says(s: String) = words.isNotEmpty() && words.all { it in s.lowercase() }
+        return Fetched.Ok(r.value.map { d ->
+            if (says(d.name)) d else d.detail.split(", ").firstOrNull(::says)?.let { part ->
+                Destination(part, (listOf(d.name) + d.detail.split(", ").filter { it != part }).joinToString(", "), d.at)
+            } ?: d
+        })
     }
 
     /** A driving route from [from] to [to]; [heading] (degrees, when moving) makes the router start the way the car points. */
@@ -69,6 +100,8 @@ class OpenRoute(private val get: (String) -> String? = ::httpGet) {
         private const val SEARCH_LIMIT = 6
         private const val MAX_QUERY = 200
         private const val BIAS_DEG = 0.5
+        private val NEAR_RINGS = listOf(0.03, 0.1, 0.5)          // about 3, 10 and 50 km: the closest of a kind, not the best known
+        private const val GAP_MS = 1_100L
         private const val FULL = 360
         private const val BEARING_SLACK = 60
         private const val TIMEOUT_MS = 10_000
