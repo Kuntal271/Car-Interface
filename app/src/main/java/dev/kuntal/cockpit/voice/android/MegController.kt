@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.speech.SpeechRecognizer
 import dev.kuntal.cockpit.SettingsStore
+import dev.kuntal.cockpit.ui.shell.InstalledApps
 import dev.kuntal.cockpit.data.FileMemoStore
 import dev.kuntal.cockpit.data.FileNavLog
 import dev.kuntal.cockpit.data.NavStart
@@ -436,8 +437,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         // Her idea of the trip was a guess that never learnt when the route ended: the cockpit's own map knows, so it wins.
         if (h?.navigator?.active == false) nav = null
         return PlanContext(
-            lang, contacts = { ContactsReader.read(ctx) },
-            apps = { dev.kuntal.cockpit.ui.shell.InstalledApps.query(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
+            lang, contacts = { ContactsReader.read(ctx) }, apps = { InstalledApps.query(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
             car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() }, drive = { h?.drive() },
             memos = { memos.all() }, nowMs = { System.currentTimeMillis() }, zone = TimeZone.getDefault().id,
             temp = settings.flow.value.tempUnit, dist = settings.flow.value.speedUnit, inAppNav = h?.navigator != null,

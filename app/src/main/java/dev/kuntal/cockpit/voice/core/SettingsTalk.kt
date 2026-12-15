@@ -46,8 +46,8 @@ object SettingsPhrases {
     private fun theme(s: String): MegCommand? {
         val name = RX_THEME.firstNotNullOfOrNull { it.matchEntire(s)?.groupValues?.get(1) }?.trim() ?: return null
         val words = name.split(' ')
-        if (name.isEmpty() || name in NOT_A_THEME || words.size > MAX_THEME_WORDS || words.first() in VERBS) return null
-        return MegCommand.SetTheme(name)
+        val noName = name.isEmpty() || name in NOT_A_THEME
+        return if (noName || words.size > MAX_THEME_WORDS || words.first() in VERBS) null else MegCommand.SetTheme(name)
     }
 
     private const val MAX_THEME_WORDS = 3
@@ -74,8 +74,9 @@ object AppPhrases {
     private fun app(raw: String): String? {
         val n = raw.trim()
         val words = n.split(' ')
-        if (n.isEmpty() || Screens.find(n) != null || n in NOT_APPS || words.size > MAX_APP_WORDS || words.any { it in CAR_PARTS }) return null
-        return n
+        val notAName = n.isEmpty() || n in NOT_APPS || words.size > MAX_APP_WORDS
+        val other = Screens.find(n) != null || words.any { it in CAR_PARTS }        // a screen of the cockpit's own, a part of the car
+        return if (notAName || other) null else n
     }
 
     private val NOT_APPS = setOf("it", "that", "this", "the", "a", "an")

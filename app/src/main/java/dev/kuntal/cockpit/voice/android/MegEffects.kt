@@ -39,7 +39,7 @@ class MegEffects(
         is Effect.OpenScreen, is Effect.SetVolume, is Effect.StepVolume, is Effect.Mute, is Effect.Media, is Effect.Control -> cockpit(e, r)
         is Effect.MarkServiced, is Effect.LogFuel, is Effect.Remember, is Effect.Forget -> record(e, r)
         is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
-        is Effect.OpenApp -> said(launcher.openApp(e.pkg), e.label, r)
+        is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
         is Effect.SetTheme -> withHost(r) { theme(it, e.name, SettingsReplies(r.lang)) }
         else -> handOff(e, r)
     }
@@ -89,7 +89,8 @@ class MegEffects(
             host()?.navigator?.stop()
             if (mapsGuides) { mapsGuides = false; cockpit(Effect.OpenScreen("home"), r); r.navStopped() } else null
         }
-        is Effect.Call -> said(launcher.call(TaskSpecs.tel(e.number)), "the phone", r, tap = r.dialerReady())          // the dialer waits for one tap on Call, not a permission prompt
+        // without the call permission the dialer waits for one tap on Call: not a permission prompt
+        is Effect.Call -> said(launcher.call(TaskSpecs.tel(e.number)), "the phone", r, tap = r.dialerReady())
         is Effect.Message -> said(launcher.message(e.number, e.body), "Messages", r)
         else -> null
     }
@@ -124,17 +125,6 @@ class MegEffects(
         return null
     }
 
-    /** "Switch to Midnight theme": the theme the cockpit has by that name, applied, and said only once it is. */
-    private fun theme(h: MegHost, name: String, s: SettingsReplies): String {
-        val names = h.themeNames
-        val match = names.firstOrNull { it.equals(name, ignoreCase = true) } ?: names.firstOrNull { it.startsWith(name, ignoreCase = true) }
-        return when {
-            match == null -> s.noTheme(Planner.titleCase(name), names)
-            h.setTheme(match) -> s.themeSet(match)
-            else -> s.noTheme(Planner.titleCase(name), names)
-        }
-    }
-
     private inline fun withHost(r: Replies, act: (MegHost) -> String?): String? = host().let { h -> if (h == null) r.appClosed() else act(h) }
 
     /**
@@ -163,4 +153,15 @@ private fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done:
     Handoff.NeedsTap -> tap ?: done()
     Handoff.NoApp -> r.failed(app)
     Handoff.Blocked -> r.blocked(app)
+}
+
+/** "Switch to Midnight theme": the theme the cockpit has by that name, applied, and said only once it is. */
+private fun theme(h: MegHost, name: String, s: SettingsReplies): String {
+    val names = h.themeNames
+    val match = names.firstOrNull { it.equals(name, ignoreCase = true) } ?: names.firstOrNull { it.startsWith(name, ignoreCase = true) }
+    return when {
+        match == null -> s.noTheme(Planner.titleCase(name), names)
+        h.setTheme(match) -> s.themeSet(match)
+        else -> s.noTheme(Planner.titleCase(name), names)
+    }
 }

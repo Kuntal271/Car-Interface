@@ -102,13 +102,6 @@ class TaskLauncher(
         return startInWindow(launch.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
     }
 
-    /** An installed app asked for by name ("open WhatsApp"): in front, in the window when it is a music app and windows are on. */
-    fun openApp(pkg: String): Handoff {
-        if (!canStartUi()) return Handoff.Blocked
-        val launch = try { ctx.packageManager.getLaunchIntentForPackage(pkg) } catch (_: SecurityException) { null } ?: return Handoff.NoApp
-        return if (startInWindow(launch.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))) Handoff.Done else Handoff.NoApp
-    }
-
     /** Two apps side by side (Apps > Side by side, "Hey Meg, split screen"). */
     val splits = SplitLauncher(ctx, window, launch = { i, opts -> launch(i, opts) })
 
