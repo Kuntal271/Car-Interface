@@ -30,9 +30,20 @@ data class HomeLayout(
     val links: List<String> = DEFAULT_LINKS,
     val vitals: List<HomeVital> = DEFAULT_VITALS,
 ) {
-    fun withTile(i: Int, t: HomeTile) = copy(tiles = tiles.toMutableList().also { it[i] = t })
-    fun withLink(i: Int, id: String) = copy(links = links.toMutableList().also { it[i] = id })
-    fun withVital(i: Int, v: HomeVital) = copy(vitals = vitals.toMutableList().also { it[i] = v })
+    // Choosing something another slot already shows swaps the two, so Home never shows the same thing twice (Settings > Home).
+    fun withTile(i: Int, t: HomeTile) = copy(tiles = place(tiles, i, t))
+    fun withLink(i: Int, id: String) = copy(links = place(links, i, id))
+    fun withVital(i: Int, v: HomeVital) = copy(vitals = place(vitals, i, v))
+
+    /**
+     * Exactly the 3 tiles, 5 shortcuts and 2 readings Home has room for, by the same rules as [parse]: extra entries are dropped, and a
+     * hole, an unknown shortcut or a repeat gets a default that is not shown elsewhere. Home draws from this, whatever list it is given.
+     */
+    fun normalised(): HomeLayout = HomeLayout(
+        tiles = fill(DEFAULT_TILES.indices.map { tiles.getOrNull(it) }, DEFAULT_TILES),
+        links = fill(DEFAULT_LINKS.indices.map { i -> links.getOrNull(i)?.takeIf(::validLink) }, DEFAULT_LINKS),
+        vitals = fill(DEFAULT_VITALS.indices.map { vitals.getOrNull(it) }, DEFAULT_VITALS),
+    )
 
     companion object {
         const val APP = "app:"
@@ -52,9 +63,30 @@ data class HomeLayout(
             vitals = slots(vitals, DEFAULT_VITALS) { s -> HomeVital.entries.firstOrNull { it.name == s } },
         )
 
+        /** [list] with [value] in slot [i]; if another slot held [value], it gets what slot [i] had. */
+        fun <T> place(list: List<T>, i: Int, value: T): List<T> {
+            val out = list.toMutableList()
+            val j = list.indexOf(value)
+            if (j >= 0 && j != i) out[j] = list[i]
+            out[i] = value
+            return out
+        }
+
+        /**
+         * Each slot keeps what was stored there if it reads and is not already shown in an earlier slot. A hole (cut short, damaged)
+         * gets its own default when that is not shown elsewhere, else the first default that is free: "Radio,," never shows Radio twice.
+         */
         private fun <T> slots(raw: String?, defaults: List<T>, read: (String) -> T?): List<T> {
             val parts = raw.orEmpty().split(',').map { it.trim() }
-            return defaults.mapIndexed { i, d -> parts.getOrNull(i)?.let(read) ?: d }
+            return fill(defaults.indices.map { i -> parts.getOrNull(i)?.let(read) }, defaults)
+        }
+
+        private fun <T> fill(kept: List<T?>, defaults: List<T>): List<T> {
+            val seen = mutableSetOf<T>()
+            val unique = kept.map { v -> v?.takeIf { seen.add(it) } }
+            return unique.mapIndexed { i, v ->
+                v ?: (listOf(defaults[i]) + defaults).firstOrNull { it !in seen }?.also { seen.add(it) } ?: defaults[i]
+            }
         }
     }
 
@@ -72,9 +104,13 @@ object HomeTiles {
         val urgent = lines.filter { it.state == DueState.Due || it.state == DueState.Soon }
         val first = urgent.minWithOrNull(compareBy({ it.state != DueState.Due }, { it.daysLeft ?: Int.MAX_VALUE }))
         return when {
-            lines.isEmpty() || lines.all { it.state == DueState.Unknown } -> Shortcut("Not set", null, "Service", "Tap to record one")
-            first == null -> Shortcut("OK", null, "Service", "Nothing due soon")
-            else -> Shortcut(urgent.size.toString(), "due", ServiceItems.name(first.item), "Tap for details", accent = true)
+            lines.isEmpty() || lines.all { it.state == DueState.Unknown } -> Shortcut("Not set", null, "No records", "Tap to add one")
+            first == null -> Shortcut("OK", null, "All up to date", "Nothing due soon")
+            // overdue is a warning (amber); only coming up soon is the plain accent
+            else -> Shortcut(
+                urgent.size.toString(), "due", ServiceItems.name(first.item), "Tap for details",
+                accent = true, warn = first.state == DueState.Due,
+            )
         }
     }
 
@@ -94,12 +130,16 @@ object HomeTiles {
     /** The newest scored trip's score, with the week's average when there is more than one scored drive this week. */
     fun driveScore(trips: List<TripRecord>, nowMs: Long, zone: java.time.ZoneId): Shortcut {
         val last = trips.firstNotNullOfOrNull { DriveScore.of(it) }
-            ?: return Shortcut(Fmt.DASH, "/100", "No scored drives yet", "Scores come with each drive")
+            ?: return Shortcut(Fmt.DASH, "/100", "No scores yet", "After each drive")
         val week = DriveScore.week(trips, nowMs, zone)?.takeIf { it.second > 1 }
-        return Shortcut(last.total.toString(), "/100", "${last.grade} drive", week?.let { "Week average ${it.first}" } ?: "Tap for the breakdown")
+        return Shortcut(last.total.toString(), "/100", "${last.grade} drive", week?.let { "Week average ${it.first}" } ?: "Tap for details")
     }
 
+    /** Two app names that do not fit the tile ("Spotify + Google Maps") give way to a plain title rather than be cut mid-word. */
     fun sideBySide(left: String?, right: String?): Shortcut =
-        if (left == null || right == null) Shortcut("2 apps", null, "Side by side", "Set up in Apps")
-        else Shortcut("2 apps", null, "$left + $right", "Opens both")
+        if (left == null || right == null) Shortcut("2 apps", null, "Not set up", "Pick in Apps")
+        else Shortcut("2 apps", null, "$left + $right".takeIf { it.length <= PAIR_CHARS } ?: "Your pair", "Opens both")
+
+    /** About what the tile's title line holds (26 sp condensed in 171 px); HomeTileFitTest measures the fixed words. */
+    private const val PAIR_CHARS = 15
 }

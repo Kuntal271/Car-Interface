@@ -27,6 +27,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -98,6 +99,7 @@ import dev.kuntal.cockpit.ui.screens.DriveHost
 import dev.kuntal.cockpit.ui.screens.DriveScreen
 import dev.kuntal.cockpit.ui.screens.EngineSoundUi
 import dev.kuntal.cockpit.ui.screens.HomeAction
+import dev.kuntal.cockpit.ui.screens.HomeParts
 import dev.kuntal.cockpit.ui.screens.HomeScreen
 import dev.kuntal.cockpit.ui.screens.MediaRoute
 import dev.kuntal.cockpit.ui.screens.MusicApp
@@ -123,6 +125,9 @@ import dev.kuntal.cockpit.ui.shell.Dest
 import dev.kuntal.cockpit.ui.shell.Dock
 import dev.kuntal.cockpit.ui.shell.InstalledApps
 import dev.kuntal.cockpit.ui.shell.OverlayLayer
+import dev.kuntal.cockpit.ui.shell.OverlayBus
+import dev.kuntal.cockpit.ui.shell.SafetyLayer
+import dev.kuntal.cockpit.data.Overlay
 import dev.kuntal.cockpit.ui.shell.StatusBar
 import dev.kuntal.cockpit.ui.shell.TripExport
 import dev.kuntal.cockpit.ui.shell.rememberBrightness
@@ -153,6 +158,8 @@ import java.time.ZonedDateTime
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -193,9 +200,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     var demoCall by remember { mutableStateOf(if (DebugHooks.screen == "phone-call") DemoCall(PhoneDemo.RECENTS[1].contact) else null) }
     var quick by rememberSaveable { mutableStateOf(DebugHooks.screen == "quick") }
     var settingsPage by rememberSaveable { mutableStateOf(startPage) }       // "Edit Home" opens Settings on its Home page
-    // Quick panel > Night: overrides the automatic choice (Settings > Night colours) until the app restarts. It switches the theme's
-    // night palette, the same look the automatic choice uses, instead of dimming the screen with a scrim nobody else knew about.
-    var nightOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }   // kept across a rotation or split screen
     val touch = remember { longArrayOf(SystemClock.elapsedRealtime()) }
     val brightness = rememberBrightness()
     val controls = rememberQuickControls()
@@ -342,6 +346,17 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // BACK closes what is open over the screen first (Meg, the quick panel): it used to change the screen underneath and leave them up.
     BackHandler(enabled = true) { home(key = false) }
     val tasks = remember { TaskLauncher(ctx.applicationContext) }       // YouTube Music from the Media screen (in the window when there is one)
+    fun openShortcut(pkg: String) {
+        if (InstalledApps.launch(ctx, AppEntry("", pkg, ""))) InstalledApps.remember(ctx, pkg) else notice = "That app isn't installed any more"
+    }
+    // Home's side-by-side tile: the saved pair, run as Apps' "last pair" runs it, or Apps to choose one
+    fun splitPair() = io.launch {
+        // after a cold start the app list has not been read yet: read it off the main thread, as Apps does
+        val apps = InstalledApps.lastQuery.ifEmpty { withContext(Dispatchers.IO) { InstalledApps.query(ctx) } }
+        val (l, r) = HomeParts.splitPair(apps, settings.splitLeft, settings.splitRight) ?: return@launch go(Dest.Apps)
+        val out = tasks.splits.split(l.pkg, r.pkg)
+        if (out != SplitOutcome.Windows) notice = SplitReplies(Lang.En).said(SplitResult(out, l.label, r.label))
+    }
     val host = object : MegHost {
         override fun openScreen(screen: String) {
             wake()
@@ -406,7 +421,16 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
 
     val autoNight by rememberNight(settings.nightLook, canbox)
-    val nightColours = nightOverride ?: autoNight
+    // The quick panel's Night tile over an automatic look (Sunset, Lights) flips the colours until that look changes by itself, and
+    // leaves the setting alone: one tap at night must not keep the next night in day colours. Saved as "look:automatic value".
+    var flipped by rememberSaveable { mutableStateOf<String?>(null) }
+    val flipKey = "${settings.nightLook}:$autoNight"
+    LaunchedEffect(flipKey) { if (flipped != null && flipped != flipKey) flipped = null }
+    val nightColours = if (flipped == flipKey) !autoNight else autoNight
+    fun toggleNight() = when (settings.nightLook) {
+        NightLook.Always, NightLook.Never -> vm.settings.update { it.copy(nightLook = if (nightColours) NightLook.Never else NightLook.Always) }
+        else -> { flipped = if (flipped == flipKey) null else flipKey; notice = nightNotice(settings.nightLook, !nightColours, flipped != null) }
+    }
     val palette = remember(settings.theme, nightColours) { ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it } }
     DesignCanvas(palette) {
         CompositionLocalProvider(LocalSettings provides settings) {
@@ -417,12 +441,13 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Home -> HomeRoute(
                         state, content, data.media, canbox, settings.tempUnit, settings.home.tiles,
                         extras = { homeExtras(ctx, data, settings, canbox.value?.odometerKm, clockNow(nowMs)) },
+                        onConnect = { settingsPage = SettingsPage.Connections; screen = Dest.Settings },
                     ) { a ->
                         when (a) {
                             is HomeAction.Go -> go(a.dest)
-                            is HomeAction.Launch -> launch(a.what, a.what)
-                            is HomeAction.OpenApp -> if (!InstalledApps.launch(ctx, AppEntry("", a.pkg, ""))) notice = "That app isn't installed any more"
-                            HomeAction.Split -> go(Dest.Split)
+                            is HomeAction.Launch -> if (!AppLauncher.launch(ctx, a.what)) notice = AppLauncher.notFound(a.what)
+                            is HomeAction.OpenApp -> openShortcut(a.pkg)
+                            HomeAction.Split -> splitPair()
                             HomeAction.Edit -> { settingsPage = SettingsPage.Home; screen = Dest.Settings }
                         }
                     }
@@ -505,7 +530,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     }
                     Dest.Settings -> {
                         val link by remember { derivedStateOf { state.value.link } }        // only a link change recomposes the page
-                        SettingsScreen(settings, link, { change -> vm.settings.update(change) }, settingsPage, meg = megHooks)
+                        // keyed on the page asked for: Edit Home (quick panel) while Settings is already open must still land on Home
+                        key(settingsPage) { SettingsScreen(settings, link, { change -> vm.settings.update(change) }, settingsPage, meg = megHooks) }
                         DisposableEffect(Unit) { onDispose { settingsPage = startPage } }       // the next visit opens where it used to
                     }
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
@@ -516,28 +542,47 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Standby -> StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
                     else -> NotYet(screen) { home(key = true) }
                 }
+                // What is open over the screen closes first: Meg, then the quick panel, then a call or coolant card (Decline / OK).
+                // Composed only while one is open, so it registers after the screen's own handlers (the Home slot chooser has one)
+                // and the newest handler, this one, wins.
+                val card = overlay.shown.value.firstOrNull { it.lane == dev.kuntal.cockpit.data.Lane.Card }
+                // Meg's visibility only, collected: reading meg.ui.value here would not recompose when she appears
+                val megUp by remember(meg) { meg.ui.map { it.visible }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
+                if (megUp || quick || card != null) BackHandler {
+                    when {
+                        meg.ui.value.visible -> meg.cancel()
+                        quick -> quick = false
+                        card != null -> overlay.dismiss(card)
+                    }
+                }
                 val chrome = screen != Dest.Boot && screen != Dest.Standby
                 if (chrome) StatusBar(state, volume.level, onMeg = { meg.begin() }) { quick = !quick }
                 if (chrome && screen != Dest.Parking) Dock(screen) { quick = false; go(it) }      // the parking view uses the whole width (design: no dock)
                 VeilLayer(veil)
                 if (quick && chrome) QuickPanel(
                     brightness, volume, controls, nightColours,
-                    onNight = { nightOverride = !nightColours }, onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
+                    // the tile shows the colours on screen; over an automatic look it flips them only until that look changes
+                    onNight = ::toggleNight,
+                    onStandby = { sleep() }, onSettings = { quick = false; screen = Dest.Settings },
                     onDashcam = { quick = false; launch("dashcam", "dash cam") },
                     onSimulator = {
                         val real = settings.realSource      // the adapter last used: the host is never blank, so it used to be Wi-Fi every time
                         if (settings.source == SourceKind.Simulator) { if (real == null) notice = "Choose an OBD adapter in Settings first" else vm.settings.update { it.copy(source = real) } }
                         else vm.settings.update { it.copy(source = SourceKind.Simulator) }
                     },
-                    onPower = { notice = "The power menu belongs to the unit, not the launcher" },
-                    onNotice = { notice = it }, onClose = { quick = false },
+                    onEditHome = { quick = false; settingsPage = SettingsPage.Home; screen = Dest.Settings },
+                    onNotice = { notice = it }, onClose = { quick = false }, bannerUp = overlay.banner.value != null,
+                    dockShown = screen != Dest.Parking,
                 )
-                OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss)
+                OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss, safety = false)
                 MegLayer(meg.ui, onDismiss = { meg.cancel() }, onPick = meg::pick)        // collects inside: a partial transcript recomposes only the layer
+                SafetyLayer(overlay)                                   // a door open while moving shows over Meg too
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
-                // Not over the boot splash: a notice raised at start ("Cockpit restarted after an error") ran out its time under the
-                // splash and was never seen; it now waits for the first real screen. Screens without the dock centre it on the canvas.
-                if (screen != Dest.Boot) notice?.let { n -> NoticePill(n, notices.seq, wide = !chrome || screen == Dest.Parking) { notice = null } }
+                // Notices go through the overlay queue: their own lane, clear of the banners, cards, Meg and the quick panel's sliders.
+                // Not during the boot splash (a notice raised at start, "Cockpit restarted after an error", waits for the first real
+                // screen), and the same words asked for again are posted again (notices.seq).
+                val booting = screen == Dest.Boot
+                LaunchedEffect(notice, notices.seq, booting) { if (!booting) notice?.let { OverlayBus.post(Overlay.Notice(it)); notice = null } }
             }
         }
     }
@@ -556,29 +601,6 @@ private fun NotYet(d: Dest, onHome: () -> Unit) {
         Txt("This screen isn't part of this version of Cockpit", 22, 30, p.dim, Modifier.padding(top = 8.dp), align = TextAlign.Center)
     }
     PillBtn(444, 480, 280, "Back to Home", onHome, h = 64, ic = Ic.Home, primary = true)
-}
-
-/**
- * The notice pill, bottom centre for [NOTICE_MS]. It floats over the bottom row of cards, so it must read as something on top:
- * a lighter fill than any card, a sky edge and a ring of the background around it (no shadows in this design). A tap on it
- * dismisses it and goes no further: the driver taps what they see, and it used to fall through to the card underneath (Home's
- * Sound and Dash cam shortcuts, Trips' Export). Two lines at most; the bottom edge stays put and a second line grows upward.
- */
-@Composable
-private fun NoticePill(text: String, seq: Int, wide: Boolean, onDismiss: () -> Unit) {
-    val p = LocalPalette.current
-    val dismiss by rememberUpdatedState(onDismiss)
-    LaunchedEffect(text, seq) { delay(NOTICE_MS); dismiss() }        // the same words again show for the full time
-    val (x, w) = if (wide) 0 to DESIGN_W else 24 to CONTENT_W
-    Box(Modifier.at(x, 0).size(w.dp, NOTICE_BOTTOM.dp), contentAlignment = Alignment.BottomCenter) {
-        Box(Modifier.pill(fill = p.bg, border = p.bg).padding(4.dp)) {
-            Row(
-                Modifier.heightIn(min = 56.dp).widthIn(min = 320.dp, max = NOTICE_MAX_W.dp)
-                    .pill(fill = p.s3, border = p.sky.copy(alpha = .55f)).tap(onDismiss).padding(horizontal = 32.dp, vertical = 15.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-            ) { Txt(text, 20, 26, p.text, weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 2) }
-        }
-    }
 }
 
 /** The fade from the boot splash: the background colour over everything, from opaque to clear. Drawn only while it runs. */
@@ -617,7 +639,7 @@ private fun PerfOverlay() {
 @Composable
 private fun HomeRoute(
     state: State<VehicleUiState>, base: HomeContent, media: MediaSource?, canbox: State<CanboxState?>, tempUnit: TempUnit,
-    tiles: List<HomeTile>, extras: () -> Map<HomeTile, Shortcut>, onAction: (HomeAction) -> Unit,
+    tiles: List<HomeTile>, extras: () -> Map<HomeTile, Shortcut>, onConnect: () -> Unit, onAction: (HomeAction) -> Unit,
 ) {
     // Service, mileage, last trip and the side-by-side pair read files and the app list: once per visit to Home, off the main thread.
     val latestExtras = rememberUpdatedState(extras)
@@ -633,7 +655,7 @@ private fun HomeRoute(
     val elapsed = remember { { playing.value?.positionSec ?: 0 } }
     HomeScreen(
         state, content, onAction, onPrev = { media?.prev() }, onPlayPause = { media?.toggle() }, onNext = { media?.next() },
-        elapsed = if (DebugHooks.snapshot) null else elapsed,
+        elapsed = if (DebugHooks.snapshot) null else elapsed, onSplitPair = { onAction(HomeAction.Split) }, onConnect = onConnect,
     )
 }
 
@@ -660,12 +682,15 @@ private fun rememberNight(look: NightLook, canbox: State<CanboxState?>): State<B
 }
 
 private const val NIGHT_CHECK_MS = 30_000L
-private const val NOTICE_MS = 2_500L
-private const val NOTICE_BOTTOM = 760                 // the pill's outer ring ends here: 16 px above the cards' bottom edge
-private const val NOTICE_MAX_W = 880                  // longer notices wrap to a second line instead of crossing both columns
-private const val DESIGN_W = 1280
-private const val CONTENT_W = 1120                    // the content area beside the dock (24 .. 1144)
 private const val VEIL_MS = 320
+
+/** What the Night tile says when it overrides an automatic look, so the driver knows it will not stay that way. */
+private fun nightNotice(look: NightLook, night: Boolean, overridden: Boolean): String {
+    val colours = if (night) "Night colours" else "Day colours"
+    if (!overridden) return "$colours: back to automatic"
+    val until = when { look == NightLook.Headlights -> "the headlights change"; night -> "sunset"; else -> "sunrise" }
+    return "$colours until $until"
+}
 
 /** The words on the Home tiles that come from the app's own records. Off the main thread: it reads the stores and the app list. */
 private fun homeExtras(ctx: android.content.Context, data: CockpitData, s: Settings, odoKm: Int?, nowMs: Long): Map<HomeTile, Shortcut> {

@@ -78,11 +78,6 @@ class ComponentBreakerTest {
         android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 1f)
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(FRAME_MS))
-        // Compose caches its main-thread dispatcher (and with it the Choreographer of the first test) in a ThreadLocal; Robolectric
-        // resets the Choreographer between tests, so from the second test on no frame would ever reach the Recomposer.
-        val f = Class.forName("androidx.compose.ui.platform.AndroidUiDispatcher").getDeclaredField("currentThread")
-        f.isAccessible = true
-        (f.get(null) as ThreadLocal<*>).remove()
     }
 
     @After fun tearDown() {
@@ -93,6 +88,7 @@ class ComponentBreakerTest {
     // ------------------------------------------------------------------ harness
 
     private fun show(palette: Palette = FordPalette, settings: Settings = Settings(), content: @Composable () -> Unit) {
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
         val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         controller = c
         c.get().setContent {

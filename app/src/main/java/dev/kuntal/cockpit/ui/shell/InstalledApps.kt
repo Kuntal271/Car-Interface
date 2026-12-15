@@ -13,6 +13,7 @@ import dev.kuntal.cockpit.data.RecentApps
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import java.util.concurrent.ConcurrentHashMap
 
 /** Reads the launchable apps from the package manager. The list logic itself (ordering, search) lives in [AppIndex]. */
 object InstalledApps {
@@ -33,10 +34,46 @@ object InstalledApps {
         return AppIndex.visible(all, own = ctx.packageName).also { lastQuery = it }
     }
 
+    /**
+     * Opens the activity the tile stands for (an app with two launcher icons has two tiles), else the package's own launch intent
+     * (Home shortcuts know only the package). Any refusal (not installed, a SecurityException on some ROMs) is false, never a crash.
+     */
     fun launch(ctx: Context, app: AppEntry): Boolean {
-        val i = ctx.packageManager.getLaunchIntentForPackage(app.pkg) ?: return false
-        return try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) { false }
+        if (app.activity.isNotBlank()) {
+            val exact = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(app.pkg, app.activity)
+            if (start(ctx, exact)) return true
+        }
+        val i = try { ctx.packageManager.getLaunchIntentForPackage(app.pkg) } catch (_: Exception) { null } ?: return false
+        return start(ctx, i)
     }
+    private fun start(ctx: Context, i: Intent): Boolean =
+        try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) { false }
+
+    /** Reading the whole app list goes on the IO pool, never [iconDispatcher]: it would hold up the icons the screen is waiting for. */
+    val queryDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+    private val labels = ConcurrentHashMap<String, String>()
+
+    /** An app's name if it is already known (cache or the last full query): cheap enough for the first frame. */
+    fun cachedLabel(pkg: String): String? = labels[pkg] ?: lastQuery.firstOrNull { it.pkg == pkg }?.label
+
+    /**
+     * An app's own name, read from the package manager when it is not known yet (a Home shortcut on a cold start, before Apps was
+     * ever opened). Null when the app is not installed: the caller shows that, never a fragment of the package name.
+     * Call off the main thread ([iconDispatcher], with the icon).
+     */
+    fun label(ctx: Context, pkg: String): String? {
+        cachedLabel(pkg)?.let { return it }
+        val pm = ctx.packageManager
+        return try {
+            val raw = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            AppIndex.cleanLabel(raw, fallback = pkg).also { labels[pkg] = it }
+        } catch (_: Exception) { null }          // NameNotFoundException (not installed), or a package manager that throws
+    }
+
+    /** Whether [pkg] is installed now (a removed shortcut app shows as such). Call off the main thread. */
+    fun isInstalled(ctx: Context, pkg: String): Boolean =
+        try { ctx.packageManager.getApplicationInfo(pkg, 0); true } catch (_: Exception) { labels.remove(pkg); false }
 
     private val icons = object : LruCache<String, ImageBitmap>(96) {}      // 96 icons at 112 px is about 5 MB
 

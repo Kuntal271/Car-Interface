@@ -82,6 +82,7 @@ class MediaShots {
     private val noMusic = MusicApp(installed = false, library = null, onShow = {}, onGet = {})
 
     private fun shot(dir: String, name: String, palette: Palette, content: @Composable () -> Unit) {
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
         val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         c.get().setContent { DesignCanvas(palette) { content() } }
         shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)

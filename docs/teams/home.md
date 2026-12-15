@@ -1,0 +1,153 @@
+# Team home: report
+
+Home and the shell around every screen: the status bar, the dock, BACK and HOME, the quick panel, overlays and notices, Home's
+editing (Settings > Home), the app launcher, volume and trip export. Three rounds of break, fix and review, run as a PM, a senior
+designer working from real screenshots (1280x800 canvas and the S24 phone, day, night and Midnight), an architect who audited the
+state and reviewed the rules, two engineers (Home; shell and overlays) and two QA breakers (a Robolectric monkey on the UI, hostile
+JVM tests on the data). The lead wired everything that lives in CockpitApp.kt.
+
+Tests that pin the breaks: `ui/home/HomeBreakTest.kt` and `HomeStormTest.kt`, `ui/shell/ShellHostileTest.kt`, `ShellBreakR2Test.kt`,
+`ShellStormR2Test.kt`, `data/HomeHostileTest.kt`, plus the engineers' own tests (`ui/screens/HomeScreenTest.kt`, `HomeFirstRunTest.kt`,
+`HomeTileFitTest.kt`, `HomePartsTest.kt`, `data/HomeLayoutSwapTest.kt`, `HomeCopyTest.kt`, `ui/shell/OverlayLanesTest.kt`,
+`OverlayExpiryTest.kt`, `OverlayBusTest.kt`, `OverlayPlacementTest.kt`, `QuickPanelLayoutTest.kt`, `SystemVolumeStateTest.kt`,
+`AppLaunchTest.kt`, `monkey/HomeChooserBackTest.kt`, `monkey/StandbyWakeTest.kt`). All paths under `app/src/test/java/dev/kuntal/cockpit/`.
+
+## What broke, and its test
+
+The first screen
+
+| What the driver saw | Why | Test |
+| --- | --- | --- |
+| Home crashed (the launcher's start screen) with a stored layout of 4 tiles, 6 shortcuts or 3 readings; holes with 0 or an unknown id | `TILE_X[i]` etc. indexed by the stored list; only `HomeLayout.parse` enforced the counts | `HomeBreakTest` (oversized, empty, unknown) |
+| The Radio tile, a default, said "No radio app found" on every device, the demo included | `Launch("radio")` had no case in AppLauncher | `HomePartsTest`, `HomeScreenTest` (radio in demo) |
+| "Side by side" opened the cockpit's Maps & music, not the saved app pair it promised | the tile sent the Maps & music action | `HomeScreenTest.sideBySideOpensTheSavedPairAndOtherwiseApps` |
+| Play / Prev / Next did nothing with no media session ("Open Media" fallback never ran) | the callbacks were never null | `HomeScreenTest` (transport with and without a source) |
+| "Engine off" with no OBD data at all | the text read only rpm | `HomePartsTest` (engine text) |
+| "-727,379,968 rpm", "≈ -66 km range", "0.00 bar" for unknown boost, "0:-5" | integer overflow, no clamping, `?: 0.0` before formatting | `HomeBreakTest` (absurd numbers) |
+| A 500-character tile value painted over the Fuel card | ValueUnit measured with no width limit | `HomeBreakTest` |
+| App shortcuts read "music", "maps" after every cold start | the label came from an app list empty until Apps was opened | `HomeScreenTest`, `AppLaunchTest` |
+| "Radio,," in storage became Radio, Radio, Climate | holes were filled from defaults already used | `HomeHostileTest` |
+| Climate "– °C" for a NaN set point | no finite check | `HomeHostileTest` |
+| The same tile could sit in two slots | Settings > Home replaced, never swapped | `HomeLayoutSwapTest` |
+| Tile copy cut off ("Maps / Navigation / Maps", "– MHz / Radio") | copy never measured | `HomeTileFitTest` (real fonts) |
+
+Overlays and banners
+
+| What the driver saw | Why | Test |
+| --- | --- | --- |
+| A timed banner could stay up forever | the expiry timer waited for one expiry only | `OverlayExpiryTest` |
+| An incoming call hidden up to 30 s behind an older low-battery banner | equal priority: the oldest won | `HomeHostileTest.anIncomingCallIsNotHiddenBehindAnOlderBatteryBanner` |
+| Low fuel expired unseen behind low battery; volume feedback vanished while any banner was up | one slot for every overlay; clocks ran while hidden | `OverlayLanesTest` |
+| An acknowledged coolant warning came back after one dropped reading | a null sample cleared the latched state | `OverlaysTest`, `OverlayLanesTest` |
+| Low fuel flashed 4 times in 9 samples at 12 %; one NaN sample swallowed it | no hysteresis; NaN stored as the previous value | `HomeHostileTest`, `HomeBreakTest.lowFuelStillWarnsAfterOneSampleThatWasNotANumber` |
+| A call or a door banner lost in a burst of 8 notices | the bus kept 8 and dropped the oldest | `HomeBreakTest` burst tests, `OverlayBusTest` |
+| A coolant OK tap landing just after a call arrived hung up the call; a Decline on a call that left declined the next | dismiss acted on whatever was on top, then on the kind | `HomeHostileTest`, `ShellBreakR2Test.aButtonOnACallThatAlreadyLeftNeverDeclinesTheNextCall` |
+| Banners passed taps through to the shortcut under them | no touch handling on the banner | `OverlayPlacementTest` |
+| The safety banner clipped the speed digits; Meg's scrim dimmed it | 100 px tall; drawn under Meg | `ShellBreakR2Test.megNeverCoversTheSafetyBanner` |
+| The low-battery banner promised the unit would sleep (nothing does) and restarted its 30 s on every 0.1 V | copy; `distinctUntilChanged` on the voltage | `OverlayLanesTest` |
+| The notice pill covered fuel/battery banners, Meg's caption, the coolant OK button and Trips' Export/Delete | a fixed pill drawn over everything at y 700 | `OverlayPlacementTest` |
+| Overlay state lost on a rebuild: an acknowledged coolant card came back full screen | plain `remember` | `OverlayLanesTest` (recreation tests) |
+
+The shell
+
+| What the driver saw | Why | Test |
+| --- | --- | --- |
+| BACK or HOME out of Standby: asleep again within 10 s | keys never restarted the idle clock | `StandbyWakeTest` (now really fails without the fix; see below) |
+| A test's 5-minute standby put every later UI test to sleep | the shared settings store was never reset | (StandbyWakeTest tears down) |
+| Mute did nothing on a unit without a stream mute; stuck muted without an AudioManager | no fallback | `ShellHostileTest` |
+| The Mute tile could show the wrong state; each volume step recomposed the panel | muted was not observable | `SystemVolumeStateTest` |
+| A dock tap with the quick panel open only closed the panel | the backdrop covered the dock | `HomeBreakTest.aDockTapWithTheQuickPanelOpenOpensThatScreen`, `QuickPanelLayoutTest` |
+| On Parking, a tap beside the panel pressed Exit | the backdrop stopped where the dock would be | `ShellBreakR2Test.aTapBesideTheQuickPanelOnParkingNeverPressesExit` |
+| BACK closed the hidden Home slot chooser instead of the quick panel or Meg on top of it | the chooser's handler registered last | `ShellBreakR2Test` (two BACK tests), `HomeChooserBackTest` |
+| Edit Home in the quick panel did nothing while Settings was already open | Settings keeps its page | `ShellBreakR2Test.editHomeInTheQuickPanelOpensSettingsHomeEvenFromSettings` |
+| "Power menu" in the quick panel only said it did not work | a dead control | (replaced) |
+| Night in the quick panel laid a black 45 % scrim over everything, amber warnings included | a second, hidden night mode | `HomeBreakTest.nightChosenInTheQuickPanelAgreesWithSettings`, `ShellStormR2Test` |
+| Dash cam opened the selfie camera from Home and failed from the quick panel | two ids | `AppLaunchTest` |
+| Two exports in one minute: the second overwrote the first; a stream could leak | name to the minute; no `use` | `ShellHostileTest` |
+| An app with two launcher icons always opened the first | `AppEntry.activity` ignored | `ShellHostileTest` |
+
+## What we fixed and how
+
+- Home draws from `HomeLayout.normalised()` (exactly 3 tiles, 5 shortcuts, 2 readings; unknown links replaced); Settings.sanitized
+  normalises what is stored as well. Choosing an item already in another slot swaps the two.
+- Tiles say what they do and do what they say: Radio goes to the demo radio (demo) or to Settings > Home ("No radio app / Tap to
+  replace") on a real unit, Maps goes where the dock's Maps goes, Side by side runs the saved pair or opens Apps.
+- Overlays live in lanes (bottom banners, hint, toasts, notices, cards, safety). Each lane shows its best overlay at the same time
+  as the others; a timed overlay's clock runs only while it is on screen (and stops while the quick panel covers toasts); dismiss
+  acts on the exact card tapped; banners take the touches that land on them and dismiss only after 1.5 s on screen. The bus keeps
+  the newest post per kind for every host. Coolant, battery and fuel memory survive a rebuild.
+- Notices go through the overlay queue in their own band (y 480-536), the one band that touches no banner, card, Meg's caption or
+  the quick panel's sliders; the same words again show for the full 2.5 s.
+- The safety banner (door open while moving, coolant still high) is 76 px tall and draws above Meg.
+- BACK closes what is open over the screen first (Meg, quick panel, a call or coolant card), then the screen's own things (the slot
+  chooser), then goes Home. The late handler is composed only while something is open, so it is always the newest.
+- The quick panel: Night flips the colours through the night palette (no scrim); Edit Home replaces Power menu; the backdrop leaves
+  the dock alone, and covers the full width on Parking; it opens below a safety banner and never jumps while open.
+- SystemVolume's mute is snapshot state with a volume-0 fallback; AppLauncher and InstalledApps catch every launch failure, open the
+  activity on the tile and resolve labels off the main thread.
+
+## UI and UX changes, with the reasoning
+
+- **First run** (no adapter, nothing playing): it used to look broken (bright dashes with units, a dead player, "Engine off").
+  Now the right column shows dim dashes with no units, no Gear pill, and a Speed card that says "Tap to connect the OBD adapter"
+  and opens Settings > Connections. The media card shows one "Open Media" button and a dimmed disc instead of 0:00/0:00 and dead
+  transport. Reason: the first thing a new owner sees must say what to do, not look like a fault.
+- **Media card**: title, byline and times moved up (240 / 284 / 332) so the byline and Devanagari matras clear the progress bar;
+  the title steps 56 / 46 / 40 before it is cut; tracks over an hour read h:mm:ss; a live stream says "Live" with no clock.
+- **Tiles**: copy rewritten and measured in the real fonts (no "Maps / Navigation / Maps"); loading shows "… / Loading" once; an
+  overdue service is amber; an uninstalled app's shortcut is a dimmed "Not installed" (amber "Missing" in Settings > Home) and a
+  tap opens Settings > Home to replace it.
+- **Touch targets**: Edit Home is 200 x 42 (all the room between the tile row and the shortcut row; the quick panel's Edit Home is
+  the large route), Meg's mic 76 x 56 around the same 58 x 38 pill.
+- **Night in the quick panel**: with Settings at Always or Never it flips the stored look; with Sunset or Lights (the default) it
+  flips the colours only until that look changes by itself, with a notice ("Night colours until sunset"), and leaves the setting
+  alone. Before: a hidden black scrim; after round 1, a stored Never/Always that kept the next night in day colours. A process
+  restart drops a temporary flip (it returns to automatic), which we judged right for a temporary override.
+
+## Decisions and their reasons
+
+- Radio with demo data off opens Settings > Home rather than failing on every tap: no unit can start a radio app yet.
+- Edit Home's tap target stays 42 px tall: 56 px would overlap the shortcut row; the quick panel tile is the large target.
+- Low fuel / battery banners take taps but only dismiss after 1.5 s, so a mis-tap aimed at a shortcut cannot remove the
+  once-per-refill fuel warning unseen.
+- Fuel and battery banners stay under Meg's card (they would cover her orb); only the safety lane draws over her.
+
+## What is still weak
+
+- **The full unit suite has order-dependent failures in our Robolectric classes** (HomeBreakTest, HomeStormTest, HomeScreenTest,
+  ShellBreakR2Test, ShellStormR2Test: taps never apply, "the quick panel never opened", "wedged: the dock no longer changes the
+  screen"). Every one of these classes passes alone and with the rest of our area. They fail only when they run after
+  `ui/components/ComponentBreakerTest` in the shared test JVM, the same place and symptom as the known `ui.voice.MegMarkTest`
+  failure. ComponentBreakerTest clears Compose's cached main-thread dispatcher (`AndroidUiDispatcher.currentThread`) in its setUp;
+  classes that do it and classes that do not disagree about which Choreographer the dispatcher (and the global snapshot manager)
+  are bound to, so whichever kind runs later wedges. Proven pieces: our StandbyWakeTest leaked standby = 5 min to every later class
+  (fixed); flushing snapshot notices in MonkeyHarness fixed our classes but broke the monkey classes that run before them (reverted).
+  The real fix is one shared JUnit rule (or MonkeyHarness.start) that resets the Compose globals the same way for every class.
+- No screenshot regression test covers the overlay lanes, the notice band or quick panel + banner combinations; the designer
+  reviewed Home and Settings > Home only (round 2), not the shell states after Engineer A's changes.
+- Home's record tiles (last trip, mileage, drive score) are read once per visit: they flash "Loading" on return and do not update
+  when a trip ends while Home is showing (needs HomeRoute to watch the stores; it lives in CockpitApp).
+- Answer and Decline on the call card both just dismiss; reverse and shift-up overlays are never posted in production.
+- On the S24 the 1280 x 800 canvas is letterboxed and 1 design px is about 0.45 dp, so 56 px targets are about 25 dp: no phone
+  layout scale exists (a DesignCanvas decision, not ours).
+
+## Touched outside my area
+
+- `CockpitApp.kt`: wiring only. Home actions (side-by-side pair, shortcut recents, `onConnect`, `onSplitPair`), the quick panel
+  (Night toggle and its notice, Edit Home, `bannerUp`, `dockShown`), notices posted to `OverlayBus`, `SafetyLayer` after MegLayer,
+  the late BackHandler (Meg / quick panel / card), `key(settingsPage)` around SettingsScreen, the dash cam id. Merges with the
+  integration kept its `home()` / `wake()`, standby speed hold and lazy split map.
+- `data/Settings.kt`: one line, `home = home.normalised()` in `sanitized()`.
+- Test files outside our own: `HomeBreakTest` night test reworded to the new behaviour; `ShellBreakR2Test` setup updated for the
+  notice lane and Parking's new copy; `StandbyWakeTest` resets the shared settings and Meg after itself.
+
+## Requests to other teams
+
+- **Lead / core (tests)**: a shared rule that resets Compose's `AndroidUiDispatcher.currentThread` (and idles the main looper) before
+  every Robolectric class, or MonkeyHarness doing it in `start()`, so classes stop depending on the order they run in (see above).
+- **Lead (CockpitApp)**: refresh Home's record tiles when the trip, fuel or service stores change; wire Answer (open the call) and
+  the reverse overlay or delete them; make BACK on Standby return where a tap does (`returnTo`), as before the integration.
+- **Settings**: show in Settings > Display when the quick panel has flipped the night colours for now.
+- **Design (DesignCanvas)**: a phone layout scale for the S24 demo, or a written decision that the head-unit layout is the demo.
+- **Trips**: the Last-trip tile's time ignores the 12-hour clock setting (`data/Trips.kt` calls the 24 h `Fmt.clock`).
+- **Fuel / range**: Home's range and the low-fuel banner should use the logged km/L when there is one, the same number in both.
