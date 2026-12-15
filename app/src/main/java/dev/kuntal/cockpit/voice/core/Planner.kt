@@ -216,9 +216,8 @@ object Planner {
     }
 
     private fun pickNumber(q: Question.PickNumber, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
-        val n = text.lowercase()
         val num = (a as? MegCommand.Pick)?.index?.let { q.contact.byType().getOrNull(it) }
-            ?: q.contact.numbers.firstOrNull { p -> TYPE_WORDS[p.type].orEmpty().any { it in n } }
+            ?: SpokenNumberType.of(text)?.let { t -> q.contact.numbers.firstOrNull { it.type == t } }
             ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichNumber(q.contact), r.hintNumber(q.contact), q)
         return Outcome.Done(listOf(Effect.Call(num.number)), r.calling(q.contact.name, num.type))
     }
@@ -256,8 +255,37 @@ object Planner {
     fun titleCase(s: String) = s.trim().split(' ').filter { it.isNotEmpty() }
         .joinToString(" ") { w -> if (w in ACRONYMS) w.uppercase() else w.replaceFirstChar { it.uppercase() } }
     private val ACRONYMS = setOf("atm", "hp", "mg", "itc", "ub", "hsr", "btm", "jp", "iit", "iim")
+}
 
-    private val TYPE_WORDS = mapOf(
+/**
+ * The kind of number named in an answer to "mobile or office?". "Mobile nahi, office" and "not the mobile, the office" name the
+ * office: a type word with a no right after it (or a not before it) is the one not wanted, and of the rest the last one said wins,
+ * as a driver who corrects themselves says the right one last. Whole words only: "network" is not "work".
+ */
+object SpokenNumberType {
+    fun of(text: String): NumberType? {
+        val w = text.lowercase().replace(NOT_A_LETTER, " ").trim().split(' ')
+        return WORDS.flatMap { (type, names) -> names.flatMap { name -> wanted(w, name.split(' ')).map { it to type } } }
+            .maxByOrNull { it.first }?.second
+    }
+
+    /** Where [name] is said in [w] and not turned down. */
+    private fun wanted(w: List<String>, name: List<String>): List<Int> =
+        w.indices.filter { i -> w.subList(i, minOf(w.size, i + name.size)) == name && !negated(w, i, i + name.size) }
+
+    /** "mobile nahi", "mobile wala nahi", "not mobile", "not the mobile". */
+    private fun negated(w: List<String>, start: Int, end: Int): Boolean {
+        val after = w.drop(end).dropWhile { it in FILLER }.firstOrNull()
+        val before = w.take(start).dropLastWhile { it in FILLER }.lastOrNull()
+        return after in AFTER_NO || before in BEFORE_NO
+    }
+
+    private val NOT_A_LETTER = Regex("[^\\p{L}\\p{M}\\p{N}]+")
+    private val FILLER = setOf("the", "a", "that", "one", "wala", "wali", "wale", "number", "pe", "par")
+    private val AFTER_NO = setOf("nahi", "nahin", "not", "mat", "नहीं", "नही")
+    /** Only "not": "no, the office" and "office nahi, mobile" put their no before the one that is wanted. */
+    private val BEFORE_NO = setOf("not")
+    private val WORDS = mapOf(
         NumberType.Mobile to listOf("mobile", "cell", "personal", "मोबाइल"),
         NumberType.Work to listOf("work", "office", "ofis", "ऑफिस", "दफ्तर"),
         NumberType.Home to listOf("home", "ghar", "landline", "घर"),
