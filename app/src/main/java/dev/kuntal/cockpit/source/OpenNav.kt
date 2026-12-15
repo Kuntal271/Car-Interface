@@ -160,7 +160,9 @@ class OpenNav(
      */
 
     private fun route(to: Destination, rerouteOf: Route?) {
-        val from = fix
+        // No fix yet (a trip asked for from another screen, the GPS just woken): the phone's last known position starts the route
+        // now; if it was stale the first fixes put the car off it, and the usual reroute corrects it.
+        val from = fix ?: lastKnown()?.takeIf { it.valid }?.let { GeoFix(it.lat, it.lon) }
         if (from == null) { _state.value = NavState.Planning(to, waitingForGps = true); return }
         routing?.cancel()
         routedAt = clock()
