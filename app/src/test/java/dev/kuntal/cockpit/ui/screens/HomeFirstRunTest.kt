@@ -47,6 +47,7 @@ class HomeFirstRunTest {
 
     private fun host(sample: VehicleSample?, content: HomeContent = HomeContent.EMPTY, connect: Boolean = true) {
         ctl?.let { it.pause().stop().destroy(); idle(16) }
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()      // an earlier Compose test can leave the main dispatcher asleep
         val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         ctl = c
         val s = mutableStateOf(VehicleUiState(sample = sample))

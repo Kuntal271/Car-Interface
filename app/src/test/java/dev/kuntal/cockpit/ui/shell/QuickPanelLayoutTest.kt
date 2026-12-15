@@ -37,6 +37,7 @@ class QuickPanelLayoutTest {
     private fun idle(ms: Long = 300) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
 
     private fun open(dockShown: Boolean): ComponentActivity {
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()      // an earlier Compose test can leave the main dispatcher asleep
         val a = Robolectric.buildActivity(ComponentActivity::class.java).setup().also { c = it }.get()
         a.setContent {
             DesignCanvas {

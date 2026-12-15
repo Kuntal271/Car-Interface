@@ -33,6 +33,7 @@ class ShellStormR2Test {
     private val store get() = SettingsStore.get(ctx)
 
     @Before fun setUp() {
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()      // an earlier Compose test can leave the main dispatcher asleep
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(MonkeyHarness.FRAME_MS))
         store.update { Settings(spokenAlerts = false, nightLook = NightLook.Never) }

@@ -57,6 +57,8 @@ class HomeScreenTest {
         idle()
     }
 
+    @org.junit.Before fun setUp() = dev.kuntal.cockpit.testing.ComposeMain.unstick()      // an earlier Compose test can leave it asleep
+
     @After fun tearDown() { ctl?.pause()?.stop()?.destroy(); idle(16) }      // idle after destroy, or the next test's activity wedges
 
     private fun idle(ms: Long = 300) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)

@@ -42,6 +42,7 @@ class ShellBreakR2Test {
     private val harnesses = mutableListOf<MonkeyHarness>()
 
     @Before fun setUp() {
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()      // an earlier Compose test can leave the main dispatcher asleep
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(MonkeyHarness.FRAME_MS))
         SettingsStore.get(ctx).update { Settings(spokenAlerts = false) }
