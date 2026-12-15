@@ -567,7 +567,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     }
                 }
                 val chrome = screen != Dest.Boot && screen != Dest.Standby
-                if (chrome) StatusBar(state, volume.level, onMeg = { meg.begin() }) { quick = !quick }
+                if (chrome) StatusBar(state, volume.level, onMeg = { meg.begin() }, muted = { volume.muted }) { quick = !quick }
                 if (chrome && screen != Dest.Parking) Dock(screen) { quick = false; go(it) }      // the parking view uses the whole width (design: no dock)
                 VeilLayer(veil)
                 if (quick && chrome) QuickPanel(
