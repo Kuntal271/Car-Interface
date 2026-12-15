@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.PlaceQuery
+
 /**
  * The offline fast path: common commands in English, Hindi (Devanagari) and Hinglish, matched on the device with no network
  * (docs/VOICE.md 3.4). Pure functions, so every phrase is a JVM test. Anything it does not know returns null and goes to the
@@ -280,13 +282,13 @@ object LocalGrammar {
     /** "Find a petrol pump", "nearest ATM", "petrol pump near me", "paas mein ATM dhundo": somewhere near the car, not a named place. */
     /**
      * "petrol pump dhundo" on its own is a search; "kahan hai" and "chahiye" only with "paas mein" / "nearest" in front ("Aarav kahan
-     * hai" is not a place to find).
+     * hai" is not a place to find), or after a kind of place: "petrol pump kahan hai" can only mean the nearest one.
      */
     private fun hinglishNearby(s: String): String? {
         val m = RX_NEARBY_HI.matchEntire(s) ?: return null
         val nearWord = m.groups["near"] != null
         val search = m.groups["verb"]?.value in SEARCH_VERBS
-        return m.groups["what"]?.value?.takeIf { nearWord || search }
+        return m.groups["what"]?.value?.takeIf { nearWord || search || PlaceQuery.of(it).kind }
     }
 
     private fun findNearby(s: String): MegCommand? {

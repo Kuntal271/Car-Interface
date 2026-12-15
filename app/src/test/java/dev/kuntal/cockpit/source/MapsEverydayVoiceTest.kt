@@ -1,0 +1,389 @@
+package dev.kuntal.cockpit.source
+
+import android.content.Context
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import dev.kuntal.cockpit.data.GeoFix
+import dev.kuntal.cockpit.data.LatLon
+import dev.kuntal.cockpit.data.NavState
+import dev.kuntal.cockpit.voice.android.Brain
+import dev.kuntal.cockpit.voice.android.Ears
+import dev.kuntal.cockpit.voice.android.MegController
+import dev.kuntal.cockpit.voice.android.MegHost
+import dev.kuntal.cockpit.voice.android.MegNavigator
+import dev.kuntal.cockpit.voice.android.MegParts
+import dev.kuntal.cockpit.voice.android.Mouth
+import dev.kuntal.cockpit.voice.android.WakeEar
+import dev.kuntal.cockpit.voice.core.BrainAnswer
+import dev.kuntal.cockpit.voice.core.BrainFacts
+import dev.kuntal.cockpit.voice.core.BrainReply
+import dev.kuntal.cockpit.voice.core.Lang
+import dev.kuntal.cockpit.voice.core.MediaCtl
+import dev.kuntal.cockpit.voice.core.MediaOp
+import dev.kuntal.cockpit.voice.core.Mood
+import dev.kuntal.cockpit.voice.core.MegUi
+import dev.kuntal.cockpit.voice.core.WakeCheck
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.json.JSONArray
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.net.URLDecoder
+import java.time.Duration
+
+/**
+ * The owner's report: "set the destination" to Meg got an answer and nothing was set, while every layer's own tests passed. Here the
+ * everyday map journeys run through the whole chain as it is wired on the phone: the words as the recogniser hands them over -> the
+ * local grammar -> the planner -> her effects -> the host's navigator (OpenMapsNavigator, as CockpitApp builds it) -> OpenNav -> the
+ * real Nominatim and OSRM answers recorded around Bengaluru centre (maps/blr). Only the microphone, her voice, the wake word and the
+ * chat model are fakes. Each journey checks both what happened on the map and what the driver heard.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30])
+class MapsEverydayVoiceTest {
+    // ---- the open map, over recorded answers ----
+
+    private val blr = LatLon(12.9716, 77.5946)              // where the recordings were made
+    private val asked = mutableListOf<String>()
+    private var online = true
+    private val scheduler = TestCoroutineScheduler()
+    private val net = StandardTestDispatcher(scheduler)     // the network answers when the test lets it ([network])
+    // The main thread's Dispatchers.Main.immediate: a GPS fix and a drive's state change land at once, as on the phone.
+    private val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+    private val fixes = MutableStateFlow<GeoFix?>(null)
+    private var lastKnown: LatLon? = null
+    private val gpsHeld = mutableListOf<Boolean>()
+    private val nav = OpenNav(OpenRoute(pause = {}, get = ::answer), null, fixes, scope, net, { 0L }, { 0L }, { gpsHeld += it }) { lastKnown }
+
+    private fun res(name: String) = requireNotNull(javaClass.classLoader!!.getResource("maps/blr/$name")) { name }.readText()
+
+    /**
+     * Nominatim and OSRM as recorded. A bounded search answers only what lies inside its box, as Nominatim does, so the small first
+     * circles of a "nearest" search find nothing when the recording has nothing that close. Every other search is a stand-in (said so
+     * where it is used).
+     */
+    private fun answer(url: String): String? {
+        asked += url
+        if (!online) return null
+        if (url.startsWith(OpenRoute.OSRM)) return osrm(url)
+        val q = URLDecoder.decode(url.substringAfter("&q=").substringBefore('&'), "UTF-8").lowercase()
+        val key = KEYS.entries.firstOrNull { (_, says) -> says.any { it in q } }?.key ?: return "[]"
+        if (!url.contains("bounded=1")) return unbounded(key)
+        val box = url.substringAfter("viewbox=").substringBefore('&').split(',').map { it.toDouble() }
+        // The 3 km circle of a kind of place has its own recording; wider ones fall back to the 50 km one, cut to the box.
+        val small = box[2] - box[0] < SMALL_BOX_DEG && key in KINDS_3KM
+        val all = JSONArray(res(if (small) "nominatim_${KINDS_3KM[key]}_3km.json" else "nominatim_${key}_bounded.json"))
+        val inside = JSONArray()
+        for (i in 0 until all.length()) {
+            val o = all.getJSONObject(i)
+            val lat = o.getString("lat").toDouble()
+            val lon = o.getString("lon").toDouble()
+            if (lon in box[0]..box[2] && lat in box[3]..box[1]) inside.put(o)
+        }
+        return inside.toString()
+    }
+
+    /** A search not held to the box: the world. A stand-in for what OpenRoute's notes say it answered ("airport": Helsinki first). */
+    private fun unbounded(key: String) =
+        """[{"name":"Helsinki Airport","display_name":"Helsinki Airport, Vantaa, Finland","lat":"60.3172","lon":"24.9633"},""" +
+        res("nominatim_${key}_bounded.json").trim().removePrefix("[")
+
+    /** The recorded route whose end is closest to the destination asked for. */
+    private fun osrm(url: String): String {
+        val to = url.substringAfter("/driving/").substringBefore('?').split(';')[1].split(',').map { it.toDouble() }
+        return ROUTES.minBy { (_, end) -> (end.first - to[1]) * (end.first - to[1]) + (end.second - to[0]) * (end.second - to[0]) }
+            .let { res("osrm_${it.first}.json") }
+    }
+
+    /** Lets the network answer everything asked so far. */
+    private fun network() { scheduler.advanceUntilIdle(); idle() }
+
+    // ---- Meg, with fake ears, voice and wake word ----
+
+    private class Ears1 : Ears {
+        override val available = true
+        private var final: ((String) -> Unit)? = null
+        override fun listen(onPartial: (String) -> Unit, onFinal: (String) -> Unit, onError: (Int) -> Unit) { final = onFinal }
+        override fun stop() { final = null }
+        val open get() = final != null
+        fun hear(text: String) { val f = requireNotNull(final) { "not listening" }; stop(); f(text) }
+    }
+
+    private class Mouth1 : Mouth {
+        val said = mutableListOf<String>()
+        private var pending: (() -> Unit)? = null
+        override fun prepare() = Unit
+        override fun speak(text: String, lang: Lang, mood: Mood?, onDone: () -> Unit) { finish(); said += text; pending = onDone }
+        override fun stop() = finish()
+        override fun shutdown() = finish()
+        fun finish() { pending?.let { pending = null; it() } }
+    }
+
+    private class Wake1 : WakeEar {
+        override val check: StateFlow<WakeCheck> = MutableStateFlow(WakeCheck())
+        override fun start(now: Boolean) = Unit
+        override fun pause() = Unit
+        override fun shutdown() = Unit
+    }
+
+    /** The chat model: never reached in these journeys, which the grammar must understand by itself. */
+    private class Brain1 : Brain {
+        val asked = mutableListOf<String>()
+        override val hasKey = true
+        override fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainAnswer { asked += said; return BrainAnswer.Unreachable }
+        override fun report(first: BrainAnswer.Said, happened: String): BrainReply? = null
+        override fun remember(said: String, meg: String, nowMs: Long) = Unit
+        override fun cancel() = Unit
+    }
+
+    private val ctx = ApplicationProvider.getApplicationContext<Context>()
+    private val ears = Ears1()
+    private val mouth = Mouth1()
+    private val brain = Brain1()
+    private val meg = MegController(ctx, MegParts(ears, mouth, Wake1(), brain) { false })
+    private var shown = 0
+    private val screens = mutableListOf<String>()
+
+    /** As CockpitApp wires it: a place the open map cannot find (or look up) goes to Google Maps, and she says so. */
+    private val navigator = OpenMapsNavigator({ nav }, lost = { meg.notOnMap(it) }) { shown++ }
+
+    private val host = object : MegHost {
+        override val navigator: MegNavigator get() = this@MapsEverydayVoiceTest.navigator
+        override fun openScreen(screen: String) { screens += screen }
+        override val volumeMax = 30
+        override fun setVolume(level: Int) = Unit
+        override fun stepVolume(step: Int) = Unit
+        override fun mute(on: Boolean) = Unit
+        override fun media(op: MediaOp) = false
+        override fun control(ctl: MediaCtl) = false
+    }
+
+    init { meg.host = host }
+
+    @After fun end() { meg.shutdown(); scope.cancel() }
+
+    private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    private fun settle(until: () -> Boolean) {
+        val end = System.currentTimeMillis() + WAIT_MS
+        while (!until() && System.currentTimeMillis() < end) { Thread.sleep(POLL_MS); idle() }
+        assertTrue("timed out; ui=${meg.ui.value} said=${mouth.said} brain=${brain.asked}", until())
+    }
+
+    /**
+     * One whole turn: she wakes (by "Hey Meg" when [byVoice], else the steering key), hears [text], answers; the network answers while
+     * she speaks; she finishes and closes.
+     */
+    private fun say(text: String, byVoice: Boolean = false): String {
+        val before = mouth.said.size
+        meg.begin(byVoice = byVoice)
+        ears.hear(text)
+        settle { mouth.said.size > before }
+        val reply = mouth.said[before]
+        network()
+        finishTalking()
+        return reply
+    }
+
+    private fun finishTalking() {
+        repeat(TURN_ENDS) { mouth.finish(); idle(MegController.LINGER_MS + 1) }
+    }
+
+    private val state get() = nav.state.value
+    private fun guidingTo(): String = (state as? NavState.Guiding)?.route?.to?.name ?: "not guiding: $state"
+
+    private fun inBengaluru() { fixes.value = GeoFix(blr.lat, blr.lon, bearing = null, speedMps = 0f) }
+
+    private fun assertNotClaimed(reply: String) =
+        assertFalse("she claimed a start that did not happen: $reply", reply.contains("Starting navigation") || reply.startsWith("Done"))
+
+    // ---- the journeys ----
+
+    @Test fun navigateToTheAirport() {
+        inBengaluru()
+        val reply = say("navigate to the airport")
+        assertEquals("Kempegowda International Airport", guidingTo())
+        assertTrue(reply, reply.startsWith("Starting navigation to"))
+        assertEquals(listOf("split"), screens)
+        assertTrue("never the whole world from Bengaluru", asked.first().contains("bounded=1"))
+    }
+
+    @Test fun takeMeToMgRoadPlease() {
+        inBengaluru()
+        say("take me to MG road please")
+        assertEquals("Mahatma Gandhi Road", guidingTo())
+    }
+
+    @Test fun heyMegUmmIndiranagarChalo() {
+        inBengaluru()
+        say("Hey Meg umm Indiranagar chalo", byVoice = true)
+        assertEquals("Indiranagar", guidingTo())
+    }
+
+    @Test fun setDestinationKoramangalaWithTheToDropped() {
+        inBengaluru()
+        say("set destination Koramangala")
+        assertEquals("Koramangala", guidingTo())
+    }
+
+    @Test fun changeDestinationMidDrive() {
+        inBengaluru()
+        say("navigate to Koramangala")
+        assertEquals("Koramangala", guidingTo())
+        say("change destination to Whitefield")
+        assertTrue(guidingTo(), guidingTo().startsWith("Whitefield"))
+    }
+
+    @Test fun aBareSetTheDestinationAsksThenTheAnswerIsDrivenTo() {
+        inBengaluru()
+        meg.begin()
+        ears.hear("set the destination")
+        settle { mouth.said.isNotEmpty() }
+        assertEquals("Where to?", mouth.said.last())
+        mouth.finish(); idle()
+        assertTrue("she listens for the answer", ears.open)
+        ears.hear("Orion mall")
+        settle { mouth.said.size == 2 }
+        network()
+        assertEquals("Orion Mall", guidingTo())
+        assertTrue(mouth.said.last(), mouth.said.last().startsWith("Starting navigation to"))
+    }
+
+    @Test fun aSentenceSplitByAPauseArrivesWholeAndIsDrivenTo() {
+        // SpeechInput joins the two halves of "set the destination … Orion mall" (SpeechInputTest): this is what reaches her.
+        inBengaluru()
+        say("set the destination Orion mall")
+        assertEquals("Orion Mall", guidingTo())
+    }
+
+    @Test fun goToMajestic() {
+        inBengaluru()
+        say("go to majestic")
+        assertEquals("Kempegowda Bus Station", guidingTo())
+    }
+
+    @Test fun findTheNearestPetrolPumpShowsTheListWithoutStartingADrive() {
+        inBengaluru()
+        val reply = say("find the nearest petrol pump")
+        assertEquals(NavState.Idle, state)
+        assertTrue(reply, reply.startsWith("Looking for"))
+        assertEquals("Shell", nav.search.value.results.firstOrNull()?.name)      // 50 m from the car: the closest recorded
+        assertEquals(1, shown)
+    }
+
+    @Test fun petrolPumpKahanHai() {
+        inBengaluru()
+        say("petrol pump kahan hai", byVoice = true)
+        assertEquals(NavState.Idle, state)
+        assertEquals("searched: ${nav.search.value}", "Shell", nav.search.value.results.firstOrNull()?.name)
+    }
+
+    @Test fun nearestHospitalIsTheClosestOne() {
+        inBengaluru()
+        say("nearest hospital")
+        assertEquals("searched: ${nav.search.value}", "St Philomenas Hospital OPD Building", nav.search.value.results.firstOrNull()?.name)
+    }
+
+    @Test fun stopNavigationAndItsHinglishEndTheDrive() {
+        inBengaluru()
+        say("navigate to the airport")
+        assertTrue(state is NavState.Guiding)
+        assertEquals("Navigation stopped.", say("stop navigation"))
+        assertEquals(NavState.Idle, state)
+        say("navigate to the airport")
+        assertTrue(state is NavState.Guiding)
+        say("navigation band karo")
+        assertEquals(NavState.Idle, state)
+    }
+
+    // ---- the phone's states ----
+
+    @Test fun noFixYetButALastKnownPlaceSearchesAroundItAndDrivesOnTheFirstFix() {
+        lastKnown = blr
+        val reply = say("navigate to the airport")
+        assertTrue(asked.first(), asked.first().contains("bounded=1"))
+        assertEquals(NavState.Planning::class, state::class)
+        assertTrue("waiting for the GPS: $state", (state as NavState.Planning).waitingForGps)
+        assertEquals("the GPS is held for the drive", true, gpsHeld.last())
+        assertTrue(reply, reply.startsWith("Starting navigation to"))
+        inBengaluru(); network()
+        assertEquals("Kempegowda International Airport", guidingTo())
+    }
+
+    @Test fun noInternetSendsTheTripToGoogleMapsAndSheSaysSo() {
+        inBengaluru()
+        online = false
+        val reply = say("navigate to the airport")
+        assertEquals(NavState.Idle, state)
+        // The lookup fails a moment after her reply has started (it runs off the main thread): she corrects it in the same turn,
+        // before the caption goes, rather than leaving "Starting navigation" as the last word on a trip that never started.
+        assertEquals("Starting navigation to Airport.", reply)
+        assertEquals("I couldn't find Airport on our map, so Google Maps is taking you there.", mouth.said.last())
+        assertEquals(2, mouth.said.size)
+    }
+
+    @Test fun aPlaceTheMapDoesNotKnowGoesToGoogleMapsAndSheSaysSo() {
+        inBengaluru()
+        say("navigate to Xyzzy Plaza")
+        assertEquals(NavState.Idle, state)
+        assertEquals("I couldn't find Xyzzy Plaza on our map, so Google Maps is taking you there.", mouth.said.last())
+    }
+
+    @Test fun theCorrectionIsNotLostWhenTheAnswerComesAfterSheClosed() {
+        inBengaluru()
+        online = false
+        meg.begin()
+        ears.hear("navigate to the airport")
+        settle { mouth.said.isNotEmpty() }
+        finishTalking()
+        assertEquals(MegUi.Idle, meg.ui.value)
+        network()                                                   // a slow network: the failure comes after she is done
+        assertEquals("I couldn't find Airport on our map, so Google Maps is taking you there.", mouth.said.last())
+    }
+
+    @Test fun noPositionAtAllSendsTheTripToGoogleMapsAndSheSaysSo() {
+        // Location permission off looks the same to the map: no fix ever comes and there is no last known place.
+        val reply = say("navigate to the airport")
+        assertEquals(NavState.Idle, state)
+        assertTrue("never searched the whole world: $asked", asked.none { it.startsWith(OpenRoute.NOMINATIM) })
+        val all = mouth.said.joinToString(" | ")
+        assertTrue("she must tell the driver Google Maps has the trip: $all", all.contains("Google Maps"))
+        assertNotClaimed(reply)
+    }
+
+    private companion object {
+        const val WAIT_MS = 5_000L
+        const val POLL_MS = 10L
+        const val TURN_ENDS = 3
+        const val SMALL_BOX_DEG = 0.1
+        val KINDS_3KM = mapOf("petrol" to "fuel", "hospital" to "hospital")
+        val KEYS = linkedMapOf(
+            "airport" to listOf("airport"), "mg_road" to listOf("mg road", "mahatma"), "indiranagar" to listOf("indiranagar"),
+            "koramangala" to listOf("koramangala"), "whitefield" to listOf("whitefield"), "phoenix" to listOf("phoenix"),
+            "orion" to listOf("orion"), "majestic" to listOf("majestic"), "hospital" to listOf("hospital"),
+            "petrol" to listOf("fuel", "petrol"),
+        )
+        /** Each recorded route's end (lat, lon). */
+        val ROUTES = listOf(
+            "airport" to (13.197569 to 77.707486), "hospital" to (12.936611 to 77.584323), "indiranagar" to (12.97339 to 77.640463),
+            "koramangala" to (12.935824 to 77.623995), "majestic" to (12.977379 to 77.572385), "mg_road" to (12.975475 to 77.606777),
+            "orion" to (13.010903 to 77.555875), "petrol" to (13.017538 to 77.929913), "phoenix" to (12.997245 to 77.696463),
+            "whitefield" to (12.995698 to 77.758094),
+        )
+    }
+}
