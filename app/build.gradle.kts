@@ -60,7 +60,7 @@ android {
         create("demo") {
             initWith(getByName("release"))
             applicationIdSuffix = ".demo"
-            versionNameSuffix = "-demo"
+            versionNameSuffix = if (project.hasProperty("demoListener")) "-demo-media" else "-demo"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
             ndk { abiFilters.clear(); abiFilters += (project.findProperty("demoAbi") as String? ?: "arm64-v8a") }     // -PdemoAbi=x86_64: emulator smoke test
@@ -68,6 +68,8 @@ android {
             manifestPlaceholders["appLabel"] = "Cockpit Demo"
         }
     }
+    // -PdemoListener: the phone demo keeps the notification listener (src/demoListener), for a phone whose Play Protect is paused.
+    if (project.hasProperty("demoListener")) sourceSets.getByName("demo").manifest.srcFile("src/demoListener/AndroidManifest.xml")
 
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
