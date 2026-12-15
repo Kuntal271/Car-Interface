@@ -40,6 +40,11 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
         val url = "$NOMINATIM/search?format=jsonv2&addressdetails=0&limit=$limit&q=${enc(pq.text)}"
         val parse = { body: String -> parsePlaces(body, pq.osmType) }
         val car = near?.takeIf { it.valid } ?: return named(pq, fetch(url, parse))
+        return named(pq, around(car, pq, url, parse))
+    }
+
+    /** The search around the car: growing circles (a kind, "nearest") or the 100 km box, then everywhere for a name it lacks. */
+    private fun around(car: LatLon, pq: PlaceQuery, url: String, parse: (String) -> List<Destination>?): Fetched<List<Destination>> {
         val rings = if (pq.nearest) NEAR_RINGS else listOf(BIAS_DEG)
         var last: Fetched<List<Destination>> = Fetched.Ok(emptyList())
         for ((i, deg) in rings.withIndex()) {
@@ -51,8 +56,8 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
             pause(GAP_MS)
             last = fetch("$url${box(car, BIAS_DEG)}", parse)
         }
-        val sorted = if (pq.nearest) (last as? Fetched.Ok)?.let { Fetched.Ok(it.value.sortedBy { d -> MapMath.distanceM(car, d.at) }) } else null
-        return named(pq, sorted ?: last)
+        if (!pq.nearest || last !is Fetched.Ok) return last
+        return Fetched.Ok(last.value.sortedBy { d -> MapMath.distanceM(car, d.at) })
     }
 
     /** A box [deg] degrees either side of [p], as Nominatim's viewbox (left, top, right, bottom). */
