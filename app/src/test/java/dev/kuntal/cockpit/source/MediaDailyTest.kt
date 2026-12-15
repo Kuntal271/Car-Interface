@@ -127,7 +127,10 @@ class MediaDailyTest {
         assertTrue(say("like this song", m))
         assertEquals("thumbs_up_action", p.sent("sendCustomAction").single().second.filterIsInstance<String>().first { it.contains("thumb") })
         // liked already: the toggle now reads "Undo like"; Meg must not press it (it would remove the like), the rating says it
-        callbackOf(p).onPlaybackStateChanged(YtmFixtures.state(custom = YtmFixtures.thumbs(liked = true)))
+        // as on a phone: the controller already reads the new state when its callback is told about it
+        val liked = YtmFixtures.state(custom = YtmFixtures.thumbs(liked = true))
+        shadowOf(p.controller).setPlaybackState(liked)
+        callbackOf(p).onPlaybackStateChanged(liked)
         assertTrue(say("like this song", m))
         assertEquals(1, p.sent("sendCustomAction").size)
         assertEquals(1, p.sent("rate").size)
