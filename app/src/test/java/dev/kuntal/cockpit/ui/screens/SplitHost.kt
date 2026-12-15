@@ -66,6 +66,11 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
     // Frames at 60 Hz as on a device: with Robolectric's default (every frame at once) an endless animation such as the route
     // spinner starves the recomposer and the screen stops following its state.
     private val controller = run {
+        // Compose caches its main-thread dispatcher, and with it the Choreographer of the first test that drew, in a ThreadLocal;
+        // Robolectric resets the Choreographer between tests, so a later screen would never get a frame. Forget the cached one.
+        val cached = Class.forName("androidx.compose.ui.platform.AndroidUiDispatcher").getDeclaredField("currentThread")
+        cached.isAccessible = true
+        (cached.get(null) as ThreadLocal<*>).remove()
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
         Robolectric.buildActivity(ComponentActivity::class.java).setup()

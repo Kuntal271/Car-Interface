@@ -31,6 +31,8 @@ class SplitScreenBreak2Test {
 
     private fun SplitHost.type(text: String) {
         idle(300)
+        // The panel asks for focus on its own; where the window has not got it yet (after other tests in this JVM), tap the field.
+        if (activity.window.decorView.findFocus() == null) tap(FIELD_X, FIELD_Y)
         val v = requireNotNull(activity.window.decorView.findFocus()) { "nothing has focus" }
         val ic = requireNotNull(v.onCreateInputConnection(EditorInfo())) { "no input connection" }
         ic.commitText(text, 1)
@@ -111,12 +113,14 @@ class SplitScreenBreak2Test {
     }
 
     private companion object {
+        const val FIELD_X = 24 + 16 + 20 + 120
+        const val FIELD_Y = 80 + 16 + 20 + 32
         const val WHERE_X = 24 + 16 + 260 + 12 + 110
         const val WHERE_Y = 80 + 16 + 32
         const val SEARCH_X = 24 + 16 + 20 + 580 - 4 - 56                          // the panel's Search button, right end of the field
         const val SEARCH_Y = 80 + 16 + 20 + 32
         const val ROW_X = 24 + 16 + 200
-        const val FIRST_ROW_Y = 80 + 16 + 108 + 36
+        const val FIRST_ROW_Y = 80 + 16 + 172 + 36
         const val NOTE_Y = 80 + 16 + 128 + 8 + 28
         const val END_X = 24 + 16 + 480 - 4 - 56
         const val END_Y = 80 + 592 + 28
