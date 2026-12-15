@@ -115,7 +115,7 @@ class ShellBreakR2Test {
         val m = monkey("Settings")
         openQuick(m)
         org.robolectric.Shadows.shadowOf(ctx).checkActivities(true)   // no app answers an intent, as on a unit without a dash cam app
-        m.tapDesign(DASHCAM_TILE_X, DASHCAM_TILE_Y); m.idle(MonkeyHarness.FRAME_MS * 2)   // a notice (2.5 s of real time)
+        m.tapDesign(DASHCAM_TILE_X, DASHCAM_TILE_Y); m.idle(SETTLE)   // a notice, posted through the overlay bus (2.5 s of real time)
         check(NOTICE in texts(m)) { "no notice from the Dash cam tile: ${texts(m)}" }
         OverlayBus.post(Overlay.LowFuel(8, null))                    // a bottom banner: the pill rises to y 620...
         OverlayBus.post(Overlay.CoolantHigh(112))                    // ...which is where the coolant card's OK button is (500..780, 620..700)
@@ -123,7 +123,8 @@ class ShellBreakR2Test {
         val t = texts(m)
         check(NOTICE in t && "OK" in t && "Coolant high" in t) { "set-up failed: $t" }
         val withPill = m.region(OK_X0, OK_Y0, OK_X1, OK_Y1)
-        pumpRealTime(m, PILL_GONE_REAL_MS)                           // the pill's 2.5 s is a real-time delay in the test runtime
+        m.idle(PILL_GONE_REAL_MS)                                    // the notice's 2.5 s on the queue's (virtual) clock...
+        pumpRealTime(m, PILL_GONE_REAL_MS)                           // ...and the host's expiry wait, a real-time delay in the test runtime
         check(NOTICE !in texts(m)) { "the notice never went" }
         check("OK" in texts(m)) { "the coolant card went: ${texts(m)}" }
         assertEquals("the notice pill was drawn over the coolant card's OK button", m.region(OK_X0, OK_Y0, OK_X1, OK_Y1), withPill)
@@ -208,7 +209,7 @@ class ShellBreakR2Test {
         const val DASHCAM_TILE_Y = 92f + 144f + 66f
         const val EXIT_STRIP_X = 1210f
         const val EXIT_STRIP_Y = 744f
-        val PARKING_LABELS = listOf("Rear sensors", "Front sensors", "All sensors")
+        val PARKING_LABELS = listOf("Rear sensors", "Front sensors", "All sensors", "Waiting for Canbox")   // the last: no sensor data yet
         const val NOTICE = "No dash cam app found on this unit"
         const val OK_X0 = 540; const val OK_Y0 = 630; const val OK_X1 = 740; const val OK_Y1 = 690
         const val PILL_GONE_REAL_MS = 4_000L

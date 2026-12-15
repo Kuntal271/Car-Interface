@@ -7,6 +7,7 @@ import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.SourceKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,6 +45,12 @@ class StandbyWakeTest {
         dev.kuntal.cockpit.voice.android.Meg.get(ApplicationProvider.getApplicationContext()).cancel()
     }
 
+    // The settings store and Meg are process-wide: standby left at 5 min put every later UI test in the same JVM to sleep part way.
+    @After fun tearDown() {
+        SettingsStore.get(ApplicationProvider.getApplicationContext()).update { Settings() }
+        dev.kuntal.cockpit.voice.android.Meg.get(ApplicationProvider.getApplicationContext()).cancel()
+    }
+
     private fun MonkeyHarness.dock() = region(1168, 56, 1280, 800)
 
     /** Real time passes (so the standby loop's real-time delay can end) while the main looper runs; virtual time moves 16 ms a step. */
@@ -54,6 +61,10 @@ class StandbyWakeTest {
 
     private fun wakesAndStaysAwake(wake: MonkeyHarness.() -> Unit) {
         val m = MonkeyHarness(0)
+        try { run(m, wake) } finally { m.finish() }
+    }
+
+    private fun run(m: MonkeyHarness, wake: MonkeyHarness.() -> Unit) {
         m.start("Standby", mapOf("set" to "standbyMin=5,source=ObdTcp,tcpHost=,spokenAlerts=false"))
         val asleep = m.dock()
         m.idle(LONG_ASLEEP_MS)                                 // well past the five minutes: the idle clock has run out
@@ -66,12 +77,11 @@ class StandbyWakeTest {
         m.idle(LONG_ASLEEP_MS)
         m.pumpRealTime(LOOP_REAL_MS)
         assertNotEquals("control: the standby loop never ran, so this test proves nothing", awake, m.dock())
-        m.finish()
     }
 
     @Test fun backOutOfStandbyStaysAwake() = wakesAndStaysAwake { key(KeyEvent.KEYCODE_BACK) }
 
-    @Test fun homeOutOfStandbyStaysAwake() = wakesAndStaysAwake { home() }
+    // HOME out of Standby: covered by HomeKeyTest (the HOME key goes through CockpitApp's home(key = true), which wakes first)
 
     private companion object {
         const val SETTLE = 400L
