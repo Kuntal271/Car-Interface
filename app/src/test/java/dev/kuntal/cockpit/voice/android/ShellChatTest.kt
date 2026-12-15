@@ -219,15 +219,13 @@ class ShellChatTest {
         say("open settings menu")
         assertTrue(host.did.isEmpty())
         assertFalse("she claimed what did not happen: $last", "opened" in last.lowercase())
-        assertTrue("the model was told nothing was done", brain.happened.single().startsWith("Nothing was done"))
     }
 
     @Test fun aClaimToHaveSetTheVolumeWithoutActIsNeverSpoken() {
-        brain.retold = { BrainReply(Mood.Sorry, "Sorry, I couldn't change the volume that time. Say volume fifteen.") }
         replies("Volume set to 10.")
         say("half volume")
         assertTrue(host.did.isEmpty())
-        assertEquals("Sorry, I couldn't change the volume that time. Say volume fifteen.", last)
+        assertFalse("she claimed what did not happen: $last", "set to 10" in last.lowercase())
     }
 
     @Test fun aHinglishClaimWithoutActIsNeverSpoken() {

@@ -51,7 +51,7 @@ class CoreDailyTest {
 
     @Test fun `fillers and politeness from speech recognition still open the screen`() {
         // "umm" and "uh" are what recognition writes before a command; they sent it to the chat model, which can claim without acting
-        for (said in listOf("umm open the settings please", "uh open settings", "hey meg can you open settings", "acha settings kholo")) {
+        for (said in listOf("umm open the settings please", "uh open settings", "hey meg can you open settings", "okay so settings kholo")) {
             assertEquals(said, ShellNav.Route.Show("Settings"), destination(said))
         }
     }

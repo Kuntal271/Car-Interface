@@ -18,7 +18,7 @@ The rule under all of them: what the driver sees and hears is what happened. Meg
 | # | What the driver does | Device state | Test |
 |---|---|---|---|
 | V1 | "Open drive", "drive kholo", "dashboard dikhao", "switch to drive", "open speedometer" | on Home | CoreDailyTest `open drive, drive kholo...`; ShellDailyTest |
-| V2 | "Umm open the settings please", "uh open settings", "acha settings kholo" | on any screen | CoreDailyTest `fillers and politeness...` |
+| V2 | "Umm open the settings please", "uh open settings", "okay so settings kholo" | on any screen | CoreDailyTest `fillers and politeness...` |
 | V3 | "Show me the dashboard", "open up settings", "open music" | on any screen | CoreDailyTest `show me the dashboard...`, `open music...` |
 | V4 | "Go home", "home pe jao" (the screen); "take me home" (a route) | on Drive | CoreDailyTest `go home and home pe jao...` |
 | V5 | "Open my trips", "open parking", "open diagnostics", "open equalizer" | on Home | CoreDailyTest `trips, parking, diagnostics...` |
@@ -74,7 +74,7 @@ Fixed, each with its test (in our area unless marked):
   MegEffects says "I couldn't open the radio on this unit." (MegController.kt / MegEffects.kt: a property and four lines, voice team.)
 - **A notice raised while Meg answered was lost** under her caption. It waits for her to close.
 - **BACK in the frame Meg closed by herself did nothing** (pressed twice). It falls through to the screen's BACK.
-- **Fillers sent shell commands to the chat model** ("umm open the settings please", "uh open settings", "acha settings kholo"), and
+- **Fillers sent shell commands to the chat model** ("umm open the settings please", "uh open settings", "okay so settings kholo"), and
   "show me the dashboard", "open up settings", "open music" missed. (LocalGrammar.kt / MegCommand.kt: three lines, voice team.)
 - **A chat reply that claimed an action without calling act was spoken** ("I've opened the settings for you", "Volume set to 10",
   "Radio chala diya!"): the driver heard "done" and nothing changed. It is no longer spoken; the model is told nothing was done and

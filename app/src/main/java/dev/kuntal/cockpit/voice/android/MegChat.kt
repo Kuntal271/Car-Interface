@@ -7,9 +7,11 @@ import dev.kuntal.cockpit.voice.core.BrainReply
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.MegBrain
 import dev.kuntal.cockpit.voice.core.MegCommand
+import dev.kuntal.cockpit.voice.core.MegClaims
 import dev.kuntal.cockpit.voice.core.MegHarness
 import dev.kuntal.cockpit.voice.core.Mood
 import dev.kuntal.cockpit.voice.core.OffMain
+import dev.kuntal.cockpit.voice.core.OfflineAnswers
 import dev.kuntal.cockpit.voice.core.Outcome
 import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.Telling
@@ -31,6 +33,8 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
         fun plan(cmd: MegCommand, heard: String, lang: Lang, talk: Talk)
         /** Words alone: she says them, and the chat may go on. */
         fun chatted(heard: String, words: BrainReply)
+        /** Plans [cmd] as if the driver had said it (her own answer when the chat is out of reach). */
+        fun planOwn(cmd: MegCommand, heard: String, lang: Lang)
         /** Runs [r] on the main thread. */
         fun post(r: Runnable)
     }
@@ -56,7 +60,9 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
         val t = turn.now
         thinking.run({ brain.ask(facts(), text, System.currentTimeMillis()) }, stillWanted = { t == turn.now }) { r ->
             when (val a = r.getOrNull() ?: BrainAnswer.Unreachable) {
-                BrainAnswer.Unreachable -> turn.finish(text, MegBrain.offline(lang), lang, Mood.Sorry, keep = false)
+                // With no chat, a question about the car is still answered from its readings ([OfflineAnswers]).
+                BrainAnswer.Unreachable -> OfflineAnswers.carQuestion(text)?.let { turn.planOwn(it, text, lang) }
+                    ?: turn.finish(text, MegBrain.offline(lang), lang, Mood.Sorry, keep = false)
                 BrainAnswer.KeyRefused -> turn.finish(text, MegBrain.keyRefused(lang), lang, Mood.Sorry, keep = false)
                 BrainAnswer.Empty -> turn.finish(text, Replies(lang).notSure(), lang, keep = false)
                 is BrainAnswer.Said -> answered(a, text, lang)
@@ -64,27 +70,49 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
         }
     }
 
-    /** The brain answered [a]: words alone are spoken and the chat goes on; commands are planned and carried out. */
-    private fun answered(a: BrainAnswer.Said, text: String, lang: Lang) {
-        val acts = ActForms.parse(a.turn.commands)
+    /**
+     * The brain answered [a]: words alone are spoken and the chat goes on; commands are planned and carried out. [again]: this is
+     * already the answer to [unclaimed]'s note, so a claim is not asked about twice.
+     */
+    private fun answered(a: BrainAnswer.Said, text: String, lang: Lang, again: Boolean = false) {
+        // Her joke angle sent as a command ("play filter coffee pun joke") is never carried out: it counts as a phrase not done.
+        val leaked = MegClaims.leaked(a.turn.commands, a.sent, text)
+        val acts = ActForms.parse(a.turn.commands - leaked.toSet())
         val words = a.turn.reply
-        val talk = Talk(a, words, a.turn.commands.size, a.turn.commands.filter { ActForms.parse(listOf(it)).isEmpty() })
+        val dropped = a.turn.commands.filter { it in leaked || ActForms.parse(listOf(it)).isEmpty() }
+        val talk = Talk(a, words, a.turn.commands.size, dropped)
         when {
             acts.isNotEmpty() -> turn.plan(acts.singleOrNull() ?: MegCommand.Multi(acts), text, lang, talk)
+            leaked.isNotEmpty() -> retold(talk, text, lang, MegClaims.jokeNotCommand(leaked), Replies(lang).notSure())
             // It meant to act but sent nothing her grammar knows ("turn on the AC"): she says so in her own words, never pretends.
             a.turn.commands.isNotEmpty() -> retold(talk, text, lang, MegHarness.cannotDo(a.turn.commands), Replies(lang).notSure())
             words == null -> turn.finish(text, Replies(lang).notSure(), lang, keep = false)
-            // Words that say she did something ("I've opened the settings", "Volume set to 10") with no act behind them: nothing
-            // happened, so they are not spoken (the driver heard "done" and nothing changed). The model hears that and says so.
-            claims(words.text) -> retold(talk, text, lang, NOTHING_DONE, Replies(lang).somethingWentWrong(), trusted = false)
+            // "Done, destination set to the airport!" with no command: nothing happened, so those words are never spoken.
+            MegClaims.claims(words.text) -> if (again) turn.finish(text, MegBrain.didNotDo(lang), lang, Mood.Sorry, keep = false)
+                else unclaimed(a, text, lang)
             else -> turn.chatted(text, words)
+        }
+    }
+
+    /**
+     * Her words claimed an action no command did: the brain is asked once more, told that nothing was done. It may act now (the
+     * commands then run as any others) or answer without the claim; when it cannot be reached she says plainly that she did not do it.
+     */
+    private fun unclaimed(a: BrainAnswer.Said, text: String, lang: Lang) {
+        val t = turn.now
+        thinking.run({ brain.again(a) }, stillWanted = { t == turn.now }) { r ->
+            when (val b = r.getOrNull()) {
+                is BrainAnswer.Said -> answered(b, text, lang, again = true)
+                else -> turn.finish(text, MegBrain.didNotDo(lang), lang, Mood.Sorry, keep = false)
+            }
         }
     }
 
     /** After the brain's commands were planned and carried out ([problem]: what went wrong): she tells it. */
     fun tell(talk: Talk, out: Outcome, problem: String?, heard: String, lang: Lang) {
         when (val t = MegHarness.telling(talk.words, out, problem, talk.sent, talk.dropped)) {
-            is Telling.Words -> turn.finish(heard, t.reply.text, lang, t.reply.mood)
+            // "Turned it down. Better now?": a question waits for the answer, as her chat's questions do.
+            is Telling.Words -> if (t.reply.asks) turn.chatted(heard, t.reply) else turn.finish(heard, t.reply.text, lang, t.reply.mood)
             is Telling.Retell -> { afterEffects = t.fallback; retold(talk, heard, lang, t.happened, t.fallback) }
             else -> turn.finish(heard, problem ?: (out as? Outcome.Done)?.says.orEmpty(), lang)
         }
@@ -94,41 +122,16 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
      * The second round: what really happened ([happened]: a report, or a problem) goes back to the model, which says it in her own
      * words. When it does not answer in time she says [fallback], so she is never left silent.
      */
-    private fun retold(talk: Talk, heard: String, lang: Lang, happened: String, fallback: String, trusted: Boolean = true) {
+    private fun retold(talk: Talk, heard: String, lang: Lang, happened: String, fallback: String) {
         val t = turn.now
         thinking.run({ brain.report(talk.answer, happened) }, stillWanted = { t == turn.now }) { r ->
-            // Not [trusted]: nothing was done, so a second round that claims it again is not spoken either.
-            val again = r.getOrNull()?.takeIf { trusted || !claims(it.text) }
-            if (again != null) turn.finish(heard, again.text, lang, again.mood) else turn.finish(heard, fallback, lang)
+            val again = r.getOrNull()
+            when {
+                again == null -> turn.finish(heard, fallback, lang)
+                // "Turning the volume down now. Is this better?": she listens for the answer instead of closing on her question.
+                again.asks -> { afterEffects = null; turn.chatted(heard, again) }
+                else -> turn.finish(heard, again.text, lang, again.mood)
+            }
         }
-    }
-
-    private companion object {
-        const val NOTHING_DONE = "Nothing was done: you called no act, so nothing in the car changed. Do not say it was done; " +
-            "say honestly you could not do it this time."
-
-        /**
-         * What reads as "I did it", in English and Hinglish: "I've opened", "Opening", "Volume set to 10", "chala diya". Asked of a
-         * reply with no act only (with one, the effects decide), and of statements only: "Want me to open settings?" is an offer.
-         */
-        private val CLAIM = Regex(
-            listOf(
-                // Past tense only after "I": "I'll take that as a compliment" is talk, not a claim.
-                "\\bi(?:'ve| have)?\\s+(?:just |already )?(?:opened|set|turned|switched|changed|started|muted|unmuted|raised|lowered|" +
-                    "increased|decreased|bumped|cranked|played|skipped|paused|resumed|noted|saved|remembered|added|called|sent|pulled)\\b",
-                "\\bi(?:'m| am)\\s+(?:now )?(?:opening|setting|turning|switching|starting|muting|playing|bringing|pulling|calling)\\b",
-                "^(?:opening|turning|setting|switching|bumping|cranking|muting|unmuting|playing|skipping|pausing|taking you|" +
-                    "bringing up|pulling up|starting|calling|navigating|done|all set)\\b",
-                "\\b(?:volume|sound|destination|route)\\s+(?:is |has been )?(?:now )?(?:set|up|down|muted)\\b",
-                "\\b(?:settings|radio|music|maps?|screen|navigation)\\s+(?:is|are|has been|have been)\\s+(?:now )?(?:open|opened|on|started)\\b",
-                // Not a bare "kar diya": "kamaal kar diya" is praise.
-                "\\b(?:khol|chala|laga|badha|ghata|baja)\\s+(?:diya|di|diye|dia)\\b",
-                "\\b(?:band|chalu|set|on|off|kam|zyada|tez)\\s+kar\\s+(?:diya|di|diye|dia)\\b",
-            ).joinToString("|"),
-        )
-
-        fun claims(text: String): Boolean = text.lowercase().replace('\u2019', '\'')
-            .split(Regex("(?<=[.!?])\\s+"))
-            .any { s -> !s.trim().endsWith("?") && CLAIM.containsMatchIn(s.trim()) }
     }
 }

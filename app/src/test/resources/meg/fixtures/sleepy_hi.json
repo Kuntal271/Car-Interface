@@ -1,0 +1,43 @@
+{
+  "object": "chat.completion",
+  "model": "tencent\/hy4-flash",
+  "provider": "Fireworks",
+  "service_tier": null,
+  "choices": [
+    {
+      "index": 0,
+      "logprobs": null,
+      "finish_reason": "stop",
+      "native_finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "content": "[gently] Thoda sa safari break le lo, thoda pani pee lo. Main yahan hoon, tum bas aankhon ko thoda rest do.",
+        "refusal": null,
+        "reasoning": null
+      }
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1391,
+    "completion_tokens": 37,
+    "total_tokens": 1428,
+    "cost": 1.07767E-4,
+    "is_byok": false,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "audio_tokens": 0,
+      "video_tokens": 0
+    },
+    "cost_details": {
+      "upstream_inference_cost": 1.07767E-4,
+      "upstream_inference_prompt_cost": 9.737E-5,
+      "upstream_inference_completions_cost": 1.0397E-5
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "image_tokens": 0,
+      "audio_tokens": 0
+    }
+  }
+}

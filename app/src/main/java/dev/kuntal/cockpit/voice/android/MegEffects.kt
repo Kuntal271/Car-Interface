@@ -23,6 +23,12 @@ class MegEffects(
 ) {
     private val launcher = TaskLauncher(ctx)
     private var pendingScreen: String? = null
+    /**
+     * A route went to Google Maps (the open map could not find the place, or a stop was added, which only Maps takes). Maps keeps
+     * guiding behind the cockpit until the driver ends it there: no app can end it from outside, so "stop navigation" must not
+     * answer "Navigation stopped." while Maps still talks.
+     */
+    private var mapsGuides = false
 
     /** The app registered its host again: a screen asked for while it was behind Maps opens now. */
     fun arrived(h: MegHost) { pendingScreen?.let { pendingScreen = null; h.openScreen(it) } }
@@ -43,7 +49,8 @@ class MegEffects(
         is Effect.SetVolume -> withHost(r) { it.setVolume(e.level); null }
         is Effect.StepVolume -> withHost(r) { it.stepVolume(e.step); null }
         is Effect.Mute -> withHost(r) { it.mute(e.on); null }
-        is Effect.Media -> if (host()?.media(e.op) == true) null else r.failed("the music player")
+        // No media session (nothing started yet, or the app is gone): "I couldn't open the music player" read as if the unit had none.
+        is Effect.Media -> if (host()?.media(e.op) == true) null else r.noPlayer()
         is Effect.Control -> withHost(r) { if (it.control(e.ctl)) null else r.controlUnsupported() }
         else -> null
     }
@@ -63,8 +70,15 @@ class MegEffects(
 
     /** Handed to another app: Maps, the phone, Messages. */
     private fun handOff(e: Effect, r: Replies): String? = when (e) {
-        is Effect.OpenUrl -> if (inApp(e)) null else said(launcher.openUrl(e.url, e.pkg, e.fallback), "Maps", r) { backToSplit(e.url) }
-        Effect.EndNavigation -> { host()?.navigator?.stop(); null }
+        is Effect.OpenUrl -> if (inApp(e)) null else said(launcher.openUrl(e.url, e.pkg, e.fallback), "Maps", r) {
+            if (TaskSpecs.startsNavigation(e.url)) mapsGuides = true
+            backToSplit(e.url)
+        }
+        // The open map's route ends; when Google Maps has one too she goes Home and says to end it there, as without the open map.
+        Effect.EndNavigation -> {
+            host()?.navigator?.stop()
+            if (mapsGuides) { mapsGuides = false; cockpit(Effect.OpenScreen("home"), r); r.navStopped() } else null
+        }
         is Effect.Call -> said(launcher.call(TaskSpecs.tel(e.number)), "the phone", r, tap = r.needsPermission("calls"))
         is Effect.Message -> said(launcher.message(e.number, e.body), "Messages", r)
         else -> null
@@ -102,12 +116,16 @@ class MegEffects(
 
     private inline fun withHost(r: Replies, act: (MegHost) -> String?): String? = host().let { h -> if (h == null) r.appClosed() else act(h) }
 
-    /** Brings the cockpit back over Maps; [screen], when given, opens as soon as the app registers its host again. */
-    private fun bringAppToFront(screen: String?) {
+    /**
+     * Brings the cockpit back over Maps; [screen], when given, opens as soon as the app registers its host again. False when Android
+     * does not let it come forward (it would drop the start without a word) or the start failed.
+     */
+    private fun bringAppToFront(screen: String?): Boolean {
         if (screen != null) pendingScreen = screen
+        if (!launcher.mayStartUi) return false
         val i = Intent(ctx, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        runCatching { ctx.startActivity(i) }
+        return runCatching { ctx.startActivity(i) }.isSuccess
     }
 
     companion object {
@@ -126,14 +144,17 @@ private fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done:
     Handoff.Blocked -> r.blocked(app)
 }
 
+
 /**
- * A screen of the cockpit, through [host]; with none, [front] brings the app back and the screen opens when it registers. Nothing
- * opened (a unit with no radio app and no stand-in): she says so instead of "Opening Radio."
+ * A screen of the cockpit. Behind another app (or gone) the cockpit must come to the front ([front]), which Android refuses a
+ * background app: the screen is then ready for when the driver opens it, and she says so rather than "Opening Settings." over the
+ * other app. Nothing opened at all (a unit with no radio app and no stand-in): she says so instead of "Opening Radio."
  */
-private fun openScreen(host: MegHost?, screen: String, r: Replies, front: (String?) -> Unit): String? {
-    if (host == null) { front(screen); return null }
-    host.openScreen(screen)
-    if (!host.opened) return r.failed("the $screen")
-    if (!host.inFront) front(null)
-    return null
+private fun openScreen(h: MegHost?, screen: String, r: Replies, front: (String?) -> Boolean): String? {
+    h?.openScreen(screen)
+    return when {
+        h != null && !h.opened -> r.failed("the $screen")
+        (h != null && h.inFront) || front(if (h == null) screen else null) -> null
+        else -> r.readyBehind(screen)
+    }
 }
