@@ -228,4 +228,13 @@ class OpenNavTest {
         n.go(to)
         assertEquals(NavState.Planning(to, waitingForGps = true), n.state.value)
     }
+
+    @Test fun aSpokenPlaceWithNoPositionAtAllGoesToGoogleMapsNotAcrossTheWorld() = runTest {
+        val n = nav()
+        var outcome: Destination? = Destination("unset", "", LatLon(0.0, 0.0))
+        n.navigateTo("airport") { outcome = it }
+        assertEquals(null, outcome)                         // handed on (Meg's "lost": Google Maps), nothing looked up
+        assertEquals(0, asked.size)
+        assertEquals(NavState.Idle, n.state.value)
+    }
 }

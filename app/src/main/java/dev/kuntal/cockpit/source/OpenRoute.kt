@@ -24,7 +24,7 @@ import java.util.Locale
  * roads, the same data the map draws) and Nominatim for finding a place by name. [get] is the HTTP GET (swapped in tests); it
  * returns the body, or null when there is no connection, and throws [ServerError] on an HTTP error. Blocking: call off the main thread.
  */
-class OpenRoute(private val get: (String) -> String? = ::httpGet, private val pause: (Long) -> Unit = Thread::sleep) {
+class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val get: (String) -> String? = ::httpGet) {
 
     class ServerError(val code: Int) : IOException("HTTP $code")
 
@@ -38,17 +38,18 @@ class OpenRoute(private val get: (String) -> String? = ::httpGet, private val pa
         val pq = PlaceQuery.of(query.take(MAX_QUERY))
         if (pq.text.isEmpty()) return Fetched.Ok(emptyList())
         val url = "$NOMINATIM/search?format=jsonv2&addressdetails=0&limit=$limit&q=${enc(pq.text)}"
-        val car = near?.takeIf { it.valid } ?: return named(pq, fetch(url) { body -> parsePlaces(body) })
+        val parse = { body: String -> parsePlaces(body, pq.osmType) }
+        val car = near?.takeIf { it.valid } ?: return named(pq, fetch(url, parse))
         val rings = if (pq.nearest) NEAR_RINGS else listOf(BIAS_DEG)
         var last: Fetched<List<Destination>> = Fetched.Ok(emptyList())
         for ((i, deg) in rings.withIndex()) {
             if (i > 0) pause(GAP_MS)                                 // Nominatim's rule: at most one request a second
-            last = fetch("$url${box(car, deg)}&bounded=1") { body -> parsePlaces(body) }
+            last = fetch("$url${box(car, deg)}&bounded=1", parse)
             if (last !is Fetched.Ok || last.value.isNotEmpty()) break
         }
         if (last is Fetched.Ok && last.value.isEmpty() && !pq.kind) {
             pause(GAP_MS)
-            last = fetch("$url${box(car, BIAS_DEG)}") { body -> parsePlaces(body) }
+            last = fetch("$url${box(car, BIAS_DEG)}", parse)
         }
         val sorted = if (pq.nearest) (last as? Fetched.Ok)?.let { Fetched.Ok(it.value.sortedBy { d -> MapMath.distanceM(car, d.at) }) } else null
         return named(pq, sorted ?: last)
@@ -110,16 +111,23 @@ class OpenRoute(private val get: (String) -> String? = ::httpGet, private val pa
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
         private fun coord(p: LatLon) = String.format(Locale.US, "%.6f,%.6f", p.lon, p.lat)
 
-        /** Nominatim's JSON: name (or the first part of the address) and the rest of the address as the second line. */
-        fun parsePlaces(body: String): List<Destination> {
+        /**
+         * Nominatim's JSON: name (or the first part of the address) and the rest of the address as the second line. With [onlyType]
+         * (a kind of place was asked for), only places of that OpenStreetMap type count: "atm" also matched two arts centres by their
+         * names. A place with no name of its own is called by its kind ("Petrol pump") rather than by the street it is on.
+         */
+        fun parsePlaces(body: String, onlyType: String? = null): List<Destination> {
             val a = JSONArray(body)
             return (0 until a.length()).mapNotNull { i ->
                 val o = a.optJSONObject(i) ?: return@mapNotNull null
+                val type = o.optString("type")
+                if (onlyType != null && type != onlyType) return@mapNotNull null
                 val at = LatLon(o.optString("lat").toDoubleOrNull() ?: return@mapNotNull null, o.optString("lon").toDoubleOrNull() ?: return@mapNotNull null)
                 if (!at.valid) return@mapNotNull null
                 val full = o.optString("display_name").split(',').map { it.trim() }.filter { it.isNotEmpty() }
-                val name = o.optString("name").trim().ifEmpty { full.firstOrNull().orEmpty() }.ifEmpty { return@mapNotNull null }
-                val detail = full.filter { it != name }.take(DETAIL_PARTS).joinToString(", ")
+                val own = o.optString("name").trim()
+                val name = own.ifEmpty { PlaceQuery.label(type) ?: full.firstOrNull().orEmpty() }.ifEmpty { return@mapNotNull null }
+                val detail = full.filter { it != name && it != own }.take(DETAIL_PARTS).joinToString(", ")
                 Destination(name, detail, at)
             }
         }

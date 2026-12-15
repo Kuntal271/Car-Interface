@@ -7,7 +7,11 @@ package dev.kuntal.cockpit.data
  * map data uses. [nearest] is true for a kind of place or an explicit "nearest": then the closest one is meant, not the best known.
  * Pure: tested on the JVM.
  */
-data class PlaceQuery(val text: String, val nearest: Boolean, val kind: Boolean) {
+data class PlaceQuery(val text: String, val nearest: Boolean, val osmType: String? = null) {
+    /** A kind of place (petrol pump, ATM ...), not a name: only places of that kind count, closest first. */
+    val kind: Boolean get() = osmType != null
+
+
     companion object {
         fun of(spoken: String): PlaceQuery {
             val words = spoken.lowercase().replace(PUNCT, " ").split(' ').filter { it.isNotBlank() }
@@ -25,9 +29,9 @@ data class PlaceQuery(val text: String, val nearest: Boolean, val kind: Boolean)
                 i++
             }
             val text = kept.joinToString(" ")
-            val kind = KINDS.entries.firstOrNull { (_, says) -> text in says }?.key
+            val kind = KINDS.firstOrNull { text in it.says }
             // A known kind is asked for by the map's own word; anything else keeps the driver's words (original letters kept).
-            return if (kind != null) PlaceQuery(kind, nearest = true, kind = true) else PlaceQuery(keepCase(spoken, kept), near, kind = false)
+            return if (kind != null) PlaceQuery(kind.word, nearest = true, osmType = kind.type) else PlaceQuery(keepCase(spoken, kept), near)
         }
 
         /** The kept words in the driver's own spelling ("MG Road", not "mg road"), so the result list reads as they said it. */
@@ -46,19 +50,30 @@ data class PlaceQuery(val text: String, val nearest: Boolean, val kind: Boolean)
         private val NEAR_WORDS = setOf("nearest", "nearby", "closest", "nearer", "paas")
         private val NEAR_PAIRS = setOf("near me", "near by", "close by", "around me", "ke paas", "najdeek wala", "nazdeek wala")
 
-        /** The map data's word for a kind of place, and what drivers in India call it. */
-        private val KINDS = mapOf(
-            "fuel" to setOf(
-                "petrol pump", "petrol bunk", "petrol station", "petrol", "diesel", "fuel", "fuel station", "gas station", "petrol pamp",
-                "pump", "bunk", "cng", "cng station", "cng pump",
+        /** A kind of place: the word the search engine knows it by, its OpenStreetMap type, what to call one with no name, what drivers say. */
+        class Kind(val word: String, val type: String, val label: String, val says: Set<String>)
+
+        private val KINDS = listOf(
+            Kind(
+                "fuel", "fuel", "Petrol pump",
+                setOf(
+                    "petrol pump", "petrol bunk", "petrol station", "petrol", "diesel", "fuel", "fuel station", "gas station", "petrol pamp",
+                    "pump", "bunk", "cng", "cng station", "cng pump",
+                ),
             ),
-            "hospital" to setOf("hospital", "hospitals", "emergency", "clinic hospital"),
-            "pharmacy" to setOf("pharmacy", "medical shop", "medical store", "chemist", "medicals", "medical"),
-            "atm" to setOf("atm", "cash machine", "atm machine"),
-            "parking" to setOf("parking", "car parking", "parking lot"),
-            "toilets" to setOf("toilet", "toilets", "washroom", "restroom", "loo"),
-            "charging station" to setOf("ev charging", "charging station", "charger", "ev charger", "charging point"),
-            "police" to setOf("police station", "police"),
+            Kind("hospital", "hospital", "Hospital", setOf("hospital", "hospitals", "emergency")),
+            Kind("pharmacy", "pharmacy", "Pharmacy", setOf("pharmacy", "medical shop", "medical store", "chemist", "medicals", "medical")),
+            Kind("atm", "atm", "ATM", setOf("atm", "cash machine", "atm machine")),
+            Kind("parking", "parking", "Parking", setOf("parking", "car parking", "parking lot")),
+            Kind("toilets", "toilets", "Toilets", setOf("toilet", "toilets", "washroom", "restroom", "loo")),
+            Kind(
+                "charging station", "charging_station", "EV charging",
+                setOf("ev charging", "charging station", "charger", "ev charger", "charging point"),
+            ),
+            Kind("police", "police", "Police station", setOf("police station", "police")),
         )
+
+        /** What to call a place of OpenStreetMap [type] that has no name of its own ("Petrol pump", "ATM"); null for other types. */
+        fun label(type: String): String? = KINDS.firstOrNull { it.type == type }?.label
     }
 }
