@@ -1,0 +1,32 @@
+# Team home: what a driver does with the shell every day
+
+The everyday journeys through Home and the shell, as the owner uses them on the S24 demo build in landscape (and on the head unit).
+Each has at least one end-to-end test through the real MainActivity (MonkeyHarness), from a realistic starting state. The test
+class and method are named next to each; "What the driver sees" is checked against what really happened (a notice that says done
+when nothing changed is a bug, so is a tap that falls through to what is underneath).
+
+Starting states used across the tests: first launch (boot splash, permission dialogs answered no and yes), warm start, back from
+another app (YouTube Music, Google Maps: stop and restart), after standby, demo data on, night look on, each theme (Ford, Midnight,
+Daylight), and a font-size or configuration change in the middle of a screen.
+
+| # | Journey | What the driver must see | Tests |
+| --- | --- | --- | --- |
+| 1 | Cold start: boot splash, then Home | The splash ends (a touch skips it) on Home with live readings and the dock; no notice lost under the splash | `DailyShellTest.coldStartLandsOnHome*` |
+| 2 | Dock to every screen and back | Each dock button opens its screen and lights its slot; Home again from the dock | `DailyShellTest.dockToEveryScreenAndBack` |
+| 3 | BACK at each depth | Closes what is open over the screen first (Meg, quick panel, chooser, card), then goes Home; on Home it does nothing | `DailyShellTest.backAtEachDepth` |
+| 4 | HOME key at each depth | Closes everything and goes Home in one press; from Standby wakes and stays awake | `DailyShellTest.homeKeyAtEachDepth` |
+| 5 | Quick panel: open from the status bar, brightness and volume | The sliders move and the values change; the status bar volume follows | `DailyQuickPanelTest.brightnessAndVolume*` |
+| 6 | Quick panel: Night | The colours change through the night palette, no scrim; Settings agrees; a second tap undoes it | `DailyQuickPanelTest.night*` |
+| 7 | Quick panel: Standby (Screen off) and wake | Standby shows; a tap wakes to the screen it left | `DailyShellTest.quickPanelStandbyAndWake` |
+| 8 | Quick panel: Edit Home | Settings > Home opens, also from Settings itself | `DailyQuickPanelTest.editHome*` |
+| 9 | Notices | In their band, readable, a tap closes it and goes no further; two in a row both show in turn | `DailyNoticeTest.*` |
+| 10 | Standby by idle and wake | After the idle minutes the clock shows; a tap wakes to the same screen | `DailyShellTest.idleStandbyAndWake` |
+| 11 | Switching themes | Ford, Midnight, Daylight: Home redraws in the theme, the dock and status bar too; survives a restart | `DailyShellTest.switchThemes` |
+| 12 | Edit Home: swap a tile, change a shortcut and a reading | Home shows the new choice at once, in the right slot, with no duplicate | `DailyEditHomeTest.*` |
+| 13 | Home media card | Play / pause / next act on the player (the session media source); with nothing playing, Open Media opens Media | `DailyHomeTest.mediaCard*` |
+| 14 | Home's Meg button | Meg opens listening; BACK closes her; the screen under her is unchanged | `DailyHomeTest.megButton` |
+| 15 | Home tiles and shortcuts | Each default tile and shortcut opens what it says (Maps, Radio, Climate, Trips, Parking, Diagnostics, Sound, Dash cam) | `DailyHomeTest.tilesAndShortcuts` |
+| 16 | Apps: open an app, recents, split two apps | The app opens (or a true notice), it joins recents, the pair opens side by side or says why not | `DailyAppsTest.*` |
+| 17 | Back from another app (YouTube Music, Google Maps) | The screen the driver left, the same state, no replayed notice or call | `DailyShellTest.backFromAnotherApp` |
+| 18 | Font size or configuration change mid-screen | The same screen and open panel after the change, nothing clipped | `DailyShellTest.fontScaleMidScreen` |
+| 19 | First launch with permission dialogs | Location and microphone answered no, then yes: no crash, an honest state, the feature works after yes | `DailyShellTest.firstLaunchPermissions*` |
