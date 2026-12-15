@@ -123,6 +123,8 @@ warm start, restart). A recorded phone book in the Phone table's real shape is i
 | The wake listener's loader thread caught `Exception` but not `Error`: a missing or unloadable native library (`UnsatisfiedLinkError`) crashed the whole launcher. Found by `SettingsMonkeyTest` tapping "Try again" | `SettingsMonkeyTest.everySettingsPage` |
 | `TaskLauncher.showApp` (Media's Video button, "open YouTube Music") skipped the background-start check every other hand-off makes, so a start Android blocked behind another app still counted as opened | none: Robolectric does not model Android's background-start rule (read and fixed; `openApp` shares the check) |
 
+| Settings > Display showed about three of the six looks in a sideways row with no scroll hint: with Midnight picked Daylight's name was cut and OLED black, Graphite and Aurora were out of sight (found by team home). Now a 3-column grid under its own heading: six fit in two rows, each name whole, more would scroll | `ThemeGridTest` (head unit, phone at 1.3x text, the last theme tapped) |
+
 ### What changed
 
 - **Voice, new commands** (`voice/core/SettingsTalk.kt`, phrases, plan and replies in one file): `OpenSettings(page)` for Settings

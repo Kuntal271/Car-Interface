@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -136,14 +139,14 @@ private const val Y0 = 150
 @Composable
 private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     ThemeRow(s.theme) { t -> set { it.copy(theme = t) } }
-    SettingRow(X, Y0 + 72, "Clock") { Chips(ClockFormat.entries, s.clock, { it.label }) { v -> set { it.copy(clock = v) } } }
-    SettingRow(X, Y0 + 144, "Motion", "Reduced: needles jump to a value instead of sweeping") {
+    SettingRow(X, Y0 + THEME_H, "Clock") { Chips(ClockFormat.entries, s.clock, { it.label }) { v -> set { it.copy(clock = v) } } }
+    SettingRow(X, Y0 + THEME_H + 72, "Motion", "Reduced: needles jump to a value instead of sweeping") {
         Chips(MotionMode.entries, s.motion, { it.label }) { v -> set { it.copy(motion = v) } }
     }
-    SettingRow(X, Y0 + 216, "Start-up splash", "A short welcome on a cold start. Any touch skips it") {
+    SettingRow(X, Y0 + THEME_H + 144, "Start-up splash", "A short welcome on a cold start. Any touch skips it") {
         Chips(listOf(true, false), s.bootSplash, { if (it) "On" else "Off" }) { v -> set { it.copy(bootSplash = v) } }
     }
-    SettingRow(X, Y0 + 288, "Standby clock", "Only while parked") {
+    SettingRow(X, Y0 + THEME_H + 216, "Standby clock", "Only while parked") {
         Chips(Standby.CHOICES, s.standbyMin, { Standby.label(it) }) { v -> set { it.copy(standbyMin = v) } }
     }
     // Needs freeform windows switched on once over adb (docs/INSTALL.md); without them the apps open full screen whatever this says.
@@ -152,31 +155,32 @@ private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     // Without freeform windows (switched on once over adb, docs/INSTALL.md) the apps open full screen whatever the chips say: the
     // subtitle used to promise a window regardless. It now says what will really happen on this unit.
     val windowSub = if (freeform) "YouTube Music and YouTube beside the dock" else "Full screen here: freeform windows are off"
-    SettingRow(X, Y0 + 360, "Open music apps in a window", windowSub) {
+    SettingRow(X, Y0 + THEME_H + 288, "Open music apps in a window", windowSub) {
         Chips(listOf(true, false), s.musicInWindow, { if (it) "On" else "Off" }) { v -> set { it.copy(musicInWindow = v) } }
     }
-    SettingRow(X, Y0 + 432, "Night colours", "When they come on", last = true) {
+    SettingRow(X, Y0 + THEME_H + 360, "Night colours", "When they come on", last = true) {
         Chips(NightLook.entries, s.nightLook, { it.label }) { v -> set { it.copy(nightLook = v) } }
     }
 }
 
 /**
- * Theme: one card per look, each with that look's own background, surface, accent and data colours, so the choice is seen before it
- * is made; a tap applies it everywhere at once. The row scrolls sideways when there are more looks than fit. The card marked is
- * the look being drawn: an id this version does not know shows (and draws) the default.
+ * Theme: one card per look under its own heading, three to a row, each card in that look's own background, accent and data colours,
+ * so the choice is seen before it is made; a tap applies it everywhere at once. Six looks fit in two rows; more scroll in the same
+ * space. (A single sideways row showed three of six, cut the fourth's name off and hid the rest.) The card marked is the look
+ * being drawn: an id this version does not know shows (and draws) the default.
  */
 @Composable
 private fun ThemeRow(current: ThemeId, onPick: (ThemeId) -> Unit) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     val shown = ThemeChoices.resolve(current).id
-    Txt("Theme", 21, 26, p.text, Modifier.at(X, Y0 + 23), weight = FontWeight.SemiBold)
-    LazyRow(
-        Modifier.at(X + THEME_LIST_X, Y0 + 8).size((708 - THEME_LIST_X).dp, 56.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), reverseLayout = false,
+    Txt("Theme", 21, 26, p.text, Modifier.at(X, Y0 + 4), weight = FontWeight.SemiBold)
+    LazyVerticalGrid(
+        GridCells.Fixed(THEME_COLUMNS), Modifier.at(X, Y0 + THEME_GRID_Y).size(708.dp, THEME_GRID_H.dp),
+        horizontalArrangement = Arrangement.spacedBy(THEME_GAP.dp), verticalArrangement = Arrangement.spacedBy(THEME_GAP.dp),
     ) {
-        items(ThemeChoices.all, key = { it.id.id }) { t -> ThemeCard(t, t.id == shown) { onPick(t.id) } }
+        gridItems(ThemeChoices.all, key = { it.id.id }) { t -> ThemeCard(t, t.id == shown) { onPick(t.id) } }
     }
-    Box(Modifier.at(X, Y0 + 71).size(708.dp, 1.dp).background(p.hairSoft))
+    Box(Modifier.at(X, Y0 + THEME_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
 }
 
 @Composable
@@ -184,17 +188,23 @@ private fun ThemeCard(t: ThemeChoice, on: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
     val c = t.palette
     Row(
-        Modifier.height(56.dp).pill(fill = c.s1, border = if (on) p.cyan else p.hair).tap(onClick).padding(start = 12.dp, end = 20.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.fillMaxWidth().height(THEME_CARD_H.dp).pill(fill = c.s1, border = if (on) p.cyan else p.hair)
+            .then(if (on) Modifier.border(2.dp, p.cyan, RoundedCornerShape(50)) else Modifier).tap(onClick).padding(start = 14.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        for (sw in listOf(c.bg, c.s3, c.accent, c.cyan)) Box(Modifier.size(18.dp).background(sw, CircleShape).border(1.dp, c.hair, CircleShape))
-        Box(Modifier.width(6.dp))
-        Txt(t.name, 19, 23, c.text, weight = FontWeight.SemiBold, maxLines = 1)
+        for (sw in listOf(c.bg, c.accent, c.cyan)) Box(Modifier.size(16.dp).background(sw, CircleShape).border(1.dp, c.hair, CircleShape))
+        Box(Modifier.width(5.dp))
+        Txt(t.name, 19, 23, c.text, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
         if (on) Icon(Ic.Check, 20, c.cyan)
     }
 }
 
-private const val THEME_LIST_X = 160
+private const val THEME_COLUMNS = 3
+private const val THEME_CARD_H = 56
+private const val THEME_GAP = 10
+private const val THEME_GRID_Y = 38
+private const val THEME_GRID_H = THEME_CARD_H * 2 + THEME_GAP     // two rows in view; a seventh look scrolls
+private const val THEME_H = THEME_GRID_Y + THEME_GRID_H + 14      // the theme block, hairline included
 
 @Composable
 private fun VehiclePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
