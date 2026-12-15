@@ -52,6 +52,8 @@ class Replies(val lang: Lang) {
     fun tooManyStops(max: Int) = t("This trip already has $max stops, the most Maps takes. I didn't add another.",
         "Is trip mein pehle se $max stops hain, Maps isse zyada nahi leta. Aur stop add nahi kiya.")
     /** A launcher cannot end Google Maps' navigation: she goes Home and says so, never "navigation stopped". */
+    fun navEnded() = t("Navigation stopped.", "Navigation band kar diya.")
+    fun searchingNearbyHere(q: String) = t("Looking for $q near you.", "Paas mein $q dhoond rahi hoon.")
     fun navStopped() = t("Back to the home screen. End navigation in Maps.", "Home screen pe aa gayi. Navigation Maps mein band kijiye.")
     fun playing(q: String) = t("Playing $q on YouTube Music.", "$q, YouTube Music pe.")
     fun calling(name: String, type: NumberType) = t("Calling $name, ${type.label().lowercase()}.", "$name ko ${type.label().lowercase()} pe call kar rahi hoon.")

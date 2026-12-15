@@ -436,6 +436,71 @@ class MegTurnTest {
         assertEquals(MegUi.Idle, ui)
     }
 
+    private class Map(var routing: Boolean? = false, val takes: Boolean = true) : MegNavigator {
+        val did = mutableListOf<String>()
+        override fun navigate(destination: String, stops: List<String>): Boolean { did += "route $destination $stops"; if (takes) routing = true; return takes }
+        override fun search(query: String): Boolean { did += "search $query"; return takes }
+        override fun stop() { did += "stop"; routing = false }
+        override val active: Boolean? get() = routing
+    }
+
+    private class MapHost(val map: Map) : MegHost by Host() {
+        val screens = mutableListOf<String>()
+        override fun openScreen(screen: String) { screens += screen }
+        override val navigator: MegNavigator get() = map
+    }
+
+    @Test fun routesGoToTheCockpitsOwnMapAndTheSplitScreenOpens() {
+        val h = MapHost(Map())
+        meg.host = h
+        meg.begin()
+        ears.hear("navigate to Indiranagar")
+        settle { ui is MegUi.Speaking }
+        assertEquals(listOf("route indiranagar []"), h.map.did)
+        assertEquals(listOf("split"), h.screens)
+        mouth.finish(); idle(MegController.LINGER_MS + 1)
+        meg.begin()
+        ears.hear("find petrol pump nearby")                 // on the route: a stop on the way
+        settle { ui is MegUi.Speaking }
+        assertEquals("route indiranagar [petrol pump]", h.map.did.last())
+        mouth.finish(); idle(MegController.LINGER_MS + 1)
+        h.map.routing = false                                // arrived: the map says no route
+        meg.begin()
+        ears.hear("find petrol pump nearby")
+        settle { ui is MegUi.Speaking }
+        assertEquals("search petrol pump", h.map.did.last())
+    }
+
+    @Test fun stopNavigationReallyStopsTheOwnMap() {
+        val h = MapHost(Map(routing = true))
+        meg.host = h
+        meg.begin()
+        ears.hear("stop navigation")
+        settle { ui is MegUi.Speaking }
+        assertEquals(listOf("stop"), h.map.did)
+        assertEquals("Navigation stopped.", mouth.said.last())
+    }
+
+    @Test fun whereToAnswersRouteInTheOwnMap() {
+        val h = MapHost(Map())
+        meg.host = h
+        meg.askDestination()
+        mouth.finish(); idle()
+        ears.hear("the airport")
+        settle { ui is MegUi.Speaking }
+        assertEquals(listOf("route airport []"), h.map.did)
+    }
+
+    @Test fun aRouteThatEndedInTheMapIsNoTripForAddAStop() {
+        val h = MapHost(Map())
+        meg.host = h
+        meg.begin(); ears.hear("navigate to Indiranagar"); settle { ui is MegUi.Speaking }
+        mouth.finish(); idle(MegController.LINGER_MS + 1)
+        h.map.routing = false                                // the driver ended it on the map
+        meg.begin(); ears.hear("add a stop at Starbucks"); settle { ui is MegUi.Speaking }
+        assertEquals(1, h.map.did.size)                      // no route rebuilt on a trip that is over
+    }
+
     private fun said(t: BrainTurn) = BrainAnswer.Said(t, listOf(BrainMessage("user", "x")))
 
     private companion object {

@@ -11,8 +11,17 @@ sealed interface Effect {
     /** The real mute where the unit has one; unmuting restores the level from before. */
     data class Mute(val on: Boolean) : Effect
     data class Media(val op: MediaOp) : Effect
-    /** Open a URL in a given app ([pkg]) or whichever handles it: used for Maps navigation. */
-    data class OpenUrl(val url: String, val pkg: String? = null, val fallback: String? = null) : Effect
+    /**
+     * Open a URL in a given app ([pkg]) or whichever handles it: Google Maps navigation and nearby searches. When the cockpit has
+     * its own map (the host's navigator), it takes the route ([nav]) or the search ([nearby]) instead, and the URL is only the
+     * fallback.
+     */
+    data class OpenUrl(
+        val url: String, val pkg: String? = null, val fallback: String? = null,
+        val nav: NavSession? = null, val nearby: String? = null,
+    ) : Effect
+    /** End the route in the cockpit's own map (Google Maps' cannot be ended from outside: then she says so instead). */
+    data object EndNavigation : Effect
     data class Call(val number: String) : Effect
     data class PlayFromSearch(val query: String, val pkg: String) : Effect
     /** Seek, restart, shuffle, repeat or like on the player that is playing now. */
@@ -96,6 +105,8 @@ data class PlanContext(
     val nowMs: () -> Long = { 0L },
     /** The unit's time zone, for "what's the time". */
     val zone: String = ClockReplies.DEFAULT_ZONE,
+    /** The cockpit has its own map that routes in the app (the host's navigator): a stopped route really stops. */
+    val inAppNav: Boolean = false,
     /** The units the screens show, for what she says about the car. */
     val temp: TempUnit = TempUnit.C,
     val dist: SpeedUnit = SpeedUnit.KMH,
@@ -128,12 +139,13 @@ object Planner {
             is MegCommand.AddStop -> ctx.nav?.let { addStop(it, cmd.query, r) } ?: Outcome.Say(r.noTrip())
             // On a trip, "find a petrol pump" is a stop on the way; otherwise Maps lists the nearest ones and the driver picks.
             is MegCommand.FindNearby -> ctx.nav?.let { addStop(it, cmd.query, r) } ?: Outcome.Done(
-                listOf(Effect.OpenUrl(TaskSpecs.mapsSearchNearby(cmd.query), TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.geoSearch(cmd.query))),
-                r.searchingNearby(cmd.query),
+                listOf(Effect.OpenUrl(TaskSpecs.mapsSearchNearby(cmd.query), TaskSpecs.GOOGLE_MAPS, TaskSpecs.geoSearch(cmd.query), nearby = cmd.query)),
+                if (ctx.inAppNav) r.searchingNearbyHere(cmd.query) else r.searchingNearby(cmd.query),
             )
-            // 4.7: clears the trip and goes back to Home. No public API lets a launcher end Google Maps' navigation, so she says Maps
-            // still has to be told, rather than "navigation stopped". Meg cannot see a trip started in Maps by hand either: no "no trip".
-            MegCommand.StopNavigation -> Outcome.Done(listOf(Effect.OpenScreen("home")), r.navStopped(), clearNav = true)
+            // 4.7: with the cockpit's own map the route really ends. With Google Maps no public API lets a launcher end its navigation,
+            // so she goes Home and says Maps still has to be told. Meg cannot see a trip started in Maps by hand either: no "no trip".
+            MegCommand.StopNavigation -> if (ctx.inAppNav) Outcome.Done(listOf(Effect.EndNavigation), r.navEnded(), clearNav = true)
+                else Outcome.Done(listOf(Effect.OpenScreen("home")), r.navStopped(), clearNav = true)
             is MegCommand.Call -> call(cmd.name, ctx, r)
             is MegCommand.PlayMusic -> Outcome.Done(listOf(Effect.PlayFromSearch(cmd.query, ctx.musicApp)), r.playing(titleCase(cmd.query)))
             is MegCommand.Control -> Outcome.Done(listOf(Effect.Control(cmd.ctl)), r.control(cmd.ctl))
@@ -238,7 +250,8 @@ object Planner {
     private val DIALLED = Regex("^\\+?[0-9][0-9 -]*$")
     private const val MIN_DIALLED = 3                     // 100, 112: short codes are numbers too
 
-    private fun navigateEffect(nav: NavSession) = Effect.OpenUrl(nav.url(), TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.googleNavigation(nav.destination))
+    private fun navigateEffect(nav: NavSession) =
+        Effect.OpenUrl(nav.url(), TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.googleNavigation(nav.destination), nav = nav)
 
     fun titleCase(s: String) = s.trim().split(' ').filter { it.isNotEmpty() }
         .joinToString(" ") { w -> if (w in ACRONYMS) w.uppercase() else w.replaceFirstChar { it.uppercase() } }
