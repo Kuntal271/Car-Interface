@@ -335,8 +335,10 @@ object LocalGrammar {
     /** Digits, English words (zero..thirty) or Hindi number words (ek..tees). */
     fun number(w: String): Int? = w.toIntOrNull() ?: EN_NUMBERS.indexOf(w).takeIf { it >= 0 } ?: HI_NUMBERS[w]
 
+    // The recogniser writes the driver's hesitation down too: "umm play Arijit" was no command, and went to the chat model.
     private val LEADING = listOf("hey meg", "hi meg", "ok meg", "okay meg", "meg", "hey", "please", "plz", "zara", "jara", "can you", "could you",
-        "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग")
+        "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग", "umm", "um", "uhh", "uh", "hmm", "erm", "er", "okay so",
+        "ok so", "so")
     private const val NOW = "now"
     private val TRAILING = listOf("please", "plz", "na", "yaar", "jaldi", "now", "for me", "meg")
     /** What is left when the place or song itself was cut off ("navigate to", "play the"): never a destination or a search. */

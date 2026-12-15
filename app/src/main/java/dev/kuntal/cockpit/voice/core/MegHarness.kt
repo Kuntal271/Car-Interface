@@ -29,9 +29,15 @@ object MegHarness {
      * The second round: the first round's messages, what she sent ([first]) and what really happened ([happened], the planner's
      * report or the problem). The model then answers in words only.
      */
-    fun report(first: List<BrainMessage>, turn: BrainTurn, happened: String): List<BrainMessage> =
-        first + BrainMessage("assistant", turn.reply?.text.orEmpty(), act = turn.commands, callId = MegBrain.CALL_ID) +
-            BrainMessage("tool", "Result: $happened\n$REPORT_RULE", callId = MegBrain.CALL_ID)
+    fun report(first: List<BrainMessage>, turn: BrainTurn, happened: String): List<BrainMessage> {
+        // The language, named and said first: told only "in their language" (or a last "Say it in English."), the model answered
+        // "can you make Indiranagar the destination" with "Indiranagar ko destination set kar diya hai" two times in three, measured
+        // live (the result it reads is English, its own words often Hinglish).
+        val said = first.lastOrNull { it.role == "user" }?.content?.substringBefore(MegClaims.UNCLAIM_NOTE).orEmpty()
+        val language = if (LocalGrammar.detectLang(said) == Lang.En) IN_ENGLISH else IN_HINGLISH
+        return first + BrainMessage("assistant", turn.reply?.text.orEmpty(), act = turn.commands, callId = MegBrain.CALL_ID) +
+            BrainMessage("tool", "Result: $happened\n$language $REPORT_RULE", callId = MegBrain.CALL_ID)
+    }
 
     /** The second round's result when none of the phrases it sent is one the car can carry out. */
     fun cannotDo(phrases: List<String>): String =
@@ -53,6 +59,8 @@ object MegHarness {
                 problem != null -> Telling.Retell(notDone + failed(problem), problem)
                 // A text message is only written, not sent: the planner's line says to tap Send, the model's words would not.
                 words != null && sent == 1 && dropped.isEmpty() && out.effects.none { it is Effect.Message } -> Telling.Words(words)
+                // A note is only kept: told just "Got it: buy milk", the model promised "I'll remind you when the time is right".
+                out.effects.any { it is Effect.Remember } -> Telling.Retell("${notDone}Done. ${out.says} $NOTE_ONLY".trim(), out.says)
                 else -> Telling.Retell("${notDone}Done. ${out.says}".trim(), out.says)
             }
             is Outcome.Say -> Telling.Retell(notDone + out.says, out.says)
@@ -124,8 +132,14 @@ object MegHarness {
         c.faults?.let { if (it.isEmpty()) "No fault codes." else "Fault codes: ${it.joinToString()}." },
     ).joinToString(" ")
 
-    private const val REPORT_RULE = "Now tell the driver what happened in one or two short spoken sentences, in your own words and " +
-        "in their language. Keep every number and name above. If something could not be done, say so plainly. No tone tag needed."
+    private const val REPORT_RULE = "Now tell the driver what happened in one or two short spoken sentences, in your own words. " +
+        "Keep every number and name above. If something could not be done, say so plainly. Never claim or promise anything the " +
+        "result does not say was done. No tone tag needed."
+
+    private const val IN_ENGLISH = "The driver spoke English: answer in plain English only, no Hindi words."
+    private const val IN_HINGLISH = "The driver used Hindi words: answer in Hinglish (Hindi in Latin letters)."
+
+    private const val NOTE_ONLY = "(It is kept as a note only: nothing will remind the driver later, there are no timed reminders.)"
 
     private val PERSONA = """
         You are Meg, the voice co-driver in the driver's car in India: a warm, witty, caring young woman who chats like a close friend
@@ -143,12 +157,14 @@ object MegHarness {
           are doing. Act when they asked or clearly want it ("bhookh lagi hai": find restaurants nearby; "it's too loud": volume
           down; "remind me to buy milk", "yaad rakhna": remember). When it is only a feeling or a hint, offer instead of acting. For
           a joke, a question or a feeling, just talk.
+          "Set the destination", "destination daal do", "put X in the maps" mean navigate to X; a question ("can I make it to
+          Mysore on this fuel?") is no request to go there: answer it, checking the car if you need to.
         - Never say you did, set, noted or remembered something unless you call act for it in this same answer.
         - If they ask for something the act tool cannot do (AC, windows, doors, booking, paying), say honestly you can't do that
           from here; never pretend you did.
         - Asked for a joke: tell a real, clean one with a punchline that lands, using the fresh angle below. Never refuse to be
           funny, never repeat one from earlier in the chat, and avoid tired formats ("why did the ... refuse to ...", "traffic light
-          ne poocha").
+          ne poocha"). The angle is only for the joke's words: never send it, or the joke, as a command.
         - Use only the car readings and notes below; if you don't know something about the car, say so.
         - If they sound tired, stressed or upset, be kind, and suggest a break when it fits. Safety first: never encourage speeding
           or anything risky while driving.
