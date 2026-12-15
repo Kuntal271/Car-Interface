@@ -89,6 +89,22 @@ mid-sentence left the music ducked; the cloud voice's onDone could fire twice.
   question, and the chain ends after four.
 - "Hey Meg" deaf during the 2.5 s caption -> listening the moment she stops talking.
 
+## Round 4 (the lead's list after the integration merge)
+
+- **Navigation through the cockpit's own map**: `MegHost.navigator: MegNavigator?` (`navigate(destination, stops)`, `search(query)`,
+  `stop()`, `active`). Navigate, add a stop, the answer to "Where to?", nearby searches and stop navigation use it and bring the
+  split screen up; Google Maps is the fallback only when no navigator is set or it declines. Her trip guess is cleared when the
+  navigator says no route runs (the architect's State-high finding). Tests: `routesGoToTheCockpitsOwnMapAndTheSplitScreenOpens`,
+  `stopNavigationReallyStopsTheOwnMap`, `whereToAnswersRouteInTheOwnMap`, `aRouteThatEndedInTheMapIsNoTripForAddAStop`.
+- **MegMarkTest order dependency**: Compose's process-wide `AndroidUiDispatcher.Main` was left asleep by an earlier test
+  (Robolectric drops its wake-up message, its "scheduled" flags stay set). `testing/ComposeMain.unstick()` wakes it; full suite green.
+- **FINDINGS grammar** (all 8 reproduced; `FindingsGrammarTest`): messages and notes win over the fill-up and service logs, a
+  question or a puncture never logs a service, a fill-up "and navigate" keeps both, "mobile nahi, office" calls the office, "open
+  X and open Y side by side", "play Right Now", "Okay Meg" as a yes.
+- **FINDINGS platform**: blocked hand-offs are said, not claimed (`Handoff.Blocked`, `inTheBackgroundAHandOffIsBlockedNotDone`);
+  calls via `TelecomManager.placeCall`; `MegService` stops instead of recording silence when a microphone service is refused, and
+  `MainActivity.onStart` brings it back; a silenced wake mic (2 s of exact zeros) is noticed and retried (`aSilencedMicIsNoticed`).
+
 ## What is still weak
 
 - No streaming: the first word of a chat reply comes after the whole answer (about 0.9 s median) plus the voice's start.
@@ -98,6 +114,8 @@ mid-sentence left the music ducked; the cloud voice's onDone could fire twice.
 - The QA storm test (random event storms against the controller) was started but its agent hit the usage limit; the targeted
   turn tests cover the cases it found so far, not a random storm.
 - The deprecated `Geocoder.getFromLocation` is used (the unit is Android 11).
+- Not done from FINDINGS: Meg's layer as a real overlay window above other apps (it is drawn inside the activity), the wake model
+  download through WorkManager with a checksum, audio focus with a listener, StrictMode, and moving her stores off the main thread.
 
 ## Touched outside my area
 
@@ -106,6 +124,7 @@ mid-sentence left the music ducked; the cloud voice's onDone could fire twice.
 - `ui/voice/MegLayer.kt`: cards shown while listening, tappable (`onPick`); the mark and line from the animation work.
 - `CockpitApp.kt`: `MegLayer(..., onPick = meg::pick)` and `override fun playing() = MegCar.playing(data)`.
 - `ui/screens/Shell.kt`: the status-bar mic glyph is the still mark (one line + imports).
+- `MainActivity.kt`: `onStart` starts Meg's service again (idempotent) and re-arms her.
 - `ui/screens/MegSettings.kt`: `WAKE_INFO` from the wake table; the mark next to the level meter.
 - `data/Settings.kt`: `WakePhrases.KNOWN` lists the table's ids (`DEFAULT` unchanged), kept equal by `WakeOptionsTest`.
 
@@ -118,4 +137,7 @@ mid-sentence left the music ducked; the cloud voice's onDone could fire twice.
 - **Shell**: run car alerts and usual-trip offers from the service, not `CockpitApp` effects, so they work with only the service
   alive; and pass a `location()` to `MegHost` if the shell has a fresher fix than the last known one.
 - **Settings**: hide "Try again" when every wake phrase is off (status "no-phrases"); rename the "Hey Meg" row to "Wake word".
+- **Owners of ComponentBreakerTest, SplitScreenBreakTest and any Compose test using the AndroidUiDispatcher ThreadLocal trick**: call
+  `ComposeMain.unstick()` in setUp instead; the ThreadLocal is not used on the main thread.
+- **Shell**: wire `MegHost.navigator` to the open map (`openMaps.value.nav`) when team maps lands.
 - **Lead**: re-measure the four new wake phrases on the 282 recorded clips before turning any on by default.

@@ -130,3 +130,24 @@ object TurnDeadline {
     /** Counted on what the voice reads: "12.6 V" and "₹3200" are many more words spoken than written. */
     private fun speak(says: String) = SPEAK_BASE_MS + SPEAK_PER_CHAR_MS * SpokenForm.of(says).length
 }
+
+/**
+ * Notices that Android has silenced the wake mic (another app took it, the privacy switch is off): the recording goes on but every
+ * sample is exactly zero, and Settings said "listening" while nothing was heard. A real microphone is never perfectly zero, even in
+ * a parked car, so this much digital silence in a row means silenced.
+ */
+class SilencedMic(private val limit: Int = SAMPLE_RATE * SILENT_SECONDS) {
+    private var zeros = 0
+
+    /** After a read of [n] samples whose loudest was [peak]: true once the run of exact zeros is long enough. */
+    fun silenced(peak: Int, n: Int): Boolean {
+        zeros = if (peak == 0) zeros + n else 0
+        return zeros >= limit
+    }
+
+    companion object {
+        const val SAMPLE_RATE = 16_000
+        const val SILENT_SECONDS = 2
+        const val STATUS = "mic silenced: another app or the privacy switch has the microphone"
+    }
+}
