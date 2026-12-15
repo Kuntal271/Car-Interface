@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -44,6 +45,13 @@ class FakeNav : Navigator {
 }
 
 /**
+ * The Robolectric SDK the split-screen break tests run on: not the SDK 30 of the rest of the suite. Robolectric gives each SDK its own sandbox, so these tests get their own copy of Compose's process-wide state (its frame
+ * clock and snapshot manager belong to whichever test drew first): sharing one, they broke, or were broken by, the app's other screen
+ * tests depending on the order the JVM ran them in. (The opt-in picture gallery, SplitShots, stays on SDK 30.)
+ */
+const val SPLIT_SDK = 35
+
+/**
  * The split screen alone in a bare activity at 1280x800 (mdpi: one design px is one pixel), with fakes for everything it reads, so a
  * test can set any state, tap at design coordinates and take a picture.
  */
@@ -63,14 +71,18 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
         LocationAccess({ this.allowed }, { asked++ }, { started++; true }, { stopped++ }),
         nav, openMaps = { opened++ },
     )
-    // Frames at 60 Hz as on a device: with Robolectric's default (every frame at once) an endless animation such as the route
-    // spinner starves the recomposer and the screen stops following its state.
     private val controller = run {
         // Compose caches its main-thread dispatcher, and with it the Choreographer of the first test that drew, in a ThreadLocal;
         // Robolectric resets the Choreographer between tests, so a later screen would never get a frame. Forget the cached one.
         forgetComposeDispatcher()
+        // Animations run at real speed, as on a car, whatever an earlier test in this JVM left the global scale at.
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        android.provider.Settings.Global.putFloat(app.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 1f)
+        // Frames at 60 Hz as on a device: with Robolectric's default (every frame at once) the endless route spinner starves the
+        // recomposer and the screen stops following its state. Put back in close().
         ShadowChoreographer.setPaused(true)
-        ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(FRAME_MS))
         Robolectric.buildActivity(ComponentActivity::class.java).setup()
     }
     val activity: ComponentActivity get() = controller.get()
@@ -80,25 +92,47 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
         idle()
     }
 
-    fun idle(ms: Long = 50) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
-
-    private val frame by lazy {
+    /**
+     * Runs the main thread for [ms], then draws one frame (as MonkeyHarness does). Compose's GlobalSnapshotManager belongs to whichever
+     * test in this JVM drew first, so a state change made outside composition is announced here; and the test runtime has no surface,
+     * so nothing is laid out for a touch until a frame is drawn.
+     */
+    fun idle(ms: Long = 50) {
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         val v = activity.window.decorView
-        Bitmap.createBitmap(v.width.coerceAtLeast(1), v.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        if (activity.isDestroyed || v.width <= 0 || v.height <= 0) return
+        val f = frame?.takeIf { it.width == v.width && it.height == v.height } ?: Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        frame = f
+        v.draw(Canvas(f))
     }
 
+    private var frame: Bitmap? = null
+
+    /** A finger tap at design coordinates (one design px is one pixel here), sent as a real touchscreen would send it. */
     fun tap(x: Int, y: Int) {
-        // Let the last state change reach the screen before touching it: frames, then a draw (which settles any pending layout,
-        // so the touch is hit-tested against what is really on screen).
         idle(100)
-        val v = activity.window.decorView
-        v.draw(Canvas(frame))
-        idle(50)
-        val t = SystemClock.uptimeMillis()
-        v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x.toFloat(), y.toFloat(), 0))
-        idle(30)
-        v.dispatchTouchEvent(MotionEvent.obtain(t, t + 30, MotionEvent.ACTION_UP, x.toFloat(), y.toFloat(), 0))
+        val down = SystemClock.uptimeMillis()
+        send(down, MotionEvent.ACTION_DOWN, x, y)
+        idle(TAP_MS)
+        send(down, MotionEvent.ACTION_UP, x, y)
         idle(200)
+    }
+
+    private fun send(down: Long, action: Int, x: Int, y: Int) {
+        val props = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER })
+        val coords = arrayOf(MotionEvent.PointerCoords().apply { this.x = x.toFloat(); this.y = y.toFloat(); pressure = 1f; size = 1f })
+        val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, 1, props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+        try { activity.window.decorView.dispatchTouchEvent(e) } finally { e.recycle() }
+    }
+
+    /**
+     * Taps ([x], [y]) until [done] or a few tries are used: under a loaded JVM Robolectric's frames can lag a state change by more than
+     * any fixed wait, and a driver would tap again too. The caller still asserts the outcome.
+     */
+    fun tapUntil(x: Int, y: Int, done: () -> Boolean) {
+        repeat(TRIES) { if (!done()) { idle(500); tap(x, y) } }
     }
 
     fun shot(dir: String, name: String) {
@@ -118,8 +152,8 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
      * then stops recomposing.
      */
     /**
-     * Leaves nothing behind for the next test in this JVM: the pending frame is run, the choreographer is back to Robolectric's
-     * defaults, and Compose's cached dispatcher (tied to this test's paused 16 ms clock) is forgotten, or later screens never recompose.
+     * Leaves nothing behind for the next test in this JVM: the activity is gone (and with it the endless spinner), its last work is
+     * run, and the choreographer is back to Robolectric's own clock.
      */
     fun close() {
         controller.pause().stop().destroy()
@@ -127,10 +161,13 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
         ShadowChoreographer.setPaused(false)
         ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(1))
         shadowOf(Looper.getMainLooper()).idle()
-        forgetComposeDispatcher()
     }
 
     companion object {
+        private const val TAP_MS = 60L
+        private const val TRIES = 4
+        private const val FRAME_MS = 16L
+
         /**
          * Compose caches its main-thread dispatcher, and with it the Choreographer of the first test that drew, in a ThreadLocal;
          * Robolectric resets the Choreographer between tests, so a screen built later would never get a frame.

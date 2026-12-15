@@ -25,7 +25,7 @@ import kotlin.random.Random
 
 /** QA breaks for the Maps & music split screen: nonsense from the GPS, odd routes, and taps everywhere in every state. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30], qualifiers = "w1280dp-h800dp-land-mdpi")
+@Config(sdk = [SPLIT_SDK], qualifiers = "w1280dp-h800dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class SplitScreenBreakTest {

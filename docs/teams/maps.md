@@ -118,7 +118,8 @@ state.
 | The arrival time froze while the car stood in traffic. | PM. Fixed with a minute ticker; `RouteTest.durationsAndArrival` |
 | Guidance stopped when the driver left the screen, because the GPS was stopped. | PM and architect. Fixed by hold/release; `OpenNavTest` (gps hold) |
 | "No signal" never cleared once back on the route. Arrival fired from a parallel road near the end. Drives over 2 h were not resumed after a restart. | `OpenNav` fixes, covered by `OpenNavTest` and `OpenNavBreakTest` |
-| An endless spinner starved Robolectric's recomposer, so the screen stopped following state. | The host now runs real 60 Hz frames and settles layout before each tap (`SplitHost`) |
+| An endless spinner starved Robolectric's recomposer, so the screen stopped following state. | The host now runs a paused 60 Hz Choreographer and draws a frame after each idle, as MonkeyHarness does (`SplitHost`) |
+| After the merge, the full suite had about 25 failures (monkey, AddressBox, AppsList, ComponentBreaker and our own), and every one passed alone. | Compose's frame dispatcher and GlobalSnapshotManager are per sandbox and belong to whichever test drew first. Our bare-activity host, with its paused clock, broke the MainActivity tests that ran after it, and they broke it. The split-screen break tests now run on their own Robolectric SDK (`SPLIT_SDK = 35`), so they have their own sandbox; they forget Compose's cached dispatcher at start and put the Choreographer back on close. The full `:app:testDebugUnitTest` is green apart from MegMarkTest, which team Meg is fixing. |
 | Other cases held up and are kept as tests. | Stop or new place while a route answer is pending; storms of 3,000 random go/stop/retry/find/fix flips (saved drive always matches the state); random taps over every state; OSRM/Nominatim bodies with nulls, BOM, NUL, emoji and Devanagari; 0, 1 or duplicate-point routes; steps out of range |
 
 ## UI/UX changes, before and after
@@ -173,10 +174,12 @@ state.
 
 ## Touched outside my area
 
-- **`CockpitApp.kt`** wiring:
+- **`CockpitApp.kt`** wiring (merged with core's build-on-first-visit and background GPS pause, per the lead's resolution):
   - `splitMap` now comes from `OpenMaps.of(ctx)` (GPS, navigation, map, voice).
   - The permission launcher counts refusals and opens the app's settings after two.
-  - `SplitScreen(…, night = nightColours, grantAccess = …, askDestination = { meg.begin() })`.
+  - `SplitScreen(…, night = nightColours, grantAccess = …, askDestination = { if (!meg.askDestination()) meg.begin() })`.
+  - `GpsWhileShown` holds and releases the screen's GPS through `OpenMaps` (it is lazy, built on the first visit).
+- **`CockpitViewModel.kt`**: core's `TileCache` lines are gone, because `TileCache` was removed.
   - The voice mute flows are passed through.
   - It went from about 15 lines to about 20.
 - **`app/build.gradle.kts`**: one dependency line (MapLibre OpenGL 13.0.2), with a comment.
@@ -187,13 +190,10 @@ state.
 ## Requests to other teams
 
 - **Meg**:
-  - Wire `askDestination = { if (!meg.askDestination()) meg.begin() }` in CockpitApp once `askDestination()` lands.
+  - Set destination is wired to `askDestination()`.
   - Meg's Navigate effect should call `OpenMaps.of(ctx).nav.navigateTo(query)`. It drives to a clear answer at once, otherwise
     opens the pick list on the map.
   - StopNavigation should call `OpenMaps.of(ctx).nav.stop()`.
   - "How long left?" can read `nav.state` (RouteProgress).
   - Do this when the owner wants our map rather than Google's, perhaps as a setting.
-- **Media**: the music half reads `media.needsAccess` once per composition. Switch it to collect `media.accessNeeded` when that
-  StateFlow lands.
-- **Core/lead**: `MonkeyHarness` and other Robolectric screen tests would hit the same frozen recomposer with any endless
   animation unless they run with `ShadowChoreographer.setPaused(true)` and a 16 ms frame delay, as `SplitHost` does now.

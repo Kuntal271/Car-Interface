@@ -19,7 +19,7 @@ import kotlin.math.sin
 
 /** QA breaks for the drawn map: zoom far past its ends, and a route of tens of thousands of points. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30], qualifiers = "w1280dp-h800dp-land-mdpi")
+@Config(sdk = [SPLIT_SDK], qualifiers = "w1280dp-h800dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class SketchMapBreak2Test {

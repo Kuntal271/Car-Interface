@@ -17,7 +17,7 @@ import org.robolectric.annotation.LooperMode
 
 /** Round 2 QA breaks for the split screen: the search and Meg, the typing lock, absurd trip values, and Google with our drive. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30], qualifiers = "w1280dp-h800dp-land-mdpi")
+@Config(sdk = [SPLIT_SDK], qualifiers = "w1280dp-h800dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class SplitScreenBreak2Test {
@@ -106,7 +106,7 @@ class SplitScreenBreak2Test {
         for (alien in listOf(p.copy(leftS = 1e300, leftM = 1e300), p.copy(leftS = Double.NaN, leftM = Double.NaN), p.copy(leftS = -5.0, leftM = -5.0))) {
             h.nav.state.value = NavState.Guiding(r, alien)
             h.idle(500)
-            h.tap(END_X, END_Y)
+            h.tapUntil(END_X, END_Y) { h.nav.state.value == NavState.Idle }
             assertEquals("End with $alien", NavState.Idle, h.nav.state.value)
         }
         h.close()
