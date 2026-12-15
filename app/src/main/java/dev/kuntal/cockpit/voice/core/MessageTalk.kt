@@ -31,9 +31,12 @@ object MessagePhrases {
             }
         }
         // "text mom": only a name, so she asks what to write. ("tell Rahul" alone stays out: it is as often the start of chat.)
-        if (texting && r.isNotEmpty() && ' ' !in r && r !in OPEN_WORDS) return MegCommand.Message("", name = r)
+        if (texting && onlyAName(r)) return MegCommand.Message("", name = r)
         return r.takeIf { it.split(' ').size >= 2 }?.let { MegCommand.Message(it) }
     }
+
+    /** One word that could be a contact ("mom"), not an app being opened ("kholo"). */
+    private fun onlyAName(r: String): Boolean = r.isNotEmpty() && ' ' !in r && r !in OPEN_WORDS
 
     /** "Tell me a joke", "tell us a story", "tell a joke": talk for Meg, nobody to message. */
     private val RX_EN = Regex(
