@@ -48,14 +48,7 @@ class MegEffects(
 
     /** In the cockpit itself, through its host. */
     private fun cockpit(e: Effect, r: Replies): String? = when (e) {
-        // Behind another app (or gone) the cockpit must come to the front, which Android refuses a background app: the screen is
-        // then ready for when the driver opens it, and she says so rather than "Opening Settings." over the other app.
-        is Effect.OpenScreen -> {
-            val h = host()
-            h?.openScreen(e.screen)
-            val shown = (h != null && h.inFront) || bringAppToFront(if (h == null) e.screen else null)
-            if (shown) null else r.readyBehind(e.screen)
-        }
+        is Effect.OpenScreen -> openScreen(host(), e.screen, r, ::bringAppToFront)
         // No host: the cockpit is not composed, nothing would change, so she must not say "Volume 12."
         // (Not `host()?.let { …; null } ?: closed`: the let's null would fall through to the elvis after every success.)
         is Effect.SetVolume -> withHost(r) { it.setVolume(e.level); null }
@@ -163,4 +156,19 @@ private fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done:
     Handoff.NeedsTap -> tap ?: done()
     Handoff.NoApp -> r.failed(app)
     Handoff.Blocked -> r.blocked(app)
+}
+
+
+/**
+ * A screen of the cockpit. Behind another app (or gone) the cockpit must come to the front ([front]), which Android refuses a
+ * background app: the screen is then ready for when the driver opens it, and she says so rather than "Opening Settings." over the
+ * other app. Nothing opened at all (a unit with no radio app and no stand-in): she says so instead of "Opening Radio."
+ */
+private fun openScreen(h: MegHost?, screen: String, r: Replies, front: (String?) -> Boolean): String? {
+    h?.openScreen(screen)
+    return when {
+        h != null && !h.opened -> r.failed("the $screen")
+        (h != null && h.inFront) || front(if (h == null) screen else null) -> null
+        else -> r.readyBehind(screen)
+    }
 }
