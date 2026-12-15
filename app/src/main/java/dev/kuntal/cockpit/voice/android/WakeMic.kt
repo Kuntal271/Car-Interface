@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.voice.android
 
+import dev.kuntal.cockpit.voice.core.SilencedMic
+
 import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -89,17 +91,17 @@ class WakeMic(
     private fun loop(rec: AudioRecord, r: WakeRecognizers) {
         val buf = ShortArray(BUFFER_SAMPLES)
         val stages = TwoStage(r, arm.phrases, check)
+        val silence = SilencedMic()
         var healthy = false
         while (running) {
             val n = rec.read(buf, 0, buf.size)
             if (!running) return
-            if (n < 0) { onError("error: microphone read failed ($n)"); return }
+            if (n > 0 && !healthy) { healthy = true; onHealthy() }
+            // Silenced by Android: the wake word drops this loop and tries again later (WakeRetry), with the reason shown.
+            val failed = if (n < 0) "error: microphone read failed ($n)" else SilencedMic.STATUS.takeIf { n > 0 && silence.silenced(level(buf, n), n) }
+            if (failed != null) { onError(failed); return }
             if (arm.changed()) { running = false; arm.onChanged(); return }
-            if (n > 0) {
-                if (!healthy) { healthy = true; onHealthy() }
-                level(buf, n)
-                if (stages.feed(buf, n)) { running = false; onHit(); return }
-            }
+            if (n > 0 && stages.feed(buf, n)) { running = false; onHit(); return }
         }
     }
 
@@ -108,12 +110,13 @@ class WakeMic(
      * a candidate. 0.6 s later the full recogniser, which knows the whole language, re-decodes the last 3 s: only if it also hears
      * the phrase does Meg wake. On recorded car talk this took false wakes from 48 in 282 clips to none.
      */
-    /** The loudest sample of this read, in [WakeCheck.LEVELS] steps; written only when it changes. */
-    private fun level(buf: ShortArray, n: Int) {
+    /** The loudest sample of this read, in [WakeCheck.LEVELS] steps (written only when it changes); returns the raw peak. */
+    private fun level(buf: ShortArray, n: Int): Int {
         var peak = 0
         for (i in 0 until n) peak = maxOf(peak, abs(buf[i].toInt()))
         val lv = (peak * WakeCheck.LEVELS / FULL_SCALE).coerceAtMost(WakeCheck.LEVELS)
         if (check.value.level != lv) check.update { it.copy(level = lv) }
+        return peak
     }
 
     private class TwoStage(private val r: WakeRecognizers, private val phrases: List<WakeOption>, private val check: MutableStateFlow<WakeCheck>) {
