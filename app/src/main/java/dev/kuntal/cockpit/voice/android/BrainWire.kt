@@ -1,0 +1,110 @@
+package dev.kuntal.cockpit.voice.android
+
+import dev.kuntal.cockpit.voice.core.BrainMessage
+import dev.kuntal.cockpit.voice.core.BrainTurn
+import dev.kuntal.cockpit.voice.core.MegBrain
+import dev.kuntal.cockpit.voice.core.MegHarness
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * The chat request as OpenRouter takes it: [MegBrain]'s messages and the `act` tool as JSON, and the answer back as a [BrainTurn].
+ * Its own object so the benchmark (MegBenchTest) sends exactly what the car sends.
+ */
+object BrainWire {
+    const val URL_CHAT = "https://openrouter.ai/api/v1/chat/completions"
+
+    /** [act]: the model may call the tool (the first round); false in the second round, where it only says what happened. */
+    fun body(messages: List<BrainMessage>, act: Boolean = true): String {
+        val list = JSONArray()
+        messages.forEach { list.put(message(it)) }
+        return JSONObject()
+            .put("model", MegBrain.MODEL)
+            .put("max_tokens", MegBrain.MAX_TOKENS)
+            .put("temperature", MegBrain.TEMPERATURE)
+            .put("reasoning", JSONObject().put("enabled", false))
+            .put("messages", list)
+            .put("tools", JSONArray().put(TOOL))
+            .put("tool_choice", if (act) "auto" else "none")
+            .toString()
+    }
+
+    private fun message(m: BrainMessage): JSONObject {
+        // An assistant turn that only acted has no words: null, not "", which some providers turn down next to tool calls.
+        val o = JSONObject().put("role", m.role).put("content", if (m.content.isEmpty() && m.act.isNotEmpty()) JSONObject.NULL else m.content)
+        if (m.act.isNotEmpty()) {
+            val args = JSONObject().put("commands", JSONArray(m.act)).toString()
+            val call = JSONObject().put("id", m.callId).put("type", "function")
+                .put("function", JSONObject().put("name", MegBrain.TOOL).put("arguments", args))
+            o.put("tool_calls", JSONArray().put(call))
+        }
+        if (m.role == "tool") o.put("tool_call_id", m.callId)
+        return o
+    }
+
+    /** The answer in an OpenRouter response body; null when it holds neither words nor commands. */
+    fun parse(response: String): BrainTurn? {
+        val m = JSONObject(response).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message") ?: return null
+        return MegBrain.turn(m.optString("content").takeUnless { m.isNull("content") }, commands(m.optJSONArray("tool_calls")))
+    }
+
+    /** The phrases from every call of the act tool; a call whose arguments are not JSON is skipped. */
+    private fun commands(calls: JSONArray?): List<String> {
+        if (calls == null) return emptyList()
+        val out = ArrayList<String>()
+        for (i in 0 until calls.length()) {
+            val f = calls.optJSONObject(i)?.optJSONObject("function")?.takeIf { it.optString("name") == MegBrain.TOOL }
+            val list = f?.let { runCatching { JSONObject(it.optString("arguments")).optJSONArray("commands") }.getOrNull() } ?: continue
+            for (j in 0 until list.length()) list.optString(j).takeIf { it.isNotBlank() }?.let(out::add)
+        }
+        return out
+    }
+
+    /** What came back from one POST: the body on HTTP 200, else the status (401 and 403 mean the key was refused). */
+    data class Reply(val status: Int, val body: String?)
+
+    /**
+     * POSTs [body] with [key]. Blocking. [opened] gets the connection before it is used, so a newer turn can cut it off
+     * ([HttpURLConnection.disconnect] from another thread makes the read fail at once).
+     */
+    @Throws(IOException::class)
+    fun post(key: String, body: String, connectMs: Int, readMs: Int, opened: (HttpURLConnection?) -> Unit = {}): Reply {
+        val c = (URL(URL_CHAT).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = connectMs; readTimeout = readMs
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $key")
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("X-Title", "Cockpit")
+        }
+        opened(c)
+        return try {
+            c.outputStream.use { it.write(body.toByteArray()) }
+            val code = c.responseCode
+            Reply(code, if (code == HttpURLConnection.HTTP_OK) c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) } else null)
+        } finally {
+            opened(null)
+            c.disconnect()
+        }
+    }
+
+    private val TOOL: JSONObject = JSONObject().put("type", "function").put(
+        "function",
+        JSONObject().put("name", MegBrain.TOOL).put("description", MegHarness.toolAbout).put(
+            "parameters",
+            JSONObject().put("type", "object")
+                .put(
+                    "properties",
+                    JSONObject().put(
+                        "commands",
+                        JSONObject().put("type", "array").put("items", JSONObject().put("type", "string"))
+                            .put("description", "One or more commands, in the order to carry them out."),
+                    ),
+                )
+                .put("required", JSONArray().put("commands")),
+        ),
+    )
+}

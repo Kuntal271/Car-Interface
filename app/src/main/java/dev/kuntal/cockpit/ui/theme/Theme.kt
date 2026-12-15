@@ -56,7 +56,12 @@ class Palette(
 
     /** Fill of a secondary (not selected, not primary) pill or button. */
     val chip: Color = sky.copy(alpha = CHIP_ALPHA)
+
+    /** A slider knob or the tach tip: the text colour on a dark look, the accent on a light one (a navy disc on white read as a hole). */
+    val knob: Color = if (bg.luminance() > LIGHT_BG) accent else text
 }
+
+private const val LIGHT_BG = .5f
 
 private const val UNLIT_ALPHA = .24f
 private const val CHIP_ALPHA = .12f
@@ -99,11 +104,11 @@ val MidnightPalette = Palette(
  * they keep 4.5:1 on white. At night it does not just dim (a white screen still glares): [night] switches it to the dark Ford night look.
  */
 val DaylightPalette = Palette(
-    bg = Color(0xFFE9EEF5), s1 = Color(0xFFFFFFFF), s2 = Color(0xFFF3F6FB), s3 = Color(0xFFE4EAF3),
+    bg = Color(0xFFE9EEF5), s1 = Color(0xFFFFFFFF), s2 = Color(0xFFEDF1F7), s3 = Color(0xFFE4EAF3),
     text = Color(0xFF0B1830), dim = Color(0xFF4A5A78),
-    blue = Color(0xFF2457D6), sky = Color(0xFF3A6FD8), cyan = Color(0xFF0067A8),
+    blue = Color(0xFF2457D6), sky = Color(0xFF3A6FD8), cyan = Color(0xFF007087),     // teal, so data never looks like selection
     accent = Color(0xFF1F5FD6), onAccent = Color(0xFFFFFFFF),
-    warn = Color(0xFF9A5800), onWarn = Color(0xFFFFFFFF),
+    warn = Color(0xFFA64B07), onWarn = Color(0xFFFFFFFF),
     hair = Color(0x29 shl 24 or 0x1B3A6B), hairSoft = Color(0x17 shl 24 or 0x1B3A6B),
     bgTop = Color(0xFFF4F7FB),
     glowA = Color(0x1F shl 24 or 0x3A6FD8), glowB = Color(0x14 shl 24 or 0x7FA6E6), glowC = Color(0x0F shl 24 or 0x3A6FD8),
@@ -113,7 +118,7 @@ val DaylightPalette = Palette(
 val OledPalette = Palette(
     bg = Color(0xFF000000), s1 = Color(0xFF0B0B0E), s2 = Color(0xFF131317), s3 = Color(0xFF1D1D23),
     text = Color(0xFFF2F2F5), dim = Color(0xFF9C9CA8),
-    blue = Color(0xFF3D7BFF), sky = Color(0xFF86A9FF), cyan = Color(0xFF4FE3C1),
+    blue = Color(0xFF3D7BFF), sky = Color(0xFF9AA8C8), cyan = Color(0xFF4FE3C1),
     accent = Color(0xFF2860EC), onAccent = Color(0xFFFFFFFF),
     warn = Color(0xFFFFB81C), onWarn = Color(0xFF1A1200),
     hair = Color(0x24 shl 24 or 0xFFFFFF), hairSoft = Color(0x12 shl 24 or 0xFFFFFF),
@@ -126,7 +131,7 @@ val OledPalette = Palette(
 val GraphitePalette = Palette(
     bg = Color(0xFF0B0C0E), s1 = Color(0xFF15171A), s2 = Color(0xFF1D2024), s3 = Color(0xFF272B31),
     text = Color(0xFFF1F3F5), dim = Color(0xFFA0A7B0),
-    blue = Color(0xFF3F8FB0), sky = Color(0xFF8DBBD2), cyan = Color(0xFF3FD3E2),
+    blue = Color(0xFF3F8FB0), sky = Color(0xFF8DBBD2), cyan = Color(0xFF8FE3F0),     // pale ice, apart from the teal selection
     accent = Color(0xFF00A0B0), onAccent = Color(0xFF00171A),
     warn = Color(0xFFFFB81C), onWarn = Color(0xFF1A1200),
     hair = Color(0x2E shl 24 or 0xC8D2DC), hairSoft = Color(0x17 shl 24 or 0xC8D2DC),
@@ -144,7 +149,7 @@ val AuroraPalette = Palette(
     warn = Color(0xFFFFB81C), onWarn = Color(0xFF1A1200),
     hair = Color(0x38 shl 24 or 0x9C88FF), hairSoft = Color(0x1C shl 24 or 0x9C88FF),
     bgTop = Color(0xFF0D0926),
-    glowA = Color(0x4D shl 24 or 0x5B3DF0), glowB = Color(0x5C shl 24 or 0x221066), glowC = Color(0x24 shl 24 or 0x2EC9B0),
+    glowA = Color(0x4D shl 24 or 0x5B3DF0), glowB = Color(0x5C shl 24 or 0x221066), glowC = Color(0x1F shl 24 or 0x8A5CFF),
     fordMark = false,
 )
 
@@ -179,7 +184,10 @@ object Themes {
 }
 
 /** The palette for a stored theme setting. Kept for existing callers; new code resolves through [Themes.byId]. */
-fun paletteFor(t: dev.kuntal.cockpit.data.ThemeId): Palette = if (t == dev.kuntal.cockpit.data.ThemeId.Midnight) MidnightPalette else FordPalette
+fun paletteFor(t: dev.kuntal.cockpit.data.ThemeId): Palette = Themes.byId(themeKey(t.toString())).palette
+
+/** The id inside a ThemeId's text, whether it is an enum ("Midnight") or a value class ("ThemeId(id=Midnight)"). */
+internal fun themeKey(raw: String): String = raw.substringAfter("id=").removeSuffix(")")
 
 /**
  * The night colours of [base]: text, data and structure about a quarter dimmer and the background glows mostly off, so the screen

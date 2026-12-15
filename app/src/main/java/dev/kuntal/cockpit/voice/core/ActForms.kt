@@ -1,0 +1,122 @@
+package dev.kuntal.cockpit.voice.core
+
+/**
+ * What the chat model may ask the car to do: every phrase form of her grammar it can use, with one example each. The `act` tool's
+ * description is written from this list ([MegHarness.toolAbout]), so the model is told exactly what LocalGrammar parses, and nothing
+ * else. A JVM test parses every example and checks it lands on its own form ([of]), and [of] is an exhaustive `when` over
+ * [MegCommand]: a new command does not compile until someone decides whether the model may use it.
+ */
+data class ActForm(
+    /** Short name, for the benchmark and the tests ("navigate", "volume_down"). */
+    val key: String,
+    /** The form as the model is shown it: "navigate to <place>". */
+    val form: String,
+    /** A phrase of this form the grammar parses: "navigate to Indiranagar". */
+    val example: String,
+    /** When to use it, shown after the form; kept apart so the model never copies it into the phrase. */
+    val note: String = "",
+)
+
+object ActForms {
+    val ALL: List<ActForm> = listOf(
+        ActForm("navigate", "navigate to <place>", "navigate to Indiranagar metro"),
+        ActForm("home", "take me home", "take me home"),
+        ActForm("add_stop", "add a stop at <place>", "add a stop at Starbucks", "only while navigating"),
+        ActForm("stop_nav", "stop navigation", "stop navigation"),
+        ActForm("find_nearby", "find <thing> nearby", "find petrol pump nearby", "petrol, ATM, food, chai, pharmacy, parking..."),
+        ActForm("play", "play <song, artist, album, genre or mood>", "play old Kishore Kumar songs"),
+        ActForm("youtube", "play <video> on youtube", "play cricket highlights on youtube"),
+        ActForm("pause", "pause", "pause"),
+        ActForm("resume", "resume", "resume"),
+        ActForm("next", "next song", "next song"),
+        ActForm("previous", "previous song", "previous song"),
+        ActForm("seek", "forward <n> seconds | back <n> seconds", "forward 30 seconds"),
+        ActForm("shuffle", "shuffle on | shuffle off", "shuffle on"),
+        ActForm("like", "like this song", "like this song"),
+        ActForm("volume_set", "volume <0-30>", "volume 12"),
+        ActForm("volume_up", "volume up", "volume up"),
+        ActForm("volume_down", "volume down", "volume down"),
+        ActForm("mute", "mute | unmute", "mute"),
+        ActForm("call", "call <contact name or number>", "call Rahul"),
+        ActForm("message", "message <contact name> saying <text>", "message Rahul saying running ten minutes late",
+            "writes the text; the driver taps Send"),
+        ActForm("remember", "remember <fact>", "remember the locker code is 4417", "keeps a note; there are no timed reminders"),
+        ActForm("recall", "what do you remember | what do you remember about <thing> | where did i park", "what do you remember"),
+        ActForm("forget", "forget <thing> | forget that", "forget the locker code"),
+        ActForm("open", "open <" + Screens.SYNONYMS.keys.filter { it != "split" }.joinToString("|") + ">", "open trips"),
+        ActForm("split", "open maps and music", "open maps and music"),
+        ActForm("car", "check the car", "check the car", "reads fuel, range, coolant, battery and fault codes; no tyre data"),
+        ActForm("mileage", "what is my mileage", "what is my mileage"),
+        ActForm("service", "when is my next service", "when is my next service"),
+        ActForm("drive", "how was my driving", "how was my driving"),
+        ActForm("log_fuel", "log <litres> litres for <rupees> rupees", "log 30 litres for 3200 rupees"),
+        ActForm("serviced", "<oil change|tyre rotation|...> done", "oil change done", "records a service item as done today"),
+    )
+
+    /**
+     * The form a parsed command belongs to; null for what the model must never send (cancel, yes/no, a pick, several at once).
+     * The first `when` is exhaustive, so a new kind of command does not compile until it is placed here.
+     */
+    fun of(c: MegCommand): String? = when (c) {
+        is MegCommand.Navigate, is MegCommand.AddStop, MegCommand.StopNavigation, is MegCommand.FindNearby -> route(c)
+        is MegCommand.PlayMusic, is MegCommand.PlayOnYouTube, is MegCommand.Media, is MegCommand.Control, is MegCommand.Volume,
+        is MegCommand.Mute -> music(c)
+        is MegCommand.Call, is MegCommand.Message -> if (c is MegCommand.Call) "call" else "message"
+        is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget -> notes(c)
+        is MegCommand.OpenScreen, is MegCommand.Split, is MegCommand.ShowApp -> screen(c)
+        MegCommand.CarHealth, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
+        is MegCommand.MarkServiced -> car(c)
+        is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick -> null
+    }
+
+    private fun route(c: MegCommand) = when (c) {
+        is MegCommand.Navigate -> if (c.query == "home") "home" else "navigate"
+        is MegCommand.AddStop -> "add_stop"
+        is MegCommand.FindNearby -> "find_nearby"
+        else -> "stop_nav"
+    }
+
+    private fun music(c: MegCommand) = when (c) {
+        is MegCommand.PlayMusic -> "play"
+        is MegCommand.PlayOnYouTube -> "youtube"
+        is MegCommand.Media -> media(c.op)
+        is MegCommand.Control -> control(c.ctl)
+        is MegCommand.Volume -> if (c.level != null) "volume_set" else if (c.step > 0) "volume_up" else "volume_down"
+        else -> "mute"
+    }
+
+    private fun screen(c: MegCommand) = when ((c as? MegCommand.OpenScreen)?.screen) {
+        "home" -> "home"
+        "split" -> "split"
+        else -> if (c is MegCommand.Split) "split" else "open"
+    }
+
+    private fun notes(c: MegCommand) = when (c) { is MegCommand.Remember -> "remember"; is MegCommand.Recall -> "recall"; else -> "forget" }
+
+    private fun car(c: MegCommand) = when (c) {
+        MegCommand.CarHealth -> "car"
+        MegCommand.FuelReport -> "mileage"
+        MegCommand.ServiceReport -> "service"
+        MegCommand.DriveReport -> "drive"
+        is MegCommand.LogFuel -> "log_fuel"
+        else -> "serviced"
+    }
+
+    private fun media(op: MediaOp) = when (op) { MediaOp.Play -> "resume"; MediaOp.Pause -> "pause"; MediaOp.Next -> "next"; MediaOp.Prev -> "previous" }
+
+    private fun control(ctl: MediaCtl) = when (ctl) {
+        is MediaCtl.SeekBy, MediaCtl.Restart -> "seek"
+        is MediaCtl.Shuffle, is MediaCtl.Repeat -> "shuffle"
+        is MediaCtl.Like -> "like"
+    }
+
+    /**
+     * What the model sent, as commands the planner can carry out: each phrase parsed by the grammar like anything the driver says,
+     * and dropped when it is not one of [ALL]'s forms (a cancel, a yes) or not a command at all. Two commands glued into one phrase
+     * ("navigate to the airport and play jazz") are the driver's own way of saying several at once, so they count as two.
+     */
+    fun parse(phrases: List<String>): List<MegCommand> = phrases
+        .mapNotNull { p -> LocalGrammar.parse(p, Lang.En)?.command }
+        .flatMap { if (it is MegCommand.Multi) it.parts else listOf(it) }
+        .filter { of(it) != null }
+}

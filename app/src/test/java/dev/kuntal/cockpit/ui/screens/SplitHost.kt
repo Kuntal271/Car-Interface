@@ -68,9 +68,7 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
     private val controller = run {
         // Compose caches its main-thread dispatcher, and with it the Choreographer of the first test that drew, in a ThreadLocal;
         // Robolectric resets the Choreographer between tests, so a later screen would never get a frame. Forget the cached one.
-        val cached = Class.forName("androidx.compose.ui.platform.AndroidUiDispatcher").getDeclaredField("currentThread")
-        cached.isAccessible = true
-        (cached.get(null) as ThreadLocal<*>).remove()
+        forgetComposeDispatcher()
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
         Robolectric.buildActivity(ComponentActivity::class.java).setup()
@@ -119,15 +117,30 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
      * end of a test leaves that clock waiting for ever, and every Compose test of a later class (MonkeyTest, the next SplitHost test)
      * then stops recomposing.
      */
+    /**
+     * Leaves nothing behind for the next test in this JVM: the pending frame is run, the choreographer is back to Robolectric's
+     * defaults, and Compose's cached dispatcher (tied to this test's paused 16 ms clock) is forgotten, or later screens never recompose.
+     */
     fun close() {
         controller.pause().stop().destroy()
         idle(100)
         ShadowChoreographer.setPaused(false)
         ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(1))
         shadowOf(Looper.getMainLooper()).idle()
+        forgetComposeDispatcher()
     }
 
     companion object {
+        /**
+         * Compose caches its main-thread dispatcher, and with it the Choreographer of the first test that drew, in a ThreadLocal;
+         * Robolectric resets the Choreographer between tests, so a screen built later would never get a frame.
+         */
+        fun forgetComposeDispatcher() {
+            val cached = Class.forName("androidx.compose.ui.platform.AndroidUiDispatcher").getDeclaredField("currentThread")
+            cached.isAccessible = true
+            (cached.get(null) as ThreadLocal<*>).remove()
+        }
+
         val TO = Destination("Toit Brewpub", "100 Feet Road, Indiranagar, Bengaluru", LatLon(12.9719, 77.6412))
         val CAR = GeoFix(12.9756, 77.6066, bearing = 92f, speedMps = 11f)
 

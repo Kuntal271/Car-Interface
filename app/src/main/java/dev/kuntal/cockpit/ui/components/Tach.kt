@@ -106,13 +106,13 @@ fun TachArc(rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRp
             val rm = 292f * s; val sw = 60f * s
             val tl = Offset(c.x - rm, c.y - rm); val sz = Size(2 * rm, 2 * rm)
             val redFrac = redLine / top * 270f / 360f
-            val lo = lerp(Color.Black, p.blue, .62f)
+            val lo = lerp(p.bg, p.blue, .62f)          // from the background: Color.Black made a dark band on a light look
             val sweep = Brush.sweepGradient(
                 0f to lo, redFrac * .72f to p.cyan, redFrac to p.cyan, redFrac to p.warn, 270f / 360f to p.warn, 1f to p.warn,
                 center = c,
             )
             val glow = Brush.radialGradient(
-                0f to p.text.copy(alpha = .9f), .3f to p.cyan.copy(alpha = .45f), 1f to p.cyan.copy(alpha = 0f),
+                0f to p.knob.copy(alpha = .9f), .3f to p.cyan.copy(alpha = .45f), 1f to p.cyan.copy(alpha = 0f),
                 center = Offset(c.x, c.y - rm), radius = 46f * s,
             )
             onDrawBehind {
@@ -121,7 +121,7 @@ fun TachArc(rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRp
                 if (v > 0f) rotate(135f, c) { drawArc(sweep, 0f, v * 270f, false, tl, sz, style = Stroke(sw)) }
                 rotate(-135f + v * 270f, c) {
                     drawCircle(glow, 46f * s, Offset(c.x, c.y - rm))
-                    drawCircle(p.text, 12f * s, Offset(c.x, c.y - rm))
+                    drawCircle(p.knob, 12f * s, Offset(c.x, c.y - rm))
                 }
             }
         },

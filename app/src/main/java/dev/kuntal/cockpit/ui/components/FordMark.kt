@@ -9,6 +9,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import dev.kuntal.cockpit.ui.theme.LocalPalette
 
 /**
  * The Ford oval, drawn from the same vector paths as the design site (Wikimedia Commons "Ford_logo_flat.svg").
@@ -33,7 +36,11 @@ private val FORD_PATHS by lazy { listOf(FordPaths.OVAL, FordPaths.RING, FordPath
 fun FordMark(heightDp: Int, modifier: Modifier = Modifier) {
     val paths = FORD_PATHS
     val w = heightDp * FordPaths.VB_W / FordPaths.VB_H
-    Canvas(modifier.size(w.dp, heightDp.dp)) {
+    val p = LocalPalette.current
+    // The oval keeps its brand colours but dims with the night look as the text does (it was the brightest thing on the night
+    // Standby screen). On a light look the text is dark, so it says nothing about brightness: full strength there.
+    val glow = if (p.bg.luminance() > LIGHT_LOOK) 1f else maxOf(p.text.red, p.text.green, p.text.blue)
+    Canvas(modifier.size(w.dp, heightDp.dp).graphicsLayer { alpha = glow }) {
         scale(size.height / FordPaths.VB_H, size.height / FordPaths.VB_H, pivot = Offset.Zero) {
             drawPath(paths[0], FordOvalBlue)
             drawPath(paths[1], Color.White)
@@ -41,3 +48,5 @@ fun FordMark(heightDp: Int, modifier: Modifier = Modifier) {
         }
     }
 }
+
+private const val LIGHT_LOOK = .5f

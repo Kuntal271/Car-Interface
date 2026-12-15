@@ -404,9 +404,32 @@ the status bar.
 - **P2: "Read-only (OBD-II mode 01)"** is jargon for a driver. Use "Read-only: never writes to the car", and keep the mode number for the debug build.
 - **P2: "Frame-time overlay"** uses On/Off chips (line 290). Switch to `ToggleSwitch`. "Live verdict" is unclear; use "Shows frame timing on every screen".
 
+## Themes: every screen in all six looks
+
+Every screen above was rendered again in each look of `Themes.all` (Ford, Midnight, Daylight, OLED black, Graphite, Aurora), day
+and night: 276 renders. The screens are clean: every scrim uses `p.bg`, every accent fill carries `p.onAccent`, map tiles switch
+light / dark with the background, and there is no hex colour in a screen. What the design system fixed after this pass: the switch
+knob (it was the text colour on the accent track, 1.04:1 on Midnight), a `knob` colour for slider knobs and the tach tip (a navy
+disc on Daylight read as a hole), the tach sweep starting from the background instead of black (a dark band on Daylight), Daylight's
+data colour (teal, so data no longer looks like selection), its warnings (amber, they read brown) and card colour, Graphite's data
+colour (pale ice, apart from the teal selection), OLED's icons, and Aurora's third glow (a murky green patch). Cards on Midnight,
+Aurora and OLED are 1.05-1.07:1 against the background and stand out by their hairline: never ship a card style without one.
+
+Screens that bypass the theme (requests):
+
+- **P0** `screens/StandbyScreen.kt` L199 (BootScreen): "Welcome" is `Color.White`, unreadable on Daylight. Use `p.text`.
+- **P1** `CockpitApp.kt` L451: the quick panel's Night toggle lays `Color.Black.copy(alpha = .45f)` over everything: a grey wash on
+  Daylight, and double dimming on top of the night palette. Make the toggle force the night palette (`nightColours = true`) and drop
+  the scrim.
+- **P1** Settings > Display: offer `Themes.all` (team settings has the picker; the hookup is one line in `ThemeChoices.all`).
+- **P2** `screens/StandbyScreen.kt` L200: the boot subtitle "EcoSport · 1.0 EcoBoost" shows on looks without the Ford mark; show it
+  only when `p.fordMark`.
+- **P2** `screens/ParkingScreen.kt` guidelines: they follow the theme, but they are drawn over camera video, where Daylight's dark
+  teal disappears on asphalt. Draw them in a fixed set (the Ford palette's cyan and warn) with a 1 px dark outline.
+
 ## How the renders are made
 
-A temporary Robolectric test (not committed) started MainActivity for every `Dest` and every `SettingsPage` with
+A temporary Robolectric test (not committed) started MainActivity once per theme for every `Dest` and every `SettingsPage` with
 `--es set "nightLook=Never|Always,demoData=true"` and `--ez reset true`, idled the looper 3 s and drew the decor view into a PNG,
 exactly like `film/PhoneShot.kt`. To redo it, copy `PhoneShot`, loop over `Dest.entries` and `SettingsPage.entries` with those
 extras and run it with `-PphoneShot=<dir>`. Phone and Maps render the developer fallback when started directly (item 8 above).
