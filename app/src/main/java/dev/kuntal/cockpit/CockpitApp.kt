@@ -384,14 +384,16 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override fun playSearch(query: String, pkg: String): Boolean = dev.kuntal.cockpit.data.MegMedia.playSearch(data.media, query, pkg)
         override val inFront get() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         override val onSplit get() = screen == Dest.Split
-        override fun car() = MegCar.car(live.value, data)
-        override fun fuel() = MegCar.fuel(data)
-        override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean = MegCar.log(data, litres, rupees, odoKm)
-        override fun service() = MegCar.service(data, canbox.value?.odometerKm)
-        override fun markServiced(item: String): Boolean = MegCar.markServiced(data, item, canbox.value?.odometerKm)
-        override fun clockSet(): Boolean = WallClock.plausible(System.currentTimeMillis())
-        override fun drive() = DriveScore.facts(data.trips.all(), System.currentTimeMillis(), ZoneId.systemDefault())
-        override fun playing() = MegCar.playing(data)
+        // the car half is one class (MegCar.kt), so the everyday tests run what the app runs
+        private val carHost = CarHost(data, { live.value }, { canbox.value })
+        override fun car() = carHost.car()
+        override fun fuel() = carHost.fuel()
+        override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean = carHost.logFuel(litres, rupees, odoKm)
+        override fun service() = carHost.service()
+        override fun markServiced(item: String): Boolean = carHost.markServiced(item)
+        override fun clockSet(): Boolean = carHost.clockSet()
+        override fun drive() = carHost.drive()
+        override fun playing() = carHost.playing()
     }
     meg.host = host
     val megHooks = remember(meg) {
@@ -536,7 +538,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         askDestination = { if (!meg.askDestination()) meg.begin() },
                     ) { launch("media", "media") }
                     Dest.Boot -> BootScreen { leaveBoot(returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home) }
-                    Dest.Standby -> StandbyScreen(state, canbox, remember(data) { data.trips.all().firstOrNull()?.distanceKm }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
+                    Dest.Standby -> StandbyScreen(state, canbox, lastTripKm(data)) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
                     else -> NotYet(screen) { home(key = true) }
                 } }
                 // What is open over the screen closes first: Meg, then the quick panel, then a call or coolant card (Decline / OK).
@@ -756,4 +758,11 @@ private class GpsWhileShown(private val maps: Lazy<OpenMaps>) {
     fun stop() { wanted = false; if (maps.isInitialized()) maps.value.gps.release(OpenMaps.SCREEN) }
     fun pause() { paused = true; if (maps.isInitialized()) maps.value.gps.release(OpenMaps.SCREEN) }
     fun resume() { paused = false; if (wanted) maps.value.gps.hold(OpenMaps.SCREEN) }
+}
+
+/** The newest trip's distance for Standby, read again whenever a trip is saved (it stayed on the trip before the app started). */
+@Composable
+private fun lastTripKm(data: CockpitData): Double? {
+    val n by dev.kuntal.cockpit.data.StoreChanges.changes.collectAsStateWithLifecycle()
+    return remember(data, n) { data.trips.all().firstOrNull()?.distanceKm }
 }

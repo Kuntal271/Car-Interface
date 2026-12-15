@@ -31,8 +31,8 @@ interface FuelLog {
 class MemoryFuelLog(fills: List<FuelFill> = emptyList()) : FuelLog {
     private val l = fills.toMutableList()
     override fun all() = synchronized(l) { l.sortedByDescending { it.atMs } }
-    override fun add(f: FuelFill) { synchronized(l) { l.removeAll { it.id == f.id }; l.add(f) } }
-    override fun delete(id: Long) { synchronized(l) { l.removeAll { it.id == id } } }
+    override fun add(f: FuelFill) { synchronized(l) { l.removeAll { it.id == f.id }; l.add(f) }; StoreChanges.bump() }
+    override fun delete(id: Long) { synchronized(l) { l.removeAll { it.id == id } }; StoreChanges.bump() }
 }
 
 /** Two invented fill-ups around the demo trips (MockTripStore), so the Fuel tab and "what's my mileage" have something to show. */
@@ -67,6 +67,7 @@ class FileFuelLog(
 
     private fun change(edit: (List<FuelFill>) -> List<FuelFill>) {
         val next = synchronized(lock) { edit(all()).also { cache = it } }
+        StoreChanges.bump()
         writer.execute { synchronized(file) { TextFiles.write(file, next.joinToString("") { encode(it) + "\n" }) } }
     }
 

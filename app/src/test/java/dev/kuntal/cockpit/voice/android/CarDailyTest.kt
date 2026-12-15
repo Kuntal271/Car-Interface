@@ -1,0 +1,362 @@
+package dev.kuntal.cockpit.voice.android
+
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import dev.kuntal.cockpit.CarHost
+import dev.kuntal.cockpit.SettingsStore
+import dev.kuntal.cockpit.data.CanboxState
+import dev.kuntal.cockpit.data.CockpitData
+import dev.kuntal.cockpit.data.DriveScore
+import dev.kuntal.cockpit.data.CanboxSource
+import dev.kuntal.cockpit.data.Fmt
+import dev.kuntal.cockpit.data.FuelFill
+import dev.kuntal.cockpit.data.FuelStats
+import dev.kuntal.cockpit.data.Link
+import dev.kuntal.cockpit.data.MemoryFuelLog
+import dev.kuntal.cockpit.data.MemoryServiceLog
+import dev.kuntal.cockpit.data.MemoryTripStore
+import dev.kuntal.cockpit.data.PressureUnit
+import dev.kuntal.cockpit.data.SpeedUnit
+import dev.kuntal.cockpit.data.TempUnit
+import dev.kuntal.cockpit.data.TripState
+import dev.kuntal.cockpit.data.Units
+import dev.kuntal.cockpit.data.VehicleUiState
+import dev.kuntal.cockpit.voice.core.BrainAnswer
+import dev.kuntal.cockpit.voice.core.BrainFacts
+import dev.kuntal.cockpit.voice.core.BrainReply
+import dev.kuntal.cockpit.voice.core.BrainTurn
+import dev.kuntal.cockpit.voice.core.LocalGrammar
+import dev.kuntal.cockpit.voice.core.MediaCtl
+import dev.kuntal.cockpit.voice.core.MediaOp
+import dev.kuntal.cockpit.voice.core.MegUi
+import dev.kuntal.cockpit.voice.core.Mood
+import dev.kuntal.cockpit.voice.core.ServiceItems
+import dev.kuntal.cockpit.voice.core.Unfinished
+import dev.kuntal.cockpit.vehicle.VehicleSample
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+import java.time.ZoneId
+import kotlin.math.roundToInt
+
+/**
+ * The driver's everyday car questions and logs, end to end as far as the JVM goes: the words as speech recognition hands them over
+ * -> Meg's real controller (grammar, planner, effects) -> the app's own car host ([CarHost], what CockpitApp registers) -> the real
+ * stores and readings. What she says is checked against what was stored and against what the screens show for the same state.
+ * docs/teams/car-daily.md lists the journeys.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30])
+class CarDailyTest {
+    private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val zone = ZoneId.of("Asia/Kolkata")
+    private var now = 1_765_800_000_000L                         // Dec 2025: a set clock
+    private val ears = MegTurnTest.FakeEars()
+    private val mouth = MegTurnTest.FakeMouth()
+    private val wake = MegTurnTest.FakeWake()
+    private val brain = Chat()
+
+    /** The chat model: records what it was told, answers what the test says. */
+    private class Chat : Brain {
+        override var hasKey = true
+        var answer: (String) -> BrainAnswer = { BrainAnswer.Unreachable }
+        val asked = mutableListOf<Pair<String, BrainFacts>>()
+        override fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainAnswer { asked += said to facts; return answer(said) }
+        override fun report(first: BrainAnswer.Said, happened: String): BrainReply? = null
+        override fun remember(said: String, meg: String, nowMs: Long) = Unit
+        override fun cancel() = Unit
+    }
+
+    // the device: what the vehicle, the Canbox and the stores say
+    private var live = VehicleUiState(link = Link.Off)
+    private var canbox: CanboxState? = null
+    private lateinit var data: CockpitData
+    private val fuel = MemoryFuelLog()
+    private val service = MemoryServiceLog()
+    private val trips = MemoryTripStore()
+
+    /** The cockpit's host: screens and volume as the shell does them; the car half is the app's own [CarHost]. */
+    private inner class Host(private val car: CarHost) : MegHost {
+        val did = mutableListOf<String>()
+        override fun openScreen(screen: String) { did += screen }
+        override val volumeMax = 30
+        override fun setVolume(level: Int) = Unit
+        override fun stepVolume(step: Int) = Unit
+        override fun mute(on: Boolean) = Unit
+        override fun media(op: MediaOp) = false
+        override fun control(ctl: MediaCtl) = false
+        override fun car() = car.car()
+        override fun fuel() = car.fuel()
+        override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?) = car.logFuel(litres, rupees, odoKm)
+        override fun service() = car.service()
+        override fun markServiced(item: String) = car.markServiced(item)
+        override fun clockSet() = car.clockSet()
+        override fun drive() = car.drive()
+    }
+
+    private lateinit var host: Host
+    private lateinit var meg: MegController
+
+    /** The phone as the owner uses it: demo data on or off, the vehicle and Canbox as given. */
+    private fun device(demo: Boolean, vehicle: VehicleUiState = VehicleUiState(link = Link.Off), box: CanboxState? = null) {
+        live = vehicle; canbox = box
+        data = CockpitData(demo, trips, now, zone, realFuel = fuel, realService = service, canbox = box?.let { b -> object : CanboxSource { override fun states() = kotlinx.coroutines.flow.flowOf(b) } })
+        host = Host(CarHost(data, { live }, { canbox }, { now }, { zone }))
+        meg = MegController(app, MegParts(ears, mouth, wake, brain) { false }).also { it.host = host }
+    }
+
+    @After fun end() {
+        if (::meg.isInitialized) meg.shutdown()
+        SettingsStore.get(app).update { it.copy(speedUnit = SpeedUnit.KMH, tempUnit = TempUnit.C, pressureUnit = PressureUnit.BAR) }
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ZERO)
+
+    /** One spoken turn: what she says back. */
+    private fun say(heard: String): String {
+        val before = mouth.said.size
+        meg.begin(byVoice = true)
+        ears.hear(heard)
+        val end = System.currentTimeMillis() + WAIT_MS
+        while (mouth.said.size == before && System.currentTimeMillis() < end) { Thread.sleep(POLL_MS); idle() }
+        assertTrue("she said nothing to \"$heard\" (ui ${meg.ui.value})", mouth.said.size > before)
+        val reply = mouth.said.last()
+        mouth.finish(); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(SETTLE_S))
+        return reply
+    }
+
+    private fun sample(fuelPct: Double = 61.7, coolantC: Double = 92.0, volts: Double = 14.2) = VehicleUiState(
+        sample = VehicleSample(25_600, rpm = 2_100.0, speedKmh = 48.0, coolantC = coolantC, intakeC = 34.0, mapKpa = 60.0, baroKpa = 100.0,
+            fuelPct = fuelPct, batteryV = volts),
+        link = Link.Simulated, trip = TripState(distanceKm = 12.0),
+    )
+
+    // ---- what Meg says about the car matches the screen ----------------------------------------------------------------
+
+    @Test fun `how much fuel, said four ways, is the percent the Drive screen shows and never goes to the chat`() {
+        device(demo = true, vehicle = sample(fuelPct = 61.7))
+        val shown = Fmt.whole(61.7)                                         // the Drive and Cruise fuel tiles
+        for (q in listOf("how much fuel", "petrol kitna hai", "umm what's my fuel level please", "Hey Meg, how much petrol do I have?")) {
+            val r = say(q)
+            assertTrue("\"$q\" -> \"$r\"", r.contains("$shown percent"))
+        }
+        assertTrue("answered on the unit, not by the chat model: ${brain.asked}", brain.asked.isEmpty())
+    }
+
+    @Test fun `on the phone with no OBD at all, fuel and car questions say the adapter is not connected`() {
+        device(demo = false)
+        for (q in listOf("how much fuel", "how's the car", "kitna chalegi", "battery voltage", "is the engine hot")) {
+            val r = say(q)
+            assertTrue("\"$q\" -> \"$r\"", r.contains("isn't connected") || r.contains("connected nahi"))
+        }
+        assertTrue(brain.asked.isEmpty())
+    }
+
+    @Test fun `how's the car with fillers and in Fahrenheit says the coolant the screen shows`() {
+        SettingsStore.get(app).update { it.copy(tempUnit = TempUnit.F) }
+        device(demo = true, vehicle = sample(coolantC = 92.0))
+        val r = say("umm hey Meg how's the car please")
+        val screen = Fmt.temp(92.0, TempUnit.F)                             // the Coolant tile
+        assertTrue(r, r.contains("$screen degrees"))
+        assertTrue(r, r.startsWith("All good"))
+        assertTrue("the demo's invented codes are said as demo codes, not as a problem: $r", r.contains("3 demo fault codes"))
+    }
+
+    @Test fun `tyre pressure is read from the Canbox in the unit the Car screen shows, low ones first`() {
+        SettingsStore.get(app).update { it.copy(pressureUnit = PressureUnit.PSI) }
+        device(demo = true, vehicle = sample(), box = CanboxState(tyresBar = listOf(2.3, 2.3, 1.6, 2.2)))
+        val r = say("check tyre pressure")
+        val shown = Fmt.dec(Units.boost(1.6 * 100.0, PressureUnit.PSI), 0)       // CarScreen's tyre figure
+        assertEquals("Tyre pressure is low: rear left $shown psi.", r)
+    }
+
+    @Test fun `tyre pressure with no Canbox says so, without the chat making one up`() {
+        device(demo = false, vehicle = sample())
+        assertEquals("The car isn't sharing its tyre pressures.", say("tyre pressure"))
+        assertTrue(brain.asked.isEmpty())
+    }
+
+    @Test fun `range comes from the owner's own mileage, and without it she says what she needs`() {
+        device(demo = false, vehicle = sample(fuelPct = 50.0))
+        val r1 = say("what's my range")
+        assertTrue(r1, r1.contains("fuel log"))
+        fuel.add(FuelFill(1, now - 9 * DAY, 30.0, odoKm = 10_000)); fuel.add(FuelFill(2, now - DAY, 30.0, odoKm = 10_450))
+        val r2 = say("how far can I go")
+        val kmpl = FuelStats.of(fuel.all(), emptyList(), now, zone).kmPerL!!
+        val left = (50.0 / 100 * dev.kuntal.cockpit.data.FuelEstimate.TANK_L * kmpl / 5).roundToInt() * 5
+        assertTrue(r2, r2.contains("about $left km left"))
+    }
+
+    // ---- the fuel log by voice ---------------------------------------------------------------------------------------
+
+    @Test fun `filled forty litres for four thousand, in words, is logged as 40 L and 4,000 and the mileage counts it`() {
+        device(demo = false)
+        val r = say("filled forty litres for four thousand")
+        val f = fuel.all().single()
+        assertEquals(40.0, f.litres, 0.0); assertEquals(4_000, f.rupees)
+        assertTrue(r, r.startsWith("Logged 40 litres for 4,000 rupees"))
+    }
+
+    @Test fun `thirty two point five litres is 32,5 not 5`() {
+        device(demo = false)
+        say("filled thirty two point five litres for three thousand")
+        assertEquals(32.5, fuel.all().single().litres, 0.0)
+        assertEquals(3_000, fuel.all().single().rupees)
+    }
+
+    @Test fun `a Hinglish fill-up at the pump is logged and answered in Hinglish`() {
+        device(demo = false)
+        val r = say("petrol bharwaya 30 litre 3200 ka")
+        assertEquals(30.0, fuel.all().single().litres, 0.0); assertEquals(3_200, fuel.all().single().rupees)
+        assertTrue(r, r.contains("rupaye"))
+    }
+
+    @Test fun `a fill-up said with a pause after filled waits for the rest and is logged whole`() {
+        assertTrue("\"filled\" alone must keep the microphone open", Unfinished.isUnfinished("filled"))
+        assertTrue(Unfinished.isUnfinished("petrol bharwaya"))
+        assertTrue(Unfinished.isUnfinished("filled 30 litres for"))
+        device(demo = false)
+        say("filled 30 litres for 3200")                                        // the two halves, as SpeechInput joins them
+        assertEquals(3_200, fuel.all().single().rupees)
+    }
+
+    @Test fun `with the unit's clock not set, nothing is logged and she says why`() {
+        now = 0L
+        device(demo = false)
+        val r = say("filled 30 litres for 3200")
+        assertTrue(fuel.all().isEmpty())
+        assertTrue(r, r.contains("clock"))
+    }
+
+    @Test fun `the odometer the Canbox sends is kept with a fill-up said without one`() {
+        device(demo = false, box = CanboxState(odometerKm = 48_213))
+        say("filled 30 litres for 3200")
+        assertEquals(48_213, fuel.all().single().odoKm)
+    }
+
+    @Test fun `what's my mileage says the figure the fuel log shows`() {
+        device(demo = false)
+        fuel.add(FuelFill(1, now - 9 * DAY, 30.0, 3_000, odoKm = 10_000)); fuel.add(FuelFill(2, now - DAY, 30.0, 3_100, odoKm = 10_430))
+        val stats = FuelStats.of(fuel.all(), emptyList(), now, zone)
+        val r = say("mileage kitna hai")
+        assertTrue(r, r.contains(Fmt.dec(stats.kmPerL!!, 1)))             // FuelPanel's Mileage card
+    }
+
+    // ---- service reminders ---------------------------------------------------------------------------------------------
+
+    @Test fun `oil change done is recorded today at the Canbox odometer, and what's due then agrees`() {
+        device(demo = true, box = CanboxState(odometerKm = 48_213))
+        val r = say("oil change ho gaya")
+        val rec = service.all().single { it.item == ServiceItems.OIL }
+        assertEquals(now, rec.doneMs); assertEquals(48_213, rec.odoKm)
+        assertTrue(r, r.isNotBlank())
+        val due = say("what's due")
+        assertFalse("oil was just done: \"$due\"", due.lowercase().contains("oil change is due") || due.lowercase().contains("oil is due"))
+    }
+
+    // ---- drives ---------------------------------------------------------------------------------------------------------
+
+    @Test fun `how was my drive is the score on the Trips pill`() {
+        device(demo = true)
+        val shown = DriveScore.of(data.trips.all().first { DriveScore.of(it) != null })!!.total
+        val r = say("how was my drive")
+        assertTrue(r, r.contains("$shown"))
+    }
+
+    // ---- when the grammar misses: the chat model -------------------------------------------------------------------------
+
+    @Test fun `a question the grammar does not know goes to the chat with the same readings the screen shows`() {
+        device(demo = true, vehicle = sample(fuelPct = 35.0))
+        brain.answer = { BrainAnswer.Said(BrainTurn(BrainReply(Mood.Calm, "You're at 35 percent, enough for the office."), emptyList()), emptyList()) }
+        val r = say("can I reach Mysore without stopping for petrol")
+        assertEquals(35.0, brain.asked.single().second.car!!.fuelPct!!, 0.0)
+        assertTrue(r, r.contains("35"))
+    }
+
+    @Test fun `the chat claiming a fill-up it never logged is not taken as done`() {
+        device(demo = false)
+        brain.answer = { BrainAnswer.Said(BrainTurn(BrainReply(Mood.Calm, "Logged 25 litres."), emptyList()), emptyList()) }
+        say("put in twenty five worth of petrol earlier today i think")
+        assertTrue("nothing reached the fuel log", fuel.all().isEmpty())
+        // What she says here is the model's own "Logged 25 litres." (a chat reply with no command is spoken as it is): reported to
+        // the Meg team in docs/teams/car.md. The grammar now takes the fill-ups people say, so far fewer reach the chat at all.
+    }
+
+    @Test fun `the chat logging a fill-up through act stores it`() {
+        device(demo = false)
+        brain.answer = { BrainAnswer.Said(BrainTurn(BrainReply(Mood.Calm, "Done."), listOf("filled 25 litres for 2500")), emptyList()) }
+        say("I put twenty five litres in the car for twenty five hundred bucks earlier")
+        assertEquals(25.0, fuel.all().single().litres, 0.0)
+    }
+
+    @Test fun `no chat key and offline, a car question still has its answer on the unit`() {
+        brain.hasKey = false
+        device(demo = true, vehicle = sample(fuelPct = 61.7))
+        assertTrue(say("fuel kitna hai").contains("62 percent"))
+    }
+
+    @Test fun `the grammar reads every daily car phrase as its command`() {
+        val expect = mapOf(
+            "how much fuel is left" to "CarQuery(topic=Fuel)", "kitna petrol bacha hai" to "CarQuery(topic=Fuel)", "range" to "CarQuery(topic=Range)",
+            "how many km left" to "CarQuery(topic=Range)", "tyre pressure" to "CarQuery(topic=Tyres)", "any fault codes" to "CarQuery(topic=Faults)",
+            "check engine light" to "CarQuery(topic=Faults)", "how's the battery" to "CarQuery(topic=Battery)", "engine temperature" to "CarQuery(topic=Engine)",
+            "find a petrol pump" to "FindNearby(query=petrol pump)", "petrol pump kitni door hai" to null,
+        )
+        for ((q, c) in expect) {
+            val got = LocalGrammar.parse(q)?.command?.toString()
+            if (c == null) assertFalse("\"$q\" must not be a car reading: $got", got?.startsWith("CarQuery") == true)
+            else assertEquals(q, c, got)
+        }
+    }
+
+    // ---- proactive alerts: once, not nagging, not again after a restart ------------------------------------------------------
+
+    @Test fun `a fault code is announced once, and not again after the app restarts the next morning`() {
+        val code = listOf(dev.kuntal.cockpit.data.Dtc("P0299", "Turbo underboost", dev.kuntal.cockpit.data.DtcStatus.Stored, "", null))
+        val day1 = dev.kuntal.cockpit.AlertTicker(dev.kuntal.cockpit.data.CarAlerts(dev.kuntal.cockpit.PrefsSeenCodes(app)))
+        day1.faults(code, demo = false, nowMs = 0, on = true)
+        assertNotNull(day1.tick(sample(), 1_000, null, on = true) { true })
+        val day2 = dev.kuntal.cockpit.AlertTicker(dev.kuntal.cockpit.data.CarAlerts(dev.kuntal.cockpit.PrefsSeenCodes(app)))   // a new process
+        day2.faults(code, demo = false, nowMs = 0, on = true)
+        assertNull("the same stored code is not news the next morning", day2.tick(sample(), 1_000, null, on = true) { true })
+    }
+
+    @Test fun `the service reminder comes once a day however often the app starts`() {
+        val today = java.time.LocalDate.of(2025, 12, 15)
+        assertTrue(dev.kuntal.cockpit.ReminderDay(app).firstToday(today))
+        assertFalse(dev.kuntal.cockpit.ReminderDay(app).firstToday(today))      // started again at lunch
+        assertTrue(dev.kuntal.cockpit.ReminderDay(app).firstToday(today.plusDays(1)))
+    }
+
+    @Test fun `low fuel with a flaky fuel reading is said once in an hour of driving, not every quarter`() {
+        val t = dev.kuntal.cockpit.AlertTicker(dev.kuntal.cockpit.data.CarAlerts())
+        var said = 0
+        for (sec in 0 until 3_600) {
+            val f = if (sec % 7 == 0) null else 9.0                                // the adapter misses the fuel PID now and then
+            if (t.tick(sample(fuelPct = 9.0).let { it.copy(sample = it.sample!!.copy(fuelPct = f)) }, sec * 1_000L, null, on = true) { true } != null) said++
+        }
+        assertEquals(1, said)
+    }
+
+    @Test fun `no alert is said about a car that is not connected`() {
+        val t = dev.kuntal.cockpit.AlertTicker(dev.kuntal.cockpit.data.CarAlerts())
+        val stale = sample(fuelPct = 3.0).copy(link = Link.Lost)
+        for (sec in 0 until 120) assertNull(t.tick(stale, sec * 1_000L, null, on = true) { true })
+    }
+
+    private companion object {
+        const val WAIT_MS = 5_000L
+        const val POLL_MS = 10L
+        const val SETTLE_S = 3L
+        const val DAY = 86_400_000L
+    }
+}

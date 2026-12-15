@@ -43,6 +43,8 @@ object Unfinished {
         "call", "phone", "dial", "ring", "message", "text", "send a message", "tell", "play some", "play the song", "put on",
         "navigate", "take me", "go", "remind me", "remind me to", "remember", "remember that", "find", "search", "search for", "look for",
         "open", "show me", "mujhe", "gaana bajao", "call karo", "phone karo",
+        // a fill-up said up to the fuel word: "filled ... forty litres" was answered by the chat on "filled" alone
+        "filled", "fill", "filled up", "i filled", "log fuel", "refuelled", "refueled", "petrol bharwaya", "petrol dalwaya", "petrol dala",
         // "volume … 12": the level comes after the pause ("volume" alone is no command at all).
         "volume", "set volume", "set the volume", "turn the volume", "awaaz",
     )

@@ -42,7 +42,7 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
             car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() }, drive = { h?.drive() },
             memos = { memos.all() }, nowMs = { System.currentTimeMillis() }, zone = TimeZone.getDefault().id,
             temp = s.tempUnit, dist = s.speedUnit, inAppNav = h?.navigator != null,
-            contactsAllowed = ContactsReader.granted(ctx),          // refused, "call Mom" says so instead of "no such contact"
+            contactsAllowed = ContactsReader.granted(ctx), press = s.pressureUnit,  // refused contacts: "call Mom" says so
         )
     }
 

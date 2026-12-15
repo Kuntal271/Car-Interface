@@ -1,6 +1,9 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.Fmt
+import dev.kuntal.cockpit.data.PressureUnit
 import dev.kuntal.cockpit.data.SpeedUnit
+import dev.kuntal.cockpit.data.Tyres
 import dev.kuntal.cockpit.data.TempUnit
 import dev.kuntal.cockpit.data.Units
 
@@ -20,6 +23,10 @@ data class CarFacts(
     val fuelPct: Double? = null,
     val rangeKm: Double? = null,
     val faults: List<String>? = null,
+    /** Tyre pressures in bar, front left, front right, rear left, rear right; from the Canbox, null when it does not send them. */
+    val tyresBar: List<Double>? = null,
+    /** [faults] are the Demo data's invented codes (labelled "Demo codes" on Diagnostics): said as such, never as a problem. */
+    val demoFaults: Boolean = false,
 )
 
 /** What the fuel log says. Mileage needs two fills; money is whole rupees. */
@@ -43,8 +50,32 @@ object CarPhrases {
     fun parse(s: String): MegCommand? = when (s) {
         in HEALTH -> MegCommand.CarHealth
         in MILEAGE -> MegCommand.FuelReport
-        else -> fill(s)
+        else -> fill(s) ?: query(s)
     }
+
+    /**
+     * One reading asked about: "how much fuel", "petrol kitna hai", "what's my range", "tyre pressure", "battery voltage", "is the
+     * engine hot", "any fault codes". They went to the chat model (which can say a number it never read) or, worded "what's my
+     * fuel level", to her notes. Only short questions: a long sentence with "petrol" in it is something else (a search, a message).
+     */
+    fun query(s: String): MegCommand.CarQuery? {
+        val w = s.split(' ')
+        if (w.size > MAX_QUERY_WORDS || w.any { it in PLACE }) return null        // "petrol pump kitni door hai" is a place
+        if (ServicePhrases.parse(s) != null) return null                          // "tyres rotated" is a service done, not a question
+        return QUESTIONS.firstOrNull { (_, asks) -> asks(s, w) }?.let { MegCommand.CarQuery(it.first) }
+    }
+
+    private fun List<String>.has(set: Set<String>) = any { it in set }
+
+    /** Most specific first: "tyre pressure" before "pressure", the range before the fuel level it is worked out from. */
+    private val QUESTIONS: List<Pair<CarTopic, (String, List<String>) -> Boolean>> = listOf(
+        CarTopic.Tyres to { s, w -> w.has(TYRE) && (w.has(PRESSURE) || s in BARE_TYRES) },
+        CarTopic.Range to { s, _ -> RANGE.any { s.contains(it) } },
+        CarTopic.Fuel to { _, w -> w.has(FUEL) && (w.has(ASK) || w.has(LEVEL)) },
+        CarTopic.Battery to { _, w -> w.has(BATTERY) && (w.has(ASK) || w.has(BATTERY_ASK) || w.size <= 2) },
+        CarTopic.Engine to { s, _ -> ENGINE.any { s.contains(it) } },
+        CarTopic.Faults to { s, _ -> FAULTS.any { s.contains(it) } },
+    )
 
     /**
      * A fill-up: a fuel word ("filled", "petrol", "bharwaya") and a number of litres. The price is the number after "for" / "rs" or
@@ -52,7 +83,8 @@ object CarPhrases {
      * fill cannot count towards mileage, and "find petrol" must stay a search.
      */
     fun fill(s: String): MegCommand.LogFuel? {
-        val w = s.split(' ').flatMap(::splitUnit)
+        // numbers as speech recognition may write them: "forty litres for four thousand", "thirty two point five litres"
+        val w = NumberWords.collapse(s.split(' ').flatMap(::splitUnit))
         if (w.none { it in FUEL_WORDS }) return null
         val li = w.indices.firstOrNull { i -> w[i] in LITRES && i > 0 && num(w[i - 1]) != null } ?: return null
         val litres = num(w[li - 1])?.takeIf { it in MIN_LITRES..MAX_LITRES } ?: return null
@@ -87,6 +119,24 @@ object CarPhrases {
         "filled", "fill", "filling", "refuelled", "refueled", "refuel", "fuelled", "fueled", "tanked", "topped", "logged", "log",
         "petrol", "diesel", "fuel", "tank", "bhara", "bharaya", "bharwaya", "bharwaaya", "dala", "daala", "dalwaya", "dalwaaya", "dalaya",
     )
+    private const val MAX_QUERY_WORDS = 8
+    private val TYRE = setOf("tyre", "tyres", "tire", "tires", "tyre's", "tayar", "tyer")
+    private val BARE_TYRES = setOf("tyres", "tyre", "tires", "tire", "my tyres", "my tires", "the tyres", "tyres kaise hain")
+    private val PRESSURE = setOf("pressure", "pressures", "air", "hawa", "psi", "pressur")
+    private val FUEL = setOf("fuel", "petrol", "diesel", "tank", "tel")
+    private val PLACE = setOf("pump", "pumps", "station", "stations", "bunk", "near", "nearby", "nearest", "find", "navigate")
+    private val ASK = setOf("how", "much", "kitna", "kitni", "kitne", "kya", "what", "whats", "left", "bacha", "bachi", "remaining",
+        "enough", "check", "status")
+    private val LEVEL = setOf("level", "gauge", "percent", "percentage")
+    private val RANGE = listOf("range", "how far can i go", "how far can we go", "how far will it go", "how far can the car go",
+        "km left", "kilometres left", "kilometers left", "miles left", "kitna chalegi", "kitna chalega", "kitne km", "kitne kilometre",
+        "distance to empty", "how far on this tank")
+    private val BATTERY = setOf("battery", "batteri")
+    private val BATTERY_ASK = setOf("voltage", "volts", "volt", "charge", "charging", "theek", "ok", "okay")
+    private val ENGINE = listOf("engine temperature", "engine temp", "coolant", "is the engine hot", "engine hot", "engine overheating",
+        "is the engine overheating", "engine garam", "engine ka temperature", "how hot is the engine", "engine kitna garam")
+    private val FAULTS = listOf("fault code", "fault codes", "error code", "error codes", "check engine", "engine light", "any faults",
+        "any fault", "trouble code", "trouble codes", "dtc")
     private val HEALTH = setOf(
         "how is the car", "how s the car", "how is my car", "how s my car", "how is the car doing", "how s the car doing",
         "car health", "check the car", "check my car", "car check", "health check", "vehicle health", "status report",
@@ -108,6 +158,7 @@ class CarReplies(
     /** The units the screens show (Settings > Units): she says the same numbers, not °C and km whatever was picked. */
     private val temp: TempUnit = TempUnit.C,
     private val dist: SpeedUnit = SpeedUnit.KMH,
+    private val press: PressureUnit = PressureUnit.BAR,
 ) {
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
 
@@ -133,13 +184,53 @@ class CarReplies(
     /** Problems first; "all good" only when every reading that was read is fine. */
     fun health(c: CarFacts?): String {
         val parts = c?.clean()?.let { listOfNotNull(coolant(it), battery(it), fuel(it), faults(it)) }.orEmpty()
+            .let { p -> if (p.isEmpty()) p else p + listOfNotNull(c?.let { tyres(it.clean(), all = false) }) }
         if (parts.isEmpty()) return t(
             "I can't read the car right now: the OBD adapter isn't connected.", "Abhi gaadi ka data nahi mil raha: OBD adapter connected nahi hai.",
         )
         val (bad, ok) = parts.partition { it.bad }
-        val body = sentence((bad + ok).map { it.text })
+        val body = sentence((bad + ok).map { it.text }, t(" and ", " aur "))
         return if (bad.isEmpty()) t("All good. ", "Sab theek hai. ") + body.replaceFirstChar { it.uppercase(Locale.US) } + "."
         else t("Heads up: ", "Dhyan dijiye: ") + body + "."
+    }
+
+    /**
+     * One reading on its own, worded as [health] words it (the same numbers the screens show). With nothing read it says why: no
+     * adapter (no [CarFacts] at all), or that this reading in particular is not sent.
+     */
+    fun topic(topic: CarTopic, c: CarFacts?): String {
+        val f = c?.clean()
+        val part = f?.let {
+            when (topic) {
+                CarTopic.Fuel, CarTopic.Range -> fuel(it)
+                CarTopic.Tyres -> tyres(it, all = true)
+                CarTopic.Battery -> battery(it)
+                CarTopic.Engine -> coolant(it)
+                CarTopic.Faults -> faults(it)
+            }
+        } ?: return missing(lang, topic, f)
+        val text = part.text.replaceFirstChar { it.uppercase(Locale.US) } + "."
+        // the range needs the owner's mileage from the fuel log: say so instead of a bare fuel level
+        return if (topic == CarTopic.Range && f.rangeKm == null) text + t(" I need two fill-ups in the fuel log to work out the range.",
+            " Range ke liye fuel log mein do fill-up chahiye.") else text
+    }
+
+    /** Low or high tyres as a warning; with [all], every pressure (asked for on its own). */
+    private fun tyres(c: CarFacts, all: Boolean): Part? {
+        val named = c.tyresBar.orEmpty().take(TYRE_NAMES.size)
+            .mapIndexedNotNull { i, b -> b.takeIf { it.isFinite() && it > 0 }?.let { TYRE_NAMES[i] to it } }
+        val unit = when (press) { PressureUnit.BAR -> "bar"; PressureUnit.PSI -> "psi"; PressureUnit.KPA -> "kilopascal" }
+        fun list(l: List<Pair<Pair<String, String>, Double>>, sep: String) = l.joinToString(sep) { (n, b) ->
+            "${t(n.first, n.second)} ${Fmt.dec(Units.boost(b * KPA_PER_BAR, press), if (press == PressureUnit.BAR) 1 else 0)}"
+        }
+        val bad = named.filter { Tyres.warn(it.second) }
+        val how = if (bad.all { it.second < Tyres.LOW_BAR }) t("low", "kam") else t("off", "theek nahi")
+        return when {
+            named.isEmpty() -> null
+            bad.isNotEmpty() -> Part(t("tyre pressure is $how: ${list(bad, " and ")} $unit", "tyre pressure $how hai: ${list(bad, " aur ")} $unit"), bad = true)
+            all -> Part(t("tyres ${list(named, ", ")} $unit", "tyre ${list(named, ", ")} $unit"))
+            else -> null
+        }
     }
 
     private class Part(val text: String, val bad: Boolean = false)
@@ -173,16 +264,12 @@ class CarReplies(
     }
 
     private fun faults(c: CarFacts): Part? = c.faults?.let { f ->
+        if (c.demoFaults && f.isNotEmpty()) return Part(t("${f.size} demo fault codes, as on the Diagnostics screen", "${f.size} demo fault codes"))
         when (f.size) {
             0 -> Part(t("no fault codes", "koi fault code nahi"))
             1 -> Part(t("there's a fault code, ${f[0]}", "ek fault code hai, ${f[0]}"), bad = true)
             else -> Part(t("there are ${f.size} fault codes", "${f.size} fault codes hain"), bad = true)
         }
-    }
-
-    private fun sentence(parts: List<String>): String {
-        val and = t(" and ", " aur ")
-        return if (parts.size <= 1) parts.joinToString("") else parts.dropLast(1).joinToString(", ") + "," + and + parts.last()
     }
 
     private companion object {
@@ -192,6 +279,8 @@ class CarReplies(
         const val LOW_V = 11.8
         const val FUEL_LOW_PCT = 12.0
         const val ROUND_KM = 5
+        const val KPA_PER_BAR = 100.0
+        val TYRE_NAMES = listOf("front left" to "aage left", "front right" to "aage right", "rear left" to "peeche left", "rear right" to "peeche right")
         fun roundTo5(km: Double) = (km / ROUND_KM).roundToInt() * ROUND_KM
         fun grouped(n: Int) = String.format(Locale.US, "%,d", n)
         /** Whole litres without ".0", else one decimal. */
@@ -218,6 +307,22 @@ private fun FuelFacts.clean() = copy(kmPerL = kmPerL.ok(0.0..MAX_RANGE_KM), rupe
 object SpokenForm {
     private val DTC = Regex("\\b([PCBU])([0-9A-F]{4})\\b")
     fun of(text: String): String = DTC.replace(text) { m -> m.value.toCharArray().joinToString(" ") }
+}
+
+/** "a, b, and c": the parts of one spoken sentence. */
+private fun sentence(parts: List<String>, and: String): String =
+    if (parts.size <= 1) parts.joinToString("") else parts.dropLast(1).joinToString(", ") + "," + and + parts.last()
+
+/** What she says when the reading asked about is not there: no adapter at all, or this one reading in particular. */
+private fun missing(lang: Lang, topic: CarTopic, f: CarFacts?): String {
+    fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
+    return when {
+        topic == CarTopic.Tyres -> t("The car isn't sharing its tyre pressures.", "Gaadi tyre pressure nahi bata rahi.")
+        f == null || f.copy(tyresBar = null) == CarFacts() ->
+            t("I can't read the car right now: the OBD adapter isn't connected.", "Abhi gaadi ka data nahi mil raha: OBD adapter connected nahi hai.")
+        topic == CarTopic.Faults -> t("The fault codes haven't been read yet.", "Fault codes abhi padhe nahi gaye.")
+        else -> t("The car isn't reporting that right now.", "Gaadi abhi yeh nahi bata rahi.")
+    }
 }
 
 /** One decimal, dot separator: what the voice reads as "fourteen point two". */

@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.PressureUnit
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.TempUnit
 
@@ -112,6 +113,7 @@ data class PlanContext(
     /** The units the screens show, for what she says about the car. */
     val temp: TempUnit = TempUnit.C,
     val dist: SpeedUnit = SpeedUnit.KMH,
+    val press: PressureUnit = PressureUnit.BAR,
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -157,7 +159,8 @@ object Planner {
             is MegCommand.LogFuel ->
                 Outcome.Done(listOf(Effect.LogFuel(cmd.litres, cmd.rupees, cmd.odoKm)), CarReplies(ctx.lang).logged(cmd.litres, cmd.rupees))
             MegCommand.FuelReport -> Outcome.Say(CarReplies(ctx.lang).fuelReport(ctx.fuel()))
-            MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist).health(ctx.car()))
+            MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist, ctx.press).health(ctx.car()))
+            is MegCommand.CarQuery -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist, ctx.press).topic(cmd.topic, ctx.car()))
             is MegCommand.Split -> if (SplitPhrases.native(cmd.left, cmd.right)) {
                 Outcome.Done(listOf(Effect.OpenScreen("split")), SplitReplies(ctx.lang).native())
             } else {

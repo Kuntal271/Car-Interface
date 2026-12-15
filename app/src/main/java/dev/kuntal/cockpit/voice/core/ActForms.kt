@@ -64,7 +64,7 @@ object ActForms {
         is MegCommand.Call, is MegCommand.Message -> if (c is MegCommand.Call) "call" else "message"
         is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget -> notes(c)
         is MegCommand.OpenScreen, is MegCommand.Split, is MegCommand.ShowApp -> screen(c)
-        MegCommand.CarHealth, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
+        MegCommand.CarHealth, is MegCommand.CarQuery, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
         is MegCommand.MarkServiced -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
         MegCommand.AskDestination -> null
@@ -95,7 +95,7 @@ object ActForms {
     private fun notes(c: MegCommand) = when (c) { is MegCommand.Remember -> "remember"; is MegCommand.Recall -> "recall"; else -> "forget" }
 
     private fun car(c: MegCommand) = when (c) {
-        MegCommand.CarHealth -> "car"
+        MegCommand.CarHealth, is MegCommand.CarQuery -> "car"
         MegCommand.FuelReport -> "mileage"
         MegCommand.ServiceReport -> "service"
         MegCommand.DriveReport -> "drive"

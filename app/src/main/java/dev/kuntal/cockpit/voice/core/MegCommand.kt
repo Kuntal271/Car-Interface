@@ -3,6 +3,9 @@ package dev.kuntal.cockpit.voice.core
 /** The language a turn was spoken in. Replies follow it: Hindi and Hinglish get Hinglish captions in Latin script (docs/VOICE.md 3.6a). */
 enum class Lang { En, Hi, Hinglish }
 
+/** What a [MegCommand.CarQuery] is about. */
+enum class CarTopic { Fuel, Range, Tyres, Battery, Engine, Faults }
+
 enum class MediaOp { Play, Pause, Next, Prev }
 
 enum class Loop { Off, One, All }
@@ -53,6 +56,8 @@ sealed interface MegCommand {
     data object FuelReport : MegCommand
     /** "How's the car": the live readings and fault codes in one sentence. */
     data object CarHealth : MegCommand
+    /** One reading asked about on its own: "how much fuel", "range", "tyre pressure", "battery", "engine temperature", "fault codes". */
+    data class CarQuery(val topic: CarTopic) : MegCommand
     /** "What's due?": the service items that are due or close, else the next one. */
     data object ServiceReport : MegCommand
     /** "How was my drive": the last scored drive and the week's average. */

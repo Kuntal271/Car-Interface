@@ -136,7 +136,7 @@ class VehicleHub(
     private fun accept(s: VehicleUiState) {
         val smp = s.sample
         if (s.link == Link.Connected && smp != null) {
-            recorder.accept(smp)?.let(trips::add)
+            recorder.accept(smp)?.let(trips::add) ?: recorder.checkpoint()?.let(trips::add)       // the trip so far survives a restart
             // only when the owner asked for it (Settings key "record")
             if (settings.value.recordSessions) session?.accept(smp, sessionName) else session?.stop()
         } else if (s.link != Link.Connected) {

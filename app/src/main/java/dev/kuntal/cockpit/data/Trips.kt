@@ -87,8 +87,8 @@ class MockTripStore(private val nowMs: Long, private val zone: ZoneId = ZoneId.s
     } }
 
     override fun all(): List<TripRecord> = trips.toList()
-    override fun add(t: TripRecord) { trips.add(0, t) }
-    override fun delete(id: Long) { trips.removeAll { it.id == id } }
+    override fun add(t: TripRecord) { trips.add(0, t); StoreChanges.bump() }
+    override fun delete(id: Long) { trips.removeAll { it.id == id }; StoreChanges.bump() }
 
     companion object {
         private val PEAKS = doubleArrayOf(1.04, .92, .98, .85, .90, .88)
@@ -166,6 +166,7 @@ class FileTripStore(
 
     private fun change(edit: (List<TripRecord>) -> List<TripRecord>) {
         val next = synchronized(lock) { edit(all()).also { cache = it } }
+        StoreChanges.bump()
         writer.execute { write(next) }
     }
 
@@ -238,6 +239,7 @@ class TripRecorder(
         const val STOP_END_SEC = 180; const val MIN_KM = 0.3; const val MOVE_KMH = 3.0; private const val MAX_KMH = 400.0
         private const val MAX_KMH_PER_SEC = 60.0      // as TripTracker: about 1.7 g
         private const val MAX_GAP_MS = 5_000L
+        const val CHECKPOINT_MS = 5 * 60_000L
     }
 
     private var wallStartMs = 0L
@@ -251,6 +253,8 @@ class TripRecorder(
     private var stopSec = 0.0
     private var longestStop = 0.0
     private var active = false
+    private var tripId = 0L
+    private var savedAt = 0L
     private var nextPointMs = 0L
     private val points = ArrayList<TripPoint>()
     private var peakAt = 0
@@ -267,6 +271,7 @@ class TripRecorder(
         if (!active) {
             if (v < MOVE_KMH) return null
             reset(); active = true; startMs = t; lastMs = t; lastKmh = v; nextPointMs = t; wallStartMs = wallNow(); unchecked = true
+            tripId = nextId(); savedAt = t
         }
         val dt = (t - lastMs).coerceAtLeast(0)
         if (dt > 30_000) { val r = finish(lastMs); active = false; return r }          // adapter was gone: close what we have
@@ -320,6 +325,16 @@ class TripRecorder(
     /** Close the trip now (ignition off, app stopping). */
     fun flush(): TripRecord? { if (!active) return null; val r = finish(lastMs); active = false; return r }
 
+    /**
+     * The trip so far, every [CHECKPOINT_MS] of driving, under the id the finished trip will have (which then replaces it). The trip
+     * lived only in memory until it ended: the app killed mid-drive (memory, an update, a crash) lost every kilometre of it.
+     */
+    fun checkpoint(): TripRecord? {
+        if (!active || lastMs - savedAt < CHECKPOINT_MS) return null
+        savedAt = lastMs
+        return finish(lastMs)
+    }
+
     private fun finish(endMs: Long): TripRecord? {
         if (km < MIN_KM) return null
         val durH = max(1L, endMs - startMs) / 3_600_000.0
@@ -328,7 +343,7 @@ class TripRecorder(
             add(TripEvent(TripEventKind.TopSpeed, "Top speed ${top.roundToInt()} km/h", topAt))
             if (longestStop >= 60) add(TripEvent(TripEventKind.LongestStop, "Longest stop \u00B7 ${(longestStop / 60).roundToInt()} min", longestAt))
         }
-        return TripRecord(nextId(), wallStartMs, wallStartMs + (endMs - startMs).coerceAtLeast(0), km, km / durH, top, maxBoost, null, points.toList(), ev,
+        return TripRecord(tripId, wallStartMs, wallStartMs + (endMs - startMs).coerceAtLeast(0), km, km / durH, top, maxBoost, null, points.toList(), ev,
             habits = habits.habits(),
         )
     }

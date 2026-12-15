@@ -27,7 +27,7 @@ interface ServiceLog {
 class MemoryServiceLog(records: List<ServiceRecord> = emptyList()) : ServiceLog {
     private val m = LinkedHashMap<String, ServiceRecord>().apply { records.forEach { put(it.item, it) } }
     override fun all() = synchronized(m) { m.values.toList() }
-    override fun put(r: ServiceRecord) { synchronized(m) { m[r.item] = r } }
+    override fun put(r: ServiceRecord) { synchronized(m) { m[r.item] = r }; StoreChanges.bump() }
 }
 
 /**
@@ -64,6 +64,7 @@ class FileServiceLog(
 
     override fun put(r: ServiceRecord) {
         val next = synchronized(lock) { (map() + (r.item to r)).also { cache = it } }
+        StoreChanges.bump()
         writer.execute { synchronized(file) { TextFiles.write(file, next.values.joinToString("") { encode(it) + "\n" }) } }
     }
 
