@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import dev.kuntal.cockpit.data.NavState
+import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.voice.android.MegNavigator
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.SpeedUnit
@@ -90,26 +91,32 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
  * Google Maps.
  */
 class OpenMapsNavigator(
-    private val maps: Lazy<OpenMaps>,
+    // The map's navigation, built on first use. A function rather than the OpenMaps itself so the whole voice chain can be tested
+    // over a navigation with recorded answers (OpenMaps holds the GPS and the map view, which the JVM cannot build).
+    nav: () -> Navigator,
     /** The map found no such place, or could not look it up (no internet): the trip goes to Google Maps instead. */
     private val lost: (String) -> Unit = {},
     private val show: () -> Unit,
 ) : MegNavigator {
+    constructor(maps: Lazy<OpenMaps>, lost: (String) -> Unit = {}, show: () -> Unit) : this({ maps.value.nav }, lost, show)
+
+    private val nav = lazy(nav)
+
     override fun navigate(destination: String, stops: List<String>): Boolean {
         if (stops.isNotEmpty() || destination.isBlank()) return false
-        maps.value.nav.navigateTo(destination) { found -> if (found == null) lost(destination) }
+        nav.value.navigateTo(destination) { found -> if (found == null) lost(destination) }
         show()
         return true
     }
 
     override fun search(query: String): Boolean {
         if (query.isBlank()) return false
-        maps.value.nav.find(query)
+        nav.value.find(query)
         show()
         return true
     }
 
-    override fun stop() { if (maps.isInitialized()) maps.value.nav.stop() }
+    override fun stop() { if (nav.isInitialized()) nav.value.stop() }
 
-    override val active: Boolean? get() = if (maps.isInitialized()) maps.value.nav.state.value != NavState.Idle else null
+    override val active: Boolean? get() = if (nav.isInitialized()) nav.value.state.value != NavState.Idle else null
 }

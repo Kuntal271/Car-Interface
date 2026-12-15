@@ -36,7 +36,12 @@ data class WakeOption(
 
     private val strict = if (alone) Regex("^(?:${alt(names)})\\b") else Regex("\\b(?:${alt(greetings)})\\s+(?:${alt(names)})\\b")
     private val loose = when {
-        alone -> Regex("^(?:${alt(looseNames)})(?:\\s*$|\\s+(?:${alt(WakeWords.COMMAND_OPENERS)})\\b)")
+        // A hesitation first ("um meg ...") and the name said twice ("meg meg, play music": she did not answer the first) are still
+        // the name said first; anything else before it is talk about someone.
+        alone -> Regex(
+            "^(?:(?:${alt(WakeWords.FILLERS)})\\s+)*(?:${alt(looseNames)})(?:\\s+(?:${alt(looseNames)}))*" +
+                "(?:\\s*$|\\s+(?:${alt(WakeWords.COMMAND_OPENERS)})\\b)",
+        )
         oneWordBetween -> Regex("\\b(?:${alt(looseGreetings)})\\s+(?:\\w+\\s+)?(?:${alt(looseNames)})\\b")
         else -> Regex("\\b(?:${alt(looseGreetings)})\\s+(?:${alt(looseNames)})\\b")
     }
@@ -79,5 +84,10 @@ object WakeWords {
         "navigate", "take", "go", "find", "show", "start", "turn", "switch", "set", "increase", "decrease", "raise", "lower", "mute",
         "unmute", "volume", "what's", "what", "where", "tell", "read", "remind", "split", "music", "gaana", "song", "maps", "ac",
         "kitna", "kitni", "chalo", "please",
+        // Hinglish commands often lead with the thing or the verb: "Meg, awaaz kam karo", "Meg, gaana bajao", "Meg, AC chalao".
+        "awaaz", "bajao", "lagao", "chalao",
     )
+
+    /** Hesitations a recogniser writes before the name ("um meg play music"); never words of their own. */
+    val FILLERS = listOf("um", "umm", "uh", "uhh", "uhm", "hmm", "er", "erm")
 }

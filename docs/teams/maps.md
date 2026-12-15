@@ -195,3 +195,50 @@ state.
   "navigate to X" routes on our map (a clear answer is driven to at once, otherwise the pick list opens), "find a petrol pump"
   opens the list, and "stop navigation" ends our drive. Trips with stops still go to Google Maps, since the open router call has no
   via points yet. "How long left?" could read `nav.state` (RouteProgress) next.
+
+## Everyday QA round (the owner: "QA test every day-to-day feature")
+
+The list of what a driver does with the map every day, each with its end-to-end test, is in [maps-daily.md](maps-daily.md). The voice
+journeys go through the real chain: MegController → LocalGrammar → Planner → MegEffects → OpenMapsNavigator → OpenNav → OpenRoute.
+They are tested against real Nominatim and OSRM answers recorded around Bengaluru: the airport, MG Road, Indiranagar, Koramangala,
+Whitefield, Phoenix Marketcity, Orion Mall, Majestic, petrol pump, hospital, pharmacy and ATM. Each test checks what Meg says as well
+as what the map does (`MapsEverydayVoiceTest`, `OpenRouteBengaluruTest`, `SplitEverydayTest`, `PlaceQueryTest`).
+
+### Review of the lead's 2dafad7 (Meg sets the destination however it is said)
+
+- Asking the box first (bounded) is right. The airport, MG Road, Indiranagar, Koramangala, Whitefield, Orion and Majestic all come
+  back first, inside Bengaluru.
+- The fallback search everywhere fired a second request at once. Nominatim allows one a second; there is now a 1.1 s gap between
+  searches.
+- "Best match without a tap" is right for a named place, but wrong for a kind. "Petrol pump" was driven to whatever Nominatim ranked
+  first, 43 km away, or found nothing when "nearest" was said. Kinds are now closest first (below).
+- With no position at all, a spoken destination searched the whole world and drove to its first answer. It now goes to Google Maps
+  at once.
+
+### Bugs found by everyday use, and fixed
+
+| Bug | Test |
+|---|---|
+| "Nearest petrol pump" found nothing anywhere, because the search engine reads every word as part of a name. "Petrol pump" found one place named so, 43 km away. | `PlaceQueryTest`; `OpenRouteBengaluruTest.theNearestPetrolPumpIsTheNearestAndHasAName` |
+| "ATM" also listed two arts centres by their names. | `OpenRouteBengaluruTest.anAtmSearchShowsOnlyAtms` |
+| A nameless petrol station showed as a bare street name. | same |
+| "Phoenix Marketcity" came back as the Starbucks inside it. | `OpenRouteBengaluruTest.theMallIsTheMallNotTheCafeInsideIt` |
+| The nearest hospital was not the first one listed. | `OpenRouteBengaluruTest.nothingInTheSmallCircleWidensItOneRequestASecond` |
+| A spoken trip with no position searched the world. | `OpenNavTest.aSpokenPlaceWithNoPositionAtAllGoesToGoogleMapsNotAcrossTheWorld`; `OpenMapsNavigatorTest.withNoPositionAtAllASpokenTripGoesToGoogleMaps` |
+| A trip from another screen sat on "Waiting for GPS" while the phone knew where the car was. | `OpenNavTest.aTripFromAnotherScreenStartsFromTheLastKnownPositionAtOnce`; `MapsEverydayVoiceTest.noFixYetButALastKnownPlaceSearchesAroundItAndRoutesFromThere` |
+| Meg never said that Google Maps took the trip: her `notOnMap` line was dropped mid-turn, and the driver heard only "Starting navigation". Fixed in `MegController` (outside maps). | `MapsEverydayVoiceTest.noInternetSendsTheTripToGoogleMapsAndSheSaysSo`, `noPositionAtAllSendsTheTripToGoogleMapsAndSheSaysSo` |
+| "Petrol pump kahan hai" went to the chat model. Fixed in `LocalGrammar` (outside maps): a kind of place before "kahan hai" is a search. | `MapsEverydayVoiceTest.petrolPumpKahanHai` |
+
+### For the lead and team Meg (outside maps)
+
+- **Touched outside my area**:
+  - `voice/android/MegController.kt`: the map's "Google Maps has it" line is held and said within her turn instead of being dropped.
+  - `voice/core/LocalGrammar.kt`: Hinglish "X kahan hai" for a kind of place. It imports `data.PlaceQuery`, and voice/core stays
+    pure.
+- **No internet still opens with a false start.** She says "Starting navigation to Airport." and a moment later corrects herself,
+  because the lookup fails after her reply has started. A clean fix makes the navigate reply wait for the map's answer (a
+  planner/effects change).
+- **`Replies.notOnMap` wording**: it says "I couldn't find X on our map" even when nothing was searched (no internet, no position). "I
+  can't look that up right now" would be honest there; the reason could be passed through `lost`.
+- **`notOnMap` claims a hand-off it never checks**: "Google Maps is taking you there" is said whether or not Google Maps opened.
+

@@ -15,8 +15,21 @@ object Unfinished {
         val s = LocalGrammar.normalize(text)
         if (s.isEmpty()) return false
         val last = s.substringAfterLast(' ')
-        return last in HANGING || s in OPENINGS || LocalGrammar.parse(text)?.command == MegCommand.AskDestination
+        val parsed = LocalGrammar.parse(text)?.command
+        return last in HANGING || s in OPENINGS || parsed == MegCommand.AskDestination || (parsed == null && namesOnly(s))
     }
+
+    /**
+     * "Tell Mom", "message Rahul Sharma": who, and nothing yet of what to say. The grammar takes no message without its words, so
+     * this half went to the chat model as it was.
+     */
+    private fun namesOnly(s: String): Boolean {
+        val w = s.split(' ')
+        return w.first() in MESSAGE_VERBS && w.size in 2..MAX_NAME_WORDS + 1
+    }
+
+    private const val MAX_NAME_WORDS = 2
+    private val MESSAGE_VERBS = setOf("tell", "message", "text", "msg", "sms", "whatsapp")
 
     /** Words a sentence does not end on. */
     private val HANGING = setOf(
@@ -30,5 +43,7 @@ object Unfinished {
         "call", "phone", "dial", "ring", "message", "text", "send a message", "tell", "play some", "play the song", "put on",
         "navigate", "take me", "go", "remind me", "remind me to", "remember", "remember that", "find", "search", "search for", "look for",
         "open", "show me", "mujhe", "gaana bajao", "call karo", "phone karo",
+        // "volume … 12": the level comes after the pause ("volume" alone is no command at all).
+        "volume", "set volume", "set the volume", "turn the volume", "awaaz",
     )
 }

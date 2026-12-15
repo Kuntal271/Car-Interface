@@ -113,7 +113,9 @@ object MegBrain {
         val mood = names.firstNotNullOfOrNull { TAGS[it] }
         val text = clean(s.substring(tags.length))
         if (text.isEmpty()) return null
-        return BrainReply(mood ?: Mood.of(text), text, asks = ASKING in names || text.endsWith("?"))
+        // "[asking]" now and then comes at the end ("...something soothing? [asking]"): it still means she waits for the answer.
+        val askingLate = TAG.findAll(s.substring(tags.length)).any { it.groupValues[1].lowercase(Locale.US).trim() == ASKING }
+        return BrainReply(mood ?: Mood.of(text), text, asks = ASKING in names || askingLate || text.endsWith("?"))
     }
 
     /** The turn from the model's text and the commands its tool call carried; null when there is neither. */
@@ -143,6 +145,16 @@ object MegBrain {
         "I can't reach my chat right now, but quick commands still work."
     } else {
         "Abhi chat se connect nahi ho pa rahi, par quick commands chal rahe hain."
+    }
+
+    /**
+     * When her chat said it did something but sent no command, and asked again still did not: nothing happened, and she says so
+     * instead of the claim ([MegClaims.claims]).
+     */
+    fun didNotDo(lang: Lang): String = if (lang == Lang.En) {
+        "Sorry, I didn't actually do that. Try saying it as a quick command, like navigate to the airport."
+    } else {
+        "Sorry, maine woh kiya nahi. Quick command ki tarah bolo, jaise navigate to the airport."
     }
 
     /** When OpenRouter refused the key: it was revoked or has run out of credit. */

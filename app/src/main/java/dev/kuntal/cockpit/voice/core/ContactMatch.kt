@@ -40,11 +40,23 @@ object ContactMatch {
 
     private fun vowels(s: String) = s.replace("aa", "a").replace("ee", "i").replace("oo", "u")
 
-    private fun tokens(s: String) = s.lowercase().replace(NOT_WORD, " ").split(' ').filter { it.isNotBlank() && it !in FILLER }
+    private fun tokens(s: String) =
+        s.lowercase().replace(NOT_WORD, " ").split(' ').filter { it.isNotBlank() && it !in FILLER }.map { RELATIONS[it] ?: it }
     private const val MIN_FUZZY = 4                                    // shorter names differ by one letter too often (Ravi/Rani)
     private val NOT_WORD = Regex("[^\\p{L}\\p{M}\\p{N} ]")         // p{M}: Devanagari vowel signs stay inside the word
     /** Honorifics, and the "wala" of an answer ("Shah wala" for Aarav Shah). */
     private val FILLER = setOf("ji", "bhai", "sir", "madam", "uncle", "aunty", "wala", "wale", "wali")
+
+    /**
+     * Mother and father are saved and said in many ways: "Mom" in the book, "mummy ko call karo" or "call mum" (how the recogniser
+     * spells it) in the car. Each word of a group stands for the same person, on both sides; "mum" was a contact nobody had.
+     */
+    private val RELATIONS = mapOf(
+        "mom" to "mom", "mum" to "mom", "mummy" to "mom", "mumma" to "mom", "mommy" to "mom", "momma" to "mom", "mother" to "mom",
+        "maa" to "mom", "amma" to "mom", "ammi" to "mom", "मम्मी" to "mom", "माँ" to "mom", "मां" to "mom",
+        "dad" to "dad", "daddy" to "dad", "papa" to "dad", "pappa" to "dad", "father" to "dad", "abba" to "dad", "appa" to "dad",
+        "पापा" to "dad",
+    )
 
     private fun distance(a: String, b: String): Int {
         val d = Array(a.length + 1) { IntArray(b.length + 1) }

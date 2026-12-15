@@ -501,6 +501,13 @@ class MegTurnTest {
         assertEquals(1, h.map.did.size)                      // no route rebuilt on a trip that is over
     }
 
+    @Test fun offlineAFuelQuestionIsStillAnsweredFromTheReadings() {
+        meg.begin()
+        ears.hear("how much fuel is left")                   // the chat's on purpose; the chat is unreachable here
+        settle { ui is MegUi.Speaking }
+        assertTrue(mouth.said.last(), "23 percent" in mouth.said.last())
+    }
+
     private fun said(t: BrainTurn) = BrainAnswer.Said(t, listOf(BrainMessage("user", "x")))
 
     private companion object {

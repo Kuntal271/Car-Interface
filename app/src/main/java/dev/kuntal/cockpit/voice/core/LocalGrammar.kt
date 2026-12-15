@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.PlaceQuery
+
 /**
  * The offline fast path: common commands in English, Hindi (Devanagari) and Hinglish, matched on the device with no network
  * (docs/VOICE.md 3.4). Pure functions, so every phrase is a JVM test. Anything it does not know returns null and goes to the
@@ -198,7 +200,7 @@ object LocalGrammar {
 
     /** Seconds to seek: "forward 30 seconds", "go back 10 seconds", "30 second aage", "rewind"; null when it is not a seek. */
     private fun seek(s: String): Int? {
-        val fwd = RX_SEEK_FWD.matchEntire(s) ?: RX_SEEK_FWD_AFTER.matchEntire(s)
+        val fwd = RX_SEEK_FWD.matchEntire(s) ?: RX_SEEK_FWD_AFTER.matchEntire(s) ?: RX_SEEK_SKIP.matchEntire(s)
         val back = RX_SEEK_BACK.matchEntire(s) ?: RX_SEEK_BACK_AFTER.matchEntire(s)
         val m = fwd ?: back
         val n = m?.let { number(it.groupValues[1]) ?: TENS[it.groupValues[1]] }
@@ -280,13 +282,13 @@ object LocalGrammar {
     /** "Find a petrol pump", "nearest ATM", "petrol pump near me", "paas mein ATM dhundo": somewhere near the car, not a named place. */
     /**
      * "petrol pump dhundo" on its own is a search; "kahan hai" and "chahiye" only with "paas mein" / "nearest" in front ("Aarav kahan
-     * hai" is not a place to find).
+     * hai" is not a place to find), or after a kind of place: "petrol pump kahan hai" can only mean the nearest one.
      */
     private fun hinglishNearby(s: String): String? {
         val m = RX_NEARBY_HI.matchEntire(s) ?: return null
         val nearWord = m.groups["near"] != null
         val search = m.groups["verb"]?.value in SEARCH_VERBS
-        return m.groups["what"]?.value?.takeIf { nearWord || search }
+        return m.groups["what"]?.value?.takeIf { nearWord || search || PlaceQuery.of(it).kind }
     }
 
     private fun findNearby(s: String): MegCommand? {
@@ -333,8 +335,10 @@ object LocalGrammar {
     /** Digits, English words (zero..thirty) or Hindi number words (ek..tees). */
     fun number(w: String): Int? = w.toIntOrNull() ?: EN_NUMBERS.indexOf(w).takeIf { it >= 0 } ?: HI_NUMBERS[w]
 
+    // The recogniser writes the driver's hesitation down too: "umm play Arijit" was no command, and went to the chat model.
     private val LEADING = listOf("hey meg", "hi meg", "ok meg", "okay meg", "meg", "hey", "please", "plz", "zara", "jara", "can you", "could you",
-        "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग")
+        "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग", "umm", "um", "uhh", "uh", "hmm", "erm", "er", "okay so",
+        "ok so", "so")
     private const val NOW = "now"
     private val TRAILING = listOf("please", "plz", "na", "yaar", "jaldi", "now", "for me", "meg")
     /** What is left when the place or song itself was cut off ("navigate to", "play the"): never a destination or a search. */
@@ -457,6 +461,8 @@ private val PLAY = setOf("play", "resume", "play music", "resume music", "resume
 private const val SEEK_AMOUNT = "(\\w+|twenty \\w+|thirty|forty|fifty|sixty) (seconds|second|secs|sec|minutes|minute|mins|min)"
 private val RX_SEEK_FWD = Regex("^(?:skip |go |jump |fast )?(?:forward|ahead|aage)(?: by)? $SEEK_AMOUNT$")
 private val RX_SEEK_FWD_AFTER = Regex("^$SEEK_AMOUNT (?:forward|ahead|aage)(?: karo| kar do| jao)?$")
+// "skip 30 seconds", the everyday way to say it: it went to the chat model, which could answer without seeking
+private val RX_SEEK_SKIP = Regex("^skip(?: by)? $SEEK_AMOUNT$")
 private val RX_SEEK_BACK = Regex("^(?:go |jump |skip )?(?:back|backward|backwards|rewind|peeche|piche)(?: by)? $SEEK_AMOUNT$")
 private val RX_SEEK_BACK_AFTER = Regex("^$SEEK_AMOUNT (?:back|backward|backwards|peeche|piche)(?: karo| kar do| jao)?$")
 
