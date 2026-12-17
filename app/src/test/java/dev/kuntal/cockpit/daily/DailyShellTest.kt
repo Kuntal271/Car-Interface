@@ -296,6 +296,8 @@ class DailyShellTest {
     // ------------------------------------------------------------------ 11. themes
 
     @Test fun switchThemes() {
+        // day colours whatever the hour: after sunset the default night look made two themes look the same and failed the test
+        store.update { it.copy(nightLook = NightLook.Never) }
         val r = rig()
         r.m.start("Settings")
         val looks = mutableMapOf<String, List<Int>>()
