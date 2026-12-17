@@ -83,6 +83,20 @@ object YtmFixtures {
         .apply { error?.let { (_, msg) -> setErrorMessage(msg) } }      // the platform state carries the message; the code is compat-only
         .build()
 
+    /** [obs] YouTube Music's queue: rows with a title and subtitle and no media id; the current one is named by its queue id. */
+    fun ytmQueue() = listOf(
+        "Tum Hi Ho" to "Arijit Singh", "Kesariya" to "Pritam, Arijit Singh", "Raabta" to "Arijit Singh", "Channa Mereya" to "Arijit Singh",
+    ).mapIndexed { i, (t, a) -> MediaSession.QueueItem(android.media.MediaDescription.Builder().setTitle(t).setSubtitle(a).build(), i.toLong()) }
+
+    /** Installs [pkg] with its launcher label, so the source can name the player app as the phone does. */
+    fun install(ctx: Context, pkg: String, label: String) {
+        val info = android.content.pm.PackageInfo().apply {
+            packageName = pkg
+            applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = pkg; nonLocalizedLabel = label }
+        }
+        shadowOf(ctx.packageManager).installPackage(info)
+    }
+
     /** [doc] Signed out, as Android Automotive documents it: STATE_ERROR, ERROR_CODE_AUTHENTICATION_EXPIRED, a sign-in message. */
     fun signedOut() = state(PlaybackState.STATE_ERROR, 0, actions = 0, custom = emptyList(), error = 3 to "Sign in to YouTube Music")
 

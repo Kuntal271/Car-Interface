@@ -76,7 +76,7 @@ object ActForms {
         is MegCommand.ResetTrip,
         is MegCommand.MarkServiced -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
-        MegCommand.AskDestination -> null
+        MegCommand.AskDestination, is MegCommand.MediaQuery -> null
     }
 
     private fun route(c: MegCommand) = when (c) {
