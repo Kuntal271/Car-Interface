@@ -51,10 +51,10 @@ class TripCheckpointTest {
     }
 
     /** One run of the app: a new hub over the same files, driven by [src]. */
-    private fun TestScope.start(src: FakeVehicleSource, settings: Settings = adapter): Process {
+    private fun TestScope.start(src: FakeVehicleSource, settings: Settings = adapter, history: java.io.File = tripsFile): Process {
         val job = Job().also { alive += it }
         val life = CoroutineScope(coroutineContext + job)
-        val trips = FileTripStore(tripsFile)
+        val trips = FileTripStore(history)
         val hub = VehicleHub(
             life, MutableStateFlow(settings),
             { s, a -> VehicleRepository(src, simulated = s.source == SourceKind.Simulator, startTrip = a).states() }, trips,
@@ -186,6 +186,67 @@ class TripCheckpointTest {
         assertEquals("the old trip and the new one, apart: $trips", 2, trips.size)
         assertEquals(driven, trips[0].distanceKm, 0.3)
         assertEquals(50.0 * 5 / 60, trips[1].distanceKm, 0.2)
+    }
+
+    @Test fun `the first attempt to reach the adapter fails after the restart - still one drive, one trip`() = drive {
+        var kmh = 60.0
+        val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { kmh }))
+        pass(8 * 60_000L)
+        val before = first.tripA.distanceKm
+        first.kill()
+        pass(30_000)
+        // the adapter still holds the dead process's connection: the first attempt fails (Lost), the second connects
+        val second = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { kmh }, failFirst = 1))
+        pass(4 * 60_000L)
+        assertEquals(before + 60.0 * (4 * 60 - 1) / 3_600, second.tripA.distanceKm, 0.2)
+        kmh = 0.0
+        pass((TripRecorder.STOP_END_SEC + 10) * 1_000L)
+        assertEquals("one trip: ${history()}", 1, history().size)
+        assertEquals(before + 4.0, history().single().distanceKm, 0.2)
+    }
+
+    @Test fun `the owner resets Trip A and the app is killed seconds later - the reset stays`() = drive {
+        val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 60.0 }))
+        pass(5 * 60_000L)
+        TripResets.a.set(true)
+        pass(3_000)                                                  // well inside the 15 s between checkpoints
+        assertTrue(first.tripA.distanceKm < 0.1)
+        first.kill()
+        val second = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 60.0 }))
+        pass(2_000)
+        assertTrue("the reset was undone: ${second.tripA.distanceKm}", second.tripA.distanceKm < 0.2)
+        TripResets.a.set(false)
+    }
+
+    @Test fun `power cut straight after the engine went off - the trip is put back from the checkpoint`() = drive {
+        val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 40.0 }, dropAfterMs = 6 * 60_000L))
+        pass(6 * 60_000L + 3_000)                                    // engine off: the trip is saved, its history write in flight
+        first.kill()
+        val lost = dir.newFile("trips-after-power-cut.tsv")          // the history write never reached the disk
+        start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 0.0 }), history = lost)
+        pass(1_000)
+        assertEquals(1, FileTripStore(lost).all().size)
+        assertEquals(4.0, FileTripStore(lost).all().single().distanceKm, 0.1)
+    }
+
+    @Test fun `started again and again while parked, the ten minutes are counted from the drive, not from each restart`() = drive {
+        var kmh = 60.0
+        val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { kmh }))
+        pass(6 * 60_000L)
+        first.kill()
+        kmh = 0.0
+        repeat(3) {                                                  // the app killed and started every 6 min, the car parked
+            val p = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { kmh }))
+            pass(6 * 60_000L)
+            p.kill()
+        }
+        kmh = 50.0
+        val later = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { kmh }))
+        pass(5 * 60_000L)
+        kmh = 0.0
+        pass((TripRecorder.STOP_END_SEC + 10) * 1_000L)
+        assertEquals("the parked-over trip and the new drive, apart: ${history()}", 2, history().size)
+        later.kill()
     }
 
     // ---- the pieces ---------------------------------------------------------------------------------------------------------------

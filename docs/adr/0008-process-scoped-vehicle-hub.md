@@ -44,5 +44,9 @@ Part 4, as built:
   does not drive on within the 10 minutes, it is saved as a trip ending at its last checkpoint. The history replaces a trip by id, so
   a trip is listed once however often the process restarts.
 - The simulator is never checkpointed, and a real adapter's Trip A is never applied to it.
+- Also kept: the trip that ended last, for a minute, in case its history write (on its own thread) is cut off by a power cut right
+  after engine-off; a quick restart puts it back (by id, so never twice). A Trip A reset is checkpointed at once, so a kill seconds
+  after it does not undo it. A first failed attempt to reach the adapter after a restart does not end the carried trip (the adapter
+  often still holds the dead process's connection); the ten minutes are counted from the drive, not from each restart.
 - Not known across the gap: the distance driven while the process was dead is lost (nothing integrates across it), and the joined
   trip's chart puts the second part straight after the first.

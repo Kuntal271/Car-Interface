@@ -124,3 +124,7 @@ with no goodbye, the next one a new hub over the same files (`data/TripCheckpoin
 | T5 | Restarted, parked for a quarter of an hour, then a new drive | no drive within ten minutes | `a restart that does not drive on within ten minutes...` (two trips, apart) |
 | T6 | The demo build's simulator | Demo data, simulator | `the simulator is never checkpointed...` (no demo trip saved, the real adapter's Trip A untouched) |
 | T7 | A damaged or newer checkpoint file | garbage, version 2, NaN | `a damaged or newer checkpoint is ignored...` (deleted, reported, Trip A from zero) |
+| T8 | Reopened at once, but the adapter refuses the first connection | the dead process's socket still held | `the first attempt to reach the adapter fails after the restart...` (one trip) |
+| T9 | "Reset Trip A", and the app is killed seconds later | within the 15 s between checkpoints | `the owner resets Trip A and the app is killed seconds later...` (stays reset) |
+| T10 | Engine off, then the power goes before the history is written | history file write cut off | `power cut straight after the engine went off...` (put back from the checkpoint) |
+| T11 | Parked, the app killed and started every few minutes | restarts every 6 min for 18 min | `started again and again while parked...` (the old trip and a later drive stay apart) |

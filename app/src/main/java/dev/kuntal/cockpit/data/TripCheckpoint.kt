@@ -10,7 +10,14 @@ import kotlin.math.max
  * [savedWallMs]: the wall clock when it was written, to tell a restart within minutes (the same drive goes on) from the next
  * morning (the trip is over).
  */
-data class TripCheckpoint(val savedWallMs: Long, val sourceKey: String, val tripA: TripState, val open: TripRecord?)
+data class TripCheckpoint(
+    val savedWallMs: Long,
+    val sourceKey: String,
+    val tripA: TripState,
+    val open: TripRecord?,
+    /** The trip that ended a moment before, in case its history write was cut off. */
+    val closed: TripRecord? = null,
+)
 
 /**
  * The checkpoint in one small file: written through a temporary file, synced and renamed (TextFiles.write), so a power cut leaves
@@ -41,6 +48,7 @@ class TripCheckpointStore(private val file: File, private val onBad: (String) ->
             val tripA = listOf(a.distanceKm, a.topKmh, a.zeroTo100Best ?: "-", a.peakBoostKpa ?: "-", a.elapsedSec)
             append("tripA\t").append(tripA.joinToString("\t")).append('\n')
             c.open?.let { append("open\t").append(FileTripStore.encode(it)).append('\n') }
+            c.closed?.let { append("closed\t").append(FileTripStore.encode(it)).append('\n') }
         }
 
         /** Null for anything but a whole checkpoint of this version: a half-written or damaged file is never half-applied. */
@@ -52,7 +60,8 @@ class TripCheckpointStore(private val file: File, private val onBad: (String) ->
             val source = requireNotNull(row("source"))
             val tripA = tripState(requireNotNull(row("tripA")).split('\t'))
             val open = row("open")?.let { requireNotNull(FileTripStore.decode(it)) }
-            TripCheckpoint(saved, source, tripA, open)
+            val closed = row("closed")?.let { requireNotNull(FileTripStore.decode(it)) }
+            TripCheckpoint(saved, source, tripA, open, closed)
         } catch (_: IllegalArgumentException) { null }
 
         private const val TRIP_A_FIELDS = 5

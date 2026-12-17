@@ -244,6 +244,13 @@ of driving, at a trip's end, at engine-off and on onStop / onTrimMemory, and rea
 ending at its last checkpoint; one id per drive, so it is listed once. The simulator is never checkpointed. Tests:
 `data/TripCheckpointTest.kt` (9); the everyday table is in core-daily.md (T1-T7).
 
+An independent review of it found, and this round fixed (each with a test in TripCheckpointTest): a failed first reconnect after a
+quick restart split one drive into two trips; a power cut right after engine-off could lose the just-ended trip (its history
+write runs on its own thread) - it is now kept in the checkpoint for a minute; a Trip A reset was undone by a kill within 15 s;
+Trip A could be filed under an adapter chosen a moment later (each state now carries its source key); repeated restarts while
+parked kept extending the ten minutes. Minor, left: a trip killed during its three-minute end-of-trip standstill keeps that
+standstill at its end.
+
 Touched outside the area (additions only): `TripTracker.restore`, `TripRecorder.open` / `soFar`; CarDailyStateTest's and
 LauncherBackgroundingTest's hub lambdas take the new second argument (`{ _, _ -> ... }`). Note for car: CarDailyStateTest's first
 test is still right (the trip so far is in the history after a kill), but its title's "the drive after the restart is its own trip"
