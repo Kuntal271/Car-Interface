@@ -85,11 +85,11 @@ class MegDailyTest {
         override val active: Boolean get() = routing != null
     }
 
-    /** The cockpit as CockpitApp registers it, on [screen]; [player]: a media session is there. */
-    class Host(var screen: String = "home", override var inFront: Boolean = true, val map: Map? = Map(), var player: Boolean = true) : MegHost {
+    /** The cockpit as CockpitApp registers it, on [shown]; [player]: a media session is there. */
+    class Host(var shown: String = "home", override var inFront: Boolean = true, val map: Map? = Map(), var player: Boolean = true) : MegHost {
         val did = mutableListOf<String>()
         var level = 10
-        override fun openScreen(screen: String) { this.screen = screen; did += "screen $screen" }
+        override fun openScreen(screen: String) { this.shown = screen; did += "screen $screen" }
         override val volumeMax = 30
         override val volumeLevel: Int get() = level
         override fun setVolume(level: Int) { this.level = level; did += "volume $level" }
@@ -97,7 +97,7 @@ class MegDailyTest {
         override fun mute(on: Boolean) { did += "mute $on" }
         override fun media(op: MediaOp): Boolean { if (player) did += "media $op"; return player }
         override fun control(ctl: MediaCtl): Boolean { if (player) did += "control $ctl"; return player }
-        override val onSplit get() = screen == "split"
+        override val onSplit get() = shown == "split"
         override val navigator: MegNavigator? get() = map
         override fun car() = CarFacts(coolantC = 90.0, batteryV = 14.1, running = true, fuelPct = 23.0, rangeKm = 140.0, faults = emptyList())
     }
@@ -471,20 +471,20 @@ class MegDailyTest {
     @Test fun setDestinationWithTheToDroppedRoutesInTheCockpitMap() {
         val s = say("set destination Indiranagar")
         assertEquals(listOf("route indiranagar"), h.map!!.did)
-        assertEquals("split", h.screen)
+        assertEquals("split", h.shown)
         assertEquals("Starting navigation to Indiranagar.", s)
         assertTrue("no Google Maps on top of our map", started.isEmpty())
         assertNoChat()
     }
 
     @Test fun setTheDestinationAsksWhereToThenRoutes() {
-        h.screen = "drive"
+        h.shown = "drive"
         assertEquals("Where to?", say("hey meg set the destination"))
         done()
         assertTrue((ui as MegUi.Listening).answering)
         val s = answer("Indiranagar")
         assertEquals(listOf("route indiranagar"), h.map!!.did)
-        assertEquals("split", h.screen)
+        assertEquals("split", h.shown)
         assertEquals("Starting navigation to Indiranagar.", s)
     }
 
@@ -495,10 +495,10 @@ class MegDailyTest {
 
     @Test fun takeMeToTheAirportFromBehindAnotherAppBringsTheCockpitBack() {
         h.inFront = false
-        h.screen = "media"
+        h.shown = "media"
         say("take me to the airport")
         assertEquals(listOf("route airport"), h.map!!.did)
-        assertEquals("split", h.screen)
+        assertEquals("split", h.shown)
         assertEquals(MainActivity::class.java.name, started.single().component!!.className)
     }
 
@@ -684,9 +684,9 @@ class MegDailyTest {
 
     @Test fun openSettingsFromEveryScreen() {
         for (from in listOf("home", "drive", "media", "split")) {
-            h.screen = from
+            h.shown = from
             assertEquals("Opening Settings.", say("open settings"))
-            assertEquals("settings", h.screen)
+            assertEquals("settings", h.shown)
             over()
         }
         assertTrue(started.isEmpty())
@@ -695,7 +695,7 @@ class MegDailyTest {
     @Test fun openSettingsFromBehindAnotherAppBringsTheCockpitForward() {
         h.inFront = false
         say("settings kholo")
-        assertEquals("settings", h.screen)
+        assertEquals("settings", h.shown)
         assertEquals(MainActivity::class.java.name, started.single().component!!.className)
     }
 
@@ -703,7 +703,7 @@ class MegDailyTest {
         h.inFront = false
         inBackground()
         val s = say("open settings")
-        assertEquals("settings", h.screen)                    // there when the driver comes back
+        assertEquals("settings", h.shown)                    // there when the driver comes back
         assertTrue(started.isEmpty())
         assertFalse(s, s == "Opening Settings.")
         assertTrue(s, "Settings" in s)

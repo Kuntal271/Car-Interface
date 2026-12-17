@@ -209,8 +209,8 @@ fun MegTurnLife.screen(
 ): MegScreen {
     val life = this
     val p = parts ?: ScreenParts(
-        // The accessibility service (team core's ScreenService) comes through MegHost.screen once it lands; until then none.
-        hands = { null },
+        // The accessibility service (team core's ScreenService), while the driver has it switched on.
+        hands = { host()?.screen },
         // The driver's choices (Settings > Screen control), read at each use.
         prefs = { host()?.screenPrefs ?: ScreenPrefs() },
         brain = ScreenBrainClient(online),

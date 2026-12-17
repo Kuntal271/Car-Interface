@@ -79,6 +79,7 @@ class ScreenControlPageTest {
     // ---- the build and Android's switches ---------------------------------------------------------------------------------------
 
     @Test fun thePlainDemoSaysWhereScreenControlIsAndShowsNoDeadSwitch() {
+        ScreenServiceFake.undeclare(app)
         assertFalse(ScreenAccess.inBuild(app))
         open()
         assertTrue(text.toString(), text.any { it.startsWith("Screen control comes with the -media build") })
@@ -206,6 +207,14 @@ object ScreenServiceFake {
         val pm = shadowOf(app.packageManager)
         pm.addOrUpdateService(ServiceInfo().apply { packageName = cn.packageName; name = cn.className; applicationInfo = app.applicationInfo })
         pm.addIntentFilterForService(cn, IntentFilter("android.accessibilityservice.AccessibilityService"))
+    }
+
+    /**
+     * The plain phone demo: its manifest removes the real service (src/demo), so here it is taken out of the package manager. Since
+     * core's ScreenService is in the main manifest, the test runtime otherwise carries it like the head-unit build does.
+     */
+    fun undeclare(app: android.app.Application) {
+        shadowOf(app.packageManager).removeService(ComponentName(app.packageName, "dev.kuntal.cockpit.source.ScreenService"))
     }
 
     fun switchOn(app: android.app.Application) {
