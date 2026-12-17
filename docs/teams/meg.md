@@ -261,8 +261,8 @@ and fixed:
 - `voice/core/Planner.kt`: `Question.ScreenAsk`, and two `when` branches, added at the end.
 
 ### Requests to other teams
-- **Core**: done in 46e9ce9 (`hands = { host()?.screen }`). Please have `touchedByDriver()` also count a touch made while the model is thinking (between
-  `look()` and `act()`): the loop now checks it after the model's answer.
+- **Core**: done in 46e9ce9 (`hands = { host()?.screen }`). `touchedByDriver()` already counts a touch made while the model is
+  thinking: ScreenReader clears it only in look() and act(), so the loop's check after the model's answer sees it.
 - **Settings**: done in the lead's merge. The factory reads `MegHost.screenPrefs`. Settings' grammar object became
   `ScreenControlPhrases`; mine is still `ScreenPhrases`.
 - **Home**: the overlay can read `ScreenRuns.run` (asking=true while she waits for a yes) and call `ScreenRuns.stop()`. The run
