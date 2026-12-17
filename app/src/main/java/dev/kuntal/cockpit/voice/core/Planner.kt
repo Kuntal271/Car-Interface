@@ -44,6 +44,11 @@ sealed interface Effect {
     data class OpenApp(val pkg: String, val label: String) : Effect
     /** The theme called [name]; the cockpit says whether there is one. */
     data class SetTheme(val name: String) : Effect
+    /** Screen control's settings (ADR-0016): the cockpit changes them and says what they now are. */
+    data class ScreenSwitch(val on: Boolean?, val whileMoving: Boolean?) : Effect
+    /** [pkg] null: no app by that name, which is said after the build has been checked. */
+    data class ScreenBlock(val pkg: String?, val label: String, val block: Boolean) : Effect
+    data object ScreenBlockedList : Effect
 }
 
 /** A choice or yes/no Meg asks about, answered by voice. */
@@ -202,7 +207,8 @@ object Planner {
             is MegCommand.Forget -> Compound.forget(cmd, ctx)
             is MegCommand.Message -> Compound.message(cmd, ctx, r)
             is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
-            is MegCommand.OpenSettings, is MegCommand.SetTheme, is MegCommand.OpenApp -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
+            is MegCommand.OpenSettings, is MegCommand.SetTheme, is MegCommand.OpenApp, is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock,
+            MegCommand.ScreenBlockedList -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
             // "Yes", "the second one" with no question asked: most likely an answer to something she said in the chat.
             MegCommand.Yes, is MegCommand.Pick -> Outcome.Pass(r.notSure())

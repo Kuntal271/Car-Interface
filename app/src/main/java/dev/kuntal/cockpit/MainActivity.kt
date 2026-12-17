@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import dev.kuntal.cockpit.ui.shell.InstalledApps
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.MegService
 import android.content.pm.ApplicationInfo
@@ -49,6 +50,8 @@ class MainActivity : ComponentActivity() {
         DebugHooks.screen = if (debuggable) nav.screen.orEmpty() else ""
         meter = FrameMeter(window, log = DebugHooks.perf)
         applyDevSettings(dev)
+        // Screen control's first run: the installed payment and banking apps join the blocked list, once (off the main thread)
+        Thread({ ScreenAccess.seed(SettingsStore.get(this), { InstalledApps.query(this) }, packageName) }, "screen-seed").start()
         // `adb shell am start -n dev.kuntal.cockpit/.MainActivity --es screen drive` opens a given screen (used by tools/shot.sh and tests)
         val start = nav.screen?.let { n -> Dest.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: Dest.Home
         val page = nav.page?.let { n -> SettingsPage.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: SettingsPage.Display

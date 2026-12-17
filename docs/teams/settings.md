@@ -175,3 +175,55 @@ The everyday journeys the lead gave this team run through Meg, so the fixes are 
   (`AppLauncher.launch("radio")` is always false; CockpitApp `realOrDemo`); "open phone" the same with no dialer.
 - **Meg**: "text mom" (one word after the name) goes to the chat, and "call nine eight four five ..." in number words is looked up as a
   contact name.
+
+## Wave 3: screen control (ADR-0016), the driver's controls and ScreenPrefs
+
+The new journeys and their tests are rows 21-34 of [settings-daily.md](settings-daily.md).
+
+### What was built
+
+- **Settings** (`data/Settings.kt`): `screenControl` (on), `screenWhileMoving` (on), `screenBlocked` (a set of packages) and
+  `screenSeeded`, stored as `screen`, `screenMoving`, `screenBlocked`, `screenSeeded`, and a `schema` key (2) written with every save.
+  A file from before reads as the defaults; an empty blocked list (every app unticked) stays empty; a damaged list keeps only package
+  names, at most 300.
+- **Defaults** (`data/ScreenBlocking.kt`, pure, no voice/): twelve payment and banking apps, each checked against its Play Store
+  listing on 2026-12-17: Google Pay `com.google.android.apps.nbu.paisa.user`, PhonePe `com.phonepe.app`, Paytm `net.one97.paytm`,
+  BHIM `in.org.npci.upiapp`, YONO SBI `com.sbi.lotusintouch`, iMobile Pay `com.csam.icici.bank.imobile`, HDFC Bank
+  `com.hdfcbank.android.now` and PayZapp `com.hdfcbank.payzapp` (HDFC's old `com.snapwork.hdfc` is gone from the store), Axis Mobile
+  `com.axis.mobile`, Kotak 811 `com.kotak811mobilebankingapp.instantsavingsupiscanandpayrecharge` and Kotak Bank (listed as "Old")
+  `com.msf.kbank.mobile`, Google Wallet `com.google.android.apps.walletnfcrel`. On the first run every installed app whose name
+  contains bank, pay, UPI or wallet is ticked too (`ScreenAccess.seed`, from MainActivity, off the main thread, once).
+- **ScreenPrefs** (composition root, `ScreenControl.kt`): `Settings.screenPrefs()`; `MegHost.screenPrefs` (default `ScreenPrefs()`)
+  implemented in CockpitApp, read at each use; and for core's service, which runs with no screen composed,
+  **`ScreenAccess.prefs(ctx)`**, which reads the store at each call (no setter to wire).
+- **Settings > Screen control** (`ui/screens/ScreenControlPage.kt`, a new category): Android's Accessibility switch for Cockpit
+  (on/off, read again on every return) with a button to that page; on Android 13+ while off, "Greyed out? App info, ⋮ menu > Allow
+  restricted settings first" with an App info button; Notification access with its button (when the build has the listener); the
+  On/Off and "While driving: Allowed / Parked only" switches; the blocked apps ("12 apps she never reads or touches", Choose): every
+  installed app with a tick box, the blocked ones first (the order fixed while the list is open, so a row does not jump under the
+  finger), a search, and blocked apps that are not installed listed too so they can be unticked. A build without an accessibility
+  service (the plain phone demo) shows one paragraph saying screen control is in the -media build, and no switch. "In the build" is
+  asked of the package manager (a service of Cockpit's with the accessibility action), so it follows core's manifest by itself.
+- **By voice** (`voice/core/SettingsTalk.kt` `ScreenPhrases`, effects in `MegEffects.kt`): "turn off / turn on / switch off screen
+  control", "screen control on", "screen control band karo"; "don't use apps while driving", "no apps while driving", "you can use
+  apps while driving"; "block X", "unblock X", "X ko block karo", "add X to the blocked apps"; "which apps are blocked", "kaunse apps
+  blocked hain"; "open screen control settings". App names are matched with spaces squeezed out ("phone pe", "pay tm") among the
+  installed apps and the default list. She says what the store holds after the change ("PhonePe is already blocked."), names the
+  blocked apps as the driver knows them, and in a build without the service says "Screen control isn't in this build of Cockpit"
+  and changes nothing. Chat model forms `screen_control` and `screen_block`.
+
+### Touched outside my area (wave 3)
+
+- `MainActivity.kt`: one line starts the first-run seeding thread. `CockpitApp.kt`: `screenPrefs` on the host (1 line).
+- `voice/android/MegController.kt`: `MegHost.screenPrefs` with its default (added, nothing reordered). `MegEffects.kt`: the three
+  screen effects, through a file-level function. `voice/core`: three commands, three effects, two act forms, the Settings page key
+  "screen".
+
+### For other teams (wave 3)
+
+- **Core**: read the driver's choices with `ScreenAccess.prefs(context)` in `ScreenService` (each call reads the store, so a change in
+  Settings or by voice applies to the next act). Settings decides "in the build" from the package manager, so nothing else is needed
+  for the page; the plain demo manifest must keep removing the service (as it does the listener).
+- **Meg**: `MegHost.screenPrefs` is live; "Meg, stop" during a run is yours (`ScreenRuns.stop`). The settings phrases above must stay
+  ahead of any loop phrase that starts with "block" or "turn off".
+- **Lead**: no change to `ScreenContract.kt` was needed.

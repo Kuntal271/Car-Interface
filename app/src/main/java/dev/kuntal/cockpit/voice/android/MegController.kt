@@ -83,6 +83,8 @@ interface MegHost : MegCarHost {
     fun setTheme(name: String): Boolean = false
     /** Google Maps' route as its navigation notification shows it, or why it cannot be seen; null when the host cannot tell. */
     val mapsSight: MapsSight? get() = null
+    /** The driver's screen-control choices (Settings > Screen control), read at each use (ADR-0016). */
+    val screenPrefs: dev.kuntal.cockpit.voice.core.ScreenPrefs get() = dev.kuntal.cockpit.voice.core.ScreenPrefs()
 }
 
 /**

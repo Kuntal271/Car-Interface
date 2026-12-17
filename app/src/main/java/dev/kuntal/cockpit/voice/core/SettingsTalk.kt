@@ -2,6 +2,7 @@ package dev.kuntal.cockpit.voice.core
 
 import dev.kuntal.cockpit.data.AppEntry
 import dev.kuntal.cockpit.data.AppIndex
+import dev.kuntal.cockpit.data.ScreenBlocking
 
 /**
  * Settings and apps by voice (docs/teams/settings-daily.md): a page of Settings ("change the theme", "wake phrases"), a theme by
@@ -17,6 +18,7 @@ object SettingsPhrases {
             "change the wake word", "change the wake phrase", "change wake word"),
         "meg" to listOf("meg settings", "your settings", "voice settings", "change your voice", "change meg s voice", "change the voice",
             "meg s voice", "chat settings", "assistant settings"),
+        "screen" to listOf("screen control", "screen control settings", "blocked apps settings", "accessibility", "accessibility settings"),
         "connections" to listOf("connections", "connection settings", "bluetooth settings", "obd settings", "adapter settings", "obd adapter"),
         "vehicle" to listOf("units", "change units", "change the units", "vehicle settings", "gauge settings", "redline"),
         "home" to listOf("home settings", "edit home", "edit the home screen", "change the home screen"),
@@ -35,6 +37,7 @@ object SettingsPhrases {
 
     /** A page first: "change the theme" is the Display page, not a theme called "change the". */
     fun parse(s: String): MegCommand? {
+        ScreenPhrases.parse(s)?.let { return it }
         val said = RX_PAGE_HI.matchEntire(s)?.groupValues?.get(1) ?: RX_PAGE.matchEntire(s)?.groupValues?.get(1)
         val page = said?.let { page(it) ?: page(it.removeSuffix(" settings")) }
         return page?.let { MegCommand.OpenSettings(it) } ?: theme(s)
@@ -102,6 +105,7 @@ object AppPhrases {
 }
 
 class SettingsReplies(private val lang: Lang) {
+
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
 
     fun openedPage(page: String) = pageName(page).let { t("Opening Settings, $it.", "Settings mein $it khol diya.") }
@@ -112,6 +116,7 @@ class SettingsReplies(private val lang: Lang) {
         t("There's no theme called $name. I have ${have.joinToString(" and ")}.", "$name naam ki theme nahi hai. ${have.joinToString(" aur ")} hain.")
 
     private fun pageName(page: String) = when (page) {
+        "screen" -> "Screen control"
         "display" -> "Display"; "wake" -> "Wake phrases"; "meg" -> "Meg"; "connections" -> "Connections"; "vehicle" -> "Vehicle"
         "home" -> "Home"; "about" -> "About"; else -> page.replaceFirstChar { it.uppercase() }
     }
@@ -125,6 +130,14 @@ internal object SettingsPlan {
             is MegCommand.OpenSettings -> Outcome.Done(listOf(Effect.OpenScreen("settings/${cmd.page}")), r.openedPage(cmd.page))
             // The cockpit applies the theme and says what happened (or which themes there are): nothing is claimed in advance.
             is MegCommand.SetTheme -> Outcome.Done(listOf(Effect.SetTheme(cmd.name)), "")
+            // screen control: the cockpit changes the setting and says what it now is (or that this build has none)
+            is MegCommand.ScreenSwitch -> Outcome.Done(listOf(Effect.ScreenSwitch(cmd.on, cmd.whileMoving)), "")
+            MegCommand.ScreenBlockedList -> Outcome.Done(listOf(Effect.ScreenBlockedList), "")
+            is MegCommand.ScreenBlock -> {
+                val known = ctx.apps() + ScreenBlocking.DEFAULT.map { AppEntry(it.name, it.pkg, "") }
+                val app = ScreenPhrases.find(known, cmd.name)
+                Outcome.Done(listOf(Effect.ScreenBlock(app?.pkg, app?.label ?: Planner.titleCase(cmd.name), cmd.block)), "")
+            }
             is MegCommand.OpenApp -> {
                 val found = AppPhrases.find(ctx.apps(), cmd.name, exact = cmd.exact)
                 when {
@@ -136,5 +149,112 @@ internal object SettingsPlan {
             }
             else -> null
         }
+    }
+}
+
+/**
+ * Screen control by voice (ADR-0016, Settings > Screen control): on and off, "while driving", and the apps she stays out of.
+ * "Block PhonePe" as recognition writes it ("block phone pe", "paytm ko block karo") finds the app by its name with the spaces
+ * squeezed out, among the installed apps and the default list (a payment app can be blocked before it is installed).
+ */
+object ScreenPhrases {
+    private val RX_ON_OFF = listOf(
+        Regex("^(?:turn|switch|put) (on|off) (?:the )?screen control$"),
+        Regex("^(?:turn|switch|put) (?:the )?screen control (on|off)$"),
+        Regex("^(enable|disable) (?:the )?screen control$"),
+        Regex("^screen control (on|off|band|chalu)(?: karo| kar do)?$"),
+    )
+    private val RX_NOT_MOVING = listOf(
+        Regex("^(?:don t|dont|do not|never) (?:use|touch|operate|open|control) (?:other |any )?apps (?:while|when) $WHO(?:driving|moving)$"),
+        Regex("^(?:no|stop using) (?:other )?apps (?:while|when) (?:i m )?driving$"),
+        Regex("^(?:only )?(?:use )?(?:other )?apps only when (?:i m |the car is )?parked$"),
+        Regex("^chalate (?:hue|waqt) apps (?:mat|na) (?:chalao|chhuo)$"),
+    )
+    private const val WHO = "(?:i m |i am |we re |we are |the car is )?"
+    private val RX_MOVING =
+        Regex("^(?:you can |go ahead and )?(?:use|operate|control) (?:other )?apps (?:while|when) $WHO(?:driving|moving)(?: too| as well)?$")
+    private val RX_BLOCK = listOf(
+        Regex("^block (?:the )?(.+?)(?: app)?$"), Regex("^add (.+?) to (?:the )?blocked apps$"),
+        Regex("^(.+?)(?: app)? (?:ko )?block (?:karo|kar do)$"),
+    )
+    private val RX_UNBLOCK = listOf(
+        Regex("^unblock (?:the )?(.+?)(?: app)?$"), Regex("^remove (.+?) from (?:the )?blocked apps$"),
+        Regex("^(.+?)(?: app)? (?:ko )?unblock (?:karo|kar do)$"),
+    )
+    private val LIST = setOf(
+        "which apps are blocked", "what apps are blocked", "blocked apps", "list blocked apps", "list the blocked apps",
+        "show blocked apps", "show the blocked apps", "which apps have you blocked", "what are the blocked apps", "which apps did i block",
+        "kaunse apps blocked hain", "kaun se apps blocked hain", "kaunse apps block hain", "kaun se apps block hain",
+    )
+
+    fun parse(s: String): MegCommand? {
+        val onOff = RX_ON_OFF.firstNotNullOfOrNull { it.matchEntire(s) }?.groupValues?.get(1)
+        val unblock = RX_UNBLOCK.firstNotNullOfOrNull { it.matchEntire(s) }?.groupValues?.get(1)
+        val block = RX_BLOCK.firstNotNullOfOrNull { it.matchEntire(s) }?.groupValues?.get(1)
+        return when {
+            onOff != null -> MegCommand.ScreenSwitch(on = onOff in setOf("on", "enable", "chalu"))
+            RX_NOT_MOVING.any { it.matches(s) } -> MegCommand.ScreenSwitch(whileMoving = false)
+            RX_MOVING.matches(s) -> MegCommand.ScreenSwitch(whileMoving = true)
+            s in LIST -> MegCommand.ScreenBlockedList
+            unblock != null -> named(unblock, block = false)
+            block != null -> named(block, block = true)
+            else -> null
+        }
+    }
+
+    private fun named(raw: String, block: Boolean): MegCommand? =
+        raw.trim().takeIf { it.isNotEmpty() && it.split(' ').size <= MAX_WORDS && it !in NOT_NAMES }?.let { MegCommand.ScreenBlock(it, block) }
+
+    private val NOT_NAMES = setOf("it", "that", "this", "the", "all", "everything", "apps", "all apps", "the call", "number", "him", "her")
+    private const val MAX_WORDS = 4
+
+    private fun squash(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
+    /** The app [name] means among [apps]: the name equal with spaces squeezed out, else one that starts with it, else contains it. */
+    fun find(apps: List<AppEntry>, name: String): AppEntry? {
+        val q = squash(name).takeIf { it.isNotEmpty() } ?: return null
+        val keyed = apps.map { squash(it.label) to it }
+        return keyed.firstOrNull { it.first == q }?.second ?: keyed.firstOrNull { it.first.startsWith(q) }?.second
+            ?: keyed.firstOrNull { q.length >= MIN_INSIDE && q in it.first }?.second
+    }
+
+    private const val MIN_INSIDE = 4
+}
+
+/** What she says about screen control's settings (ADR-0016). */
+class ScreenReplies(private val lang: Lang) {
+    private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
+
+    fun noApp(name: String) = SettingsReplies(lang).noApp(name)
+    fun screenNotInBuild() = t(
+        "Screen control isn't in this build of Cockpit. It comes with the -media build.",
+        "Screen control is build mein nahi hai. Woh -media build ke saath aata hai.",
+    )
+    fun screenOn(on: Boolean) = if (on) {
+        t("Screen control is on. I can read and use other apps when you ask.", "Screen control on hai. Aap kahenge to main doosre apps chala sakti hoon.")
+    } else {
+        t("Screen control is off. I won't read or use other apps.", "Screen control band hai. Main doosre apps nahi chalaungi.")
+    }
+    fun whileMoving(on: Boolean) = if (on) {
+        t("I can use other apps while the car moves. I'll still ask before anything final.",
+            "Gaadi chalte hue bhi apps chala sakti hoon. Koi pakka kaam karne se pehle poochungi.")
+    } else {
+        t("I'll only use other apps while the car is parked.", "Main doosre apps sirf gaadi khadi hone par chalaungi.")
+    }
+    fun blocked(name: String, already: Boolean) = if (already) t("$name is already blocked.", "$name pehle se blocked hai.")
+        else t("I'll stay out of $name.", "$name ko nahi chhuungi.")
+    fun unblocked(name: String, already: Boolean) = if (already) t("$name wasn't blocked.", "$name blocked nahi tha.")
+        else t("$name isn't blocked any more.", "$name ab blocked nahi hai.")
+    fun blockedList(names: List<String>) = when {
+        names.isEmpty() -> t("No apps are blocked.", "Koi app blocked nahi hai.")
+        names.size <= LIST_ALL -> t("Blocked: ${and(names, "and")}.", "Blocked: ${and(names, "aur")}.")
+        else -> (names.take(LIST_SOME) + "${names.size - LIST_SOME} more").let { t("Blocked: ${and(it, "and")}.", "Blocked: ${and(it, "aur")}.") }
+    }
+    private fun and(names: List<String>, word: String) = if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " $word " + names.last()
+
+
+    private companion object {
+        const val LIST_ALL = 4
+        const val LIST_SOME = 3
     }
 }

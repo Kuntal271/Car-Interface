@@ -380,6 +380,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         // true only once the store holds it: what she says follows what the screen will draw
         override fun setTheme(name: String) = ThemeChoices.all.firstOrNull { it.name == name }
             ?.let { t -> vm.settings.update { it.copy(theme = t.id) }; vm.settings.flow.value.theme == t.id } ?: false
+        override val screenPrefs get() = vm.settings.flow.value.screenPrefs()
         override fun openScreen(screen: String) {
             wake()
             quick = false
