@@ -31,7 +31,7 @@ class CarDailyStateTest {
     )
     private fun TestScope.currentTimeMs() = testScheduler.currentTime
 
-    @Test fun `the app killed twenty minutes into a drive keeps the trip so far, and the drive after the restart is its own trip`() = runTest {
+    @Test fun `the app killed twenty minutes into a drive keeps the trip so far`() = runTest {
         val file = dir.newFile("trips.tsv")
         val first = FileTripStore(file)
         val src = FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 60.0 })
