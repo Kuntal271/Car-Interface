@@ -34,6 +34,15 @@ a true is a control that reached a player, and a false sends nothing she could t
 | 21 | The phone demo without the listener: the Media screen's controls | listener not in the build | `the phone demo without the listener asks for no access and works by keys` |
 | 22 | Tapping play / pause seven times fast | YouTube Music not answering in between | `a storm of play-pause taps ends where the taps say, each sent once` |
 | 23 | Dragging the seek bar past the end | YouTube Music | `a seek tap goes to the player clamped to the song` |
+| 24 | "What's playing", "which app is this", "umm what's next", "agla gaana kaunsa hai", "how much of this song is left" | YouTube Music with its queue, 1:14 into Kesariya | `YouTube Music with its queue - what's playing, which app, what's next and how much is left` |
+| 25 | "Kis app se chal raha hai", "what's next", "who sings this" | Spotify, which shares no queue | `Spotify without a queue is named, and what's next is not guessed` |
+| 26 | Asking while the cockpit is behind YouTube Music (Meg's own thread, no screen ticking) | YouTube Music 30 s on from its last report | `Meg asking from her own thread, with the cockpit behind YouTube Music, gets the position as it is now` |
+| 27 | "What's playing" before notification access | access off | `no access, she says why and names no song` |
+| 28 | "Ye kaunsa gaana hai" with nothing playing | no session | `nothing playing at all, in Hinglish` |
+
+The same questions without Android, in `data/MediaFactsTest.kt`, covering every state: Hinglish phrasings, paused, no queue, a live
+stream, an ad, no player, no access, the build without the listener, the demo player, and hostile text. That file also holds the
+one line her chat model gets.
 
 Older journeys with their own tests (`source/SessionMediaSourceControlTest.kt`, `SessionMediaSourceAccessTest.kt`): access granted
 with nothing playing clears the card; a player dying hands over to the live one; a silent new session does not replace a paused
