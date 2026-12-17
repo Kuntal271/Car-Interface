@@ -25,18 +25,34 @@ class CloudSpeech(private val attrs: AudioAttributes) {
      */
     fun speak(key: String, voiceId: String, text: String, onDone: () -> Unit, onFail: (String) -> Unit) {
         val g = generation.incrementAndGet()
-        Thread({ run(g, key, voiceId, text, onDone, onFail) }, "meg-cloud-voice").start()
+        // Fetched ahead while the sentence before it played ([prefetch]): it plays from what has already arrived.
+        val a = ahead?.takeIf { it.text == text }
+        ahead = null
+        Thread({ run(g, key, voiceId, text, a, onDone, onFail) }, "meg-cloud-voice").start()
+    }
+
+    /**
+     * Starts fetching [text]'s audio now, to be played by the [speak] of the same text that follows (the next sentence of a
+     * streamed reply, while this one plays). One at a time; a [speak] of other text or a [stop] drops it.
+     */
+    fun prefetch(key: String, voiceId: String, text: String) {
+        val a = CloudAhead(text)
+        ahead = a
+        Thread({ a.fetch(stillWanted = { ahead === a }) { request(key, voiceId, text) } }, "meg-cloud-ahead").start()
     }
 
     /** Any thread: the reply being spoken stops now; its [speak] callbacks do not come. */
     fun stop() {
         generation.incrementAndGet()
+        ahead = null
         track?.let { runCatching { it.pause(); it.flush() } }
     }
 
-    private fun run(g: Int, key: String, voiceId: String, text: String, onDone: () -> Unit, onFail: (String) -> Unit) {
+    @Volatile private var ahead: CloudAhead? = null
+
+    private fun run(g: Int, key: String, voiceId: String, text: String, a: CloudAhead?, onDone: () -> Unit, onFail: (String) -> Unit) {
         val result = try {
-            play(g, request(key, voiceId, text))
+            if (a != null) sound(g, a.stream()) else play(g, request(key, voiceId, text))
         } catch (e: IOException) {
             e.javaClass.simpleName
         } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
@@ -54,9 +70,14 @@ class CloudSpeech(private val attrs: AudioAttributes) {
             c.disconnect()
             return "http ${c.responseCode}"
         }
+        return c.inputStream.use { sound(g, it) }
+    }
+
+    /** Plays [input] as it arrives: null once it was heard (or stopped after it began), else why nothing was heard. */
+    private fun sound(g: Int, input: InputStream): String? {
         val t = open().also { track = it }
         try {
-            val frames = c.inputStream.use { pump(g, it, t) }
+            val frames = pump(g, input, t)
             if (frames == 0L) return "no audio"
             drain(t, frames, g)
             return null
@@ -86,13 +107,6 @@ class CloudSpeech(private val attrs: AudioAttributes) {
             n = try { input.read(buf) } catch (e: IOException) { if (frames > 0) -1 else throw e }
         }
         return frames
-    }
-
-    /** Joins an odd byte kept from the last read: returns the bytes to play, how many, and the new odd byte (or -1). */
-    private fun whole(buf: ByteArray, n: Int, carry: Int): Triple<ByteArray, Int, Int> {
-        val data = if (carry < 0) buf.copyOf(n) else byteArrayOf(carry.toByte()) + buf.copyOf(n)
-        val even = data.size - data.size % 2
-        return Triple(data, even, if (even < data.size) data.last().toInt() and BYTE else -1)
     }
 
     /** Waits until what was written has been played (MODE_STREAM keeps playing what is queued after the last write). */
@@ -126,6 +140,13 @@ class CloudSpeech(private val attrs: AudioAttributes) {
     }
 
     private companion object {
+        /** Joins an odd byte kept from the last read: returns the bytes to play, how many, and the new odd byte (or -1). */
+        private fun whole(buf: ByteArray, n: Int, carry: Int): Triple<ByteArray, Int, Int> {
+            val data = if (carry < 0) buf.copyOf(n) else byteArrayOf(carry.toByte()) + buf.copyOf(n)
+            val even = data.size - data.size % 2
+            return Triple(data, even, if (even < data.size) data.last().toInt() and BYTE else -1)
+        }
+
         const val RATE = 24_000
         const val CHUNK = 4_096
         const val BUFFER_CHUNKS = 4

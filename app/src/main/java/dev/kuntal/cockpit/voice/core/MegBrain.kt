@@ -58,7 +58,12 @@ data class BrainTurn(val reply: BrainReply?, val commands: List<String>)
 /** What one question to the brain came to. */
 sealed interface BrainAnswer {
     /** It answered: [turn], and the messages it was sent ([sent]), which a second round ([MegHarness.report]) continues. */
-    data class Said(val turn: BrainTurn, val sent: List<BrainMessage>) : BrainAnswer
+    data class Said(
+        val turn: BrainTurn,
+        val sent: List<BrainMessage>,
+        /** What she already said of [turn]'s words while the reply streamed ([StreamHold]); the rest is still to be said. */
+        val spoken: String = "",
+    ) : BrainAnswer
     /** No network, too slow, or the service failed. */
     data object Unreachable : BrainAnswer
     /** OpenRouter turned the key down (revoked, out of credit). */
@@ -107,7 +112,10 @@ object MegBrain {
      * What came back, ready to speak: the mood tag taken off the front, markdown, emoji and Devanagari-free text kept short (a long
      * answer is cut at the last sentence that fits). Null when nothing sayable is left.
      */
-    fun reply(raw: String?): BrainReply? {
+    fun reply(raw: String?): BrainReply? = reply(raw, MAX_CHARS)
+
+    /** [reply] kept within [maxChars]: the rest of a reply whose first sentences were already spoken ([StreamHold]). */
+    fun reply(raw: String?, maxChars: Int): BrainReply? {
         val s = raw?.trim().orEmpty()
         // "[Hinglish? The driver used Hindi words...": the model thinking aloud, which must never be spoken.
         if (REASONING.containsMatchIn(s.take(REASONING_LOOK))) return null
@@ -115,7 +123,7 @@ object MegBrain {
         val tags = LEADING_TAGS.find(s)?.value.orEmpty()
         val names = TAG.findAll(tags).map { it.groupValues[1].lowercase(Locale.US).trim() }.toList()
         val mood = names.firstNotNullOfOrNull { TAGS[it] }
-        val text = clean(s.substring(tags.length))
+        val text = clean(s.substring(tags.length), maxChars)
         if (text.isEmpty()) return null
         // "[asking]" now and then comes at the end ("...something soothing? [asking]"): it still means she waits for the answer.
         val askingLate = TAG.findAll(s.substring(tags.length)).any { it.groupValues[1].lowercase(Locale.US).trim() == ASKING }
@@ -132,11 +140,18 @@ object MegBrain {
     /** What goes into the chat history for her side of [t]: her words, or what she did when she only acted. */
     fun remembered(t: BrainTurn): String = t.reply?.text ?: t.commands.joinToString("; ", prefix = "(did: ", postfix = ")")
 
-    private fun clean(s: String): String {
+    /** Whether [raw] opens like the model thinking aloud ("[Hinglish? The driver used..."), which is never spoken. */
+    fun thinking(raw: String): Boolean = REASONING.containsMatchIn(raw.trim().take(REASONING_LOOK))
+
+    /** The most of one reply she says. */
+    const val MAX_REPLY_CHARS = MAX_CHARS
+
+    private fun clean(s: String, maxChars: Int = MAX_CHARS): String {
         val plain = s.replace(STAGE, "").replace(MARKUP, "").replace(EMOJI, "").replace(NON_LATIN, "").replace(TAG, "")
             .replace(SPACE, " ").trim()
-        if (plain.length <= MAX_CHARS) return plain
-        val cut = plain.take(MAX_CHARS)
+        if (plain.length <= maxChars) return plain
+        if (maxChars <= 0) return ""
+        val cut = plain.take(maxChars)
         val end = cut.lastIndexOfAny(charArrayOf('.', '!', '?'))
         return if (end > 0) cut.take(end + 1) else cut.substringBeforeLast(' ') + "."
     }
@@ -160,6 +175,9 @@ object MegBrain {
     } else {
         "Sorry, maine woh kiya nahi. Quick command ki tarah bolo, jaise navigate to the airport."
     }
+
+    /** The reply broke off after she had begun saying it: a short word, not silence. */
+    fun lostLine(lang: Lang): String = if (lang == Lang.En) "Sorry, I lost the line there." else "Sorry, line kat gayi."
 
     /** When OpenRouter refused the key: it was revoked or has run out of credit. */
     fun keyRefused(lang: Lang): String = if (lang == Lang.En) {

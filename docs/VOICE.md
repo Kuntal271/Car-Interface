@@ -210,6 +210,50 @@ ambiguous and adversarial talk, follow-ups) through the real request (`BrainWire
 Talk after "Hey Meg" that is not a command is answered if it is at most 30 words (`ReplyGate.MAX_CHAT_WORDS`) and the chat has a
 key. No network: she says so at once (the unit's connectivity is checked first). A refused key: she says the key stopped working.
 
+### 2.5a Streamed replies
+
+The chat request asks for `"stream": true`. OpenRouter then sends its answer as server-sent events, and she starts speaking at the
+first complete sentence instead of after the whole answer.
+
+**The parts, all pure and tested in voice/core:**
+- `SseLines` turns the byte stream into event payloads.
+- `SentenceSplitter` cuts the growing text into sentences. It does not cut at "2.5 km", "Dr.", "7 p.m. tomorrow", "wait... what" or
+  `"Hi!" she said`, and it knows the Hindi danda.
+- `StreamHold` decides which sentences may be said before the reply is complete. A sentence is said early only when nothing later
+  can change it. It is held, together with every sentence after it, in these cases:
+  - **The model has started calling act.** What she says after acting comes from what really happened.
+  - **It claims an action** (`MegClaims`). With no act call, it would be replaced.
+  - **The reply opens with a bracket not yet closed.** It may be the model thinking aloud.
+  - **It goes past the 260-character limit.**
+
+  Nothing said early is ever taken back. When the answer is complete, only the rest is said.
+
+**Measured on hy4-flash:** the words stream first and the act call comes after them. So a reply that acts ("Let me soften the
+cabin for you, yaar. I'm lowering the volume a bit.") says its first, non-claiming sentence early. The claim waits for the command
+to run and for `MegHarness.telling`.
+
+**The voice.** The cloud voice synthesises each part as it comes. `TurnVoice` and `SayChain` speak the parts in order on the same
+voice, and `CloudSpeech.prefetch` fetches the next part's audio while the current one plays. ElevenLabs' first audio takes about
+0.30 s whatever the text length, so per-sentence synthesis costs nothing extra.
+
+ElevenLabs' WebSocket stream-input endpoint was not usable. The container's proxy refuses it (HTTP 404), and the app has no
+WebSocket client (no OkHttp). Without the cloud voice, the phone's voice says the parts one after another.
+
+**Failure and barge-in:**
+- A stream that fails before its first sentence is asked once more as a whole reply.
+- A stream that fails after she began ends with "Sorry, I lost the line there."
+- A tap, the steering key or a close cuts the stream (`Brain.cancel`) and the voice at once (`TurnVoice.hush`).
+
+**Measured (`StreamBenchTest`, 22 questions per run, two runs).** This is time to first audio, from the question sent to the first
+ElevenLabs PCM bytes:
+
+| Run | Whole reply (median / p90) | Streamed (median / p90) |
+|---|---|---|
+| 1 | 1,234 / 1,616 ms | 999 / 1,428 ms |
+| 2 | 1,137 / 1,600 ms | 1,024 / 1,200 ms |
+
+What she would say (the early sentences, then the rest) equals the full reply in 22/22 runs, both times.
+
 ## 3. Architecture
 
 ```

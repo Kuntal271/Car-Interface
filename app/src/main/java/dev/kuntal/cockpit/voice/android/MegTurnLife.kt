@@ -76,8 +76,14 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
         hooks.finishing()
         if (keep) remember(heard, says)
         show(MegUi.Speaking(heard, says))
-        speaker.speak(says, lang, mood) { lingerThenClose(t) }
+        say(says, lang, mood) { lingerThenClose(t) }
     }
+
+    /** Her voice within a turn, a streamed reply's parts included ([TurnVoice]). */
+    val voice = TurnVoice(speaker) { show(it) }
+
+    /** Says [text], then [onDone]; after a streamed reply's early part, only the rest ([TurnVoice.say]). */
+    fun say(text: String, lang: Lang, mood: Mood?, onDone: () -> Unit) = voice.say(text, lang, mood, onDone)
 
     /**
      * She has finished talking: "Hey Meg" listens again at once (it was deaf for the whole linger before), while the caption stays
@@ -104,7 +110,7 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
     fun close() {
         ++turn
         callWatch.stop(); deadline.cancel(); brain.cancel()
-        speech.stop(); speaker.stop()                                                 // cancel while she talks: she stops talking too
+        speech.stop(); voice.hush()                                                         // cancel while she talks: she stops talking too
         hooks.forget()
         state.value = MegUi.Idle
         armWake()

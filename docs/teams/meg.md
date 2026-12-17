@@ -268,9 +268,75 @@ and fixed:
 - **Home**: the overlay can read `ScreenRuns.run` (asking=true while she waits for a yes) and call `ScreenRuns.stop()`. The run
   stops at its next check, which includes the moment the model answers.
 
+## Round 7: streamed replies
+
+She now starts speaking at the first complete sentence of the chat's reply. docs/VOICE.md 2.5a has the design and the numbers;
+meg-daily.md R1–R5 has the everyday tasks.
+
+### What was built
+**voice/core (pure, tested):**
+- `SseLines` and `SentenceSplitter`, in BrainStream.kt.
+- `StreamHold`: the hold-back rule.
+- `SayChain`: parts in order on one voice.
+- `MegBrain.reply(raw, maxChars)`, `thinking()` and `lostLine()`.
+
+**voice/android:**
+- `BrainWire.body(stream = true)` and `postStream`.
+- `BrainStreamRead`: text deltas go through StreamHold, and the act call is put together from its pieces.
+- `BrainClient.ask(..., early)`: one whole-reply retry when the stream fails before the first sentence.
+- `MegChat`: early sentences, and "lost the line" after a mid-reply failure.
+- `TurnVoice`: what the turn says. It speaks the streamed reply's parts in order, then only the rest. `hush` and `cutShort` stop it.
+- `Mouth.prefetch` and `CloudSpeech.prefetch`, with `CloudAhead`: the next sentence's audio is fetched while one plays.
+
+**MegController:** the existing speak and stop calls go through `life.say` and `life.voice`. There is no new state.
+
+**Kept as it was:** the act tool path, `[asking]`, ReplyGate, MegClaims, the Hinglish and English handling, barge-in and stop.
+
+**How a reply that acts is spoken.** hy4-flash streams the words first and the act call after them. A non-claiming opening sentence
+is said early. A claim, and everything after it, waits until the commands have run, and is then said through `MegHarness.telling`
+(her own words, or a second round). Nothing said early is ever retracted.
+
+### Measured live
+`StreamBenchTest`, `-PmegBench`, ran 22 questions × 2 paths per run, two runs: about 90 chat requests and 90 voice requests. Time to
+first audio fell from a median of 1,234 ms to 999 ms and a p90 of 1,616 ms to 1,428 ms (run 1). In run 2 it fell from 1,137 ms to
+1,024 ms and from 1,600 ms to 1,200 ms. Spoken text equals the full reply in 22/22 streamed runs, both times.
+
+The gain is modest, for two reasons:
+- **Replies are short.** One or two sentences finish within about 0.3 s of the first.
+- **ElevenLabs' first audio is a fixed cost.** It takes about 0.30 s whatever the text length.
+
+Single-sentence replies, and replies that act or claim, gain nothing (6 of 44 runs had nothing early). The biggest gains are at p90,
+on long answers.
+
+ElevenLabs' WebSocket stream-input endpoint could not be tried: the proxy here returns 404, and the app has no WebSocket client.
+
+### QA (one subagent)
+QA wrote 76 JVM tests: SseLines 14, SentenceSplitter 16, StreamHold 19, SayChain 12, and BrainStreamRead 15 on recorded OpenRouter
+payloads. Separately, there are 5 whole-turn tests in MegStreamTurnTest. Bugs QA found, all fixed:
+- **No early cut after a point that is no sentence end.** After "2.5", "Dr." or "...", the splitter gave up on the rest of the
+  reply, so such replies were never streamed.
+- **A thinking-aloud opening could leak.** "[Hinglish? The driver…" arriving in small pieces was released as "[Hinglish?".
+- **The rest could end on a fragment.** Past the 260-character limit she could finish on a cut-off half sentence.
+- **A tone tag lost its mood.** A tag on a line of its own, such as "[concerned]", was overwritten by the first sentence's mood.
+- **An empty `tool_calls: []` stopped early speech.**
+- **Quoted speech was split.** `"Hi!" she said` was cut in two.
+
+I also found and fixed this: wrapper brains made by Kotlin delegation (`object : Brain by x`) bypassed their own `ask` once the chat
+asked the streaming `ask`. MegDailyTest and MegChatRealTest route it now; there are none in main code.
+
+### What only a device can prove
+- **Gaps between sentences.** Prefetch should remove them, but the audio was never heard here.
+- **ElevenLabs and AudioTrack** keeping up on the unit's SoC.
+- **Barge-in cutting the cloud audio mid-word on a real speaker.**
+- **The phone voice's pacing** between parts.
+
+All the numbers above are network times measured from the container, not on the unit's connection.
+
 ## What is still weak
 
-- No streaming: the first word of a chat reply comes after the whole answer (about 0.9 s median) plus the voice's start.
+- Streaming helps long answers more than short ones. Single-sentence replies, and replies that act or claim, still wait for the
+  whole answer. A sentence that only later turns out to be the model thinking aloud ("Sure. The driver said…") would already have
+  been said; this was not seen in the benchmarks.
 - The new wake phrases need measuring on recorded speech before any goes on by default; "Hey AI" is often misheard by the model.
 - Car alerts (`data/CarAlerts.kt`) still speak °C and km; alerts and routines run only while the activity is up.
 - `ReplyGate.MAX_CHAT_WORDS` (30) is a guess; a long genuine question after "Hey Meg" is dropped.

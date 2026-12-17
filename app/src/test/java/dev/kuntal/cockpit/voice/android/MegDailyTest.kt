@@ -18,6 +18,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.kuntal.cockpit.MainActivity
 import dev.kuntal.cockpit.voice.core.BrainAnswer
 import dev.kuntal.cockpit.voice.core.BrainFacts
+import dev.kuntal.cockpit.voice.core.BrainReply
 import dev.kuntal.cockpit.voice.core.CarFacts
 import dev.kuntal.cockpit.voice.core.MediaCtl
 import dev.kuntal.cockpit.voice.core.MediaOp
@@ -113,6 +114,8 @@ class MegDailyTest {
     private val facts = mutableListOf<BrainFacts>()
     private val seeing = object : Brain by brain {
         override fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainAnswer { this@MegDailyTest.facts += facts; return brain.ask(facts, said, nowMs) }
+        // The chat asks streamed: a wrapper made by delegation must route that ask through its own, or it is bypassed.
+        override fun ask(facts: BrainFacts, said: String, nowMs: Long, early: (BrainReply) -> Unit) = ask(facts, said, nowMs)
     }
     private val meg = MegController(app, MegParts(ears, mouth, wake, seeing, online = { true }, inCall = { false }))
     private var host: Host? = Host()

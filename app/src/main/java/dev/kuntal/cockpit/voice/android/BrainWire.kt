@@ -4,6 +4,7 @@ import dev.kuntal.cockpit.voice.core.BrainMessage
 import dev.kuntal.cockpit.voice.core.BrainTurn
 import dev.kuntal.cockpit.voice.core.MegBrain
 import dev.kuntal.cockpit.voice.core.MegHarness
+import dev.kuntal.cockpit.voice.core.SseLines
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -18,7 +19,7 @@ object BrainWire {
     const val URL_CHAT = "https://openrouter.ai/api/v1/chat/completions"
 
     /** [act]: the model may call the tool (the first round); false in the second round, where it only says what happened. */
-    fun body(messages: List<BrainMessage>, act: Boolean = true): String {
+    fun body(messages: List<BrainMessage>, act: Boolean = true, stream: Boolean = false): String {
         val list = JSONArray()
         messages.forEach { list.put(message(it)) }
         return JSONObject()
@@ -29,6 +30,7 @@ object BrainWire {
             .put("messages", list)
             .put("tools", JSONArray().put(TOOL))
             .put("tool_choice", if (act) "auto" else "none")
+            .apply { if (stream) put("stream", true) }
             .toString()
     }
 
@@ -52,7 +54,7 @@ object BrainWire {
     }
 
     /** The phrases from every call of the act tool; a call whose arguments are not JSON is skipped. */
-    private fun commands(calls: JSONArray?): List<String> {
+    fun commands(calls: JSONArray?): List<String> {
         if (calls == null) return emptyList()
         val out = ArrayList<String>()
         for (i in 0 until calls.length()) {
@@ -90,6 +92,46 @@ object BrainWire {
             c.disconnect()
         }
     }
+
+    /**
+     * [post] for a streamed answer (`"stream": true`): the response's server-sent events go to [onData] one payload at a time as
+     * they arrive ([SseLines]). Returns the HTTP status; on 200 the stream has been read to its end. Blocking; [opened] as for [post].
+     */
+    @Throws(IOException::class)
+    fun postStream(key: String, body: String, connectMs: Int, readMs: Int, opened: (HttpURLConnection?) -> Unit, onData: (String) -> Unit): Int {
+        val c = (URL(URL_CHAT).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = connectMs; readTimeout = readMs
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $key")
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "text/event-stream")
+            setRequestProperty("X-Title", "Cockpit")
+        }
+        opened(c)
+        return try {
+            c.outputStream.use { it.write(body.toByteArray()) }
+            val code = c.responseCode
+            if (code == HttpURLConnection.HTTP_OK) events(c, onData)
+            code
+        } finally {
+            opened(null)
+            c.disconnect()
+        }
+    }
+
+    /** Reads [c]'s event stream to its end, each payload to [onData] as soon as it is complete. */
+    private fun events(c: HttpURLConnection, onData: (String) -> Unit) {
+        val sse = SseLines()
+        c.inputStream.reader(Charsets.UTF_8).use { r ->
+            val buf = CharArray(SSE_CHUNK)
+            var n = r.read(buf)
+            while (n >= 0) { sse.feed(String(buf, 0, n)).forEach(onData); n = r.read(buf) }
+        }
+        sse.end().forEach(onData)
+    }
+
+    private const val SSE_CHUNK = 512
 
     private val TOOL: JSONObject = JSONObject().put("type", "function").put(
         "function",

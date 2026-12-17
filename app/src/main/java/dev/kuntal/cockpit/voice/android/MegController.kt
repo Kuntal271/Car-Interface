@@ -234,7 +234,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         }
         val t = ++life.turn
         life.brain.cancel()
-        life.speaker.stop()
+        life.voice.hush()
         life.speaker.prepare()                                   // the voice engine starts while the driver speaks, not at app start
         if (chat) knows.world.refresh()                           // where the car is and the weather, ready by the time she answers
         life.wake.pause()
@@ -277,7 +277,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /** Debug and tests: act as if [text] had been heard. */
     fun inject(text: String) {
         ++life.turn; life.brain.cancel(); byVoice = false
-        life.speaker.stop(); life.wake.pause(); life.speech.stop(); life.callWatch.start(); heard(text)
+        life.voice.hush(); life.wake.pause(); life.speech.stop(); life.callWatch.start(); heard(text)
     }
 
     fun cancel() = life.close()
@@ -325,6 +325,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private val chatTurn = object : MegChat.Turn {
         override val now: Int get() = life.turn
         override fun post(r: Runnable) { life.main.post(r) }
+        override fun early(heard: String, part: BrainReply, lang: Lang) = life.voice.early(heard, part, lang)
         override fun finish(heard: String, says: String, lang: Lang, mood: Mood?, keep: Boolean) = life.finishWith(heard, says, lang, mood, keep)
         override fun plan(cmd: MegCommand, heard: String, lang: Lang, talk: MegChat.Talk) {
             if (screen.takes(cmd, heard, lang, talk)) return
@@ -349,7 +350,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             life.show(MegUi.Speaking(heard, words.text))
             // With chat still on she listens again, so the talk can go on; silence then ends it without a word. Only a few times in
             // a row: radio or passengers talking would otherwise keep her answering forever.
-            life.speaker.speak(words.text, LocalGrammar.detectLang(words.text), words.mood) {
+            life.say(words.text, LocalGrammar.detectLang(words.text), words.mood) {
                 life.main.post { if (t == life.turn) { if (chat && followUps < MAX_FOLLOW_UPS) followUp() else life.lingerThenClose(t) } }
             }
         }
@@ -369,7 +370,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         val t = life.turn
         asked = words.text
         life.show(MegUi.Asking(heard, words.text, "", emptyList()))
-        life.speaker.speak(words.text, LocalGrammar.detectLang(words.text), words.mood) {
+        life.say(words.text, LocalGrammar.detectLang(words.text), words.mood) {
             life.main.post { if (t == life.turn) { chatAsked = true; begin(answering = true) } }
         }
     }
@@ -466,7 +467,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         life.remember(heard, out.says)
         life.show(MegUi.Asking(heard, out.says, out.hint, out.question.options))
         val t = life.turn
-        life.speaker.speak(out.says, lang) { life.main.post { if (t == life.turn) begin(answering = true) } }
+        life.say(out.says, lang, null) { life.main.post { if (t == life.turn) begin(answering = true) } }
     }
 
 
@@ -536,7 +537,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
                 else life.finishWith(ui.heard, Replies(questionLang).somethingWentWrong(), questionLang, keep = false)
             }
             // The voice never said it had finished: stopping it calls its onDone, and the turn goes on as if it had.
-            is MegUi.Speaking, is MegUi.Asking -> life.speaker.stop()
+            is MegUi.Speaking, is MegUi.Asking -> life.voice.cutShort()
             MegUi.Idle -> Unit
         }
     }

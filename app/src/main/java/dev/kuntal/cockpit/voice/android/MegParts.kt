@@ -25,6 +25,8 @@ interface Ears {
 interface Mouth {
     fun prepare()
     fun speak(text: String, lang: Lang, mood: Mood? = null, onDone: () -> Unit)
+    /** [text] will be spoken next, after what she is saying now: the voice may fetch it already. No promise it is spoken. */
+    fun prefetch(text: String, lang: Lang, mood: Mood? = null) = Unit
     fun stop()
     fun shutdown()
 }
@@ -42,6 +44,12 @@ interface WakeEar {
 interface Brain {
     val hasKey: Boolean
     fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainAnswer
+    /**
+     * [ask], streamed: each sentence she may say before the reply is complete ([dev.kuntal.cockpit.voice.core.StreamHold]) goes to
+     * [early] (on the brain's thread) as soon as it is; the answer's [BrainAnswer.Said.spoken] is what was handed on. A brain that
+     * cannot stream answers whole.
+     */
+    fun ask(facts: BrainFacts, said: String, nowMs: Long, early: (BrainReply) -> Unit): BrainAnswer = ask(facts, said, nowMs)
     fun report(first: BrainAnswer.Said, happened: String): BrainReply?
     /**
      * The first answer claimed an action but sent no command ([dev.kuntal.cockpit.voice.core.MegClaims.claims]): asked again with
