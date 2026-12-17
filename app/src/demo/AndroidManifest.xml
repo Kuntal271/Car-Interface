@@ -4,5 +4,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <application>
         <service android:name="dev.kuntal.cockpit.source.MediaListener" tools:node="remove" />
+        <!-- Meg's screen control (an accessibility service) is held back by Play Protect the same way: the -media build keeps it. -->
+        <service android:name="dev.kuntal.cockpit.source.ScreenService" tools:node="remove" />
     </application>
 </manifest>

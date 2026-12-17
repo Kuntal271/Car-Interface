@@ -92,6 +92,19 @@
             </intent-filter>
         </service>
 
+        <!-- Meg's screen control (ADR-0016): reads and operates the app in front when the driver asks her. Switched on by the
+             driver in Android's Accessibility settings. Not in the plain phone demo (src/demo removes it), as the listener. -->
+        <service
+            android:name=".source.ScreenService"
+            android:exported="true"
+            android:label="Cockpit: Meg's screen control"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/screen_service" />
+        </service>
+
         <service
             android:name=".voice.android.MegService"
             android:exported="false"

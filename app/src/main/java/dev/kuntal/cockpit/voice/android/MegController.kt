@@ -79,6 +79,8 @@ interface MegHost : MegCarHost {
     /** The themes Settings > Display offers, by name, and the switch to one ("switch to Midnight theme"). False: not switched. */
     val themeNames: List<String> get() = emptyList()
     fun setTheme(name: String): Boolean = false
+    /** Her hands on other apps (ADR-0016): the accessibility service while the driver has it switched on; null otherwise. */
+    val screen: dev.kuntal.cockpit.voice.core.ScreenHands? get() = null
 }
 
 /**
