@@ -211,7 +211,16 @@ so they are plain JVM tests.
   ids, interactive windows; no touch exploration, so the driver's touches work exactly as before). src/demo removes it; the -media
   build keeps it.
 
-Bug found on the way: "now minus Long.MIN_VALUE" overflowed, so a touch before her first act was not counted as the driver's, and
+The Android side on Robolectric (`source/ScreenServiceTest.kt`, 33 tests): A11yNode over real AccessibilityNodeInfo (every property;
+CLICK, SET_TEXT with its argument, IME_ENTER = accessibilityActionImeEnter, scroll forward / backward; a refused action is false;
+a refreshed-away node is not alive), a real node tree read into the expected items, the service's hands set on connect and cleared on
+unbind / destroy (an older instance's destroy leaves the newer one's), events (clicks and scrolls are touches, content changes are
+not), Back / Home as global actions, enabled() from ENABLED_ACCESSIBILITY_SERVICES (short and long forms, among others; not another
+package's class of the same name), the Accessibility settings and (API 33) app-info intents, window types, and the JPEG scaling.
+aapt2 on each build's manifest: ScreenService with BIND_ACCESSIBILITY_SERVICE, its intent filter and meta-data are in debug and in
+the -media demo (0.1.0-demo-media), and absent from the plain demo (0.1.0-demo).
+
+Bugs found on the way: a clickable TableRow (a settings row) was read as a tab ("Tab" matched "Table"); and "now minus Long.MIN_VALUE" overflowed, so a touch before her first act was not counted as the driver's, and
 a settle before any event waited out its whole timeout (ScreenReaderTest).
 
 Touched outside our area: `MegHost.screen` (MegController.kt, one member with a null default, as asked); MegDailyTest's fake host
