@@ -321,7 +321,8 @@ object ScreenItems {
         { c: String -> c.endsWith("EditText") } to ItemKind.FIELD,
         { c: String -> c.endsWith("Switch") || c.endsWith("SwitchCompat") || c.endsWith("ToggleButton") } to ItemKind.SWITCH,
         { c: String -> c.endsWith("CheckBox") || c.endsWith("RadioButton") || c.endsWith("CheckedTextView") } to ItemKind.CHECKBOX,
-        { c: String -> c.contains("Tab") } to ItemKind.TAB,
+        // "Tab" but not "Table": a settings row in a TableLayout (android.widget.TableRow) is a row to tap, not a tab.
+        { c: String -> c.contains("Tab") && !c.contains("Table") } to ItemKind.TAB,
         { c: String -> c.endsWith("Button") } to ItemKind.BUTTON,
         { c: String -> listOf("RecyclerView", "ListView", "ScrollView", "GridView", "ViewPager").any(c::endsWith) } to ItemKind.LIST,
     )
