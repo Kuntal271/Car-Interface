@@ -19,5 +19,6 @@ One file per decision: context, decision, consequences. Status is Accepted (alre
 | [0013](0013-hand-rolled-navigation.md) | Keep the flat hand-rolled navigation; add a small state holder, back and home handling | Proposed |
 | [0014](0014-quality-gates-baseline-mode.md) | Quality gates: detekt (+ Compose rules), Android lint and JaCoCo, all in baseline mode | Accepted |
 | [0015](0015-meg-voice-assistant.md) | Meg: one action registry, a local grammar and Claude tool use; every control reachable by voice | Proposed |
+| [0016](0016-meg-screen-control.md) | Meg reads and operates other apps through an accessibility service, with a stop, a blocked list and a yes before anything final | Accepted |
 
 New decision: copy the shape of any file here, take the next number, add a row above.
