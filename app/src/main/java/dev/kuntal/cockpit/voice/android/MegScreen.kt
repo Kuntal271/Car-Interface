@@ -209,7 +209,7 @@ fun MegTurnLife.screen(
 ): MegScreen {
     val life = this
     val p = parts ?: ScreenParts(
-        // The accessibility service (team core's ScreenService), while the driver has it switched on.
+        // The accessibility service (team core's ScreenService) through the shell's host: null while it is switched off.
         hands = { host()?.screen },
         // The driver's choices (Settings > Screen control), read at each use.
         prefs = { host()?.screenPrefs ?: ScreenPrefs() },
