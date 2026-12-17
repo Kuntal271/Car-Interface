@@ -1,5 +1,9 @@
 package dev.kuntal.cockpit.voice.android
 
+import dev.kuntal.cockpit.ui.shell.InstalledApps
+import dev.kuntal.cockpit.data.ScreenBlocking
+import dev.kuntal.cockpit.SettingsStore
+import dev.kuntal.cockpit.ScreenAccess
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -46,6 +50,7 @@ class MegEffects(
         is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
         is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
         is Effect.SetTheme -> withHost(r) { theme(it, e.name, SettingsReplies(r.lang)) }
+        is Effect.ScreenSwitch, is Effect.ScreenBlock, Effect.ScreenBlockedList -> screenSetting(ctx, e, SettingsReplies(r.lang))
         else -> handOff(e, r)
     }
 
@@ -187,5 +192,33 @@ private fun openScreen(h: MegHost?, screen: String, r: Replies, front: (String?)
         h != null && !h.opened -> r.failed("the $screen")
         (h != null && h.inFront) || front(if (h == null) screen else null) -> null
         else -> r.readyBehind(screen)
+    }
+}
+
+/**
+ * Screen control's settings by voice (ADR-0016): changed in the store Settings shows, and said as they now are, read back after the
+ * change. A build without the accessibility service has nothing to switch: she says so and changes nothing.
+ */
+private fun screenSetting(ctx: Context, e: Effect, s: SettingsReplies): String {
+    if (!ScreenAccess.inBuild(ctx)) return s.screenNotInBuild()
+    val store = SettingsStore.get(ctx)
+    val before = store.flow.value
+    return when (e) {
+        is Effect.ScreenSwitch -> {
+            store.update { it.copy(screenControl = e.on ?: it.screenControl, screenWhileMoving = e.whileMoving ?: it.screenWhileMoving) }
+            val now = store.flow.value
+            if (e.on != null) s.screenOn(now.screenControl) else s.whileMoving(now.screenWhileMoving)
+        }
+        is Effect.ScreenBlock -> {
+            if (e.pkg == null) return s.noApp(e.label)
+            store.update { it.copy(screenBlocked = if (e.block) it.screenBlocked + e.pkg else it.screenBlocked - e.pkg) }
+            val was = e.pkg in before.screenBlocked
+            val now = e.pkg in store.flow.value.screenBlocked
+            if (e.block) s.blocked(e.label, already = was && now) else s.unblocked(e.label, already = !was && !now)
+        }
+        else -> {
+            val apps = InstalledApps.lastQuery.ifEmpty { InstalledApps.query(ctx) }
+            s.blockedList(before.screenBlocked.map { ScreenBlocking.name(it, apps) }.sortedBy { it.lowercase() })
+        }
     }
 }
