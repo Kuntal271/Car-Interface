@@ -1,0 +1,21 @@
+{"pkg": "com.google.android.apps.youtube.music", "app": "YouTube Music", "width": 1280, "height": 800,
+  "items": [
+    {"id": 1, "kind": "IMAGE", "label": "YouTube Music", "box": [24, 20, 220, 76]},
+    {"id": 2, "kind": "BUTTON", "label": "Cast", "box": [1040, 20, 1100, 76], "clickable": true},
+    {"id": 3, "kind": "BUTTON", "label": "Search", "box": [1112, 20, 1172, 76], "clickable": true},
+    {"id": 4, "kind": "BUTTON", "label": "Account", "box": [1192, 20, 1252, 76], "clickable": true},
+    {"id": 5, "kind": "TAB", "label": "Energize", "box": [24, 92, 180, 136], "clickable": true},
+    {"id": 6, "kind": "TAB", "label": "Relax", "box": [192, 92, 320, 136], "clickable": true},
+    {"id": 7, "kind": "TAB", "label": "Commute", "box": [332, 92, 490, 136], "clickable": true},
+    {"id": 8, "kind": "LIST", "label": "", "box": [0, 150, 1280, 700], "scrollable": true},
+    {"id": 9, "kind": "TEXT", "label": "Quick picks", "box": [24, 160, 400, 200]},
+    {"id": 10, "kind": "OTHER", "label": "Kesariya, Arijit Singh, 4:28", "box": [24, 210, 620, 290], "clickable": true},
+    {"id": 11, "kind": "OTHER", "label": "Apna Bana Le, Arijit Singh, 3:24", "box": [24, 300, 620, 380], "clickable": true},
+    {"id": 12, "kind": "OTHER", "label": "Chaleya, Arijit Singh & Shilpa Rao, 3:20", "box": [640, 210, 1256, 290], "clickable": true},
+    {"id": 13, "kind": "TEXT", "label": "Listen again", "box": [24, 400, 400, 440]},
+    {"id": 14, "kind": "TAB", "label": "Home", "box": [0, 712, 320, 800], "clickable": true, "selected": true},
+    {"id": 15, "kind": "TAB", "label": "Samples", "box": [320, 712, 640, 800], "clickable": true},
+    {"id": 16, "kind": "TAB", "label": "Explore", "box": [640, 712, 960, 800], "clickable": true},
+    {"id": 17, "kind": "TAB", "label": "Library", "box": [960, 712, 1280, 800], "clickable": true}
+  ]
+}

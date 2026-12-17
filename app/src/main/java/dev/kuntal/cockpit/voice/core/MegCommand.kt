@@ -100,6 +100,10 @@ sealed interface MegCommand {
     data object No : MegCommand
     /** An answer to a choice: [index] is 0-based. */
     data class Pick(val index: Int) : MegCommand
+    /** "Read the screen", "what's on the screen": one look at the app in front (ADR-0016), answered in her words. */
+    data object ReadScreen : MegCommand
+    /** "On screen: reply to Rahul saying running late", "in WhatsApp: ...": a screen-control run of [task], in [app] when named. */
+    data class ScreenTask(val task: String, val app: String? = null) : MegCommand
 }
 
 data class Parsed(val command: MegCommand, val lang: Lang)

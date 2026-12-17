@@ -1,0 +1,8 @@
+{"pkg": "com.example.stream", "app": "StreamPlus", "width": 1280, "height": 800, "secure": true,
+  "items": [
+    {"id": 1, "kind": "OTHER", "label": "", "box": [0, 0, 1280, 800]},
+    {"id": 2, "kind": "BUTTON", "label": "Back", "box": [16, 16, 80, 80], "clickable": true},
+    {"id": 3, "kind": "BUTTON", "label": "", "box": [600, 360, 680, 440], "clickable": true},
+    {"id": 4, "kind": "TEXT", "label": "Episode 4", "box": [100, 20, 500, 70]}
+  ]
+}

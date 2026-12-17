@@ -80,6 +80,7 @@ object MegHarness {
         f.car?.let { append(' ').append(car(it, f.temp, f.dist)) }
         f.playing?.let { append(" Playing: ").append(it).append('.') }
         if (f.world.isNotBlank()) append(' ').append(f.world)
+        if (f.cockpit.isNotBlank()) append('\n').append(f.cockpit)
         // Only for a joke: given as a plain hint, the model also used it to choose songs ("play filter coffee inspired mood").
         append("\nOnly if they ask for a joke: make it ").append(spark(f.seed)).append(". Never use this for anything else.")
         if (f.memos.isNotEmpty()) {

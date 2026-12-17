@@ -181,3 +181,64 @@ fun CarAlertsEffect(ctx: Context, meg: MegController, state: State<VehicleUiStat
 private const val TICK_MS = 1_000L
 private const val FIRST_ALERT_AFTER_MS = 3_000L
 private const val MILEAGE_EVERY_MS = 60_000L
+
+/**
+ * Cockpit's own screens and settings as Meg's chat is told them (ADR-0016, the part without the accessibility service), so "what's
+ * on this screen?" and "which theme is on?" are answered about Cockpit itself. Readings in the units the screens show.
+ */
+object MegCockpit {
+    /** The screen [dest] (a Dest name) with its key figures: the Drive gauges, the last trip, the car's readings, what is playing. */
+    fun screen(dest: String, s: VehicleUiState, data: CockpitData, speed: dev.kuntal.cockpit.data.SpeedUnit, temp: dev.kuntal.cockpit.data.TempUnit): String {
+        val smp = s.sample?.takeIf { s.link == Link.Connected || s.link == Link.Simulated }
+        val figures = when (dest) {
+            "Drive", "Home", "Split" -> smp?.let { gauges(it, speed, temp) }
+            "Trips" -> data.trips.all().firstOrNull()?.let { lastTrip(it, speed) }
+            "Car", "Diagnostics" -> smp?.let { car(it, data, temp) }
+            "Media" -> MegCar.playing(data)?.let { "playing $it" }
+            else -> null
+        }
+        val name = SCREEN_NAMES[dest] ?: dest
+        return "the $name screen is open" + (figures?.let { ": $it" } ?: "") + "."
+    }
+
+    /** Theme, units, wake words, voice and chat, as Settings shows them. */
+    fun settings(st: dev.kuntal.cockpit.data.Settings, theme: String): String {
+        val wake = dev.kuntal.cockpit.voice.core.WakePhrase.ALL.filter { it.id in st.wakePhrases }.joinToString(", ") { it.label }.ifEmpty { "none" }
+        val voice = dev.kuntal.cockpit.voice.core.CloudVoices.of(st.megVoice)?.name ?: "the phone's own voice"
+        return "theme $theme; speed in ${dev.kuntal.cockpit.data.Units.label(st.speedUnit)}, temperature in " +
+            "${dev.kuntal.cockpit.data.Units.label(st.tempUnit)}, pressure in ${dev.kuntal.cockpit.data.Units.label(st.pressureUnit)}; " +
+            "wake words: $wake; Meg's voice: $voice; chat ${if (st.megChat) "on" else "off"}."
+    }
+
+    private fun gauges(v: dev.kuntal.cockpit.vehicle.VehicleSample, speed: dev.kuntal.cockpit.data.SpeedUnit, temp: dev.kuntal.cockpit.data.TempUnit): String =
+        listOfNotNull(
+            v.speedKmh?.let { "${dev.kuntal.cockpit.data.Units.speed(it, speed).toInt()} ${dev.kuntal.cockpit.data.Units.label(speed)}" },
+            v.rpm?.let { "${it.toInt()} rpm" },
+            v.coolantC?.let { "coolant ${dev.kuntal.cockpit.data.Units.temp(it, temp).toInt()}${dev.kuntal.cockpit.data.Units.label(temp)}" },
+            v.fuelPct?.let { "fuel ${it.toInt()}%" },
+        ).joinToString(", ").ifEmpty { "no readings yet" }
+
+    private fun lastTrip(t: dev.kuntal.cockpit.data.TripRecord, speed: dev.kuntal.cockpit.data.SpeedUnit): String {
+        val unit = if (speed == dev.kuntal.cockpit.data.SpeedUnit.MPH) "miles" else "km"
+        val dist = "%.1f".format(java.util.Locale.US, dev.kuntal.cockpit.data.Units.distance(t.distanceKm, speed))
+        val avg = dev.kuntal.cockpit.data.Units.speed(t.avgKmh, speed).toInt()
+        val top = dev.kuntal.cockpit.data.Units.speed(t.topKmh, speed).toInt()
+        return "the last trip was $dist $unit in ${t.durationSec / SECONDS_PER_MINUTE} min, average $avg and top $top " +
+            dev.kuntal.cockpit.data.Units.label(speed)
+    }
+
+    private fun car(v: dev.kuntal.cockpit.vehicle.VehicleSample, data: CockpitData, temp: dev.kuntal.cockpit.data.TempUnit): String {
+        val faults = data.diag?.faults()?.map { it.code }
+        return listOfNotNull(
+            v.batteryV?.let { "battery %.1f V".format(java.util.Locale.US, it) },
+            v.coolantC?.let { "coolant ${dev.kuntal.cockpit.data.Units.temp(it, temp).toInt()}${dev.kuntal.cockpit.data.Units.label(temp)}" },
+            faults?.let { if (it.isEmpty()) "no fault codes" else "fault codes ${it.joinToString()}" },
+        ).joinToString(", ").ifEmpty { "no readings yet" }
+    }
+
+    /** The car's speed while vehicle data is coming in; null otherwise (no adapter: screen control cannot tell it moves). */
+    fun speedKmh(s: VehicleUiState): Double? = s.sample?.speedKmh?.takeIf { s.link == Link.Connected || s.link == Link.Simulated }
+
+    private const val SECONDS_PER_MINUTE = 60
+    private val SCREEN_NAMES = mapOf("Split" to "Maps and music", "PhoneDemo" to "Phone", "RadioDemo" to "Radio")
+}

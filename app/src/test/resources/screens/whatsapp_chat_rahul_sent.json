@@ -1,0 +1,23 @@
+{"pkg": "com.whatsapp", "app": "WhatsApp", "width": 1280, "height": 800,
+  "items": [
+    {"id": 1, "kind": "BUTTON", "label": "Navigate up", "box": [0, 20, 64, 84], "clickable": true},
+    {"id": 2, "kind": "IMAGE", "label": "Profile picture", "box": [68, 24, 124, 80], "clickable": true},
+    {"id": 3, "kind": "TEXT", "label": "Rahul", "box": [136, 22, 600, 54]},
+    {"id": 4, "kind": "TEXT", "label": "online", "box": [136, 54, 600, 80]},
+    {"id": 5, "kind": "BUTTON", "label": "Video call", "box": [1048, 20, 1112, 84], "clickable": true},
+    {"id": 6, "kind": "BUTTON", "label": "Voice call", "box": [1120, 20, 1184, 84], "clickable": true},
+    {"id": 7, "kind": "BUTTON", "label": "More options", "box": [1192, 20, 1256, 84], "clickable": true},
+    {"id": 8, "kind": "LIST", "label": "", "box": [0, 92, 1280, 700], "scrollable": true},
+    {"id": 9, "kind": "TEXT", "label": "TODAY", "box": [580, 110, 700, 140]},
+    {"id": 10, "kind": "TEXT", "label": "Where are you?", "box": [40, 160, 520, 200]},
+    {"id": 11, "kind": "TEXT", "label": "6:05 PM", "box": [440, 200, 520, 224]},
+    {"id": 12, "kind": "TEXT", "label": "running late", "box": [820, 240, 1240, 280]},
+    {"id": 13, "kind": "TEXT", "label": "6:07 PM", "box": [1120, 280, 1200, 304]},
+    {"id": 14, "kind": "IMAGE", "label": "Delivered", "box": [1204, 282, 1236, 302]},
+    {"id": 15, "kind": "BUTTON", "label": "Emoji", "box": [16, 716, 80, 780], "clickable": true},
+    {"id": 16, "kind": "FIELD", "label": "Message", "box": [88, 716, 1000, 780], "clickable": true, "editable": true, "value": ""},
+    {"id": 17, "kind": "BUTTON", "label": "Attach", "box": [1008, 716, 1072, 780], "clickable": true},
+    {"id": 18, "kind": "BUTTON", "label": "Camera", "box": [1080, 716, 1144, 780], "clickable": true},
+    {"id": 19, "kind": "BUTTON", "label": "Voice message", "box": [1176, 716, 1256, 780], "clickable": true}
+  ]
+}

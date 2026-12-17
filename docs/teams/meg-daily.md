@@ -42,6 +42,32 @@ Engineer B covers the chat-model path and the wake phrases, so they are only lis
 "I'm sleepy yaar") and questions from her chat ("Coffee or chai?") are tested in MegTurnTest, MegBrainTest, MegControllerReplyTest
 and B's chat tests. "Hey Meg" and its false wakes are tested in WakePhraseTest, WakeFalseWakeTest, WakeCheckTest and ReplyGateTest.
 
+## Screen control (ADR-0016)
+
+These tasks are driven by recorded screens: JSON trees in `app/src/test/resources/screens/`, with invented names only. The tests
+are in two places:
+- `app/src/test/java/dev/kuntal/cockpit/voice/core/ScreenLoopTest.kt`: the loop, with a fake ScreenHands that moves between the
+  recorded screens, and a scripted step model and driver.
+- `voice/android/MegScreenTurnTest.kt`: whole Meg turns through MegController, with fake ears, voice and chat.
+
+Each test checks two things: what reached the screen, and what she said.
+
+| # | What the driver does | Said as | What must happen |
+|---|---|---|---|
+| S1 | Replies in WhatsApp | "yaar Rahul ko whatsapp pe reply kar do ki running late hoon" | She says "Haan, WhatsApp mein karti hoon." and the turn ends. The run opens the chat and types the text. Before Send she asks "Rahul ko 'running late' bhej doon?" as a turn of its own. After "haan bhej do" it is sent and she says it is done. |
+| S2 | Says no before Send | "no don't" to her question | Send never reaches the screen. She says "Okay, I didn't." |
+| S3 | Stops a run | "Hey Meg" … "Meg stop", "ruko", "bas", "bas karo" | The wake word works during the run. She says "Stopping." The act the model was choosing is not carried out. She says how far she got. |
+| S4 | Plays a song in YouTube Music | "in YouTube Music: play tum hi ho" | Search, type, tap the song. Nothing is final, so she asks nothing. |
+| S5 | Asks about the map | "kitna time bacha hai maps mein" | One look at Maps goes to her chat, which answers "about 18 minutes" from the screen. Nothing is tapped. A map screen gets a picture as well. |
+| S6 | Switches Bluetooth on | "turn on bluetooth" (on screen) | The run taps through Settings to the switch. It counts as done only when the switch shows on. |
+| S7 | The model says done when it is not | the switch still shows off | She never says it is done. She says what the screen shows. |
+| S8 | Banking app | a run that meets the bank app, or launches it | She stays out: "I stay out of Bank, it's on your blocked list." Nothing is touched. |
+| S9 | Login | a password field | Nothing is typed into it, and its label and value never leave the unit. She says the driver has to do that part. |
+| S10 | Touches the screen mid-run | | The run stops at once and hands the screen back. She says what was done before. |
+| S11 | Parked-only setting while driving | at 40 km/h | One line: "I only work the screen when we're parked…" Nothing is touched. |
+| S12 | No accessibility service, no key, or offline | | One line saying why, and that nothing was done. |
+| S13 | Asks about Cockpit itself | "which theme is on", "what's on this screen" with Cockpit in front | She answers from the facts she is given about Cockpit's open screen and settings. No accessibility service is needed. |
+
 ## What broke, and the fix
 
 Each failure was written as a test first and fixed in voice/**.

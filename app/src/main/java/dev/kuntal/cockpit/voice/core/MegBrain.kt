@@ -30,6 +30,8 @@ data class BrainFacts(
     val dist: SpeedUnit = SpeedUnit.KMH,
     /** Picks the fresh angle she gets for a joke this time ([MegHarness.spark]): any number, new for every request. */
     val seed: Int = 0,
+    /** Cockpit's own screen in front with its key figures, and its settings ("which theme is on?"); empty when unknown. */
+    val cockpit: String = "",
 )
 
 /**

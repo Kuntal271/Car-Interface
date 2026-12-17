@@ -56,6 +56,10 @@ object ActForms {
         ActForm("reset_trip", "reset the trip meter", "reset the trip meter", "asks the driver to confirm first"),
         ActForm("log_fuel", "log <litres> litres for <rupees> rupees", "log 30 litres for 3200 rupees"),
         ActForm("serviced", "<oil change|tyre rotation|...> done", "oil change done", "records a service item as done today"),
+        ActForm("read_screen", "read the screen", "read the screen",
+            "one look at the app in front (WhatsApp, Maps, any app); you then answer from what it shows"),
+        ActForm("screen_task", "on screen: <task> | in <app name>: <task>", "in WhatsApp: reply to Rahul saying running late",
+            "operates another app by tapping and typing, in the driver's words; she asks before anything final; slow, so only when no other form does it"),
     )
 
     /**
@@ -77,6 +81,7 @@ object ActForms {
         is MegCommand.MarkServiced -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
         MegCommand.AskDestination -> null
+        MegCommand.ReadScreen, is MegCommand.ScreenTask -> if (c is MegCommand.ScreenTask) "screen_task" else "read_screen"
     }
 
     private fun route(c: MegCommand) = when (c) {

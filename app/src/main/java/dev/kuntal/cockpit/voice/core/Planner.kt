@@ -73,6 +73,11 @@ sealed interface Question {
     data class Confirm(val then: MegCommand, val yes: String, val no: String) : Question {
         override val options get() = listOf(Option("Yes", yes), Option("No", no))
     }
+
+    /** A screen-control run asks the driver ([ScreenLoop]): a yes before a final act ([yesNo]), or a choice it cannot make. */
+    data class ScreenAsk(val yesNo: Boolean, val about: String) : Question {
+        override val options get() = if (yesNo) listOf(Option("Yes", "Go ahead"), Option("No", "Leave it")) else emptyList()
+    }
 }
 
 data class Option(val title: String, val detail: String)
@@ -198,6 +203,8 @@ object Planner {
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
             // "Yes", "the second one" with no question asked: most likely an answer to something she said in the chat.
             MegCommand.Yes, is MegCommand.Pick -> Outcome.Pass(r.notSure())
+            // Screen control runs outside the planner (MegScreen); planned, there is no screen to work.
+            MegCommand.ReadScreen, is MegCommand.ScreenTask -> Outcome.Say(ScreenTalk.says(ScreenEnd(ScreenWhy.OFF, ""), ctx.lang))
         }
     }
 
@@ -220,6 +227,8 @@ object Planner {
             is Question.PickNumber -> pickNumber(q, a, text, ctx, r)
             Question.Destination -> Compound.destination(text, ctx, r)
             is Question.WriteMessage -> Compound.text(q.contact, MessageText.body(text), r)
+            // The run that asked takes the answer itself (MegScreen); planned, it is no command.
+            is Question.ScreenAsk -> Outcome.Pass(r.notSure())
             is Question.Confirm -> when {
                 a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 -> plan(q.then, ctx)
                 (a as? MegCommand.Pick)?.index == 1 -> Outcome.Say(RoutineReplies(ctx.lang).okay())

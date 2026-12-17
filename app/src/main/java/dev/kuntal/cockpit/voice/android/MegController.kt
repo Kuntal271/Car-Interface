@@ -79,6 +79,12 @@ interface MegHost : MegCarHost {
     /** The themes Settings > Display offers, by name, and the switch to one ("switch to Midnight theme"). False: not switched. */
     val themeNames: List<String> get() = emptyList()
     fun setTheme(name: String): Boolean = false
+    /** Cockpit's own screen in front and its key figures ("The Drive screen is open: 42 km/h..."), for her chat; null when unknown. */
+    val cockpitScreen: String? get() = null
+    /** The settings she can be asked about: theme, units, wake words, voice. Null when unknown. */
+    val cockpitSettings: String? get() = null
+    /** The car's speed in km/h, for screen control's parked-only setting; null when the car data does not say. */
+    val speedKmh: Double? get() = null
 }
 
 /**
@@ -267,6 +273,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     private fun heard(text: String) {
         misses = 0
+        // A run of screen control: "Meg, stop" stops it, and the answer to its question goes back to it.
+        if (screen.heard(question, text)) return
         life.show(MegUi.Working(text))
         val q = question
         val lang: Lang
@@ -286,7 +294,11 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             // Not a command: the brain answers (and acts, through the same grammar). With chat off she says only quick commands work.
             if (!ReplyGate.replies(byVoice, answering = answeringChat, text, parsed?.command, canChat)) { life.close(); return }
             if (parsed == null) { if (chat) chats.talk(text, spoken) else life.finishWith(text, Replies(spoken).offlineOnly(), spoken); return }
-            if (parsed.command == MegCommand.Cancel) { life.close(); return }
+            // Cancel closes; "read the screen" and a screen task are screen control's (MegScreen).
+            if (parsed.command == MegCommand.Cancel || screen.takes(parsed.command, text, parsed.lang, null)) {
+                if (parsed.command == MegCommand.Cancel) life.close()
+                return
+            }
             lang = parsed.lang
             val c = knows.plan(lang); plan = { Planner.plan(parsed.command, c) }
         }
@@ -303,6 +315,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         override fun post(r: Runnable) { life.main.post(r) }
         override fun finish(heard: String, says: String, lang: Lang, mood: Mood?, keep: Boolean) = life.finishWith(heard, says, lang, mood, keep)
         override fun plan(cmd: MegCommand, heard: String, lang: Lang, talk: MegChat.Talk) {
+            if (screen.takes(cmd, heard, lang, talk)) return
             val t = life.turn
             val c = knows.plan(lang)
             offMain.run({ Planner.plan(cmd, c) }, stillWanted = { t == life.turn }) { p ->
@@ -330,6 +343,10 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         }
     }
     private val chats = MegChat(life.brain, chatTurn) { knows.facts() }
+    /** Screen control (ADR-0016): "read the screen" and runs in other apps, which outlive the turn that starts them. */
+    private val screen: MegScreen = life.screen(ctx, parts.screen, chats, { host }, parts.online ?: BrainClient.online(ctx), ::offer) { says ->
+        canAnnounce.also { if (it) announce("Meg", says, Mood.Warm) }
+    }
 
     /**
      * Her chat asked the driver something ("Coffee or chai?"): the "your turn" state, as for the planner's own questions. The
@@ -513,7 +530,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     }
 
     /** On close: the question, the rest of a request and anything still awaited are dropped. */
-    private fun forget() { question = null; after = emptyList(); answeredQ = null; chats.afterEffects = null; maps.cancel() }
+    private fun forget() { question = null; after = emptyList(); answeredQ = null; chats.afterEffects = null; maps.cancel(); screen.dropped() }
 
     companion object {
         const val LINGER_MS = MegTurnLife.LINGER_MS
