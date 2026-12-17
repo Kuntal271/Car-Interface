@@ -14,6 +14,7 @@ import dev.kuntal.cockpit.data.MockMediaSource
 import dev.kuntal.cockpit.data.MusicLibrary
 import dev.kuntal.cockpit.data.Radar
 import dev.kuntal.cockpit.data.SessionRecorder
+import dev.kuntal.cockpit.data.TripCheckpointStore
 import dev.kuntal.cockpit.data.VehicleHub
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.data.throttleLatest
@@ -62,6 +63,9 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         scope, settings.flow, Sources::states, trips, io,
         session = SessionRecorder(File(app.filesDir, SessionRecorder.DIR)),
         sessionName = { SessionRecorder.nameFor(System.currentTimeMillis()) },
+        // the trip in progress and Trip A, through a kill (ADR-0008 part 4)
+        checkpoints = TripCheckpointStore(File(app.filesDir, "trip-open.txt")) { android.util.Log.w("Cockpit", it) },
+        wallNow = System::currentTimeMillis,
     )
 
     init { scope.launch(io) { trips.all() } }      // parse the history once, off the UI thread
@@ -78,6 +82,10 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         fun get(app: Application): CockpitCore = synchronized(this) {
             instance?.takeIf { it.app === app } ?: CockpitCore(app).also { fresh -> instance?.close(); instance = fresh }
         }
+
+        /** The core when this process has one, without making it: for a checkpoint when the screen goes or memory runs short. */
+        fun current(): CockpitCore? = instance
+
     }
 }
 

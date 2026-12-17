@@ -4,6 +4,11 @@ import dev.kuntal.cockpit.vehicle.VehicleSample
 import dev.kuntal.cockpit.vehicle.VehicleSource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +31,8 @@ data class VehicleUiState(
     val link: Link = Link.Connecting,
     val trip: TripState = TripState(),
     val gear: Int? = null,                 // estimated from rpm / speed; null when unknown
+    /** The adapter choice this state came from ([Settings.sourceKey]): Trip A is filed under it, not under the choice made since. */
+    val sourceKey: String = "",
 )
 
 /**
@@ -42,10 +49,14 @@ class VehicleRepository(
     private val simulated: Boolean,
     private val trip: TripTracker = TripTracker(),
     private val onError: (Throwable) -> Unit = {},
+    /** Trip A as it was when the process last stopped (ADR-0008 part 4): it goes on from there instead of from zero. */
+    startTrip: TripState? = null,
 ) {
+    init { startTrip?.let(trip::restore) }
+
     fun states(): Flow<VehicleUiState> = flow {
         val idle = if (simulated) Link.Simulated else Link.Connecting
-        var state = VehicleUiState(link = idle)
+        var state = VehicleUiState(link = idle, trip = trip.snapshot())
         emit(state)
         var attempt = 0
         while (true) {
@@ -102,24 +113,54 @@ class VehicleRepository(
  *
  * [io] runs the recording (file writes); the shared state runs on [scope]'s dispatcher.
  */
+/** Trip A goes on only for the same real adapter: the simulator always starts afresh (a demo drive is never kept). */
+private fun Pair<String, TripState>?.forAdapter(s: Settings): TripState? =
+    this?.takeIf { s.source != SourceKind.Simulator && it.first == s.sourceKey }?.second
+
+/** Trip A went down from [saved], for the same adapter: the owner reset it (it only ever grows otherwise). */
+private fun VehicleUiState.resets(saved: Pair<String, TripState>?): Boolean {
+    val (key, a) = saved ?: return false
+    return key == sourceKey && (trip.distanceKm < a.distanceKm || trip.elapsedSec < a.elapsedSec)
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class VehicleHub(
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val settings: StateFlow<Settings>,
-    sourceFor: (Settings) -> Flow<VehicleUiState>,
+    /** The source for a choice of adapter; its second argument is Trip A as it was when the process last stopped, to go on from. */
+    sourceFor: (Settings, TripState?) -> Flow<VehicleUiState>,
     private val trips: TripStore,
-    io: CoroutineDispatcher,
+    private val io: CoroutineDispatcher,
     private val recorder: TripRecorder = TripRecorder(),
     private val session: SessionRecorder? = null,
     private val sessionName: () -> String = { "session.csv" },
     keepMs: Long = KEEP_MS,
+    /** Where the trip in progress and Trip A survive the process (ADR-0008 part 4); null: nothing is kept. */
+    private val checkpoints: TripCheckpointStore? = null,
+    /** The wall clock, to tell a restart within minutes from the next morning. */
+    private val wallNow: () -> Long = { 0L },
 ) {
+    private val lock = Mutex()
+    // The trip that was open when the process was killed minutes ago: the drive goes on, and the next part of it joins this one.
+    private var carry: TripRecord? = null
+    private var carrySavedMs = 0L
+    private var carryJoined = false
+    // The trip that ended last, kept in the checkpoint for [CLOSED_KEEP_MS]: the history file is written by its own thread, and a
+    // power cut right after the engine went off could leave the trip in neither file.
+    private var closed: TripRecord? = null
+    private var closedAtMs = 0L
+    // Trip A as last checkpointed, for the adapter it belongs to: a new repository for that adapter goes on from it.
+    @Volatile private var tripA: Pair<String, TripState>? = null
+    private var lastCheckpointTs = Long.MIN_VALUE / 2
+    @Volatile private var last: VehicleUiState? = null
+    private val restored: Deferred<Unit> = scope.async(io) { restore() }
+
     val states: SharedFlow<VehicleUiState> = settings
         .distinctUntilChanged { a, b -> a.sourceKey == b.sourceKey }
-        .flatMapLatest { sourceFor(it) }
+        .flatMapLatest { s -> flow { restored.await(); emitAll(sourceFor(s, tripA.forAdapter(s)).map { it.copy(sourceKey = s.sourceKey) }) } }
         .shareIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis = keepMs, replayExpirationMillis = 0), replay = 1)
 
-    init { scope.launch(io) { record() } }
+    init { scope.launch(io) { restored.await(); record() } }
 
     /** Real adapter data only: a simulated drive is never written to the trip history. */
     private suspend fun record() {
@@ -127,26 +168,123 @@ class VehicleHub(
             settings.map { it.source != SourceKind.Simulator }.distinctUntilChanged()
                 // with the simulator: one 'off' state, which ends a trip still open from the adapter
                 .flatMapLatest { real -> if (real) states else flowOf(VehicleUiState(link = Link.Off)) }
-                .collect(::accept)
+                .collect { s -> lock.withLock { accept(s) } }
         } finally {
             session?.stop()
         }
     }
 
     private fun accept(s: VehicleUiState) {
+        last = s
         val smp = s.sample
+        if (s.link != Link.Off && s.resets(tripA)) checkpoint(s)       // the owner's reset survives a kill straight after it
         if (s.link == Link.Connected && smp != null) {
-            recorder.accept(smp)?.let(trips::add) ?: recorder.checkpoint()?.let(trips::add)       // the trip so far survives a restart
+            driving(s, smp)
             // only when the owner asked for it (Settings key "record")
             if (settings.value.recordSessions) session?.accept(smp, sessionName) else session?.stop()
-        } else if (s.link != Link.Connected) {
-            recorder.flush()?.let(trips::add)
+        } else {
+            // The engine went off (the adapter stopped answering) or the source was switched: the drive is over. A carried part ends
+            // with it only once this process drove on from it, or on a switch: right after a restart the first attempt to reach the
+            // adapter often fails (it still holds the dead process's connection), and that is no reason to split the drive.
+            val over = s.link == Link.Lost || s.link == Link.Off
+            val carryEnds = s.link == Link.Off || (s.link == Link.Lost && carryJoined)
+            val ended = recorder.flush()?.let(::withCarry) ?: carry?.takeIf { carryEnds }
+            ended?.let(::save)
+            if (ended != null) { carry = null; carryJoined = false } else expireCarry()
+            if (over || ended != null) checkpoint(s)
             session?.stop()
         }
+    }
+
+    private fun driving(s: VehicleUiState, smp: dev.kuntal.cockpit.vehicle.VehicleSample) {
+        expireCarry()
+        val done = recorder.accept(smp)
+        when {
+            done != null -> { save(withCarry(done)); carry = null; carryJoined = false; checkpoint(s) }
+            // the trip so far in the history too, every few minutes (car team): a lost checkpoint file still leaves most of it
+            else -> recorder.checkpoint()?.let { trips.add(withCarry(it)) }
+        }
+        carryAfter()
+        if (smp.tsMs - lastCheckpointTs >= CHECKPOINT_MS || smp.tsMs < lastCheckpointTs) checkpoint(s)
+    }
+
+    /** The carried trip joins only the first part driven after the restart; a part too short to be a trip leaves it on its own. */
+    private fun carryAfter() {
+        val c = carry ?: return
+        if (recorder.open) { carryJoined = true; return }
+        if (carryJoined) { save(c); carry = null; carryJoined = false }
+    }
+
+    /** Not driving on within [RESUME_MS] of the checkpoint: the carried trip was over, and goes into the history as it was. */
+    private fun expireCarry() {
+        val c = carry ?: return
+        val now = wallNow()
+        if (!recorder.open && WallClock.plausible(now) && now - carrySavedMs > RESUME_MS) { save(c); carry = null }
+    }
+
+    /** A finished trip into the history, and kept in the checkpoint for a minute in case the history write is cut off. */
+    private fun save(t: TripRecord) {
+        trips.add(t)
+        closed = t; closedAtMs = wallNow()
+    }
+
+
+    private fun withCarry(r: TripRecord): TripRecord = carry?.let { TripJoin.join(it, r) } ?: r
+
+    /** Writes the checkpoint: Trip A of a real adapter's state ([s]), and the trip open now (with the carried part). */
+    private fun checkpoint(s: VehicleUiState) {
+        val store = checkpoints ?: return
+        if (s.link != Link.Off && s.sourceKey.isNotEmpty()) tripA = s.sourceKey to s.trip
+        s.sample?.let { lastCheckpointTs = it.tsMs }
+        val a = tripA
+        val live = recorder.soFar?.let(::withCarry)
+        val open = live ?: carry
+        val now = wallNow()
+        val keep = closed?.takeIf { now - closedAtMs in 0..CLOSED_KEEP_MS }
+        if (a == null && open == null && keep == null) { store.clear(); return }
+        // Only the carried part, nothing driven on: its time stays the time it was saved, so ten minutes means ten minutes however
+        // often the app is started again.
+        val at = if (live == null && open != null) carrySavedMs else now
+        store.write(TripCheckpoint(at, a?.first ?: settings.value.sourceKey, a?.second ?: TripState(), open, keep))
+    }
+
+    /**
+     * The process started: the checkpoint left by the last one. Trip A goes on from it whatever its age (it resets only when the
+     * owner resets it). The open trip goes on if the checkpoint is at most [RESUME_MS] old (a kill and a restart at the lights);
+     * older, or with no trustworthy clock to tell, it was over and goes into the history now, ending at its last checkpoint. The
+     * history adds a trip by its id, so one already there (the car team's few-minute checkpoint) is replaced, never doubled.
+     */
+    private suspend fun restore() = lock.withLock {
+        val c = checkpoints?.read() ?: return@withLock
+        tripA = c.sourceKey to c.tripA
+        val now = wallNow()
+        val recent = WallClock.plausible(now) && WallClock.plausible(c.savedWallMs) && now - c.savedWallMs in 0..RESUME_MS
+        // a trip that had just ended, in case its history write was cut off (the history replaces it by id if it is there)
+        if (recent) c.closed?.let(trips::add)
+        val open = c.open ?: return@withLock
+        if (recent) { carry = open; carrySavedMs = c.savedWallMs; carryJoined = false }
+        else { trips.add(open); checkpoints.write(c.copy(open = null, closed = null)) }
+    }
+
+    /** The app is leaving the screen or the system is short of memory: write what is open now (off the main thread). */
+    fun checkpointNow() {
+        scope.launch(io) { restored.await(); lock.withLock { last?.let(::checkpoint) } }
     }
 
     companion object {
         /** How long the simulator keeps running after the last screen stopped watching (a quick look at another app). */
         const val KEEP_MS = 5_000L
+
+        /**
+         * How often the trip in progress is written while driving. A kill loses at most this much of it. Each write is a few kB
+         * (one line per 5 s point), synced: about 1 MB an hour of driving at its longest, nothing for flash rated in terabytes.
+         */
+        const val CHECKPOINT_MS = 15_000L
+
+        /** A restart within this of the last checkpoint is the same drive going on; later, the trip was over. */
+        const val RESUME_MS = 10 * 60_000L
+
+        /** How long a trip that just ended is kept in the checkpoint as well: far longer than its history write takes. */
+        const val CLOSED_KEEP_MS = 60_000L
     }
 }
