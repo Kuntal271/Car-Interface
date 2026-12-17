@@ -44,6 +44,7 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
             memos = { memos.all() }, nowMs = { System.currentTimeMillis() }, zone = TimeZone.getDefault().id,
             temp = s.tempUnit, dist = s.speedUnit, inAppNav = h?.navigator != null, volumeLevel = h?.volumeLevel,
             contactsAllowed = ContactsReader.granted(ctx), press = s.pressureUnit,  // refused contacts: "call Mom" says so
+            playing = { h?.playingFacts() },
         )
     }
 

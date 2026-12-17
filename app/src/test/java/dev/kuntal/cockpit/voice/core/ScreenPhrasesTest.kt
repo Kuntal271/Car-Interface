@@ -78,4 +78,17 @@ class ScreenPhrasesTest {
         assertEquals("typed 'x' in Email or mobile number and pressed enter",
             ScreenCheck.did(ScreenAct.Type(login.field(), "x", submit = true), login))
     }
+
+    @Test
+    fun `the run's stop words do not swallow trip or song questions`() {
+        val questions = listOf(
+            "how much is left", "kitna bacha hai", "what's playing", "who sings this", "what's next", "how long is left in this song",
+            "stop the music", "bas ek gaana aur", "ruko zara navigation band karo",
+        )
+        for (q in questions) {
+            org.junit.Assert.assertFalse(q, ScreenAnswers.stop(q))
+            org.junit.Assert.assertFalse(q, ScreenPhrases.parse(q) is MegCommand.ScreenTask || ScreenPhrases.parse(q) == MegCommand.ReadScreen)
+        }
+        for (s in listOf("stop", "Meg stop", "ruko", "bas", "bas karo")) org.junit.Assert.assertTrue(s, ScreenAnswers.stop(s))
+    }
 }

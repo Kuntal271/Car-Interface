@@ -35,13 +35,11 @@ import java.time.ZoneId
 object MegCar {
 
     /** Null when no vehicle data is coming in: she then says the adapter is not connected rather than reading stale numbers. */
-    /** What is playing, for her chat: "Tum Hi Ho by Arijit Singh", "(paused)" when it is; null when no player has a track. */
-    fun playing(data: CockpitData): String? {
-        val s = data.media?.state?.value ?: return null
-        val t = s.queue.getOrNull(s.index) ?: return null
-        val by = t.artist.takeIf { it.isNotBlank() }?.let { " by $it" }.orEmpty()
-        return t.title.takeIf { it.isNotBlank() }?.let { "$it$by" + if (s.playing) "" else " (paused)" }
-    }
+    /**
+     * What is playing, for her chat: "Tum Hi Ho by Arijit Singh on YouTube Music, 1:14 of 4:28, paused; next: Raabta by Arijit
+     * Singh", or why there is no track (no access, nothing playing), so the model never guesses a song (data/MediaFacts.kt).
+     */
+    fun playing(data: CockpitData): String = dev.kuntal.cockpit.data.MediaFacts.of(data.media).line()
 
     /**
      * The car as Meg reads it: OBD readings while a vehicle is connected, and the tyre pressures when the Canbox sends them (a
@@ -102,6 +100,7 @@ class CarHost(
     override fun clockSet(): Boolean = WallClock.plausible(now())
     override fun drive() = dev.kuntal.cockpit.data.DriveScore.facts(data.trips.all(), now(), zone())
     override fun playing() = MegCar.playing(data)
+    override fun playingFacts() = dev.kuntal.cockpit.data.MediaFacts.of(data.media)
 }
 
 /** The day the start-up service reminder was last given, so it comes at most once a day however often the app starts. */

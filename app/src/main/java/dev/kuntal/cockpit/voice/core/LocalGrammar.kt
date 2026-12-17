@@ -84,7 +84,7 @@ object LocalGrammar {
      */
     private fun talk(s: String): MegCommand? =
         ClockPhrases.parse(s) ?: MemoryPhrases.parse(s) ?: MessagePhrases.parse(s) ?: CarPhrases.parse(s) ?: ServicePhrases.parse(s) ?:
-            DrivePhrases.parse(s) ?: SplitPhrases.parse(s) ?: IdentityPhrases.parse(s)
+            DrivePhrases.parse(s) ?: SplitPhrases.parse(s) ?: IdentityPhrases.parse(s) ?: MediaPhrases.parse(s)
 
     /** Then the ones that carry a name: a contact, a video, a place nearby, a song, a destination. */
     private fun places(s: String): MegCommand? {

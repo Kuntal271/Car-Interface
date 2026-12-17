@@ -80,7 +80,7 @@ object ActForms {
         is MegCommand.ResetTrip,
         is MegCommand.MarkServiced -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
-        MegCommand.AskDestination -> null
+        MegCommand.AskDestination, is MegCommand.MediaQuery -> null
         MegCommand.ReadScreen, is MegCommand.ScreenTask -> if (c is MegCommand.ScreenTask) "screen_task" else "read_screen"
     }
 
