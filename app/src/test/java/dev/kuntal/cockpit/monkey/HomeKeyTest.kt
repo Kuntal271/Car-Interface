@@ -32,8 +32,9 @@ class HomeKeyTest {
 
     // the dock: its lit tile says which screen is shown
     private fun MonkeyHarness.dock() = region(1180, 66, 1270, 152)        // the Home tile, lit when Home is shown
-    // where the quick panel's card sits
-    private fun MonkeyHarness.panelArea() = region(400, 80, 1140, 420)
+    // Home's Shortcuts row: static (no live figure in it), and dimmed while the quick panel is open over the screen. A region with
+    // the live speed in it changed between two shots and failed the test with the panel long closed.
+    private fun MonkeyHarness.panelArea() = region(24, 660, 700, 780)
 
     @Test fun homeClosesTheQuickPanelAndGoesHome() {
         val m = MonkeyHarness(0)
