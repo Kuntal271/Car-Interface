@@ -83,7 +83,8 @@ class ScreenPhrasesTest {
     fun `the run's stop words do not swallow trip or song questions`() {
         val questions = listOf(
             "how much is left", "kitna bacha hai", "what's playing", "who sings this", "what's next", "how long is left in this song",
-            "stop the music", "bas ek gaana aur", "ruko zara navigation band karo",
+            "stop the music", "bas ek gaana aur", "ruko zara navigation band karo", "how far is it", "kitni der aur", "when do we reach",
+            "how much time is left", "agla turn kab hai", "how long left", "kab pahunchenge", "what's my next turn",
         )
         for (q in questions) {
             org.junit.Assert.assertFalse(q, ScreenAnswers.stop(q))

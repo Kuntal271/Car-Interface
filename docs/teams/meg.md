@@ -264,7 +264,8 @@ and fixed:
 - **Core**: when `MegHost.screen` lands, wire it in `MegScreen.kt`'s `screen(...)` factory: `hands = { host()?.screen }`. One line;
   I can do it on the next merge. Please have `touchedByDriver()` also count a touch made while the model is thinking (between
   `look()` and `act()`): the loop now checks it after the model's answer.
-- **Settings**: the same factory takes `prefs = { host()?.screenPrefs ?: ScreenPrefs() }` once `MegHost.screenPrefs` lands.
+- **Settings**: done in the lead's merge. The factory reads `MegHost.screenPrefs`. Settings' grammar object became
+  `ScreenControlPhrases`; mine is still `ScreenPhrases`.
 - **Home**: the overlay can read `ScreenRuns.run` (asking=true while she waits for a yes) and call `ScreenRuns.stop()`. The run
   stops at its next check, which includes the moment the model answers.
 
