@@ -208,7 +208,12 @@ so they are plain JVM tests.
   `ScreenService.prefs` is only a test override. Whether the service is in the build and switched on, and the pages of Android's
   settings, are settings' `ScreenAccess` too (my first `data/ScreenAccess` and its helpers were removed so there is one of each).
 - Meg's run overlay (home's "Meg run" / "Meg stop" windows) is skipped by its window titles as well as Cockpit's package. A
-  screenshot cannot leave it out: takeScreenshot captures what the display shows, overlay included (told to the lead and home).
+  screenshot captures what the display shows, so picture() asks the overlay to draw nothing (ScreenRuns.hide(true)), waits two
+  frames (120 ms), takes the shot, and shows it again in a finally, whatever the capture did (ScreenReaderTest: hidden during the
+  capture, shown after it, after a failure and after a secure window; never hidden for a blocked app, which is not shot at all).
+- Her loop gets the hands from the shell's host: MegScreen's factory takes `hands = { host()?.screen }` (MegHandsWiringTest: with
+  no ScreenParts injected, as in the app, "screen pe kya hai" reads the app in front through the host's hands; with none, nothing
+  is read).
 - Manifest: the service with BIND_ACCESSIBILITY_SERVICE and res/xml/screen_service.xml (window content, gestures, screenshots, view
   ids, interactive windows; no touch exploration, so the driver's touches work exactly as before). src/demo removes it; the -media
   build keeps it.
@@ -229,5 +234,4 @@ Touched outside our area: `MegHost.screen` (MegController.kt, one member with a 
 called its current screen `screen`, which now names the hands: renamed `shown`.
 
 Needed from other teams:
-- home: the run overlay is in every screenshot (see above): hide it while she takes one, or tell the model it is drawn there.
 - meg: `ScreenLook.secure` is never set by the hands (see above); treat a null picture() as "no picture" without assuming why.

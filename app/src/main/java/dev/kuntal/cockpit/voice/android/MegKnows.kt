@@ -62,10 +62,16 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
         return BrainFacts(
             time = MegHarness.now(System.currentTimeMillis(), TimeZone.getDefault().id),
             car = h?.car(), nav = trip, memos = memos.all(), seed = sparks.nextInt(), playing = h?.playing(), world = world.sentence(),
-            temp = s.tempUnit, dist = s.speedUnit,
+            temp = s.tempUnit, dist = s.speedUnit, cockpit = cockpit(h),
             maps = TripFacts.line(sight),
         )
     }
+
+    /** Cockpit itself as she is told it: the screen in front (when the app is) and the settings. */
+    private fun cockpit(h: MegHost?): String = listOfNotNull(
+        h?.takeIf { it.inFront }?.cockpitScreen?.let { "On Cockpit's own screen: $it" },
+        h?.cockpitSettings?.let { "Cockpit's settings: $it" },
+    ).joinToString("\n")
 
     /** The trip after a done turn ([out]); a new route (not a stop added to one) goes into the log routines are learned from. */
     fun after(out: Outcome.Done) {

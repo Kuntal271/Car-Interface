@@ -1,0 +1,16 @@
+{"pkg": "com.google.android.apps.maps", "app": "Maps", "width": 1280, "height": 800,
+  "items": [
+    {"id": 1, "kind": "OTHER", "label": "Google Map", "box": [0, 0, 1280, 800]},
+    {"id": 2, "kind": "IMAGE", "label": "Turn right", "box": [24, 24, 104, 104]},
+    {"id": 3, "kind": "TEXT", "label": "Turn right onto 100 Feet Rd", "box": [112, 28, 620, 72]},
+    {"id": 4, "kind": "TEXT", "label": "400 m", "box": [112, 72, 300, 104]},
+    {"id": 5, "kind": "BUTTON", "label": "Re-centre", "box": [24, 560, 96, 632], "clickable": true},
+    {"id": 6, "kind": "BUTTON", "label": "Search along route", "box": [1192, 140, 1256, 204], "clickable": true},
+    {"id": 7, "kind": "BUTTON", "label": "Sound", "box": [1192, 212, 1256, 276], "clickable": true},
+    {"id": 8, "kind": "TEXT", "label": "18 min", "box": [140, 690, 300, 740]},
+    {"id": 9, "kind": "TEXT", "label": "7.2 km", "box": [320, 696, 440, 736]},
+    {"id": 10, "kind": "TEXT", "label": "ETA 6:42 PM", "box": [460, 696, 640, 736]},
+    {"id": 11, "kind": "BUTTON", "label": "Close navigation", "box": [24, 688, 96, 760], "clickable": true},
+    {"id": 12, "kind": "BUTTON", "label": "Alternative routes", "box": [1184, 688, 1256, 760], "clickable": true}
+  ]
+}

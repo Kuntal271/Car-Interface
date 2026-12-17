@@ -298,6 +298,41 @@ class ScreenReaderTest {
         assertEquals((0 until ScreenItems.MAX_ITEMS).toList(), look.items.map { it.id })
     }
 
+    // ---- the picture without Meg's overlay ------------------------------------------------------------------------------------
+
+    @Test fun `the overlay is hidden during the capture, for at least two frames before it, and shown again after`() {
+        val seen = mutableListOf<Pair<Boolean, Long>>()
+        val d = object : ScreenDriver by driver {
+            override fun picture(maxSide: Int): ByteArray { seen += dev.kuntal.cockpit.voice.core.ScreenRuns.hidden.value to clock; return byteArrayOf(1) }
+        }
+        driver.wins = listOf(app(chat))
+        val h = ScreenReader(d, setOf(OWN), { prefs }, now = { clock }, sleep = { clock += it })
+        clock = 0
+        assertNotNull(h.picture())
+        assertEquals("hidden while the shot was taken, after the redraw", listOf(true to ScreenReader.HIDE_MS), seen)
+        assertFalse("shown again", dev.kuntal.cockpit.voice.core.ScreenRuns.hidden.value)
+    }
+
+    @Test fun `the overlay comes back even when the capture fails`() {
+        val d = object : ScreenDriver by driver { override fun picture(maxSide: Int): ByteArray = throw IllegalStateException("display gone") }
+        driver.wins = listOf(app(chat))
+        val h = ScreenReader(d, setOf(OWN), { prefs }, now = { clock }, sleep = { clock += it })
+        try { h.picture() } catch (_: IllegalStateException) { }
+        assertFalse(dev.kuntal.cockpit.voice.core.ScreenRuns.hidden.value)
+        val none = object : ScreenDriver by driver { override fun picture(maxSide: Int): ByteArray? = null }
+        assertNull(ScreenReader(none, setOf(OWN), { prefs }, now = { clock }, sleep = { clock += it }).picture())
+        assertFalse("a secure window (no picture) shows it again too", dev.kuntal.cockpit.voice.core.ScreenRuns.hidden.value)
+    }
+
+    @Test fun `no picture is even attempted of a blocked app, and the overlay is never hidden for it`() {
+        driver.wins = listOf(app(chat))
+        prefs = ScreenPrefs(blocked = setOf(WA))
+        var hid = false
+        val d = object : ScreenDriver by driver { override fun picture(maxSide: Int): ByteArray? { hid = true; return null } }
+        assertNull(ScreenReader(d, setOf(OWN), { prefs }, now = { clock }, sleep = { clock += it }).picture())
+        assertFalse(hid); assertFalse(dev.kuntal.cockpit.voice.core.ScreenRuns.hidden.value)
+    }
+
     // ---- settle and the driver's finger ------------------------------------------------------------------------------------------
 
     @Test fun `settle waits for 400 ms without a change`() {

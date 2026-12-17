@@ -167,6 +167,107 @@ Bugs found and fixed, each with its test:
   said once she is free (`aCallThatNeverRingsIsSaidOnceSheIsFree`). Without READ_PHONE_STATE the phone accounts cannot be listed, so
   a head unit's Bluetooth link is not checked up front: the after-check covers it.
 
+## Round 6: full screen control (ADR-0016)
+
+Meg's part of screen control is the loop, the brain and the confirmations. All of it is built against `ScreenContract.kt`
+(unchanged) and tested with fakes of core's and settings' parts. docs/VOICE.md 4.8 has the design. Everyday tasks S1–S13 are in
+meg-daily.md.
+
+### What was built
+- **`voice/core/ScreenLoop.kt` and `ScreenStepper.kt`.** Each step does:
+  1. Look.
+  2. The step model picks one act, or done, ask, picture or give up.
+  3. The confirmation gate.
+  4. Act, then settle.
+
+  A run stops at once on any of these:
+  - "Meg, stop", or the overlay's button. This is checked both before and after the model's answer, so the act it chose while
+    the driver said stop is dropped.
+  - The driver touching the screen.
+  - Screen control off, a blocked app (both the app in front and a launch of one), or typing into a password field.
+  - 25 steps, 3 minutes, or the same screen three times after acting.
+  - Parked-only while the car is above 5 km/h.
+
+  `ScreenRuns.show` is updated every step (app, step, what she is doing, the target box, asking) and set back to null at the end.
+- **`ScreenText.kt`.** One line per item, within about 6k characters, with what is on screen and actionable kept first. A password
+  field shows only that it is one. `wantsPicture` asks for a picture when there are fewer than 5 labels, on a map or video, or
+  when the model asks. Never for a secure app.
+- **`FinalActs.kt`.** The final words from the brief, in English and Hindi/Hinglish (and Devanagari), matched as whole words on the
+  target's label ("Facebook" is not "book"); and a submitted Type in a message field. Her questions say what she will do: "Send
+  'running late' to Rahul?" or "Rahul ko 'running late' bhej doon?". The same yes is never asked twice in one run.
+- **`ScreenCheck.kt`: she never says done when the screen shows otherwise.** A "done" is doubted when:
+  - nothing was carried out for an action;
+  - a switch named in the goal still shows the other state;
+  - a typed message still sits in its box.
+
+  A second "done" after a doubt ends NOT_DONE.
+- **`ScreenTalk.kt`.** Her last words come only from what the loop reported. The chat words it in a second round, else she says her
+  own line (English and Hinglish), naming what was done and what is left.
+- **`ScreenPrompt.kt` and `android/ScreenWire.kt`: the step prompt.** It has eleven tools (tap, tap_at, type, scroll, back, home,
+  launch, picture, done, ask, give_up) with `tool_choice: "required"`. The picture goes as an OpenRouter `image_url` data-URL part.
+  A reply in plain words is taken as giving up, never as done. `ScreenBrainClient` retries once, and drops a picture the provider
+  turns down with a 400.
+- **Entry.**
+  - Two new ActForms, `read the screen` and `on screen: <task> | in <app>: <task>`, in `ScreenPhrases`. The colon form only ever
+    comes from the model.
+  - Direct speech: "read the screen", "what's on the screen", "screen pe kya hai".
+  - `MegScreen` (android) runs tasks on a thread of their own. She says "On it" and the turn ends, so the wake word works during the
+    run.
+  - "Meg stop", "stop", "ruko", "bas" during a run stop it. Her questions are turns of their own (`Question.ScreenAsk`, Yes/No
+    cards), and the answer goes back to the run.
+  - At the end she speaks once she is free.
+- **Cockpit facts.** New `MegHost` members, all with defaults: `cockpitScreen`, `cockpitSettings` and `speedKmh`. `CockpitApp`
+  implements them through `MegCockpit` in MegCar.kt:
+  - the Drive gauges, the last trip, the car's readings, what is playing;
+  - theme, units, wake words, voice and chat.
+
+  BrainFacts has a new `cockpit` field. The screen part is included only while Cockpit is in front.
+
+### Measured live
+`ScreenBenchTest` (`-PmegBench`) sent about 66 requests to tencent/hy4-flash with the car's exact request:
+- **Single steps on the recorded screens:** 48/48 right (median 0.69 s a step).
+- **Whole runs with the real loop** (WhatsApp reply with the yes, YouTube Music play, Bluetooth on through three Settings screens,
+  Maps time left): 12/12 ended as they should.
+- **A picture-only screen:** 3/3 read "23 min" from the JPEG, so image input works on this model.
+
+The first pass found three problems, now fixed:
+- The model typed with submit and then also tapped Send, so she asked twice. It is now asked once.
+- It tapped a search field before typing. The prompt now says type directly.
+- A picture the provider could not take ended the run as "can't reach". It is now retried without the picture.
+
+### QA (one subagent)
+QA wrote 16 recorded screens (`test/resources/screens/`, invented names only) and 65 JVM tests (`ScreenLoopTest`, `FinalActsTest`,
+`ScreenTextTest`, `ScreenPhrasesTest`). Separately, 8 whole-turn tests in `MegScreenTurnTest` run through MegController. Bugs found
+and fixed:
+- A stop said while the model was thinking still let its act through.
+- The account of an unfinished run started "Done on screen in …", which invites the second round to say done. It now says "Carried
+  out on screen in …".
+- Any "on" in a goal ("play it on YouTube Music") counted as switching something on.
+- Her question could quote text typed on another screen.
+- The run's yes was dropped when the turn before it closed after its linger. It now waits only once she has asked.
+
+### Still weak
+- **No real accessibility service in this build yet.** `ScreenParts.hands` is `{ null }` until core's `MegHost.screen` lands, so on
+  the unit she says screen control is off.
+- **No speed without an OBD adapter.** Parked-only cannot hold her back without the adapter (`MegHost.speedKmh` is null).
+- **During her own speech the wake word is paused** (so her voice cannot wake her). "Stop" then needs the steering key, a tap or the
+  overlay's button.
+- **A task already done when the run starts ("open Rahul's chat" with it open) ends NOT_DONE,** because "done with nothing done" is
+  doubted. This errs on the safe side.
+- **A failed `look()` with the service ready is taken as a blocked app**, as the contract defines null.
+
+### Touched outside my area
+- `CockpitApp.kt`: three `MegHost` overrides (`cockpitScreen`, `cockpitSettings`, `speedKmh`).
+- `voice/core/Planner.kt`: `Question.ScreenAsk`, and two `when` branches, added at the end.
+
+### Requests to other teams
+- **Core**: when `MegHost.screen` lands, wire it in `MegScreen.kt`'s `screen(...)` factory: `hands = { host()?.screen }`. One line;
+  I can do it on the next merge. Please have `touchedByDriver()` also count a touch made while the model is thinking (between
+  `look()` and `act()`): the loop now checks it after the model's answer.
+- **Settings**: the same factory takes `prefs = { host()?.screenPrefs ?: ScreenPrefs() }` once `MegHost.screenPrefs` lands.
+- **Home**: the overlay can read `ScreenRuns.run` (asking=true while she waits for a yes) and call `ScreenRuns.stop()`. The run
+  stops at its next check, which includes the moment the model answers.
+
 ## What is still weak
 
 - No streaming: the first word of a chat reply comes after the whole answer (about 0.9 s median) plus the voice's start.

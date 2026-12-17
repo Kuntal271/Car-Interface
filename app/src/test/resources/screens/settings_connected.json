@@ -1,0 +1,14 @@
+{"pkg": "com.android.settings", "app": "Settings", "width": 1280, "height": 800,
+  "items": [
+    {"id": 1, "kind": "BUTTON", "label": "Navigate up", "box": [0, 20, 64, 84], "clickable": true},
+    {"id": 2, "kind": "TEXT", "label": "Connected devices", "box": [88, 24, 600, 80]},
+    {"id": 3, "kind": "BUTTON", "label": "Search settings", "box": [1176, 24, 1240, 88], "clickable": true},
+    {"id": 4, "kind": "LIST", "label": "", "box": [0, 100, 1280, 800], "scrollable": true},
+    {"id": 5, "kind": "OTHER", "label": "Pair new device", "box": [0, 108, 1280, 190], "clickable": true},
+    {"id": 6, "kind": "TEXT", "label": "Pair new device", "box": [112, 124, 900, 168]},
+    {"id": 7, "kind": "TEXT", "label": "Previously connected devices", "box": [112, 210, 900, 250]},
+    {"id": 8, "kind": "OTHER", "label": "Connection preferences", "box": [0, 270, 1280, 360], "clickable": true},
+    {"id": 9, "kind": "TEXT", "label": "Connection preferences", "box": [112, 278, 900, 314]},
+    {"id": 10, "kind": "TEXT", "label": "Bluetooth, Android Auto, NFC", "box": [112, 316, 900, 348]}
+  ]
+}

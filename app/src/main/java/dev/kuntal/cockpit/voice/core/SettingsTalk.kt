@@ -37,7 +37,7 @@ object SettingsPhrases {
 
     /** A page first: "change the theme" is the Display page, not a theme called "change the". */
     fun parse(s: String): MegCommand? {
-        ScreenPhrases.parse(s)?.let { return it }
+        ScreenControlPhrases.parse(s)?.let { return it }
         val said = RX_PAGE_HI.matchEntire(s)?.groupValues?.get(1) ?: RX_PAGE.matchEntire(s)?.groupValues?.get(1)
         val page = said?.let { page(it) ?: page(it.removeSuffix(" settings")) }
         return page?.let { MegCommand.OpenSettings(it) } ?: theme(s)
@@ -135,7 +135,7 @@ internal object SettingsPlan {
             MegCommand.ScreenBlockedList -> Outcome.Done(listOf(Effect.ScreenBlockedList), "")
             is MegCommand.ScreenBlock -> {
                 val known = ctx.apps() + ScreenBlocking.DEFAULT.map { AppEntry(it.name, it.pkg, "") }
-                val app = ScreenPhrases.find(known, cmd.name)
+                val app = ScreenControlPhrases.find(known, cmd.name)
                 Outcome.Done(listOf(Effect.ScreenBlock(app?.pkg, app?.label ?: Planner.titleCase(cmd.name), cmd.block)), "")
             }
             is MegCommand.OpenApp -> {
@@ -157,7 +157,7 @@ internal object SettingsPlan {
  * "Block PhonePe" as recognition writes it ("block phone pe", "paytm ko block karo") finds the app by its name with the spaces
  * squeezed out, among the installed apps and the default list (a payment app can be blocked before it is installed).
  */
-object ScreenPhrases {
+object ScreenControlPhrases {
     private val RX_ON_OFF = listOf(
         Regex("^(?:turn|switch|put) (on|off) (?:the )?screen control$"),
         Regex("^(?:turn|switch|put) (?:the )?screen control (on|off)$"),

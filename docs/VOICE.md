@@ -583,6 +583,51 @@ open full screen. Maps and calls always open full screen. No speed lock: video w
 The app used for each kind (Maps, music, calls) is a setting ("Apps she uses"). Every one of these is `drivingOk = true`: none
 needs the driver to read or type.
 
+### 4.8 Screen control: other apps by voice (ADR-0016)
+
+Meg can read the app in front and operate it: tap, type, scroll, Back, Home, open apps. She does this through Cockpit's
+accessibility service, `ScreenHands` in voice/core/ScreenContract.kt, which team core is building. Her side is pure Kotlin in
+voice/core and is tested on the JVM with recorded screens.
+
+- **Entry.** The chat model has two forms (ActForms):
+  - `read the screen`: one look, answered by her chat in a second round.
+  - `on screen: <task>` or `in <app>: <task>`: a run.
+
+  The colon in these forms only ever comes from the model, never from speech. The driver can also say "read the screen",
+  "what's on the screen" or "screen pe kya hai" directly. With Cockpit itself in front, she answers from Cockpit's own screen and
+  settings (`MegHost.cockpitScreen` and `cockpitSettings` in BrainFacts), and needs no service for that.
+- **A run (`ScreenLoop`).** Each step:
+  1. Look.
+  2. The screen goes to the step model as compact text (`ScreenText`): one line per item, `[id] kind "label" = value (tap, type,
+     scroll)`, about 6k characters at most, with what is on screen and actionable first.
+  3. A JPEG goes with it when the tree says too little: fewer than 5 labelled items, a map or video, or the model asks for one.
+     It is never sent for a secure app. It goes as an OpenRouter `image_url` part to the same model, tencent/hy4-flash.
+  4. The model calls exactly one tool: tap, tap_at, type, scroll, back, home, launch, picture, done, ask or give_up (ScreenWire).
+  5. The confirmation gate (`FinalActs`).
+  6. Act, then settle.
+- **When a run stops.** It stops at once on any of these:
+  - "Meg, stop", "stop", "ruko", "bas" or the overlay's button. This is also checked after the model's answer, so the act it chose
+    is dropped.
+  - The driver touching the screen.
+  - Screen control switched off, a blocked app, or a password field.
+  - 25 steps, 3 minutes, or the same screen three times after acting.
+- **Her questions.**
+  - Before anything final she asks in a few words naming it: "Send 'running late' to Rahul?" or "Rahul ko 'running late' bhej
+    doon?". "Final" means send, delete, remove, pay, buy, order, call, post, submit, uninstall, sign out, log out, transfer, book,
+    confirm, and the Hindi/Hinglish words, on the target's label; or a submitted Type in a message field.
+  - That question, and any question from the model ("which Rahul?"), is a turn of its own with Yes/No cards (`Question.ScreenAsk`).
+    Only a yes goes ahead. A no, silence or a stop ends the run with nothing done.
+- **The run outlives its turn.** She says "On it" and the turn ends, so the wake word works during the run. The overlay follows
+  `ScreenRuns.run`.
+- **What she says.**
+  - Her last words come only from the `ScreenEnd` the loop reported (`ScreenTalk.happened`). The chat words it in a second round;
+    when it cannot be reached she says her own line (`ScreenTalk.says`).
+  - A "done" from the model is checked against the screen (`ScreenCheck`): an action with nothing carried out, a named switch still
+    in the other state, or a typed message still in its box. Once doubted, a second "done" ends as NOT_DONE, and she says it is not
+    done.
+- **Parked only.** When the driver has set this, she refuses above 5 km/h. The speed comes from the OBD sample
+  (`MegHost.speedKmh`). With no adapter connected there is no speed, so the setting cannot hold her back.
+
 ### 4.6 Coverage test
 
 `VoiceCoverageTest` (JVM) lists, by reflection, every property of `Settings`, every `Dest`, every `SettingsPage`, every method of

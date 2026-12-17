@@ -8,6 +8,7 @@ import dev.kuntal.cockpit.voice.core.ScreenHands
 import dev.kuntal.cockpit.voice.core.ScreenItem
 import dev.kuntal.cockpit.voice.core.ScreenLook
 import dev.kuntal.cockpit.voice.core.ScreenPrefs
+import dev.kuntal.cockpit.voice.core.ScreenRuns
 import java.util.IdentityHashMap
 
 /*
@@ -166,7 +167,20 @@ class ScreenReader(
         }
     }
 
-    override fun picture(maxSide: Int): ByteArray? = readable()?.let { driver.picture(maxSide) }
+    /**
+     * A screenshot without Meg's run overlay in it: Android captures what the display shows, so the overlay is asked to draw nothing
+     * ([ScreenRuns.hide]), given [HIDE_MS] (about two frames) to redraw empty, and always shown again, whatever the capture did.
+     */
+    override fun picture(maxSide: Int): ByteArray? {
+        readable() ?: return null
+        ScreenRuns.hide(true)
+        try {
+            sleep(HIDE_MS)
+            return driver.picture(maxSide)
+        } finally {
+            ScreenRuns.hide(false)
+        }
+    }
 
     /** Settled: no window or content change for [QUIET_MS]. A screen that never stops (a video) gives up at [timeoutMs]. */
     override fun settle(timeoutMs: Long): Boolean {
@@ -183,6 +197,8 @@ class ScreenReader(
         /** The titles of Meg's own overlay windows during a run (team home's): never read, never acted in. */
         val OVERLAY_TITLES = setOf("Meg run", "Meg stop")
         const val OWN_ACT_MS = 800L
+        /** Two frames at 60 Hz, and a little: the overlay redraws empty before the capture. */
+        const val HIDE_MS = 120L
         private const val LONG_AGO = Long.MIN_VALUE / 2
         const val QUIET_MS = 400L
         /** Even a screen that was already still gets a moment after an act: the app may not have reacted yet. */
