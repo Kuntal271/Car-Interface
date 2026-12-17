@@ -51,6 +51,7 @@ import kotlinx.coroutines.launch
 object MegPanelWindow {
     const val TITLE = "Meg panel"
     private var scope: CoroutineScope? = null
+    private var bound: StateFlow<MegUi>? = null
     private var windows: Windows? = null
     private val _front = MutableStateFlow(true)
     private val _showing = MutableStateFlow(false)
@@ -62,12 +63,18 @@ object MegPanelWindow {
 
     fun setFront(inFront: Boolean) { _front.value = inFront }
 
+    /** A follower is running (between [start] and [stop]). */
+    val following: Boolean get() = scope != null
+
     /**
-     * Follows [ui] (Meg's MegUi) from now on, for the life of the process; [close] closes her and [pick] answers with a card.
-     * Safe to call again: only the first call starts it.
+     * Follows [ui] (Meg's MegUi) until [stop]; [close] closes her and [pick] answers with a card. Tied to Cockpit's composition
+     * (CockpitApp starts it and stops it when it goes): an activity recreated while the process lives brings its own Meg, and the
+     * panel follows that one, never a dead activity's. Called again with the same [ui] it does nothing; with another it rebinds.
      */
     fun start(ctx: Context, ui: StateFlow<MegUi>, close: () -> Unit, pick: (Int) -> Unit) {
-        if (scope != null) return
+        if (scope != null && bound === ui) return
+        stop()
+        bound = ui
         val app = ctx.applicationContext
         scope = MainScope().also { s ->
             s.launch {
@@ -79,11 +86,17 @@ object MegPanelWindow {
         }
     }
 
-    /** Stops following and closes the windows: each test starts from nothing. */
-    internal fun resetForTest() {
+    /** Stops following and closes the windows (Cockpit's composition went). */
+    fun stop() {
         scope?.cancel()
         scope = null
+        bound = null
         hide()
+    }
+
+    /** [stop], and Cockpit counted in front again: each test starts from nothing. */
+    internal fun resetForTest() {
+        stop()
         _front.value = true
     }
 

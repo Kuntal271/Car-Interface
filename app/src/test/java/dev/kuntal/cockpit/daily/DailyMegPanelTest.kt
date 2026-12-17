@@ -127,6 +127,36 @@ class DailyMegPanelTest {
         assertEquals(true, MegPanelWindow.front.value)
     }
 
+    @Test fun aDestroyedScreenLeavesNoPanelAndNoFollower() {
+        val m = MonkeyHarness(0).also { harnesses += it }
+        m.start("Home")
+        assertTrue("the screen follows Meg", MegPanelWindow.following)
+        m.leave()
+        meg.begin(byVoice = true); m.idle(DailyRig.SETTLE)
+        assertTrue(waitFor(m) { panel().isNotEmpty() })
+        m.finish()                                                   // the activity is destroyed while she listens
+        assertTrue("no panel window left", panel().isEmpty())
+        assertTrue("no follower left", !MegPanelWindow.following)
+    }
+
+    @Test fun aRecreatedScreenFollowsMegAgain() {
+        val m = MonkeyHarness(0).also { harnesses += it }
+        m.start("Home")
+        m.recreate()                                                 // a configuration change rebuilds the activity
+        assertTrue("the new screen follows Meg", MegPanelWindow.following)
+        m.leave()
+        meg.begin(byVoice = true); m.idle(DailyRig.SETTLE)
+        assertTrue("her panel shows for the new screen", waitFor(m) { panel().isNotEmpty() })
+        val close = panel().first { touchable(it) }
+        val t = SystemClock.uptimeMillis()
+        MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, close.width / 2f, close.height / 2f, 0).also { close.dispatchTouchEvent(it); it.recycle() }
+        m.idle(MonkeyHarness.FRAME_MS * 4)
+        MotionEvent.obtain(t, t + 64, MotionEvent.ACTION_UP, close.width / 2f, close.height / 2f, 0).also { close.dispatchTouchEvent(it); it.recycle() }
+        m.idle(DailyRig.SETTLE)
+        assertEquals("close reached the Meg this screen has", MegUi.Idle, meg.ui.value)
+        assertTrue(waitFor(m) { panel().isEmpty() })
+    }
+
     private companion object {
         const val WAIT_STEPS = 60
         const val WAIT_SLEEP_MS = 25L

@@ -463,14 +463,18 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // Meg's run overlay over other apps (ADR-0016): follows ScreenRuns for the life of the process, started once from here
     LaunchedEffect(Unit) { dev.kuntal.cockpit.ui.shell.ScreenRunWindow.start(ctx) }
     // Meg's panel over other apps: shown only while Cockpit's own screen is not in front, so there are never two of her
-    LaunchedEffect(meg) { dev.kuntal.cockpit.ui.shell.MegPanelWindow.start(ctx, meg.ui, close = { meg.cancel() }, pick = meg::pick) }
+    // tied to this composition: a recreated activity's Meg is followed, a destroyed one's never (no follower outlives the screen)
+    DisposableEffect(meg) {
+        dev.kuntal.cockpit.ui.shell.MegPanelWindow.start(ctx, meg.ui, close = { meg.cancel() }, pick = meg::pick)
+        onDispose { dev.kuntal.cockpit.ui.shell.MegPanelWindow.stop() }
+    }
     DisposableEffect(lifecycle) {
         val front = androidx.lifecycle.LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_START) dev.kuntal.cockpit.ui.shell.MegPanelWindow.setFront(true)
             if (e == Lifecycle.Event.ON_STOP) dev.kuntal.cockpit.ui.shell.MegPanelWindow.setFront(false)
         }
         lifecycle.addObserver(front)
-        onDispose { lifecycle.removeObserver(front); dev.kuntal.cockpit.ui.shell.MegPanelWindow.setFront(false) }
+        onDispose { lifecycle.removeObserver(front) }      // the follower stops with the composition (above): nothing to show
     }
     val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()     // only Standby keeps what it covers: see below
     LaunchedEffect(screen) { if (screen != Dest.Standby) Dest.entries.filter { it != screen }.forEach { screens.removeState(it.name) } }

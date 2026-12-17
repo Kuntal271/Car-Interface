@@ -185,6 +185,38 @@ class MegPanelWindowTest {
         assertFalse(MegPanelWindow.showing.value)
     }
 
+    @Test fun stopClosesTheWindowsAndEndsTheFollower() {
+        behind()
+        ui.value = MegUi.Listening("agla"); idle()
+        assertEquals(2, panel().size)
+        MegPanelWindow.stop(); idle()
+        assertTrue("no window left", panel().isEmpty())
+        assertFalse("no follower left", MegPanelWindow.following)
+        ui.value = MegUi.Speaking("agla", "Next song"); idle()
+        assertTrue("a stopped follower shows nothing", panel().isEmpty())
+    }
+
+    @Test fun aNewMegIsFollowedNeverTheOldOne() {
+        val second = MutableStateFlow<MegUi>(MegUi.Idle)
+        var closedSecond = 0
+        MegPanelWindow.start(app, second, close = { closedSecond++; second.value = MegUi.Idle }, pick = {})
+        behind()
+        ui.value = MegUi.Listening("old meg"); idle()
+        assertTrue("the old Meg's state shows nothing", panel().isEmpty())
+        second.value = MegUi.Speaking("agla gaana", "Next song"); idle()
+        assertTrue("the new Meg's does", "Next song" in texts(card()))
+        tap(panel().first { touchable(it) })
+        assertEquals("close reaches the new Meg", 1, closedSecond)
+        assertEquals("never the old one", 0, closed)
+    }
+
+    @Test fun startingAgainWithTheSameMegKeepsOneFollower() {
+        MegPanelWindow.start(app, ui, close = { closed++ }, pick = {})
+        behind()
+        ui.value = MegUi.Listening("agla"); idle()
+        assertEquals("one card and one close, not two of each", 2, panel().size)
+    }
+
     @Test fun herScreenReaderSkipsThePanel() {
         assertTrue(MegPanelWindow.TITLE in dev.kuntal.cockpit.source.ScreenReader.OVERLAY_TITLES)
     }
