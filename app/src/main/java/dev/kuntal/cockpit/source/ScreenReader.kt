@@ -85,8 +85,10 @@ class ScreenReader(
 ) : ScreenHands {
     private val nodes = LookNodes()
     private val hand = ScreenActs(driver)
-    @Volatile private var lastChangeMs = Long.MIN_VALUE
-    @Volatile private var lastOwnActMs = Long.MIN_VALUE
+    // "Long ago", but not Long.MIN_VALUE: now minus that overflowed to a negative age, so a first touch was not the driver's and
+    // a first settle waited out its whole timeout.
+    @Volatile private var lastChangeMs = LONG_AGO
+    @Volatile private var lastOwnActMs = LONG_AGO
     @Volatile private var touched = false
 
     override val ready: Boolean get() = driver.connected
@@ -179,6 +181,7 @@ class ScreenReader(
 
     companion object {
         const val OWN_ACT_MS = 800L
+        private const val LONG_AGO = Long.MIN_VALUE / 2
         const val QUIET_MS = 400L
         /** Even a screen that was already still gets a moment after an act: the app may not have reacted yet. */
         const val MIN_SETTLE_MS = 100L
