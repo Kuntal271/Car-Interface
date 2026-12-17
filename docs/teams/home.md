@@ -192,7 +192,48 @@ Requests from this round:
 - **Meg**: clear `ScreenRuns.show(null)` when a run ends, however it ends (the overlay shows "Stopping…" until then), and set
   `asking` with the question in `doing` while waiting for a yes.
 
+## Meg's panel over other apps
+
+Before: MegLayer is drawn inside Cockpit's activity, so with YouTube Music or Google Maps in front the driver could wake her (her
+service holds the mic) and saw nothing: no listening, no transcript, no reply, no choices.
+
+Now a "Meg panel" (`ui/shell/MegPanelWindow.kt`, `ui/voice/MegPanel.kt`) floats over the app in front:
+
+- Shown only while Cockpit's activity is stopped (CockpitApp tells it from its lifecycle) and Meg is active; gone when she is done
+  and the moment Cockpit comes to the front, so there are never two of her. During a screen-control run only while she listens or
+  asks: the run strip at the top stays the main display (`MegPanelRule`, pure).
+- A compact card at the bottom centre (1000 x 128 design px, taller with choice cards), clear of the run strip, with her mark and
+  MegLayer's own lines: "Listening" or her question, what she heard, what she says, the hint. Same palette as the run overlay.
+- The card's window is not touchable and not focusable (on Android 12+ at the pass-through opacity); the close button and each
+  choice card are windows of their own, the only parts that take a touch, never focus. Close closes her (as a tap on MegLayer's
+  backdrop does); a card answers with it (meg.pick).
+- Invisible while her screenshot is taken (ScreenRuns.hidden). "Meg panel" is in ScreenReader.OVERLAY_TITLES (core's file, one
+  word), so she never reads or taps her own panel.
+- Without "Display over other apps" nothing floats and nothing breaks. No page explained or granted it, so Settings > Meg's
+  "Services in this build" list has a fourth line, "Over other apps": "Allowed", or "Allow ›" opening Android's page for Cockpit
+  (re-checked when the page comes back). Rows went from 40 to 34 px to fit. Both demo manifests keep SYSTEM_ALERT_WINDOW (declared
+  in main; src/demo removes only the listener and the screen service).
+
+Checked end to end in a test: Cockpit behind, "Hey Meg", the panel shows listening, the real Meg hears "umm agla gaana" through
+Robolectric's recogniser and answers (nothing playing: she says so), the panel shows exactly her words, and goes when she is done;
+back in Cockpit she shows in Cockpit only. Nothing in MegController stops her while Cockpit is in the background (its `inFront`
+only changes what she knows about Cockpit's screen).
+
+Only a device can prove: that Android keeps the wake word and her voice running in the background on the S24 and the head unit
+(MegService holds the mic; Android may still cut a background mic), that the pass-through opacity really lets the S24 app take
+touches under the card, and how the card reads over a bright app in daylight.
+
+Tests: `ui/voice/MegPanelLayoutTest.kt` (the rule; layout on the head unit and the S24), `ui/shell/MegPanelWindowTest.kt` (11:
+front or idle shows nothing; listening, reply, gone; flags; close; a choice by tap; cards come and go; Cockpit back takes it away;
+during a run; screenshots; no permission; the reader skips it), `daily/DailyMegPanelTest.kt` (the everyday path end to end).
+
+Touched outside my area: `source/ScreenReader.kt` (one word), `ui/screens/MegSettings.kt` (the "Over other apps" line),
+`CockpitApp.kt` (start and the lifecycle observer, about 10 lines), `monkey/MonkeyHarness.kt` (`leave()` / `comeBack()`).
+
 ## What is still weak
+
+- Meg's panel over other apps and the run overlay are tested in Robolectric only: background mic, touch pass-through on the S24
+  and daylight legibility need a device.
 
 - **Order-dependent Robolectric tests (fixed at the end)**: our UI classes failed only in the full suite, and in turn broke the
   monkey classes when Gradle ran last time's failures first. Cause: a Compose test that ends with work queued leaves Compose's

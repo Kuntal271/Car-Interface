@@ -195,7 +195,7 @@ class ScreenReader(
 
     companion object {
         /** The titles of Meg's own overlay windows during a run (team home's): never read, never acted in. */
-        val OVERLAY_TITLES = setOf("Meg run", "Meg stop")
+        val OVERLAY_TITLES = setOf("Meg run", "Meg stop", "Meg panel")
         const val OWN_ACT_MS = 800L
         /** Two frames at 60 Hz, and a little: the overlay redraws empty before the capture. */
         const val HIDE_MS = 120L

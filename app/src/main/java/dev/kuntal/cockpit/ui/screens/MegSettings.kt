@@ -34,6 +34,7 @@ import dev.kuntal.cockpit.ui.components.SettingRow
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.tap
+import dev.kuntal.cockpit.ui.shell.FrontAccess
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.voice.MegMark
 import dev.kuntal.cockpit.voice.core.CloudVoices
@@ -179,6 +180,35 @@ private fun Services() = Box(Modifier.fillMaxSize()) {
         Txt(if (has) "Key in the build" else "No key", 18, 24, if (has) p.cyan else p.warn, Modifier.at(X + 508, y).width(200.dp),
             weight = FontWeight.SemiBold, align = TextAlign.End)
     }
+    OverAppsRow(SERVICES_Y + 30 + SERVICE_ROW * rows.size)
+}
+
+/**
+ * "Display over other apps": what lets her panel and her screen-control strip show while YouTube Music or Maps is in front. Says
+ * whether it is allowed and opens Android's page for Cockpit; re-checked whenever this page comes back to the front.
+ */
+@Composable
+private fun OverAppsRow(y: Int) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var allowed by remember { mutableStateOf(FrontAccess.granted(ctx)) }
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val check = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) allowed = FrontAccess.granted(ctx)
+        }
+        owner.lifecycle.addObserver(check)
+        onDispose { owner.lifecycle.removeObserver(check) }
+    }
+    Txt("Over other apps", 19, 24, p.text, Modifier.at(X, y), weight = FontWeight.SemiBold)
+    Txt("Shows her over YouTube Music, Maps", 18, 24, p.dim, Modifier.at(X + 150, y).width(360.dp), maxLines = 1)
+    if (allowed) {
+        Txt("Allowed", 18, 24, p.cyan, Modifier.at(X + 508, y).width(200.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
+    } else {
+        Box(Modifier.at(X + 508, y - 16).size(200.dp, 56.dp).tap { FrontAccess.openPage(ctx) }, contentAlignment = Alignment.CenterEnd) {
+            Txt("Allow \u203A", 18, 24, p.cyan, weight = FontWeight.SemiBold, align = TextAlign.End)
+        }
+    }
 }
 
 /** The notes Meg keeps, newest first, each with a delete button; "Forget all" asks for a second tap. */
@@ -226,7 +256,7 @@ private const val NOTES_Y = 150
 private const val WAKE_LIST_Y = 150
 private const val WAKE_ROW = 72
 private const val SERVICES_Y = VOICE_Y + VOICE_H + 236
-private const val SERVICE_ROW = 40
+private const val SERVICE_ROW = 34              // four rows: the three services and "Over other apps"
 private const val METER_X = 568
 private const val MARK_X = 500
 private const val BAR_STEP = 14
