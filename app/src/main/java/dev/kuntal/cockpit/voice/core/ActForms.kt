@@ -49,6 +49,9 @@ object ActForms {
             "the Settings page itself; nothing is changed"),
         ActForm("theme", "switch to <theme name> theme", "switch to Midnight theme", "only a theme Settings offers; she says which exist"),
         ActForm("app", "open <installed app name>", "open WhatsApp", "any app on the unit by its name"),
+        ActForm("screen_control", "turn screen control on | turn screen control off | use apps while driving | don't use apps while driving",
+            "turn off screen control", "her own reading and use of other apps"),
+        ActForm("screen_block", "block <app> | unblock <app> | which apps are blocked", "block PhonePe", "apps she never reads or touches"),
         ActForm("car", "check the car", "check the car", "reads fuel, range, coolant, battery and fault codes; no tyre data"),
         ActForm("mileage", "what is my mileage", "what is my mileage"),
         ActForm("service", "when is my next service", "when is my next service"),
@@ -72,11 +75,13 @@ object ActForms {
         is MegCommand.OpenSettings -> "settings_page"
         is MegCommand.SetTheme -> "theme"
         is MegCommand.OpenApp -> "app"
+        is MegCommand.ScreenSwitch -> "screen_control"
+        is MegCommand.ScreenBlock, MegCommand.ScreenBlockedList -> "screen_block"
         MegCommand.CarHealth, is MegCommand.CarQuery, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
         is MegCommand.ResetTrip,
         is MegCommand.MarkServiced -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
-        MegCommand.AskDestination, is MegCommand.MediaQuery -> null
+        MegCommand.AskDestination, is MegCommand.TripAsk, is MegCommand.MediaQuery -> null
     }
 
     private fun route(c: MegCommand) = when (c) {

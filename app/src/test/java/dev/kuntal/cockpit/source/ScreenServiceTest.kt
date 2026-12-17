@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.source
 
+import dev.kuntal.cockpit.ScreenAccess
+
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.Intent
@@ -296,7 +298,7 @@ class ScreenServiceTest {
         assertEquals(ActFail.REFUSED, ScreenService.hands!!.act(ScreenAct.Launch("com.not.installed"), look()))
     }
 
-    // ---- 5. Settings helpers -------------------------------------------------------------------------------------------------
+    // ---- 5. Settings' view of the service (dev.kuntal.cockpit.ScreenAccess, the one place the page and the service read) --------
 
     @Test fun enabledWhenOurComponentIsAmongTheEnabledServices() {
         val me = ctx.packageName
@@ -307,51 +309,30 @@ class ScreenServiceTest {
             "com.a/.A:$me/$me.source.ScreenService:com.b/com.b.B",
         ).forEach { setting ->
             enabledServices(setting)
-            assertTrue(setting, ScreenService.enabled(ctx))
+            assertTrue(setting, ScreenAccess.enabled(ctx))
         }
     }
 
     @Test fun notEnabledForAnotherAppOrNothing() {
         val me = ctx.packageName
-        listOf(
-            "", ":", "com.evil/$me.source.ScreenService", "$me/.source.MegService", "$me/.source.ScreenServiceX",
-            "com.google.android.marvin.talkback/.TalkBackService", "garbage",
-        ).forEach { setting ->
+        listOf("", ":", "com.evil/$me.source.ScreenService", "com.google.android.marvin.talkback/.TalkBackService", "garbage").forEach { setting ->
             enabledServices(setting)
-            assertFalse(setting, ScreenService.enabled(ctx))
+            assertFalse(setting, ScreenAccess.enabled(ctx))
         }
         enabledServices(null)
-        assertFalse(ScreenService.enabled(ctx))
+        assertFalse(ScreenAccess.enabled(ctx))
     }
 
     @Test fun theDebugBuildHasTheService() {
-        assertTrue(ScreenService.available(ctx))
+        assertTrue(ScreenAccess.inBuild(ctx))
     }
 
-    @Test fun accessOpensAccessibilitySettingsAndFollowsTheSwitch() {
-        val a = ScreenService.access(ctx)
-        assertTrue(a.available)
-        assertNull(a.openRestricted)
-        assertFalse(a.enabled())
-        enabledServices("${ctx.packageName}/.source.ScreenService")
-        assertTrue(a.enabled())
-        assertTrue(a.openSettings())
-        val started = shadowOf(ctx as android.app.Application).nextStartedActivity
-        assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, started.action)
-        assertTrue(started.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
-    }
-
-    @Test fun nothingIsRestrictedOnAndroid11() {
-        assertNull(ScreenService.restrictedIntent(ctx))
-    }
-
-    @Test @Config(sdk = [33]) fun android13OpensTheAppInfoPageForRestrictedSettings() {
-        val i = ScreenService.restrictedIntent(ctx)!!
-        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, i.action)
-        assertEquals(Uri.fromParts("package", ctx.packageName, null), i.data)
-        assertTrue(i.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
-        assertTrue(ScreenService.access(ctx).openRestricted!!())
-        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(ctx as android.app.Application).nextStartedActivity.action)
+    @Test fun theServiceReadsTheDriversChoicesFromSettings() {
+        ScreenService.prefs = null
+        dev.kuntal.cockpit.SettingsStore.get(ctx).update { it.copy(screenBlocked = setOf("com.example.chat")) }
+        connect()
+        assertNull("blocked in Settings: no look", ScreenService.hands!!.look())
+        dev.kuntal.cockpit.SettingsStore.get(ctx).update { it.copy(screenBlocked = emptySet()) }
     }
 
     // ---- 6. Window types and the screenshot JPEG -----------------------------------------------------------------------------

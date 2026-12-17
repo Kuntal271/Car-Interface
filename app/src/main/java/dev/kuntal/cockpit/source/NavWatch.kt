@@ -23,6 +23,18 @@ object NavWatch {
     private val _arrow = MutableStateFlow<Bitmap?>(null)
     val arrow: StateFlow<Bitmap?> = _arrow
 
+    /** The clock the times below are read from (tests set their own). */
+    @Volatile var clock: () -> Long = System::currentTimeMillis
+    /** When the route now shown began to show (0 while none does). */
+    @Volatile var since: Long = 0L
+        private set
+    /**
+     * When Maps' last route went away: its navigation notification was removed, which is how Maps ends a route (arrived, or ended
+     * by the driver). Null when none has. The listener losing access or reconnecting is not a route ending, so [clear] leaves it.
+     */
+    @Volatile var endedAt: Long? = null
+        private set
+
     /** One of Maps' live notifications: its turn and arrow, and whether Maps marked it as navigation. */
     private class Live(val guide: NavGuide, val arrow: Bitmap?, val navigation: Boolean)
 
@@ -49,13 +61,19 @@ object NavWatch {
 
     fun removed(sbn: StatusBarNotification) {
         val had = synchronized(live) { live.remove(sbn.key) != null }
-        if (had) show()
+        if (had) show(ending = true)
     }
 
     fun clear() { synchronized(live) { live.clear() }; show() }
 
-    private fun show() {
+    /** Forgets the times too (tests: the object outlives one test). */
+    fun reset() { clear(); since = 0L; endedAt = null }
+
+    private fun show(ending: Boolean = false) {
         val now = synchronized(live) { live.values.lastOrNull { it.navigation } ?: live.values.lastOrNull() }
+        val was = _guide.value
+        if (was == null && now != null) since = clock()
+        if (was != null && now == null) { since = 0L; if (ending) endedAt = clock() }
         _arrow.value = now?.arrow
         _guide.value = now?.guide
     }

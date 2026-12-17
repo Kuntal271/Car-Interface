@@ -3,15 +3,12 @@ package dev.kuntal.cockpit.source
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.ActivityNotFoundException
-import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Point
 import android.graphics.Rect
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -21,6 +18,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import dev.kuntal.cockpit.ScreenAccess
 import dev.kuntal.cockpit.voice.core.Box
 import dev.kuntal.cockpit.voice.core.ScreenHands
 import dev.kuntal.cockpit.voice.core.ScreenPrefs
@@ -44,7 +42,8 @@ class ScreenService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        val r = ScreenReader(Hands(), own = setOf(packageName), prefs = { prefs() }, now = SystemClock::uptimeMillis, sleep = Thread::sleep)
+        val choices = { prefs?.invoke() ?: ScreenAccess.prefs(this) }
+        val r = ScreenReader(Hands(), own = setOf(packageName), prefs = choices, now = SystemClock::uptimeMillis, sleep = Thread::sleep)
         reader = r
         hands = r
     }
@@ -140,44 +139,12 @@ class ScreenService : AccessibilityService() {
         @Volatile var hands: ScreenHands? = null
             private set
 
-        /** The driver's choices, from Settings (the composition root sets it). Until it does: on, allowed while moving, nothing blocked. */
-        @Volatile var prefs: () -> ScreenPrefs = { ScreenPrefs() }
+        /** Tests only: the driver's choices to use instead of Settings'. Null: Settings, read at every call (ScreenAccess.prefs). */
+        @Volatile var prefs: (() -> ScreenPrefs)? = null
 
         private const val GESTURE_GRACE_MS = 2_000L
         private const val SHOT_TIMEOUT_MS = 3_000L
         private const val JPEG_QUALITY = 70
-
-        /** Switched on in Android's Accessibility settings (whether or not Android has connected it yet). */
-        fun enabled(ctx: Context): Boolean {
-            val me = ComponentName(ctx, ScreenService::class.java)
-            val on = android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-            return on.orEmpty().split(':').any { ComponentName.unflattenFromString(it) == me }
-        }
-
-        /** Whether this build has the service at all (the plain phone demo removes it from its manifest). */
-        fun available(ctx: Context): Boolean = try {
-            ctx.packageManager.getServiceInfo(ComponentName(ctx, ScreenService::class.java), 0); true
-        } catch (_: PackageManager.NameNotFoundException) { false }
-
-        /** What the Settings page needs, built by the composition root. A page that cannot be opened is a quiet no-op. */
-        fun access(ctx: Context): dev.kuntal.cockpit.data.ScreenAccess {
-            fun open(i: Intent) = try { ctx.startActivity(i); true } catch (_: ActivityNotFoundException) { false }
-            return dev.kuntal.cockpit.data.ScreenAccess(
-                available = available(ctx), enabled = { enabled(ctx) }, openSettings = { open(settingsIntent()) },
-                openRestricted = restrictedIntent(ctx)?.let { i -> { open(i) } },
-            )
-        }
-
-        /** Android's Accessibility settings, where the driver switches Cockpit on. */
-        fun settingsIntent(): Intent = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-        /**
-         * Android 13+: a sideloaded app's accessibility switch is greyed out until "Allow restricted settings" is chosen in its App
-         * info page (the three-dot menu there). Null before Android 13, where nothing is restricted.
-         */
-        fun restrictedIntent(ctx: Context): Intent? = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null
-        else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         fun typeOf(type: Int): WindowType = when (type) {
             AccessibilityWindowInfo.TYPE_APPLICATION -> WindowType.APP

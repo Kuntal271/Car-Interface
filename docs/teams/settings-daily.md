@@ -39,3 +39,25 @@ Test classes (app/src/test/java/dev/kuntal/cockpit/settings/):
 
 Not testable on the JVM, checked by reading: a call placed through `TelecomManager.placeCall` on a unit with no phone account or
 Bluetooth hands-free link is accepted and goes nowhere, and she still says "Calling" (the API reports nothing back); see the report.
+
+## Screen control (ADR-0016)
+
+Tests: `settings/ScreenControlPageTest` (the page in the real app, in each state), `settings/ScreenVoiceTest` (by voice through the
+real app and Meg's host), `settings/ScreenSettingsTest` (defaults, the stored form, first-run ticking, the mapping to `ScreenPrefs`).
+
+| # | Every day | Start state | Test |
+|---|---|---|---|
+| 21 | Open Settings > Screen control and see whether Android's Accessibility switch for Cockpit is on; one tap to that page | service in the build, off / on | `serviceOffSaysSoAndItsButtonOpensAndroidsAccessibilitySettings`, `serviceOnSaysSo` |
+| 22 | Come back from Android's settings and see the new state | switched on meanwhile | `comingBackFromAndroidsSettingsShowsTheNewState` |
+| 23 | The switch is greyed out on the S24: the page says "Allow restricted settings" and opens Cockpit's app info | Android 13+ (API 35) | `androidThirteenAndLaterExplainsRestrictedSettingsAndOpensAppInfo` |
+| 24 | Notification access on the same page | listener in the build | `notificationAccessIsOnTheSamePage` |
+| 25 | The plain phone demo: the page says where screen control is, with no switch that could do nothing | no service | `thePlainDemoSaysWhereScreenControlIsAndShowsNoDeadSwitch` |
+| 26 | Screen control off, parked only: stored, kept after a restart | service in the build | `bothSwitchesAreStoredAndSurviveARestart` |
+| 27 | Tick and untick blocked apps, found by searching | 300 apps; the blocked ones first | `theBlockedListTicksSearchesAndSurvivesARestart` |
+| 28 | First run: installed bank, pay, UPI and wallet apps are ticked once; an untick stays | first launch | `theFirstRunTicksInstalledMoneyAppsOnceAndAnUntickStays`, `aRealFirstLaunchSeedsTheList` |
+| 29 | "Hey Meg turn off screen control", "screen control on" | on Drive | `ScreenVoiceTest.turn off screen control, said with Hey Meg, ...` |
+| 30 | "umm don't use apps while driving", "you can use apps while driving" | on Home | `don't use apps while driving, as recognition writes it` |
+| 31 | "unblock paytm", "paytm ko block karo", "block phone pe" (already blocked), "block whatsapp" | on Home | `unblock Paytm, then paytm ko block karo, ...`, `block WhatsApp, an installed app, by its name` |
+| 32 | "which apps are blocked", "kaunse apps blocked hain" | on Home | `which apps are blocked names them as the driver knows them` |
+| 33 | Screen control by voice in the plain demo: she says it isn't in this build, nothing changes | no service | `in a build without the service she says so and changes nothing` |
+| 34 | "open screen control settings" | on Media | `open screen control opens its Settings page` |

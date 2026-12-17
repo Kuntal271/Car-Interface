@@ -8,6 +8,7 @@ import android.speech.SpeechRecognizer
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.FileMemoStore
 import dev.kuntal.cockpit.data.FileNavLog
+import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavStart
 import dev.kuntal.cockpit.voice.core.ActForms
 import dev.kuntal.cockpit.voice.core.BrainAnswer
@@ -22,6 +23,7 @@ import dev.kuntal.cockpit.voice.core.FuelFacts
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.LocalGrammar
 import dev.kuntal.cockpit.voice.core.MAX_VOLUME_DEFAULT
+import dev.kuntal.cockpit.voice.core.MapsSight
 import dev.kuntal.cockpit.voice.core.MediaCtl
 import dev.kuntal.cockpit.voice.core.MediaOp
 import dev.kuntal.cockpit.voice.core.MegBrain
@@ -79,6 +81,10 @@ interface MegHost : MegCarHost {
     /** The themes Settings > Display offers, by name, and the switch to one ("switch to Midnight theme"). False: not switched. */
     val themeNames: List<String> get() = emptyList()
     fun setTheme(name: String): Boolean = false
+    /** Google Maps' route as its navigation notification shows it, or why it cannot be seen; null when the host cannot tell. */
+    val mapsSight: MapsSight? get() = null
+    /** The driver's screen-control choices (Settings > Screen control), read at each use (ADR-0016). */
+    val screenPrefs: dev.kuntal.cockpit.voice.core.ScreenPrefs get() = dev.kuntal.cockpit.voice.core.ScreenPrefs()
     /** Her hands on other apps (ADR-0016): the accessibility service while the driver has it switched on; null otherwise. */
     val screen: dev.kuntal.cockpit.voice.core.ScreenHands? get() = null
 }
@@ -100,6 +106,8 @@ interface MegNavigator {
     fun stop()
     /** Whether a route is running right now: true, false, or null when the map cannot tell. A false clears Meg's own idea of the trip. */
     val active: Boolean? get() = null
+    /** The route it is guiding now (next turn, time and distance left), or null when none is. */
+    val guide: NavGuide? get() = null
 }
 
 /** What Meg can ask the car side of the app: readings, the fuel log and the service log. Every method has a "not here" default. */

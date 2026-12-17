@@ -204,9 +204,11 @@ so they are plain JVM tests.
 - settle(): no window or content change for 400 ms (and at least 100 ms after the act), at most the timeout.
 - touchedByDriver(): a click or scroll event with nothing of hers in the last 800 ms. An app that scrolls by itself (a carousel)
   reads as a touch too: she stops, the safe side. Reset by each look and act.
-- Prefs: `ScreenService.prefs`, a provider the composition root sets once Settings builds ScreenPrefs; until then ScreenPrefs().
-- Settings page: `ScreenService.access(ctx)` gives `data/ScreenAccess` (available in this build, enabled, open Android's
-  Accessibility settings, and on Android 13+ the app-info page for "Allow restricted settings"), to be passed down by CockpitApp.
+- Prefs: the driver's choices are read from Settings at every call (`ScreenAccess.prefs(ctx)`, settings' one place for them);
+  `ScreenService.prefs` is only a test override. Whether the service is in the build and switched on, and the pages of Android's
+  settings, are settings' `ScreenAccess` too (my first `data/ScreenAccess` and its helpers were removed so there is one of each).
+- Meg's run overlay (home's "Meg run" / "Meg stop" windows) is skipped by its window titles as well as Cockpit's package. A
+  screenshot cannot leave it out: takeScreenshot captures what the display shows, overlay included (told to the lead and home).
 - Manifest: the service with BIND_ACCESSIBILITY_SERVICE and res/xml/screen_service.xml (window content, gestures, screenshots, view
   ids, interactive windows; no touch exploration, so the driver's touches work exactly as before). src/demo removes it; the -media
   build keeps it.
@@ -227,6 +229,5 @@ Touched outside our area: `MegHost.screen` (MegController.kt, one member with a 
 called its current screen `screen`, which now names the hands: renamed `shown`.
 
 Needed from other teams:
-- settings: set `ScreenService.prefs = { <ScreenPrefs from Settings> }` from the composition root (or tell me the Settings fields and
-  I wire it), and take `ScreenService.access(ctx)` for the Screen control page (CockpitApp builds it; ui/ cannot reach source/).
+- home: the run overlay is in every screenshot (see above): hide it while she takes one, or tell the model it is drawn there.
 - meg: `ScreenLook.secure` is never set by the hands (see above); treat a null picture() as "no picture" without assuming why.

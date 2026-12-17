@@ -242,3 +242,65 @@ as what the map does (`MapsEverydayVoiceTest`, `OpenRouteBengaluruTest`, `SplitE
   can't look that up right now" would be honest there; the reason could be passed through `lost`.
 - **`notOnMap` claims a hand-off it never checks**: "Google Maps is taking you there" is said whether or not Google Maps opened.
 
+
+## Screen-control round: Google Maps' live navigation into Meg (ADR-0016)
+
+Maps' part of "Meg full screen control" needs no accessibility service: the navigation notification Google Maps keeps up, which
+`NavWatch` already reads for the turn card, now reaches Meg.
+
+### What she can do now
+
+- **Asks answered offline, in English and Hinglish**: "how long left", "aur kitna time lagega", "when will we reach", "kab
+  pahunchenge", "how far", "kitna door hai", "what's my next turn" / "whats my next turn", "agla turn kahan hai". The grammar answers
+  (`TripPhrases`, `TripReplies` in the new `voice/core/TripTalk.kt`; the command is `MegCommand.TripAsk`). It does not matter who
+  started the route: Meg, or the driver in Maps by hand. On the cockpit's own open map the same questions are answered from its
+  route (`MegNavigator.guide`, built by `OpenMapsNavigator`).
+- **The chat model is told the route** on a line of its own in `MegHarness.facts` (`BrainFacts.maps`): "Google Maps is navigating:
+  next, Turn right onto 100 Feet Rd in 260 m; arriving 9:41 PM." Or that it cannot see Maps' route and must never guess.
+- **Her trip ends when Maps' navigation notification goes away** (`NavWatch.endedAt`, set only when the notification is removed,
+  which is how Maps ends a route; a listener reconnect is not an ending). `MegKnows` no longer guesses: the "Navigating to Airport"
+  the model was told stops when the route does.
+- **No listener (the plain phone demo) or no Notification access**: "I can't see Google Maps' route in this build, so I can't tell."
+  / "Notification access ke bina main Google Maps ka route nahi dekh sakti. Settings mein …". Never a number (`GoogleNavSight`).
+- **She does not say "there's no trip running"** when asked to add a stop on a route Maps is guiding that she did not start. She says
+  she can't add to it.
+
+### Real data, and the bug it found
+
+Tested against 43 real captured Maps notifications published by other open-source projects (`maps/notifications/
+maps_notifications.tsv`, a source on every row; a subagent collected them). Among them are Bengaluru drives in Indian English. No
+Hindi capture exists publicly, so Hindi units are tested with the turn card's strings.
+
+- **The turn card never showed a distance on a real phone**: Maps writes a no-break space before every unit ("260\u00a0m") and a
+  narrow one before am/pm, and `\s` does not match them. Fixed in `NavGuide`.
+- Maps' 2026 layout gives only "Arrive 5:41 pm" below the turn (no minutes or distance left); she says only that.
+- Rerouting ("Rerouting...") and the first post ("Starting navigation…") are not turns; the last step counts down to "0 min" ("You're
+  about there").
+
+### Tests
+
+`NavGuideRecordedTest` (every captured row), `TripTalkTest` (phrases, answers, facts line), `MapsLiveTripVoiceTest` (end to end:
+Maps' notification → NavWatch → GoogleNavSight as CockpitApp wires it → MegController → grammar → planner → what she says, from six
+device states), and `MapsEverydayVoiceTest.onTheOpenMapHowLongLeftAndTheNextTurnComeFromItsOwnRoute`. Driver tasks 20–25 are in
+[maps-daily.md](maps-daily.md).
+
+### Touched outside maps (added only, nothing reordered)
+
+- `voice/core/MegCommand.kt`: `TripAsk`. `ActForms.kt`: `TripAsk` is never a model act. `LocalGrammar.kt`: `TripPhrases` last in
+  `talk()`. `Planner.kt`: the `TripAsk` branch, `PlanContext.maps`, and `AddStop` with no trip of hers but a Maps route.
+- `voice/core/MegBrain.kt`: `BrainFacts.maps`. `MegHarness.kt`: one line for it.
+- `voice/android/MegController.kt`: `MegHost.mapsSight` and `MegNavigator.guide`, both with defaults. `MegKnows.kt`: the sight, the
+  trip ending, the facts line.
+- `CockpitApp.kt`: the host's `mapsSight = GoogleNavSight.of(ctx)`.
+- No change to `ScreenContract.kt`.
+
+- **Merged media's round (95ab8bf)** into the same Meg files: both sets of additions kept; `TripPhrases` comes before media's
+  `MediaPhrases` in `talk()`. "How much is left" / "kitna baaki hai", which media left out, are `TripQuestion.Left`: the trip while
+  a map guides, the song's time left (media's answer) when one plays and no route does (`TripPlan`).
+
+### For team Meg
+
+- "how many km left" stays the car's range (CarTalk matches "km left" anywhere): during a route a driver may mean the route.
+- "X on the way" is always a stop: "is there traffic on the way" asked to add a stop called "traffic".
+- With Maps guiding a route she did not start, "find a petrol pump" still opens a Maps search, which may take the driver out of
+  navigation. Searching along the route would be better.

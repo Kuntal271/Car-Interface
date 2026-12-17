@@ -31,6 +31,13 @@ The chains:
 | 17 | Google Maps' own turn card while Google Maps navigates | | SplitEverydayTest.googleMapsCardOpensGoogleMaps; NavGuideTest; NavWatchTest |
 | 18 | Pinch zoom, the zoom buttons, Recentre | | SplitEverydayTest.zoomAndRecentre (buttons, Recentre); pinch, drag and rotate are MapLibre's own gestures on the GPU view, which the JVM cannot run, so they are on the S24 checklist in maps.md |
 | 19 | Day and night | | SplitShots 14 (picture); MapLibreSurface review (one drawing effect, a style change never touches the old style) |
+| 20 | "How long left?", "aur kitna time lagega", "when will we reach", "how far", on a route the driver started in Google Maps by hand | Maps navigating; notification access on; Meg started nothing | MapsLiveTripVoiceTest.aRouteStartedInMapsByHandIsKnownAndAnsweredOffline; TripTalkTest |
+| 21 | "Agla turn kahan hai", "whats my next turn" (the apostrophe dropped by the recogniser), and while Maps reroutes | Maps 2026 layout (turn and distance in the title, only "Arrive 9:41 pm" below) | MapsLiveTripVoiceTest.maps2026LayoutAndHinglishWithTheSmallWordsDropped; NavGuideRecordedTest |
+| 22 | The same questions on the cockpit's own open map | open map guiding | MapsEverydayVoiceTest.onTheOpenMapHowLongLeftAndTheNextTurnComeFromItsOwnRoute |
+| 23 | Arriving, or ending the route in Google Maps: Meg's trip ends with it | Meg started the route; Maps removes its notification | MapsLiveTripVoiceTest.herTripEndsWhenMapsTakesItsNavigationDown |
+| 24 | Chatting with Meg mid-route ("is the traffic bad ahead"): the model is told the live route; "add a petrol pump on the way" on a route she did not start | Maps navigating | MapsLiveTripVoiceTest.theChatModelKnowsTheLiveRouteSheDidNotStart |
+| 25 | The same questions without Notification access, and in the plain phone demo (no listener): she says she cannot see Maps' route, never a number | access off; demo build | MapsLiveTripVoiceTest.withoutNotificationAccessSheSaysSoAndNeverGuesses, thePlainDemoBuildHasNoListenerAndSaysSo |
+| 26 | "How much is left", "kitna baaki hai": the trip while a map guides, the song otherwise (media left these to maps) | Maps navigating, or music playing with no route | TripTalkTest.howMuchIsLeftIsTheTripWhileAMapGuidesElseTheSong |
 
 ## What the real services taught us
 
@@ -42,3 +49,15 @@ The chains:
 - **"airport"** from Bengaluru answered Kerala, Helsinki and Hong Kong when the box was only a bias (fixed by the lead, 2dafad7).
 - **No position at all** (permission off, never a fix): a world-wide "airport" could be in another country. A spoken trip then goes to
   Google Maps, which finds the car itself, and Meg says so.
+
+## What real Google Maps notifications taught us (screen-control round)
+
+Tested against 43 captured notifications that other open-source projects published (`app/src/test/resources/maps/notifications`,
+each row with its source; Bengaluru drives in Indian English among them; no Hindi capture has been published).
+
+- **Maps writes a no-break space before every unit** ("260\u00a0m") and a narrow one before am/pm. The turn card's distance never
+  matched on a real phone: "260 m · Turn right onto X" came out as the instruction with no distance. Fixed.
+- **Maps' 2026 layout** puts the distance and the turn together in the title ("260 m · Turn right onto X") and only the arrival time
+  below ("Arrive 5:41 pm"): no minutes or distance left. Meg says what it shows ("Google Maps only shows the arrival: around 5:41 PM").
+- **The older layout** gives "9 min · 3.0 km · 17:02 ETA", up to "23 hr 33 min"; the last step counts down to "0 min".
+- **A route ends by its notification being removed**, never replaced by an "arrived" one. Traffic alerts are separate, not ongoing.

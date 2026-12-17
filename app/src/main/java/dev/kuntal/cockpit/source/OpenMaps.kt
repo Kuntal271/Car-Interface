@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Navigator
+import dev.kuntal.cockpit.data.RouteWords
 import dev.kuntal.cockpit.voice.android.MegNavigator
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.SpeedUnit
@@ -119,4 +121,22 @@ class OpenMapsNavigator(
     override fun stop() { if (nav.isInitialized()) nav.value.stop() }
 
     override val active: Boolean? get() = if (nav.isInitialized()) nav.value.state.value != NavState.Idle else null
+
+    /** The route it is guiding, as Meg is told it: the next turn and the time and distance left ("12 min · 4.5 km"). */
+    override val guide: NavGuide? get() = if (nav.isInitialized()) guideOf(nav.value.state.value) else null
+}
+
+/** A guided route as a [NavGuide] (the same shape as Google Maps' notification), or null when nothing is being guided. */
+internal fun guideOf(state: NavState): NavGuide? {
+    val g = state as? NavState.Guiding ?: return null
+    val p = g.progress
+    val step = p?.next ?: g.route.steps.firstOrNull()
+    val instruction = step?.instruction?.takeIf { it.isNotBlank() } ?: "Head to ${g.route.to.name}"
+    val leftM = p?.leftM ?: g.route.lengthM
+    val leftS = p?.leftS ?: g.route.durationS
+    return NavGuide(
+        instruction = instruction,
+        distance = p?.let { RouteWords.distance(it.toNextM) },
+        eta = listOf(RouteWords.duration(leftS), RouteWords.distance(leftM)).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { null },
+    )
 }
