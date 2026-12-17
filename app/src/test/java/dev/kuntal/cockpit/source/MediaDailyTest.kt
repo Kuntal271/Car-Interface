@@ -11,6 +11,7 @@ import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.kuntal.cockpit.data.CockpitData
+import dev.kuntal.cockpit.data.MediaFacts
 import dev.kuntal.cockpit.data.MegMedia
 import dev.kuntal.cockpit.data.MemoryTripStore
 import dev.kuntal.cockpit.data.PlayerActions
@@ -298,6 +299,63 @@ class MediaDailyTest {
         val m = source(p)
         m.seekTo(10_000)
         assertEquals(268_000L, p.sent("seekTo").single().second.last())
+    }
+
+    // ---- "what's playing", "what's next", "which app", from the real session (docs/teams/media-daily.md 24-28) ---------------------
+
+    private fun asked(text: String, m: SessionMediaSource): String {
+        val p = LocalGrammar.parse(text) ?: error("not understood: $text")
+        val out = dev.kuntal.cockpit.voice.core.Planner.plan(p.command, dev.kuntal.cockpit.voice.core.PlanContext(p.lang, playing = { MediaFacts.of(m) }))
+        return (out as dev.kuntal.cockpit.voice.core.Outcome.Say).says
+    }
+
+    @Test fun `YouTube Music with its queue - what's playing, which app, what's next and how much is left`() = runTest {
+        YtmFixtures.install(ctx, YtmFixtures.YTM, "YouTube Music")
+        val p = ytm(state = YtmFixtures.state(posMs = 74_000, activeItem = 1))
+        val m = source(p)
+        callbackOf(p).onQueueChanged(YtmFixtures.ytmQueue().toMutableList())
+        assertEquals("Kesariya by Pritam, Arijit Singh, on YouTube Music.", asked("what's playing", m))
+        assertEquals("It's playing on YouTube Music.", asked("which app is this", m))
+        assertEquals("Next is Raabta by Arijit Singh.", asked("umm what's next", m))
+        assertEquals("Agla gaana Raabta, Arijit Singh hai.", asked("agla gaana kaunsa hai", m))
+        assertEquals("3 minutes 14 seconds left.", asked("how much of this song is left", m))
+    }
+
+    @Test fun `Spotify without a queue is named, and what's next is not guessed`() = runTest {
+        YtmFixtures.install(ctx, YtmFixtures.SPOTIFY, "Spotify")
+        val sp = FakePlayer.of(
+            ctx, YtmFixtures.SPOTIFY, YtmFixtures.spotifySong(), YtmFixtures.state(actions = YtmFixtures.SPOTIFY_ACTIONS, custom = emptyList()),
+            ratingType = android.media.Rating.RATING_NONE,
+        )
+        val m = source(sp)
+        assertEquals("Spotify pe chal raha hai.", asked("kis app se chal raha hai", m))
+        assertEquals("It's playing on Spotify.", asked("which app is this", m))
+        assertEquals("Spotify doesn't share what's next.", asked("what's next", m))
+        assertEquals("That's Arijit Singh.", asked("who sings this", m))
+    }
+
+    @Test fun `Meg asking from her own thread, with the cockpit behind YouTube Music, gets the position as it is now`() = runTest {
+        val p = ytm(state = YtmFixtures.state(posMs = 60_000))
+        val m = source(p)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
+        var facts: dev.kuntal.cockpit.voice.core.PlayingFacts? = null
+        val t = Thread { facts = MediaFacts.of(m) }
+        t.start(); t.join()
+        assertEquals("Kesariya", facts!!.title)
+        assertTrue("about 90 s, not the 60 s last published: ${facts!!.positionSec}", facts!!.positionSec in 88..92)
+        assertEquals("her thread wrote nothing the screen reads", 60, m.state.value!!.positionSec)
+    }
+
+    @Test fun `no access, she says why and names no song`() = runTest {
+        access(false)
+        val m = source(ytm())
+        assertTrue(asked("what's playing", m).contains("notification access"))
+        assertTrue(MediaFacts.of(m).line().startsWith("unknown"))
+    }
+
+    @Test fun `nothing playing at all, in Hinglish`() = runTest {
+        val m = source()
+        assertEquals("Abhi kuch nahi chal raha.", asked("ye kaunsa gaana hai", m))
     }
 
     private fun callbackOf(p: FakePlayer) = shadowOf(p.controller).callbacks.single()

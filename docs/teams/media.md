@@ -106,6 +106,42 @@ Spotify sessions (`source/YtmFixtures.kt`). What it found and fixed:
 - **Ads are labelled "Ad".**
 - **"Skip 30 seconds" is understood locally** (one regex in Meg's grammar).
 
+## Meg full screen control round: a richer "what's playing"
+
+She now knows, and says offline in English and Hinglish:
+- what plays, and on which app (the session's package, named by its launcher label);
+- how much of the song is left (a live stream has no end);
+- what's next in the player's queue (a player that shares none is not given a made-up next song);
+- who sings it.
+
+- Phrases: `voice/core/MediaTalk.kt` (`MediaPhrases`), as speech recognition delivers them: "which app is this", "how much of this
+  song is left", "what's next", "who sings this", "ye kaunsa gaana hai", "kis app se chal raha hai", "agla gaana kaunsa hai",
+  "gaana kitna baaki hai", "singer kaun hai", and Devanagari. Phrases that could equally be about the trip or the fuel ("how much
+  is left", "kitna baaki hai") are left out on purpose.
+- Facts: `PlayingFacts` (voice/core, pure), built by `data/MediaFacts.kt` from the real source. Without a track it carries why:
+  no player, no notification access, a build without the listener, or the demo player (which she calls the demo, never the
+  driver's music).
+- Her chat model gets the whole picture in one line: "Kesariya by Pritam, Arijit Singh on YouTube Music, 1:14 of 4:28, paused;
+  next: Raabta by Arijit Singh". Without a track it gets why, so it never guesses a song.
+- Meg asks from her own thread: `SessionMediaSource.current()` there computes from the last thing the player said, without
+  writing the state the screens read. The cache is `@Volatile`.
+
+Tests: `data/MediaFactsTest.kt` (10, pure), and journeys 24-28 in `source/MediaDailyTest.kt` (Robolectric, recorded fixtures: a
+YouTube Music queue, Spotify without one).
+
+Gate in this container: the unit-test compile, `:app:detektDebug`, `:vehicle:detektMain`, `:vehicle:test`, `assembleDebug` and
+`assembleDemo` passed. Gradle's unit-test task and lint cannot run here (Maven 429 on the Robolectric runtime jar). Every test that
+needs no Robolectric was run on the JVM with JUnit's own runner on the compiled classes: 812 passed. The 9 that did not run were
+`PaletteContrastTest`, which needs Compose on that hand-made classpath; it is not touched here. The Robolectric tests, including
+the new journeys, are the lead's to run.
+
+Touched outside my area, by adding only:
+- `MegCommand.MediaQuery`, a Planner branch, `PlanContext.playing`;
+- `ActForms.of` (MediaQuery is never sent by the model);
+- `LocalGrammar.talk` (`?: MediaPhrases.parse(s)` at the end);
+- `MegCarHost.playingFacts()` (default null), `MegKnows` (passes it);
+- `MegCar.playing` / `playingFacts` (root).
+
 ## Still weak
 
 - Shuffle and repeat cannot be read from a player through the platform API; a player that was already shuffling shows off until

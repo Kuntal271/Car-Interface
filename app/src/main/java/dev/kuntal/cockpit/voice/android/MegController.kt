@@ -120,6 +120,8 @@ interface MegCarHost {
     fun drive(): DriveFacts? = null
     /** What the player is playing, for her chat ("Tum Hi Ho by Arijit Singh"). Called off the main thread; null when nothing. */
     fun playing(): String? = null
+    /** The same as plain values, for "what's playing", "what's next", "how much is left". Called off the main thread. */
+    fun playingFacts(): dev.kuntal.cockpit.voice.core.PlayingFacts? = null
 }
 
 /**

@@ -99,6 +99,8 @@ sealed interface MegCommand {
     data class ResetTrip(val confirmed: Boolean = false) : MegCommand
     /** "What's the time", "aaj kya date hai": the time, or with [date] the day and date. */
     data class Clock(val date: Boolean) : MegCommand
+    /** "What's playing", "which app is this", "how much is left", "what's next", "who sings this": answered from the player's session. */
+    data class MediaQuery(val ask: MediaAsk) : MegCommand
     /** "What's your name?": she says she is Meg. */
     data object Identity : MegCommand
     data object Cancel : MegCommand
