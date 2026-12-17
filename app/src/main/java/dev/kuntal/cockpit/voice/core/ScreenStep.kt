@@ -73,6 +73,8 @@ enum class ScreenWhy {
     NO_KEY,
     /** Screen control is set to parked only, and the car moves. */
     MOVING,
+    /** Screen control is set to parked only, and nothing tells the car's speed (no adapter, no GPS speed). */
+    NO_SPEED,
 }
 
 /**

@@ -273,6 +273,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // are the process's (one engine, one feed, whatever happens to the activity), so navigation carries on behind other apps.
     val openMaps = remember { lazy { OpenMaps.of(ctx) } }
     val gps = remember { GpsWhileShown(openMaps) }
+    // Screen control's "parked only" goes by the car's speed: the adapter's, else the GPS's, held while that setting is on (team maps)
+    val speedGps = rememberScreenSpeedGps(ctx, live, settings.screenSpeedGpsWanted())
     val splitMap = remember {
         lazy {
             val maps = openMaps.value
@@ -415,7 +417,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         // What Meg's chat is told about Cockpit itself: the screen in front and the settings (MegCar.kt, MegCockpit)
         override val cockpitScreen get() = vm.settings.flow.value.let { st -> MegCockpit.screen(screen.name, live.value, data, st.speedUnit, st.tempUnit) }
         override val cockpitSettings get() = vm.settings.flow.value.let { MegCockpit.settings(it, ThemeChoices.resolve(it.theme).name) }
-        override val speedKmh get() = MegCockpit.speedKmh(live.value)
+        override val speedKmh get() = dev.kuntal.cockpit.source.SpeedFeed.read(live.value, speedGps).kmh
+        override val speedSource get() = dev.kuntal.cockpit.source.SpeedFeed.read(live.value, speedGps).source
     }
     meg.host = host
     val megHooks = remember(meg) {

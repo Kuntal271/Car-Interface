@@ -61,6 +61,8 @@ class ScreenLoop(
     private fun blocked(): ScreenWhy? = when {
         !prefs().on || !hands.ready -> ScreenWhy.OFF
         moving() -> ScreenWhy.MOVING
+        // parked only, and nothing says the speed (no adapter, no GPS): she cannot tell parked from moving, so she does not go on
+        !prefs().whileMoving && driver.speedKmh() == null -> ScreenWhy.NO_SPEED
         else -> null
     }
 
@@ -69,6 +71,8 @@ class ScreenLoop(
         hands.touchedByDriver() -> ScreenWhy.TOUCHED
         !prefs().on -> ScreenWhy.OFF
         moving() -> ScreenWhy.MOVING
+        // parked only, and nothing says the speed (no adapter, no GPS): she cannot tell parked from moving, so she does not go on
+        !prefs().whileMoving && driver.speedKmh() == null -> ScreenWhy.NO_SPEED
         r.step >= MAX_STEPS -> ScreenWhy.STEP_CAP
         clock() - r.startMs >= MAX_MS -> ScreenWhy.TIME_CAP
         else -> null
