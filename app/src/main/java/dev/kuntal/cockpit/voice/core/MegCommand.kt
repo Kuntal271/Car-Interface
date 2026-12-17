@@ -71,6 +71,12 @@ sealed interface MegCommand {
     /** Two apps side by side; null names mean the last pair (Maps and YouTube Music until another is picked). */
     /** A page of Settings by its key ("display", "wake", "meg"...): "change the theme", "wake phrases". */
     data class OpenSettings(val page: String) : MegCommand
+    /** Screen control on or off, or allowed while the car moves; null leaves that one as it is (ADR-0016). */
+    data class ScreenSwitch(val on: Boolean? = null, val whileMoving: Boolean? = null) : MegCommand
+    /** "Block PhonePe" / "unblock Paytm": an app she never reads or touches. */
+    data class ScreenBlock(val name: String, val block: Boolean) : MegCommand
+    /** "Which apps are blocked". */
+    data object ScreenBlockedList : MegCommand
     /** "Switch to Midnight theme": the cockpit checks the name against its themes. */
     data class SetTheme(val name: String) : MegCommand
     /** An installed app by name; with [exact] only a label equal to it, else [otherwise] (the place "go to X" also means). */
@@ -93,6 +99,8 @@ sealed interface MegCommand {
     data class ResetTrip(val confirmed: Boolean = false) : MegCommand
     /** "What's the time", "aaj kya date hai": the time, or with [date] the day and date. */
     data class Clock(val date: Boolean) : MegCommand
+    /** "How long left", "kab pahunchenge", "what's my next turn": answered from the route the map is guiding ([MapsSight]). */
+    data class TripAsk(val what: TripQuestion) : MegCommand
     /** "What's playing", "which app is this", "how much is left", "what's next", "who sings this": answered from the player's session. */
     data class MediaQuery(val ask: MediaAsk) : MegCommand
     /** "What's your name?": she says she is Meg. */

@@ -139,6 +139,15 @@ object ScreenRuns {
     private val _run = MutableStateFlow<ScreenRun?>(null)
     val run: StateFlow<ScreenRun?> = _run
     @Volatile private var stopAsked = false
+    private val _hidden = MutableStateFlow(false)
+
+    /**
+     * True while [ScreenHands.picture] takes a screenshot: Android captures the whole display, overlays included, so the overlay
+     * hides itself (both windows) and the picture shows only the app. The hands set it, wait two frames, shoot, and clear it.
+     */
+    val hidden: StateFlow<Boolean> = _hidden
+
+    fun hide(on: Boolean) { _hidden.value = on }
 
     fun show(r: ScreenRun?) { _run.value = r }
 

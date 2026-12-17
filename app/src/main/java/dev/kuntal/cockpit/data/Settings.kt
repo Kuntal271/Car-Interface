@@ -80,6 +80,12 @@ data class Settings(
     val home: HomeLayout = HomeLayout(),       // Home's tiles, shortcuts and readings (Settings > Home)
     val engineStyle: EngineStyle = EngineStyle.Off,        // the synthetic engine note (Sound > Engine sound); off by default
     val engineVolume: Int = EngineSoundLevel.DEFAULT,      // its level, 0..100, on top of the media volume
+    // Meg's screen control (ADR-0016, Settings > Screen control): she may read and operate other apps, also while the car moves,
+    // never the blocked ones. [screenSeeded]: the first run's ticking of installed money apps is done (so an untick stays).
+    val screenControl: Boolean = true,
+    val screenWhileMoving: Boolean = true,
+    val screenBlocked: Set<String> = ScreenBlocking.DEFAULT_PKGS,
+    val screenSeeded: Boolean = false,
 ) {
     /** The adapter "Simulator off" returns to, or null when that is Bluetooth and no adapter has been chosen yet. */
     val realSource: SourceKind?
@@ -111,6 +117,7 @@ data class Settings(
             engineVolume = engineVolume.coerceIn(0, EngineSoundLevel.MAX),
             megVoice = megVoice.takeIf { it == CloudVoices.PHONE || CloudVoices.of(it) != null } ?: CloudVoices.DEFAULT,
             wakePhrases = WakePhrases.clean(wakePhrases),
+            screenBlocked = ScreenBlocking.clean(screenBlocked),
             splitLeft = cleanPkg(splitLeft, SPLIT_LEFT), splitRight = cleanPkg(splitRight, SPLIT_RIGHT),
         )
     }
@@ -127,9 +134,18 @@ data class Settings(
         "splitL" to splitLeft, "splitR" to splitRight, "nightLook" to nightLook.name,
         "homeTiles" to home.tilesText(), "homeLinks" to home.linksText(), "homeVitals" to home.vitalsText(),
         "engineStyle" to engineStyle.name, "engineVol" to engineVolume.toString(),
+        "screen" to screenControl.toString(), "screenMoving" to screenWhileMoving.toString(),
+        "screenBlocked" to ScreenBlocking.text(screenBlocked), "screenSeeded" to screenSeeded.toString(),
+        "schema" to SCHEMA.toString(),
     )
 
     companion object {
+        /**
+         * The stored form's version, written with every save. 2: screen control (ADR-0016). Every key still falls back on its own,
+         * so an older file reads as before with the new settings at their defaults; the number is there for a change a default
+         * cannot cover (a key renamed or a meaning changed).
+         */
+        const val SCHEMA = 2
         const val SPLIT_LEFT = "com.google.android.apps.maps"            // the first pair, before the owner picks one
         const val SPLIT_RIGHT = "com.google.android.apps.youtube.music"
         const val DEFAULT_HOST = "192.168.0.10"      // what most Wi-Fi ELM327 adapters answer on
@@ -200,6 +216,11 @@ data class Settings(
                 home = HomeLayout.parse(m["homeTiles"], m["homeLinks"], m["homeVitals"]),
                 engineStyle = m.enum("engineStyle", d.engineStyle),
                 engineVolume = m["engineVol"]?.toIntOrNull() ?: d.engineVolume,
+                screenControl = m.bool("screen", d.screenControl),
+                screenWhileMoving = m.bool("screenMoving", d.screenWhileMoving),
+                // missing: the defaults; written empty: the driver unticked every app, which stays so
+                screenBlocked = ScreenBlocking.parse(m["screenBlocked"]),
+                screenSeeded = m.bool("screenSeeded", d.screenSeeded),
             ).sanitized()
         }
     }

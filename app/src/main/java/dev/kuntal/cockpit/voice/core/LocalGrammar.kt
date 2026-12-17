@@ -11,7 +11,7 @@ object LocalGrammar {
 
     /** A command spoken at the top level of a turn, or null when the grammar does not know it. [lang]: pass it when already known. */
     fun parse(text: String, lang: Lang = detectLang(text)): Parsed? {
-        ScreenPhrases.parse(text)?.let { return Parsed(it, lang) }
+        ScreenTaskPhrases.parse(text)?.let { return Parsed(it, lang) }
         val s = normalize(text)
         if (s.isEmpty()) return null
         return rules(s)?.let { Parsed(songWithNow(text, s, it), lang) }
@@ -84,7 +84,7 @@ object LocalGrammar {
      */
     private fun talk(s: String): MegCommand? =
         ClockPhrases.parse(s) ?: MemoryPhrases.parse(s) ?: MessagePhrases.parse(s) ?: CarPhrases.parse(s) ?: ServicePhrases.parse(s) ?:
-            DrivePhrases.parse(s) ?: SplitPhrases.parse(s) ?: IdentityPhrases.parse(s) ?: MediaPhrases.parse(s)
+            DrivePhrases.parse(s) ?: SplitPhrases.parse(s) ?: IdentityPhrases.parse(s) ?: TripPhrases.parse(s) ?: MediaPhrases.parse(s)
 
     /** Then the ones that carry a name: a contact, a video, a place nearby, a song, a destination. */
     private fun places(s: String): MegCommand? {

@@ -156,6 +156,38 @@ one-time offer, about 12 lines); `voice/android/TaskLauncher.kt` (`UiStarts.bloc
 (SYSTEM_ALERT_WINDOW);
 `monkey/MonkeyHarness.kt` (`away(ms)`, 2 lines).
 
+## Screen control round: Meg's overlay while she works another app (ADR-0016)
+
+What the driver sees while Meg operates another app, from `ScreenRuns.run` (voice/core/ScreenContract.kt, not edited):
+
+- A pill across the top centre with the app's name, "Step 3 of 25" and the `doing` line; while she waits for a yes, an accent ring,
+  her question and "Say yes or no"; after Stop, "Stopping…" until the loop clears the run; nothing at all when no run is set.
+- A ring on `target` (screen pixels) that breathes, or stays still with reduced motion. It is placed by subtracting the overlay
+  window's own position on the screen (`ScreenRunLayout.toOverlay`), so a window below a status bar or beside a cutout still lands
+  on the item. Sizes follow the 1280 x 800 design scaled to the screen, as Cockpit's canvas is, so it reads alike on the head unit
+  and the S24.
+- Two windows of Cockpit's own over other apps (`ui/shell/ScreenRunWindow.kt`, TYPE_APPLICATION_OVERLAY, needs "Display over
+  other apps"): the pill and the ring in a full-screen window that is not touchable and not focusable (on Android 12+ drawn at the
+  highest opacity Android still lets touches through, so the S24 passes taps to the app below), and the Stop button alone in a
+  window exactly its size, the only touchable part, not focusable so the app keeps its keyboard. Stop calls `ScreenRuns.stop()`.
+- Colours from the driver's theme and night look (Theme.kt palettes through ThemeChoices; the sun decides an automatic look, as
+  there is no headlight signal outside the app); Stop is the palette's warn and onWarn.
+- Neither window is in what Meg reads: the contract says Cockpit's own windows are never in a ScreenLook. Core's service has to
+  skip them by package; core's tests should pin that (request below).
+
+Tests: `ui/voice/ScreenRunLayoutTest.kt` (pill and Stop on the head unit and the S24, the target mapping with an offset window),
+`ui/voice/ScreenRunOverlayTest.kt` (idle, running, asking, stopping and stopped; Stop reaches ScreenRuns and only once; the ring
+lands on the target at 1280 x 800 and at the S24's 2340 x 1080; every theme day and night; the windows' touch and focus flags and
+the Stop window's exact rectangle; nothing floats without the permission), `daily/DailyScreenRunTest.kt` (the everyday run end to
+end through the real app).
+
+Requests from this round:
+- **Core**: skip Cockpit's own windows (`dev.kuntal.cockpit*`, titles "Meg run" and "Meg stop") in `look()` and `picture()`, with a
+  test. If the overlay permission is missing, an accessibility overlay window (TYPE_ACCESSIBILITY_OVERLAY, from the service) could
+  host the same two composables: tell me if you want that and I will add a host for it.
+- **Meg**: clear `ScreenRuns.show(null)` when a run ends, however it ends (the overlay shows "Stopping…" until then), and set
+  `asking` with the question in `doing` while waiting for a yes.
+
 ## What is still weak
 
 - **Order-dependent Robolectric tests (fixed at the end)**: our UI classes failed only in the full suite, and in turn broke the

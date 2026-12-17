@@ -21,6 +21,35 @@ data class NavGuide(
     val etaLead: String? get() = eta?.split(" · ")?.firstOrNull()?.takeIf { it.isNotBlank() }
     val etaRest: String? get() = eta?.split(" · ")?.drop(1)?.joinToString(" · ")?.takeIf { it.isNotBlank() }
 
+    /** The time still to drive as Maps wrote it ("12 min", "1 hr 5 min", "12 मिनट"); null when the notification does not say. */
+    val timeLeft: String? get() = etaParts().firstNotNullOfOrNull { part ->
+        val found = (HOURS.findAll(part) + MINUTES.findAll(part)).toList()
+        if (found.isEmpty() || CLOCK.containsMatchIn(part)) null
+        else part.substring(found.minOf { it.range.first }, found.maxOf { it.range.last } + 1).trim()
+    }
+
+    /** [timeLeft] in whole minutes, for working out the arrival when Maps gives no clock time. */
+    val minutesLeft: Int? get() = timeLeft?.let { t ->
+        val h = HOURS.find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val m = MINUTES.find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        (h * MINUTES_PER_HOUR + m).takeIf { it > 0 }
+    }
+
+    /** The distance still to drive ("4.5 km"): the ETA line's distance, never the distance to the next turn. */
+    val distanceLeft: String? get() = etaParts().firstNotNullOfOrNull { part -> DIST.find(part)?.value?.trim() }
+
+    /** The arrival time as Maps wrote it ("9:41 PM", "21:41"), with am/pm in capitals. */
+    val arrival: String? get() = etaParts().firstNotNullOfOrNull { CLOCK.find(it)?.value }
+        ?.replace(Regex("""\s?([ap])\.?\s?m\.?$""", RegexOption.IGNORE_CASE)) { " " + it.groupValues[1].uppercase() + "M" }
+
+    private fun etaParts(): List<String> = eta?.split(" · ").orEmpty()
+
+    /** Maps is working out a new route ("Rerouting..."): there is no next turn yet. */
+    val rerouting: Boolean get() = instruction.startsWith("Rerouting", ignoreCase = true)
+
+    /** Maps' first post of a route ("Starting navigation…"), before it has a turn. */
+    val starting: Boolean get() = instruction.startsWith("Starting navigation", ignoreCase = true)
+
     companion object {
         const val MAPS = "com.google.android.apps.maps"
 
@@ -64,14 +93,19 @@ data class NavGuide(
             words("""\b(continue|straight|head)\b""") to Turn.Straight,
         )
 
-        private val SPACE = Regex("\\s+")
+        /** Maps writes "260\u00a0m" and "5:41\u202fpm": no-break and narrow spaces, which a plain \s does not match. */
+        private val SPACE = Regex("[\\s\u00a0\u2007\u2009\u202f]+")
         /** A distance: a number and a unit, Latin or Devanagari (Maps in Hindi writes मी / मीटर / किमी), not followed by more letters. */
         private val DIST = Regex(
             """(?<![\w.])\d+(?:[.,]\d+)?\s?(?:km|m|mi|ft|yd|किमी|कि\.मी\.|मीटर|मी)(?![\p{L}\p{M}])""", RegexOption.IGNORE_CASE,
         )
 
         /** An ETA: a clock time, a number of minutes or hours, or the word ETA / arrival. A lone "H" (H Block) or "Arrive" is not one. */
-        private val ETA = Regex("""\b(?:eta|arrival)\b|\d+\s?(?:min|mins|h|hr|hrs)\b|\d{1,2}:\d{2}""", RegexOption.IGNORE_CASE)
+        private val ETA = Regex("""\b(?:eta|arrival)\b|\d+\s?(?:min|mins|h|hr|hrs)\b|\d+\s?(?:मिनट|घंटे|घंटा)|\d{1,2}:\d{2}""", RegexOption.IGNORE_CASE)
+        private val HOURS = Regex("""(\d+)\s?(?:hours?|hrs?|h|घंटे|घंटा)(?![\p{L}\p{M}])""", RegexOption.IGNORE_CASE)
+        private val MINUTES = Regex("""(\d+)\s?(?:minutes?|mins?|मिनट)(?![\p{L}\p{M}])""", RegexOption.IGNORE_CASE)
+        private val CLOCK = Regex("""\d{1,2}:\d{2}(?:\s?[ap]\.?\s?m\.?(?![\p{L}]))?""", RegexOption.IGNORE_CASE)
+        private const val MINUTES_PER_HOUR = 60
         private val LEADING_NUMBER = Regex("""^\s*\d""")
     }
 }

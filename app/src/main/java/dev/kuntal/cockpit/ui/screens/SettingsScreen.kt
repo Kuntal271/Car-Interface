@@ -85,7 +85,8 @@ import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
 
 enum class SettingsPage(val label: String, val icon: Ic) {
-    Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Wake("Wake phrases", Ic.Bell), Notes("Meg's notes", Ic.Chat),
+    Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Wake("Wake phrases", Ic.Bell), Screen("Screen control", Ic.Grid),
+    Notes("Meg's notes", Ic.Chat),
     Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car),
     About("About", Ic.Flag),
     ;
@@ -93,7 +94,7 @@ enum class SettingsPage(val label: String, val icon: Ic) {
     companion object {
         /** The page Meg opens by its spoken key (voice/core SettingsPhrases: "display", "wake", "meg"...), or null. */
         fun byKey(key: String): SettingsPage? = when (key) {
-            "display" -> Display; "home" -> Home; "meg" -> Meg; "wake" -> Wake; "notes" -> Notes
+            "display" -> Display; "home" -> Home; "meg" -> Meg; "wake" -> Wake; "screen" -> Screen; "notes" -> Notes
             "connections" -> Connections; "vehicle" -> Vehicle; "about" -> About; else -> null
         }
     }
@@ -125,6 +126,7 @@ fun SettingsScreen(
             SettingsPage.Home -> HomePage(settings, onChange)
             SettingsPage.Meg -> MegPage(settings, onChange, meg)
             SettingsPage.Wake -> WakePage(settings, onChange)
+            SettingsPage.Screen -> ScreenControlPage(settings, onChange)
             SettingsPage.Notes -> NotesPage(meg)
             SettingsPage.Connections -> ConnectionsPage(settings, link, onChange)
             SettingsPage.Vehicle -> VehiclePage(settings, onChange)

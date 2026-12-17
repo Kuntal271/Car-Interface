@@ -6,21 +6,21 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The grammar of screen control ([ScreenPhrases]), on its own and through [LocalGrammar.parse]; and [ScreenAnswers], [ScreenCheck]. */
-class ScreenPhrasesTest {
+/** The grammar of screen control ([ScreenTaskPhrases]), on its own and through [LocalGrammar.parse]; and [ScreenAnswers], [ScreenCheck]. */
+class ScreenTaskPhrasesTest {
     @Test
     fun `in app colon task is a screen task in that app`() {
         val t = MegCommand.ScreenTask("reply to Rahul saying running late", "WhatsApp")
-        assertEquals(t, ScreenPhrases.parse("in WhatsApp: reply to Rahul saying running late"))
+        assertEquals(t, ScreenTaskPhrases.parse("in WhatsApp: reply to Rahul saying running late"))
         assertEquals(t, LocalGrammar.parse("in WhatsApp: reply to Rahul saying running late")?.command)
-        assertEquals(MegCommand.ScreenTask("play tum hi ho", "YouTube Music"), ScreenPhrases.parse("In YouTube Music : play tum hi ho"))
+        assertEquals(MegCommand.ScreenTask("play tum hi ho", "YouTube Music"), ScreenTaskPhrases.parse("In YouTube Music : play tum hi ho"))
     }
 
     @Test
     fun `on screen colon task has no app`() {
         val t = MegCommand.ScreenTask("play the next video", null)
-        assertEquals(t, ScreenPhrases.parse("on screen: play the next video"))
-        assertEquals(t, ScreenPhrases.parse("on the screen: play the next video"))
+        assertEquals(t, ScreenTaskPhrases.parse("on screen: play the next video"))
+        assertEquals(t, ScreenTaskPhrases.parse("on the screen: play the next video"))
         assertEquals(t, LocalGrammar.parse("on screen: play the next video")?.command)
     }
 
@@ -28,7 +28,7 @@ class ScreenPhrasesTest {
     fun `read the screen in its everyday forms`() {
         for (s in listOf("read the screen", "Read the screen.", "screen pe kya hai", "what's on the screen?", "Hey Meg, read the screen",
             "screen padho")) {
-            assertEquals(s, MegCommand.ReadScreen, ScreenPhrases.parse(s))
+            assertEquals(s, MegCommand.ReadScreen, ScreenTaskPhrases.parse(s))
             assertEquals(s, MegCommand.ReadScreen, LocalGrammar.parse(s)?.command)
         }
     }
@@ -36,10 +36,10 @@ class ScreenPhrasesTest {
     @Test
     fun `speech without the model's colon is never a screen task`() {
         for (s in listOf("in the evening play jazz", "in WhatsApp reply to Rahul", "on screen play the next video", "play jazz")) {
-            assertFalse(s, ScreenPhrases.parse(s) is MegCommand.ScreenTask)
+            assertFalse(s, ScreenTaskPhrases.parse(s) is MegCommand.ScreenTask)
             assertFalse(s, LocalGrammar.parse(s)?.command is MegCommand.ScreenTask)
         }
-        assertNotEquals(MegCommand.ReadScreen, ScreenPhrases.parse("read the news"))
+        assertNotEquals(MegCommand.ReadScreen, ScreenTaskPhrases.parse("read the news"))
     }
 
     @Test
@@ -83,11 +83,12 @@ class ScreenPhrasesTest {
     fun `the run's stop words do not swallow trip or song questions`() {
         val questions = listOf(
             "how much is left", "kitna bacha hai", "what's playing", "who sings this", "what's next", "how long is left in this song",
-            "stop the music", "bas ek gaana aur", "ruko zara navigation band karo",
+            "stop the music", "bas ek gaana aur", "ruko zara navigation band karo", "how far is it", "kitni der aur", "when do we reach",
+            "how much time is left", "agla turn kab hai",
         )
         for (q in questions) {
             org.junit.Assert.assertFalse(q, ScreenAnswers.stop(q))
-            org.junit.Assert.assertFalse(q, ScreenPhrases.parse(q) is MegCommand.ScreenTask || ScreenPhrases.parse(q) == MegCommand.ReadScreen)
+            org.junit.Assert.assertFalse(q, ScreenTaskPhrases.parse(q) is MegCommand.ScreenTask || ScreenTaskPhrases.parse(q) == MegCommand.ReadScreen)
         }
         for (s in listOf("stop", "Meg stop", "ruko", "bas", "bas karo")) org.junit.Assert.assertTrue(s, ScreenAnswers.stop(s))
     }

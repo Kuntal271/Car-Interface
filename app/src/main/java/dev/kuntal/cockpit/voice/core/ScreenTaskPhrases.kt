@@ -5,7 +5,7 @@ package dev.kuntal.cockpit.voice.core
  * "in <app>: <task>" ([ActForms]). The colon comes only from the model (speech recognition writes none), so a driver's "in the
  * evening play jazz" is never a screen task.
  */
-object ScreenPhrases {
+object ScreenTaskPhrases {
     private val TASK = Regex("""^\s*(?:on (?:the )?screen|in ([\p{L}\p{N} .&'+-]{1,40}?))\s*:\s*(\S.{1,299})$""", RegexOption.IGNORE_CASE)
     private val READ = setOf(
         "read the screen", "read screen", "read the screen to me", "read me the screen", "read out the screen", "read my screen",

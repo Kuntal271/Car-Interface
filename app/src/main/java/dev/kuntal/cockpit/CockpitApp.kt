@@ -374,10 +374,13 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val lastOpened = remember { booleanArrayOf(true) }               // what Meg's last "open ..." really did
     val host = object : MegHost {
         override val navigator get() = megNavigator
+        // Google Maps' route from its navigation notification (team maps), or why she cannot see it in this build
+        override val mapsSight get() = dev.kuntal.cockpit.source.GoogleNavSight.of(ctx)
         override val themeNames get() = ThemeChoices.all.map { it.name }
         // true only once the store holds it: what she says follows what the screen will draw
         override fun setTheme(name: String) = ThemeChoices.all.firstOrNull { it.name == name }
             ?.let { t -> vm.settings.update { it.copy(theme = t.id) }; vm.settings.flow.value.theme == t.id } ?: false
+        override val screenPrefs get() = vm.settings.flow.value.screenPrefs()
         override fun openScreen(screen: String) {
             wake()
             quick = false
@@ -453,6 +456,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         frontOffer = false; FrontAccess.markAsked(ctx)
         if (allow && !FrontAccess.openPage(ctx)) notice = "No such settings page on this unit"
     }
+    // Meg's run overlay over other apps (ADR-0016): follows ScreenRuns for the life of the process, started once from here
+    LaunchedEffect(Unit) { dev.kuntal.cockpit.ui.shell.ScreenRunWindow.start(ctx) }
     val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()     // only Standby keeps what it covers: see below
     LaunchedEffect(screen) { if (screen != Dest.Standby) Dest.entries.filter { it != screen }.forEach { screens.removeState(it.name) } }
     val palette = remember(settings.theme, nightColours) { ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it } }

@@ -44,6 +44,11 @@ sealed interface Effect {
     data class OpenApp(val pkg: String, val label: String) : Effect
     /** The theme called [name]; the cockpit says whether there is one. */
     data class SetTheme(val name: String) : Effect
+    /** Screen control's settings (ADR-0016): the cockpit changes them and says what they now are. */
+    data class ScreenSwitch(val on: Boolean?, val whileMoving: Boolean?) : Effect
+    /** [pkg] null: no app by that name, which is said after the build has been checked. */
+    data class ScreenBlock(val pkg: String?, val label: String, val block: Boolean) : Effect
+    data object ScreenBlockedList : Effect
 }
 
 /** A choice or yes/no Meg asks about, answered by voice. */
@@ -132,6 +137,8 @@ data class PlanContext(
     val press: PressureUnit = PressureUnit.BAR,
     /** The launchable apps, read only when an app is asked for by name ("open WhatsApp"). */
     val apps: () -> List<dev.kuntal.cockpit.data.AppEntry> = { emptyList() },
+    /** The route a map is guiding right now (the cockpit's own, else Google Maps'), read only when the trip is asked about. */
+    val maps: () -> MapsSight = { MapsSight.NoListener },
     /** What the player plays, read only when asked about ("what's playing", "what's next"); null = no player known. */
     val playing: () -> PlayingFacts? = { null },
 )
@@ -157,7 +164,9 @@ object Planner {
                 val nav = NavSession(cmd.query, titleCase(cmd.query))
                 Outcome.Done(listOf(navigateEffect(nav)), r.navigating(nav.label), nav = nav)
             }
-            is MegCommand.AddStop -> ctx.nav?.let { addStop(it, cmd.query, r) } ?: Outcome.Say(r.noTrip())
+            // A route Google Maps is guiding that she did not start is a trip all the same: "no trip running" would be false.
+            is MegCommand.AddStop -> ctx.nav?.let { addStop(it, cmd.query, r) }
+                ?: Outcome.Say(TripReplies(ctx.lang).notMine(ctx.maps()) ?: r.noTrip())
             MegCommand.AskDestination -> Outcome.Ask(r.whereTo(), r.hintWhereTo(), Question.Destination)
             // On a trip, "find a petrol pump" is a stop on the way; otherwise Maps lists the nearest ones and the driver picks.
             is MegCommand.FindNearby -> ctx.nav?.let { addStop(it, cmd.query, r) } ?: Outcome.Done(
@@ -187,6 +196,7 @@ object Planner {
             MegCommand.DriveReport -> Outcome.Say(DriveReplies(ctx.lang).report(ctx.drive()))
             // Who she is is hers to say in her own words when the chat is there; the plain line is for when it is not.
             MegCommand.Identity -> Outcome.Pass(IdentityPhrases.reply(ctx.lang))
+            is MegCommand.TripAsk -> TripPlan.plan(cmd.what, ctx)
             is MegCommand.ResetTrip -> if (cmd.confirmed) Outcome.Done(listOf(Effect.ResetTrip), r.tripReset())
                 else Outcome.Ask(r.resetTripAsk(), r.hintYesNo(), Question.Confirm(MegCommand.ResetTrip(confirmed = true), "Reset", "Keep it"))
             is MegCommand.Clock -> Outcome.Say(ClockReplies(ctx.lang).say(cmd.date, ctx.nowMs(), ctx.zone))
@@ -202,7 +212,8 @@ object Planner {
             is MegCommand.Forget -> Compound.forget(cmd, ctx)
             is MegCommand.Message -> Compound.message(cmd, ctx, r)
             is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
-            is MegCommand.OpenSettings, is MegCommand.SetTheme, is MegCommand.OpenApp -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
+            is MegCommand.OpenSettings, is MegCommand.SetTheme, is MegCommand.OpenApp, is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock,
+            MegCommand.ScreenBlockedList -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
             // "Yes", "the second one" with no question asked: most likely an answer to something she said in the chat.
             MegCommand.Yes, is MegCommand.Pick -> Outcome.Pass(r.notSure())
