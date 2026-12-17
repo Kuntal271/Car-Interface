@@ -70,7 +70,11 @@ object ScreenRunWindow {
     fun start(ctx: Context) {
         if (scope != null) return
         val app = ctx.applicationContext
-        scope = MainScope().also { s -> s.launch { ScreenRuns.run.collect { r -> if (r == null) hide() else show(app, r) } } }
+        scope = MainScope().also { s ->
+            s.launch { ScreenRuns.run.collect { r -> if (r == null) hide() else show(app, r) } }
+            // while Meg's screenshot is taken both windows draw nothing (takeScreenshot captures the whole display), then come back
+            s.launch { ScreenRuns.hidden.collect { h -> windows?.blank(h) } }
+        }
     }
 
     /** Stops following and closes the windows: each test starts from nothing (the process-wide state would carry over). */
@@ -86,6 +90,7 @@ object ScreenRunWindow {
             Windows.open(ctx) ?: return
         }.also { windows = it }
         w.run.value = run
+        w.blank(ScreenRuns.hidden.value)
         _showing.value = true
     }
 
@@ -100,6 +105,13 @@ object ScreenRunWindow {
         private val wm: WindowManager, private val info: View, private val stop: View, private val owner: OverlayOwner,
         val run: MutableState<ScreenRun?>,
     ) {
+        /** Draws nothing while [on] (the windows stay attached): set from the next frame, well inside the screenshot's wait. */
+        fun blank(on: Boolean) {
+            val v = if (on) View.INVISIBLE else View.VISIBLE
+            info.visibility = v
+            stop.visibility = v
+        }
+
         fun close() {
             runCatching { wm.removeView(stop) }
             runCatching { wm.removeView(info) }
