@@ -127,6 +127,8 @@ data class PlanContext(
     val press: PressureUnit = PressureUnit.BAR,
     /** The launchable apps, read only when an app is asked for by name ("open WhatsApp"). */
     val apps: () -> List<dev.kuntal.cockpit.data.AppEntry> = { emptyList() },
+    /** The route a map is guiding right now (the cockpit's own, else Google Maps'), read only when the trip is asked about. */
+    val maps: () -> MapsSight = { MapsSight.NoListener },
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -150,7 +152,9 @@ object Planner {
                 val nav = NavSession(cmd.query, titleCase(cmd.query))
                 Outcome.Done(listOf(navigateEffect(nav)), r.navigating(nav.label), nav = nav)
             }
-            is MegCommand.AddStop -> ctx.nav?.let { addStop(it, cmd.query, r) } ?: Outcome.Say(r.noTrip())
+            // A route Google Maps is guiding that she did not start is a trip all the same: "no trip running" would be false.
+            is MegCommand.AddStop -> ctx.nav?.let { addStop(it, cmd.query, r) }
+                ?: Outcome.Say(TripReplies(ctx.lang).notMine(ctx.maps()) ?: r.noTrip())
             MegCommand.AskDestination -> Outcome.Ask(r.whereTo(), r.hintWhereTo(), Question.Destination)
             // On a trip, "find a petrol pump" is a stop on the way; otherwise Maps lists the nearest ones and the driver picks.
             is MegCommand.FindNearby -> ctx.nav?.let { addStop(it, cmd.query, r) } ?: Outcome.Done(
@@ -180,6 +184,7 @@ object Planner {
             MegCommand.DriveReport -> Outcome.Say(DriveReplies(ctx.lang).report(ctx.drive()))
             // Who she is is hers to say in her own words when the chat is there; the plain line is for when it is not.
             MegCommand.Identity -> Outcome.Pass(IdentityPhrases.reply(ctx.lang))
+            is MegCommand.TripAsk -> Outcome.Say(TripReplies(ctx.lang).answer(cmd.what, ctx.maps(), ctx.inAppNav, ctx.nav, ctx.nowMs(), ctx.zone))
             is MegCommand.ResetTrip -> if (cmd.confirmed) Outcome.Done(listOf(Effect.ResetTrip), r.tripReset())
                 else Outcome.Ask(r.resetTripAsk(), r.hintYesNo(), Question.Confirm(MegCommand.ResetTrip(confirmed = true), "Reset", "Keep it"))
             is MegCommand.Clock -> Outcome.Say(ClockReplies(ctx.lang).say(cmd.date, ctx.nowMs(), ctx.zone))

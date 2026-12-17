@@ -9,10 +9,12 @@ import dev.kuntal.cockpit.data.NavStart
 import dev.kuntal.cockpit.voice.core.BrainFacts
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.MAX_VOLUME_DEFAULT
+import dev.kuntal.cockpit.voice.core.MapsSight
 import dev.kuntal.cockpit.voice.core.MegHarness
 import dev.kuntal.cockpit.voice.core.NavSession
 import dev.kuntal.cockpit.voice.core.Outcome
 import dev.kuntal.cockpit.voice.core.PlanContext
+import dev.kuntal.cockpit.voice.core.TripFacts
 import java.util.Random
 import java.util.TimeZone
 
@@ -22,7 +24,7 @@ import java.util.TimeZone
  */
 class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
     private val settings = SettingsStore.get(ctx)
-    /** The trip she started; a guess when the cockpit has no map of its own (Google Maps never says when a route ends). */
+    /** The trip she started. It ends when the cockpit's map stops guiding, or Google Maps takes its navigation notification down. */
     var nav: NavSession? = null
         private set
     /** Her notes and the navigations she started (for routines): files of the app's own, on the unit. */
@@ -37,6 +39,8 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
         val h = host()
         // Her idea of the trip was a guess that never learnt when the route ended: the cockpit's own map knows, so it wins.
         if (h?.navigator?.active == false) nav = null
+        val sight = sight(h)
+        if (ended(h, sight)) nav = null
         val s = settings.flow.value
         return PlanContext(
             lang, contacts = { ContactsReader.read(ctx) }, apps = { InstalledApps.query(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
@@ -44,17 +48,21 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
             memos = { memos.all() }, nowMs = { System.currentTimeMillis() }, zone = TimeZone.getDefault().id,
             temp = s.tempUnit, dist = s.speedUnit, inAppNav = h?.navigator != null, volumeLevel = h?.volumeLevel,
             contactsAllowed = ContactsReader.granted(ctx), press = s.pressureUnit,  // refused contacts: "call Mom" says so
+            maps = { sight },
         )
     }
 
     /** What she knows when she chats. Off the main thread: the car's readings may be read from the vehicle source. */
     fun facts(): BrainFacts {
         val h = host()
+        val sight = sight(h)
+        val trip = nav.takeUnless { ended(h, sight) }            // over, though no turn has been planned since
         val s = settings.flow.value
         return BrainFacts(
             time = MegHarness.now(System.currentTimeMillis(), TimeZone.getDefault().id),
-            car = h?.car(), nav = nav, memos = memos.all(), seed = sparks.nextInt(), playing = h?.playing(), world = world.sentence(),
+            car = h?.car(), nav = trip, memos = memos.all(), seed = sparks.nextInt(), playing = h?.playing(), world = world.sentence(),
             temp = s.tempUnit, dist = s.speedUnit,
+            maps = TripFacts.line(sight),
         )
     }
 
@@ -68,5 +76,20 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
     fun started(n: NavSession) {
         if (n.stops.isEmpty() && n != nav) navLog.add(NavStart(System.currentTimeMillis(), n.destination, n.label))
         nav = n
+        navAt = System.currentTimeMillis()
     }
+
+    /** When she last started a trip: Google Maps taking a route down after that ends it. */
+    @Volatile private var navAt = 0L
+
+    /** The route being guided: the cockpit's own map's when it is guiding, else what Google Maps' navigation notification shows. */
+    private fun sight(h: MegHost?): MapsSight =
+        h?.navigator?.guide?.let { MapsSight.Live(it, own = true) } ?: h?.mapsSight ?: MapsSight.NoListener
+
+    /**
+     * Her trip is over: Google Maps' navigation notification went away after she started it (arrived, or ended in Maps), and the
+     * cockpit's own map is not guiding it. Before, she guessed: Maps never says when a route ends, but its notification does.
+     */
+    private fun ended(h: MegHost?, sight: MapsSight): Boolean =
+        sight is MapsSight.Idle && (sight.endedAtMs ?: 0L) > navAt && h?.navigator?.active != true
 }

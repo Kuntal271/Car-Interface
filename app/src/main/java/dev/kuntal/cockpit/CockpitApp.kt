@@ -374,6 +374,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val lastOpened = remember { booleanArrayOf(true) }               // what Meg's last "open ..." really did
     val host = object : MegHost {
         override val navigator get() = megNavigator
+        // Google Maps' route from its navigation notification (team maps), or why she cannot see it in this build
+        override val mapsSight get() = dev.kuntal.cockpit.source.GoogleNavSight.of(ctx)
         override val themeNames get() = ThemeChoices.all.map { it.name }
         // true only once the store holds it: what she says follows what the screen will draw
         override fun setTheme(name: String) = ThemeChoices.all.firstOrNull { it.name == name }

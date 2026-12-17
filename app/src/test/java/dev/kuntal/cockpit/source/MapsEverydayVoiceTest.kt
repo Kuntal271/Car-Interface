@@ -230,6 +230,19 @@ class MapsEverydayVoiceTest {
         assertTrue("never the whole world from Bengaluru", asked.first().contains("bounded=1"))
     }
 
+    @Test fun onTheOpenMapHowLongLeftAndTheNextTurnComeFromItsOwnRoute() {
+        inBengaluru()
+        say("navigate to the airport")
+        val left = say("aur kitna time lagega")
+        assertTrue(left, Regex("""^Lagbhag (\d+ h )?\d+ min aur\. \d{1,2}:\d{2} [AP]M tak pahunch jayenge\.$""").matches(left))
+        val far = say("how far is it")
+        assertTrue(far, Regex("""^\d+(\.\d)? km to go, about .+\.$""").matches(far))
+        val next = say("whats my next turn")
+        assertTrue(next, next.startsWith("In "))
+        assertTrue("the grammar answered, offline: ${brain.asked}", brain.asked.isEmpty())
+        assertEquals("Kempegowda International Airport", guidingTo())
+    }
+
     @Test fun takeMeToMgRoadPlease() {
         inBengaluru()
         say("take me to MG road please")

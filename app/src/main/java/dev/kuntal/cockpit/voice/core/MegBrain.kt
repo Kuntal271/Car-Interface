@@ -28,6 +28,8 @@ data class BrainFacts(
     /** The units the screens show: the car's readings are given in them. */
     val temp: TempUnit = TempUnit.C,
     val dist: SpeedUnit = SpeedUnit.KMH,
+    /** The route a map is guiding, or that Google Maps' cannot be seen ([TripFacts.line]); null when the host cannot tell. */
+    val maps: String? = null,
     /** Picks the fresh angle she gets for a joke this time ([MegHarness.spark]): any number, new for every request. */
     val seed: Int = 0,
 )

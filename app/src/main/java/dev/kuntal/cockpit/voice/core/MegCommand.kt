@@ -93,6 +93,8 @@ sealed interface MegCommand {
     data class ResetTrip(val confirmed: Boolean = false) : MegCommand
     /** "What's the time", "aaj kya date hai": the time, or with [date] the day and date. */
     data class Clock(val date: Boolean) : MegCommand
+    /** "How long left", "kab pahunchenge", "what's my next turn": answered from the route the map is guiding ([MapsSight]). */
+    data class TripAsk(val what: TripQuestion) : MegCommand
     /** "What's your name?": she says she is Meg. */
     data object Identity : MegCommand
     data object Cancel : MegCommand
