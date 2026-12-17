@@ -140,6 +140,17 @@ class ScreenReaderTest {
         assertEquals(WA, hands.look()!!.pkg)
     }
 
+    @Test fun `Meg's run overlay windows are skipped by their titles, whatever package they report`() {
+        val run = UiWindow(WindowType.APP, N(pkg = "android", text = "Step 2 of 12"), Box(0, 0, 1280, 800), title = "Meg run")
+        val stop = UiWindow(WindowType.APP, N(pkg = "android", cls = "android.widget.Button", text = "Stop", clickable = true), Box(1100, 700, 1280, 800), title = "Meg stop")
+        driver.wins = listOf(stop, run, app(chat))
+        val look = hands.look()!!
+        assertEquals(WA, look.pkg)
+        assertTrue("nothing of the overlay is shown: ${look.items.map { it.label }}", look.items.none { it.label == "Stop" || it.label == "Step 2 of 12" })
+        assertNotNull(hands.picture())
+        assertNull("an act chosen on the chat is not refused because the overlay is in front", hands.act(ScreenAct.Back, look))
+    }
+
     @Test fun `only Cockpit on screen gives no look at all`() {
         driver.wins = listOf(app(N(pkg = OWN, text = "Home")))
         assertNull(hands.look())

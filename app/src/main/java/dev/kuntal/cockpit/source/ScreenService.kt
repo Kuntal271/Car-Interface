@@ -75,7 +75,7 @@ class ScreenService : AccessibilityService() {
         override fun windows(): List<UiWindow> = try {
             windows.sortedByDescending { it.layer }.map { w ->
                 val r = Rect().also(w::getBoundsInScreen)
-                UiWindow(typeOf(w.type), w.root?.let(::A11yNode), Box(r.left, r.top, r.right, r.bottom))
+                UiWindow(typeOf(w.type), w.root?.let(::A11yNode), Box(r.left, r.top, r.right, r.bottom), w.title?.toString())
             }
         } catch (_: SecurityException) { emptyList() }
 

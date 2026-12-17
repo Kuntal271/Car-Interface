@@ -45,8 +45,8 @@ interface UiNode {
 
 enum class NodeAction { CLICK, SET_TEXT, IME_ENTER, SCROLL_FORWARD, SCROLL_BACKWARD }
 
-/** One window on screen, front-most first in [ScreenDriver.windows]. */
-data class UiWindow(val type: WindowType, val root: UiNode?, val box: Box)
+/** One window on screen, front-most first in [ScreenDriver.windows]. [title]: the window's title, when Android gives one. */
+data class UiWindow(val type: WindowType, val root: UiNode?, val box: Box, val title: String? = null)
 
 enum class WindowType { APP, SYSTEM, INPUT_METHOD, OVERLAY, OTHER }
 
@@ -180,6 +180,8 @@ class ScreenReader(
     }
 
     companion object {
+        /** The titles of Meg's own overlay windows during a run (team home's): never read, never acted in. */
+        val OVERLAY_TITLES = setOf("Meg run", "Meg stop")
         const val OWN_ACT_MS = 800L
         private const val LONG_AGO = Long.MIN_VALUE / 2
         const val QUIET_MS = 400L
@@ -191,9 +193,13 @@ class ScreenReader(
     }
 }
 
-/** The app in front: the first application window that is not Cockpit's own (the overlay, the launcher behind Maps). */
-private fun ScreenDriver.front(own: Set<String>): UiNode? =
-    windows().firstOrNull { it.type == WindowType.APP && it.root?.pkg.let { p -> p != null && p !in own } }?.root
+/**
+ * The app in front: the first application window that is not Cockpit's own (the launcher behind Maps) and not Meg's run overlay
+ * ("Meg run", "Meg stop": home's windows over the app she works, known by their titles whatever package Android reports for them).
+ */
+private fun ScreenDriver.front(own: Set<String>): UiNode? = windows().firstOrNull { w ->
+    w.type == WindowType.APP && w.title !in ScreenReader.OVERLAY_TITLES && w.root?.pkg.let { p -> p != null && p !in own }
+}?.root
 
 /** Something can be done to it. */
 private val UiNode.actionable: Boolean get() = clickable || editable || scrollable || checkable
