@@ -236,7 +236,8 @@ a probe at its start showed no attached window, no panel follower, Meg idle, but
 followers are tied to Cockpit's composition (CockpitApp's DisposableEffects start them and `stop()` them, closing every window);
 the panel's follower rebinds when given another Meg. The same bug on a device: an activity recreated while the process lived kept
 following the first activity's Meg. Measured, full unit suite alone (--max-workers=1) on 8f24227 + this work: before the fix,
-1247 s in all, QuickPanelLayoutTest 900 s; with the panel follower fixed only, 914 s and 571 s; with both (see the push message).
+1247 s in all, QuickPanelLayoutTest 900 s; with the panel follower fixed only, 914 s and 571 s; with both, 339 s and 0.13 s
+(1787 tests, 0 failures).
 Tests: `MegPanelWindowTest.stopClosesTheWindowsAndEndsTheFollower`, `aNewMegIsFollowedNeverTheOldOne`,
 `startingAgainWithTheSameMegKeepsOneFollower`, `DailyMegPanelTest.aDestroyedScreenLeavesNoPanelAndNoFollower`,
 `aRecreatedScreenFollowsMegAgain`, `DailyScreenRunTest.aDestroyedScreenLeavesNoRunWindowAndNoFollower`.
