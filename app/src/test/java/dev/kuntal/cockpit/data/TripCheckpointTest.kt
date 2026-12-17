@@ -1,0 +1,220 @@
+package dev.kuntal.cockpit.data
+
+import dev.kuntal.cockpit.testing.FakeVehicleSource
+import dev.kuntal.cockpit.testing.virtualClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/**
+ * The trip in progress through a killed process (ADR-0008 part 4): the real hub, recorder, trips file and checkpoint file, a fake
+ * adapter and a virtual clock. A "process" is a scope that is cancelled without any goodbye (no flush, no "trip ended"), and the
+ * next one is a new hub over the same two files, as Android starting the app again.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TripCheckpointTest {
+    @get:Rule val dir = TemporaryFolder()
+    private val adapter = Settings(source = SourceKind.ObdTcp, tcpHost = "192.168.0.10")
+    private val tripsFile by lazy { dir.newFile("trips.tsv") }
+    private val openFile by lazy { java.io.File(dir.root, "trip-open.txt") }
+    private val bad = mutableListOf<String>()
+
+    /** The wall clock: a real date, plus the virtual time, plus [jump] (a night, a clock not yet set). */
+    private var jump = 0L
+    private fun TestScope.wall() = DAY + testScheduler.currentTime + jump
+
+    private val alive = mutableListOf<Job>()
+
+    /** runTest, and every process still running killed at the end: an endless adapter left running kept the virtual clock busy. */
+    private fun drive(body: suspend TestScope.() -> Unit) = runTest {
+        try { body() } finally { alive.forEach { it.cancel() } }
+    }
+
+    private inner class Process(val hub: VehicleHub, val job: Job, val trips: FileTripStore) {
+        fun kill() = job.cancel()
+        val tripA: TripState get() = hub.states.replayCache.last().trip
+    }
+
+    /** One run of the app: a new hub over the same files, driven by [src]. */
+    private fun TestScope.start(src: FakeVehicleSource, settings: Settings = adapter): Process {
+        val job = Job().also { alive += it }
+        val life = CoroutineScope(coroutineContext + job)
+        val trips = FileTripStore(tripsFile)
+        val hub = VehicleHub(
+            life, MutableStateFlow(settings),
+            { s, a -> VehicleRepository(src, simulated = s.source == SourceKind.Simulator, startTrip = a).states() }, trips,
+            StandardTestDispatcher(testScheduler),
+            recorder = TripRecorder(wallNow = { wall() }, nextId = { wall() }),
+            checkpoints = TripCheckpointStore(openFile) { bad += it }, wallNow = { wall() },
+        )
+        life.launch { hub.states.collect { } }                     // a screen watching
+        return Process(hub, job, trips)
+    }
+
+    private suspend fun TestScope.pass(ms: Long) { advanceTimeBy(ms); runCurrent() }
+
+    private fun history() = FileTripStore(tripsFile).all()
+
+    @Test fun `killed mid-drive and reopened within a minute - the trip shows the same distance and keeps counting, one trip in the history`() = drive {
+        var kmh = 60.0
+        val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { kmh }))
+        pass(10 * 60_000L)
+        val before = first.tripA.distanceKm
+        assertTrue("10 min at 60: $before km", before in 9.8..10.1)
+        val firstId = history().single().id                         // the car team's few-minute checkpoint is in the history already
+        first.kill()
+
+        pass(45_000)                                                 // Android restarts the app 45 s later
+        val second = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { kmh }))
+        pass(3_000)
+        assertEquals("Trip A goes on from where it was, nothing lost or doubled", before, second.tripA.distanceKm, 0.1)
+        pass(5 * 60_000L)
+        assertEquals("and keeps counting", before + 5.0, second.tripA.distanceKm, 0.1)
+
+        kmh = 0.0
+        pass((TripRecorder.STOP_END_SEC + 10) * 1_000L)              // parked: the trip ends
+        val trips = history()
+        assertEquals("one drive, one trip: $trips", 1, trips.size)
+        assertEquals("under the first part's id", firstId, trips.single().id)
+        assertEquals("both parts' distance, once each", before + 5.0, trips.single().distanceKm, 0.15)
+        assertNull("nothing left open", TripCheckpointStore(openFile).read()?.open)
+    }
+
+    @Test fun `reopened next morning - yesterday's trip is in the history once, ending at its last checkpoint, and Trip A goes on`() = drive {
+        val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 60.0 }))
+        pass(12 * 60_000L)
+        val driven = first.tripA.distanceKm
+        first.kill()
+
+        jump = 11 * 3_600_000L                                       // the next morning
+        val morning = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 0.0 }, connectDelayMs = 2_000))
+        pass(500)
+        val trips = history()
+        assertEquals(1, trips.size)
+        assertEquals("all of it up to the last checkpoint (15 s at most is lost)", driven, trips.single().distanceKm, 0.3)
+        pass(5_000)
+        assertEquals("Trip A resets only when the owner resets it", driven, morning.tripA.distanceKm, 0.3)
+        morning.kill()
+
+        start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 0.0 }))
+        pass(5_000)
+        assertEquals("another restart does not add it again", 1, history().size)
+    }
+
+    @Test fun `with the clock not yet set at the restart, the open trip is taken as over, never joined to a later drive`() = drive {
+        val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 50.0 }))
+        pass(8 * 60_000L)
+        first.kill()
+        jump = -DAY                                                  // a head unit that booted with its clock in 1970
+        start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 50.0 }))
+        pass(1_000)
+        assertEquals(1, history().size)
+        assertEquals(50.0 * 8 / 60, history().single().distanceKm, 0.3)
+    }
+
+    @Test fun `the engine goes off - the trip is saved once and nothing is left open`() = drive {
+        val p = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 40.0 }, dropAfterMs = 6 * 60_000L))
+        pass(6 * 60_000L + 5_000)                                    // the adapter stops answering: Lost
+        assertEquals(1, history().size)
+        val c = TripCheckpointStore(openFile).read()
+        assertNotNull(c)
+        assertNull("the trip is closed", c!!.open)
+        assertEquals("Trip A is kept", 4.0, c.tripA.distanceKm, 0.1)
+        p.kill()
+    }
+
+    @Test fun `a damaged or newer checkpoint is ignored, deleted and reported, never a crash`() = drive {
+        for (text in listOf("garbage\n\u0000", "cockpit-trip-checkpoint\t2\nsaved\t1\n", "cockpit-trip-checkpoint\t1\nsaved\tNaN\n",
+            "cockpit-trip-checkpoint\t1\nsaved\t1\nsource\ttcp\ntripA\tNaN\t0\t-\t-\t0\n")) {
+            openFile.writeText(text)
+            bad.clear()
+            val p = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 0.0 }))
+            pass(3_000)
+            assertEquals(text, 1, bad.size)
+            assertFalse("deleted", openFile.exists() && openFile.readText() == text)
+            assertEquals("Trip A from zero", 0.0, p.tripA.distanceKm, 0.0)
+            p.kill()
+        }
+        assertTrue(history().isEmpty())
+    }
+
+    @Test fun `the simulator is never checkpointed, and a real adapter's Trip A never shows on the simulator`() = drive {
+        val real = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 60.0 }))
+        pass(3 * 60_000L)
+        real.kill()
+        val saved = TripCheckpointStore(openFile).read()!!
+
+        val sim = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 80.0 }), Settings())
+        pass(2_000)
+        assertTrue("the demo drive starts at zero: ${sim.tripA.distanceKm}", sim.tripA.distanceKm < 0.1)
+        pass(5 * 60_000L)
+        sim.kill()
+        val after = TripCheckpointStore(openFile).read()
+        assertEquals("the real adapter's Trip A is untouched by the demo drive", saved.tripA.distanceKm, after?.tripA?.distanceKm ?: -1.0, 0.0)
+        assertTrue("no demo trip in the history: ${history()}", history().all { it.distanceKm < 3.1 })
+    }
+
+    @Test fun `a restart that does not drive on within ten minutes keeps the open trip as it was`() = drive {
+        var kmh = 60.0
+        val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { kmh }))
+        pass(6 * 60_000L)
+        val driven = first.tripA.distanceKm
+        first.kill()
+        kmh = 0.0
+        start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { kmh }))       // parked, engine on, app reopened
+        pass(11 * 60_000L)
+        kmh = 50.0
+        pass(5 * 60_000L)                                            // a new drive much later
+        kmh = 0.0
+        pass((TripRecorder.STOP_END_SEC + 10) * 1_000L)              // and parked: it ends
+        val trips = history().sortedBy { it.startMs }
+        assertEquals("the old trip and the new one, apart: $trips", 2, trips.size)
+        assertEquals(driven, trips[0].distanceKm, 0.3)
+        assertEquals(50.0 * 5 / 60, trips[1].distanceKm, 0.2)
+    }
+
+    // ---- the pieces ---------------------------------------------------------------------------------------------------------------
+
+    @Test fun `joining two parts adds distance, fuel and habits once and keeps the first part's id`() {
+        val a = TripRecord(7, 1_000, 601_000, 10.0, 60.0, 90.0, 0.8, 0.7, List(3) { TripPoint(60.0, null) },
+            listOf(TripEvent(TripEventKind.TopSpeed, "Top speed 90 km/h", 100)), habits = DriveHabits(1, 2, 30, 0))
+        val b = TripRecord(9, 700_000, 1_000_000, 5.0, 60.0, 110.0, 0.6, 0.3, List(2) { TripPoint(80.0, null) },
+            listOf(TripEvent(TripEventKind.TopSpeed, "Top speed 110 km/h", 50)), habits = DriveHabits(0, 1, 0, 20))
+        val j = TripJoin.join(a, b)
+        assertEquals(7, j.id); assertEquals(1_000, j.startMs); assertEquals(1_000_000, j.endMs)
+        assertEquals(15.0, j.distanceKm, 1e-9)
+        assertEquals("over the driving time only (15 km in 15 min)", 60.0, j.avgKmh, 1e-6)
+        assertEquals(110.0, j.topKmh, 0.0); assertEquals(0.8, j.maxBoostBar!!, 0.0); assertEquals(1.0, j.fuelL!!, 1e-9)
+        assertEquals(5, j.points.size)
+        assertEquals("the top speed event is the second part's, on the joined chart", 600 + 50, j.events.single { it.kind == TripEventKind.TopSpeed }.atSec)
+        assertEquals(DriveHabits(1, 3, 30, 20), j.habits)
+    }
+
+    @Test fun `a checkpoint reads back as written, and a damaged one is never half applied`() {
+        val open = TripRecord(3, 10, 20, 1.5, 30.0, 70.0, null, null, emptyList(), emptyList())
+        val c = TripCheckpoint(1_765_800_000_000L, "tcp:192.168.0.10:35000", TripState(12.5, 40.0, 120.0, 9.8, 150.0, 1_125), open)
+        val back = TripCheckpointStore.decode(TripCheckpointStore.encode(c).lines())!!
+        assertEquals(c.copy(tripA = c.tripA.copy(avgKmh = back.tripA.avgKmh)), back)
+        assertEquals(40.0, back.tripA.avgKmh, 0.01)
+        val cut = TripCheckpointStore.encode(c).lines().dropLast(2)  // a power cut half way through (the rename makes it impossible, still)
+        assertEquals("without its open trip line it is a checkpoint without an open trip", null, TripCheckpointStore.decode(cut)?.open)
+        assertNull(TripCheckpointStore.decode(TripCheckpointStore.encode(c).replace("12.5", "-1").lines()))
+    }
+
+    private companion object { const val DAY = 1_765_800_000_000L }
+}

@@ -26,7 +26,7 @@ class CarDailyStateTest {
     private val adapter = Settings(source = SourceKind.ObdTcp, tcpHost = "192.168.0.10")
 
     private fun TestScope.hub(trips: TripStore, scope: kotlinx.coroutines.CoroutineScope, source: FakeVehicleSource) = VehicleHub(
-        scope, MutableStateFlow(adapter), { VehicleRepository(source, simulated = false).states() }, trips,
+        scope, MutableStateFlow(adapter), { _, _ -> VehicleRepository(source, simulated = false).states() }, trips,
         StandardTestDispatcher(testScheduler), recorder = TripRecorder(wallNow = { 1_765_800_000_000L + currentTimeMs() }, nextId = { currentTimeMs() }),
     )
     private fun TestScope.currentTimeMs() = testScheduler.currentTime

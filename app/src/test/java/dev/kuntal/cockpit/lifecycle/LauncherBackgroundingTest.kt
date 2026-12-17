@@ -52,7 +52,7 @@ class LauncherBackgroundingTest {
         val settings = MutableStateFlow(start)
         val trips = MemoryTripStore()
         val hub = VehicleHub(
-            backgroundScope, settings, { s -> VehicleRepository(source, simulated = s.source == SourceKind.Simulator).states() }, trips,
+            backgroundScope, settings, { s, _ -> VehicleRepository(source, simulated = s.source == SourceKind.Simulator).states() }, trips,
             StandardTestDispatcher(testScheduler), recorder = TripRecorder(wallNow = { 1_800_000_000_000L }, nextId = { currentTime }),
         )
         return Rig(hub, settings, trips)

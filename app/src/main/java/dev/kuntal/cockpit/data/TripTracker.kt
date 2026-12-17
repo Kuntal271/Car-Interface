@@ -33,6 +33,7 @@ class TripTracker {
         const val MAX_GAP_MS = 5_000L         // longer than this the adapter was gone (or the app was paused)
         const val MIN_ZERO_TO_100_S = 3.0     // no road car does it faster
         const val MAX_RUN_MS = 30_000L        // and none takes longer: past this it was a crawl, not a run
+        const val MS_PER_SEC = 1_000L
     }
 
     fun accept(s: VehicleSample) {
@@ -84,6 +85,19 @@ class TripTracker {
         peakBoostKpa = peakBoost,
         elapsedSec = elapsedMs / 1000,
     )
+
+    /**
+     * Trip A as it was when the process was killed ([TripCheckpoint]): its distance, time, top speed, 0-100 and peak boost go on
+     * from there. Nothing is integrated across the time the app was gone (no reading to integrate from), so nothing is counted twice.
+     */
+    fun restore(t: TripState) {
+        reset()
+        distanceKm = t.distanceKm.takeIf { it.isFinite() && it >= 0 } ?: 0.0
+        elapsedMs = t.elapsedSec.coerceAtLeast(0) * MS_PER_SEC
+        topKmh = t.topKmh.takeIf { it.isFinite() && it in 0.0..MAX_PLAUSIBLE_KMH } ?: 0.0
+        best = t.zeroTo100Best?.takeIf { it.isFinite() && it >= MIN_ZERO_TO_100_S }
+        peakBoost = t.peakBoostKpa?.takeIf { it.isFinite() }
+    }
 
     fun reset() {
         lastT = null; lastKmh = 0.0; distanceKm = 0.0; firstT = null; elapsedMs = 0; topKmh = 0.0; best = null; runStartMs = null; peakBoost = null

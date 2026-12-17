@@ -134,7 +134,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private var megPromoted = false
-    override fun onStop() { meter?.stop(); super.onStop() }
+    // Behind another app the process can be killed at any moment: what is open of the trip is written now (off the main thread).
+    override fun onStop() { meter?.stop(); CockpitCore.current()?.hub?.checkpointNow(); super.onStop() }
     override fun onDestroy() { meter?.release(); megSay?.let { runCatching { unregisterReceiver(it) } }; super.onDestroy() }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -157,6 +158,12 @@ class CockpitApplication : android.app.Application() {
     override fun onCreate() {
         super.onCreate()
         CrashRecord.install(java.io.File(filesDir, CrashRecord.FILE))
+    }
+
+    /** Short of memory: the process may be killed next, so the trip in progress is written now (ADR-0008 part 4). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        CockpitCore.current()?.hub?.checkpointNow()
     }
 }
 

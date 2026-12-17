@@ -4,6 +4,7 @@ import dev.kuntal.cockpit.DebugHooks
 import dev.kuntal.cockpit.data.FaultHub
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.Settings
+import dev.kuntal.cockpit.data.TripState
 import dev.kuntal.cockpit.data.VehicleRepository
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.vehicle.ElmClient
@@ -27,21 +28,25 @@ import dev.kuntal.cockpit.vehicle.VehicleSource
  */
 object Sources {
     private const val TCP_TIMEOUT_MS = 4000
-    fun states(s: Settings): Flow<VehicleUiState> {
+    /** [tripA]: Trip A as it was when the process last stopped, for a real adapter (ADR-0008 part 4); the simulator ignores it. */
+    fun states(s: Settings, tripA: TripState? = null): Flow<VehicleUiState> {
         FaultHub.clear()                       // a fault report belongs to the adapter that read it
-        return build(s)
+        return build(s, tripA)
     }
 
-    private fun build(s: Settings): Flow<VehicleUiState> = when {
+    private fun build(s: Settings, tripA: TripState?): Flow<VehicleUiState> = when {
         s.sourceKey == "sim" && DebugHooks.freeze ->
             VehicleRepository(FrozenSource(DebugHooks.driveState.sample!!), simulated = true, onError = ::report).states()
         s.sourceKey == "sim" -> VehicleRepository(DebugHooks.replayFile?.let(::replay) ?: SimSource(), simulated = true, onError = ::report).states()
         s.sourceKey.startsWith("tcp:") -> {
             val tcp = TcpTransport(s.tcpHost.trim(), s.tcpPort, timeoutMs = TCP_TIMEOUT_MS)
-            VehicleRepository(ElmClient(tcp, onFaults = FaultHub::publish), simulated = false, onError = ::report).states()
+            VehicleRepository(ElmClient(tcp, onFaults = FaultHub::publish), simulated = false, onError = ::report, startTrip = tripA)
+                .states()
         }
         s.sourceKey.startsWith("bt:") ->
-            VehicleRepository(ElmClient(BluetoothTransport(s.btAddress), onFaults = FaultHub::publish), simulated = false, onError = ::report).states()
+            VehicleRepository(
+                ElmClient(BluetoothTransport(s.btAddress), onFaults = FaultHub::publish), simulated = false, onError = ::report, startTrip = tripA,
+            ).states()
         else -> flowOf(VehicleUiState(link = Link.Off))
     }
 

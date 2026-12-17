@@ -335,6 +335,12 @@ class TripRecorder(
         return finish(lastMs)
     }
 
+    /** A trip is being recorded (the car has moved since the last one ended). */
+    val open: Boolean get() = active
+
+    /** The trip so far, as it would be saved if it ended now, without ending it; null when none is open or it is still too short. */
+    val soFar: TripRecord? get() = if (active) finish(lastMs) else null
+
     private fun finish(endMs: Long): TripRecord? {
         if (km < MIN_KM) return null
         val durH = max(1L, endMs - startMs) / 3_600_000.0
