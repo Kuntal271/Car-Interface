@@ -452,6 +452,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         frontOffer = false; FrontAccess.markAsked(ctx)
         if (allow && !FrontAccess.openPage(ctx)) notice = "No such settings page on this unit"
     }
+    // Meg's run overlay over other apps (ADR-0016): follows ScreenRuns for the life of the process, started once from here
+    LaunchedEffect(Unit) { dev.kuntal.cockpit.ui.shell.ScreenRunWindow.start(ctx) }
     val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()     // only Standby keeps what it covers: see below
     LaunchedEffect(screen) { if (screen != Dest.Standby) Dest.entries.filter { it != screen }.forEach { screens.removeState(it.name) } }
     val palette = remember(settings.theme, nightColours) { ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it } }
