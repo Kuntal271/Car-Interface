@@ -202,7 +202,7 @@ object TripFacts {
         is MapsSight.Live -> {
             val g = sight.guide
             val who = if (sight.own) "The cockpit's map is navigating" else "Google Maps is navigating"
-            val turn = g.instruction.trim().trimEnd('.', '…') + (g.distance?.let { " in $it" } ?: "")
+            val turn = g.instruction.trim().trimEnd('.', '…') + g.distance?.let { " in $it" }.orEmpty()
             val left = listOfNotNull(g.timeLeft, g.distanceLeft?.let { "$it left" }, g.arrival?.let { "arriving $it" }).joinToString(", ")
             "$who: next, $turn" + (if (left.isNotEmpty()) "; $left" else "") + "."
         }
