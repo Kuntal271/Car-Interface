@@ -67,7 +67,7 @@ class DailyScreenRunTest {
 
     private fun harness() = MonkeyHarness(0).also { harnesses += it }
     private fun windows(): List<View> = Shadow.extract<ShadowWindowManagerImpl>(app.getSystemService(WindowManager::class.java)).views
-    private fun overlay() = windows().filter { (it.layoutParams as WindowManager.LayoutParams).type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY }
+    private fun overlay() = windows().filter { (it.layoutParams as WindowManager.LayoutParams).title in setOf("Meg run", "Meg stop") }   // the run's own
 
     private fun texts(v: View): List<String> {
         val out = mutableListOf<String>()

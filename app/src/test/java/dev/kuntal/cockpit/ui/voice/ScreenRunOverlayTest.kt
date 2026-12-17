@@ -209,8 +209,10 @@ class ScreenRunOverlayTest {
 
     // ------------------------------------------------------------------ the windows over other apps
 
+    // only the run overlay's own windows: Robolectric's window list is shared by every test in the JVM (Meg's panel, others)
     private fun windows(): List<android.view.View> =
         org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowWindowManagerImpl>(app.getSystemService(WindowManager::class.java)).views
+            .filter { (it.layoutParams as WindowManager.LayoutParams).title in RUN_TITLES }
 
     @Test fun overAnotherAppTheWordsTakeNoTouchAndOnlyTheStopButtonDoes() {
         ShadowSettings.setCanDrawOverlays(true)
@@ -276,3 +278,5 @@ private fun Modifier.sizePx(w: Int, h: Int): Modifier {
     val d = LocalDensity.current
     return size(with(d) { w.toDp() }, with(d) { h.toDp() })
 }
+
+private val RUN_TITLES = setOf("Meg run", "Meg stop")
