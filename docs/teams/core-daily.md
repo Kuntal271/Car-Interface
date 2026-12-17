@@ -109,3 +109,18 @@ Android binding (the real AccessibilityNodeInfo, the service's lifecycle, the ma
 | S6 | The driver grabs the screen mid-task | a run in progress | ScreenDailyTest `the driver touches the screen mid-task...`; ScreenReaderTest touch tests |
 | S7 | "Meg, what's on the screen" with only Cockpit showing | Cockpit in front | ScreenDailyTest `with nothing but Cockpit on screen...` |
 | S8 | Screen control switched off, or the service not enabled | Settings off / Android switch off | ScreenReaderTest `screen control off or the service gone...` (OFF, never "done") |
+
+## The trip in progress through a killed process (ADR-0008 part 4)
+
+The real hub, recorder, trips file and checkpoint file, a fake adapter and a virtual clock; a killed process is a scope cancelled
+with no goodbye, the next one a new hub over the same files (`data/TripCheckpointTest.kt`).
+
+| # | What the driver lives through | Device state | Test |
+|---|---|---|---|
+| T1 | Driving, Android kills the app, reopened within a minute: the trip shows the same distance and keeps counting | 10 min at 60 km/h, killed, back 45 s later | `killed mid-drive and reopened within a minute...` (Trip A goes on to the km, the drive is one trip in the history, under one id) |
+| T2 | Reopened next morning: yesterday's trip is in the history, once | killed after 12 min, back 11 h later, then restarted again | `reopened next morning...` (closed at its last checkpoint, Trip A goes on, a second restart adds nothing) |
+| T3 | A head unit that boots with its clock in 1970 | killed, restarted with no time yet | `with the clock not yet set...` (the open trip is taken as over, never joined to a later drive) |
+| T4 | The engine goes off | the adapter stops answering | `the engine goes off...` (saved once, nothing left open, Trip A kept) |
+| T5 | Restarted, parked for a quarter of an hour, then a new drive | no drive within ten minutes | `a restart that does not drive on within ten minutes...` (two trips, apart) |
+| T6 | The demo build's simulator | Demo data, simulator | `the simulator is never checkpointed...` (no demo trip saved, the real adapter's Trip A untouched) |
+| T7 | A damaged or newer checkpoint file | garbage, version 2, NaN | `a damaged or newer checkpoint is ignored...` (deleted, reported, Trip A from zero) |

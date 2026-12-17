@@ -130,7 +130,7 @@ Design round (a designer reviewed Robolectric shots of every shell state, head u
 
 ## Still weak
 
-- Trips are not checkpointed: a process killed mid-trip loses the open trip (ADR-0008 part 4). The hub now makes that the only gap.
+- (Fixed, see below) trips were not checkpointed: a process killed mid-trip lost the open trip.
 - No foreground service holds the process for the vehicle hub (ADR-0008 part 3); MegService (microphone) usually does in practice.
 - Standby behaviour (wake on keys, last speed) is covered by reading, not by a Robolectric test: Compose's `delay` runs on wall time
   in this runtime, so a test of a 1 min timeout would take a real minute.
@@ -235,3 +235,26 @@ called its current screen `screen`, which now names the hands: renamed `shown`.
 
 Needed from other teams:
 - meg: `ScreenLook.secure` is never set by the hands (see above); treat a null picture() as "no picture" without assuming why.
+
+## The trip in progress through a killed process (ADR-0008 part 4)
+
+Built as ADR-0008's "As built" says: `data/TripCheckpoint.kt` (the file, its store and `TripJoin`), the hub writing it every 15 s
+of driving, at a trip's end, at engine-off and on onStop / onTrimMemory, and reading it once at process start; Trip A goes on
+(resets only when the owner resets it); the open trip goes on after a restart within 10 minutes with a set clock, else it is saved
+ending at its last checkpoint; one id per drive, so it is listed once. The simulator is never checkpointed. Tests:
+`data/TripCheckpointTest.kt` (9); the everyday table is in core-daily.md (T1-T7).
+
+Touched outside the area (additions only): `TripTracker.restore`, `TripRecorder.open` / `soFar`; CarDailyStateTest's and
+LauncherBackgroundingTest's hub lambdas take the new second argument (`{ _, _ -> ... }`). Note for car: CarDailyStateTest's first
+test is still right (the trip so far is in the history after a kill), but its title's "the drive after the restart is its own trip"
+no longer holds for a restart within ten minutes: that drive now continues the same trip, as the owner asked.
+
+What only a device can prove:
+- That Android really delivers onStop / onTrimMemory before a kill often enough to matter (the 15 s checkpoint does not depend on it).
+- How the head unit's process dies on ACC off and whether its clock is set when it starts again (a 1970 clock closes the open trip).
+- The real adapter's timing across a restart (the first reading back is a gap: nothing is integrated across it, by design).
+
+Still weak:
+- The distance driven while the app was dead is not counted (there is no reading to count it from); the joined trip's chart puts
+  the second part right after the first.
+- A restored trip whose next part is too short to be a trip (under 0.3 km) is saved on its own, without that short tail.
