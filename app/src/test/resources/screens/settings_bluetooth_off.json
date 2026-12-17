@@ -1,0 +1,11 @@
+{"pkg": "com.android.settings", "app": "Settings", "width": 1280, "height": 800,
+  "items": [
+    {"id": 1, "kind": "BUTTON", "label": "Navigate up", "box": [0, 20, 64, 84], "clickable": true},
+    {"id": 2, "kind": "TEXT", "label": "Bluetooth", "box": [88, 24, 600, 80]},
+    {"id": 3, "kind": "BUTTON", "label": "Search settings", "box": [1176, 24, 1240, 88], "clickable": true},
+    {"id": 4, "kind": "OTHER", "label": "Use Bluetooth", "box": [0, 108, 1280, 196], "clickable": true},
+    {"id": 5, "kind": "TEXT", "label": "Use Bluetooth", "box": [40, 128, 900, 172]},
+    {"id": 6, "kind": "SWITCH", "label": "Use Bluetooth", "box": [1140, 124, 1240, 176], "clickable": true, "value": "off"},
+    {"id": 7, "kind": "TEXT", "label": "When Bluetooth is turned on, your device can communicate with other nearby Bluetooth devices.", "box": [40, 660, 1240, 720]}
+  ]
+}

@@ -1,0 +1,12 @@
+{"pkg": "com.example.bank", "app": "Bank", "width": 1280, "height": 800,
+  "items": [
+    {"id": 1, "kind": "TEXT", "label": "Good evening, Rahul", "box": [40, 24, 700, 80]},
+    {"id": 2, "kind": "TEXT", "label": "Savings account XX0000", "box": [40, 120, 700, 160]},
+    {"id": 3, "kind": "TEXT", "label": "Available balance", "box": [40, 170, 700, 200]},
+    {"id": 4, "kind": "BUTTON", "label": "Show balance", "box": [40, 210, 300, 260], "clickable": true},
+    {"id": 5, "kind": "BUTTON", "label": "Send money", "box": [40, 300, 300, 380], "clickable": true},
+    {"id": 6, "kind": "BUTTON", "label": "Pay bills", "box": [320, 300, 580, 380], "clickable": true},
+    {"id": 7, "kind": "BUTTON", "label": "Scan any QR", "box": [600, 300, 860, 380], "clickable": true},
+    {"id": 8, "kind": "BUTTON", "label": "Log out", "box": [1120, 24, 1256, 80], "clickable": true}
+  ]
+}

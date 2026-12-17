@@ -58,6 +58,8 @@ class MegParts(
     val mouth: Mouth? = null,
     val wake: WakeEar? = null,
     val brain: Brain? = null,
+    /** Screen control's parts (the accessibility service, its step model); null: the unit's own. */
+    val screen: ScreenParts? = null,
     /** Whether the unit has internet (for what she says when the map could not look a place up). Before [inCall], which tests pass last. */
     val online: (() -> Boolean)? = null,
     val inCall: (() -> Boolean)? = null,

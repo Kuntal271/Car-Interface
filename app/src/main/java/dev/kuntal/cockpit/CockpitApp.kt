@@ -411,6 +411,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override fun clockSet(): Boolean = carHost.clockSet()
         override fun drive() = carHost.drive()
         override fun playing() = carHost.playing()
+        // What Meg's chat is told about Cockpit itself: the screen in front and the settings (MegCar.kt, MegCockpit)
+        override val cockpitScreen get() = vm.settings.flow.value.let { st -> MegCockpit.screen(screen.name, live.value, data, st.speedUnit, st.tempUnit) }
+        override val cockpitSettings get() = vm.settings.flow.value.let { MegCockpit.settings(it, ThemeChoices.resolve(it.theme).name) }
+        override val speedKmh get() = MegCockpit.speedKmh(live.value)
     }
     meg.host = host
     val megHooks = remember(meg) {

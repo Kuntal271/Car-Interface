@@ -118,6 +118,9 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
         }
     }
 
+    /** A second round for a result that came from elsewhere (screen control): [happened] goes to the model, else [fallback]. */
+    fun retell(talk: Talk, happened: String, fallback: String, heard: String, lang: Lang) = retold(talk, heard, lang, happened, fallback)
+
     /**
      * The second round: what really happened ([happened]: a report, or a problem) goes back to the model, which says it in her own
      * words. When it does not answer in time she says [fallback], so she is never left silent.

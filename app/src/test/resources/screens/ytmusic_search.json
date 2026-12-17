@@ -1,0 +1,10 @@
+{"pkg": "com.google.android.apps.youtube.music", "app": "YouTube Music", "width": 1280, "height": 800,
+  "items": [
+    {"id": 1, "kind": "BUTTON", "label": "Navigate up", "box": [0, 20, 64, 84], "clickable": true},
+    {"id": 2, "kind": "FIELD", "label": "Search songs, albums, artists, podcasts", "box": [80, 24, 1100, 80], "clickable": true, "editable": true, "value": ""},
+    {"id": 3, "kind": "BUTTON", "label": "Voice search", "box": [1120, 20, 1184, 84], "clickable": true},
+    {"id": 4, "kind": "LIST", "label": "", "box": [0, 92, 1280, 800], "scrollable": true},
+    {"id": 5, "kind": "TEXT", "label": "arijit singh", "box": [80, 110, 900, 160], "clickable": true},
+    {"id": 6, "kind": "TEXT", "label": "lofi drive", "box": [80, 170, 900, 220], "clickable": true}
+  ]
+}

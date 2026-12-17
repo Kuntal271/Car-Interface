@@ -1,0 +1,19 @@
+{"pkg": "com.google.android.apps.youtube.music", "app": "YouTube Music", "width": 1280, "height": 800,
+  "items": [
+    {"id": 1, "kind": "BUTTON", "label": "Minimize", "box": [16, 20, 80, 84], "clickable": true},
+    {"id": 2, "kind": "TAB", "label": "Song", "box": [520, 24, 640, 76], "clickable": true, "selected": true},
+    {"id": 3, "kind": "TAB", "label": "Video", "box": [640, 24, 760, 76], "clickable": true},
+    {"id": 4, "kind": "IMAGE", "label": "Album art", "box": [80, 120, 560, 600]},
+    {"id": 5, "kind": "TEXT", "label": "Tum Hi Ho", "box": [640, 160, 1220, 220]},
+    {"id": 6, "kind": "TEXT", "label": "Arijit Singh", "box": [640, 224, 1220, 264]},
+    {"id": 7, "kind": "OTHER", "label": "Seek bar, 0:07 of 4:22", "box": [640, 420, 1220, 460], "clickable": true},
+    {"id": 8, "kind": "BUTTON", "label": "Shuffle", "box": [640, 500, 720, 580], "clickable": true},
+    {"id": 9, "kind": "BUTTON", "label": "Previous track", "box": [760, 500, 840, 580], "clickable": true},
+    {"id": 10, "kind": "BUTTON", "label": "Pause", "box": [880, 490, 980, 590], "clickable": true},
+    {"id": 11, "kind": "BUTTON", "label": "Next track", "box": [1020, 500, 1100, 580], "clickable": true},
+    {"id": 12, "kind": "BUTTON", "label": "Repeat off", "box": [1140, 500, 1220, 580], "clickable": true},
+    {"id": 13, "kind": "TAB", "label": "Up next", "box": [640, 712, 840, 780], "clickable": true},
+    {"id": 14, "kind": "TAB", "label": "Lyrics", "box": [840, 712, 1040, 780], "clickable": true},
+    {"id": 15, "kind": "TAB", "label": "Related", "box": [1040, 712, 1240, 780], "clickable": true}
+  ]
+}

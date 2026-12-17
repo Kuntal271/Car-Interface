@@ -59,6 +59,10 @@ object ActForms {
         ActForm("reset_trip", "reset the trip meter", "reset the trip meter", "asks the driver to confirm first"),
         ActForm("log_fuel", "log <litres> litres for <rupees> rupees", "log 30 litres for 3200 rupees"),
         ActForm("serviced", "<oil change|tyre rotation|...> done", "oil change done", "records a service item as done today"),
+        ActForm("read_screen", "read the screen", "read the screen",
+            "one look at the app in front (WhatsApp, Maps, any app); you then answer from what it shows"),
+        ActForm("screen_task", "on screen: <task> | in <app name>: <task>", "in WhatsApp: reply to Rahul saying running late",
+            "operates another app by tapping and typing, in the driver's words; she asks before anything final; slow, so only when no other form does it"),
     )
 
     /**
@@ -75,13 +79,21 @@ object ActForms {
         is MegCommand.OpenSettings -> "settings_page"
         is MegCommand.SetTheme -> "theme"
         is MegCommand.OpenApp -> "app"
-        is MegCommand.ScreenSwitch -> "screen_control"
-        is MegCommand.ScreenBlock, MegCommand.ScreenBlockedList -> "screen_block"
+        is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock, MegCommand.ScreenBlockedList, MegCommand.ReadScreen,
+        is MegCommand.ScreenTask -> apps(c)
         MegCommand.CarHealth, is MegCommand.CarQuery, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
         is MegCommand.ResetTrip,
         is MegCommand.MarkServiced -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
         MegCommand.AskDestination, is MegCommand.TripAsk, is MegCommand.MediaQuery -> null
+    }
+
+    /** Other apps: screen control's settings (team settings) and Meg reading or working the app in front (team meg). */
+    private fun apps(c: MegCommand) = when (c) {
+        is MegCommand.ScreenSwitch -> "screen_control"
+        MegCommand.ReadScreen -> "read_screen"
+        is MegCommand.ScreenTask -> "screen_task"
+        else -> "screen_block"
     }
 
     private fun route(c: MegCommand) = when (c) {

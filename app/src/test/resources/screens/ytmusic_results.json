@@ -1,0 +1,16 @@
+{"pkg": "com.google.android.apps.youtube.music", "app": "YouTube Music", "width": 1280, "height": 800,
+  "items": [
+    {"id": 1, "kind": "BUTTON", "label": "Navigate up", "box": [0, 20, 64, 84], "clickable": true},
+    {"id": 2, "kind": "FIELD", "label": "Search", "box": [80, 24, 1100, 80], "clickable": true, "editable": true, "value": "tum hi ho"},
+    {"id": 3, "kind": "BUTTON", "label": "Voice search", "box": [1120, 20, 1184, 84], "clickable": true},
+    {"id": 4, "kind": "TAB", "label": "YT Music", "box": [24, 96, 200, 140], "clickable": true, "selected": true},
+    {"id": 5, "kind": "TAB", "label": "Library", "box": [212, 96, 360, 140], "clickable": true},
+    {"id": 6, "kind": "LIST", "label": "", "box": [0, 150, 1280, 800], "scrollable": true},
+    {"id": 7, "kind": "TEXT", "label": "Top result", "box": [24, 160, 400, 196]},
+    {"id": 8, "kind": "OTHER", "label": "Tum Hi Ho, Song, Arijit Singh, Aashiqui 2, 4:22", "box": [24, 204, 1256, 300], "clickable": true},
+    {"id": 9, "kind": "BUTTON", "label": "Action menu", "box": [1192, 224, 1252, 280], "clickable": true},
+    {"id": 10, "kind": "TEXT", "label": "Songs", "box": [24, 316, 400, 352]},
+    {"id": 11, "kind": "OTHER", "label": "Tum Hi Ho (Lofi), Song, Arijit Singh, 3:58", "box": [24, 360, 1256, 440], "clickable": true},
+    {"id": 12, "kind": "OTHER", "label": "Tum Hi Ho (Unplugged), Song, Shreya Ghoshal, 4:10", "box": [24, 448, 1256, 528], "clickable": true}
+  ]
+}
