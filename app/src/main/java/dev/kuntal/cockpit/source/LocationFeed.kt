@@ -7,6 +7,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Looper
+import android.os.SystemClock
 import dev.kuntal.cockpit.data.GeoFix
 import dev.kuntal.cockpit.data.LatLon
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +23,8 @@ class LocationFeed(ctx: Context) {
     private val lm = app.getSystemService(LocationManager::class.java)
     private val _fix = MutableStateFlow<GeoFix?>(null)
     val fix: StateFlow<GeoFix?> = _fix
-    private var gpsAt: Long? = null                 // when the last GPS fix came; none yet: the network's is all there is
+    @Volatile private var gpsAt: Long? = null       // when the last GPS fix came; none yet: the network's is all there is
+    @Volatile private var gpsMps: Float? = null     // that fix's speed, when it had one
     private val listener = LocationListener { l -> onFix(l) }
     private var running = false
     private val holders = HashSet<String>()
@@ -51,6 +53,16 @@ class LocationFeed(ctx: Context) {
         val l = runCatching { lm.allProviders }.getOrDefault(emptyList())
             .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } ?: return null
         return LatLon(l.latitude, l.longitude).takeIf { it.valid }
+    }
+
+    /**
+     * The last GPS fix's speed in m/s and how old the fix is in ms ([nowNanos] on the elapsed-realtime clock), for screen control's
+     * "parked only" ([dev.kuntal.cockpit.data.SpeedPick]); null with no GPS fix that carried a speed. Any thread.
+     */
+    fun gpsSpeed(nowNanos: Long = SystemClock.elapsedRealtimeNanos()): Pair<Double, Long>? {
+        val at = gpsAt ?: return null
+        val mps = gpsMps ?: return null
+        return mps.toDouble() to (nowNanos - at) / NANOS_PER_MS
     }
 
     /** [who] is done; the GPS stops when nobody holds it any more. */
@@ -86,14 +98,27 @@ class LocationFeed(ctx: Context) {
         if (!l.latitude.isFinite() || !l.longitude.isFinite()) return
         val gps = l.provider == LocationManager.GPS_PROVIDER
         val lastGps = gpsAt
-        if (gps) gpsAt = l.elapsedRealtimeNanos else if (lastGps != null && l.elapsedRealtimeNanos - lastGps < GPS_FRESH_NS) return   // GPS wins while fresh
+        if (gps) {
+            gpsAt = l.elapsedRealtimeNanos
+            gpsMps = l.speed.takeIf { l.hasSpeed() && it.isFinite() && it >= 0f }
+        } else if (lastGps != null && l.elapsedRealtimeNanos - lastGps < GPS_FRESH_NS) return   // GPS wins while fresh
         // A speed that is not a number would slip past the typing lock (NaN is never "faster than"): no speed is the honest answer.
         val speed = l.speed.takeIf { l.hasSpeed() && it.isFinite() && it >= 0f }
         _fix.value = GeoFix(l.latitude, l.longitude, l.bearing.takeIf { l.hasBearing() && it.isFinite() }, speed)
     }
 
-    private companion object {
-        const val INTERVAL_MS = 1_000L
-        const val GPS_FRESH_NS = 10_000_000_000L
+    companion object {
+        private const val INTERVAL_MS = 1_000L
+        private const val GPS_FRESH_NS = 10_000_000_000L
+        private const val NANOS_PER_MS = 1_000_000L
+        @Volatile private var shared: LocationFeed? = null
+
+        /**
+         * The process's one feed: the map, its navigation and screen control's speed hold the same GPS listener. Keyed on the
+         * Application (a test's new Application gets a new feed).
+         */
+        fun of(ctx: Context): LocationFeed = synchronized(this) {
+            shared?.takeIf { it.app === ctx.applicationContext } ?: LocationFeed(ctx).also { shared = it }
+        }
     }
 }

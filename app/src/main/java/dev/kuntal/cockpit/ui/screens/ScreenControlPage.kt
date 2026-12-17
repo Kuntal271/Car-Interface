@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,6 +42,8 @@ import dev.kuntal.cockpit.data.AppEntry
 import dev.kuntal.cockpit.data.AppIndex
 import dev.kuntal.cockpit.data.ScreenBlocking
 import dev.kuntal.cockpit.data.Settings
+import dev.kuntal.cockpit.data.SpeedNow
+import dev.kuntal.cockpit.data.SpeedSource
 import dev.kuntal.cockpit.ui.components.Chips
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
@@ -85,14 +88,15 @@ internal fun ScreenControlPage(s: Settings, set: ((Settings) -> Settings) -> Uni
         choosing -> BlockedList(s.screenBlocked, { pkg, on -> set { it.copy(screenBlocked = if (on) it.screenBlocked + pkg else it.screenBlocked - pkg) } }) {
             choosing = false
         }
-        else -> Controls(s, set, a) { choosing = true }
+        else -> Controls(s, set, a, speedFrom(reads, s.screenWhileMoving)) { choosing = true }
     }
 }
 
 private fun open(ctx: Context, i: Intent) { runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
 
 @Composable
-private fun Controls(s: Settings, set: ((Settings) -> Settings) -> Unit, a: Access, onChoose: () -> Unit) = Box(Modifier.fillMaxSize()) {
+private fun Controls(s: Settings, set: ((Settings) -> Settings) -> Unit, a: Access, speed: SpeedSource, onChoose: () -> Unit) =
+    Box(Modifier.fillMaxSize()) {
     val ctx = LocalContext.current
     var y = Y0
     SettingRow(X, y, "Android's Accessibility switch",
@@ -118,13 +122,29 @@ private fun Controls(s: Settings, set: ((Settings) -> Settings) -> Unit, a: Acce
         Chips(listOf(true, false), s.screenControl, { if (it) "On" else "Off" }) { v -> set { it.copy(screenControl = v) } }
     }
     y += ROW
-    SettingRow(X, y, "While driving", "She asks before anything final, moving or not") {
+    // Parked only goes by the car's speed: where it comes from is said under the switch (team maps' speed picker)
+    val moving = if (s.screenWhileMoving) "She asks before anything final, moving or not" else speedLine(speed)
+    SettingRow(X, y, "While driving", moving) {
         Chips(listOf(true, false), s.screenWhileMoving, { if (it) "Allowed" else "Parked only" }) { v -> set { it.copy(screenWhileMoving = v) } }
     }
     y += ROW
     SettingRow(X, y, "Blocked apps", blockedLine(s.screenBlocked.size), last = true) {
         PillBtn(0, 0, BTN_W, "Choose", onChoose, size = BTN_TEXT)
     }
+}
+
+/** Where the speed comes from now, read again on each new GPS fix and each return to the page; only while parked only is chosen. */
+@Composable
+private fun speedFrom(reads: Int, whileMoving: Boolean): SpeedSource {
+    val fixes by SpeedNow.changes.collectAsState()
+    return remember(fixes, reads, whileMoving) { if (whileMoving) SpeedSource.NONE else SpeedNow.read().source }
+}
+
+private fun speedLine(src: SpeedSource) = "Speed from: " + when (src) {
+    SpeedSource.CAR -> "car adapter"
+    SpeedSource.GPS -> "GPS"
+    SpeedSource.SIMULATED -> "simulator (demo)"
+    SpeedSource.NONE -> "unknown, so she won't start (connect the adapter or allow location)"
 }
 
 private fun blockedLine(n: Int) = when (n) {

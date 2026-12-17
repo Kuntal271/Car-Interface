@@ -91,6 +91,8 @@ interface MegHost : MegCarHost {
     val cockpitSettings: String? get() = null
     /** The car's speed in km/h, for screen control's parked-only setting; null when the car data does not say. */
     val speedKmh: Double? get() = null
+    /** Where [speedKmh] comes from (team maps' speed picker: car adapter, GPS, simulator, or none); null when the host cannot tell. */
+    val speedSource: dev.kuntal.cockpit.data.SpeedSource? get() = null
     /** Her hands on other apps (ADR-0016): the accessibility service while the driver has it switched on; null otherwise. */
     val screen: dev.kuntal.cockpit.voice.core.ScreenHands? get() = null
 }

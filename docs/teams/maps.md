@@ -171,6 +171,11 @@ state.
 - No route overview or preview before starting: the drive starts at once, as the owner asked for while driving.
 - **Spoken prompts and Meg can talk over each other.** A turn instruction cannot wait for her to finish.
 - **Trips with stops** ("navigate to X via Y") still go to Google Maps.
+- **GPS speed for "parked only" is unproven on a device.** Only a drive can show how fast a cold GPS finds its first fix after
+  "Parked only" is chosen (until then she says she can't tell the speed), how the S24 and the head unit's GPS jitter when parked,
+  and that the GPS really stays on while YouTube Music or Maps is in front. The holding costs battery on the phone demo while that
+  setting is on.
+- **Google Maps' live route into Meg is unproven on a device**: tested against published captures, not against the owner's Maps.
 - **History**: a merge commit in this branch's history (the QA round 1 merge) briefly recorded a `.claude/worktrees` gitlink. It
   is removed in the next commit, and `.claude/` is excluded from now on.
 
@@ -304,3 +309,63 @@ device states), and `MapsEverydayVoiceTest.onTheOpenMapHowLongLeftAndTheNextTurn
 - "X on the way" is always a stop: "is there traffic on the way" asked to add a stop called "traffic".
 - With Maps guiding a route she did not start, "find a petrol pump" still opens a Maps search, which may take the driver out of
   navigation. Searching along the route would be better.
+
+## Four gaps round: GPS speed fallback for screen control's "parked only"
+
+Before: screen control's speed was the OBD adapter's only. Without an adapter it was null, the run took null as parked, and the
+driver's "Parked only" setting did nothing.
+
+### What it does now
+
+- **One pure picker** (`data/SpeedPick.kt`), in order:
+  1. a real adapter's speed, when Connected and the sample is under 5 s old;
+  2. else the GPS speed from a fix under 5 s old (m/s to km/h);
+  3. else the simulator's;
+  4. else none.
+
+  It says which won: `SpeedSource` CAR / GPS / SIMULATED / NONE. Nonsense is no speed: NaN, negative, or over 300 km/h (a GPS jump).
+  The simulator goes last because on the S24 demo the GPS speed is true and the simulator's is not. `source/SpeedFeed.kt` reads the
+  adapter's samples (stamped on `MonotonicClock`) and the GPS fix's age (elapsed-realtime clock) into it.
+- **The host**: `MegHost.speedKmh` comes from the picker (CockpitApp), and the new `MegHost.speedSource` (default null) says where.
+  The only reader of `speedKmh` is screen control's `ScreenDriver.speedKmh()` → `ScreenLoop`; it is fine with a GPS speed.
+  `MegCockpit.speedKmh` (MegCar.kt) is no longer used by the host. I left it in place since it is car's file.
+- **GPS held while "Parked only" is chosen** (screen control on and "while moving" off), and only then (`rememberScreenSpeedGps` in
+  `ScreenSpeed.kt`, `Settings.screenSpeedGpsWanted()`). I chose this over "only during a run" because a run checks the speed at once,
+  and a cold GPS takes seconds to find a fix: a hold that started with the run would always see no speed first. The hold is kept while
+  other apps are in front (runs happen there) and re-tried when the driver comes back to Cockpit (location allowed meanwhile).
+  Location permission is never asked from here; without it the hold does nothing and the source is NONE. `LocationFeed.of(ctx)` is
+  now the process's one feed, so the map, its navigation and this share one GPS listener.
+- **Unknown speed with "Parked only" refuses.** `ScreenWhy.NO_SPEED` (meg's ScreenLoop: one line next to MOVING in each check; ScreenTalk: three
+  sentences): "I can't tell our speed, and you've set me to work the screen only when parked. Connect the car adapter or allow
+  location, or turn on 'while moving' in my settings." With moving allowed (the default) nothing changes.
+- **GPS jitter**: parked, the GPS reads 1 to 3 km/h. The run counts as moving above 5 km/h (`ScreenLoop.MOVING_KMH`), and a test runs
+  the loop at 1.0, 2.0 and 3.0 km/h GPS speeds.
+- **Settings > Screen control**: with "Parked only", the line under the switch says "Speed from: car adapter / GPS / simulator
+  (demo) / unknown, so she won't start (connect the adapter or allow location)". It is read again on each GPS fix
+  (`SpeedNow.changes`) and each return to the page.
+
+### Tests
+
+`SpeedPickTest` (order, freshness, nonsense, jitter through ScreenLoop, NO_SPEED). `ScreenSpeedDailyTest` is end to end:
+Android's LocationManager delivers the fix → `LocationFeed` held as CockpitApp holds it → `SpeedFeed` → the host → MegController's
+screen run → what she says and what she did. It covers parked with jitter, 40 km/h, no permission, a stale fix, adapter vs GPS vs
+simulator, and when the GPS is held. Driver tasks 27–30 are in [maps-daily.md](maps-daily.md).
+
+### What only a device can prove
+
+- How long the S24's and the head unit's GPS take to give a speed after "Parked only" is chosen, and their jitter when parked.
+- That Android keeps delivering fixes to Cockpit while another app is in front (Android 11 head unit and Android 14 phone: background
+  location limits apply to apps without a foreground service; Cockpit's activity is only stopped, not destroyed, so updates
+  requested from the foreground should keep coming, but this needs checking).
+- The Settings line updating live on the phone.
+
+### Touched outside maps (added only)
+
+- `voice/core/ScreenLoop.kt` (one line in each of its two checks), `ScreenStep.kt` (`ScreenWhy.NO_SPEED`), and `ScreenTalk.kt`
+  (its three sentences): meg's.
+- `voice/android/MegController.kt`: `MegHost.speedSource` with a default.
+- `CockpitApp.kt`: the `ScreenSpeedGps` line, plus the host's `speedKmh` (changed to the picker) and `speedSource`.
+- `ui/screens/ScreenControlPage.kt` (settings'): the "Speed from" line under "While driving" when Parked only.
+- `daily/DailyShellTest.switchThemes` (not maps'): it failed on the lead's efa02af as well, after sunset only. The automatic night look
+  turned Daylight dark, so two of the three themes looked alike ("three different looks expected 3 but was 2"). One line sets the
+  night look to Never for that test; nothing is loosened.

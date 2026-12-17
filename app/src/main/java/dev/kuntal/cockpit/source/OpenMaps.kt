@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
  */
 class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker) {
     private val prefs = app.getSharedPreferences("opennav", Context.MODE_PRIVATE)
-    val gps = LocationFeed(app)
+    val gps = LocationFeed.of(app)
     val nav = OpenNav(OpenRoute(), prefs, gps.fix, gps = { on ->
         if (on) gps.hold(NAV) else gps.release(NAV)
     }, lastKnown = gps::lastKnown)

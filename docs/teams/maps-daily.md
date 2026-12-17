@@ -38,6 +38,10 @@ The chains:
 | 24 | Chatting with Meg mid-route ("is the traffic bad ahead"): the model is told the live route; "add a petrol pump on the way" on a route she did not start | Maps navigating | MapsLiveTripVoiceTest.theChatModelKnowsTheLiveRouteSheDidNotStart |
 | 25 | The same questions without Notification access, and in the plain phone demo (no listener): she says she cannot see Maps' route, never a number | access off; demo build | MapsLiveTripVoiceTest.withoutNotificationAccessSheSaysSoAndNeverGuesses, thePlainDemoBuildHasNoListenerAndSaysSo |
 | 26 | "How much is left", "kitna baaki hai": the trip while a map guides, the song otherwise (media left these to maps) | Maps navigating, or music playing with no route | TripTalkTest.howMuchIsLeftIsTheTripWhileAMapGuidesElseTheSong |
+| 27 | Parked with no adapter, "Parked only" on: "yaar Rahul ko whatsapp pe reply kar do ki running late hoon" — she does it (GPS jitter 2 km/h is parked) | phone alone, location allowed, GPS fix | ScreenSpeedDailyTest.parkedWithNoAdapterAndParkedOnlySheDoesTheTask; SpeedPickTest.gpsJitterAtAStandstillIsNotMoving |
+| 28 | Driving at 40 km/h with GPS only, "Parked only" on: she refuses and says why | phone alone, GPS 11.1 m/s | ScreenSpeedDailyTest.drivingAt40WithGpsOnlySheRefusesAndSaysWhy |
+| 29 | No location permission and no adapter, "Parked only" on: she says what is missing and does nothing | permission denied | ScreenSpeedDailyTest.noLocationPermissionAndNoAdapterSheSaysWhatIsMissing |
+| 30 | A fix from before a basement car park, the adapter vs the GPS vs the demo simulator | stale fix; adapter connected; simulator on | ScreenSpeedDailyTest.aGpsFixFromBeforeTheBasementIsNoSpeed, aRealAdapterWinsOverTheGpsAndTheDemoSimulatorLosesToIt |
 
 ## What the real services taught us
 
