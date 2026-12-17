@@ -31,7 +31,7 @@ object ScreenTalk {
     private val ScreenEnd.why2: String get() = detail.orEmpty()
 
     private val HAPPENED: Map<ScreenWhy, (ScreenEnd) -> String> = mapOf(
-        ScreenWhy.DONE to { e -> "${e.done} The task is finished." + (e.answer?.let { " The step model's note: $it" } ?: "") },
+        ScreenWhy.DONE to { e -> "${e.done} The task is finished." + e.answer?.let { " The step model's note: $it" }.orEmpty() },
         ScreenWhy.ANSWERED to { e -> "Read from ${e.app}'s screen: ${e.answer.orEmpty()}" },
         ScreenWhy.STOPPED to { e -> "Stopped because the driver said stop. ${e.done} ${e.left}" },
         ScreenWhy.TOUCHED to { e -> "Stopped because the driver touched the screen, so the driver has it now. ${e.done} ${e.left}" },

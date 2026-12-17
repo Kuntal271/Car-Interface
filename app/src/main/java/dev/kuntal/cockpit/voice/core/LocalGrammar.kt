@@ -11,7 +11,7 @@ object LocalGrammar {
 
     /** A command spoken at the top level of a turn, or null when the grammar does not know it. [lang]: pass it when already known. */
     fun parse(text: String, lang: Lang = detectLang(text)): Parsed? {
-        ScreenTaskPhrases.parse(text)?.let { return Parsed(it, lang) }
+        ScreenPhrases.parse(text)?.let { return Parsed(it, lang) }
         val s = normalize(text)
         if (s.isEmpty()) return null
         return rules(s)?.let { Parsed(songWithNow(text, s, it), lang) }

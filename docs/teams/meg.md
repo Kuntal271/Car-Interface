@@ -208,7 +208,7 @@ meg-daily.md.
   A reply in plain words is taken as giving up, never as done. `ScreenBrainClient` retries once, and drops a picture the provider
   turns down with a 400.
 - **Entry.**
-  - Two new ActForms, `read the screen` and `on screen: <task> | in <app>: <task>`, in `ScreenTaskPhrases`. The colon form only ever
+  - Two new ActForms, `read the screen` and `on screen: <task> | in <app>: <task>`, in `ScreenPhrases`. The colon form only ever
     comes from the model.
   - Direct speech: "read the screen", "what's on the screen", "screen pe kya hai".
   - `MegScreen` (android) runs tasks on a thread of their own. She says "On it" and the turn ends, so the wake word works during the
@@ -237,7 +237,7 @@ The first pass found three problems, now fixed:
 
 ### QA (one subagent)
 QA wrote 16 recorded screens (`test/resources/screens/`, invented names only) and 65 JVM tests (`ScreenLoopTest`, `FinalActsTest`,
-`ScreenTextTest`, `ScreenTaskPhrasesTest`). Separately, 8 whole-turn tests in `MegScreenTurnTest` run through MegController. Bugs found
+`ScreenTextTest`, `ScreenPhrasesTest`). Separately, 8 whole-turn tests in `MegScreenTurnTest` run through MegController. Bugs found
 and fixed:
 - A stop said while the model was thinking still let its act through.
 - The account of an unfinished run started "Done on screen in …", which invites the second round to say done. It now says "Carried
@@ -264,8 +264,8 @@ and fixed:
 - **Core**: when `MegHost.screen` lands, wire it in `MegScreen.kt`'s `screen(...)` factory: `hands = { host()?.screen }`. One line;
   I can do it on the next merge. Please have `touchedByDriver()` also count a touch made while the model is thinking (between
   `look()` and `act()`): the loop now checks it after the model's answer.
-- **Settings**: done on the 1fb5b82 merge. The factory reads `MegHost.screenPrefs`. My grammar object became `ScreenTaskPhrases`,
-  because settings already has a `ScreenPhrases`.
+- **Settings**: done in the lead's merge. The factory reads `MegHost.screenPrefs`. Settings' grammar object became
+  `ScreenControlPhrases`; mine is still `ScreenPhrases`.
 - **Home**: the overlay can read `ScreenRuns.run` (asking=true while she waits for a yes) and call `ScreenRuns.stop()`. The run
   stops at its next check, which includes the moment the model answers.
 

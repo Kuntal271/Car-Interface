@@ -193,11 +193,11 @@ object MegCockpit {
             "Drive", "Home", "Split" -> smp?.let { gauges(it, speed, temp) }
             "Trips" -> data.trips.all().firstOrNull()?.let { lastTrip(it, speed) }
             "Car", "Diagnostics" -> smp?.let { car(it, data, temp) }
-            "Media" -> MegCar.playing(data)?.let { "playing $it" }
+            "Media" -> "playing ${MegCar.playing(data)}"
             else -> null
         }
         val name = SCREEN_NAMES[dest] ?: dest
-        return "the $name screen is open" + (figures?.let { ": $it" } ?: "") + "."
+        return "the $name screen is open" + figures?.let { ": $it" }.orEmpty() + "."
     }
 
     /** Theme, units, wake words, voice and chat, as Settings shows them. */

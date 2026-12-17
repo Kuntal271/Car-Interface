@@ -75,17 +75,25 @@ object ActForms {
         is MegCommand.Mute -> music(c)
         is MegCommand.Call, is MegCommand.Message -> if (c is MegCommand.Call) "call" else "message"
         is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget -> notes(c)
-        is MegCommand.OpenScreen, is MegCommand.Split, is MegCommand.ShowApp, MegCommand.ReadScreen, is MegCommand.ScreenTask -> screen(c)
+        is MegCommand.OpenScreen, is MegCommand.Split, is MegCommand.ShowApp -> screen(c)
         is MegCommand.OpenSettings -> "settings_page"
         is MegCommand.SetTheme -> "theme"
         is MegCommand.OpenApp -> "app"
-        is MegCommand.ScreenSwitch -> "screen_control"
-        is MegCommand.ScreenBlock, MegCommand.ScreenBlockedList -> "screen_block"
+        is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock, MegCommand.ScreenBlockedList, MegCommand.ReadScreen,
+        is MegCommand.ScreenTask -> apps(c)
         MegCommand.CarHealth, is MegCommand.CarQuery, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
         is MegCommand.ResetTrip,
         is MegCommand.MarkServiced -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
         MegCommand.AskDestination, is MegCommand.TripAsk, is MegCommand.MediaQuery -> null
+    }
+
+    /** Other apps: screen control's settings (team settings) and Meg reading or working the app in front (team meg). */
+    private fun apps(c: MegCommand) = when (c) {
+        is MegCommand.ScreenSwitch -> "screen_control"
+        MegCommand.ReadScreen -> "read_screen"
+        is MegCommand.ScreenTask -> "screen_task"
+        else -> "screen_block"
     }
 
     private fun route(c: MegCommand) = when (c) {
@@ -107,12 +115,7 @@ object ActForms {
     private fun screen(c: MegCommand) = when ((c as? MegCommand.OpenScreen)?.screen) {
         "home" -> "home"
         "split" -> "split"
-        else -> when (c) {
-            is MegCommand.Split -> "split"
-            MegCommand.ReadScreen -> "read_screen"
-            is MegCommand.ScreenTask -> "screen_task"
-            else -> "open"
-        }
+        else -> if (c is MegCommand.Split) "split" else "open"
     }
 
     private fun notes(c: MegCommand) = when (c) { is MegCommand.Remember -> "remember"; is MegCommand.Recall -> "recall"; else -> "forget" }

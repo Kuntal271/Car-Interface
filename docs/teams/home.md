@@ -172,6 +172,10 @@ What the driver sees while Meg operates another app, from `ScreenRuns.run` (voic
   window exactly its size, the only touchable part, not focusable so the app keeps its keyboard. Stop calls `ScreenRuns.stop()`.
 - Colours from the driver's theme and night look (Theme.kt palettes through ThemeChoices; the sun decides an automatic look, as
   there is no headlight signal outside the app); Stop is the palette's warn and onWarn.
+- While Meg's screenshot is taken (`ScreenRuns.hidden`, set by core's picture()), both windows stay attached but draw nothing
+  (their views go invisible from the next frame, inside core's 120 ms wait) and come back after; a run that starts during a shot
+  starts hidden. Tests: `ScreenRunOverlayTest.whileMegTakesAScreenshotBothWindowsDrawNothingThenComeBack`,
+  `aRunThatStartsDuringAShotStartsHidden`.
 - Neither window is in what Meg reads: the contract says Cockpit's own windows are never in a ScreenLook. Core's service has to
   skip them by package; core's tests should pin that (request below).
 

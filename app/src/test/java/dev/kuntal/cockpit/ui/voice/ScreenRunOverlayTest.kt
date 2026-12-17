@@ -84,7 +84,7 @@ class ScreenRunOverlayTest {
 
     @After fun tearDown() {
         ctl?.pause()?.stop()?.destroy(); idle(16)
-        ScreenRuns.show(null); ScreenRuns.takeStop()
+        ScreenRuns.show(null); ScreenRuns.takeStop(); ScreenRuns.hide(false)
         ScreenRunWindow.resetForTest()
         SettingsStore.get(app).update { Settings() }
     }
@@ -232,6 +232,33 @@ class ScreenRunOverlayTest {
         ScreenRuns.show(null); idle()
         assertEquals("the run ended: both windows gone", 0, windows().size)
         assertFalse(ScreenRunWindow.showing.value)
+    }
+
+    @Test fun whileMegTakesAScreenshotBothWindowsDrawNothingThenComeBack() {
+        ShadowSettings.setCanDrawOverlays(true)
+        ScreenRunWindow.start(app)
+        ScreenRuns.show(sample); idle()
+        assertEquals(2, windows().size)
+        assertTrue("both drawn before", windows().all { it.visibility == android.view.View.VISIBLE })
+        ScreenRuns.hide(true); idle(16)
+        assertEquals("still attached", 2, windows().size)
+        assertTrue("neither draws anything while hidden", windows().all { it.visibility == android.view.View.INVISIBLE && !it.isShown })
+        ScreenRuns.show(sample.copy(step = 4)); idle(16)
+        assertTrue("a new step while hidden stays hidden", windows().all { it.visibility == android.view.View.INVISIBLE })
+        ScreenRuns.hide(false); idle(16)
+        assertTrue("both back after the shot", windows().all { it.visibility == android.view.View.VISIBLE })
+        ScreenRuns.show(null); idle()
+    }
+
+    @Test fun aRunThatStartsDuringAShotStartsHidden() {
+        ShadowSettings.setCanDrawOverlays(true)
+        ScreenRunWindow.start(app)
+        ScreenRuns.hide(true)
+        ScreenRuns.show(sample); idle()
+        assertTrue(windows().size == 2 && windows().all { it.visibility == android.view.View.INVISIBLE })
+        ScreenRuns.hide(false); idle(16)
+        assertTrue(windows().all { it.visibility == android.view.View.VISIBLE })
+        ScreenRuns.show(null); idle()
     }
 
     @Test fun withoutDisplayOverOtherAppsNothingFloats() {
