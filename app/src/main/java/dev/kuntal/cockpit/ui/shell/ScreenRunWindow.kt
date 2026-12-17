@@ -66,7 +66,10 @@ object ScreenRunWindow {
     /** The overlay windows are up. */
     val showing: StateFlow<Boolean> = _showing
 
-    /** Follows [ScreenRuns.run] from now on, for the life of the process. Safe to call again: only the first call starts it. */
+    /**
+     * Follows [ScreenRuns.run] until [stop]. Tied to Cockpit's composition (CockpitApp starts it and stops it when it goes): Cockpit
+     * merely behind another app keeps it running, a destroyed screen leaves no follower and no window. Safe to call again.
+     */
     fun start(ctx: Context) {
         if (scope != null) return
         val app = ctx.applicationContext
@@ -77,12 +80,18 @@ object ScreenRunWindow {
         }
     }
 
-    /** Stops following and closes the windows: each test starts from nothing (the process-wide state would carry over). */
-    internal fun resetForTest() {
+    /** Stops following and closes the windows (Cockpit's composition went). */
+    fun stop() {
         scope?.cancel()
         scope = null
         hide()
     }
+
+    /** A follower is running (between [start] and [stop]). */
+    val following: Boolean get() = scope != null
+
+    /** [stop]: each test starts from nothing. */
+    internal fun resetForTest() = stop()
 
     private fun show(ctx: Context, run: ScreenRun) {
         val w = windows ?: run {

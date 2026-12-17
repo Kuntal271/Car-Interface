@@ -461,7 +461,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         if (allow && !FrontAccess.openPage(ctx)) notice = "No such settings page on this unit"
     }
     // Meg's run overlay over other apps (ADR-0016): follows ScreenRuns for the life of the process, started once from here
-    LaunchedEffect(Unit) { dev.kuntal.cockpit.ui.shell.ScreenRunWindow.start(ctx) }
+    DisposableEffect(Unit) {
+        dev.kuntal.cockpit.ui.shell.ScreenRunWindow.start(ctx)
+        onDispose { dev.kuntal.cockpit.ui.shell.ScreenRunWindow.stop() }      // no follower or window outlives the screen
+    }
     // Meg's panel over other apps: shown only while Cockpit's own screen is not in front, so there are never two of her
     // tied to this composition: a recreated activity's Meg is followed, a destroyed one's never (no follower outlives the screen)
     DisposableEffect(meg) {

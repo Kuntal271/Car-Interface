@@ -112,6 +112,18 @@ class DailyScreenRunTest {
         assertFalse(ScreenRunWindow.showing.value)
     }
 
+    @Test fun aDestroyedScreenLeavesNoRunWindowAndNoFollower() {
+        val m = harness()
+        m.start("Home")
+        assertTrue(ScreenRunWindow.following)
+        ScreenRuns.show(ScreenRun("YouTube Music", 1, 25, "Opening your library")); m.idle(DailyRig.SETTLE)
+        assertEquals(2, overlay().size)
+        m.finish()                                                   // destroyed mid-run (the loop has not cleared the run)
+        assertTrue("no run window left", overlay().isEmpty())
+        assertFalse("no follower left", ScreenRunWindow.following)
+        assertFalse(ScreenRunWindow.showing.value)
+    }
+
     @Test fun withoutDisplayOverOtherAppsNothingFloatsAndCockpitCarriesOn() {
         ShadowSettings.setCanDrawOverlays(false)
         val m = harness()

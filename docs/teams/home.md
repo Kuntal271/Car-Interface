@@ -227,6 +227,20 @@ Tests: `ui/voice/MegPanelLayoutTest.kt` (the rule; layout on the head unit and t
 front or idle shows nothing; listening, reply, gone; flags; close; a choice by tap; cards come and go; Cockpit back takes it away;
 during a run; screenshots; no permission; the reader skips it), `daily/DailyMegPanelTest.kt` (the everyday path end to end).
 
+Follow-up (the lead held the merge: the unit suite was about 3x slower). Cause, with evidence: both overlay followers (Meg's panel
+and the run overlay) were process-wide, started by the first CockpitApp in a JVM and never stopped. A later test that left Meg
+visible, or a ScreenRuns.run set, had panel or run windows composed against a dead test's WindowManager, and Meg's mark in them
+animated for ever. QuickPanelLayoutTest does not pause Robolectric's frame clock, so its idles ran those frames back to back:
+jstack samples of the main thread during it (34 of them) were in `rememberMegMotion`'s frame loop and the Recomposer's frame clock;
+a probe at its start showed no attached window, no panel follower, Meg idle, but `ScreenRunWindow.showing = true`. Fix: both
+followers are tied to Cockpit's composition (CockpitApp's DisposableEffects start them and `stop()` them, closing every window);
+the panel's follower rebinds when given another Meg. The same bug on a device: an activity recreated while the process lived kept
+following the first activity's Meg. Measured, full unit suite alone (--max-workers=1) on 8f24227 + this work: before the fix,
+1247 s in all, QuickPanelLayoutTest 900 s; with the panel follower fixed only, 914 s and 571 s; with both (see the push message).
+Tests: `MegPanelWindowTest.stopClosesTheWindowsAndEndsTheFollower`, `aNewMegIsFollowedNeverTheOldOne`,
+`startingAgainWithTheSameMegKeepsOneFollower`, `DailyMegPanelTest.aDestroyedScreenLeavesNoPanelAndNoFollower`,
+`aRecreatedScreenFollowsMegAgain`, `DailyScreenRunTest.aDestroyedScreenLeavesNoRunWindowAndNoFollower`.
+
 Touched outside my area: `source/ScreenReader.kt` (one word), `ui/screens/MegSettings.kt` (the "Over other apps" line),
 `CockpitApp.kt` (start and the lifecycle observer, about 10 lines), `monkey/MonkeyHarness.kt` (`leave()` / `comeBack()`).
 
