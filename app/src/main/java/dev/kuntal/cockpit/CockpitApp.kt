@@ -390,6 +390,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             lastOpened[0] = open(if (screen.startsWith("settings/")) "settings" else screen)
         }
         override val opened get() = lastOpened[0]
+        override val screen get() = dev.kuntal.cockpit.source.ScreenService.hands
         override val volumeMax get() = volume.max
         override val volumeLevel get() = volume.level.value
         override fun setVolume(level: Int) = volume.set(level)          // Meg already speaks the unit's own scale (PlanContext.volumeMax)

@@ -90,3 +90,22 @@ For the voice team (not fixed):
   shows (Planner.kt:132, MegEffects StepVolume).
 - A clear shell request after "Hey Meg" with no chat key closes silently; the fallback after a refused claim is the generic "something
   went wrong" line.
+
+## Meg's screen control: her hands in other apps (ADR-0016)
+
+Core builds the hands (`source/ScreenService.kt`, the accessibility service; its rules in `source/ScreenReader.kt`); team meg's loop
+decides what to do and says it. These walk each everyday task through the hands step by step as the loop would (look, one act,
+settle, look again), on a small model of the real app that changes its screen the way the app does before the service hears of it,
+so the next look is what really happened (`source/ScreenDailyTest.kt`). The rules one by one: `source/ScreenReaderTest.kt`; the
+Android binding (the real AccessibilityNodeInfo, the service's lifecycle, the manifests): `source/ScreenServiceTest.kt`.
+
+| # | What the driver asks | Device state | Test |
+|---|---|---|---|
+| S1 | "Reply to Aarav, on my way" | WhatsApp chat open, Cockpit behind | ScreenDailyTest `reply to Aarav on WhatsApp...` (typed, sent, the field empty again) |
+| S2 | "Play Raabta" from a list that has to scroll | YouTube Music library | ScreenDailyTest `pick a song further down...` (rows named by their songs) |
+| S3 | "Turn on Wi-Fi" | Android Settings | ScreenDailyTest `turn on Wi-Fi...` (the switch reads off, then on) |
+| S4 | Anything, with the bank app in front | blocked list (payment and banking by default) | ScreenDailyTest `the driver opens their bank app...`; ScreenReaderTest `a blocked app...` |
+| S5 | "Sign me in" | a sign-in screen with a password field | ScreenDailyTest `a sign-in screen...`; ScreenReaderTest `a password field is hidden...` |
+| S6 | The driver grabs the screen mid-task | a run in progress | ScreenDailyTest `the driver touches the screen mid-task...`; ScreenReaderTest touch tests |
+| S7 | "Meg, what's on the screen" with only Cockpit showing | Cockpit in front | ScreenDailyTest `with nothing but Cockpit on screen...` |
+| S8 | Screen control switched off, or the service not enabled | Settings off / Android switch off | ScreenReaderTest `screen control off or the service gone...` (OFF, never "done") |

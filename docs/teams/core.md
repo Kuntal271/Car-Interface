@@ -180,3 +180,54 @@ and MegCommand.kt (fillers, "show me", "music"), MegChat.kt (a claim without act
 Test-runtime traps found on the way (they make activity-level tests lie): androidx keeps one AndroidViewModelFactory per JVM built
 with the first test's Application, and Meg is a process singleton holding it; `ShellRig` resets both. MainActivity handles rotation
 itself (configChanges), so `ActivityController.recreate` is not a rotation.
+
+## Meg's screen control (ADR-0016): the hands
+
+`source/ScreenService.kt` is the AccessibilityService that implements `ScreenHands`; Meg reaches it through `ScreenService.hands`
+(set while connected) and `MegHost.screen` (the shell's host returns it). Its rules are Android-free in `source/ScreenReader.kt`,
+over two small interfaces (`UiNode`: one item of a window's tree; `ScreenDriver`: windows, gestures, global actions, screenshots),
+so they are plain JVM tests.
+
+- look(): the first application window that is not Cockpit's own (so never Meg's overlay or the launcher behind Maps); the visible
+  items that say or do something, in reading order; kinds from class names; a tappable row with no words of its own named by its
+  children ("Raabta · Arijit Singh"); a field named by its description or hint with its text as the value (none while it shows its
+  hint); switches on/off, check boxes checked/unchecked; a password field hidden with no label and no value; at most 150 items,
+  on-screen ones kept first. Null when off, not connected, or the app is blocked.
+- act(): refuses OFF, BLOCKED_APP (the look's app, the app in front now, or an app to launch) and HIDDEN_ITEM itself, whatever the
+  loop asked. Ids are resolved against the look the act came from (the last three looks are kept), NO_SUCH_ITEM when the node has
+  gone. Tap: the node's click, its nearest clickable parent's, else a gesture at its centre. Type: set text, then IME enter for
+  submit, else the keyboard's own action key (bottom right of the IME window). Scroll: the item's or the biggest list's scroll
+  action, else a swipe that moves the content the asked way. Back / Home: global actions. Launch: the launcher intent.
+- picture(): takeScreenshot (API 30), scaled to maxSide, JPEG 70; null when off, blocked, secure, too soon after the last one or
+  below API 30. `ScreenLook.secure` is not set: Android does not tell an accessibility service that a window is FLAG_SECURE until
+  a screenshot fails, so the loop learns it from picture() returning null.
+- settle(): no window or content change for 400 ms (and at least 100 ms after the act), at most the timeout.
+- touchedByDriver(): a click or scroll event with nothing of hers in the last 800 ms. An app that scrolls by itself (a carousel)
+  reads as a touch too: she stops, the safe side. Reset by each look and act.
+- Prefs: the driver's choices are read from Settings at every call (`ScreenAccess.prefs(ctx)`, settings' one place for them);
+  `ScreenService.prefs` is only a test override. Whether the service is in the build and switched on, and the pages of Android's
+  settings, are settings' `ScreenAccess` too (my first `data/ScreenAccess` and its helpers were removed so there is one of each).
+- Meg's run overlay (home's "Meg run" / "Meg stop" windows) is skipped by its window titles as well as Cockpit's package. A
+  screenshot cannot leave it out: takeScreenshot captures what the display shows, overlay included (told to the lead and home).
+- Manifest: the service with BIND_ACCESSIBILITY_SERVICE and res/xml/screen_service.xml (window content, gestures, screenshots, view
+  ids, interactive windows; no touch exploration, so the driver's touches work exactly as before). src/demo removes it; the -media
+  build keeps it.
+
+The Android side on Robolectric (`source/ScreenServiceTest.kt`, 33 tests): A11yNode over real AccessibilityNodeInfo (every property;
+CLICK, SET_TEXT with its argument, IME_ENTER = accessibilityActionImeEnter, scroll forward / backward; a refused action is false;
+a refreshed-away node is not alive), a real node tree read into the expected items, the service's hands set on connect and cleared on
+unbind / destroy (an older instance's destroy leaves the newer one's), events (clicks and scrolls are touches, content changes are
+not), Back / Home as global actions, enabled() from ENABLED_ACCESSIBILITY_SERVICES (short and long forms, among others; not another
+package's class of the same name), the Accessibility settings and (API 33) app-info intents, window types, and the JPEG scaling.
+aapt2 on each build's manifest: ScreenService with BIND_ACCESSIBILITY_SERVICE, its intent filter and meta-data are in debug and in
+the -media demo (0.1.0-demo-media), and absent from the plain demo (0.1.0-demo).
+
+Bugs found on the way: a clickable TableRow (a settings row) was read as a tab ("Tab" matched "Table"); and "now minus Long.MIN_VALUE" overflowed, so a touch before her first act was not counted as the driver's, and
+a settle before any event waited out its whole timeout (ScreenReaderTest).
+
+Touched outside our area: `MegHost.screen` (MegController.kt, one member with a null default, as asked); MegDailyTest's fake host
+called its current screen `screen`, which now names the hands: renamed `shown`.
+
+Needed from other teams:
+- home: the run overlay is in every screenshot (see above): hide it while she takes one, or tell the model it is drawn there.
+- meg: `ScreenLook.secure` is never set by the hands (see above); treat a null picture() as "no picture" without assuming why.

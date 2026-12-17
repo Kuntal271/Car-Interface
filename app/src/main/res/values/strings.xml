@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android's Accessibility settings show these for Cockpit's screen control (ADR-0016). -->
+    <string name="screen_service_summary">Meg reads and operates the app in front when you ask her by voice.</string>
+    <string name="screen_service_description">When you ask Meg to do something in another app (\"reply to Aarav on WhatsApp\", \"pick the second song\"), she reads what that app shows and taps, types and scrolls for you, one step at a time, and stops the moment you touch the screen or say \"Meg, stop\". She asks before anything that cannot be undone (sending, paying, calling, deleting). She never reads or types into password fields, and never enters the apps on your blocked list (payment and banking apps by default; Settings, Meg, Screen control). What she reads of the screen is sent to her chat model to decide the next step.</string>
+</resources>

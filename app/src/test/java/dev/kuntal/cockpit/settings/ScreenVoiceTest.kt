@@ -131,6 +131,7 @@ class ScreenVoiceTest {
     }
 
     @Test fun `in a build without the service she says so and changes nothing`() {
+        ScreenServiceFake.undeclare(app)
         assertFalse(ScreenAccess.inBuild(app))
         open()
         val said = say("turn off screen control")
