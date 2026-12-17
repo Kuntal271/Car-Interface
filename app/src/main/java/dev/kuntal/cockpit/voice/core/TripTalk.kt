@@ -27,8 +27,20 @@ sealed interface MapsSight {
     data class Live(val guide: NavGuide, val sinceMs: Long = 0L, val own: Boolean = false) : MapsSight
 }
 
-/** What a trip question asks. */
-enum class TripQuestion { TimeLeft, Arrival, DistanceLeft, NextTurn }
+/**
+ * What a trip question asks. [Left]: "how much is left", "kitna baaki hai", which may mean the trip or the song ([TripPlan] decides).
+ */
+enum class TripQuestion { TimeLeft, Arrival, DistanceLeft, NextTurn, Left }
+
+/** A trip question planned: [TripQuestion.Left] is the trip while a map is guiding, else the song when one plays. */
+object TripPlan {
+    fun plan(q: TripQuestion, ctx: PlanContext): Outcome {
+        val sight = ctx.maps()
+        val song = q == TripQuestion.Left && sight !is MapsSight.Live && ctx.playing()?.hasTrack == true
+        if (song) return Planner.plan(MegCommand.MediaQuery(MediaAsk.Left), ctx)
+        return Outcome.Say(TripReplies(ctx.lang).answer(q, sight, ctx.inAppNav, ctx.nav, ctx.nowMs(), ctx.zone))
+    }
+}
 
 /**
  * The phrases, as speech recognition hands them over (already normalised: lower case, no punctuation, "what's" as "what s"),
@@ -70,6 +82,10 @@ object TripPhrases {
             "(?:aur )?kitni der(?: aur)?(?: lagegi| hai| bachi hai)?", "(?:aur )?kitne minute(?: aur)?(?: lagenge| hain| bache hain)?",
             "(?:aur )?कितना टाइम(?: लगेगा)?", "(?:aur )?कितनी देर(?: लगेगी)?",
         ) to TripQuestion.TimeLeft,
+        rx(
+            "how much(?: is)? left", "how much(?: is)? remaining", "(?:aur )?kitna(?: aur)? (?:baaki|baki|bacha)(?: hai| reh gaya)?",
+            "(?:aur )?कितना बाकी है",
+        ) to TripQuestion.Left,
     )
 }
 
@@ -114,14 +130,15 @@ class TripReplies(private val lang: Lang) {
     private fun sent(nav: NavSession?) =
         nav?.let { t(" I only know I sent you to ${it.label}.", " Bas itna pata hai ki maine ${it.label} ka route diya tha.") }.orEmpty()
 
-    private fun live(q: TripQuestion, g: NavGuide, nowMs: Long, zone: String): String {
+    private fun live(asked: TripQuestion, g: NavGuide, nowMs: Long, zone: String): String {
+        val q = if (asked == TripQuestion.Left) TripQuestion.TimeLeft else asked
         val time = g.timeLeft
         val arrive = g.arrival ?: g.minutesLeft?.let { clock(nowMs + it * MS_PER_MIN, zone) }
         // The last step: Maps counts down to "0 min" as the car reaches the door.
         if (q != TripQuestion.NextTurn && g.minutesLeft == null && time != null) return t("You're about there.", "Bas pahunch gaye.")
         return when (q) {
             TripQuestion.NextTurn -> next(g)
-            TripQuestion.TimeLeft -> timeLeft(time, arrive)
+            TripQuestion.TimeLeft, TripQuestion.Left -> timeLeft(time, arrive)
             TripQuestion.Arrival -> arrival(time, arrive)
             TripQuestion.DistanceLeft -> distanceLeft(g.distanceLeft, time, arrive)
         }

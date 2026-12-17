@@ -37,6 +37,7 @@ The chains:
 | 23 | Arriving, or ending the route in Google Maps: Meg's trip ends with it | Meg started the route; Maps removes its notification | MapsLiveTripVoiceTest.herTripEndsWhenMapsTakesItsNavigationDown |
 | 24 | Chatting with Meg mid-route ("is the traffic bad ahead"): the model is told the live route; "add a petrol pump on the way" on a route she did not start | Maps navigating | MapsLiveTripVoiceTest.theChatModelKnowsTheLiveRouteSheDidNotStart |
 | 25 | The same questions without Notification access, and in the plain phone demo (no listener): she says she cannot see Maps' route, never a number | access off; demo build | MapsLiveTripVoiceTest.withoutNotificationAccessSheSaysSoAndNeverGuesses, thePlainDemoBuildHasNoListenerAndSaysSo |
+| 26 | "How much is left", "kitna baaki hai": the trip while a map guides, the song otherwise (media left these to maps) | Maps navigating, or music playing with no route | TripTalkTest.howMuchIsLeftIsTheTripWhileAMapGuidesElseTheSong |
 
 ## What the real services taught us
 

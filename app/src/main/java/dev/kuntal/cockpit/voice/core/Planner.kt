@@ -129,6 +129,8 @@ data class PlanContext(
     val apps: () -> List<dev.kuntal.cockpit.data.AppEntry> = { emptyList() },
     /** The route a map is guiding right now (the cockpit's own, else Google Maps'), read only when the trip is asked about. */
     val maps: () -> MapsSight = { MapsSight.NoListener },
+    /** What the player plays, read only when asked about ("what's playing", "what's next"); null = no player known. */
+    val playing: () -> PlayingFacts? = { null },
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -184,10 +186,11 @@ object Planner {
             MegCommand.DriveReport -> Outcome.Say(DriveReplies(ctx.lang).report(ctx.drive()))
             // Who she is is hers to say in her own words when the chat is there; the plain line is for when it is not.
             MegCommand.Identity -> Outcome.Pass(IdentityPhrases.reply(ctx.lang))
-            is MegCommand.TripAsk -> Outcome.Say(TripReplies(ctx.lang).answer(cmd.what, ctx.maps(), ctx.inAppNav, ctx.nav, ctx.nowMs(), ctx.zone))
+            is MegCommand.TripAsk -> TripPlan.plan(cmd.what, ctx)
             is MegCommand.ResetTrip -> if (cmd.confirmed) Outcome.Done(listOf(Effect.ResetTrip), r.tripReset())
                 else Outcome.Ask(r.resetTripAsk(), r.hintYesNo(), Question.Confirm(MegCommand.ResetTrip(confirmed = true), "Reset", "Keep it"))
             is MegCommand.Clock -> Outcome.Say(ClockReplies(ctx.lang).say(cmd.date, ctx.nowMs(), ctx.zone))
+            is MegCommand.MediaQuery -> Outcome.Say(MediaReplies(ctx.lang).answer(cmd.ask, ctx.playing()))
             is MegCommand.MarkServiced -> Outcome.Done(
                 listOf(Effect.MarkServiced(cmd.item)),
                 ServiceReplies(ctx.lang).marked(cmd.item, ServiceItems.everyKm(cmd.item), ServiceItems.everyMonths(cmd.item)),

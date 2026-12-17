@@ -93,6 +93,24 @@ class TripTalkTest {
         assertEquals("You're about there.", ask("how long left", door))
     }
 
+    @Test fun howMuchIsLeftIsTheTripWhileAMapGuidesElseTheSong() {
+        val song = dev.kuntal.cockpit.voice.core.PlayingFacts(
+            dev.kuntal.cockpit.voice.core.PlayerStatus.Known, "Tum Hi Ho", "Arijit Singh", "YouTube Music", true, 60, 262,
+        )
+        fun left(text: String, sight: MapsSight): String {
+            val p = requireNotNull(LocalGrammar.parse(text)) { text }
+            assertEquals(text, MegCommand.TripAsk(TripQuestion.Left), p.command)
+            val ctx = PlanContext(p.lang, nowMs = { now }, zone = zone, maps = { sight }, playing = { song })
+            return (Planner.plan(p.command, ctx) as Outcome.Say).says
+        }
+        assertEquals("About 9 min left. You'll arrive around 21:38.", left("how much is left", older))
+        assertEquals("Lagbhag 9 min aur. 21:38 tak pahunch jayenge.", left("aur kitna baaki hai", older))
+        val songLeft = left("how much is left", MapsSight.Idle())
+        assertTrue("no route: the song's time left, from media: $songLeft", songLeft.endsWith(" left.") && !songLeft.contains("Maps"))
+        val ctx = PlanContext(Lang.En, maps = { MapsSight.Idle() })
+        assertEquals("Google Maps isn't navigating right now.", (Planner.plan(MegCommand.TripAsk(TripQuestion.Left), ctx) as Outcome.Say).says)
+    }
+
     @Test fun nothingNavigatingAndCannotSeeAreSaidNotGuessed() {
         assertEquals("Google Maps isn't navigating right now.", ask("how long left", MapsSight.Idle()))
         assertEquals("No route is running right now.", ask("how long left", MapsSight.Idle(), inApp = true))

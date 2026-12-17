@@ -95,6 +95,8 @@ sealed interface MegCommand {
     data class Clock(val date: Boolean) : MegCommand
     /** "How long left", "kab pahunchenge", "what's my next turn": answered from the route the map is guiding ([MapsSight]). */
     data class TripAsk(val what: TripQuestion) : MegCommand
+    /** "What's playing", "which app is this", "how much is left", "what's next", "who sings this": answered from the player's session. */
+    data class MediaQuery(val ask: MediaAsk) : MegCommand
     /** "What's your name?": she says she is Meg. */
     data object Identity : MegCommand
     data object Cancel : MegCommand

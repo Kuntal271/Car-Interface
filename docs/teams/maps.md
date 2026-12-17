@@ -294,6 +294,10 @@ device states), and `MapsEverydayVoiceTest.onTheOpenMapHowLongLeftAndTheNextTurn
 - `CockpitApp.kt`: the host's `mapsSight = GoogleNavSight.of(ctx)`.
 - No change to `ScreenContract.kt`.
 
+- **Merged media's round (95ab8bf)** into the same Meg files: both sets of additions kept; `TripPhrases` comes before media's
+  `MediaPhrases` in `talk()`. "How much is left" / "kitna baaki hai", which media left out, are `TripQuestion.Left`: the trip while
+  a map guides, the song's time left (media's answer) when one plays and no route does (`TripPlan`).
+
 ### For team Meg
 
 - "how many km left" stays the car's range (CarTalk matches "km left" anywhere): during a route a driver may mean the route.

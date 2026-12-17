@@ -164,7 +164,7 @@ private class SessionWatcher(context: Context) {
     val accessNeeded: StateFlow<Boolean> = needed.asStateFlow()
 
     @Volatile var controller: MediaController? = null; private set
-    private var cache = SessionCache()
+    @Volatile private var cache = SessionCache()          // written on main only; Meg reads it from her own thread
     val repeat: RepeatMode get() = cache.repeat
     private val holdOver = Runnable { publish() }
 
@@ -228,7 +228,12 @@ private class SessionWatcher(context: Context) {
     }
 
     /** [state] with the position moved on to now, from the cache (no IPC). */
-    fun fresh(): MediaState? { publish(); return s.value }
+    fun fresh(): MediaState? {
+        if (Looper.myLooper() == Looper.getMainLooper()) { publish(); return s.value }
+        // Meg asks from her own thread: the same answer from the last thing the player said, without writing shared state
+        val c = cache
+        return if (controller == null) null else SessionMapping.toState(c.snapshot(SystemClock.elapsedRealtime()))
+    }
 
     private suspend fun tickWhileWatched() = combine(s.subscriptionCount, playing) { n, p -> n > 0 && p }.distinctUntilChanged().collectLatest { live ->
         if (live) while (true) { publish(); delay(TICK_MS) }
