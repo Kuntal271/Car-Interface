@@ -12,6 +12,7 @@ import dev.kuntal.cockpit.data.FileMemoStore
 import dev.kuntal.cockpit.voice.core.Effect
 import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Replies
+import dev.kuntal.cockpit.voice.core.ScreenReplies
 import dev.kuntal.cockpit.voice.core.SettingsReplies
 import dev.kuntal.cockpit.voice.core.SplitReplies
 import dev.kuntal.cockpit.voice.core.TaskSpecs
@@ -50,7 +51,7 @@ class MegEffects(
         is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
         is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
         is Effect.SetTheme -> withHost(r) { theme(it, e.name, SettingsReplies(r.lang)) }
-        is Effect.ScreenSwitch, is Effect.ScreenBlock, Effect.ScreenBlockedList -> screenSetting(ctx, e, SettingsReplies(r.lang))
+        is Effect.ScreenSwitch, is Effect.ScreenBlock, Effect.ScreenBlockedList -> screenSetting(ctx, e, ScreenReplies(r.lang))
         else -> handOff(e, r)
     }
 
@@ -199,7 +200,7 @@ private fun openScreen(h: MegHost?, screen: String, r: Replies, front: (String?)
  * Screen control's settings by voice (ADR-0016): changed in the store Settings shows, and said as they now are, read back after the
  * change. A build without the accessibility service has nothing to switch: she says so and changes nothing.
  */
-private fun screenSetting(ctx: Context, e: Effect, s: SettingsReplies): String {
+private fun screenSetting(ctx: Context, e: Effect, s: ScreenReplies): String {
     if (!ScreenAccess.inBuild(ctx)) return s.screenNotInBuild()
     val store = SettingsStore.get(ctx)
     val before = store.flow.value

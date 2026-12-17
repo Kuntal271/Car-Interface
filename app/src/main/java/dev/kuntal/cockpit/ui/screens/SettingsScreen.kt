@@ -85,7 +85,8 @@ import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
 
 enum class SettingsPage(val label: String, val icon: Ic) {
-    Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Wake("Wake phrases", Ic.Bell), Screen("Screen control", Ic.Grid), Notes("Meg's notes", Ic.Chat),
+    Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Wake("Wake phrases", Ic.Bell), Screen("Screen control", Ic.Grid),
+    Notes("Meg's notes", Ic.Chat),
     Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car),
     About("About", Ic.Flag),
     ;

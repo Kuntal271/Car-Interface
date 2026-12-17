@@ -105,10 +105,6 @@ object AppPhrases {
 }
 
 class SettingsReplies(private val lang: Lang) {
-    private companion object {
-        const val LIST_ALL = 4
-        const val LIST_SOME = 3
-    }
 
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
 
@@ -118,25 +114,6 @@ class SettingsReplies(private val lang: Lang) {
     fun themeSet(name: String) = t("Switched to the $name theme.", "$name theme laga diya.")
     fun noTheme(name: String, have: List<String>) = if (have.isEmpty()) t("I can't change the theme from here.", "Yahan se theme nahi badal sakti.") else
         t("There's no theme called $name. I have ${have.joinToString(" and ")}.", "$name naam ki theme nahi hai. ${have.joinToString(" aur ")} hain.")
-
-    fun screenNotInBuild() = t(
-        "Screen control isn't in this build of Cockpit. It comes with the -media build.",
-        "Screen control is build mein nahi hai. Woh -media build ke saath aata hai.",
-    )
-    fun screenOn(on: Boolean) = if (on) t("Screen control is on. I can read and use other apps when you ask.", "Screen control on hai. Aap kahenge to main doosre apps chala sakti hoon.")
-        else t("Screen control is off. I won't read or use other apps.", "Screen control band hai. Main doosre apps nahi chalaungi.")
-    fun whileMoving(on: Boolean) = if (on) t("I can use other apps while the car moves. I'll still ask before anything final.", "Gaadi chalte hue bhi apps chala sakti hoon. Koi pakka kaam karne se pehle poochungi.")
-        else t("I'll only use other apps while the car is parked.", "Main doosre apps sirf gaadi khadi hone par chalaungi.")
-    fun blocked(name: String, already: Boolean) = if (already) t("$name is already blocked.", "$name pehle se blocked hai.")
-        else t("I'll stay out of $name.", "$name ko nahi chhuungi.")
-    fun unblocked(name: String, already: Boolean) = if (already) t("$name wasn't blocked.", "$name blocked nahi tha.")
-        else t("$name isn't blocked any more.", "$name ab blocked nahi hai.")
-    fun blockedList(names: List<String>) = when {
-        names.isEmpty() -> t("No apps are blocked.", "Koi app blocked nahi hai.")
-        names.size <= LIST_ALL -> t("Blocked: ${and(names, "and")}.", "Blocked: ${and(names, "aur")}.")
-        else -> (names.take(LIST_SOME) + "${names.size - LIST_SOME} more").let { t("Blocked: ${and(it, "and")}.", "Blocked: ${and(it, "aur")}.") }
-    }
-    private fun and(names: List<String>, word: String) = if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " $word " + names.last()
 
     private fun pageName(page: String) = when (page) {
         "screen" -> "Screen control"
@@ -188,12 +165,14 @@ object ScreenPhrases {
         Regex("^screen control (on|off|band|chalu)(?: karo| kar do)?$"),
     )
     private val RX_NOT_MOVING = listOf(
-        Regex("^(?:don t|dont|do not|never) (?:use|touch|operate|open|control) (?:other |any )?apps (?:while|when) (?:i m |i am |we re |we are |the car is )?(?:driving|moving)$"),
+        Regex("^(?:don t|dont|do not|never) (?:use|touch|operate|open|control) (?:other |any )?apps (?:while|when) $WHO(?:driving|moving)$"),
         Regex("^(?:no|stop using) (?:other )?apps (?:while|when) (?:i m )?driving$"),
         Regex("^(?:only )?(?:use )?(?:other )?apps only when (?:i m |the car is )?parked$"),
         Regex("^chalate (?:hue|waqt) apps (?:mat|na) (?:chalao|chhuo)$"),
     )
-    private val RX_MOVING = Regex("^(?:you can |go ahead and )?(?:use|operate|control) (?:other )?apps (?:while|when) (?:i m |i am |we re |the car is )?(?:driving|moving)(?: too| as well)?$")
+    private const val WHO = "(?:i m |i am |we re |we are |the car is )?"
+    private val RX_MOVING =
+        Regex("^(?:you can |go ahead and )?(?:use|operate|control) (?:other )?apps (?:while|when) $WHO(?:driving|moving)(?: too| as well)?$")
     private val RX_BLOCK = listOf(
         Regex("^block (?:the )?(.+?)(?: app)?$"), Regex("^add (.+?) to (?:the )?blocked apps$"),
         Regex("^(.+?)(?: app)? (?:ko )?block (?:karo|kar do)$"),
@@ -209,15 +188,18 @@ object ScreenPhrases {
     )
 
     fun parse(s: String): MegCommand? {
-        RX_ON_OFF.firstNotNullOfOrNull { it.matchEntire(s) }?.let { m ->
-            return MegCommand.ScreenSwitch(on = m.groupValues[1] in setOf("on", "enable", "chalu"))
+        val onOff = RX_ON_OFF.firstNotNullOfOrNull { it.matchEntire(s) }?.groupValues?.get(1)
+        val unblock = RX_UNBLOCK.firstNotNullOfOrNull { it.matchEntire(s) }?.groupValues?.get(1)
+        val block = RX_BLOCK.firstNotNullOfOrNull { it.matchEntire(s) }?.groupValues?.get(1)
+        return when {
+            onOff != null -> MegCommand.ScreenSwitch(on = onOff in setOf("on", "enable", "chalu"))
+            RX_NOT_MOVING.any { it.matches(s) } -> MegCommand.ScreenSwitch(whileMoving = false)
+            RX_MOVING.matches(s) -> MegCommand.ScreenSwitch(whileMoving = true)
+            s in LIST -> MegCommand.ScreenBlockedList
+            unblock != null -> named(unblock, block = false)
+            block != null -> named(block, block = true)
+            else -> null
         }
-        if (RX_NOT_MOVING.any { it.matches(s) }) return MegCommand.ScreenSwitch(whileMoving = false)
-        if (RX_MOVING.matches(s)) return MegCommand.ScreenSwitch(whileMoving = true)
-        if (s in LIST) return MegCommand.ScreenBlockedList
-        RX_UNBLOCK.firstNotNullOfOrNull { it.matchEntire(s) }?.let { return named(it.groupValues[1], block = false) }
-        RX_BLOCK.firstNotNullOfOrNull { it.matchEntire(s) }?.let { return named(it.groupValues[1], block = true) }
-        return null
     }
 
     private fun named(raw: String, block: Boolean): MegCommand? =
@@ -237,4 +219,42 @@ object ScreenPhrases {
     }
 
     private const val MIN_INSIDE = 4
+}
+
+/** What she says about screen control's settings (ADR-0016). */
+class ScreenReplies(private val lang: Lang) {
+    private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
+
+    fun noApp(name: String) = SettingsReplies(lang).noApp(name)
+    fun screenNotInBuild() = t(
+        "Screen control isn't in this build of Cockpit. It comes with the -media build.",
+        "Screen control is build mein nahi hai. Woh -media build ke saath aata hai.",
+    )
+    fun screenOn(on: Boolean) = if (on) {
+        t("Screen control is on. I can read and use other apps when you ask.", "Screen control on hai. Aap kahenge to main doosre apps chala sakti hoon.")
+    } else {
+        t("Screen control is off. I won't read or use other apps.", "Screen control band hai. Main doosre apps nahi chalaungi.")
+    }
+    fun whileMoving(on: Boolean) = if (on) {
+        t("I can use other apps while the car moves. I'll still ask before anything final.",
+            "Gaadi chalte hue bhi apps chala sakti hoon. Koi pakka kaam karne se pehle poochungi.")
+    } else {
+        t("I'll only use other apps while the car is parked.", "Main doosre apps sirf gaadi khadi hone par chalaungi.")
+    }
+    fun blocked(name: String, already: Boolean) = if (already) t("$name is already blocked.", "$name pehle se blocked hai.")
+        else t("I'll stay out of $name.", "$name ko nahi chhuungi.")
+    fun unblocked(name: String, already: Boolean) = if (already) t("$name wasn't blocked.", "$name blocked nahi tha.")
+        else t("$name isn't blocked any more.", "$name ab blocked nahi hai.")
+    fun blockedList(names: List<String>) = when {
+        names.isEmpty() -> t("No apps are blocked.", "Koi app blocked nahi hai.")
+        names.size <= LIST_ALL -> t("Blocked: ${and(names, "and")}.", "Blocked: ${and(names, "aur")}.")
+        else -> (names.take(LIST_SOME) + "${names.size - LIST_SOME} more").let { t("Blocked: ${and(it, "and")}.", "Blocked: ${and(it, "aur")}.") }
+    }
+    private fun and(names: List<String>, word: String) = if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " $word " + names.last()
+
+
+    private companion object {
+        const val LIST_ALL = 4
+        const val LIST_SOME = 3
+    }
 }

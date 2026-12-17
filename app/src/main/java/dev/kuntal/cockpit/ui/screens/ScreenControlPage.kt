@@ -108,7 +108,8 @@ private fun Controls(s: Settings, set: ((Settings) -> Settings) -> Unit, a: Acce
         y += ROW
     }
     if (a.listenerInBuild) {
-        SettingRow(X, y, "Notification access", if (a.listenerOn) "On: Maps' next turn and what is playing reach Meg" else "Off: Meg can't see Maps' turns or other apps' music") {
+        val line = if (a.listenerOn) "On: Maps' next turn and what is playing reach Meg" else "Off: Meg can't see Maps' turns or other apps' music"
+        SettingRow(X, y, "Notification access", line) {
             PillBtn(0, 0, BTN_W, if (a.listenerOn) "Open" else "Allow", { open(ctx, ScreenAccess.listenerPage()) }, size = BTN_TEXT)
         }
         y += ROW
@@ -152,7 +153,7 @@ private fun NotInBuild(a: Access) = Box(Modifier.fillMaxSize()) {
  * (a default, or one removed since) is listed too, so it can be unticked.
  */
 @Composable
-private fun BlockedList(blocked: Set<String>, onTick: (String, Boolean) -> Unit, onDone: () -> Unit) = Box(Modifier.fillMaxSize()) {
+private fun BlockedList(blocked: Set<String>, onTick: (String, Boolean) -> Unit, onClose: () -> Unit) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     val installed by rememberInstalledApps()
     var query by rememberSaveable { mutableStateOf("") }
@@ -164,9 +165,10 @@ private fun BlockedList(blocked: Set<String>, onTick: (String, Boolean) -> Unit,
         val all = AppIndex.Search(apps.distinctBy { it.pkg } + missing).filter(query)
         all.sortedBy { it.pkg !in order }
     }
-    PillBtn(X, Y0 - 4, DONE_W, "Done", onDone, size = BTN_TEXT, ic = Ic.Chevl)
+    PillBtn(X, Y0 - 4, DONE_W, "Done", onClose, size = BTN_TEXT, ic = Ic.Chevl)
     SearchBox(query) { query = AppIndex.clampQuery(it) }
-    Txt("${blocked.size} blocked", 18, 22, p.dim, Modifier.at(X + 708 - COUNT_W, Y0 + 13).width(COUNT_W.dp), align = androidx.compose.ui.text.style.TextAlign.End)
+    Txt("${blocked.size} blocked", 18, 22, p.dim, Modifier.at(X + 708 - COUNT_W, Y0 + 13).width(COUNT_W.dp),
+        align = androidx.compose.ui.text.style.TextAlign.End)
     if (installed == null) {
         Txt("Loading apps\u2026", 19, 24, p.dim, Modifier.at(X, LIST_Y + 8))
         return@Box
@@ -199,7 +201,7 @@ private fun TickRow(label: String, on: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(
-            Modifier.size(28.dp).background(if (on) p.accent else p.s1, RoundedCornerShape(7.dp)).border(2.dp, if (on) p.accent else p.hair, RoundedCornerShape(7.dp)),
+            Modifier.size(28.dp).background(if (on) p.accent else p.s1, BOX_SHAPE).border(2.dp, if (on) p.accent else p.hair, BOX_SHAPE),
             contentAlignment = Alignment.Center,
         ) { if (on) Icon(Ic.Check, 20, p.onAccent) }
         Txt(label, 20, 24, p.text, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
@@ -219,3 +221,4 @@ private const val COUNT_W = 150
 private const val LIST_Y = Y0 + 66
 private const val LIST_H = 776 - 16 - LIST_Y
 private const val TICK_ROW = 56
+private val BOX_SHAPE = RoundedCornerShape(7.dp)
