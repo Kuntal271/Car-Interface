@@ -53,6 +53,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowSettings
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -65,6 +66,7 @@ import kotlin.math.abs
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30], qualifiers = "w1280dp-h800dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@org.robolectric.annotation.LooperMode(org.robolectric.annotation.LooperMode.Mode.PAUSED)
 class ScreenRunOverlayTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private var ctl: ActivityController<ComponentActivity>? = null
@@ -72,6 +74,9 @@ class ScreenRunOverlayTest {
     private val stopping = mutableStateOf(false)
 
     @Before fun setUp() {
+        // frames at a real 60 Hz pace: Meg's mark animates for as long as the pill shows, so an unpaced runtime never goes idle
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
         ScreenRuns.show(null); ScreenRuns.takeStop()
         ScreenRunWindow.resetForTest()
         ShadowSettings.setCanDrawOverlays(false)
