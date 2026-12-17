@@ -247,8 +247,8 @@ and fixed:
 - The run's yes was dropped when the turn before it closed after its linger. It now waits only once she has asked.
 
 ### Still weak
-- **No real accessibility service in this build yet.** `ScreenParts.hands` is `{ null }` until core's `MegHost.screen` lands, so on
-  the unit she says screen control is off.
+- **Not yet tried on the unit.** Core's ScreenService is wired (46e9ce9), but runs have been tested only on recorded screens and
+  live model steps, never on the head unit itself.
 - **No speed without an OBD adapter.** Parked-only cannot hold her back without the adapter (`MegHost.speedKmh` is null).
 - **During her own speech the wake word is paused** (so her voice cannot wake her). "Stop" then needs the steering key, a tap or the
   overlay's button.
@@ -261,8 +261,7 @@ and fixed:
 - `voice/core/Planner.kt`: `Question.ScreenAsk`, and two `when` branches, added at the end.
 
 ### Requests to other teams
-- **Core**: when `MegHost.screen` lands, wire it in `MegScreen.kt`'s `screen(...)` factory: `hands = { host()?.screen }`. One line;
-  I can do it on the next merge. Please have `touchedByDriver()` also count a touch made while the model is thinking (between
+- **Core**: done in 46e9ce9 (`hands = { host()?.screen }`). Please have `touchedByDriver()` also count a touch made while the model is thinking (between
   `look()` and `act()`): the loop now checks it after the model's answer.
 - **Settings**: done in the lead's merge. The factory reads `MegHost.screenPrefs`. Settings' grammar object became
   `ScreenControlPhrases`; mine is still `ScreenPhrases`.
