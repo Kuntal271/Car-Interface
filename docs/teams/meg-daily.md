@@ -68,6 +68,19 @@ Each test checks two things: what reached the screen, and what she said.
 | S12 | No accessibility service, no key, or offline | | One line saying why, and that nothing was done. |
 | S13 | Asks about Cockpit itself | "which theme is on", "what's on this screen" with Cockpit in front | She answers from the facts she is given about Cockpit's open screen and settings. No accessibility service is needed. |
 
+## Streamed replies
+
+The tests are in `voice/android/MegStreamTurnTest.kt`. They run whole MegController turns, with a brain that streams through the
+real StreamHold in 4-character pieces, the way OpenRouter sends them.
+
+| # | What the driver does | Said as | What must happen |
+|---|---|---|---|
+| R1 | Asks for a joke | "ek joke sunao yaar" | Her first sentence is said while the model is still writing, and the caption shows it. The rest follows sentence by sentence on the same voice. Everything she says is the whole joke, nothing more and nothing twice. |
+| R2 | A long answer, then cuts in | "tell me a long story", then the key or a tap mid-sentence, then "Meg stop" | Silence at once: the voice stops and the stream is cut. Nothing of the old reply is said afterwards, and the turn closes. |
+| R3 | The network drops mid-reply | "monsoon kab aata hai bangalore mein" | She finishes the sentence she was saying, then says "Sorry, line kat gayi." There is no silence and no "I can't reach my chat". |
+| R4 | Asks for something she acts on | "bahut loud hai yaar" | "Let me soften the cabin for you, yaar." is said early. The claim "I'm lowering the volume" waits until the volume really went down, and nothing is said twice. |
+| R5 | A claim with no act | "thoda dheere karo na", when the model claims "maine volume kam kar diya" with no act call | The claim is never said early. |
+
 ## What broke, and the fix
 
 Each failure was written as a test first and fixed in voice/**.

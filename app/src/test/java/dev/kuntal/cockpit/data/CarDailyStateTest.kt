@@ -26,12 +26,12 @@ class CarDailyStateTest {
     private val adapter = Settings(source = SourceKind.ObdTcp, tcpHost = "192.168.0.10")
 
     private fun TestScope.hub(trips: TripStore, scope: kotlinx.coroutines.CoroutineScope, source: FakeVehicleSource) = VehicleHub(
-        scope, MutableStateFlow(adapter), { VehicleRepository(source, simulated = false).states() }, trips,
+        scope, MutableStateFlow(adapter), { _, _ -> VehicleRepository(source, simulated = false).states() }, trips,
         StandardTestDispatcher(testScheduler), recorder = TripRecorder(wallNow = { 1_765_800_000_000L + currentTimeMs() }, nextId = { currentTimeMs() }),
     )
     private fun TestScope.currentTimeMs() = testScheduler.currentTime
 
-    @Test fun `the app killed twenty minutes into a drive keeps the trip so far, and the drive after the restart is its own trip`() = runTest {
+    @Test fun `the app killed twenty minutes into a drive keeps the trip so far`() = runTest {
         val file = dir.newFile("trips.tsv")
         val first = FileTripStore(file)
         val src = FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 60.0 })

@@ -107,6 +107,13 @@ class MegSpeaker(
         )
     }
 
+    /** The next sentence of a streamed reply: the cloud voice fetches its audio while this one plays. */
+    override fun prefetch(text: String, lang: Lang, mood: Mood?) {
+        if (text.isBlank()) return
+        val (key, voiceId) = cloudVoice()?.takeIf { SystemClock.elapsedRealtime() >= cloudAgainAt } ?: return
+        cloud.prefetch(key, voiceId, (mood ?: Mood.of(text)).tagged(SpokenForm.of(text)))
+    }
+
     private fun speakNow(u: Utterance) {
         pending = u.onDone
         val e = tts ?: return finish()               // shut down while it waited: nothing to speak with
