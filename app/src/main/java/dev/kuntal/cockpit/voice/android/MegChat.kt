@@ -16,6 +16,7 @@ import dev.kuntal.cockpit.voice.core.Outcome
 import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.Telling
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Meg's harness inside a turn: talk that is not a command goes to the brain, which answers in words, in commands, or both. The
@@ -33,6 +34,8 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
         fun plan(cmd: MegCommand, heard: String, lang: Lang, talk: Talk)
         /** Words alone: she says them, and the chat may go on. */
         fun chatted(heard: String, words: BrainReply)
+        /** A sentence of the reply that may be said before the reply is complete ([dev.kuntal.cockpit.voice.core.StreamHold]). */
+        fun early(heard: String, part: BrainReply, lang: Lang) = Unit
         /** Plans [cmd] as if the driver had said it (her own answer when the chat is out of reach). */
         fun planOwn(cmd: MegCommand, heard: String, lang: Lang)
         /** Runs [r] on the main thread. */
@@ -58,15 +61,25 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
     fun talk(text: String, lang: Lang) {
         if (!brain.hasKey) { turn.finish(text, MegBrain.NEEDS_KEY, lang, Mood.Sorry, keep = false); return }
         val t = turn.now
-        thinking.run({ brain.ask(facts(), text, System.currentTimeMillis()) }, stillWanted = { t == turn.now }) { r ->
-            when (val a = r.getOrNull() ?: BrainAnswer.Unreachable) {
-                // With no chat, a question about the car is still answered from its readings ([OfflineAnswers]).
-                BrainAnswer.Unreachable -> OfflineAnswers.carQuestion(text)?.let { turn.planOwn(it, text, lang) }
-                    ?: turn.finish(text, MegBrain.offline(lang), lang, Mood.Sorry, keep = false)
-                BrainAnswer.KeyRefused -> turn.finish(text, MegBrain.keyRefused(lang), lang, Mood.Sorry, keep = false)
-                BrainAnswer.Empty -> turn.finish(text, Replies(lang).notSure(), lang, keep = false)
-                is BrainAnswer.Said -> answered(a, text, lang)
-            }
+        val spoke = AtomicBoolean(false)
+        // The reply streams: each sentence she may say early is said at once, and the rest follows when the answer is complete.
+        val early = { part: BrainReply -> spoke.set(true); turn.post { if (t == turn.now) turn.early(text, part, lang) } }
+        thinking.run({ brain.ask(facts(), text, System.currentTimeMillis(), early) }, stillWanted = { t == turn.now }) { r ->
+            replied(r.getOrNull() ?: BrainAnswer.Unreachable, text, lang, spoke.get())
+        }
+    }
+
+    /** What the brain's answer [a] to [text] comes to. [spoke]: she already began saying the reply as it streamed. */
+    private fun replied(a: BrainAnswer, text: String, lang: Lang, spoke: Boolean) {
+        when (a) {
+            // Cut off after she began: she says she lost the line rather than stopping mid-thought in silence.
+            BrainAnswer.Unreachable -> if (spoke) turn.finish(text, MegBrain.lostLine(lang), lang, Mood.Sorry, keep = false)
+            // With no chat, a question about the car is still answered from its readings ([OfflineAnswers]).
+            else OfflineAnswers.carQuestion(text)?.let { turn.planOwn(it, text, lang) }
+                ?: turn.finish(text, MegBrain.offline(lang), lang, Mood.Sorry, keep = false)
+            BrainAnswer.KeyRefused -> turn.finish(text, MegBrain.keyRefused(lang), lang, Mood.Sorry, keep = false)
+            BrainAnswer.Empty -> turn.finish(text, Replies(lang).notSure(), lang, keep = false)
+            is BrainAnswer.Said -> answered(a, text, lang)
         }
     }
 

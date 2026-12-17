@@ -321,7 +321,10 @@ class MegChatRealTest {
     }
 
     @Test fun offlineIsSaidAtOnce() {
-        val m = start(object : Brain by FixtureBrain("joke_en") { override fun ask(facts: BrainFacts, said: String, nowMs: Long) = BrainAnswer.Unreachable })
+        val m = start(object : Brain by FixtureBrain("joke_en") {
+            override fun ask(facts: BrainFacts, said: String, nowMs: Long) = BrainAnswer.Unreachable
+            override fun ask(facts: BrainFacts, said: String, nowMs: Long, early: (BrainReply) -> Unit) = BrainAnswer.Unreachable
+        })
         m.begin(); ears.hear("tell me a joke")
         settle(m) { talking(m) }
         assertEquals(MegBrain.offline(Lang.En), mouth.said.single())

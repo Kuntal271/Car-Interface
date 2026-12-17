@@ -26,6 +26,7 @@ class BrainClient(private val online: () -> Boolean = { true }) : Brain {
     private val history = ArrayList<ChatTurn>()          // guarded by itself
     @Volatile private var lastMs = 0L
     @Volatile private var inFlight: HttpURLConnection? = null
+    @Volatile private var cancels = 0
 
     /** The key comes from the build ([ApiKeys]): nothing is typed or pasted on the phone. */
     override val hasKey: Boolean get() = ApiKeys.has(ApiKey.OpenRouter)
@@ -41,6 +42,36 @@ class BrainClient(private val online: () -> Boolean = { true }) : Brain {
         }
         val sent = MegHarness.messages(facts, past, said)
         return answer(call(k, BrainWire.body(sent), READ_MS), sent)
+    }
+
+    /**
+     * The streamed [ask]: sentences go to [early] as soon as she may say them. Any failure before the first one falls back once to
+     * the whole-reply request; after one, the answer is [BrainAnswer.Unreachable] and the chat says she lost the line. A [cancel]
+     * meanwhile ends it with no fallback.
+     */
+    override fun ask(facts: BrainFacts, said: String, nowMs: Long, early: (BrainReply) -> Unit): BrainAnswer {
+        val k = ApiKeys.get(ApiKey.OpenRouter) ?: return BrainAnswer.KeyRefused
+        if (!online()) return BrainAnswer.Unreachable
+        val sent = MegHarness.messages(facts, pastAt(nowMs), said)
+        val g = cancels
+        val read = BrainStreamRead(early)
+        val status = try {
+            BrainWire.postStream(k, BrainWire.body(sent, stream = true), CONNECT_MS, READ_MS, { inFlight = it }, read::data)
+        } catch (_: IOException) {
+            STREAM_BROKE
+        }
+        val turn = if (status == HttpURLConnection.HTTP_OK && read.finished && !read.failed) read.answer() else null
+        return when {
+            status in REFUSED -> BrainAnswer.KeyRefused
+            turn != null -> BrainAnswer.Said(turn, sent, read.hold.spoken)
+            g != cancels || read.spoke -> BrainAnswer.Unreachable
+            else -> answer(call(k, BrainWire.body(sent), READ_MS), sent)            // nothing said yet: once more, whole
+        }
+    }
+
+    private fun pastAt(nowMs: Long): List<ChatTurn> = synchronized(history) {
+        if (nowMs - lastMs > MegBrain.FORGET_AFTER_MS) history.clear()
+        history.toList()
     }
 
     private fun answer(r: BrainWire.Reply?, sent: List<BrainMessage>): BrainAnswer {
@@ -81,6 +112,7 @@ class BrainClient(private val online: () -> Boolean = { true }) : Brain {
 
     /** Cuts off the request in flight, if any. Any thread; the socket is closed off the caller's thread. */
     override fun cancel() {
+        cancels++
         val c = inFlight ?: return
         inFlight = null
         Thread({ runCatching { c.disconnect() } }, "meg-brain-cancel").start()
@@ -100,6 +132,8 @@ class BrainClient(private val online: () -> Boolean = { true }) : Brain {
         const val READ_MS = 6_000
         /** The second round only rephrases a result she already has: past this she says the result as it is. */
         const val REPORT_READ_MS = 3_000
+        /** The stream broke off (an I/O error) before it ended. */
+        private const val STREAM_BROKE = -1
         /** Unauthorised, out of credit, forbidden: the key, not the network. */
         private val REFUSED = setOf(401, 402, 403)
 
