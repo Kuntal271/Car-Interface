@@ -304,9 +304,7 @@ class ShellDailyTest {
     private fun killProcess() {
         freshMeg()
         val f = CockpitCore::class.java.getDeclaredField("instance").apply { isAccessible = true }
-        (f.get(null) as? CockpitCore)?.let { core ->
-            CockpitCore::class.java.getDeclaredMethod("close").apply { isAccessible = true }.invoke(core)
-        }
+        (f.get(null) as? CockpitCore)?.close()
         f.set(null, null)
     }
 

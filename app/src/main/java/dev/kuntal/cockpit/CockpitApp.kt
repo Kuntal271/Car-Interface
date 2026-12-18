@@ -427,8 +427,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     DisposableEffect(meg) { onDispose { meg.host = null } }
     // Later than the first frames: arming loads the ~37 MB Vosk model, which competed with cold start on the unit's SoC.
     LaunchedEffect(meg) { if (!DebugHooks.snapshot) { delay(MainActivity.MEG_START_DELAY_MS); meg.arm() } }
-    CarAlertsEffect(ctx, meg, live, data, settings.spokenAlerts) { canbox.value?.odometerKm }
-    RoutinesEffect(ctx, meg, live, settings.megRoutines, data.demo)
+    // Car alerts and usual trips are decided in the process (CarWatch, started by CockpitCore), so they go on behind other apps.
     // Hold PICKUP on the steering wheel: Meg listens (the backup to "Hey Meg").
     LaunchedEffect(canbox) {
         var last: KeyPress? = null

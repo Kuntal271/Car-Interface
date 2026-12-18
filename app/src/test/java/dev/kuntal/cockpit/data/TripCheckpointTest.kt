@@ -169,6 +169,21 @@ class TripCheckpointTest {
         assertTrue("no demo trip in the history: ${history()}", history().all { it.distanceKm < 3.1 })
     }
 
+    @Test fun `the hub says a trip is open while driving, after a restart that may drive on, and not once it is over`() = drive {
+        val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 40.0 }))
+        assertFalse("nothing open before the first reading", first.hub.tripOpen.value)
+        pass(3 * 60_000L)
+        assertTrue("driving", first.hub.tripOpen.value)
+        first.kill()
+        // killed at the lights: the restart carries the trip until the car drives on or ten minutes pass
+        val second = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 0.0 }, dropAfterMs = 1_000))
+        pass(500)
+        assertTrue("the carried trip may still go on", second.hub.tripOpen.value)
+        pass(VehicleHub.RESUME_MS + 60_000L)
+        assertFalse("ten minutes with no drive: it went into the history", second.hub.tripOpen.value)
+        assertEquals(1, history().size)
+    }
+
     @Test fun `a restart that does not drive on within ten minutes keeps the open trip as it was`() = drive {
         var kmh = 60.0
         val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { kmh }))

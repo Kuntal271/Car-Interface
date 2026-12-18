@@ -131,7 +131,7 @@ Design round (a designer reviewed Robolectric shots of every shell state, head u
 ## Still weak
 
 - (Fixed, see below) trips were not checkpointed: a process killed mid-trip lost the open trip.
-- No foreground service holds the process for the vehicle hub (ADR-0008 part 3); MegService (microphone) usually does in practice.
+- (Fixed, see below) no foreground service held the process for the vehicle hub (ADR-0008 part 3).
 - Standby behaviour (wake on keys, last speed) is covered by reading, not by a Robolectric test: Compose's `delay` runs on wall time
   in this runtime, so a test of a 1 min timeout would take a real minute.
 
@@ -265,3 +265,49 @@ Still weak:
 - The distance driven while the app was dead is not counted (there is no reading to count it from); the joined trip's chart puts
   the second part right after the first.
 - A restored trip whose next part is too short to be a trip (under 0.3 km) is saved on its own, without that short tail.
+
+## Background reliability (ADR-0008 part 3)
+
+What gated alerts and routines: they were `LaunchedEffect`s in `CockpitApp` (`CarAlertsEffect`, `RoutinesEffect`). An effect lives
+as long as the composition, so a stopped activity kept them running, but a destroyed one ended them; and with no foreground
+service besides Meg's microphone, Android 14 freezes a cached app's process soon after it leaves the screen, so on the S24 with
+Meg's mic off nothing ran at all. The unit keeps a HOME app's process warmer, which is why it seemed to work there.
+
+Built (ADR-0008 "As built", part 3):
+- `source/VehicleService.kt`: the car link's foreground service, no logic; `data/HubHold.kt` decides (`HubHolds.of`): held while a
+  real adapter is selected unless it has not answered for 10 min with no trip open; never for the simulator. Quiet notice ("Cockpit:
+  connected to the car" / "looking for the car"), a tap opens Cockpit. Sticky, and it starts the core after a kill. Released when
+  the core closes. Separate from MegService: either runs without the other.
+- `VehicleHub.tripOpen`: a trip driven now, or carried over a restart.
+- `CarWatch.kt`: car alerts and usual trips decided in the core's scope, once per process. Through Meg while a screen hosts her
+  (stopped behind another app included), else a notification; Meg is never called without a host. `CockpitCore.dataFor` now owns
+  the demo/real data cache so the screens and the watch share one CockpitData; the odometer reaches the watch from the screens' Canbox feed.
+- Manifest: the service (`connectedDevice`) and `FOREGROUND_SERVICE_CONNECTED_DEVICE` (only asked by Android 14 of target 34+).
+
+Tests: `data/HubHoldsTest` (4), `CarWatchTest` (8), `source/VehicleServiceTest` (4), and one more in `TripCheckpointTest`. Everyday
+tasks B1-B8 in core-daily.md.
+
+Touched outside my area (by the shared-file rules; meg and the lead told):
+- `MegCar.kt`: `CarAlertsEffect` removed (its loop is in `CarWatch` now); `AlertTicker`, `PrefsSeenCodes`, `ReminderDay` unchanged.
+- `MegRoutines.kt`: `RoutinesEffect` and its private `offer` removed (now in `CarWatch`); `OfferedToday` and `demoLog` made internal.
+- `MegController.kt`: `Meg.current()` added (one line, nothing changed).
+- `CockpitApp.kt`: the two effect calls replaced by a comment.
+
+What only a device can prove:
+- How the S24 (One UI, Android 14) and the unit treat the service over a long drive with the screen on other apps: whether One UI's
+  battery manager ("sleeping apps", "deep sleeping") still stops it, and whether the unit's vendor task killer respects it. On the
+  S24, Settings > Battery > Cockpit: Unrestricted is probably still needed.
+- What a real ACC-off does: on most units the process dies with the power, and the service cannot help; the trip checkpoint (part
+  4) is what covers that. If the unit stays powered, the 10 min "lost for good" lets the process go.
+- That Meg's panel really shows over YouTube Music and Maps (Home's overlay); the test checks Meg's state, not pixels on top of
+  another app.
+- Android 13+: with notifications refused, the car alerts' notifications are not shown at all (targetSdk 30 asks for them on first
+  use); the service runs either way.
+- The Vgate iCar Pro (Bluetooth Classic SPP) through `BluetoothTransport`: unchanged by this round, so the service holds for
+  `ObdBluetooth` exactly as for Wi-Fi; first real test on the car.
+
+Still weak:
+- With no screen, a usual trip can't be accepted from the notification itself (it opens Cockpit; the driver then asks Meg).
+- With the simulator and no screen, alerts and routines do not run (nothing is held, nothing is read). By design for the battery.
+- Alerts with no screen are notifications only: Meg could speak them with no screen if the voice were started from the process.
+  Not done because the panel can't be shown then, and an unexplained voice from nowhere breaks "what she says matches what you see".

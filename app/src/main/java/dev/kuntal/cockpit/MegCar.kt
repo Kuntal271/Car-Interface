@@ -1,11 +1,6 @@
 package dev.kuntal.cockpit
 
 import android.content.Context
-import android.os.SystemClock
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.rememberUpdatedState
 import dev.kuntal.cockpit.data.AlertKind
 import dev.kuntal.cockpit.data.AlertQueue
 import dev.kuntal.cockpit.data.CarAlert
@@ -20,14 +15,10 @@ import dev.kuntal.cockpit.data.ServiceDue
 import dev.kuntal.cockpit.data.ServiceRecord
 import dev.kuntal.cockpit.data.WallClock
 import dev.kuntal.cockpit.data.VehicleUiState
-import dev.kuntal.cockpit.voice.android.MegController
 import dev.kuntal.cockpit.voice.core.CarFacts
 import dev.kuntal.cockpit.voice.core.FuelFacts
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.ServiceLine
-import dev.kuntal.cockpit.voice.core.ServiceReplies
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -148,38 +139,6 @@ class AlertTicker(private val alerts: CarAlerts, private val queue: AlertQueue =
         return if (!queue.isEmpty() && free()) queue.next(nowMs) else null
     }
 }
-
-/**
- * Meg speaks up first: once a second the readings go through [CarAlerts], new fault codes as they are read, and whatever is waiting
- * is spoken when she is free (not in a turn, no call). Starts after Meg herself, so a warning never talks over the start-up.
- */
-@Composable
-fun CarAlertsEffect(ctx: Context, meg: MegController, state: State<VehicleUiState>, data: CockpitData, enabled: Boolean, odoKm: () -> Int?) {
-    val on = rememberUpdatedState(enabled)
-    val odo = rememberUpdatedState(odoKm)
-    LaunchedEffect(data) {
-        if (DebugHooks.snapshot) return@LaunchedEffect
-        val ticker = AlertTicker(CarAlerts(PrefsSeenCodes(ctx)))
-        val diag = data.diag
-        if (diag != null) launch { diag.updates().collect { ticker.faults(it, diag.demo, SystemClock.elapsedRealtime(), on.value) } }
-        delay(MainActivity.MEG_START_DELAY_MS + FIRST_ALERT_AFTER_MS)
-        if (on.value && ReminderDay(ctx).firstToday(LocalDate.now())) {
-            ticker.service(ServiceReplies(Lang.En).reminder(MegCar.service(data, odo.value())), SystemClock.elapsedRealtime(), on.value)
-        }
-        var kmpl: Double? = null
-        var kmplAt = Long.MIN_VALUE / 2
-        while (true) {
-            val t = SystemClock.elapsedRealtime()
-            if (t - kmplAt > MILEAGE_EVERY_MS) { kmpl = MegCar.stats(data).kmPerL; kmplAt = t }
-            ticker.tick(state.value, t, kmpl, on.value) { meg.canAnnounce }?.let { meg.announce(it.title, it.says) }
-            delay(TICK_MS)
-        }
-    }
-}
-
-private const val TICK_MS = 1_000L
-private const val FIRST_ALERT_AFTER_MS = 3_000L
-private const val MILEAGE_EVERY_MS = 60_000L
 
 /**
  * Cockpit's own screens and settings as Meg's chat is told them (ADR-0016, the part without the accessibility service), so "what's

@@ -1,6 +1,6 @@
 # ADR-0008: A process-scoped VehicleHub plus a foreground service own the vehicle data and the trip counters
 
-Status: Accepted; parts 1, 2, 4 and 5 built (see "As built"), part 3 not (fixes ARCH-01)
+Status: Accepted; all five parts built (see "As built") (fixes ARCH-01)
 
 ## Context
 A launcher is stopped every time the owner opens Maps, Radio or the phone. Today the pipeline lives in `CockpitViewModel` behind
@@ -28,8 +28,30 @@ is in front is never counted (pinned by `LauncherBackgroundingTest`). The proces
 
 ## As built (December 2026)
 Parts 1, 2 and 5: `VehicleHub` in `data/VehicleRepository.kt`, owned by `CockpitCore` (process-scoped; a real adapter is read with no
-screen watching; the simulator stops when nobody watches). Part 3 (a vehicle foreground service) is not built: Meg's microphone
-service keeps the process up in practice, and `MegService` starts the core when Android restarts it.
+screen watching; the simulator stops when nobody watches).
+
+Part 3, as built:
+- `source/VehicleService.kt`, type `connectedDevice`, no logic. `CockpitCore` starts and stops it from `data/HubHolds`: held while a
+  real adapter (Bluetooth or Wi-Fi) is selected, unless the adapter has not answered for 10 min (`LOST_FOR_GOOD_MS`: parked, ignition
+  off) and no trip is open (`VehicleHub.tripOpen`: one being driven, or one carried over a restart that may still go on). Never for
+  the simulator, whose states are not even watched for it, so on the phone demo nothing is held and nothing runs behind other apps.
+  Released when the core closes. When the car answers again it is held again.
+- Its notice: channel "Car link", importance low, no sound, no vibration, no badge; "Cockpit: connected to the car" while the
+  adapter answers, "Cockpit: looking for the car" while it does not; a tap opens Cockpit.
+- Started with `startService` while Cockpit is in front, else `startForegroundService`, and `onStartCommand` calls `startForeground`
+  first. Sticky: after Android kills the process, it comes back with the core (as `MegService` does); if nothing is to be held it
+  is released at once. Independent of `MegService`: the microphone can be off with the car link held, and the reverse.
+- targetSdk 30: Android 14 asks a foreground service type and its `FOREGROUND_SERVICE_*` permission only of apps targeting 34+, and
+  the background-start ban applies only from target 31; both are declared anyway (`connectedDevice` and its permission) for the
+  day targetSdk goes up. Android 11 (the unit) takes the type as a hint. Android 13+ lists it in the task manager, where the owner
+  can stop it; a later start (the car answering again) brings it back.
+- Car alerts and usual-trip offers moved out of the screen into the process: `CarWatch` (in `CarWatch.kt`), started in
+  `CockpitCore`'s scope next to the hub, so it runs once per process and ends with the core. It reads the hub's last state (no
+  subscription of its own, so it holds nothing for the simulator). It speaks through Meg while a screen hosts her (`MegHost` set: the
+  activity exists, even stopped behind YouTube Music or Maps; Home's Meg panel shows her over other apps). With no screen (the
+  activity destroyed) an alert is a notification (channel "Car alerts", a tap opens Cockpit) and Meg is not called; a usual trip is a
+  notification that says to open Cockpit, not a question nobody can answer. The composition no longer decides them
+  (`CarAlertsEffect` and `RoutinesEffect` are gone), so coming back to the front starts nothing twice.
 
 Part 4, as built:
 - One small file, `files/trip-open.txt` (`TripCheckpointStore`), not a trip store of its own: a schema version, the wall time it was

@@ -1,0 +1,186 @@
+package dev.kuntal.cockpit
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import dev.kuntal.cockpit.data.CarAlerts
+import dev.kuntal.cockpit.data.CockpitData
+import dev.kuntal.cockpit.data.Link
+import dev.kuntal.cockpit.data.NavStart
+import dev.kuntal.cockpit.data.RoutineFinder
+import dev.kuntal.cockpit.data.Settings
+import dev.kuntal.cockpit.data.VehicleUiState
+import dev.kuntal.cockpit.voice.android.MegController
+import dev.kuntal.cockpit.voice.core.Lang
+import dev.kuntal.cockpit.voice.core.MegCommand
+import dev.kuntal.cockpit.voice.core.Question
+import dev.kuntal.cockpit.voice.core.RoutineReplies
+import dev.kuntal.cockpit.voice.core.ServiceReplies
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * Who hears what [CarWatch] decides. Meg while a screen hosts her: Home's Meg panel shows her over other apps, so she speaks over
+ * YouTube Music or Maps as in front. With no screen (Android destroyed the activity behind another app), a notification: there is
+ * nobody to show her panel, and a question asked into the void would be heard but never answered.
+ */
+interface CarVoice {
+    /** An alert or an offer can go out now: Meg is idle with no call, or there is no Meg and the notification always can. */
+    val free: Boolean
+    fun alert(title: String, says: String)
+    /**
+     * A usual trip offered: Meg says [says] and listens for the answer to [q]; the notification shows [title] and [note] instead.
+     * False when it could not go out now; it is tried again later.
+     */
+    fun offer(says: String, q: Question, title: String, note: String): Boolean
+    /** The navigation log the usual trips are found in; null when Meg was never started in this process. */
+    fun navLog(): List<NavStart>?
+}
+
+/** Meg, when she exists and a screen hosts her; else the notification ([CarNotice]). Main thread. */
+class MegOrNotice(private val ctx: Context, private val meg: () -> MegController?) : CarVoice {
+    private fun hosted() = meg()?.takeIf { it.host != null }
+    override val free get() = hosted()?.canAnnounce ?: true
+    override fun alert(title: String, says: String) { hosted()?.announce(title, says) ?: CarNotice.post(ctx, title, says) }
+    override fun offer(says: String, q: Question, title: String, note: String): Boolean {
+        val m = hosted() ?: return true.also { CarNotice.post(ctx, title, note) }
+        return m.offer(says, q)
+    }
+    override fun navLog(): List<NavStart>? = meg()?.navLog?.all()
+}
+
+/** A car alert (or a usual trip) as a notification, when no screen hosts Meg. Heard once, a tap opens Cockpit. */
+object CarNotice {
+    const val CHANNEL = "car_alerts"
+    private var next = 0
+
+    fun post(ctx: Context, title: String, says: String) {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Car alerts", NotificationManager.IMPORTANCE_HIGH))
+        val open = PendingIntent.getActivity(ctx, 1, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = android.app.Notification.Builder(ctx, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle(title)
+            .setContentText(says)
+            .setStyle(android.app.Notification.BigTextStyle().bigText(says))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(BASE_ID + (next++ % KEPT), n) }      // notifications refused by the owner: nothing to do, never a crash
+    }
+
+    private const val BASE_ID = 100
+    private const val KEPT = 5
+}
+
+/** What [CarWatch] reads, each time it looks: the hub's last state (null when nobody runs the source), the settings, the data. */
+interface CarFeed {
+    val state: VehicleUiState?
+    val settings: Settings
+    val data: CockpitData
+    /** [data] each time "Demo data" changes it. */
+    val datas: Flow<CockpitData>
+    val odoKm: Int?
+}
+
+/**
+ * Car alerts and usual-trip offers, decided in the process next to the vehicle hub (ADR-0008 part 3), not in a screen: they go on
+ * while another app is in front, and with the activity destroyed. One per process (CockpitCore starts it in its scope, so it ends
+ * with the core): coming back to the front starts nothing a second time, so nothing is said twice.
+ */
+class CarWatch(
+    private val ctx: Context,
+    private val feed: CarFeed,
+    private val voice: CarVoice,
+    private val elapsed: () -> Long = SystemClock::elapsedRealtime,
+    private val wall: () -> Long = System::currentTimeMillis,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val ticker = AlertTicker(CarAlerts(PrefsSeenCodes(ctx)))
+    private val on get() = feed.settings.spokenAlerts
+
+    /** Runs until [scope] ends (CockpitCore's: the watch ends with the core). Main thread. */
+    fun start(scope: CoroutineScope): Job = scope.launch {
+        launch { faults() }
+        launch { alerts() }
+        launch { routines() }
+    }
+
+    /** New fault codes as they are read, from whichever data ("Demo data") is current. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun faults() {
+        feed.datas.flatMapLatest { d -> d.diag?.let { diag -> diag.updates().map { diag to it } } ?: emptyFlow() }
+            .collect { (diag, codes) -> ticker.faults(codes, diag.demo, elapsed(), on) }
+    }
+
+    private suspend fun alerts() {
+        delay(MainActivity.MEG_START_DELAY_MS + FIRST_ALERT_AFTER_MS)
+        if (on && ReminderDay(ctx).firstToday(LocalDate.now())) {
+            ticker.service(ServiceReplies(Lang.En).reminder(MegCar.service(feed.data, feed.odoKm)), elapsed(), on)
+        }
+        var kmpl: Double? = null
+        var kmplAt = Long.MIN_VALUE / 2
+        while (true) {
+            val t = elapsed()
+            if (t - kmplAt > MILEAGE_EVERY_MS) { kmpl = MegCar.stats(feed.data).kmPerL; kmplAt = t }
+            // nobody runs the source (the simulator with no screen): nothing to read, and the queue waits
+            feed.state?.let { s -> ticker.tick(s, t, kmpl, on) { voice.free }?.let { voice.alert(it.title, it.says) } }
+            delay(TICK_MS)
+        }
+    }
+
+    private suspend fun routines() {
+        delay(MainActivity.MEG_START_DELAY_MS + FIRST_OFFER_AFTER_MS)
+        val offered = OfferedToday(ctx)
+        var runningSince = -1L
+        while (true) {
+            val s = feed.state
+            val running = s != null && (s.link == Link.Connected || s.link == Link.Simulated) && (s.sample?.rpm ?: 0.0) > 0
+            val now = wall()
+            runningSince = if (!running) -1L else if (runningSince < 0) now else runningSince
+            val justStarted = running && now - runningSince < START_WINDOW_MS
+            if (feed.settings.megRoutines && justStarted && voice.free) {
+                val log = withContext(io) { voice.navLog() }
+                if (log != null) offer(offered, if (feed.settings.demoData) log + demoLog(now, ZoneId.systemDefault()) else log, now)
+            }
+            delay(CHECK_MS)
+        }
+    }
+
+    /** Asks about the trip the [log] says is due now, if there is one not offered today. */
+    private fun offer(offered: OfferedToday, log: List<NavStart>, now: Long) {
+        val zone = ZoneId.systemDefault()
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val r = RoutineFinder.suggest(log, now, zone, offered.keys(today)) ?: return
+        val q = Question.Confirm(MegCommand.Navigate(r.destination), "Start navigation", "Not now")
+        val say = RoutineReplies(Lang.En)
+        val note = say.offer(r).replace("Shall I start navigation?", "Open Cockpit to start it.")
+        if (voice.offer(say.offer(r), q, say.title(), note)) offered.add(today, RoutineFinder.key(r.destination))
+    }
+
+    companion object {
+        const val TICK_MS = 1_000L
+        const val FIRST_ALERT_AFTER_MS = 3_000L
+        const val MILEAGE_EVERY_MS = 60_000L
+        const val FIRST_OFFER_AFTER_MS = 12_000L     // after the start-up and any car alert
+        const val CHECK_MS = 20_000L
+        const val START_WINDOW_MS = 5 * 60_000L      // only at the start of a drive, not in the middle of one
+    }
+}

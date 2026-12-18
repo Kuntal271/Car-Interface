@@ -22,6 +22,8 @@
     <!-- MegService: keeps the microphone open for "Hey Meg" while Maps or YouTube Music is in front. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- The car link's service (ADR-0008 part 3); asked by Android 14 only of apps that target 34 or later, declared for when it does. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
     <!-- Package visibility (Android 11+): the Apps grid only needs the apps that have a launcher entry. Declaring that intent is
          enough; QUERY_ALL_PACKAGES (a list of EVERY installed package, including ones with no UI) is not needed. -->
@@ -109,5 +111,11 @@
             android:name=".voice.android.MegService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- Holds the process while a real adapter is selected or a trip is open (ADR-0008 part 3); never for the simulator. -->
+        <service
+            android:name=".source.VehicleService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
     </application>
 </manifest>

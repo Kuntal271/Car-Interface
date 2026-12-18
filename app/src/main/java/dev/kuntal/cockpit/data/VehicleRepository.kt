@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -154,6 +155,13 @@ class VehicleHub(
     private var lastCheckpointTs = Long.MIN_VALUE / 2
     @Volatile private var last: VehicleUiState? = null
     private val restored: Deferred<Unit> = scope.async(io) { restore() }
+    private val opened = MutableStateFlow(false)
+
+    /**
+     * A trip is open: one being driven now, or one carried over a restart that may still go on (ADR-0008 part 3 holds the process
+     * for it, so a link lost at the lights does not end the drive's recording with the process).
+     */
+    val tripOpen: StateFlow<Boolean> = opened
 
     val states: SharedFlow<VehicleUiState> = settings
         .distinctUntilChanged { a, b -> a.sourceKey == b.sourceKey }
@@ -194,6 +202,7 @@ class VehicleHub(
             if (over || ended != null) checkpoint(s)
             session?.stop()
         }
+        opened.value = recorder.open || carry != null
     }
 
     private fun driving(s: VehicleUiState, smp: dev.kuntal.cockpit.vehicle.VehicleSample) {
@@ -262,7 +271,7 @@ class VehicleHub(
         // a trip that had just ended, in case its history write was cut off (the history replaces it by id if it is there)
         if (recent) c.closed?.let(trips::add)
         val open = c.open ?: return@withLock
-        if (recent) { carry = open; carrySavedMs = c.savedWallMs; carryJoined = false }
+        if (recent) { carry = open; carrySavedMs = c.savedWallMs; carryJoined = false; opened.value = true }
         else { trips.add(open); checkpoints.write(c.copy(open = null, closed = null)) }
     }
 

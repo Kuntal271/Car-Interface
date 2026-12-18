@@ -569,4 +569,6 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 object Meg {
     @Volatile private var instance: MegController? = null
     fun get(ctx: Context): MegController = instance ?: synchronized(this) { instance ?: MegController(ctx.applicationContext).also { instance = it } }
+    /** Meg when this process has made her, without making her: for the car watch, which runs with no screen too. */
+    fun current(): MegController? = instance
 }

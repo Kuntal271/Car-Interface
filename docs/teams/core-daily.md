@@ -128,3 +128,20 @@ with no goodbye, the next one a new hub over the same files (`data/TripCheckpoin
 | T9 | "Reset Trip A", and the app is killed seconds later | within the 15 s between checkpoints | `the owner resets Trip A and the app is killed seconds later...` (stays reset) |
 | T10 | Engine off, then the power goes before the history is written | history file write cut off | `power cut straight after the engine went off...` (put back from the checkpoint) |
 | T11 | Parked, the app killed and started every few minutes | restarts every 6 min for 18 min | `started again and again while parked...` (the old trip and a later drive stay apart) |
+
+## Behind another app (ADR-0008 part 3)
+
+The car link's service and the car watch: `source/VehicleServiceTest.kt` runs the real core (a real adapter selected, pointed at a
+port that refuses), `CarWatchTest.kt` the watch with a real Meg (fake ears and voice) and a hosting screen, `data/HubHoldsTest.kt`
+the hold rules on a virtual clock.
+
+| # | What the driver lives through | Device state | Test |
+|---|---|---|---|
+| B1 | Driving with the adapter, YouTube Music in front, the coolant goes hot: the alert is spoken over the music, and the panel shows it | adapter connected, activity stopped behind the music app, Meg hosted | CarWatchTest `drivingWithTheAdapterYouTubeMusicInFrontCoolantGoesHot...` (said once, word for word; Meg's layer shows "Engine hot"; no notification) |
+| B2 | Switch the source back to the simulator: the service and its notification are gone | adapter selected, then Settings > Source: Simulator | VehicleServiceTest `theServiceFollowsTheSourceUpWithTheAdapterAndDownWithTheSimulator` (started for the adapter, stopped for the simulator, not started again) |
+| B3 | Back to Cockpit after the alert: nothing said twice | the activity recreated, the engine still hot | CarWatchTest `comingBackToTheFrontSaysNothingTwice` |
+| B4 | Android destroyed Cockpit's screen behind Maps, then the engine runs hot | no activity, Meg not hosted (or never made) | CarWatchTest `withTheActivityDestroyed...` and `withNoMegAtAll...` (a notification that opens Cockpit, Meg not called, never a crash) |
+| B5 | The phone demo: simulator, Cockpit behind other apps | simulator, no screen watching | VehicleServiceTest `onThePhoneDemoWithTheSimulatorNothingIsHeld`; HubHoldsTest `theSimulatorIsNeverHeld...` (its states not even watched) |
+| B6 | Parked with the ignition off and the adapter selected | adapter silent for 10 min, no trip open | HubHoldsTest `aLinkLostForGoodWithNoTripOpenLetsGo...` (let go after 10 min, held again when the car answers) |
+| B7 | Killed at the lights, restarted, the adapter not answering yet | a carried trip | HubHoldsTest `anOpenTripKeepsTheHold...`; TripCheckpointTest `the hub says a trip is open...` |
+| B8 | The usual trip time, the car just started, Maps in front | Meg hosted, activity stopped | CarWatchTest `theUsualTripIsOfferedBehindAnotherApp...` (she asks); with no screen, `...IsANotificationThatDoesNotPretendToAsk` (offered once a day) |

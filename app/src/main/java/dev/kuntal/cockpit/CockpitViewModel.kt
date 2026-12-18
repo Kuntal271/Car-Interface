@@ -8,6 +8,8 @@ import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.FileFuelLog
 import dev.kuntal.cockpit.data.FileServiceLog
 import dev.kuntal.cockpit.data.FileTripStore
+import dev.kuntal.cockpit.data.HubHold
+import dev.kuntal.cockpit.data.HubHolds
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.MemoryTripStore
 import dev.kuntal.cockpit.data.MockMediaSource
@@ -22,7 +24,9 @@ import dev.kuntal.cockpit.perf.Perf
 import dev.kuntal.cockpit.sound.EngineSoundPlayer
 import dev.kuntal.cockpit.source.MediaLibraryBrowser
 import dev.kuntal.cockpit.source.Sources
+import dev.kuntal.cockpit.source.VehicleService
 import dev.kuntal.cockpit.ui.SnapshotFixtures
+import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.TaskLauncher
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +42,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,9 +73,39 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         wallNow = System::currentTimeMillis,
     )
 
+    // The data for the current "Demo data" value, built once per change and shared by the screens and the car watch (a second
+    // CockpitData meant a second demo player and Canbox for nothing). Main thread.
+    private var current: CockpitData? = null
+    fun dataFor(demo: Boolean): CockpitData = current?.takeIf { it.demo == demo }
+        ?: CockpitData(demo, trips, realMedia = media, realFuel = fuel, realService = service).also { current = it }
+
+    /** The odometer as the Canbox last read it (the screens' Canbox feed), for the start-up service reminder. */
+    @Volatile var odoKm: Int? = null
+
+    // Car alerts and usual trips, decided here and not in a screen (ADR-0008 part 3): they go on behind other apps.
+    private val watch = CarWatch(app, object : CarFeed {
+        override val state get() = hub.states.replayCache.lastOrNull()
+        override val settings get() = this@CockpitCore.settings.flow.value
+        override val data get() = dataFor(settings.demoData)
+        override val datas = this@CockpitCore.settings.flow.map { it.demoData }.distinctUntilChanged().map { dataFor(it) }
+        override val odoKm get() = this@CockpitCore.odoKm
+    }, MegOrNotice(app, Meg::current))
+
     init { scope.launch(io) { trips.all() } }      // parse the history once, off the UI thread
 
-    private fun close() { scope.cancel(); writer.shutdown() }
+    // The process is held for the car while a real adapter is selected or a trip is open; never for the simulator.
+    private val holding = scope.launch {
+        HubHolds.of(settings.flow, hub.states, hub.tripOpen).collect { h ->
+            if (h == HubHold.None) VehicleService.release(app) else VehicleService.hold(app, h)
+        }
+    }
+    private val watching = watch.start(scope)
+
+    /** The car-link hold and the car watch are running: true for the life of the core, false once it is closed. */
+    internal val running get() = holding.isActive && watching.isActive
+
+    /** Ends what the core started: its coroutines (the source, the hold, the watch), the trips writer and the car-link service. */
+    internal fun close() { scope.cancel(); writer.shutdown(); VehicleService.release(app) }
 
     companion object {
         @Volatile private var instance: CockpitCore? = null
@@ -105,13 +140,8 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), VehicleUiState())       // the hub alone holds the 5 s grace
 
     // ---- mock-backed sources (Canbox, media, sound, trips...): rebuilt when the "Demo data" setting flips ----
-    // The data for the current "Demo data" value, built once per change: the stateIn's first value and the flow's first emission
-    // carry the same choice and must be the same object (a second CockpitData meant a second demo player and Canbox for nothing).
-    // Declared before [data], whose initializer fills it.
-    private var current: CockpitData? = null
-    private fun CockpitCore.dataFor(demo: Boolean): CockpitData = current?.takeIf { it.demo == demo }
-        ?: CockpitData(demo, trips, realMedia = media, realFuel = fuel, realService = service).also { current = it }
-
+    // The data for the current "Demo data" value comes from the core (CockpitCore.dataFor): the stateIn's first value and the
+    // flow's first emission carry the same choice and must be the same object.
     val data: StateFlow<CockpitData> =
         if (core == null) MutableStateFlow(SnapshotFixtures.data(MemoryTripStore()))
         else settings.flow.map { it.demoData }.distinctUntilChanged().map { core.dataFor(it) }
@@ -120,6 +150,7 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
     val canbox: StateFlow<CanboxState?> =
         if (core == null) MutableStateFlow(SnapshotFixtures.canboxFor(DebugHooks.screen))
         else data.flatMapLatest { d -> flow<CanboxState?> { emit(null); d.canbox?.states()?.collect { emit(it) } } }     // null first: a stale mock never outlives "Demo data: off"
+            .onEach { c -> c?.odometerKm?.let { core.odoKm = it } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val radar: StateFlow<Radar?> =
