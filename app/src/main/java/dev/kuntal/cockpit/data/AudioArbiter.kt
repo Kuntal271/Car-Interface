@@ -64,7 +64,11 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
     private var holding = false
     private var releasing: (() -> Unit)? = null
     private var paused = false
-    /** The audio was lost for good: Meg's sentences are finished unsaid until her turn is closed ([drop]), never played over a call. */
+    /**
+     * The audio was lost for good: Meg's sentences are finished unsaid until her speaker is next stopped ([drop]). In the app the
+     * turn closes at once ([onLost] -> close -> her speaker's stop -> [drop]), which clears this straight away: what keeps her off
+     * the call there is the closed turn (and the call check that refuses a new one). This only guards a host that does not close.
+     */
     private var lostMeg = false
     var ducked = false
         private set
