@@ -61,6 +61,9 @@ object CarPhrases {
     fun query(s: String): MegCommand.CarQuery? {
         val w = s.split(' ')
         if (w.size > MAX_QUERY_WORDS || w.any { it in PLACE }) return null        // "petrol pump kitni door hai" is a place
+        // Only the bare question is hers: "enough fuel to reach Pune?", "when should I fill up?" need a judgement, the model's (it
+        // has the same readings in its facts), and offline they still get the reading itself ([OfflineAnswers]).
+        if (w.any { it in FOLLOW_UP }) return null
         if (ServicePhrases.parse(s) != null) return null                          // "tyres rotated" is a service done, not a question
         return QUESTIONS.firstOrNull { (_, asks) -> asks(s, w) }?.let { MegCommand.CarQuery(it.first) }
     }
@@ -124,6 +127,10 @@ object CarPhrases {
     private val BARE_TYRES = setOf("tyres", "tyre", "tires", "tire", "my tyres", "my tires", "the tyres", "tyres kaise hain")
     private val PRESSURE = setOf("pressure", "pressures", "air", "hawa", "psi", "pressur")
     private val FUEL = setOf("fuel", "petrol", "diesel", "tank", "tel")
+    private val FOLLOW_UP = setOf(
+        "reach", "make", "enough", "kaafi", "kafi", "pahunch", "pahuch", "pahunchenge", "pahunchega", "tak", "till", "until", "fill", "refill",
+        "refuel", "bharwana", "bharwaun", "bharwau", "bharna", "should", "chahiye", "when", "kab", "trip", "drive", "last",
+    )
     private val PLACE = setOf("pump", "pumps", "station", "stations", "bunk", "near", "nearby", "nearest", "find", "navigate")
     private val ASK = setOf("how", "much", "kitna", "kitni", "kitne", "kya", "what", "whats", "left", "bacha", "bachi", "remaining",
         "enough", "check", "status")
@@ -318,9 +325,12 @@ private fun missing(lang: Lang, topic: CarTopic, f: CarFacts?): String {
     fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
     return when {
         topic == CarTopic.Tyres -> t("The car isn't sharing its tyre pressures.", "Gaadi tyre pressure nahi bata rahi.")
+        (f == null || f.copy(tyresBar = null) == CarFacts()) && (topic == CarTopic.Fuel || topic == CarTopic.Range) ->
+            t("I can't read the fuel level right now: the OBD adapter isn't connected.", "Abhi fuel level nahi padh sakti: OBD adapter connected nahi hai.")
         f == null || f.copy(tyresBar = null) == CarFacts() ->
             t("I can't read the car right now: the OBD adapter isn't connected.", "Abhi gaadi ka data nahi mil raha: OBD adapter connected nahi hai.")
         topic == CarTopic.Faults -> t("The fault codes haven't been read yet.", "Fault codes abhi padhe nahi gaye.")
+        topic == CarTopic.Fuel || topic == CarTopic.Range -> t("The car isn't reporting its fuel level right now.", "Gaadi abhi fuel level nahi bata rahi.")
         else -> t("The car isn't reporting that right now.", "Gaadi abhi yeh nahi bata rahi.")
     }
 }

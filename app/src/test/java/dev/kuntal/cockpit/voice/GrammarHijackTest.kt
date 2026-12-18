@@ -173,6 +173,11 @@ class GrammarHijackTest {
     @Test fun carReadingsAreAnsweredOnTheUnit() {
         assertEquals("CarQuery(topic=Fuel)", cmd("how much fuel do I have left").toString())
         assertEquals("CarQuery(topic=Tyres)", cmd("is my tyre pressure okay").toString())
+        // The bare fuel question, as recognition writes it, is answered on the unit, online or not (meg-daily F1).
+        listOf("kitna petrol bacha hai", "petrol kitna bacha hai", "fuel kitna hai", "how much fuel left", "umm fuel kitna hai yaar",
+            "tank mein kitna petrol hai", "how much petrol do we have", "what's the fuel level", "kitna diesel bacha hai").forEach {
+            assertEquals(it, "CarQuery(topic=Fuel)", cmd(it).toString())
+        }
     }
 
     private companion object {
@@ -195,6 +200,9 @@ class GrammarHijackTest {
             "nahi nahi wo wala nahi, dusra", "uh the the blue", "haan haan woh kya bolte hai", "purple monkey dishwasher seventeen",
             "hello hello testing one two three", "Meg tumhara favourite gaana kaunsa hai",
             "do you think I should take the Outer Ring Road or Hosur Road", "ghar chalo aur purane Kishore ke gaane",
+            // Fuel follow-ups need a judgement: the model's (it has the reading in its facts). Only the bare question is the grammar's.
+            "enough fuel to reach Pune", "kya Pune tak pahunch jayenge", "when should I fill up", "petrol kab bharwana chahiye",
+            "kitna petrol chahiye Mysore tak", "is there enough petrol for the trip", "will the fuel last till Mysore",
         )
     }
 
