@@ -21,6 +21,7 @@ import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.MediaCtl
 import dev.kuntal.cockpit.voice.core.MediaOp
 import dev.kuntal.cockpit.voice.core.Mood
+import dev.kuntal.cockpit.voice.core.MapMiss
 import dev.kuntal.cockpit.voice.core.MegUi
 import dev.kuntal.cockpit.voice.core.WakeCheck
 import kotlinx.coroutines.CoroutineScope
@@ -484,6 +485,9 @@ class MapsEverydayVoiceTest {
         val reply = say("navigate to Indiranagar")
         assertFalse("no route, no start: $reply", reply.startsWith("Starting navigation"))
         assertTrue(reply, reply.contains("Google Maps"))
+        assertFalse("the place was found: not 'couldn't find' ($reply)", reply.contains("couldn't find"))
+        assertEquals(MapMiss.NoRoute, navigator.miss("Indiranagar"))
+        assertTrue(reply, reply.startsWith("I found Indiranagar, but I couldn't get a route there right now"))
         assertEquals("the map does not keep trying beside Google Maps", NavState.Idle, state)
     }
 

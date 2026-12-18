@@ -9,6 +9,7 @@ import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.RouteWords
 import dev.kuntal.cockpit.voice.android.MegNavigator
+import dev.kuntal.cockpit.voice.core.MapMiss
 import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.SpeedUnit
@@ -121,10 +122,14 @@ class OpenMapsNavigator(
     override fun navigate(destination: String, stops: List<String>, answer: (Boolean) -> Unit): Boolean {
         if (stops.isNotEmpty() || destination.isBlank()) return false
         val n = nav.value
+        val before = n.state.value
         // Meg's answer is the route's, not the place's: "Starting navigation" only once there is a route to drive. A place found but
         // with no route (the router down, or no internet by then) goes to Google Maps like a place not found, and the map stops
         // trying on its own, so the two never guide at once.
         n.navigateTo(destination, routed = { ok ->
+            // the place was found (its route failed, a new Failed state) rather than not found at all: Meg says so ([miss])
+            val noRoute = !ok && n.state.value.let { it is NavState.Failed && it !== before }
+            missed = if (noRoute) destination to MapMiss.NoRoute else null
             if (!ok && n.state.value is NavState.Failed) n.stop()
             answer(ok)
             if (!ok) lost(destination)
@@ -134,6 +139,10 @@ class OpenMapsNavigator(
     }
 
     /** The notice names the place the route goes to ("Kempegowda International Airport"), not only the words said. */
+    /** Why the last route to [destination] was not taken, when it is more than found or not: the place found, no route. */
+    override fun miss(destination: String): MapMiss? = missed?.takeIf { it.first.equals(destination, ignoreCase = true) }?.second
+    private var missed: Pair<String, MapMiss>? = null
+
     override fun ready(destination: String): Boolean =
         notice((nav.value.state.value as? NavState.Guiding)?.route?.to?.name ?: Planner.titleCase(destination))
 

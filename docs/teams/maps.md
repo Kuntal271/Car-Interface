@@ -174,8 +174,6 @@ state.
 - **A route started from behind another app is unproven on a device**: Android's background-start rules on the S24 (Android 14)
   and the unit (11), the notice on the S24 (notifications may be off for a sideloaded app), and the real time to a first fix and a
   route (the 8 s wait).
-- **A place found but no route** (the router down while online) says "I couldn't find X on our map": the place was found, the route
-  was not. Rare (the OSRM demo server down); a better line needs a fourth MapMiss reason (meg's).
 - **GPS speed for "parked only" is unproven on a device.** Only a drive can show how fast a cold GPS finds its first fix after
   "Parked only" is chosen (until then she says she can't tell the speed), how the S24 and the head unit's GPS jitter when parked,
   and that the GPS really stays on while YouTube Music or Maps is in front. The holding costs battery on the phone demo while that
@@ -450,3 +448,10 @@ shown, and she still said "Starting navigation to …".
   `MapsEverydayVoiceTest.aChatStartedRouteBehindYouTubeMusicSaysTheNoticeNotTheModelsWords`, which fails without the fix.
 - NoRoute ("found X, but no route right now"): meg adds `MapMiss.NoRoute` and `MegNavigator.miss()`; maps then answers it from
   `OpenMapsNavigator`.
+
+### NoRoute, with meg
+
+meg added `MapMiss.NoRoute` and `MegNavigator.miss()` (89ee657). `OpenMapsNavigator.miss` answers NoRoute when the place was found
+but its route failed: a new Failed state since the request. Nothing found stays null, so meg's own rules apply. She now says "I found
+Indiranagar, but I couldn't get a route there right now, so Google Maps is taking you."
+(`MapsEverydayVoiceTest.aPlaceFoundButNoRouteGoesToGoogleMapsNotStartingNavigation`).
