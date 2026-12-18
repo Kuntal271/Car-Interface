@@ -3,7 +3,6 @@ package dev.kuntal.cockpit.source
 import android.content.Context
 import android.content.SharedPreferences
 import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -18,6 +17,11 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Something that reads a line out loud: the phone's TextToSpeech on the unit, a list in tests. Main thread. */
 interface NavSpeaker {
     fun say(text: String)
+    /**
+     * [text] through Cockpit's audio arbiter: [urgent] (the turn is now) cuts into Meg, otherwise it waits for her sentence; [fresh]
+     * false by then and it is dropped unsaid. Speakers without an arbiter just say it.
+     */
+    fun say(text: String, urgent: Boolean, fresh: () -> Boolean) = say(text)
     fun stop()
     fun shutdown()
 }
@@ -34,12 +38,16 @@ class NavVoice(
     private val miles: () -> Boolean,
 ) {
     private val prompts = NavPrompts()
+    private var lines = 0
     private val _muted = MutableStateFlow(read())
     val muted: StateFlow<Boolean> = _muted
 
     fun on(state: NavState) {
         val line = prompts.on(state, speedMps(), miles()) ?: return
-        if (!_muted.value) speaker.say(line)
+        val step = prompts.step
+        // stale once the car is on another step (it talked past the turn) or another line came: never said late
+        val gen = ++lines
+        if (!_muted.value) speaker.say(line, urgent = prompts.lastWasNow, fresh = { gen == lines && prompts.step == step })
     }
 
     fun toggle() {
@@ -69,7 +77,10 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
     private val main = Handler(Looper.getMainLooper())
     private val attrs = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
+    // Focus is the shared arbiter's (team media, data/AudioArbiter.kt): one hold with Meg, a prompt waits for her sentence or cuts
+    // in when the turn is now, a stale one is dropped, and Google Maps' voice makes it quieter.
+    private val audio = CockpitAudio.of(ctx)
+    private var part: dev.kuntal.cockpit.data.AudioArbiter.Part? = null
     private var tts: TextToSpeech? = null
     private var ready = false
     private var engine = 0                          // bumps with every engine, so a late start callback of a shut one is ignored
@@ -77,8 +88,18 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
     // The id of the line being said. The focus is given back only when the latest line ends, not when a newer one cut an old one off.
     private val latest = AtomicInteger()
 
-    override fun say(text: String) {
+    override fun say(text: String) = say(text, urgent = false, fresh = { true })
+
+    override fun say(text: String, urgent: Boolean, fresh: () -> Boolean) {
         if (am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION) return
+        val p = dev.kuntal.cockpit.data.AudioArbiter.Part(
+            dev.kuntal.cockpit.data.Voice.Nav, urgent, fresh, play = { sayNow(text) }, cut = { tts?.stop() },
+        )
+        part = p
+        audio.say(p)
+    }
+
+    private fun sayNow(text: String) {
         val e = tts ?: create().also { tts = it }
         if (!ready) { waiting = text; return }
         speak(e, text)
@@ -112,20 +133,28 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
 
     private fun speak(e: TextToSpeech, text: String) {
         val id = latest.incrementAndGet().toString()
-        am.requestAudioFocus(focus)
-        if (e.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) ended(id)
+        speaking = id to part
+        val vol = android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, if (audio.ducked) DUCKED else 1f) }
+        if (e.speak(text, TextToSpeech.QUEUE_FLUSH, vol, id) != TextToSpeech.SUCCESS) ended(id)
     }
 
     /** Any thread (TextToSpeech calls back on a binder thread); giving focus back is safe from there. */
     private fun ended(id: String?) {
-        if (id == latest.get().toString()) am.abandonAudioFocusRequest(focus)
+        val (sid, p) = speaking
+        if (id == sid && id == latest.get().toString()) main.post { p?.let(audio::done) }      // the arbiter is main-thread
     }
+
+    /** The utterance id being said and the arbiter's part it belongs to (a part played again after a pause gets a new id). */
+    @Volatile private var speaking: Pair<String, dev.kuntal.cockpit.data.AudioArbiter.Part?> = "" to null
 
     override fun stop() {
         waiting = null
         tts?.stop()
-        am.abandonAudioFocusRequest(focus)
+        part = null
+        audio.drop(dev.kuntal.cockpit.data.Voice.Nav)
     }
+
+    private companion object { const val DUCKED = 0.35f }
 
     /** Safe when no engine was ever built. */
     override fun shutdown() {
