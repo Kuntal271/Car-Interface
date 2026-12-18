@@ -44,6 +44,9 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
     private val lastSaid = mutableMapOf<AlertKind, Long>()
     private val since = mutableMapOf<AlertKind, Long>()           // when a held condition was first seen
     private var known: Set<String>? = null
+    /** The units Settings shows (Settings > Units): the alerts say the engine's heat and the range in them, as the screens do. */
+    @Volatile var temp: TempUnit = TempUnit.C
+    @Volatile var dist: SpeedUnit = SpeedUnit.KMH
 
     /** New alerts for this sample. [kmPerL]: the owner's own mileage from the fuel log, for the range ("about 60 km left"). */
     fun check(s: VehicleSample?, nowMs: Long, kmPerL: Double? = null): List<CarAlert> {
@@ -61,7 +64,7 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
     private fun Double?.ok(range: ClosedFloatingPointRange<Double>) = this?.takeIf { it.isFinite() && it in range }
 
     private fun hot(c: Double?, nowMs: Long) = episode(AlertKind.EngineHot, nowMs, raise = c != null && c >= HOT_C, clear = c != null && c < HOT_CLEAR_C) {
-        "The engine is running hot, ${(c ?: 0.0).roundToInt()} degrees. Pull over when it's safe and let it idle with the AC off."
+        "The engine is running hot, ${Units.temp(c ?: 0.0, temp).roundToInt()} degrees. Pull over when it's safe and let it idle with the AC off."
     }
 
     private fun notCharging(v: Double?, running: Boolean, nowMs: Long): CarAlert? {
@@ -73,7 +76,8 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
 
     private fun fuelLow(f: Double?, kmPerL: Double?, nowMs: Long) =
         episode(AlertKind.FuelLow, nowMs, raise = f != null && f < FUEL_LOW_PCT, clear = f != null && f >= FUEL_CLEAR_PCT) {
-        val left = kmPerL?.let { FuelEstimate.rangeKm(f, LITRES_PER_100 / it) }?.let { " About ${roundTo5(it)} km left." }.orEmpty()
+        val unit = if (dist == SpeedUnit.MPH) "miles" else "km"
+        val left = kmPerL?.let { FuelEstimate.rangeKm(f, LITRES_PER_100 / it) }?.let { " About ${roundTo5(Units.distance(it, dist))} $unit left." }.orEmpty()
         "Fuel is low, ${(f ?: 0.0).roundToInt()} percent.$left Say \"find a petrol pump\" when you're ready."
     }
 

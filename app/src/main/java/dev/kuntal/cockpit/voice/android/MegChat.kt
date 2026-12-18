@@ -69,6 +69,14 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
         }
     }
 
+    /**
+     * Chat is off ("quick commands only") and [text] is no command: a question about the car's readings is still answered from them
+     * ([OfflineAnswers]: "enough petrol to reach Pune?" gets the fuel reading), anything else gets the quick-commands line.
+     */
+    fun quick(text: String, lang: Lang) {
+        OfflineAnswers.carQuestion(text)?.let { turn.planOwn(it, text, lang) } ?: turn.finish(text, Replies(lang).offlineOnly(), lang, keep = false)
+    }
+
     /** What the brain's answer [a] to [text] comes to. [spoke]: she already began saying the reply as it streamed. */
     private fun replied(a: BrainAnswer, text: String, lang: Lang, spoke: Boolean) {
         when (a) {

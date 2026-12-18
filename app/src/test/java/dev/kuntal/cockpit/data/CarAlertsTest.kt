@@ -55,6 +55,15 @@ class CarAlertsTest {
         assertTrue(a.check(running.copy(fuelPct = 13.0), 1_000).isEmpty())            // a slosh is not a refill
     }
 
+    @Test fun alertsSpeakTheUnitsSettingsShows() {
+        // Fahrenheit and miles, as Settings > Units: 107 °C is 225 °F; 67.5 km is 41.9 miles, said to the nearest 5 (40).
+        val a = CarAlerts().apply { temp = TempUnit.F; dist = SpeedUnit.MPH }
+        val hot = a.check(running.copy(coolantC = 107.0), 0)
+        assertTrue(hot[0].says, hot[0].says.contains("225 degrees"))
+        val fuel = CarAlerts().apply { dist = SpeedUnit.MPH }.check(running.copy(fuelPct = 10.0), 0, kmPerL = 15.0)
+        assertTrue(fuel[0].says, fuel[0].says.contains("About 40 miles left"))
+    }
+
     @Test fun newFaultCodesOnceAndAgainAfterTheyClear() {
         val seen = MemorySeenCodes()
         val a = CarAlerts(seen)

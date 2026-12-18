@@ -487,6 +487,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         lifecycle.addObserver(front)
         onDispose { lifecycle.removeObserver(front) }      // the follower stops with the composition (above): nothing to show
     }
+    val homeKnown = remember { HomeExtras() }           // Home's record tiles as last read: shown at once when Home comes back
     val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()     // only Standby keeps what it covers: see below
     LaunchedEffect(screen) { if (screen != Dest.Standby) Dest.entries.filter { it != screen }.forEach { screens.removeState(it.name) } }
     val palette = remember(settings.theme, nightColours) { ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it } }
@@ -500,7 +501,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Home -> HomeRoute(
                         state, content, data.media, canbox, settings.tempUnit, settings.home.tiles,
                         extras = { homeExtras(ctx, data, settings, canbox.value?.odometerKm, clockNow(nowMs)) },
-                        onConnect = { settingsPage = SettingsPage.Connections; screen = Dest.Settings },
+                        onConnect = { settingsPage = SettingsPage.Connections; screen = Dest.Settings }, known = homeKnown,
                     ) { a ->
                         when (a) {
                             is HomeAction.Go -> go(a.dest)
@@ -716,19 +717,25 @@ private fun PerfOverlay() {
 @Composable
 private fun HomeRoute(
     state: State<VehicleUiState>, base: HomeContent, media: MediaSource?, canbox: State<CanboxState?>, tempUnit: TempUnit,
-    tiles: List<HomeTile>, extras: () -> Map<HomeTile, Shortcut>, onConnect: () -> Unit, onAction: (HomeAction) -> Unit,
+    tiles: List<HomeTile>, extras: () -> Map<HomeTile, Shortcut>, onConnect: () -> Unit, known: HomeExtras,
+    onAction: (HomeAction) -> Unit,
 ) {
-    // Service, mileage, last trip and the side-by-side pair read files and the app list: once per visit to Home, off the main thread.
+    // Service, mileage, last trip and the side-by-side pair read files and the app list, off the main thread: again whenever a
+    // trip, fill-up or service record is written (StoreChanges), so a trip ending or fuel logged by voice shows while Home is on.
+    // [known] outlives Home: coming back shows the last values at once; "Loading" only before the first read after a cold start.
     val latestExtras = rememberUpdatedState(extras)
-    var extra by remember { mutableStateOf(emptyMap<HomeTile, Shortcut>()) }
-    LaunchedEffect(tiles) {
-        extra = if (tiles.any { it !in HomeLayout.DEFAULT_TILES }) withContext(Dispatchers.IO) { latestExtras.value() } else emptyMap()
+    val stored by dev.kuntal.cockpit.data.StoreChanges.changes.collectAsStateWithLifecycle()
+    LaunchedEffect(tiles, stored) {
+        known.value = if (tiles.any { it !in HomeLayout.DEFAULT_TILES }) withContext(Dispatchers.IO) { latestExtras.value() } else emptyMap()
     }
+    val extra = known.value.orEmpty()
+    // only the climate is read from the Canbox here: a frame that changes nothing else must not recompose Home
+    val climate by remember { derivedStateOf { canbox.value?.climate } }
     val playing = remember(media) { media?.state ?: MutableStateFlow<MediaState?>(null) }.collectAsStateWithLifecycle()
     // The card's text and buttons change with the track or play / pause only: the position (once a second) is left out here and read
     // by the live layer through [elapsed], so a tick redraws two leaves instead of recomposing Home and re-recording its static layer.
     val track by remember { derivedStateOf { playing.value?.nowPlaying?.copy(elapsedSec = 0) } }
-    val content = (if (DebugHooks.snapshot) base else HomeContent.live(base, track, canbox.value, tempUnit)).copy(extra = extra)
+    val content = (if (DebugHooks.snapshot) base else HomeContent.live(base, track, climate?.let { CanboxState(climate = it) }, tempUnit)).copy(extra = extra)
     val elapsed = remember { { playing.value?.positionSec ?: 0 } }
     HomeScreen(
         state, content, onAction, onPrev = { media?.prev() }, onPlayPause = { media?.toggle() }, onNext = { media?.next() },
@@ -791,6 +798,11 @@ private fun homeExtras(ctx: android.content.Context, data: CockpitData, s: Setti
 
 /** Now, for the figures that follow the calendar (fuel this month, service due dates); frozen in snapshot mode like the rest. */
 private fun clockNow(startMs: Long) = if (DebugHooks.snapshot) startMs else System.currentTimeMillis()
+
+/** The record tiles' last read, kept across visits to Home (null until the first read after a cold start). */
+private class HomeExtras {
+    var value by mutableStateOf<Map<HomeTile, Shortcut>?>(null)
+}
 
 /** The notice pill's text. Setting it, even to the words already shown, bumps [seq], so its 2.5 s start again from that moment. */
 private class Notice(first: String?) {

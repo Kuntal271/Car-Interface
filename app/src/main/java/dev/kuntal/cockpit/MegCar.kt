@@ -159,7 +159,8 @@ fun CarAlertsEffect(ctx: Context, meg: MegController, state: State<VehicleUiStat
     val odo = rememberUpdatedState(odoKm)
     LaunchedEffect(data) {
         if (DebugHooks.snapshot) return@LaunchedEffect
-        val ticker = AlertTicker(CarAlerts(PrefsSeenCodes(ctx)))
+        val alerts = CarAlerts(PrefsSeenCodes(ctx))
+        val ticker = AlertTicker(alerts)
         val diag = data.diag
         if (diag != null) launch { diag.updates().collect { ticker.faults(it, diag.demo, SystemClock.elapsedRealtime(), on.value) } }
         delay(MainActivity.MEG_START_DELAY_MS + FIRST_ALERT_AFTER_MS)
@@ -171,6 +172,7 @@ fun CarAlertsEffect(ctx: Context, meg: MegController, state: State<VehicleUiStat
         while (true) {
             val t = SystemClock.elapsedRealtime()
             if (t - kmplAt > MILEAGE_EVERY_MS) { kmpl = MegCar.stats(data).kmPerL; kmplAt = t }
+            SettingsStore.get(ctx).flow.value.let { alerts.temp = it.tempUnit; alerts.dist = it.speedUnit }       // Settings > Units
             ticker.tick(state.value, t, kmpl, on.value) { meg.canAnnounce }?.let { meg.announce(it.title, it.says) }
             delay(TICK_MS)
         }

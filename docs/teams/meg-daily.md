@@ -81,6 +81,20 @@ real StreamHold in 4-character pieces, the way OpenRouter sends them.
 | R4 | Asks for something she acts on | "bahut loud hai yaar" | "Let me soften the cabin for you, yaar." is said early. The claim "I'm lowering the volume" waits until the volume really went down, and nothing is said twice. |
 | R5 | A claim with no act | "thoda dheere karo na", when the model claims "maine volume kam kar diya" with no act call | The claim is never said early. |
 
+## The fuel question, with and without her chat
+
+The tests are in `MegDailyTest`, through MegController with the real grammar and planner. The car reads 23 % fuel and 140 km of
+range, or has no adapter.
+
+| # | What the driver does | Said as | What must happen |
+|---|---|---|---|
+| F1 | Asks about fuel in airplane mode | "umm petrol kitna bacha hai" | "Petrol 23 percent, lagbhag 140 km bacha." It comes from the grammar, and nothing goes to the chat. |
+| F2 | Asks a follow-up offline | "can I make it to Mysore without filling up" | The chat is tried and cannot be reached, so she says the reading she has: "Fuel 23 percent, about 140 km left." |
+| F3 | Chat is set to "quick commands only" | "enough petrol to reach Pune" | The fuel reading, and nothing goes to the chat. A joke still gets the quick-commands line. |
+| F4 | Asks a follow-up online | "kya Pune tak pahunch jayenge" | The model answers, with "Fuel 23%, about 140 km of range." in its facts. |
+| F5 | Asks with no adapter | "fuel kitna hai" | "Abhi fuel level nahi padh sakti: OBD adapter connected nahi hai." With the adapter but no fuel reading: "The car isn't reporting its fuel level right now." |
+| F6 | Has miles set in Settings | "how much fuel left" | "Fuel 23 percent, about 85 miles left." |
+
 ## What broke, and the fix
 
 Each failure was written as a test first and fixed in voice/**.
@@ -114,9 +128,6 @@ Each failure was written as a test first and fixed in voice/**.
 
 ## Still weak
 
-- Without the chat ("quick commands only"), "how much fuel is left" has no answer. Only "how's the car" works offline, and it gives the
-  whole car sentence. A short fuel-only answer in the grammar would serve both cases. It was tried and reverted because
-  GrammarHijackTest's PM corpus keeps "how much fuel do I have left" for the model. That decision needs revisiting together with B.
 - A route the cockpit map takes while Android keeps Cockpit behind another app is really started, but it is not shown. She still says
   "Starting navigation to …".
 - "play" followed by a pause is taken as "resume" before the song's name arrives. This is on purpose ("play" alone is a complete
