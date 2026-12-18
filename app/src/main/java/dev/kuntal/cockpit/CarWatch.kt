@@ -113,7 +113,8 @@ class CarWatch(
     private val wall: () -> Long = System::currentTimeMillis,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val ticker = AlertTicker(CarAlerts(PrefsSeenCodes(ctx)))
+    private val alerts = CarAlerts(PrefsSeenCodes(ctx))
+    private val ticker = AlertTicker(alerts)
     private val on get() = feed.settings.spokenAlerts
 
     /** Runs until [scope] ends (CockpitCore's: the watch ends with the core). Main thread. */
@@ -140,6 +141,7 @@ class CarWatch(
         while (true) {
             val t = elapsed()
             if (t - kmplAt > MILEAGE_EVERY_MS) { kmpl = MegCar.stats(feed.data).kmPerL; kmplAt = t }
+            feed.settings.let { alerts.temp = it.tempUnit; alerts.dist = it.speedUnit }       // Settings > Units
             // nobody runs the source (the simulator with no screen): nothing to read, and the queue waits
             feed.state?.let { s -> ticker.tick(s, t, kmpl, on) { voice.free }?.let { voice.alert(it.title, it.says) } }
             delay(TICK_MS)

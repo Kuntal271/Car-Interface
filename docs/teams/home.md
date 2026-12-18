@@ -245,6 +245,31 @@ Tests: `MegPanelWindowTest.stopClosesTheWindowsAndEndsTheFollower`, `aNewMegIsFo
 Touched outside my area: `source/ScreenReader.kt` (one word), `ui/screens/MegSettings.kt` (the "Over other apps" line),
 `CockpitApp.kt` (start and the lifecycle observer, about 10 lines), `monkey/MonkeyHarness.kt` (`leave()` / `comeBack()`).
 
+## Live Home tiles
+
+Before: the record tiles (last trip, mileage, drive score, service) were read once per visit to Home, flashed "Loading" every time
+Home came back, and missed a trip that ended or a fill-up logged while Home was on.
+
+Now (HomeRoute in CockpitApp.kt):
+- The tiles are read again, off the main thread as before, whenever a trip, fill-up or service record is written: `StoreChanges`,
+  which every store bumps (the trip recorder, Meg by voice, a tap). A drive that ends or fuel logged by voice shows while Home is on.
+- The last read is kept in CockpitApp's composition (`HomeExtras`), not Home's: coming back to Home shows the last values on the
+  first frame. "Loading" appears only before the first read after a cold start.
+- Core's checkpoint: a trip killed mid-drive is put into the history (or carried on) when the core starts; that write bumps
+  StoreChanges, so the tile shows it whole as soon as it is there, never a half state left from an earlier read.
+- Cost (ADR-0005): HomeRoute read the whole Canbox state in composition, so the mock Canbox's twice-a-second frames recomposed all of
+  Home; it now reads only the climate (derived), so a frame that changes nothing on Home recomposes nothing. A record change
+  recomposes only the tile whose words changed; vehicle samples recompose no tile (their readings are leaves of the live layer).
+  Measured with a counter the tests switch on (`HomeCounts`, one boolean read per tile otherwise).
+
+Tests: `ui/screens/HomeTilesCostTest.kt` (40 samples compose no big tile; a new trip composes the Last trip tile alone),
+`daily/DailyHomeTilesTest.kt` (a trip ends while Home shows; leave and come back with no Loading frame, which fails with the cache
+removed; a cold start with a restored trip; fuel logged by voice moves the mileage). Nothing process-wide was added: the store
+watch and the cache live and die with the composition.
+
+Only a device can prove how quickly the tile follows the end of a real drive (the recorder decides when a trip ends: engine off
+or the adapter lost).
+
 ## What is still weak
 
 - Meg's panel over other apps and the run overlay are tested in Robolectric only: background mic, touch pass-through on the S24
@@ -258,8 +283,6 @@ Touched outside my area: `source/ScreenReader.kt` (one word), `ui/screens/MegSet
   added it before every Compose test host (MonkeyHarness and the rest), and the integration's unit suite run on its own is green.
 - No screenshot regression test covers the overlay lanes, the notice band or quick panel + banner combinations; the designer
   reviewed Home and Settings > Home only (round 2), not the shell states after Engineer A's changes.
-- Home's record tiles (last trip, mileage, drive score) are read once per visit: they flash "Loading" on return and do not update
-  when a trip ends while Home is showing (needs HomeRoute to watch the stores; it lives in CockpitApp).
 - Answer and Decline on the call card both just dismiss; reverse and shift-up overlays are never posted in production.
 - On the S24 the 1280 x 800 canvas is letterboxed and 1 design px is about 0.45 dp, so 56 px targets are about 25 dp: no phone
   layout scale exists (a DesignCanvas decision, not ours).
@@ -278,7 +301,7 @@ Touched outside my area: `source/ScreenReader.kt` (one word), `ui/screens/MegSet
 
 - **Shell (notice lane)**: the notice now lives in OverlayHost's band at y 480 with core's tap-to-dismiss and two lines (grafted by
   the lead); a screenshot of it over each screen is still owed.
-- **Lead (CockpitApp)**: refresh Home's record tiles when the trip, fuel or service stores change; wire Answer (open the call) and
+- **Lead (CockpitApp)**: wire Answer (open the call) and
   the reverse overlay or delete them; make BACK on Standby return where a tap does (`returnTo`), as before the integration.
 - **Settings**: show in Settings > Display when the quick panel has flipped the night colours for now; make the theme row show
   that it scrolls and never cut a card's name (see the everyday round above).

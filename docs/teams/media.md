@@ -142,7 +142,64 @@ Touched outside my area, by adding only:
 - `MegCarHost.playingFacts()` (default null), `MegKnows` (passes it);
 - `MegCar.playing` / `playingFacts` (root).
 
+## Audio coordination round: Meg, the turn prompts and the music share the speakers
+
+Before, MegSpeaker and NavVoice's TtsNavSpeaker each asked for transient focus on their own and gave it back on their own, and
+neither listened. So Meg and a prompt talked over each other, the music came back up while the other was still talking, and a
+call or Google Maps' voice did nothing to her.
+
+- **One arbiter** (`data/AudioArbiter.kt`, pure, single-threaded, with ports for the focus and a delayed call):
+  - Focus is held once while either voice speaks, and given back 600 ms after both are quiet. That covers the gap between two
+    streamed sentences, so the music ducks once and comes back once.
+  - One part plays at a time. A prompt waits for the end of Meg's sentence and plays before her next one.
+  - A newer prompt replaces a waiting one, and cuts one that is playing (the car moved on).
+  - A prompt whose step went by while it waited is dropped, never said late. Its freshness is `NavPrompts.step` unchanged, and
+    no newer line.
+- **Urgent prompts cut in.** The "now" band (`NavPrompts.lastWasNow`, about 4 s or 40 m before the turn) interrupts Meg; she
+  then says that sentence again from its start. This is a safety call: a missed instruction at the junction can put the car
+  wrong, while a repeated sentence costs about a second. Repeating it rather than skipping it keeps her answer whole: a joke
+  keeps its punchline.
+- **Other apps** (`source/CockpitAudio.kt`, one listener for both voices, `setWillPauseWhenDucked(true)` so speech is never
+  ducked behind our back):
+  - Duck (Google Maps' voice): her cloud voice drops to 35% at once, and the phone's voice from the next sentence. The prompts
+    do the same.
+  - Pause (another assistant, a short system sound): the part playing stops and is said again on Gain.
+  - Lost (a call, music the driver started): everything stops and her turn closes (`MegTurnLife`, only when a turn is open).
+    Her remaining sentences finish unsaid and are never played over the call.
+- **Audio usages:** USAGE_ASSISTANT for Meg and USAGE_ASSISTANCE_NAVIGATION_GUIDANCE for the prompts. Both share one focus
+  client, so joining a held focus does not duck the music twice.
+- **Kept working:** barge-in and "stop" (`MegSpeaker.stop` drops her from the arbiter at once), the prefetch of streamed
+  sentences (untouched), the phone-voice fallback (a failed cloud part is handed back and the phone's voice asks anew), the
+  call check in the prompts, and engine sound (its own AudioTrack, not a voice: untouched).
+- **Process-wide state:** `CockpitAudio` holds no thread and no focus while quiet. It is rebuilt for a new application. Meg's
+  hooks on it are cleared when her speaker and turn shut down.
+
+Changed in other teams' files (small additions, each marked "team media"; meg and maps told through the lead):
+- `voice/android/MegSpeaker.kt` (meg): focus via the arbiter. Each sentence is a part (play / cut / gone). TTS `onDone` now hops
+  to the main thread. Duck volume. `stop` / `shutdown` drop her from the arbiter.
+- `voice/android/CloudSpeech.kt` (meg): a `volume` property applied to the track.
+- `voice/android/MegTurnLife.kt` (meg): two lines, `onLost` closes an open turn and is cleared at shutdown.
+- `source/NavVoice.kt` (maps): `NavSpeaker.say(text, urgent, fresh)` with a default. `NavVoice.on` passes urgency and freshness.
+  `TtsNavSpeaker` routes through the arbiter (focus calls removed, duck volume).
+- `data/NavPrompts.kt` (maps): read-only `lastWasNow` and `step`.
+
+Tests:
+- `data/AudioArbiterTest.kt` (12 cases, including a 2,000-step storm) and `source/AudioDailyTest.kt` (6 daily tasks, the real
+  prompt chain). Both are pure: run here on the JVM, all passing.
+- `source/CockpitAudioTest.kt` (Robolectric, for the lead to run).
+
+Gate in this container: the unit-test compile, detekt (app, vehicle), `:vehicle:test`, `assembleDebug` and `assembleDemo` passed.
+Gradle's unit-test task and lint cannot run here (Maven Central 429 on the Robolectric runtime jar), so there is no suite time
+from me; the lead runs it. Every pure test was run with JUnit's own runner: 1,056 ran, 1,047 passed. The 9 failures are
+`PaletteContrastTest`, which needs Compose on that hand-made classpath and is not touched here.
+
 ## Still weak
+
+- Audio, device-only: how YouTube Music really ducks under our focus, the timing on real speakers, and the head unit's routing
+  of the two usages. A sentence repeated after an urgent prompt starts from its beginning: on the phone's voice that is exact;
+  on the cloud voice it is fetched again (prefetch does not cover a replay).
+- The phone's voice can only change volume at a sentence's start, so a duck that arrives mid-sentence takes effect from her
+  next sentence (the cloud voice changes at once).
 
 - Shuffle and repeat cannot be read from a player through the platform API; a player that was already shuffling shows off until
   the chip is used. Reading the compat extra binder would fix it and needs the androidx media library.

@@ -332,6 +332,36 @@ asked the streaming `ask`. MegDailyTest and MegChatRealTest route it now; there 
 
 All the numbers above are network times measured from the container, not on the unit's connection.
 
+## Round 8: the offline fuel answer
+
+Without her chat, a fuel question now gets a short local answer with the real figures, in the units Settings shows. Everyday tasks
+are F1–F6 in meg-daily.md.
+
+- **The bare question.** "kitna petrol bacha hai", "fuel kitna hai", "how much fuel left" and "tank mein kitna petrol hai" were
+  already the grammar's (`CarQuery(Fuel)`, team car's earlier move). They are answered on the unit online and offline, in one short
+  sentence: "Fuel 23 percent, about 140 km left." The "Still weak" note about it was out of date and is gone.
+- **Follow-ups go to the model.** "Enough fuel to reach Pune?", "kya Pune tak pahunch jayenge", "when should I fill up?" and
+  "petrol kab bharwana chahiye" now always go to the model. Before, "enough fuel to reach Pune" was taken by the grammar as a bare
+  fuel question. A `FOLLOW_UP` word list in `CarPhrases.query` sends them on (reach, enough, pahunch, tak, fill, kab, chahiye…).
+  The model's facts already carry "Fuel 23%, about 140 km of range."
+- **Without the chat.** With the chat unreachable (`OfflineAnswers`) or switched off ("quick commands only", `MegChat.quick`), a
+  question with a fuel word gets the fuel reading alone. Before, it got the whole car sentence offline, and "quick commands only"
+  got the quick-commands line.
+- **No reading.** With no adapter she says "I can't read the fuel level right now: the OBD adapter isn't connected." With the
+  adapter but no fuel reading: "The car isn't reporting its fuel level right now."
+- **GrammarHijackTest.** No corpus entry moved: the bare fuel question had already left the corpus, and
+  `carReadingsAreAnsweredOnTheUnit` now pins nine ways of saying it to the grammar. Seven new corpus entries pin the follow-ups to
+  the model. That is the product decision: the grammar answers the reading, and the model answers the judgement. No other entry was
+  touched.
+- **Units.** Kilometres or miles follow Settings. The fuel reading is a percentage, so litres never come up: the tank's size is not
+  known. Car alerts (`data/CarAlerts.kt`) now take Settings' units through two new fields, `temp` and `dist`. `CarAlertsEffect` sets
+  them on every tick, so "running hot, 225 degrees" and "about 40 miles left" follow Settings (`CarAlertsTest`). That is two lines in
+  `MegCar.kt`'s effect; team core may move that effect to the service this round, so the two lines should go with it.
+
+### What only a device can prove
+- Whether a real adapter reports fuel at all. Many cars do not send PID 0x2F; F5's second line covers that.
+- The range, which needs two fill-ups in the fuel log.
+
 ## What is still weak
 
 - Streaming helps long answers more than short ones. Single-sentence replies, and replies that act or claim, still wait for the

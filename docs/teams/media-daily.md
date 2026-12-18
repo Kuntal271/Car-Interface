@@ -85,3 +85,23 @@ Outside my area, fixed with a line or two (listed under "Touched outside my area
 - **"Skip 30 seconds" was not understood on the phone.** Only "skip ahead 30 seconds" / "forward 30 seconds" were. It went to the
   chat model, which can answer without seeking (the "set the destination" pattern). `LocalGrammar` now takes "skip N seconds /
   minutes"; "skip" alone is still the next song.
+
+
+## Audio coordination (Meg, Cockpit's turn prompts and the music)
+
+One arbiter (`data/AudioArbiter.kt`, Android side `source/CockpitAudio.kt`) holds the music's focus for both of Cockpit's voices.
+The tests run the real prompt chain (NavState -> NavPrompts -> NavVoice) and Meg's sentences through it, in
+`source/AudioDailyTest.kt`; the arbiter's own cases are in `data/AudioArbiterTest.kt`; the platform focus is in
+`source/CockpitAudioTest.kt` (Robolectric).
+
+| # | What the driver does | Device state | Test |
+|---|---|---|---|
+| 29 | "Hey Meg, joke sunao" with a turn due in 300 m | music playing, guiding | `music playing, Hey Meg joke sunao with a turn due in 300 m - one duck...` |
+| 30 | Meg talks as the car reaches a turn ("now") | guiding, Meg mid-sentence | `a turn now while Meg talks cuts in, and she says that sentence again after it` |
+| 31 | Meg talks past a turn that was waiting to be announced | the car moved on to the next step | `a prompt for a turn she talked past is never said late` |
+| 32 | A phone call while Meg talks | call takes the audio | `a phone call while Meg talks stops her, and nothing more is said over it` |
+| 33 | Google Maps speaks while Meg talks | Maps' voice ducks others | `Google Maps speaking while Meg talks makes her quieter, and back after` |
+| 34 | Muting the guidance while it talks | Meg waiting | `muting the turn voice mid-prompt stops it and Meg goes on` |
+
+Device-only: how YouTube Music really ducks on the S24 and the head unit, the timing on real speakers, and whether the head
+unit's audio routes USAGE_ASSISTANT and USAGE_ASSISTANCE_NAVIGATION_GUIDANCE the way the phone does.

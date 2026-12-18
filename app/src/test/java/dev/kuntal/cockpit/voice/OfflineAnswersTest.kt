@@ -9,9 +9,12 @@ import org.junit.Test
 /** QA A's open bug: fuel and range questions are the chat's, so offline they got "can't reach my chat" with the readings at hand. */
 class OfflineAnswersTest {
     @Test fun carQuestionsAreAnsweredFromTheReadingsWhenTheChatIsOff() {
-        listOf("how much fuel is left", "kitna petrol hai", "what's my range", "is the engine hot", "how much fuel do I have left").forEach {
-            assertEquals(it, MegCommand.CarHealth, OfflineAnswers.carQuestion(it))
+        // A fuel question gets the fuel reading alone, short (the lead's offline-fuel round); any other car word, the whole car.
+        listOf("how much fuel is left", "kitna petrol hai", "how much fuel do I have left", "can I make it to Mysore without filling up").forEach {
+            assertEquals(it, MegCommand.CarQuery(dev.kuntal.cockpit.voice.core.CarTopic.Fuel), OfflineAnswers.carQuestion(it))
         }
+        assertEquals(MegCommand.CarQuery(dev.kuntal.cockpit.voice.core.CarTopic.Range), OfflineAnswers.carQuestion("what's my range"))
+        assertEquals(MegCommand.CarHealth, OfflineAnswers.carQuestion("is the engine hot"))
         listOf("tell me a joke", "I'm bored", "what's the weather like").forEach { assertNull(it, OfflineAnswers.carQuestion(it)) }
     }
 }

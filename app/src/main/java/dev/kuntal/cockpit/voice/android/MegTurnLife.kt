@@ -52,6 +52,8 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
     private val arming = WakeArming(main, wake, inCall) { state.value == MegUi.Idle }
     /** A call that starts mid-turn ends it: she stops listening and talking, and nothing still pending is carried out. */
     val callWatch = CallWatch({ inCall() }, { r, ms -> main.postDelayed(r, ms) }) { close() }
+    /** Another app took the audio for good (a call, music the driver started): her turn closes, no half-sentence left (team media). */
+    init { dev.kuntal.cockpit.source.CockpitAudio.of(ctx).onLost = { if (state.value != MegUi.Idle) close() } }
 
     /** Arms "Hey Meg". Called when the app starts and after every turn. */
     fun arm() { if (state.value == MegUi.Idle) armWake() }
@@ -60,6 +62,7 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
     fun shutdown() {
         ++turn; brain.cancel(); callWatch.stop(); deadline.cancel(); arming.stop()
         speech.stop(); speaker.shutdown(); wake.shutdown()
+        dev.kuntal.cockpit.source.CockpitAudio.of(ctx).onLost = {}                          // the process-wide arbiter keeps nothing of her
         hooks.forget(); mapNotice = null
         state.value = MegUi.Idle
     }

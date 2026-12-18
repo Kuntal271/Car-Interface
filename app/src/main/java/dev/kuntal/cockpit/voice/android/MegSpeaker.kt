@@ -2,8 +2,6 @@ package dev.kuntal.cockpit.voice.android
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -25,10 +23,17 @@ class MegSpeaker(
     /** Main thread, after each reply the cloud voice was asked for: null when it spoke, else why not (the phone's voice said it). */
     private val onCloud: (String?) -> Unit = {},
 ) : Mouth {
-    private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val main = Handler(Looper.getMainLooper())
     private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
+    // Audio focus is the shared arbiter's (team media, data/AudioArbiter.kt): one hold for Meg and the turn prompts, so the music
+    // ducks once, a prompt waits for the end of her sentence (or cuts in when the turn is now), and other apps' focus changes
+    // reach her (a call stops her, Google Maps' voice makes her quieter).
+    private val audio = dev.kuntal.cockpit.source.CockpitAudio.of(ctx).also { a ->
+        // another app speaks over her (Google Maps' voice): quieter now on the cloud voice, from the next sentence on the phone's
+        a.onDuck = { d -> duck = d; cloud.volume = if (d) DUCKED else 1f }
+    }
+    private var part: dev.kuntal.cockpit.data.AudioArbiter.Part? = null     // main thread: the sentence the arbiter plays for her
+    private var duck = false
     @Volatile private var pending: (() -> Unit)? = null
     /** The ElevenLabs voice, when Settings > Meg picked one and a key is stored; the phone's voice otherwise or when it fails. */
     private val cloud = CloudSpeech(attrs)
@@ -61,8 +66,8 @@ class MegSpeaker(
             setAudioAttributes(attrs)
             setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String?) = Unit                 // only the end matters
-                override fun onDone(id: String?) { finish() }
-                @Deprecated("Deprecated in Java") override fun onError(id: String?) { finish() }
+                override fun onDone(id: String?) { main.post { finish() } }        // the arbiter lives on the main thread
+                @Deprecated("Deprecated in Java") override fun onError(id: String?) { main.post { finish() } }
             })
         }
     }
@@ -87,24 +92,38 @@ class MegSpeaker(
         if (text.isBlank()) { onDone(); return }
         val u = Utterance(SpokenForm.of(text), lang, onDone)
         val (key, voiceId) = cloudVoice()?.takeIf { SystemClock.elapsedRealtime() >= cloudAgainAt } ?: return queue.request(u, ::speakNow)
-        val turn = Any().also { cloudTurn = it }
         pending = onDone
-        am.requestAudioFocus(focus)
-        cloud.speak(
-            key, voiceId, (mood ?: Mood.of(text)).tagged(u.text),
-            onDone = { main.post { onCloud(null); if (cloudTurn === turn) { cloudTurn = null; finish() } } },
-            onFail = { why ->
-                main.post {
-                    // No network: every reply would wait out the connect timeout in silence first, so the phone's voice speaks
-                    // for a minute before the cloud voice is tried again. A refused key ("http 401") is the controller's to handle.
-                    if (!why.startsWith("http")) cloudAgainAt = SystemClock.elapsedRealtime() + CLOUD_PAUSE_MS
-                    onCloud(why)
-                    // The phone's voice now owns the turn's onDone (it may finish it at once): clear ours, or a later stop() would
-                    // call it a second time.
-                    if (cloudTurn === turn) { cloudTurn = null; pending = null; queue.request(u, ::speakNow) }
-                }
-            },
-        )
+        val tagged = (mood ?: Mood.of(text)).tagged(u.text)
+        fun cloudSay() {
+            val turn = Any().also { cloudTurn = it }
+            cloud.speak(
+                key, voiceId, tagged,
+                onDone = { main.post { onCloud(null); if (cloudTurn === turn) { cloudTurn = null; finish() } } },
+                onFail = { why ->
+                    main.post {
+                        // No network: every reply would wait out the connect timeout in silence first, so the phone's voice speaks
+                        // for a minute before the cloud voice is tried again. A refused key ("http 401") is the controller's to handle.
+                        if (!why.startsWith("http")) cloudAgainAt = SystemClock.elapsedRealtime() + CLOUD_PAUSE_MS
+                        onCloud(why)
+                        // The phone's voice now owns the turn's onDone (it may finish it at once): clear ours, or a later stop() would
+                        // call it a second time.
+                        if (cloudTurn === turn) {
+                            cloudTurn = null; pending = null
+                            part?.let { part = null; audio.done(it) }           // the cloud's part is over: the phone's voice asks anew
+                            queue.request(u, ::speakNow)
+                        }
+                    }
+                },
+            )
+        }
+        arbiterSay(play = { cloudSay() }, cut = { cloudTurn = null; cloud.stop() })
+    }
+
+    /** One sentence through the arbiter: [play] when it is her turn to speak, [cut] to stop the sound (it may be played again). */
+    private fun arbiterSay(play: () -> Unit, cut: () -> Unit) {
+        val p = dev.kuntal.cockpit.data.AudioArbiter.Part(dev.kuntal.cockpit.data.Voice.Meg, play = play, cut = cut, gone = { finish() })
+        part = p
+        audio.say(p)
     }
 
     /** The next sentence of a streamed reply: the cloud voice fetches its audio while this one plays. */
@@ -121,23 +140,30 @@ class MegSpeaker(
         val want = if (u.text.any { it in 'ऀ'..'ॿ' }) HINDI else INDIAN_ENGLISH
         if (want != language) { e.language = want; language = want }
         e.setPitch(PITCH); e.setSpeechRate(if (u.lang == Lang.En) 1.0f else HINDI_RATE)
-        am.requestAudioFocus(focus)
-        // ERROR means no onDone will ever come: without this the turn would stay on screen and "Hey Meg" would never re-arm.
-        if (e.speak(u.text, TextToSpeech.QUEUE_FLUSH, null, "meg") != TextToSpeech.SUCCESS) finish()
+        arbiterSay(play = {
+            val vol = android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, if (duck) DUCKED else 1f) }
+            // ERROR means no onDone will ever come: without this the turn would stay on screen and "Hey Meg" would never re-arm.
+            if (e.speak(u.text, TextToSpeech.QUEUE_FLUSH, vol, "meg") != TextToSpeech.SUCCESS) finish()
+        }, cut = { e.stop() })                      // stop() reports onStop, not onDone: the sentence is not over, it plays again
     }
 
-    override fun stop() { cloudTurn = null; cloud.stop(); queue.drop(); tts?.stop(); finish() }
+
+    override fun stop() { cloudTurn = null; cloud.stop(); queue.drop(); tts?.stop(); part = null; audio.drop(dev.kuntal.cockpit.data.Voice.Meg); finish() }
 
     /** Safe when no engine was ever built. */
     /** Also finishes what she was saying, so the music is not left ducked and the turn's onDone still comes. */
-    override fun shutdown() { cloudTurn = null; cloud.stop(); queue.drop(); tts?.let { it.stop(); it.shutdown() }; tts = null; engine++; finish() }
+    override fun shutdown() {
+        cloudTurn = null; cloud.stop(); queue.drop(); tts?.let { it.stop(); it.shutdown() }; tts = null; engine++
+        part = null; audio.drop(dev.kuntal.cockpit.data.Voice.Meg); audio.onDuck = {}; finish()   // the arbiter keeps nothing of her
+    }
 
     private fun finish() {
-        am.abandonAudioFocusRequest(focus)
+        part?.let { part = null; audio.done(it) }
         pending?.let { pending = null; it() }
     }
 
     private companion object {
+        const val DUCKED = 0.35f                    // her volume while Google Maps (or another app) speaks over her
         const val PITCH = 1.02f                     // a touch brighter than the stock voice
         const val HINDI_RATE = 0.97f                // Hindi and Hinglish read slightly slower to stay clear
         const val INIT_TIMEOUT_MS = 8_000L

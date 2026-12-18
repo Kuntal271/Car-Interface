@@ -18,6 +18,9 @@ import androidx.test.core.app.ApplicationProvider
 import dev.kuntal.cockpit.MainActivity
 import dev.kuntal.cockpit.voice.core.BrainAnswer
 import dev.kuntal.cockpit.voice.core.BrainFacts
+import dev.kuntal.cockpit.voice.core.MegHarness
+import dev.kuntal.cockpit.voice.core.Mood
+import dev.kuntal.cockpit.voice.core.BrainTurn
 import dev.kuntal.cockpit.voice.core.BrainReply
 import dev.kuntal.cockpit.voice.core.CarFacts
 import dev.kuntal.cockpit.voice.core.MediaCtl
@@ -100,7 +103,9 @@ class MegDailyTest {
         override fun control(ctl: MediaCtl): Boolean { if (player) did += "control $ctl"; return player }
         override val onSplit get() = shown == "split"
         override val navigator: MegNavigator? get() = map
-        override fun car() = CarFacts(coolantC = 90.0, batteryV = 14.1, running = true, fuelPct = 23.0, rangeKm = 140.0, faults = emptyList())
+        /** The car's readings; null: no OBD adapter connected. */
+        var carFacts: CarFacts? = CarFacts(coolantC = 90.0, batteryV = 14.1, running = true, fuelPct = 23.0, rangeKm = 140.0, faults = emptyList())
+        override fun car() = carFacts
     }
 
     private val app: Application = ApplicationProvider.getApplicationContext()
@@ -675,6 +680,60 @@ class MegDailyTest {
         say("can I make it to Mysore without filling up"); over()
         assertEquals(23.0, facts.last().car!!.fuelPct!!, 0.0)
         assertEquals(140.0, facts.last().car!!.rangeKm!!, 0.0)
+    }
+
+    // ---- the fuel question with and without her chat (meg-daily F1-F6) ----------------------------------------------------------
+
+    private val store get() = dev.kuntal.cockpit.SettingsStore.get(app)
+
+    /** Runs [body] with [change] applied to Settings, and puts them back after. */
+    private fun withSettings(change: (dev.kuntal.cockpit.data.Settings) -> dev.kuntal.cockpit.data.Settings, body: () -> Unit) {
+        val before = store.flow.value
+        store.update(change)
+        try { body() } finally { store.update { before } }
+    }
+
+    @Test fun airplaneModePetrolKitnaBachaHaiGetsTheRealNumbers() {
+        // The chat cannot be reached (setUp's brain): the bare question is the grammar's anyway, short, with the real figures.
+        val s = say("umm petrol kitna bacha hai"); over()
+        assertNoChat()
+        assertEquals("Petrol 23 percent, lagbhag 140 km bacha.", s)
+    }
+
+    @Test fun offlineAFollowUpStillGetsTheFuelReading() {
+        // "Can I make it to Mysore" needs the model; it cannot be reached, so she says the reading she has rather than "no chat".
+        val s = say("can I make it to Mysore without filling up"); over()
+        assertEquals(listOf("can I make it to Mysore without filling up"), chatted)
+        assertEquals("Fuel 23 percent, about 140 km left.", s)
+    }
+
+    @Test fun quickCommandsOnlyAnswersTheFuelFollowUpFromTheReadings() = withSettings({ it.copy(megChat = false) }) {
+        val s = say("enough petrol to reach Pune"); over()
+        assertNoChat()
+        assertEquals("Fuel 23 percent, about 140 km left.", s)
+        val other = say("tell me a joke"); over()
+        assertTrue(other, other.contains("quick commands"))
+    }
+
+    @Test fun onlineKyaPuneTakPahunchJayengeIsTheModelsWithFuelInItsFacts() {
+        brain.answer = { chatted += it; BrainAnswer.Said(BrainTurn(BrainReply(Mood.Warm, "Haan, 140 km kaafi hai Pune ke liye nahi."), emptyList()), emptyList()) }
+        say("kya Pune tak pahunch jayenge"); over()
+        assertEquals(listOf("kya Pune tak pahunch jayenge"), chatted)
+        assertEquals(23.0, facts.last().car!!.fuelPct!!, 0.0)
+        assertTrue(MegHarness.facts(facts.last()), MegHarness.facts(facts.last()).contains("Fuel 23%, about 140 km of range."))
+    }
+
+    @Test fun noAdapterFuelKitnaHaiSaysThereIsNoFuelReading() {
+        h.carFacts = null
+        val s = say("fuel kitna hai"); over()
+        assertNoChat()
+        assertEquals("Abhi fuel level nahi padh sakti: OBD adapter connected nahi hai.", s)
+        h.carFacts = CarFacts(running = true, batteryV = 14.0)
+        assertEquals("The car isn't reporting its fuel level right now.", say("how much fuel is left"))
+    }
+
+    @Test fun theFuelAnswerFollowsSettingsUnits() = withSettings({ it.copy(speedUnit = dev.kuntal.cockpit.data.SpeedUnit.MPH) }) {
+        assertEquals("Fuel 23 percent, about 85 miles left.", say("how much fuel left"))
     }
 
     @Test fun whatsDueWithNoServiceLogIsNotMadeUp() {
