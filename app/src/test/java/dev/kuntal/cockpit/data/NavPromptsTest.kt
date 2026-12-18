@@ -195,4 +195,17 @@ class NavPromptsTest {
         const val TOWN = 13.0          // ~47 km/h
         const val HIGHWAY = 28.0       // ~100 km/h
     }
+
+    /** Only a "now" turn line may cut into Meg: the arrival right after one is not urgent too (it waits for her sentence). */
+    @Test fun onlyTheNowTurnIsUrgentNotTheArrivalAfterIt() {
+        val r = route()
+        val p = NavPrompts()
+        p.on(guiding(r, at(r, 0.0)), TOWN)
+        p.on(guiding(r, before(r, 200, 480.0)), TOWN)
+        assertEquals(false, p.lastWasNow)
+        assertEquals("Turn left onto MG Road, then turn right onto 100 Feet Road", p.on(guiding(r, before(r, 200, 50.0)), TOWN))
+        assertEquals(true, p.lastWasNow)
+        assertEquals("You have arrived", p.on(NavState.Arrived(to), TOWN))
+        assertEquals(false, p.lastWasNow)
+    }
 }

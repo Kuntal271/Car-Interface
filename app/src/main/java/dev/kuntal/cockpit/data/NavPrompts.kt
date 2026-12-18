@@ -28,10 +28,14 @@ class NavPrompts {
     val step: Int get() = stepAt
 
     /** The line to say for [state], or null. [speedMps] is the GPS speed (null when unknown); [miles] says feet and miles. */
-    fun on(state: NavState, speedMps: Double?, miles: Boolean = false): String? = when (state) {
-        is NavState.Guiding -> guiding(state, speedMps, miles)
-        is NavState.Arrived -> if (arrived) null else { forget(); arrived = true; ARRIVED }
-        else -> { forget(); null }
+    fun on(state: NavState, speedMps: Double?, miles: Boolean = false): String? {
+        // Only a turn line in the "now" band is urgent: an arrival or "New route" after one must not cut into Meg as well.
+        lastWasNow = false
+        return when (state) {
+            is NavState.Guiding -> guiding(state, speedMps, miles)
+            is NavState.Arrived -> if (arrived) null else { forget(); arrived = true; ARRIVED }
+            else -> { forget(); null }
+        }
     }
 
     private fun forget() { route = null; stepAt = -1; said = Band.None; arrived = false }

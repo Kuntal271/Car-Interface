@@ -431,3 +431,13 @@ shown, and she still said "Starting navigation to …".
 - `CockpitApp.kt`: the navigator gets the notice; the notice is cleared on resume.
 - `test/.../MegDailyTest.kt` (meg's): the slow-map test follows the new behaviour; its fake map can answer late.
 - `test/.../SplitHost.kt`: the fake navigator's `navigateTo` takes the new parameter.
+
+### Review of media's audio arbiter in maps' files (88eadc5, merged here)
+
+- `NavVoice`: a prompt waits for Meg's sentence, a "now" prompt cuts in, and a stale one is dropped (the step moved on, or a newer
+  line came). This is right for driving: an old distance said late would send the driver wrong.
+- **One fix in `NavPrompts`**: `lastWasNow` was set only by turn lines. After a "now" turn, the next line that was not a turn ("You
+  have arrived", "New route") was still marked urgent and would cut into Meg. It is reset on every line now
+  (`NavPromptsTest.onlyTheNowTurnIsUrgentNotTheArrivalAfterIt`).
+- Fine as it is: "Starting route to X" or "New route" said while Meg talks waits for her. It is dropped only if the car reaches the
+  first turn's band first, and then the turn line follows.
