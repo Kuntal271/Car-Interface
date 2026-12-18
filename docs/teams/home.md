@@ -301,7 +301,7 @@ or the adapter lost).
 
 - **Shell (notice lane)**: the notice now lives in OverlayHost's band at y 480 with core's tap-to-dismiss and two lines (grafted by
   the lead); a screenshot of it over each screen is still owed.
-- **Lead (CockpitApp)**: refresh Home's record tiles when the trip, fuel or service stores change; wire Answer (open the call) and
+- **Lead (CockpitApp)**: wire Answer (open the call) and
   the reverse overlay or delete them; make BACK on Standby return where a tap does (`returnTo`), as before the integration.
 - **Settings**: show in Settings > Display when the quick panel has flipped the night colours for now; make the theme row show
   that it scrolls and never cut a card's name (see the everyday round above).
