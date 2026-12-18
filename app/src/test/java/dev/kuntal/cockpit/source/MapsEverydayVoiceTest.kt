@@ -142,11 +142,12 @@ class MapsEverydayVoiceTest {
         override fun shutdown() = Unit
     }
 
-    /** The chat model: never reached in these journeys, which the grammar must understand by itself. */
+    /** The chat model: not reached in these journeys, which the grammar must understand by itself, unless a test gives [answer]. */
     private class Brain1 : Brain {
         val asked = mutableListOf<String>()
+        var answer: (String) -> BrainAnswer = { BrainAnswer.Unreachable }
         override val hasKey = true
-        override fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainAnswer { asked += said; return BrainAnswer.Unreachable }
+        override fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainAnswer { asked += said; return answer(said) }
         override fun report(first: BrainAnswer.Said, happened: String): BrainReply? = null
         override fun remember(said: String, meg: String, nowMs: Long) = Unit
         override fun cancel() = Unit
@@ -435,6 +436,27 @@ class MapsEverydayVoiceTest {
         say("navigation band karo")
         assertTrue(notices.isEmpty())
         assertEquals(NavState.Idle, state)
+    }
+
+    /** Meg's review: a route the chat started behind another app said the model's own words, and the notice was never said. */
+    @Test fun aChatStartedRouteBehindYouTubeMusicSaysTheNoticeNotTheModelsWords() {
+        inBengaluru()
+        youTubeMusicInFront(overlay = false)
+        brain.answer = { said ->
+            BrainAnswer.Said(
+                dev.kuntal.cockpit.voice.core.BrainTurn(BrainReply(Mood.Cheerful, "Taking you to the airport!"), listOf("navigate to the airport")),
+                listOf(dev.kuntal.cockpit.voice.core.BrainMessage("user", said)),
+            )
+        }
+        val reply = say("airport chalo yaar traffic kam hoga kya")
+        assertTrue("the chat chose the trip: ${brain.asked}", brain.asked.isNotEmpty())
+        assertEquals("Kempegowda International Airport", guidingTo())
+        val all = mouth.said.joinToString(" | ")
+        assertTrue(all, all.contains("Airport ka route taiyaar hai. Dekhne ke liye notification pe tap kijiye.") ||
+            all.contains("The route to Airport is ready. Tap the notification to see it."))
+        assertEquals("Route to Kempegowda International Airport is ready",
+            notices.single().extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString())
+        assertNotClaimed(reply)
     }
 
     @Test fun airplaneModeNavigateToIndiranagarNeverSaysStartingNavigation() {

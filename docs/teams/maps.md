@@ -441,3 +441,12 @@ shown, and she still said "Starting navigation to …".
   (`NavPromptsTest.onlyTheNowTurnIsUrgentNotTheArrivalAfterIt`).
 - Fine as it is: "Starting route to X" or "New route" said while Meg talks waits for her. It is dropped only if the car reaches the
   first turn's band first, and then the turn line follows.
+
+### Meg's review of 6bdb87f, fixed
+
+- **A chat-started route behind another app said the model's own words, not the notice.** "Airport chalo yaar, traffic kam hoga
+  kya" went to the chat, which said "Taking you to the airport!" while the route sat behind YouTube Music. Only the notification
+  showed it. `MapWait`'s notice case now passes `talk = null`, so her line is the notice. Test:
+  `MapsEverydayVoiceTest.aChatStartedRouteBehindYouTubeMusicSaysTheNoticeNotTheModelsWords`, which fails without the fix.
+- NoRoute ("found X, but no route right now"): meg adds `MapMiss.NoRoute` and `MegNavigator.miss()`; maps then answers it from
+  `OpenMapsNavigator`.

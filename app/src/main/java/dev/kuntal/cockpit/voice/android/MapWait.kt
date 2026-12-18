@@ -68,7 +68,8 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
         cancel()
         val shown = if (found) effects.shown(place, Replies(p.lang)) else null
         when {
-            shown != null -> turn.found(Pending(p.t, p.place, p.out.copy(says = shown), p.heard, p.lang, p.talk))
+            // talk = null: a chat-started turn would say the model's own words ("Taking you to the airport!") instead of the notice
+            shown != null -> turn.found(Pending(p.t, p.place, p.out.copy(says = shown), p.heard, p.lang, talk = null))
             found -> turn.found(p)
             else -> turn.missed(p.heard, says(place, p.lang, searched), p.lang)
         }
