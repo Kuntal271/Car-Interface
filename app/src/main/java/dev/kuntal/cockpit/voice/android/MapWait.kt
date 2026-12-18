@@ -12,8 +12,9 @@ import dev.kuntal.cockpit.voice.core.TaskSpecs
 /**
  * A route the cockpit's own map is looking up, and what she says about it. She used to say "Starting navigation to Airport" and
  * correct herself a moment later when the map, offline, could not look it up (team maps' finding). Now she waits for the map's
- * answer: a short holding line past [HOLD_MS], and with no answer by [WAIT_MS] the trip counts as taken (the map is still
- * routing). When the map did not take it, Google Maps does, and she says what really happened ([says]). Main thread.
+ * answer, which comes once there is a route: a short holding line past [HOLD_MS], and with no answer by [WAIT_MS] she says she is
+ * still looking it up and tells the answer when it comes. When the map did not take it, Google Maps does, and she says what really
+ * happened ([says]). Main thread.
  */
 class MapWait(private val main: Handler, private val effects: MegEffects, private val online: () -> Boolean, private val turn: Turn) {
     /** What the wait needs from the turn it belongs to ([MegController]). */
@@ -35,21 +36,43 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
 
     fun await(p: Pending) {
         pending = p
+        late = null
         main.postDelayed({
             if (pending === p && p.t == turn.now) turn.holding(p.heard, Replies(p.lang).lookingUp(Planner.titleCase(p.place)), p.lang)
         }, HOLD_MS)
-        main.postDelayed({ if (pending === p && p.t == turn.now) answered(p.place, found = true, searched = true) }, WAIT_MS)
+        main.postDelayed({ if (pending === p && p.t == turn.now) stillLooking(p) }, WAIT_MS)
+    }
+
+    /** A route still not there after [WAIT_MS]: she says so, truly, and tells the answer when it comes ([answered]). */
+    private var late: Pending? = null
+
+    private fun stillLooking(p: Pending) {
+        cancel()
+        late = p
+        turn.missed(p.heard, Replies(p.lang).stillLookingUp(Planner.titleCase(p.place)), p.lang)
     }
 
     /** The map's answer about [place]: found or not, and whether it searched at all (no position: nothing was looked up). */
     fun answered(place: String, found: Boolean, searched: Boolean) {
+        late?.takeIf { it.place == place }?.let { l ->
+            late = null
+            val r = Replies(l.lang)
+            turn.later(if (found) effects.shown(place, r) ?: r.routeReady(Planner.titleCase(place)) else says(place, l.lang, searched))
+            return
+        }
         val p = pending?.takeIf { it.t == turn.now && it.place == place }
         if (p == null) {
             if (!found) turn.later(says(place, Lang.En, searched))
             return
         }
         cancel()
-        if (found) turn.found(p) else turn.missed(p.heard, says(place, p.lang, searched), p.lang)
+        val shown = if (found) effects.shown(place, Replies(p.lang)) else null
+        when {
+            // talk = null: a chat-started turn would say the model's own words ("Taking you to the airport!") instead of the notice
+            shown != null -> turn.found(Pending(p.t, p.place, p.out.copy(says = shown), p.heard, p.lang, talk = null))
+            found -> turn.found(p)
+            else -> turn.missed(p.heard, says(place, p.lang, searched), p.lang)
+        }
     }
 
     fun cancel() { pending = null; effects.lookingUp = null }

@@ -61,6 +61,7 @@ class MapsEverydayVoiceTest {
     private val blr = LatLon(12.9716, 77.5946)              // where the recordings were made
     private val asked = mutableListOf<String>()
     private var online = true
+    private var routerUp = true                              // false: the router fails (its demo server down) though Nominatim answers
     private val scheduler = TestCoroutineScheduler()
     private val net = StandardTestDispatcher(scheduler)     // the network answers when the test lets it ([network])
     // The main thread's Dispatchers.Main.immediate: a GPS fix and a drive's state change land at once, as on the phone.
@@ -80,7 +81,7 @@ class MapsEverydayVoiceTest {
     private fun answer(url: String): String? {
         asked += url
         if (!online) return null
-        if (url.startsWith(OpenRoute.OSRM)) return osrm(url)
+        if (url.startsWith(OpenRoute.OSRM)) return if (routerUp) osrm(url) else null
         val q = URLDecoder.decode(url.substringAfter("&q=").substringBefore('&'), "UTF-8").lowercase()
         val key = KEYS.entries.firstOrNull { (_, says) -> says.any { it in q } }?.key ?: return "[]"
         if (!url.contains("bounded=1")) return unbounded(key)
@@ -141,11 +142,12 @@ class MapsEverydayVoiceTest {
         override fun shutdown() = Unit
     }
 
-    /** The chat model: never reached in these journeys, which the grammar must understand by itself. */
+    /** The chat model: not reached in these journeys, which the grammar must understand by itself, unless a test gives [answer]. */
     private class Brain1 : Brain {
         val asked = mutableListOf<String>()
+        var answer: (String) -> BrainAnswer = { BrainAnswer.Unreachable }
         override val hasKey = true
-        override fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainAnswer { asked += said; return BrainAnswer.Unreachable }
+        override fun ask(facts: BrainFacts, said: String, nowMs: Long): BrainAnswer { asked += said; return answer(said) }
         override fun report(first: BrainAnswer.Said, happened: String): BrainReply? = null
         override fun remember(said: String, meg: String, nowMs: Long) = Unit
         override fun cancel() = Unit
@@ -160,11 +162,17 @@ class MapsEverydayVoiceTest {
     private val screens = mutableListOf<String>()
 
     /** As CockpitApp wires it: the map's answer reaches Meg through navigate()'s callback; she waits for it before she speaks. */
-    private val navigator = OpenMapsNavigator({ nav }) { shown++ }
+    private val navigator = OpenMapsNavigator(
+        { nav }, notice = { RouteNotice.show(ctx, it) }, clearNotice = { RouteNotice.clear(ctx) },
+    ) { shown++ }
+    private var front = true                                 // Cockpit in front (false: YouTube Music is)
+    private var onSplitNow = false
 
     private val host = object : MegHost {
         override val navigator: MegNavigator get() = this@MapsEverydayVoiceTest.navigator
-        override fun openScreen(screen: String) { screens += screen }
+        override fun openScreen(screen: String) { screens += screen; onSplitNow = screen == "split" }
+        override val inFront get() = front
+        override val onSplit get() = onSplitNow
         override val volumeMax = 30
         override fun setVolume(level: Int) = Unit
         override fun stepVolume(step: Int) = Unit
@@ -386,6 +394,103 @@ class MapsEverydayVoiceTest {
         assertTrue("she must tell the driver Google Maps has the trip: $all", all.contains("Google Maps"))
         assertFalse("nothing was searched, so not 'couldn't find': $all", all.contains("couldn't find"))
         assertNotClaimed(reply)
+    }
+
+    // ---- honest navigation: "Starting navigation" only on a real route, and a route started from behind another app is shown ----
+
+    /** YouTube Music in front: Android sees Cockpit in the background ([overlay]: "Display over other apps" granted or not). */
+    private fun youTubeMusicInFront(overlay: Boolean) {
+        front = false
+        val me = android.app.ActivityManager.RunningAppProcessInfo().apply {
+            pid = android.os.Process.myPid(); importance = android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED
+        }
+        shadowOf(ctx.getSystemService(android.app.ActivityManager::class.java)).setProcesses(listOf(me))
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(overlay)
+    }
+
+    private val notices get() = shadowOf(ctx.getSystemService(android.app.NotificationManager::class.java)).allNotifications
+    private fun started() = generateSequence { shadowOf(ctx as android.app.Application).nextStartedActivity }.toList()
+
+    @Test fun youTubeMusicInFrontAirportChaloBringsTheSplitScreenWithTheRoute() {
+        inBengaluru()
+        youTubeMusicInFront(overlay = true)
+        val reply = say("Hey Meg airport chalo", byVoice = true)
+        assertEquals("Kempegowda International Airport", guidingTo())
+        assertEquals("Chalo, Airport. Navigation shuru.", reply)         // said once the route was there, not on the place alone
+        assertEquals(listOf("split"), screens)
+        assertTrue("Cockpit brought to the front", started().any { it.component?.className == dev.kuntal.cockpit.MainActivity::class.java.name })
+        assertTrue(notices.isEmpty())
+    }
+
+    @Test fun youTubeMusicInFrontWithoutDisplayOverAppsTheRouteIsANoticeToTap() {
+        inBengaluru()
+        youTubeMusicInFront(overlay = false)
+        val reply = say("hey meg umm airport chalo", byVoice = true)
+        assertEquals("Kempegowda International Airport", guidingTo())
+        assertEquals("Airport ka route taiyaar hai. Dekhne ke liye notification pe tap kijiye.", reply)
+        assertTrue("Android would drop the start: none is tried", started().none { it.component?.className == dev.kuntal.cockpit.MainActivity::class.java.name })
+        val n = notices.single()
+        assertEquals("Route to Kempegowda International Airport is ready", n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString())
+        assertEquals(dev.kuntal.cockpit.MainActivity::class.java.name, shadowOf(n.contentIntent).savedIntent.component!!.className)
+        // the route ends: the notice goes with it
+        say("navigation band karo")
+        assertTrue(notices.isEmpty())
+        assertEquals(NavState.Idle, state)
+    }
+
+    /** Meg's review: a route the chat started behind another app said the model's own words, and the notice was never said. */
+    @Test fun aChatStartedRouteBehindYouTubeMusicSaysTheNoticeNotTheModelsWords() {
+        inBengaluru()
+        youTubeMusicInFront(overlay = false)
+        brain.answer = { said ->
+            BrainAnswer.Said(
+                dev.kuntal.cockpit.voice.core.BrainTurn(BrainReply(Mood.Cheerful, "Taking you to the airport!"), listOf("navigate to the airport")),
+                listOf(dev.kuntal.cockpit.voice.core.BrainMessage("user", said)),
+            )
+        }
+        val reply = say("airport chalo yaar traffic kam hoga kya")
+        assertTrue("the chat chose the trip: ${brain.asked}", brain.asked.isNotEmpty())
+        assertEquals("Kempegowda International Airport", guidingTo())
+        val all = mouth.said.joinToString(" | ")
+        assertTrue(all, all.contains("Airport ka route taiyaar hai. Dekhne ke liye notification pe tap kijiye.") ||
+            all.contains("The route to Airport is ready. Tap the notification to see it."))
+        assertEquals("Route to Kempegowda International Airport is ready",
+            notices.single().extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString())
+        assertNotClaimed(reply)
+    }
+
+    @Test fun airplaneModeNavigateToIndiranagarNeverSaysStartingNavigation() {
+        inBengaluru()
+        online = false
+        val reply = say("umm navigate to Indiranagar")
+        assertEquals("There's no internet for our map, so Google Maps is taking you to Indiranagar.", reply)
+        assertFalse(mouth.said.any { it.startsWith("Starting navigation") })
+        assertEquals(NavState.Idle, state)
+    }
+
+    @Test fun gpsOffWithTheSplitScreenHiddenSheSaysWhy() {
+        // location switched off: no fix comes and Android remembers no position (the feed says none when location is off)
+        front = false
+        lastKnown = null
+        val reply = say("Indiranagar le chalo")
+        assertEquals("Gaadi ki location nahi mili, isliye Indiranagar tak Google Maps le chalega.", reply)
+        assertNotClaimed(reply)
+        assertTrue("the GPS was not left on for nothing: $gpsHeld", gpsHeld.lastOrNull() != true)
+    }
+
+    @Test fun aPlaceFoundButNoRouteGoesToGoogleMapsNotStartingNavigation() {
+        inBengaluru()
+        routerUp = false                                     // Nominatim finds Indiranagar, the router does not answer
+        val reply = say("navigate to Indiranagar")
+        assertFalse("no route, no start: $reply", reply.startsWith("Starting navigation"))
+        assertTrue(reply, reply.contains("Google Maps"))
+        assertEquals("the map does not keep trying beside Google Maps", NavState.Idle, state)
+    }
+
+    @Test fun theLookupHoldsTheGpsAndLetsItRestWhenNothingIsFound() {
+        inBengaluru()
+        say("navigate to Xyzzy Plaza")
+        assertEquals("resting, held for the lookup, resting again", listOf(false, true, false), gpsHeld)
     }
 
     private companion object {

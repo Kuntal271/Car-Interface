@@ -319,9 +319,10 @@ interface Navigator {
      * Navigates to a place said or typed as words ("Toit Indiranagar", "the airport"): it is looked up near the car and driven to at
      * once, the place named exactly so when there is one, else the best match (a spoken destination must not wait for a tap while
      * driving). [outcome] gets the place driven to, or null when nothing was found or the search failed; not called when a newer
-     * search or Stop overtook it.
+     * search or Stop overtook it. [routed] says once whether there is a route to drive (true only when one came back): Meg says
+     * "Starting navigation" on that, never on the place alone.
      */
-    fun navigateTo(query: String, outcome: (Destination?) -> Unit = {})
+    fun navigateTo(query: String, routed: (Boolean) -> Unit = {}, outcome: (Destination?) -> Unit = {})
     fun clearSearch()
     fun go(place: Destination)
     fun stop()

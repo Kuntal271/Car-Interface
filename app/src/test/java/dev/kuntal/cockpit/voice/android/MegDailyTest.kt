@@ -77,9 +77,12 @@ class MegDailyTest {
         var routing: String? = null
         /** What the map's look-up answers: found, or not (no such place, no internet). Null: it never answers. */
         var finds: Boolean? = true
+        /** The answer of a look-up that has not answered yet ([finds] null), for a test to give later. */
+        var unanswered: ((Boolean) -> Unit)? = null
         override fun navigate(destination: String, stops: List<String>, answer: (Boolean) -> Unit): Boolean {
             if (stops.isNotEmpty() || destination.isBlank()) return false
             did += "route $destination"; routing = destination
+            if (finds == null) unanswered = answer
             // A real look-up answers a moment later (a search over the network); an answer inside navigate() means nothing was searched.
             finds?.let { f -> if (!f) routing = null; android.os.Handler(android.os.Looper.getMainLooper()).post { answer(f) } }
             return true
@@ -615,7 +618,13 @@ class MegDailyTest {
         idle(MegController.MAP_HOLD_MS + 1)
         assertEquals("Looking up Nandi Hills.", mouth.said.single())
         idle(MegController.MAP_WAIT_MS)
-        assertEquals("Starting navigation to Nandi Hills.", mouth.said.last())   // the map is still routing: taken
+        // no route yet: never "Starting navigation" (team maps, honest navigation); she says so and tells the answer when it comes
+        assertEquals("Still looking up the route to Nandi Hills. I'll tell you when it's ready.", mouth.said.last())
+        assertFalse(mouth.said.any { it.startsWith("Starting navigation") })
+        over()
+        h.map!!.unanswered!!(true); idle()
+        settle { mouth.said.size >= 3 }
+        assertEquals("The route to Nandi Hills is ready. Starting navigation.", mouth.said.last())
     }
 
     @Test fun aStopOnTheWayGoesToGoogleMapsAndStopNavigationSaysToEndItThere() {

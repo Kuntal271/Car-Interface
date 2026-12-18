@@ -122,4 +122,14 @@ class LocationFeedBreak2Test {
         send(loc(LocationManager.GPS_PROVIDER, lat = 12.3))
         assertEquals(12.3, f.fix.value!!.lat, 0.0)
     }
+
+    /** Location switched off for the whole unit: the last fix the feed holds is not where the car is now (honest navigation). */
+    @Test fun locationOffKnowsNoPosition() {
+        val f = LocationFeed(app)
+        f.hold("map")
+        send(loc(LocationManager.GPS_PROVIDER))
+        assertNotNull(f.lastKnown())
+        shadow.setLocationEnabled(false)
+        assertEquals(null, f.lastKnown())
+    }
 }

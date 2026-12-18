@@ -82,6 +82,23 @@ class Replies(val lang: Lang) {
             "Gaadi ki location nahi mili, aur Google Maps bhi nahi khula.")
     /** The map takes longer than a moment to look [place] up: said while she waits, so she is not silent. */
     fun lookingUp(place: String) = t("Looking up $place.", "$place dhoond rahi hoon.")
+    /** No route yet after [MapWait]'s wait (a slow network): said instead of claiming it started; she says when it is ready. */
+    fun stillLookingUp(place: String) = t(
+        "Still looking up the route to $place. I'll tell you when it's ready.",
+        "$place ka route abhi dhoond rahi hoon. Taiyaar hote hi bataungi.",
+    )
+    /** The route that took longer is there now. */
+    fun routeReady(place: String) = t("The route to $place is ready. Starting navigation.", "$place ka route taiyaar hai. Navigation shuru.")
+    /** The route is ready but Android kept Cockpit behind another app: a notification to tap shows it. */
+    fun routeReadyTap(place: String) = t(
+        "The route to $place is ready. Tap the notification to see it.",
+        "$place ka route taiyaar hai. Dekhne ke liye notification pe tap kijiye.",
+    )
+    /** The same with notifications off for Cockpit: nothing to tap but Cockpit itself. */
+    fun routeReadyBehind(place: String) = t(
+        "The route to $place is ready in Cockpit, but Android won't let me bring Cockpit to the front. Open Cockpit to see it.",
+        "$place ka route Cockpit mein taiyaar hai, par Android Cockpit ko aage nahi laane deta. Cockpit kholiye.",
+    )
     fun stopAdded(stop: String, dest: String) = t("Added a stop for $stop on the way to $dest.", "Raste mein $stop ka stop add kar diya.")
     fun searchingNearby(q: String) = t("Looking for $q near you in Maps.", "Paas mein $q Maps pe dhoond rahi hoon.")
     fun noTrip() = t("There's no trip running. Tell me where to go first.", "Abhi koi trip nahi chal rahi. Pehle bataiye kahan jaana hai.")

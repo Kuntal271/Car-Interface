@@ -74,14 +74,33 @@ class OpenNav(
     /** Looks for places called [query] near the car. A newer search replaces one still on its way. */
     override fun find(query: String) = finder.find(query, near, drive = false) { }
 
-    override fun navigateTo(query: String, outcome: (Destination?) -> Unit) {
+    override fun navigateTo(query: String, routed: (Boolean) -> Unit, outcome: (Destination?) -> Unit) {
+        onRouted = null
         // Nowhere to search around and nothing to route from (location off, never had a fix): the whole world's first "airport" could
         // be in another country. The trip goes to Google Maps, which finds the car itself.
-        val around = near ?: return outcome(null)
-        finder.find(query, around, drive = true) { found -> found?.let(::go); outcome(found) }
+        val around = near ?: run { outcome(null); routed(false); return }
+        // The GPS for the lookup and the route's start, though the map may not be on screen (asked for from YouTube Music, say).
+        gps(true)
+        finder.find(query, around, drive = true) { found ->
+            if (found != null) {
+                onRouted = routed
+                go(found)
+            } else {
+                if (_state.value == NavState.Idle) gps(false)          // nothing to drive to: the GPS rests again
+                routed(false)
+            }
+            outcome(found)
+        }
     }
 
-    private val near: LatLon? get() = fix?.at ?: lastKnown()?.takeIf { it.valid }
+    /** Where to search around: a fix younger than [FIX_FRESH_MS] (the GPS may have stopped long ago), else the phone's last known. */
+    private val near: LatLon? get() = freshFix?.at ?: lastKnown()?.takeIf { it.valid }
+    private val freshFix: GeoFix? get() = fix?.takeIf { clock() - fixAt <= FIX_FRESH_MS }
+    private var fixAt = Long.MIN_VALUE / 2
+
+    /** Told once whether [navigateTo]'s place got a route ([Navigator.navigateTo]'s routed). */
+    private var onRouted: ((Boolean) -> Unit)? = null
+
 
     override fun clearSearch() = finder.clear()
 
@@ -100,6 +119,7 @@ class OpenNav(
     /** Ends the drive: no destination, nothing kept for a restart. */
     override fun stop() {
         if (finder.drives) clearSearch()                  // a place said a moment ago must not start the drive just ended
+        onRouted = null
         routing?.cancel()
         routing = null
         store.save(null)
@@ -125,6 +145,7 @@ class OpenNav(
     fun onFix(f: GeoFix) {
         if (!f.at.valid) return
         fix = f
+        fixAt = clock()
         when (val s = _state.value) {
             is NavState.Planning -> if (s.waitingForGps) route(s.to, rerouteOf = null)
             is NavState.Failed -> if (s.why == NetFail.Offline && clock() - routedAt > RETRY_MS) route(s.to, rerouteOf = null)
@@ -162,8 +183,10 @@ class OpenNav(
     private fun route(to: Destination, rerouteOf: Route?) {
         // No fix yet (a trip asked for from another screen, the GPS just woken): the phone's last known position starts the route
         // now; if it was stale the first fixes put the car off it, and the usual reroute corrects it.
-        val from = fix ?: lastKnown()?.takeIf { it.valid }?.let { GeoFix(it.lat, it.lon) }
+        val from = freshFix ?: lastKnown()?.takeIf { it.valid }?.let { GeoFix(it.lat, it.lon) }
         if (from == null) { _state.value = NavState.Planning(to, waitingForGps = true); return }
+        // navigateTo's answer goes with this first route (a reroute is no answer); it stays pending while the route waits for the GPS
+        val tell = if (rerouteOf == null) onRouted.also { onRouted = null } else null
         routing?.cancel()
         routedAt = clock()
         _state.value = if (rerouteOf != null) {
@@ -186,6 +209,7 @@ class OpenNav(
                     NavState.Failed(to, r.why)
                 }
             }
+            tell?.invoke(r is Fetched.Ok)                 // only once the state says what came of it
         }
     }
 
@@ -195,6 +219,8 @@ class OpenNav(
         const val RETRY_MS = 20_000L
         const val ARRIVED_SHOWN_MS = 60_000L
         const val SAVE_EVERY_MS = 5 * 60 * 1000L
+        /** A fix older than this (the GPS stopped with the map) is no place to search around or start a route from. */
+        const val FIX_FRESH_MS = 60_000L
     }
 }
 

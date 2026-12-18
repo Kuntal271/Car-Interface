@@ -41,6 +41,12 @@ class MegEffects(
     /** Where the map's answer goes (the controller): the place, whether the map found it, and whether it searched at all. Main thread. */
     var mapAnswer: (String, Boolean, Boolean) -> Unit = { _, _, _ -> }
 
+    /** A route the cockpit's map is taking while Android keeps Cockpit behind another app; null when it is on screen. */
+    var behind: String? = null
+
+    /** The host now, for the route's notice ([shown], team maps). */
+    internal val hostNow: MegHost? get() = host()
+
     /** The app registered its host again: a screen asked for while it was behind Maps opens now. */
     fun arrived(h: MegHost) { pendingScreen?.let { pendingScreen = null; h.openScreen(it) } }
 
@@ -131,6 +137,8 @@ class MegEffects(
             }.also { calling = false; if (!it) lookingUp = null }
         } ?: e.nearby?.let { n.search(it) } ?: false
         if (taken && !h.onSplit) cockpit(Effect.OpenScreen("split"), Replies(dev.kuntal.cockpit.voice.core.Lang.En))
+        // Android kept Cockpit behind the app in front (no "Display over other apps"): the route must still be shown ([shown])
+        behind = e.nav?.destination?.takeIf { taken && !h.inFront && !launcher.mayStartUi }
         return taken
     }
 

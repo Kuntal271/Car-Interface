@@ -9,6 +9,7 @@ import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.RouteWords
 import dev.kuntal.cockpit.voice.android.MegNavigator
+import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.SpeedUnit
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -98,18 +99,43 @@ class OpenMapsNavigator(
     nav: () -> Navigator,
     /** The map found no such place, or could not look it up (no internet): the trip goes to Google Maps instead. */
     private val lost: (String) -> Unit = {},
+    /**
+     * A route is ready while Cockpit is kept behind another app (Android refused to bring it to the front): shows the driver a way to
+     * it (a notification, [RouteNotice]). True when shown.
+     */
+    private val notice: (String) -> Boolean = { false },
+    /** Takes that notice down (the route ended, or Cockpit came to the front). */
+    private val clearNotice: () -> Unit = {},
     private val show: () -> Unit,
 ) : MegNavigator {
-    constructor(maps: Lazy<OpenMaps>, lost: (String) -> Unit = {}, show: () -> Unit) : this({ maps.value.nav }, lost, show)
+    constructor(
+        maps: Lazy<OpenMaps>,
+        lost: (String) -> Unit = {},
+        notice: (String) -> Boolean = { false },
+        clearNotice: () -> Unit = {},
+        show: () -> Unit,
+    ) : this({ maps.value.nav }, lost, notice, clearNotice, show)
 
     private val nav = lazy(nav)
 
     override fun navigate(destination: String, stops: List<String>, answer: (Boolean) -> Unit): Boolean {
         if (stops.isNotEmpty() || destination.isBlank()) return false
-        nav.value.navigateTo(destination) { found -> answer(found != null); if (found == null) lost(destination) }
+        val n = nav.value
+        // Meg's answer is the route's, not the place's: "Starting navigation" only once there is a route to drive. A place found but
+        // with no route (the router down, or no internet by then) goes to Google Maps like a place not found, and the map stops
+        // trying on its own, so the two never guide at once.
+        n.navigateTo(destination, routed = { ok ->
+            if (!ok && n.state.value is NavState.Failed) n.stop()
+            answer(ok)
+            if (!ok) lost(destination)
+        })
         show()
         return true
     }
+
+    /** The notice names the place the route goes to ("Kempegowda International Airport"), not only the words said. */
+    override fun ready(destination: String): Boolean =
+        notice((nav.value.state.value as? NavState.Guiding)?.route?.to?.name ?: Planner.titleCase(destination))
 
     override fun search(query: String): Boolean {
         if (query.isBlank()) return false
@@ -118,7 +144,7 @@ class OpenMapsNavigator(
         return true
     }
 
-    override fun stop() { if (nav.isInitialized()) nav.value.stop() }
+    override fun stop() { clearNotice(); if (nav.isInitialized()) nav.value.stop() }
 
     override val active: Boolean? get() = if (nav.isInitialized()) nav.value.state.value != NavState.Idle else null
 

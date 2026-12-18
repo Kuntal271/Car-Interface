@@ -42,6 +42,11 @@ The chains:
 | 28 | Driving at 40 km/h with GPS only, "Parked only" on: she refuses and says why | phone alone, GPS 11.1 m/s | ScreenSpeedDailyTest.drivingAt40WithGpsOnlySheRefusesAndSaysWhy |
 | 29 | No location permission and no adapter, "Parked only" on: she says what is missing and does nothing | permission denied | ScreenSpeedDailyTest.noLocationPermissionAndNoAdapterSheSaysWhatIsMissing |
 | 30 | A fix from before a basement car park, the adapter vs the GPS vs the demo simulator | stale fix; adapter connected; simulator on | ScreenSpeedDailyTest.aGpsFixFromBeforeTheBasementIsNoSpeed, aRealAdapterWinsOverTheGpsAndTheDemoSimulatorLosesToIt |
+| 31 | YouTube Music in front, "Hey Meg, airport chalo": the split screen comes up with the route, and she says "Navigation shuru" only once the route is there | Cockpit in the background, "Display over other apps" granted | MapsEverydayVoiceTest.youTubeMusicInFrontAirportChaloBringsTheSplitScreenWithTheRoute |
+| 32 | The same without "Display over other apps": a notification "Route to … is ready" to tap, and she says so; it goes when the route ends | Cockpit in the background, Android 10+ refuses the start | MapsEverydayVoiceTest.youTubeMusicInFrontWithoutDisplayOverAppsTheRouteIsANoticeToTap |
+| 33 | Airplane mode, "umm navigate to Indiranagar": never "Starting navigation"; Google Maps takes it and she says so | offline | MapsEverydayVoiceTest.airplaneModeNavigateToIndiranagarNeverSaysStartingNavigation |
+| 34 | GPS off, split screen hidden, "Indiranagar le chalo": she says she has no position and Google Maps takes it | location off, no last known place | MapsEverydayVoiceTest.gpsOffWithTheSplitScreenHiddenSheSaysWhy; LocationFeedBreak2Test.locationOffKnowsNoPosition; OpenNavTest.aStaleFixIsNotWhereTheRouteStarts |
+| 35 | A slow network: no route after 8 s, she says she is still looking and tells the route when it comes; the place found but no route (router down) goes to Google Maps | slow or failing router | MegDailyTest.aSlowMapGetsAHoldingLineAndNeverSilence; MapsEverydayVoiceTest.aPlaceFoundButNoRouteGoesToGoogleMapsNotStartingNavigation; OpenNavTest.routedIsTrueOnlyOnceTheRouteCameBack |
 
 ## What the real services taught us
 
