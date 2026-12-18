@@ -475,6 +475,7 @@ private fun IconLabel(x: Int, y: Int, ic: Ic, text: String) {
 
 @Composable
 private fun ShortcutTile(x: Int, ic: Ic, label: String, t: Shortcut, onClick: () -> Unit) {
+    if (HomeCounts.on) androidx.compose.runtime.SideEffect { HomeCounts.tile(x) }
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     val fits = rememberFit()
@@ -542,3 +543,16 @@ private fun VitalValue(x: Int, unit: String, value: () -> String, barX: Int?, ho
 /** Coolant at or over the warning limit: its readout stays amber after the alert is acknowledged. */
 private fun coolantHot(s: androidx.compose.runtime.State<dev.kuntal.cockpit.data.VehicleUiState>) =
     (s.value.sample?.coolantC ?: 0.0) >= dev.kuntal.cockpit.data.OverlayRules.COOLANT_HIGH_C
+
+/**
+ * How often each big tile composed, for tests that check what a sample or a record costs (only the tile whose words changed may
+ * compose again). Off unless a test turns it on: one boolean read per tile otherwise.
+ */
+internal object HomeCounts {
+    @Volatile var on = false
+    private val counts = java.util.concurrent.ConcurrentHashMap<Int, Int>()
+    fun tile(x: Int) { counts.merge(x, 1, Int::plus) }
+    /** Compositions of the tile in slot [slot] (0, 1, 2) since [reset]. */
+    fun of(slot: Int): Int = counts[TILE_X[slot]] ?: 0
+    fun reset() = counts.clear()
+}
