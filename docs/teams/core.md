@@ -299,8 +299,8 @@ What only a device can prove:
   S24, Settings > Battery > Cockpit: Unrestricted is probably still needed.
 - What a real ACC-off does: on most units the process dies with the power, and the service cannot help; the trip checkpoint (part
   4) is what covers that. If the unit stays powered, the 10 min "lost for good" lets the process go.
-- That Meg's panel really shows over YouTube Music and Maps (Home's overlay); the test checks Meg's state, not pixels on top of
-  another app.
+- That Meg's panel really shows over YouTube Music and Maps (Home's overlay): home confirmed it is up with the activity stopped;
+  the test checks Meg's state, not pixels on top of another app.
 - Android 13+: with notifications refused, the car alerts' notifications are not shown at all (targetSdk 30 asks for them on first
   use); the service runs either way.
 - The Vgate iCar Pro (Bluetooth Classic SPP) through `BluetoothTransport`: unchanged by this round, so the service holds for
@@ -308,6 +308,8 @@ What only a device can prove:
 
 Still weak:
 - With no screen, a usual trip can't be accepted from the notification itself (it opens Cockpit; the driver then asks Meg).
+  Product choice: once that notification is posted, the trip counts as offered for the day, so Meg does not ask about it aloud
+  later that day even when a screen hosts her again (one offer per place per day, whichever way it went out).
 - With the simulator and no screen, alerts and routines do not run (nothing is held, nothing is read). By design for the battery.
 - Alerts with no screen are notifications only: Meg could speak them with no screen if the voice were started from the process.
   Not done because the panel can't be shown then, and an unexplained voice from nowhere breaks "what she says matches what you see".
