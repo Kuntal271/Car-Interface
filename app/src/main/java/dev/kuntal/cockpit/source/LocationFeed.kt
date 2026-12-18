@@ -46,10 +46,18 @@ class LocationFeed(ctx: Context) {
      * Where the car most likely is when the GPS is not running (the map is not on screen): the fix being followed, else the newest
      * position any provider remembers, read without starting anything. Null when location is not allowed or nothing is known.
      */
-    @Suppress("MissingPermission")                    // checked by [allowed] just before
     fun lastKnown(): LatLon? {
-        _fix.value?.at?.takeIf { it.valid }?.let { return it }
-        if (!allowed || lm == null) return null
+        val held = _fix.value?.at?.takeIf { it.valid }
+        return when {
+            !enabled -> null                              // location switched off: an old position is not where the car is now
+            held != null -> held
+            !allowed || lm == null -> null
+            else -> remembered(lm)
+        }
+    }
+
+    @Suppress("MissingPermission")                    // checked by [allowed] just before
+    private fun remembered(lm: LocationManager): LatLon? {
         val l = runCatching { lm.allProviders }.getOrDefault(emptyList())
             .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } ?: return null
         return LatLon(l.latitude, l.longitude).takeIf { it.valid }

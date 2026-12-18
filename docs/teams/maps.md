@@ -171,6 +171,11 @@ state.
 - No route overview or preview before starting: the drive starts at once, as the owner asked for while driving.
 - **Spoken prompts and Meg can talk over each other.** A turn instruction cannot wait for her to finish.
 - **Trips with stops** ("navigate to X via Y") still go to Google Maps.
+- **A route started from behind another app is unproven on a device**: Android's background-start rules on the S24 (Android 14)
+  and the unit (11), the notice on the S24 (notifications may be off for a sideloaded app), and the real time to a first fix and a
+  route (the 8 s wait).
+- **A place found but no route** (the router down while online) says "I couldn't find X on our map": the place was found, the route
+  was not. Rare (the OSRM demo server down); a better line needs a fourth MapMiss reason (meg's).
 - **GPS speed for "parked only" is unproven on a device.** Only a drive can show how fast a cold GPS finds its first fix after
   "Parked only" is chosen (until then she says she can't tell the speed), how the S24 and the head unit's GPS jitter when parked,
   and that the GPS really stays on while YouTube Music or Maps is in front. The holding costs battery on the phone demo while that
@@ -369,3 +374,60 @@ simulator, and when the GPS is held. Driver tasks 27–30 are in [maps-daily.md]
 - `daily/DailyShellTest.switchThemes` (not maps'): it failed on the lead's efa02af as well, after sunset only. The automatic night look
   turned Daylight dark, so two of the three themes looked alike ("three different looks expected 3 but was 2"). One line sets the
   night look to Never for that test; nothing is loosened.
+
+## Next-four round: honest navigation
+
+Before: Meg said "Starting navigation" once the map had found the place, or after 8 s with no answer at all. A failure (no route, no
+internet by then) reached her only afterwards. A route started while Cockpit was behind YouTube Music really started but was not
+shown, and she still said "Starting navigation to …".
+
+### What it does now
+
+- **The map's answer is the route's.** `Navigator.navigateTo` has a new `routed` answer (data/Route.kt, OpenNav). It is true only
+  when a route came back, false when nothing was found, there is no position, or no route came back. `OpenMapsNavigator.navigate`
+  answers Meg with it. A place found but with no route goes to Google Maps, and the map stops trying on its own so the two never
+  guide at once.
+- **The failures come before she speaks.**
+  - Location off: `LocationFeed.lastKnown()` is null, so an old position is not used.
+  - A fix older than 60 s: OpenNav does not search around it or start a route from it (the GPS stops with the map).
+  - The GPS is held for the lookup, though the map is not on screen, and rests again when nothing was found.
+  - No internet, nothing found, no position: as before, she says which and that Google Maps takes it.
+- **No answer by 8 s**: "Still looking up the route to X. I'll tell you when it's ready." Then, when it comes: "The route to X is
+  ready. Starting navigation." Or the Google Maps line (`MapWait`: `stillLooking` and `late`). Never "Starting navigation" first.
+- **The route is shown.**
+  - With Cockpit behind another app and "Display over other apps" granted (Android 10+ allows the start then): the split screen
+    comes to the front, as before.
+  - Without it: when the route is ready, a notification "Route to Kempegowda International Airport is ready — Tap to see it in
+    Cockpit" (`source/RouteNotice.kt`, `MegNavigator.ready`), and she says "The route to Airport is ready. Tap the notification to
+    see it."
+  - With notifications off: "… ready in Cockpit, but Android won't let me bring Cockpit to the front. Open Cockpit to see it."
+  - The notice goes when the route ends (`stop`) or Cockpit comes to the front (CockpitApp, on resume).
+
+### Tests
+
+- `MapsEverydayVoiceTest`, the whole chain over recorded Bengaluru answers: YouTube Music in front with and without the overlay
+  permission (the activity started, the notice, the notice gone after "navigation band karo"); airplane mode; GPS off with the split
+  hidden; place found but no route; the GPS held for the lookup.
+- `OpenNavTest`: routed only on a route, not on a reroute; no route; no position; an old fix.
+- `LocationFeedBreak2Test.locationOffKnowsNoPosition`.
+- `MegDailyTest.aSlowMapGetsAHoldingLineAndNeverSilence`: now "still looking", then "ready". This test is meg's and encoded the old
+  "counts as taken"; changed to the new behaviour, nothing loosened.
+- Driver tasks 31–35 are in [maps-daily.md](maps-daily.md).
+
+### What only a device can prove
+
+- Whether the S24 (Android 14) and the unit (Android 11) bring Cockpit forward from behind YouTube Music with "Display over other
+  apps".
+- Whether the notice shows on the S24: a sideloaded app's notifications may be off, and then she says to open Cockpit.
+- The real time to a first fix and a route, against the 8 s wait.
+
+### Touched outside maps (added only, plus one test changed)
+
+- `voice/android/MapWait.kt` (meg's): no answer by `WAIT_MS` says "still looking" and the late answer is told. A route ready behind
+  another app says the notice line (`effects.shown`).
+- `voice/android/MegEffects.kt` (meg's): `behind` (set when Cockpit could not come to the front) and `hostNow`; the line itself is `shown()` in the new `voice/android/RouteShown.kt`.
+- `voice/core/Replies.kt` (meg's): `stillLookingUp`, `routeReady`, `routeReadyTap`, `routeReadyBehind`, in EN and Hinglish.
+- `voice/android/MegController.kt`: `MegNavigator.ready` with a default, and its `navigate` doc now says the answer is the route's.
+- `CockpitApp.kt`: the navigator gets the notice; the notice is cleared on resume.
+- `test/.../MegDailyTest.kt` (meg's): the slow-map test follows the new behaviour; its fake map can answer late.
+- `test/.../SplitHost.kt`: the fake navigator's `navigateTo` takes the new parameter.

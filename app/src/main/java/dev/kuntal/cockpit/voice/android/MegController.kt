@@ -104,8 +104,8 @@ interface MegHost : MegCarHost {
 interface MegNavigator {
     /**
      * Starts a route to [destination] through [stops] in the app. False: it cannot take this trip at all (stops not supported), and
-     * Meg falls back to Google Maps at once. True: it is looking the place up, and [answer] says once whether it found it (true)
-     * or not (false: no such place, no internet, no position). Meg waits for that answer before she says anything.
+     * Meg falls back to Google Maps at once. True: it is looking the place up, and [answer] says once whether there is a route to
+     * drive (true) or not (false: no such place, no route, no internet, no position). Meg waits for that answer before she says anything.
      */
     fun navigate(destination: String, stops: List<String> = emptyList(), answer: (Boolean) -> Unit = {}): Boolean
     /** Shows what matches [query] near the car. False when the map cannot search: Meg falls back to Google Maps. */
@@ -116,6 +116,11 @@ interface MegNavigator {
     val active: Boolean? get() = null
     /** The route it is guiding now (next turn, time and distance left), or null when none is. */
     val guide: NavGuide? get() = null
+    /**
+     * The route to [destination] is ready, but Android kept Cockpit behind another app: shows the driver a way to it (a notification
+     * to tap). True when shown; false: nothing could be shown, and she says to open Cockpit.
+     */
+    fun ready(destination: String): Boolean = false
 }
 
 /** What Meg can ask the car side of the app: readings, the fuel log and the service log. Every method has a "not here" default. */

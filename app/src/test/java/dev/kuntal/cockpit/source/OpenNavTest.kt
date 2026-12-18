@@ -249,4 +249,58 @@ class OpenNavTest {
         assertTrue(n.state.value.toString(), n.state.value is NavState.Guiding)      // routed now, not "Waiting for GPS"
         assertTrue(asked.first(), asked.first().contains("viewbox=77.1066"))         // searched around the car
     }
+
+    // ---- honest navigation: the answer is the route's, not the place's ----
+
+    @Test fun routedIsTrueOnlyOnceTheRouteCameBack() = runTest {
+        known = LatLon(12.9756, 77.6066)
+        val n = nav()
+        val routed = mutableListOf<Boolean>()
+        n.navigateTo("Indiranagar", routed = { routed += it })
+        assertEquals(listOf(true), routed)
+        assertTrue(n.state.value is NavState.Guiding)
+        // a reroute later on is no second answer
+        n.retry()
+        assertEquals(listOf(true), routed)
+    }
+
+    @Test fun aPlaceFoundButNoRouteIsRoutedFalse() = runTest {
+        known = LatLon(12.9756, 77.6066)
+        answer = { url -> if (url.contains("nominatim")) places else null }        // the router is down
+        val n = nav()
+        val routed = mutableListOf<Boolean>()
+        var place: Destination? = null
+        n.navigateTo("Indiranagar", routed = { routed += it }) { place = it }
+        assertEquals("Indiranagar", place?.name)                                    // the place was found...
+        assertEquals(listOf(false), routed)                                         // ...but there is no route to drive
+        assertTrue(n.state.value is NavState.Failed)
+    }
+
+    @Test fun nothingFoundNoPositionAndAnOldFixAreRoutedFalse() = runTest {
+        val n = nav()
+        val routed = mutableListOf<Boolean>()
+        n.navigateTo("airport", routed = { routed += it })                          // no position at all
+        assertEquals(listOf(false), routed)
+        known = LatLon(12.9756, 77.6066)
+        answer = { url -> if (url.contains("nominatim")) "[]" else osrm }
+        n.navigateTo("Xyzzy Plaza", routed = { routed += it })
+        assertEquals(listOf(false, false), routed)
+        // the GPS stopped with the map long ago and the phone remembers nothing newer: no position, nothing searched
+        answer = { url -> if (url.contains("nominatim")) places else osrm }
+        known = null
+        fixes.value = start
+        now += 120_000                                                              // that fix is two minutes old: no place to start from
+        val late = mutableListOf<Boolean>()
+        n.navigateTo("Indiranagar", routed = { late += it })
+        assertEquals("a two-minute-old fix is no position to search around", listOf(false), late)
+    }
+
+    @Test fun aStaleFixIsNotWhereTheRouteStarts() = runTest {
+        val n = nav()
+        fixes.value = start
+        now += 120_000                                      // the GPS stopped with the map two minutes ago
+        known = LatLon(12.9352, 77.6245)                    // the phone's own last known position is newer (Koramangala)
+        n.navigateTo("Indiranagar")
+        assertTrue(asked.first(), asked.first().contains("viewbox=77.1245"))       // searched around Koramangala, not the old fix
+    }
 }
