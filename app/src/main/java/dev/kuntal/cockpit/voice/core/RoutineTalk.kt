@@ -18,6 +18,13 @@ class RoutineReplies(private val lang: Lang) {
             "${r.label} ja rahe hain? Aap aksar $at baje nikalte hain. Navigation shuru karun?")
     }
 
+    /** The same offer as a notification, when nobody is there to answer (no screen hosts her): it says how to start it instead. */
+    fun note(r: Routine): String {
+        val at = clock(r.usualMin)
+        return t("Heading to ${r.label}? You usually leave around $at. Open Cockpit to start it.",
+            "${r.label} ja rahe hain? Aap aksar $at baje nikalte hain. Shuru karne ke liye Cockpit kholiye.")
+    }
+
     fun title() = t("Your usual trip", "Aapki roz ki trip")
     fun okay() = t("Okay.", "Theek hai.")
     fun yesOrNo() = t("Yes or no?", "Haan ya na?")

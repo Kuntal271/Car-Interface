@@ -116,7 +116,7 @@ class MegSpeaker(
                 },
             )
         }
-        arbiterSay(play = { cloudSay() }, cut = { cloudTurn = null; cloud.stop() })
+        arbiterSay(play = { cloudSay() }, cut = { cloudTurn = null; cloud.stop(cut = true) })
     }
 
     /** One sentence through the arbiter: [play] when it is her turn to speak, [cut] to stop the sound (it may be played again). */

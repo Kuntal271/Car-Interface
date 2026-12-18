@@ -71,6 +71,13 @@ class Replies(val lang: Lang) {
     fun offlineNoRoute(place: String) =
         t("There's no internet, so I couldn't look up $place, and Google Maps didn't open.",
             "Internet nahi hai, $place nahi dhoond paayi, aur Google Maps bhi nahi khula.")
+    /** The map found [place] but could not work out a route: Google Maps takes the trip. */
+    fun noRouteToGoogle(place: String) =
+        t("I found $place, but I couldn't get a route there right now, so Google Maps is taking you.",
+            "$place mil gaya, par abhi route nahi ban paya, isliye Google Maps le chalega.")
+    /** The map found [place] but had no route, and Google Maps did not open either ([why]). */
+    fun noRouteNoGoogle(place: String, why: String) =
+        t("I found $place, but I couldn't get a route there right now. $why", "$place mil gaya, par abhi route nahi ban paya. $why")
     /** The map found nothing and handing the trip to Google Maps failed too: [why] is that failure. */
     fun notFoundNoRoute(place: String, why: String) = t("I couldn't find $place on our map. $why", "$place humare map pe nahi mila. $why")
     /** No position to search around, so nothing was looked up: the trip went to Google Maps, which finds the car itself. */

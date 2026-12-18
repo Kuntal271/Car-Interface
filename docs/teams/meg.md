@@ -362,6 +362,22 @@ are F1–F6 in meg-daily.md.
 - Whether a real adapter reports fuel at all. Many cars do not send PID 0x2F; F5's second line covers that.
 - The range, which needs two fill-ups in the fuel log.
 
+### Round 8 follow-ups (after the lead's f353fca)
+- **MapMiss.NoRoute.** A place the map found but could not route to (the router down while online) is no longer called "not
+  found". She now says "I found Nandi Hills, but I couldn't get a route there right now, so Google Maps is taking you." (English
+  and Hinglish, with and without Google Maps opening.)
+  - The map reports it through a new `MegNavigator.miss(destination): MapMiss? = null`. MapWait.says() uses it when it is not null,
+    and otherwise keeps her own rules (offline, no position, not found).
+  - Team maps adds the OpenMapsNavigator override. Test: `MegDailyTest.aPlaceFoundWithNoRouteIsNotCalledNotFound`.
+- **Next sentence's audio survives a cut-in.** When a turn prompt cut in, the next sentence's audio (fetched ahead) was thrown
+  away. Now:
+  - `CloudSpeech.stop(cut = true)` stops the sentence playing but keeps that audio, and media's arbiter cut in MegSpeaker calls it.
+  - `CloudSpeech.speak()` uses up the fetched-ahead audio only when it plays it.
+  - Barge-in and stop() still drop everything.
+  - Device only: the AudioTrack path can't run on the JVM.
+- **The usual-trip notification.** It now uses `RoutineReplies.note(r)` (in the turn's language) instead of a string replace in
+  CarWatch.kt. Test: `RoutineNoteTest`; core's CarWatchTest still holds.
+
 ## What is still weak
 
 - Streaming helps long answers more than short ones. Single-sentence replies, and replies that act or claim, still wait for the

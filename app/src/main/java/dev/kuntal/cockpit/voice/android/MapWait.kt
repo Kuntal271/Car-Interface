@@ -85,7 +85,8 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
         val r = Replies(lang)
         val google = Effect.OpenUrl(TaskSpecs.mapsDirections(destination), TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.googleNavigation(destination))
         val failed = effects.run(google, r)
-        val why = when { !online() -> MapMiss.Offline; !searched -> MapMiss.NoPosition; else -> MapMiss.NotFound }
+        val why = effects.hostNow?.navigator?.miss(destination)
+            ?: when { !online() -> MapMiss.Offline; !searched -> MapMiss.NoPosition; else -> MapMiss.NotFound }
         return MapMiss.says(r, why, Planner.titleCase(destination), failed)
     }
 

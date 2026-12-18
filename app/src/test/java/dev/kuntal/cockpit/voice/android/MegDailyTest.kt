@@ -90,6 +90,9 @@ class MegDailyTest {
         override fun search(query: String): Boolean { did += "search $query"; return true }
         override fun stop() { did += "stop"; routing = null }
         override val active: Boolean get() = routing != null
+        /** Why the last route was not taken, as OpenMapsNavigator records it (NoRoute: found, but the router failed). */
+        var why: dev.kuntal.cockpit.voice.core.MapMiss? = null
+        override fun miss(destination: String) = why
     }
 
     /** The cockpit as CockpitApp registers it, on [shown]; [player]: a media session is there. */
@@ -602,6 +605,16 @@ class MegDailyTest {
         val s = say("navigate to Nandi Hills")
         assertEquals("I couldn't find Nandi Hills on our map, so Google Maps is taking you there.", s)
         assertFalse(mouth.said.any { it.startsWith("Starting navigation") })
+        assertEquals(TaskSpecs.GOOGLE_MAPS, started.single().`package`)
+    }
+
+    @Test fun aPlaceFoundWithNoRouteIsNotCalledNotFound() {
+        // The router was down while online: the map found Nandi Hills but had no route (team maps' NoRoute).
+        h.map!!.finds = false
+        h.map!!.why = dev.kuntal.cockpit.voice.core.MapMiss.NoRoute
+        val s = say("nandi hills chalo")
+        assertEquals("Nandi Hills mil gaya, par abhi route nahi ban paya, isliye Google Maps le chalega.", s)
+        assertFalse(s, "nahi mila" in s)
         assertEquals(TaskSpecs.GOOGLE_MAPS, started.single().`package`)
     }
 
