@@ -30,9 +30,23 @@ class MapMissTest {
         org.junit.Assert.assertTrue(off, "internet" in off && "couldn't find" !in off)
         val noFix = m.says(r, dev.kuntal.cockpit.voice.core.MapMiss.NoPosition, "Airport", null)
         org.junit.Assert.assertTrue(noFix, "position" in noFix && "couldn't find" !in noFix)
+        assertEquals("I found Airport, but I couldn't get a route there right now, so Google Maps is taking you.",
+            m.says(r, dev.kuntal.cockpit.voice.core.MapMiss.NoRoute, "Airport", null))
         dev.kuntal.cockpit.voice.core.MapMiss.entries.forEach { why ->
             val failed = m.says(r, why, "Airport", "I couldn't open Maps on this unit.")
             org.junit.Assert.assertTrue("$why: $failed", "taking you" !in failed)
         }
+    }
+}
+
+/** A usual trip as a notification (CarWatch with no screen): the same words, but how to start it instead of a question. */
+class RoutineNoteTest {
+    @Test fun theNoteSaysHowToStartItNeverAsksIntoTheVoid() {
+        val r = dev.kuntal.cockpit.voice.core.Routine("office", "Office", 9 * 60 + 15, 5)
+        val en = dev.kuntal.cockpit.voice.core.RoutineReplies(dev.kuntal.cockpit.voice.core.Lang.En)
+        assertEquals("Heading to Office? You usually leave around 9:15. Open Cockpit to start it.", en.note(r))
+        assertEquals(en.offer(r).substringBefore(" Shall"), en.note(r).substringBefore(" Open"))
+        val hi = dev.kuntal.cockpit.voice.core.RoutineReplies(dev.kuntal.cockpit.voice.core.Lang.Hinglish).note(r)
+        org.junit.Assert.assertFalse(hi, hi.endsWith("?"))
     }
 }

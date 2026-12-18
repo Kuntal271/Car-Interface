@@ -121,6 +121,11 @@ interface MegNavigator {
      * to tap). True when shown; false: nothing could be shown, and she says to open Cockpit.
      */
     fun ready(destination: String): Boolean = false
+    /**
+     * Why the last route to [destination] was not taken, when the map knows better than found or not ([MapMiss.NoRoute]: the place
+     * was found but no route came). Null: Meg goes by her own rules (offline, no position, not found).
+     */
+    fun miss(destination: String): dev.kuntal.cockpit.voice.core.MapMiss? = null
 }
 
 /** What Meg can ask the car side of the app: readings, the fuel log and the service log. Every method has a "not here" default. */

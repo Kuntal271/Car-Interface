@@ -173,7 +173,7 @@ class CarWatch(
         val r = RoutineFinder.suggest(log, now, zone, offered.keys(today)) ?: return
         val q = Question.Confirm(MegCommand.Navigate(r.destination), "Start navigation", "Not now")
         val say = RoutineReplies(Lang.En)
-        val note = say.offer(r).replace("Shall I start navigation?", "Open Cockpit to start it.")
+        val note = say.note(r)
         if (voice.offer(say.offer(r), q, say.title(), note)) offered.add(today, RoutineFinder.key(r.destination))
     }
 

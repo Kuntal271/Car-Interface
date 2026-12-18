@@ -26,8 +26,9 @@ class CloudSpeech(private val attrs: AudioAttributes) {
     fun speak(key: String, voiceId: String, text: String, onDone: () -> Unit, onFail: (String) -> Unit) {
         val g = generation.incrementAndGet()
         // Fetched ahead while the sentence before it played ([prefetch]): it plays from what has already arrived.
+        // Only the audio it plays is used up: the next sentence's, fetched while this one was cut and is said again, is kept.
         val a = ahead?.takeIf { it.text == text }
-        ahead = null
+        if (a != null) ahead = null
         Thread({ run(g, key, voiceId, text, a, onDone, onFail) }, "meg-cloud-voice").start()
     }
 
@@ -41,10 +42,13 @@ class CloudSpeech(private val attrs: AudioAttributes) {
         Thread({ a.fetch(stillWanted = { ahead === a }) { request(key, voiceId, text) } }, "meg-cloud-ahead").start()
     }
 
-    /** Any thread: the reply being spoken stops now; its [speak] callbacks do not come. */
-    fun stop() {
+    /**
+     * Any thread: the reply being spoken stops now; its [speak] callbacks do not come. [cut]: a turn prompt cuts in (AudioArbiter's
+     * cut) and the sentence is said again from its start afterwards, so the next sentence's audio fetched ahead is kept.
+     */
+    fun stop(cut: Boolean = false) {
         generation.incrementAndGet()
-        ahead = null
+        if (!cut) ahead = null
         track?.let { runCatching { it.pause(); it.flush() } }
     }
 
