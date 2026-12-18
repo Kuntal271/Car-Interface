@@ -50,6 +50,10 @@ class CloudSpeech(private val attrs: AudioAttributes) {
 
     @Volatile private var ahead: CloudAhead? = null
 
+    /** 1 normally; lower while another app speaks over her (Google Maps' voice). Applies to the sentence playing and the next. */
+    @Volatile var volume = 1f
+        set(v) { field = v; track?.let { runCatching { it.setVolume(v) } } }
+
     private fun run(g: Int, key: String, voiceId: String, text: String, a: CloudAhead?, onDone: () -> Unit, onFail: (String) -> Unit) {
         val result = try {
             if (a != null) sound(g, a.stream()) else play(g, request(key, voiceId, text))
@@ -136,7 +140,7 @@ class CloudSpeech(private val attrs: AudioAttributes) {
             )
             .setTransferMode(AudioTrack.MODE_STREAM)
             .setBufferSizeInBytes(maxOf(min, CHUNK * BUFFER_CHUNKS))
-            .build()
+            .build().also { runCatching { it.setVolume(volume) } }
     }
 
     private companion object {

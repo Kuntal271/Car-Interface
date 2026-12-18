@@ -21,6 +21,11 @@ class NavPrompts {
     private var stepAt = -1                 // the point index of the step being announced: steps before it are done
     private var said = Band.None
     private var arrived = false
+    /** The last line was the "now" band (the turn is seconds away): it may cut into Meg (data/AudioArbiter.kt). */
+    var lastWasNow = false
+        private set
+    /** The step being announced (its point index; -1 before any): a waiting prompt whose step has moved on is stale. */
+    val step: Int get() = stepAt
 
     /** The line to say for [state], or null. [speedMps] is the GPS speed (null when unknown); [miles] says feet and miles. */
     fun on(state: NavState, speedMps: Double?, miles: Boolean = false): String? = when (state) {
@@ -57,6 +62,7 @@ class NavPrompts {
         val band = band(step, p.toNextM, speedMps)
         if (band <= said) return null
         said = band
+        lastWasNow = band == Band.Now
         val what = if (band == Band.Now) say(step) else "In ${spokenDistance(p.toNextM, miles)}, ${lowerFirst(say(step))}"
         return what + then(r, step)?.let { ", then ${lowerFirst(say(it))}" }.orEmpty()
     }
