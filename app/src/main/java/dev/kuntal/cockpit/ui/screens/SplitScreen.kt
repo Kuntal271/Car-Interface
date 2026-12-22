@@ -162,14 +162,16 @@ fun SplitScreen(
     night: Boolean = false,
     grantAccess: () -> Unit = {},
     askDestination: () -> Unit = {},
+    /** Open on the place search (Home's "Go home" with no Home saved yet). */
+    startSearching: Boolean = false,
     openMusic: () -> Unit,
 ) = Box(modifier.fillMaxSize()) {
-    Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(24.dp))) { MapSide(map, night, askDestination) }
+    Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(24.dp))) { MapSide(map, night, askDestination, startSearching) }
     Box(Modifier.at(MUSIC_X, TOP).size(MUSIC_W.dp, H.dp).card()) { MusicSide(media, grantAccess, openMusic) }
 }
 
 @Composable
-private fun MapSide(m: SplitMap, night: Boolean, askDestination: () -> Unit) = Box(Modifier.fillMaxSize()) {
+private fun MapSide(m: SplitMap, night: Boolean, askDestination: () -> Unit, startSearching: Boolean = false) = Box(Modifier.fillMaxSize()) {
     val loc = rememberLocation(m.location)
     LaunchedEffect(Unit) { m.camera.follow = true }          // a visit starts on the car, wherever the map was left
     val gps by m.fix.collectAsStateWithLifecycle()
@@ -178,7 +180,7 @@ private fun MapSide(m: SplitMap, night: Boolean, askDestination: () -> Unit) = B
     val fix = gps?.takeIf { it.at.valid }
     val nav by m.nav.state.collectAsStateWithLifecycle()
     val guide by m.guide.collectAsStateWithLifecycle()
-    var searching by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(startSearching) }
     SearchFollowsNav(m.nav, nav) { searching = it }
     val g = guide
     AutoRecentre(m.camera, nav is NavState.Guiding || g != null)

@@ -53,6 +53,7 @@ import dev.kuntal.cockpit.data.GpsWait
 import dev.kuntal.cockpit.data.HomeContent
 import dev.kuntal.cockpit.data.HomeLayout
 import dev.kuntal.cockpit.data.HomeLink
+import dev.kuntal.cockpit.voice.android.ContactsReader
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.HomeTile
 import dev.kuntal.cockpit.data.HomeVital
@@ -99,6 +100,10 @@ sealed interface HomeAction {
     data object Split : HomeAction
     /** "Edit Home": Settings > Home. */
     data object Edit : HomeAction
+    /** A saved place on Cockpit's map ([work] false: Home): the route starts at once; none saved opens the place search. */
+    data class Drive(val work: Boolean) : HomeAction
+    /** Rings a contact from the phone book of this unit, as Meg's "call" does, with no question first. */
+    data class Call(val contactId: Long) : HomeAction
     /** Android's notification-access page: without it Cockpit cannot see what plays (Home says so instead of "Nothing playing"). */
     data object AllowMedia : HomeAction
 }
@@ -289,13 +294,40 @@ private fun Links(links: List<String>, onAction: (HomeAction) -> Unit, pair: () 
         links.forEachIndexed { i, id ->
             val x = LINK_X.getOrNull(i) ?: return@forEachIndexed
             val pkg = id.removePrefix(HomeLayout.APP).takeIf { id.startsWith(HomeLayout.APP) }
+            val contact = HomeLayout.callId(id)
             if (pkg != null) AppShortcut(x, pkg, { onAction(HomeAction.OpenApp(pkg)) }, { onAction(HomeAction.Edit) })
+            else if (contact != null) CallShortcut(x, contact, { onAction(HomeAction.Call(contact)) }, { onAction(HomeAction.Edit) })
             else HomeLink.entries.firstOrNull { it.name == id }?.let { l ->
                 Recent(x, HomeParts.linkIcon(l, car), l.label(car)) { if (l == HomeLink.SideBySide) pair() else onAction(HomeParts.linkAction(l)) }
             }
         }
     }
 }
+
+/**
+ * "Call Aarav": the contact's name from this unit's phone book, read off the main thread. A contact deleted since (or contacts no
+ * longer allowed) shows "Missing", dimmed, and its tap opens Settings > Home ([onMissing]) to choose another.
+ */
+@Composable
+private fun CallShortcut(x: Int, id: Long, onCall: () -> Unit, onMissing: () -> Unit) {
+    val p = LocalPalette.current
+    val ctx = LocalContext.current
+    val name by produceState<String?>(LOADING_NAME, id) { value = withContext(InstalledApps.iconDispatcher) { contactName(ctx, id) } }
+    val missing = name == null
+    Box(Modifier.at(x, 666).size(126.dp, 110.dp).tile().tap(if (missing) onMissing else onCall)) {
+        Icon(Ic.Phone, 34, if (missing) p.dim else p.sky, Modifier.at(46, 21))
+        Txt(
+            name?.let { "Call ${it.substringBefore(' ')}" } ?: "Missing", 19, 23, if (missing) p.dim else p.text,
+            Modifier.width(126.dp).at(0, 67).padding(horizontal = 6.dp), weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 1,
+        )
+    }
+}
+
+private const val LOADING_NAME = "\u2026"
+
+/** A contact's name on this unit, or null when it is gone or contacts are not allowed. A content query: off main. */
+internal fun contactName(ctx: Context, id: Long): String? =
+    if (!ContactsReader.granted(ctx)) null else ContactsReader.read(ctx).firstOrNull { it.id == id }?.name
 
 /** An installed app's name, or null when it is not installed (or not visible to the launcher). A package manager call: off main. */
 internal fun appLabel(ctx: Context, pkg: String): String? = try {

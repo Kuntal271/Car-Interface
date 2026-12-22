@@ -389,6 +389,28 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     fun openShortcut(pkg: String) {
         if (InstalledApps.launch(ctx, AppEntry("", pkg, ""))) InstalledApps.remember(ctx, pkg) else notice = "That app isn't installed any more"
     }
+    // A "Call ..." shortcut on Home: the contact from this unit's phone book, through the same hand-off as Meg's call, with no question
+    // first. What she would say when it cannot go through (no SIM, blocked behind another app, no phone app) shows as a notice.
+    fun callContact(id: Long) = io.launch {
+        val allowed = dev.kuntal.cockpit.voice.android.ContactsReader.granted(ctx)
+        val who = if (!allowed) null else withContext(Dispatchers.IO) { dev.kuntal.cockpit.voice.android.ContactsReader.read(ctx) }.firstOrNull { it.id == id }
+        val number = who?.numbers?.let { n -> n.firstOrNull { it.type == dev.kuntal.cockpit.voice.core.NumberType.Mobile } ?: n.firstOrNull() }
+        if (who == null || number == null) {
+            notice = if (allowed) "That contact isn't on this unit any more" else "Allow Contacts for Cockpit to call from Home"
+            return@launch
+        }
+        val r = dev.kuntal.cockpit.voice.core.Replies(Lang.En)
+        val out = tasks.call(dev.kuntal.cockpit.voice.core.TaskSpecs.tel(number.number))
+        notice = dev.kuntal.cockpit.voice.android.said(out, "the phone", r, tap = r.dialerReady()) ?: "Calling ${who.name}"
+    }
+    // Home's "Go home" / "Go to work": the place saved on Cockpit's map, driven to at once; none saved yet opens the place search there
+    var searchOnMap by remember { mutableStateOf(false) }
+    fun driveToSaved(work: Boolean) {
+        val nav = openMaps.value.nav
+        val place = nav.saved.value[if (work) dev.kuntal.cockpit.data.SavedKind.Work else dev.kuntal.cockpit.data.SavedKind.Home]
+        if (place != null) nav.go(place) else searchOnMap = true
+        go(Dest.Split)
+    }
     // Home's side-by-side tile: the saved pair, run as Apps' "last pair" runs it, or Apps to choose one
     fun splitPair() = io.launch {
         // after a cold start the app list has not been read yet: read it off the main thread, as Apps does
@@ -570,6 +592,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             HomeAction.Split -> splitPair()
                             HomeAction.Edit -> { settingsPage = SettingsPage.Home; pageAsks++; screen = Dest.Settings }
                             HomeAction.AllowMedia -> grantMediaAccess()
+                            is HomeAction.Call -> callContact(a.contactId)
+                            is HomeAction.Drive -> driveToSaved(a.work)
                         }
                     }
                     Dest.Drive -> DriveHost(state, driveView, { driveView = it }, driveExtras)
@@ -669,13 +693,16 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
                     Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
                     Dest.Projection -> ProjectionDemoScreen({ launch("maps", "navigation") }) { notice = it }
-                    Dest.Split -> SplitScreen(
-                        splitMap.value, data.media, night = nightColours, grantAccess = grantMediaAccess,
-                        askDestination = { if (!meg.askDestination()) meg.begin() },
-                    ) {
-                        val got = tasks.isInstalled(TaskLauncher.YOUTUBE_MUSIC)
-                        val opened = if (got) tasks.showApp(TaskLauncher.YOUTUBE_MUSIC) else tasks.openStore(TaskLauncher.YOUTUBE_MUSIC)
-                        if (!opened) notice = "Couldn't open YouTube Music"
+                    Dest.Split -> {
+                        SplitScreen(
+                            splitMap.value, data.media, night = nightColours, grantAccess = grantMediaAccess,
+                            askDestination = { if (!meg.askDestination()) meg.begin() }, startSearching = searchOnMap,
+                        ) {
+                            val got = tasks.isInstalled(TaskLauncher.YOUTUBE_MUSIC)
+                            val opened = if (got) tasks.showApp(TaskLauncher.YOUTUBE_MUSIC) else tasks.openStore(TaskLauncher.YOUTUBE_MUSIC)
+                            if (!opened) notice = "Couldn't open YouTube Music"
+                        }
+                        LaunchedEffect(Unit) { searchOnMap = false }          // asked once: the next visit opens on the map as usual
                     }
                     Dest.Boot -> BootScreen { leaveBoot(returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home) }
                     Dest.Standby -> StandbyScreen(state, canbox, lastTripKm(data)) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
