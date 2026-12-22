@@ -424,7 +424,8 @@ Settings pages and screen control stay in SettingsTalk.kt.
 - ActForms has `setting`, `setting_ask` and `home_layout`.
 
 **Settings pages:** "Meg's notes" opens the Notes page. In Cockpit Lite, "bluetooth settings" no longer opens a Connections page
-that is not there: she says so. The lead routes it to Android's own page (OpenSystem).
+that is not there: she says so. Android's Wi-Fi, Bluetooth and hotspot pages are the lead's (`CockpitAct.Radio`,
+`SystemSettings`); Meg has no OpenSystem of her own.
 
 **Lines in shared files:**
 - MegCommand: `SetPref`, `AskPref`, `EditHome`.
@@ -454,7 +455,17 @@ Left as they are, and pinned by tests:
   untested here.
 - Engine sound, standby and the performance overlay changing what the car or screen does follow from the stored setting, as from
   Settings' own controls.
-- `control-phrases.tsv` from qa-voice was not on its branch yet, so its "setting", "home" and trap lines were not run.
+- `control-phrases.tsv` (qa-voice) is merged. ControlPhrasesTest passes with it. "Night colours always / at sunset / when the
+  headlights are on / never", and "go dark when I turn the lights on", are now settings (`SetPref night`), so they are off
+  LEFT_TO_CHAT. "never X" picks a setting's Never choice.
+- The TSV's "setting" and "home" lines are not asserted by any test. Probed by hand: 26 of 69 "setting" lines and 10 of 19 "home"
+  lines land on a setting, screen control, the theme or Home. Misses go to the chat, and some go to the wrong command, for example:
+  - "show speed in miles" and "show temperature in fahrenheit";
+  - "turn on the simulator", "record the sessions", "open videos in a window";
+  - "wake up when I say hey girl";
+  - "remove the radio tile", "make the second shortcut phone";
+  - "home pe mileage tile lagao" became a song search;
+  - "turn off route suggestions" and "stop telling me car warnings" became Close.
 
 ## What is still weak
 

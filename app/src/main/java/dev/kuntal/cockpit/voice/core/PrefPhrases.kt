@@ -46,6 +46,8 @@ object PrefPhrases {
         if (implied != null) s = s.substringAfter(' ', "")
         s = strip(s)
         // "turn on chat", "switch off alerts": on or off right after the verb
+        // "never use night colours": never is the choice
+        if (implied == null && s.startsWith("never ")) { implied = "never"; s = strip(s.removePrefix("never ")) }
         if (implied == null) for (w in listOf("on", "off")) if (s.startsWith("$w ")) { implied = w; s = strip(s.removePrefix("$w ")) }
         return named(s, implied) ?: alone(s)
     }

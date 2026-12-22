@@ -130,6 +130,15 @@ class PrefPhrasesTest {
         assertEquals(MegCommand.SetPref("engine", "Off"), cmd("turn off engine sound"))
     }
 
+    @Test fun whenTheNightColoursComeOnIsASettingNotTheSwitch() {
+        assertEquals(MegCommand.SetPref("night", "Never"), cmd("never use night colours"))
+        assertEquals(MegCommand.SetPref("night", "Headlights"), cmd("use night colours when the headlights are on"))
+        assertEquals(MegCommand.SetPref("night", "Headlights"), cmd("go dark when i turn the lights on"))
+        assertEquals(MegCommand.SetPref("night", "Always"), cmd("night colours always"))
+        assertEquals(MegCommand.SetPref("night", "Sunset"), cmd("night colours at sunset"))
+        assertTrue(cmd("never mind") !is MegCommand.SetPref)
+    }
+
     @Test fun outOfRangeNumbersAreNotGuessed() {
         // the table holds the choices Settings offers; anything else is not hers to round
         for (said in listOf("redline 9500", "engine volume 150", "standby 7 minutes", "speed scale 125")) assertNull(said, cmd(said))

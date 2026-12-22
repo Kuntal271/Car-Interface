@@ -57,7 +57,7 @@ object MegClaims {
     private val SPARK = Regex("""about (.+?)\. Never use this""")
     private val JOKE_WORDS = Regex("""\b(joke|jokes|pun|one-liner|punchline)\b""")
 
-    private const val HI_DO = "(kar|daal|dal|laga|chala|chalu|set|band|bhej|dhoond|dhoondh|dhundh|baja|khol|rakh|shuru)"
+    private const val HI_DO = "(kar|daal|dal|laga|chala|chalu|set|band|bhej|dhoond|dhoondh|dhundh|baja|khol|rakh|shuru|hata|badal|badha|ghata)"
 
     /** First-person claims of an action, English and Hinglish ([claims]). */
     private val CLAIMS = listOf(
@@ -66,12 +66,14 @@ object MegClaims {
                 """play(ed|ing)?|start(ed|ing)?|call(ed|ing)?|dial(l?ed|l?ing)?|navigat(e|ed|ing)|find|found|finding|search(ed|ing)?|""" +
                 """open(ed|ing)?|add(ed|ing)?|remember(ed)?|not(e|ed|ing)|sav(e|ed|ing)|lower(ed|ing)?|rais(e|ed|ing)|send(ing)?|sent|""" +
                 """messag(e|ed|ing)|text(ed|ing)?|skip(ped|ping)?|paus(e|ed|ing)|mut(e|ed|ing)|book(ed|ing)?|switch(ed|ing)?|""" +
-                """queu(e|ed|ing)|tak(e|ing) you|chang(e|ed|ing)|enabl(e|ed|ing)|disabl(e|ed|ing)|updat(e|ed|ing)|reset(ting)?)\b""",
+                """queu(e|ed|ing)|tak(e|ing) you|clos(e|ed|ing)|chang(e|ed|ing)|dimm(ed|ing)|brighten(ed|ing)?|zoom(ed|ing)?|delet(e|ed|ing)|export(ed" +
+                    "|ing)?|""" +
+                """remov(e|ed|ing)|shut(ting)?|enabl(e|ed|ing)|disabl(e|ed|ing)|updat(e|ed|ing)|reset(ting)?)\b""",
             RegexOption.IGNORE_CASE,
         ),
         Regex(
             """(^|[.!?]\s+)(done|all set|ok(ay)?,? done|calling|playing|navigating|setting|turning|opening|starting|finding|searching|""" +
-                """lowering|raising|muting|pausing|skipping|changing|enabling|disabling|switching)\b""",
+                """lowering|raising|muting|pausing|skipping|closing|closed|dimming|zooming|deleting|exporting|changing|enabling|disabling|switching)\b""",
             RegexOption.IGNORE_CASE,
         ),
         Regex("""\b(destination|route|alarm|reminder|volume) (is )?(set|changed|lowered|raised)\b|\bstarting navigation\b""", RegexOption.IGNORE_CASE),

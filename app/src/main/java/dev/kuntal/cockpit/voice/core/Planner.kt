@@ -52,6 +52,10 @@ sealed interface Effect {
     /** [pkg] null: no app by that name, which is said after the build has been checked. */
     data class ScreenBlock(val pkg: String?, val label: String, val block: Boolean) : Effect
     data object ScreenBlockedList : Effect
+    /** One of the cockpit's own controls; she says what came of it. */
+    data class Cockpit(val act: CockpitAct) : Effect
+    /** Take [what] off the screen; [pkg] and [label] when it is an app the unit has. */
+    data class Close(val what: CloseWhat, val pkg: String? = null, val label: String? = null) : Effect
 }
 
 /** A choice or yes/no Meg asks about, answered by voice. */
@@ -221,6 +225,8 @@ object Planner {
             is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
             is MegCommand.OpenSettings, is MegCommand.SetTheme, is MegCommand.OpenApp, is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock,
             MegCommand.ScreenBlockedList -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
+            is MegCommand.Cockpit -> CockpitPlan.act(cmd, ctx)
+            is MegCommand.Close -> CockpitPlan.close(cmd.what, ctx)
             // ---- team meg: every setting and Home's layout, worked out from the stored settings (PrefPlan, HomePlan) ----
             is MegCommand.SetPref -> PrefPlan.plan(cmd.key, cmd.option, ctx.settings(), ctx.lang)
             is MegCommand.AskPref -> PrefPlan.ask(cmd.key, ctx.settings(), ctx.lang)

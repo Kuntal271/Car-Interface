@@ -79,6 +79,10 @@ sealed interface MegCommand {
     data object ScreenBlockedList : MegCommand
     /** "Switch to Midnight theme": the cockpit checks the name against its themes. */
     data class SetTheme(val name: String) : MegCommand
+    /** "Brightness 40", "zoom in", "export my trips": the cockpit's own controls; [confirmed] once the driver said yes to one that needs it. */
+    data class Cockpit(val act: CockpitAct, val confirmed: Boolean = false) : MegCommand
+    /** "Close YouTube", "close this app", "go back". */
+    data class Close(val what: CloseWhat) : MegCommand
     // ---- every setting and Home's layout by voice (team meg, PrefTalk.kt / HomeTalk.kt) ----
     /** A setting of [PrefTable] ([key]) set to its option [option] ("switch to miles", "chat band karo"). */
     data class SetPref(val key: String, val option: String) : MegCommand

@@ -49,6 +49,20 @@ object ActForms {
             "the Settings page itself; nothing is changed"),
         ActForm("theme", "switch to <theme name> theme", "switch to Midnight theme", "only a theme Settings offers; she says which exist"),
         ActForm("app", "open <installed app name>", "open WhatsApp", "any app on the unit by its name"),
+        ActForm("close", "close <app or screen name> | close this app | close everything", "close YouTube",
+            "takes it off the screen and stops its sound; not car windows or doors"),
+        ActForm("back", "go back", "go back", "one step back, in Cockpit or in the app in front"),
+        ActForm("brightness", "brightness <5-100> | brightness up | brightness down | auto brightness", "brightness 40"),
+        ActForm("night", "night mode on | night mode off", "night mode on", "the colours on screen now"),
+        ActForm("standby", "turn off the screen | turn on the screen", "turn off the screen", "the dark standby clock"),
+        ActForm("panel", "open quick panel | close quick panel", "open quick panel"),
+        ActForm("drive_view", "show cluster view | show boost view | show cruise view", "show boost view", "Drive's faces"),
+        ActForm("map", "zoom in | zoom out | recentre the map | turn off voice guidance | turn on voice guidance", "zoom in", "Cockpit's own map"),
+        ActForm("trips_data", "export my trips | export my last trip | delete my last trip | delete the last fill up", "export my trips",
+            "she asks before deleting"),
+        ActForm("camera", "open dash cam | show rear camera", "open dash cam"),
+        ActForm("radio", "turn <wifi|bluetooth|hotspot> <on|off> | open <wifi|bluetooth|hotspot> settings | open android settings", "turn wifi on"),
+        ActForm("dismiss", "close the warning", "close the warning", "the notice or card on screen now"),
         ActForm("screen_control", "turn screen control on | turn screen control off | use apps while driving | don't use apps while driving",
             "turn off screen control", "her own reading and use of other apps"),
         ActForm("screen_block", "block <app> | unblock <app> | which apps are blocked", "block PhonePe", "apps she never reads or touches"),
@@ -87,6 +101,7 @@ object ActForms {
         is MegCommand.OpenSettings -> "settings_page"
         is MegCommand.SetTheme -> "theme"
         is MegCommand.OpenApp -> "app"
+        is MegCommand.Close, is MegCommand.Cockpit -> cockpitForm(c)
         is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock, MegCommand.ScreenBlockedList, MegCommand.ReadScreen,
         is MegCommand.ScreenTask, is MegCommand.SetPref, is MegCommand.AskPref, is MegCommand.EditHome -> apps(c)
         MegCommand.CarHealth, is MegCommand.CarQuery, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
@@ -158,4 +173,21 @@ object ActForms {
         .mapNotNull { p -> LocalGrammar.parse(p, Lang.En)?.command }
         .flatMap { if (it is MegCommand.Multi) it.parts else listOf(it) }
         .filter { of(it) != null }
+}
+
+/** The form of closing something ([MegCommand.Close]) or of one of the cockpit's own controls ([MegCommand.Cockpit]). */
+private fun cockpitForm(c: MegCommand): String =
+    if (c is MegCommand.Cockpit) form(c.act) else if ((c as? MegCommand.Close)?.what == CloseWhat.Back) "back" else "close"
+
+private fun form(a: CockpitAct) = when (a) {
+    is CockpitAct.Brightness, CockpitAct.BrightnessAuto -> "brightness"
+    is CockpitAct.Night -> "night"
+    is CockpitAct.Standby -> "standby"
+    is CockpitAct.QuickPanel -> "panel"
+    is CockpitAct.DriveView -> "drive_view"
+    is CockpitAct.MapZoom, CockpitAct.MapRecentre, is CockpitAct.MapVoice -> "map"
+    is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill -> "trips_data"
+    is CockpitAct.Camera -> "camera"
+    is CockpitAct.Radio, CockpitAct.SystemSettings -> "radio"
+    CockpitAct.Dismiss, CockpitAct.Back, CockpitAct.Clear -> "dismiss"
 }
