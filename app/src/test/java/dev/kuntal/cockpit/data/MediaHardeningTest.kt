@@ -110,4 +110,15 @@ class MediaHardeningTest {
         assertEquals("skip alone is still the next song",
             dev.kuntal.cockpit.voice.core.MegCommand.Media(dev.kuntal.cockpit.voice.core.MediaOp.Next), cmd("skip"))
     }
+
+    @Test fun `YouTube Music's like toggle - Like likes, Undo like takes it off, a dislike is never either`() {
+        val notLiked = listOf("thumbs_up_action" to "Like", "thumbs_down_action" to "Dislike")
+        val liked = listOf("thumbs_up_action" to "Undo like", "thumbs_down_action" to "Dislike")
+        assertEquals("thumbs_up_action", PlayerActions.likeAction(notLiked, up = true))
+        assertNull(PlayerActions.unlikeAction(notLiked))
+        assertNull("liked already: a like would press Undo", PlayerActions.likeAction(liked, up = true))
+        assertEquals("thumbs_up_action", PlayerActions.unlikeAction(liked))
+        assertEquals("thumbs_down_action", PlayerActions.likeAction(liked, up = false))
+        assertNull(PlayerActions.unlikeAction(listOf("thumbs_down_action" to "Undo dislike")))
+    }
 }
