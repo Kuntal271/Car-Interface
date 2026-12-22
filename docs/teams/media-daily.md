@@ -105,3 +105,21 @@ The tests run the real prompt chain (NavState -> NavPrompts -> NavVoice) and Meg
 
 Device-only: how YouTube Music really ducks on the S24 and the head unit, the timing on real speakers, and whether the head
 unit's audio routes USAGE_ASSISTANT and USAGE_ASSISTANCE_NAVIGATION_GUIDANCE the way the phone does.
+
+
+## Music that remembers, and louder with the road (backlog 12 and 8)
+
+| # | What the driver does | Device state | Test |
+|---|---|---|---|
+| 35 | Finds last night's searches after the car was switched off | new process, store on disk | `data/RecentSearchesTest` "five searches survive a new process, newest first" |
+| 36 | Takes one search off the list with its cross | after a restart too | `data/RecentSearchesTest` "the cross removes one, and it stays removed after a restart" |
+| 37 | Drags the song bar on Maps & music | YouTube Music playing | `ui/screens/SeekBarTest` "a drag of twenty moves sends one seek..." |
+| 38 | Touches the bar on a live radio stream | stream, no length | `ui/screens/SeekBarTest` "a live stream takes no seek..." |
+| 39 | "Louder with speed" on Low, drives at 95, stops at a light | adapter connected | `MusicVolumeTest` "on Low at 95 the music is two steps of 15 louder, and back exactly at the light" |
+| 40 | Turns the music down at speed | Low, at 95 | `data/LouderWithSpeedTest` "a change by the driver at speed is the new base, with no jump..." |
+| 41 | "Hey Meg, volume 8" at the light, then drives | Low | `data/LouderWithSpeedTest` "Meg's volume 8 at a standstill is the base the next boost starts from" |
+| 42 | A call, or Meg talking, at speed | Low | `data/LouderWithSpeedTest` "mute, a call or Meg speaking, the simulator and no speed reading change nothing" |
+| 43 | Starts the car with the volume left at the top | Start-up volume 12 | `MusicVolumeTest` "start-up volume lowers once per cold start and never raises" |
+
+Device-only: how the steps sound on the unit's amplifier and on the S24, and the GPS speed's lag at a light (Lite, and the phone
+without an adapter).

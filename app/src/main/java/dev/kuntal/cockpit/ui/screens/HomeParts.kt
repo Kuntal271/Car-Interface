@@ -81,6 +81,21 @@ object HomeParts {
     /** Home's header in Cockpit Lite, which knows the GPS and no engine. */
     fun gpsText(link: Link): String = if (link == Link.Connected) "GPS" else "No GPS yet"
 
+    /**
+     * Cockpit Lite's Home header: a quiet greeting for the hour (0 to 23). The Speed and Trip A cards right under it already say
+     * whether there is a GPS fix and how far the trip is; the header used to repeat both.
+     */
+    fun greeting(hour: Int): String = when (hour) {
+        in MORNING -> "Good morning"
+        in AFTERNOON -> "Good afternoon"
+        in EVENING -> "Good evening"
+        else -> "Drive safe tonight"
+    }
+
+    private val MORNING = 5..11
+    private val AFTERNOON = 12..16
+    private val EVENING = 17..22
+
     /** Home's header: "Engine off" only from a live reading of a stopped engine, never from missing data. */
     fun engineText(link: Link, rpm: Double?): String = when {
         link == Link.Connecting || link == Link.Lost -> "Not connected"

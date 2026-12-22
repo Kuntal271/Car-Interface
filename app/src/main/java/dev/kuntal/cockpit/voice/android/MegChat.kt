@@ -98,7 +98,7 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
     private fun answered(a: BrainAnswer.Said, text: String, lang: Lang, again: Boolean = false) {
         // Her joke angle sent as a command ("play filter coffee pun joke") is never carried out: it counts as a phrase not done.
         val leaked = MegClaims.leaked(a.turn.commands, a.sent, text)
-        val acts = ActForms.parse(a.turn.commands - leaked.toSet())
+        val acts = ActForms.parse(a.turn.commands - leaked.toSet(), text)
         val words = a.turn.reply
         val dropped = a.turn.commands.filter { it in leaked || ActForms.parse(listOf(it)).isEmpty() }
         val talk = Talk(a, words, a.turn.commands.size, dropped)
