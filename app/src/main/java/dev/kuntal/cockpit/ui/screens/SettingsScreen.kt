@@ -122,11 +122,11 @@ fun SettingsScreen(
         // category list: 340 wide, 76 high rows, selected = solid accent pill
         Box(Modifier.at(24, 80).size(340.dp, 696.dp).card())
         // the rows share the card's height, so any number of pages fits it (76 each up to nine, then closer)
-        val pitch = minOf(LIST_ROW, LIST_H / pages.size)
+        val pitch = SettingsList.pitch(pages.size)
         val inset = (pitch - ICON) / 2
         pages.forEachIndexed { i, c ->
             val on = c == page
-            Box(Modifier.at(34, 86 + pitch * i).size(320.dp, pitch.dp).pill(fill = if (on) p.accent else Color.Transparent, border = Color.Transparent).tap { page = c }) {
+            Box(Modifier.at(34, SettingsList.TOP + pitch * i).size(320.dp, pitch.dp).pill(fill = if (on) p.accent else Color.Transparent, border = Color.Transparent).tap { page = c }) {
                 Icon(c.icon, ICON, if (on) p.onAccent else p.text, Modifier.at(20, inset))
                 Txt(c.label(settings.carData), 22, 28, if (on) p.onAccent else p.text, Modifier.at(62, inset), weight = FontWeight.SemiBold)
             }
@@ -157,8 +157,15 @@ private fun PageBody(page: SettingsPage, settings: Settings, link: Link, onChang
 }
 
 private const val X = 412
-private const val LIST_ROW = 76
-private const val LIST_H = 684              // the list card's height less its insets
+
+/** Where the rows of the list on the left are: shared with the tests that tap them, so a new page moves both. */
+internal object SettingsList {
+    const val TOP = 86
+    private const val ROW = 76
+    private const val HEIGHT = 684              // the list card's height less its insets
+    fun pitch(pages: Int) = minOf(ROW, HEIGHT / pages)
+}
+
 private const val ICON = 28
 private const val Y0 = 150
 

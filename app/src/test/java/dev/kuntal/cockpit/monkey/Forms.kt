@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.monkey
 
+import dev.kuntal.cockpit.ui.screens.SettingsList
 import dev.kuntal.cockpit.ui.screens.SettingsPage
 
 /**
@@ -26,9 +27,10 @@ object Forms {
 
     // Settings (SettingsScreen.kt)
     // by page, not by number: pages added above Connections had left this monkey typing hosts into the Home page
-    private fun category(i: Int) = 194f to 86f + 76f * i + 38f
-    private val connections = category(SettingsPage.entries.indexOf(SettingsPage.Connections))
-    private val vehicle = category(SettingsPage.entries.indexOf(SettingsPage.Vehicle))
+    private val pages = SettingsPage.pages(car = true)
+    private fun category(i: Int) = SettingsList.pitch(pages.size).let { 194f to SettingsList.TOP + it * (i + .5f) }
+    private val connections = category(pages.indexOf(SettingsPage.Connections))
+    private val vehicle = category(pages.indexOf(SettingsPage.Vehicle))
     private val useSim = 1045f to 194f
     private val useBt = 1045f to 282f
     private val useWifi = 1045f to 370f
@@ -74,7 +76,7 @@ object Forms {
     fun settings(m: MonkeyHarness, n: Int) {
         repeat(n) {
             when (m.rnd.nextInt(12)) {
-                0 -> m.act("category") { m.tap(category(m.rnd.nextInt(SettingsPage.entries.size))) }
+                0 -> m.act("category") { m.tap(category(m.rnd.nextInt(pages.size))) }
                 1, 2 -> m.act("chip/stepper") { m.tapDesign(412f + m.rnd.nextFloat() * 708f, 150f + 72f * m.rnd.nextInt(9) + 36f) }
                 3 -> m.act("stepper burst") { m.tap(vehicle); repeat(m.rnd.nextInt(1, 40)) { m.tapDesign(if (m.rnd.nextBoolean()) 852f else 1088f, 418f + 72f * m.rnd.nextInt(4) + 36f) } }
                 4 -> m.act("source") { m.tap(connections); m.tap(listOf(useSim, useBt, useWifi)[m.rnd.nextInt(3)]) }
