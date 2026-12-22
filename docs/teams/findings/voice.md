@@ -5,7 +5,7 @@ fixed. Nothing was tried on a head unit or with a real microphone: phrases went 
 
 - Tests: `VoiceBreakTest` and `VoiceBreakTwoTest` (grammar and planner) and `android/MegBreakTurnTest` (whole turns). The number in a test's name is the
   finding's. All are red on purpose and stay on `claude/team-qa-voice` until their fix lands.
-- Real model calls: 24 of the 60 allowed. Finding 30 is the only one that rests on them; its test replays the answer offline.
+- Real model calls: 48 of the 60 allowed (24 in round 1, 24 in round 3). Finding 30 is the only one that rests on them; its test replays the answer offline.
 - Phrases for the new controls: `app/src/test/resources/voice/control-phrases.tsv` (441 lines, 110 of them traps).
 
 ## Fix first: she does something the driver did not ask for
@@ -74,6 +74,42 @@ though VOICE.md promises media and volume offline.
 | 39 | "I want to go home" | Opens Cockpit's Home screen; "take me home" drives there |
 | 40 | "Play this song again", "chalo music lagao" | Searches for songs called "this song again", "chalo music" |
 
+## Round 3: the new controls, at `f52e47a` (`VoiceBreakThreeTest`, `android/MegBreakCloseTest`)
+
+**First score on 156 phrasings the grammar had never seen** (`control-phrases-unseen.tsv`, one run, judged by what each line asks for,
+not only by the kind of command):
+
+| | Lines | Right on the device | Wrong action | Left to the chat |
+|---|---|---|---|---|
+| Controls, without settings and Home | 80 | 29 | 1 | 50 |
+| Settings and Home | 26 | 1 | 4 | 21 |
+| All controls | 106 | 30 | 5 | 71 |
+
+- Traps: 2 of 50 taken ("can you close apps", "radio band karo"). Two more ("close the sunshade", "close the petrol lid") are read as
+  apps, find none and go to the chat, so nothing closes.
+- I sent every third of the 71 leftovers to the real model, 24 in all, one try each. It chose the right command for 13 of the 17 that
+  are not settings or Home, and for 0 of the 7 that are. So online most of the gap closes, except for settings and Home; offline it does not.
+- Weakest: "back" (0 of 7 on the device), close (7 of 20), brightness (3 of 10). Best: system pages (6 of 7), quick panel (3 of 4).
+
+**Settings and Home are not there yet.** `ControlPhrasesTest` is green, but it skips every line tagged `setting` or `home`. Of those 88
+lines, 82 are not understood (45), and the model has no command for them either. It opened a settings page, said it could not, or did
+something else: "stop the spoken warnings" turned off the map's voice guidance.
+
+| # | The driver | What happens |
+|---|---|---|
+| 41 | "Is app ko band karo" (close this app), with Disney+ Hotstar installed | Closes Disney+ Hotstar: "is" is looked up as a name and found inside "D**is**ney". `ControlPhrasesTest` passes it, because any close counts. A name this short should have to match a whole word |
+| 42 | "Chat band karo", with ChatGPT installed | Closes ChatGPT instead of switching her chat off |
+| 43 | "Kill the screen" | Closes what is in front, instead of the screen off |
+| 44 | "Can you close apps?" | Goes to Home and says it closed something |
+| 45 | Any setting or Home tile | See above |
+| 46 | A Hindi command the model answers in Devanagari | Her whole reply is "।", a full stop with nothing in front of it |
+| 47 | "Wapas ghar chalo" (back home) | Navigates to a place called "wapas ghar" |
+| 48 | "Close settings" while Drive is on screen | Leaves Drive for Home: which screen is showing is not checked |
+| 49 | "Radio band karo" | Goes to Home, and nothing asks the player to pause |
+
+Fixed by this merge: 12 and 22. Partly: 21 ("I've exported your trips" and "Trip delete kar diya hai" still pass as true) and 26
+("गाना रोक दो").
+
 ## No test, for a decision
 
 - "Forget everything" / "sab bhool jao" deletes every note at once with no question. VOICE.md asks for a confirmation before anything
@@ -87,4 +123,4 @@ though VOICE.md promises media and volume offline.
   karo" and "don't navigate to the airport" did nothing; "delete my last trip" and "make the screen brighter" got an honest "I can't".
 - "Close YouTube" and "YouTube band karo" only paused the music, with no words of her own. That is the gap now being built.
 - Dial codes (`*#06#`, `#21#`), links, script tags and paths came out as harmless text. Inputs of 400 to 600 words parsed in under 30 ms.
-- None of the 110 traps is taken for a close, back or settings command today. Run them again after the merge, when it counts.
+- None of the 110 traps in the first file is taken, before the merge or after it.
