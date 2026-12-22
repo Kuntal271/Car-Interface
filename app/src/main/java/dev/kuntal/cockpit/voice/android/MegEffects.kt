@@ -31,6 +31,7 @@ class MegEffects(
 ) {
     private val launcher = TaskLauncher(ctx)
     private val songs = MegSongs(SongStart(ctx, main, launcher), launcher, host, { mapsGuides }, ::bringAppToFront)
+    private val closer = AppCloser(ctx, main, { launcher.mayStartUi }, host) { bringAppToFront(null) }
     private var pendingScreen: String? = null
     /**
      * A route went to Google Maps (the open map could not find the place, or a stop was added, which only Maps takes). Maps keeps
@@ -63,6 +64,8 @@ class MegEffects(
             is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
             is Effect.SetTheme -> withHost(r) { theme(it, e.name, SettingsReplies(r.lang)) }
             is Effect.ScreenSwitch, is Effect.ScreenBlock, Effect.ScreenBlockedList -> screenSetting(ctx, e, ScreenReplies(r.lang))
+            is Effect.Cockpit -> cockpitAct(host(), e.act, r, ::bringAppToFront)
+            is Effect.Close -> closer.close(e, r)
             else -> handOff(e, r)
         }
     }
@@ -108,10 +111,12 @@ class MegEffects(
                 backToSplit(e.url)
             }
         }
-        // The open map's route ends; when Google Maps has one too she goes Home and says to end it there, as without the open map.
+        // The open map's route ends, and Google Maps' too when its notification offers that. Without it (no notification access) she
+        // goes Home and says to end it there, as without the open map.
         Effect.EndNavigation -> {
             host()?.navigator?.stop()
-            if (mapsGuides) { mapsGuides = false; cockpit(Effect.OpenScreen("home"), r); r.navStopped() } else null
+            if (host()?.endMapsRoute() == true) { mapsGuides = false; null }
+            else if (mapsGuides || googleGuides(host())) { mapsGuides = false; cockpit(Effect.OpenScreen("home"), r); r.navStopped() } else null
         }
         // without the call permission the dialer waits for one tap on Call: not a permission prompt
         is Effect.Call -> said(launcher.call(TaskSpecs.tel(e.number)), "the phone", r, tap = r.dialerReady())
@@ -180,7 +185,8 @@ class MegEffects(
 /** Opens another app's screen, or stops the music: a song still starting must not bring Cockpit back over it. */
 private val Effect.leavesCockpit: Boolean
     get() = when (this) {
-        is Effect.OpenApp, is Effect.ShowApp, is Effect.YouTubeSearch, is Effect.Split, is Effect.Call, is Effect.Message, is Effect.Media -> true
+        is Effect.OpenApp, is Effect.ShowApp, is Effect.YouTubeSearch, is Effect.Split, is Effect.Call, is Effect.Message, is Effect.Media,
+        is Effect.Close -> true
         else -> false
     }
 

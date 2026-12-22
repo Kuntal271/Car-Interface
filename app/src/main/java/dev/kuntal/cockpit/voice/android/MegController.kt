@@ -22,6 +22,8 @@ import dev.kuntal.cockpit.voice.core.DriveFacts
 import dev.kuntal.cockpit.voice.core.FuelFacts
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.LocalGrammar
+import dev.kuntal.cockpit.voice.core.CockpitAct
+import dev.kuntal.cockpit.voice.core.CockpitDid
 import dev.kuntal.cockpit.voice.core.MAX_VOLUME_DEFAULT
 import dev.kuntal.cockpit.voice.core.MapsSight
 import dev.kuntal.cockpit.voice.core.MediaCtl
@@ -95,6 +97,12 @@ interface MegHost : MegCarHost {
     val speedSource: dev.kuntal.cockpit.data.SpeedSource? get() = null
     /** Her hands on other apps (ADR-0016): the accessibility service while the driver has it switched on; null otherwise. */
     val screen: dev.kuntal.cockpit.voice.core.ScreenHands? get() = null
+    /** One of the cockpit's own controls (brightness, night colours, the map's zoom...); what came of it. */
+    fun cockpit(act: CockpitAct): CockpitDid = CockpitDid.NotHere
+    /** The package of the app whose sound plays now, or null when none does (or it cannot be told). */
+    val soundFrom: String? get() = null
+    /** Ends Google Maps' route through its navigation notification. False: none, or it cannot be reached. */
+    fun endMapsRoute(): Boolean = false
 }
 
 /**
