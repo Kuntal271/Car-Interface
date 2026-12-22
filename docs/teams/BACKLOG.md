@@ -10,20 +10,54 @@ Every item also keeps to these:
 - Phrases work in English and Hinglish, offline. A new phrase gets a `LocalGrammar` test and a line in `ActForms`.
 - With no reading, no permission or no network the screen says so in words. It never shows an invented figure.
 
+## Where it stands (22:45 UTC)
+
+Read on the builders' own branches against the criteria below; the merged tree was not pushed yet. Reading is not running: the lead's full
+gate decides whether the tests pass.
+
+| Item | State | Still missing |
+|---|---|---|
+| 1 Home and Work | Built (maps `a336d41`) | Nothing in the criteria. The place under "Home" is 14 sp; the smallest size elsewhere is 18 |
+| 2 Service dates | Built (car `7bbb16a`) | "Insurance renewed for one year" is asked back instead of noted: the word "year" counts as a date. "Done in October" is stored, and said back, as 1 October |
+| 5 Cover on Home | Built (home `122aec6`), greeting by the hour in Lite too | Nothing |
+| 6 Driving page | Built (settings `115dd00`) | Rows stay hidden until their feature is in, which is better than asked. The merge must keep media's two rows in `Built.DRIVING` |
+| 8 Louder with speed | Built (media `37b19c8`) | Nothing in the criteria |
+| 12 Music remembers | Built (media `37b19c8`) | Nothing |
+| 13 Copy of everything | **Not accepted yet** (settings `115dd00`) | See the first fix below |
+| 0, 3, 10, 11, 4 | In work | |
+| 7, 9, 14 to 19 | Open | |
+
 ## Fixes before features
 
-From the testers' findings, ranked by what the owner would feel. The six HIGH safety findings of the guard (`findings/guard.md` on
-`claude/team-guard`, at `73edfbe`) come before everything here and are with core. Each fix is done when the guard's own test is green.
-
-| Rank | Finding | What the owner would notice | Builder |
+| Rank | What | What the owner would notice | Builder |
 |---|---|---|---|
-| 1 | G-06 | The chat can unblock PhonePe, or wipe every note, without asking | meg |
-| 2 | G-10 | CRED, MobiKwik, Groww and other money apps are not blocked, nor is any installed later | core |
-| 3 | G-05 | She reads out the start of a message, then sends all of it | meg |
-| 4 | G-13 | A drive nobody ends keeps the GPS on; offline it asked the free router 1,029 times, which can get us shut out | maps, before 14 |
-| 5 | G-08 | Mobile data: if the "Hey Meg" model will not install, it is downloaded again every minute, 481 MB in ten minutes | speech, before 16 |
+| 1 | Item 13: a copy takes the phone's connection and demo setting with it (`CopyMerge.settings`). A copy from Demo puts the unit on "Simulator" with demo data; one from Lite ends on "Simulator" too | The head unit stops reading the car and shows an invented drive, right after "Bring a copy in" | settings |
+| 2 | Item 13: the copy's list of blocked apps replaces the unit's | A bank app blocked in the car is open to Meg again. The two lists must be joined | settings |
+| 3 | Item 13: Home, Work and recent places come in only after a restart, and a route started before it writes the old recents back | "Take me home" says nothing is saved, just after the copy said it was | settings, maps |
+| 4 | Voice 1, 2, 33: "no thanks", "airport, no wait, the station", "jaldi chalo" start a route, or replace the running one | She drives them somewhere they did not ask for | meg |
+| 5 | Voice 7, 31, 39: "phone kaat do" rings someone; "I need to go home" does not go home | Wrong calls and dead ends in plain speech | meg |
+| 6 | G-10: CRED, MobiKwik, Groww and others are not blocked, nor is any installed later | | core, in work |
+| 7 | Voice 41, 42: "close this app" closes Hotstar, "chat band karo" closes ChatGPT | | meg |
+| 8 | G-13: a drive nobody ends keeps the GPS on; offline it asked the free router 1,029 times | | maps, before 14 |
+| 9 | Drive 10: two taps on "Save fill-up" log it twice | Mileage is wrong from the first tank | design, with item 11 |
+| 10 | G-08: if the "Hey Meg" model will not install, it is downloaded again every minute | | speech, before 16 |
 
-The LOW ones (G-11, G-12, G-14, G-15, G-16) go to whoever next works in that file.
+The guard's findings are in `findings/guard.md` on `claude/team-guard`, the drive's and the voice's likewise on their branches. A fix is done
+when the finder's own test is green.
+
+**For item 13 to be accepted:** the connection, the demo setting and the recording switch are never taken from a copy, in any direction;
+blocked apps are joined; places work at once, without a restart; and a test brings a Demo copy and a Lite copy into a unit on its own adapter.
+
+## Next picks
+
+Chosen for what the owner notices on the first drive; none needs their decision.
+
+| Pick | Builder | Min | Done when |
+|---|---|---|---|
+| 20. Ready to drive: one page that says what is allowed, what is missing and what that costs | settings | 75 | Microphone, precise location, contacts and calls, music access, over other apps, "Hey Meg" model, internet: each row reads the real state on return, one button fixes it, refused for good leads to the app's own page. Nothing pops up by itself |
+| 21. Shortcuts that do something: Go home, Go to work, Call a contact | home | 60 | Chosen in Settings > Home; the route starts from the saved place, not saved opens the search; a call says why when it cannot; a deleted contact shows "Missing"; the contact stays on the unit |
+| 22. The first drive adds up | core | 45 | With no rpm, stops cost no idling points and give no such tip; Lite's splash names no vehicle services; the demo history has no drive from later today |
+| 23. Press play once, hear music | media | 45 | "Playing" only once sound is heard, within 5 s; else YouTube Music opens or she says nothing started. Never two players |
 
 ## Round 1
 
@@ -370,10 +404,9 @@ Not specified yet; each was seen missing in the code. They move up as round 1 la
 
 - **Odometer in the fuel form** (car, 30): voice takes it, the form does not. In Lite a drive with the app closed is not recorded, so
   without the odometer the mileage comes out too low.
-- **One tap to call Mom from Home** (home, 60): a contact as a Home shortcut; today a shortcut is a screen or an app.
+- **"Set this as home"** (maps, 30): saves where the car stands; today Home is picked from a search or a recent place.
 - **Trips with names** (core, 60): "Home to Work" from the saved places of item 1, matched on the unit.
 - **Night colours at the real sunset** (home, 30): from the last known position; today the middle of India stands in for it.
-- **Good evening** (core, 30): the start-up splash says "Welcome" at any hour; greet by the time of day.
 - **"Text Mom when I'll be there"** (meg, 45): the arrival time in a message the driver sends with a tap; see the first question below.
 
 ## For the owner
