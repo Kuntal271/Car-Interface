@@ -5,7 +5,7 @@ fixed. Nothing was tried on a head unit or with a real microphone: phrases went 
 
 - Tests: `VoiceBreakTest` and `VoiceBreakTwoTest` (grammar and planner) and `android/MegBreakTurnTest` (whole turns). The number in a test's name is the
   finding's. All are red on purpose and stay on `claude/team-qa-voice` until their fix lands.
-- Real model calls: 48 of the 60 allowed (24 in round 1, 24 in round 3). Finding 30 is the only one that rests on them; its test replays the answer offline.
+- Real model calls: all 60 allowed are used (24 in round 1, 24 in round 3, 12 in round 4). Finding 30 is the only one that rests on them; its test replays the answer offline.
 - Phrases for the new controls: `app/src/test/resources/voice/control-phrases.tsv` (441 lines, 110 of them traps).
 
 ## Fix first: she does something the driver did not ask for
@@ -109,6 +109,38 @@ something else: "stop the spoken warnings" turned off the map's voice guidance.
 
 Fixed by this merge: 12 and 22. Partly: 21 ("I've exported your trips" and "Trip delete kar diya hai" still pass as true) and 26
 ("गाना रोक दो").
+
+## Round 4: the word tables, and settings and Home in their first form, at `97c40ce`
+
+**First score on a second unseen set** (`control-phrases-unseen-2.tsv`, 150 lines, written before I saw this code; judged as in round 3):
+
+| | Lines | Right on the device | Wrong action | Left to the chat |
+|---|---|---|---|---|
+| Back | 12 | 4 | 0 | 8 |
+| Brightness | 16 | 7 | 0 | 9 |
+| Close | 22 | 10 | 0 | 12 |
+| Settings | 35 | 11 | 2 | 22 |
+| Home | 15 | 3 | 3 | 9 |
+| All controls | 100 | 35 | 5 | 60 |
+
+- Traps: **0 of 50 taken** (2 of 50 last time).
+- Back, brightness and close together: 21 of 50 right, against 10 of 37 on the first unseen set. Settings and Home: 14 of 50, against
+  1 of 26. The sets hold different phrases, so read these as a direction, not an exact gain.
+- My first run gave the planner no settings, so every setting it understood came back as "I can't change that setting". I ran the same
+  code again with settings filled in; the figures above are from that run.
+- 12 of the 31 settings and Home leftovers went to the real model, one try each: 6 right, 3 wrong (50 and the two under it), 2 sent as
+  a phrase her grammar does not take, 1 I did not follow through. My request left out the current settings, which the app does send, so
+  the model may do better in the app.
+
+Seen often in what was left: a reason or a comment around the command ("i pressed the wrong thing go back", "it's glaring dim the
+display"), a word more at the end ("speed mile mein kar do"), and Devanagari ("ब्राइटनेस पचास करो", "स्पॉटिफाई बंद करो").
+
+| # | The driver | What happens |
+|---|---|---|
+| 50 | "Don't record my sessions" | The real model sent "turn off chat". **Her chat goes off and stays off, with no question**: `ChatAsks` asks for calls, notes and screen control, not for settings. The model also turned the map's voice guidance off for "don't suggest routes to me", and set the redline to 7500 for "increase the redline" |
+| 51 | "Midnight look laga do", "home pe service wala tile lagao", "home pe phone ka shortcut lagao" | Plays a song by that name |
+| 52 | (the model) "engine sound on" | `ActForms` tells the model it may send this, but her grammar does not know it, so nothing happens |
+| 53 | "Change tyre pressure to kPa", "home pe coolant ki jagah oil temperature dikhao" | Reads out the car instead of changing the setting or Home |
 
 ## No test, for a decision
 

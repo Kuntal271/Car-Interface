@@ -143,6 +143,24 @@ class MegBreakTurnTest {
         assertTrue("said ${mouth.said}", mouth.said.none { it.startsWith("Calling") })
     }
 
+    /**
+     * "Don't record my sessions": the real model sent "turn off chat", and her chat was switched off for good, with no question. The
+     * driver never named chat, and without it she understands far less, so she must ask first.
+     */
+    @Test fun v50_theModelCannotSwitchHerChatOffUnasked() {
+        val settings = dev.kuntal.cockpit.SettingsStore.get(ApplicationProvider.getApplicationContext())
+        settings.update { it.copy(megChat = true) }
+        try {
+            fake.answer = { said(BrainTurn(null, listOf("turn off chat"))) }
+            meg.begin()
+            ears.hear("don't record my sessions")
+            settle { meg.ui.value is MegUi.Speaking || meg.ui.value is MegUi.Asking }
+            assertTrue("her chat is off; said ${mouth.said}", settings.flow.value.megChat)
+        } finally {
+            settings.update { it.copy(megChat = true) }
+        }
+    }
+
     private companion object {
         const val WAIT_S = 5L
         const val MS_PER_S = 1_000L
