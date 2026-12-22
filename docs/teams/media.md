@@ -270,6 +270,22 @@ Gate here:
 - Not run: the Robolectric tests (DailyWhatsPlayingTest, DailyPressPlayTest, the MediaDailyTest additions) and lint, which are for
   the lead's gate (Maven 429 here).
 
+## qa-monkey 14: louder with speed climbed over restarts
+
+The rule was made per composition, and a new one took the raised level for the driver's own. Three restarts on the motorway left
+the music at the top of the scale (12, 20, 28, 30).
+
+- The rule is now one per process (`LouderOnce`).
+- It keeps the driver's base and the level it last set in the app's preferences (`LouderWithSpeed.Memory`). A new process whose
+  unit level is still the one it set resumes from the kept base. Any other level means the driver changed it meanwhile, and that is
+  the base.
+- Switched off in a new process while still raised, the music goes back to the kept base.
+- A call holds everything: the boost neither moves during it nor takes the call's level for the driver's.
+- Tests:
+  - `data/LouderWithSpeedTest`: three restarts; a change made while Cockpit was gone; a call during the boost. Pure, run here,
+    passing.
+  - `monkey/LouderRestartTest`: QA's two motorway tests, taken with their helpers.
+
 ## Still weak
 
 - Press play: the 5 s limit is a guess for a warm YouTube Music; a cold start on the S24 may need longer (then she would open it

@@ -39,7 +39,7 @@ internal fun MusicVolumeByDriving(
         if (setting != SpeedVolume.Off) gps.hold(HOLDER)
         onDispose { gps.release(HOLDER) }
     }
-    val rule = remember { LouderWithSpeed() }
+    val rule = remember(ctx) { LouderOnce.of(ctx) }
     val am = remember(ctx) { ctx.getSystemService(AudioManager::class.java) }
     val audio = remember(ctx) { CockpitAudio.of(ctx) }
     LaunchedEffect(setting) {
@@ -57,6 +57,33 @@ internal fun MusicVolumeByDriving(
             delay(tickMs)
         }
     }
+}
+
+/**
+ * One rule per process (a screen built again must not take the raised level for the driver's own), its memory in the app's
+ * preferences so a new process does not either (qa-monkey 14). A new application (each Robolectric test) gets its own.
+ */
+internal object LouderOnce {
+    private var rule: Pair<Context, LouderWithSpeed>? = null
+
+    @Synchronized fun of(ctx: Context): LouderWithSpeed {
+        val app = ctx.applicationContext
+        rule?.takeIf { it.first === app }?.let { return it.second }
+        return LouderWithSpeed(PrefsMemory(app)).also { rule = app to it }
+    }
+
+    private class PrefsMemory(ctx: Context) : LouderWithSpeed.Memory {
+        private val prefs = ctx.getSharedPreferences("media", Context.MODE_PRIVATE)
+        override fun read(): Pair<Int, Int>? = try {
+            val b = prefs.getInt(BASE, -1); val a = prefs.getInt(APPLIED, -1)
+            if (b < 0 || a < 0) null else b to a
+        } catch (_: ClassCastException) { null }
+        override fun write(base: Int, applied: Int) { prefs.edit().putInt(BASE, base).putInt(APPLIED, applied).apply() }
+        override fun clear() { prefs.edit().remove(BASE).remove(APPLIED).apply() }
+    }
+
+    private const val BASE = "louder_base"
+    private const val APPLIED = "louder_applied"
 }
 
 /** Start-up volume is for a cold start only: the activity coming back (rotation, from behind Maps) must not lower it again. */
