@@ -165,7 +165,10 @@ object MegCockpit {
         val voice = dev.kuntal.cockpit.voice.core.CloudVoices.of(st.megVoice)?.name ?: "the phone's own voice"
         return "theme $theme; speed in ${dev.kuntal.cockpit.data.Units.label(st.speedUnit)}, temperature in " +
             "${dev.kuntal.cockpit.data.Units.label(st.tempUnit)}, pressure in ${dev.kuntal.cockpit.data.Units.label(st.pressureUnit)}; " +
-            "wake words: $wake; Meg's voice: $voice; chat ${if (st.megChat) "on" else "off"}." + if (st.carData) "" else NO_CAR
+            "wake words: $wake; Meg's voice: $voice; chat ${if (st.megChat) "on" else "off"}. " +
+            // every other setting, from the table she changes them with (PrefTable), and Home's layout
+            "Also: ${dev.kuntal.cockpit.voice.core.PrefPlan.facts(st)}; Home shows ${st.home.tiles.joinToString { it.label }} tiles, shortcuts " +
+            st.home.links.joinToString { it.removePrefix(dev.kuntal.cockpit.data.HomeLayout.APP) } + "." + if (st.carData) "" else NO_CAR
     }
 
     private fun gauges(v: dev.kuntal.cockpit.vehicle.VehicleSample, speed: dev.kuntal.cockpit.data.SpeedUnit, temp: dev.kuntal.cockpit.data.TempUnit): String =

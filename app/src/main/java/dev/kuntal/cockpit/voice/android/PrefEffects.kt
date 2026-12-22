@@ -1,0 +1,39 @@
+package dev.kuntal.cockpit.voice.android
+
+import android.content.Context
+import dev.kuntal.cockpit.SettingsStore
+import dev.kuntal.cockpit.voice.core.Effect
+import dev.kuntal.cockpit.voice.core.PrefReplies
+import dev.kuntal.cockpit.voice.core.PrefTable
+import dev.kuntal.cockpit.voice.core.Replies
+
+/**
+ * A setting or Home's layout changed by voice (team meg): written to the stored settings directly, so it works with Cockpit behind
+ * another app or closed, and READ BACK. What she says was worked out from the same change ([dev.kuntal.cockpit.voice.core.PrefPlan]);
+ * when the stored settings do not show it afterwards she says so instead. A new voice also refreshes what Settings > Meg shows ([onVoice]).
+ */
+class PrefEffects(ctx: Context) {
+    private val store = SettingsStore.get(ctx)
+    /** Her voice was changed: the voice status is worked out afresh, as Settings' own picker does. */
+    var onVoice: () -> Unit = {}
+
+    /** Null when it took; else what to say instead. */
+    fun run(e: Effect, r: Replies): String? = when (e) {
+        is Effect.SetPref -> pref(e, r)
+        is Effect.SetHome -> {
+            val want = e.layout
+            store.update { it.copy(home = want) }
+            val car = store.flow.value.carData
+            if (store.flow.value.home.normalised(car) == want.normalised(car)) null else PrefReplies(r.lang).didNotStick()
+        }
+        else -> null
+    }
+
+    private fun pref(e: Effect.SetPref, r: Replies): String? {
+        val spec = PrefTable.of(e.key) ?: return PrefReplies(r.lang).unknown()
+        val expected = spec.read(spec.write(store.flow.value, e.option).sanitized())
+        store.update { spec.write(it, e.option) }
+        if (e.key == "voice") onVoice()
+        return if (spec.read(store.flow.value) == expected) null else PrefReplies(r.lang).didNotStick()
+    }
+}

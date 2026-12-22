@@ -66,15 +66,18 @@ object MegClaims {
                 """play(ed|ing)?|start(ed|ing)?|call(ed|ing)?|dial(l?ed|l?ing)?|navigat(e|ed|ing)|find|found|finding|search(ed|ing)?|""" +
                 """open(ed|ing)?|add(ed|ing)?|remember(ed)?|not(e|ed|ing)|sav(e|ed|ing)|lower(ed|ing)?|rais(e|ed|ing)|send(ing)?|sent|""" +
                 """messag(e|ed|ing)|text(ed|ing)?|skip(ped|ping)?|paus(e|ed|ing)|mut(e|ed|ing)|book(ed|ing)?|switch(ed|ing)?|""" +
-                """queu(e|ed|ing)|tak(e|ing) you)\b""",
+                """queu(e|ed|ing)|tak(e|ing) you|chang(e|ed|ing)|enabl(e|ed|ing)|disabl(e|ed|ing)|updat(e|ed|ing)|reset(ting)?)\b""",
             RegexOption.IGNORE_CASE,
         ),
         Regex(
             """(^|[.!?]\s+)(done|all set|ok(ay)?,? done|calling|playing|navigating|setting|turning|opening|starting|finding|searching|""" +
-                """lowering|raising|muting|pausing|skipping)\b""",
+                """lowering|raising|muting|pausing|skipping|changing|enabling|disabling|switching)\b""",
             RegexOption.IGNORE_CASE,
         ),
         Regex("""\b(destination|route|alarm|reminder|volume) (is )?(set|changed|lowered|raised)\b|\bstarting navigation\b""", RegexOption.IGNORE_CASE),
+        // a setting or Home said to be changed ("the clock is now 12-hour", "chat is turned off", "Home updated") with nothing run
+        Regex("""\b(setting|settings|clock|units?|theme|voice|standby|home( screen)?|splash|motion|alerts|chat|wake (word|phrase)) """ +
+            """(is |are |has been |have been )?(now|changed|switched|updated|turned (on|off)|set to|reset)\b""", RegexOption.IGNORE_CASE),
         // Hinglish verbs do not say who did it ("traffic ne humein hostage kar liya hai"): only forms that are hers count, "daal rahi
         // hoon", "chalata hoon", "laga dungi", "maine ... kar diya", or a sentence that starts with the deed ("Kar diya, ...").
         Regex("""(?<!baat )\b$HI_DO\s?(rahi|raha|deti|deta|leti|leta|ti|ta|chuki|chuka)\s(hoon|hu|hun)\b""", RegexOption.IGNORE_CASE),

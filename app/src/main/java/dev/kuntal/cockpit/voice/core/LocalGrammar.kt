@@ -74,7 +74,8 @@ object LocalGrammar {
 
     /** Commands about the car and the player, tried first: their phrases are fixed and must never become a search. */
     private fun controls(s: String): MegCommand? =
-        CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: talk(s) ?: goHome(s) ?: openScreen(s) ?:
+        CANCEL(s) ?: PrefPhrases.parse(s) ?: HomePhrases.parse(s) ?:                // team meg: settings and Home's layout, exact matches only
+            stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: talk(s) ?: goHome(s) ?: openScreen(s) ?:
             SettingsPhrases.parse(s)
 
     /**
