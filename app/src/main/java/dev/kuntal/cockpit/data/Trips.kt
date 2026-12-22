@@ -97,6 +97,7 @@ class MockTripStore(private val nowMs: Long, private val zone: ZoneId = ZoneId.s
             add(synth(n + 1L, start, r[3] * 60, r[4] / 10.0, r[5].toDouble(), r[6].toDouble(), seed + n, PEAKS[n]))
         }
         forEachIndexed { i, t -> this[i] = t.copy(habits = HABITS[i]) }
+        removeAll { it.endMs > nowMs }          // at 08:15 the demo listed today's 09:05 and 18:12 drives: none that hasn't happened yet
     } }
 
     override fun all(): List<TripRecord> = trips.toList()
