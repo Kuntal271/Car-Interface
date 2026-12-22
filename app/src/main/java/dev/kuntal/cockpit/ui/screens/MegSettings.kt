@@ -31,6 +31,7 @@ import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.SettingRow
+import dev.kuntal.cockpit.ui.components.SettingToggle
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.tap
@@ -72,11 +73,11 @@ internal fun WakePage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(
     known.forEachIndexed { i, id ->
         val (label, note) = WAKE_INFO[id] ?: (id.replace('_', ' ').replaceFirstChar { it.uppercase() } to "")
         val on = id in s.wakePhrases
-        SettingRow(X, WAKE_LIST_Y + WAKE_ROW * i, "\u201C$label\u201D", note.ifEmpty { null }, last = i == known.lastIndex) {
-            Chips(listOf(true, false), on, { if (it) "On" else "Off" }) { v ->
-                set { st -> st.copy(wakePhrases = if (v) st.wakePhrases + id else st.wakePhrases - id) }
-            }
-        }
+        SettingToggle(
+            X, WAKE_LIST_Y + WAKE_ROW * i, "\u201C$label\u201D", on,
+            { set { st -> st.copy(wakePhrases = if (id !in st.wakePhrases) st.wakePhrases + id else st.wakePhrases - id) } },
+            help = note.ifEmpty { null }, last = i == known.lastIndex,
+        )
     }
     // every phrase off is allowed, and says what is left rather than leaving her silently deaf
     val y = WAKE_LIST_Y + WAKE_ROW * known.size + 16
@@ -146,21 +147,17 @@ private fun WakeRow(wake: StateFlow<WakeCheck>?, retry: () -> Unit) = Box(Modifi
 @Composable
 private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?) = Box(Modifier.fillMaxSize()) {
     // Chat on with no key in the build is quick commands only: the subtitle says so instead of a plain "On" that cannot work
-    val chatHelp = if (ApiKeys.has(ApiKey.OpenRouter)) "Small talk and questions, through OpenRouter" else "No OpenRouter key in this build: commands only"
-    SettingRow(X, VOICE_Y + VOICE_H, "Chat", chatHelp) {
-        Chips(listOf(true, false), s.megChat, { if (it) "On" else "Off" }) { v ->
-            set { it.copy(megChat = v) }
-            hooks?.chat?.invoke(v)
-        }
-    }
+    val chatHelp = if (ApiKeys.has(ApiKey.OpenRouter)) "Small talk and questions; needs internet" else "Commands only in this version"
+    SettingToggle(X, VOICE_Y + VOICE_H, "Chat", s.megChat, {
+        val v = !s.megChat
+        set { it.copy(megChat = v) }
+        hooks?.chat?.invoke(v)
+    }, help = chatHelp)
     // without car data (Cockpit Lite) the start-up service reminder is all there is to say
     val alerts = if (s.carData) "Car alerts" to "Engine hot, battery, low fuel and new fault codes" else "Service reminder" to "Says once a day what is due"
-    SettingRow(X, VOICE_Y + VOICE_H + 72, alerts.first, alerts.second) {
-        Chips(listOf(true, false), s.spokenAlerts, { if (it) "On" else "Off" }) { v -> set { it.copy(spokenAlerts = v) } }
-    }
-    SettingRow(X, VOICE_Y + VOICE_H + 144, "Usual trips", "Offers the route when you usually leave for a place", last = true) {
-        Chips(listOf(true, false), s.megRoutines, { if (it) "On" else "Off" }) { v -> set { it.copy(megRoutines = v) } }
-    }
+    SettingToggle(X, VOICE_Y + VOICE_H + 72, alerts.first, s.spokenAlerts, { set { it.copy(spokenAlerts = !it.spokenAlerts) } }, help = alerts.second)
+    SettingToggle(X, VOICE_Y + VOICE_H + 144, "Usual trips", s.megRoutines, { set { it.copy(megRoutines = !it.megRoutines) } },
+        help = "Offers the route when you usually leave for a place", last = true)
 }
 
 /**
