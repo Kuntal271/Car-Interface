@@ -43,9 +43,10 @@ class FinalActsTest {
     }
 
     @Test
-    fun `scrolls, back, long presses, launches and missing ids are never final`() {
+    fun `scrolls, back, launches and missing ids are never final`() {
         val l = button("Delete")
-        assertFalse(FinalActs.isFinal(ScreenAct.LongPress(1), l))
+        // a long press is judged as a tap on the same item (guard G-01): on Delete it asks
+        assertTrue(FinalActs.isFinal(ScreenAct.LongPress(1), l))
         assertFalse(FinalActs.isFinal(ScreenAct.Scroll(null, ScreenAct.Dir.DOWN), l))
         assertFalse(FinalActs.isFinal(ScreenAct.Back, l))
         assertFalse(FinalActs.isFinal(ScreenAct.Launch("com.whatsapp"), l))
@@ -63,13 +64,18 @@ class FinalActsTest {
     }
 
     @Test
-    fun `a long message is shortened in the question`() {
+    fun `a message is read out whole, and past what she can read she says how much more there is`() {
         val chat = ScreenFixtures.look("whatsapp_chat_rahul")
         val long = "I am stuck in traffic near Silk Board and will reach the office in about forty five minutes, sorry"
         val q = FinalActs.question(ScreenAct.Type(chat.field(), long, submit = true), chat, null, Lang.En)
-        assertTrue(q, q.startsWith("Send 'I am stuck in traffic"))
-        assertTrue(q, q.endsWith("...' to Rahul?"))
-        assertTrue(q, q.length < long.length)
+        assertEquals("Send '$long' to Rahul?", q)
+        // guard G-05: never a yes to words she did not say
+        val longer = "$long. Also the locker code is 4417 and the car is at gate 3, the blue one next to the pillar, see you soon there"
+        val q2 = FinalActs.question(ScreenAct.Type(chat.field(), longer, submit = true), chat, null, Lang.En)
+        assertTrue(q2, q2.startsWith("Send 'I am stuck in traffic"))
+        assertTrue(q2, Regex("\\.\\.\\.' and \\d+ more words to Rahul\\?$").containsMatchIn(q2))
+        val q3 = FinalActs.question(ScreenAct.Type(chat.field(), longer, submit = true), chat, null, Lang.Hi)
+        assertTrue(q3, Regex("aur \\d+ shabd bhej doon\\?$").containsMatchIn(q3))
     }
 
     @Test
