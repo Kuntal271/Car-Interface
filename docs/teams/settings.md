@@ -39,7 +39,7 @@ storm over every page and over Apps while apps come and go (`SettingsMonkeyTest`
   so, long names end in "..." instead of pushing the address off. Bluetooth chosen with no adapter says "Pick below" (amber
   outline) instead of "In use" next to "No data source selected". "Pair a new adapter" moved up beside the list heading.
 - **Connections / Wi-Fi**: host and port boxes reach the card's content edge like every other row.
-- **Display**: "Open music apps in a window" says "This unit opens them full screen: freeform windows are off" when that is the
+- **Display**: "Open videos in a window" says "This unit opens them full screen: freeform windows are off" when that is the
   truth (it promised a window regardless).
 - **Meg**: the voice status line has two lines (the key-refused instruction was cut off); "Try again" and "Forget all" are 56 px;
   "Tap to confirm" stands down after 4 s (left armed, a later tap wiped every note).

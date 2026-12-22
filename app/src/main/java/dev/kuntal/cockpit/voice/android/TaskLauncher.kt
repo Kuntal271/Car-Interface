@@ -82,7 +82,7 @@ class TaskLauncher(
         val search = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
             .putExtra(SearchManager.QUERY, query)
             .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
-        if (startFull(Intent(search).setPackage(pkg))) return Handoff.Done
+        if (startUi(Intent(search).setPackage(pkg), inWindow = false)) return Handoff.Done
         val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/search?q=" + Uri.encode(query)))
         return if (start(web)) Handoff.NeedsTap else Handoff.NoApp
     }
@@ -94,7 +94,7 @@ class TaskLauncher(
     fun youTubeSearch(query: String): Handoff {
         if (!canStartUi()) return Handoff.Blocked
         val search = Intent(Intent.ACTION_SEARCH).setPackage(YOUTUBE).putExtra(SearchManager.QUERY, query)
-        if (startInWindow(search)) return Handoff.Done
+        if (startUi(search, windowed())) return Handoff.Done
         val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query)))
         return if (start(web)) Handoff.NeedsTap else Handoff.NoApp
     }
@@ -106,7 +106,7 @@ class TaskLauncher(
     fun showApp(pkg: String): Boolean {
         if (!canStartUi()) return false                 // blocked behind another app: no false "opening"
         val launch = try { ctx.packageManager.getLaunchIntentForPackage(pkg) } catch (_: SecurityException) { null } ?: return false
-        return startInWindow(launch.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+        return startUi(launch.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED), windowed())
     }
 
     /** Two apps side by side (Apps > Side by side, "Hey Meg, split screen"). */
@@ -122,15 +122,16 @@ class TaskLauncher(
             start(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")))
 
     /**
-     * Starts [i] in the window when [AppWindow.style] says so, else full screen. The window is asked for in three steps, each tried only if the system
-     * refused the one before: bounds plus the freeform windowing mode, bounds alone, then the plain full-screen launch. False only
+     * Starts [i] in the window when [inWindow] and [AppWindow.style] say so, else full screen. The window is asked for in three steps,
+     * each tried only if the system refused the one before: bounds plus the freeform windowing mode, bounds alone, then the plain
+     * launch. Full screen is asked for too, where there are windows: an app last used in a pop-up would come back in it. False only
      * when the app is missing.
      */
-    private fun startInWindow(i: Intent): Boolean {
-        val want = windowed()
-        val bounds = if (want) window.bounds() else null
-        if (bounds == null || AppWindow.style(want, window.supported(), bounds) != LaunchStyle.Window) return startFull(i)
-        for (opts in listOfNotNull(window.options(bounds, freeform = true), window.options(bounds, freeform = false))) {
+    private fun startUi(i: Intent, inWindow: Boolean): Boolean {
+        val bounds = if (inWindow) window.bounds() else null
+        val asWindow = bounds != null && AppWindow.style(inWindow, window.supported(), bounds) == LaunchStyle.Window
+        val tries = if (asWindow) listOf(window.options(bounds, freeform = true), window.options(bounds, freeform = false)) else listOf(window.fullScreen())
+        for (opts in tries.filterNotNull()) {
             when (launch(i, opts)) {
                 Outcome.Started -> return true
                 Outcome.Missing -> return false
@@ -138,16 +139,6 @@ class TaskLauncher(
             }
         }
         return start(i)
-    }
-
-    /** Full screen even for an app last used in a pop-up window; the plain launch where the system does not take that. */
-    private fun startFull(i: Intent): Boolean {
-        val opts = window.fullScreen() ?: return start(i)
-        return when (launch(i, opts)) {
-            Outcome.Started -> true
-            Outcome.Missing -> false
-            Outcome.Refused -> start(i)
-        }
     }
 
     internal enum class Outcome { Started, Missing, Refused }
@@ -167,7 +158,6 @@ class TaskLauncher(
     internal fun start(i: Intent): Boolean = launch(i, null) == Outcome.Started
 
     internal val mayStartUi: Boolean get() = canStartUi()
-
 
     companion object {
         /** YouTube (videos). Meant for TaskSpecs (voice/core) once Meg searches YouTube; kept here until then. */

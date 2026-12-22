@@ -29,7 +29,7 @@ class MegEffects(
     private val host: () -> MegHost?,
 ) {
     private val launcher = TaskLauncher(ctx)
-    private val songs = SongStart(ctx, main, launcher)
+    private val songs = MegSongs(SongStart(ctx, main, launcher), launcher, host, { mapsGuides }, ::bringAppToFront)
     private var pendingScreen: String? = null
     /**
      * A route went to Google Maps (the open map could not find the place, or a stop was added, which only Maps takes). Maps keeps
@@ -55,17 +55,15 @@ class MegEffects(
     /** Carries out one effect; returns what to say instead of the planned reply when it could not be done. */
     fun run(e: Effect, r: Replies): String? {
         if (e.leavesCockpit) songs.cancel()
-        return carryOut(e, r)
-    }
-
-    private fun carryOut(e: Effect, r: Replies): String? = when (e) {
-        is Effect.OpenScreen, is Effect.SetVolume, is Effect.StepVolume, is Effect.Mute, is Effect.Media, is Effect.Control -> cockpit(e, r)
-        is Effect.MarkServiced, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> record(e, r)
-        is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
-        is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
-        is Effect.SetTheme -> withHost(r) { theme(it, e.name, SettingsReplies(r.lang)) }
-        is Effect.ScreenSwitch, is Effect.ScreenBlock, Effect.ScreenBlockedList -> screenSetting(ctx, e, ScreenReplies(r.lang))
-        else -> handOff(e, r)
+        return when (e) {
+            is Effect.OpenScreen, is Effect.SetVolume, is Effect.StepVolume, is Effect.Mute, is Effect.Media, is Effect.Control -> cockpit(e, r)
+            is Effect.MarkServiced, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> record(e, r)
+            is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
+            is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
+            is Effect.SetTheme -> withHost(r) { theme(it, e.name, SettingsReplies(r.lang)) }
+            is Effect.ScreenSwitch, is Effect.ScreenBlock, Effect.ScreenBlockedList -> screenSetting(ctx, e, ScreenReplies(r.lang))
+            else -> handOff(e, r)
+        }
     }
 
     /** In the cockpit itself, through its host. */
@@ -123,30 +121,8 @@ class MegEffects(
         is Effect.YouTubeSearch -> said(launcher.youTubeSearch(e.query), "YouTube", r)
         is Effect.ShowApp -> if (launcher.showApp(e.pkg)) null else r.failed(if (e.pkg == TaskSpecs.YOUTUBE) "YouTube" else "YouTube Music")
         is Effect.Split -> SplitReplies(r.lang).said(launcher.splits.open(e.left, e.right))
-        is Effect.PlayFromSearch -> song(e, r)
+        is Effect.PlayFromSearch -> songs.play(e, r)
         else -> null
-    }
-
-    /**
-     * A song: the driver ends up on Cockpit's own Media screen (or stays on Maps and music, which has the player too) while it plays
-     * behind. Quietly when YouTube Music is the player and takes the search; else its screen opens, and Cockpit comes back over it once
-     * the song plays ([SongStart]).
-     */
-    private fun song(e: Effect.PlayFromSearch, r: Replies): String? {
-        val h = host()
-        if (h?.playSearch(e.query, e.pkg) == true) {
-            if (h.inFront) showMusic(h)
-            return null
-        }
-        // behind Google Maps with a route on: back to the map, not to Cockpit
-        val toMaps = mapsGuides && h?.inFront != true
-        val out = songs.play(e.query, e.pkg) { if (!toMaps || !launcher.showApp(TaskSpecs.GOOGLE_MAPS)) showMusic(host()) }
-        // Only the web search opened: nothing plays yet, so she says so.
-        return said(out, "YouTube Music", r, tap = r.searchOpened(Planner.titleCase(e.query)))
-    }
-
-    private fun showMusic(h: MegHost?) {
-        if (h?.onSplit == true) bringAppToFront(null) else openScreen(h, "media", Replies(Lang.En), ::bringAppToFront)
     }
 
     /**
@@ -208,7 +184,7 @@ private val Effect.leavesCockpit: Boolean
  * What she says after a hand-off to [app]: nothing when it went through ([done] runs then), else why not. [tap]: what she says when
  * it still needs a tap; without one, a tap counts as done.
  */
-private fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done: () -> String? = { null }): String? = when (h) {
+internal fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done: () -> String? = { null }): String? = when (h) {
     Handoff.Done -> done()
     Handoff.NeedsTap -> tap ?: done()
     Handoff.NoApp -> r.failed(app)
@@ -232,7 +208,7 @@ private fun theme(h: MegHost, name: String, s: SettingsReplies): String {
  * background app: the screen is then ready for when the driver opens it, and she says so rather than "Opening Settings." over the
  * other app. Nothing opened at all (a unit with no radio app and no stand-in): she says so instead of "Opening Radio."
  */
-private fun openScreen(h: MegHost?, screen: String, r: Replies, front: (String?) -> Boolean): String? {
+internal fun openScreen(h: MegHost?, screen: String, r: Replies, front: (String?) -> Boolean): String? {
     h?.openScreen(screen)
     return when {
         h != null && !h.opened -> r.failed("the $screen")
