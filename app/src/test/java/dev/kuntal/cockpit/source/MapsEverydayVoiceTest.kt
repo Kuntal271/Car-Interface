@@ -460,6 +460,45 @@ class MapsEverydayVoiceTest {
         assertNotClaimed(reply)
     }
 
+    // ---- item 1: "take me home" really goes home ----
+
+    private val flat = dev.kuntal.cockpit.data.Destination("Koramangala 5th Block", "Bengaluru", LatLon(12.9352, 77.6245))
+
+    @Test fun takeMeHomeWithHomeSavedDrivesThereWithNoSearch() {
+        inBengaluru()
+        nav.save(dev.kuntal.cockpit.data.SavedKind.Home, flat)
+        val reply = say("hey meg umm take me home please", byVoice = true)
+        assertEquals("Koramangala 5th Block", guidingTo())
+        assertEquals("Starting navigation to Home.", reply)
+        assertTrue("no search for the word home: $asked", asked.none { it.startsWith(OpenRoute.NOMINATIM) })
+    }
+
+    @Test fun officeChaloWithWorkSavedDrivesThere() {
+        inBengaluru()
+        nav.save(dev.kuntal.cockpit.data.SavedKind.Work, flat.copy(name = "Manyata Tech Park", at = LatLon(13.0450, 77.6200)))
+        say("office chalo")
+        assertEquals("Manyata Tech Park", guidingTo())
+        assertTrue(asked.toString(), asked.none { it.startsWith(OpenRoute.NOMINATIM) })
+    }
+
+    @Test fun gharChaloWithNoHomeSavedGoesToGoogleMapsAndSaysWhereToSaveIt() {
+        inBengaluru()
+        val reply = say("ghar chalo")
+        assertEquals(
+            "Ghar abhi humare map pe save nahi hai, isliye Google Maps le chalega. Save karne ke liye map ki search mein Set home dabaiye.",
+            reply,
+        )
+        assertTrue("nothing searched, nothing routed: $asked", asked.isEmpty())
+        assertEquals(NavState.Idle, state)
+    }
+
+    @Test fun navigateToHomeCentreIsStillAShopSearch() {
+        inBengaluru()
+        nav.save(dev.kuntal.cockpit.data.SavedKind.Home, flat)
+        say("navigate to Home Centre")
+        assertTrue(asked.toString(), asked.first().startsWith(OpenRoute.NOMINATIM))
+    }
+
     @Test fun airplaneModeNavigateToIndiranagarNeverSaysStartingNavigation() {
         inBengaluru()
         online = false

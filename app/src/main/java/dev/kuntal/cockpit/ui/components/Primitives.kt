@@ -91,14 +91,14 @@ fun Txt(
 @Composable
 fun Para(
     text: String, size: Int, h: Int, color: Color, width: Int,
-    modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Medium,
+    modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Medium, align: TextAlign = TextAlign.Start,
 ) {
     BasicText(
         text = text,
         modifier = modifier.width(width.dp),
         style = TextStyle(
             color = color, fontSize = size.sp, fontFamily = CockpitFonts.Barlow, fontWeight = weight, lineHeight = h.sp,
-            letterSpacing = 0.012.em, platformStyle = PlatformTextStyle(includeFontPadding = false),
+            textAlign = align, letterSpacing = 0.012.em, platformStyle = PlatformTextStyle(includeFontPadding = false),
             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
         ),
     )

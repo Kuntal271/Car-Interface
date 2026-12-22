@@ -20,6 +20,8 @@ internal interface CockpitShell {
     var quick: Boolean
     var standby: Boolean
     val onHome: Boolean
+    /** Whether the screen a driver calls [key] is the one showing. */
+    fun showing(key: String): Boolean
     val onSplit: Boolean
     /** The card or banner on screen that a tap would take away, or null. */
     val card: Overlay?
@@ -120,6 +122,7 @@ internal class CockpitActs(private val shell: CockpitShell) {
         val something = shell.quick || card != null || !shell.onHome
         if (act == CockpitAct.Clear) { shell.quick = false; card?.let(shell::dismiss); shell.open("home"); return CockpitDid.Done() }
         return when {
+            act is CockpitAct.CloseScreen && !shell.showing(act.screen) -> CockpitDid.Nothing
             act == CockpitAct.Dismiss -> if (card == null) CockpitDid.Nothing else { shell.dismiss(card); CockpitDid.Done() }
             !something -> CockpitDid.Nothing
             shell.quick -> { shell.quick = false; CockpitDid.Done() }

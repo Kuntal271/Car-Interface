@@ -49,7 +49,16 @@ class LiteSettingsTest {
 
     @Test fun homeStartsWithWhatWorksWithoutTheCar() {
         assertEquals(listOf(HomeTile.Maps, HomeTile.SideBySide, HomeTile.LastTrip), lite.home.tiles)
-        assertEquals(listOf("Trips", "Diagnose", "Media", "Phone", "Settings"), lite.home.links)
+        // changed on purpose (design's review): the shortcuts no longer repeat Lite's dock (Trips, Media, Phone, Settings)
+        assertEquals(
+            listOf(
+                "Diagnose", "app:com.google.android.apps.youtube.music", "app:com.google.android.apps.maps", "app:com.google.android.youtube",
+                "app:com.whatsapp",
+            ),
+            lite.home.links,
+        )
+        val dock = dev.kuntal.cockpit.ui.shell.Dest.dock(car = false).map { it.name }
+        assertTrue("no shortcut repeats the dock", lite.home.links.none { it in dock })
         assertEquals(HomeLayout.defaultFor(car = false).tiles, lite.home.tiles)
         assertEquals("the full app's Home is as it was", HomeLayout(), Settings.fromMap(emptyMap()).home)
     }

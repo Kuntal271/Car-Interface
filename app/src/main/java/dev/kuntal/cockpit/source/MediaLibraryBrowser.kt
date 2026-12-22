@@ -203,3 +203,15 @@ private fun Context.browseService(pkg: String): ComponentName? = try {
 } catch (_: SecurityException) { null }
 
 private fun Context.launchable(pkg: String): Boolean = try { packageManager.getLaunchIntentForPackage(pkg) != null } catch (_: SecurityException) { false }
+
+/** The last music searches in the app's private preferences ([dev.kuntal.cockpit.data.RecentSearches]): they outlive the process. */
+class PrefsRecentStore(ctx: Context) : dev.kuntal.cockpit.data.RecentStore {
+    private val prefs = ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    override fun read(): String? = try { prefs.getString(KEY, null) } catch (_: ClassCastException) { null }
+    override fun write(value: String) { prefs.edit().putString(KEY, value).apply() }
+
+    private companion object {
+        const val FILE = "media"
+        const val KEY = "recent_searches"
+    }
+}

@@ -74,13 +74,18 @@ fun RadioDemoScreen(onOpenReal: () -> Unit, onNotice: (String) -> Unit) {
         DemoMark(800, 168)
         TabPills(24, 80, RadioSource.entries, source, { it.label }) { if (it == RadioSource.Radio) source = it else onNotice("${it.label} is not part of the demo") }
         TabPills(612, 84, listOf("FM", "AM"), "FM", { it }, h = 40) { if (it == "AM") onNotice("AM is not part of the demo") }
-        Row(Modifier.at(791, 84).height(40.dp).pill(border = p.cyan.copy(alpha = .5f)).padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) { Txt(if (radio.stereo) "Stereo" else "Mono", 18, 22, p.cyan, weight = FontWeight.SemiBold) }
-        Row(Modifier.at(898, 84).height(40.dp).pill(border = p.cyan.copy(alpha = .5f)).padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) { Txt("RDS", 18, 22, p.cyan, weight = FontWeight.SemiBold) }
+        // statuses, not buttons: tags with a dot, not the outlined pill that every button here uses
+        Row(Modifier.at(791, 90), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatusTag(if (radio.stereo) "Stereo" else "Mono")
+            StatusTag("RDS")
+        }
         Icon(Ic.Signal, 24, p.cyan, Modifier.at(985, 92))
         Txt(if (radio.signalDb >= 30) "Strong" else "Weak", 19, 21, p.text, Modifier.at(1018, 94))
         BaselineRow(1144, 114, gap = 4, alignEnd = true) { Txt("${radio.signalDb}", 24, 29, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true); Txt("dB\u00B5V", 18, 22, p.dim, family = cond) }
 
-        Txt(RadioDemo.mhzText(radio.tenths), 210, 172, p.text, Modifier.baselineAt(46, 338), cond, FontWeight.SemiBold, tnum = true)
+        // 100 MHz and up has a fifth glyph: at 210 sp "104.0" was 443 px wide and ran under the station name at x 414
+        val hero = if (radio.tenths >= HERO_SMALL_FROM) 168 else 210
+        Txt(RadioDemo.mhzText(radio.tenths), hero, 172, p.text, Modifier.baselineAt(46, 338), cond, FontWeight.SemiBold, tnum = true)
         Txt(radio.station?.name?.ifEmpty { "FM " + RadioDemo.mhzText(radio.tenths) } ?: "No station", 54, 54, p.text, Modifier.at(414, 158).width(708.dp), cond, FontWeight.SemiBold)
         val idx = radio.presetIndex
         Txt(if (idx != null) "Preset ${idx + 1}" else "Not saved", 26, 29, p.dim, Modifier.at(414, 224).width(708.dp), cond, FontWeight.SemiBold)
@@ -94,11 +99,14 @@ fun RadioDemoScreen(onOpenReal: () -> Unit, onNotice: (String) -> Unit) {
 
         PillBtn(24, 460, 195, "Seek", { radio = radio.seek(false) }, h = 96, ic = Ic.Prev)
         for ((x, ic, dl) in listOf(Triple(232, Ic.Minus, -1), Triple(439, Ic.Plus, 1))) {
-            Row(Modifier.at(x, 460).size(195.dp, 96.dp).pill(fill = p.sky.copy(alpha = .12f), border = p.hair).tap { radio = radio.tune(dl) }, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.at(x, 460).size(195.dp, 96.dp).pill(fill = p.chip, border = p.hair).tap { radio = radio.tune(dl) }, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 Icon(ic, 26, p.text); Txt("0.1", 26, 31, p.text, family = cond, weight = FontWeight.SemiBold); Txt("MHz", 19, 23, p.dim, family = cond)
             }
         }
-        Row(Modifier.at(646, 460).size(195.dp, 96.dp).pill(fill = p.sky.copy(alpha = .12f), border = p.hair).tap { radio = radio.seek(true) }, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) { Txt("Seek", 21, 26, p.text, weight = FontWeight.SemiBold); Icon(Ic.Next, 26, p.text) }
+        Row(
+            Modifier.at(646, 460).size(195.dp, 96.dp).pill(fill = p.chip, border = p.hair).tap { radio = radio.seek(true) },
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+        ) { Txt("Seek", 21, 26, p.text, weight = FontWeight.SemiBold); Icon(Ic.Next, 26, p.text) }
         // never a button that silently does nothing: it says why it cannot save (already saved, or every slot taken)
         val blocked = radio.saveBlocked
         PillBtn(
@@ -110,7 +118,7 @@ fun RadioDemoScreen(onOpenReal: () -> Unit, onNotice: (String) -> Unit) {
             val cx = 24 + 188.65f * (i % 6); val cy = if (i < 6) 568 else 678
             val on = i == idx
             val st = pr?.let { t -> RadioDemo.STATIONS.firstOrNull { Math.round(it.mhz * 10).toInt() == t } }
-            val tile = Modifier.at(cx.toInt(), cy).size(177.dp, 97.dp).background(if (on) p.accent else p.sky.copy(alpha = .12f), RoundedCornerShape(22.dp))
+            val tile = Modifier.at(cx.toInt(), cy).size(177.dp, 97.dp).background(if (on) p.accent else p.chip, RoundedCornerShape(22.dp))
             Box(tile.tap { radio = if (pr != null) radio.select(i) else radio.saveAt(i) }) {     // an empty tile saves the station there
                 Txt("P${i + 1}", 18, 18, if (on) p.onAccent else p.dim, Modifier.at(16, 8), weight = FontWeight.Bold)
                 if (pr != null) BaselineRow(16, 62, gap = 6) { Txt(RadioDemo.mhzText(pr), 44, 39, if (on) p.onAccent else p.text, family = cond, weight = FontWeight.Bold, tnum = true); Txt("MHz", 18, 22, if (on) p.onAccent else p.dim, family = cond) }
@@ -121,3 +129,5 @@ fun RadioDemoScreen(onOpenReal: () -> Unit, onNotice: (String) -> Unit) {
         }
     }
 }
+
+private const val HERO_SMALL_FROM = 1000      // tenths of a MHz: 100.0 MHz

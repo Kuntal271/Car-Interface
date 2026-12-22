@@ -67,6 +67,7 @@ import dev.kuntal.cockpit.data.ThemeId
 import dev.kuntal.cockpit.data.Thresholds
 import dev.kuntal.cockpit.perf.Perf
 import dev.kuntal.cockpit.source.pairedAdapters
+import dev.kuntal.cockpit.voice.android.AppStarts
 import dev.kuntal.cockpit.voice.android.FreeformWindow
 import dev.kuntal.cockpit.ui.components.Chips
 import dev.kuntal.cockpit.ui.components.Ic
@@ -122,11 +123,11 @@ fun SettingsScreen(
         // category list: 340 wide, 76 high rows, selected = solid accent pill
         Box(Modifier.at(24, 80).size(340.dp, 696.dp).card())
         // the rows share the card's height, so any number of pages fits it (76 each up to nine, then closer)
-        val pitch = minOf(LIST_ROW, LIST_H / pages.size)
+        val pitch = SettingsList.pitch(pages.size)
         val inset = (pitch - ICON) / 2
         pages.forEachIndexed { i, c ->
             val on = c == page
-            Box(Modifier.at(34, 86 + pitch * i).size(320.dp, pitch.dp).pill(fill = if (on) p.accent else Color.Transparent, border = Color.Transparent).tap { page = c }) {
+            Box(Modifier.at(34, SettingsList.TOP + pitch * i).size(320.dp, pitch.dp).pill(fill = if (on) p.accent else Color.Transparent, border = Color.Transparent).tap { page = c }) {
                 Icon(c.icon, ICON, if (on) p.onAccent else p.text, Modifier.at(20, inset))
                 Txt(c.label(settings.carData), 22, 28, if (on) p.onAccent else p.text, Modifier.at(62, inset), weight = FontWeight.SemiBold)
             }
@@ -158,8 +159,15 @@ private fun PageBody(page: SettingsPage, settings: Settings, link: Link, onChang
 }
 
 private const val X = 412
-private const val LIST_ROW = 76
-private const val LIST_H = 684              // the list card's height less its insets
+
+/** Where the rows of the list on the left are: shared with the tests that tap them, so a new page moves both. */
+internal object SettingsList {
+    const val TOP = 86
+    private const val ROW = 76
+    private const val HEIGHT = 684              // the list card's height less its insets
+    fun pitch(pages: Int) = minOf(ROW, HEIGHT / pages)
+}
+
 private const val ICON = 28
 private const val Y0 = 150
 
@@ -167,7 +175,8 @@ private const val Y0 = 150
 private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     ThemeRow(s.theme) { t -> set { it.copy(theme = t) } }
     SettingRow(X, Y0 + THEME_H, "Clock") { Chips(ClockFormat.entries, s.clock, { it.label }) { v -> set { it.copy(clock = v) } } }
-    SettingRow(X, Y0 + THEME_H + 72, "Motion", "Reduced: needles jump to a value instead of sweeping") {
+    val motionHelp = if (s.carData) "Reduced: needles jump to a value instead of sweeping" else "Reduced: things snap into place instead of sliding"
+    SettingRow(X, Y0 + THEME_H + 72, "Motion", motionHelp) {
         Chips(MotionMode.entries, s.motion, { it.label }) { v -> set { it.copy(motion = v) } }
     }
     SettingRow(X, Y0 + THEME_H + 144, "Start-up splash", "A short welcome on a cold start. Any touch skips it") {
@@ -278,7 +287,7 @@ private fun ConnectionsPage(s: Settings, link: Link, set: ((Settings) -> Setting
 
     when (s.source) {
         SourceKind.ObdBluetooth -> AdapterList(s, set) {
-            runCatching { ctx.startActivity(Intent(AndroidSettings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            AppStarts.start(ctx, Intent(AndroidSettings.ACTION_BLUETOOTH_SETTINGS))
         }
         SourceKind.ObdTcp -> {
             Txt("Adapter address", 18, 22, p.dim, Modifier.at(X, 428))
@@ -338,7 +347,7 @@ private fun AdapterList(s: Settings, set: ((Settings) -> Settings) -> Unit, onPa
             val gone = paired.none { it.second == addr }
             Row(
                 Modifier.fillMaxWidth().height(BT_ROW.dp)
-                    .pill(fill = if (on) p.accent else p.sky.copy(alpha = .12f), border = if (on) Color.Transparent else p.hair)
+                    .pill(fill = if (on) p.accent else p.chip, border = if (on) Color.Transparent else p.hair)
                     .tap { set { it.copy(btAddress = addr, btName = name) } }
                     .padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -360,7 +369,7 @@ private fun SourceRow(y: Int, ic: Ic, title: String, sub: String, selected: Bool
         Txt(sub, 18, 22, p.dim, Modifier.at(52, 48).width(490.dp), weight = FontWeight.Normal, maxLines = 1)
         // Bluetooth chosen but no adapter picked yet is not "In use" (the status above says no data source): it asks for the adapter
         val inUse = selected && !pending
-        Row(Modifier.at(558, 22).size(150.dp, 44.dp).pill(fill = if (inUse) p.accent else p.sky.copy(alpha = .12f), border = if (inUse) Color.Transparent else if (selected) p.warn else p.hair), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.at(558, 22).size(150.dp, 44.dp).pill(fill = if (inUse) p.accent else p.chip, border = if (inUse) Color.Transparent else if (selected) p.warn else p.hair), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Txt(if (inUse) "In use" else if (selected) "Pick below" else "Use", 18, 22, if (inUse) p.onAccent else p.text, weight = FontWeight.SemiBold)
         }
         if (!last) Box(Modifier.at(0, 87).size(708.dp, 1.dp).background(p.hairSoft))
@@ -409,7 +418,8 @@ private fun AboutPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     SettingRow(X, Y0, "Version") { Txt(info, 21, 26, p.text, weight = FontWeight.SemiBold) }
     // a copy of everything, to take from the phone to the car (backlog 13)
     CopyRows(Y0 + 72)
-    SettingRow(X, Y0 + 216, "Vehicle access", last = true) { Txt(if (s.carData) "Read-only (OBD-II mode 01)" else "None: speed from the GPS", 19, 24, p.dim) }
+    val access = if (s.carData) "Read-only (OBD-II mode 01)" else "Not read. Speed comes from the GPS"
+    SettingRow(X, Y0 + 216, "Vehicle access", last = true) { Txt(access, 19, 24, p.dim) }
     // the font credit joins the trademark note: with the copy rows a row of its own pushed the developer rows off the card
     Para(
         "Fonts: Barlow, SIL Open Font License 1.1. Ford and the Blue Oval are trademarks of Ford Motor Company. This is an " +

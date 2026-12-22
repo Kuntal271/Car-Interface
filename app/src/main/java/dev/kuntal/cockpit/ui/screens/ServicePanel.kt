@@ -22,7 +22,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.data.Fmt
+import dev.kuntal.cockpit.data.ServiceDates
 import dev.kuntal.cockpit.data.ServiceRow
+import dev.kuntal.cockpit.ui.components.PillBtn
+import dev.kuntal.cockpit.ui.components.Stepper
+import java.time.LocalDate
 import dev.kuntal.cockpit.data.StoreChanges
 import dev.kuntal.cockpit.ui.components.DemoMark
 import dev.kuntal.cockpit.ui.components.Ic
@@ -78,27 +82,75 @@ internal fun ServiceTile(rows: List<ServiceRow>, open: Boolean, onTap: () -> Uni
  * confirms, as Delete does on Trips) that records it as done today at the current odometer.
  */
 @Composable
-internal fun ServicePanel(rows: List<ServiceRow>, zone: ZoneId, onMark: (String) -> Unit) {
+internal fun ServicePanel(
+    rows: List<ServiceRow>, zone: ZoneId, onMark: (String) -> Unit,
+    /** A tap on an item's name sets its date: the day it was done, or the day insurance or the PUC runs out. */
+    onDate: (String, LocalDate) -> Unit = { _, _ -> },
+    today: LocalDate = LocalDate.now(zone),
+) {
     val p = LocalPalette.current
     var armed by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<String?>(null) }
     Box {
         Txt("Service", 26, 29, p.text, Modifier.at(424, 232), CockpitFonts.Condensed, FontWeight.SemiBold)
         if (rows.any { it.demo }) DemoMark(540, 230, "Demo records")
+        val open = rows.firstOrNull { it.line.item == editing }
+        if (open != null) {
+            DateEditor(open, zone, today, onSave = { d -> onDate(open.line.item, d); editing = null }, onCancel = { editing = null })
+            return@Box
+        }
         rows.forEachIndexed { i, r ->
-            ServiceRowView(r, ROW_Y + ROW_H * i, zone, armed == r.line.item) {
+            ServiceRowView(r, ROW_Y + ROW_H * i, zone, armed == r.line.item, onEdit = { editing = r.line.item; armed = null }) {
                 if (armed == r.line.item) { onMark(r.line.item); armed = null } else armed = r.line.item
             }
         }
-        Txt("Or say “Hey Meg, oil change done” · “what’s due?”", 19, 23, p.dim, Modifier.at(424, 727))
+        Txt("Tap an item to set its date · or say “oil change done in October”", 19, 23, p.dim, Modifier.at(424, 727))
     }
 }
+
+/**
+ * The date of one item in steps of a day and a month, in place of the list. A job's date stops at today (the + goes grey there);
+ * insurance and the PUC are set by the day they run out, as printed on the paper, which may be ahead or already gone.
+ */
+@Composable
+private fun DateEditor(r: ServiceRow, zone: ZoneId, today: LocalDate, onSave: (LocalDate) -> Unit, onCancel: () -> Unit) {
+    val p = LocalPalette.current
+    val item = r.line.item
+    val expiry = ServiceDates.byExpiry(item)
+    val range = ServiceDates.range(item, today)
+    val start = (if (expiry) r.untilMs else r.doneMs)?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() } ?: today
+    var day by remember(item) { mutableStateOf(ServiceDates.clamp(item, start, today)) }
+    Box {
+        val title = ServiceItems.name(item) + if (expiry) " · runs out on" else " · done on"
+        Txt(title, 22, 26, p.dim, Modifier.at(424, ROW_Y + 6), weight = FontWeight.SemiBold)
+        Txt(EDIT_DAY.format(day), 48, 52, p.text, Modifier.at(424, ROW_Y + 44), CockpitFonts.Condensed, FontWeight.Bold, tnum = true)
+        fun step(d: LocalDate) { day = ServiceDates.clamp(item, d, today) }
+        Txt("Day", 21, 25, p.text, Modifier.at(424, ROW_Y + 150), weight = FontWeight.SemiBold)
+        Box(Modifier.at(620, ROW_Y + 132)) {
+            Stepper(day.dayOfMonth.toString(), "", { step(day.minusDays(1)) }, { step(day.plusDays(1)) },
+                canMinus = day.minusDays(1) >= range.start, canPlus = day.plusDays(1) <= range.endInclusive)
+        }
+        Txt("Month", 21, 25, p.text, Modifier.at(424, ROW_Y + 238), weight = FontWeight.SemiBold)
+        Box(Modifier.at(620, ROW_Y + 220)) {
+            Stepper(EDIT_MONTH.format(day), "", { step(day.minusMonths(1)) }, { step(day.plusMonths(1)) },
+                canMinus = day.minusMonths(1) >= range.start, canPlus = day.plusMonths(1) <= range.endInclusive)
+        }
+        val hint = if (expiry) "From the paper: the last day it is valid" else "Not later than today"
+        Txt(hint, 19, 23, p.dim, Modifier.at(424, ROW_Y + 310))
+        PillBtn(424, ROW_Y + 352, 200, "Cancel", onCancel, h = 64)
+        PillBtn(640, ROW_Y + 352, 200, "Save", { onSave(day) }, h = 64, primary = true)
+    }
+}
+
+private val EDIT_DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.US)
+private val EDIT_MONTH = DateTimeFormatter.ofPattern("MMM", Locale.US)
 
 /**
  * The service dates on their own, for Cockpit Lite: the full app shows them inside Diagnostics, whose other half (the adapter, live
  * readings, fault codes) that build cannot have. The panel keeps its place, centred by a move of the whole card.
  */
 @Composable
-internal fun ServiceScreen(rows: () -> List<ServiceRow>, onMark: (String) -> Unit) {
+internal fun ServiceScreen(rows: () -> List<ServiceRow>, onMark: (String) -> Unit, onDate: (String, LocalDate) -> Unit = { _, _ -> }) {
     val p = LocalPalette.current
     val stored by StoreChanges.changes.collectAsState()           // "oil change done" said with the screen open
     var marked by remember { mutableIntStateOf(0) }
@@ -107,18 +159,21 @@ internal fun ServiceScreen(rows: () -> List<ServiceRow>, onMark: (String) -> Uni
         Txt("Service", 34, 34, p.text, Modifier.at(24, 85), CockpitFonts.Condensed, FontWeight.SemiBold)
         Para("What is due and when. Tap Done once a job is done, and Cockpit counts from that day.", 19, 26, p.dim, 340, Modifier.at(24, 134))
         Box(Modifier.at(400, 212 - UP).size(744.dp, 564.dp).card())
-        Box(Modifier.offset(y = -UP.dp).fillMaxSize()) { ServicePanel(list, ZoneId.systemDefault()) { onMark(it); marked++ } }
+        Box(Modifier.offset(y = -UP.dp).fillMaxSize()) {
+            ServicePanel(list, ZoneId.systemDefault(), { onMark(it); marked++ }, { i, d -> onDate(i, d); marked++ })
+        }
     }
 }
 
 private const val UP = 132
 
 @Composable
-private fun ServiceRowView(r: ServiceRow, y: Int, zone: ZoneId, armed: Boolean, onMark: () -> Unit) {
+private fun ServiceRowView(r: ServiceRow, y: Int, zone: ZoneId, armed: Boolean, onEdit: () -> Unit, onMark: () -> Unit) {
     val p = LocalPalette.current
     val l = r.line
     val tone = when (l.state) { DueState.Due -> p.warn; DueState.Soon -> p.cyan; else -> p.text }
     Box {
+        Box(Modifier.at(414, y).size(556.dp, (ROW_H - 4).dp).tap(onEdit))           // the name, the dates and the value: set its date
         Txt(ServiceItems.name(l.item), 22, 26, p.text, Modifier.at(424, y + 6), weight = FontWeight.SemiBold)
         val value = left(l)
         val subW = if (value == Fmt.DASH) 500 else 330      // clear of the value on the right; a dash leaves room for the whole line
@@ -142,6 +197,8 @@ private fun sub(r: ServiceRow, zone: ZoneId): String {
     val item = r.line.item
     val every = listOfNotNull(ServiceItems.everyKm(item)?.let { "${Fmt.grouped(it)} km" }, ServiceItems.everyMonths(item)?.let { "$it months" })
         .joinToString(" or ", prefix = "every ")
+    // a paper set by the day it runs out says that day: the date the driver typed in, not one worked back from it
+    r.untilMs?.let { return "Runs out " + DAY.format(Instant.ofEpochMilli(it).atZone(zone)) + " · renewed $every" }
     val done = r.doneMs?.let { "Done " + DAY.format(Instant.ofEpochMilli(it).atZone(zone)) } ?: "Never recorded"
     return "$done · $every"
 }

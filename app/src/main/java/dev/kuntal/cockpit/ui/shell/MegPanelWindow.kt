@@ -53,15 +53,24 @@ object MegPanelWindow {
     private var scope: CoroutineScope? = null
     private var bound: StateFlow<MegUi>? = null
     private var windows: Windows? = null
+    private val started = MutableStateFlow(true)
+    private val focused = MutableStateFlow(true)
     private val _front = MutableStateFlow(true)
     private val _showing = MutableStateFlow(false)
 
-    /** Whether Cockpit's own screen is in front (CockpitApp sets it from its lifecycle). */
+    /**
+     * Whether Cockpit's own screen is in front: started (CockpitApp's lifecycle) and its window focused. A pop-up window (the S24's
+     * pop-up view) over Cockpit leaves it started but takes the focus: her caption would be under the pop-up, so the panel shows.
+     */
     val front: StateFlow<Boolean> = _front
-    /** The panel is up. */
+    /** The panel is up (CockpitApp then draws no MegLayer of its own: never two of her). */
     val showing: StateFlow<Boolean> = _showing
 
-    fun setFront(inFront: Boolean) { _front.value = inFront }
+    /** Cockpit's screen started or stopped (ON_START / ON_STOP). */
+    fun setFront(inFront: Boolean) { started.value = inFront; _front.value = inFront && focused.value }
+
+    /** Cockpit's window gained or lost the focus (a pop-up window over it takes it). */
+    fun setFocused(hasFocus: Boolean) { focused.value = hasFocus; _front.value = started.value && hasFocus }
 
     /** A follower is running (between [start] and [stop]). */
     val following: Boolean get() = scope != null
@@ -97,7 +106,7 @@ object MegPanelWindow {
     /** [stop], and Cockpit counted in front again: each test starts from nothing. */
     internal fun resetForTest() {
         stop()
-        _front.value = true
+        started.value = true; focused.value = true; _front.value = true
     }
 
     private fun show(ctx: Context, ui: MegUi, close: () -> Unit, pick: (Int) -> Unit) {

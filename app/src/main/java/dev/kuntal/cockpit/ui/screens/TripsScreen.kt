@@ -72,6 +72,7 @@ import java.time.ZoneId
 
 private const val NEEDS_ADAPTER = "Trips are recorded while the app is connected to the car's OBD adapter and the car moves."
 private const val NEEDS_GPS = "Drives are recorded by the GPS. Open Cockpit when you set off: it goes on behind Maps and your music."
+private const val NONE_THIS_WEEK = "No drives this week"
 
 private enum class TripFilter(val label: String) { All("All"), Week("Week") }
 
@@ -119,7 +120,7 @@ fun TripsScreen(
             Box(Modifier.at(518, 562).size(626.dp, 138.dp).card())
         }
         // disarms Delete too: the tab shows another trip, and an armed Delete deleted that one with a single tap (monkey)
-        TabPills(309, 78, TripFilter.entries, filter, { it.label }) { filter = it; sel = 0; armedId = null }
+        TabPills(306, 78, TripFilter.entries, filter, { it.label }) { filter = it; sel = 0; armedId = null }
         if (data.demo) DemoMark(110, 86)
 
         // Trip A (real: the OBD trip counters) and Trip B (the recorded trips since the last fill-up in the fuel log)
@@ -127,7 +128,7 @@ fun TripsScreen(
         SinceFillUp(fuel.kmSinceLast, u, fuelView) { fuelView = !fuelView; armedId = null }
 
         if (shown.isEmpty()) {
-            WaitingCard(24, 286, 470, 490, Ic.Route, "No trips yet", if (st.carData) NEEDS_ADAPTER else NEEDS_GPS)
+            NoTrips(never = all.isEmpty(), st.carData)
         } else {
             LazyColumn(Modifier.at(32, 292).size(454.dp, 478.dp)) {
                 itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
@@ -164,10 +165,23 @@ fun TripsScreen(
             else { data.trips.delete(tap.delete); sel = 0; version++ }
         }, onExportAll = { onNotice(onExport(shown)) })
         else {
-            WaitingCard(518, 80, 626, 620, Ic.Route, "Nothing to show", "Pick a trip on the left once there is one.")
+            // the full height of the column, as the trip card it stands in for; it says what will be here, not "nothing"
+            NoDetail(never = all.isEmpty())
         }
     }
 }
+
+/** The history's place while it is empty: because no drive was ever recorded ([never]), or none this week. */
+@Composable
+private fun NoTrips(never: Boolean, carData: Boolean) = when {
+    !never -> WaitingCard(24, 286, 470, 490, Ic.Route, NONE_THIS_WEEK, "Tap All for the earlier ones.")
+    else -> WaitingCard(24, 286, 470, 490, Ic.Route, "No trips yet", if (carData) NEEDS_ADAPTER else NEEDS_GPS)
+}
+
+@Composable
+private fun NoDetail(never: Boolean) = WaitingCard(
+    518, 80, 626, 696, Ic.Gauge, if (never) "Your first drive" else NONE_THIS_WEEK, "Its distance, time, speeds and drive score show here when it ends.",
+)
 
 /** Trip A: the OBD trip counters, and its Reset (two taps, as Delete: one stray tap at a light wiped the trip with no way back). */
 @Composable
@@ -181,7 +195,7 @@ private fun TripA(state: State<VehicleUiState>, u: SpeedUnit, onNotice: (String)
             if (armed) { TripResets.a.set(true); armed = false; onNotice("Trip A reset") }
             else { armed = true; onNotice("Tap Reset again to zero Trip A") }
         })
-        Txt(if (armed) "Confirm" else "Reset", 19, 21, if (armed) p.warn else p.cyan, Modifier.at(160, 156).width(80.dp), align = TextAlign.End)
+        Txt(if (armed) "Confirm" else "Reset", 19, 21, if (armed) p.warn else p.cyan, Modifier.at(149, 156).width(80.dp), align = TextAlign.End)
         ValueUnit(
             48, 223,
             value = { LiveTxt({ Fmt.distance(state.value.trip.distanceKm, u) }, 38, 34, p.text, family = cond, weight = FontWeight.Bold, tnum = true) },
@@ -201,7 +215,7 @@ private fun SinceFillUp(km: Double?, u: SpeedUnit, fuelView: Boolean, onToggle: 
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     Box {
-        Box(Modifier.at(370, 138).size(124.dp, 56.dp).tap(onToggle))
+        Box(Modifier.at(370, 136).size(124.dp, 76.dp).tap(onToggle))      // 76 px to hit, like every link
         Txt(if (fuelView) "Trips" else "Fuel log", 19, 21, p.cyan, Modifier.at(406, 156))
         if (km != null) {
             ValueUnit(
