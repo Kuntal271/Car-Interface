@@ -312,10 +312,8 @@ private fun Links(links: List<String>, onAction: (HomeAction) -> Unit, pair: () 
 private fun CallShortcut(x: Int, id: Long, onCall: () -> Unit, onMissing: () -> Unit) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
-    val name by produceState<String?>(LOADING_NAME, id) {
-        val found = withContext(InstalledApps.iconDispatcher) { contactName(ctx, id) }
-        value = found
-    }
+    var name by remember(id) { mutableStateOf<String?>(LOADING_NAME) }
+    LaunchedEffect(id) { name = withContext(InstalledApps.iconDispatcher) { contactName(ctx, id) } }
     val missing = name == null
     Box(Modifier.at(x, 666).size(126.dp, 110.dp).tile().tap(if (missing) onMissing else onCall)) {
         Icon(Ic.Phone, 34, if (missing) p.dim else p.sky, Modifier.at(46, 21))

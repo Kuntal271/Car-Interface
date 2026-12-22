@@ -39,7 +39,7 @@ class PrefPlanTest {
             } else {
                 assertTrue("${spec.key}/${o.id}: $out", out is Outcome.Done)
                 assertEquals(listOf(Effect.SetPref(spec.key, o.id)), (out as Outcome.Done).effects)
-                assertTrue(out.says, " is now " in out.says)
+                assertTrue(out.says, " is now " in out.says || " are now " in out.says)
             }
         }
     }
@@ -47,7 +47,7 @@ class PrefPlanTest {
     @Test fun nothingToChangeIsAlready() {
         assertEquals(Outcome.Say("The clock is already 24-hour."), plan("clock", "H24"))
         assertEquals(Outcome.Say("Chat is already on."), plan("chat", "on"))
-        assertEquals(Outcome.Say("Night colours is already at sunset."), plan("night", "Sunset"))
+        assertEquals(Outcome.Say("Night colours are already at sunset."), plan("night", "Sunset"))
     }
 
     @Test fun carSettingsInCockpitLiteAreRefused() {

@@ -8,16 +8,18 @@ import dev.kuntal.cockpit.data.PlaceQuery
  * cloud brain when there is one.
  */
 object LocalGrammar {
+    /** What is read before "hey", "please" and the like are cut: screen control's words, "home please" (go home), "hey girl wake word off". */
+    private fun asSaid(text: String): MegCommand? = ScreenPhrases.parse(text)
+        ?: (if (RX_HOME_WISH.matches(text.trim().lowercase())) MegCommand.Navigate("home") else null)
+        ?: PrefPhrases.wakeFirst(text)
 
     /** A command spoken at the top level of a turn, or null when the grammar does not know it. [lang]: pass it when already known. */
     fun parse(text: String, lang: Lang = detectLang(text)): Parsed? {
-        ScreenPhrases.parse(text)?.let { return Parsed(it, lang) }
-        if (RX_HOME_WISH.matches(text.trim().lowercase())) return Parsed(MegCommand.Navigate("home"), lang)
+        asSaid(text)?.let { return Parsed(it, lang) }
         val s = normalize(text)
         if (s.isEmpty()) return null
         return (rules(s) ?: Remarks.command(s, ::controls))?.let { Parsed(songWithNow(text, s, it), lang) }
     }
-
 
     /**
      * "Play Right Now" is a song: "now" is dropped from the end of every command ("next song now"), but in a song's name it is a

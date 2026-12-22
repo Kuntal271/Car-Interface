@@ -34,13 +34,17 @@ object ChatAsks {
         return Outcome.Ask(says, Replies(ctx.lang).hintYesNo(), Question.Confirm(then, t.yes(), t.no()))
     }
 
-    private fun question(c: MegCommand, t: ChatAskReplies, lang: Lang): Pair<String, MegCommand>? = when (c) {
-        is MegCommand.Call -> if (c.fromChat) t.call(PhoneFormat.pretty(SpokenDigits.of(c.name) ?: c.name)) to c.copy(fromChat = false) else null
-        is MegCommand.ScreenBlock -> if (c.fromChat) t.unblock(Planner.titleCase(c.name)) to c.copy(fromChat = false) else null
-        is MegCommand.ScreenSwitch -> if (c.fromChat) t.screen(c.whileMoving == true) to c.copy(fromChat = false) else null
-        is MegCommand.Forget -> if (c.fromChat) t.forget(c.query, c.all) to c.copy(fromChat = false) else null
-        is MegCommand.Close -> if (c.fromChat) t.closeAll() to c.copy(fromChat = false) else null
-        is MegCommand.SetPref -> if (c.fromChat) PrefAsks.ask(c, lang) to c.copy(fromChat = false) else null
+    private fun question(c: MegCommand, t: ChatAskReplies, lang: Lang): Pair<String, MegCommand>? = when {
+        c is MegCommand.Call && c.fromChat -> t.call(PhoneFormat.pretty(SpokenDigits.of(c.name) ?: c.name)) to c.copy(fromChat = false)
+        c is MegCommand.Forget && c.fromChat -> t.forget(c.query, c.all) to c.copy(fromChat = false)
+        c is MegCommand.Close && c.fromChat -> t.closeAll() to c.copy(fromChat = false)
+        c is MegCommand.SetPref && c.fromChat -> PrefAsks.ask(c, lang) to c.copy(fromChat = false)
+        else -> screenQuestion(c, t)
+    }
+
+    private fun screenQuestion(c: MegCommand, t: ChatAskReplies): Pair<String, MegCommand>? = when {
+        c is MegCommand.ScreenBlock && c.fromChat -> t.unblock(Planner.titleCase(c.name)) to c.copy(fromChat = false)
+        c is MegCommand.ScreenSwitch && c.fromChat -> t.screen(c.whileMoving == true) to c.copy(fromChat = false)
         else -> null
     }
 

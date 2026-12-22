@@ -69,9 +69,9 @@ class PrefReplies(private val lang: Lang) {
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
     private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
 
-    fun now(what: String, label: String) = t("${cap(what)} is now $label.", "${cap(what)} ab $label hai.")
-    fun already(what: String, label: String) = t("${cap(what)} is already $label.", "${cap(what)} pehle se $label hai.")
-    fun value(what: String, label: String) = t("${cap(what)} is $label.", "${cap(what)} $label hai.")
+    fun now(what: String, label: String) = t("${cap(what)} ${be(what)} now $label.", "${cap(what)} ab $label ${hai(what)}.")
+    fun already(what: String, label: String) = t("${cap(what)} ${be(what)} already $label.", "${cap(what)} pehle se $label ${hai(what)}.")
+    fun value(what: String, label: String) = t("${cap(what)} ${be(what)} $label.", "${cap(what)} $label ${hai(what)}.")
     fun carOnly(what: String) = t("Cockpit Lite doesn't read the car, so ${what.removePrefix("the ")} isn't something I can change here.",
         "Cockpit Lite gaadi ka data nahi padhta, isliye ${what.removePrefix("the ")} yahan nahi badal sakti.")
     fun noAdapter() = t("No Bluetooth adapter has been chosen yet. Pick one in Settings, under Connections.",
@@ -80,4 +80,11 @@ class PrefReplies(private val lang: Lang) {
         "Ab koi wake phrase on nahi hai: steering ka button aur mic button ab bhi mujhe bulate hain.")
     fun unknown() = t("I can't change that setting.", "Woh setting main nahi badal sakti.")
     fun didNotStick() = t("That setting didn't change. Try it in Settings.", "Setting nahi badli. Settings mein try kariye.")
+
+    private companion object {
+        // "Spoken alerts are", "usual trips are": the settings named in the plural
+        val PLURAL = setOf("spoken alerts", "usual trips", "night colours")
+        fun be(what: String) = if (what in PLURAL) "are" else "is"
+        fun hai(what: String) = if (what in PLURAL) "hain" else "hai"
+    }
 }
