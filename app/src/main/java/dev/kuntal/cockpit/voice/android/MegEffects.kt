@@ -21,6 +21,7 @@ import dev.kuntal.cockpit.voice.core.ScreenReplies
 import dev.kuntal.cockpit.voice.core.SettingsReplies
 import dev.kuntal.cockpit.voice.core.SplitReplies
 import dev.kuntal.cockpit.voice.core.TaskSpecs
+import dev.kuntal.cockpit.voice.core.inReverse
 
 /**
  * Carries out what the planner decided ([Effect]s): in the cockpit through its [host], or handed to another app. Main thread. Each
@@ -234,7 +235,7 @@ private fun theme(h: MegHost, name: String, s: SettingsReplies): String {
  * other app. Nothing opened at all (a unit with no radio app and no stand-in): she says so instead of "Opening Radio."
  */
 internal fun openScreen(h: MegHost?, screen: String, r: Replies, front: (String?) -> Boolean): String? {
-    if (h?.reversing == true && screen != "parking") return CockpitReplies(r.lang).inReverse()
+    if (h?.reversing == true && screen != "parking") return inReverse(r.lang)
     h?.openScreen(screen)
     return when {
         h != null && !h.opened -> r.failed("the $screen")

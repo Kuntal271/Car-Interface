@@ -16,6 +16,7 @@ import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.ScreenAct
 import dev.kuntal.cockpit.voice.core.ScreenHands
 import dev.kuntal.cockpit.voice.core.TaskSpecs
+import dev.kuntal.cockpit.voice.core.inReverse
 import kotlin.concurrent.thread
 
 /**
@@ -130,7 +131,7 @@ class AppCloser(
 
 private fun closeScreen(h: MegHost, key: String, say: CloseReplies) = when (h.cockpit(CockpitAct.CloseScreen(key))) {
     is CockpitDid.Done -> say.screenClosed()
-    CockpitDid.InReverse -> say.inReverse()
+    CockpitDid.InReverse -> inReverse(say.lang)
     else -> say.notShowing()
 }
 

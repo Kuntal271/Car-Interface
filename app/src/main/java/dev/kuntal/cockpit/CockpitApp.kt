@@ -446,7 +446,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             set(on) { if (on != night.now()) night.toggle() }
         override var quick: Boolean
             get() = quick
-            set(on) { if (on && screen == Dest.Standby) { wake(); screen = returnTo }; quick = on }
+            set(on) {
+                if (on && screen == Dest.Standby) { wake(); screen = returnTo }       // the panel is not drawn over the clock
+                quick = on
+            }
         override val reversing get() = rearViewStays()
         override var standby: Boolean
             get() = screen == Dest.Standby
