@@ -48,6 +48,8 @@ others work in both.
   while they talk, and they are the right words.
 - **Why:** the owner, through the lead: "Stt model that we are using is not very good, are you sure its sota". It is not a chosen model:
   it is whatever recogniser the phone has, set to `en-IN`. Every other thing Meg does starts here.
+- **A choice, not a switch-over:** the owner asked for better recognition, and has not agreed to their voice going to a speech company. So
+  Settings > Meg > Hearing offers **Phone** (as today, the default) and **Best (online)**. Installing or updating never changes it.
 - **Checked:** `SpeechInput.kt` is Android's `SpeechRecognizer` with no hints and one result. docs/VOICE.md 2.1 picked ElevenLabs Scribe
   v2 Realtime with Deepgram Nova-3 as the other candidate; 2.4 asks for a bake-off. Neither was done.
 
@@ -59,7 +61,9 @@ others work in both.
 - Say what the voices are. Made voices with mixed-in noise are not this driver in this car, and Android's recogniser cannot run in the
   container: "better than today" stays unproven until the owner reads the same 20 lines to both on the S24.
 
-**Part B, build. Accept:**
+**Part B, build. Accept** (with Best chosen, except the first):
+- **Phone is untouched:** on a new install, after an update and with a damaged setting it is Phone, and no audio goes to the speech company.
+  A test proves that no request is made.
 - **Right words:** the chosen one passes 95 % clean, 90 % at 10 dB and 80 % at 5 dB, and no language is more than 5 points under the
   average. Of the names, 85 % at 10 dB. If none gets there, report the figures; the bar is not lowered to fit.
 - **Quick:** from the end of speech to the final text, median 1.0 s and 95th percentile 1.8 s, with audio fed at real speed. First live
@@ -70,12 +74,12 @@ others work in both.
   Android 11 cannot take recorded audio into its own recogniser, so that one can only help from the start of a turn. One turn never
   runs a command twice.
 - **Private:** audio leaves only between the wake phrase (or a tap) and the end of the sentence, never while she waits for her name.
-  Settings > Meg names the company it goes to, in plain words, with a switch back to the phone's own recogniser. Nothing is written
+  Beside Best, before it is tapped, Settings names the company it goes to and what is sent, in plain words. One tap goes back to Phone. Nothing is written
   to disk, and no log holds audio or words.
 - **Hints:** her name, app names and places from a fixed list only. The driver's contacts are not sent (see "For the owner"); names are
   matched on the unit by `ContactMatch`, in Latin and Devanagari.
 - **Cost:** shown in docs/VOICE.md with its sum, and the day's use is capped so that a stuck microphone cannot run up a bill.
-- **Settings:** the field for the switch is added with item 6.
+- **Settings:** the field for the choice, Phone by default, is added with item 6.
 - **Lite:** the same.
 
 **Cost to expect:** 40 turns a day of 8 s each is 2.7 hours a month. At the vendors' own list prices on 22 Dec 2026, name hints included:
@@ -361,7 +365,10 @@ Not specified yet; each was seen missing in the code. They move up as round 1 la
 
 Not to be built before an answer.
 
-0. **Your contacts' names as hints.** Hearing "Call Aarav" gets easier if the speech company is given your contacts' names. That sends
+- **Make Best the default for hearing?** Better recognition means that what you say after "Hey Meg", and anything else heard in the car
+  until you finish, goes to a speech company (ElevenLabs or Deepgram, whichever measures best), for about $1 to $2 a month. Until you say
+  yes it is a choice in Settings, off. You can try it there first.
+- **Your contacts' names as hints.** Hearing "Call Aarav" gets easier if the speech company is given your contacts' names. That sends
    names from your phone book off the unit, so it is not done. Item 0 reports the gain, measured with invented names. Yes or no?
 
 1. **Arrival time to a contact.** May Meg put your arrival time, or your live position, into a message you send yourself? The time
