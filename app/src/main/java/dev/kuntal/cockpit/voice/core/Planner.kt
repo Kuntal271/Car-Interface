@@ -156,6 +156,7 @@ object Planner {
     internal const val MAX_CHOICES = 3
 
     fun plan(cmd: MegCommand, ctx: PlanContext): Outcome {
+        ChatAsks.ask(cmd, ctx)?.let { return it }       // the chat model's command the driver did not say: asked first
         val r = Replies(ctx.lang)
         return when (cmd) {
             is MegCommand.OpenScreen -> Outcome.Done(listOf(Effect.OpenScreen(cmd.screen)), r.opened(cmd.screen))
