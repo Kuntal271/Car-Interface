@@ -20,7 +20,8 @@ internal object Negation {
 
     /**
      * Commands that are said with a "no" in them and mean something all the same: "don't play this again" (a dislike), "don't use apps
-     * while driving" (a setting), and the words of a message or a note ("tell Mom don't wait"). A new setting of that kind goes here.
+     * while driving" (a setting), "never go to
+     * standby" (a setting's choice), and the words of a message or a note ("tell Mom don't wait"). A new setting of that kind goes here.
      */
     fun meansIt(c: MegCommand): Boolean = when (c) {
         MegCommand.Cancel, is MegCommand.Message, is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget, is MegCommand.ScreenSwitch,

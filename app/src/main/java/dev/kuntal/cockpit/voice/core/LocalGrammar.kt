@@ -344,8 +344,8 @@ object LocalGrammar {
 
     /** A place, or null when it was cut off or names a screen. Home ("navigate home", "ghar chalo") is the place Maps has saved as Home. */
     private fun placeOrNull(raw: String): String? {
-        val q = raw.trim().removePrefix("the ").trim()
-        if (q == "home" || q == "ghar") return "home"
+        val q = raw.trim().removePrefix("the ").replaceFirst(BACK_TO, "").trim()
+        if (q == "home" || q == "ghar" || q == "घर") return "home"
         return q.takeIf { it.isNotEmpty() && it !in CUT_OFF && Screens.find(it) == null && !SpokenNames.manner(it) }
     }
 
@@ -439,6 +439,8 @@ private val MUSIC_CHALO = Regex("^chalo .*(?:gaana|gana|gaane|music|song|songs) 
 /** Home is a drive there when it is wished for; "go home" alone stays the cockpit's Home screen. Before [LocalGrammar.normalize] takes the wish. */
 private val RX_HOME_WISH = Regex("^(?:(?:hey |ok |okay )?meg,? )?(?:i (?:want|need|have|would like) to|i'd like to" +
     "|i wanna) go (?:back )?home[.!]?(?: now| please)?[.!]?$")
+/** "Wapas ghar chalo", "wapas office chalo": back to a place; the "wapas" is no part of its name. */
+private val BACK_TO = Regex("^(?:wapas|wapis|vapas|vapis|वापस) ")
 private val RX_ON_THE_MAP = Regex("^(?:google )?maps? (?:pe|par|mein|me) (.+?) (?:lagao|laga do|daalo|daal do|dalo|set karo|set kar do)$")
 private val CANCEL_WORDS = setOf("cancel", "stop", "never mind", "nevermind", "forget it", "rehne do", "rahne do", "chhodo", "chodo", "kuch nahi",
     "ruko", "रहने दो", "छोड़ो", "कुछ नहीं", "रुको")

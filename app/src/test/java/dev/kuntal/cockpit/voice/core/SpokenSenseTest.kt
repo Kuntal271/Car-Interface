@@ -37,6 +37,7 @@ class SpokenSenseTest {
         assertTrue(cmd("mom ko bolo ki khana mat banao") is MegCommand.Message)
         assertTrue(cmd("remember not to call mom") is MegCommand.Remember)
         assertEquals(MegCommand.Cancel, cmd("kuch nahi"))
+        for (s in listOf("standby never", "night colours never", "night colours kabhi nahi")) assertTrue("$s -> ${cmd(s)}", cmd(s) is MegCommand.SetPref)
     }
 
     @Test fun `a correction leaves names and titles alone`() {
@@ -89,5 +90,27 @@ class SpokenSenseTest {
         assertEquals(MegCommand.LogFuel(30.0, 3200, null), cmd("filled 30 litres for 3200"))
         assertEquals(MegCommand.MarkServiced(ServiceItems.OIL), cmd("oil change done"))
         assertEquals(MegCommand.OpenScreen("home"), cmd("go home"))
+    }
+
+    @Test fun `a service done some vague time ago is not done today`() {
+        for (s in listOf("oil change done ages ago", "oil change done nahi hua", "oil change not done")) assertTrue("$s -> ${cmd(s)}", cmd(s) !is MegCommand.MarkServiced)
+        assertTrue(cmd("oil change done last month") is MarkServicedOn)
+        assertEquals(MegCommand.MarkServiced(ServiceItems.OIL), cmd("oil change ho gaya"))
+    }
+
+    /** v46: the model answered in Devanagari, which is taken out; the full stop left behind is not an answer. */
+    @Test fun `v46 punctuation alone is no reply`() {
+        for (s in listOf("।", "मैं पीछे जा रही हूँ।", "...", "[warmly] ।", "?!")) assertNull(s, MegBrain.reply(s))
+        assertEquals("Theek hai.", MegBrain.reply("Theek hai.")?.text)
+        assertEquals("42", MegBrain.reply("42")?.text)
+    }
+
+    /** v47: "back" in front of a place is not the place's name, and alone it still goes back. */
+    @Test fun `v47 wapas ghar is the way home`() {
+        assertEquals(MegCommand.Navigate("home"), cmd("wapas ghar chalo"))
+        assertEquals(MegCommand.Navigate("office"), cmd("wapas office chalo"))
+        assertEquals(MegCommand.Navigate("home"), cmd("वापस घर चलो"))
+        assertEquals(MegCommand.Close(CloseWhat.Back), cmd("wapas chalo"))
+        assertEquals(MegCommand.Close(CloseWhat.Back), cmd("wapas jao"))
     }
 }
