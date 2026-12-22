@@ -68,6 +68,10 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
          */
         fun of(ctx: Context): OpenMaps = of(ctx) { TtsNavSpeaker(it) }
 
+        /** The drive a restart cut short, without starting the map engine to find out. Reads the disk: not on the main thread. */
+        fun unfinished(ctx: Context): dev.kuntal.cockpit.data.Destination? =
+            NavStore(ctx.applicationContext.getSharedPreferences("opennav", Context.MODE_PRIVATE), System::currentTimeMillis).resume()
+
         /** The same, speaking through [speaker] instead of the phone's TextToSpeech (tests). */
         internal fun of(ctx: Context, speaker: (Context) -> NavSpeaker): OpenMaps = synchronized(this) {
             val app = ctx.applicationContext

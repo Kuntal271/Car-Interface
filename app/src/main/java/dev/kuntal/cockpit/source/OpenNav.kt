@@ -292,6 +292,7 @@ internal class NavStore(private val prefs: SharedPreferences?, private val wall:
         val to = decode(read { p.getString(KEY_TO, null) })
         val age = wall() - (read { p.getLong(KEY_TO_AT, 0L) } ?: 0L)
         if (to != null && age in 0..RESUME_MS) return to
+        if (age < 0) return null                     // the unit's clock is not set yet after the power cut: how old it is cannot be told, so it is kept
         save(null)
         return null
     }
