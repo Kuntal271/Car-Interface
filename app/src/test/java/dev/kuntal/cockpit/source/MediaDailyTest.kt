@@ -59,8 +59,12 @@ class MediaDailyTest {
     private val audio get() = shadowOf(ctx.getSystemService(AudioManager::class.java))
     private fun access(granted: Boolean) = notifications.setNotificationListenerAccessGranted(listener, granted)
 
-    @Before fun clean() { ShadowMediaSessionManager.reset(); access(true); audio.setIsMusicActive(false); audio.clearDispatchedMediaKeyEvents() }
-    @After fun quiet() { audio.setIsMusicActive(false) }
+    @Before fun clean() { ShadowMediaSessionManager.reset(); access(true); sounds(); audio.clearDispatchedMediaKeyEvents() }
+    @After fun quiet() { sounds() }
+
+    /** What is playing on the unit now, by audio usage (a player's music is USAGE_MEDIA; Meg's voice USAGE_ASSISTANT). */
+    private fun sounds(vararg usage: Int) =
+        audio.setActivePlaybackConfigurationsFor(usage.map { android.media.AudioAttributes.Builder().setUsage(it).build() })
 
     private fun ytm(meta: MediaMetadata? = YtmFixtures.song(), state: PlaybackState? = YtmFixtures.state()) =
         FakePlayer.of(ctx, YtmFixtures.YTM, meta, state)
@@ -248,9 +252,17 @@ class MediaDailyTest {
         access(false)
         val m = source(ytm())
         assertTrue(m.needsAccess); assertNull(m.state.value)
-        audio.setIsMusicActive(true)
+        sounds(android.media.AudioAttributes.USAGE_MEDIA)
         assertTrue(say("pause", m)); assertTrue(say("next song", m))
         assertEquals(listOf(KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_NEXT), keys())
+    }
+
+    @Test fun `Meg's own voice is not music, so a pause to nobody is still not claimed`() = runTest {
+        access(false)
+        val m = source()
+        sounds(android.media.AudioAttributes.USAGE_ASSISTANT, android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+        assertFalse(say("pause", m))
+        assertTrue(keys().isEmpty())
     }
 
     @Test fun `access not given, nothing playing, play goes out as a media key, which resumes the app that played last`() = runTest {
@@ -266,7 +278,7 @@ class MediaDailyTest {
         assertTrue(say("pause", m))
         access(false); m.onForeground(); runCurrent()
         assertTrue(m.needsAccess); assertNull("the old player is not shown any more", m.state.value)
-        audio.setIsMusicActive(true)
+        sounds(android.media.AudioAttributes.USAGE_MEDIA)
         assertTrue(say("next song", m))
         assertEquals(listOf("pause"), p.transport)
         assertEquals(listOf(KeyEvent.KEYCODE_MEDIA_NEXT), keys())

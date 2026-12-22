@@ -47,6 +47,9 @@ class MegEffects(
     /** Where the map's answer goes (the controller): the place, whether the map found it, and whether it searched at all. Main thread. */
     var mapAnswer: (String, Boolean, Boolean) -> Unit = { _, _, _ -> }
 
+    /** A play was sent this turn: her "Playing." waits until music is heard (PlayWait, team media). Read and cleared by the controller. */
+    var startingMusic = false
+
     /** A route the cockpit's map is taking while Android keeps Cockpit behind another app; null when it is on screen. */
     var behind: String? = null
 
@@ -81,7 +84,7 @@ class MegEffects(
         is Effect.StepVolume -> withHost(r) { it.stepVolume(e.step); null }
         is Effect.Mute -> withHost(r) { it.mute(e.on); null }
         // No media session (nothing started yet, or the app is gone): "I couldn't open the music player" read as if the unit had none.
-        is Effect.Media -> if (host()?.media(e.op) == true) null else r.noPlayer()
+        is Effect.Media -> if (host()?.media(e.op) == true) { startingMusic = e.op == dev.kuntal.cockpit.voice.core.MediaOp.Play; null } else r.noPlayer()
         is Effect.Control -> withHost(r) { if (it.control(e.ctl)) null else r.controlUnsupported() }
         else -> null
     }

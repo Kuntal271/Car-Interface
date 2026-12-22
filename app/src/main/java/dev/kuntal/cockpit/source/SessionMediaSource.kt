@@ -98,7 +98,13 @@ class SessionMediaSource(context: Context) : MediaSource {
     override fun playPause() { if (watcher.controller == null) key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) else toggle() }
     override val keyFallback: Boolean get() = watcher.controller == null
     override val sessionsUnavailable: Boolean get() = !watcher.declared
-    override fun soundPlaying(): Boolean = runCatching { audio?.isMusicActive == true }.getOrDefault(false)
+    // Media audio from a player only: isMusicActive also counts Meg's own voice and the turn prompts, so while she answered a
+    // "pause" with no session to see, the pause was claimed done to nobody.
+    override fun soundPlaying(): Boolean = runCatching {
+        audio?.activePlaybackConfigurations.orEmpty().any {
+            it.audioAttributes.usage == android.media.AudioAttributes.USAGE_MEDIA || it.audioAttributes.usage == android.media.AudioAttributes.USAGE_UNKNOWN
+        }
+    }.getOrDefault(false)
 
     private val audio = context.getSystemService(AudioManager::class.java)
     /** A media key press (down and up), as a headset or steering-wheel button sends it. */

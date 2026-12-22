@@ -211,6 +211,10 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             override fun later(says: String) { if (canAnnounce) announce("Maps", says, Mood.Warm) else life.mapNotice = says }
         })
     }
+    /** "Play": her "Playing." waits until music is heard, else YouTube Music opens or she says nothing started (team media). */
+    private val plays by lazy {
+        PlayWait(life.main, ctx, { life.turn }, { p -> told(p.out, null, p.heard, p.lang, p.talk) }, { h, s, l -> life.finishWith(h, s, l) })
+    }
     private var question: Question? = null
     /** The rest of a several-part request, carried out once [question] is answered. */
     private var after: List<MegCommand> = emptyList()
@@ -463,6 +467,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         if (problem == null && out.effects.any { it is Effect.Call }) watchTheCall()
         val place = effects.lookingUp
         if (place != null && problem == null) { maps.await(MapWait.Pending(life.turn, place, out, heard, lang, talk)); return }
+        val playing = effects.startingMusic.also { effects.startingMusic = false }
+        if (playing && problem == null) { plays.await(MapWait.Pending(life.turn, "", out, heard, lang, talk)); return }
         effects.lookingUp = null
         told(out, problem, heard, lang, talk)
     }
