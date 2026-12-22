@@ -19,8 +19,18 @@ class SentenceEndTest {
     }
 
     @Test fun aWholeCommandDoesNotWaitLong() {
-        assertEquals(Next.Done("Next song."), hear(Heard("Next song.", 900, 1_000), Heard("Next song.", 900, 1_700)).last())
+        assertEquals(Next.Done("Next song."), hear(Heard("Next song.", 900, 1_000), Heard("Next song.", 900, 1_420)).last())
         assertTrue(SentenceEnd.waitMs("volume 12") < SentenceEnd.waitMs("navigate to MG Road"))
+    }
+
+    /** Nothing can follow these; a name, or the first word of a longer command, may go on. */
+    @Test fun onlySureCommandsEndSoon() {
+        listOf("volume up", "go back", "navigate home", "ghar chalo", "gaana badlo", "stop navigation", "next song and volume up", "kitna petrol bacha hai").forEach {
+            assertEquals(it, SentenceEnd.WHOLE_MS, SentenceEnd.waitMs(it))
+        }
+        listOf("navigate to MG Road", "call Rahul", "play Kesariya", "remember I parked on level 3", "play", "stop", "next song and call Rahul").forEach {
+            assertTrue(it, SentenceEnd.waitMs(it) >= SentenceEnd.OPEN_MS)
+        }
     }
 
     @Test fun halfASentenceWaitsForTheRest() {

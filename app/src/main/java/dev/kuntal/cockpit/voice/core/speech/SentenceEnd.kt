@@ -1,8 +1,10 @@
 package dev.kuntal.cockpit.voice.core.speech
 
+import dev.kuntal.cockpit.voice.core.CloseWhat
 import dev.kuntal.cockpit.voice.core.LocalGrammar
 import dev.kuntal.cockpit.voice.core.MediaOp
 import dev.kuntal.cockpit.voice.core.MegCommand
+import dev.kuntal.cockpit.voice.core.TaskSpecs
 import dev.kuntal.cockpit.voice.core.Unfinished
 
 /** What the recogniser made of the first [audioMs] of a listen: the words, and where in the audio the last of them ended. */
@@ -34,9 +36,12 @@ class SentenceEnd(private val startMs: Int = 0) {
         val wait = waitMs(h.text)
         return when {
             h.audioMs - quietSince >= wait || h.audioMs - startMs >= LONGEST_MS -> Next.Done(h.text)
-            // Once she is quiet the next answer that matters is the one that can end it; until then, often enough for live words.
-            h.audioMs - quietSince >= PAUSE_MS -> Next.At((quietSince + wait).coerceIn(h.audioMs + SHORTEST_STEP_MS, h.audioMs + LONGEST_STEP_MS))
-            else -> Next.At(h.audioMs + STEP_MS)
+            // Once they are quiet the next answer that matters is the one that can end it; until then, often enough for live words, and
+            // sooner for a sentence that may end sooner.
+            else -> {
+                val step = if (h.audioMs - quietSince >= PAUSE_MS) LONGEST_STEP_MS else STEP_MS
+                Next.At((quietSince + wait).coerceIn(h.audioMs + SHORTEST_STEP_MS, h.audioMs + step))
+            }
         }
     }
 
@@ -68,10 +73,27 @@ class SentenceEnd(private val startMs: Int = 0) {
             "mujhe jaana hai", "mujhe jana hai", "jaana hai", "jana hai", "le chalo", "mujhe le chalo", "play song", "play a song by",
         )
 
-        private fun isWhole(text: String): Boolean = when (val c = LocalGrammar.parse(text)?.command) {
-            is MegCommand.Volume, is MegCommand.Mute, is MegCommand.Control, is MegCommand.OpenScreen, MegCommand.StopNavigation -> true
-            // "play", then a breath, then the song: resuming what was on is not certain yet.
+        /**
+         * A sure command: the grammar has all of it, and it carries no name or free words that could go on ("navigate to MG Road" ...
+         * "metro station"). Never one word alone: "stop", "play" and "next" are also how longer ones begin, and "Navigation" was what the
+         * first second of "Navigate to Marathahalli" came out as.
+         */
+        private fun isWhole(text: String): Boolean {
+            if (' ' !in LocalGrammar.normalize(text)) return false
+            return LocalGrammar.parse(text)?.command?.let(::isSure) == true
+        }
+
+        private fun isSure(c: MegCommand): Boolean = when (c) {
+            is MegCommand.Multi -> c.parts.all(::isSure)
+            is MegCommand.Navigate -> c.query == "home"
+            is MegCommand.Close -> c.what !is CloseWhat.App
+            is MegCommand.ShowApp -> c.pkg != TaskSpecs.YOUTUBE            // "open YouTube" ... "Music"
             is MegCommand.Media -> c.op != MediaOp.Play
+            is MegCommand.Volume, is MegCommand.Mute, is MegCommand.Control, is MegCommand.OpenScreen, is MegCommand.OpenSettings,
+            is MegCommand.CarQuery, is MegCommand.Clock, is MegCommand.TripAsk, is MegCommand.MediaQuery,
+            is MegCommand.Cockpit, is MegCommand.SetPref, is MegCommand.ResetTrip,
+            MegCommand.StopNavigation, MegCommand.FuelReport, MegCommand.CarHealth, MegCommand.ServiceReport, MegCommand.DriveReport,
+            MegCommand.Identity, MegCommand.ReadScreen -> true
             else -> false
         }
 
@@ -81,7 +103,7 @@ class SentenceEnd(private val startMs: Int = 0) {
         const val STEP_MS = 600                     // new audio between two answers while the driver talks
         const val FIRST_MS = 800                    // audio before the first: shorter bits are guessed at ("Navigate" came as "Nothing")
         const val NOTHING_MS = 6_000                // no word at all in this long: nobody is talking to her
-        const val WHOLE_MS = 700
+        const val WHOLE_MS = 500
         const val OPEN_MS = 1_400
         const val SCRAP_MS = 2_200
         const val UNFINISHED_MS = 3_000

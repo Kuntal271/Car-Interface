@@ -13,6 +13,7 @@ import dev.kuntal.cockpit.voice.core.AudioRing
 import dev.kuntal.cockpit.voice.core.WakeCheck
 import dev.kuntal.cockpit.voice.core.WakeOption
 import dev.kuntal.cockpit.voice.core.WakePhrase
+import dev.kuntal.cockpit.voice.core.speech.WakeSpan
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import org.vosk.Recognizer
@@ -143,6 +144,7 @@ class WakeMic(
         private var buffers = 0L             // buffers read so far: the clock for [lastCandidate]
         private var lastCandidate = -1L      // when the grammar pass last proposed the phrase
         private var repeated = false         // this candidate came soon after another: the driver is saying it again
+        private var saidFrom: Int? = null    // where in the ring the wake phrase began, when known
         private var proposed: WakeOption? = null   // the phrase the grammar pass last proposed
 
         fun feed(buf: ShortArray, n: Int): Boolean {
@@ -178,15 +180,20 @@ class WakeMic(
             confirmIn = CONFIRM_AFTER_BUFFERS
         }
 
-        /** The end of what was heard: the wake phrase and the 0.8 s since, not the talk before it. */
-        fun said(): ShortArray = ring.snapshot().let { it.copyOfRange(maxOf(0, it.size - SAID_SAMPLES), it.size) }
+        /**
+         * The wake phrase and what was said since, not the talk before it. Where the phrase began is known when the free-form pass
+         * heard it; a wake it did not hear (the phrase said twice, [candidate]) keeps the last 1.6 s: 0.8 s since the hit, 0.8 s for it.
+         */
+        fun said(): ShortArray = ring.snapshot().let { it.copyOfRange((saidFrom ?: (it.size - SAID_SAMPLES)).coerceIn(0, it.size), it.size) }
 
         /** The full recogniser's verdict on the last [RING_SAMPLES] of audio: did someone really say the wake phrase? */
         private fun confirmed(): Boolean {
             r.full.reset()
             val audio = ring.snapshot()
             r.full.acceptWaveForm(audio, audio.size)
-            val words = WakeCheck.textOf(r.full.finalResult)
+            val json = r.full.finalResult
+            val words = WakeCheck.textOf(json)
+            saidFrom = WakeSpan.startMs(json, phrases)?.let { it * SAMPLES_PER_MS - MARGIN_SAMPLES }
             val by = WakePhrase.confirmedBy(words, phrases) ?: proposed?.takeIf { repeated }
             check.update { it.copy(heard = words.ifEmpty { "nothing clear" }, woke = by != null, by = by?.label) }
             return by != null
@@ -197,7 +204,9 @@ class WakeMic(
         const val SAMPLE_RATE = 16_000                         // what the small Vosk models are trained on
         private const val BUFFER_SAMPLES = SAMPLE_RATE / 5     // 0.2 s per read, as SpeechService used
         private const val RING_SAMPLES = SAMPLE_RATE * 3       // 3 s: the phrase and a little before it
-        private const val SAID_SAMPLES = SAMPLE_RATE * 8 / 5   // 1.6 s: 0.8 s since the quick hit, and 0.8 s for the phrase itself
+        private const val SAID_SAMPLES = SAMPLE_RATE * 8 / 5   // 1.6 s
+        private const val SAMPLES_PER_MS = SAMPLE_RATE / 1_000
+        private const val MARGIN_SAMPLES = SAMPLE_RATE / 20    // 50 ms: the start is found that exactly
         private const val CONFIRM_AFTER_BUFFERS = 3            // 0.6 s more after the quick hit, so the name is not cut off
         private const val REPEAT_MIN_BUFFERS = 4L              // 0.8 s: the same "Hey Meg" proposed twice is not a repeat
         private const val REPEAT_MAX_BUFFERS = 20L             // 4 s
