@@ -41,27 +41,33 @@ object CopyFormat {
     fun read(size: Long, text: () -> String): Read {
         if (size > MAX_BYTES) return Read.Bad(Why.TooBig)
         val all = text()
-        val lines = all.split('\n')
-        val head = lines.firstOrNull()?.split(' ')
-        if (head == null || head.size != 2 || head[0] != MAGIC) return Read.Bad(Why.Foreign)
-        val version = head[1].toIntOrNull() ?: return Read.Bad(Why.Foreign)
-        if (version > VERSION) return Read.Bad(Why.Newer)
         val endAt = all.lastIndexOf("\n$END")
-        if (endAt < 0) return Read.Bad(Why.Cut)
-        val body = all.substring(0, endAt + 1)
-        if (all.substring(endAt + 1 + END.length).trim() != sha(body)) return Read.Bad(Why.Cut)
-        return parse(body.split('\n'))
+        val body = if (endAt < 0) null else all.substring(0, endAt + 1)
+        val why = refused(all, body, endAt)
+        return if (why != null || body == null) Read.Bad(why ?: Why.Cut) else parse(body.split('\n'))
+    }
+
+    /** Why [all] is not taken, or null: not ours, from a newer version, or cut (no end line, or a checksum that does not match). */
+    private fun refused(all: String, body: String?, endAt: Int): Why? {
+        val head = all.substringBefore('\n').split(' ')
+        val version = head.getOrNull(1)?.toIntOrNull()
+        return when {
+            head.size != 2 || head[0] != MAGIC || version == null -> Why.Foreign
+            version > VERSION -> Why.Newer
+            body == null || all.substring(endAt + 1 + END.length).trim() != sha(body) -> Why.Cut
+            else -> null
+        }
     }
 
     private fun parse(lines: List<String>): Read {
         val from = lines.getOrNull(1)?.removePrefix("from ").orEmpty()
         val sections = LinkedHashMap<String, MutableList<String>>()
-        var current: MutableList<String>? = null
+        var current: String? = null
         for (l in lines.drop(2)) {
             when {
-                l.startsWith(SECTION) -> current = sections.getOrPut(l.removePrefix(SECTION)) { mutableListOf() }
-                l.isEmpty() && current == null -> Unit
-                else -> current?.add(unescape(l))
+                l.startsWith(SECTION) -> current = l.removePrefix(SECTION).also { sections.getOrPut(it) { mutableListOf() } }
+                current == null -> Unit
+                else -> sections.getValue(current).add(unescape(l))
             }
         }
         // the body ends with a newline: the split leaves one empty line at the end of the last section

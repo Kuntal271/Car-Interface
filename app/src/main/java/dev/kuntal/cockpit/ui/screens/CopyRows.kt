@@ -22,6 +22,7 @@ import dev.kuntal.cockpit.CockpitCopyIo
 import dev.kuntal.cockpit.data.CopyFormat
 import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.SettingRow
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,17 +40,17 @@ private sealed interface CopyState {
  * changes nothing and says why. Nothing is sent anywhere.
  */
 @Composable
-internal fun CopyRows(y: Int) = Box(Modifier.fillMaxSize()) {
+internal fun CopyRows(y: Int, io: CoroutineDispatcher = Dispatchers.IO) = Box(Modifier.fillMaxSize()) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext as Application
     val scope = rememberCoroutineScope()
     var saved by remember { mutableStateOf<String?>(null) }
     var state by remember { mutableStateOf<CopyState>(CopyState.Idle) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) scope.launch { saved = withContext(Dispatchers.IO) { save(app, uri) } }
+        if (uri != null) scope.launch { saved = withContext(io) { save(app, uri) } }
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch { state = withContext(Dispatchers.IO) { read(app, uri) } }
+        if (uri != null) scope.launch { state = withContext(io) { read(app, uri) } }
     }
     SettingRow(X, y, "Save a copy", saved ?: "Anyone with the file can read it: it holds your places and notes") {
         PillBtn(0, 0, BTN_W, "Save", { save.launch("cockpit-copy.txt") }, size = BTN_TEXT)
@@ -64,7 +65,7 @@ internal fun CopyRows(y: Int) = Box(Modifier.fillMaxSize()) {
             is CopyState.Ready -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PillBtn(0, 0, SMALL_W, "Cancel", { state = CopyState.Idle }, size = BTN_TEXT)
                 PillBtn(0, 0, SMALL_W, "Add", {
-                    scope.launch { state = CopyState.Said(withContext(Dispatchers.IO) { "Added " + CockpitCopyIo.bringIn(app, s.copy).said() }) }
+                    scope.launch { state = CopyState.Said(withContext(io) { "Added " + CockpitCopyIo.bringIn(app, s.copy).said() }) }
                 }, size = BTN_TEXT, primary = true)
             }
             else -> PillBtn(0, 0, BTN_W, "Open", { open.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) }, size = BTN_TEXT)
@@ -88,7 +89,7 @@ private fun read(ctx: Context, uri: Uri): CopyState = try {
         is CopyFormat.Read.Bad -> CopyState.Said("Not taken: " + why(read.why))
     }
 } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-    CopyState.Said("Not taken: the file could not be read")
+    CopyState.Said("Not taken: the file could not be read (${e.javaClass.simpleName})")
 }
 
 internal fun why(w: CopyFormat.Why) = when (w) {

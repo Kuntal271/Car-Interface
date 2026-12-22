@@ -80,7 +80,7 @@ object CockpitCopyIo {
     }
 
     /** The copy's sections as scratch files read by each store's own parser; deleted afterwards. */
-    private class Scratch(dir: File, ok: CopyFormat.Read.Ok) {
+    private class Scratch(private val dir: File, private val ok: CopyFormat.Read.Ok) {
         private fun file(name: String, section: String) =
             File(dir, name).apply { TextFiles.write(this, ok.sections[section].orEmpty().joinToString("") { "$it\n" }) }
         val trips = FileTripStore(file(TRIPS, "trips"), maxTrips = Int.MAX_VALUE)
