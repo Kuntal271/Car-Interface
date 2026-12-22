@@ -237,6 +237,8 @@ object Planner {
             is MegCommand.AskPref -> PrefPlan.ask(cmd.key, ctx.settings(), ctx.lang)
             is MegCommand.EditHome -> HomePlan.plan(cmd, ctx.settings()?.home, ctx.carData, if (cmd.op == HomeOp.Reset) emptyList() else ctx.apps(), ctx.lang)
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
+            // Her last words live in the controller, which answers this before planning; here (a chat's own act) there is nothing to add.
+            MegCommand.SayAgain -> Outcome.Pass(r.notSure())
             // "Yes", "the second one" with no question asked: most likely an answer to something she said in the chat.
             MegCommand.Yes, is MegCommand.Pick -> Outcome.Pass(r.notSure())
             // Screen control runs outside the planner (MegScreen); planned, there is no screen to work.

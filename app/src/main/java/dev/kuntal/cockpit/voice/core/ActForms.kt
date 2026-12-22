@@ -108,7 +108,7 @@ object ActForms {
         is MegCommand.ResetTrip,
         is MegCommand.MarkServiced, is MarkServicedOn -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
-        MegCommand.AskDestination, is MegCommand.TripAsk, is MegCommand.MediaQuery -> null
+        MegCommand.SayAgain, MegCommand.AskDestination, is MegCommand.TripAsk, is MegCommand.MediaQuery -> null
     }
 
     /** Other apps: screen control's settings (team settings) and Meg reading or working the app in front (team meg). */

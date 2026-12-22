@@ -63,7 +63,8 @@ class GrammarHijackTest {
         assertEquals(PlayMusic("arijit"), cmd("arijit lagao"))
         // No song named at all: the search was for a song called "ek".
         assertNull(cmd("ek gaana sunao"))
-        assertNull(cmd("koi gaana bajao"))
+        // "Koi gaana bajao" is any music now (qa-drive round 2, item 23): the player goes on, as for "play some music"
+        assertEquals(dev.kuntal.cockpit.voice.core.MegCommand.Media(dev.kuntal.cockpit.voice.core.MediaOp.Play), cmd("koi gaana bajao"))
     }
 
     @Test fun hinglishAurJoinsTwoCommands() {
