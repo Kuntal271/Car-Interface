@@ -23,8 +23,25 @@ data class LatLon(val lat: Double, val lon: Double) {
 }
 
 /** Where the car is: a position, and its heading and speed when the GPS knows them. */
-data class GeoFix(val lat: Double, val lon: Double, val bearing: Float? = null, val speedMps: Float? = null) {
+data class GeoFix(
+    val lat: Double,
+    val lon: Double,
+    val bearing: Float? = null,
+    val speedMps: Float? = null,
+    /** When it was taken, on the elapsed-realtime clock in ms; null when unknown (then it counts as current). */
+    val atMs: Long? = null,
+) {
     val at: LatLon get() = LatLon(lat, lon)
+
+    /**
+     * Older than [STALE_MS] at [nowMs]: the GPS has not been heard from (a tunnel, a basement), so its position and speed are not
+     * where the car is now (drive findings 3 and 8).
+     */
+    fun stale(nowMs: Long): Boolean = atMs != null && nowMs - atMs > STALE_MS
+
+    companion object {
+        const val STALE_MS = 10_000L
+    }
 
     /** Moving fast enough for the GPS heading to mean something: the map turns heading-up only then. */
     val moving: Boolean get() = (speedMps ?: 0f) > MapMath.MOVING_MPS && bearing?.isFinite() == true

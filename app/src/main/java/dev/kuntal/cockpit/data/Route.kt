@@ -181,7 +181,8 @@ object Manoeuvres {
         val side = modifier?.substringAfterLast(' ')?.takeIf { it == "left" || it == "right" }
         return when (type) {
             "depart" -> if (road.isBlank()) "Head off along the route" else "Head along ${road.trim()}"
-            "arrive" -> if (side == null) "You have arrived" else "Your destination is on the $side"
+            // "You have arrived" is for the arrival itself, not the whole last stretch before it (drive finding 19)
+            "arrive" -> if (side == null) "Your destination is ahead" else "Your destination is on the $side"
             in ROUNDABOUTS -> if (exit != null && exit > 0) "At the roundabout, take the ${ordinal(exit)} exit$onto" else "Enter the roundabout$onto"
             "exit roundabout", "exit rotary" -> "Exit the roundabout$onto"
             "fork", "merge", "on ramp", "off ramp" -> joining(type, side, onto)

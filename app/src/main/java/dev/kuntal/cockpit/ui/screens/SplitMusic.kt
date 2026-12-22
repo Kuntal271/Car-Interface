@@ -38,12 +38,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 @Composable
 internal fun MusicSide(media: MediaSource?, grantAccess: () -> Unit, openMusic: () -> Unit, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize()) {
     val p = LocalPalette.current
-    Row(Modifier.at(28, 26), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Ic.Music, 22, p.dim)
-        Txt("YouTube Music", 19, 23, p.dim, weight = FontWeight.SemiBold)
-    }
     val none = remember { MutableStateFlow<MediaState?>(null) }
     val st = (media?.state ?: none).collectAsStateWithLifecycle()
+    // The player that plays names the card (a passenger's Spotify is not "YouTube Music"); before any plays, the app it opens
+    val app by remember { derivedStateOf { st.value?.app?.takeIf { it.isNotBlank() && st.value?.track != null } ?: "YouTube Music" } }
+    Row(Modifier.at(28, 26), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Ic.Music, 22, p.dim)
+        Txt(app, 19, 23, p.dim, weight = FontWeight.SemiBold, maxLines = 1)
+    }
     val hasTrack by remember { derivedStateOf { st.value?.track != null } }
     val noAccess = remember { MutableStateFlow(false) }
     val access by (media?.accessNeeded ?: noAccess).collectAsStateWithLifecycle()
@@ -76,6 +78,12 @@ private fun Track(st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
         Txt(title, 44, 46, p.text, Modifier.width(328.dp), cond, FontWeight.SemiBold, maxLines = 3)
     }
     LiveTxt({ st.value?.track?.artist.orEmpty() }, 24, 28, p.dim, Modifier.at(28, 236).width(328.dp), cond, FontWeight.SemiBold)
+    // A live stream has no length: "Live" in place of 0:00 and 0:00, as Home and Media say (drive finding 16)
+    val live by remember { derivedStateOf { (st.value?.track?.durationSec ?: 0) <= 0 } }
+    if (live) {
+        Txt("Live", 19, 23, p.cyan, Modifier.at(28, 314), cond, FontWeight.SemiBold)
+        return@Box
+    }
     SegSlider(28, 292, 328, 10, 30, frac = { st.value?.progress?.toFloat() ?: 0f })
     LiveTxt({ MediaFmt.clock(st.value?.positionSec ?: 0) }, 19, 23, p.dim, Modifier.at(28, 314), cond, tnum = true)
     LiveTxt(

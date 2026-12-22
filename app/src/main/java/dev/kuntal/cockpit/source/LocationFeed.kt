@@ -112,7 +112,7 @@ class LocationFeed(ctx: Context) {
         } else if (lastGps != null && l.elapsedRealtimeNanos - lastGps < GPS_FRESH_NS) return   // GPS wins while fresh
         // A speed that is not a number would slip past the typing lock (NaN is never "faster than"): no speed is the honest answer.
         val speed = l.speed.takeIf { l.hasSpeed() && it.isFinite() && it >= 0f }
-        _fix.value = GeoFix(l.latitude, l.longitude, l.bearing.takeIf { l.hasBearing() && it.isFinite() }, speed)
+        _fix.value = GeoFix(l.latitude, l.longitude, l.bearing.takeIf { l.hasBearing() && it.isFinite() }, speed, l.elapsedRealtimeNanos / NANOS_PER_MS)
     }
 
     companion object {
