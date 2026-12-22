@@ -46,14 +46,10 @@ object ParkingTalk {
     /** "Where did I park": the noted spot with its note, or null for any other note question (the notes answer it). */
     fun recall(cmd: MegCommand.Recall, ctx: PlanContext): Outcome? {
         if (cmd.query != MemoryPhrases.PARK) return null
-        val spot = ctx.parked()
+        // no spot (no trip yet, or no fresh fix when it ended): her notes answer, or "you haven't told me" as before
+        val spot = ctx.parked() ?: return null
         val note = Memory.find(ctx.memos(), MemoryPhrases.PARK).firstOrNull()
         val m = MemoryReplies(ctx.lang)
-        if (spot == null) {
-            return note?.let { Outcome.Say(m.recall(it, ctx.nowMs())) }
-                ?: Outcome.Say(t(ctx.lang, "I don't know where you parked: there was no GPS position when the last drive ended.",
-                    "Pata nahi gaadi kahan park hui: pichhli drive khatam hui tab GPS position nahi thi."))
-        }
         // a note about parking newer than the spot is what the driver added there ("level 3"): said first
         val first = note?.takeIf { it.atMs >= spot.atMs }
             ?.let { Memory.toYou(it.text, ctx.lang).replaceFirstChar { c -> c.uppercase(Locale.US) } + ". " }.orEmpty()

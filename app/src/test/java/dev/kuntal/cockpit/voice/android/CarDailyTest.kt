@@ -308,7 +308,7 @@ class CarDailyTest {
         assertTrue(r, r.startsWith("You parked 25 minutes ago, 270 metres from here."))
         say("forget where I parked")
         assertNull(store.get())
-        assertTrue(say("where did I park").startsWith("I don't know where you parked"))
+        assertTrue(say("where did I park").startsWith("You haven't told me where you parked"))
     }
 
     // ---- drives ---------------------------------------------------------------------------------------------------------

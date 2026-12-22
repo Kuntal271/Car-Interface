@@ -39,7 +39,7 @@ class ParkingTalkTest {
     }
 
     @Test fun `with no spot she says she doesn't know, or reads the note when there is one`() {
-        assertTrue((say("where did I park", ctx(parked = null)) as Outcome.Say).says.startsWith("I don't know where you parked"))
+        assertTrue((say("where did I park", ctx(parked = null)) as Outcome.Say).says.startsWith("You haven't told me where you parked"))
         val note = Memo(1, now - 30 * 60_000L, "i parked on level 3")
         assertTrue((say("where did I park", ctx(parked = null, memos = listOf(note))) as Outcome.Say).says.contains("level 3"))
     }
