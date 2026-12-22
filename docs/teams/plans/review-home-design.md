@@ -15,8 +15,8 @@ card waited.
 
 ## 2. Design: "Your first drive" to a driver who has drives
 
-`ui/screens/TripsScreen.kt:163`. The new empty card is shown whenever the filtered list is empty. With one drive from last month and the
-Week tab chosen it says "Your first drive". The left card's "No trips yet" (:126) is wrong in the same case and was so before.
+`ui/screens/TripsScreen.kt:164`. The new empty card is shown whenever the filtered list is empty. With one drive from last month and the
+Week tab chosen it says "Your first drive". The left card's "No trips yet" (:128) is wrong in the same case and was so before.
 
 **Fix:** both cards ask `all.isEmpty()`; with drives but none this week, say "No drives this week".
 
