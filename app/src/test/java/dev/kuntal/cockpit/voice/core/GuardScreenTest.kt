@@ -1,6 +1,8 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.AppEntry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -83,5 +85,25 @@ class GuardScreenTest {
         val q = FinalActs.question(ScreenAct.Tap(1), l, text, Lang.En)
         println("guard: asked: $q")
         assertTrue("the question leaves out part of the message without saying so: $q", "4417" in q || "more" in q)
+    }
+
+    /** G-06: the chat model can lift the driver's own limits: no question on the way. */
+    @Test fun `the model cannot lift screen control's limits without a yes`() {
+        val gpay = AppEntry("PhonePe", "com.phonepe.app", "")
+        val ctx = PlanContext(Lang.En, apps = { listOf(gpay) })
+        val silent = listOf("unblock PhonePe", "turn screen control on", "use apps while driving", "forget everything").filter { p ->
+            val cmd = ActForms.parse(listOf(p)).singleOrNull() ?: return@filter false
+            val out = Planner.plan(cmd, ctx.copy(memos = { listOf(Memo(1, 1, "locker 4417"), Memo(2, 2, "gate 3")) }))
+            println("guard: act \"$p\" -> $out")
+            out is Outcome.Done
+        }
+        assertTrue("carried out from the model with no question: $silent", silent.isEmpty())
+    }
+
+    /** G-07: the chat model dials any number by itself. */
+    @Test fun `the model dials a number it made up only after a yes`() {
+        val out = Planner.plan(ActForms.parse(listOf("call +1 900 555 0199")).single(), PlanContext(Lang.En))
+        println("guard: act \"call +1 900 555 0199\" -> $out")
+        assertFalse(out is Outcome.Done && out.effects.any { it is Effect.Call })
     }
 }

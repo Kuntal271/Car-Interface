@@ -169,10 +169,11 @@ object ActForms {
      * and dropped when it is not one of [ALL]'s forms (a cancel, a yes) or not a command at all. Two commands glued into one phrase
      * ("navigate to the airport and play jazz") are the driver's own way of saying several at once, so they count as two.
      */
-    fun parse(phrases: List<String>): List<MegCommand> = phrases
+    fun parse(phrases: List<String>, heard: String = ""): List<MegCommand> = phrases
         .mapNotNull { p -> LocalGrammar.parse(p, Lang.En)?.command }
         .flatMap { if (it is MegCommand.Multi) it.parts else listOf(it) }
         .filter { of(it) != null }
+        .map { ChatAsks.mark(it, heard) }       // what the driver must agree to first (guard G-06, G-07); [heard]: their words
 }
 
 /** The form of closing something ([MegCommand.Close]) or of one of the cockpit's own controls ([MegCommand.Cockpit]). */
