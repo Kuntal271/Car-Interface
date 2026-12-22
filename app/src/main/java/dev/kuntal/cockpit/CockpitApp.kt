@@ -117,6 +117,7 @@ import dev.kuntal.cockpit.ui.screens.ProjectionDemoScreen
 import dev.kuntal.cockpit.ui.screens.QuickPanel
 import dev.kuntal.cockpit.ui.screens.RadioDemoScreen
 import dev.kuntal.cockpit.ui.screens.SettingsPage
+import dev.kuntal.cockpit.ui.screens.SetupLine
 import dev.kuntal.cockpit.ui.screens.MegHooks
 import dev.kuntal.cockpit.ui.screens.SettingsScreen
 import dev.kuntal.cockpit.ui.screens.LocationAccess
@@ -588,7 +589,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             }) {
                 // Standby and back keeps the screen's own state (Settings' page, Apps' search): a tap wakes to the screen it left
                 screens.SaveableStateProvider(screen.name) { when (screen) {
-                    Dest.Home -> HomeRoute(
+                    Dest.Home -> { HomeRoute(
                         state, content, data.media, canbox, settings.tempUnit, settings.homeTiles,
                         extras = { homeExtras(ctx, data, settings, canbox.value?.odometerKm, clockNow(nowMs)) },
                         // no reading yet: the adapter's page, or in Cockpit Lite whatever keeps the GPS from giving a speed
@@ -612,6 +613,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             is HomeAction.Call -> callContact(a.contactId)
                             is HomeAction.Drive -> driveToSaved(a.work)
                         }
+                    }
+                    // first days: "3 things to set up" while the microphone or location is missing (settings' SetupLine)
+                    if (!DebugHooks.snapshot) SetupLine(onOpen = { settingsPage = SettingsPage.Ready; pageAsks++; screen = Dest.Settings })
                     }
                     Dest.Drive -> DriveHost(state, driveView, { driveView = it }, driveExtras)
                     Dest.Car -> CarScreen(canbox) { screen = Dest.Parking }

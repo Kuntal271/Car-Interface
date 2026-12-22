@@ -160,7 +160,7 @@ class MockTripStore(private val nowMs: Long, private val zone: ZoneId = ZoneId.s
  */
 class FileTripStore(
     private val file: File,
-    private val maxTrips: Int = 200,
+    private val maxTrips: Int = MAX_TRIPS,
     /** Where the file is written. Callers on the UI thread pass a background executor; tests run it inline. */
     private val writer: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
 ) : TripStore {
@@ -192,6 +192,8 @@ class FileTripStore(
     private fun write(list: List<TripRecord>) = synchronized(file) { TextFiles.write(file, list.joinToString("") { encode(it) + "\n" }) }
 
     companion object {
+        /** The history keeps this many trips; a full one drops its oldest ([StoreRules.trim]). */
+        const val MAX_TRIPS = 200
         private const val HABITS_FIELD = 10          // added later: older lines have ten fields and no score
         private fun d(v: Double?) = v?.toString() ?: "-"
         private fun clean(s: String) = s.replace('\t', ' ').replace(';', ' ').replace(',', ' ').replace('\n', ' ')

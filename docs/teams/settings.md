@@ -328,3 +328,28 @@ opens the app's own settings page and asks no dialog.
 System pages open through `AppStarts.start` (full screen), the first one the unit has.
 
 Touched outside my area: `source/OpenNav.kt` (the watch, 12 lines).
+
+### qa-monkey's round 3, breaks 17 and 18 (the copy)
+
+- **17, a copy into a full history (200 trips)** dropped one of the unit's own trips, counted 20 as added while nearly all went
+  again, and "added" 19 more the second time. `CopyMerge.trips` and `CopyMerge.fuel` now take only the room left (`MAX_TRIPS`
+  200, `MAX_FILLS` 500), newest first: a copy never pushes out the app's own records, and what is said to be added stays.
+- **18, a copy saved while a record is still being written lacked it.** `CockpitCopyIo.make` reads the live stores (what the
+  screens show) in each file's own line format, not the files.
+- Tests: their three, as written, in `settings/CopyFullHistoryTest` (their `MonkeyRound3Test` also holds media's two, so I took
+  only these). Also `HomeCoverTest.kt:49`: the lead's one-line lint fix (the state made outside `setContent`).
+
+### The first start: Home's setup line, and Ready to drive in both windows
+
+- **Home** shows one quiet line, "7 things to set up ›" with a small warning mark, in the free space of the Shortcuts line (after
+  its label, before "Edit Home ›" and its tap area) while the microphone or location is not OK. A tap opens Settings > Ready to
+  drive. It is read again each time Home comes to the front and is gone once both are allowed. `ui/screens/SetupLine.kt`; one call
+  in `CockpitApp` (Home's branch), left out of snapshots. The count is every row still to fix (`ReadyRows.open`).
+- **Ready to drive** now draws each row's mark next to its button, inside the card. It used to stick out past the card's right edge.
+  The lines were shortened so each one fits on one line.
+- Looked at in both windows, the head unit's 1280 x 800 and the S24's (w780dp-h360dp-land-xxhdpi, letterboxed), day and night, Home
+  and the page (`SetupLineTest` writes them to app/build/setup-shots). Tests (`settings/SetupLineTest`): the line in both windows
+  covers no other text and opens the page; it goes once both are allowed, also on coming back; in both windows, day and night, the
+  Allow of the microphone, location and contacts asks Android, and over other apps and Wi-Fi open their pages.
+
+Touched outside my area: `CockpitApp.kt` (the one call).

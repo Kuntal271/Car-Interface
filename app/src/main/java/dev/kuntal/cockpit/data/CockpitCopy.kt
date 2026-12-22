@@ -88,15 +88,22 @@ object CopyFormat {
  * brought into an empty app gives the same data; brought in twice it adds nothing the second time.
  */
 object CopyMerge {
-    fun trips(have: List<TripRecord>, incoming: List<TripRecord>): List<TripRecord> {
+    /**
+     * The copy's trips this app has not got, newest first, at most the room left in a history of [cap]: the app's own trips are never
+     * pushed out by a copy, and what is said to be added is what stays (a full history takes none).
+     */
+    fun trips(have: List<TripRecord>, incoming: List<TripRecord>, cap: Int = Int.MAX_VALUE): List<TripRecord> {
         val ids = have.mapTo(HashSet()) { it.id }
-        return incoming.filter { !it.demo && it.id !in ids }.distinctBy { it.id }
+        return incoming.filter { !it.demo && it.id !in ids }.distinctBy { it.id }.sortedByDescending { it.startMs }.take(room(have.size, cap))
     }
 
-    fun fuel(have: List<FuelFill>, incoming: List<FuelFill>): List<FuelFill> {
+    /** The same for fill-ups, in a log of [cap]. */
+    fun fuel(have: List<FuelFill>, incoming: List<FuelFill>, cap: Int = Int.MAX_VALUE): List<FuelFill> {
         val ids = have.mapTo(HashSet()) { it.id }
-        return incoming.filter { !it.demo && it.id !in ids }.distinctBy { it.id }
+        return incoming.filter { !it.demo && it.id !in ids }.distinctBy { it.id }.sortedByDescending { it.atMs }.take(room(have.size, cap))
     }
+
+    private fun room(have: Int, cap: Int) = (cap - have).coerceAtLeast(0)
 
     /** The records to put: an item this app has not got, or one done later than the record it has. */
     fun service(have: List<ServiceRecord>, incoming: List<ServiceRecord>): List<ServiceRecord> {
