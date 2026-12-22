@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.shell
 
+import dev.kuntal.cockpit.voice.android.AppStarts
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
@@ -56,9 +57,7 @@ class QuickControls(private val ctx: Context) {
         BluetoothAdapter.getDefaultAdapter()?.let { if (on) it.enable() else it.disable() } == true
     } catch (_: SecurityException) { false }
 
-    private fun start(action: String): Boolean = try {
-        ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
-    } catch (_: Throwable) { false }
+    private fun start(action: String): Boolean = AppStarts.start(ctx, Intent(action))
 }
 
 @Composable

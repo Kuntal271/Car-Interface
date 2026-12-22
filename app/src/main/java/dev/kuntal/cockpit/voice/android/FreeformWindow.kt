@@ -2,7 +2,9 @@ package dev.kuntal.cockpit.voice.android
 
 import android.annotation.SuppressLint
 import android.app.ActivityOptions
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Point
 import android.graphics.Rect
@@ -73,5 +75,37 @@ internal class FreeformWindow(private val ctx: Context) {
         const val FREEFORM_SETTING = "enable_freeform_support"      // Settings.Global.DEVELOPMENT_ENABLE_FREEFORM_WINDOWS_SUPPORT (hidden)
         const val WINDOWING_MODE_FULLSCREEN = 1                       // WindowConfiguration.WINDOWING_MODE_FULLSCREEN (hidden)
         const val WINDOWING_MODE_FREEFORM = 5                         // WindowConfiguration.WINDOWING_MODE_FREEFORM (hidden)
+    }
+}
+
+/**
+ * The one way Cockpit opens another app's screen or a system page (Wi-Fi, Bluetooth, an access switch): full screen. On a phone with
+ * pop-up windows (the S24's "pop-up view") an app last used in a pop-up came back in it, floating over Cockpit, and the driver had to
+ * close it by hand. Full screen is asked for where there are such windows; where the request is refused, the plain start. The
+ * window the owner asked for (Settings > Display, music in a window) and side by side do not come through here. Never throws.
+ */
+object AppStarts {
+    /** Opens [i] full screen. False when nothing on the unit opens it or Android refused it. */
+    fun start(ctx: Context, i: Intent): Boolean =
+        start(ctx, i) { intent, opts -> if (opts == null) ctx.startActivity(intent) else ctx.startActivity(intent, opts) }
+
+    /** [start] with [starter] (Context.startActivity) replaceable in tests. */
+    internal fun start(ctx: Context, i: Intent, starter: (Intent, Bundle?) -> Unit): Boolean {
+        val intent = Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val full = runCatching { FreeformWindow(ctx).fullScreen() }.getOrNull()
+        if (full != null) {
+            try {
+                starter(intent, full); return true
+            } catch (_: ActivityNotFoundException) {
+                return false
+            } catch (_: SecurityException) {
+                Unit                                    // the mode refused: the plain start below
+            } catch (_: IllegalArgumentException) {
+                Unit
+            } catch (_: IllegalStateException) {
+                Unit
+            }
+        }
+        return runCatching { starter(intent, null) }.isSuccess   // a ROM can refuse with a SecurityException (a camera behind a permission)
     }
 }
