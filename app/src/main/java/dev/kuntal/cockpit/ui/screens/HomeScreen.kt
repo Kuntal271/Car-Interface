@@ -50,6 +50,7 @@ import dev.kuntal.cockpit.data.GpsWait
 import dev.kuntal.cockpit.data.HomeContent
 import dev.kuntal.cockpit.data.HomeLayout
 import dev.kuntal.cockpit.data.HomeLink
+import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.HomeTile
 import dev.kuntal.cockpit.data.HomeVital
 import dev.kuntal.cockpit.data.NowPlaying
@@ -201,7 +202,7 @@ private fun EngineColumn(s: State<VehicleUiState>) {
                 LiveTxt({ Fmt.gear(s.value.gear) }, 18, 22, p.text, weight = FontWeight.SemiBold)
             }
         }
-        SpeedReadout(s, u, "No data", "Tap to connect the OBD adapter")
+        SpeedReadout(s, u, "No data", rememberAdapterHint(s))
         SpeedBar(s)
 
         BaselineRow(1120, 396, gap = 11, alignEnd = true) {
@@ -362,6 +363,19 @@ internal fun SpeedReadout(s: State<VehicleUiState>, u: SpeedUnit, noneTitle: Str
             )
         }
     }
+}
+
+/**
+ * The line under "No data". An adapter that answered and dropped (Bluetooth at 60 km/h) is being reconnected already: Home says so
+ * instead of telling the driver to tap ("Tap to connect" stays for an adapter that has not answered yet). Only a change of the link
+ * recomposes this.
+ */
+@Composable
+private fun rememberAdapterHint(s: State<VehicleUiState>): String {
+    val link by remember(s) { derivedStateOf { s.value.link } }
+    var wasUp by remember { mutableStateOf(link == Link.Connected) }
+    LaunchedEffect(link) { if (link == Link.Connected) wasUp = true }
+    return if (wasUp && (link == Link.Lost || link == Link.Connecting)) "Reconnecting to the OBD adapter\u2026" else "Tap to connect the OBD adapter"
 }
 
 /** A full-screen render node of its own: content inside is recorded once and replayed until something *inside* it changes. */

@@ -315,6 +315,10 @@ start plainly. Each is a one-line swap to `AppStarts.start(ctx, intent)`.
   skip (`NowPlaying.art`, compared by identity, so a position tick changes nothing). With nothing playing, the line reads "Any music
   app, or ask Meg" (it said "Bluetooth, USB or radio", none of which this build plays itself).
 
+- **Drive finding 22**: an adapter that answered and dropped is reconnected by Cockpit, so Home says "Reconnecting to the OBD
+  adapter…" under "No data" ("Tap to connect" stays for one that has not answered yet). Known limit: the "was connected" memory
+  is Home's own, so after leaving Home during the drop it says "Tap to connect" until the link comes back.
+
 Touched outside my area: `source/OpenMaps.kt` (`running(ctx)` and a `built` counter, so Home reads a route without starting the map
 engine), `data/HomeContent.kt` / `HomeLayout.kt` (mine), `ui/theme/Theme.kt` (DesignCanvas, as asked).
 

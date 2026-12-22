@@ -48,3 +48,4 @@ Daylight), and a font-size or configuration change in the middle of a screen.
 | 35 | Lite's Home in the evening | "Good evening" in the header; the shortcuts do not repeat the dock | `DriveWeekHomeTest.liteHomeGreetsInsteadOfRepeatingTheCards`, `LiteSettingsTest` |
 | 36 | A song with its cover, then the next one without | The real cover on Home, then the placeholder (never the last song's) | `HomeCoverTest` |
 | 37 | Cockpit on the S24 (wider than 16:10) | The side bars carry the background on: no seam at the canvas edge | `LetterboxTest` |
+| 38 | The adapter drops at 60 km/h | Home: "No data · Reconnecting to the OBD adapter…", not "Tap to connect" | `DriveWeekAdapterTest.whenTheAdapterDropsHomeSaysItIsReconnecting` |
