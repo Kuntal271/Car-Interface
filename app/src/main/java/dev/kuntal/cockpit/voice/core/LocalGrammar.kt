@@ -485,7 +485,10 @@ private val PAUSE = setOf("pause", "pause music", "pause the music", "pause song
     "turn the music off", "turn off music", "switch off the music", "switch the music off", "music off", "stop playing", "close the music",
     "गाना रोको", "गाना बंद करो", "गाना बंद कर दो")
 private val PLAY = setOf("play", "resume", "play music", "resume music", "resume the music", "resume the song", "continue", "gaana chalao", "gana chalao",
-    "music chalao", "gaana lagao", "music lagao", "gaana bajao", "play some music", "गाना चलाओ")
+    "music chalao", "gaana lagao", "music lagao", "gaana bajao", "play some music", "गाना चलाओ",
+    // qa-drive round 2, item 23: "something" is any music, as "play some music" is (resume, else her usual)
+    "play something", "play anything", "play a song", "play some songs", "kuch gaana bajao", "kuch gaana lagao", "kuch gaana chalao",
+    "koi gaana bajao", "koi gaana lagao", "koi gaana chalao", "kuch music lagao", "kuch music chalao", "kuch bajao", "कुछ गाना बजाओ")
 
 private const val SEEK_AMOUNT = "(\\w+|twenty \\w+|thirty|forty|fifty|sixty) (seconds|second|secs|sec|minutes|minute|mins|min)"
 private val RX_SEEK_FWD = Regex("^(?:skip |go |jump |fast )?(?:forward|ahead|aage)(?: by)? $SEEK_AMOUNT$")

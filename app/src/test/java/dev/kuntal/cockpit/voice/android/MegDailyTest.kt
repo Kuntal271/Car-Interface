@@ -89,6 +89,7 @@ class MegDailyTest {
         }
         override fun search(query: String): Boolean { did += "search $query"; return true }
         override fun stop() { did += "stop"; routing = null }
+        override fun abandon() { did += "abandon"; if (unanswered != null) routing = null }
         override val active: Boolean get() = routing != null
         /** Why the last route was not taken, as OpenMapsNavigator records it (NoRoute: found, but the router failed). */
         var why: dev.kuntal.cockpit.voice.core.MapMiss? = null
@@ -888,6 +889,120 @@ class MegDailyTest {
         assertFalse(mouth.talking)
         answer("volume 8")
         assertEquals(listOf("volume 8"), h.did)
+    }
+
+    // ---- The architect's health check (docs/teams/plans/health.md, claude/team-arch), items 4, 5 and 7 ----
+
+    private val toGoogle get() = started.filter { it.`package` == TaskSpecs.GOOGLE_MAPS }
+
+    /** Item 2: closed while the map looks the place up; the map then finds nothing. Google Maps must not open over what is in front. */
+    @Test fun cancelledRouteMustNotOpenGoogleMaps() {
+        h.map!!.finds = null
+        meg.begin(); ears.hear("navigate to nandi hills")
+        settle { h.map!!.unanswered != null }
+        meg.cancel(); idle()
+        h.map!!.unanswered!!(false); idle(1_000)
+        assertTrue("cancelled, yet Google Maps opened", toGoogle.isEmpty())
+    }
+
+    /** Item 2: closing ends the look-up itself (abandon, not stop: a route being guided would go on). */
+    @Test fun cancelledRouteMustStopTheLookUp() {
+        h.map!!.finds = null
+        meg.begin(); ears.hear("navigate to nandi hills")
+        settle { h.map!!.unanswered != null }
+        meg.cancel(); idle()
+        assertTrue("the look-up goes on: ${h.map!!.did}", "abandon" in h.map!!.did)
+        assertFalse("a route being guided must not be stopped: ${h.map!!.did}", "stop" in h.map!!.did)
+    }
+
+    /** Item 2: a late map answer kept while another turn was open is not the answer to a command ten minutes later. */
+    @Test fun aMapNoticeOfAClosedTurnIsNotTheNextAnswer() {
+        h.map!!.finds = null
+        meg.begin(); ears.hear("navigate to nandi hills")
+        settle { h.map!!.unanswered != null }
+        idle(MegController.MAP_WAIT_MS + 1); over()                       // "still looking it up"
+        meg.begin(); idle()                                              // a new turn is open when the map answers
+        h.map!!.unanswered!!(false); idle()
+        meg.cancel(); idle(10 * 60_000L)
+        assertEquals("Volume 12.", say("volume 12"))
+    }
+
+    /** Item 2, the control: after "still looking it up" the answer still comes, closed turn or not. */
+    @Test fun stillLookingUpStillAnswersLater() {
+        h.map!!.finds = null
+        meg.begin(); ears.hear("navigate to nandi hills")
+        settle { h.map!!.unanswered != null }
+        idle(MegController.MAP_WAIT_MS + 1); over()
+        assertFalse("abandon" in h.map!!.did)
+        h.map!!.unanswered!!(false); idle(1_000)
+        assertTrue(mouth.said.toString(), mouth.said.last().contains("Nandi Hills"))
+    }
+
+    /** Item 4: a route handed to Maps from the split screen comes back after 6 s, but not over YouTube asked for in between. */
+    @Test fun backToSplitDoesNotCoverTheNextThingAsked() {
+        mayComeBack(true)
+        h.shown = "split"; h.map!!.finds = false
+        say("navigate to nandi hills"); over()
+        h.inFront = false
+        say("play lofi on youtube")
+        assertTrue("control: YouTube asked", started.any { it.action == Intent.ACTION_SEARCH })
+        assertTrue("control: Cockpit not started yet", toCockpit.isEmpty())
+        mouth.finish(); idle(7_000)
+        assertTrue("Cockpit covers YouTube", toCockpit.isEmpty())
+    }
+
+    /** Item 4, the control: with nothing asked in between, the split screen does come back. */
+    @Test fun backToSplitStillComesBackWhenNothingElseWasAsked() {
+        mayComeBack(true)
+        h.shown = "split"; h.map!!.finds = false
+        say("navigate to nandi hills"); over()
+        h.inFront = false; idle(7_000)
+        assertEquals(1, toCockpit.size)
+    }
+
+    private class Sighted(val base: Host) : MegHost by base {
+        var sight: dev.kuntal.cockpit.voice.core.MapsSight = dev.kuntal.cockpit.voice.core.MapsSight.Idle()
+        override val mapsSight get() = sight
+    }
+
+    /** Item 5: after arriving (Maps took its notification down), "stop navigation" does not send the driver to end it in Maps. */
+    @Test fun mapsGuidesEndsWhenGoogleMapsEnds() {
+        val hh = Sighted(h); meg.host = hh
+        h.map!!.finds = false
+        say("navigate to nandi hills"); over()
+        h.map!!.routing = null
+        idle(60_000); Thread.sleep(5)
+        hh.sight = dev.kuntal.cockpit.voice.core.MapsSight.Idle(System.currentTimeMillis())
+        val st = say("stop navigation")
+        assertFalse(st, "End navigation in Maps" in st)
+    }
+
+    /** Item 5, the control: Maps still guiding (its notification never ended), she still says to end it there. */
+    @Test fun mapsStillGuidingIsStillEndedInMaps() {
+        val hh = Sighted(h); meg.host = hh
+        h.map!!.finds = false
+        say("navigate to nandi hills"); over()
+        h.map!!.routing = null
+        val st = say("stop navigation")
+        assertTrue(st, "Maps" in st)
+    }
+
+    /** Item 7: a call that rang and was hung up within 8 s went through. */
+    @Test fun aShortCallIsNotSaidToHaveFailed() {
+        var calling = false
+        val m = MegController(app, MegParts(MegTurnTest.FakeEars(), mouth, wake, seeing, online = { true }, inCall = { calling })).also { it.host = h }
+        m.inject("call mom"); settle { calls.isNotEmpty() }
+        idle(1_000); calling = true; idle(3_000); calling = false
+        mouth.finish(); idle(MegController.CALL_CHECK_MS)
+        assertFalse(mouth.said.toString(), mouth.said.any { "didn't go through" in it })
+    }
+
+    /** Item 7, the control: no call at all is still said not to have gone through. */
+    @Test fun aCallThatNeverRangIsStillSaid() {
+        val m = MegController(app, MegParts(MegTurnTest.FakeEars(), mouth, wake, seeing, online = { true }, inCall = { false })).also { it.host = h }
+        m.inject("call mom"); settle { calls.isNotEmpty() }
+        mouth.finish(); idle(MegController.CALL_CHECK_MS + 1_000)
+        assertTrue(mouth.said.toString(), mouth.said.any { "didn't go through" in it })
     }
 
     private companion object {

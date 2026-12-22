@@ -120,6 +120,8 @@ interface MegNavigator {
     fun search(query: String): Boolean = false
     /** Ends the route. */
     fun stop()
+    /** Drops a look-up or a route still being planned (Meg was closed meanwhile); a route being guided goes on. Team maps implements it. */
+    fun abandon() = Unit
     /** Whether a route is running right now: true, false, or null when the map cannot tell. A false clears Meg's own idea of the trip. */
     val active: Boolean? get() = null
     /** The route it is guiding now (next turn, time and distance left), or null when none is. */
@@ -467,10 +469,21 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     /**
      * A call handed to the phone: if no call has started a few seconds later (no phone linked, no account), she says so once she is
-     * free, rather than leaving "Calling Mom" as the last word on a call that never rang.
+     * free, rather than leaving "Calling Mom" as the last word on a call that never rang. A call seen at any time before that (one that
+     * rang and was hung up within the eight seconds) went through: she looks every half second, not once at the end.
      */
     private fun watchTheCall() {
-        life.main.postDelayed({ if (!life.inCall()) { if (life.canAnnounce) announce("Phone", Replies(Lang.En).callDidNotStart()) } }, CALL_CHECK_MS)
+        val until = SystemClock.uptimeMillis() + CALL_CHECK_MS
+        val look = object : Runnable {
+            override fun run() {
+                when {
+                    life.inCall() -> Unit
+                    SystemClock.uptimeMillis() < until -> life.main.postDelayed(this, CALL_SEEN_POLL_MS)
+                    life.canAnnounce -> announce("Phone", Replies(Lang.En).callDidNotStart())
+                }
+            }
+        }
+        life.main.postDelayed(look, CALL_SEEN_POLL_MS)
     }
 
     private fun told(out: Outcome.Done, problem: String?, heard: String, lang: Lang, talk: MegChat.Talk?) =
@@ -566,7 +579,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     }
 
     /** On close: the question, the rest of a request and anything still awaited are dropped. */
-    private fun forget() { question = null; after = emptyList(); answeredQ = null; chats.afterEffects = null; maps.cancel(); screen.dropped() }
+    private fun forget() { question = null; after = emptyList(); answeredQ = null; chats.afterEffects = null; maps.abandon(); screen.dropped() }
 
     companion object {
         const val LINGER_MS = MegTurnLife.LINGER_MS
@@ -578,6 +591,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         /** How long after placing a call it must have started (ringing counts) before she says it did not go through. */
         const val CALL_CHECK_MS = 8_000L
         const val CALL_POLL_MS = WakeArming.POLL_MS
+        /** How often she looks for the call during [CALL_CHECK_MS]. */
+        const val CALL_SEEN_POLL_MS = 500L
         /** Chat replies in a row after which she stops reopening the mic by herself. */
         const val MAX_FOLLOW_UPS = 2
         /** Her own questions and follow-ups in a row, at most: past this she answers and closes. */

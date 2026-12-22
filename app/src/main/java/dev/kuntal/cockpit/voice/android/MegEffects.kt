@@ -11,6 +11,7 @@ import dev.kuntal.cockpit.MainActivity
 import dev.kuntal.cockpit.data.FileMemoStore
 import dev.kuntal.cockpit.voice.core.Effect
 import dev.kuntal.cockpit.voice.core.Lang
+import dev.kuntal.cockpit.voice.core.MapsSight
 import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.ScreenReplies
@@ -39,7 +40,13 @@ class MegEffects(
      * guiding behind the cockpit until the driver ends it there: no app can end it from outside, so "stop navigation" must not
      * answer "Navigation stopped." while Maps still talks.
      */
-    private var mapsGuides = false
+    private var mapsHandedAt: Long? = null
+    /**
+     * Over once Maps' navigation notification went away after the hand-off (arrived, or ended in Maps), as MegKnows counts it. Without
+     * notification access nothing ends it but "stop navigation".
+     */
+    private val mapsGuides: Boolean
+        get() = mapsHandedAt?.let { at -> ((host()?.mapsSight as? MapsSight.Idle)?.endedAtMs ?: 0L) <= at } ?: false
 
     /** The place the cockpit's own map is looking up for this turn, until [mapAnswer] reports it; null when none. */
     var lookingUp: String? = null
@@ -105,7 +112,7 @@ class MegEffects(
         is Effect.OpenUrl -> if (inApp(e)) null else {
             songs.cancel()
             said(launcher.openUrl(e.url, e.pkg, e.fallback), "Maps", r) {
-                if (TaskSpecs.startsNavigation(e.url)) mapsGuides = true
+                if (TaskSpecs.startsNavigation(e.url)) mapsHandedAt = System.currentTimeMillis()
                 backToSplit(e.url)
             }
         }
@@ -113,8 +120,8 @@ class MegEffects(
         // goes Home and says to end it there, as without the open map.
         Effect.EndNavigation -> {
             host()?.navigator?.stop()
-            if (host()?.endMapsRoute() == true) { mapsGuides = false; null }
-            else if (mapsGuides || googleGuides(host())) { mapsGuides = false; cockpit(Effect.OpenScreen("home"), r); r.navStopped() } else null
+            if (host()?.endMapsRoute() == true) { mapsHandedAt = null; null }
+            else if (mapsGuides || googleGuides(host())) { mapsHandedAt = null; cockpit(Effect.OpenScreen("home"), r); r.navStopped() } else null
         }
         // without the call permission the dialer waits for one tap on Call: not a permission prompt
         is Effect.Call -> said(launcher.call(TaskSpecs.tel(e.number)), "the phone", r, tap = r.dialerReady())
@@ -158,7 +165,10 @@ class MegEffects(
 
     /** A route started from the split screen: Maps keeps guiding behind it, and the split screen comes back. Nothing to say. */
     private fun backToSplit(url: String): String? {
-        if (host()?.onSplit == true && TaskSpecs.startsNavigation(url)) main.postDelayed({ bringAppToFront(null) }, BACK_TO_SPLIT_MS)
+        if (host()?.onSplit == true && TaskSpecs.startsNavigation(url)) {
+            val still = ComeBack.start()                                // anything opened since, by voice or touch, keeps its screen
+            main.postDelayed({ if (still()) bringAppToFront(null) }, BACK_TO_SPLIT_MS)
+        }
         return null
     }
 

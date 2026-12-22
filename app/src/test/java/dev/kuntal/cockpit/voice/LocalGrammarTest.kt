@@ -126,6 +126,10 @@ class LocalGrammarTest {
         assertEquals(PlayMusic("ar rahman"), cmd("play songs by AR Rahman"))
         assertEquals(Media(MediaOp.Play), cmd("gaana chalao"))
         assertEquals(Media(MediaOp.Play), cmd("play music"))
+        // qa-drive round 2, item 23: they went to the chat, and with no network nothing played
+        for (s in listOf("play something", "kuch gaana bajao", "play anything", "koi gaana lagao", "meg play something please")) {
+            assertEquals(s, Media(MediaOp.Play), cmd(s))
+        }
         assertEquals(Media(MediaOp.Next), cmd("gaana badlo"))
         assertEquals(Media(MediaOp.Next), cmd("next song"))
         assertEquals(Media(MediaOp.Prev), cmd("pichla gaana"))

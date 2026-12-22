@@ -114,7 +114,7 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
         ++turn
         callWatch.stop(); deadline.cancel(); brain.cancel()
         speech.stop(); voice.hush()                                                         // cancel while she talks: she stops talking too
-        hooks.forget()
+        hooks.forget(); mapNotice = null                                                     // a closed turn's notice is no later answer
         state.value = MegUi.Idle
         armWake()
     }
