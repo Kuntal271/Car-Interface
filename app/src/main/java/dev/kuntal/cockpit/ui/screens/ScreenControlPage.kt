@@ -57,6 +57,7 @@ import dev.kuntal.cockpit.ui.components.pill
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
+import dev.kuntal.cockpit.voice.android.AppStarts
 
 /** What Android says about screen control's parts, read when the page opens and each time the driver comes back to it. */
 private data class Access(val inBuild: Boolean, val on: Boolean, val listenerInBuild: Boolean, val listenerOn: Boolean)
@@ -93,7 +94,7 @@ internal fun ScreenControlPage(s: Settings, set: ((Settings) -> Settings) -> Uni
     }
 }
 
-private fun open(ctx: Context, i: Intent) { runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+private fun open(ctx: Context, i: Intent) { AppStarts.start(ctx, i) }
 
 @Composable
 private fun Controls(s: Settings, set: ((Settings) -> Settings) -> Unit, a: Access, speed: SpeedSource, onChoose: () -> Unit) =

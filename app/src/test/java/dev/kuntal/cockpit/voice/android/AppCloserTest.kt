@@ -114,7 +114,7 @@ class AppCloserTest {
 
     @Test fun closingSettingsGoesHomeOnlyWhenCockpitIsWhatTheDriverSees() {
         assertEquals(say.screenClosed(), close(CloseWhat.Screen("settings")))
-        assertEquals(listOf<Any>("home"), host.did)
+        assertEquals(listOf<Any>(CockpitAct.CloseScreen("settings")), host.did)
     }
 
     private companion object { const val YT = "com.google.android.youtube" }

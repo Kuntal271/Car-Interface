@@ -33,7 +33,7 @@ object LocalGrammar {
         val c = controls(s)
         // The fill-up and service logs read words anywhere in the sentence, so "filled 30 litres and then navigate to the office"
         // was one fill-up and the navigation was dropped. For those two, a split into several commands wins when there is one.
-        if (c is MegCommand.LogFuel || c is MegCommand.MarkServiced) return multi(s) ?: c
+        if (c is MegCommand.LogFuel || c is MegCommand.MarkServiced || c is MarkServicedOn) return multi(s) ?: c
         return c ?: multi(s) ?: AppPhrases.parse(s, places(s)) ?: MemoryPhrases.loose(s)
     }
 
@@ -75,8 +75,9 @@ object LocalGrammar {
 
     /** Commands about the car and the player, tried first: their phrases are fixed and must never become a search. */
     private fun controls(s: String): MegCommand? =
-        CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: talk(s) ?: goHome(s) ?: openScreen(s) ?:
-            SettingsPhrases.parse(s) ?: CockpitPhrases.parse(s) ?: ClosePhrases.parse(s)
+        CANCEL(s) ?: PrefPhrases.parse(s) ?: HomePhrases.parse(s) ?:                // settings and Home's layout, exact matches only
+            stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: talk(s) ?: goHome(s) ?: openScreen(s) ?:
+            cockpitCommand(s)
 
     /**
      * The phrase books of the car, the service log, driving, notes, messages and split view. Notes and messages come before the

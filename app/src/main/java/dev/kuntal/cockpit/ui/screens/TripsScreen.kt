@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.kuntal.cockpit.data.TwoTapDelete
 import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.DriveScore
 import dev.kuntal.cockpit.data.Fmt
@@ -89,7 +90,7 @@ private fun TripList(
     if (shown.isEmpty()) {
         // an empty period says so, and where the earlier drives are; with no drive at all, how they get recorded
         EmptyList(
-            listY, if (none) "No trips yet" else if (filter == TripFilter.Week) "None this week" else "None in 30 days",
+            listY, if (none) "No trips yet" else if (filter == TripFilter.Week) NONE_THIS_WEEK else "No drives in 30 days",
             if (none) (if (st.carData) NEEDS_ADAPTER else NEEDS_GPS) else "Tap All for your earlier drives.",
         )
         return
@@ -148,6 +149,7 @@ private fun EmptyList(top: Int, title: String, body: String) {
 
 private const val NEEDS_ADAPTER = "Trips are recorded while the app is connected to the car's OBD adapter and the car moves."
 private const val NEEDS_GPS = "Drives are recorded by the GPS. Open Cockpit when you set off: it goes on behind Maps and your music."
+private const val NONE_THIS_WEEK = "No drives this week"
 
 /** The list's periods: everything, the last 7 days, the last 30 days (each period adds up what it lists, see [TotalsStrip]). */
 private enum class TripFilter(val label: String, val days: Long) { All("All", 0), Week("Week", TripFmt.WEEK_DAYS), Month("Month", TripFmt.MONTH_DAYS) }
@@ -170,7 +172,8 @@ fun TripsScreen(
     var version by remember { mutableIntStateOf(0) }
     var filter by rememberSaveable { mutableStateOf(TripFilter.All) }
     var sel by rememberSaveable { mutableIntStateOf(0) }
-    var armed by remember { mutableStateOf(false) }
+    // the trip the first tap on Delete armed: Confirm deletes that one, never a trip saved in between (TwoTapDelete)
+    var armedId by remember { mutableStateOf<Long?>(null) }
     var fuelView by rememberSaveable { mutableStateOf(false) }
     var fuelVersion by remember { mutableIntStateOf(0) }
     // StoreChanges: a trip the recorder saved, or a fill-up Meg logged, while this screen is open shows at once
@@ -197,16 +200,16 @@ fun TripsScreen(
         }
         // The period tabs head the list they filter (three no longer fit beside the title). They disarm Delete too: the tab shows
         // another trip, and an armed Delete deleted that one with a single tap (monkey).
-        TabPills(40, LIST_TOP, TripFilter.entries, filter, { it.label }, h = 44) { filter = it; sel = 0; armed = false }
+        TabPills(40, LIST_TOP, TripFilter.entries, filter, { it.label }, h = 44) { filter = it; sel = 0; armedId = null }
         totals?.let { TotalsStrip(it, u) }
         val listY = if (totals != null) LIST_TOP + TABS_H + STRIP_H else LIST_TOP + TABS_H
         if (data.demo) DemoMark(110, 86)
 
         // Trip A (real: the OBD trip counters) and Trip B (the recorded trips since the last fill-up in the fuel log)
         TripA(state, u, onNotice)
-        SinceFillUp(fuel.kmSinceLast, u, fuelView) { fuelView = !fuelView; armed = false }
+        SinceFillUp(fuel.kmSinceLast, u, fuelView) { fuelView = !fuelView; armedId = null }
 
-        TripList(shown, cur, listY, filter, all.isEmpty(), nowMs, zone) { i -> sel = i; armed = false; fuelView = false }
+        TripList(shown, cur, listY, filter, all.isEmpty(), nowMs, zone) { i -> sel = i; armedId = null; fuelView = false }
 
         if (fuelView) {
             FuelPanel(fills, fuel, nowMs, zone, data.demo, onSave = { l, rs ->
@@ -216,19 +219,27 @@ fun TripsScreen(
                     fuelVersion++
                     onNotice(loggedNotice(l, rs))
                 } else onNotice("The unit's clock isn't set yet, so the fill-up can't be dated.")
-            }, onDeleteLatest = { fills.firstOrNull()?.let { data.fuel.delete(it.id); fuelVersion++; onNotice("Fill-up removed") } })
-        } else if (cur != null) Detail(cur, nowMs, zone, u, st.pressureUnit, armed, onExport = {
+            }, onDeleteLatest = { id -> data.fuel.delete(id); fuelVersion++; onNotice("Fill-up removed") })
+        } else if (cur != null) Detail(cur, nowMs, zone, u, st.pressureUnit, armedId == cur.id, onExport = {
             onNotice(onExport(listOf(cur)))
         }, onDelete = {
-            if (!armed) { armed = true; onNotice("Tap Delete again to remove this trip") }
-            else { data.trips.delete(cur.id); armed = false; sel = 0; version++ }
+            val tap = TwoTapDelete.tap(armedId, cur.id)
+            armedId = tap.armed
+            if (tap.delete == null) onNotice("Tap Delete again to remove this trip")
+            else { data.trips.delete(tap.delete); sel = 0; version++ }
         }, onExportAll = { onNotice(onExport(shown)) })
         else {
             // the full height of the column, as the trip card it stands in for; it says what will be here, not "nothing"
-            WaitingCard(518, 80, 626, 696, Ic.Gauge, "Your first drive", "Its distance, time, speeds and drive score show here when it ends.")
+            NoDetail(never = all.isEmpty(), month = filter == TripFilter.Month)
         }
     }
 }
+
+@Composable
+private fun NoDetail(never: Boolean, month: Boolean) = WaitingCard(
+    518, 80, 626, 696, Ic.Gauge, if (never) "Your first drive" else if (month) "No drives in 30 days" else NONE_THIS_WEEK,
+    "Its distance, time, speeds and drive score show here when it ends.",
+)
 
 /** Trip A: the OBD trip counters, and its Reset (two taps, as Delete: one stray tap at a light wiped the trip with no way back). */
 @Composable

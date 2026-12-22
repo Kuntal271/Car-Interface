@@ -171,9 +171,14 @@ class FileTripStore(
 
     override fun all(): List<TripRecord> = synchronized(lock) { cache ?: load().also { cache = it } }
 
-    private fun load(): List<TripRecord> = TextFiles.lines(file).mapNotNull { decode(it) }.sortedByDescending { it.startMs }
+    // One trip per id, the first line winning: the same line twice in the file (a copy brought in twice, a write repeated) was two
+    // trips with one id, and deleting one deleted both.
+    private fun load(): List<TripRecord> = TextFiles.lines(file).mapNotNull { decode(it) }.distinctBy { it.id }.sortedByDescending { it.startMs }
 
-    override fun add(t: TripRecord) = change { list -> (listOf(t) + list.filter { it.id != t.id }).sortedByDescending { it.startMs }.take(maxTrips) }
+    // A full history drops its oldest trip, never the one just saved (a drive that ended while the clock read 1970 sorts last).
+    override fun add(t: TripRecord) = change { list ->
+        StoreRules.trim((listOf(t) + list.filter { it.id != t.id }).sortedByDescending { it.startMs }, maxTrips) { it.id == t.id }
+    }
 
     override fun delete(id: Long) = change { list -> list.filter { it.id != id } }
 

@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.kuntal.cockpit.data.TwoTapDelete
 import dev.kuntal.cockpit.data.FuelFill
 import dev.kuntal.cockpit.data.FuelStats
 import dev.kuntal.cockpit.data.Fmt
@@ -57,26 +58,32 @@ private const val PRICE_GUESS = 105.0          // ₹ a litre of petrol, only to
 @Composable
 internal fun FuelPanel(
     fills: List<FuelFill>, stats: FuelStats, nowMs: Long, zone: ZoneId, demo: Boolean,
-    onSave: (litres: Int, rupees: Int) -> Unit, onDeleteLatest: () -> Unit,
+    onSave: (litres: Int, rupees: Int) -> Unit, onDeleteLatest: (id: Long) -> Unit,
 ) {
     val price = stats.lastPerLitre ?: PRICE_GUESS
     var litres by remember { mutableIntStateOf(LITRES_DEFAULT) }
     var amount by remember(price) { mutableIntStateOf(guess(LITRES_DEFAULT, price)) }
     var touchedAmount by remember { mutableStateOf(false) }
-    var armed by remember { mutableStateOf(false) }
+    // One tank, one entry: after a save the button rests until the form changes, so a double tap (or a tap while the first one is
+    // still landing) logs it once. A second fill-up of the very same amount is one change of a figure away (or say it to Meg).
+    var saved by remember { mutableStateOf(false) }
+    // the fill-up the first tap armed: Confirm deletes that one, never a fill-up logged in between (Meg, another tap) (TwoTapDelete)
+    var armedId by remember { mutableStateOf<Long?>(null) }
+    val armed = armedId != null && armedId == fills.firstOrNull()?.id
     Box {
         FuelFigures(stats, demo)
         FuelForm(litres, amount, onLitres = { l ->
-            litres = l
+            litres = l; saved = false
             if (!touchedAmount) amount = guess(l, price)
-        }, onAmount = { a -> amount = a; touchedAmount = true })
+        }, onAmount = { a -> amount = a; touchedAmount = true; saved = false })
         LatestFills(fills, nowMs, zone)
         PillBtn(518, 712, 461, "Save fill-up", {
-            onSave(litres, amount); touchedAmount = false; armed = false
-        }, h = 64, ic = Ic.Check, primary = true)
+            if (!saved) { saved = true; onSave(litres, amount); touchedAmount = false; armedId = null }
+        }, h = 64, ic = Ic.Check, primary = true, enabled = !saved)
         DeleteLatest(enabled = fills.isNotEmpty(), armed = armed) {
-            if (armed) onDeleteLatest()
-            armed = !armed
+            val tap = TwoTapDelete.tap(armedId, fills.firstOrNull()?.id)
+            armedId = tap.armed
+            tap.delete?.let(onDeleteLatest)
         }
     }
 }

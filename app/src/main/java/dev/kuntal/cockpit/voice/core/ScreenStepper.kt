@@ -71,14 +71,15 @@ class ScreenStepper(
     /** She asks before a final act and waits: yes goes on, anything else ends the run with nothing done. */
     private fun confirm(a: ScreenAct, look: ScreenLook): ScreenEnd? {
         val q = FinalActs.question(a, look, r.typed.lastOrNull(), r.lang)
-        // The same yes is never asked twice in a run (a Type with send, then the Send button, for one message).
-        if (q in r.confirmed) return null
+        // One yes covers one act (guard G-02). The only carry-over: a message typed with the send key, then the Send button for the
+        // same message, the very next final act. Used once.
+        if (r.confirmed.remove(q)) return null
         r.show(look, q, ScreenCheck.target(a, look), asking = true)
         val said = driver.ask(q, yesNo = true)
         return when {
             ScreenRuns.takeStop() -> r.end(ScreenWhy.STOPPED)
             said == null -> r.end(ScreenWhy.NO_ANSWER, detail = q)
-            ScreenAnswers.yes(said) -> { r.confirmed += q; null }
+            ScreenAnswers.yes(said) -> { r.confirmed.clear(); r.confirmed += listOfNotNull(q.takeIf { a is ScreenAct.Type }); null }
             ScreenAnswers.stop(said) -> r.end(ScreenWhy.STOPPED)
             else -> r.end(ScreenWhy.DECLINED, detail = q)
         }
@@ -127,7 +128,7 @@ object ScreenAnswers {
     /** A yes: "haan bhej do", "yes send it", "okay". Any no word wins ("no don't send"), and so does a stop. */
     fun yes(said: String): Boolean {
         val words = said.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}']+")).filter { it.isNotEmpty() }
-        if (words.isEmpty() || words.any { it in NO_WORDS } || stop(said)) return false
+        if (ScreenYes.notYes(words, NO_WORDS) || stop(said)) return false
         val a = LocalGrammar.parseAnswer(said)
         return a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 || words.first() in YES_WORDS
     }
