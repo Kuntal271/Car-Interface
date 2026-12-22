@@ -46,27 +46,40 @@ interface TripStore {
 object TripFmt {
     private val DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.US)
     fun at(ms: Long, zone: ZoneId): LocalDateTime = Instant.ofEpochMilli(ms).atZone(zone).toLocalDateTime()
-    fun title(startMs: Long, nowMs: Long, zone: ZoneId): String {
+    /** Times follow the clock chosen in Settings ([f]): they used to be 24-hour whatever was picked. */
+    fun title(startMs: Long, nowMs: Long, zone: ZoneId, f: ClockFormat = ClockFormat.H24): String {
         val s = at(startMs, zone); val n = at(nowMs, zone)
         val day = if (s.toLocalDate() == n.toLocalDate()) "Today" else DAY.format(s)
-        return "$day \u00B7 ${Fmt.clock(s.hour, s.minute)}"
+        return "$day \u00B7 ${named(s.hour, s.minute, f)}"
     }
-    fun range(startMs: Long, endMs: Long, zone: ZoneId): String {
+    fun range(startMs: Long, endMs: Long, zone: ZoneId, f: ClockFormat = ClockFormat.H24): String {
         val s = at(startMs, zone); val e = at(endMs, zone)
-        return "${Fmt.clock(s.hour, s.minute)} \u2013 ${Fmt.clock(e.hour, e.minute)}"
+        return "${Fmt.clock(s.hour, s.minute, f)} \u2013 ${named(e.hour, e.minute, f)}"
     }
+    /** A trip's own time in its title: on the 12-hour clock with AM / PM, since "6:12" alone could be either end of the day. */
+    private fun named(h: Int, m: Int, f: ClockFormat): String =
+        Fmt.clock(h, m, f) + if (f == ClockFormat.H12) (if (h < NOON) " AM" else " PM") else ""
+    private const val NOON = 12
+
     /** "8 min" under an hour, "1 h 08" from an hour up. */
     fun duration(sec: Int): String =
         if (sec < 3600) "${sec / 60} min" else "${sec / 3600} h ${((sec % 3600) / 60).toString().padStart(2, '0')}"
     fun sub(t: TripRecord, u: SpeedUnit): String = "${duration(t.durationSec)} \u00B7 avg ${Fmt.speed(t.avgKmh, u)} ${Units.label(u)}"
-    fun clockAt(t: TripRecord, offsetSec: Int, zone: ZoneId): String { val e = at(t.startMs + offsetSec * 1000L, zone); return Fmt.clock(e.hour, e.minute) }
+    fun clockAt(t: TripRecord, offsetSec: Int, zone: ZoneId, f: ClockFormat = ClockFormat.H24): String {
+        val e = at(t.startMs + offsetSec * 1000L, zone); return Fmt.clock(e.hour, e.minute, f)
+    }
     /** The event line as the design words it; the rpm comes from the trip's own series when it has one. */
     fun eventText(t: TripRecord, e: TripEvent, boostLabel: (Double) -> String, speed: (Double) -> String): String = when (e.kind) {
         TripEventKind.PeakBoost -> t.points.getOrNull(e.atSec / TripRecord.STEP_SEC)?.rpm?.let { "Peak boost at ${Fmt.grouped(it)} rpm" } ?: t.maxBoostBar?.let { "Peak boost ${boostLabel(it)}" } ?: e.text
         TripEventKind.TopSpeed -> "Top speed ${speed(t.topKmh)}"
         TripEventKind.LongestStop -> e.text
     }
-    fun isWeek(t: TripRecord, nowMs: Long, zone: ZoneId): Boolean = at(t.startMs, zone).toLocalDate().isAfter(at(nowMs, zone).toLocalDate().minusDays(7))
+    fun isWeek(t: TripRecord, nowMs: Long, zone: ZoneId): Boolean = within(t.startMs, nowMs, zone, WEEK_DAYS)
+    /** [ms] falls on one of the last [days] calendar days, today included (as Week always counted: a later date counts too). */
+    fun within(ms: Long, nowMs: Long, zone: ZoneId, days: Long): Boolean =
+        at(ms, zone).toLocalDate().isAfter(at(nowMs, zone).toLocalDate().minusDays(days))
+    const val WEEK_DAYS = 7L
+    const val MONTH_DAYS = 30L                 // Trips' Month tab: the last 30 days, today included
 }
 
 /** A readable history for demos: six trips built from a seed, newest first. */
