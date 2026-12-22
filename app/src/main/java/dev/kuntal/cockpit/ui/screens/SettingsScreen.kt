@@ -86,7 +86,7 @@ import kotlinx.coroutines.delay
 
 enum class SettingsPage(val label: String, val icon: Ic) {
     Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Wake("Wake phrases", Ic.Bell), Screen("Screen control", Ic.Grid),
-    Notes("Meg's notes", Ic.Chat),
+    Notes("Meg's notes", Ic.Chat), Driving("Driving", Ic.Gauge),
     Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car),
     About("About", Ic.Flag),
     ;
@@ -96,11 +96,13 @@ enum class SettingsPage(val label: String, val icon: Ic) {
 
     companion object {
         /** The pages of this build: without [car] data (Cockpit Lite) there is nothing to connect. */
-        fun pages(car: Boolean): List<SettingsPage> = if (car) entries else entries - Connections
+        fun pages(car: Boolean): List<SettingsPage> =
+            // Driving only once one of its rows is built (Built.DRIVING): a page of nothing, or of switches that do nothing, is not listed
+            (if (car) entries else entries - Connections).filter { it != Driving || drivingListed() }
 
         /** The page Meg opens by its spoken key (voice/core SettingsPhrases: "display", "wake", "meg"...), or null. */
         fun byKey(key: String): SettingsPage? = when (key) {
-            "display" -> Display; "home" -> Home; "meg" -> Meg; "wake" -> Wake; "screen" -> Screen; "notes" -> Notes
+            "display" -> Display; "home" -> Home; "meg" -> Meg; "wake" -> Wake; "screen" -> Screen; "notes" -> Notes; "driving" -> Driving
             "connections" -> Connections; "vehicle" -> Vehicle; "about" -> About; else -> null
         }
     }
@@ -118,31 +120,45 @@ fun SettingsScreen(
     Box(Modifier.fillMaxSize()) {
         // category list: 340 wide, 76 high rows, selected = solid accent pill
         Box(Modifier.at(24, 80).size(340.dp, 696.dp).card())
+        // the rows share the card's height, so any number of pages fits it (76 each up to nine, then closer)
+        val pitch = minOf(LIST_ROW, LIST_H / pages.size)
+        val inset = (pitch - ICON) / 2
         pages.forEachIndexed { i, c ->
             val on = c == page
-            Box(Modifier.at(34, 86 + 76 * i).size(320.dp, 76.dp).pill(fill = if (on) p.accent else Color.Transparent, border = Color.Transparent).tap { page = c }) {
-                Icon(c.icon, 28, if (on) p.onAccent else p.text, Modifier.at(20, 24))
-                Txt(c.label(settings.carData), 22, 28, if (on) p.onAccent else p.text, Modifier.at(62, 24), weight = FontWeight.SemiBold)
+            Box(Modifier.at(34, 86 + pitch * i).size(320.dp, pitch.dp).pill(fill = if (on) p.accent else Color.Transparent, border = Color.Transparent).tap { page = c }) {
+                Icon(c.icon, ICON, if (on) p.onAccent else p.text, Modifier.at(20, inset))
+                Txt(c.label(settings.carData), 22, 28, if (on) p.onAccent else p.text, Modifier.at(62, inset), weight = FontWeight.SemiBold)
             }
         }
         // detail card
         Box(Modifier.at(388, 80).size(756.dp, 696.dp).card())
         Txt(page.label(settings.carData), 32, 36, p.text, Modifier.at(412, 98), CockpitFonts.Condensed, FontWeight.SemiBold)
-        when (page) {
-            SettingsPage.Display -> DisplayPage(settings, onChange)
-            SettingsPage.Home -> HomePage(settings, onChange)
-            SettingsPage.Meg -> MegPage(settings, onChange, meg)
-            SettingsPage.Wake -> WakePage(settings, onChange)
-            SettingsPage.Screen -> ScreenControlPage(settings, onChange)
-            SettingsPage.Notes -> NotesPage(meg)
-            SettingsPage.Connections -> ConnectionsPage(settings, link, onChange)
-            SettingsPage.Vehicle -> VehiclePage(settings, onChange)
-            SettingsPage.About -> AboutPage(settings, onChange)
-        }
+        PageBody(page, settings, link, onChange, meg)
+    }
+}
+
+
+/** The page on the right of the list. */
+@Composable
+private fun PageBody(page: SettingsPage, settings: Settings, link: Link, onChange: ((Settings) -> Settings) -> Unit, meg: MegHooks?) {
+    when (page) {
+        SettingsPage.Display -> DisplayPage(settings, onChange)
+        SettingsPage.Home -> HomePage(settings, onChange)
+        SettingsPage.Meg -> MegPage(settings, onChange, meg)
+        SettingsPage.Wake -> WakePage(settings, onChange)
+        SettingsPage.Screen -> ScreenControlPage(settings, onChange)
+        SettingsPage.Notes -> NotesPage(meg)
+        SettingsPage.Driving -> DrivingPage(settings, onChange)
+        SettingsPage.Connections -> ConnectionsPage(settings, link, onChange)
+        SettingsPage.Vehicle -> VehiclePage(settings, onChange)
+        SettingsPage.About -> AboutPage(settings, onChange)
     }
 }
 
 private const val X = 412
+private const val LIST_ROW = 76
+private const val LIST_H = 684              // the list card's height less its insets
+private const val ICON = 28
 private const val Y0 = 150
 
 @Composable

@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import dev.kuntal.cockpit.config.ApiKey
 import dev.kuntal.cockpit.config.ApiKeys
+import dev.kuntal.cockpit.data.Built
+import dev.kuntal.cockpit.data.Hearing
 import dev.kuntal.cockpit.data.MemoStore
 import dev.kuntal.cockpit.data.WakePhrases
 import dev.kuntal.cockpit.data.Settings
@@ -83,6 +85,13 @@ internal fun WakePage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(
     val help = if (s.wakePhrases.isEmpty()) "No phrase wakes her now. The steering-wheel key and the mic button still call her."
     else "She listens for the phrases that are on. One that wakes her by mistake can be turned off here."
     Txt(help, 18, 22, if (s.wakePhrases.isEmpty()) p.warn else p.dim, Modifier.at(X, y).width(708.dp), maxLines = 2)
+    // Meg's ears (backlog 0): listed only once team speech's recogniser choice is in the build (Built.HEARING), so it is never a
+    // switch that does nothing. The phone's own is the default; Best sends her the audio of a turn over the network.
+    if (Built.HEARING) {
+        SettingRow(X, y + HEARING_GAP, "Hearing", "Best sends what you say to an online recogniser", last = true) {
+            Chips(Hearing.entries, s.hearing, { it.label }) { v -> set { it.copy(hearing = v) } }
+        }
+    }
 }
 
 /** Label and false-wake note per phrase id, from Meg's phrase table (voice/core WakePhrase.ALL). */
@@ -257,6 +266,7 @@ private const val VOICE_H = 128                 // the chips, and under them (up
 private const val NOTES_Y = 150
 private const val WAKE_LIST_Y = 150
 private const val WAKE_ROW = 72
+private const val HEARING_GAP = 60
 private const val SERVICES_Y = VOICE_Y + VOICE_H + 236
 private const val SERVICE_ROW = 34              // four rows: the three services and "Over other apps"
 private const val METER_X = 568
