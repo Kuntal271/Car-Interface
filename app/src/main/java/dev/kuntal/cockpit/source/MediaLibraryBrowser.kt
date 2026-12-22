@@ -186,15 +186,6 @@ private fun MediaController.send(a: Ask): Boolean = try {
     true
 } catch (_: SecurityException) { false } catch (_: IllegalStateException) { false }
 
-/**
- * YouTube Music's own "play from search" screen: it searches and plays [query] itself. Works when this app is not on its browse
- * allowlist and when it is not running; it comes to the front to do it.
- */
-fun playFromSearchIntent(pkg: String, query: String): Intent? = MediaSearch.clean(query).takeIf { it.isNotEmpty() }?.let { q ->
-    Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(pkg)
-        .putExtra(android.app.SearchManager.QUERY, q).putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
-}
-
 private fun MediaBrowser.rootSafe(): String? = try { root } catch (_: IllegalStateException) { null }
 
 private fun MediaBrowser.MediaItem.toNode() = LibNode(

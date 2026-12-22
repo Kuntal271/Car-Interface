@@ -294,6 +294,9 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     fun cancel() = life.close()
 
+    /** A song searched for on the Media screen, played as "play [song]" is. What to tell the driver when it could not be; else null. */
+    fun play(song: String): String? = effects.run(Effect.PlayFromSearch(song, TaskSpecs.YOUTUBE_MUSIC), Replies(Lang.En))
+
 
     private fun heard(text: String) {
         misses = 0

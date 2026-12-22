@@ -64,8 +64,8 @@ fun FrontAccessCard(onAllow: () -> Unit, onLater: () -> Unit, modifier: Modifier
         Icon(Ic.Mic, 40, p.cyan, Modifier.at(284, 252))
         Txt("Let Meg bring Cockpit to the front", 32, 38, p.text, Modifier.at(340, 252).width(560.dp), CockpitFonts.Condensed, FontWeight.SemiBold)
         Txt(
-            "You were in another app when Meg started something on Cockpit's screen, and Android kept it hidden. " +
-                "Allow “Display over other apps” and it shows next time.",
+            "When another app is in front, like YouTube Music after a song you asked for, Android won't let Cockpit come back. " +
+                "Allow “Display over other apps” and it comes back by itself.",
             22, 30, p.dim, Modifier.at(284, 316).width(600.dp), maxLines = 4,
         )
         PillBtn(284, 488, 260, "Not now", onLater, h = 64)

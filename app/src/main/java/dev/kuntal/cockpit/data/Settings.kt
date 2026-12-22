@@ -68,7 +68,7 @@ data class Settings(
     val bootSplash: Boolean = true,            // the short splash on a cold start (any touch skips it)
     val standbyMin: Int = 0,                   // idle minutes before the clock screen; 0 = never
     val recordSessions: Boolean = false,       // write every live OBD session to sessions/*.csv (for replay on the emulator)
-    val musicInWindow: Boolean = true,         // YouTube Music / YouTube open in a window over the content area, when the system allows it
+    val musicInWindow: Boolean = false,        // videos and "show YouTube Music" open in a window over the content area, when the system allows it
     val megChat: Boolean = true,               // anything that is not a command goes to Meg's chat (OpenRouter), not "quick commands only"
     val megRoutines: Boolean = true,           // Meg offers the route when the driver usually leaves for a place
     val wakePhrases: Set<String> = WakePhrases.DEFAULT,  // which phrases wake her (Settings > Wake phrases)
@@ -129,7 +129,7 @@ data class Settings(
         "redline" to redlineRpm.toString(), "tach" to tachMaxRpm.toString(), "shift" to shiftRpm.toString(), "speedScale" to speedScaleKmh.toString(),
         "perfOverlay" to perfOverlay.toString(),
         "demoData" to demoData.toString(), "bootSplash" to bootSplash.toString(), "standbyMin" to standbyMin.toString(),
-        "record" to recordSessions.toString(), "musicWindow" to musicInWindow.toString(), "alerts" to spokenAlerts.toString(),
+        "record" to recordSessions.toString(), "videoWindow" to musicInWindow.toString(), "alerts" to spokenAlerts.toString(),
         "routines" to megRoutines.toString(), "voice" to megVoice, "wake" to WakePhrases.text(wakePhrases), "chat" to megChat.toString(),
         "splitL" to splitLeft, "splitR" to splitRight, "nightLook" to nightLook.name,
         "homeTiles" to home.tilesText(), "homeLinks" to home.linksText(), "homeVitals" to home.vitalsText(),
@@ -204,7 +204,8 @@ data class Settings(
                 bootSplash = m.bool("bootSplash", d.bootSplash),
                 standbyMin = m["standbyMin"]?.toIntOrNull() ?: d.standbyMin,
                 recordSessions = m.bool("record", d.recordSessions),
-                musicInWindow = m.bool("musicWindow", d.musicInWindow),
+                // the old key "musicWindow" is not read: it was on by default, and hid Cockpit and Meg behind a pop-up on every song
+                musicInWindow = m.bool("videoWindow", d.musicInWindow),
                 spokenAlerts = m.bool("alerts", d.spokenAlerts),
                 megRoutines = m.bool("routines", d.megRoutines),
                 megChat = m.bool("chat", d.megChat),

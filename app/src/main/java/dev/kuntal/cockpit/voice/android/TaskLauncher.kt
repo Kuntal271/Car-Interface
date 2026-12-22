@@ -30,9 +30,10 @@ enum class Handoff { Done, NeedsTap, NoApp, Blocked, NoPhone }
  * Hands tasks to the apps that own them (docs/VOICE.md 4.7): Google Maps for navigation, the paired phone for calls, YouTube Music
  * for songs, YouTube for videos. Each call fires one intent and never waits for the other app.
  *
- * YouTube Music and YouTube open in a window over Cockpit's content area when the owner wants that ([windowed], Settings > Display)
- * and Android has freeform windows switched on (docs/INSTALL.md). Anything that refuses the window falls back to the plain full-screen
- * launch; nothing here throws.
+ * A song never opens in a window: it starts full screen and [SongStart] brings Cockpit back once it plays. What the driver asked to see
+ * (a video search, "show YouTube Music") opens in a window over Cockpit's content area when the owner wants that ([windowed],
+ * Settings > Display) and Android has freeform windows (docs/INSTALL.md); anything that refuses the window falls back to the full-screen
+ * launch. Nothing here throws.
  *
  * [starter] is the one call into the platform (Context.startActivity), replaceable in tests.
  */
@@ -73,14 +74,15 @@ class TaskLauncher(
 
     /**
      * Asks the music app to find and play [query] (the play-from-search intent that voice assistants use). YouTube Music starts the
-     * best match on its own, in the window when there is one. When the app is missing, its web search opens instead.
+     * best match on its own. Always full screen, also when it was last used in a pop-up window: that would stay over Cockpit. When the
+     * app is missing, its web search opens instead.
      */
     fun playFromSearch(query: String, pkg: String): Handoff {
         if (!canStartUi()) return Handoff.Blocked
         val search = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
             .putExtra(SearchManager.QUERY, query)
             .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
-        if (startInWindow(Intent(search).setPackage(pkg))) return Handoff.Done
+        if (startFull(Intent(search).setPackage(pkg))) return Handoff.Done
         val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/search?q=" + Uri.encode(query)))
         return if (start(web)) Handoff.NeedsTap else Handoff.NoApp
     }
@@ -120,14 +122,14 @@ class TaskLauncher(
             start(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")))
 
     /**
-     * Starts [i] in the window when [AppWindow.style] says so. The window is asked for in three steps, each tried only if the system
+     * Starts [i] in the window when [AppWindow.style] says so, else full screen. The window is asked for in three steps, each tried only if the system
      * refused the one before: bounds plus the freeform windowing mode, bounds alone, then the plain full-screen launch. False only
      * when the app is missing.
      */
     private fun startInWindow(i: Intent): Boolean {
         val want = windowed()
         val bounds = if (want) window.bounds() else null
-        if (bounds == null || AppWindow.style(want, window.supported(), bounds) != LaunchStyle.Window) return start(i)
+        if (bounds == null || AppWindow.style(want, window.supported(), bounds) != LaunchStyle.Window) return startFull(i)
         for (opts in listOfNotNull(window.options(bounds, freeform = true), window.options(bounds, freeform = false))) {
             when (launch(i, opts)) {
                 Outcome.Started -> return true
@@ -136,6 +138,16 @@ class TaskLauncher(
             }
         }
         return start(i)
+    }
+
+    /** Full screen even for an app last used in a pop-up window; the plain launch where the system does not take that. */
+    private fun startFull(i: Intent): Boolean {
+        val opts = window.fullScreen() ?: return start(i)
+        return when (launch(i, opts)) {
+            Outcome.Started -> true
+            Outcome.Missing -> false
+            Outcome.Refused -> start(i)
+        }
     }
 
     internal enum class Outcome { Started, Missing, Refused }
@@ -203,8 +215,13 @@ object UiStarts {
     fun allowed(ctx: Context): Boolean = runCatching {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
         val me = ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }
-        me.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE ||
+        me.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE || fromBehind(ctx)
+    }.getOrDefault(true).also { if (!it) blocked.value = true }
+
+    /** Whether Cockpit can come back to the front by itself once another app covers it: the home app, or "Display over other apps". */
+    fun fromBehind(ctx: Context): Boolean = runCatching {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
             ctx.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true ||
             Settings.canDrawOverlays(ctx)
-    }.getOrDefault(true).also { if (!it) blocked.value = true }
+    }.getOrDefault(true)
 }

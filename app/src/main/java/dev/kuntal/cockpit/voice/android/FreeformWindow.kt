@@ -14,7 +14,7 @@ import dev.kuntal.cockpit.data.AppWindow
 import dev.kuntal.cockpit.data.PxRect
 
 /**
- * The platform side of the music window (docs/INSTALL.md, "Music in a window"): whether Android has freeform windows, where Cockpit's
+ * The platform side of the music window (docs/INSTALL.md, "Songs and videos"): whether Android has freeform windows, where Cockpit's
  * content area is in real pixels, and the launch options that ask for a window there. Nothing here throws.
  */
 internal class FreeformWindow(private val ctx: Context) {
@@ -40,16 +40,26 @@ internal class FreeformWindow(private val ctx: Context) {
      */
     fun options(b: PxRect, freeform: Boolean): Bundle? = try {
         val o = ActivityOptions.makeBasic().setLaunchBounds(Rect(b.left, b.top, b.right, b.bottom))
-        if (!freeform || setFreeformMode(o)) o.toBundle() else null
+        if (!freeform || setMode(o, WINDOWING_MODE_FREEFORM)) o.toBundle() else null
     } catch (_: IllegalArgumentException) { null }
+
+    /**
+     * Launch options that ask for the whole screen: an app last used in a window comes back in that window otherwise, on top of
+     * Cockpit. Null where there are no such windows, or the mode cannot be asked for: the plain launch is then the whole screen.
+     */
+    fun fullScreen(): Bundle? {
+        if (!supported()) return null
+        val o = ActivityOptions.makeBasic()
+        return if (setMode(o, WINDOWING_MODE_FULLSCREEN)) o.toBundle() else null
+    }
 
     /**
      * ActivityOptions.setLaunchWindowingMode is hidden API: where the hidden-API policy blocks it the method is simply not found, and
      * the bounds alone still open a window on a display that supports freeform.
      */
     @SuppressLint("DiscouragedPrivateApi", "BlockedPrivateApi", "SoonBlockedPrivateApi")
-    private fun setFreeformMode(o: ActivityOptions): Boolean = try {
-        ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType).invoke(o, WINDOWING_MODE_FREEFORM)
+    private fun setMode(o: ActivityOptions, mode: Int): Boolean = try {
+        ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType).invoke(o, mode)
         true
     } catch (_: ReflectiveOperationException) {
         false
@@ -61,6 +71,7 @@ internal class FreeformWindow(private val ctx: Context) {
 
     private companion object {
         const val FREEFORM_SETTING = "enable_freeform_support"      // Settings.Global.DEVELOPMENT_ENABLE_FREEFORM_WINDOWS_SUPPORT (hidden)
+        const val WINDOWING_MODE_FULLSCREEN = 1                       // WindowConfiguration.WINDOWING_MODE_FULLSCREEN (hidden)
         const val WINDOWING_MODE_FREEFORM = 5                         // WindowConfiguration.WINDOWING_MODE_FREEFORM (hidden)
     }
 }

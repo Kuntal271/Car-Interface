@@ -96,24 +96,32 @@ Android lists other apps' media sessions only to an app with notification access
 
 Cockpit reads no notifications; the listener only unlocks the session list.
 
-## Music in a window (YouTube Music and YouTube)
+## Songs and videos (YouTube Music and YouTube)
 
-Cockpit can open YouTube Music and YouTube in a window over its content area, with the status bar and the dock still around
-it, so music and video feel part of the launcher. Android 11 has such windows (freeform) but leaves them off. Switch them on
-once, over adb (no root needed), then reboot:
+**Songs play behind Cockpit.** "Hey Meg, play Kesariya", or a search on the Media screen, ends on Cockpit's own Media screen (or
+stays on Maps and music) with YouTube Music playing behind it. When YouTube Music is already the player and takes the search, nothing
+opens at all. Otherwise its screen comes up for the few seconds it needs to find the song, and Cockpit comes back once it plays. Two
+things to know:
+
+- Cockpit may come back by itself only as the home app, or with "Display over other apps" allowed (Cockpit offers it once; later in
+  Android's Settings -> Apps -> Cockpit). Without it YouTube Music stays in front until you go back.
+- YouTube Music plays in the background with Premium only; the free version stops when its screen is hidden.
+
+**Videos and "show YouTube Music"** are things to look at, so they open full screen, or in a window over Cockpit's content area with the
+status bar and the dock still around it: Settings -> Display -> "Open videos in a window" (off by default). Samsung phones have such
+windows (pop-up view). Android 11 on a head unit has them too (freeform) but leaves them off. Switch them on once, over adb (no root
+needed), then reboot:
 
     adb shell settings put global enable_freeform_support 1
     adb shell settings put global force_resizable_activities 1     # lets apps that do not declare themselves resizable open in a window
     adb reboot
 
-Settings -> Display -> "Open music apps in a window" (on by default) chooses between the window and full screen. Without the
-two settings above, on a unit whose Android build ignores them, or when the system refuses the window for any reason, the apps
-simply open full screen as before. An app whose task is already open full screen may stay that way until it is closed once.
-To undo: set both values back to 0 and reboot.
+Without them, or when the system refuses the window for any reason, the apps open full screen. To undo: set both values back to 0 and
+reboot.
 
 The Media screen also shows:
 
-- **Video**: brings YouTube Music to the front (in the window when there is one). Switch Song / Video there; another app's
+- **Video**: brings YouTube Music to the front (in the window when that is on). Switch Song / Video there; another app's
   video cannot be drawn inside Cockpit.
 - **Get YouTube Music** (only while it is not installed): opens its Play Store page (the web page if there is no store).
   Cockpit never bundles or sideloads Google's apps.
@@ -152,7 +160,7 @@ and Cockpit's status bar and dock stay around them.
 
 How the system shows them depends on the device:
 
-- **Head unit with freeform windows** (the two adb settings in "Music in a window" above): two windows, exactly in the two halves.
+- **Head unit with freeform windows** (the two adb settings in "Songs and videos" above): two windows, exactly in the two halves.
 - **Phones and tablets without freeform** (the S24 demo): the left app opens full screen and Android is asked to put the right one
   beside it (its own split screen). One UI and Android 12L+ usually honour that; if the system ignores it, the right app simply
   opens full screen, and the phone's own Recents -> split screen still works.

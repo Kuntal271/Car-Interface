@@ -133,10 +133,32 @@ class TaskLauncherTest {
         assertNull(attempts.single().second)
     }
 
-    @Test fun withTheSettingOffItIsThePlainLaunch() {
+    private fun Bundle.mode() = keySet().single { it.contains("windowingMode", ignoreCase = true) }.let { getInt(it) }
+
+    @Test fun withTheSettingOffItIsFullScreenEvenIfTheAppWasLastInAWindow() {
         youTube(); freeformOn(); windowOn = false
         assertEquals(Handoff.Done, launcher.youTubeSearch("lofi beats"))
-        assertNull(attempts.single().second)
+        val opts = requireNotNull(attempts.single().second)
+        assertEquals("full screen is asked for", 1, opts.mode())
+        assertNull(opts.launchBounds())
+    }
+
+    /** The owner's bug: "play …" opened YouTube Music in a pop-up over the whole of Cockpit, Meg included. */
+    @Test fun aSongNeverOpensInAWindowWhateverTheSettingSays() {
+        val play = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(TaskLauncher.YOUTUBE_MUSIC)
+        installs(play, TaskLauncher.YOUTUBE_MUSIC); freeformOn(); windowOn = true
+        assertEquals(Handoff.Done, launcher.playFromSearch("kesariya", TaskLauncher.YOUTUBE_MUSIC))
+        val opts = requireNotNull(attempts.single().second)
+        assertEquals(1, opts.mode())
+        assertNull(opts.launchBounds())
+    }
+
+    @Test fun aSystemThatRefusesFullScreenOptionsStillPlaysTheSong() {
+        val play = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(TaskLauncher.YOUTUBE_MUSIC)
+        installs(play, TaskLauncher.YOUTUBE_MUSIC); freeformOn(); refuseOptions = 1
+        assertEquals(Handoff.Done, launcher.playFromSearch("kesariya", TaskLauncher.YOUTUBE_MUSIC))
+        assertEquals(2, attempts.size)
+        assertNull(attempts[1].second)
     }
 
     @Test fun aSystemThatRefusesTheFreeformModeStillGetsTheBounds() {

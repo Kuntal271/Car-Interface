@@ -53,11 +53,16 @@ class AppWindowTest {
         assertEquals(56, ShellFrame.STATUS_BAR_H)
     }
 
-    @Test fun theWindowSettingDefaultsOnAndIsStored() {
-        assertTrue(Settings().musicInWindow)
-        assertFalse(Settings.fromMap(Settings(musicInWindow = false).toMap()).musicInWindow)
-        assertTrue(Settings.fromMap(mapOf("musicWindow" to "maybe")).musicInWindow)       // garbage falls back to the default
-        assertTrue(Settings.fromMap(emptyMap()).musicInWindow)
+    @Test fun theWindowSettingIsOffUntilTheOwnerWantsItAndIsStored() {
+        assertFalse(Settings().musicInWindow)
+        assertTrue(Settings.fromMap(Settings(musicInWindow = true).toMap()).musicInWindow)
+        assertFalse(Settings.fromMap(mapOf("videoWindow" to "maybe")).musicInWindow)      // garbage falls back to the default
+    }
+
+    /** Every install before had "musicWindow" stored as on, its old default: YouTube Music covered Cockpit and Meg on each song. */
+    @Test fun theOldSettingStoredOnDoesNotBringThePopUpBack() {
+        assertFalse(Settings.fromMap(mapOf("musicWindow" to "true")).musicInWindow)
+        assertFalse("musicWindow" in Settings().toMap())
     }
 
     @Test fun splitPanesShareTheContentAreaSixtyFortyWithAGap() {

@@ -107,6 +107,9 @@ class MegDailyTest {
         override fun mute(on: Boolean) { did += "mute $on" }
         override fun media(op: MediaOp): Boolean { if (player) did += "media $op"; return player }
         override fun control(ctl: MediaCtl): Boolean { if (player) did += "control $ctl"; return player }
+        /** YouTube Music is the player and takes a search through its session. */
+        var takesSearch = false
+        override fun playSearch(query: String, pkg: String): Boolean { if (takesSearch) did += "search $query"; return takesSearch }
         override val onSplit get() = shown == "split"
         override val navigator: MegNavigator? get() = map
         /** The car's readings; null: no OBD adapter connected. */
@@ -414,6 +417,77 @@ class MegDailyTest {
         assertEquals(TaskSpecs.YOUTUBE_MUSIC, i.`package`)
         assertEquals("arijit singh", i.getStringExtra(android.app.SearchManager.QUERY))
         assertEquals("Playing Arijit Singh on YouTube Music.", s)
+    }
+
+    /** Whether a music app is heard playing (the media usage; her own voice does not count). */
+    private fun music(on: Boolean) {
+        val media = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build()
+        val hers = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANT).build()
+        shadowOf(app.getSystemService(android.media.AudioManager::class.java)).setActivePlaybackConfigurationsFor(listOfNotNull(hers, media.takeIf { on }))
+    }
+
+    /** "Display over other apps": Android lets Cockpit come back by itself. */
+    private fun mayComeBack(yes: Boolean) = org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(yes)
+
+    private val toCockpit: List<Intent> get() = started.filter { it.component?.className == dev.kuntal.cockpit.MainActivity::class.java.name }
+
+    /** The owner's report: a song must not cover Cockpit or Meg. It plays behind, and Cockpit's own music screen is what is in front. */
+    @Test fun aSongEndsOnCockpitsMusicScreenOnceItPlays() {
+        mayComeBack(true); music(false)
+        say("play kesariya"); over()
+        assertTrue("nothing plays yet: YouTube Music is still starting it", toCockpit.isEmpty())
+        h.inFront = false; music(true); idle(1_500)
+        assertEquals("media", h.shown)
+        assertEquals(1, toCockpit.size)
+        assertTrue(toCockpit.single().flags and Intent.FLAG_ACTIVITY_REORDER_TO_FRONT != 0)
+        idle(30_000)
+        assertEquals("once only", 1, toCockpit.size)
+    }
+
+    @Test fun onMapsAndMusicTheSongPlaysThereAndTheMapStays() {
+        mayComeBack(true); music(false); h.shown = "split"
+        say("play kesariya"); over()
+        h.inFront = false; music(true); idle(1_500)
+        assertEquals("split", h.shown)
+        assertEquals(1, toCockpit.size)
+    }
+
+    @Test fun aSongYouTubeMusicTakesQuietlyOpensNothingButTheMusicScreen() {
+        h.takesSearch = true
+        assertEquals("Playing Kesariya on YouTube Music.", say("play kesariya"))
+        assertTrue(started.isEmpty())
+        assertEquals("media", h.shown)
+    }
+
+    @Test fun behindAnotherAppAQuietSongLeavesThatAppInFront() {
+        h.takesSearch = true; h.inFront = false
+        say("play kesariya")
+        assertEquals("home", h.shown)
+        assertTrue(started.isEmpty())
+    }
+
+    @Test fun aSongThatNeverStartsLeavesYouTubeMusicInFrontToShowWhy() {
+        mayComeBack(true); music(false)
+        say("play kesariya"); over()
+        h.inFront = false; idle(60_000)
+        assertTrue(toCockpit.isEmpty())
+    }
+
+    @Test fun anotherAppAskedForMeanwhileIsNotCovered() {
+        mayComeBack(true); music(false)
+        say("play kesariya"); over()
+        say("pause"); over()
+        h.inFront = false; music(true); idle(30_000)
+        assertTrue(toCockpit.isEmpty())
+    }
+
+    @Test fun withoutTheRightToComeBackCockpitOffersToAskForIt() {
+        mayComeBack(false); music(false); UiStarts.blocked.value = false
+        say("play kesariya"); over()
+        h.inFront = false; music(true); idle(30_000)
+        assertTrue(toCockpit.isEmpty())
+        assertTrue(UiStarts.blocked.value)
+        UiStarts.blocked.value = false
     }
 
     @Test fun fillersAndHerNameInFrontAreNotPartOfTheSong() {

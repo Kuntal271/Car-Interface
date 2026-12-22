@@ -25,7 +25,7 @@ enum class Pane { Content, Left, Right }
 enum class LaunchStyle { Window, Fullscreen }
 
 /**
- * Where YouTube Music / YouTube open (docs/INSTALL.md, "Music in a window"): a freeform window that covers exactly Cockpit's content
+ * Where YouTube Music / YouTube open (docs/INSTALL.md, "Songs and videos"): a freeform window that covers exactly Cockpit's content
  * area, so the status bar and the dock stay visible around it. Pure: the screen size and the platform checks come in as arguments.
  */
 object AppWindow {

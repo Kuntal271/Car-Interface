@@ -10,6 +10,7 @@ import android.os.Handler
 import dev.kuntal.cockpit.MainActivity
 import dev.kuntal.cockpit.data.FileMemoStore
 import dev.kuntal.cockpit.voice.core.Effect
+import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.ScreenReplies
@@ -28,6 +29,7 @@ class MegEffects(
     private val host: () -> MegHost?,
 ) {
     private val launcher = TaskLauncher(ctx)
+    private val songs = SongStart(ctx, main, launcher)
     private var pendingScreen: String? = null
     /**
      * A route went to Google Maps (the open map could not find the place, or a stop was added, which only Maps takes). Maps keeps
@@ -51,7 +53,12 @@ class MegEffects(
     fun arrived(h: MegHost) { pendingScreen?.let { pendingScreen = null; h.openScreen(it) } }
 
     /** Carries out one effect; returns what to say instead of the planned reply when it could not be done. */
-    fun run(e: Effect, r: Replies): String? = when (e) {
+    fun run(e: Effect, r: Replies): String? {
+        if (e.leavesCockpit) songs.cancel()
+        return carryOut(e, r)
+    }
+
+    private fun carryOut(e: Effect, r: Replies): String? = when (e) {
         is Effect.OpenScreen, is Effect.SetVolume, is Effect.StepVolume, is Effect.Mute, is Effect.Media, is Effect.Control -> cockpit(e, r)
         is Effect.MarkServiced, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> record(e, r)
         is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
@@ -92,9 +99,12 @@ class MegEffects(
 
     /** Handed to another app: Maps, the phone, Messages. */
     private fun handOff(e: Effect, r: Replies): String? = when (e) {
-        is Effect.OpenUrl -> if (inApp(e)) null else said(launcher.openUrl(e.url, e.pkg, e.fallback), "Maps", r) {
-            if (TaskSpecs.startsNavigation(e.url)) mapsGuides = true
-            backToSplit(e.url)
+        is Effect.OpenUrl -> if (inApp(e)) null else {
+            songs.cancel()
+            said(launcher.openUrl(e.url, e.pkg, e.fallback), "Maps", r) {
+                if (TaskSpecs.startsNavigation(e.url)) mapsGuides = true
+                backToSplit(e.url)
+            }
         }
         // The open map's route ends; when Google Maps has one too she goes Home and says to end it there, as without the open map.
         Effect.EndNavigation -> {
@@ -113,10 +123,30 @@ class MegEffects(
         is Effect.YouTubeSearch -> said(launcher.youTubeSearch(e.query), "YouTube", r)
         is Effect.ShowApp -> if (launcher.showApp(e.pkg)) null else r.failed(if (e.pkg == TaskSpecs.YOUTUBE) "YouTube" else "YouTube Music")
         is Effect.Split -> SplitReplies(r.lang).said(launcher.splits.open(e.left, e.right))
-        // Only the web search opened: nothing plays yet, so she says so.
-        is Effect.PlayFromSearch -> if (host()?.playSearch(e.query, e.pkg) == true) null else
-            said(launcher.playFromSearch(e.query, e.pkg), "YouTube Music", r, tap = r.searchOpened(Planner.titleCase(e.query)))
+        is Effect.PlayFromSearch -> song(e, r)
         else -> null
+    }
+
+    /**
+     * A song: the driver ends up on Cockpit's own Media screen (or stays on Maps and music, which has the player too) while it plays
+     * behind. Quietly when YouTube Music is the player and takes the search; else its screen opens, and Cockpit comes back over it once
+     * the song plays ([SongStart]).
+     */
+    private fun song(e: Effect.PlayFromSearch, r: Replies): String? {
+        val h = host()
+        if (h?.playSearch(e.query, e.pkg) == true) {
+            if (h.inFront) showMusic(h)
+            return null
+        }
+        // behind Google Maps with a route on: back to the map, not to Cockpit
+        val toMaps = mapsGuides && h?.inFront != true
+        val out = songs.play(e.query, e.pkg) { if (!toMaps || !launcher.showApp(TaskSpecs.GOOGLE_MAPS)) showMusic(host()) }
+        // Only the web search opened: nothing plays yet, so she says so.
+        return said(out, "YouTube Music", r, tap = r.searchOpened(Planner.titleCase(e.query)))
+    }
+
+    private fun showMusic(h: MegHost?) {
+        if (h?.onSplit == true) bringAppToFront(null) else openScreen(h, "media", Replies(Lang.En), ::bringAppToFront)
     }
 
     /**
@@ -136,7 +166,7 @@ class MegEffects(
                 main.post { mapAnswer(trip.destination, found, searched) }
             }.also { calling = false; if (!it) lookingUp = null }
         } ?: e.nearby?.let { n.search(it) } ?: false
-        if (taken && !h.onSplit) cockpit(Effect.OpenScreen("split"), Replies(dev.kuntal.cockpit.voice.core.Lang.En))
+        if (taken && !h.onSplit) cockpit(Effect.OpenScreen("split"), Replies(Lang.En))
         // Android kept Cockpit behind the app in front (no "Display over other apps"): the route must still be shown ([shown])
         behind = e.nav?.destination?.takeIf { taken && !h.inFront && !launcher.mayStartUi }
         return taken
@@ -166,6 +196,13 @@ class MegEffects(
         const val BACK_TO_SPLIT_MS = 6_000L          // long enough for Maps to start the route and speak its first instruction
     }
 }
+
+/** Opens another app's screen, or stops the music: a song still starting must not bring Cockpit back over it. */
+private val Effect.leavesCockpit: Boolean
+    get() = when (this) {
+        is Effect.OpenApp, is Effect.ShowApp, is Effect.YouTubeSearch, is Effect.Split, is Effect.Call, is Effect.Message, is Effect.Media -> true
+        else -> false
+    }
 
 /**
  * What she says after a hand-off to [app]: nothing when it went through ([done] runs then), else why not. [tap]: what she says when

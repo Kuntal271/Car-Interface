@@ -156,8 +156,9 @@ private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val freeform = remember { FreeformWindow(ctx).supported() }
     // Without freeform windows (switched on once over adb, docs/INSTALL.md) the apps open full screen whatever the chips say: the
     // subtitle used to promise a window regardless. It now says what will really happen on this unit.
-    val windowSub = if (freeform) "YouTube Music and YouTube beside the dock" else "Full screen here: freeform windows are off"
-    SettingRow(X, Y0 + THEME_H + 288, "Open music apps in a window", windowSub) {
+    // Songs are never in one: they play behind Cockpit's Media screen (SongStart).
+    val windowSub = if (freeform) "Over Cockpit, beside the dock. Songs stay behind" else "Full screen here: freeform windows are off"
+    SettingRow(X, Y0 + THEME_H + 288, "Open videos in a window", windowSub) {
         Chips(listOf(true, false), s.musicInWindow, { if (it) "On" else "Off" }) { v -> set { it.copy(musicInWindow = v) } }
     }
     SettingRow(X, Y0 + THEME_H + 360, "Night colours", "When they come on", last = true) {
