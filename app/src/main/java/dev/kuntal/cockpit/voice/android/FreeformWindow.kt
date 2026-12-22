@@ -86,7 +86,8 @@ internal class FreeformWindow(private val ctx: Context) {
  */
 object AppStarts {
     /** Opens [i] full screen. False when nothing on the unit opens it or Android refused it. */
-    fun start(ctx: Context, i: Intent): Boolean = start(ctx, i) { intent, opts -> ctx.startActivity(intent, opts) }
+    fun start(ctx: Context, i: Intent): Boolean =
+        start(ctx, i) { intent, opts -> if (opts == null) ctx.startActivity(intent) else ctx.startActivity(intent, opts) }
 
     /** [start] with [starter] (Context.startActivity) replaceable in tests. */
     internal fun start(ctx: Context, i: Intent, starter: (Intent, Bundle?) -> Unit): Boolean {

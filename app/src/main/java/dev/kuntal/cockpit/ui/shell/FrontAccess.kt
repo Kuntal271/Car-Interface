@@ -58,14 +58,14 @@ object FrontAccess {
 
 /**
  * The offer: a small card under the status bar. Nothing is dimmed and the screen beside it stays live (a tap on Home's shortcuts still
- * opens them); only the card takes the taps that land on it. Unanswered, it goes by itself after [FrontAccess.offerMs]: [onGone], which
+ * opens them); only the card takes the taps that land on it. Unanswered, it goes by itself after [FrontAccess.offerMs]: [onExpire], which
  * is not "Not now" (it may be offered again after the next blocked start).
  */
 @Composable
-fun FrontAccessCard(onAllow: () -> Unit, onLater: () -> Unit, onGone: () -> Unit, modifier: Modifier = Modifier) {
+fun FrontAccessCard(onAllow: () -> Unit, onLater: () -> Unit, onExpire: () -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    val gone by rememberUpdatedState(onGone)
-    LaunchedEffect(Unit) { delay(FrontAccess.offerMs); gone() }
+    val expire by rememberUpdatedState(onExpire)
+    LaunchedEffect(Unit) { delay(FrontAccess.offerMs); expire() }
     Box(modifier.at(CARD_X, CARD_Y).size(CARD_W.dp, CARD_H.dp).card().clickable(remember { MutableInteractionSource() }, null) {}) {
         Icon(Ic.Mic, 32, p.cyan, Modifier.at(24, 22))
         Txt("Let Meg bring Cockpit to the front", 26, 32, p.text, Modifier.at(72, 20).width(560.dp), CockpitFonts.Condensed, FontWeight.SemiBold)

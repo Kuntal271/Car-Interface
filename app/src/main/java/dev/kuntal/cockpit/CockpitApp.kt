@@ -664,9 +664,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss, safety = false)
                 if (frontOffer) FrontAccessCard(
                     onAllow = { answerFrontOffer(allow = true) }, onLater = { answerFrontOffer(allow = false) },
-                    onGone = { frontOffer = false; UiStarts.blocked.value = false },     // unanswered: offered again after the next block
+                    onExpire = { frontOffer = false; UiStarts.blocked.value = false },     // unanswered: offered again after a new block
                 )
-                if (!panelUp) MegLayer(meg.ui, onDismiss = { meg.cancel() }, onPick = meg::pick)     // the panel is her, over a pop-up        // collects inside: a partial transcript recomposes only the layer
+                // collects inside: a partial transcript recomposes only the layer. Not while her panel is up (a pop-up over Cockpit)
+                if (!panelUp) MegLayer(meg.ui, onDismiss = { meg.cancel() }, onPick = meg::pick)
                 SafetyLayer(overlay)                                   // a door open while moving shows over Meg too
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
                 // Notices go through the overlay queue: their own lane, clear of the banners, cards, Meg and the quick panel's sliders.
