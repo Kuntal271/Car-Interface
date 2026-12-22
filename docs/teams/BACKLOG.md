@@ -1,0 +1,243 @@
+# Backlog
+
+Written by the product manager, read by everyone. Ranked by what the owner gets per hour of work: a 2015 EcoSport in Indian traffic,
+English, Hindi and Hinglish, an Android 11 head unit later, a Samsung S24 (demo build and Cockpit Lite) today. "Checked" says where
+in the code (at `9dcce62`) the gap was seen: by reading, not by running (Maven Central refused this container, so nothing was built).
+Sizes are minutes for one builder, tests included.
+
+Every item also keeps to these:
+- Nothing it adds covers the screen or Meg. What it has to say goes through her voice, the notice band or a card in place.
+- Phrases work in English and Hinglish, offline. A new phrase gets a `LocalGrammar` test and a line in `ActForms`.
+- With no reading, no permission or no network the screen says so in words. It never shows an invented figure.
+
+## Round 1
+
+| # | Item | Builder | Min | Needs |
+|---|---|---|---|---|
+| 1 | "Take me home" really goes home | maps | 60 | |
+| 2 | Service dates that can be true | car | 60 | |
+| 3 | Your speed on the map | maps | 30 | after 1 |
+| 4 | "Say that again" | meg | 30 | |
+| 5 | The real cover on Home | home | 30 | |
+| 6 | A Driving page in Settings | settings | 30 | first to merge |
+| 7 | Over your speed, and time for a break | car | 60 | 6, after 2 |
+| 8 | The music gets louder with the road | media | 60 | 6 |
+| 9 | "Remind me in 20 minutes" | meg | 90 | after 4 |
+| 10 | It knows where you parked | core | 60 | |
+| 11 | The week and the month in Trips | design | 60 | |
+| 12 | Music that remembers, and a cover beside the map | media | 30 | |
+| 13 | Take everything with you to the car | settings | 90 | after 1, 6 |
+| 14 | Stops on our own map | maps | 90 | after 3 |
+
+**Order.** Seven can start now without sharing files: 1 maps, 2 car, 4 meg, 5 home, 6 settings, 10 core, 11 design. Media starts with
+12 and takes 8 once 6 is merged. Only item 6 edits `Settings.kt`; only meg edits `LocalGrammar`, `MegCommand` and `Planner`, so where
+another item needs a phrase it lists it under "Meg's part".
+
+**What the owner can try today.** The S24 has no adapter and Demo drives a simulator, so items 7, 8 and 10 show themselves in Lite. The
+other eleven work in both.
+
+### 1. "Take me home" really goes home (maps, 60)
+
+- **Driver:** taps Home or Work at the top of the place search, or says "take me home", "ghar chalo", "navigate to work". The first
+  time, the button reads "Set home" and offers the recent places and the search. A row's Home / Work buttons save it.
+- **Why:** the daily drive, and today it can go wrong. The phrase becomes a navigation to the word "home"; on our own map that word
+  goes to the place search, first within about 100 km and then anywhere, and the best match is driven to: any place with "Home" in its
+  name can win.
+- **Checked:** `LocalGrammar.goHome` gives `Navigate("home")`; `OpenMapsNavigator.navigate` passes it to `PlaceFinder.find` as it is.
+  `NavStore` keeps the drive under way and five recents, nothing saved by name.
+- **Accept:**
+  - With Home saved, `navigate("home")` routes to its exact position and makes no search request. The same for "work" and "office".
+  - With Home not saved, no search request and no route from our map. The trip goes to Google Maps, as a place not found does, and
+    she says that home isn't saved here yet and where to save it.
+  - "Home Centre" and "Work Cafe" are still searched as names.
+  - Saved places survive a restart; a damaged line is dropped. Saving, replacing and removing each work by touch, targets 56 or more.
+- **Meg's part:** one more `MapMiss` value with its English and Hinglish sentence.
+- **Lite:** the same.
+
+### 2. Service dates that can be true (car, 60)
+
+- **Driver:** taps an item in Service and sets the month and day it was done, or, for insurance and PUC, the date it runs out. Says
+  "insurance renewed last month" or "oil change done in October" and hears the date she noted.
+- **Why:** on day one all six items read "Never recorded", and the only button records today. The owner's papers have other dates, so
+  every reminder after that is wrong. A lapsed PUC or insurance is a fine.
+- **Checked:** `ServicePanel` has only Done; `MegCar.markServiced` stores `now`; `ServicePhrases.parse` ignores any date said.
+- **Accept:**
+  - By touch: a past date in steps (day, month), never in the future; "Runs out on" for insurance and PUC. The row, the Home tile and
+    "what's due?" all follow it.
+  - "insurance renewed last month", "oil change done in October", "PUC 3 din pehle karwaya" store that date, not today, and her reply
+    names it. A date she cannot read is asked for or left to the screen; it is never stored as today.
+  - "Oil change done" with no date is still today. Records saved by the old version still load.
+- **Meg's part:** an optional date on `MarkServiced`. Car writes the date phrases in `ServiceTalk.kt`.
+- **Lite:** the same, on its Service screen.
+
+### 3. Your speed on the map (maps, 30)
+
+- **Driver:** sees the car's speed, large, at the bottom left of Maps & music while moving.
+- **Why:** with the map open there is no speed anywhere on the screen, in either app. It is the one number every driver looks for.
+- **Checked:** `SplitScreen.kt` and `SplitMapParts.kt` read `speedMps` only to stop typing.
+- **Accept:** the adapter's speed, else the GPS's (`SpeedPick` has the rule), in the chosen unit; never the simulator's, which would be
+  a false speed on a real map. A dash once the reading is older than 5 s, never the last value. Clear of the trip bar, the Google Maps button and the attribution in every state. Amber above
+  the driver's own limit once item 7 is in. A new reading recomposes the number alone.
+- **Lite:** the same, from the GPS.
+
+### 4. "Say that again" (meg, 30)
+
+- **Driver:** a truck passes while she talks. "Say that again", "what did you say", "phir se bolo": she says it again.
+- **Why:** the most natural thing to say to a person in a noisy cabin.
+- **Checked:** no phrase for it in the grammar; "dobara chalao" is the song's restart and must stay so.
+- **Accept:** repeats her last spoken reply or alert word for word, offline, without running its command a second time. After an open
+  question it asks the question again and still takes the answer. With nothing said yet she says so. "Dobara bajao" still restarts
+  the song.
+- **Lite:** the same.
+
+### 5. The real cover on Home (home, 30)
+
+- **Driver:** sees the album cover of the song on Home, as on the Media screen.
+- **Why:** it is the largest thing on the first screen, and it is the same drawn placeholder for every song. Media asked for this.
+- **Checked:** `PlayingCard` draws `AlbumArt`; `MediaState.art` is there, `NowPlaying` does not carry it.
+- **Accept:** the cover sent with this track; the placeholder when there is none; never the last song's cover after a skip. The card
+  does not redraw on a position tick. With nothing playing, the line names what this build can really play (now "Bluetooth, USB or
+  radio", also in Lite).
+- **Lite:** the same.
+
+### 6. A Driving page in Settings (settings, 30)
+
+- **Driver:** finds one page, "Driving", with four rows: Speed reminder (Off, 60, 80, 100, 120), Break reminder (Off, 2 h, 3 h),
+  Louder with speed (Off, Low, High) and Start-up volume (Leave it, or a level).
+- **Why:** items 7 and 8 need a place, and one builder adding all four fields keeps the others out of `Settings.kt`.
+- **Accept:** the four fields survive a restart; a damaged value falls back to its default; defaults are Off, 2 h, Off, Leave it.
+  Limits show round figures in mph. Every page still fits the list. The APK is not handed over with this page and without 7 and 8: a
+  row that does nothing must not reach the owner.
+- **Meg's part:** she changes these like every other setting, with the lead's work on settings by voice.
+- **Lite:** the same page.
+
+### 7. Over your speed, and time for a break (car, 60)
+
+- **Driver:** above the chosen speed for 5 s, hears "You're over 100" once. After two hours at the wheel: "Two hours of driving. A chai
+  stop would do you good." Then "find chai nearby" works as it does today.
+- **Why:** the only speed mark today is a fixed 120 in the drive score, told after the drive. Useful care, from speed alone.
+- **Checked:** `CarAlerts` has engine, battery, fuel, faults and service; nothing about speed or time driven.
+- **Accept:**
+  - Said once per episode; again only after 5 km/h under the limit and at least 5 minutes. Off by default. A single spike says nothing.
+  - The break counts driving time; a stop of 10 minutes or more starts it again. Said once per 2 h.
+  - Neither speaks during a turn, a call or a spoken direction within 10 s of the turn. "Car alerts" off silences both.
+  - Pure rules with a clock given in. Never from the simulator.
+- **Lite:** the same, from the GPS. A tunnel neither ends nor starts an episode.
+
+### 8. The music gets louder with the road (media, 60)
+
+- **Driver:** switches on "Louder with speed"; at 90 the music is a step or two louder, and at the light it is back.
+- **Why:** the Sound screen has this switch today, and it changes nothing. It is a standard feature of real car stereos.
+- **Checked:** `MockAudioSettings.setSpeedVolume` only stores the value; Lite has no Sound screen at all.
+- **Accept:**
+  - Low adds up to 2 steps of 15 above 50 km/h, High up to 4, scaled to the unit's range. It moves one step at a time.
+  - A change by the driver or Meg becomes the new base at once. Back at a standstill the volume is exactly the base.
+  - Mute stays mute. Nothing moves with no speed reading, from the simulator, during a call, or while she speaks.
+  - Start-up volume is applied once per cold start, before the first sound from Cockpit, and only lowers.
+  - The Sound screen's switch is this same setting, with no "Demo" mark on it.
+- **Lite:** the same, from the GPS; its switch is on the Driving page.
+
+### 9. "Remind me in 20 minutes" (meg, 90)
+
+- **Driver:** "remind me in 20 minutes to call Rahul", "remind me at 6 to pick up the cake", "20 minute baad yaad dilana". Later:
+  "what are my reminders?", "cancel the reminder". She says it at the time: "You asked me to remind you: call Rahul."
+- **Why:** the first thing people ask an assistant while driving. She has to refuse today.
+- **Checked:** `ActForms` tells the model "there are no timed reminders"; "remind me about X" only reads a note back.
+- **Accept:**
+  - Relative and clock times, in both languages. "At 6" means the next 6 o'clock, and her answer names the time she set.
+  - Said through the same path as car alerts: never over a turn or a call; a notification when no screen hosts her.
+  - Survives a restart. One that came due while Cockpit was off is said at the next start, with its time; after 12 h it is dropped
+    from speech and stays in the list as missed.
+  - No time said: she asks "When?" once. Reminders are listed and deleted on Meg's notes page.
+- **Lite:** the same. With the app closed nothing can sound; she says it at the next start, and the notes page says so.
+
+### 10. It knows where you parked (core, 60)
+
+- **Driver:** never says a word on parking. Later: "where did I park?" and hears "You parked 40 minutes ago, 300 metres from here",
+  with a "Walk there" button that opens Google Maps.
+- **Why:** today it works only if the driver remembered to tell her. The position is already known when a trip ends.
+- **Checked:** `Compound.recall` reads notes alone; `TripRecord` has no position.
+- **Accept:**
+  - Saved when a recorded trip ends, from a fix no older than 2 minutes; no fix, nothing saved, and she says she doesn't know. Hook on
+    the saved trip, not inside `TripRecorder` (item 11 edits `Trips.kt`).
+  - One position is kept, in the app's own files; the next trip replaces it. "Forget where I parked" deletes it.
+  - A note about parking newer than the position is said first ("level 3"), then the distance.
+  - Never from the simulator. The position leaves the unit only when the driver taps "Walk there".
+- **Meg's part:** the reply when there is a position; "Walk there" is an answer she offers, not a window.
+- **Lite:** the same, and better: its GPS runs for the whole trip.
+
+### 11. The week and the month in Trips (design, 60)
+
+- **Driver:** taps Week or a new Month tab and sees the total: distance, time at the wheel, number of drives, average score, fuel
+  spend. All times follow the 12-hour clock when that is chosen.
+- **Why:** the Week tab filters the list and adds nothing up. Trip and fuel times are 24-hour whatever Settings says; three teams noted it.
+- **Checked:** `TripFilter` has All and Week with no totals; `TripFmt` calls `Fmt.clock` without the format.
+- **Accept:** totals equal the sum of the listed trips; demo trips are marked. Fuel spend shows only with a priced fill in that
+  period. Empty periods say so. The chosen clock shows in Trips, the fuel log and Home's Last trip tile. "7:05 PM" fits everywhere
+  "19:05" did, on the 1280 x 800 canvas.
+- **Lite:** the same.
+
+### 12. Music that remembers, and a cover beside the map (media, 30)
+
+- **Driver:** finds the last searches again after the car was switched off, sees the cover beside the map, and can drag its song bar.
+- **Why:** the searches live in saved screen state, which an ignition cycle does not keep, and on the unit every drive starts with one.
+  The music side of Maps & music has no cover, and its bar looks like a slider but does nothing.
+- **Checked:** `SearchHistory` is `rememberSaveable` only; `SplitMusic.Track` has a `SegSlider` without a callback and no picture.
+- **Accept:** five searches survive a new process, cleaned on reading; one long press or a cross removes one. The cover follows the
+  track with item 5's rules. A drag sends one seek; a live stream takes none. Title, cover and buttons never overlap with a
+  three-line title.
+- **Lite:** the same.
+
+### 13. Take everything with you to the car (settings, 90)
+
+- **Driver:** Settings > About > "Save a copy" writes one file to a USB stick or Downloads. On the head unit, "Bring a copy in" shows
+  what is inside ("84 trips, 12 fill-ups, 6 notes") and adds it.
+- **Why:** the owner is filling the S24 now and will drive with the head unit. Demo, Lite and the full app each have their own data,
+  and an uninstall loses all of it.
+- **Checked:** `allowBackup` is false; the only export is trips as CSV, and nothing reads a file back.
+- **Accept:**
+  - Holds settings, saved and recent places, notes, Meg's navigations, reminders, fuel, service and real trips. No key, no demo record,
+    no OBD address unless the receiving app has car data.
+  - A round trip into an empty app gives equal data. Into a used one it adds without duplicates; the newer service record wins.
+  - A cut, foreign, newer or 50 MB file changes nothing and says why. Lite's settings never switch car data on or off.
+  - The save step says that the file is readable and holds places and notes. Nothing is sent anywhere by Cockpit.
+- **Lite:** the same, in both directions.
+
+### 14. Stops on our own map (maps, 90)
+
+- **Driver:** on the way, "add a petrol pump": the route on our map goes through the nearest one ahead, and guiding never stops.
+- **Why:** any stop today throws the whole trip to Google Maps, in the middle of the drive.
+- **Checked:** `OpenMapsNavigator.navigate` returns false when there are stops; `OpenRoute.route` asks for two points.
+- **Accept:**
+  - Up to three stops, in the order said, in one route request. A kind of place picks the one that adds least distance, not one behind.
+  - She names the stop and the added minutes once the new route is there. If it fails, the old route goes on and she says so.
+  - Arriving at a stop says so and carries on to the destination. A reroute and a restart keep the stops left. A stop can be removed
+    by touch.
+  - Google Maps takes the trip only when our map had no route at all.
+- **Meg's part:** the reply with the name and the minutes.
+- **Lite:** the same.
+
+## Next in line
+
+Not specified yet; each was seen missing in the code. They move up as round 1 lands.
+
+- **Odometer in the fuel form** (car, 30): voice takes it, the form does not. In Lite a drive with the app closed is not recorded, so
+  without the odometer the mileage comes out too low.
+- **One tap to call Mom from Home** (home, 60): a contact as a Home shortcut; today a shortcut is a screen or an app.
+- **Trips with names** (core, 60): "Home to Work" from the saved places of item 1, matched on the unit.
+- **Good evening** (core, 30): the start-up splash says "Welcome" at any hour; greet by the time of day.
+- **"Text Mom when I'll be there"** (meg, 45): the arrival time in a message the driver sends with a tap; see the first question below.
+
+## For the owner
+
+Not to be built before an answer.
+
+1. **Arrival time to a contact.** May Meg put your arrival time, or your live position, into a message you send yourself? The time
+   alone says less than the position.
+2. **Weather on the clock and Home.** She already asks a weather service (Open-Meteo, no key) with the car's rough position when you
+   talk to her. Showing the weather all the time means asking about every 30 minutes without you speaking. Is that all right?
+3. **Reading messages aloud.** "Read my WhatsApp" as messages arrive needs access to private messages. Today she can only look at the
+   screen when you ask.
+4. **Live traffic and speed limits.** Both need a paid service or an account. Without one our map has neither, and item 7 uses the
+   limit you choose.
+5. **Map search and routes for daily use.** They run on free public servers with no guarantee. A paid or own server would be steadier.
