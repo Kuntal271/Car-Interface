@@ -33,6 +33,9 @@ object HubHolds {
     const val LOST_FOR_GOOD_MS = 10 * 60_000L
     const val GPS_IDLE_MS = 10 * 60_000L
 
+    /** Whether the hub reads [source] by itself under [hold]: an adapter always, the GPS only while something holds it. */
+    fun reads(source: SourceKind, hold: HubHold): Boolean = source != SourceKind.Gps || hold != HubHold.None
+
     @OptIn(ExperimentalCoroutinesApi::class)
     fun of(
         settings: Flow<Settings>, states: Flow<VehicleUiState>, tripOpen: Flow<Boolean>, lostForGoodMs: Long = LOST_FOR_GOOD_MS,

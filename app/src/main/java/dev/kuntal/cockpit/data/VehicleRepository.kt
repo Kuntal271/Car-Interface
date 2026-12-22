@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -140,6 +142,11 @@ class VehicleHub(
     private val checkpoints: TripCheckpointStore? = null,
     /** The wall clock, to tell a restart within minutes from the next morning. */
     private val wallNow: () -> Long = { 0L },
+    /**
+     * Whether the source is to be read with no screen watching. False only for the GPS once nothing holds it ([HubHolds.reads]): the
+     * hub's own reading kept the GPS listener for as long as the process lived.
+     */
+    private val reading: Flow<Boolean> = flowOf(true),
 ) {
     private val lock = Mutex()
     // The trip that was open when the process was killed minutes ago: the drive goes on, and the next part of it joins this one.
@@ -173,9 +180,16 @@ class VehicleHub(
     /** Real adapter data only: a simulated drive is never written to the trip history. */
     private suspend fun record() {
         try {
-            settings.map { it.source != SourceKind.Simulator }.distinctUntilChanged()
+            combine(settings.map { it.source }.distinctUntilChanged(), reading) { source, on -> if (source != SourceKind.Simulator) on else null }
+                .distinctUntilChanged()
                 // with the simulator: one 'off' state, which ends a trip still open from the adapter
-                .flatMapLatest { real -> if (real) states else flowOf(VehicleUiState(link = Link.Off)) }
+                .flatMapLatest { on ->
+                    when (on) {
+                        null -> flowOf(VehicleUiState(link = Link.Off))
+                        true -> states
+                        false -> emptyFlow()           // no trip is open then: there is nothing to end
+                    }
+                }
                 .collect { s -> lock.withLock { accept(s) } }
         } finally {
             session?.stop()

@@ -10,8 +10,6 @@ import dev.kuntal.cockpit.voice.core.WakeRetry
 import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +37,7 @@ class WakeWord(
     private val onStatus: (String) -> Unit = {},
     private val phrases: () -> Set<String> = { SettingsStore.get(ctx).flow.value.wakePhrases },
 ) : WakeEar {
+    private val fetch = ModelFetch.of(ctx, MODEL_NAME, MARKER, MODEL_URL)
     private var model: Model? = null
     private var mic: WakeMic? = null           // main thread: the running loop
     private var generation = 0                 // main thread: bumps when a loop is dropped, so its late callbacks are ignored
@@ -58,24 +57,30 @@ class WakeWord(
     override val check: StateFlow<WakeCheck> = _check
 
     private val dir get() = File(ctx.filesDir, "vosk/$MODEL_NAME")
-    val modelReady: Boolean get() = File(dir, "am/final.mdl").exists()
+    val modelReady: Boolean get() = File(dir, MARKER).exists()
 
     /**
      * Loads (downloading the first time) on a background thread, then starts listening. Safe to call repeatedly. [now] (Settings >
      * Meg > Try again): starts over at once instead of waiting for the next retry.
      */
     override fun start(now: Boolean) {
-        if (now) { failures = 0; main.removeCallbacks(retry) }
+        if (now) { failures = 0; fetch.forget(); main.removeCallbacks(retry) }
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { status("no-mic-permission"); return }
         wanted = true
         model?.let { listen(it); return }
         if (loading) return
+        val wait = if (modelReady) 0L else fetch.waitMs()
+        if (wait > 0) {
+            status("unavailable: download failed, waiting")
+            main.removeCallbacks(retry); main.postDelayed(retry, minOf(wait, LOOK_AGAIN_MS)); return
+        }
         loading = true
         Thread({
             try {
-                if (!modelReady) { status("downloading"); download() }
+                if (!modelReady) { status("downloading"); fetch.fetch() }
                 status("loading")
-                val m = try { Model(dir.absolutePath) } catch (e: java.io.IOException) { dir.deleteRecursively(); throw e }   // corrupt: fetch again next time
+                val m = try { Model(dir.absolutePath) } catch (e: java.io.IOException) { dir.deleteRecursively(); fetch.failed(); throw e }   // corrupt: fetch again, in a while
+                fetch.forget()
                 // Only open the mic if nobody paused meanwhile: a load that ends while Meg is listening must not take the mic from her.
                 main.post {
                     loading = false
@@ -170,20 +175,12 @@ class WakeWord(
         main.postDelayed(retry, WakeRetry.delayMs(failures++))
     }
 
-    private fun download() {
-        val tmp = File(ctx.cacheDir, "$MODEL_NAME.zip")
-        (URL(MODEL_URL).openConnection() as HttpURLConnection).run {
-            connectTimeout = CONNECT_TIMEOUT_MS; readTimeout = READ_TIMEOUT_MS
-            inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
-        }
-        try { ModelInstall.install(tmp, File(ctx.filesDir, "vosk"), MODEL_NAME, "am/final.mdl") } finally { tmp.delete() }
-    }
-
     companion object {
-        private const val CONNECT_TIMEOUT_MS = 15_000
-        private const val READ_TIMEOUT_MS = 30_000
+        /** While the next download has to wait: how often to look at the clock again (it may be set meanwhile). */
+        private const val LOOK_AGAIN_MS = 10 * 60_000L
         private const val NO_PHRASES = "no-phrases"
         private const val RECHECK_MS = 2_000L          // every phrase off: how often to look whether one was turned on
+        private const val MARKER = "am/final.mdl"
         const val MODEL_NAME = "vosk-model-small-en-in-0.4"
         const val MODEL_URL = "https://alphacephei.com/vosk/models/$MODEL_NAME.zip"
     }

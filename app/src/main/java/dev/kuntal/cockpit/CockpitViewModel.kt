@@ -67,6 +67,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     val fuel = FileFuelLog(File(app.filesDir, "fuel.tsv"), writer = writer)
     val service = FileServiceLog(File(app.filesDir, "service.tsv"), writer = writer)
     val media = dev.kuntal.cockpit.source.SessionMediaSource(app)
+    private val reading = MutableStateFlow(true)
     val hub = VehicleHub(
         scope, settings.flow, { s, a -> Sources.states(s, a, LocationFeed.of(app)) }, trips, io,
         // a tunnel is no reason to split a drive the GPS records
@@ -76,6 +77,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         // the trip in progress and Trip A, through a kill (ADR-0008 part 4)
         checkpoints = TripCheckpointStore(File(app.filesDir, "trip-open.txt")) { android.util.Log.w("Cockpit", it) },
         wallNow = System::currentTimeMillis,
+        reading = reading,
     )
 
     // The data for the current "Demo data" value, built once per change and shared by the screens and the car watch (a second
@@ -106,6 +108,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     // The process is held for the car while a real adapter is selected or a trip is open; never for the simulator.
     private val holding = scope.launch {
         HubHolds.of(settings.flow, hub.states, hub.tripOpen, inFront = locating).collect { h ->
+            reading.value = HubHolds.reads(settings.flow.value.source, h)
             if (h == HubHold.None) VehicleService.release(app) else VehicleService.hold(app, h)
         }
     }
