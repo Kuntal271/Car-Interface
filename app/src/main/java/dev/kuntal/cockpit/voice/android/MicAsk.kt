@@ -13,7 +13,7 @@ import dev.kuntal.cockpit.voice.core.Replies
  * what is on the screen.
  */
 internal fun askForMicrophone(ctx: Context, host: MegHost?, r: Replies): String = when {
-    host?.askMicrophone() == true -> r.micAsked()
+    host?.askMicrophone?.invoke() == true -> r.micAsked()
     openAppDetails(ctx) -> r.micInSettings()
     else -> r.needsPermission("the microphone")
 }

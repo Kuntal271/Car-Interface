@@ -1039,7 +1039,7 @@ class MegDailyTest {
 
     /** qa-drive round 2, item 21: the microphone refused, and the screen offers it. Android's question when the app can still ask. */
     @Test fun microphoneRefusedTheAppAsks() {
-        val hh = object : MegHost by h { var asked = 0; override fun askMicrophone(): Boolean { asked++; return true } }
+        val hh = object : MegHost by h { var asked = 0; override val askMicrophone: (() -> Boolean) = { asked++; true } }
         meg.host = hh
         meg.begin(); idle(); ears.fail(android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS); idle()
         assertEquals(1, hh.asked)

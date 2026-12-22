@@ -107,7 +107,7 @@ interface MegHost : MegCarHost {
      * The microphone was refused: Android's question for it, from the app in front. False when Android will not ask again (or the
      * app is not in front), and Meg opens Cockpit's page in Android's settings instead.
      */
-    fun askMicrophone(): Boolean = false
+    val askMicrophone: (() -> Boolean)? get() = null
 }
 
 /**
@@ -255,16 +255,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
      * [byVoice]: opened by the wake word, so what follows may not be for her: she answers only what she can act on ([ReplyGate]).
      */
     fun begin(answering: Boolean = false, byVoice: Boolean = false) {
-        if (!answering && life.inCall()) {
-            if (life.state.value == MegUi.Idle) life.armWake()          // the wake word paused itself on hearing her name: listen again
-            // A tap (the Meg button, the map's Set destination) did nothing at all: she says why on the screen, without a word aloud
-            if (!byVoice && life.state.value == MegUi.Idle) {
-                val t = ++life.turn
-                life.show(MegUi.Speaking("", Replies(Lang.En).notDuringCall()))
-                life.main.postDelayed({ if (t == life.turn) life.close() }, NOT_DURING_CALL_MS)
-            }
-            return
-        }
+        if (!answering && life.inCall()) { duringCall(byVoice); return }
         val t = ++life.turn
         life.brain.cancel()
         life.voice.hush()
@@ -322,12 +313,11 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private fun heard(text: String) {
         misses = 0
         // A run of screen control: "Meg, stop" stops it, and the answer to its question goes back to it.
-        if (screen.heard(question, text)) return
+        if (screen.heard(question, text) || sayAgain(text, question)) return
         life.show(MegUi.Working(text))
         val q = question
         val lang: Lang
         val plan: () -> Outcome
-        if (LocalGrammar.parse(text)?.command == MegCommand.SayAgain) { sayAgain(text, q); return }
         answeredQ = q
         val answeringChat = chatAsked
         chatAsked = false
@@ -501,21 +491,34 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private fun told(out: Outcome.Done, problem: String?, heard: String, lang: Lang, talk: MegChat.Talk?) =
         if (talk == null) life.finishWith(heard, problem ?: out.says, lang) else chats.tell(talk, out, problem, heard, lang)
 
+    /** Asked for during a phone call: she cannot listen (the call has the microphone). */
+    private fun duringCall(byVoice: Boolean) {
+        if (life.state.value != MegUi.Idle) return
+        life.armWake()                                               // the wake word paused itself on hearing her name: listen again
+        // A tap (the Meg button, the map's Set destination) did nothing at all: she says why on the screen, without a word aloud
+        if (byVoice) return
+        val t = ++life.turn
+        life.show(MegUi.Speaking("", Replies(Lang.En).notDuringCall()))
+        life.main.postDelayed({ if (t == life.turn) life.close() }, NOT_DURING_CALL_MS)
+    }
+
     /**
      * "Say that again" (PM item 4): her last words, word for word and offline, without running their command again. While she waits
      * for an answer she asks the question again, and still takes the answer; it does not count as one more asking ([MAX_REASKS]).
      */
-    private fun sayAgain(heard: String, q: Question?) {
+    private fun sayAgain(heard: String, q: Question?): Boolean {
+        if (LocalGrammar.parse(heard)?.command != MegCommand.SayAgain) return false
         val asking = life.lastAsking
         val t = life.turn
         if (q != null && asking != null) {
             life.show(asking.copy(heard = heard))
             life.say(asking.says, questionLang, null) { life.main.post { if (t == life.turn) begin(answering = true) } }
-            return
+            return true
         }
         val last = life.speaker.text
         if (last == null) life.finishWith(heard, Replies(LocalGrammar.detectLang(heard)).nothingToRepeat(), LocalGrammar.detectLang(heard), keep = false)
         else life.finishWith(heard, last, life.speaker.lang, keep = false)
+        return true
     }
 
     /**
