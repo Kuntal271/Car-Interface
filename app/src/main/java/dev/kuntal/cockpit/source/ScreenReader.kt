@@ -153,7 +153,9 @@ class ScreenReader(
         val p = prefs()
         if (!ready || !p.on) return ActFail.OFF
         val apps = listOfNotNull(on.pkg, driver.front(own)?.pkg, (act as? ScreenAct.Launch)?.pkg)
-        return if (apps.any { it in p.blocked }) ActFail.BLOCKED_APP else null
+        // a tap by coordinates inside a blocked app shown beside the one in front (guard G-09)
+        val beside = act is ScreenAct.TapAt && ScreenSides.inside(act.x, act.y, ScreenSides.blocked(driver.windows(), p.blocked))
+        return if (beside || apps.any { it in p.blocked }) ActFail.BLOCKED_APP else null
     }
 
     /** The item [id] of [look], not a password field and still on screen, handed to [act]. */
@@ -173,6 +175,8 @@ class ScreenReader(
      */
     override fun picture(maxSide: Int): ByteArray? {
         readable() ?: return null
+        // the whole display is captured: never while a blocked app shows in any part of it (guard G-09)
+        if (ScreenSides.blocked(driver.windows(), prefs().blocked).isNotEmpty()) return null
         ScreenRuns.hide(true)
         try {
             sleep(HIDE_MS)

@@ -35,7 +35,29 @@ object ScreenBlocking {
     /** At most this many blocked apps are stored: a hand-edited file with thousands is cut, not drawn on every visit. */
     const val MAX = 300
 
-    fun looksLikeMoney(label: String): Boolean = label.lowercase().let { l -> MONEY_WORDS.any { it in l } }
+    /**
+     * Money apps whose names do not say bank, pay, UPI or wallet (guard G-10), as whole words, so "Navi" is not "Navigation" and
+     * "slice" is not "Sliced": lending, credit cards, investing and banks known by a short name.
+     */
+    private val MONEY_NAMES = Regex(
+        "(?<![\\p{L}\\p{N}])(cred|mobikwik|groww|zerodha|kite|navi|slice|upstox|angel one|dhan|paisa|money|finance|fintech|loan|loans|" +
+            "credit|credit card|invest|investing|stocks|trading|mutual funds?|demat|canara|bob world|yono|bhim|sbi|icici|hdfc|axis|kotak|" +
+            "jupiter|fi money|indusind|idfc|airtel thanks|amazon pay|freecharge|lazypay|simpl|kreditbee|moneyview|bajaj finserv|" +
+            "paypal|revolut|wise|venmo|cash app|zelle)(?![\\p{L}\\p{N}])",
+    )
+
+    fun looksLikeMoney(label: String): Boolean = label.lowercase().let { l -> MONEY_WORDS.any { it in l } || MONEY_NAMES.containsMatchIn(l) }
+
+    /** What the first run's words caught before this list grew: an app these miss was never ticked, so it was never unticked either. */
+    private fun oldMoney(label: String): Boolean = label.lowercase().let { l -> MONEY_WORDS.any { it in l } }
+
+    /**
+     * Money apps to tick now, after the first run (guard G-10): installed since the last look ([seen]: the packages looked at before),
+     * or, the first time there is no [seen], those only the longer list knows. An app looked at before and unticked stays unticked.
+     */
+    fun later(installed: List<AppEntry>, own: String, seen: Set<String>?): Set<String> = installed
+        .filter { it.pkg != own && looksLikeMoney(it.label) && (if (seen == null) !oldMoney(it.label) else it.pkg !in seen) }
+        .mapTo(LinkedHashSet()) { it.pkg }
 
     /** The first run's list: the defaults and every installed app whose name looks like money (not this launcher). */
     fun firstRun(installed: List<AppEntry>, own: String = ""): Set<String> =
