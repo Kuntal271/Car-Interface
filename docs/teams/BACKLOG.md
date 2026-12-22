@@ -29,13 +29,18 @@ Every item also keeps to these:
 | 12 | Music that remembers, and a cover beside the map | media | 30 | |
 | 13 | Take everything with you to the car | settings | 90 | after 1, 6 |
 | 14 | Stops on our own map | maps | 90 | after 3 |
+| 15 | The best brain for her, measured | meg | 60 | after 4 |
+| 16 | "Hey Meg" heard the first time | speech | 60 | after 0 |
+| 17 | The map without signal | maps | 60 | after 14 |
+| 18 | Which lane to be in | maps | 30 | after 3 |
+| 19 | Smoothness you can read on the phone | settings | 30 | after 13 |
 
 **Order.** Item 0 is first; it has that number because 1 to 14 were already handed out. Seven more can start now without sharing files: 1 maps, 2 car, 4 meg, 5 home, 6 settings, 10 core, 11 design. Media starts with
 12 and takes 8 once 6 is merged. Only item 6 edits `Settings.kt`; only meg edits `LocalGrammar`, `MegCommand` and `Planner`, so where
 another item needs a phrase it lists it under "Meg's part".
 
 **What the owner can try today.** The S24 has no adapter and Demo drives a simulator, so items 7, 8 and 10 show themselves in Lite. The
-other eleven work in both.
+others work in both.
 
 ### 0. She hears you right (speech, 90 to measure, 90 to build)
 
@@ -265,6 +270,81 @@ Sources: [ElevenLabs](https://elevenlabs.io/pricing/api), [Deepgram](https://dee
 - **Meg's part:** the reply with the name and the minutes.
 - **Lite:** the same.
 
+### 15. The best brain for her, measured (meg, 60)
+
+- **Driver:** gets the right action more often and no slower, from whichever model really is best this month.
+- **Why:** the model was picked on our own 59 questions (55 to 56 right) and nothing newer has been tried against it since.
+- **Checked:** `MegBrain.MODEL` is `tencent/hy4-flash`, for the chat and for screen control. `MegBenchTest` and `ScreenBenchTest` exist.
+  OpenRouter, already connected, lists newer small models today: Claude Haiku 5.5, GPT-6 Luna, DeepSeek V4.1 Flash, Gemini 3.5 Flash-Lite.
+- **Accept:** hy4-flash and at least four others through both benches, three runs each. Report right answers, false claims, median and
+  90th percentile to the first sentence, and the cost of 40 turns a day. Switch only for at least 2 more right answers, no added false
+  claim, and a median no more than 100 ms slower. Chat and screen control may get different models. If nothing beats it, say so and stay.
+  Settings and docs name the company whose model it is, since the talk, and with screen control the screen, goes there.
+- **Lite:** the same.
+
+### 16. "Hey Meg" heard the first time (speech, 60)
+
+- **Driver:** says it once, not twice.
+- **Why:** 3 of 12 recorded calls were missed. Every other thing she does waits behind this one.
+- **Checked:** docs/VOICE.md 3.2: 9 of 12 caught, on Vosk's small general model. `WakePhrase` lists 6 wrong wakes in 282 clips.
+- **Accept:** sherpa-onnx keyword spotting (free phrases, no training) against Vosk on the same clips, plus at least 100 made calls with
+  road noise and music. Switch only if it catches clearly more with no more wrong wakes per hour. Report processor load, memory and the
+  size added to the APK, and check the licence of the model as well as of the code. "Hey girl" and the other choices go on working, or Vosk
+  stays for them. Everything stays on the unit. If it does not win, the finding is the result.
+- **Lite:** the same.
+
+### 17. The map without signal (maps, 60)
+
+- **Driver:** taps "Keep this area" once on Wi-Fi, and Bengaluru, or the ghat road on Sunday, draws without signal. A restart in a dead
+  zone carries on with the route it had.
+- **Why:** highways and basements have no signal. Today only roads already seen are kept, and after a restart the route itself is gone.
+- **Checked:** `MapLibreSurface` has a 256 MB cache of what was drawn and no area download; `NavStore` keeps the destination, not the route.
+- **Accept:** each download is started by the driver and stays within OpenFreeMap's rule (3,000 tiles, 50 MB); a larger area is refused
+  with the size it can take. Shows progress, survives a lost connection, can be deleted, and lists its size. Day and night looks both
+  work. A route younger than 2 hours guides again after a restart with no network; off the route she says a new one needs signal.
+- **Lite:** the same.
+
+### 18. Which lane to be in (maps, 30)
+
+- **Driver:** sees small lane arrows under the turn, the right ones bright, where the map knows them.
+- **Checked:** the router already sends lanes and `parseRoute` drops them. Two of our eight recorded Bengaluru routes have any, so it will
+  show seldom.
+- **Accept:** the lanes of the next turn, only within 1 km of it; nothing when there are none, never a guess. Up to six lanes fit the
+  card. Tested on the two recorded routes.
+- **Lite:** the same.
+
+### 19. Smoothness you can read on the phone (settings, 30)
+
+- **Driver:** opens Settings > About on the S24, later on the unit, and reads "Smooth: 99 of 100 frames under 8 ms".
+- **Why:** the 10 ms target has never been measured on a real device. The meter exists, but only debug builds show it.
+- **Checked:** `AboutPage` shows `DeveloperGroup` only when `BuildConfig.DEBUG`.
+- **Accept:** in Demo and Lite: median and 99th percentile over the last minute of use, the slowest screen by name, and whether effects
+  were reduced to keep up. No cost while the page is closed beyond the meter that runs today.
+- **Lite:** the same.
+
+## State of the art check
+
+The owner: "I want every bit of application to be sota". Looked up on 22 Dec 2026 for an Android 11 head unit in India. "(search)" marks a
+figure taken from a search summary, not read on the page itself. Nothing was measured for this table.
+
+| Part | We use today | Best available now | The gap a driver feels | What closes it |
+|---|---|---|---|---|
+| Hearing | Android's own recogniser, `en-IN` | Streaming cloud models: [ElevenLabs Scribe](https://elevenlabs.io/pricing/api), [Deepgram](https://deepgram.com/pricing). No neutral Hinglish test covers them all (search) | Wrong words, above all names and Hinglish | **Now:** item 0. **Owner:** Sarvam needs an account |
+| Wake phrase | Vosk small Indian English, two checks, on the unit | A detector trained for the phrase; [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/kws/index.html) takes any phrase untrained | Saying it twice: 9 of 12 caught | **Now:** item 16. **Later:** train one on real recordings from this car |
+| Chat model | `tencent/hy4-flash`, 55 to 56 of 59, median 0.9 s | Changes monthly; [voice rankings](https://www.regal.ai/listicles/best-llms-for-voice-ai-agents) disagree (search) | Unknown: nothing newer was tried | **Now:** item 15 |
+| Her voice, delay | ElevenLabs v4 Turbo, first sound in 0.3 s, about 1.0 s for a chat answer | The same family; faster ones ([Flash v2.5](https://www.stork.ai/blog/text-to-speech-api-phone-calls-test-2026), search) act less | Small. Quality is at the top; the wait is mostly the chat | **Now:** items 0 and 15 shorten the wait. Keep the voice |
+| Maps, routing | MapLibre, OpenFreeMap, OSRM's free server. No traffic, no lanes, no saved areas | Google Maps for Indian traffic; [Mapbox](https://www.mapbox.com/pricing): traffic, offline, 1,000 trips a month free | The biggest gap: arrival times ignore traffic, and there is no detour round a jam | **Now:** items 1, 3, 14, 17, 18, and Google Maps one tap away. **Owner:** traffic, question 4 |
+| Music control | Any player's media session, YouTube Music search | Android Auto's browsing of each app's own library. Players [choose who may browse](https://developer.android.com/media/legacy/audio/mediabrowserservice) | Playlists not always listed | **Now:** items 5, 8, 12. **Later:** more players' libraries, where they allow it |
+| Car data, warnings | Standard OBD, read only; heat, battery, fuel, faults | Maker-specific readings, as [OBD Fusion](https://apps.apple.com/my/app/id650684932) sells for Ford (search); tyre pressure | No tyre pressure, no doors until the Canbox is linked | **Now:** items 2, 7. **Owner:** adapter, Canbox link, tyre sensors |
+| Home, gauges | Fixed frame, chosen tiles, six looks | Rival launchers offer free placement of widgets ([comparison](https://bestappsforandroid.com/best-car-launcher-apps-for-android/), search) | Tiles change, their places do not | **Now:** item 5. **Later:** resizing, if the owner misses it |
+| Night look, motion | Sunset from the time zone, or the headlights through the Canbox | The car's own light signal, or a light sensor | Colours up to half an hour off; no change in a tunnel | **Now:** sunset from the real position (next in line). **Owner:** Canbox |
+| Start-up, smoothness | Compiled ahead with [profiles](https://developer.android.com/topic/performance/baselineprofiles/overview), effects reduced under load | The same method | Unknown: never measured on a real device | **Now:** item 19. **Owner:** ten minutes with the unit |
+| Screen control | Reads the screen's items, picture when needed; same model as the chat | Models trained for phones reach [87 % on AndroidWorld](https://benchlm.ai/benchmarks/androidworld), by their maker's own count (search) | Slow, sometimes gives up. Never run on the unit | **Now:** item 15 |
+| Trips, fuel | Automatic trips, score, fuel log by voice | No neutral comparison found | No totals, no place names; a drive with Lite closed is missed | **Now:** items 7, 10, 11. **Next:** odometer in the form, trips with names |
+
+**In short.** Her voice is at the top. Hearing, the wake phrase, the chat model and the offline map can move now. Traffic, tyre pressure
+and the car's own signals cannot reach the state of the art without the owner.
+
 ## Next in line
 
 Not specified yet; each was seen missing in the code. They move up as round 1 lands.
@@ -273,6 +353,7 @@ Not specified yet; each was seen missing in the code. They move up as round 1 la
   without the odometer the mileage comes out too low.
 - **One tap to call Mom from Home** (home, 60): a contact as a Home shortcut; today a shortcut is a screen or an app.
 - **Trips with names** (core, 60): "Home to Work" from the saved places of item 1, matched on the unit.
+- **Night colours at the real sunset** (home, 30): from the last known position; today the middle of India stands in for it.
 - **Good evening** (core, 30): the start-up splash says "Welcome" at any hour; greet by the time of day.
 - **"Text Mom when I'll be there"** (meg, 45): the arrival time in a message the driver sends with a tap; see the first question below.
 
@@ -290,7 +371,9 @@ Not to be built before an answer.
 3. **Reading messages aloud.** "Read my WhatsApp" as messages arrive needs access to private messages. Today she can only look at the
    screen when you ask.
 4. **Live traffic and speed limits.** Both need a paid service or an account. Without one our map has neither, and item 7 uses the
-   limit you choose.
+   limit you choose. Mapbox gives one car traffic, turn guidance and offline maps within its free allowance (1,000 trips a month, then
+   $0.08 each), but it needs your account, and your position and destinations go to Mapbox. This is the largest single step up we found.
+   Do you want to open one?
 5. **A recogniser from another company** (Sarvam is built for mixed Indian speech). It needs a new account and key. Only worth asking
    if item 0 misses its bar.
 6. **Map search and routes for daily use.** They run on free public servers with no guarantee. A paid or own server would be steadier.
