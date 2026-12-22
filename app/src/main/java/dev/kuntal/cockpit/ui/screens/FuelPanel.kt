@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.screens
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,6 +50,7 @@ private const val RUPEES_STEP = 50
 private const val RUPEES_MAX = 20_000
 private const val RUPEES_ROUND = 10
 private const val STEPPER_X = 814           // a stepper is 306 wide: right edge on the card's inner margin
+private const val SAVE_AGAIN_MS = 2_000L     // a second Save sooner than this is the same tap bouncing, not another tank
 private const val PRICE_GUESS = 105.0          // ₹ a litre of petrol, only to pre-fill the form before the first logged price
 
 /**
@@ -64,6 +67,7 @@ internal fun FuelPanel(
     var amount by remember(price) { mutableIntStateOf(guess(LITRES_DEFAULT, price)) }
     var touchedAmount by remember { mutableStateOf(false) }
     var armed by remember { mutableStateOf(false) }
+    var savedAt by remember { mutableLongStateOf(-SAVE_AGAIN_MS) }
     Box {
         FuelFigures(stats, demo)
         FuelForm(litres, amount, onLitres = { l ->
@@ -72,7 +76,9 @@ internal fun FuelPanel(
         }, onAmount = { a -> amount = a; touchedAmount = true })
         LatestFills(fills, nowMs, zone)
         PillBtn(518, 712, 461, "Save fill-up", {
-            onSave(litres, amount); touchedAmount = false; armed = false
+            // a bump on the forecourt landed the finger twice and logged the tank twice: one save per tap burst
+            val at = SystemClock.uptimeMillis()
+            if (at - savedAt >= SAVE_AGAIN_MS) { savedAt = at; onSave(litres, amount); touchedAmount = false; armed = false }
         }, h = 64, ic = Ic.Check, primary = true)
         DeleteLatest(enabled = fills.isNotEmpty(), armed = armed) {
             if (armed) onDeleteLatest()
@@ -135,7 +141,7 @@ private fun LatestFills(fills: List<FuelFill>, nowMs: Long, zone: ZoneId) {
         fills.take(2).forEachIndexed { i, f ->
             val y = 580 + i * 56
             Icon(Ic.Fuel, 24, p.cyan, Modifier.at(542, y + 14))
-            Txt(TripFmt.title(f.atMs, nowMs, zone), 21, 25, p.text, Modifier.at(584, y + 13), weight = FontWeight.SemiBold)
+            Txt(TripFmt.title(f.atMs, nowMs, zone, LocalSettings.current.clock), 21, 25, p.text, Modifier.at(584, y + 13), weight = FontWeight.SemiBold)
             TxtR(fillLine(f), 24, 30, p.text, 1120, y + 10, 330, CockpitFonts.Condensed, FontWeight.SemiBold, tnum = true)
         }
     }

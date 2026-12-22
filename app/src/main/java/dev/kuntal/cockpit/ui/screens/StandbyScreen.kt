@@ -232,6 +232,8 @@ fun BootScreen(onDone: () -> Unit) {
             val f = BootAnim.loadBar(t.longValue)
             if (f > 0f) drawRoundRect(p.cyan, size = Size(size.width * f, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(r))
         }
-        Txt("Starting vehicle services", 20, 24, p.dim, Modifier.at(0, 598).width(1280.dp), align = TextAlign.Center)
+        // Cockpit Lite reads nothing from the car: its splash promised vehicle services all the same
+        val starting = if (LocalSettings.current.carData) "Starting vehicle services" else "Starting up"
+        Txt(starting, 20, 24, p.dim, Modifier.at(0, 598).width(1280.dp), align = TextAlign.Center)
     }
 }

@@ -46,20 +46,24 @@ interface TripStore {
 object TripFmt {
     private val DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.US)
     fun at(ms: Long, zone: ZoneId): LocalDateTime = Instant.ofEpochMilli(ms).atZone(zone).toLocalDateTime()
-    fun title(startMs: Long, nowMs: Long, zone: ZoneId): String {
+    /** The times follow the clock chosen in Settings ([f]): with the 12 h clock a drive at 18:12 read "18:12" on Trips and Home. */
+    fun title(startMs: Long, nowMs: Long, zone: ZoneId, f: ClockFormat = ClockFormat.H24): String {
         val s = at(startMs, zone); val n = at(nowMs, zone)
         val day = if (s.toLocalDate() == n.toLocalDate()) "Today" else DAY.format(s)
-        return "$day \u00B7 ${Fmt.clock(s.hour, s.minute)}"
+        return "$day \u00B7 ${Fmt.clock(s.hour, s.minute, f)}"
     }
-    fun range(startMs: Long, endMs: Long, zone: ZoneId): String {
+    fun range(startMs: Long, endMs: Long, zone: ZoneId, f: ClockFormat = ClockFormat.H24): String {
         val s = at(startMs, zone); val e = at(endMs, zone)
-        return "${Fmt.clock(s.hour, s.minute)} \u2013 ${Fmt.clock(e.hour, e.minute)}"
+        return "${Fmt.clock(s.hour, s.minute, f)} \u2013 ${Fmt.clock(e.hour, e.minute, f)}"
     }
     /** "8 min" under an hour, "1 h 08" from an hour up. */
     fun duration(sec: Int): String =
         if (sec < 3600) "${sec / 60} min" else "${sec / 3600} h ${((sec % 3600) / 60).toString().padStart(2, '0')}"
     fun sub(t: TripRecord, u: SpeedUnit): String = "${duration(t.durationSec)} \u00B7 avg ${Fmt.speed(t.avgKmh, u)} ${Units.label(u)}"
-    fun clockAt(t: TripRecord, offsetSec: Int, zone: ZoneId): String { val e = at(t.startMs + offsetSec * 1000L, zone); return Fmt.clock(e.hour, e.minute) }
+    fun clockAt(t: TripRecord, offsetSec: Int, zone: ZoneId, f: ClockFormat = ClockFormat.H24): String {
+        val e = at(t.startMs + offsetSec * 1000L, zone)
+        return Fmt.clock(e.hour, e.minute, f)
+    }
     /** The event line as the design words it; the rpm comes from the trip's own series when it has one. */
     fun eventText(t: TripRecord, e: TripEvent, boostLabel: (Double) -> String, speed: (Double) -> String): String = when (e.kind) {
         TripEventKind.PeakBoost -> t.points.getOrNull(e.atSec / TripRecord.STEP_SEC)?.rpm?.let { "Peak boost at ${Fmt.grouped(it)} rpm" } ?: t.maxBoostBar?.let { "Peak boost ${boostLabel(it)}" } ?: e.text
@@ -84,6 +88,7 @@ class MockTripStore(private val nowMs: Long, private val zone: ZoneId = ZoneId.s
             add(synth(n + 1L, start, r[3] * 60, r[4] / 10.0, r[5].toDouble(), r[6].toDouble(), seed + n, PEAKS[n]))
         }
         forEachIndexed { i, t -> this[i] = t.copy(habits = HABITS[i]) }
+        removeAll { it.endMs > nowMs }          // at 08:15 the demo listed today's 09:05 and 18:12 drives: none that hasn't happened yet
     } }
 
     override fun all(): List<TripRecord> = trips.toList()

@@ -135,7 +135,7 @@ fun TripsScreen(
                             .then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else Modifier),
                     ) {
                         val fg = if (on) p.onAccent else p.text; val sub = if (on) p.onAccent else p.dim
-                        Txt(TripFmt.title(t.startMs, nowMs, zone), 22, 26, fg, Modifier.at(14, 15), weight = FontWeight.SemiBold)
+                        Txt(TripFmt.title(t.startMs, nowMs, zone, st.clock), 22, 26, fg, Modifier.at(14, 15), weight = FontWeight.SemiBold)
                         Txt(TripFmt.sub(t, u), 18, 22, sub, Modifier.at(14, 41), weight = FontWeight.Normal)
                         TxtR(Fmt.distance(t.distanceKm, u), 34, 41, fg, 391, 19, 92, cond, FontWeight.SemiBold, tnum = true)
                         Txt(if (u == SpeedUnit.KMH) "km" else "mi", 23, 28, sub, Modifier.at(415, 25), family = cond)
@@ -220,8 +220,10 @@ private fun Detail(
 ) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
+    val clk = LocalSettings.current.clock
     // header
-    Txt(TripFmt.title(t.startMs, nowMs, zone).substringBefore(" \u00B7") + " \u00B7 " + TripFmt.range(t.startMs, t.endMs, zone), 26, 29, p.text, Modifier.at(542, 101), cond, FontWeight.SemiBold)
+    val head = TripFmt.title(t.startMs, nowMs, zone).substringBefore(" \u00B7") + " \u00B7 " + TripFmt.range(t.startMs, t.endMs, zone, clk)
+    Txt(head, 26, 29, p.text, Modifier.at(542, 101), cond, FontWeight.SemiBold)
     val score = remember(t) { DriveScore.of(t) }
     var scoreView by rememberSaveable { mutableStateOf(true) }
     if (score == null) {
@@ -250,7 +252,7 @@ private fun Detail(
         val cy = 588.7f + 42.3f * i
         Icon(icons.getValue(e.kind), 24, p.cyan, Modifier.at(542, (cy - 12).toInt()))
         Txt(TripFmt.eventText(t, e, { Fmt.boost(it * 100.0, pu) + " " + Units.label(pu) }, { Fmt.speed(it, u) + " " + Units.label(u) }), 21, 25, p.text, Modifier.at(584, (cy - 12.5f).toInt()))
-        TxtR(TripFmt.clockAt(t, e.atSec, zone), 28, 34, p.text, 1120, (cy - 17).toInt(), 80, cond, FontWeight.Bold, tnum = true)
+        TxtR(TripFmt.clockAt(t, e.atSec, zone, clk), 28, 34, p.text, 1120, (cy - 17).toInt(), 80, cond, FontWeight.Bold, tnum = true)
     }
     Buttons(armed, onExport, onDelete)
 }
@@ -277,8 +279,8 @@ private fun TimeRow(t: TripRecord, zone: ZoneId) = Box {
     val cond = CockpitFonts.Condensed
     val cells = listOf(
         Triple(560, "Driving time", TripFmt.duration(t.durationSec)),
-        Triple(781, "Started", TripFmt.clockAt(t, 0, zone)),
-        Triple(960, "Arrived", TripFmt.clockAt(t, t.durationSec, zone)),
+        Triple(781, "Started", TripFmt.clockAt(t, 0, zone, LocalSettings.current.clock)),
+        Triple(960, "Arrived", TripFmt.clockAt(t, t.durationSec, zone, LocalSettings.current.clock)),
     )
     for ((x, label, value) in cells) {
         Txt(label, 19, 21, p.dim, Modifier.at(x, 265))
@@ -396,6 +398,7 @@ private fun Legend() = Box(Modifier.fillMaxSize()) {
 @Composable
 private fun Chart(t: TripRecord, u: SpeedUnit, zone: ZoneId) {
     val p = LocalPalette.current
+    val clk = LocalSettings.current.clock
     val pu = LocalSettings.current.pressureUnit       // both axes in the units chosen in Settings, as their numbers are
     val axis = speedAxisTop(t.topKmh, u)
     val axisKmh = axis / Units.speed(1.0, u)
@@ -428,7 +431,8 @@ private fun Chart(t: TripRecord, u: SpeedUnit, zone: ZoneId) {
     var m = 0.0
     while (m < durMin - step / 3) {
         val x = CX0 + (m / durMin * CW).toFloat()
-        Txt(TripFmt.clockAt(t, (m * 60).toInt(), zone), 18, 22, p.text, Modifier.at((x - 25).toInt(), 517).width(50.dp), align = TextAlign.Center); m += step
+        Txt(TripFmt.clockAt(t, (m * 60).toInt(), zone, clk), 18, 22, p.text, Modifier.at((x - 25).toInt(), 517).width(50.dp), align = TextAlign.Center)
+        m += step
     }
-    Txt(TripFmt.clockAt(t, t.durationSec, zone), 18, 22, p.text, Modifier.at((CX0 + CW - 25).toInt(), 517).width(50.dp), align = TextAlign.Center)
+    Txt(TripFmt.clockAt(t, t.durationSec, zone, clk), 18, 22, p.text, Modifier.at((CX0 + CW - 25).toInt(), 517).width(50.dp), align = TextAlign.Center)
 }
