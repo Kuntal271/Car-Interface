@@ -40,6 +40,9 @@ documentation and vendor-run tests. They are the candidates for a bake-off on re
 
 ### 2.1 Speech to text
 
+**Newer than this section:** `docs/SPEECH.md` (December 2026) measured the recognisers again and says what runs now: ElevenLabs Scribe v3 as
+"Best" (off until the driver picks it), Android's own otherwise.
+
 What vals.ai shows ([VoiceCodeBench](https://www.vals.ai/benchmarks/voice-code-bench), English only, updated 24 Sep 2026):
 
 | Model | Task success | Time to first partial | Cost / task |
@@ -711,7 +714,8 @@ voice/core and is tested on the JVM with recorded screens.
 - **Confirmation** before delete, reset, data-source change, and turning off demo data while the link is down.
 - **Prompt injection:** app names, track titles and notification text reach Claude as data inside a tagged block, never as
   instructions. Tool results are length-capped.
-- **Privacy:** wake word on the device. Audio goes to the cloud only after a trigger and only when the local grammar did not match.
+- **Privacy:** wake word on the device. With Settings > Wake phrases > Hearing on "Best" the sound of each sentence said to her goes to ElevenLabs
+  (docs/SPEECH.md has exactly what); on "Phone", the default, to whatever Android's recogniser uses.
   Transcripts live in memory for the follow-up window, never on disk unless a debug switch is on.
 
 ## 6. Latency targets

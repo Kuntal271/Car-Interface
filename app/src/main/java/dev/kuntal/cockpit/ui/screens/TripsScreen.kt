@@ -149,6 +149,7 @@ private fun EmptyList(top: Int, title: String, body: String) {
 
 private const val NEEDS_ADAPTER = "Trips are recorded while the app is connected to the car's OBD adapter and the car moves."
 private const val NEEDS_GPS = "Drives are recorded by the GPS. Open Cockpit when you set off: it goes on behind Maps and your music."
+private const val NONE_THIS_WEEK = "No drives this week"
 
 /** The list's periods: everything, the last 7 days, the last 30 days (each period adds up what it lists, see [TotalsStrip]). */
 private enum class TripFilter(val label: String, val days: Long) { All("All", 0), Week("Week", TripFmt.WEEK_DAYS), Month("Month", TripFmt.MONTH_DAYS) }

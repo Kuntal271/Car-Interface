@@ -38,7 +38,7 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
     val settings: SettingsStore = SettingsStore.get(ctx)
     val voices = MegVoiceChoice(settings)
     val cloudSpeaker by lazy { MegSpeaker(ctx, voices::cloudVoice, voices::said) }
-    val speech: Ears = parts.ears ?: SpeechInput(ctx)
+    val speech: Ears = parts.ears ?: dev.kuntal.cockpit.voice.android.speech.BestEars.of(ctx)
     /** Her voice; it remembers her last words for "say that again" ([LastWords]). */
     val speaker = LastWords(parts.mouth ?: cloudSpeaker) { turn }
     /** The question she last asked, as shown: "say that again" while she waits for its answer asks it again. */

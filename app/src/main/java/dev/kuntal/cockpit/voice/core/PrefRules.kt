@@ -83,8 +83,8 @@ internal object PrefRules {
         else -> 0
     }
 
-    /** The words of [phrase] that say something: "in miles" is "miles". */
-    private fun content(phrase: String): Set<String> = phrase.split(' ').filter { it.isNotEmpty() && it !in JOIN }.toSet()
+    /** The words of [phrase] that say something: "in miles" is "miles", "phone s own" is "phone own" as [PrefSaid] hears it. */
+    private fun content(phrase: String): Set<String> = phrase.split(' ').filter { it.isNotEmpty() && it != "s" && it !in JOIN }.toSet()
 
     private val JOIN = WordRule.words("the a an in to at as of on for with over ko ka ki ke pe par mein me se")
     private val NOT_ALONE = WordRule.words("bar km mile c f sim demo")

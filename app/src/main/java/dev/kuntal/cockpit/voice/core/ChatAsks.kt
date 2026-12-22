@@ -9,32 +9,39 @@ package dev.kuntal.cockpit.voice.core
  */
 object ChatAsks {
     /** [c] as the chat model sent it, marked when it needs a yes. [heard]: what the driver said, whose own words need none. */
-    fun mark(c: MegCommand, heard: String): MegCommand = when {
-        c is MegCommand.Call -> SpokenDigits.of(c.name)?.takeIf { !said(it, heard) }?.let { c.copy(fromChat = true) } ?: c
-        c is MegCommand.ScreenBlock && !c.block -> c.copy(fromChat = true)
-        c is MegCommand.ScreenSwitch && (c.on == true || c.whileMoving == true) -> c.copy(fromChat = true)
-        c is MegCommand.Forget -> c.copy(fromChat = true)
+    fun mark(c: MegCommand, heard: String): MegCommand = when (c) {
+        is MegCommand.Call -> SpokenDigits.of(c.name)?.takeIf { !said(it, heard) }?.let { c.copy(fromChat = true) } ?: c
+        is MegCommand.Forget -> c.copy(fromChat = true)
         // every app closed at once, the route in Maps with them; deleting a trip or a fill-up asks anyone already (CockpitPlan),
         // and saving trips opens Android's own picker, where the driver chooses
-        c is MegCommand.Close && c.what == CloseWhat.Everything -> c.copy(fromChat = true)
+        is MegCommand.Close -> if (c.what == CloseWhat.Everything) c.copy(fromChat = true) else c
         // her chat, her ears, her voice and the car's data: never changed on the model's word alone (qa-voice v50, team meg)
-        c is MegCommand.SetPref && PrefAsks.risky(c.key) && !PrefAsks.said(c, heard) -> c.copy(fromChat = true)
+        is MegCommand.SetPref -> if (PrefAsks.risky(c.key) && !PrefAsks.said(c, heard)) c.copy(fromChat = true) else c
+        else -> screen(c)
+    }
+
+    /** Letting screen control into an app again, or switching it on or on while moving. */
+    private fun screen(c: MegCommand): MegCommand = when {
+        c is MegCommand.ScreenBlock && !c.block -> c.copy(fromChat = true)
+        c is MegCommand.ScreenSwitch && (c.on == true || c.whileMoving == true) -> c.copy(fromChat = true)
         else -> c
     }
 
     /** The question for a marked command; null when [cmd] needs none. A yes plans it unmarked, as if the driver had said it. */
     fun ask(cmd: MegCommand, ctx: PlanContext): Outcome? {
         val t = ChatAskReplies(ctx.lang)
-        val (says, then) = when {
-            cmd is MegCommand.Call && cmd.fromChat -> t.call(PhoneFormat.pretty(SpokenDigits.of(cmd.name) ?: cmd.name)) to cmd.copy(fromChat = false)
-            cmd is MegCommand.ScreenBlock && cmd.fromChat -> t.unblock(Planner.titleCase(cmd.name)) to cmd.copy(fromChat = false)
-            cmd is MegCommand.ScreenSwitch && cmd.fromChat -> t.screen(cmd.whileMoving == true) to cmd.copy(fromChat = false)
-            cmd is MegCommand.Forget && cmd.fromChat -> t.forget(cmd.query, cmd.all) to cmd.copy(fromChat = false)
-            cmd is MegCommand.Close && cmd.fromChat -> t.closeAll() to cmd.copy(fromChat = false)
-            cmd is MegCommand.SetPref && cmd.fromChat -> PrefAsks.ask(cmd, ctx.lang) to cmd.copy(fromChat = false)
-            else -> return null
-        }
+        val (says, then) = question(cmd, t, ctx.lang) ?: return null
         return Outcome.Ask(says, Replies(ctx.lang).hintYesNo(), Question.Confirm(then, t.yes(), t.no()))
+    }
+
+    private fun question(c: MegCommand, t: ChatAskReplies, lang: Lang): Pair<String, MegCommand>? = when (c) {
+        is MegCommand.Call -> if (c.fromChat) t.call(PhoneFormat.pretty(SpokenDigits.of(c.name) ?: c.name)) to c.copy(fromChat = false) else null
+        is MegCommand.ScreenBlock -> if (c.fromChat) t.unblock(Planner.titleCase(c.name)) to c.copy(fromChat = false) else null
+        is MegCommand.ScreenSwitch -> if (c.fromChat) t.screen(c.whileMoving == true) to c.copy(fromChat = false) else null
+        is MegCommand.Forget -> if (c.fromChat) t.forget(c.query, c.all) to c.copy(fromChat = false) else null
+        is MegCommand.Close -> if (c.fromChat) t.closeAll() to c.copy(fromChat = false) else null
+        is MegCommand.SetPref -> if (c.fromChat) PrefAsks.ask(c, lang) to c.copy(fromChat = false) else null
+        else -> null
     }
 
     /**

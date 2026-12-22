@@ -85,7 +85,7 @@ class DrivingSettingsTest {
         assertEquals(setOf(DrivingRow.LouderWithSpeed, DrivingRow.StartVolume), Built.DRIVING)
         assertTrue(SettingsPage.Driving in SettingsPage.pages(car = true))
         assertTrue("Lite has the same page", SettingsPage.Driving in SettingsPage.pages(car = false))
-        assertFalse(Built.HEARING)
+        assertTrue(Built.HEARING)
     }
 
     @Test fun thePageWithEveryRowBuiltShowsTheFourRowsAndAChoiceIsStored() {

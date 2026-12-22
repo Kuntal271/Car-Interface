@@ -92,7 +92,9 @@ internal fun WakePage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(
     // Meg's ears (backlog 0): listed only once team speech's recogniser choice is in the build (Built.HEARING), so it is never a
     // switch that does nothing. The phone's own is the default; Best sends her the audio of a turn over the network.
     if (Built.HEARING) {
-        SettingRow(X, y + HEARING_GAP, "Hearing", "Best sends what you say to an online recogniser", last = true) {
+        val where = if (ApiKeys.has(ApiKey.ElevenLabs)) "Best sends the sound of what you say to her to ElevenLabs"
+        else "Best needs an ElevenLabs key in the build"
+        SettingRow(X, y + HEARING_GAP, "Hearing", where, last = true) {
             Chips(Hearing.entries, s.hearing, { it.label }) { v -> set { it.copy(hearing = v) } }
         }
     }
@@ -179,8 +181,8 @@ private fun Services() = Box(Modifier.fillMaxSize()) {
     val rows = remember {
         listOf(
             Triple("OpenRouter", "Chat", ApiKeys.has(ApiKey.OpenRouter)),
-            Triple("ElevenLabs", "Her voice", ApiKeys.has(ApiKey.ElevenLabs)),
-            Triple("Deepgram", "Speech recognition, not used yet", ApiKeys.has(ApiKey.Deepgram)),
+            Triple("ElevenLabs", "Her voice, and Hearing on Best", ApiKeys.has(ApiKey.ElevenLabs)),
+            Triple("Deepgram", "Not used", ApiKeys.has(ApiKey.Deepgram)),
         )
     }
     Txt("Services in this build", 18, 22, p.dim, Modifier.at(X, SERVICES_Y))
