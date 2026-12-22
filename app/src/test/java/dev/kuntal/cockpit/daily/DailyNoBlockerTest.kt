@@ -75,6 +75,7 @@ class DailyNoBlockerTest {
     }
 
     @After fun tearDown() {
+        dev.kuntal.cockpit.voice.android.OpenedApps.backInFront()      // a launch records the app opened, process-wide
         meg.cancel()
         harnesses.forEach { runCatching { it.finish() } }
         MegPanelWindow.resetForTest()

@@ -322,6 +322,22 @@ start plainly. Each is a one-line swap to `AppStarts.start(ctx, intent)`.
 Touched outside my area: `source/OpenMaps.kt` (`running(ctx)` and a `built` counter, so Home reads a route without starting the map
 engine), `data/HomeContent.kt` / `HomeLayout.kt` (mine), `ui/theme/Theme.kt` (DesignCanvas, as asked).
 
+## Shortcuts that do something (PM item 21)
+
+- **Go home / Go to work** (`HomeLink.GoHome`, `GoWork`; in the full app and Lite): the place saved on Cockpit's map (maps'
+  `SavedPlaces`) is driven to at once, on the map. With none saved, the map opens on the place search, where "Set home" / "Set work"
+  save it. `SplitScreen(startSearching = ...)` is a two-line touch in maps' file.
+- **Call a contact** (`call:<contact id>`): chosen in Settings > Home from this unit's phone book ("Call Aarav Mehta"). Only the id is
+  kept in the settings, and the name and number are read when shown. One tap rings through `TaskLauncher.call`, Meg's own hand-off,
+  with no question first. When it cannot go through, the notice says why, in Meg's words: dialer opened ("Tap Call"), no SIM,
+  blocked behind another app. A contact deleted since, or contacts no longer allowed, shows "Missing", and its tap opens Settings >
+  Home.
+- A damaged id ("call:Aarav") is not a shortcut, so the slot gets its default (`HomeShortcutIdsTest`). The long icon and action
+  `when`s became tables, with a test that every shortcut has both.
+- Merged maps' `a336d41` (saved places) ahead of the lead, to build on it.
+- Test hygiene: `OpenedApps` is process-wide. `AppCloserTest` resets it only after each test, so it failed after any test that had
+  launched an app. My tests now reset it; `AppCloserTest` should reset it before each test too (its owner's file).
+
 ## What is still weak
 
 - Meg's panel over other apps and the run overlay are tested in Robolectric only: background mic, touch pass-through on the S24
