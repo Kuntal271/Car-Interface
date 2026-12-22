@@ -60,6 +60,7 @@ import dev.kuntal.cockpit.data.HomeContent
 import dev.kuntal.cockpit.data.HomeLayout
 import dev.kuntal.cockpit.data.DriveScore
 import dev.kuntal.cockpit.data.HomeTile
+import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.GpsWait
 import dev.kuntal.cockpit.data.HomeTiles
 import dev.kuntal.cockpit.data.KeyPress
@@ -567,6 +568,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             is HomeAction.OpenApp -> openShortcut(a.pkg)
                             HomeAction.Split -> splitPair()
                             HomeAction.Edit -> { settingsPage = SettingsPage.Home; screen = Dest.Settings }
+                            HomeAction.AllowMedia -> grantMediaAccess()
                         }
                     }
                     Dest.Drive -> DriveHost(state, driveView, { driveView = it }, driveExtras)
@@ -811,8 +813,18 @@ private fun HomeRoute(
     val playing = remember(media) { media?.state ?: MutableStateFlow<MediaState?>(null) }.collectAsStateWithLifecycle()
     // The card's text and buttons change with the track or play / pause only: the position (once a second) is left out here and read
     // by the live layer through [elapsed], so a tick redraws two leaves instead of recomposing Home and re-recording its static layer.
-    val track by remember { derivedStateOf { playing.value?.nowPlaying?.copy(elapsedSec = 0) } }
-    val content = (if (DebugHooks.snapshot) base else HomeContent.live(base, track, climate?.let { CanboxState(climate = it) }, tempUnit)).copy(extra = extra)
+    // with the cover sent with this very track: a new track without one shows the placeholder, never the last song's cover
+    val track by remember { derivedStateOf { playing.value?.let { s -> s.nowPlaying?.copy(elapsedSec = 0, art = s.art) } } }
+    // A route on the open map or in Google Maps: the Maps tile names it instead of asking "Where to?". Only a change of what the tile
+    // says recomposes Home (the minutes left), not every GPS fix.
+    val ctx = LocalContext.current
+    val built by OpenMaps.built.collectAsStateWithLifecycle()      // a map built after Home showed (Meg's route) is read too
+    val nav = remember(built) { OpenMaps.running(ctx)?.nav?.state ?: MutableStateFlow<NavState>(NavState.Idle) }.collectAsStateWithLifecycle()
+    val guide = NavWatch.guide.collectAsStateWithLifecycle()
+    val route by remember { derivedStateOf { HomeContent.routeTile(nav.value, guide.value) } }
+    val live = if (DebugHooks.snapshot) base else HomeContent.live(base, track, climate?.let { CanboxState(climate = it) }, tempUnit)
+    val noAccess = remember(media) { media?.accessNeeded ?: MutableStateFlow(false) }.collectAsStateWithLifecycle()
+    val content = live.copy(extra = extra, maps = route ?: live.maps, mediaAccess = media != null && noAccess.value)
     val elapsed = remember { { playing.value?.positionSec ?: 0 } }
     HomeScreen(
         state, content, onAction, onPrev = { media?.prev() }, onPlayPause = { media?.toggle() }, onNext = { media?.next() },
