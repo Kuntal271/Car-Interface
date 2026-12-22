@@ -22,10 +22,17 @@ class ControlPhrasesTest {
     private fun keys(said: String) = parts(said).mapNotNull(ActForms::of).toSet()
 
     @Test fun everyControlLandsOnItsOwnKindOfCommand() {
-        val wrong = lines.filter { it.tag in MINE }.filter { l -> keys(l.said).none { it in MINE.getValue(l.tag) } }
+        val wrong = lines.filter { it.tag in MINE && it.tag !in GROWING }.filter { l -> keys(l.said).none { it in MINE.getValue(l.tag) } }
         val unknown = wrong.filter { it.said !in LEFT_TO_CHAT }
         assertTrue("${unknown.size} controls not understood:\n" + unknown.joinToString("\n") { "${it.tag}: ${it.said} -> ${parts(it.said)} (${it.does})" }, unknown.isEmpty())
         assertEquals("understood now: take them off the list", emptyList<String>(), LEFT_TO_CHAT.filter { s -> wrong.none { it.said == s } })
+    }
+
+    /** Settings and Home's tiles: many more ways to say them than the table of settings knows. The count may only go down. */
+    @Test fun moreAndMoreSettingsAreUnderstood() {
+        val missed = lines.filter { it.tag in GROWING }.filter { l -> keys(l.said).none { it in MINE.getValue(l.tag) } }
+        assertTrue("${missed.size} not understood:\n" + missed.joinToString("\n") { "${it.tag}: ${it.said} -> ${parts(it.said)} (${it.does})" },
+            missed.size <= SETTINGS_LEFT_TO_CHAT)
     }
 
     @Test fun noTrapBecomesAControl() {
@@ -34,22 +41,26 @@ class ControlPhrasesTest {
     }
 
     private companion object {
+        val GROWING = setOf("setting", "home")
+        const val SETTINGS_LEFT_TO_CHAT = 69
+
         val MINE = mapOf(
             "close" to setOf("close", "pause", "panel", "dismiss", "stop_nav"), "back" to setOf("back", "open", "home"), "brightness" to setOf("brightness"),
-            "night" to setOf("night", "set", "settings_page"), "screen" to setOf("standby"), "panel" to setOf("panel"), "drive" to setOf("drive_view", "open"),
+            "night" to setOf("night", "setting", "settings_page"), "screen" to setOf("standby"), "panel" to setOf("panel"), "drive" to setOf("drive_view", "open"),
+            "setting" to setOf("setting", "engine_sound", "settings_page", "theme", "screen_control", "screen_block"), "home" to setOf("home_layout"),
             "map" to setOf("map", "split", "stop_nav"), "trips" to setOf("trips_data", "reset_trip", "open", "log_fuel"), "system" to setOf("radio", "settings_page"),
         )
-        val CONTROLS = setOf("close", "back", "brightness", "night", "standby", "panel", "drive_view", "map", "trips_data", "camera", "radio", "dismiss")
+        val CONTROLS = setOf("close", "back", "brightness", "night", "standby", "panel", "drive_view", "map", "trips_data", "camera", "radio", "dismiss",
+            "setting", "home_layout")
         /** Said in a way no fixed phrase covers: her chat makes sense of these, with the same commands. */
         val LEFT_TO_CHAT = setOf(
             // one trip among many, or all of them: she asks which, or shows Trips
             "delete this trip", "delete all my trips", "remove yesterday's trip", "clear the trip history", "saare trips delete kar do",
             "show this week's trips", "is hafte ke trips dikhao", "show the whole route",
             "show me the full route", "poora raasta dikhao", "wipe all trips",
-            // when the night colours come on by themselves is a setting, not a control
-            "night colours always", "night colours at sunset", "use night colours when the headlights are on",
+            // when the night colours come on by themselves, said in a way the settings do not know yet
+            "use night colours when the headlights are on",
             "go dark when i turn the lights on", "never use night colours",
-            "change to night colours after sunset",
         )
     }
 }

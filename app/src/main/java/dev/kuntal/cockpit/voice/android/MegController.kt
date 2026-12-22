@@ -198,7 +198,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     val memos get() = knows.memos
     val navLog get() = knows.navLog
     private val effects = MegEffects(ctx, life.main, memos) { host }
-        .also { e -> e.mapAnswer = { place, found, searched -> maps.answered(place, found, searched) } }
+        .also { e -> e.mapAnswer = { place, found, searched -> maps.answered(place, found, searched) }; e.prefs.onVoice = { life.voices.refresh() } }
     /** A route the cockpit's own map is looking up: her reply waits for its answer. */
     private val maps: MapWait by lazy {
         MapWait(life.main, effects, parts.online ?: BrainClient.online(ctx), object : MapWait.Turn {

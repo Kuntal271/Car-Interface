@@ -23,6 +23,7 @@ object SettingsPhrases {
         "vehicle" to listOf("units", "change units", "change the units", "vehicle settings", "gauge settings", "redline"),
         "home" to listOf("home settings", "edit home", "edit the home screen", "change the home screen"),
         "about" to listOf("about settings", "app version"),
+        "notes" to listOf("meg s notes", "notes settings", "notes page", "your notes page", "meg notes", "meg s notes page"),
     )
 
     private val RX_PAGE = Regex("^(?:open|show|show me|go to|take me to|switch to|launch)? ?(?:the |my )?(.+?)(?: page| screen)?$")
@@ -109,6 +110,8 @@ class SettingsReplies(private val lang: Lang) {
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
 
     fun openedPage(page: String) = pageName(page).let { t("Opening Settings, $it.", "Settings mein $it khol diya.") }
+    fun noConnections() = t("Cockpit Lite doesn't connect to the car, so it has no Connections page. Bluetooth is in the phone's own settings.",
+        "Cockpit Lite gaadi se connect nahi hota, isliye Connections page nahi hai. Bluetooth phone ki apni settings mein hai.")
     fun openingApp(label: String) = t("Opening $label.", "$label khol rahi hoon.")
     fun noApp(name: String) = t("I couldn't find an app called $name on this unit.", "$name naam ka app is unit pe nahi mila.")
     fun themeSet(name: String) = t("Switched to the $name theme.", "$name theme laga diya.")
@@ -127,7 +130,9 @@ internal object SettingsPlan {
     fun plan(cmd: MegCommand, ctx: PlanContext): Outcome? {
         val r = SettingsReplies(ctx.lang)
         return when (cmd) {
-            is MegCommand.OpenSettings -> Outcome.Done(listOf(Effect.OpenScreen("settings/${cmd.page}")), r.openedPage(cmd.page))
+            // Cockpit Lite has no Connections page (no adapter to connect): not a page that is not there (the lead routes it to Android's).
+            is MegCommand.OpenSettings -> if (cmd.page == "connections" && !ctx.carData) Outcome.Say(r.noConnections())
+                else Outcome.Done(listOf(Effect.OpenScreen("settings/${cmd.page}")), r.openedPage(cmd.page))
             // The cockpit applies the theme and says what happened (or which themes there are): nothing is claimed in advance.
             is MegCommand.SetTheme -> Outcome.Done(listOf(Effect.SetTheme(cmd.name)), "")
             // screen control: the cockpit changes the setting and says what it now is (or that this build has none)

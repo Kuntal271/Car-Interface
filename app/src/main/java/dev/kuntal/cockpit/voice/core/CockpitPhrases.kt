@@ -134,3 +134,6 @@ object CockpitPhrases {
         "hundred sau",
     ).flatMapIndexed { i, names -> names.split(' ').map { it to (i + 2) * TEN } }.toMap()
 }
+
+/** What the driver asks of the cockpit itself: a settings page or theme, one of its controls, something closed. */
+internal fun cockpitCommand(s: String): MegCommand? = SettingsPhrases.parse(s) ?: CockpitPhrases.parse(s) ?: ClosePhrases.parse(s)

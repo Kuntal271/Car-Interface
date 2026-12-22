@@ -134,6 +134,13 @@ private fun closeScreen(h: MegHost, key: String, say: CloseReplies) =
 /** Google Maps is guiding a route now, as its navigation notification says. */
 internal fun googleGuides(h: MegHost?): Boolean = (h?.mapsSight as? MapsSight.Live)?.own == false
 
+/** Closes something ([Effect.Close]) or works one of the cockpit's controls ([Effect.Cockpit]); what she says about it. */
+internal fun AppCloser.run(e: Effect, h: MegHost?, r: Replies, front: (String?) -> Boolean): String? = when (e) {
+    is Effect.Close -> close(e, r)
+    is Effect.Cockpit -> cockpitAct(h, e.act, r, front)
+    else -> null
+}
+
 /** One of the cockpit's own controls ([Effect.Cockpit]); what it shows comes to the front with Cockpit when that is behind another app. */
 internal fun cockpitAct(h: MegHost?, act: CockpitAct, r: Replies, front: (String?) -> Boolean): String {
     if (h == null) return r.appClosed()

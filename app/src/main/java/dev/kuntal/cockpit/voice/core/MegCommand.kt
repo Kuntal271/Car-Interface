@@ -83,6 +83,13 @@ sealed interface MegCommand {
     data class Cockpit(val act: CockpitAct, val confirmed: Boolean = false) : MegCommand
     /** "Close YouTube", "close this app", "go back". */
     data class Close(val what: CloseWhat) : MegCommand
+    // ---- every setting and Home's layout by voice (team meg, PrefTalk.kt / HomeTalk.kt) ----
+    /** A setting of [PrefTable] ([key]) set to its option [option] ("switch to miles", "chat band karo"). */
+    data class SetPref(val key: String, val option: String) : MegCommand
+    /** "What is the clock set to", "is chat on": the setting [key] as it is now. */
+    data class AskPref(val key: String) : MegCommand
+    /** Home's layout: put [what] on Home, take it off, put [with] in its place, or back to the original ([HomeOp]). */
+    data class EditHome(val op: HomeOp, val what: String? = null, val with: String? = null) : MegCommand
     /** An installed app by name; with [exact] only a label equal to it, else [otherwise] (the place "go to X" also means). */
     data class OpenApp(val name: String, val otherwise: MegCommand? = null, val exact: Boolean = false) : MegCommand
     data class Split(val left: String? = null, val right: String? = null) : MegCommand
