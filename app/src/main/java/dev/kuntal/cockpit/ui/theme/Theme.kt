@@ -12,12 +12,15 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.compositeOver
@@ -283,13 +286,23 @@ const val DESIGN_H = 800
 
 @Composable
 fun DesignCanvas(palette: Palette = FordPalette, content: @Composable () -> Unit) {
-    // The letterbox bars (a display that is not 16:10) get the background colour; on a 16:10 display nothing is drawn here, because the canvas
-    // paints its own opaque background over every pixel anyway. It used to be one more full-screen fill underneath (overdraw).
-    BoxWithConstraints(Modifier.fillMaxSize().drawBehind {
+    // The letterbox bars (a display that is not 16:10, the S24) carry the canvas's own background on past its edge: the same gradient
+    // and glows, so there is no seam where the canvas stops (they used to be flat bg against the glow). On a 16:10 display nothing is
+    // drawn here: the canvas paints every pixel itself.
+    BoxWithConstraints(Modifier.fillMaxSize().drawWithCache {
         val s = min(size.width / DESIGN_W, size.height / DESIGN_H)
         val bx = (size.width - DESIGN_W * s) / 2f; val by = (size.height - DESIGN_H * s) / 2f
-        if (bx > .5f) { drawRect(palette.bg, Offset.Zero, Size(bx + 1f, size.height)); drawRect(palette.bg, Offset(size.width - bx - 1f, 0f), Size(bx + 1f, size.height)) }
-        if (by > .5f) { drawRect(palette.bg, Offset.Zero, Size(size.width, by + 1f)); drawRect(palette.bg, Offset(0f, size.height - by - 1f), Size(size.width, by + 1f)) }
+        val paint = FramePaint(palette, DESIGN_W * s, DESIGN_H * s)
+        val w = size.width; val h = size.height       // not `size` inside buildList: that is the list's
+        val bars = buildList {
+            if (bx > .5f) { add(Rect(0f, 0f, bx + 1f, h)); add(Rect(w - bx - 1f, 0f, w, h)) }
+            if (by > .5f) { add(Rect(0f, 0f, w, by + 1f)); add(Rect(0f, h - by - 1f, w, h)) }
+        }
+        onDrawBehind {
+            bars.forEach { r ->
+                clipRect(r.left, r.top, r.right, r.bottom) { translate(bx, by) { with(paint) { fill(Offset(-bx, -by), size) } } }
+            }
+        }
     }) {
         val scale = min(constraints.maxWidth / DESIGN_W.toFloat(), constraints.maxHeight / DESIGN_H.toFloat())
         CompositionLocalProvider(
@@ -302,34 +315,41 @@ fun DesignCanvas(palette: Palette = FordPalette, content: @Composable () -> Unit
 }
 
 /**
- * The frame behind every screen: a vertical gradient with three soft elliptical glows (the design's frame + ::before + ::after).
- * Drawn once into a display list; nothing here changes after the first frame.
+ * The frame's paint for a canvas of [w] x [h] px: a vertical gradient with three soft elliptical glows (the design's frame + ::before +
+ * ::after). The canvas draws it over itself; the letterbox bars draw it past the canvas's edge, where it simply carries on.
  */
+private class FramePaint(p: Palette, w: Float, h: Float) {
+    private val base = Brush.verticalGradient(0f to p.bgTop, .7f to p.bg, 1f to p.bg, startY = 0f, endY = h)
+    // The gradient is fully transparent beyond `stop` of the radius, so the circle is drawn only that far (same colours, same
+    // interpolation, a smaller area to shade and blend: less fill on a weak GPU).
+    private fun glow(c: Color, cx: Float, cy: Float, rx: Float, ry: Float, stop: Float) = Triple(
+        Brush.radialGradient(0f to c, 1f to c.copy(alpha = 0f), center = Offset(cx, cy), radius = rx * stop),
+        Offset(cx, cy), ry / rx,
+    )
+    private val glows = listOf(
+        glow(p.glowA, .10f * w, 1.12f * h, 1000f * w / DESIGN_W, 560f * w / DESIGN_W, .70f),
+        glow(p.glowB, 1.04f * w, -.10f * h, 900f * w / DESIGN_W, 520f * w / DESIGN_W, .72f),
+        glow(p.glowC, (-.10f + .35f) * w, (.30f + .35f) * h, .35f * w, .35f * h, 1f),
+    )
+    private val radii = floatArrayOf(1000f * w / DESIGN_W * .70f, 900f * w / DESIGN_W * .72f, .35f * w)      // x the stops given above (.70, .72, 1)
+
+    /** Paints [size] at [topLeft], in the canvas's coordinates. */
+    fun DrawScope.fill(topLeft: Offset, size: Size) {
+        drawRect(base, topLeft, size)
+        glows.forEachIndexed { i, (brush, center, squash) ->
+            withTransform({ scale(1f, squash, pivot = center) }) { drawCircle(brush, radii[i], center) }
+        }
+    }
+}
+
+/** The frame behind every screen. Drawn once into a display list; nothing here changes after the first frame. */
 @Composable
 private fun FrameBackground() {
     val p = LocalPalette.current
     Box(
         Modifier.fillMaxSize().graphicsLayer(compositingStrategy = if (dev.kuntal.cockpit.DebugHooks.flatten) CompositingStrategy.Offscreen else CompositingStrategy.Auto).drawWithCache {
-            val w = size.width; val h = size.height
-            val base = Brush.verticalGradient(0f to p.bgTop, .7f to p.bg, 1f to p.bg)
-            // The gradient is fully transparent beyond `stop` of the radius, so the circle is drawn only that far (same colours, same
-            // interpolation, a smaller area to shade and blend: less fill on a weak GPU).
-            fun glow(c: Color, cx: Float, cy: Float, rx: Float, ry: Float, stop: Float) = Triple(
-                Brush.radialGradient(0f to c, 1f to c.copy(alpha = 0f), center = Offset(cx, cy), radius = rx * stop),
-                Offset(cx, cy), ry / rx,
-            )
-            val glows = listOf(
-                glow(p.glowA, .10f * w, 1.12f * h, 1000f * w / DESIGN_W, 560f * w / DESIGN_W, .70f),
-                glow(p.glowB, 1.04f * w, -.10f * h, 900f * w / DESIGN_W, 520f * w / DESIGN_W, .72f),
-                glow(p.glowC, (-.10f + .35f) * w, (.30f + .35f) * h, .35f * w, .35f * h, 1f),
-            )
-            val radii = floatArrayOf(1000f * w / DESIGN_W * .70f, 900f * w / DESIGN_W * .72f, .35f * w)      // x the stops given above (.70, .72, 1)
-            onDrawBehind {
-                drawRect(base)
-                glows.forEachIndexed { i, (brush, center, squash) ->
-                    withTransform({ scale(1f, squash, pivot = center) }) { drawCircle(brush, radii[i], center) }
-                }
-            }
+            val paint = FramePaint(p, size.width, size.height)
+            onDrawBehind { with(paint) { fill(Offset.Zero, size) } }
         },
     )
 }

@@ -37,7 +37,8 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Meg on screen (docs/VOICE.md 3.7a, canvas "Meg voice UX"): no button, only what she heard and what she says. A glow line along the
- * bottom edge, captions above it, her mark on the right (both drawn by MegMark.kt), and numbered cards when she asks "which one?". Tapping anywhere closes her.
+ * bottom edge, captions above it, her mark on the right (both drawn by MegMark.kt), and numbered cards when she asks "which one?". A tap on her caption
+ * closes her; only while she offers cards is the screen above dimmed (a tap beside them closes her too).
  * Drawn over the left 1168 px (the dock stays usable). Nothing shows while she is idle.
  *
  * Takes the flow, not its value: the layer collects it itself, so a partial transcript (several a second while she listens)
@@ -54,16 +55,18 @@ fun MegLayer(state: StateFlow<MegUi>, onDismiss: () -> Unit, modifier: Modifier 
 @Composable
 private fun MegContent(ui: MegUi, alert: String?, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
     val p = LocalPalette.current
-    Box(
-        Modifier.at(0, 0).size(1168.dp, 800.dp).background(p.bg.copy(alpha = .6f))
-            .pointerInput(Unit) { detectTapGestures { onDismiss() } },
-    )
     // The cards stay while she listens for the answer: they are what "the second one" refers to.
     val options = (ui as? MegUi.Asking)?.options ?: (ui as? MegUi.Listening)?.options.orEmpty()
-    if (options.isNotEmpty()) Choices(options, onPick)
+    // Only a choice holds the screen (dimmed, a tap beside the cards closes her). While she listens, works or speaks the screen
+    // above her caption stays as it is and takes its own taps: she used to dim it all and eat every tap until she was done.
+    if (options.isNotEmpty()) {
+        Box(Modifier.at(0, 0).size(1168.dp, 800.dp).background(p.bg.copy(alpha = .6f)).pointerInput(Unit) { detectTapGestures { onDismiss() } })
+        Choices(options, onPick)
+    }
     Box(
-        Modifier.at(0, 560).size(1168.dp, 240.dp)
-            .background(Brush.verticalGradient(0f to p.bg.copy(alpha = 0f), .2f to p.bg.copy(alpha = .94f), 1f to p.bg.copy(alpha = .98f))),
+        Modifier.at(0, BAND_Y).size(1168.dp, BAND_H.dp)
+            .background(Brush.verticalGradient(0f to p.bg.copy(alpha = 0f), .2f to p.bg.copy(alpha = .94f), 1f to p.bg.copy(alpha = .98f)))
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } },          // a tap on her caption closes her
     ) {
         Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 34.dp).width(1000.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (alert != null) Row(
@@ -115,3 +118,7 @@ private fun Choices(options: List<Option>, onPick: (Int) -> Unit) {
         }
     }
 }
+
+/** Her caption band: the only part of the screen she takes while she listens, works or speaks. */
+internal const val BAND_Y = 560
+internal const val BAND_H = 240

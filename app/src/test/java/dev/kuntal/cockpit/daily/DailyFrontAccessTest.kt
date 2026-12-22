@@ -103,12 +103,16 @@ class DailyFrontAccessTest {
         assertTrue(FrontAccess.asked(app))
     }
 
-    @Test fun aTapBesideTheCardDoesNotPressTheScreenUnderIt() {
+    /**
+     * Changed on purpose (the owner: "no blocker on the screen"): the card used to dim the screen and swallow every tap beside it
+     * until answered. Now it is a small card that leaves the screen live: a tap beside it does what it does without the card.
+     */
+    @Test fun aTapBesideTheCardReachesTheScreenUnderIt() {
         val r = rig()
         blockedStart(r)
         r.m.tapDesign(EDIT_HOME_X, EDIT_HOME_Y); r.m.idle(DailyRig.SETTLE)   // Home's "Edit Home ›" sits outside the card
+        assertTrue("Home opened Settings as if the card were not there", "Big tiles" in r.texts())
         assertTrue("the card still asks", r.offered())
-        assertFalse("and Home did not open Settings under it", "Big tiles" in r.texts())
     }
 
     @Test fun noOfferWhenTheAccessIsAlreadyOn() {

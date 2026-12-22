@@ -95,6 +95,22 @@ range, or has no adapter.
 | F5 | Asks with no adapter | "fuel kitna hai" | "Abhi fuel level nahi padh sakti: OBD adapter connected nahi hai." With the adapter but no fuel reading: "The car isn't reporting its fuel level right now." |
 | F6 | Has miles set in Settings | "how much fuel left" | "Fuel 23 percent, about 85 miles left." |
 
+## Every setting and Home's layout by voice
+
+The tests are in `MegSettingsDailyTest`, through MegController, with the real grammar, planner and effects writing to the real
+SettingsStore. The chat cannot be reached throughout. What she says is read back from the stored settings.
+
+| # | What the driver does | Said as | What must happen |
+|---|---|---|---|
+| P1 | Switches units | "umm switch to miles" | Speed is stored in mph, and she says "Speed is now in miles." Said again: "Speed is already in miles." |
+| P2 | Turns the chat off, then asks | "chat band karo", "is chat on", "turn on chat" | "Chat ab off hai." The setting is stored off. Asked: "Chat is off." Then back on. |
+| P3 | Changes the clock and standby | "make the clock 12 hour", "what is the clock set to", "standby 10 minutes", "standby band karo" | Each is stored and said back, and the question answers from the store. |
+| P4 | Changes her voice | "use the phone voice" | Her voice is stored as the phone's, and the voice status is refreshed as in Settings. |
+| P5 | Changes the wake phrases | "turn on/off the hey girl wake word", "turn off the meg wake word" | Each is stored. A phrase that is already off gets "already off". Turning the last one off is allowed, and she says the key and the mic button still call her. |
+| P6 | Edits Home's shortcuts | "remove Trips from Home", "put trips on home", "reset home", "home screen reset karo" | She says what took the slot, or what it replaced. Reset brings back the original layout, and asked again she says it already has it. |
+| P7 | Swaps a tile | "replace Radio with Last trip on Home" | "Last trip is on Home now, in place of Radio." |
+| P8 | Changes a car setting in Cockpit Lite | "engine sound V8" (PrefPlanTest) | She says Cockpit Lite doesn't read the car, and nothing is changed. |
+
 ## What broke, and the fix
 
 Each failure was written as a test first and fixed in voice/**.

@@ -32,6 +32,8 @@ class MegEffects(
     private val host: () -> MegHost?,
 ) {
     private val launcher = TaskLauncher(ctx)
+    /** Settings and Home's layout by voice (team meg). */
+    val prefs = PrefEffects(ctx)
     private val songs = MegSongs(SongStart(ctx, main, launcher), launcher, host, { mapsGuides }, ::bringAppToFront)
     private val closer = AppCloser(ctx, main, { launcher.mayStartUi }, host) { bringAppToFront(null) }
     private var pendingScreen: String? = null
@@ -65,9 +67,9 @@ class MegEffects(
             is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
             is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
             is Effect.SetTheme -> withHost(r) { theme(it, e.name, SettingsReplies(r.lang)) }
+            is Effect.SetPref, is Effect.SetHome -> prefs.run(e, r)                  // team meg: a setting, Home's layout (PrefEffects)
             is Effect.ScreenSwitch, is Effect.ScreenBlock, Effect.ScreenBlockedList -> screenSetting(ctx, e, ScreenReplies(r.lang))
-            is Effect.Cockpit -> cockpitAct(host(), e.act, r, ::bringAppToFront)
-            is Effect.Close -> closer.close(e, r)
+            is Effect.Cockpit, is Effect.Close -> closer.run(e, host(), r, ::bringAppToFront)
             else -> handOff(e, r)
         }
     }

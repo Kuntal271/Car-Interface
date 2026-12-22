@@ -8,10 +8,23 @@ internal object CockpitPlan {
         return Outcome.Ask(CockpitReplies(ctx.lang).ask(cmd.act), r.hintYesNo(), Question.Confirm(cmd.copy(confirmed = true), "Delete", "Keep it"))
     }
 
+    /**
+     * Whether the driver really said the app's name: whole words of it, spaces aside ("you tube", "hotstar" for Disney+ Hotstar). Opening the
+     * wrong app is a nuisance; closing it loses what the driver was looking at, so a piece of a word ("chat" in ChatGPT) is not enough.
+     */
+    private fun named(label: String, said: String): Boolean {
+        val words = label.lowercase().split(NOT_WORD).filter { it.isNotEmpty() }
+        val spoken = said.lowercase().removePrefix("google ").filter { it.isLetterOrDigit() }
+        return words.indices.any { i -> (i until words.size).any { j -> words.subList(i, j + 1).joinToString("") == spoken } } ||
+            words.joinToString("") == said.lowercase().filter { it.isLetterOrDigit() }
+    }
+
+    private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
+
     fun close(what: CloseWhat, ctx: PlanContext): Outcome = when (what) {
         CloseWhat.Cockpit -> Outcome.Say(CloseReplies(ctx.lang).cockpitStays())
         is CloseWhat.App -> {
-            val app = AppPhrases.find(ctx.apps(), what.name, exact = what.exact)
+            val app = AppPhrases.find(ctx.apps(), what.name, exact = what.exact)?.takeIf { named(it.label, what.name) }
             // not an app on the unit ("turn off the oven"): the chat may still make sense of it, its claims are checked
             if (app == null) Outcome.Pass(SettingsReplies(ctx.lang).noApp(Planner.titleCase(what.name)))
             else Outcome.Done(listOf(Effect.Close(what, app.pkg, app.label)), "")

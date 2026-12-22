@@ -59,7 +59,10 @@ class FileFuelLog(
     private var cache: List<FuelFill>? = null
 
     override fun all(): List<FuelFill> = synchronized(lock) { cache ?: load().also { cache = it } }
-    override fun add(f: FuelFill) = change { l -> (l.filter { it.id != f.id } + f).sortedByDescending { it.atMs }.take(MAX_FILLS) }
+    // a full log drops its oldest fill, never the one just logged (a fill logged while the clock read 1970 sorts last)
+    override fun add(f: FuelFill) = change { l ->
+        StoreRules.trim((l.filter { it.id != f.id } + f).sortedByDescending { it.atMs }, MAX_FILLS) { it.id == f.id }
+    }
     override fun delete(id: Long) = change { l -> l.filter { it.id != id } }
 
     // One fill per id, the last line winning: a duplicated line counted its litres twice in the mileage.

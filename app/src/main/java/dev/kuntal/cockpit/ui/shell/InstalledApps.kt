@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.shell
 
+import dev.kuntal.cockpit.voice.android.AppStarts
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -47,8 +48,7 @@ object InstalledApps {
         val i = try { ctx.packageManager.getLaunchIntentForPackage(app.pkg) } catch (_: Exception) { null } ?: return false
         return start(ctx, i).also { if (it) OpenedApps.opened(app.pkg) }
     }
-    private fun start(ctx: Context, i: Intent): Boolean =
-        try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) { false }
+    private fun start(ctx: Context, i: Intent): Boolean = AppStarts.start(ctx, i)
 
     /** Reading the whole app list goes on the IO pool, never [iconDispatcher]: it would hold up the icons the screen is waiting for. */
     val queryDispatcher: CoroutineDispatcher = Dispatchers.IO

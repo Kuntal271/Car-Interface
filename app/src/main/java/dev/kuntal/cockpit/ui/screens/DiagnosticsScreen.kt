@@ -52,6 +52,7 @@ import dev.kuntal.cockpit.data.StoreChanges
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.Units
 import dev.kuntal.cockpit.data.VehicleUiState
+import dev.kuntal.cockpit.ui.components.StatusTag
 import dev.kuntal.cockpit.ui.components.DemoMark
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
@@ -142,9 +143,7 @@ fun DiagnosticsScreen(
     Box(Modifier.fillMaxSize()) {
         StaticLayer {
             Txt("Diagnostics", 34, 34, p.text, Modifier.at(24, 85), cond, FontWeight.SemiBold)
-            Row(Modifier.at(242, 86).height(32.dp).pill(border = p.cyan.copy(alpha = .5f)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Ic.Key, 16, p.cyan); Txt("Read-only", 18, 22, p.cyan, weight = FontWeight.SemiBold)
-            }
+            StatusTag("Read-only", Modifier.at(242, 88))           // a status, not a button
             Box(Modifier.at(24, 136).size(352.dp, 308.dp).card())
             Txt("OBD adapter", 19, 21, p.dim, Modifier.at(48, 154))
             for ((i, k) in listOf("Type", "Protocol", "PIDs seen", "Poll rate", "Source").withIndex()) Txt(k, 20, 24, p.dim, Modifier.at(48, 200 + 50 * i + if (i == 4) 1 else 0))
@@ -174,7 +173,7 @@ fun DiagnosticsScreen(
         val link by remember { derivedStateOf { state.value.link } }
         val (linkText, linkOn) = when (link) { Link.Connected -> "Connected" to true; Link.Simulated -> "Simulated" to true; Link.Connecting -> "Connecting\u2026" to false; Link.Lost -> "Lost" to false; Link.Off -> "No source" to false }
         Row(Modifier.at(212, 148).width(140.dp).height(32.dp), horizontalArrangement = Arrangement.End) {      // right edge 24 px inside the card
-            Row(Modifier.height(32.dp).pill(border = (if (linkOn) p.cyan else p.warn).copy(alpha = .5f)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) { Txt(linkText, 18, 22, if (linkOn) p.cyan else p.warn, weight = FontWeight.SemiBold) }
+            StatusTag(linkText, dot = if (linkOn) p.cyan else p.warn)
         }
         val (typeT, protoT, srcT) = describe(st)
         Kv(0, typeT); Kv(1, protoT)

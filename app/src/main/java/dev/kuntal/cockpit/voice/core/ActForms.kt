@@ -66,6 +66,14 @@ object ActForms {
         ActForm("screen_control", "turn screen control on | turn screen control off | use apps while driving | don't use apps while driving",
             "turn off screen control", "her own reading and use of other apps"),
         ActForm("screen_block", "block <app> | unblock <app> | which apps are blocked", "block PhonePe", "apps she never reads or touches"),
+        // ---- team meg: every setting and Home's layout ----
+        ActForm("setting", "set <setting> to <choice> | switch to <choice> | <setting> on | <setting> off", "switch to miles",
+            "settings: clock 12/24 hour, motion, speed/pressure/temperature units, splash, standby off/5/10/30 minutes, videos in a window, " +
+                "night colours at sunset/with headlights/always/never, chat, spoken alerts, usual trips, voice <name>|phone, <wake phrase> wake " +
+                "word on/off, engine sound, engine volume, data source, demo data, performance overlay, redline/tach max/shift light/speed scale <number>"),
+        ActForm("setting_ask", "what is <setting> set to | is <setting> on", "what is the clock set to", "the setting as it is now"),
+        ActForm("home_layout", "put <app or Home item> on home | remove <item> from home | replace <item> with <item> on home | reset home",
+            "put WhatsApp on home", "Home has 3 tiles, 5 shortcuts, 2 readings: what goes on takes a slot"),
         ActForm("car", "check the car", "check the car", "reads fuel, range, coolant, battery and fault codes; no tyre data"),
         ActForm("mileage", "what is my mileage", "what is my mileage"),
         ActForm("service", "when is my next service", "when is my next service"),
@@ -95,7 +103,7 @@ object ActForms {
         is MegCommand.OpenApp -> "app"
         is MegCommand.Close, is MegCommand.Cockpit -> cockpitForm(c)
         is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock, MegCommand.ScreenBlockedList, MegCommand.ReadScreen,
-        is MegCommand.ScreenTask -> apps(c)
+        is MegCommand.ScreenTask, is MegCommand.SetPref, is MegCommand.AskPref, is MegCommand.EditHome -> apps(c)
         MegCommand.CarHealth, is MegCommand.CarQuery, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
         is MegCommand.ResetTrip,
         is MegCommand.MarkServiced, is MarkServicedOn -> car(c)
@@ -108,6 +116,9 @@ object ActForms {
         is MegCommand.ScreenSwitch -> "screen_control"
         MegCommand.ReadScreen -> "read_screen"
         is MegCommand.ScreenTask -> "screen_task"
+        is MegCommand.SetPref -> "setting"
+        is MegCommand.AskPref -> "setting_ask"
+        is MegCommand.EditHome -> "home_layout"
         else -> "screen_block"
     }
 
@@ -159,10 +170,11 @@ object ActForms {
      * and dropped when it is not one of [ALL]'s forms (a cancel, a yes) or not a command at all. Two commands glued into one phrase
      * ("navigate to the airport and play jazz") are the driver's own way of saying several at once, so they count as two.
      */
-    fun parse(phrases: List<String>): List<MegCommand> = phrases
+    fun parse(phrases: List<String>, heard: String = ""): List<MegCommand> = phrases
         .mapNotNull { p -> LocalGrammar.parse(p, Lang.En)?.command }
         .flatMap { if (it is MegCommand.Multi) it.parts else listOf(it) }
         .filter { of(it) != null }
+        .map { ChatAsks.mark(it, heard) }       // what the driver must agree to first (guard G-06, G-07); [heard]: their words
 }
 
 /** The form of closing something ([MegCommand.Close]) or of one of the cockpit's own controls ([MegCommand.Cockpit]). */
@@ -179,5 +191,5 @@ private fun form(a: CockpitAct) = when (a) {
     is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill -> "trips_data"
     is CockpitAct.Camera -> "camera"
     is CockpitAct.Radio, CockpitAct.SystemSettings -> "radio"
-    CockpitAct.Dismiss, CockpitAct.Back, CockpitAct.Clear -> "dismiss"
+    CockpitAct.Dismiss, CockpitAct.Back, CockpitAct.Clear, is CockpitAct.CloseScreen -> "dismiss"
 }
