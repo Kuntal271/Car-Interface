@@ -67,7 +67,6 @@ import dev.kuntal.cockpit.data.KeyPress
 import dev.kuntal.cockpit.data.MotionMode
 import dev.kuntal.cockpit.data.MediaSource
 import dev.kuntal.cockpit.data.MediaState
-import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.NightLook
 import dev.kuntal.cockpit.data.PhoneDemo
 import dev.kuntal.cockpit.data.RepeatMode
