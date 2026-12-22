@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.source
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -36,7 +37,7 @@ object NavWatch {
         private set
 
     /** One of Maps' live notifications: its turn and arrow, and whether Maps marked it as navigation. */
-    private class Live(val guide: NavGuide, val arrow: Bitmap?, val navigation: Boolean)
+    private class Live(val guide: NavGuide, val arrow: Bitmap?, val navigation: Boolean, val exit: PendingIntent?)
 
     /**
      * Every live Maps notification that reads as a turn, newest last. Maps can keep a second ongoing one up (a trip summary, a
@@ -54,7 +55,7 @@ object NavWatch {
             e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
             e.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
         ) ?: return
-        val entry = Live(guide, arrow(sbn, ctx), sbn.notification.category == Notification.CATEGORY_NAVIGATION)
+        val entry = Live(guide, arrow(sbn, ctx), sbn.notification.category == Notification.CATEGORY_NAVIGATION, exit(sbn.notification))
         synchronized(live) { live.remove(sbn.key); live[sbn.key] = entry }
         show()
     }
@@ -78,6 +79,18 @@ object NavWatch {
         _guide.value = now?.guide
     }
 
+    /**
+     * Ends Maps' route with the notification's own Exit button, as a tap on it does: no other app can end it. False when Maps is not
+     * navigating or its notification has no such button.
+     */
+    fun endRoute(): Boolean {
+        val exit = synchronized(live) { live.values.lastOrNull { it.exit != null }?.exit } ?: return false
+        return try { exit.send(); true } catch (_: PendingIntent.CanceledException) { false }
+    }
+
+    private fun exit(n: Notification): PendingIntent? =
+        n.actions.orEmpty().firstOrNull { a -> EXIT.containsMatchIn(a.title?.toString().orEmpty()) }?.actionIntent
+
     /** Maps' navigation notification: ongoing, and in the navigation category when Maps sets one. */
     private fun isNav(sbn: StatusBarNotification): Boolean {
         if (sbn.packageName != NavGuide.MAPS || !sbn.isOngoing) return false
@@ -96,4 +109,6 @@ object NavWatch {
     }.getOrNull()
 
     private const val SIZE = 96
+    /** The button's words in the languages the owner's phone may be in. */
+    private val EXIT = Regex("\\b(exit|end|stop|quit)\\b|बाहर|बंद|समाप्त", RegexOption.IGNORE_CASE)
 }

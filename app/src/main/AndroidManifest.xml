@@ -14,6 +14,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- "Display over other apps", offered once after Android hid a screen Meg started from the background (ui/shell/FrontAccess.kt) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- "Close YouTube": ends what is left of a closed app behind Cockpit (Android 13 and older; newer ones ignore it) -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- Calls go through the phone paired over Bluetooth; the unit itself has no SIM. -->
