@@ -42,6 +42,11 @@ class FakeNav : Navigator {
     override fun go(place: Destination) { calls += "go:${place.name}" }
     override fun stop() { calls += "stop"; state.value = NavState.Idle }
     override fun retry() { calls += "retry" }
+    override val saved = MutableStateFlow(dev.kuntal.cockpit.data.SavedPlaces())
+    override fun save(kind: dev.kuntal.cockpit.data.SavedKind, place: Destination?) {
+        calls += "save:${kind.label}:${place?.name}"
+        saved.value = saved.value.with(kind, place)
+    }
 }
 
 /**

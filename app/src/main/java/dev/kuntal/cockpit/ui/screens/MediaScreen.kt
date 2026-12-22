@@ -133,12 +133,12 @@ fun MediaRoute(
         // YouTube Music when it is there (the generic music player is often another app), else the unit's own player
         music.installed -> Waiting(
             music, Ic.Music, "Nothing playing",
-            "No player has shared a session yet. Start music in YouTube Music or any player and it shows up here.",
+            "Start a song in YouTube Music or any music app and it shows up here.",
             "Open YouTube Music", music.onShow, recent, modifier, keys = media,
         )
         else -> Waiting(
             music, Ic.Music, "Nothing playing",
-            "No player has shared a session yet. Start music in the player app and it shows up here.",
+            "Start a song in your music app and it shows up here.",
             "Open the music player", onOpenPlayer, recent, modifier, keys = media,
         )
     }

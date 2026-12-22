@@ -51,23 +51,29 @@ class MusicVolumeTest {
         val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         host = c
         val vol = SystemVolume(am, frozen = false)
-        c.get().setContent { MusicVolumeByDriving(ctx, vol, live, LocationFeed.of(ctx), setting, start) }
+        c.get().setContent { MusicVolumeByDriving(ctx, vol, live, LocationFeed.of(ctx), setting, start, tickMs = TICK_MS) }
         idle(1)
     }
 
     private fun idle(secs: Long) {
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(secs))
+        // Compose's delay counts real time and the rule's clock is Android's: both move, a second of the drive in a few real ms
+        repeat(secs.toInt()) { Thread.sleep(TICK_MS * 3); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1)) }
     }
 
     private val level get() = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+
+    private companion object { const val TICK_MS = 10L }
 
     @After fun tearDown() { host?.let { runCatching { it.pause().stop().destroy() } }; host = null }
 
     @Test fun `on Low at 95 the music is two steps of 15 louder, and back exactly at the light`() {
         StartVolumeOnce.done = true
         am.setStreamVolume(AudioManager.STREAM_MUSIC, 6, 0)
+        kmh = 0.0                                       // set off: a start already at speed takes the level as the driver's own
         run(SpeedVolume.Low)
+        idle(3)
+        kmh = 95.0
         idle(10)
         val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         assertEquals(6 + Math.round(2 * max / 15.0).toInt().coerceAtLeast(1), level)

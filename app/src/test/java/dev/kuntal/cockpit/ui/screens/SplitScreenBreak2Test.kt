@@ -120,7 +120,7 @@ class SplitScreenBreak2Test {
         const val SEARCH_X = 24 + 16 + 20 + 580 - 4 - 56                          // the panel's Search button, right end of the field
         const val SEARCH_Y = 80 + 16 + 20 + 32
         const val ROW_X = 24 + 16 + 200
-        const val FIRST_ROW_Y = 80 + 16 + 172 + 36
+        const val FIRST_ROW_Y = 80 + 16 + 236 + 36
         const val NOTE_Y = 80 + 16 + 128 + 8 + 28
         const val END_X = 24 + 16 + 480 - 4 - 56
         const val END_Y = 80 + 592 + 28

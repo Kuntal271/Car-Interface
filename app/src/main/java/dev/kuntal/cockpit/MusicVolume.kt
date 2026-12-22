@@ -25,7 +25,9 @@ import kotlinx.coroutines.delay
  * Nothing moves during a call or while Meg or a turn prompt speaks (the audio arbiter says when one does).
  */
 @Composable
-internal fun MusicVolumeByDriving(ctx: Context, volume: SystemVolume, live: State<VehicleUiState>, gps: LocationFeed, setting: SpeedVolume, start: Int) {
+internal fun MusicVolumeByDriving(
+    ctx: Context, volume: SystemVolume, live: State<VehicleUiState>, gps: LocationFeed, setting: SpeedVolume, start: Int, tickMs: Long = TICK_MS,
+) {
     LaunchedEffect(Unit) {
         if (!StartVolumeOnce.done) {
             StartVolumeOnce.done = true
@@ -52,7 +54,7 @@ internal fun MusicVolumeByDriving(ctx: Context, volume: SystemVolume, live: Stat
             )
             rule.tick(tick)?.let(volume::set)
             if (setting == SpeedVolume.Off) break    // switched off: the one tick above put the music back to the base
-            delay(TICK_MS)
+            delay(tickMs)
         }
     }
 }

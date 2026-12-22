@@ -245,3 +245,42 @@ The new journeys and their tests are rows 21-34 of [settings-daily.md](settings-
 - **Voice**: team meg's `PrefTalk.kt` was not pushed when this was written, so these settings by voice are left to meg.
 - **Tests**: `settings/DrivingSettingsTest` (defaults, restart, damaged values, an older file, round mph, nothing unbuilt listed, the
   page with every row: each help line ends before its row's chips). `Units.KM_PER_MILE` was made public for the mph choices.
+
+## Backlog 13: take everything with you to the car
+
+- **Settings > About**: "Save a copy" (Android's file picker: a USB stick, Downloads; the row says anyone with the file can read
+  your places and notes) and "Bring a copy in" (picks a file, says "This copy holds 84 trips, 12 fill-ups, 6 notes", adds it after
+  Add, then says what was added). Nothing is sent anywhere by Cockpit. The font credit joined the trademark note to make room.
+- **The file** (`data/CockpitCopy.kt` `CopyFormat`): plain text, `cockpit-copy 1`, where it came from, then sections (settings as
+  key and value; trips, fuel, service, notes and navigations as their own files' lines; recent places), ending with a SHA-256 of
+  everything before it. Refused, changing nothing and saying why: a file over 50 MB (never loaded), not a Cockpit copy, from a newer
+  version, or cut short (no end line, or the checksum does not match).
+- **Bringing it in** (`CockpitCopyIo`, through the app's live stores so the screens and Meg see it at once): every section is read
+  by its own store's parser on a scratch file. `CopyMerge`: trips and fill-ups by id, notes by words and minute, navigations by time
+  and place, recent places as a union; demo records never; the newer service record of each item wins. Settings are the copy's,
+  except that an app without car data keeps its own connection (no OBD address comes in) and `carData` is never taken from a copy.
+  No key is in the file (keys come from the build).
+- **Tests** (`settings/CockpitCopyTest`): the file reads back as written, lines that look like its own included; cut, foreign,
+  newer and huge files refused (a huge one never loaded); the merge rules; Lite keeps its connection; a round trip into an empty app
+  gives equal trips, fills, service, notes, navigations and settings, and a second bring-in adds nothing.
+- **Not yet**: saved places other than the recents (backlog 1's) are not in the copy until maps' store exists: add its lines as a
+  section in `CockpitCopyIo.make` and a merge in `bringIn`. Reminders (backlog 9) the same. Not tried on a phone: the file pickers
+  are Android's own and are not covered by a test here.
+
+## Data stores: qa-monkey's trip and fuel findings, two confirmations, saved places in the copy
+
+| Break | Fix | Test (`settings/StoreFixesTest` unless named) |
+|---|---|---|
+| HIGH: a drive that ended while the unit's clock still read 1970 was thrown away when the history was full (`FileTripStore.add` sorted by start time, then took the first 200: the new trip sorted last) | `StoreRules.trim`: a full history drops its oldest record, never the one just saved | `aDriveThatEndsWhileTheClockReads1970IsKeptWhenTheHistoryIsFull` |
+| The same in the fuel log (`FileFuelLog.add`, 500 fills) | the same rule | `aFillLoggedWhileTheClockReads1970IsKeptWhenTheLogIsFull` |
+| The same line twice in trips.tsv was two trips with one id | `FileTripStore.load` keeps the first of each id (the fuel log already kept one) | `theSameTripLineTwiceIsOneTripAndDeletingItLeavesNone` |
+| Trips' Confirm and the fuel log's "Delete last" Confirm deleted whatever was current at the second tap: a trip the recorder saved, or a fill-up Meg logged, between the two taps went instead of the one armed | `TwoTapDelete`: the first tap arms that record's id; the second deletes that id, and a tap on another record arms it instead (TripsScreen, FuelPanel) | `confirmDeletesTheRecordThatWasArmedNeverOneSavedInBetween` |
+
+The service log is one record per item with no cap, so neither of the first two can happen there; a duplicated line is already one
+record (the last wins). Home and Work saved on the map (team maps' a336d41, `nav.saved.home` / `nav.saved.work` in its preferences)
+now travel in the copy, and fill only an app that has none of its own: the car's Home is never replaced by the phone's
+(`CockpitCopyTest.homeAndWorkTravelOnlyIntoAnAppThatHasNoneOfItsOwn`). The map reads them at its start, so a place brought in shows
+there after the next start; a reload on maps' side would show it at once.
+
+Touched outside my area for this: `data/Trips.kt`, `data/FuelLog.kt`, `ui/screens/TripsScreen.kt`, `ui/screens/FuelPanel.kt` (the
+lead's assignment), new `data/StoreRules.kt`.

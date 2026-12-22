@@ -605,6 +605,27 @@ key) and no open-ended planning by an online model. Code: `MemoryPhrases`, `Mess
 | `phone` | `action`: open dialer, answer, hang up | Phone tile (dialing a contact is `call_contact`, section 4.7) |
 | `projection` | | Projection screen |
 
+#### 4.5a Closing things, and the cockpit's own controls (built)
+
+"Close YouTube", "YouTube band karo", "close this app", "close everything", "go back". Android lets no app end another one, so closing
+is what a driver means by it (`AppCloser`): the app's sound stops, Cockpit comes over it (a pop-up window included), and up to Android
+13 what is left of it behind Cockpit is ended too (`KILL_BACKGROUND_PROCESSES`; from 14 it stays in the background). She says what
+happened. When Android keeps Cockpit behind the app (Cockpit is neither the home app nor allowed over other apps) she says that instead.
+Google Maps' route ends through its notification's own Exit button; without notification access she says to end it in Maps. "Close" said
+of a car window, a door or the AC is not hers and goes to the chat. "Turn off X" closes an app only when X is an installed app's name.
+
+The controls (`CockpitAct`, carried out by `CockpitActs` with the same state the finger changes): brightness (a figure, up, down, full,
+Android's own), night or day colours, the standby clock, the quick panel, Drive's faces, zoom, recentre and spoken turns of the
+cockpit's map, export of trips, deleting the last trip or fill-up (she asks first), the dash cam and camera apps, Wi-Fi, Bluetooth and
+hotspot, Android's settings, and the card on screen. Wi-Fi and the hotspot only open Android's page, because an app may not switch them;
+she says so. Each act reports what came of it (`CockpitDid`), and `CockpitReplies` speaks only from that.
+
+These phrases are not a list of sentences. A `WordRule` names the groups of words a control needs one of each from ("screen" and "off")
+and what may stand beside them, and every word must be accounted for, so new word orders are understood and "play dark mode playlist" is
+not. The first version was a list of patterns: it knew 318 of the 331 controls it was written against and 30 of 106 it had never seen.
+The rules are tested against both sets (`app/src/test/resources/voice/control-phrases*.tsv`, with 160 traps: songs, places, contacts and
+questions that only look like a control). They were written by the voice tester, not recorded.
+
 ### 4.7 Tasks in other apps, done end to end
 
 Each of these is one tool that finishes the job, so "set destination to Phoenix" is a single turn and no screen needs a tap.

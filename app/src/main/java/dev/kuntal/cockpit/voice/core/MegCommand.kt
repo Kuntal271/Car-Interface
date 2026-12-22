@@ -21,7 +21,10 @@ sealed interface MediaCtl {
     data class Like(val up: Boolean) : MediaCtl
 }
 
-/** What the driver asked for, after the local grammar (or, later, Claude) understood it. Pure data, no Android types. */
+/**
+ * What the driver asked for, after the local grammar (or, later, Claude) understood it. Pure data, no Android types. `fromChat`
+ * (Call, ScreenSwitch, ScreenBlock, Forget): sent by the chat model and not yet agreed by the driver ([ChatAsks]).
+ */
 sealed interface MegCommand {
     /** [screen] is a [Screens] key: home, drive, car, media, phone, maps, apps, settings, trips, parking, diagnostics, sound, radio. */
     data class OpenScreen(val screen: String) : MegCommand
@@ -46,7 +49,7 @@ sealed interface MegCommand {
     /** "Find a petrol pump": a stop on the trip when one is running, otherwise a search for [query] near the car in Maps. */
     data class FindNearby(val query: String) : MegCommand
     /** Call the contact whose name was spoken. */
-    data class Call(val name: String) : MegCommand
+    data class Call(val name: String, val fromChat: Boolean = false) : MegCommand
     /** Search the music app (YouTube Music by default) and play the best match. */
     data class PlayMusic(val query: String) : MegCommand
     data class Control(val ctl: MediaCtl) : MegCommand
@@ -72,13 +75,24 @@ sealed interface MegCommand {
     /** A page of Settings by its key ("display", "wake", "meg"...): "change the theme", "wake phrases". */
     data class OpenSettings(val page: String) : MegCommand
     /** Screen control on or off, or allowed while the car moves; null leaves that one as it is (ADR-0016). */
-    data class ScreenSwitch(val on: Boolean? = null, val whileMoving: Boolean? = null) : MegCommand
+    data class ScreenSwitch(val on: Boolean? = null, val whileMoving: Boolean? = null, val fromChat: Boolean = false) : MegCommand
     /** "Block PhonePe" / "unblock Paytm": an app she never reads or touches. */
-    data class ScreenBlock(val name: String, val block: Boolean) : MegCommand
+    data class ScreenBlock(val name: String, val block: Boolean, val fromChat: Boolean = false) : MegCommand
     /** "Which apps are blocked". */
     data object ScreenBlockedList : MegCommand
     /** "Switch to Midnight theme": the cockpit checks the name against its themes. */
     data class SetTheme(val name: String) : MegCommand
+    /** "Brightness 40", "zoom in", "export my trips": the cockpit's own controls; [confirmed] once the driver said yes to one that needs it. */
+    data class Cockpit(val act: CockpitAct, val confirmed: Boolean = false) : MegCommand
+    /** "Close YouTube", "close this app", "go back". */
+    data class Close(val what: CloseWhat) : MegCommand
+    // ---- every setting and Home's layout by voice (team meg, PrefTalk.kt / HomeTalk.kt) ----
+    /** A setting of [PrefTable] ([key]) set to its option [option] ("switch to miles", "chat band karo"). */
+    data class SetPref(val key: String, val option: String) : MegCommand
+    /** "What is the clock set to", "is chat on": the setting [key] as it is now. */
+    data class AskPref(val key: String) : MegCommand
+    /** Home's layout: put [what] on Home, take it off, put [with] in its place, or back to the original ([HomeOp]). */
+    data class EditHome(val op: HomeOp, val what: String? = null, val with: String? = null) : MegCommand
     /** An installed app by name; with [exact] only a label equal to it, else [otherwise] (the place "go to X" also means). */
     data class OpenApp(val name: String, val otherwise: MegCommand? = null, val exact: Boolean = false) : MegCommand
     data class Split(val left: String? = null, val right: String? = null) : MegCommand
@@ -90,7 +104,7 @@ sealed interface MegCommand {
      */
     data class Recall(val query: String?, val loose: Boolean = false) : MegCommand
     /** "Forget that" (the newest note, [query] null), "forget the locker code", "forget everything" ([all]). */
-    data class Forget(val query: String?, val all: Boolean = false) : MegCommand
+    data class Forget(val query: String?, val all: Boolean = false, val fromChat: Boolean = false) : MegCommand
     /** "Tell Mom we'll be late": [name] when the grammar knows it, else [text] starts with the name ("mom we ll be late"). */
     data class Message(val text: String, val name: String? = null) : MegCommand
     /** Several commands said as one ("navigate to the airport and call Rahul"), carried out in order. */
