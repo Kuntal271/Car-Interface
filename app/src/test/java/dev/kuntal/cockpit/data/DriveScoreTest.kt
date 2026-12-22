@@ -129,4 +129,38 @@ class DriveScoreTest {
         assertTrue(trips.all { DriveScore.of(it) != null })
         assertTrue(trips.any { DriveScore.of(it)!!.total < 90 })
     }
+
+    /** Cockpit Lite (GPS only, no engine speed): a drive with long stops loses nothing for idling it could not measure. */
+    @Test fun aDriveWithoutEngineSpeedIsNotJudgedOnIdling() {
+        val r = TripRecorder(wallNow = { 1_700_000_000_000 }, nextId = { 1 })
+        var t = 0L
+        fun at(kmh: Double) { r.accept(VehicleSample(tsMs = t, speedKmh = kmh)); t += 1_000 }
+        repeat(300) { at(40.0) }
+        repeat(600) { at(0.0) }                              // ten minutes at a standstill: engine on or off, nobody knows
+        repeat(300) { at(40.0) }
+        val trip = r.flush()!!
+        val h = trip.habits!!
+        assertEquals(false, h.rpm)
+        val score = DriveScore.of(trip)!!
+        assertEquals(0, score.loss(DriveHabit.Idling).points)
+        assertEquals(false, score.loss(DriveHabit.Idling).measured)
+        assertEquals(100, score.total)
+        assertEquals("Based on braking, pull-aways and speed. Idling needs the engine's data.", score.basis)
+        assertTrue("the tip never blames idling", !score.tip(SpeedUnit.KMH).contains("idl", ignoreCase = true))
+    }
+
+    @Test fun theSameDriveWithEngineSpeedIsJudgedOnIdlingAsBefore() {
+        val h = DriveHabits(idleSec = 720, fastSec = 0)
+        assertEquals(10, DriveScore.of(h, 50.0, 3_600).loss(DriveHabit.Idling).points)
+        assertEquals("Based on braking, pull-aways, idling and speed.", DriveScore.of(h, 50.0, 3_600).basis)
+    }
+
+    @Test fun habitsWithoutEngineSpeedSurviveTheTripsFileAndOldLinesReadAsBefore() {
+        val gps = DriveHabits(1, 2, 600, 30, rpm = false)
+        assertEquals("1,2,600,30,gps", gps.encode())
+        assertEquals(gps, DriveHabits.decode(gps.encode()))
+        assertEquals(DriveHabits(1, 2, 600, 30), DriveHabits.decode("1,2,600,30"))
+        assertEquals("1,2,600,30", DriveHabits(1, 2, 600, 30).encode())
+        assertEquals(null, DriveHabits.decode("1,2,600,30,x"))
+    }
 }
