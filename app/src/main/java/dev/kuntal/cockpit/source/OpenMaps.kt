@@ -8,6 +8,7 @@ import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.RouteWords
+import dev.kuntal.cockpit.data.SavedWords
 import dev.kuntal.cockpit.voice.android.MegNavigator
 import dev.kuntal.cockpit.voice.core.MapMiss
 import dev.kuntal.cockpit.voice.core.Planner
@@ -129,13 +130,15 @@ class OpenMapsNavigator(
         if (stops.isNotEmpty() || destination.isBlank()) return false
         val n = nav.value
         val before = n.state.value
+        // "take me home" with no Home saved here: nothing is searched, and she says where to save it ([miss])
+        missed = SavedWords.of(destination)?.takeIf { n.saved.value[it] == null }?.let { destination to MapMiss.NotSaved }
         // Meg's answer is the route's, not the place's: "Starting navigation" only once there is a route to drive. A place found but
         // with no route (the router down, or no internet by then) goes to Google Maps like a place not found, and the map stops
         // trying on its own, so the two never guide at once.
         n.navigateTo(destination, routed = { ok ->
             // the place was found (its route failed, a new Failed state) rather than not found at all: Meg says so ([miss])
             val noRoute = !ok && n.state.value.let { it is NavState.Failed && it !== before }
-            missed = if (noRoute) destination to MapMiss.NoRoute else null
+            if (noRoute) missed = destination to MapMiss.NoRoute
             if (!ok && n.state.value is NavState.Failed) n.stop()
             answer(ok)
             if (!ok) lost(destination)
@@ -144,11 +147,14 @@ class OpenMapsNavigator(
         return true
     }
 
-    /** The notice names the place the route goes to ("Kempegowda International Airport"), not only the words said. */
-    /** Why the last route to [destination] was not taken, when it is more than found or not: the place found, no route. */
+    /**
+     * Why the last route to [destination] was not taken, when it is more than found or not: the place found but no route, or a saved
+     * place ("home") not saved here.
+     */
     override fun miss(destination: String): MapMiss? = missed?.takeIf { it.first.equals(destination, ignoreCase = true) }?.second
     private var missed: Pair<String, MapMiss>? = null
 
+    /** The notice names the place the route goes to ("Kempegowda International Airport"), not only the words said. */
     override fun ready(destination: String): Boolean =
         notice((nav.value.state.value as? NavState.Guiding)?.route?.to?.name ?: Planner.titleCase(destination))
 

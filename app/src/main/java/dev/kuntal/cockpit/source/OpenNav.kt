@@ -10,9 +10,13 @@ import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.NetFail
 import dev.kuntal.cockpit.data.Destination
+import dev.kuntal.cockpit.data.PlaceBook
 import dev.kuntal.cockpit.data.PlaceSearch
 import dev.kuntal.cockpit.data.Route
 import dev.kuntal.cockpit.data.RouteProgress
+import dev.kuntal.cockpit.data.SavedKind
+import dev.kuntal.cockpit.data.SavedPlaces
+import dev.kuntal.cockpit.data.SavedWords
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -47,7 +51,7 @@ class OpenNav(
     private val gps: (Boolean) -> Unit = {},
     // Where the car is when the GPS is not running (Meg asked from another screen): searches are still made around it.
     private val lastKnown: () -> LatLon? = { null },
-) : Navigator {
+) : Navigator, PlaceBook by SavedBook(NavStore(prefs, wall)) {
     private val store = NavStore(prefs, wall)
     private val _state = MutableStateFlow<NavState>(NavState.Idle)
     override val state: StateFlow<NavState> = _state
@@ -76,6 +80,15 @@ class OpenNav(
 
     override fun navigateTo(query: String, routed: (Boolean) -> Unit, outcome: (Destination?) -> Unit) {
         onRouted = null
+        // "Take me home": the saved place itself, never a search for the word (any place with "Home" in its name could win). Not saved
+        // here: no search and no route either; the trip goes on to Google Maps, which knows the driver's own Home.
+        SavedWords.of(query)?.let { kind ->
+            val place = saved.value[kind] ?: run { outcome(null); routed(false); return }
+            onRouted = routed
+            go(place)
+            outcome(place)
+            return
+        }
         // Nowhere to search around and nothing to route from (location off, never had a fix): the whole world's first "airport" could
         // be in another country. The trip goes to Google Maps, which finds the car itself.
         val around = near ?: run { outcome(null); routed(false); return }
@@ -280,9 +293,20 @@ private class PlaceFinder(private val client: OpenRoute, private val scope: Coro
         found.singleOrNull() ?: found.firstOrNull()?.takeIf { it.name.equals(q, ignoreCase = true) }
 }
 
+/** Home and Work, saved in the map's preferences ([NavStore]); a place off the earth is not saved. */
+internal class SavedBook(private val store: NavStore) : PlaceBook {
+    private val _saved = MutableStateFlow(store.saved())
+    override val saved: StateFlow<SavedPlaces> = _saved
+
+    override fun save(kind: SavedKind, place: Destination?) {
+        if (place != null && !place.at.valid) return
+        _saved.value = store.save(kind, place, _saved.value)
+    }
+}
+
 /**
- * What the navigation keeps on disk: the destination of the drive under way (so a restart carries on) and the last few places driven
- * to. One line per place; anything unreadable is dropped rather than trusted.
+ * What the navigation keeps on disk: the destination of the drive under way (so a restart carries on), the last few places driven
+ * to, and the saved Home and Work. One line per place; anything unreadable is dropped rather than trusted.
  */
 internal class NavStore(private val prefs: SharedPreferences?, private val wall: () -> Long) {
 
@@ -300,6 +324,18 @@ internal class NavStore(private val prefs: SharedPreferences?, private val wall:
         val e = prefs?.edit() ?: return
         if (to == null) e.remove(KEY_TO).remove(KEY_TO_AT) else e.putString(KEY_TO, encode(to)).putLong(KEY_TO_AT, wall())
         e.apply()
+    }
+
+    /** Home and Work as saved; a damaged line is dropped (that place reads as not saved). */
+    fun saved(): SavedPlaces = SavedPlaces(
+        decode(read { prefs?.getString(KEY_HOME, null) }), decode(read { prefs?.getString(KEY_WORK, null) }),
+    )
+
+    /** [place] saved as [kind] (null: removed) over [now]; the new set. */
+    fun save(kind: SavedKind, place: Destination?, now: SavedPlaces): SavedPlaces {
+        val key = if (kind == SavedKind.Home) KEY_HOME else KEY_WORK
+        prefs?.edit()?.apply { if (place == null) remove(key) else putString(key, encode(place)) }?.apply()
+        return now.with(kind, place)
     }
 
     fun recents(): List<Destination> = read { prefs?.getString(KEY_RECENTS, null) }.orEmpty().lines().mapNotNull { decode(it) }.take(RECENTS)
@@ -320,6 +356,8 @@ internal class NavStore(private val prefs: SharedPreferences?, private val wall:
         const val KEY_TO = "nav.to"
         const val KEY_TO_AT = "nav.to.at"
         const val KEY_RECENTS = "nav.recents"
+        const val KEY_HOME = "nav.saved.home"
+        const val KEY_WORK = "nav.saved.work"
         const val RECENTS = 5
         const val SAME_PLACE_M = 100.0
         const val RESUME_MS = 2 * 60 * 60 * 1000L       // a drive is picked up again within two hours of the last change
