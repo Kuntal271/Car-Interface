@@ -87,6 +87,7 @@ import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
 
 enum class SettingsPage(val label: String, val icon: Ic) {
+    Ready("Ready to drive", Ic.Check),
     Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Wake("Wake phrases", Ic.Bell), Screen("Screen control", Ic.Grid),
     Notes("Meg's notes", Ic.Chat), Driving("Driving", Ic.Gauge),
     Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car),
@@ -104,7 +105,7 @@ enum class SettingsPage(val label: String, val icon: Ic) {
 
         /** The page Meg opens by its spoken key (voice/core SettingsPhrases: "display", "wake", "meg"...), or null. */
         fun byKey(key: String): SettingsPage? = when (key) {
-            "display" -> Display; "home" -> Home; "meg" -> Meg; "wake" -> Wake; "screen" -> Screen; "notes" -> Notes; "driving" -> Driving
+            "ready" -> Ready; "display" -> Display; "home" -> Home; "meg" -> Meg; "wake" -> Wake; "screen" -> Screen; "notes" -> Notes; "driving" -> Driving
             "connections" -> Connections; "vehicle" -> Vehicle; "about" -> About; else -> null
         }
     }
@@ -144,6 +145,7 @@ fun SettingsScreen(
 @Composable
 private fun PageBody(page: SettingsPage, settings: Settings, link: Link, onChange: ((Settings) -> Settings) -> Unit, meg: MegHooks?) {
     when (page) {
+        SettingsPage.Ready -> ReadyPage(meg)
         SettingsPage.Display -> DisplayPage(settings, onChange)
         SettingsPage.Home -> HomePage(settings, onChange)
         SettingsPage.Meg -> MegPage(settings, onChange, meg)
@@ -160,6 +162,9 @@ private fun PageBody(page: SettingsPage, settings: Settings, link: Link, onChang
 private const val X = 412
 
 /** Where the rows of the list on the left are: shared with the tests that tap them, so a new page moves both. */
+/** The pitch of the list's rows with [pages] pages (for tests: with every page listed it must stay easy to hit). */
+internal fun settingsListPitch(pages: Int): Int = SettingsList.pitch(pages)
+
 internal object SettingsList {
     const val TOP = 86
     private const val ROW = 76

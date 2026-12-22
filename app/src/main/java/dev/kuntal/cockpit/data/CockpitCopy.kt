@@ -121,16 +121,20 @@ object CopyMerge {
     fun recents(have: List<String>, incoming: List<String>, cap: Int): List<String> = (have + incoming).distinct().take(cap)
 
     /**
-     * The settings after a copy: the copy's, except that an app without car data (Cockpit Lite) keeps its own connection (no OBD
-     * address comes in) and the copy never decides whether this app reads the car at all ([Settings.carData] is not stored).
+     * The settings after a copy: the copy's, except what belongs to this install and never travels, in either direction: where its
+     * readings come from (simulator, demo data or the car's adapter, and its address), the recording switch, whether it reads the car
+     * at all ([Settings.carData]) and whether its first-run blocked list was made. A copy from the phone's demo or Lite must never put
+     * the head unit on the simulator. The blocked apps of screen control are joined, never replaced: an app either side kept Meg out
+     * of stays out.
      */
     fun settings(mine: Settings, incoming: Map<String, String>): Settings {
-        val taken = if (mine.carData) incoming else incoming - CAR_KEYS + mine.toMap().filterKeys { it in CAR_KEYS }
-        return Settings.fromMap(mine.toMap() + taken).copy(carData = mine.carData).sanitized()
+        val own = mine.toMap()
+        val merged = Settings.fromMap(own + (incoming - KEPT_KEYS), mine.carData)
+        return merged.copy(carData = mine.carData, screenBlocked = mine.screenBlocked + merged.screenBlocked).sanitized()
     }
 
-    /** The stored settings that name the car's adapter or its source. */
-    val CAR_KEYS = setOf("source", "lastObd", "tcpHost", "tcpPort", "bt", "btName", "record")
+    /** The stored settings that stay with this install: its source, demo data, the adapter, recording, the first-run seed. */
+    val KEPT_KEYS = setOf("source", "lastObd", "tcpHost", "tcpPort", "bt", "btName", "record", "demoData", "screenSeeded")
 
     private const val MINUTE_MS = 60_000L
 }
