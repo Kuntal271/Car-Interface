@@ -10,6 +10,21 @@ Every item also keeps to these:
 - Phrases work in English and Hinglish, offline. A new phrase gets a `LocalGrammar` test and a line in `ActForms`.
 - With no reading, no permission or no network the screen says so in words. It never shows an invented figure.
 
+## Fixes before features
+
+From the testers' findings, ranked by what the owner would feel. The six HIGH safety findings of the guard (`findings/guard.md` on
+`claude/team-guard`, at `73edfbe`) come before everything here and are with core. Each fix is done when the guard's own test is green.
+
+| Rank | Finding | What the owner would notice | Builder |
+|---|---|---|---|
+| 1 | G-06 | The chat can unblock PhonePe, or wipe every note, without asking | meg |
+| 2 | G-10 | A payment app installed later is not blocked | core |
+| 3 | G-05 | She reads out the start of a message, then sends all of it | meg |
+| 4 | G-13 | A drive nobody ends keeps the GPS on; offline it asked the free router 1,029 times, which can get us shut out | maps, before 14 |
+| 5 | G-08 | Mobile data: the "Hey Meg" model downloaded again every minute, 481 MB in ten minutes | speech, before 16 |
+
+The LOW ones (G-11, G-12, G-14, G-15, G-16) go to whoever next works in that file.
+
 ## Round 1
 
 | # | Item | Builder | Min | Needs |
