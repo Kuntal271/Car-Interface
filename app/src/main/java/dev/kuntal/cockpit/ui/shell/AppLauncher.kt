@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.shell
 
+import dev.kuntal.cockpit.voice.android.AppStarts
 import android.content.Context
 import android.content.Intent
 
@@ -28,6 +29,6 @@ object AppLauncher {
             else -> return false           // radio and the unit's own apps need their package names (Settings, after the unit is inspected)
         }
         // not only "nothing handles it": a ROM can refuse an intent with a SecurityException (a camera behind a permission)
-        return try { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) { false }
+        return AppStarts.start(ctx, intent)
     }
 }

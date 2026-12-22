@@ -1,17 +1,20 @@
 package dev.kuntal.cockpit.ui.shell
 
+import dev.kuntal.cockpit.voice.android.AppStarts
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -32,6 +35,7 @@ import dev.kuntal.cockpit.ui.theme.LocalPalette
  * whatever the answer: Allow opens Android's page for it, Not now never asks again. The answer is kept in the app's own preferences.
  */
 object FrontAccess {
+    private const val OFFER_MS = 20_000L
     private const val PREFS = "shell"
     private const val ASKED = "frontAccessAsked"
 
@@ -42,33 +46,39 @@ object FrontAccess {
     fun markAsked(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ASKED, true).apply()
 
     /** Offer it now: a start was blocked, the access is missing and the driver has not answered before. */
+    /** How long the card waits for an answer before it goes by itself. */
+    @Volatile internal var offerMs = OFFER_MS
+
     fun shouldOffer(ctx: Context, blocked: Boolean): Boolean = blocked && !asked(ctx) && !granted(ctx)
 
     /** Android's page for this app's "Display over other apps" switch. False when the unit has no such page. */
-    fun openPage(ctx: Context): Boolean = runCatching {
-        val page = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName))
-        ctx.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }.isSuccess
+    fun openPage(ctx: Context): Boolean =
+        AppStarts.start(ctx, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName)))
 }
 
-/** The one-time offer: a card over the content area (the dock stays usable), the screen under it dimmed and not tappable. */
+/**
+ * The offer: a small card under the status bar. Nothing is dimmed and the screen beside it stays live (a tap on Home's shortcuts still
+ * opens them); only the card takes the taps that land on it. Unanswered, it goes by itself after [FrontAccess.offerMs]: [onGone], which
+ * is not "Not now" (it may be offered again after the next blocked start).
+ */
 @Composable
-fun FrontAccessCard(onAllow: () -> Unit, onLater: () -> Unit, modifier: Modifier = Modifier) {
+fun FrontAccessCard(onAllow: () -> Unit, onLater: () -> Unit, onGone: () -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    Box(modifier.fillMaxSize()) {
-        Box(
-            Modifier.at(0, 0).size(1168.dp, 800.dp).background(p.bg.copy(alpha = .66f))
-                .clickable(remember { MutableInteractionSource() }, null, onClick = {}),       // the screen under it takes no taps
-        )
-        Box(Modifier.at(244, 216).size(680.dp, 368.dp).card())
-        Icon(Ic.Mic, 40, p.cyan, Modifier.at(284, 252))
-        Txt("Let Meg bring Cockpit to the front", 32, 38, p.text, Modifier.at(340, 252).width(560.dp), CockpitFonts.Condensed, FontWeight.SemiBold)
+    val gone by rememberUpdatedState(onGone)
+    LaunchedEffect(Unit) { delay(FrontAccess.offerMs); gone() }
+    Box(modifier.at(CARD_X, CARD_Y).size(CARD_W.dp, CARD_H.dp).card().clickable(remember { MutableInteractionSource() }, null) {}) {
+        Icon(Ic.Mic, 32, p.cyan, Modifier.at(24, 22))
+        Txt("Let Meg bring Cockpit to the front", 26, 32, p.text, Modifier.at(72, 20).width(560.dp), CockpitFonts.Condensed, FontWeight.SemiBold)
         Txt(
-            "When another app is in front, like YouTube Music after a song you asked for, Android won't let Cockpit come back. " +
-                "Allow “Display over other apps” and it comes back by itself.",
-            22, 30, p.dim, Modifier.at(284, 316).width(600.dp), maxLines = 4,
+            "Behind another app, like YouTube Music, Android won't let Cockpit come back. Allow “Display over other apps” and it will.",
+            20, 26, p.dim, Modifier.at(24, 66).width(632.dp), maxLines = 3,
         )
-        PillBtn(284, 488, 260, "Not now", onLater, h = 64)
-        PillBtn(624, 488, 260, "Allow", onAllow, h = 64, primary = true)
+        PillBtn(24, 148, 240, "Not now", onLater, h = 56)
+        PillBtn(416, 148, 240, "Allow", onAllow, h = 56, primary = true)
     }
 }
+
+private const val CARD_X = 244
+private const val CARD_Y = 80
+private const val CARD_W = 680
+private const val CARD_H = 228

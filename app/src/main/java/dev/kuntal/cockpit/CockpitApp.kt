@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -222,7 +223,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val grantMediaAccess: () -> Unit = {
         // this listener's own switch (Android 11+), else the list of listeners
         val pages = dev.kuntal.cockpit.source.MediaListener.let { listOf(it.accessPage(ctx), it.accessListPage()) }
-        val opened = pages.any { page -> runCatching { ctx.startActivity(page.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
+        val opened = pages.any { page -> dev.kuntal.cockpit.voice.android.AppStarts.start(ctx, page) }
         if (!opened) notice = "No access page on this unit: use adb (docs/INSTALL.md)"
     }
     // Trip export: the system save dialog (USB stick, Downloads...), or the app's own folder when the unit has no such dialog.
@@ -491,6 +492,14 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         lifecycle.addObserver(front)
         onDispose { lifecycle.removeObserver(front) }      // the follower stops with the composition (above): nothing to show
     }
+    // A pop-up window over Cockpit (S24 pop-up view) takes the focus while Cockpit stays started: her panel shows over it instead
+    val rootView = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(rootView) {
+        val focus = android.view.ViewTreeObserver.OnWindowFocusChangeListener { dev.kuntal.cockpit.ui.shell.MegPanelWindow.setFocused(it) }
+        rootView.viewTreeObserver.addOnWindowFocusChangeListener(focus)
+        onDispose { rootView.viewTreeObserver.removeOnWindowFocusChangeListener(focus); dev.kuntal.cockpit.ui.shell.MegPanelWindow.setFocused(true) }
+    }
+    val panelUp by dev.kuntal.cockpit.ui.shell.MegPanelWindow.showing.collectAsState()
     val homeKnown = remember { HomeExtras() }           // Home's record tiles as last read: shown at once when Home comes back
     val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()     // only Standby keeps what it covers: see below
     LaunchedEffect(screen) { if (screen != Dest.Standby) Dest.entries.filter { it != screen }.forEach { screens.removeState(it.name) } }
@@ -653,8 +662,11 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     dockShown = screen != Dest.Parking,
                 )
                 OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss, safety = false)
-                if (frontOffer) FrontAccessCard(onAllow = { answerFrontOffer(allow = true) }, onLater = { answerFrontOffer(allow = false) })
-                MegLayer(meg.ui, onDismiss = { meg.cancel() }, onPick = meg::pick)        // collects inside: a partial transcript recomposes only the layer
+                if (frontOffer) FrontAccessCard(
+                    onAllow = { answerFrontOffer(allow = true) }, onLater = { answerFrontOffer(allow = false) },
+                    onGone = { frontOffer = false; UiStarts.blocked.value = false },     // unanswered: offered again after the next block
+                )
+                if (!panelUp) MegLayer(meg.ui, onDismiss = { meg.cancel() }, onPick = meg::pick)     // the panel is her, over a pop-up        // collects inside: a partial transcript recomposes only the layer
                 SafetyLayer(overlay)                                   // a door open while moving shows over Meg too
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
                 // Notices go through the overlay queue: their own lane, clear of the banners, cards, Meg and the quick panel's sliders.

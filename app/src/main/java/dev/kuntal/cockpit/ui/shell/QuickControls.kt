@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.shell
 
+import dev.kuntal.cockpit.voice.android.AppStarts
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
@@ -42,9 +43,7 @@ class QuickControls(private val ctx: Context) {
     fun openWifi() = start(Settings.ACTION_WIFI_SETTINGS)
     fun openBluetooth() = start(Settings.ACTION_BLUETOOTH_SETTINGS)
     fun openHotspot() = start("android.settings.TETHER_SETTINGS") || start(Settings.ACTION_WIRELESS_SETTINGS)
-    private fun start(action: String): Boolean = try {
-        ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
-    } catch (_: Throwable) { false }
+    private fun start(action: String): Boolean = AppStarts.start(ctx, Intent(action))
 }
 
 @Composable

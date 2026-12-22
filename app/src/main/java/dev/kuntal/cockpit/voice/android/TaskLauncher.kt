@@ -138,7 +138,7 @@ class TaskLauncher(
                 Outcome.Refused -> Unit
             }
         }
-        return start(i)
+        return launch(i, null) == Outcome.Started
     }
 
     internal enum class Outcome { Started, Missing, Refused }
@@ -155,7 +155,16 @@ class TaskLauncher(
         if (opts == null) Outcome.Missing else Outcome.Refused
     }
 
-    internal fun start(i: Intent): Boolean = launch(i, null) == Outcome.Started
+    /** Starts [i] full screen where there are pop-up windows (as [AppStarts]), else plainly. False only when the app is missing. */
+    internal fun start(i: Intent): Boolean {
+        val full = window.fullScreen()
+        if (full != null) when (launch(i, full)) {
+            Outcome.Started -> return true
+            Outcome.Missing -> return false
+            Outcome.Refused -> Unit
+        }
+        return launch(i, null) == Outcome.Started
+    }
 
     internal val mayStartUi: Boolean get() = canStartUi()
 

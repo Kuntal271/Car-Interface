@@ -270,6 +270,34 @@ watch and the cache live and die with the composition.
 Only a device can prove how quickly the tile follows the end of a real drive (the recorder decides when a trip ends: engine off
 or the adapter lost).
 
+## No blocker on the screen
+
+The owner: "check all problems, no blocker on the screen". What changed:
+
+- **One way to open another app or a system page** (`AppStarts.start`, in voice/android/FreeformWindow.kt): asks for full screen where
+  there are pop-up windows, and falls back to the plain start when that is refused. The dock and Home shortcuts, installed apps, Wi-Fi /
+  Bluetooth / hotspot, the "Display over other apps" page and the media-access page go through it. So do TaskLauncher's routes, calls,
+  messages and store pages. The window the owner switched on (music in a window) and side by side do not.
+- **The "Display over other apps" offer** is a small card under the status bar. Nothing is dimmed, and a tap beside it reaches the
+  screen. Unanswered, it goes after 20 s, which is not "Not now": it can come back after the next blocked start.
+  `DailyFrontAccessTest.aTapBesideTheCardDoesNotPressTheScreenUnderIt` stated the old wish and was changed on purpose to
+  `aTapBesideTheCardReachesTheScreenUnderIt`.
+- **Meg** no longer dims the screen or eats its taps while she listens, works or speaks. Only her caption band (y 560 to 800) is hers,
+  and a tap there closes her. Only a choice (her numbered cards) still dims the screen, and a tap beside the cards closes her. Safety
+  banners are drawn over her as before.
+- **Her panel over a pop-up**: Cockpit counts as in front only while it is started and its window has the focus. With a pop-up window
+  over Cockpit her panel shows, and Cockpit draws no caption of its own while the panel is up, so there is only ever one of her.
+- **Checked, no change needed**: low battery and low fuel banners go by themselves (30 s, 8 s) or with one tap. Notices go in 2.5 s or
+  with one tap; toasts and the shift hint take no taps; the quick panel closes with one tap beside it. The coolant card stays modal.
+  The run strip windows follow the run and go with it. The overlay windows die with the process, so a restart leaves no panel.
+  Incoming-call and reverse cards are not posted by anything yet (snapshots only).
+- **docs/INSTALL.md**: how to switch off picture-in-picture for YouTube and Maps (the app's setting, Android's special access, adb).
+
+Not verified, only on a device: that Samsung honours the full-screen request for an app last used in a pop-up, and that a pop-up really
+takes the window focus from Cockpit (the S24's multi-resume). Not changed, outside my files: `source/OpenMaps.kt` (location settings,
+Maps), `source/ScreenService.kt`, `ui/screens/SettingsScreen.kt` (Bluetooth), `ui/screens/ScreenControlPage.kt` and `MegEffects.kt` still
+start plainly. Each is a one-line swap to `AppStarts.start(ctx, intent)`.
+
 ## What is still weak
 
 - Meg's panel over other apps and the run overlay are tested in Robolectric only: background mic, touch pass-through on the S24
