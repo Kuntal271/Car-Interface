@@ -15,6 +15,8 @@ class HomeTalkTest {
     private val apps = listOf(
         AppEntry("WhatsApp", "com.whatsapp", "com.whatsapp.Main"),
         AppEntry("Spotify", "com.spotify.music", "com.spotify.music.MainActivity"),
+        AppEntry("YouTube", "com.google.android.youtube", "com.google.android.youtube.Main"),
+        AppEntry("Google Maps", "com.google.android.apps.maps", "com.google.android.apps.maps.Main"),
         AppEntry("YouTube Music", "com.google.android.apps.youtube.music", "com.google.android.apps.youtube.music.Main"),
     )
     private val carHome = HomeLayout.defaultFor(true)
@@ -124,10 +126,14 @@ class HomeTalkTest {
         assertEquals("WhatsApp is off Home; Dash cam is in its place.", (gone as Outcome.Done).says)
     }
 
+    /** What the driver calls a shortcut: one of the cockpit's, or an app by its name. */
+    private fun linkName(id: String, car: Boolean) =
+        HomeLink.entries.firstOrNull { it.name == id }?.label(car) ?: apps.first { HomeLayout.APP + it.pkg == id }.label
+
     @Test fun everyRemovalLeavesAHomeThatCanBeDrawn() {
         for (car in listOf(true, false)) {
             val home = HomeLayout.defaultFor(car)
-            val names = home.tiles.map { it.label } + home.links.map { id -> HomeLink.valueOf(id).label(car) } + home.vitals.map { it.label }
+            val names = home.tiles.map { it.label } + home.links.map { id -> linkName(id, car) } + home.vitals.map { it.label }
             for (n in names) {
                 val out = HomePlan.plan(MegCommand.EditHome(HomeOp.Remove, n), home, car, apps, Lang.En)
                 val l = layoutOf(out)
@@ -178,8 +184,8 @@ class HomeTalkTest {
         // in a car it is a tile (and on Home already)
         assertEquals(Outcome.Say("Climate is already on Home."), plan("put Climate on Home"))
         // an app in Lite takes Lite's last shortcut
-        val app = plan("put WhatsApp on Home", liteHome, car = false)
-        assertEquals("WhatsApp is on Home now, in place of Settings.", (app as Outcome.Done).says)
+        val app = plan("put Spotify on Home", liteHome, car = false)
+        assertEquals("Spotify is on Home now, in place of WhatsApp.", (app as Outcome.Done).says)
         assertDrawable(layoutOf(app), car = false)
         // Fixed (QA's report): Lite's "Service" shortcut is already on Home, so nothing is swapped.
         assertEquals(Outcome.Say("Service is already on Home."), plan("put Service on Home", liteHome, car = false))

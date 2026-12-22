@@ -43,6 +43,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.kuntal.cockpit.data.AppIndex
 import dev.kuntal.cockpit.data.BoostBar
 import dev.kuntal.cockpit.data.Fmt
@@ -313,10 +316,13 @@ private fun AppShortcut(x: Int, pkg: String, onOpen: () -> Unit, onMissing: () -
     val ctx = LocalContext.current
     var name by remember(pkg) { mutableStateOf(InstalledApps.lastQuery.firstOrNull { it.pkg == pkg }?.label?.let { AppName(it, true) }) }
     var icon by remember(pkg) { mutableStateOf(InstalledApps.cachedIcon(pkg)) }
-    LaunchedEffect(pkg) {
-        val label = withContext(InstalledApps.iconDispatcher) { appLabel(ctx, pkg) }
-        name = if (label != null) AppName(label, true) else AppName("Not installed", false)
-        if (icon == null && label != null) icon = withContext(InstalledApps.iconDispatcher) { InstalledApps.icon(ctx, pkg) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(pkg, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {               // read again on return: it may have been removed meanwhile
+            val label = withContext(InstalledApps.iconDispatcher) { appLabel(ctx, pkg) }
+            name = if (label != null) AppName(label, true) else AppName("Not installed", false)
+            if (icon == null && label != null) icon = withContext(InstalledApps.iconDispatcher) { InstalledApps.icon(ctx, pkg) }
+        }
     }
     val missing = name?.installed == false
     Box(Modifier.at(x, 666).size(126.dp, 110.dp).tile().tap { if (missing) onMissing() else onOpen() }) {

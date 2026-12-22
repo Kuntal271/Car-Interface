@@ -333,11 +333,14 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // HOME and BACK close what is open over the screen first. HOME used to change only the screen under an open quick panel or Meg,
     // and took the rear view away in reverse, which BACK deliberately does not.
     // BACK closes one thing at a time; the HOME key closes everything and goes Home in one press.
+    var frontOffer by remember { mutableStateOf(false) }             // the "Display over other apps" card is up (below)
+    fun dropFrontOffer() { frontOffer = false; UiStarts.blocked.value = false }        // unanswered: offered again after a new block
     fun home(key: Boolean) {
         wake()
         val inReverse = screen == Dest.Parking && reverse.value      // as the Exit button: the rear view stays while in reverse
         if (key) {
             quick = false
+            if (frontOffer) dropFrontOffer()
             if (meg.ui.value.visible) meg.cancel()
             if (!inReverse) screen = Dest.Home
             return
@@ -497,7 +500,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
 
     // "Display over other apps", offered once, after Android hid a screen Meg started from behind another app (FrontAccess)
     val startBlocked by UiStarts.blocked.collectAsStateWithLifecycle()
-    var frontOffer by remember { mutableStateOf(false) }
     LaunchedEffect(startBlocked, screen) {
         val onScreen = screen != Dest.Boot && screen != Dest.Standby       // not over the splash or the standby clock
         if (onScreen && !DebugHooks.snapshot && FrontAccess.shouldOffer(ctx, startBlocked)) frontOffer = true
@@ -566,7 +568,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             is HomeAction.Launch -> if (!AppLauncher.launch(ctx, a.what)) notice = AppLauncher.notFound(a.what)
                             is HomeAction.OpenApp -> openShortcut(a.pkg)
                             HomeAction.Split -> splitPair()
-                            HomeAction.Edit -> { settingsPage = SettingsPage.Home; screen = Dest.Settings }
+                            HomeAction.Edit -> { settingsPage = SettingsPage.Home; pageAsks++; screen = Dest.Settings }
                             HomeAction.AllowMedia -> grantMediaAccess()
                         }
                     }
@@ -685,11 +687,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 val card = overlay.shown.value.firstOrNull { it.lane == dev.kuntal.cockpit.data.Lane.Card }
                 // Meg's visibility only, collected: reading meg.ui.value here would not recompose when she appears
                 val megUp by remember(meg) { meg.ui.map { it.visible }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
+                val chrome = screen != Dest.Boot && screen != Dest.Standby
                 val overScreen = megUp || quick || card != null
-                if (overScreen || frontOffer) BackHandler {
+                if (overScreen || (frontOffer && chrome)) BackHandler {
                     when {
-                        frontOffer -> answerFrontOffer(allow = false)
-                        meg.ui.value.visible -> meg.cancel()
+                        meg.ui.value.visible -> meg.cancel()             // drawn over the card, so it goes first
+                        frontOffer && chrome -> answerFrontOffer(allow = false)
                         quick -> quick = false
                         card != null -> overlay.dismiss(card)
                         // Meg closed on her own a moment ago and this handler is not gone yet (it goes at the next frame): the
@@ -697,7 +700,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         else -> home(key = false)
                     }
                 }
-                val chrome = screen != Dest.Boot && screen != Dest.Standby
                 if (chrome) StatusBar(state, volume.level, onMeg = { meg.begin() }, muted = { volume.muted }) { quick = !quick }
                 if (chrome && screen != Dest.Parking) Dock(screen) { quick = false; go(it) }      // the parking view uses the whole width (design: no dock)
                 VeilLayer(veil)
@@ -717,9 +719,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     dockShown = screen != Dest.Parking,
                 )
                 OverlayLayer(overlay, onAnswer = overlay.dismiss, onDecline = overlay.dismiss, safety = false)
-                if (frontOffer) FrontAccessCard(
+                if (frontOffer && chrome) FrontAccessCard(
                     onAllow = { answerFrontOffer(allow = true) }, onLater = { answerFrontOffer(allow = false) },
-                    onExpire = { frontOffer = false; UiStarts.blocked.value = false },     // unanswered: offered again after a new block
+                    onExpire = ::dropFrontOffer,
                 )
                 // collects inside: a partial transcript recomposes only the layer. Not while her panel is up (a pop-up over Cockpit)
                 if (!panelUp) MegLayer(meg.ui, onDismiss = { meg.cancel() }, onPick = meg::pick)
