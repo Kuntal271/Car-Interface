@@ -18,10 +18,10 @@ From the testers' findings, ranked by what the owner would feel. The six HIGH sa
 | Rank | Finding | What the owner would notice | Builder |
 |---|---|---|---|
 | 1 | G-06 | The chat can unblock PhonePe, or wipe every note, without asking | meg |
-| 2 | G-10 | A payment app installed later is not blocked | core |
+| 2 | G-10 | CRED, MobiKwik, Groww and other money apps are not blocked, nor is any installed later | core |
 | 3 | G-05 | She reads out the start of a message, then sends all of it | meg |
 | 4 | G-13 | A drive nobody ends keeps the GPS on; offline it asked the free router 1,029 times, which can get us shut out | maps, before 14 |
-| 5 | G-08 | Mobile data: the "Hey Meg" model downloaded again every minute, 481 MB in ten minutes | speech, before 16 |
+| 5 | G-08 | Mobile data: if the "Hey Meg" model will not install, it is downloaded again every minute, 481 MB in ten minutes | speech, before 16 |
 
 The LOW ones (G-11, G-12, G-14, G-15, G-16) go to whoever next works in that file.
 
