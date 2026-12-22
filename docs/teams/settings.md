@@ -284,3 +284,37 @@ there after the next start; a reload on maps' side would show it at once.
 
 Touched outside my area for this: `data/Trips.kt`, `data/FuelLog.kt`, `ui/screens/TripsScreen.kt`, `ui/screens/FuelPanel.kt` (the
 lead's assignment), new `data/StoreRules.kt`.
+
+## The copy keeps each install's own car, and item 20: Ready to drive
+
+**The copy (the PM's finding).** A copy from the S24's demo or from Lite put the head unit on "Simulator", with the demo's drives in
+its history. `CopyMerge.settings` now never takes, in either direction, what belongs to the install: `source`, `lastObd`, the
+adapter (`bt`, `btName`, `tcpHost`, `tcpPort`), `demoData`, `record` (sessions) and `screenSeeded` (`KEPT_KEYS`); `carData` was
+already the app's own. The demo's drives were never in its file (`VehicleRepository` writes no simulated drive): they came with
+`demoData=true`, which no longer travels. Screen control's blocked apps are joined (an app either side kept Meg out of stays out),
+never replaced. Tests (`settings/CockpitCopyTest`): `aDemoCopyAndALiteCopyLeaveTheUnitOnItsOwnAdapterAndJoinTheBlockedApps` (the
+whole way through `CockpitCopyIo.bringIn`), `theUnitsCopyNeverPutsThePhoneOnItsAdapter`; the Lite test now also checks that the unit
+takes no adapter from the phone.
+
+**Ready to drive (backlog 20).** The first page in Settings, and the page Settings opens on (`MainActivity`'s default page). One list
+(`data/ReadyToDrive.kt` for the words, `ReadyAccess.kt` for what Android says, `ui/screens/ReadyPage.kt`):
+
+| Row | OK when | Not OK says | The button |
+|---|---|---|---|
+| Microphone | RECORD_AUDIO | Meg can't hear you | Allow: Android's dialog |
+| Location (precise) | FINE | none: no position, routes or GPS speed; approximate only: the map can't follow the car | Allow / Make precise: the dialog |
+| Contacts and calls | READ_CONTACTS and CALL_PHONE | Meg can't call anyone by name | Allow: the dialog |
+| Music access | notification access | Meg can't see or control the players | Allow: Android's listener page |
+| Show over other apps | canDrawOverlays | a route Meg starts behind another app stays hidden | Allow: Android's overlay page |
+| "Hey Meg" model | the model is on the unit | can't wake her (37 MB, once); "downloading" while it is | Download: the wake word starts again |
+| Internet | a validated network | no chat, place search, routes or streaming | Wi-Fi: Android's page |
+
+A permission asked before (kept in the "ready" preferences) that Android would no longer explain is refused for good: the button
+says "App settings" and opens Cockpit's own page in Android's settings. A row this build cannot have (no notification listener in
+the plain demo; a permission the manifest does not declare) says so and has no button. Every row is read when the page opens and
+again each time the driver comes back to it; nothing is asked or opened by itself. Tests (`settings/ReadyPageTest`): the words and
+button of each state; the first page and the page Settings opens on; opening asks nothing, Allow asks for the microphone, and the
+row reads OK after coming back with it allowed; approximate location is not OK and says why, then OK once precise; refused for good
+opens the app's own settings page and asks no dialog.
+
+Touched outside my area: `MainActivity.kt` (one line: the default Settings page).
