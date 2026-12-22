@@ -113,7 +113,8 @@ class MapsEverydayVoiceTest {
     }
 
     /** Lets the network answer everything asked so far. */
-    private fun network() { scheduler.advanceUntilIdle(); idle() }
+    // runCurrent, not advanceUntilIdle: that would also jump the map's own timers (a forgotten drive ends after 40 minutes)
+    private fun network() { scheduler.runCurrent(); idle() }
 
     // ---- Meg, with fake ears, voice and wake word ----
 

@@ -390,8 +390,12 @@ private fun Notes(m: SplitMap, nav: NavState, google: NavGuide?, fix: GeoFix?, l
     val p = LocalPalette.current
     val g = nav as? NavState.Guiding
     val then = g?.let { thenStep(it.route, it.progress) }
+    // a tunnel: no fix for a while, so the turn's distance is old; said, not shown as if live (drive finding 3)
+    val now by rememberElapsed()
+    val lost = g != null && fix?.stale(now) == true
     when {
         google != null && nav != NavState.Idle -> Note(y, "Your route is paused while Google Maps guides", p.dim, "End", m.nav::stop)
+        lost -> Note(y, "GPS signal lost: the distance shown is old", p.warn, warn = true)
         g?.rerouting == true -> Note(y, "Finding a new route…", p.cyan)
         g?.offline == true -> Note(y, "No signal: following the last route", p.warn, warn = true)
         then != null -> Note(y, "Then", p.text, turn = then.turn)
@@ -538,7 +542,17 @@ private fun GuideTurn(s: NavState.Guiding) = Box(Modifier.fillMaxSize()) {
     val step = s.progress?.next ?: s.route.steps.getOrNull(1)
     val color = if (s.rerouting) p.dim else p.text                // the old instruction may no longer be right
     TurnArrow(step?.turn ?: Turn.Straight, color, Modifier.at(24, 20).size(88.dp))
-    TurnText(s.progress?.let { RouteWords.distance(it.toNextM, miles) }, step?.instruction ?: "Follow the route", color)
+    TurnText(s.progress?.let { RouteWords.distance(it.toNextM, miles) }, step?.let { words(it, s.route.to.name) } ?: "Follow the route", color)
+}
+
+/**
+ * What the turn card says for [step]: the last one counts down to the destination by its name ("Toit Brewpub, on the left"), never
+ * "You have arrived" for the whole last stretch; that is the Arrived card's, on arrival (drive finding 19).
+ */
+private fun words(step: Step, to: String): String {
+    if (step.turn != Turn.Arrive) return step.instruction
+    val side = listOf("left", "right").firstOrNull { step.instruction.endsWith("on the $it") }
+    return to.trim().ifEmpty { "Your destination" } + side?.let { ", on the $it" }.orEmpty()
 }
 
 private fun failText(why: NetFail) = when (why) {

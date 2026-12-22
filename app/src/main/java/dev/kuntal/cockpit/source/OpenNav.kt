@@ -61,6 +61,16 @@ class OpenNav(
     override val recents: StateFlow<List<Destination>> = _recents
 
     private var fix: GeoFix? = null
+    /**
+     * A drive nobody ends (parked a street short, End never tapped; or no internet, asking the router again and again) ends by itself
+     * once the car has not moved for [PARKED_END_MS], and with it the GPS it held (drive finding 4, guard G-13).
+     */
+    private val parked = Watchdog(scope, PARKED_END_MS) { stop() }
+    /** "You have arrived" for a minute, then the drive is over and the GPS rests, whether or not a fix comes (finding 13). */
+    private val arrivedEnd = Watchdog(scope, ARRIVED_SHOWN_MS) { if (_state.value is NavState.Arrived) _state.value = NavState.Idle }
+    /** Routes asked for in a row with no internet: the next try waits longer each time ([retryGap]), up to five minutes. */
+    private var offlineTries = 0
+    private val retryGap: Long get() = RETRY_MS shl (offlineTries.coerceIn(1, MAX_DOUBLINGS + 1) - 1)
     private var routing: Job? = null
     private var segment = 0
     private var offCount = 0
@@ -75,6 +85,16 @@ class OpenNav(
         scope.launch { fixes.collect { f -> if (f != null) onFix(f) } }
         // The GPS stays on for as long as a drive is on, whatever screen is showing, so guidance and arrival carry on behind it.
         scope.launch { _state.map { it != NavState.Idle }.distinctUntilChanged().collect(gps) }
+        // The two ends nobody has to tap: a minute after arriving, and a drive the car has not moved on for a long while
+        scope.launch {
+            _state.collect { s ->
+                when (s) {
+                    is NavState.Arrived -> { parked.cancel(); if (!arrivedEnd.armed) arrivedEnd.arm() }
+                    NavState.Idle -> { parked.cancel(); arrivedEnd.cancel() }
+                    else -> if (!parked.armed) parked.arm()
+                }
+            }
+        }
     }
 
     /** Looks for places called [query] near the car. A newer search replaces one still on its way. */
@@ -128,6 +148,7 @@ class OpenNav(
         savedAt = clock()
         segment = 0
         offCount = 0
+        parked.arm()                                      // a new destination: the clock to a forgotten drive starts again
         route(place, rerouteOf = null)
     }
 
@@ -135,6 +156,8 @@ class OpenNav(
     override fun stop() {
         if (finder.drives) clearSearch()                  // a place said a moment ago must not start the drive just ended
         onRouted = null
+        parked.cancel()
+        arrivedEnd.cancel()
         routing?.cancel()
         routing = null
         store.save(null)
@@ -162,9 +185,10 @@ class OpenNav(
         if (!f.at.valid) return
         fix = f
         fixAt = clock()
+        if (parked.armed && (f.speedMps ?: 0f) > MapMath.MOVING_MPS) parked.arm()      // armed only while a drive is on
         when (val s = _state.value) {
             is NavState.Planning -> if (s.waitingForGps) route(s.to, rerouteOf = null)
-            is NavState.Failed -> if (s.why == NetFail.Offline && clock() - routedAt > RETRY_MS) route(s.to, rerouteOf = null)
+            is NavState.Failed -> if (s.why == NetFail.Offline && clock() - routedAt > retryGap) route(s.to, rerouteOf = null)
             is NavState.Guiding -> follow(s, f)
             is NavState.Arrived -> if (clock() - arrivedAt > ARRIVED_SHOWN_MS) _state.value = NavState.Idle
             NavState.Idle -> Unit
@@ -187,7 +211,7 @@ class OpenNav(
         // Back on the route: the old one is right again, so "no signal" no longer matters.
         _state.value = s.copy(progress = p, offline = s.offline && !onRoute)
         if (clock() - savedAt > SAVE_EVERY_MS) { store.save(s.route.to); savedAt = clock() }    // a long drive still resumes
-        val due = clock() - routedAt > if (s.offline) RETRY_MS else REROUTE_GAP_MS
+        val due = clock() - routedAt > if (s.offline) retryGap else REROUTE_GAP_MS
         if (offCount >= OFF_FIXES && routing?.isActive != true && due) route(s.route.to, rerouteOf = s.route)
     }
 
@@ -216,6 +240,7 @@ class OpenNav(
                 is Fetched.Ok -> {
                     segment = 0
                     offCount = 0
+                    offlineTries = 0
                     _state.value = NavState.Guiding(r.value, fix?.let { RouteProgress.of(r.value, it.at) })
                 }
                 is Fetched.Failed -> _state.value = if (rerouteOf != null) {
@@ -225,6 +250,7 @@ class OpenNav(
                     NavState.Failed(to, r.why)
                 }
             }
+            if ((r as? Fetched.Failed)?.why == NetFail.Offline) offlineTries++
             tell?.invoke(r is Fetched.Ok)                 // only once the state says what came of it
         }
     }
@@ -237,6 +263,9 @@ class OpenNav(
         const val SAVE_EVERY_MS = 5 * 60 * 1000L
         /** A fix older than this (the GPS stopped with the map) is no place to search around or start a route from. */
         const val FIX_FRESH_MS = 60_000L
+        /** Not moving this long with a drive on: it is over (a jam rarely stands still for 40 minutes; a parked car does). */
+        const val PARKED_END_MS = 40 * 60_000L
+        const val MAX_DOUBLINGS = 4                    // 20 s, 40 s, 80 s, 160 s, then 320 s between tries with no internet
     }
 }
 

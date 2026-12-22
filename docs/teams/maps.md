@@ -511,3 +511,36 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
     without a fix.
   - `SpeedPickTest`: the rule, and that the card is clear of the bottom row.
 - **Not verified**: how the number reads at a glance on the S24 and the unit, and the GPS speed's lag against the car's speedo.
+
+## Company loop, round 1: abandon() for meg, and the drive testers' findings
+
+- **`MegNavigator.abandon()`** (12433ab): Meg closed mid look-up stops the look-up, and any route still being worked out for it. Its
+  late answer reaches nobody, so no Google Maps and no line from her. A drive already under way goes on. The GPS held for the look-up
+  rests. Test: `MapsEverydayVoiceTest.anAbandonedLookUpStopsAndItsAnswerReachesNobody`.
+- **Drive findings**, each with the tester's own test from `claude/team-qa-drive` (copied into `DriveWeekMapsTest` and
+  `DriveWeekSplitMusicTest` with `DriveWeekRig`):
+  - **3, tunnel**:
+    - `GeoFix.atMs` comes from the fix's own time. After 10 s without a fix while guiding, the note under the turn card says "GPS
+      signal lost: the distance shown is old".
+    - It is read again every second (`rememberElapsed`, on the main thread's handler, so it follows a test's clock too).
+  - **4 and guard G-13, a drive nobody ends**:
+    - Not moving for 40 minutes with a drive on ends it: the route, the saved drive and the GPS.
+    - A minute stood still in a jam does not, and a 40-minute standstill is rare.
+    - With no internet, the router is asked again after 20 s, doubling to 5 minutes, and not at all once the drive ends. The guard
+      counted 1,029 requests in six hours; now at most 12.
+    - Both run on `Watchdog`, a small job in OpenNav's own scope, so it stops with OpenNav.
+  - **8, basement typing**: an old fix's speed no longer locks the keyboard.
+  - **13, arriving underground**: "You have arrived" for a minute, then Idle on a timer, with no further fix needed; the GPS rests.
+  - **19, last stretch**:
+    - The turn card counts down to the destination by its name ("Toit Brewpub", ", on the left" when the router says). "You have
+      arrived" is only the Arrived card's.
+    - The router's arrive step without a side now reads "Your destination is ahead" (for Meg's facts as well).
+  - **15**: the split screen's player is headed with the app that plays (Spotify), and "YouTube Music" before anything plays.
+  - **16**: a live stream says "Live" in place of the bar and 0:00 / 0:00.
+- **A test-rig note**:
+  - `MapsEverydayVoiceTest.network()` now runs only the current tasks. `advanceUntilIdle` also jumped OpenNav's 40-minute timer and
+    ended every drive.
+  - OpenNav's timers are virtual-time in every test that drives it.
+- **Not verified on a device**:
+  - That Android keeps delivering fixes behind other apps for the 40-minute rule.
+  - How a real tunnel's last fix ages on the S24 and the unit.

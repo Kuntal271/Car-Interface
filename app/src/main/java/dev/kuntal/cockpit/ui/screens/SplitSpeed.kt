@@ -4,11 +4,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -24,7 +24,10 @@ import dev.kuntal.cockpit.ui.components.card
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
+import android.os.SystemClock
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
@@ -38,8 +41,7 @@ internal fun SpeedBadge(m: SplitMap, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val unit = LocalSettings.current.speedUnit
     val fixes by m.speedChanges.collectAsStateWithLifecycle()
-    var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { delay(SPEED_TICK_MS); tick++ } }
+    val tick by rememberElapsed()
     val kmh = remember(fixes, tick) { SpeedPick.onMap(m.speed()) }
     val shown = kmh?.let { Units.speed(it, unit).roundToInt().toString() } ?: "–"
     val label = Units.label(unit)
@@ -53,6 +55,21 @@ internal fun SpeedBadge(m: SplitMap, modifier: Modifier = Modifier) {
             Txt(label, 15, 18, p.dim)
         }
     }
+}
+
+/**
+ * The elapsed-realtime clock, moving on every [stepMs], for what changes with time alone (a reading going stale). Counted on the main
+ * thread's own handler, so it follows the device's clock (and a test's).
+ */
+@Composable
+internal fun rememberElapsed(stepMs: Long = SPEED_TICK_MS): State<Long> {
+    val now = remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(stepMs) {
+        withContext(Dispatchers.Main) {
+            while (true) { delay(stepMs); now.longValue = SystemClock.elapsedRealtime() }
+        }
+    }
+    return now
 }
 
 private const val SPEED_TICK_MS = 1_000L

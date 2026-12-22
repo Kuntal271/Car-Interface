@@ -52,6 +52,13 @@ The chains:
 | 38 | Set home from a recent place, drive there with one tap, Edit > Remove | parked, split screen, search open | SplitEverydayTest (homeIsSetFromARecentDrivenToByOneTapAndRemoved) |
 | 39 | "Navigate to Home Centre" is still the shop | Home saved | MapsEverydayVoiceTest.navigateToHomeCentreIsStillAShopSearch; SavedWordsTest |
 | 40 | The speed, large, bottom left of the map: the adapter's, else the GPS's, in the driver's unit; a dash once nothing is fresh; never the simulator's | driving with GPS only, with an adapter, the demo simulator, a standstill | SplitEverydayTest (theSpeedIsOnTheMapAndADashWhenUnknown); SpeedPickTest.theMapShowsTheAdaptersOrTheGpsSpeedNeverTheSimulators, theSpeedBadgeIsClearOfTheBottomRow |
+| 41 | Through a tunnel while guided: "GPS signal lost: the distance shown is old" instead of a distance that looks live | no fix for 10 s or more | DriveWeekMapsTest.inATunnelTheMapSaysThePositionIsOld |
+| 42 | Parked a street short without End, back three hours later: the drive ended by itself after 40 minutes still, and the GPS rested | parked, app left open | DriveWeekMapsTest.aRouteLeftOpenIsNotStillGuidedHoursLater; OpenNavTest.aDriveLeftOpenWhenParkedEndsItselfAndTheGpsRests, movingKeepsTheDriveOn |
+| 43 | No internet on a route: the router is asked less and less (20 s doubling to 5 min), and not at all once the drive is over | offline | OpenNavTest.withNoInternetTheRouterIsAskedLessAndLessThenNotAtAll |
+| 44 | Arrived in a basement: "You have arrived" for a minute, then the GPS rests with no fix needed | underground | DriveWeekMapsTest.afterArrivingUndergroundTheGpsRests; OpenNavTest.afterArrivingTheGpsRestsWithNoFurtherFix |
+| 45 | Parked underground ten minutes after the ramp: the search can be typed (an old fix's speed does not lock it) | last fix at 25 km/h, none since | DriveWeekMapsTest.parkedUndergroundTheSearchCanBeTyped |
+| 46 | The last stretch: the card counts down to the destination by name, "You have arrived" only on arrival | after the last turn | DriveWeekMapsTest.afterTheLastTurnTheCardDoesNotSayYouHaveArrived |
+| 47 | A passenger's Spotify on the split screen is headed "Spotify"; a live station says "Live", not 0:00 and 0:00 | Spotify; live radio | DriveWeekSplitMusicTest |
 
 ## What the real services taught us
 
