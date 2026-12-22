@@ -84,14 +84,14 @@ class DamagedFilesStormTest : DailyBase() {
             val car = r.nextBoolean()
             settings { Settings.fromMap(mapOf("demoData" to "false", "alerts" to "false"), carData = car).let { it.copy(home = it.home.copy(tiles = listOf(HomeTile.Mileage, HomeTile.LastTrip, HomeTile.DriveScore))) } }
             for (screen in listOf("Home", "Trips", "Diagnostics", "Standby")) {
-                val d = drive(screen)
+                val d = try { drive(screen) } catch (e: RuntimeException) { bad += "seed $s car=$car $screen opening: ${e.javaClass.simpleName}: ${e.message?.replace(DIGITS, "#")}"; continue }
                 d.settle(800)
                 if (screen == "Trips") {
                     d.m.act("scroll and pick") { repeat(4) { d.m.drag(260f to 700f, 260f to 340f, 5, 16); d.settle(200); d.tapAt(260f, 330f + 80 * r.nextInt(5), 200) } }
                     d.m.act("fuel log") { if (d.has("Fuel log")) d.tap("Fuel log") }
                 }
                 d.m.act("draw") { d.m.draw(); d.m.key(KeyEvent.KEYCODE_BACK); d.settle() }
-                d.m.failures.forEach { bad += "seed $s car=$car $screen ${it.action}: ${it.signature}" }
+                d.m.failures.forEach { bad += "seed $s car=$car $screen ${it.action}: ${it.signature.replace(DIGITS, "#")}" }
                 d.m.finish()
             }
         }
@@ -135,6 +135,7 @@ class DamagedFilesStormTest : DailyBase() {
 
     private companion object {
         val INSTANCE: java.lang.reflect.Field = SettingsStore::class.java.getDeclaredField("instance").apply { isAccessible = true }
+        val DIGITS = Regex("\\d{6,}")
         const val ROUNDS_PER = 40
         const val SETTINGS_ROUNDS = 20
         const val SPREAD = 1_000L

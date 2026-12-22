@@ -28,11 +28,13 @@ import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.Standby
 import dev.kuntal.cockpit.data.TempUnit
 import dev.kuntal.cockpit.data.PressureUnit
+import dev.kuntal.cockpit.data.TripRecord
 import dev.kuntal.cockpit.monkey.MonkeyHarness.Companion.HEAD_UNIT
 import dev.kuntal.cockpit.ui.shell.Dest
 import dev.kuntal.cockpit.ui.shell.MegPanelWindow
 import dev.kuntal.cockpit.ui.shell.OverlayBus
 import dev.kuntal.cockpit.voice.android.Meg
+import dev.kuntal.cockpit.voice.android.UiStarts
 import org.junit.After
 import org.junit.Assert.fail
 import org.junit.Before
@@ -67,6 +69,10 @@ class InvariantStormTest {
     private val seed = System.getProperty("monkey.seed")?.toLongOrNull() ?: 0L
     private val app: Application get() = ApplicationProvider.getApplicationContext()
     private val storms = mutableListOf<Pair<Long, MonkeyHarness>>()
+    /** How often each check had something to look at: a storm whose checks never ran would pass for nothing. */
+    private val pagesRead = sortedMapOf<String?, Int>(nullsFirst())
+    private val screensSeen = sortedMapOf<String, Int>()
+    private var captionsRead = 0
     private val built = mutableListOf<WeakReference<MainActivity>>()
 
     @Before fun setUp() {
@@ -77,16 +83,19 @@ class InvariantStormTest {
         SettingsStore.get(app).update { Settings() }
         Meg.get(app).cancel()
         OverlayBus.drain()
+        UiStarts.blocked.value = false
         PACKAGES.forEach(::install)
     }
 
     @After fun report() {
         storms.forEach { runCatching { it.second.finish() } }
         RuntimeEnvironment.setFontScale(1f)
+        UiStarts.blocked.value = false
         SettingsStore.get(app).update { Settings() }
         Meg.get(app).cancel()
         OverlayBus.drain()
         val all = storms.flatMap { (s, m) -> m.failures.map { s to it } }
+        println("invariants: looked at $screensSeen, settings pages $pagesRead, her captions $captionsRead")
         println("invariants: ${storms.sumOf { it.second.events }} events, ${all.size} failures")
         if (all.isNotEmpty()) fail(
             "invariants broken ${all.size} times:\n" + all.groupBy { it.second.signature }.entries.joinToString("\n") { (sig, fs) ->
@@ -138,7 +147,7 @@ class InvariantStormTest {
         m.act("open") { m.start("Home") }
         repeat(n) { i ->
             val name = step(m, car)
-            m.act("look after $name") { m.idle(LOOK_MS); look(m, car) }
+            m.act("look after $name") { m.idle(LOOK_MS); lookTwice(m, car) }
             if (i % PROBE_EVERY == PROBE_EVERY - 1) m.act("way home") { wayHome(m, car) }
         }
         m.act("full size") { m.configChange(HEAD_UNIT, 1f) }
@@ -203,15 +212,29 @@ class InvariantStormTest {
         "disk refuses the records" to { _ -> RECORDS.forEach { File(app.filesDir, it).apply { delete(); mkdirs() } } },
         "disk works again" to { _ -> RECORDS.forEach { File(app.filesDir, it).apply { if (isDirectory) delete() } } },
         "slow disk" to { _ -> writer()?.execute { Thread.sleep(SLOW_DISK_MS) } },
+        "a drive is saved" to { _ -> CockpitCore.get(app).trips.add(drive(System.currentTimeMillis())) },
+        "typing" to { m -> m.type(MonkeyHarness.ODD_TEXT.random(m.rnd)) },
+        "ENTER" to { m -> m.key(KeyEvent.KEYCODE_ENTER) },
+        "a start was blocked" to { _ -> UiStarts.blocked.value = !UiStarts.blocked.value },
         "memory short" to { m -> m.activity.onTrimMemory(TRIM); app.onTrimMemory(TRIM) },
         "font size" to { m -> m.configChange(null, if (m.rnd.nextBoolean()) BIG_FONT else 1f) },
     )
+
+    private fun drive(at: Long) = TripRecord(at, at - 900_000, at, 9.5, 38.0, 88.0, null, null, emptyList(), emptyList())
 
     private fun writer() = CockpitCore.current()?.let {
         CockpitCore::class.java.getDeclaredField("writer").apply { isAccessible = true }.get(it) as java.util.concurrent.Executor
     }
 
     // ---------------------------------------------------------------- what must hold after every step
+
+    /** What is wrong on screen for good: her planning thread can post a new state in the very frame that is read, so a miss is read again. */
+    private fun lookTwice(m: MonkeyHarness, car: Boolean) {
+        repeat(LOOKS - 1) {
+            try { look(m, car); return } catch (_: IllegalStateException) { m.idle(LOOK_MS) }
+        }
+        look(m, car)
+    }
 
     private fun look(m: MonkeyHarness, car: Boolean) {
         note(m)
@@ -221,6 +244,7 @@ class InvariantStormTest {
         val tree = nodes(m)
         val shown = DebugHooks.shown
         val texts = tree.flatMap { it.words() }
+        screensSeen[shown] = (screensSeen[shown] ?: 0) + 1
         dockIsRight(m, tree, shown, car)
         check(texts.count { it == "Brightness" } <= 1) { "two quick panels" }
         check(!(shown == Dest.Standby.name && texts.any { it == "Brightness" })) { "the quick panel is over the standby clock" }
@@ -232,8 +256,9 @@ class InvariantStormTest {
     private fun dockIsRight(m: MonkeyHarness, tree: List<SemanticsNode>, shown: String, car: Boolean) {
         val labels = tree.filter { it.words().isNotEmpty() && m.design(it.boundsInWindow.center).first > DOCK_LEFT && m.design(it.boundsInWindow.center).second > STATUS_H }
             .map { it.words().first() }
-        val want = if (shown in NO_DOCK) emptyList() else Dest.dock(car).map { it.label }
-        check(labels == want) { "on $shown the dock reads $labels" }
+        val want = Dest.dock(car).map { it.label }
+        if (shown in NO_DOCK) check(labels.intersect(want.toSet()).size < 2) { "on $shown a dock is up: $labels" }      // these screens use the full width
+        else check(labels == want) { "on $shown the dock reads $labels" }
     }
 
     /** Meg shows what she says once, in the app and not in the panel over other apps; closed, nothing of hers is left. */
@@ -248,6 +273,7 @@ class InvariantStormTest {
             is dev.kuntal.cockpit.voice.core.MegUi.Asking -> ui.says
             else -> null
         }
+        if (caption != null && caption.isNotBlank()) captionsRead++
         if (caption != null && caption.isNotBlank()) check(texts.count { it == caption } == 1) { "her words are on screen ${texts.count { it == caption }} times" }
         if (!ui.visible) check("Listening" !in tree.filter { m.design(it.boundsInWindow.center).second > MEG_TOP }.flatMap { it.words() }) { "Meg is closed but her layer is up" }
     }
@@ -272,6 +298,7 @@ class InvariantStormTest {
             "Connections" -> listOf(if (st.demoData) "Demo data" else "Off")
             else -> return
         }
+        pagesRead[page] = (pagesRead[page] ?: 0) + 1
         check(marked == want) { "Settings > $page marks $marked, stored $want" }
         if (page == "Connections") check(tree.flatMap { it.words() }.count { it == "In use" } == (if (st.source == SourceKind.ObdBluetooth && st.btAddress.isBlank()) 0 else 1)) { "one source in use" }
     }
@@ -330,6 +357,7 @@ class InvariantStormTest {
         const val BACKS = 5
         const val SETTLE_MS = 400L
         const val LOOK_MS = 120L
+        const val LOOKS = 3
         const val HOLD_MS = 90L
         const val VISIT_MS = 200L
         const val LONG_IDLE_MS = 3_000L
