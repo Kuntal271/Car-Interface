@@ -19,7 +19,7 @@ class SentenceEndTest {
     }
 
     @Test fun aWholeCommandDoesNotWaitLong() {
-        assertEquals(Next.Done("Next song."), hear(Heard("Next song.", 900, 1_000), Heard("Next song.", 900, 1_820)).last())
+        assertEquals(Next.Done("Next song."), hear(Heard("Next song.", 900, 1_000), Heard("Next song.", 900, 1_700)).last())
         assertTrue(SentenceEnd.waitMs("volume 12") < SentenceEnd.waitMs("navigate to MG Road"))
     }
 

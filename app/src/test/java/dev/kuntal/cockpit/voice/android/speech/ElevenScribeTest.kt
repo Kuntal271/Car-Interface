@@ -105,6 +105,14 @@ class ElevenScribeTest {
         assertTrue((System.nanoTime() - t0) / 1_000_000 < 4_500)
     }
 
+    @Test fun saysWithinAMomentWhetherTheServiceIsThere() {
+        assertTrue(scribe.reachable())
+        val t0 = System.nanoTime()
+        assertTrue(!ElevenScribe("k", "http://127.0.0.1:1/").reachable())                // nothing listens there
+        assertTrue(!ElevenScribe("k", "http://no-such-host.invalid/").reachable())
+        assertTrue((System.nanoTime() - t0) / 1_000_000 < 2 * Scribe.REACH_MS + 400)
+    }
+
     @Test fun cancelEndsARequestInFlight() {
         handler = { Thread.sleep(6_000) }
         Thread { Thread.sleep(300); scribe.cancel() }.start()

@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.voice.core.speech.HinglishScript
+
 enum class NumberType { Mobile, Work, Home, Other }
 data class PhoneNumber(val number: String, val type: NumberType)
 /** [id] is the phone book's contact id: two people both saved as "Rahul" stay two contacts. Null in tests and for unsynced entries. */
@@ -46,7 +48,7 @@ object ContactMatch {
     private fun vowels(s: String) = s.replace("aa", "a").replace("ee", "i").replace("oo", "u")
 
     private fun tokens(s: String) =
-        s.lowercase().replace(NOT_WORD, " ").split(' ').filter { it.isNotBlank() && it !in FILLER }.map { RELATIONS[it] ?: it }
+        HinglishScript.toLatin(s).lowercase().replace(NOT_WORD, " ").split(' ').filter { it.isNotBlank() && it !in FILLER }.map { RELATIONS[it] ?: it }
     private const val MIN_FUZZY = 4                                    // shorter names differ by one letter too often (Ravi/Rani)
     private val NOT_WORD = Regex("[^\\p{L}\\p{M}\\p{N} ]")         // p{M}: Devanagari vowel signs stay inside the word
     /** Honorifics, and the "wala" of an answer ("Shah wala" for Aarav Shah). */

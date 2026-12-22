@@ -33,16 +33,18 @@ class BestEarsTest {
     }
     private class FakePhone(override var available: Boolean = true) : Ears {
         var listens = 0
+        var says = "phone heard"
         var stops = 0
-        override fun listen(onPartial: (String) -> Unit, onFinal: (String) -> Unit, onError: (Int) -> Unit) { listens++; onFinal("phone heard") }
+        override fun listen(onPartial: (String) -> Unit, onFinal: (String) -> Unit, onError: (Int) -> Unit) { listens++; onFinal(says) }
         override fun stop() { stops++ }
     }
 
     private var answer: () -> Transcript = { Transcript("next song", 100) }
     private val scribe = object : Scribe {
-        override fun write(wav: ByteArray, hints: List<String>, first: Boolean) = answer()
+        override fun write(wav: ByteArray, hints: List<String>, first: Boolean): Transcript { requests++; return answer() }
         override fun cancel() = Unit
     }
+    @Volatile private var requests = 0
     private val main = LinkedBlockingQueue<Runnable>()
     private val phone = FakePhone()
     private var ready = true
@@ -62,7 +64,27 @@ class BestEarsTest {
 
     @Test fun theCloudListensWhenItCan() { assertEquals("next song", listen()); assertEquals(0, phone.listens) }
 
-    @Test fun thePhoneListensWhenTheCloudCannot() { ready = false; assertEquals("phone heard", listen()) }
+    /** With "Phone's own" (or no key, no internet): not one request leaves the unit. */
+    @Test fun thePhoneListensWhenTheCloudCannot() { ready = false; assertEquals("phone heard", listen()); assertEquals(0, requests) }
+
+    @Test fun whatThePhoneWritesInHindiLettersIsSpelledForMegToo() {
+        ready = false
+        phone.says = "Volume थोड़ा कम करो"
+        assertEquals("Volume thoda kam karo", listen())
+    }
+
+    @Test fun anHourOfAudioADayAndNoMore() {
+        var now = 86_400_000L * 20_000
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val meter = SpeechMeter(app) { now }
+        repeat(359) { meter.sent(10_000) }
+        assertTrue(meter.left())
+        meter.sent(10_000)
+        assertFalse(meter.left())
+        assertFalse("kept over a restart", SpeechMeter(app) { now }.left())
+        now += 86_400_000L
+        assertTrue("a new day", meter.left())
+    }
 
     @Test fun aLostConnectionGoesOnWithThePhoneAndRestsAMinute() {
         answer = { throw IOException("no route") }

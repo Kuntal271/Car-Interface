@@ -13,6 +13,7 @@ import dev.kuntal.cockpit.config.ApiKeys
 import dev.kuntal.cockpit.voice.android.BrainClient
 import dev.kuntal.cockpit.voice.android.Ears
 import dev.kuntal.cockpit.voice.android.SpeechInput
+import dev.kuntal.cockpit.voice.core.speech.HinglishScript
 import dev.kuntal.cockpit.voice.core.speech.SpeechHints
 
 /**
@@ -34,9 +35,11 @@ class BestEars(
 
     override fun listen(onPartial: (String) -> Unit, onFinal: (String) -> Unit, onError: (Int) -> Unit) {
         stop()
+        // The phone's recogniser writes Hindi in its own letters at times too.
+        val byPhone = { phone.listen({ onPartial(HinglishScript.forMeg(it)) }, { onFinal(HinglishScript.forMeg(it)) }, onError) }
         if (!useCloud) {
-            MicBaton.drop()                                       // the phone's recogniser opens the microphone itself
-            phone.listen(onPartial, onFinal, onError)
+            MicBaton.drop()                                       // it opens the microphone itself
+            byPhone()
             return
         }
         cloud.listen(EarCalls(
@@ -45,7 +48,7 @@ class BestEars(
             nothing = { onError(SpeechRecognizer.ERROR_NO_MATCH) },
             missed = { why ->
                 rest(why)
-                if (phone.available) phone.listen(onPartial, onFinal, onError) else onError(errorFor(why))
+                if (phone.available) byPhone() else onError(errorFor(why))
             },
         ))
     }
@@ -69,6 +72,7 @@ class BestEars(
         /** The unit's own: the wake word's microphone when it hands one over ([MicBaton]), else a new one. */
         fun of(ctx: Context): Ears {
             val main = Handler(Looper.getMainLooper())
+            val meter = SpeechMeter(ctx)
             val online = BrainClient.online(ctx)
             val cloud = CloudEars(
                 scribe = ElevenScribe(ApiKeys.get(ApiKey.ElevenLabs).orEmpty()),
@@ -76,9 +80,10 @@ class BestEars(
                 openMic = { RecordMic.open()?.let { OpenMic(it) } },
                 post = { main.post(it) },
                 hints = { SpeechHints.ALL },
+                sent = meter::sent,
             )
             return BestEars(SpeechInput(ctx), cloud, cloudReady = {
-                SettingsStore.get(ctx).flow.value.cloudEars && ApiKeys.has(ApiKey.ElevenLabs) && online() &&
+                SettingsStore.get(ctx).flow.value.cloudEars && ApiKeys.has(ApiKey.ElevenLabs) && online() && meter.left() &&
                     ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             })
         }

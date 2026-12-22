@@ -4,8 +4,14 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.Socket
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 /** The words of a piece of speech, and where in it the last one ends. */
 data class Transcript(val text: String, val lastWordMs: Int)
@@ -19,6 +25,10 @@ interface Scribe {
     @Throws(IOException::class)
     fun write(wav: ByteArray, hints: List<String>, first: Boolean): Transcript
     fun cancel()
+    /** Whether the service can be reached at all, answered within [REACH_MS]. Blocks that long at most. */
+    fun reachable(): Boolean = true
+
+    companion object { const val REACH_MS = 300 }
 }
 
 /**
@@ -61,6 +71,22 @@ class ElevenScribe(private val key: String, private val url: String = URL_STT) :
 
     // On its own thread: closing a secure connection writes to the network, which the main thread may not do.
     override fun cancel() { open?.let { c -> Thread({ runCatching { c.disconnect() } }, "meg-ears-cancel").start() } }
+
+    /**
+     * Only opens a connection and closes it: with a dead network the first request would take seconds to say so, and the phone's own
+     * recogniser cannot be given what was said meanwhile. Looking up the name can hang longer than any connect timeout, hence the thread.
+     */
+    override fun reachable(): Boolean {
+        val u = URL(url)
+        if (ProxySelector.getDefault()?.select(u.toURI())?.any { it.type() != Proxy.Type.DIRECT } == true) return true    // cannot be tried directly
+        val up = CompletableFuture<Boolean>()
+        Thread({
+            up.complete(runCatching {
+                Socket().use { it.connect(InetSocketAddress(u.host, if (u.port > 0) u.port else u.defaultPort), Scribe.REACH_MS) }
+            }.isSuccess)
+        }, "meg-ears-reach").start()
+        return runCatching { up.get(Scribe.REACH_MS.toLong(), TimeUnit.MILLISECONDS) }.getOrDefault(false)
+    }
 
     private class Form {
         val boundary: String = UUID.randomUUID().toString()

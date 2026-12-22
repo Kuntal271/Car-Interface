@@ -30,6 +30,8 @@ class CloudEars(
     private val openMic: () -> OpenMic?,
     private val post: (Runnable) -> Unit,
     private val hints: () -> List<String> = { emptyList() },
+    /** Told the length in ms of every piece of audio sent, for [SpeechMeter]. */
+    private val sent: (Int) -> Unit = {},
 ) {
     private var current: Listen? = null
 
@@ -80,6 +82,8 @@ class CloudEars(
             val end = SentenceEnd(beforeMs)
             var at: Int? = beforeMs + SentenceEnd.FIRST_MS
             try {
+                // Asked while the microphone already records: a yes costs no time, and a no hands over before the driver has said much.
+                if (!scribe.reachable()) at = giveUp(CloudMiss.Network)
                 while (at != null && on) at = round(take, at, end, woken = beforeMs > 0)
             } finally {
                 take.end()
@@ -93,6 +97,7 @@ class CloudEars(
             if (!on) return null
             if (ms == sentMs) return giveUp(CloudMiss.NoMic)          // no sound has come since: the microphone was lost
             sentMs = ms
+            sent(ms)
             val t = write(wav) ?: return if (failures > 0) ms + SentenceEnd.STEP_MS else null
             failures = 0
             val said = HinglishScript.forMeg(if (woken) WakeTrim.strip(t.text) else t.text)

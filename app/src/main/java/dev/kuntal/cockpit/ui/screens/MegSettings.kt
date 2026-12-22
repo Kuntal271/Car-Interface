@@ -171,7 +171,7 @@ private fun EarsRow(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         else -> "Best sends what you say to her to ElevenLabs"
     }
     SettingRow(X, VOICE_Y + VOICE_H, "Meg's ears", help) {
-        Chips(listOf(true, false), s.cloudEars && hasKey, { if (it) "Best" else "Phone's own" }) { v -> set { it.copy(cloudEars = v && hasKey) } }
+        Chips(listOf(false, true), s.cloudEars && hasKey, { if (it) "Best (online)" else "Phone's own" }) { v -> set { it.copy(cloudEars = v && hasKey) } }
     }
 }
 

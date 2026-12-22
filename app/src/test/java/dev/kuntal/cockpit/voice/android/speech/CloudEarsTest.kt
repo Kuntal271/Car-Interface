@@ -128,6 +128,19 @@ class CloudEarsTest {
         assertEquals(listOf("missed: Network"), ends)
     }
 
+    /** No way to the service: the phone listens at once, and not one request was made. */
+    @Test fun anUnreachableServiceIsNotWaitedFor() {
+        val asked = CopyOnWriteArrayList<Int>()
+        listen(object : Scribe {
+            override fun write(wav: ByteArray, hints: List<String>, first: Boolean) = Transcript("x", 1).also { asked += wav.size }
+            override fun cancel() = Unit
+            override fun reachable() = false
+        })
+        untilOver()
+        assertEquals(listOf("missed: Network"), ends)
+        assertTrue(asked.isEmpty())
+    }
+
     @Test fun aRefusedKeyIsSaidSo() {
         listen(FakeScribe(KeyRefused("http 401")))
         untilOver()

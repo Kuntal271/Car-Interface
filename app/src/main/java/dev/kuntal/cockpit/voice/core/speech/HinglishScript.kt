@@ -20,6 +20,9 @@ object HinglishScript {
         return if (latin != text && LocalGrammar.parse(latin) == null && LocalGrammar.parse(text) != null) text else latin
     }
 
+    /** The settled spelling of one Hindi word, or null when the table has none: a name, or not Hindi. */
+    fun known(word: String): String? = WORDS[bare(word)]
+
     fun toLatin(text: String): String {
         if (text.none { it in DEVANAGARI }) return text
         val clean = text.replace(JOINERS, "").replace("।", ".")
