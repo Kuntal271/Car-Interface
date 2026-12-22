@@ -45,7 +45,7 @@ class DailyPressPlayTest : DailyBase() {
         if (on) listOf(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()) else emptyList(),
     )
 
-    @Before fun fresh() { ShadowMediaSessionManager.reset(); music(false) }
+    @Before fun fresh() { dev.kuntal.cockpit.testing.FreshMeg.reset(); ShadowMediaSessionManager.reset(); music(false) }
     @After fun quiet() { ShadowMediaSessionManager.reset(); music(false) }
 
     @Test fun playingIsSaidOnceTheMusicIsHeard() {
