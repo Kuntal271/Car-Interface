@@ -10,13 +10,15 @@ package dev.kuntal.cockpit.voice.core
  */
 internal object PrefRules {
     fun parse(said: String): MegCommand? {
-        val w = PrefSaid.words(said) ?: return null
-        val heard = w.toSet()
-        if (heard.none { it in KNOWN }) return null                                   // most sentences: nothing a setting is called
-        val hits = TABLE.filter { it.spec.shown() }.mapNotNull { hit(it, heard) }
+        val heard = heard(said) ?: return null
+        val hits = TABLE.filter { e -> heard.any { it in e.words } && e.spec.shown() }.mapNotNull { hit(it, heard) }
         val best = hits.maxByOrNull { it.score } ?: return null
         return best.cmd.takeIf { hits.none { h -> h.score == best.score && h.cmd != best.cmd } }
     }
+
+    /** The words of [said] as the rules read them; null when none of them is anything a setting is called, as in most sentences. */
+    private fun heard(said: String): Set<String>? = PrefSaid.latin(said)?.takeIf { raw -> raw.any { it in KNOWN || PrefSaid.reads(it) } }
+        ?.let { PrefSaid.words(it) }?.toSet()?.takeIf { w -> w.any { it in KNOWN } }
 
     private class Hit(val cmd: MegCommand, val score: Int)
 
@@ -24,6 +26,8 @@ internal object PrefRules {
     private class Entry(val spec: PrefSpec) {
         val names: List<Set<String>> = (spec.names + spec.ruleNames).map(::content).filter { it.isNotEmpty() }
         val options: List<Pair<PrefOption, List<Set<String>>>> = spec.options.map { o -> o to o.words.map(::content).filter { it.isNotEmpty() } }
+        /** Every word that can name it or one of its choices: a sentence with none of them is not about it. */
+        val words: Set<String> = names.flatten().toSet() + options.flatMap { it.second.flatten() }
         val also: Set<String> = WordRule.words(spec.also)
         val loose: Set<String> = spec.loose ?: if (spec.alone) spec.options.flatMap { o -> o.words.filter { ' ' !in it } }.toSet() - NOT_ALONE
             else emptySet()
@@ -36,7 +40,8 @@ internal object PrefRules {
     /** What [said] asks of [e]'s setting, if every word is accounted for; null when it is not this setting, or not clearly. */
     private fun hit(e: Entry, said: Set<String>): Hit? {
         val name = e.names.filter { said.containsAll(it) }.maxByOrNull { it.size }.orEmpty()
-        val picks = e.options.mapNotNull { (o, phrases) -> phrases.filter { (said - name).containsAll(it) }.maxByOrNull { it.size }?.let { o to it } }
+        val rest = said - name
+        val picks = e.options.mapNotNull { (o, phrases) -> phrases.filter { rest.containsAll(it) }.maxByOrNull { it.size }?.let { o to it } }
         val top = picks.maxOfOrNull { it.second.size }
         val pick = picks.filter { it.second.size == top }.singleOrNull()
         // "on" and "off" both: no telling which; nothing that names the setting: not this one
@@ -107,9 +112,16 @@ internal object PrefRules {
 
 /** The sentence as [PrefRules] reads it: Devanagari spelt in Latin letters, glued words, numbers in figures ("five thousand five hundred"). */
 internal object PrefSaid {
-    fun words(said: String): List<String>? {
-        if (said.length > LONGEST) return null
-        val glued = GLUE.fold(PrefWords.norm(HindiWords.latin(said))) { t, (rx, to) -> t.replace(rx, to) }
+    /** The sentence's words in Latin letters; null for a whole story. */
+    fun latin(said: String): List<String>? = if (said.length > LONGEST) null else PrefWords.norm(HindiWords.latin(said)).split(' ')
+
+    /** Whether [word] is a figure or part of what [words] glues: the words of a setting that only show once it has read the sentence. */
+    fun reads(word: String): Boolean = word in GLUED || word in ONES || word in TENS || word == HALF || word in HUNDRED || word in THOUSAND ||
+        word.firstOrNull()?.isDigit() == true
+
+    fun words(raw: List<String>): List<String>? {
+        val said = raw.joinToString(" ")
+        val glued = if (raw.none { it in GLUED }) said else GLUE.fold(said) { t, (rx, to) -> t.replace(rx, to) }
         val w = numbers(glued.split(' ').filter { it.isNotEmpty() && it != "s" && it != "t" })
         return w.takeUnless { it.isEmpty() || it.first() in ASKS || it.last() == "kya" }
     }
@@ -121,6 +133,8 @@ internal object PrefSaid {
         "\\bdash cam\\b" to "dashcam", "\\bstart up\\b" to "startup", "\\bcolors?\\b|\\bcolours?\\b" to "colours", "\\bkilometers?\\b" to "kilometres",
         "\\bkilometre\\b" to "kilometres",
     ).map { (rx, to) -> Regex(rx) to to }
+    /** A word of every [GLUE] rule. */
+    private val GLUED = WordRule.words("don not k p wi am dash start color colors colour colours kilometer kilometers kilometre")
 
     private val ONES = listOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
         "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen").withIndex().associate { (i, w) -> w to i } +

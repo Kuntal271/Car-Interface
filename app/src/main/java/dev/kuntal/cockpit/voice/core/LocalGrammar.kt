@@ -94,10 +94,13 @@ object LocalGrammar {
     private fun controls(s: String): MegCommand? =
         CANCEL(s) ?: prefs(s) ?:
             spelled(s, ::stopNavigation) ?: addStop(s) ?: spelled(s, VolumePhrases::parse) ?: spelled(s, ::media) ?: control(s) ?:
-            showApp(s) ?: talk(s) ?: goHome(s) ?: openScreen(s) ?: cockpitCommand(s)
+            showApp(s) ?: talk(s) ?: goHome(s) ?: if (s.length > LONGEST_CONTROL) null else openScreen(s) ?: cockpitCommand(s)
+
+    /** A control is short: a whole story read out (or a passenger's chatter) is not searched for one. */
+    private const val LONGEST_CONTROL = 120
 
     /** Team meg: a setting or Home's layout. */
-    private fun prefs(s: String): MegCommand? = PrefPhrases.parse(s) ?: HomePhrases.parse(s) ?: PrefRules.parse(s)
+    private fun prefs(s: String): MegCommand? = if (s.length > LONGEST_CONTROL) null else PrefPhrases.parse(s) ?: HomePhrases.parse(s) ?: PrefRules.parse(s)
 
     /**
      * The phrase books of the car, the service log, driving, notes, messages and split view. Notes and messages come before the

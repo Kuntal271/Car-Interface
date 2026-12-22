@@ -8,7 +8,11 @@ import dev.kuntal.cockpit.voice.core.speech.HinglishScript
  * is "yeh"). A word not in the table stays as it is (a name, a song).
  */
 internal object HindiWords {
-    fun latin(s: String): String = s.split(' ').joinToString(" ") { w -> OWN[w] ?: OWN[HinglishScript.known(w)] ?: HinglishScript.known(w) ?: w }
+    fun latin(s: String): String {
+        val hindi = s.any { it in '\u0900'..'\u097F' }
+        if (!hindi && OWN.keys.none { it in s }) return s                        // most sentences, and asked several times a turn
+        return s.split(' ').joinToString(" ") { w -> OWN[w] ?: OWN[HinglishScript.known(w)] ?: HinglishScript.known(w) ?: w }
+    }
 
     private val OWN = mapOf("naksha" to "map", "नक्शा" to "map", "ye" to "yeh", "setting" to "settings")
 }

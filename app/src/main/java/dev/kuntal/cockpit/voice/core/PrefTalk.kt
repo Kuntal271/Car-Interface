@@ -233,5 +233,6 @@ private fun extraEngineWords(e: EngineStyle): List<String> = when (e) {
 /** Word handling shared by the table and the parser: lower case, letters and digits only, single spaces. */
 object PrefWords {
     private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
-    fun norm(s: String): String = s.lowercase().replace(NOT_WORD, " ").trim().replace(Regex(" +"), " ")
+    fun norm(s: String): String = if (CLEAN.matches(s)) s else s.lowercase().replace(NOT_WORD, " ").trim()
+    private val CLEAN = Regex("[a-z0-9]+(?: [a-z0-9]+)*")                        // most sentences come normalised already
 }

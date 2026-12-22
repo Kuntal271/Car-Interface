@@ -64,11 +64,14 @@ object PrefPhrases {
 
     /** A setting named at the start or end, and exactly one of its choices for the rest. */
     private fun named(s: String, implied: String?): MegCommand? = PrefTable.ALL.filter { it.shown() }.firstNotNullOfOrNull { spec ->
-        spec.names.sortedByDescending { it.length }.firstNotNullOfOrNull { name ->
+        NAMES.getValue(spec.key).firstNotNullOfOrNull { name ->
             restOf(s, name)?.let { rest -> joins(rest).ifEmpty { implied } }
                 ?.let { want -> spec.options.firstOrNull { want in it.words } }?.let { MegCommand.SetPref(spec.key, it.id) }
         }
     }
+
+    /** Every setting's names, the longest first. */
+    private val NAMES by lazy { PrefTable.ALL.associate { it.key to it.names.sortedByDescending(String::length) } }
 
     /** What is left of [s] when [name] starts or ends it; null when it does neither. */
     private fun restOf(s: String, name: String): String? = when {
