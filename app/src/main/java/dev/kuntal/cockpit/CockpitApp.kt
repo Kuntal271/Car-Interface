@@ -72,6 +72,8 @@ import dev.kuntal.cockpit.data.PhoneDemo
 import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.ServiceDue
 import dev.kuntal.cockpit.data.ServiceDates
+import dev.kuntal.cockpit.data.FileParkedStore
+import dev.kuntal.cockpit.data.Parking
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.ShellNav
 import dev.kuntal.cockpit.data.Shortcut
@@ -463,8 +465,11 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override fun export(trips: List<dev.kuntal.cockpit.data.TripRecord>) { notice = exportTrips(trips) }
     })
     val lastOpened = remember { booleanArrayOf(true) }               // what Meg's last "open ..." really did
+    // where the car was left, beside the host (item 10): the spot the vehicle core notes when a trip ends, and where the unit is now
+    val parking = remember { ParkingHost(FileParkedStore(java.io.File(ctx.filesDir, Parking.FILE))) { LocationFeed.of(ctx).lastKnown() } }
     // the car half is one class (MegCar.kt), so the everyday tests run what the app runs
-    val host = object : MegHost, MegCarHost by CarHost(data, { live.value }, { canbox.value }) {
+    val car = CarHost(data, { live.value }, { canbox.value })
+    val host = object : MegHost, MegCarHost by car, dev.kuntal.cockpit.voice.core.ParkedHost by parking {
         override val navigator get() = megNavigator
         // Google Maps' route from its navigation notification (team maps), or why she cannot see it in this build
         override val mapsSight get() = dev.kuntal.cockpit.source.GoogleNavSight.of(ctx)

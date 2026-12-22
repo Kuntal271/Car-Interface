@@ -11,6 +11,8 @@ import dev.kuntal.cockpit.MainActivity
 import dev.kuntal.cockpit.data.FileMemoStore
 import dev.kuntal.cockpit.voice.core.Effect
 import dev.kuntal.cockpit.voice.core.MarkServicedAt
+import dev.kuntal.cockpit.voice.core.ForgetParked
+import dev.kuntal.cockpit.voice.core.ParkedHost
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Replies
@@ -106,6 +108,7 @@ class MegEffects(
 
     /** Handed to another app: Maps, the phone, Messages. */
     private fun handOff(e: Effect, r: Replies): String? = when (e) {
+        ForgetParked -> { (host() as? ParkedHost)?.forgetParked(); null }          // where the car was left (item 10)
         is Effect.OpenUrl -> if (inApp(e)) null else {
             songs.cancel()
             said(launcher.openUrl(e.url, e.pkg, e.fallback), "Maps", r) {
