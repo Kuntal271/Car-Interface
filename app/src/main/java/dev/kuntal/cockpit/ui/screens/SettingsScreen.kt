@@ -67,6 +67,7 @@ import dev.kuntal.cockpit.data.ThemeId
 import dev.kuntal.cockpit.data.Thresholds
 import dev.kuntal.cockpit.perf.Perf
 import dev.kuntal.cockpit.source.pairedAdapters
+import dev.kuntal.cockpit.voice.android.AppStarts
 import dev.kuntal.cockpit.voice.android.FreeformWindow
 import dev.kuntal.cockpit.ui.components.Chips
 import dev.kuntal.cockpit.ui.components.Ic
@@ -277,7 +278,7 @@ private fun ConnectionsPage(s: Settings, link: Link, set: ((Settings) -> Setting
 
     when (s.source) {
         SourceKind.ObdBluetooth -> AdapterList(s, set) {
-            runCatching { ctx.startActivity(Intent(AndroidSettings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            AppStarts.start(ctx, Intent(AndroidSettings.ACTION_BLUETOOTH_SETTINGS))
         }
         SourceKind.ObdTcp -> {
             Txt("Adapter address", 18, 22, p.dim, Modifier.at(X, 428))
