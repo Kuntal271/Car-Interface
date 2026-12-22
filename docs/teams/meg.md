@@ -378,6 +378,84 @@ are F1–F6 in meg-daily.md.
 - **The usual-trip notification.** It now uses `RoutineReplies.note(r)` (in the turn's language) instead of a string replace in
   CarWatch.kt. Test: `RoutineNoteTest`; core's CarWatchTest still holds.
 
+## Company loop round 1: every setting and Home's layout by voice
+
+The owner asked: "Make meg my assistance she can do anything on the cockpit na". Meg's part is every setting and Home's layout.
+Everyday tasks are P1–P8 in meg-daily.md.
+
+**The settings table** (`voice/core/PrefTalk.kt`, `PrefTable`) has one entry per setting:
+- its names, how she says it, its choices with their spoken words, and how it is read from and written to `Settings`;
+- whether it is car-only;
+- whether a choice can be said without the setting's name ("switch to miles").
+
+It covers the clock format, motion, the speed, pressure and temperature units, the start-up splash, standby, videos in a window,
+when night colours come on, chat, spoken alerts, usual trips, her voice, each wake phrase, the engine sound and its volume, the
+data source, demo data, the performance overlay, the redline, the tachometer's top, the shift light and the speed scale. Theme,
+Settings pages and screen control stay in SettingsTalk.kt.
+
+**The parser** (`PrefPhrases`) works like this:
+- It drops verbs and articles ("turn", "switch", "set", "make", "use"…) and Hindi tails ("karo", "kar do", "rakho", "laga do").
+- "enable" and "disable" mean on and off, "band" means off and "chalu" means on.
+- The setting's name must start or end what is left, and the rest (minus "to", "in", "ko", "pe"…) must be exactly one of its
+  choices. Otherwise it is no match: she never guesses.
+- Questions ("what is the clock set to", "is chat on", "standby kitna hai") answer from the same table. "What's the temperature"
+  and "what's the clock" are not hers.
+
+**Applying a change:**
+- `PrefPlan` works out the change and her words from the settings as they are: "X is now Y", "X is already Y", the clamped value
+  when the change is clamped, and why it cannot be:
+  - a car setting in Cockpit Lite;
+  - the Bluetooth adapter with none chosen;
+  - turning off the last wake phrase, which is allowed and said plainly.
+- `voice/android/PrefEffects.kt` writes to SettingsStore directly, so it works with Cockpit behind another app or closed. It reads
+  the result back, and when the stored settings do not show the change she says so.
+- A new voice refreshes the voice status, as Settings' own picker does. A chat change takes effect at the next turn, because the
+  controller reads it from the store each time.
+
+**Home's layout** (`HomeTalk.kt`): "put WhatsApp on Home", "remove Trips from Home", "replace Radio with Last trip on Home",
+"Spotify ko home pe daal do", "reset Home".
+- The slots are fixed. Something put on Home takes the last slot of its kind, and she says what it replaced.
+- A removed item's slot gets a default that is not already shown.
+- A tile cannot be replaced by an app (an app can only be a shortcut), and she says so.
+
+**The chat:**
+- `MegCockpit.settings` now gives the chat every setting (`PrefPlan.facts`) and Home's layout.
+- MegClaims catches a claimed change ("changed", "enabled", "the clock is now…", "Home updated") that no act ran.
+- ActForms has `setting`, `setting_ask` and `home_layout`.
+
+**Settings pages:** "Meg's notes" opens the Notes page. In Cockpit Lite, "bluetooth settings" no longer opens a Connections page
+that is not there: she says so. The lead routes it to Android's own page (OpenSystem).
+
+**Lines in shared files:**
+- MegCommand: `SetPref`, `AskPref`, `EditHome`.
+- Planner: `Effect.SetPref`, `Effect.SetHome`, `PlanContext.settings`, and three branches.
+- LocalGrammar: `PrefPhrases.parse(s) ?: HomePhrases.parse(s)` right after CANCEL, so their exact matches come before media and
+  volume words.
+- MegEffects: the `prefs` property and one `run` branch.
+- MegController: one `onVoice` hook.
+- MegKnows: `settings` in the plan context.
+
+### QA (one subagent)
+QA wrote 38 pure tests (PrefPhrasesTest, PrefPlanTest, HomeTalkTest) on top of the 7 end-to-end ones. PrefPhrasesTest sweeps every
+name × choice of the table in more than 2,000 phrasings, plus about 40 traps. It found these, now fixed:
+- "go to the bar" changed the pressure unit.
+- "redline 8000" with the redline already at the tachometer's top said "is now".
+- In Cockpit Lite, "put Service on Home" swapped a tile, although the Service shortcut is already there.
+- Motion and the engine sound did not take "band" and "chalu".
+
+Left as they are, and pinned by tests:
+- **A wake phrase said first** ("hey girl wake word on") never reaches the setting: `LocalGrammar.normalize` cuts a leading wake
+  phrase as the wake word. "Turn on the hey girl wake word" works.
+- **"Set voice to Meg"**: a trailing "meg" is cut as a filler. "Set voice to Saavi" works.
+- **"Meg's chat off"** loses "Meg".
+
+### What is not verified
+- Nothing has run on the unit. The settings screens redrawing at once after a voice change is the store's existing behaviour,
+  untested here.
+- Engine sound, standby and the performance overlay changing what the car or screen does follow from the stored setting, as from
+  Settings' own controls.
+- `control-phrases.tsv` from qa-voice was not on its branch yet, so its "setting", "home" and trap lines were not run.
+
 ## What is still weak
 
 - Streaming helps long answers more than short ones. Single-sentence replies, and replies that act or claim, still wait for the

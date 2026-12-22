@@ -67,14 +67,14 @@ internal fun HomePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val home = s.home
     Box {
         Txt("Big tiles", 21, 26, p.text, Modifier.at(X, 166), weight = FontWeight.SemiBold)
-        home.tiles.forEachIndexed { i, t -> SlotPill(X + 232 * i, 202, 220, t.label) { editing = Slot(SlotKind.Tile, i) } }
+        home.tiles.forEachIndexed { i, t -> SlotPill(X + 240 * i, 202, 228, t.label) { editing = Slot(SlotKind.Tile, i) } }
         Txt("Shortcuts", 21, 26, p.text, Modifier.at(X, 290), weight = FontWeight.SemiBold)
-        home.links.forEachIndexed { i, id -> SlotPill(X + 142 * i, 326, 132, homeLinkLabel(id, read, s.carData), warn = isMissing(id, read)) {
+        home.links.forEachIndexed { i, id -> SlotPill(X + 144 * i, 326, 132, homeLinkLabel(id, read, s.carData), warn = isMissing(id, read)) {
             editing = Slot(SlotKind.Link, i)
         } }
         if (s.carData) {
             Txt("Readings", 21, 26, p.text, Modifier.at(X, 414), weight = FontWeight.SemiBold)
-            home.vitals.forEachIndexed { i, v -> SlotPill(X + 232 * i, 450, 220, v.label) { editing = Slot(SlotKind.Vital, i) } }
+            home.vitals.forEachIndexed { i, v -> SlotPill(X + 240 * i, 450, 228, v.label) { editing = Slot(SlotKind.Vital, i) } }
         }
         val up = if (s.carData) 0 else VITALS_H          // no readings to choose in Cockpit Lite: the rest moves up
         Txt("Tap a slot to choose what Home shows there. Changes show on Home straight away.", 18, 22, p.dim, Modifier.at(X, 546 - up))

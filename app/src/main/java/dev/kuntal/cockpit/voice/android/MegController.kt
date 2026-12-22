@@ -150,6 +150,8 @@ interface MegCarHost {
     fun service(): List<ServiceLine>? = null
     /** Records [item] as done today; false when there is no service log. */
     fun markServiced(item: String): Boolean = false
+    /** Records [item] as done on that day ([LocalDate.toEpochDay]), a day the driver said; false when there is no service log. */
+    fun markServicedOn(item: String, epochDay: Long): Boolean = false
     /** The last scored drive, for "how was my drive". Called off the main thread; null when no drive has a score. */
     fun drive(): DriveFacts? = null
     /** What the player is playing, for her chat ("Tum Hi Ho by Arijit Singh"). Called off the main thread; null when nothing. */
@@ -198,7 +200,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     val memos get() = knows.memos
     val navLog get() = knows.navLog
     private val effects = MegEffects(ctx, life.main, memos) { host }
-        .also { e -> e.mapAnswer = { place, found, searched -> maps.answered(place, found, searched) } }
+        .also { e -> e.mapAnswer = { place, found, searched -> maps.answered(place, found, searched) }; e.prefs.onVoice = { life.voices.refresh() } }
     /** A route the cockpit's own map is looking up: her reply waits for its answer. */
     private val maps: MapWait by lazy {
         MapWait(life.main, effects, parts.online ?: BrainClient.online(ctx), object : MapWait.Turn {

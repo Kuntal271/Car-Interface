@@ -10,6 +10,7 @@ import android.os.Handler
 import dev.kuntal.cockpit.MainActivity
 import dev.kuntal.cockpit.data.FileMemoStore
 import dev.kuntal.cockpit.voice.core.Effect
+import dev.kuntal.cockpit.voice.core.MarkServicedAt
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Replies
@@ -29,6 +30,8 @@ class MegEffects(
     private val host: () -> MegHost?,
 ) {
     private val launcher = TaskLauncher(ctx)
+    /** Settings and Home's layout by voice (team meg). */
+    val prefs = PrefEffects(ctx)
     private val songs = MegSongs(SongStart(ctx, main, launcher), launcher, host, { mapsGuides }, ::bringAppToFront)
     private val closer = AppCloser(ctx, main, { launcher.mayStartUi }, host) { bringAppToFront(null) }
     private var pendingScreen: String? = null
@@ -58,13 +61,13 @@ class MegEffects(
         if (e.leavesCockpit) songs.cancel()
         return when (e) {
             is Effect.OpenScreen, is Effect.SetVolume, is Effect.StepVolume, is Effect.Mute, is Effect.Media, is Effect.Control -> cockpit(e, r)
-            is Effect.MarkServiced, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> record(e, r)
+            is Effect.MarkServiced, is MarkServicedAt, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> record(e, r)
             is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
             is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
             is Effect.SetTheme -> withHost(r) { theme(it, e.name, SettingsReplies(r.lang)) }
+            is Effect.SetPref, is Effect.SetHome -> prefs.run(e, r)                  // team meg: a setting, Home's layout (PrefEffects)
             is Effect.ScreenSwitch, is Effect.ScreenBlock, Effect.ScreenBlockedList -> screenSetting(ctx, e, ScreenReplies(r.lang))
-            is Effect.Cockpit -> cockpitAct(host(), e.act, r, ::bringAppToFront)
-            is Effect.Close -> closer.close(e, r)
+            is Effect.Cockpit, is Effect.Close -> closer.run(e, host(), r, ::bringAppToFront)
             else -> handOff(e, r)
         }
     }
@@ -85,6 +88,9 @@ class MegEffects(
 
     /** Kept on the unit: her notes, the fuel log, the service log. */
     private fun record(e: Effect, r: Replies): String? = when (e) {
+        is MarkServicedAt -> withHost(r) { h ->
+            if (!h.clockSet()) r.clockNotSet() else if (h.markServicedOn(e.item, e.epochDay)) null else r.failed("the service log")
+        }
         is Effect.MarkServiced -> withHost(r) { h ->
             if (!h.clockSet()) r.clockNotSet() else if (h.markServiced(e.item)) null else r.failed("the service log")
         }
