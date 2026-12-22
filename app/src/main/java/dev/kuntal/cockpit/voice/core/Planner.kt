@@ -203,6 +203,7 @@ object Planner {
                 else Outcome.Ask(r.resetTripAsk(), r.hintYesNo(), Question.Confirm(MegCommand.ResetTrip(confirmed = true), "Reset", "Keep it"))
             is MegCommand.Clock -> Outcome.Say(ClockReplies(ctx.lang).say(cmd.date, ctx.nowMs(), ctx.zone))
             is MegCommand.MediaQuery -> Outcome.Say(MediaReplies(ctx.lang).answer(cmd.ask, ctx.playing()))
+            is MarkServicedOn -> ServiceDateTalk.plan(cmd, ctx)
             is MegCommand.MarkServiced -> Outcome.Done(
                 listOf(Effect.MarkServiced(cmd.item)),
                 ServiceReplies(ctx.lang).marked(cmd.item, ServiceItems.everyKm(cmd.item), ServiceItems.everyMonths(cmd.item)),

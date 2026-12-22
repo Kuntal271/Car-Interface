@@ -61,6 +61,20 @@ object MegCar {
         return true
     }
 
+    /**
+     * [item] done on [date] (or, with [expiry], insurance or PUC running out on it), by the Service panel's date or a date said to Meg.
+     * False (nothing recorded) while the clock is not set: "a month ago" and "never in the future" both need today.
+     */
+    fun markServicedOn(
+        data: CockpitData, item: String, date: LocalDate, odoKm: Int?, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault(),
+        expiry: Boolean = false,
+    ): Boolean {
+        if (!WallClock.plausible(now)) return false
+        val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        data.service.put(dev.kuntal.cockpit.data.ServiceDates.record(item, date, today, zone, odoKm, expiry))
+        return true
+    }
+
     /** False (nothing logged) while the unit's clock is not set yet. */
     fun log(data: CockpitData, litres: Double, rupees: Int?, odoKm: Int?, now: Long = System.currentTimeMillis()): Boolean {
         if (!WallClock.plausible(now)) return false
@@ -88,6 +102,8 @@ class CarHost(
     override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean = MegCar.log(data, litres, rupees, odoKm ?: canbox()?.odometerKm, now())
     override fun service() = MegCar.service(data, canbox()?.odometerKm, now())
     override fun markServiced(item: String): Boolean = MegCar.markServiced(data, item, canbox()?.odometerKm, now())
+    override fun markServicedOn(item: String, epochDay: Long): Boolean =
+        MegCar.markServicedOn(data, item, LocalDate.ofEpochDay(epochDay), canbox()?.odometerKm, now(), zone())
     override fun clockSet(): Boolean = WallClock.plausible(now())
     override fun drive() = dev.kuntal.cockpit.data.DriveScore.facts(data.trips.all(), now(), zone())
     override fun playing() = MegCar.playing(data)
