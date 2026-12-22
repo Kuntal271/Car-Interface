@@ -51,6 +51,7 @@ The chains:
 | 37 | "Ghar chalo" with nothing saved: Google Maps takes it, she says Home isn't saved here and where to save it | first day, nothing saved | MapsEverydayVoiceTest.gharChaloWithNoHomeSavedGoesToGoogleMapsAndSaysWhereToSaveIt; OpenNavTest.noHomeSavedMeansNoSearchAndNoRoute |
 | 38 | Set home from a recent place, drive there with one tap, Edit > Remove | parked, split screen, search open | SplitEverydayTest (homeIsSetFromARecentDrivenToByOneTapAndRemoved) |
 | 39 | "Navigate to Home Centre" is still the shop | Home saved | MapsEverydayVoiceTest.navigateToHomeCentreIsStillAShopSearch; SavedWordsTest |
+| 40 | The speed, large, bottom left of the map: the adapter's, else the GPS's, in the driver's unit; a dash once nothing is fresh; never the simulator's | driving with GPS only, with an adapter, the demo simulator, a standstill | SplitEverydayTest (theSpeedIsOnTheMapAndADashWhenUnknown); SpeedPickTest.theMapShowsTheAdaptersOrTheGpsSpeedNeverTheSimulators, theSpeedBadgeIsClearOfTheBottomRow |
 
 ## What the real services taught us
 

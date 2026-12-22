@@ -489,3 +489,25 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
   - Nothing ran on the S24 or the unit.
   - That Google Maps resolves the words "home" and "work" to the driver's own saved places from our hand-off URL. That is Google's
     feature and needs a signed-in Maps.
+
+## Company loop, round 1, item 3: your speed on the map
+
+- **What it shows**:
+  - A card, 112 × 96, at the bottom left of the map, just above the trip bar or the Google Maps button (`ui/screens/SplitSpeed.kt`).
+  - The number is large (44 px), with km/h or mph under it, in the driver's unit.
+- **Where the number comes from**:
+  - The adapter's speed when connected and fresh, else the GPS's from a fix under 5 s old (`SpeedPick.onMap`, on top of the
+    screen-control speed rule and the shell's `SpeedNow` reading).
+  - Never the simulator's: on a real map that would be a false speed, so the demo shows its GPS speed or a dash.
+  - A dash once nothing is fresh, never the last value.
+  - Under 3 km/h it reads 0: a parked GPS jitters 1–3 km/h.
+- **Refreshing**: it is read again on every GPS fix (`SpeedNow.changes`) and once a second (an adapter's reading, a reading going
+  stale). Only the card recomposes.
+- **Layout**: clear of the trip bar, the Google Maps button, the zoom row, Recentre, the credits and the location cards (a geometry
+  test). The place search covers it while open, as it covers the whole map.
+- **Not yet**: amber above the driver's limit waits for item 7.
+- **Tests**:
+  - `SplitEverydayTest`: GPS 41.6 → "42 km/h", the adapter, the simulator → dash, 2.2 → 0, none → dash, the adapter's change
+    without a fix.
+  - `SpeedPickTest`: the rule, and that the card is clear of the bottom row.
+- **Not verified**: how the number reads at a glance on the S24 and the unit, and the GPS speed's lag against the car's speedo.
