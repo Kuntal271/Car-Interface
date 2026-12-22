@@ -90,4 +90,20 @@ class SpokenSenseTest {
         assertEquals(MegCommand.MarkServiced(ServiceItems.OIL), cmd("oil change done"))
         assertEquals(MegCommand.OpenScreen("home"), cmd("go home"))
     }
+
+    /** v46: the model answered in Devanagari, which is taken out; the full stop left behind is not an answer. */
+    @Test fun `v46 punctuation alone is no reply`() {
+        for (s in listOf("।", "मैं पीछे जा रही हूँ।", "...", "[warmly] ।", "?!")) assertNull(s, MegBrain.reply(s))
+        assertEquals("Theek hai.", MegBrain.reply("Theek hai.")?.text)
+        assertEquals("42", MegBrain.reply("42")?.text)
+    }
+
+    /** v47: "back" in front of a place is not the place's name, and alone it still goes back. */
+    @Test fun `v47 wapas ghar is the way home`() {
+        assertEquals(MegCommand.Navigate("home"), cmd("wapas ghar chalo"))
+        assertEquals(MegCommand.Navigate("office"), cmd("wapas office chalo"))
+        assertEquals(MegCommand.Navigate("home"), cmd("वापस घर चलो"))
+        assertEquals(MegCommand.Close(CloseWhat.Back), cmd("wapas chalo"))
+        assertEquals(MegCommand.Close(CloseWhat.Back), cmd("wapas jao"))
+    }
 }
