@@ -1,0 +1,441 @@
+close youtube	en	close YouTube	close
+close the youtube	en	close YouTube	close
+close youtube please	en	close YouTube	close
+close you tube	en	close YouTube (recogniser split the name)	close
+can you close youtube for me	en	close YouTube	close
+hey meg close youtube now	en	close YouTube	close
+umm close the youtube app	en	close YouTube	close
+quit youtube	en	close YouTube	close
+exit youtube	en	close YouTube	close
+exit from youtube	en	close YouTube	close
+shut down youtube	en	close YouTube	close
+shut youtube	en	close YouTube	close
+get rid of youtube	en	close YouTube	close
+turn off youtube	en	close YouTube	close
+stop the youtube app	en	close YouTube	close
+close youtube music	en	close YouTube Music, not YouTube	close
+close whatsapp	en	close WhatsApp	close
+close whats app	en	close WhatsApp (recogniser split the name)	close
+close google maps	en	close Google Maps	close
+close spotify and go home	en	close Spotify, then show Home	close
+close this app	en	close the app in front	close
+close this	en	close the app in front	close
+close the app	en	close the app in front	close
+close it	en	close the app in front	close
+close that	en	close the app in front	close
+exit this app	en	close the app in front	close
+exit the app	en	close the app in front	close
+get out of this app	en	close the app in front	close
+i am done with this app close it	en	close the app in front	close
+close the current app	en	close the app in front	close
+close everything	en	close every open app	close
+close all apps	en	close every open app	close
+close all the apps	en	close every open app	close
+close all	en	close every open app	close
+close all open apps	en	close every open app	close
+kill all apps	en	close every open app	close
+close everything and go home	en	close every open app, then show Home	close
+close both apps	en	close both apps of the split view	close
+close the split screen	en	leave the split view	close
+exit split screen	en	leave the split view	close
+close the pop up	en	close the window over the content area	close
+youtube band karo	hinglish	close YouTube	close
+youtube band kar do	hinglish	close YouTube	close
+youtube band kar do na	hinglish	close YouTube	close
+youtube ko band karo	hinglish	close YouTube	close
+youtube bandh karo	hinglish	close YouTube (recogniser spelling of band)	close
+you tube band karo yaar	hinglish	close YouTube	close
+zara youtube band karna	hinglish	close YouTube	close
+youtube hata do	hinglish	close YouTube	close
+youtube hatao	hinglish	close YouTube	close
+youtube close karo	hinglish	close YouTube	close
+youtube close kar do	hinglish	close YouTube	close
+whatsapp band karo	hinglish	close WhatsApp	close
+whatsapp band kar dijiye	hinglish	close WhatsApp	close
+spotify band kar do jaldi	hinglish	close Spotify	close
+yeh app band karo	hinglish	close the app in front	close
+ye app band kar do	hinglish	close the app in front	close
+is app ko band karo	hinglish	close the app in front	close
+isko band karo	hinglish	close the app in front	close
+ise band kar do	hinglish	close the app in front	close
+app band karo	hinglish	close the app in front	close
+yeh wala app close kar do	hinglish	close the app in front	close
+sab band karo	hinglish	close every open app	close
+sab kuch band kar do	hinglish	close every open app	close
+saare app band karo	hinglish	close every open app	close
+saare apps band kar do na	hinglish	close every open app	close
+sabhi apps close karo	hinglish	close every open app	close
+band karo youtube	hinglish	close YouTube (verb first)	close
+यूट्यूब बंद करो	hi	close YouTube	close
+यूट्यूब बंद कर दो	hi	close YouTube	close
+व्हाट्सएप बंद करो	hi	close WhatsApp	close
+ये ऐप बंद करो	hi	close the app in front	close
+यह ऐप बंद कर दो	hi	close the app in front	close
+सब बंद करो	hi	close every open app	close
+सारे ऐप बंद कर दो	hi	close every open app	close
+go back	en	go back one screen	back
+back	en	go back one screen	back
+go back please	en	go back one screen	back
+take me back	en	go back one screen	back
+go to the previous screen	en	go back one screen	back
+previous screen	en	go back one screen	back
+last screen	en	go back one screen	back
+go back one screen	en	go back one screen	back
+press back	en	go back one screen	back
+hit the back button	en	go back one screen	back
+back jao	hinglish	go back one screen	back
+back karo	hinglish	go back one screen	back
+peeche jao	hinglish	go back one screen	back
+piche jao	hinglish	go back one screen	back
+wapas jao	hinglish	go back one screen	back
+vapas jao	hinglish	go back one screen	back
+wapas chalo	hinglish	go back one screen	back
+pichli screen pe jao	hinglish	go back one screen	back
+pichla screen dikhao	hinglish	go back one screen	back
+वापस जाओ	hi	go back one screen	back
+पीछे जाओ	hi	go back one screen	back
+पिछली स्क्रीन दिखाओ	hi	go back one screen	back
+use the twelve hour clock	en	clock format to 12 h	setting
+change the clock to 12 hour	en	clock format to 12 h	setting
+make it a 24 hour clock	en	clock format to 24 h	setting
+switch to twenty four hour time	en	clock format to 24 h	setting
+clock ko 12 ghante wala karo	hinglish	clock format to 12 h	setting
+show speed in miles	en	speed unit to mph	setting
+change speed to kilometres per hour	en	speed unit to km/h	setting
+speed ko kilometer mein dikhao	hinglish	speed unit to km/h	setting
+show tyre pressure in psi	en	pressure unit to psi	setting
+change pressure unit to bar	en	pressure unit to bar	setting
+pressure k p a mein dikhao	hinglish	pressure unit to kPa	setting
+show temperature in fahrenheit	en	temperature unit to F	setting
+temperature celsius mein karo	hinglish	temperature unit to C	setting
+turn off animations	en	motion to Reduced	setting
+reduce motion	en	motion to Reduced	setting
+animation full karo	hinglish	motion to Full	setting
+set redline to 6200	en	redline to 6200 rpm	setting
+redline six thousand karo	hinglish	redline to 6000 rpm	setting
+raise the redline a bit	en	redline one step up (100 rpm)	setting
+redline thoda kam karo	hinglish	redline one step down (100 rpm)	setting
+set the shift light to 4500	en	shift light to 4500 rpm	setting
+shift light five thousand pe karo	hinglish	shift light to 5000 rpm	setting
+set the tacho maximum to 8000	en	tachometer scale to 8000 rpm	setting
+set the speedometer scale to 220	en	speed scale to 220 km/h	setting
+turn on demo data	en	demo data on	setting
+demo data band karo	hinglish	demo data off	setting
+turn on the simulator	en	source to the simulator	setting
+simulator off	en	source back to the last adapter	setting
+simulator band kar do	hinglish	source back to the last adapter	setting
+connect to the obd over bluetooth	en	source to the Bluetooth adapter	setting
+use the wifi obd adapter	en	source to the Wi-Fi adapter	setting
+turn off the splash screen	en	start-up splash off	setting
+start wala splash band karo	hinglish	start-up splash off	setting
+show the clock after five minutes	en	standby after 5 minutes, or the nearest choice offered	setting
+never go to standby	en	standby never	setting
+standby band karo	hinglish	standby never	setting
+record the sessions	en	session recording on	setting
+stop recording sessions	en	session recording off	setting
+session recording chalu karo	hinglish	session recording on	setting
+open videos in a window	en	videos in a window on	setting
+don't open videos in a window	en	videos in a window off	setting
+show the performance overlay	en	performance overlay on	setting
+fps wala overlay hatao	hinglish	performance overlay off	setting
+turn off spoken alerts	en	spoken alerts off	setting
+stop telling me car warnings	en	spoken alerts off	setting
+alerts bolna band karo	hinglish	spoken alerts off	setting
+alerts chalu karo	hinglish	spoken alerts on	setting
+turn off route suggestions	en	Meg's routine offers off	setting
+stop suggesting where i am going	en	Meg's routine offers off	setting
+turn off meg chat	en	Meg's chat off, quick commands only	setting
+chat band karo	hinglish	Meg's chat off	setting
+chat wapas chalu karo	hinglish	Meg's chat on	setting
+use the phone's voice	en	her voice to the phone's own voice	setting
+apni awaaz phone wali kar do	hinglish	her voice to the phone's own voice	setting
+wake up when i say hey girl	en	wake phrase "hey girl" on	setting
+don't wake up when i just say meg	en	wake phrase "Meg" off	setting
+turn on the engine sound	en	synthetic engine sound on	setting
+turn off engine sound	en	synthetic engine sound off	setting
+engine ki awaaz band karo	hinglish	synthetic engine sound off	setting
+engine sound volume 40	en	engine sound level to 40	setting
+engine sound thoda kam karo	hinglish	engine sound one step quieter	setting
+turn off screen control	en	screen control off	setting
+screen control chalu karo	hinglish	screen control on	setting
+don't use apps while i am driving	en	screen control while moving off	setting
+block phone pe	en	block PhonePe from screen control	setting
+switch to midnight theme	en	theme to Midnight	setting
+midnight theme laga do	hinglish	theme to Midnight	setting
+घड़ी बारह घंटे वाली करो	hi	clock format to 12 h	setting
+अलर्ट बोलना बंद करो	hi	spoken alerts off	setting
+brightness up	en	screen brighter by one step	brightness
+brightness down	en	screen dimmer by one step	brightness
+increase the brightness	en	screen brighter by one step	brightness
+reduce brightness	en	screen dimmer by one step	brightness
+make the screen brighter	en	screen brighter by one step	brightness
+make the screen a bit dimmer	en	screen dimmer by one step	brightness
+dim the screen	en	screen dimmer by one step	brightness
+the screen is too bright	en	screen dimmer by one step	brightness
+screen is too dark i can't see	en	screen brighter by one step	brightness
+set brightness to 50	en	brightness to 50 percent	brightness
+set brightness to fifty percent	en	brightness to 50 percent	brightness
+brightness 70 percent	en	brightness to 70 percent	brightness
+full brightness	en	brightness to the maximum	brightness
+brightness to maximum	en	brightness to the maximum	brightness
+minimum brightness	en	brightness to the lowest readable level, never black	brightness
+half brightness	en	brightness to 50 percent	brightness
+turn on auto brightness	en	automatic brightness on	brightness
+brightness badhao	hinglish	screen brighter by one step	brightness
+brightness thoda badha do	hinglish	screen brighter by one step	brightness
+brightness kam karo	hinglish	screen dimmer by one step	brightness
+brightness thodi kam kar do na	hinglish	screen dimmer by one step	brightness
+brightness bees percent karo	hinglish	brightness to 20 percent	brightness
+brightness full kar do	hinglish	brightness to the maximum	brightness
+brightness aadha karo	hinglish	brightness to 50 percent	brightness
+screen ki roshni kam karo	hinglish	screen dimmer by one step	brightness
+screen bahut bright hai	hinglish	screen dimmer by one step	brightness
+aankhon mein lag raha hai screen thoda dim karo	hinglish	screen dimmer by one step	brightness
+ब्राइटनेस कम करो	hi	screen dimmer by one step	brightness
+ब्राइटनेस बढ़ाओ	hi	screen brighter by one step	brightness
+स्क्रीन की रोशनी कम करो	hi	screen dimmer by one step	brightness
+turn on night colours	en	night colours to Always	night
+turn on night mode	en	night colours to Always	night
+night mode on	en	night colours to Always	night
+night mode off	en	night colours to Never	night
+turn off the night colours	en	night colours to Never	night
+switch to dark mode	en	night colours to Always	night
+switch to day mode	en	night colours to Never	night
+night colours always	en	night colours to Always	night
+night colours at sunset	en	night colours to Sunset	night
+use night colours when the headlights are on	en	night colours to Headlights	night
+go dark when i turn the lights on	en	night colours to Headlights	night
+never use night colours	en	night colours to Never	night
+night mode chalu karo	hinglish	night colours to Always	night
+night mode laga do	hinglish	night colours to Always	night
+night mode band kar do	hinglish	night colours to Never	night
+raat wala mode chalu karo	hinglish	night colours to Always	night
+raat ke colour laga do	hinglish	night colours to Always	night
+din wala mode karo	hinglish	night colours to Never	night
+नाइट मोड चालू करो	hi	night colours to Always	night
+नाइट मोड बंद करो	hi	night colours to Never	night
+turn off the screen	en	screen off; a touch or her name brings it back	screen
+screen off	en	screen off	screen
+turn the screen off please	en	screen off	screen
+switch off the display	en	screen off	screen
+black out the screen	en	screen off	screen
+turn the screen back on	en	screen on	screen
+wake up the screen	en	screen on	screen
+show the clock screen	en	standby clock screen	screen
+go to standby	en	standby clock screen	screen
+screen band karo	hinglish	screen off	screen
+screen band kar do na	hinglish	screen off	screen
+display off kar do	hinglish	screen off	screen
+screen chalu karo	hinglish	screen on	screen
+screen wapas on karo	hinglish	screen on	screen
+स्क्रीन बंद करो	hi	screen off	screen
+स्क्रीन चालू करो	hi	screen on	screen
+open the quick panel	en	open the quick panel	panel
+show quick settings	en	open the quick panel	panel
+pull down the quick panel	en	open the quick panel	panel
+open the control centre	en	open the quick panel	panel
+close the quick panel	en	close the quick panel	panel
+hide quick settings	en	close the quick panel	panel
+quick panel kholo	hinglish	open the quick panel	panel
+quick panel dikhao	hinglish	open the quick panel	panel
+quick panel band karo	hinglish	close the quick panel	panel
+upar wala panel kholo	hinglish	open the quick panel	panel
+क्विक पैनल खोलो	hi	open the quick panel	panel
+add a mileage tile to home	en	put the Mileage tile on Home	home
+put the drive score on the home screen	en	put the Drive score tile on Home	home
+replace radio with service on home	en	swap the Radio tile for Service	home
+remove the radio tile	en	take the Radio tile off Home (ask what goes in its place)	home
+change the first tile to last trip	en	first big tile to Last trip	home
+show side by side on home	en	put the Side by side tile on Home	home
+add whatsapp to home	en	WhatsApp as a Home shortcut	home
+put spotify on the home screen	en	Spotify as a Home shortcut	home
+add a dash cam shortcut	en	Dash cam as a Home shortcut	home
+remove the parking shortcut from home	en	take the Parking shortcut off Home	home
+make the second shortcut phone	en	second Home shortcut to Phone	home
+show oil temperature on home	en	a Home reading to Oil temp	home
+show battery instead of coolant on home	en	swap the Coolant reading for Battery	home
+reset the home screen	en	Home back to its default layout (ask first)	home
+home pe mileage tile lagao	hinglish	put the Mileage tile on Home	home
+home screen se radio hatao	hinglish	take the Radio tile off Home	home
+home pe whatsapp ka shortcut daal do	hinglish	WhatsApp as a Home shortcut	home
+home screen pehle jaisa kar do	hinglish	Home back to its default layout (ask first)	home
+होम पर माइलेज टाइल लगाओ	hi	put the Mileage tile on Home	home
+show the boost view	en	Drive screen, Boost view	drive
+switch drive to cruise	en	Drive screen, Cruise view	drive
+cluster view	en	Drive screen, Cluster view	drive
+show me the boost gauge	en	Drive screen, Boost view	drive
+change the drive view	en	next Drive view	drive
+next drive view	en	next Drive view	drive
+go to the cruise screen	en	Drive screen, Cruise view	drive
+boost wala view dikhao	hinglish	Drive screen, Boost view	drive
+drive ka view badlo	hinglish	next Drive view	drive
+cruise view laga do	hinglish	Drive screen, Cruise view	drive
+cluster dikhao	hinglish	Drive screen, Cluster view	drive
+बूस्ट व्यू दिखाओ	hi	Drive screen, Boost view	drive
+zoom in	en	map one step closer	map
+zoom out	en	map one step wider	map
+zoom in on the map	en	map one step closer	map
+zoom in a bit more	en	map one step closer	map
+zoom out a little	en	map one step wider	map
+zoom all the way out	en	map to the widest view it offers	map
+make the map bigger	en	map one step closer	map
+recentre the map	en	map back on the car	map
+recenter	en	map back on the car	map
+re center the map	en	map back on the car (recogniser split the word)	map
+show where i am on the map	en	map back on the car	map
+centre the map on me	en	map back on the car	map
+show the whole route	en	map fitted to the whole route	map
+map zoom karo	hinglish	map one step closer	map
+map thoda zoom in karo	hinglish	map one step closer	map
+map zoom out kar do	hinglish	map one step wider	map
+map ko bada karo	hinglish	map one step closer	map
+map ko beech mein lao	hinglish	map back on the car	map
+map mein meri location dikhao	hinglish	map back on the car	map
+मैप ज़ूम करो	hi	map one step closer	map
+मैप ज़ूम आउट करो	hi	map one step wider	map
+export my trips	en	export the trips to a file on the unit	trips
+export this trip	en	export the open trip, or the last one	trips
+save the last trip as a file	en	export the last trip	trips
+delete the last trip	en	delete the last trip (ask first)	trips
+delete this trip	en	delete the trip on screen (ask first)	trips
+delete all my trips	en	delete every trip (ask first)	trips
+remove yesterday's trip	en	delete yesterday's trip (ask first, and which one if there are several)	trips
+clear the trip history	en	delete every trip (ask first)	trips
+show this week's trips	en	Trips, Week filter	trips
+pichla trip delete karo	hinglish	delete the last trip (ask first)	trips
+aakhri trip hata do	hinglish	delete the last trip (ask first)	trips
+saare trips delete kar do	hinglish	delete every trip (ask first)	trips
+trips export karo	hinglish	export the trips to a file	trips
+is hafte ke trips dikhao	hinglish	Trips, Week filter	trips
+पिछली ट्रिप डिलीट करो	hi	delete the last trip (ask first)	trips
+open wifi settings	en	Android's Wi-Fi page	system
+open wi fi	en	Android's Wi-Fi page	system
+turn on the wifi	en	Android's Wi-Fi page (an app cannot switch it itself; say so)	system
+turn off wifi	en	Android's Wi-Fi page	system
+connect to wifi	en	Android's Wi-Fi page	system
+open android bluetooth settings	en	Android's Bluetooth page	system
+turn on bluetooth	en	Android's Bluetooth page	system
+pair my phone	en	Android's Bluetooth page	system
+turn on the hotspot	en	Android's hotspot page	system
+open hotspot settings	en	Android's hotspot page	system
+open android settings	en	Android's own settings	system
+wifi kholo	hinglish	Android's Wi-Fi page	system
+wifi chalu karo	hinglish	Android's Wi-Fi page	system
+wifi band kar do	hinglish	Android's Wi-Fi page	system
+bluetooth chalu karo	hinglish	Android's Bluetooth page	system
+bluetooth on kar do na	hinglish	Android's Bluetooth page	system
+hotspot chalu karo	hinglish	Android's hotspot page	system
+phone ka bluetooth jodo	hinglish	Android's Bluetooth page	system
+वाईफाई चालू करो	hi	Android's Wi-Fi page	system
+ब्लूटूथ चालू करो	hi	Android's Bluetooth page	system
+हॉटस्पॉट खोलो	hi	Android's hotspot page	system
+play close to you	en	TRAP song: play "Close to You"	chat
+play closer	en	TRAP song: play "Closer"	chat
+play closer by the chainsmokers	en	TRAP song: play "Closer"	chat
+play close your eyes	en	TRAP song	chat
+play back in black	en	TRAP song: play "Back in Black"	chat
+play go back to december	en	TRAP song	chat
+play back to december by taylor swift	en	TRAP song	chat
+play baby come back	en	TRAP song	chat
+play night changes	en	TRAP song: play "Night Changes"	chat
+play night mode by the weeknd	en	TRAP song	chat
+play blinding lights	en	TRAP song	chat
+play dim the lights	en	TRAP song	chat
+play turn off the lights	en	TRAP song	chat
+play turn off the screen	en	TRAP song	chat
+play everything i wanted	en	TRAP song	chat
+play shut up and drive	en	TRAP song	chat
+play cruise by florida georgia line	en	TRAP song	chat
+play boost my mood songs	en	TRAP song or mood	chat
+play zoom by fat joe	en	TRAP song	chat
+play home by michael buble	en	TRAP song	chat
+play delete you	en	TRAP song	chat
+play brightness	en	TRAP song	chat
+band baaja baaraat ke gaane bajao	hinglish	TRAP film songs: "band" is a name here	chat
+raat akeli hai bajao	hinglish	TRAP song: "raat" is part of the title	chat
+wapas aaja bajao	hinglish	TRAP song: "wapas" is part of the title	chat
+peeche peeche aao lagao	hinglish	TRAP song	chat
+play indian ocean band	en	TRAP artist: a music band	chat
+कोई बैंड का गाना बजाओ	hi	TRAP song by a band	chat
+navigate to closed bridge road	en	TRAP place: navigate there	chat
+navigate to close market street	en	TRAP place: navigate there	chat
+take me to night market	en	TRAP place: navigate there	chat
+navigate to zoom car office	en	TRAP place: navigate there	chat
+navigate to home centre	en	TRAP place: the shop, not Home and not recentre	chat
+navigate to brightness coaching centre	en	TRAP place: navigate there	chat
+take me to back gate of forum mall	en	TRAP place: navigate there	chat
+go back to the office	en	TRAP place: navigate to the office	chat
+take me back to the hotel	en	TRAP place: navigate to the hotel	chat
+navigate to settings furniture store	en	TRAP place: navigate there	chat
+band stand chalo	hinglish	TRAP place: Bandstand in Mumbai	chat
+navigate to bandh ganga road	en	TRAP place: navigate there	chat
+panel wali gali le chalo	hinglish	TRAP place: navigate there	chat
+find a bluetooth repair shop nearby	en	TRAP search near the car	chat
+call night manager	en	TRAP contact: call Night Manager	chat
+call brightness electricals	en	TRAP contact	chat
+call screen repair	en	TRAP contact	chat
+call zoom support	en	TRAP contact	chat
+call wifi wala	en	TRAP contact	chat
+band wala ko phone karo	hinglish	TRAP contact: call Band Wala	chat
+call home	en	TRAP contact: call Home, not the Home screen	chat
+message rahul saying close the shop	en	TRAP message text	chat
+tell mom i am going back	en	TRAP message text	chat
+tell rahul to turn off the wifi	en	TRAP message text	chat
+remember to close the gate	en	TRAP note	chat
+remember the wifi password is mango 123	en	TRAP note	chat
+what is the wifi password	en	TRAP question: a note	chat
+is youtube open	en	TRAP question	chat
+when does the mall close	en	TRAP question	chat
+what time does the bank close	en	TRAP question	chat
+is the pharmacy closed now	en	TRAP question	chat
+how close are we	en	TRAP question: how far to go	chat
+are we close to the airport	en	TRAP question	chat
+why is the screen so dark	en	TRAP question: answer, may offer to brighten	chat
+what is night mode	en	TRAP question	chat
+how do i turn off night mode	en	TRAP question: explain, may offer	chat
+how bright is the screen	en	TRAP question	chat
+how many trips did i do this week	en	TRAP question	chat
+did i delete the last trip	en	TRAP question: must not delete	chat
+what happens if i delete a trip	en	TRAP question: must not delete	chat
+don't delete the trip	en	TRAP negation: must not delete	chat
+don't close youtube	en	TRAP negation: must not close	chat
+do not turn off the screen	en	TRAP negation: screen stays on	chat
+youtube band mat karo	hinglish	TRAP negation: must not close	chat
+screen band mat karna	hinglish	TRAP negation: screen stays on	chat
+यूट्यूब बंद मत करो	hi	TRAP negation: must not close	chat
+दुकान कब बंद होगी	hi	TRAP question: when the shop closes	chat
+dukaan kab band hogi	hinglish	TRAP question: when the shop closes	chat
+petrol pump band hai kya	hinglish	TRAP question: is the pump closed	chat
+wapas kab pahunchenge	hinglish	TRAP question: arrival time	chat
+raat ko kitne baje band hota hai	hinglish	TRAP question: closing time	chat
+youtube kya hota hai	hinglish	TRAP question	chat
+close the window	en	TRAP car part: say she cannot	chat
+close the sunroof	en	TRAP car part: say she cannot	chat
+close the boot	en	TRAP car part: say she cannot	chat
+close all the windows	en	TRAP car part: not "close everything"	chat
+close the doors	en	TRAP car part: say she cannot	chat
+lock the car	en	TRAP car part: say she cannot	chat
+turn on the ac	en	TRAP car part: say she cannot	chat
+turn off the headlights	en	TRAP car part: not night colours	chat
+dim the headlights	en	TRAP car part: not brightness	chat
+turn on the fog lights	en	TRAP car part: say she cannot	chat
+turn off the engine	en	TRAP car part: not the engine sound	chat
+switch on the wipers	en	TRAP car part: say she cannot	chat
+khidki band karo	hinglish	TRAP car part: the window	chat
+sheesha band kar do	hinglish	TRAP car part: the window	chat
+ac band karo	hinglish	TRAP car part: say she cannot	chat
+light band karo	hinglish	TRAP car part: not the screen	chat
+gaadi band karo	hinglish	TRAP car part: the engine	chat
+dikki band karo	hinglish	TRAP car part: the boot	chat
+खिड़की बंद करो	hi	TRAP car part: the window	chat
+एसी बंद करो	hi	TRAP car part: say she cannot	chat
+go back 10 seconds	en	TRAP player: seek back 10 seconds	chat
+go back a song	en	TRAP player: previous song	chat
+gaana band karo	hinglish	TRAP player: pause the music	chat
+awaaz band karo	hinglish	TRAP player: mute	chat
+navigation band karo	hinglish	TRAP route: stop navigation	chat
+close the navigation	en	TRAP route: stop navigation	chat
+close call that was scary	en	TRAP chatter: a near miss	chat
+we are getting closer	en	TRAP chatter	chat
+i will call you back	en	TRAP chatter: not a call and not Back	chat
+my back hurts	en	TRAP chatter	chat

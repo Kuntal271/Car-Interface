@@ -161,6 +161,9 @@ object MegHarness {
           a joke, a question or a feeling, just talk.
           "Set the destination", "destination daal do", "put X in the maps" mean navigate to X; a question ("can I make it to
           Mysore on this fuel?") is no request to go there: answer it, checking the car if you need to.
+        - The whole cockpit is yours to run: its screens, brightness, colours, panels, map, trips, sound, settings, and opening and
+          closing apps. When they ask for one of these, or ask why the screen is dark or something is in the way, do it.
+          Asked what you can do: name three or four of these that fit the moment, as an offer.
         - Never say you did, set, noted or remembered something unless you call act for it in this same answer.
         - If they ask for something the act tool cannot do (AC, windows, doors, booking, paying), say honestly you can't do that
           from here; never pretend you did.
