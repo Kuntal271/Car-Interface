@@ -71,6 +71,7 @@ import dev.kuntal.cockpit.data.NightLook
 import dev.kuntal.cockpit.data.PhoneDemo
 import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.ServiceDue
+import dev.kuntal.cockpit.data.ServiceDates
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.ShellNav
 import dev.kuntal.cockpit.data.Shortcut
@@ -579,8 +580,18 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                                 ServiceItems.name(item) + " recorded as done today"
                             } else MegCar.CLOCK_NOT_SET
                         }
-                        if (settings.carData) DiagnosticsScreen(state, data.diag, service = rows, odoKm = { canbox.value?.odometerKm }, onMarkService = mark)
-                        else ServiceScreen({ rows(null) }, mark)
+                        val dated = { item: String, d: java.time.LocalDate ->
+                            val expiry = ServiceDates.byExpiry(item)
+                            notice = if (MegCar.markServicedOn(data, item, d, canbox.value?.odometerKm, clockNow(nowMs), zone, expiry)) {
+                                ServiceItems.name(item) + if (expiry) " runs out ${ServiceDates.say(d)}" else " recorded as done ${ServiceDates.say(d)}"
+                            } else MegCar.CLOCK_NOT_SET
+                        }
+                        if (settings.carData) {
+                            DiagnosticsScreen(
+                                state, data.diag, service = rows, odoKm = { canbox.value?.odometerKm }, onMarkService = mark, onDateService = dated,
+                            )
+                        }
+                        else ServiceScreen({ rows(null) }, mark, dated)
                     }
                     Dest.Sound -> {
                         val engine = EngineSoundUi(

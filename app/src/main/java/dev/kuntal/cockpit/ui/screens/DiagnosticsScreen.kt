@@ -107,6 +107,8 @@ fun DiagnosticsScreen(
     /** The odometer, when the car reports one (Canbox): read in a derived state, so the screen recomposes only when the km change. */
     odoKm: () -> Int? = { null },
     onMarkService: (String) -> Unit = {},
+    /** The date the driver set for a service item (done on, or for insurance and PUC, runs out on). */
+    onDateService: (String, java.time.LocalDate) -> Unit = { _, _ -> },
 ) {
     val p = LocalPalette.current
     val st = LocalSettings.current
@@ -200,7 +202,9 @@ fun DiagnosticsScreen(
 
         when {
             panel == DiagPanel.Faults && diag != null -> FaultList(diag, faults.orEmpty(), onClose = { panel = DiagPanel.Live })
-            panel == DiagPanel.Service -> ServicePanel(serviceRows, java.time.ZoneId.systemDefault()) { onMarkService(it); serviceVersion++ }
+            panel == DiagPanel.Service -> ServicePanel(
+                serviceRows, java.time.ZoneId.systemDefault(), { onMarkService(it); serviceVersion++ }, { i, d -> onDateService(i, d); serviceVersion++ },
+            )
             else -> Table(state, rs, trend, rate)
         }
     }
