@@ -5,14 +5,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The voice tester's phrases (test resources, voice/control-phrases.tsv): what a driver says to close things and to work the cockpit,
+ * The voice tester's phrases (test resources, voice/control-phrases*.tsv): what a driver says to close things and to work the cockpit,
  * as the recogniser writes it, and the songs, places, contacts and questions that only look like a control. A control must land on
  * its own kind of command; a trap must never become one.
  */
 class ControlPhrasesTest {
     private class Line(val said: String, val does: String, val tag: String)
 
-    private val lines = checkNotNull(javaClass.getResourceAsStream("/voice/control-phrases.tsv")).bufferedReader().readLines()
+    private val lines = listOf("control-phrases", "control-phrases-unseen")
+        .flatMap { checkNotNull(javaClass.getResourceAsStream("/voice/$it.tsv")).bufferedReader().readLines() }
         .map { it.split('\t') }.filter { it.size >= 4 }.map { Line(it[0], it[2], it[3].trim()) }
 
     private fun parts(said: String): List<MegCommand> =
@@ -44,9 +45,11 @@ class ControlPhrasesTest {
             // one trip among many, or all of them: she asks which, or shows Trips
             "delete this trip", "delete all my trips", "remove yesterday's trip", "clear the trip history", "saare trips delete kar do",
             "show this week's trips", "is hafte ke trips dikhao", "show the whole route",
+            "show me the full route", "poora raasta dikhao", "wipe all trips",
             // when the night colours come on by themselves is a setting, not a control
             "night colours always", "night colours at sunset", "use night colours when the headlights are on",
             "go dark when i turn the lights on", "never use night colours",
+            "change to night colours after sunset",
         )
     }
 }

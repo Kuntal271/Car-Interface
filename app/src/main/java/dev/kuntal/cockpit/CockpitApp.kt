@@ -411,6 +411,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             get() = screen == Dest.Standby
             set(on) { if (on) sleep() else { wake(); screen = returnTo } }
         override val onHome get() = screen == Dest.Home
+        override fun showing(key: String) = ShellNav.route(key, data.demo, Dest.names(settings.carData)) { false } == ShellNav.Route.Show(screen.name)
         override val onSplit get() = screen == Dest.Split
         override val card get() = overlay.shown.value.lastOrNull { it.lane != dev.kuntal.cockpit.data.Lane.Toast }
         override fun dismiss(card: Overlay) = overlay.dismiss(card)

@@ -1,0 +1,92 @@
+package dev.kuntal.cockpit.voice.core
+
+/**
+ * "Close YouTube", "close this app", "YouTube band karo", "close everything", "go back": out of the driver's way. One word says to close,
+ * and what is left once the small words are gone says what: this, everything, a part of the cockpit, or an app's name.
+ */
+object ClosePhrases {
+    private val CLOSE = WordRule.words("close exit quit shut kill hide minimise minimize dismiss leave end band bandh hatao hata uda")
+    /** Said of lights, a fan or a setting as well as of an app: only an app of that very name. */
+    private val MAYBE = WordRule.words("off stop")
+    /** "Get out of YouTube", "is app se bahar aao". */
+    private val OUT = WordRule.words("bahar out rid")
+    private val BESIDE = WordRule.words(
+        "the my down up of from se ko get aao niklo nikalo nikal jao come rid out turn switch please karo kar kardo do de dena dijiye kijiye karna " +
+            "app application window thing now abhi thoda just anymore zara yaar na",
+    )
+
+    private val BACK: List<WordRule<Unit>> = listOf(
+        WordRule(Unit, "back peeche piche wapas vapas wapis", also = "take one step screen page button press hit chalo le"),
+        WordRule(Unit, "previous last pichli pichla pichle", "screen page", also = "return show dikhao one"),
+    )
+
+    private val THIS = WordRule.words("it this that yeh ye is isko ise isse usko popup floating small mini player miniplayer picture pip video current open " +
+        "front in wala wali jo khula hai screen page video one")
+    private val EVERY = WordRule.words("everything all every both dono sab sabhi saare sare sari saari whatever")
+    private val WITH_EVERY = EVERY + THIS + WordRule.words("apps app windows them kuch i s")
+    private val WARNING = WordRule.words("warning alert notification notice message banner card")
+    private val COCKPIT = WordRule.words("cockpit launcher yourself")
+    private val HERSELF = WordRule.words("meg listening talking speaking bolna sunna")
+    private val MUSIC = WordRule.words("music song songs gaana gana gaane gane playing playback player radio fm")
+    /** Not hers to close: parts of the car, things around it, and words "close" means something else with. */
+    private val CAR = WordRule.words(
+        "windows door doors sunroof sunshade boot trunk bonnet hood tank lid glovebox roof mirror mirrors sheesha sheeshe khidki darwaza dikki ac heater " +
+            "blower fan pankha light lights headlight headlights wiper wipers indicator indicators engine car gaadi gadi horn hazard hazards call alarm " +
+            "deal eyes eye mouth sun shade",
+    )
+    /** Another command, another sentence, or a part of one. */
+    private val OTHER = WordRule.words(
+        "play navigate find search text tell remember open who what want doesn't and then aur phir or while when at because baje shop bank mall road " +
+            "raasta friend kab hogi hoga dukaan phone to for lagao bajao chalo karke chat apps aid",
+    )
+    private const val MAX_NAME = 3
+
+    /**
+     * "WhatsApp band karo", before the messages: a sentence that starts with "WhatsApp" is otherwise a message to someone called "band".
+     */
+    fun whatsApp(s: String): MegCommand? = if (s.startsWith("whatsapp ")) parse(s)?.takeIf { it == MegCommand.Close(CloseWhat.App("whatsapp")) } else null
+
+    fun parse(said: String): MegCommand? {
+        val w = WordRule.of(said) ?: return null
+        if (BACK.first(w) != null) return MegCommand.Close(CloseWhat.Back)
+        val sure = w.any { it in CLOSE } || (w.any { it in OUT } && w.any { it in GOING })
+        if (!sure && w.none { it in MAYBE }) return null
+        val what = w.filter { it !in CLOSE && it !in MAYBE && it !in BESIDE }
+        return if (what.isEmpty()) bare(w) else of(what, exact = !sure)
+    }
+
+    private val GOING = WordRule.words("get come aao niklo nikalo nikal jao")
+
+    /** "Close the app", "app band karo", "band karo": what is in front. "Turn off" alone is not enough, and "window" may be the car's. */
+    private fun bare(w: List<String>): MegCommand? = if ("app" in w || "application" in w) MegCommand.Close(CloseWhat.This) else null
+
+    private fun of(what: List<String>, exact: Boolean): MegCommand? {
+        fun all(set: Set<String>) = what.all { it in set }
+        return when {
+            all(HERSELF) -> MegCommand.Cancel
+            all(MUSIC) -> MegCommand.Media(MediaOp.Pause)
+            what.any { it in CAR } -> null
+            what.any { it in EVERY } && all(WITH_EVERY) -> MegCommand.Close(CloseWhat.Everything)
+            what.any { it in WARNING } && what.size <= 2 -> MegCommand.Cockpit(CockpitAct.Dismiss)
+            all(COCKPIT) -> MegCommand.Close(CloseWhat.Cockpit)
+            else -> named(what, exact)
+        }
+    }
+
+    /** Whatever is in front, one of the cockpit's screens, or an app; "turn off" said of the first two is said of something else. */
+    private fun named(what: List<String>, exact: Boolean): MegCommand? {
+        val name = what.joinToString(" ")
+        val screen = Screens.find(name)
+        val on = when {
+            what.all { it in THIS } -> CloseWhat.This
+            screen != null -> CloseWhat.Screen(screen)
+            else -> null
+        }
+        return when {
+            name == "apps" -> null                                        // "can you close apps?" asks what she can do
+            on != null -> if (exact) null else MegCommand.Close(on)
+            what.size > MAX_NAME || what.any { it in OTHER } -> null
+            else -> MegCommand.Close(CloseWhat.App(name, exact))
+        }
+    }
+}

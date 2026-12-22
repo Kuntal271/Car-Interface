@@ -49,7 +49,7 @@ class AppCloser(
         return when (val what = e.what) {
             CloseWhat.Back -> back(h, r)
             CloseWhat.Everything -> everything(h, say)
-            is CloseWhat.Screen -> if (h != null && h.inFront && OpenedApps.last == null) { h.openScreen("home"); say.screenClosed() } else current(h, say)
+            is CloseWhat.Screen -> if (h != null && h.inFront && OpenedApps.last == null) closeScreen(h, what.key, say) else current(h, say)
             is CloseWhat.App -> app(h, checkNotNull(e.pkg), e.label, say)
             else -> current(h, say)
         }
@@ -127,6 +127,9 @@ class AppCloser(
         const val END_AFTER_MS = 1_500L
     }
 }
+
+private fun closeScreen(h: MegHost, key: String, say: CloseReplies) =
+    if (h.cockpit(CockpitAct.CloseScreen(key)) is CockpitDid.Done) say.screenClosed() else say.notShowing()
 
 /** Google Maps is guiding a route now, as its navigation notification says. */
 internal fun googleGuides(h: MegHost?): Boolean = (h?.mapsSight as? MapsSight.Live)?.own == false

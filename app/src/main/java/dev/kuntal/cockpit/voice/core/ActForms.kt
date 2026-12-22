@@ -178,5 +178,5 @@ private fun form(a: CockpitAct) = when (a) {
     is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill -> "trips_data"
     is CockpitAct.Camera -> "camera"
     is CockpitAct.Radio, CockpitAct.SystemSettings -> "radio"
-    CockpitAct.Dismiss, CockpitAct.Back, CockpitAct.Clear -> "dismiss"
+    CockpitAct.Dismiss, CockpitAct.Back, CockpitAct.Clear, is CockpitAct.CloseScreen -> "dismiss"
 }
