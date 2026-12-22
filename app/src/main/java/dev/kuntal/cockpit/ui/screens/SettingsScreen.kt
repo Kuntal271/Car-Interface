@@ -112,12 +112,12 @@ enum class SettingsPage(val label: String, val icon: Ic) {
 /** Only categories with something real behind them are listed; the rest of the design's list (Sound, Shortcuts, Storage...) arrives with its feature. */
 @Composable
 fun SettingsScreen(
-    settings: Settings, link: Link, onChange: ((Settings) -> Settings) -> Unit, startPage: SettingsPage = SettingsPage.Ready,
+    settings: Settings, link: Link, onChange: ((Settings) -> Settings) -> Unit, startPage: SettingsPage = SettingsPage.Display,
     meg: MegHooks? = null,
 ) {
     val p = LocalPalette.current
     val pages = SettingsPage.pages(settings.carData)
-    var page by rememberSaveable { mutableStateOf(startPage.takeIf { it in pages } ?: SettingsPage.Ready) }
+    var page by rememberSaveable { mutableStateOf(startPage.takeIf { it in pages } ?: SettingsPage.Display) }
     Box(Modifier.fillMaxSize()) {
         // category list: 340 wide, 76 high rows, selected = solid accent pill
         Box(Modifier.at(24, 80).size(340.dp, 696.dp).card())

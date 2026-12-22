@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
         Thread({ ScreenAccess.seed(SettingsStore.get(this), { InstalledApps.query(this) }, packageName) }, "screen-seed").start()
         // `adb shell am start -n dev.kuntal.cockpit/.MainActivity --es screen drive` opens a given screen (used by tools/shot.sh and tests)
         val start = nav.screen?.let { n -> Dest.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: Dest.Home
-        val page = nav.page?.let { n -> SettingsPage.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: SettingsPage.Ready
+        val page = nav.page?.let { n -> SettingsPage.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: SettingsPage.Display
         // the boot splash plays on a plain launch; an explicit --es screen (tests, tools) or --ez noboot true skips it
         val boot = nav.screen == null && !nav.noBoot && splashDue(this)
         startMeg(debuggable, firstStart = savedInstanceState == null)
