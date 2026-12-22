@@ -259,7 +259,7 @@ object Planner {
     fun answer(q: Question, text: String, ctx: PlanContext): Outcome {
         val r = Replies(ctx.lang)
         val a = LocalGrammar.parseAnswer(text)
-        if (a == MegCommand.Cancel || a == MegCommand.No) return Outcome.Say(r.okayLeftIt())
+        if (Answers.turnsDown(q, a, text)) return Outcome.Say(r.okayLeftIt())
         return when (q) {
             is Question.PickContact -> pickContact(q, a, text, ctx, r)
             is Question.PickNumber -> pickNumber(q, a, text, ctx, r)
@@ -276,7 +276,7 @@ object Planner {
     }
 
     private fun pickContact(q: Question.PickContact, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
-        val pick = (a as? MegCommand.Pick)?.index?.let { q.contacts.getOrNull(it) }
+        val pick = (a as? MegCommand.Pick)?.index?.let { q.contacts.getOrNull(it) } ?: Answers.corrected(q, text)
             ?: ContactMatch.match(text, q.contacts).singleOrNull()
             ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
         return if (q.message != null) Compound.text(pick, q.message, r) else dial(pick, r)

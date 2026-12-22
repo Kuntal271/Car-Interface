@@ -11,6 +11,7 @@ import dev.kuntal.cockpit.data.FileNavLog
 import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavStart
 import dev.kuntal.cockpit.voice.core.ActForms
+import dev.kuntal.cockpit.voice.core.Answers
 import dev.kuntal.cockpit.voice.core.BrainAnswer
 import dev.kuntal.cockpit.voice.core.BrainFacts
 import dev.kuntal.cockpit.voice.core.BrainReply
@@ -108,6 +109,8 @@ interface MegHost : MegCarHost {
      * app is not in front), and Meg opens Cockpit's page in Android's settings instead.
      */
     val askMicrophone: (() -> Boolean)? get() = null
+    /** The rear view shows and the car is in reverse: she takes no screen in front of it. */
+    val reversing: Boolean get() = false
 }
 
 /**
@@ -250,6 +253,9 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /** Settings > Meg > Try again. */
     fun retryWake() { if (life.state.value == MegUi.Idle) life.armWake(now = true) }
 
+    /** A phone call is on: she can neither listen nor speak. */
+    val inCall: Boolean get() = life.inCall()
+
     /**
      * A wake from the steering key, a tap, or the wake word. Barge-in: a wake while she talks or thinks stops her and listens (the
      * wake word itself is paused while she talks, so her own voice cannot wake her: that barge-in is the key's or a tap's). During
@@ -260,6 +266,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         if (!answering && life.inCall()) { duringCall(byVoice); return }
         val t = ++life.turn
         life.brain.cancel()
+        chats.afterEffects = null                                // the last command's result is no answer to what is asked now
         life.voice.hush()
         life.speaker.prepare()                                   // the voice engine starts while the driver speaks, not at app start
         if (chat) knows.world.refresh()                           // where the car is and the weather, ready by the time she answers
@@ -302,7 +309,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     /** Debug and tests: act as if [text] had been heard. */
     fun inject(text: String) {
-        ++life.turn; life.brain.cancel(); byVoice = false
+        ++life.turn; life.brain.cancel(); chats.afterEffects = null; byVoice = false
         life.voice.hush(); life.wake.pause(); life.speech.stop(); life.callWatch.start(); heard(text)
     }
 
@@ -329,8 +336,9 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             val c = knows.plan(lang); plan = { Compound.then(Planner.answer(q, text, c), rest, c) }
         } else {
             val spoken = LocalGrammar.detectLang(text)              // once: it normalises the whole text
-            val parsed = LocalGrammar.parse(text, spoken)
             val canChat = chat && life.brain.hasKey
+            // "Home or the office?" "Home": her chat's answer, not Cockpit's Home screen
+            val parsed = LocalGrammar.parse(text, spoken).takeUnless { answeringChat && canChat && Answers.bareScreen(text, it?.command) }
             // A wake by voice that led to talk she cannot act on (or chat about) was most likely not for her: she closes silently.
             // Not a command: the brain answers (and acts, through the same grammar). With chat off she says only quick commands work.
             if (!ReplyGate.replies(byVoice, answering = answeringChat, text, parsed?.command, canChat)) { life.close(); return }

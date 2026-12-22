@@ -234,6 +234,7 @@ private fun theme(h: MegHost, name: String, s: SettingsReplies): String {
  * other app. Nothing opened at all (a unit with no radio app and no stand-in): she says so instead of "Opening Radio."
  */
 internal fun openScreen(h: MegHost?, screen: String, r: Replies, front: (String?) -> Boolean): String? {
+    if (h?.reversing == true && screen != "parking") return CockpitReplies(r.lang).inReverse()
     h?.openScreen(screen)
     return when {
         h != null && !h.opened -> r.failed("the $screen")

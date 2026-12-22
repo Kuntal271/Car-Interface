@@ -128,8 +128,11 @@ class AppCloser(
     }
 }
 
-private fun closeScreen(h: MegHost, key: String, say: CloseReplies) =
-    if (h.cockpit(CockpitAct.CloseScreen(key)) is CockpitDid.Done) say.screenClosed() else say.notShowing()
+private fun closeScreen(h: MegHost, key: String, say: CloseReplies) = when (h.cockpit(CockpitAct.CloseScreen(key))) {
+    is CockpitDid.Done -> say.screenClosed()
+    CockpitDid.InReverse -> say.inReverse()
+    else -> say.notShowing()
+}
 
 /** Google Maps is guiding a route now, as its navigation notification says. */
 internal fun googleGuides(h: MegHost?): Boolean = (h?.mapsSight as? MapsSight.Live)?.own == false

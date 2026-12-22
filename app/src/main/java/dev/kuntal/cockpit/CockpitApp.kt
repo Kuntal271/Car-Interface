@@ -153,6 +153,7 @@ import dev.kuntal.cockpit.ui.voice.MegLayer
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.MegCarHost
 import dev.kuntal.cockpit.voice.android.MegHost
+import dev.kuntal.cockpit.voice.android.askMicOnScreen
 import dev.kuntal.cockpit.voice.android.TaskLauncher
 import dev.kuntal.cockpit.voice.android.UiStarts
 import dev.kuntal.cockpit.ui.shell.FrontAccess
@@ -337,9 +338,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // BACK closes one thing at a time; the HOME key closes everything and goes Home in one press.
     var frontOffer by remember { mutableStateOf(false) }             // the "Display over other apps" card is up (below)
     fun dropFrontOffer() { frontOffer = false; UiStarts.blocked.value = false }        // unanswered: offered again after a new block
+    fun rearViewStays() = screen == Dest.Parking && reverse.value      // as the Exit button: the rear view stays while in reverse
     fun home(key: Boolean) {
         wake()
-        val inReverse = screen == Dest.Parking && reverse.value      // as the Exit button: the rear view stays while in reverse
+        val inReverse = rearViewStays()
         if (key) {
             quick = false
             if (frontOffer) dropFrontOffer()
@@ -444,7 +446,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             set(on) { if (on != night.now()) night.toggle() }
         override var quick: Boolean
             get() = quick
-            set(on) { quick = on }
+            set(on) { if (on && screen == Dest.Standby) { wake(); screen = returnTo }; quick = on }
+        override val reversing get() = rearViewStays()
         override var standby: Boolean
             get() = screen == Dest.Standby
             set(on) { if (on) sleep() else { wake(); screen = returnTo } }
@@ -481,6 +484,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override fun openScreen(screen: String) {
             wake()
             quick = false
+            if (reversing && screen != "parking") { lastOpened[0] = false; return }
             // "change the theme", "wake phrases": Settings on that page (key() below rebuilds it on the new page)
             val page = if (screen.startsWith("settings/")) SettingsPage.byKey(screen.substringAfter('/')) else null
             page?.takeIf { it in SettingsPage.pages(settings.carData) }?.let { settingsPage = it; pageAsks++ }
@@ -505,6 +509,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override fun cockpit(act: dev.kuntal.cockpit.voice.core.CockpitAct) = acts.run(act)
         override val soundFrom get() = soundFrom(data.media)
         override fun endMapsRoute() = NavWatch.endRoute()
+        override val reversing get() = rearViewStays()
+        // the microphone refused before: Android's question again while it still asks, else (false) she opens the app's page in Settings
+        override val askMicrophone = { askMicOnScreen(ctx as? Activity) }
         override val speedKmh get() = dev.kuntal.cockpit.source.SpeedFeed.read(live.value, speedGps).kmh
         override val speedSource get() = dev.kuntal.cockpit.source.SpeedFeed.read(live.value, speedGps).source
     }
@@ -702,6 +709,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         SplitScreen(
                             splitMap.value, data.media, night = nightColours, grantAccess = grantMediaAccess,
                             askDestination = { if (!meg.askDestination()) meg.begin() }, startSearching = searchOnMap,
+                            canListen = { !meg.inCall },
                         ) {
                             val got = tasks.isInstalled(TaskLauncher.YOUTUBE_MUSIC)
                             val opened = if (got) tasks.showApp(TaskLauncher.YOUTUBE_MUSIC) else tasks.openStore(TaskLauncher.YOUTUBE_MUSIC)

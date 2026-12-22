@@ -16,7 +16,10 @@ class CockpitReplies(private val lang: Lang) {
         CockpitDid.PageOpened -> page(act)
         CockpitDid.Nothing -> nothing(act)
         CockpitDid.NotHere -> notHere(act)
+        CockpitDid.InReverse -> inReverse()
     }
+
+    fun inReverse() = t("You're in reverse, so the rear view stays.", "Gaadi reverse mein hai, isliye rear view rahega.")
 
     private fun done(act: CockpitAct, value: Int?): String = when (act) {
         is CockpitAct.Brightness -> t("Brightness $value percent.", "Brightness $value percent.")
@@ -107,6 +110,7 @@ class CloseReplies(private val lang: Lang) {
     fun everything() = t("All clear, back on Home.", "Sab band, wapas Home pe.")
     fun screenClosed() = t("Closed. Back on Home.", "Band kar diya. Home pe aa gaye.")
     fun notShowing() = t("That isn't what's on screen now.", "Woh abhi screen pe nahi hai.")
+    fun inReverse() = CockpitReplies(lang).inReverse()
     fun nothingOpen() = t("Nothing's open over Cockpit.", "Cockpit ke upar kuch khula nahi hai.")
     fun cockpitStays() = t("I'm your home screen, so I stay. Say screen off if you want it dark.",
         "Main hi home screen hoon, isliye band nahi hoti. Andhera chahiye toh screen off boliye.")

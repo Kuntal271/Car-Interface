@@ -54,6 +54,14 @@ sealed interface CockpitAct {
             is QuickPanel -> open
             else -> false
         }
+
+    /** Whether it takes the screen in front away: not while the car is in reverse and that screen is the rear view. */
+    val leavesScreen: Boolean
+        get() = when (this) {
+            is DriveView, is MapZoom, MapRecentre, is CloseScreen, Back, Clear -> true
+            is Standby -> on
+            else -> false
+        }
 }
 
 /** What came of a [CockpitAct], so she says what happened and nothing else. */
@@ -68,6 +76,8 @@ sealed interface CockpitDid {
     data object Nothing : CockpitDid
     /** This unit or this build cannot: no such app, no such screen. */
     data object NotHere : CockpitDid
+    /** The car is in reverse: the rear view stays, as it does for BACK and HOME. */
+    data object InReverse : CockpitDid
 }
 
 /** What the driver wants closed. */

@@ -19,6 +19,8 @@ internal interface CockpitShell {
     var night: Boolean
     var quick: Boolean
     var standby: Boolean
+    /** The rear view shows and the car is in reverse: nothing may take it away. */
+    val reversing: Boolean
     val onHome: Boolean
     /** Whether the screen a driver calls [key] is the one showing. */
     fun showing(key: String): Boolean
@@ -48,7 +50,19 @@ internal class CockpitRecords(
  * such app", or that Android opened its own page instead.
  */
 internal class CockpitActs(private val shell: CockpitShell) {
-    fun run(act: CockpitAct): CockpitDid = when (act) {
+    fun run(act: CockpitAct): CockpitDid = if (shell.reversing && act.leavesScreen) reversing(act) else work(act)
+
+    /** BACK and "close everything" still close what is open over the rear view; the view itself stays. */
+    private fun reversing(act: CockpitAct): CockpitDid {
+        val card = shell.card
+        val over = shell.quick || card != null
+        if (!over || (act != CockpitAct.Back && act != CockpitAct.Clear)) return CockpitDid.InReverse
+        shell.quick = false
+        card?.let(shell::dismiss)
+        return CockpitDid.Done()
+    }
+
+    private fun work(act: CockpitAct): CockpitDid = when (act) {
         is CockpitAct.Brightness, CockpitAct.BrightnessAuto -> brightness(act)
         is CockpitAct.Night -> changed(shell.night, act.on) { shell.night = it }
         is CockpitAct.Standby -> changed(shell.standby, act.on) { shell.standby = it }

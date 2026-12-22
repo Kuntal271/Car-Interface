@@ -164,14 +164,18 @@ fun SplitScreen(
     askDestination: () -> Unit = {},
     /** Open on the place search (Home's "Go home" with no Home saved yet). */
     startSearching: Boolean = false,
+    /** False during a phone call: Meg cannot ask then, so "Set destination" opens the search to type in. */
+    canListen: () -> Boolean = { true },
     openMusic: () -> Unit,
 ) = Box(modifier.fillMaxSize()) {
-    Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(24.dp))) { MapSide(map, night, askDestination, startSearching) }
+    Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(24.dp))) { MapSide(map, night, askDestination, startSearching, canListen) }
     Box(Modifier.at(MUSIC_X, TOP).size(MUSIC_W.dp, H.dp).card()) { MusicSide(media, grantAccess, openMusic) }
 }
 
 @Composable
-private fun MapSide(m: SplitMap, night: Boolean, askDestination: () -> Unit, startSearching: Boolean = false) = Box(Modifier.fillMaxSize()) {
+private fun MapSide(
+    m: SplitMap, night: Boolean, askDestination: () -> Unit, startSearching: Boolean, canListen: () -> Boolean,
+) = Box(Modifier.fillMaxSize()) {
     val loc = rememberLocation(m.location)
     LaunchedEffect(Unit) { m.camera.follow = true }          // a visit starts on the car, wherever the map was left
     val gps by m.fix.collectAsStateWithLifecycle()
@@ -190,7 +194,7 @@ private fun MapSide(m: SplitMap, night: Boolean, askDestination: () -> Unit, sta
     m.surface.Map(scene, m.camera, Modifier.fillMaxSize())
     if (m.camera.status == MapStatus.Offline) SketchMap.Map(scene, m.camera, Modifier.fillMaxSize())
     if (searching) SearchPanel(m.nav, fix, askDestination, { searching = false })
-    else Chrome(m, nav, g, fix, loc, askDestination) { searching = true }
+    else Chrome(m, nav, g, fix, loc, { if (canListen()) askDestination() else searching = true }) { searching = true }
 }
 
 /** Whether location is allowed and switched on, checked again each time the screen resumes (the dialog and Settings return so). */

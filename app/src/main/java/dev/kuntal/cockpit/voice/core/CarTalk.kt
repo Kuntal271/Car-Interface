@@ -88,7 +88,7 @@ object CarPhrases {
     fun fill(s: String): MegCommand.LogFuel? {
         // numbers as speech recognition may write them: "forty litres for four thousand", "thirty two point five litres"
         val w = NumberWords.collapse(s.split(' ').flatMap(::splitUnit))
-        if (w.none { it in FUEL_WORDS }) return null
+        if (w.none { it in FUEL_WORDS } || w.any { it in NOT_FUEL } || RX_TANK_SIZE.containsMatchIn(s)) return null
         val li = w.indices.firstOrNull { i -> w[i] in LITRES && i > 0 && num(w[i - 1]) != null } ?: return null
         val litres = num(w[li - 1])?.takeIf { it in MIN_LITRES..MAX_LITRES } ?: return null
         val used = mutableSetOf(li - 1)
@@ -122,6 +122,10 @@ object CarPhrases {
         "filled", "fill", "filling", "refuelled", "refueled", "refuel", "fuelled", "fueled", "tanked", "topped", "logged", "log",
         "petrol", "diesel", "fuel", "tank", "bhara", "bharaya", "bharwaya", "bharwaaya", "dala", "daala", "dalwaya", "dalwaaya", "dalaya",
     )
+    /** Litres of something else, or litres wanted: not a fill-up. */
+    private val NOT_FUEL = setOf("water", "paani", "pani", "bottle", "milk", "doodh", "juice", "need", "want", "chahiye", "needed", "nahi", "not")
+    /** "The tank is 45 litres": how big it is. */
+    private val RX_TANK_SIZE = Regex("\\btank (?:is|size|capacity|holds|takes|ki capacity)\\b")
     private const val MAX_QUERY_WORDS = 8
     private val TYRE = setOf("tyre", "tyres", "tire", "tires", "tyre's", "tayar", "tyer")
     private val BARE_TYRES = setOf("tyres", "tyre", "tires", "tire", "my tyres", "my tires", "the tyres", "tyres kaise hain")

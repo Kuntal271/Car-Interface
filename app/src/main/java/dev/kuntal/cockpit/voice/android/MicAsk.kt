@@ -1,9 +1,12 @@
 package dev.kuntal.cockpit.voice.android
 
+import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import dev.kuntal.cockpit.MainActivity
 import dev.kuntal.cockpit.voice.core.Replies
 
 /**
@@ -18,9 +21,16 @@ internal fun askForMicrophone(ctx: Context, host: MegHost?, r: Replies): String 
     else -> r.needsPermission("the microphone")
 }
 
+/**
+ * Android's own question for the microphone, over [a]. False when it would not show: Android stops asking after two refusals, and then
+ * answers no without a dialog. Its answer goes where the first start's does ([MainActivity.onRequestPermissionsResult]).
+ */
+internal fun askMicOnScreen(a: Activity?): Boolean {
+    if (a == null || !a.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) return false
+    a.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MainActivity.REQ_MEG)
+    return true
+}
+
 /** Cockpit's own page in Android's settings (Permissions, Microphone). False when it could not be opened. */
-internal fun openAppDetails(ctx: Context): Boolean = runCatching {
-    val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    ctx.startActivity(i)
-}.isSuccess
+internal fun openAppDetails(ctx: Context): Boolean =
+    AppStarts.start(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null)))
