@@ -39,7 +39,11 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
     val voices = MegVoiceChoice(settings)
     val cloudSpeaker by lazy { MegSpeaker(ctx, voices::cloudVoice, voices::said) }
     val speech: Ears = parts.ears ?: SpeechInput(ctx)
-    val speaker: Mouth = parts.mouth ?: cloudSpeaker
+    /** Her voice; it remembers her last words for "say that again" ([LastWords]). */
+    val speaker = LastWords(parts.mouth ?: cloudSpeaker) { turn }
+    /** The question she last asked, as shown: "say that again" while she waits for its answer asks it again. */
+    var lastAsking: MegUi.Asking? = null
+        private set
     val brain: Brain = parts.brain ?: BrainClient(BrainClient.online(ctx))
     // WakeWord already hands the wake to the main thread and drops it when paused meanwhile: a second post let a car alert start
     // in between, which the wake then cut off.
@@ -124,6 +128,7 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
 
     /** Shows [ui] and gives it a deadline: no state the layer shows may outlive what it waits for. */
     fun show(ui: MegUi) {
+        if (ui is MegUi.Asking) lastAsking = ui
         state.value = ui
         guard(ui, TurnDeadline.ms(ui))
     }

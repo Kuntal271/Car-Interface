@@ -117,6 +117,8 @@ sealed interface MegCommand {
     /** "What's your name?": she says she is Meg. */
     data object Identity : MegCommand
     data object Cancel : MegCommand
+    /** "Say that again", "phir se bolo": her last words again, word for word, without running anything twice (MegController). */
+    data object SayAgain : MegCommand
     data object Yes : MegCommand
     data object No : MegCommand
     /** An answer to a choice: [index] is 0-based. */

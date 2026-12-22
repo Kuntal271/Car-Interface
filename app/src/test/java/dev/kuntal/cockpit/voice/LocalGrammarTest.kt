@@ -126,6 +126,13 @@ class LocalGrammarTest {
         assertEquals(PlayMusic("ar rahman"), cmd("play songs by AR Rahman"))
         assertEquals(Media(MediaOp.Play), cmd("gaana chalao"))
         assertEquals(Media(MediaOp.Play), cmd("play music"))
+        // PM item 4: "say that again" is not the song's restart, and the restart stays the song's
+        for (s in listOf("say that again", "phir se bolo", "what did you say", "kya kaha", "meg say that again please", "pardon", "dobara bolo")) {
+            assertEquals(s, MegCommand.SayAgain, cmd(s))
+        }
+        assertEquals(MegCommand.Control(dev.kuntal.cockpit.voice.core.MediaCtl.Restart), cmd("dobara bajao"))
+        assertEquals(MegCommand.Control(dev.kuntal.cockpit.voice.core.MediaCtl.Restart), cmd("dobara chalao"))
+        org.junit.Assert.assertTrue(cmd("repeat this song") !is MegCommand.SayAgain)
         // qa-drive round 2, item 23: they went to the chat, and with no network nothing played
         for (s in listOf("play something", "kuch gaana bajao", "play anything", "koi gaana lagao", "meg play something please")) {
             assertEquals(s, Media(MediaOp.Play), cmd(s))

@@ -891,6 +891,43 @@ class MegDailyTest {
         assertEquals(listOf("volume 8"), h.did)
     }
 
+    // ---- PM item 4: "Say that again" ----
+
+    /** A truck passed while she talked: her words again, word for word, and the volume is not set a second time. */
+    @Test fun sayThatAgainRepeatsHerLastWordsWithoutActingTwice() {
+        assertEquals("Volume 12.", say("volume 12")); over()
+        h.level = 20                                                        // the driver turned it up by hand since
+        assertEquals("Volume 12.", say("say that again")); over()
+        assertEquals("Volume 12.", say("phir se bolo")); over()
+        assertEquals("Volume 12.", say("what did you say"))
+        assertEquals(listOf("volume 12"), h.did.filter { it.startsWith("volume") })
+        assertEquals(20, h.level)
+        assertNoChat()
+    }
+
+    /** With nothing said yet she says so, rather than inventing something. */
+    @Test fun sayThatAgainWithNothingSaidYet() {
+        assertEquals("I haven't said anything yet.", say("say that again"))
+    }
+
+    /** An alert she spoke first (a car warning) is repeated too. */
+    @Test fun sayThatAgainRepeatsAnAlert() {
+        meg.announce("Engine", "Coolant is hot: 112 degrees."); over()
+        assertEquals("Coolant is hot: 112 degrees.", say("kya bola"))
+    }
+
+    /** While she waits for an answer, she asks the question again, and still takes the answer; it is no extra asking. */
+    @Test fun sayThatAgainDuringAQuestionAsksItAgainAndTakesTheAnswer() {
+        h.shown = "drive"
+        assertEquals("Where to?", say("hey meg set the destination")); done()
+        assertEquals("Where to?", answer("say that again")); done()
+        assertEquals("Where to?", answer("come again")); done()
+        assertEquals("Where to?", answer("sorry what")); done()
+        assertTrue((ui as MegUi.Listening).answering)
+        assertEquals("Starting navigation to Indiranagar.", answer("Indiranagar"))
+        assertEquals(listOf("route indiranagar"), h.map!!.did)
+    }
+
     // ---- The architect's health check (docs/teams/plans/health.md, claude/team-arch), items 4, 5 and 7 ----
 
     private val toGoogle get() = started.filter { it.`package` == TaskSpecs.GOOGLE_MAPS }

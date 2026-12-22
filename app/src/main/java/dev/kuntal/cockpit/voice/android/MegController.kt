@@ -327,6 +327,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         val q = question
         val lang: Lang
         val plan: () -> Outcome
+        if (LocalGrammar.parse(text)?.command == MegCommand.SayAgain) { sayAgain(text, q); return }
         answeredQ = q
         val answeringChat = chatAsked
         chatAsked = false
@@ -499,6 +500,23 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     private fun told(out: Outcome.Done, problem: String?, heard: String, lang: Lang, talk: MegChat.Talk?) =
         if (talk == null) life.finishWith(heard, problem ?: out.says, lang) else chats.tell(talk, out, problem, heard, lang)
+
+    /**
+     * "Say that again" (PM item 4): her last words, word for word and offline, without running their command again. While she waits
+     * for an answer she asks the question again, and still takes the answer; it does not count as one more asking ([MAX_REASKS]).
+     */
+    private fun sayAgain(heard: String, q: Question?) {
+        val asking = life.lastAsking
+        val t = life.turn
+        if (q != null && asking != null) {
+            life.show(asking.copy(heard = heard))
+            life.say(asking.says, questionLang, null) { life.main.post { if (t == life.turn) begin(answering = true) } }
+            return
+        }
+        val last = life.speaker.text
+        if (last == null) life.finishWith(heard, Replies(LocalGrammar.detectLang(heard)).nothingToRepeat(), LocalGrammar.detectLang(heard), keep = false)
+        else life.finishWith(heard, last, life.speaker.lang, keep = false)
+    }
 
     /**
      * She asks and listens for the answer. The same question asked again more than [MAX_REASKS] times (the passengers talk, the
