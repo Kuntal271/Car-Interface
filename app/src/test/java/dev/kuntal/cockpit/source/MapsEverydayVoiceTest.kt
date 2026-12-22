@@ -460,6 +460,26 @@ class MapsEverydayVoiceTest {
         assertNotClaimed(reply)
     }
 
+    /** Meg closed while the map looked the place up (meg's cancel): the look-up stops and its late answer reaches nobody. */
+    @Test fun anAbandonedLookUpStopsAndItsAnswerReachesNobody() {
+        inBengaluru()
+        val answers = mutableListOf<Boolean>()
+        assertTrue(navigator.navigate("Indiranagar") { answers += it })
+        navigator.abandon()
+        network()                                            // the network answers after all
+        assertEquals("no answer, so no Google Maps and no line from her", emptyList<Boolean>(), answers)
+        assertEquals(NavState.Idle, state)
+        assertEquals("the GPS held for the look-up rests", false, gpsHeld.last())
+        // a drive already under way is not ended by abandoning a later look-up
+        say("navigate to Koramangala")
+        assertEquals("Koramangala", guidingTo())
+        navigator.navigate("Whitefield") { answers += it }
+        navigator.abandon()
+        network()
+        assertEquals("Koramangala", guidingTo())
+        assertTrue(answers.isEmpty())
+    }
+
     // ---- item 1: "take me home" really goes home ----
 
     private val flat = dev.kuntal.cockpit.data.Destination("Koramangala 5th Block", "Bengaluru", LatLon(12.9352, 77.6245))

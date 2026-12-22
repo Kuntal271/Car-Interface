@@ -136,6 +136,7 @@ class OpenNav(
         routing?.cancel()
         routing = null
         store.save(null)
+        if (_state.value == NavState.Idle) gps(false)    // a look-up ended before any drive: the GPS it held for it rests
         _state.value = NavState.Idle
     }
 
