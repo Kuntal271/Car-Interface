@@ -145,13 +145,12 @@ class PrefPhrasesTest {
     }
 
     @Test fun wakePhraseNamedFirstIsLost() {
-        // BUG (reported): expected SetPref("wake:hey_girl", "on") and the like (ActForms' own note says "<wake phrase> wake word on/off").
-        // LocalGrammar.normalize strips the leading "hey girl" / "hey meg" / "meg" / "girl" / "hey ai" as a wake word, so
-        // PrefPhrases only ever sees "wake word on", which names no setting.
-        for (said in listOf("hey girl wake word on", "hey meg wake word off", "girl wake word on", "hey ai wake word on", "meg wake phrase off",
-            "hey girl wake word chalu karo")) {
-            assertNull(said, cmd(said))
-        }
+        // Fixed (QA's report, qa-monkey 21): a wake phrase named first is read whole before LocalGrammar.normalize cuts it as the wake word
+        val want = mapOf("hey girl wake word on" to MegCommand.SetPref("wake:hey_girl", "on"), "hey meg wake word off" to
+            MegCommand.SetPref("wake:hey_meg", "off"), "girl wake word on" to MegCommand.SetPref("wake:girl", "on"), "hey ai wake word on" to
+            MegCommand.SetPref("wake:hey_ai", "on"), "meg wake phrase off" to MegCommand.SetPref("wake:meg", "off"),
+            "hey girl wake word chalu karo" to MegCommand.SetPref("wake:hey_girl", "on"))
+        assertEquals(want, want.mapValues { cmd(it.key) })
         // the same setting with the verb first is fine
         assertEquals(MegCommand.SetPref("wake:girl", "on"), cmd("turn on girl wake word"))
         assertEquals(MegCommand.SetPref("wake:hey_ai", "off"), cmd("disable hey ai wake word"))

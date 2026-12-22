@@ -63,9 +63,17 @@ object HomePhrases {
             ?: SLOT.matchEntire(s)?.let { m -> m.destructured.let { (nth, kind, with) -> slot(nth, kind, with) } }
             // Only "replace ... on Home": a bare "replace X with Y" is not Home's to take.
             ?: REPLACE.matchEntire(s)?.let { MegCommand.EditHome(HomeOp.Replace, it.groupValues[1], it.groupValues[2]) }
-            ?: PUT.firstNotNullOfOrNull { rx -> rx.matchEntire(s)?.takeIf { rx !== PUT.last() || HomeNames.own(it.groupValues[1]) } }
-                ?.let { MegCommand.EditHome(HomeOp.Put, it.groupValues[1]) }
+            ?: put(s)
             ?: REMOVE.firstNotNullOfOrNull { it.matchEntire(s) }?.let { MegCommand.EditHome(HomeOp.Remove, it.groupValues[1]) }
+
+    /** Something put on Home; a verbless "X on home" only for Home's own items, and never a trip home. */
+    private fun put(s: String): MegCommand? = PUT.firstNotNullOfOrNull { rx ->
+        rx.matchEntire(s)?.groupValues?.get(1)?.takeIf { (rx !== PUT.last() || HomeNames.own(it)) && !route(it) }
+    }?.let { MegCommand.EditHome(HomeOp.Put, it) }
+
+    /** "Show me the way to home", "add a stop to home": a trip home, not a tile (qa-monkey 20). */
+    private fun route(what: String) = what.split(' ').any { it in ROUTE }
+    private val ROUTE = setOf("way", "route", "traffic", "stop", "directions", "direction", "rasta", "raasta", "path", "eta")
 
     private fun slot(nth: String, kind: String, with: String): MegCommand =
         MegCommand.EditHome(HomeOp.Replace, "${HomePlan.SLOT}$kind:${ORDINAL.indexOfFirst { nth in it }}", with)
@@ -122,7 +130,9 @@ object HomePlan {
         val d = HomeLayout.defaultFor(car)
         val next = when {
             item.tile != null -> now.withTile(now.tiles.indexOf(item.tile), (d.tiles + HomeTile.choices(car)).first { it !in now.tiles })
-            item.link != null -> now.withLink(now.links.indexOf(item.link), (d.links + HomeLink.choices(car).map { it.name }).first { it !in now.links })
+            // only an app that is on this unit: Lite's default YouTube Music may not be (qa-monkey 19)
+            item.link != null -> now.withLink(now.links.indexOf(item.link), (d.links + HomeLink.choices(car).map { it.name })
+                .first { it !in now.links && names.installed(it) })
             else -> now.withVital(now.vitals.indexOf(item.vital), (d.vitals + HomeVital.entries).first { it !in now.vitals })
         }
         return Outcome.Done(listOf(Effect.SetHome(next)), r.removed(item.name, names.diff(now, next)))
@@ -140,7 +150,8 @@ object HomePlan {
         val new = names.find(newSaid) ?: return Outcome.Say(r.unknown(newSaid))
         val next = names.into(now, new, old)?.first?.takeIf { names.kind(old) == names.kind(new) }
         return if (next == null) Outcome.Say(r.otherKind(old.name, new.name, names.kind(new)))
-            else Outcome.Done(listOf(Effect.SetHome(next)), r.put(new.name, old.name))
+            // both on Home already: they change places, and she says so (qa-monkey 21)
+            else Outcome.Done(listOf(Effect.SetHome(next)), r.put(new.name, old.name, swapped = names.on(new, now)))
     }
 
     /** Names of what Home can show: its own tiles, screens and readings, and the installed apps. */
@@ -181,6 +192,9 @@ object HomePlan {
             apps.firstOrNull { it.pkg == pkg }?.label ?: pkg
         } else HomeLink.entries.firstOrNull { it.name == link }?.label(car) ?: link
 
+        /** A screen shortcut, or an app link whose app is on this unit. */
+        fun installed(link: String) = !link.startsWith(HomeLayout.APP) || apps.any { HomeLayout.APP + it.pkg == link }
+
         fun on(i: HomeItem, now: HomeLayout) = i.tile in now.tiles || i.link in now.links || i.vital in now.vitals
 
         /** [now] with [item] in [old]'s slot, or the last slot of its kind; and the name of what was there. */
@@ -203,7 +217,9 @@ object HomePlan {
 /** Her words about Home's layout. */
 class HomeReplies(private val lang: Lang) {
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
-    fun put(name: String, old: String) = t("$name is on Home now, in place of $old.", "$name ab Home pe hai, $old ki jagah.")
+    /** [swapped]: both were on Home, and they changed places (qa-monkey 21). */
+    fun put(name: String, old: String, swapped: Boolean = false) = if (swapped) t("$name and $old have changed places on Home.",
+        "$name aur $old ne Home pe jagah badal li.") else t("$name is on Home now, in place of $old.", "$name ab Home pe hai, $old ki jagah.")
     fun removed(name: String, now: String) = t("$name is off Home; $now is in its place.", "$name Home se hat gaya; uski jagah $now hai.")
     fun already(name: String) = t("$name is already on Home.", "$name pehle se Home pe hai.")
     fun notOn(name: String) = t("${name.replaceFirstChar { it.uppercase() }} isn't on Home.", "$name Home pe nahi hai.")

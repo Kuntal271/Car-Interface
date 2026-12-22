@@ -23,6 +23,16 @@ object PrefPhrases {
     private val NOT_ALONE = setOf("temperature", "pressure", "clock", "units", "unit", "source", "voice", "alerts", "tach", "tachometer", "redline")
     private val ASK_HI = Regex("^(.+?) (?:kya hai|kitna hai|on hai kya|chalu hai kya|band hai kya|kaisa hai)$")
 
+    /**
+     * "Hey girl wake word off": a wake phrase named first is cut by LocalGrammar.normalize as the wake word itself, so the sentence is
+     * read here first, whole, when it names a wake word or phrase (qa-monkey 21).
+     */
+    fun wakeFirst(text: String): MegCommand? {
+        val s = PrefWords.norm(text)
+        if (" wake word" !in s && " wake phrase" !in s) return null
+        return WakePhrase.ALL.firstOrNull { s.startsWith(PrefWords.norm(it.label) + " ") }?.let { parse(s) as? MegCommand.SetPref }
+    }
+
     fun parse(text: String): MegCommand? {
         val s = PrefWords.norm(text)
         if (s.isEmpty()) return null

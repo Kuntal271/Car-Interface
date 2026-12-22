@@ -95,7 +95,7 @@ class MegSettingsDailyTest {
 
     /** P9: said the way people say it, not the way the table writes it (the word rules, PrefRules). */
     @Test fun settingsSaidAnyWayAreUnderstood() {
-        assertEquals("Spoken alerts is now off.", say("stop telling me car warnings"))
+        assertEquals("Spoken alerts are now off.", say("stop telling me car warnings"))
         assertFalse(store.flow.value.spokenAlerts)
         assertEquals("Speed is now in miles.", say("show speed in miles"))
         assertEquals("The redline is now 5500 rpm.", say("make redline five thousand five hundred"))
