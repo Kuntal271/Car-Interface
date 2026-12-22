@@ -455,3 +455,37 @@ meg added `MapMiss.NoRoute` and `MegNavigator.miss()` (89ee657). `OpenMapsNaviga
 but its route failed: a new Failed state since the request. Nothing found stays null, so meg's own rules apply. She now says "I found
 Indiranagar, but I couldn't get a route there right now, so Google Maps is taking you."
 (`MapsEverydayVoiceTest.aPlaceFoundButNoRouteGoesToGoogleMapsNotStartingNavigation`).
+
+## Company loop, round 1, item 1: "Take me home" really goes home
+
+- **By touch**:
+  - The place search has a Home and a Work button at the top. The first time each reads "Set home" / "Set work"; tapping it asks
+    for a place, and a tap on a recent place or a search result saves it (no drive starts).
+  - A saved one drives there in one tap.
+  - Edit beside it offers Remove, or saving another place replaces it.
+  - All targets are 56 px or more. The list now shows 4 rows (it moved down by one row).
+- **By voice**:
+  - "take me home", "ghar chalo", "navigate to work", "office chalo" (the grammar already gave `Navigate("home"/"work"/"office")`).
+  - With the place saved, OpenNav drives to its exact position and makes no search request.
+  - With nothing saved: no search, no route; the trip goes to Google Maps (which knows the driver's own Home). She says, for example,
+    "Home isn't saved on our map yet, so Google Maps is taking you there. To save it, open the map's search and tap Set home."
+  - In Hinglish: "Ghar abhi humare map pe save nahi hai, isliye Google Maps le chalega. Save karne ke liye map ki search mein Set
+    home dabaiye."
+- **Only the whole words** (`data/SavedPlaces.kt`, `SavedWords`): home, ghar, घर, work, office (with my/the). "Home Centre" and
+  "Work Cafe" are still searched as names.
+- **Kept in the map's preferences** (`nav.saved.home`, `nav.saved.work`), the same line format as the recents. A damaged line is
+  dropped and reads as not saved. They survive a restart.
+- **Meg's part**, kept out of LocalGrammar and Planner:
+  - One `MapMiss` value, `NotSaved`, with its sentence in the new `voice/core/SavedPlaceTalk.kt` (EN and Hinglish).
+  - `OpenMapsNavigator.miss()` answers it.
+  - No grammar or planner line was needed: the phrases already parsed.
+- **Tests**:
+  - `SavedWordsTest` (the words, the spoken phrases through LocalGrammar, her lines).
+  - `OpenNavTest` (exact position, no search; nothing saved: no request; restart and a damaged line).
+  - `MapsEverydayVoiceTest` (four voice journeys over the recorded Bengaluru answers).
+  - `SplitEverydayTest` (set from a recent, one-tap drive, Edit > Remove).
+- **Lite**: the same; the split screen and its map are shared.
+- **Not verified**:
+  - Nothing ran on the S24 or the unit.
+  - That Google Maps resolves the words "home" and "work" to the driver's own saved places from our hand-off URL. That is Google's
+    feature and needs a signed-in Maps.

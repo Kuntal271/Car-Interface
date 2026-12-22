@@ -7,6 +7,7 @@ import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.kuntal.cockpit.SettingsStore
+import dev.kuntal.cockpit.data.Hearing
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.voice.android.Ears
 import org.junit.After
@@ -142,16 +143,16 @@ class BestEarsTest {
 
     /** Off until the driver turns it on: then, and only then, does the sound of a sentence leave the unit. */
     @Test fun theCloudIsAChoiceThatIsKept() {
-        assertFalse(Settings().cloudEars)
-        assertTrue(Settings.fromMap(Settings(cloudEars = true).toMap()).cloudEars)
-        assertFalse(Settings.fromMap(mapOf("ears" to "nonsense")).cloudEars)
+        assertEquals(Hearing.Phone, Settings().hearing)
+        assertEquals(Hearing.Best, Settings.fromMap(Settings(hearing = Hearing.Best).toMap()).hearing)
+        assertEquals(Hearing.Phone, Settings.fromMap(mapOf("hearing" to "nonsense")).hearing)
     }
 
     /** The unit's own ears with the setting off: Android's recogniser is started, no microphone of ours. */
     @Test fun withTheSettingOffAndroidsRecogniserListens() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
-        assertFalse(SettingsStore.get(app).flow.value.cloudEars)
+        assertEquals(Hearing.Phone, SettingsStore.get(app).flow.value.hearing)
         val e = BestEars.of(app)
         e.listen({}, {}, {})
         shadowOf(Looper.getMainLooper()).idle()

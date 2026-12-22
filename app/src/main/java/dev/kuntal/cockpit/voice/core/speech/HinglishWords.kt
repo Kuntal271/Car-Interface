@@ -44,7 +44,7 @@ internal object HinglishWords {
 ब्राइट=bright ऑटो=auto स्पीकर=speaker माइक=mic बास=bass प्लेलिस्ट=playlist पॉडकास्ट=podcast न्यूज़=news फेसबुक=facebook इंस्टाग्राम=instagram कैमरा=camera कैलेंडर=calendar चैट=chat
 सिटी=city रोड=road पार्क=park टेक=tech बैंक=bank स्कूल=school मेडिकल=medical फार्मेसी=pharmacy नियरेस्ट=nearest हाईवे=highway टोल=toll लेआउट=layout इलेक्ट्रॉनिक=electronic
 हाईलाइट्स=highlights लेफ्ट=left राइट=right फ्रंट=front बैक=back क्लोज=close क्लोज़=close ओपन=open स्टार्ट=start स्विच=switch टर्न=turn हेडलाइट=headlight मिनी=mini स्प्लिट=split
-रोशनी=roshni डिस्प्ले=display नाईट=night क्रूज़=cruise व्हॉट्सएप=whatsapp शीशा=sheesha पंखा=pankha विंडो=window
+पेज=page रोशनी=roshni डिस्प्ले=display नाईट=night क्रूज़=cruise व्हॉट्सएप=whatsapp शीशा=sheesha पंखा=pankha विंडो=window
 बेंगलुरु=bengaluru बैंगलोर=bangalore बेंगलोर=bangalore इंदिरानगर=indiranagar इंदिरा=indira कोरमंगला=koramangala व्हाइटफील्ड=whitefield वाइटफील्ड=whitefield मराठाहल्ली=marathahalli
 मराथाहल्ली=marathahalli जयनगर=jayanagar हेब्बल=hebbal येलहंका=yelahanka मल्लेश्वरम=malleshwaram राजाजीनगर=rajajinagar बेलंदूर=bellandur मैसूर=mysore बनशंकरी=banashankari
 मैजेस्टिक=majestic दिल्ली=delhi मुंबई=mumbai चेन्नई=chennai हैदराबाद=hyderabad

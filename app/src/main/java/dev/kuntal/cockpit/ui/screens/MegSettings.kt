@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import dev.kuntal.cockpit.config.ApiKey
 import dev.kuntal.cockpit.config.ApiKeys
+import dev.kuntal.cockpit.data.Built
+import dev.kuntal.cockpit.data.Hearing
 import dev.kuntal.cockpit.data.MemoStore
 import dev.kuntal.cockpit.data.WakePhrases
 import dev.kuntal.cockpit.data.Settings
@@ -80,9 +82,21 @@ internal fun WakePage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(
     }
     // every phrase off is allowed, and says what is left rather than leaving her silently deaf
     val y = WAKE_LIST_Y + WAKE_ROW * known.size + 16
-    val help = if (s.wakePhrases.isEmpty()) "No phrase wakes her now. The steering-wheel key and the mic button still call her."
+    val help = if (s.wakePhrases.isEmpty()) {
+        if (s.carData) "No phrase wakes her now. The steering-wheel key and the mic button still call her."
+        else "No phrase wakes her now. The mic button still calls her."            // Lite has no steering-wheel keys
+    }
     else "She listens for the phrases that are on. One that wakes her by mistake can be turned off here."
     Txt(help, 18, 22, if (s.wakePhrases.isEmpty()) p.warn else p.dim, Modifier.at(X, y).width(708.dp), maxLines = 2)
+    // Meg's ears (backlog 0): listed only once team speech's recogniser choice is in the build (Built.HEARING), so it is never a
+    // switch that does nothing. The phone's own is the default; Best sends her the audio of a turn over the network.
+    if (Built.HEARING) {
+        val where = if (ApiKeys.has(ApiKey.ElevenLabs)) "Best sends the sound of what you say to her to ElevenLabs"
+        else "Best needs an ElevenLabs key in the build"
+        SettingRow(X, y + HEARING_GAP, "Hearing", where, last = true) {
+            Chips(Hearing.entries, s.hearing, { it.label }) { v -> set { it.copy(hearing = v) } }
+        }
+    }
 }
 
 /** Label and false-wake note per phrase id, from Meg's phrase table (voice/core WakePhrase.ALL). */
@@ -123,7 +137,7 @@ private fun WakeRow(wake: StateFlow<WakeCheck>?, retry: () -> Unit) = Box(Modifi
     val p = LocalPalette.current
     val c = wake?.collectAsState()?.value ?: WakeCheck()
     Txt("Hey Meg", 21, 26, p.text, Modifier.at(X, WAKE_Y + 10), weight = FontWeight.SemiBold)
-    Txt(c.state(), 18, 22, if (c.listening) p.dim else p.warn, Modifier.at(X, WAKE_Y + 38).width(480.dp), maxLines = 1)
+    Txt(c.state(), 18, 22, if (c.listening) p.dim else p.warn, Modifier.at(X, WAKE_Y + 38).width(480.dp), maxLines = if (c.heardLine().isEmpty()) 2 else 1)
     Txt(c.heardLine(), 18, 22, p.dim, Modifier.at(X, WAKE_Y + 62).width(480.dp), maxLines = 1)
     if (c.listening) {
         // Her mark, still but for its ring and core following the mic: the same mark that answers once the phrase is heard.
@@ -144,8 +158,7 @@ private fun WakeRow(wake: StateFlow<WakeCheck>?, retry: () -> Unit) = Box(Modifi
 private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?) = Box(Modifier.fillMaxSize()) {
     // Chat on with no key in the build is quick commands only: the subtitle says so instead of a plain "On" that cannot work
     val chatHelp = if (ApiKeys.has(ApiKey.OpenRouter)) "Small talk and questions, through OpenRouter" else "No OpenRouter key in this build: commands only"
-    EarsRow(s, set)
-    SettingRow(X, ROWS_Y, "Chat", chatHelp) {
+    SettingRow(X, VOICE_Y + VOICE_H, "Chat", chatHelp) {
         Chips(listOf(true, false), s.megChat, { if (it) "On" else "Off" }) { v ->
             set { it.copy(megChat = v) }
             hooks?.chat?.invoke(v)
@@ -153,25 +166,11 @@ private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: M
     }
     // without car data (Cockpit Lite) the start-up service reminder is all there is to say
     val alerts = if (s.carData) "Car alerts" to "Engine hot, battery, low fuel and new fault codes" else "Service reminder" to "Says once a day what is due"
-    SettingRow(X, ROWS_Y + 72, alerts.first, alerts.second) {
+    SettingRow(X, VOICE_Y + VOICE_H + 72, alerts.first, alerts.second) {
         Chips(listOf(true, false), s.spokenAlerts, { if (it) "On" else "Off" }) { v -> set { it.copy(spokenAlerts = v) } }
     }
-    SettingRow(X, ROWS_Y + 144, "Usual trips", "Offers the route when you usually leave for a place", last = true) {
+    SettingRow(X, VOICE_Y + VOICE_H + 144, "Usual trips", "Offers the route when you usually leave for a place", last = true) {
         Chips(listOf(true, false), s.megRoutines, { if (it) "On" else "Off" }) { v -> set { it.copy(megRoutines = v) } }
-    }
-}
-
-/** What hears the driver once she is called: the cloud recogniser or the phone's own. Says where the sound goes. */
-@Composable
-private fun EarsRow(s: Settings, set: ((Settings) -> Settings) -> Unit) {
-    val hasKey = ApiKeys.has(ApiKey.ElevenLabs)
-    val help = when {
-        !hasKey -> "Best needs an ElevenLabs key in the build"
-        s.cloudEars -> "What you say to her is sent to ElevenLabs"
-        else -> "Best sends what you say to her to ElevenLabs"
-    }
-    SettingRow(X, VOICE_Y + VOICE_H, "Meg's ears", help) {
-        Chips(listOf(false, true), s.cloudEars && hasKey, { if (it) "Best (online)" else "Phone's own" }) { v -> set { it.copy(cloudEars = v && hasKey) } }
     }
 }
 
@@ -185,17 +184,19 @@ private fun Services() = Box(Modifier.fillMaxSize()) {
     val rows = remember {
         listOf(
             Triple("OpenRouter", "Chat", ApiKeys.has(ApiKey.OpenRouter)),
-            Triple("ElevenLabs", "Her voice and ears", ApiKeys.has(ApiKey.ElevenLabs)),
+            Triple("ElevenLabs", "Her voice, and Hearing on Best", ApiKeys.has(ApiKey.ElevenLabs)),
+            Triple("Deepgram", "Not used", ApiKeys.has(ApiKey.Deepgram)),
         )
     }
+    Txt("Services in this build", 18, 22, p.dim, Modifier.at(X, SERVICES_Y))
     rows.forEachIndexed { i, (name, use, has) ->
-        val y = SERVICES_Y + SERVICE_ROW * i
+        val y = SERVICES_Y + 30 + SERVICE_ROW * i
         Txt(name, 19, 24, p.text, Modifier.at(X, y), weight = FontWeight.SemiBold)
         Txt(use, 18, 24, p.dim, Modifier.at(X + 150, y).width(360.dp), maxLines = 1)
         Txt(if (has) "Key in the build" else "No key", 18, 24, if (has) p.cyan else p.warn, Modifier.at(X + 508, y).width(200.dp),
             weight = FontWeight.SemiBold, align = TextAlign.End)
     }
-    OverAppsRow(SERVICES_Y + SERVICE_ROW * rows.size)
+    OverAppsRow(SERVICES_Y + 30 + SERVICE_ROW * rows.size)
 }
 
 /**
@@ -270,9 +271,9 @@ private const val VOICE_H = 128                 // the chips, and under them (up
 private const val NOTES_Y = 150
 private const val WAKE_LIST_Y = 150
 private const val WAKE_ROW = 72
-private const val ROWS_Y = VOICE_Y + VOICE_H + 72   // under Meg's ears
-private const val SERVICES_Y = ROWS_Y + 222
-private const val SERVICE_ROW = 34              // three rows: the two services she uses and "Over other apps"
+private const val HEARING_GAP = 60
+private const val SERVICES_Y = VOICE_Y + VOICE_H + 236
+private const val SERVICE_ROW = 34              // four rows: the three services and "Over other apps"
 private const val METER_X = 568
 private const val MARK_X = 500
 private const val BAR_STEP = 14

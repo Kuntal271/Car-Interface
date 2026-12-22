@@ -10,6 +10,7 @@ import android.speech.SpeechRecognizer
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.config.ApiKey
 import dev.kuntal.cockpit.config.ApiKeys
+import dev.kuntal.cockpit.data.Hearing
 import dev.kuntal.cockpit.voice.android.BrainClient
 import dev.kuntal.cockpit.voice.android.Ears
 import dev.kuntal.cockpit.voice.android.SpeechInput
@@ -17,7 +18,7 @@ import dev.kuntal.cockpit.voice.core.speech.HinglishScript
 import dev.kuntal.cockpit.voice.core.speech.SpeechHints
 
 /**
- * Meg's ears: the cloud recogniser when the driver chose it (Settings > Meg > Meg's ears) and it can work now ([cloudReady]), else the
+ * Meg's ears: the cloud recogniser when the driver chose it (Settings > Wake phrases > Hearing) and it can work now ([cloudReady]), else the
  * phone's own. When the cloud fails in the middle of a listen, the phone's recogniser goes on with the same listen, and it is given
  * the next ones too for a while ([rest]), so a bad connection costs one sentence and not every sentence. Main thread.
  */
@@ -83,7 +84,7 @@ class BestEars(
                 sent = meter::sent,
             )
             return BestEars(SpeechInput(ctx), cloud, cloudReady = {
-                SettingsStore.get(ctx).flow.value.cloudEars && ApiKeys.has(ApiKey.ElevenLabs) && online() && meter.left() &&
+                SettingsStore.get(ctx).flow.value.hearing == Hearing.Best && ApiKeys.has(ApiKey.ElevenLabs) && online() && meter.left() &&
                     ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             })
         }

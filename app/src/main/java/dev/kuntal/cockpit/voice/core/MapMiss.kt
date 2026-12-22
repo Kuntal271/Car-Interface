@@ -7,7 +7,9 @@ package dev.kuntal.cockpit.voice.core
 enum class MapMiss {
     NotFound, Offline, NoPosition,
     /** The place was found, but no route to it could be worked out (the router down while online): not "I couldn't find it". */
-    NoRoute;
+    NoRoute,
+    /** "Take me home" with no Home saved on our map (nor Work): nothing searched, and she says where to save it (SavedPlaceTalk). */
+    NotSaved;
 
     companion object {
         /** [failed]: what went wrong handing the trip to Google Maps, or null when it opened. */
@@ -16,6 +18,7 @@ enum class MapMiss {
             Offline -> if (failed == null) r.offlineToGoogle(place) else r.offlineNoRoute(place)
             NoPosition -> if (failed == null) r.noPositionToGoogle(place) else r.noPositionNoRoute(place)
             NoRoute -> if (failed == null) r.noRouteToGoogle(place) else r.noRouteNoGoogle(place, failed)
+            NotSaved -> SavedPlaceTalk.notSaved(r.lang, place, failed)
         }
     }
 }

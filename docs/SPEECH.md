@@ -68,8 +68,8 @@ Transcribe (live, several languages at once) both look worth a test, and both ne
   used up (`SpeechBudget`, about $0.27 a day at most); else the phone's own. Whether the service can be reached at all is known within
   0.3 s, while the microphone already records; if not, the phone listens. No first answer (at most about 4 s), two lost answers in a row, a refused key or no microphone: the phone's recogniser takes over the same
   listen, and the next ones for a minute (ten minutes for a refused key).
-- **Settings > Meg > Meg's ears**: Phone's own or Best (online). **Phone's own is the default**, because Best sends the driver's voice to a
-  company that did not get it before, and that is the owner's decision (docs/teams/COMPANY.md). To change it: `Settings.cloudEars`.
+- **Settings > Wake phrases > Hearing**: Phone or Best (online). **Phone is the default**, because Best sends the driver's voice to a
+  company that did not get it before, and that is the owner's decision (docs/teams/COMPANY.md). To change it: `Settings.hearing`.
 
 ### What leaves the unit
 
@@ -101,7 +101,7 @@ enterprise option there.
 | No language more than 5 points under the average | Met but for new Hinglish commands at 3 dB (80 against 95; 20 clips) and at -3 dB |
 | 1.0 s from the end of speech to the final text, 1.8 s for 95 % | **Not met:** 1.7 s, and 1.9 s for 90 %. 1.4 s of it is the wait for a driver who pauses, which the owner asked for. Sure commands wait half as long since that run |
 | First live words within 1.0 s of the first word | Not measured on its own; the first request goes out after 0.8 s and is answered in about 0.3 s |
-| First word kept, no request on "Phone's own", no contacts, daily cap, one more try with the kept audio | Built and tested with fakes |
+| First word kept, no request on "Phone", no contacts, daily cap, one more try with the kept audio | Built and tested with fakes |
 
 **"Better than today" is unproven** until the owner reads the same lines to both on the phone. Twenty for that, half of them with music on:
 Navigate to Indiranagar. Koramangala chalo. Call Ananya. Rahul ko call karo. Play Kesariya. Arijit ke gaane bajao. Volume twelve. Volume

@@ -67,11 +67,19 @@ fun PhoneDemoScreen(call: DemoCall?, onCall: (DemoContact) -> Unit, onEnd: () ->
         }
         DemoMark(200, 90)
         Txt(dialed, 54, 49, p.text, Modifier.at(46, 197), cond, FontWeight.SemiBold, letterSpacing = 1.sp, tnum = true)
-        Box(Modifier.at(414, 196).size(62.dp, 56.dp).background(p.sky.copy(alpha = .12f), RoundedCornerShape(16.dp)).tap { dialed = PhoneDemo.key(dialed, '<') }, contentAlignment = Alignment.Center) { Icon(Ic.Close, 26, p.text) }
+        // backspace: deletes one digit, so it is the backspace glyph (the X read as "clear all"), named for TalkBack, 76 px to hit
+        Box(
+            Modifier.at(414, 196).size(62.dp, 56.dp).minHit().tap(true, label = "Delete digit") { dialed = PhoneDemo.key(dialed, '<') },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(62.dp, 56.dp).background(p.chip, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                Icon(Ic.Backspace, 26, p.text)
+            }
+        }
         val keys = listOf("1" to "", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "*" to "", "0" to "+", "#" to "")
         keys.forEachIndexed { i, (d, l) ->
             val x = 40 + 149.5f * (i % 3); val y = 275 + 97 * (i / 3)
-            Box(Modifier.at(x.toInt(), y).size(139.dp, 84.dp).background(p.sky.copy(alpha = .12f), RoundedCornerShape(22.dp)).tap { dialed = PhoneDemo.key(dialed, d[0]) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.at(x.toInt(), y).size(139.dp, 84.dp).background(p.chip, RoundedCornerShape(22.dp)).tap { dialed = PhoneDemo.key(dialed, d[0]) }, contentAlignment = Alignment.Center) {
                 Txt(d, 44, 44, p.text, Modifier.at(0, -14), cond, FontWeight.Bold, align = TextAlign.Center)
                 if (l.isNotEmpty()) Txt(l, 18, 22, p.dim, Modifier.at(0, 24), align = TextAlign.Center)
             }
@@ -93,13 +101,8 @@ fun PhoneDemoScreen(call: DemoCall?, onCall: (DemoContact) -> Unit, onEnd: () ->
             }
             Row(Modifier.at(608, y + 14), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Txt(e.contact.name, 23, 28, p.text, Modifier.widthIn(max = 300.dp), weight = FontWeight.SemiBold, maxLines = 1)      // clear of the time
-                // a cyan outline, not the amber block: amber is kept for warnings
-                if (e.missed) Row(
-                    Modifier.size(80.dp, 28.dp).pill(border = p.cyan),
-                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Txt("Missed", 18, 22, p.cyan, weight = FontWeight.SemiBold)
-                }
+                // a status tag (dot, no border), not amber (kept for warnings) and not the outlined pill of a button
+                if (e.missed) StatusTag("Missed")
             }
             Txt(e.detail, 18, 22, p.dim, Modifier.at(608, y + 42), weight = FontWeight.Normal)
             if (e.time.isNotEmpty()) TxtR(e.time, 18, 22, p.dim, 1050, y + 28, 120)
@@ -156,7 +159,7 @@ private fun PhoneCallScreen(call: DemoCall, onEnd: () -> Unit, onNotice: (String
         )
         tiles.forEachIndexed { i, (t, act) ->
             val (label, ic, on) = t
-            Box(Modifier.at(608 + 274 * (i % 2), 80 + 164 * (i / 2)).size(262.dp, 152.dp).background(if (on) p.accent else p.sky.copy(alpha = .12f), RoundedCornerShape(26.dp)).tap(act), contentAlignment = Alignment.Center) {
+            Box(Modifier.at(608 + 274 * (i % 2), 80 + 164 * (i / 2)).size(262.dp, 152.dp).background(if (on) p.accent else p.chip, RoundedCornerShape(26.dp)).tap(act), contentAlignment = Alignment.Center) {
                 Column2 { Icon(ic, 40, if (on) p.onAccent else p.text); Txt(label, 20, 24, if (on) p.onAccent else p.text, weight = FontWeight.SemiBold) }
             }
         }

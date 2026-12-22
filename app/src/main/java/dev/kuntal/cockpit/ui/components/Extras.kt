@@ -96,7 +96,7 @@ fun WaitingCard(x: Int, y: Int, w: Int, h: Int, ic: Ic, title: String, body: Str
             androidx.compose.foundation.layout.Spacer(Modifier.height(18.dp))
             Txt(title, 44, 48, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold)
             androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
-            Para(body, 21, 28, p.dim, minOf(w - 120, 640))
+            Para(body, 21, 28, p.dim, minOf(w - 120, 640), align = TextAlign.Center)     // under a centred title
         }
     }
 }

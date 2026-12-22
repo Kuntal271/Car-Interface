@@ -110,7 +110,7 @@ fun ParkingScreen(radar: State<Radar?>, reverse: State<Boolean>, onExit: () -> U
         // live badge (the stand-in says so: this is not a camera image)
         Row(Modifier.at(44, 98).height(32.dp).pill(fill = p.bg.copy(alpha = .62f), border = p.cyan).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Canvas(Modifier.size(10.dp)) { drawCircle(p.cyan) }
-            Txt(if (DebugHooks.snapshot) "Rear camera \u00B7 live" else "Camera view \u00B7 demo", 18, 22, p.cyan, weight = FontWeight.SemiBold)
+            Txt(if (DebugHooks.snapshot) "Rear camera \u00B7 live" else "Camera view", 18, 22, p.cyan, weight = FontWeight.SemiBold)
         }
         DemoMark(280, 98)
 
@@ -208,7 +208,8 @@ private fun Guidelines(show: Boolean) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     val cx = 425f
-    Canvas(Modifier.at(24, 80).size(850.dp, 696.dp)) {
+    // clipped to the card: the guides used to poke out of its rounded corners
+    Canvas(Modifier.at(24, 80).size(850.dp, 696.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))) {
         val d = 1.dp.toPx()
         fun path(build: Path.() -> Unit) = Path().apply(build)
         // corridor edges (dashed) and the predicted path (solid, mirror symmetric)

@@ -74,8 +74,6 @@ data class Settings(
     val megRoutines: Boolean = true,           // Meg offers the route when the driver usually leaves for a place
     val wakePhrases: Set<String> = WakePhrases.DEFAULT,  // which phrases wake her (Settings > Wake phrases)
     val megVoice: String = CloudVoices.DEFAULT, // her voice: an ElevenLabs voice (needs a key) or "phone"
-    /** Her ears: the cloud recogniser (ElevenLabs, which then gets the sound of each sentence said to her), or the phone's own. */
-    val cloudEars: Boolean = false,
     val spokenAlerts: Boolean = true,          // Meg says engine hot, battery not charging, fuel low and new fault codes out loud
     val splitLeft: String = SPLIT_LEFT,        // the last "side by side" pair (Apps > Side by side, or "Hey Meg, split screen"): packages
     val splitRight: String = SPLIT_RIGHT,
@@ -89,6 +87,13 @@ data class Settings(
     val screenWhileMoving: Boolean = true,
     val screenBlocked: Set<String> = ScreenBlocking.DEFAULT_PKGS,
     val screenSeeded: Boolean = false,
+    // Settings > Driving (backlog 6), read by backlog 7 (reminders) and 8 (music with speed): a limit in km/h (0 = off), hours of
+    // driving before a break is suggested (0 = off), how much the music rises with speed, the volume at a cold start (-1 = leave it).
+    val speedReminderKmh: Int = DrivingChoices.OFF,
+    val breakReminderH: Int = DrivingChoices.DEFAULT_BREAK,
+    val speedVolume: SpeedVolume = SpeedVolume.Off,
+    val startVolume: Int = DrivingChoices.LEAVE_IT,
+    val hearing: Hearing = Hearing.Phone,          // Meg's ears (backlog 0, read by team speech): the phone's own unless chosen
     /**
      * Not a choice and never stored: false in Cockpit Lite, the build that reads nothing from the car (ADR-0017). [sanitized] then
      * keeps the source at the GPS and every made-up reading off, whatever the file or a change says; the screens and Meg read it
@@ -128,6 +133,8 @@ data class Settings(
             megVoice = megVoice.takeIf { it == CloudVoices.PHONE || CloudVoices.of(it) != null } ?: CloudVoices.DEFAULT,
             wakePhrases = WakePhrases.clean(wakePhrases),
             screenBlocked = ScreenBlocking.clean(screenBlocked),
+            speedReminderKmh = DrivingChoices.cleanSpeed(speedReminderKmh), breakReminderH = DrivingChoices.cleanBreak(breakReminderH),
+            startVolume = DrivingChoices.cleanStart(startVolume),
             splitLeft = cleanPkg(splitLeft, SPLIT_LEFT), splitRight = cleanPkg(splitRight, SPLIT_RIGHT),
         ).forBuild()
     }
@@ -148,22 +155,23 @@ data class Settings(
         "demoData" to demoData.toString(), "bootSplash" to bootSplash.toString(), "standbyMin" to standbyMin.toString(),
         "record" to recordSessions.toString(), "videoWindow" to musicInWindow.toString(), "alerts" to spokenAlerts.toString(),
         "routines" to megRoutines.toString(), "voice" to megVoice, "wake" to WakePhrases.text(wakePhrases), "chat" to megChat.toString(),
-        "ears" to cloudEars.toString(),
         "splitL" to splitLeft, "splitR" to splitRight, "nightLook" to nightLook.name,
         "homeTiles" to home.tilesText(), "homeLinks" to home.linksText(), "homeVitals" to home.vitalsText(),
         "engineStyle" to engineStyle.name, "engineVol" to engineVolume.toString(),
         "screen" to screenControl.toString(), "screenMoving" to screenWhileMoving.toString(),
         "screenBlocked" to ScreenBlocking.text(screenBlocked), "screenSeeded" to screenSeeded.toString(),
+        "speedReminder" to speedReminderKmh.toString(), "breakReminder" to breakReminderH.toString(),
+        "speedVolume" to speedVolume.name, "startVolume" to startVolume.toString(), "hearing" to hearing.name,
         "schema" to SCHEMA.toString(),
     )
 
     companion object {
         /**
-         * The stored form's version, written with every save. 2: screen control (ADR-0016). Every key still falls back on its own,
+         * The stored form's version, written with every save. 2: screen control (ADR-0016). 3: Driving and hearing. Every key still falls back on its own,
          * so an older file reads as before with the new settings at their defaults; the number is there for a change a default
          * cannot cover (a key renamed or a meaning changed).
          */
-        const val SCHEMA = 2
+        const val SCHEMA = 3
         const val GPS_KEY = "gps"             // [sourceKey] of the GPS
         const val SPLIT_LEFT = "com.google.android.apps.maps"            // the first pair, before the owner picks one
         const val SPLIT_RIGHT = "com.google.android.apps.youtube.music"
@@ -204,6 +212,8 @@ data class Settings(
         private fun Map<String, String>.bool(key: String, default: Boolean): Boolean =
             this[key]?.trim()?.lowercase()?.toBooleanStrictOrNull() ?: default
 
+        private fun Map<String, String>.int(key: String, default: Int): Int = this[key]?.trim()?.toIntOrNull() ?: default
+
         private fun Map<String, String>.text(key: String, default: String): String = this[key] ?: default
 
         /** [carData]: what the build is ([Settings.carData]), not what the file says. */
@@ -230,7 +240,6 @@ data class Settings(
                 megRoutines = m.bool("routines", d.megRoutines),
                 megChat = m.bool("chat", d.megChat),
                 megVoice = m.text("voice", d.megVoice),
-                cloudEars = m.bool("ears", d.cloudEars),
                 wakePhrases = WakePhrases.parse(m["wake"]),
                 splitLeft = m["splitL"]?.takeIf { it.isNotBlank() } ?: d.splitLeft,
                 splitRight = m["splitR"]?.takeIf { it.isNotBlank() } ?: d.splitRight,
@@ -243,6 +252,11 @@ data class Settings(
                 // missing: the defaults; written empty: the driver unticked every app, which stays so
                 screenBlocked = ScreenBlocking.parse(m["screenBlocked"]),
                 screenSeeded = m.bool("screenSeeded", d.screenSeeded),
+                speedReminderKmh = m.int("speedReminder", d.speedReminderKmh), breakReminderH = m.int("breakReminder", d.breakReminderH),
+                speedVolume = m.enum("speedVolume", d.speedVolume),
+                startVolume = m.int("startVolume", d.startVolume),
+                // a damaged or unknown value is the phone's own: no audio goes anywhere the driver did not choose
+                hearing = m.enum("hearing", d.hearing),
                 carData = carData,
             ).sanitized()
         }

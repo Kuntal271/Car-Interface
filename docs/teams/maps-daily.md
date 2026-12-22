@@ -47,6 +47,10 @@ The chains:
 | 33 | Airplane mode, "umm navigate to Indiranagar": never "Starting navigation"; Google Maps takes it and she says so | offline | MapsEverydayVoiceTest.airplaneModeNavigateToIndiranagarNeverSaysStartingNavigation |
 | 34 | GPS off, split screen hidden, "Indiranagar le chalo": she says she has no position and Google Maps takes it | location off, no last known place | MapsEverydayVoiceTest.gpsOffWithTheSplitScreenHiddenSheSaysWhy; LocationFeedBreak2Test.locationOffKnowsNoPosition; OpenNavTest.aStaleFixIsNotWhereTheRouteStarts |
 | 35 | A slow network: no route after 8 s, she says she is still looking and tells the route when it comes; the place found but no route (router down) goes to Google Maps | slow or failing router | MegDailyTest.aSlowMapGetsAHoldingLineAndNeverSilence; MapsEverydayVoiceTest.aPlaceFoundButNoRouteGoesToGoogleMapsNotStartingNavigation; OpenNavTest.routedIsTrueOnlyOnceTheRouteCameBack |
+| 36 | "Hey Meg umm take me home please", "office chalo" with Home / Work saved: straight there, no place search | Home and Work saved | MapsEverydayVoiceTest.takeMeHomeWithHomeSavedDrivesThereWithNoSearch, officeChaloWithWorkSavedDrivesThere; OpenNavTest.aSavedHomeIsDrivenToWithNoSearch |
+| 37 | "Ghar chalo" with nothing saved: Google Maps takes it, she says Home isn't saved here and where to save it | first day, nothing saved | MapsEverydayVoiceTest.gharChaloWithNoHomeSavedGoesToGoogleMapsAndSaysWhereToSaveIt; OpenNavTest.noHomeSavedMeansNoSearchAndNoRoute |
+| 38 | Set home from a recent place, drive there with one tap, Edit > Remove | parked, split screen, search open | SplitEverydayTest (homeIsSetFromARecentDrivenToByOneTapAndRemoved) |
+| 39 | "Navigate to Home Centre" is still the shop | Home saved | MapsEverydayVoiceTest.navigateToHomeCentreIsStillAShopSearch; SavedWordsTest |
 
 ## What the real services taught us
 
