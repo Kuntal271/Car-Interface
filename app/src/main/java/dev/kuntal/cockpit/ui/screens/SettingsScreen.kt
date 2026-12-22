@@ -320,7 +320,7 @@ private fun AdapterList(s: Settings, set: ((Settings) -> Settings) -> Unit, onPa
             val gone = paired.none { it.second == addr }
             Row(
                 Modifier.fillMaxWidth().height(BT_ROW.dp)
-                    .pill(fill = if (on) p.accent else p.sky.copy(alpha = .12f), border = if (on) Color.Transparent else p.hair)
+                    .pill(fill = if (on) p.accent else p.chip, border = if (on) Color.Transparent else p.hair)
                     .tap { set { it.copy(btAddress = addr, btName = name) } }
                     .padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -342,7 +342,7 @@ private fun SourceRow(y: Int, ic: Ic, title: String, sub: String, selected: Bool
         Txt(sub, 18, 22, p.dim, Modifier.at(52, 48).width(490.dp), weight = FontWeight.Normal, maxLines = 1)
         // Bluetooth chosen but no adapter picked yet is not "In use" (the status above says no data source): it asks for the adapter
         val inUse = selected && !pending
-        Row(Modifier.at(558, 22).size(150.dp, 44.dp).pill(fill = if (inUse) p.accent else p.sky.copy(alpha = .12f), border = if (inUse) Color.Transparent else if (selected) p.warn else p.hair), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.at(558, 22).size(150.dp, 44.dp).pill(fill = if (inUse) p.accent else p.chip, border = if (inUse) Color.Transparent else if (selected) p.warn else p.hair), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Txt(if (inUse) "In use" else if (selected) "Pick below" else "Use", 18, 22, if (inUse) p.onAccent else p.text, weight = FontWeight.SemiBold)
         }
         if (!last) Box(Modifier.at(0, 87).size(708.dp, 1.dp).background(p.hairSoft))

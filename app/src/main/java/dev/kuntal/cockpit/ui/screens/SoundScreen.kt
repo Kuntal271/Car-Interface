@@ -153,7 +153,7 @@ private fun Bands(st: androidx.compose.runtime.State<AudioState>, audio: AudioSe
             }
         }
     }
-    val unlit = p.sky.copy(alpha = .18f)
+    val unlit = p.unlit                        // the shared off-segment colour: sky .18 vanished at night (1.24:1)
     Canvas(
         Modifier.at(100, 236).size(640.dp, 340.dp).pointerInputBands(audio),
     ) {
