@@ -3,7 +3,7 @@
 Round 1, 22 December 2026, on the lead branch at `9dcce62` (before voice control of apps and settings was merged). Nothing here is
 fixed. Nothing was tried on a head unit or with a real microphone: phrases went in as text, whole turns ran with fake ears and voice.
 
-- Tests: `VoiceBreakTest` (grammar and planner) and `android/MegBreakTurnTest` (whole turns). The number in a test's name is the
+- Tests: `VoiceBreakTest` and `VoiceBreakTwoTest` (grammar and planner) and `android/MegBreakTurnTest` (whole turns). The number in a test's name is the
   finding's. All are red on purpose and stay on `claude/team-qa-voice` until their fix lands.
 - Real model calls: 24 of the 60 allowed. Finding 30 is the only one that rests on them; its test replays the answer offline.
 - Phrases for the new controls: `app/src/test/resources/voice/control-phrases.tsv` (441 lines, 110 of them traps).
@@ -58,6 +58,21 @@ though VOICE.md promises media and volume offline.
 - 25: "reduce the volume", "lower volume", "volume 50 percent", "arre volume kam karo", "awaaz dheemi karo", "आवाज़ थोड़ी कम करो",
   "वॉल्यूम दस करो". The one it missed was "volume 50 percent": it answered with a question.
 - 26: "stop playing", "गाना बंद करो", "नेविगेशन बंद करो".
+
+## Round 2: the older commands (same code, `VoiceBreakTwoTest`)
+
+| # | The driver | What happens |
+|---|---|---|
+| 31 | "I need to call Mom", "I need to go home", "I need help", "find a song" | A search near the car for "to call mom"; with a route running, a **stop** of that name is added to it |
+| 33 | "Jaldi chalo", "dheere chalo", "aage chalo", "go to next song" | Starts navigation to "jaldi", "dheere"... and replaces the route that was running |
+| 32 | "The tank is 45 litres", "I need 20 litres petrol" | Logged as a fill-up (same cause as 6) |
+| 35 | "Kal subah 6 baje ka alarm lagao", "timer lagao", "gaadi dheere chalao" | Plays a song by that name. She has no alarms, and should say so |
+| 34 | "Message Mom saying that is fine" | The text becomes "Is fine." |
+| 37 | "Do you remember my birthday?" with a note about Priya's | Answers with Priya's birthday: one shared word is enough |
+| 36 | "Play Arijit on Spotify" | Searches YouTube Music for "arijit on spotify" |
+| 38 | "Phone mat karo Mom ko" (do not call) | Harmless today, only "no such contact". **A simple fix of 8 would make it ring her** |
+| 39 | "I want to go home" | Opens Cockpit's Home screen; "take me home" drives there |
+| 40 | "Play this song again", "chalo music lagao" | Searches for songs called "this song again", "chalo music" |
 
 ## No test, for a decision
 
