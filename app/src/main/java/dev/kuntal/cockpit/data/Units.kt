@@ -6,7 +6,7 @@ enum class TempUnit { C, F }
 
 /** Display conversions. The vehicle layer always speaks km/h, kPa and °C; units are a display concern only. */
 object Units {
-    private const val KM_PER_MILE = 1.609344
+    const val KM_PER_MILE = 1.609344
     private const val PSI_PER_KPA = 0.145037738
 
     fun speed(kmh: Double, u: SpeedUnit) = if (u == SpeedUnit.MPH) kmh / KM_PER_MILE else kmh

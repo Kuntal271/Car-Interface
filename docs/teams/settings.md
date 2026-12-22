@@ -227,3 +227,21 @@ The new journeys and their tests are rows 21-34 of [settings-daily.md](settings-
 - **Meg**: `MegHost.screenPrefs` is live; "Meg, stop" during a run is yours (`ScreenRuns.stop`). The settings phrases above must stay
   ahead of any loop phrase that starts with "block" or "turn off".
 - **Lead**: no change to `ScreenContract.kt` was needed.
+
+## Backlog 6: a Driving page in Settings (and Meg's hearing field)
+
+- **Fields** (`data/Settings.kt`, schema 3): `speedReminderKmh` (0 = Off; stored in km/h), `breakReminderH` (Off, 2, 3; default 2),
+  `speedVolume` (Off, Low, High; enum `SpeedVolume`), `startVolume` (-1 = Leave it, else a level of 30), and for backlog 0 `hearing`
+  (`Hearing.Phone`, the default, or `Best`). A damaged value falls back to its default; a damaged `hearing` is always Phone, so no
+  audio goes anywhere the driver did not choose. Choices and cleaning are in `data/DrivingPrefs.kt` (`DrivingChoices`).
+- **mph**: the speed reminder offers 60/80/100/120 km/h, or 40/50/60/75 mph stored as their km/h, labelled as round mph.
+- **The one list of what is built**: `Built.DRIVING` (empty) and `Built.HEARING` (false) in `data/DrivingPrefs.kt`. Settings > Driving
+  is listed only when `Built.DRIVING` has a row, and shows only those rows; the Hearing row (Settings > Wake phrases, under the
+  phrases) only when `Built.HEARING`. **Hookup:** item 7 adds `SpeedReminder` and `BreakReminder`, item 8 adds `LouderWithSpeed` and
+  `StartVolume`, team speech sets `HEARING = true`, each in the same commit as its feature. Nothing else to change.
+- **Readers**: item 7 reads `speedReminderKmh` and `breakReminderH`; item 8 reads `speedVolume` and `startVolume`; speech reads
+  `hearing`. Read `SettingsStore.get(ctx).flow.value` at use time so a change applies at once.
+- **The list fits** any number of pages: rows share the card's height (76 each up to nine, closer after).
+- **Voice**: team meg's `PrefTalk.kt` was not pushed when this was written, so these settings by voice are left to meg.
+- **Tests**: `settings/DrivingSettingsTest` (defaults, restart, damaged values, an older file, round mph, nothing unbuilt listed, the
+  page with every row: each help line ends before its row's chips). `Units.KM_PER_MILE` was made public for the mph choices.
