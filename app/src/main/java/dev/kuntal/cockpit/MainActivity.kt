@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
         meter = FrameMeter(window, log = DebugHooks.perf)
         applyDevSettings(dev)
         // Screen control's first run: the installed payment and banking apps join the blocked list, once (off the main thread)
-        Thread({ ScreenAccess.seed(SettingsStore.get(this), { InstalledApps.query(this) }, packageName) }, "screen-seed").start()
+        Thread({ ScreenAccess.seed(SettingsStore.get(this), { InstalledApps.query(this) }, packageName, ScreenAccess.SeenApps(this)) }, "screen-seed").start()
         // `adb shell am start -n dev.kuntal.cockpit/.MainActivity --es screen drive` opens a given screen (used by tools/shot.sh and tests)
         val start = nav.screen?.let { n -> Dest.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: Dest.Home
         val page = nav.page?.let { n -> SettingsPage.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: SettingsPage.Display
