@@ -126,8 +126,7 @@ fun TripsScreen(
         SinceFillUp(fuel.kmSinceLast, u, fuelView) { fuelView = !fuelView; armed = false }
 
         if (shown.isEmpty()) {
-            WaitingCard(24, 286, 470, 490, Ic.Route, if (all.isEmpty()) "No trips yet" else NONE_THIS_WEEK,
-                if (all.isNotEmpty()) "Tap All for the earlier ones." else if (st.carData) NEEDS_ADAPTER else NEEDS_GPS)
+            NoTrips(never = all.isEmpty(), st.carData)
         } else {
             LazyColumn(Modifier.at(32, 292).size(454.dp, 478.dp)) {
                 itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
@@ -163,13 +162,22 @@ fun TripsScreen(
         }, onExportAll = { onNotice(onExport(shown)) })
         else {
             // the full height of the column, as the trip card it stands in for; it says what will be here, not "nothing"
-            WaitingCard(
-                518, 80, 626, 696, Ic.Gauge, if (all.isEmpty()) "Your first drive" else NONE_THIS_WEEK,
-                "Its distance, time, speeds and drive score show here when it ends.",
-            )
+            NoDetail(never = all.isEmpty())
         }
     }
 }
+
+/** The history's place while it is empty: because no drive was ever recorded ([never]), or none this week. */
+@Composable
+private fun NoTrips(never: Boolean, carData: Boolean) = when {
+    !never -> WaitingCard(24, 286, 470, 490, Ic.Route, NONE_THIS_WEEK, "Tap All for the earlier ones.")
+    else -> WaitingCard(24, 286, 470, 490, Ic.Route, "No trips yet", if (carData) NEEDS_ADAPTER else NEEDS_GPS)
+}
+
+@Composable
+private fun NoDetail(never: Boolean) = WaitingCard(
+    518, 80, 626, 696, Ic.Gauge, if (never) "Your first drive" else NONE_THIS_WEEK, "Its distance, time, speeds and drive score show here when it ends.",
+)
 
 /** Trip A: the OBD trip counters, and its Reset (two taps, as Delete: one stray tap at a light wiped the trip with no way back). */
 @Composable

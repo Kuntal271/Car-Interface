@@ -660,7 +660,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         askDestination = { if (!meg.askDestination()) meg.begin() },
                     ) {
                         val got = tasks.isInstalled(TaskLauncher.YOUTUBE_MUSIC)
-                        if (!got) tasks.openStore(TaskLauncher.YOUTUBE_MUSIC) else if (!tasks.showApp(TaskLauncher.YOUTUBE_MUSIC)) notice = "Couldn't open YouTube Music"
+                        val opened = if (got) tasks.showApp(TaskLauncher.YOUTUBE_MUSIC) else tasks.openStore(TaskLauncher.YOUTUBE_MUSIC)
+                        if (!opened) notice = "Couldn't open YouTube Music"
                     }
                     Dest.Boot -> BootScreen { leaveBoot(returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home) }
                     Dest.Standby -> StandbyScreen(state, canbox, lastTripKm(data)) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
