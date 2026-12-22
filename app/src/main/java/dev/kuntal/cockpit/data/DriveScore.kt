@@ -158,9 +158,7 @@ class HabitCounter {
      * the trip is not counted.
      */
     fun accept(tMs: Long, kmh: Double, dtMs: Long, rpm: Double?) {
-        val engineOn = rpm == null || rpm > 0
-        if (rpm != null) sawRpm = true
-        if (kmh < TripRecorder.MOVE_KMH) { if (engineOn) stopMs += dtMs } else { idleMs += stopMs; stopMs = 0L }
+        standing(kmh, dtMs, rpm)
         if (kmh > DriveScore.FAST_KMH) fastMs += dtMs
         if (refMs < 0 || tMs - refMs > GAP_MS) { refMs = tMs; refKmh = kmh; return }
         val span = tMs - refMs
@@ -179,6 +177,13 @@ class HabitCounter {
         } else if (rate < DriveScore.START_KMH_S / 2) {
             starting = false
         }
+    }
+
+    /** Time stood still with the engine on, counted once the car moves again; and whether the engine speed is read at all. */
+    private fun standing(kmh: Double, dtMs: Long, rpm: Double?) {
+        val engineOn = rpm == null || rpm > 0
+        if (rpm != null) sawRpm = true
+        if (kmh < TripRecorder.MOVE_KMH) { if (engineOn) stopMs += dtMs } else { idleMs += stopMs; stopMs = 0L }
     }
 
     fun habits() = DriveHabits(brakes, starts, (idleMs / MS_PER_S).toInt(), (fastMs / MS_PER_S).toInt(), rpm = sawRpm)
