@@ -19,7 +19,7 @@ evidence, is `docs/reviews/security.md`.
 
 | # | Attacker | Capability | Main defences | Residual risk |
 | --- | --- | --- | --- | --- |
-| a | Another app on the unit | Start our exported Home activity with any intent extras; register competing intent filters; read what is world-readable | Release builds ignore the state-changing launch extras (`DevLaunch`); no other exported component; `allowBackup=false`; no content provider, no `PendingIntent`, no clipboard use; private storage | An app can still start the activity on a chosen *screen* (navigation only). A malicious app can claim the same implicit category as the music/maps shortcuts and be launched by the dock. |
+| a | Another app on the unit | Start our exported Home activity with any intent extras; register competing intent filters; read what is world-readable; put words on screen or in a song title that Meg's chat model reads | Release builds ignore the state-changing launch extras (`DevLaunch`); the other two exported components (the notification listener and the accessibility service) can only be bound by the system (`BIND_*` permissions); `allowBackup=false`; no content provider, no clipboard use; our `PendingIntent`s are immutable and open only our own activity; private storage; what the chat model asks for that the driver did not say is asked about first (`ChatAsks`), and screen control's gate asks before anything final (`FinalActs`, `ScreenGate`) and never reads, pictures or touches a blocked app (`ScreenBlocking`, `ScreenSides`) | An app can still start the activity on a chosen *screen* (navigation only). A malicious app can claim the same implicit category as the music/maps shortcuts and be launched by the dock. |
 | b | A rogue or compromised OBD adapter (Wi-Fi AP or Bluetooth) | Send any bytes back: endless data, no prompt, forged answers, NO DATA, sentinel values | Bounded reply size and time; strict hex parsing; plausibility limits; values that stop being answered are cleared; poll rate capped; reconnect with back-off; and the **command guard**, which keeps the app from ever sending anything but AT setup, mode 01 and the two bare fault reads `03` / `07` | The adapter *can* feed believable false numbers (they are well-formed hex). Nothing in the app can tell a lying adapter from a true one. Treat the adapter as part of the trusted car; do not use one you do not control. |
 | c | Physical access (valet, passenger, USB stick) | Use the touch screen, plug in USB, adb if the unit exposes it | Settings hold nothing secret (exception, from Meg V1: the cloud keys, compiled into the owner's own build from a git-ignored .env and capped in each vendor console; VOICE.md section 3.8); nothing in the app writes to the car; sideloading is a unit setting, not ours | Anyone who can use the screen can change settings or leave Cockpit as Home. A debug build or a stick with a different APK is a full replacement of the app (see signing). |
 | d | A network attacker near the car on the adapter's open Wi-Fi | Join the adapter's open network, spoof its address, man-in-the-middle the plain TCP | Same hostile-input defences as (b); the guard still applies to what we send | The ELM327 protocol has no authentication or encryption; there is none to add on our side. Prefer Bluetooth (paired) where the adapter supports it; never use the adapter network for anything else. |
@@ -69,8 +69,24 @@ is written to fail until the pinned policy in the test is changed with it.
 * **`MainActivity` is exported** (it must be: it is the Home activity). Its dev hooks are gated at one entry point (`DevLaunch.parse`).
 * **`QUERY_ALL_PACKAGES` removed** in favour of a `<queries>` entry for launcher activities: the Apps grid lists the same apps,
   without being able to enumerate every package on the unit.
-* **No `INTERNET`-facing server, WebView, content provider, receiver, service, `PendingIntent`, clipboard access, file sharing or
-  logging of hosts/addresses.** The only log line is the frame-time statistics under `CockpitPerf`.
+* **What the app is now (updated 2026-12-22, guard G-16).** This section described the first build, with no service and no network
+  beyond the adapter. Today:
+  - Permissions: Bluetooth (adapter), Internet and network state, Wi-Fi state, fine and coarse location (maps, Cockpit Lite's GPS
+    trips), microphone (Meg), contacts and calls (Meg calls and texts by name), overlay (Meg over other apps), kill background
+    processes (Meg closes apps), and foreground services (microphone, connected device, location).
+  - Services: `MegService` (microphone, not exported), `VehicleService` (car link and Lite's trips, not exported),
+    `MediaListener` (notification listener: media sessions and Google Maps' turn card) and `ScreenService` (accessibility: Meg's
+    screen control, ADR-0016). The last two are exported only to the system and are off until the driver switches them on in
+    Android's settings.
+  - `PendingIntent`s: ours are the taps of the car link's, car alerts' and the route notice's notifications, all immutable, all
+    opening Cockpit's own activity. `NavWatch` also fires Google Maps' own "exit navigation" action from its notification.
+  - Network, all HTTPS: the chat model (openrouter.ai), voice (api.elevenlabs.io; Deepgram where the build has its key), the
+    wake-word model download (alphacephei.com), maps (tiles.openfreemap.org, nominatim.openstreetmap.org,
+    router.project-osrm.org), weather (api.open-meteo.com), and links to Google, YouTube, YouTube Music and Play opened in their
+    apps. Keys are compiled in from a git-ignored `.env` (VOICE.md 3.8). No server, WebView, content provider or receiver.
+  - What leaves the unit: what the driver says to Meg's chat, with the facts it needs (what is playing, the screen's text when
+    screen control is asked to act, a picture of the screen when needed, never of a blocked app); place searches; the position
+    for routes and weather. Logs carry no hosts, addresses or keys.
 * **targetSdk 30** is deliberate (Android 11 unit); it means fewer platform protections than a current target (no scoped
   `exported` enforcement, install-time Bluetooth permissions, implicit `PendingIntent` mutability). The manifest already sets
   `exported` explicitly, and the code uses no `PendingIntent`. Raise it when the unit's Android version is known.
@@ -98,7 +114,7 @@ tools/security/scan-secrets.sh --history      # no credentials in any branch, no
 python3 -m unittest discover -s tools/security -p 'test_*.py'
 BT=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
 $BT/aapt2 dump badging app/build/outputs/apk/release/app-release.apk | grep -E "uses-permission|debuggable"
-                                              # expect: BLUETOOTH*, INTERNET only; no "application-debuggable"
+                                              # expect exactly the permissions of section 5 ("What the app is now"); no "application-debuggable"
 adb shell run-as dev.kuntal.cockpit ls        # expect: "package not debuggable"
 tools/security/dynamic_modes.py               # debug build against the hostile adapter (see its header): no crash, bounded memory
 ```
