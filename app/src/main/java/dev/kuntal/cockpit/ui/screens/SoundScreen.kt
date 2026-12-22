@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -29,6 +30,7 @@ import dev.kuntal.cockpit.data.AudioPresets
 import dev.kuntal.cockpit.data.AudioSettings
 import dev.kuntal.cockpit.data.AudioState
 import dev.kuntal.cockpit.data.Fmt
+import dev.kuntal.cockpit.data.SpeedVolume
 import dev.kuntal.cockpit.ui.components.BaselineRow
 import dev.kuntal.cockpit.ui.components.DemoMark
 import dev.kuntal.cockpit.ui.components.Ic
@@ -61,7 +63,7 @@ private const val ROW_P = 12.8f
  * DSP is a vendor service this app cannot reach yet, so the controls drive a mock that remembers values and changes no sound.
  */
 @Composable
-fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, engine: EngineSoundUi, onOpenEq: () -> Unit) {
+fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, engine: EngineSoundUi, louder: LouderUi = LouderUi.HIDDEN, onOpenEq: () -> Unit) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     if (audio == null) {
@@ -71,6 +73,11 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, engine: EngineSound
                 "The equaliser, balance and fader belong to the unit's own sound app. This screen can control them once the unit shares its sound service.",
             )
             PillBtn(504, 480, 280, "Open the unit's EQ", onOpenEq, ic = Ic.Eq, primary = true)
+            // ours, not the unit's: it works whatever the unit's sound app does
+            if (louder.shown) {
+                Txt("Louder with speed", 22, 26, p.text, Modifier.at(48, 552), weight = FontWeight.SemiBold)
+                LouderRow(louder, 48, 578, 1032, 554)
+            }
             EngineSoundWide(engine)
         }
         return
@@ -93,8 +100,7 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, engine: EngineSound
             Txt("Subwoofer", 22, 26, p.text, Modifier.at(762, 520), weight = FontWeight.SemiBold)
             Txt("\u221210 to +10 dB", 18, 21, p.dim, Modifier.at(950, 562).size(170.dp, 21.dp), weight = FontWeight.Normal, align = TextAlign.Center)
             Txt("Loudness", 22, 26, p.text, Modifier.at(762, 609), weight = FontWeight.SemiBold)
-            Txt("Speed-sensitive volume", 22, 26, p.text, Modifier.at(762, 677), weight = FontWeight.SemiBold)
-            Txt("Raises level with road noise", 18, 22, p.dim, Modifier.at(762, 703), weight = FontWeight.Normal)
+            Txt("Louder with speed", 22, 26, p.text, Modifier.at(762, 677), weight = FontWeight.SemiBold)
         }
         DemoMark(150, 88)
         TabPills(296, 78, AudioPresets.NAMES, preset, { it }) { audio.applyPreset(it) }
@@ -131,9 +137,8 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, engine: EngineSound
         }
         SegSlider(950, 523, 170, 22, 12, frac = { (st.value.subwooferDb + 10) / 20f }, knob = true) { f -> audio.setSubwoofer(Math.round(f * 20) - 10) }
         val loud by remember { derivedStateOf { st.value.loudness } }
-        val spd by remember { derivedStateOf { st.value.speedVolume } }
         ToggleSwitch(1032, 600, loud) { audio.setLoudness(!loud) }
-        ToggleSwitch(1032, 679, spd) { audio.setSpeedVolume(!spd) }
+        LouderRow(louder, 762, 703, 1032, 679)
     }
 }
 
@@ -221,4 +226,27 @@ private fun Pad(st: androidx.compose.runtime.State<AudioState>, audio: AudioSett
     // above the centre line (y 300), not on it
     Txt("L", 20, 25, p.text, Modifier.at(775, 262), weight = FontWeight.SemiBold)
     Txt("R", 20, 25, p.text, Modifier.at(1095, 262), weight = FontWeight.SemiBold)
+}
+
+/**
+ * "Louder with speed" (backlog 8) as the Sound screen shows it: the same setting as Settings > Driving, really applied by the app
+ * (MusicVolume.kt), so it carries no demo mark. The switch turns it on at Low (or keeps High) and off; High is on the Driving page.
+ */
+class LouderUi(val value: SpeedVolume, val onChange: (SpeedVolume) -> Unit, val shown: Boolean = true) {
+    companion object { val HIDDEN = LouderUi(SpeedVolume.Off, {}, shown = false) }
+}
+
+@Composable
+private fun LouderRow(l: LouderUi, textX: Int, textY: Int, switchX: Int, switchY: Int) {
+    if (!l.shown) return
+    val p = LocalPalette.current
+    val note = when (l.value) {
+        SpeedVolume.Off -> "Off: the music stays where you set it"
+        SpeedVolume.Low -> "On: a little louder from 50 km/h, back at the light"
+        SpeedVolume.High -> "On, High: up to 4 steps louder from 50 km/h"
+    }
+    Txt(note, 18, 22, p.dim, Modifier.at(textX, textY).width(260.dp), weight = FontWeight.Normal)
+    ToggleSwitch(switchX, switchY, l.value != SpeedVolume.Off, label = "Louder with speed") {
+        l.onChange(if (l.value == SpeedVolume.Off) SpeedVolume.Low else SpeedVolume.Off)
+    }
 }
