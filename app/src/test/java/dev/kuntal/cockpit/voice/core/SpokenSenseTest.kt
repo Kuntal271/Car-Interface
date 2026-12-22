@@ -37,6 +37,7 @@ class SpokenSenseTest {
         assertTrue(cmd("mom ko bolo ki khana mat banao") is MegCommand.Message)
         assertTrue(cmd("remember not to call mom") is MegCommand.Remember)
         assertEquals(MegCommand.Cancel, cmd("kuch nahi"))
+        for (s in listOf("standby never", "night colours never", "night colours kabhi nahi")) assertTrue("$s -> ${cmd(s)}", cmd(s) is MegCommand.SetPref)
     }
 
     @Test fun `a correction leaves names and titles alone`() {
@@ -89,6 +90,12 @@ class SpokenSenseTest {
         assertEquals(MegCommand.LogFuel(30.0, 3200, null), cmd("filled 30 litres for 3200"))
         assertEquals(MegCommand.MarkServiced(ServiceItems.OIL), cmd("oil change done"))
         assertEquals(MegCommand.OpenScreen("home"), cmd("go home"))
+    }
+
+    @Test fun `a service done some vague time ago is not done today`() {
+        for (s in listOf("oil change done ages ago", "oil change done nahi hua", "oil change not done")) assertTrue("$s -> ${cmd(s)}", cmd(s) !is MegCommand.MarkServiced)
+        assertTrue(cmd("oil change done last month") is MarkServicedOn)
+        assertEquals(MegCommand.MarkServiced(ServiceItems.OIL), cmd("oil change ho gaya"))
     }
 
     /** v46: the model answered in Devanagari, which is taken out; the full stop left behind is not an answer. */

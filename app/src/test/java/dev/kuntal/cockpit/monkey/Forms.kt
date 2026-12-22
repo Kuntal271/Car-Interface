@@ -1,5 +1,8 @@
 package dev.kuntal.cockpit.monkey
 
+import dev.kuntal.cockpit.ui.screens.SettingsList
+import dev.kuntal.cockpit.ui.screens.SettingsPage
+
 /**
  * Targeted monkeys for the screens that take input and write files: the fuel log on Trips, the service panel on Diagnostics and
  * the settings pages. They aim at the real controls (design coordinates of the measured layouts), hammer them in bursts and mix
@@ -23,7 +26,11 @@ object Forms {
     private fun done(i: Int) = 1052f to 286f + 72f * i + 32f
 
     // Settings (SettingsScreen.kt)
-    private fun category(i: Int) = 194f to 86f + 76f * i + 38f
+    // by page, not by number: pages added above Connections had left this monkey typing hosts into the Home page
+    private val pages = SettingsPage.pages(car = true)
+    private fun category(i: Int) = SettingsList.pitch(pages.size).let { 194f to SettingsList.TOP + it * (i + .5f) }
+    private val connections = category(pages.indexOf(SettingsPage.Connections))
+    private val vehicle = category(pages.indexOf(SettingsPage.Vehicle))
     private val useSim = 1045f to 194f
     private val useBt = 1045f to 282f
     private val useWifi = 1045f to 370f
@@ -69,20 +76,20 @@ object Forms {
     fun settings(m: MonkeyHarness, n: Int) {
         repeat(n) {
             when (m.rnd.nextInt(12)) {
-                0 -> m.act("category") { m.tap(category(m.rnd.nextInt(4))) }
+                0 -> m.act("category") { m.tap(category(m.rnd.nextInt(pages.size))) }
                 1, 2 -> m.act("chip/stepper") { m.tapDesign(412f + m.rnd.nextFloat() * 708f, 150f + 72f * m.rnd.nextInt(9) + 36f) }
-                3 -> m.act("stepper burst") { m.tap(category(2)); repeat(m.rnd.nextInt(1, 40)) { m.tapDesign(if (m.rnd.nextBoolean()) 852f else 1088f, 418f + 72f * m.rnd.nextInt(4) + 36f) } }
-                4 -> m.act("source") { m.tap(category(1)); m.tap(listOf(useSim, useBt, useWifi)[m.rnd.nextInt(3)]) }
+                3 -> m.act("stepper burst") { m.tap(vehicle); repeat(m.rnd.nextInt(1, 40)) { m.tapDesign(if (m.rnd.nextBoolean()) 852f else 1088f, 418f + 72f * m.rnd.nextInt(4) + 36f) } }
+                4 -> m.act("source") { m.tap(connections); m.tap(listOf(useSim, useBt, useWifi)[m.rnd.nextInt(3)]) }
                 5, 6 -> m.act("type host") { typeInto(m, hostBox) }
                 7 -> m.act("type port") { typeInto(m, portBox) }
-                8 -> m.act("demo data chip") { m.tap(category(1)); m.tapDesign(1000f + m.rnd.nextFloat() * 120f, 492f + 36f + 102f * m.rnd.nextInt(3)) }
+                8 -> m.act("demo data chip") { m.tap(connections); m.tapDesign(1000f + m.rnd.nextFloat() * 120f, 492f + 36f + 102f * m.rnd.nextInt(3)) }
                 else -> m.chaos(1, lifecycle = m.rnd.nextInt(3) == 0)
             }
         }
     }
 
     private fun typeInto(m: MonkeyHarness, box: Pair<Float, Float>) {
-        m.tap(category(1)); m.tap(useWifi); m.idle(200)
+        m.tap(connections); m.tap(useWifi); m.idle(200)
         m.tap(box)
         if (m.rnd.nextBoolean()) m.deleteAll()
         repeat(m.rnd.nextInt(1, 4)) { m.type(MonkeyHarness.ODD_TEXT[m.rnd.nextInt(MonkeyHarness.ODD_TEXT.size)]); m.idle(m.rnd.nextLong(0, 1_000)) }

@@ -193,7 +193,57 @@ Gradle's unit-test task and lint cannot run here (Maven Central 429 on the Robol
 from me; the lead runs it. Every pure test was run with JUnit's own runner: 1,056 ran, 1,047 passed. The 9 failures are
 `PaletteContrastTest`, which needs Compose on that hand-made classpath and is not touched here.
 
+## Backlog item 12: music that remembers, and a cover beside the map
+
+- **Recent searches survive a restart.** `data/RecentSearches.kt` writes the last five searches to the app's private preferences
+  (`source/PrefsRecentStore`) on every change and reads them back cleaned: blank, repeated, control-character and overlong lines
+  go. A store that throws keeps them in memory. Each row has a cross (64 px) that removes it for good.
+- **Maps & music shows the cover.** The cover moved to `ui/screens/MediaParts.kt` (`Cover`), so Media and the split screen draw it
+  by the same rules: the cover sent with this track, else the placeholder, never the last song's. It is read through a derived
+  state, so a position tick does not redraw it. A 120 px cover sits beside a 192 px title (3 lines of 32 sp end above the artist;
+  the buttons start at y 392).
+- **The split screen's song bar seeks.** `SeekBar` (also used by Media now) sends one seek once the finger rests 150 ms. The knob
+  shows the finger meanwhile, a live stream takes none, and a track change drops a pending seek. A live stream reads "Live" there
+  too, not "0:00".
+- Tests: `data/RecentSearchesTest` (6) and `ui/screens/SeekBarTest` (3), both run here and passing.
+- Unverified here: how the split screen looks with a real cover and a three-line title (no screenshot, since Robolectric cannot run
+  in this container), and a finger drag on the device.
+
+## Backlog item 8: the music gets louder with the road
+
+- **Rules:** `data/LouderWithSpeed.kt`, pure, with the clock given in.
+  - Low adds up to 2 steps of a 15-step scale (from 50 and 90 km/h) and High up to 4 (50, 70, 90, 110 km/h), scaled to the unit's
+    range, with at least one level on a coarse scale. A band is left only 8 km/h below its edge, so a speed on the edge does not
+    pump the music.
+  - One level at a time, at most one every 1.5 s.
+  - Any other change (the knob, Meg's "volume 12", another app) is the new base at once, with no jump: the boost reached at that
+    speed is absorbed and only a faster speed adds again. At a standstill the volume is exactly the base.
+  - Mute stays mute. A call, Meg or a turn prompt speaking (the audio arbiter's `playing`), no speed, or the simulator freeze it.
+  - Switched off while raised, the music goes back to the base once.
+  - Start-up volume (`startLevel`): once per cold start, scaled from the 30-step choice, and it only lowers.
+- **Wiring:** `MusicVolumeByDriving` (`MusicVolume.kt`, one call in CockpitApp, off in snapshot mode).
+  - It ticks once a second with the car's speed from `SpeedFeed`: the adapter, else the GPS, never the simulator.
+  - It holds the GPS while the setting is on (without an adapter that is the only speed).
+  - Start-up volume runs at the first composition, before Meg can speak (`StartVolumeOnce`).
+- **The switch is real:** the Sound screen's switch is this same setting. "Speed-sensitive volume", which only stored a mock value,
+  is now "Louder with speed" and turns it on at Low (or keeps High). It is also on the real unit's Sound page, which has no demo
+  DSP, and it has no demo mark. Settings > Driving lists "Louder with speed" and "Start-up volume" (`Built.DRIVING`); the reminder
+  rows (item 7) stay hidden. The settings team's `nothingUnbuiltIsListed` now says exactly that.
+- **Lite:** the same loop. The speed is the GPS's, and the switch is on the Driving page (Lite has no Sound screen).
+- **Tests:** `data/LouderWithSpeedTest` (11, including a 5,000-step storm), run here and passing. `MusicVolumeTest` (Robolectric,
+  the real loop against AudioManager) is the lead's to run.
+
+Gate in this container for items 12 and 8:
+- Passed: the unit-test compile, detekt (app, vehicle), `:vehicle:test`, `assembleDebug`, `assembleDemo`, `assembleLite`.
+- Pure tests with JUnit directly: 1,110 ran, 1,101 passed. The 9 failures are `PaletteContrastTest`, which needs Compose UI on
+  that classpath.
+- Gradle's unit-test task, Robolectric and lint are blocked (Maven 429): no suite time from me.
+
 ## Still weak
+
+- Louder with speed, device-only: how one step sounds on the unit's amplifier, and the GPS speed's lag at a light (without an
+  adapter the music comes back a second or two after the car stops). The phone's own volume keys change the base at the next
+  tick (once a second), not on the instant.
 
 - Audio, device-only: how YouTube Music really ducks under our focus, the timing on real speakers, and the head unit's routing
   of the two usages. A sentence repeated after an urgent prompt starts from its beginning: on the phone's voice that is exact;

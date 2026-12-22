@@ -1,0 +1,156 @@
+package dev.kuntal.cockpit.voice.core
+
+import dev.kuntal.cockpit.data.AppEntry
+import dev.kuntal.cockpit.data.AppIndex
+import dev.kuntal.cockpit.data.HomeLayout
+import dev.kuntal.cockpit.data.HomeLink
+import dev.kuntal.cockpit.data.HomeTile
+import dev.kuntal.cockpit.data.HomeVital
+
+/** What the driver wants done to Home's layout. */
+enum class HomeOp { Put, Remove, Replace, Reset }
+
+/**
+ * Home's layout by voice: "put WhatsApp on Home", "remove Trips from Home", "replace Radio with Last trip on Home", "Spotify ko
+ * home pe daal do", "reset Home". Home has fixed slots (3 tiles, 5 shortcuts, 2 readings), so something put on Home takes a slot and
+ * she says what it replaced.
+ */
+object HomePhrases {
+    private const val HOME = "(?:the )?home(?: screen)?"
+    private val PUT = listOf(
+        Regex("^(?:put|add|pin|show|place) (.+?) (?:on|to|onto) $HOME$"),
+        Regex("^(.+?) (?:ko )?home(?: screen)? (?:pe|par|mein|me) (?:daal do|dalo|daalo|lagao|laga do|rakho|rakh do|add karo|add kar do)$"),
+    )
+    private val REMOVE = listOf(
+        Regex("^(?:remove|take|delete|hide|drop) (.+?) (?:from|off|off of) $HOME$"),
+        Regex("^(.+?) (?:ko )?home(?: screen)? se (?:hatao|hata do|nikalo|nikal do|remove karo|remove kar do)$"),
+    )
+    private val REPLACE = Regex("^(?:replace|swap|change) (.+?) (?:with|for|to) (.+?) on $HOME$")
+    private val INSTEAD = Regex("^(?:put|show) (.+?) (?:instead of|in place of) (.+?)(?: on $HOME)?$")
+    private val RESET = setOf(
+        "reset home", "reset the home screen", "reset home screen", "reset my home screen", "home screen reset karo", "home reset karo",
+        "original home layout", "put home back", "home layout reset", "default home screen", "restore home", "restore the home screen",
+    )
+
+    fun parse(text: String): MegCommand? {
+        val s = PrefWords.norm(text)
+        return if (s in RESET) MegCommand.EditHome(HomeOp.Reset) else edit(s)
+    }
+
+    private fun edit(s: String): MegCommand? =
+        INSTEAD.matchEntire(s)?.let { MegCommand.EditHome(HomeOp.Replace, it.groupValues[2], it.groupValues[1]) }
+            // Only "replace ... on Home": a bare "replace X with Y" is not Home's to take.
+            ?: REPLACE.matchEntire(s)?.let { MegCommand.EditHome(HomeOp.Replace, it.groupValues[1], it.groupValues[2]) }
+            ?: PUT.firstNotNullOfOrNull { it.matchEntire(s) }?.let { MegCommand.EditHome(HomeOp.Put, it.groupValues[1]) }
+            ?: REMOVE.firstNotNullOfOrNull { it.matchEntire(s) }?.let { MegCommand.EditHome(HomeOp.Remove, it.groupValues[1]) }
+}
+
+/** One thing Home can show: a big [tile], a [link] (a screen or an app), or a [vital] reading; [name] as she says it. */
+data class HomeItem(val name: String, val tile: HomeTile? = null, val link: String? = null, val vital: HomeVital? = null)
+
+/** What a Home layout change comes to, worked out from the layout as it is. Pure: the change itself is [Effect.SetHome]. */
+object HomePlan {
+    fun plan(cmd: MegCommand.EditHome, home: HomeLayout?, car: Boolean, apps: List<AppEntry>, lang: Lang): Outcome {
+        val r = HomeReplies(lang)
+        val now = home?.normalised(car) ?: return Outcome.Say(r.cannot())
+        val names = Names(apps, car)
+        return when (cmd.op) {
+            HomeOp.Reset -> HomeLayout.defaultFor(car).let { d ->
+                if (now == d) Outcome.Say(r.alreadyOriginal()) else Outcome.Done(listOf(Effect.SetHome(d)), r.reset())
+            }
+            // what Home shows first: Lite's "Service" shortcut is already there, not a Service tile to add
+            HomeOp.Put -> put(names.find(cmd.what.orEmpty(), now), cmd.what.orEmpty(), now, names, r)
+            HomeOp.Remove -> remove(names.find(cmd.what.orEmpty(), now), cmd.what.orEmpty(), now, car, names, r)
+            HomeOp.Replace -> replace(cmd, now, names, r)
+        }
+    }
+
+    private fun put(item: HomeItem?, said: String, now: HomeLayout, names: Names, r: HomeReplies): Outcome {
+        if (item == null) return Outcome.Say(r.unknown(said))
+        if (names.on(item, now)) return Outcome.Say(r.already(item.name))
+        // The last slot of its kind takes it: the first ones are the most used (Maps, Trips).
+        val (next, old) = names.into(now, item, null) ?: return Outcome.Say(r.unknown(said))
+        return Outcome.Done(listOf(Effect.SetHome(next)), r.put(item.name, old))
+    }
+
+    private fun remove(item: HomeItem?, said: String, now: HomeLayout, car: Boolean, names: Names, r: HomeReplies): Outcome {
+        if (item == null || !names.on(item, now)) return Outcome.Say(r.notOn(item?.name ?: said))
+        val d = HomeLayout.defaultFor(car)
+        val next = when {
+            item.tile != null -> now.withTile(now.tiles.indexOf(item.tile), (d.tiles + HomeTile.choices(car)).first { it !in now.tiles })
+            item.link != null -> now.withLink(now.links.indexOf(item.link), (d.links + HomeLink.choices(car).map { it.name }).first { it !in now.links })
+            else -> now.withVital(now.vitals.indexOf(item.vital), (d.vitals + HomeVital.entries).first { it !in now.vitals })
+        }
+        return Outcome.Done(listOf(Effect.SetHome(next)), r.removed(item.name, names.diff(now, next)))
+    }
+
+    private fun replace(cmd: MegCommand.EditHome, now: HomeLayout, names: Names, r: HomeReplies): Outcome {
+        val old = names.find(cmd.what.orEmpty(), now)?.takeIf { names.on(it, now) } ?: return Outcome.Say(r.notOn(cmd.what.orEmpty()))
+        val new = names.find(cmd.with.orEmpty()) ?: return Outcome.Say(r.unknown(cmd.with.orEmpty()))
+        val next = names.into(now, new, old)?.first?.takeIf { names.kind(old) == names.kind(new) }
+        return if (next == null) Outcome.Say(r.otherKind(old.name, new.name, names.kind(new)))
+            else Outcome.Done(listOf(Effect.SetHome(next)), r.put(new.name, old.name))
+    }
+
+    /** Names of what Home can show: its own tiles, screens and readings, and the installed apps. */
+    private class Names(private val apps: List<AppEntry>, private val car: Boolean) {
+        fun kind(i: HomeItem) = when { i.tile != null -> "tile"; i.link != null -> "shortcut"; else -> "reading" }
+
+        /** [said] as one of Home's items; with [now], what Home shows first (a name both a tile and a shortcut have). */
+        fun find(said: String, now: HomeLayout? = null): HomeItem? {
+            val w = PrefWords.norm(said).removePrefix("the ").removeSuffix(" tile").removeSuffix(" shortcut").removeSuffix(" app")
+            val tile = HomeTile.choices(car).firstOrNull { PrefWords.norm(it.label) == w || PrefWords.norm(it.name) == w }
+            val link = HomeLink.choices(car).firstOrNull { PrefWords.norm(it.label(car)) == w || PrefWords.norm(it.name) == w }
+            val vital = HomeVital.entries.firstOrNull { PrefWords.norm(it.label) == w }
+            val items = listOfNotNull(
+                tile?.let { HomeItem(it.label, tile = it) }, link?.let { HomeItem(it.label(car), link = it.name) }, vital?.let { HomeItem(it.label,
+                    vital = it) },
+            )
+            return items.firstOrNull { now != null && on(it, now) } ?: items.firstOrNull() ?: app(w, now)
+        }
+
+        private fun app(w: String, now: HomeLayout?): HomeItem? {
+            if (w.isBlank()) return null
+            val shown = now?.links?.filter { it.startsWith(HomeLayout.APP) }?.firstOrNull { PrefWords.norm(label(it)) == w }
+            if (shown != null) return HomeItem(label(shown), link = shown)
+            return AppIndex.best(apps, w)?.let { HomeItem(it.label, link = HomeLayout.APP + it.pkg) }
+        }
+
+        fun label(link: String): String = if (link.startsWith(HomeLayout.APP)) {
+            val pkg = link.removePrefix(HomeLayout.APP)
+            apps.firstOrNull { it.pkg == pkg }?.label ?: pkg
+        } else HomeLink.entries.firstOrNull { it.name == link }?.label(car) ?: link
+
+        fun on(i: HomeItem, now: HomeLayout) = i.tile in now.tiles || i.link in now.links || i.vital in now.vitals
+
+        /** [now] with [item] in [old]'s slot, or the last slot of its kind; and the name of what was there. */
+        fun into(now: HomeLayout, item: HomeItem, old: HomeItem?): Pair<HomeLayout, String>? = when {
+            item.tile != null -> (old?.tile?.let { now.tiles.indexOf(it) } ?: now.tiles.lastIndex).let { i -> now.withTile(i, item.tile) to now.tiles[i].label }
+            item.link != null -> (old?.link?.let { now.links.indexOf(it) } ?: now.links.lastIndex).let { i -> now.withLink(i,
+                item.link) to label(now.links[i]) }
+            item.vital != null -> (old?.vital?.let { now.vitals.indexOf(it) } ?: now.vitals.lastIndex).let { i -> now.withVital(i,
+                item.vital) to now.vitals[i].label }
+            else -> null
+        }
+
+        /** What [next] shows that [now] did not: what took the freed slot. */
+        fun diff(now: HomeLayout, next: HomeLayout): String =
+            (next.tiles - now.tiles.toSet()).map { it.label }.firstOrNull() ?: (next.links - now.links.toSet()).map { label(it) }.firstOrNull()
+                ?: (next.vitals - now.vitals.toSet()).map { it.label }.firstOrNull().orEmpty()
+    }
+}
+
+/** Her words about Home's layout. */
+class HomeReplies(private val lang: Lang) {
+    private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
+    fun put(name: String, old: String) = t("$name is on Home now, in place of $old.", "$name ab Home pe hai, $old ki jagah.")
+    fun removed(name: String, now: String) = t("$name is off Home; $now is in its place.", "$name Home se hat gaya; uski jagah $now hai.")
+    fun already(name: String) = t("$name is already on Home.", "$name pehle se Home pe hai.")
+    fun notOn(name: String) = t("${name.replaceFirstChar { it.uppercase() }} isn't on Home.", "$name Home pe nahi hai.")
+    fun unknown(name: String) = t("I don't know $name as something Home can show.", "$name Home pe dikhane wali cheez nahi lagti.")
+    fun otherKind(old: String, new: String, kind: String) = t("$old is a different kind of slot; $new can only go on Home as a $kind.",
+        "$old alag tarah ka slot hai; $new Home pe sirf $kind ban sakta hai.")
+    fun reset() = t("Home is back to its original layout.", "Home wapas original layout pe hai.")
+    fun alreadyOriginal() = t("Home already has its original layout.", "Home pehle se original layout mein hai.")
+    fun cannot() = t("I can't change Home from here.", "Main yahan se Home nahi badal sakti.")
+}

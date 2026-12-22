@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -85,6 +86,7 @@ fun AppsScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var picking by rememberSaveable { mutableStateOf(false) }       // "Side by side": the next two taps pick the left and right app
     var picked by remember { mutableStateOf<AppEntry?>(null) }
+    BackHandler(enabled = picking) { picking = false; picked = null }       // BACK ends the pick, not the screen
     // The left app of a pick in progress, while it is still installed: one removed meanwhile is un-picked instead of being split with.
     val first = picked?.takeIf { f -> apps.any { it.same(f) } }
     fun tapped(a: AppEntry) {

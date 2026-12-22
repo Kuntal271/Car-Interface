@@ -400,6 +400,18 @@ class ShellDailyTest {
         assertEquals("and the screen stays", "Drive", r.shown)
     }
 
+    /** Behind another app nothing recomposes: she must still know which colours are on (architect, health 3). */
+    @Test fun nightOnThenOffBehindMaps() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        SettingsStore.get(app).update { Settings(spokenAlerts = false, nightLook = NightLook.Never) }
+        val r = rig("Home", noBoot = true)
+        r.toBackground()
+        val a = r.say("turn on night mode"); val s1 = SettingsStore.get(app).flow.value.nightLook
+        r.meg.cancel(); r.idle(400)
+        val b = r.say("turn off night mode"); val s2 = SettingsStore.get(app).flow.value.nightLook
+        assertEquals("he said '$b'", NightLook.Never, s2)
+    }
+
     private companion object {
         const val SETTLE_MS = 400L
         const val QUICK_X = 600f
