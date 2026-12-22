@@ -33,6 +33,7 @@ class TripCheckpointTest {
     private val tripsFile by lazy { dir.newFile("trips.tsv") }
     private val openFile by lazy { java.io.File(dir.root, "trip-open.txt") }
     private val bad = mutableListOf<String>()
+    private var written = 0L
 
     /** The wall clock: a real date, plus the virtual time, plus [jump] (a night, a clock not yet set). */
     private var jump = 0L
@@ -60,7 +61,7 @@ class TripCheckpointTest {
             { s, a -> VehicleRepository(src, simulated = s.source == SourceKind.Simulator, startTrip = a).states() }, trips,
             StandardTestDispatcher(testScheduler),
             recorder = TripRecorder(wallNow = { wall() }, nextId = { wall() }),
-            checkpoints = TripCheckpointStore(openFile) { bad += it }, wallNow = { wall() },
+            checkpoints = TripCheckpointStore(openFile, { bad += it }) { written += it }, wallNow = { wall() },
         )
         life.launch { hub.states.collect { } }                     // a screen watching
         return Process(hub, job, trips)
@@ -167,6 +168,17 @@ class TripCheckpointTest {
         val after = TripCheckpointStore(openFile).read()
         assertEquals("the real adapter's Trip A is untouched by the demo drive", saved.tripA.distanceKm, after?.tripA?.distanceKm ?: -1.0, 0.0)
         assertTrue("no demo trip in the history: ${history()}", history().all { it.distanceKm < 3.1 })
+    }
+
+    @Test fun `a long drive writes about the same each hour, not more and more (guard G-11)`() = drive {
+        start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 60.0 }))
+        val perHour = (1..3).map { written.also { pass(3_600_000L) }.let { before -> written - before } }
+        println("checkpoint characters per hour: $perHour")
+        // every 15 s the whole trip so far was 11 MB over three hours; the third hour now writes about what the first did
+        assertTrue("$perHour", perHour.last() < perHour.first() * 2)
+        assertTrue("$perHour", perHour.sum() < 5_000_000)
+        assertEquals(HUB_MIN, VehicleHub.checkpointEvery(0))
+        assertEquals(3 * HUB_MIN, VehicleHub.checkpointEvery(2 * 3_600_000L + 1))
     }
 
     @Test fun `the hub says a trip is open while driving, after a restart that may drive on, and not once it is over`() = drive {
@@ -292,5 +304,8 @@ class TripCheckpointTest {
         assertNull(TripCheckpointStore.decode(TripCheckpointStore.encode(c).replace("12.5", "-1").lines()))
     }
 
-    private companion object { const val DAY = 1_765_800_000_000L }
+    private companion object {
+        const val DAY = 1_765_800_000_000L
+        const val HUB_MIN = VehicleHub.CHECKPOINT_MS
+    }
 }

@@ -74,7 +74,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         session = SessionRecorder(File(app.filesDir, SessionRecorder.DIR)),
         sessionName = { SessionRecorder.nameFor(System.currentTimeMillis()) },
         // the trip in progress and Trip A, through a kill (ADR-0008 part 4)
-        checkpoints = TripCheckpointStore(File(app.filesDir, "trip-open.txt")) { android.util.Log.w("Cockpit", it) },
+        checkpoints = TripCheckpointStore(File(app.filesDir, "trip-open.txt"), onBad = { android.util.Log.w("Cockpit", it) }),
         wallNow = System::currentTimeMillis,
     )
 

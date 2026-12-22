@@ -57,7 +57,8 @@ Part 4, as built:
 - One small file, `files/trip-open.txt` (`TripCheckpointStore`), not a trip store of its own: a schema version, the wall time it was
   written, the adapter's source key, Trip A's counters, and the open trip as a trip record (the trips file's line format). Written
   through a temporary file that is synced and renamed. A damaged or newer-version file is deleted and logged, never half applied.
-- Written every 15 s of driving (a kill loses at most that much; a few kB a write, about 1 MB an hour at most), at once when a trip
+- Written every 15 s in a trip's first hour, every 30 s in its second, and so on (a kill loses at most that much; each write is
+  the whole trip so far, about 11 kB an hour of it, so a drive writes 1 to 2 MB an hour however long it is: guard G-11), at once when a trip
   ends or the engine goes off (the adapter is Lost), and on the activity's onStop and the Application's onTrimMemory. Always on the
   hub's IO dispatcher, never the main thread. The car team's five-minute checkpoint into the trip history stays as a second line.
 - Read once when the process starts, before the first repository is built. Trip A goes on from the file whatever its age (it resets

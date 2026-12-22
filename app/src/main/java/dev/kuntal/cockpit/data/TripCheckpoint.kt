@@ -24,7 +24,12 @@ data class TripCheckpoint(
  * the old checkpoint or the new one. A file this build cannot read (damaged, or written by a newer schema) is deleted and reported
  * to [onBad], never a crash and never half-applied.
  */
-class TripCheckpointStore(private val file: File, private val onBad: (String) -> Unit = {}) {
+class TripCheckpointStore(
+    private val file: File,
+    private val onBad: (String) -> Unit = {},
+    /** Each write's size in characters: for counting what a long drive writes. */
+    private val onWrite: (Int) -> Unit = {},
+) {
     fun read(): TripCheckpoint? {
         if (!file.isFile) return null
         val c = decode(TextFiles.lines(file))
@@ -32,7 +37,7 @@ class TripCheckpointStore(private val file: File, private val onBad: (String) ->
         return c
     }
 
-    fun write(c: TripCheckpoint): Boolean = TextFiles.write(file, encode(c))
+    fun write(c: TripCheckpoint): Boolean = encode(c).let { text -> onWrite(text.length); TextFiles.write(file, text) }
 
     fun clear() { file.delete() }
 
@@ -113,7 +118,7 @@ object TripJoin {
     }
 
     private fun plus(x: DriveHabits, y: DriveHabits) =
-        DriveHabits(x.hardBrakes + y.hardBrakes, x.hardStarts + y.hardStarts, x.idleSec + y.idleSec, x.fastSec + y.fastSec)
+        DriveHabits(x.hardBrakes + y.hardBrakes, x.hardStarts + y.hardStarts, x.idleSec + y.idleSec, x.fastSec + y.fastSec, x.rpm && y.rpm)
 
     private const val MS_PER_S = 1_000L
     private const val MS_PER_H = 3_600_000.0
