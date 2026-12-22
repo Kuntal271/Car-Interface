@@ -31,6 +31,16 @@ sealed interface MegCommand {
             const val MAX = Int.MAX_VALUE
             /** Half the unit's own scale, worked out by the planner. */
             const val HALF = Int.MAX_VALUE - 1
+            private const val PERCENT = Int.MAX_VALUE - 1_000
+            private const val HUNDRED = 100
+            /** [p] percent of the unit's own scale, worked out by the planner as [HALF] is. */
+            fun percent(p: Int): Int = PERCENT + p.coerceIn(0, HUNDRED)
+            /** [level] on a scale that ends at [max]. */
+            fun onScale(level: Int, max: Int): Int = when (level) {
+                HALF -> max / 2
+                in PERCENT..PERCENT + HUNDRED -> max * (level - PERCENT) / HUNDRED
+                else -> level.coerceIn(0, max)
+            }
         }
     }
     /** Mute ([on]) or unmute: unmuting brings back the level from before the mute, not a guess. */

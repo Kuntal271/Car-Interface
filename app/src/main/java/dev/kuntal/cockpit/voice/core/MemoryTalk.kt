@@ -78,8 +78,16 @@ object Memory {
     fun find(memos: List<Memo>, query: String?): List<Memo> {
         if (query == null) return memos.sortedByDescending { it.atMs }
         val q = keywords(query)
-        return memos.map { it to (keywords(it.text) intersect q).size }.filter { it.second > 0 }
+        return memos.filterNot { own(query) && ofAnother(it.text, q) }.map { it to (keywords(it.text) intersect q).size }.filter { it.second > 0 }
             .sortedWith(compareByDescending<Pair<Memo, Int>> { it.second }.thenByDescending { it.first.atMs }).map { it.first }
+    }
+
+    private fun own(query: String) = query.substringBefore(' ') in setOf("my", "mera", "meri", "mere")
+
+    /** "Priya's birthday" for a question about "my birthday". A note with a "my" of its own ("my car's locker code") is the driver's. */
+    private fun ofAnother(note: String, asked: Set<String>): Boolean {
+        val w = note.lowercase(Locale.US).replace("'s", " s").split(' ').filter { it.isNotEmpty() }
+        return "my" !in w && w.indices.any { i -> i > 0 && w[i] == "s" && w[i - 1] !in STOP && w.drop(i + 1).take(2).any { stem(it) in asked } }
     }
 
     /**

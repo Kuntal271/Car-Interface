@@ -27,6 +27,8 @@ internal object HindiWords {
         "यह" to "yeh", "ये" to "yeh", "इस" to "is", "इसको" to "isko", "इसे" to "ise", "सब" to "sab", "कुछ" to "kuch", "सारे" to "saare",
         "पीछे" to "peeche", "वापस" to "wapas", "जाओ" to "jao", "चलो" to "chalo", "खिड़की" to "khidki", "दरवाज़ा" to "darwaza", "शीशा" to "sheesha",
         "एसी" to "ac", "लाइट" to "light", "पंखा" to "pankha", "गाना" to "gaana", "गाने" to "gaane", "सेटिंग्स" to "settings", "सेटिंग" to "settings",
-        "विंडो" to "window",
+        "विंडो" to "window", "वॉल्यूम" to "volume", "आवाज़" to "awaaz", "आवाज" to "awaaz", "नेविगेशन" to "navigation", "अगला" to "agla", "चलाओ" to "chalao",
+        "बजाओ" to "bajao", "रोको" to "roko", "रोक" to "rok", "पाँच" to "paanch", "पांच" to "paanch", "दस" to "das", "पंद्रह" to "pandrah", "बीस" to "bees",
+        "पच्चीस" to "pachchis", "तीस" to "tees",
     ).associate { (hi, latin) -> plain(hi) to latin }
 }

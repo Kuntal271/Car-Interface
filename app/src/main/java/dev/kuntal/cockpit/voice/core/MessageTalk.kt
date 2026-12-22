@@ -5,6 +5,9 @@ package dev.kuntal.cockpit.voice.core
  * it ready to send: sending it is one tap by the driver (sending by itself needs a permission Play Protect blocks on a sideloaded app).
  */
 
+/** "That is fine", "that works": the message's own first word, not the "that" between a name and the text. */
+private const val NOT_THAT_IS = "(?! (?:is|s|was|will|would|sounds|works|one) )"
+
 /** The phrases. Input is already normalised. */
 object MessagePhrases {
     fun parse(s: String): MegCommand.Message? {
@@ -42,7 +45,7 @@ object MessagePhrases {
     private val RX_EN = Regex(
         "^(tell|message|text|msg|sms|whatsapp|send a message to|send a text to|send a text message to) (?!me |us |a |an |something |anything )(.+)$",
     )
-    private val RX_JOINER = Regex(" (?:saying|that|to say|and say|ki|ke) ")
+    private val RX_JOINER = Regex(" (?:saying|that$NOT_THAT_IS|to say|and say|ki|ke) ")
     /** "WhatsApp kholo", "WhatsApp open karo": the app opened, not a message to someone called "kholo". */
     private val OPEN_WORDS = setOf("kholo", "khol", "open", "dikhao", "chalao", "launch", "start", "karo", "kholiye", "खोलो")
     /** Words of a sentence, never of a contact's name. */
@@ -60,7 +63,7 @@ object MessageText {
     const val MAX_NAME_WORDS = 3
 
     /** "saying", "that", "ki": the word between a name and the text, never part of the text. */
-    private val RX_LEAD_JOINER = Regex("^(?:saying|that|to say|ki|ke)(?: |$)")
+    private val RX_LEAD_JOINER = Regex("^(?:saying|that$NOT_THAT_IS|to say|ki|ke)(?: |$)")
 
     /**
      * The contact a message is for and its text: the longest start of [words] that names a contact. Null when no start names one

@@ -11,6 +11,7 @@ import dev.kuntal.cockpit.data.FileNavLog
 import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavStart
 import dev.kuntal.cockpit.voice.core.ActForms
+import dev.kuntal.cockpit.voice.core.Answers
 import dev.kuntal.cockpit.voice.core.BrainAnswer
 import dev.kuntal.cockpit.voice.core.BrainFacts
 import dev.kuntal.cockpit.voice.core.BrainReply
@@ -254,6 +255,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         }
         val t = ++life.turn
         life.brain.cancel()
+        chats.afterEffects = null                                // the last command's result is no answer to what is asked now
         life.voice.hush()
         life.speaker.prepare()                                   // the voice engine starts while the driver speaks, not at app start
         if (chat) knows.world.refresh()                           // where the car is and the weather, ready by the time she answers
@@ -296,7 +298,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     /** Debug and tests: act as if [text] had been heard. */
     fun inject(text: String) {
-        ++life.turn; life.brain.cancel(); byVoice = false
+        ++life.turn; life.brain.cancel(); chats.afterEffects = null; byVoice = false
         life.voice.hush(); life.wake.pause(); life.speech.stop(); life.callWatch.start(); heard(text)
     }
 
@@ -323,8 +325,9 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             val c = knows.plan(lang); plan = { Compound.then(Planner.answer(q, text, c), rest, c) }
         } else {
             val spoken = LocalGrammar.detectLang(text)              // once: it normalises the whole text
-            val parsed = LocalGrammar.parse(text, spoken)
             val canChat = chat && life.brain.hasKey
+            // "Home or the office?" "Home": her chat's answer, not Cockpit's Home screen
+            val parsed = LocalGrammar.parse(text, spoken).takeUnless { answeringChat && canChat && Answers.bareScreen(text, it?.command) }
             // A wake by voice that led to talk she cannot act on (or chat about) was most likely not for her: she closes silently.
             // Not a command: the brain answers (and acts, through the same grammar). With chat off she says only quick commands work.
             if (!ReplyGate.replies(byVoice, answering = answeringChat, text, parsed?.command, canChat)) { life.close(); return }
@@ -470,7 +473,16 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
      * free, rather than leaving "Calling Mom" as the last word on a call that never rang.
      */
     private fun watchTheCall() {
-        life.main.postDelayed({ if (!life.inCall()) { if (life.canAnnounce) announce("Phone", Replies(Lang.En).callDidNotStart()) } }, CALL_CHECK_MS)
+        val end = SystemClock.uptimeMillis() + CALL_CHECK_MS
+        // Looked at every second, not once at the end: a call that rang and was declined by then did start.
+        fun look() {
+            when {
+                life.inCall() -> Unit
+                SystemClock.uptimeMillis() >= end -> if (life.canAnnounce) announce("Phone", Replies(Lang.En).callDidNotStart())
+                else -> life.main.postDelayed(::look, CALL_LOOK_MS)
+            }
+        }
+        look()
     }
 
     private fun told(out: Outcome.Done, problem: String?, heard: String, lang: Lang, talk: MegChat.Talk?) =
@@ -577,6 +589,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         const val MAX_REASKS = 2
         /** How long after placing a call it must have started (ringing counts) before she says it did not go through. */
         const val CALL_CHECK_MS = 8_000L
+        private const val CALL_LOOK_MS = 1_000L
         const val CALL_POLL_MS = WakeArming.POLL_MS
         /** Chat replies in a row after which she stops reopening the mic by herself. */
         const val MAX_FOLLOW_UPS = 2
