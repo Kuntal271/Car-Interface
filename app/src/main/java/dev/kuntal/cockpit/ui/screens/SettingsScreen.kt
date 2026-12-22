@@ -85,6 +85,7 @@ import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
 
 enum class SettingsPage(val label: String, val icon: Ic) {
+    Ready("Ready to drive", Ic.Check),
     Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Wake("Wake phrases", Ic.Bell), Screen("Screen control", Ic.Grid),
     Notes("Meg's notes", Ic.Chat), Driving("Driving", Ic.Gauge),
     Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car),
@@ -102,7 +103,7 @@ enum class SettingsPage(val label: String, val icon: Ic) {
 
         /** The page Meg opens by its spoken key (voice/core SettingsPhrases: "display", "wake", "meg"...), or null. */
         fun byKey(key: String): SettingsPage? = when (key) {
-            "display" -> Display; "home" -> Home; "meg" -> Meg; "wake" -> Wake; "screen" -> Screen; "notes" -> Notes; "driving" -> Driving
+            "ready" -> Ready; "display" -> Display; "home" -> Home; "meg" -> Meg; "wake" -> Wake; "screen" -> Screen; "notes" -> Notes; "driving" -> Driving
             "connections" -> Connections; "vehicle" -> Vehicle; "about" -> About; else -> null
         }
     }
@@ -111,12 +112,12 @@ enum class SettingsPage(val label: String, val icon: Ic) {
 /** Only categories with something real behind them are listed; the rest of the design's list (Sound, Shortcuts, Storage...) arrives with its feature. */
 @Composable
 fun SettingsScreen(
-    settings: Settings, link: Link, onChange: ((Settings) -> Settings) -> Unit, startPage: SettingsPage = SettingsPage.Display,
+    settings: Settings, link: Link, onChange: ((Settings) -> Settings) -> Unit, startPage: SettingsPage = SettingsPage.Ready,
     meg: MegHooks? = null,
 ) {
     val p = LocalPalette.current
     val pages = SettingsPage.pages(settings.carData)
-    var page by rememberSaveable { mutableStateOf(startPage.takeIf { it in pages } ?: SettingsPage.Display) }
+    var page by rememberSaveable { mutableStateOf(startPage.takeIf { it in pages } ?: SettingsPage.Ready) }
     Box(Modifier.fillMaxSize()) {
         // category list: 340 wide, 76 high rows, selected = solid accent pill
         Box(Modifier.at(24, 80).size(340.dp, 696.dp).card())
@@ -142,6 +143,7 @@ fun SettingsScreen(
 @Composable
 private fun PageBody(page: SettingsPage, settings: Settings, link: Link, onChange: ((Settings) -> Settings) -> Unit, meg: MegHooks?) {
     when (page) {
+        SettingsPage.Ready -> ReadyPage(meg)
         SettingsPage.Display -> DisplayPage(settings, onChange)
         SettingsPage.Home -> HomePage(settings, onChange)
         SettingsPage.Meg -> MegPage(settings, onChange, meg)
