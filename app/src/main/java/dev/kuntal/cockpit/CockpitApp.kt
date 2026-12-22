@@ -467,6 +467,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override val map get() = splitMap.value
         override val records = CockpitRecords(
             { data.trips.all() }, { data.trips.delete(it) }, { data.fuel.all().maxByOrNull { it.atMs }?.id }, { data.fuel.delete(it) },
+            { data.fuel.all().map { it.id } },
         )
         override fun export(trips: List<dev.kuntal.cockpit.data.TripRecord>) { notice = exportTrips(trips) }
     })
@@ -510,6 +511,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override val cockpitScreen get() = vm.settings.flow.value.let { st -> MegCockpit.screen(screen.name, live.value, data, st.speedUnit, st.tempUnit) }
         override val cockpitSettings get() = vm.settings.flow.value.let { MegCockpit.settings(it, ThemeChoices.resolve(it.theme).name) }
         override fun cockpit(act: dev.kuntal.cockpit.voice.core.CockpitAct) = acts.run(act)
+        override val lastRecord = acts.lastRecord
         override val soundFrom get() = soundFrom(data.media)
         override fun endMapsRoute() = NavWatch.endRoute()
         override val reversing get() = rearViewStays()

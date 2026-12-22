@@ -111,6 +111,8 @@ interface MegHost : MegCarHost {
     val askMicrophone: (() -> Boolean)? get() = null
     /** The rear view shows and the car is in reverse: she takes no screen in front of it. */
     val reversing: Boolean get() = false
+    /** The newest fill-up's (true) or trip's id in the cockpit's logs, or null: "delete my last trip" asks about that one. */
+    val lastRecord: ((Boolean) -> Long?)? get() = null
 }
 
 /**

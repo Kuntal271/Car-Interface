@@ -99,6 +99,8 @@ sealed interface MegCommand {
     // ---- every setting and Home's layout by voice (team meg, PrefTalk.kt / HomeTalk.kt) ----
     /** A setting of [PrefTable] ([key]) set to its option [option] ("switch to miles", "chat band karo"). */
     data class SetPref(val key: String, val option: String) : MegCommand
+    /** "Raise the redline a bit", "engine sound thoda kam karo": the setting [key] [by] steps up (+) or down (-) from where it is. */
+    data class StepPref(val key: String, val by: Int) : MegCommand
     /** "What is the clock set to", "is chat on": the setting [key] as it is now. */
     data class AskPref(val key: String) : MegCommand
     /** Home's layout: put [what] on Home, take it off, put [with] in its place, or back to the original ([HomeOp]). */

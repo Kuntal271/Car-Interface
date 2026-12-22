@@ -35,7 +35,7 @@ object PrefPhrases {
         val name = strip(m.groupValues[1])
         val pinned = m.groupValues.getOrNull(2).orEmpty().isNotBlank() || name.endsWith(" format") || name.endsWith(" unit")
         if (name in NOT_ALONE && !pinned) return null
-        return PrefTable.ALL.firstOrNull { spec -> name in spec.names }?.let { MegCommand.AskPref(it.key) }
+        return PrefTable.ALL.firstOrNull { spec -> spec.shown() && name in spec.names }?.let { MegCommand.AskPref(it.key) }
     }
 
     private fun set(said: String): MegCommand? {
@@ -53,7 +53,7 @@ object PrefPhrases {
     }
 
     /** A setting named at the start or end, and exactly one of its choices for the rest. */
-    private fun named(s: String, implied: String?): MegCommand? = PrefTable.ALL.firstNotNullOfOrNull { spec ->
+    private fun named(s: String, implied: String?): MegCommand? = PrefTable.ALL.filter { it.shown() }.firstNotNullOfOrNull { spec ->
         spec.names.sortedByDescending { it.length }.firstNotNullOfOrNull { name ->
             restOf(s, name)?.let { rest -> joins(rest).ifEmpty { implied } }
                 ?.let { want -> spec.options.firstOrNull { want in it.words } }?.let { MegCommand.SetPref(spec.key, it.id) }
@@ -71,7 +71,7 @@ object PrefPhrases {
     /** "Switch to miles", "fahrenheit please": a choice only one setting has, said without the setting. */
     private fun alone(s: String): MegCommand? {
         val want = joins(s).takeUnless { it in NOT_ALONE_WORDS } ?: return null
-        val hits = PrefTable.ALL.filter { it.alone }.flatMap { spec -> spec.options.filter { want in it.words }.map { spec to it } }
+        val hits = PrefTable.ALL.filter { it.alone && it.shown() }.flatMap { spec -> spec.options.filter { want in it.words }.map { spec to it } }
         return hits.singleOrNull()?.let { (spec, o) -> MegCommand.SetPref(spec.key, o.id) }
     }
 

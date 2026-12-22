@@ -21,6 +21,11 @@ sealed interface CockpitAct {
     data class ExportTrips(val all: Boolean) : CockpitAct
     data object DeleteLastTrip : CockpitAct
     data object DeleteLastFill : CockpitAct
+    /**
+     * The trip or fill-up she asked about, by its id, once the driver said yes (team meg). A drive saved or a fill logged between her
+     * question and the yes is newer, so "the last one" at the yes would be the wrong record (qa-monkey round 2, finding 12).
+     */
+    data class DeleteRecord(val fill: Boolean, val id: Long) : CockpitAct
     /** The unit's own camera apps: "dashcam", "camera" (the rear view). */
     data class Camera(val what: String) : CockpitAct
     /** Wi-Fi, Bluetooth or the hotspot on or off, or its page of Android's settings when [on] is null. */

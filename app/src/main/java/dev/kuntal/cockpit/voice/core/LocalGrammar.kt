@@ -89,9 +89,12 @@ object LocalGrammar {
 
     /** Commands about the car and the player, tried first: their phrases are fixed and must never become a search. */
     private fun controls(s: String): MegCommand? =
-        CANCEL(s) ?: PrefPhrases.parse(s) ?: HomePhrases.parse(s) ?:                // settings and Home's layout, exact matches only
+        CANCEL(s) ?: prefs(s) ?:
             spelled(s, ::stopNavigation) ?: addStop(s) ?: spelled(s, VolumePhrases::parse) ?: spelled(s, ::media) ?: control(s) ?:
             showApp(s) ?: talk(s) ?: goHome(s) ?: openScreen(s) ?: cockpitCommand(s)
+
+    /** Team meg: a setting or Home's layout. */
+    private fun prefs(s: String): MegCommand? = PrefPhrases.parse(s) ?: HomePhrases.parse(s) ?: PrefRules.parse(s)
 
     /**
      * The phrase books of the car, the service log, driving, notes, messages and split view. Notes and messages come before the

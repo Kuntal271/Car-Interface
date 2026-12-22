@@ -42,7 +42,7 @@ class PrefPhrasesTest {
     @Test fun everyChoiceOfEverySettingIsReachableByItsNames() {
         val wrong = mutableListOf<String>()
         var tried = 0
-        for (spec in PrefTable.ALL) for (o in spec.options) {
+        for (spec in PrefTable.ALL.filter { it.shown() }) for (o in spec.options) {          // a row the build hides is not hers to set
             var reached = 0
             for (name in spec.names) for (w in o.words) for (f in spokenForms(name, w)) {
                 if (skipped(spec, name, w, f)) continue
@@ -167,12 +167,10 @@ class PrefPhrasesTest {
     }
 
     @Test fun megsChatAndVoiceWithTheApostrophe() {
-        // BUG (reported): expected SetPref("chat", "off") / SetPref("voice", "simran"). "Meg's chat off" normalises to "meg s chat off";
-        // the leading "meg" is stripped as a wake word, leaving "s chat off".
-        assertNull(cmd("Meg's chat off"))
-        assertNull(cmd("Meg's voice Simran"))
-        // BUG (reported, doubtful match): expected SetPref("voice", "phone"), not a call to "s voice"
-        assertEquals(MegCommand.Call("s voice"), cmd("Meg's voice phone kar do"))
+        // Fixed (QA's report): the word rules read "s chat off" as chat off, whatever the wake word left of "Meg's"
+        assertEquals(MegCommand.SetPref("chat", "off"), cmd("Meg's chat off"))
+        assertEquals(MegCommand.SetPref("voice", "simran"), cmd("Meg's voice Simran"))
+        assertEquals(MegCommand.SetPref("voice", "phone"), cmd("Meg's voice phone kar do"))
     }
 
     @Test fun questionsAskTheSettingAsItIs() {
@@ -218,7 +216,9 @@ class PrefPhrasesTest {
 
     @Test fun nameOrChoiceAloneDoesNothing() {
         for (said in listOf("clock", "standby", "chat", "voice", "monika", "simran", "sport", "always", "never", "sunset", "headlights", "24", "12",
-            "10 minutes", "use simulator", "use bluetooth", "enable", "disable", "turn on engine sound", "night mode")) {
+            "10 minutes", "use bluetooth", "enable", "disable", "night mode")) {
+            // "use simulator" and "turn on engine sound" are understood now: the voice tester's phrases ask for them
+            // (control-phrases.tsv: "turn on the simulator", "turn on the engine sound")
             assertTrue("$said -> ${cmd(said)}", cmd(said) !is MegCommand.SetPref)
         }
     }

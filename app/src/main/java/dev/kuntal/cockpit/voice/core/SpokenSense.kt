@@ -24,7 +24,7 @@ internal object Negation {
      */
     fun meansIt(c: MegCommand): Boolean = when (c) {
         MegCommand.Cancel, is MegCommand.Message, is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget, is MegCommand.ScreenSwitch,
-        is MegCommand.SetPref -> true
+        is MegCommand.SetPref, is MegCommand.StepPref -> true
         is MegCommand.Control -> c.ctl == MediaCtl.Like(false)
         else -> false
     }

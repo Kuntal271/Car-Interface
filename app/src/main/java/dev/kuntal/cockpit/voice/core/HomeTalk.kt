@@ -16,33 +16,54 @@ enum class HomeOp { Put, Remove, Replace, Reset }
  * she says what it replaced.
  */
 object HomePhrases {
-    private const val HOME = "(?:the )?home(?: screen)?"
+    private const val HOME = "(?:the |my )?home(?: screen| page)?"
+    private const val KIND = "(?: tile| shortcut| app| reading| ka shortcut| ki tile| ka tile)?"
+    private const val HI_PUT = "(?:daal do|dalo|daalo|lagao|laga do|rakho|rakh do|add karo|add kar do|dikhao|chahiye)"
+    private const val HI_OFF = "(?:hatao|hata do|nikalo|nikal do|remove karo|remove kar do)"
+    private const val NTH = "(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|pehla|pehli|pahla|pahli|dusra|doosra|dusri|doosri|teesra|teesri)"
     private val PUT = listOf(
-        Regex("^(?:put|add|pin|show|place) (.+?) (?:on|to|onto) $HOME$"),
-        Regex("^(.+?) (?:ko )?home(?: screen)? (?:pe|par|mein|me) (?:daal do|dalo|daalo|lagao|laga do|rakho|rakh do|add karo|add kar do)$"),
+        Regex("^(?:put|add|pin|show|place|keep|i want) (.+?)$KIND (?:on|to|onto|in) $HOME$"),
+        Regex("^(?:add|pin|put|create)(?: a| an| the)? (.+?) (?:tile|shortcut)$"),
+        Regex("^(.+?)$KIND (?:ko )?home(?: screen)? (?:pe|par|mein|me) $HI_PUT$"),
+        Regex("^home(?: screen)? (?:pe|par|mein|me) (.+?)$KIND $HI_PUT$"),
     )
     private val REMOVE = listOf(
-        Regex("^(?:remove|take|delete|hide|drop) (.+?) (?:from|off|off of) $HOME$"),
-        Regex("^(.+?) (?:ko )?home(?: screen)? se (?:hatao|hata do|nikalo|nikal do|remove karo|remove kar do)$"),
+        Regex("^(?:remove|take|delete|hide|drop) (.+?)$KIND (?:from|off|off of) $HOME$"),
+        Regex("^(?:remove|delete|hide|drop)(?: the)? (.+?) (?:tile|shortcut)$"),
+        Regex("^(.+?)$KIND (?:ko )?home(?: screen)? se $HI_OFF$"),
+        Regex("^home(?: screen)? se (.+?)$KIND $HI_OFF$"),
     )
-    private val REPLACE = Regex("^(?:replace|swap|change) (.+?) (?:with|for|to) (.+?) on $HOME$")
+    private val REPLACE = Regex("^(?:replace|swap|change) (.+?) (?:with|for|to|and) (.+?) on $HOME$")
     private val INSTEAD = Regex("^(?:put|show) (.+?) (?:instead of|in place of) (.+?)(?: on $HOME)?$")
+    /** "Change the first tile to Last trip", "make the second shortcut Phone": a slot by its place. */
+    private val SLOT = Regex("^(?:change|make|set|replace|switch)(?: the)? $NTH (tile|shortcut)(?: on $HOME)?(?: to| with| into| as)? (.+)$")
     private val RESET = setOf(
         "reset home", "reset the home screen", "reset home screen", "reset my home screen", "home screen reset karo", "home reset karo",
         "original home layout", "put home back", "home layout reset", "default home screen", "restore home", "restore the home screen",
     )
+    private val RESET_RX = Regex("^(?:put |set |make )?$HOME (?:back )?(?:to )?(?:the |its )?(?:default|original|normal)(?: layout)?$|" +
+        "^$HOME (?:ko )?pehle jaisa (?:kar do|karo|kar dijiye)$|^(?:reset|restore) $HOME(?: layout)?(?: to default)?$")
 
     fun parse(text: String): MegCommand? {
-        val s = PrefWords.norm(text)
-        return if (s in RESET) MegCommand.EditHome(HomeOp.Reset) else edit(s)
+        val s = PrefWords.norm(HindiWords.latin(text))
+        return if (s in RESET || RESET_RX.matches(s)) MegCommand.EditHome(HomeOp.Reset) else edit(s)
     }
 
     private fun edit(s: String): MegCommand? =
         INSTEAD.matchEntire(s)?.let { MegCommand.EditHome(HomeOp.Replace, it.groupValues[2], it.groupValues[1]) }
+            ?: SLOT.matchEntire(s)?.let { m -> m.destructured.let { (nth, kind, with) -> slot(nth, kind, with) } }
             // Only "replace ... on Home": a bare "replace X with Y" is not Home's to take.
             ?: REPLACE.matchEntire(s)?.let { MegCommand.EditHome(HomeOp.Replace, it.groupValues[1], it.groupValues[2]) }
             ?: PUT.firstNotNullOfOrNull { it.matchEntire(s) }?.let { MegCommand.EditHome(HomeOp.Put, it.groupValues[1]) }
             ?: REMOVE.firstNotNullOfOrNull { it.matchEntire(s) }?.let { MegCommand.EditHome(HomeOp.Remove, it.groupValues[1]) }
+
+    private fun slot(nth: String, kind: String, with: String): MegCommand =
+        MegCommand.EditHome(HomeOp.Replace, "${HomePlan.SLOT}$kind:${ORDINAL.indexOfFirst { nth in it }}", with)
+
+    private val ORDINAL = listOf(
+        setOf("first", "1st", "pehla", "pehli", "pahla", "pahli"), setOf("second", "2nd", "dusra", "doosra", "dusri", "doosri"),
+        setOf("third", "3rd", "teesra", "teesri"), setOf("fourth", "4th"), setOf("fifth", "5th"),
+    )
 }
 
 /** One thing Home can show: a big [tile], a [link] (a screen or an app), or a [vital] reading; [name] as she says it. */
@@ -50,6 +71,9 @@ data class HomeItem(val name: String, val tile: HomeTile? = null, val link: Stri
 
 /** What a Home layout change comes to, worked out from the layout as it is. Pure: the change itself is [Effect.SetHome]. */
 object HomePlan {
+    /** What a slot by its place is said as ([HomePhrases]): "#tile:0", the first tile. */
+    const val SLOT = "#"
+
     fun plan(cmd: MegCommand.EditHome, home: HomeLayout?, car: Boolean, apps: List<AppEntry>, lang: Lang): Outcome {
         val r = HomeReplies(lang)
         val now = home?.normalised(car) ?: return Outcome.Say(r.cannot())
@@ -85,8 +109,15 @@ object HomePlan {
     }
 
     private fun replace(cmd: MegCommand.EditHome, now: HomeLayout, names: Names, r: HomeReplies): Outcome {
-        val old = names.find(cmd.what.orEmpty(), now)?.takeIf { names.on(it, now) } ?: return Outcome.Say(r.notOn(cmd.what.orEmpty()))
-        val new = names.find(cmd.with.orEmpty()) ?: return Outcome.Say(r.unknown(cmd.with.orEmpty()))
+        val a = names.find(cmd.what.orEmpty(), now)?.takeIf { names.on(it, now) }
+        // "swap Service and Radio": whichever of the two is on Home gives way to the other
+        val b = if (a == null) names.find(cmd.with.orEmpty(), now)?.takeIf { names.on(it, now) } else null
+        val (old, newSaid) = when {
+            a != null -> a to cmd.with.orEmpty()
+            b != null -> b to cmd.what.orEmpty()
+            else -> return Outcome.Say(r.notOn(cmd.what.orEmpty().takeUnless { it.startsWith(SLOT) } ?: "that"))
+        }
+        val new = names.find(newSaid) ?: return Outcome.Say(r.unknown(newSaid))
         val next = names.into(now, new, old)?.first?.takeIf { names.kind(old) == names.kind(new) }
         return if (next == null) Outcome.Say(r.otherKind(old.name, new.name, names.kind(new)))
             else Outcome.Done(listOf(Effect.SetHome(next)), r.put(new.name, old.name))
@@ -98,7 +129,9 @@ object HomePlan {
 
         /** [said] as one of Home's items; with [now], what Home shows first (a name both a tile and a shortcut have). */
         fun find(said: String, now: HomeLayout? = null): HomeItem? {
-            val w = PrefWords.norm(said).removePrefix("the ").removeSuffix(" tile").removeSuffix(" shortcut").removeSuffix(" app")
+            if (said.startsWith(SLOT)) return now?.let { slot(said.removePrefix(SLOT), it) }
+            val w = PrefWords.norm(said).removePrefix("the ").removePrefix("a ").removePrefix("an ").removeSuffix(" tile").removeSuffix(" shortcut")
+                .removeSuffix(" app").replace("dashcam", "dash cam")
             val tile = HomeTile.choices(car).firstOrNull { PrefWords.norm(it.label) == w || PrefWords.norm(it.name) == w }
             val link = HomeLink.choices(car).firstOrNull { PrefWords.norm(it.label(car)) == w || PrefWords.norm(it.name) == w }
             val vital = HomeVital.entries.firstOrNull { PrefWords.norm(it.label) == w }
@@ -107,6 +140,13 @@ object HomePlan {
                     vital = it) },
             )
             return items.firstOrNull { now != null && on(it, now) } ?: items.firstOrNull() ?: app(w, now)
+        }
+
+        /** "tile:0": what the first tile is now. */
+        private fun slot(at: String, now: HomeLayout): HomeItem? {
+            val i = at.substringAfter(':').toIntOrNull() ?: return null
+            return if (at.startsWith("tile")) now.tiles.getOrNull(i)?.let { HomeItem(it.label, tile = it) }
+                else now.links.getOrNull(i)?.let { HomeItem(label(it), link = it) }
         }
 
         private fun app(w: String, now: HomeLayout?): HomeItem? {
