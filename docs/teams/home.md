@@ -298,6 +298,26 @@ takes the window focus from Cockpit (the S24's multi-resume). Not changed, outsi
 Maps), `source/ScreenService.kt`, `ui/screens/SettingsScreen.kt` (Bluetooth), `ui/screens/ScreenControlPage.kt` and `MegEffects.kt` still
 start plainly. Each is a one-line swap to `AppStarts.start(ctx, intent)`.
 
+## Drive findings, design review, the real cover
+
+- **Drive finding 6**: without notification access Home's media card says "Allow music access" (its button opens Android's page),
+  never "Nothing playing" while a song may be playing. **7**: while a route runs on the open map, the Maps tile names the place and
+  the minutes left ("Finding the route", "Finding a new route" as they happen). When Google Maps guides instead, the tile shows its
+  next turn. It recomposes only when those words change, not on every GPS fix. **9**: after the first fill-up the Mileage tile
+  says "1 fill-up logged · Next gives km/L". The tester's three tests run here unchanged in `DriveWeekHomeTest` (with
+  `DriveWeekRig` taken from claude/team-qa-drive).
+- **Design 2**: the S24's letterbox bars carry the canvas's own gradient and glows past its edge (`FramePaint` in Theme.kt), so there
+  is no seam. **4**: Lite's header greets by the hour ("Good morning" ... "Drive safe tonight") instead of repeating the Speed and
+  Trip A cards. **7**: Lite's default shortcuts no longer repeat the dock: Service, YouTube Music, Google Maps, YouTube, WhatsApp.
+  An app that is not installed shows "Not installed" and its tap opens Settings > Home. That is a choice of apps the PM may want to
+  change. Dash cam was left out because Lite has none.
+- **PM 5**: Home shows the cover the player sent with this track, the placeholder without one, and never the last song's after a
+  skip (`NowPlaying.art`, compared by identity, so a position tick changes nothing). With nothing playing, the line reads "Any music
+  app, or ask Meg" (it said "Bluetooth, USB or radio", none of which this build plays itself).
+
+Touched outside my area: `source/OpenMaps.kt` (`running(ctx)` and a `built` counter, so Home reads a route without starting the map
+engine), `data/HomeContent.kt` / `HomeLayout.kt` (mine), `ui/theme/Theme.kt` (DesignCanvas, as asked).
+
 ## What is still weak
 
 - Meg's panel over other apps and the run overlay are tested in Robolectric only: background mic, touch pass-through on the S24

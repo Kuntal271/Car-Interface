@@ -15,6 +15,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import dev.kuntal.cockpit.data.Artwork
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableStateOf
@@ -378,6 +383,18 @@ private fun MediaCard(
     }
 }
 
+/** The cover the player sent with this track, as on the Media screen; the drawn placeholder without one (or one Android refuses). */
+@Composable
+private fun HomeCover(art: Artwork?, modifier: Modifier) {
+    val image = remember(art) {
+        art?.let { a ->
+            runCatching { android.graphics.Bitmap.createBitmap(a.argb, a.width, a.height, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull()
+        }?.asImageBitmap()
+    }
+    if (image == null) AlbumArt(modifier)
+    else Image(image, contentDescription = null, modifier.clip(RoundedCornerShape(22.dp)), contentScale = ContentScale.Crop)
+}
+
 /** Cockpit Lite's header: a greeting for the time of day, looked at once a minute (India's hour starts at :30 UTC). */
 @Composable
 private fun LiteGreeting() {
@@ -397,7 +414,8 @@ private fun NothingPlaying(openMedia: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         AlbumArt(Modifier.at(44, 152).size(270.dp).graphicsLayer { alpha = .35f })
         Txt("Nothing playing", 56, 56, p.text, Modifier.width(346.dp).baselineAt(338, 240), cond, FontWeight.SemiBold)
-        Txt("Bluetooth, USB or radio", 26, 26, p.dim, Modifier.width(346.dp).baselineAt(338, 284), cond, FontWeight.SemiBold)
+        // what this build really plays: any player's session (YouTube Music, Spotify...), or a song asked of Meg; no radio or USB of its own
+        Txt("Any music app, or ask Meg", 26, 26, p.dim, Modifier.width(346.dp).baselineAt(338, 284), cond, FontWeight.SemiBold)
         Row(
             Modifier.at(338, 342).size(346.dp, 80.dp).roundBtn(primary = true).tap(openMedia),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
@@ -437,7 +455,7 @@ private fun PlayingCard(m: NowPlaying, openMedia: () -> Unit, onPrev: () -> Unit
     val cond = CockpitFonts.Condensed
     val fits = rememberFit()
     Box(Modifier.fillMaxSize()) {
-        AlbumArt(Modifier.at(44, 152).size(270.dp))
+        HomeCover(m.art, Modifier.at(44, 152).size(270.dp))
         Row(
             Modifier.at(338, 152).size(187.dp, 40.dp).pill(fill = p.blue.copy(alpha = .30f), border = Color.Transparent),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,

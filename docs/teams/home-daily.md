@@ -42,3 +42,9 @@ Daylight), and a font-size or configuration change in the middle of a screen.
 | 29 | Cockpit offers "Display over other apps"; the driver ignores it and taps Home | Home answers the tap; the small card goes by itself and may come back after the next blocked start | `DailyNoBlockerTest.theDisplayOverOtherAppsOfferLeavesTheScreenLiveAndGoesByItself`, `DailyFrontAccessTest.aTapBesideTheCardReachesTheScreenUnderIt` |
 | 30 | "Hey Meg" and, while she listens, tap the status bar | The quick panel opens and she keeps listening; a tap on her caption closes her | `DailyNoBlockerTest.megListeningLeavesTheScreenAboveHerCaptionLive` |
 | 31 | A pop-up window over Cockpit, then "Hey Meg" | Her panel shows over the pop-up and Cockpit's caption under it goes: one of her | `DailyNoBlockerTest.withAPopUpOverCockpitHerPanelShowsOverItAndNeverTwoOfHer` |
+| 32 | First morning: a song plays, notification access not given yet | Home's card says "Allow music access" and its button opens Android's page, not "Nothing playing" | `DriveWeekHomeTest.withoutAccessHomeDoesNotSayNothingIsPlaying` |
+| 33 | On the way to Toit, a look at Home | The Maps tile names Toit and the minutes left (or Google Maps' next turn) instead of "Where to?" | `DriveWeekHomeTest.homeKnowsThatARouteIsRunning`, `HomeRouteTileTest` |
+| 34 | First fuel stop, 30 L logged, Lite | "1 fill-up logged, Next gives km/L", not "No fill-ups yet" | `DriveWeekHomeTest.theFirstFillUpIsNotNoFillUps` |
+| 35 | Lite's Home in the evening | "Good evening" in the header; the shortcuts do not repeat the dock | `DriveWeekHomeTest.liteHomeGreetsInsteadOfRepeatingTheCards`, `LiteSettingsTest` |
+| 36 | A song with its cover, then the next one without | The real cover on Home, then the placeholder (never the last song's) | `HomeCoverTest` |
+| 37 | Cockpit on the S24 (wider than 16:10) | The side bars carry the background on: no seam at the canvas edge | `LetterboxTest` |

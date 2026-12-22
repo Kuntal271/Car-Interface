@@ -9,6 +9,8 @@ data class NowPlaying(
     val elapsedSec: Int,
     val durationSec: Int,
     val playing: Boolean,
+    /** The cover sent with this track (null: the drawn placeholder). Compared by identity, so a position tick changes nothing. */
+    val art: Artwork? = null,
 ) {
     val progress: Double get() = progress(elapsedSec, durationSec)
 

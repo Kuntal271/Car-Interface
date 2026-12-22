@@ -793,7 +793,8 @@ private fun HomeRoute(
     val playing = remember(media) { media?.state ?: MutableStateFlow<MediaState?>(null) }.collectAsStateWithLifecycle()
     // The card's text and buttons change with the track or play / pause only: the position (once a second) is left out here and read
     // by the live layer through [elapsed], so a tick redraws two leaves instead of recomposing Home and re-recording its static layer.
-    val track by remember { derivedStateOf { playing.value?.nowPlaying?.copy(elapsedSec = 0) } }
+    // with the cover sent with this very track: a new track without one shows the placeholder, never the last song's cover
+    val track by remember { derivedStateOf { playing.value?.let { s -> s.nowPlaying?.copy(elapsedSec = 0, art = s.art) } } }
     // A route on the open map or in Google Maps: the Maps tile names it instead of asking "Where to?". Only a change of what the tile
     // says recomposes Home (the minutes left), not every GPS fix.
     val ctx = LocalContext.current
