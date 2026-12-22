@@ -62,15 +62,15 @@ class PrefSpec(
 
 private fun opt(id: String, label: String, vararg words: String) = PrefOption(id, (words.toList() + label).map { PrefWords.norm(it) }.distinct(), label)
 private val ON = opt("on", "on", "on", "chalu", "chaalu", "enabled", "enable", "start", "shuru", "activate")
-private val OFF = opt("off", "off", "off", "band", "bandh", "disabled", "disable", "stop", "hatao", "hata", "remove", "deactivate")
+private val OFF = opt("off", "off", "off", "band", "bandh", "disabled", "disable", "stop", "hatao", "hata", "remove", "deactivate", "hide")
 private fun onOff(get: (Settings) -> Boolean, set: (Settings, Boolean) -> Settings): Triple<List<PrefOption>, (Settings) -> String, (Settings,
     String) -> Settings> =
     Triple(listOf(ON, OFF), { s -> if (get(s)) "on" else "off" }, { s, id -> set(s, id == "on") })
 
-private fun switch(key: String, say: String, names: List<String>, carOnly: Boolean = false, also: String = "", get: (Settings) -> Boolean,
-    set: (Settings, Boolean) -> Settings): PrefSpec {
+private fun switch(key: String, say: String, names: List<String>, carOnly: Boolean = false, also: String = "", ruleNames: List<String> = emptyList(),
+    get: (Settings) -> Boolean, set: (Settings, Boolean) -> Settings): PrefSpec {
     val (o, r, w) = onOff(get, set)
-    return PrefSpec(key, names, say, o, r, w, carOnly, also = also, onId = "on", offId = "off")
+    return PrefSpec(key, names, say, o, r, w, carOnly, also = also, onId = "on", offId = "off", ruleNames = ruleNames)
 }
 
 // The ranges Settings > Vehicle allows (Settings.sanitized clamps to the same), in its steps.
@@ -100,19 +100,23 @@ object PrefTable {
                 "military time"), opt("H12", "12-hour", "12 hour", "12 hours", "12 hr", "12", "am pm", "twelve hour", "12 ghante", "ampm")),
             { it.clock.name }, { s, id -> s.copy(clock = ClockFormat.valueOf(id)) }, also = "time format ghadi ghanta", loose = setOf("railway", "ampm")),
         PrefSpec("motion", listOf("motion", "animations", "animation", "reduce motion"), "motion",
-            listOf(opt("Full", "full", "on", "normal", "chalu"), opt("Reduced", "reduced", "off", "less", "minimal", "reduce", "band")),
+            listOf(opt("Full", "full", "on", "normal", "chalu"), opt("Reduced", "reduced", "off", "less", "minimal", "reduce", "band",
+                "stop", "hide", "hatao", "disable")),
             { it.motion.name }, { s, id -> s.copy(motion = MotionMode.valueOf(id)) }, onId = "Full", offId = "Reduced"),
         PrefSpec("speed", listOf("speed unit", "speed units", "distance unit", "distance units", "units", "unit"), "speed",
             listOf(opt("KMH", "in km/h", "km/h", "kmh", "km h", "kilometres", "kilometers", "km", "metric", "kilometre", "kilometer",
-                "kilometres per hour", "kilometers per hour", "km per hour"), opt("MPH",
+                "kilometres per hour", "kilometers per hour", "km per hour", "kmph"), opt("MPH",
                 "in miles", "miles", "mph", "miles per hour", "mile", "imperial")),
-            { it.speedUnit.name }, { s, id -> s.copy(speedUnit = SpeedUnit.valueOf(id)) }, alone = true, also = "speed speedometer distance"),
+            { it.speedUnit.name }, { s, id -> s.copy(speedUnit = SpeedUnit.valueOf(id)) }, alone = true, also = "speed speedometer distance",
+            ruleNames = listOf("speed", "distance")),
         PrefSpec("pressure", listOf("pressure unit", "pressure units", "tyre pressure unit", "pressure"), "pressure",
             listOf(opt("BAR", "in bar", "bar"), opt("PSI", "in psi", "psi"), opt("KPA", "in kPa", "kpa", "kilopascal", "kilopascals")),
-            { it.pressureUnit.name }, { s, id -> s.copy(pressureUnit = PressureUnit.valueOf(id)) }, alone = true, also = "tyre tire tyres tires pressure"),
+            { it.pressureUnit.name }, { s, id -> s.copy(pressureUnit = PressureUnit.valueOf(id)) }, alone = true, also = "tyre tire tyres tires pressure",
+            ruleNames = listOf("tyre pressure", "tire pressure", "pressure")),
         PrefSpec("temp", listOf("temperature unit", "temperature units", "temp unit", "temperature"), "temperature",
             listOf(opt("C", "in Celsius", "celsius", "centigrade", "degrees celsius"), opt("F", "in Fahrenheit", "fahrenheit", "degrees fahrenheit")),
-            { it.tempUnit.name }, { s, id -> s.copy(tempUnit = TempUnit.valueOf(id)) }, alone = true, also = "temperature temp degrees"),
+            { it.tempUnit.name }, { s, id -> s.copy(tempUnit = TempUnit.valueOf(id)) }, alone = true, also = "temperature temp degrees",
+            ruleNames = listOf("temperature")),
         switch("splash", "the start-up splash", listOf("start up splash", "startup splash", "splash", "splash screen", "boot splash", "start up screen",
             "start splash"), also = "screen boot at", get = { it.bootSplash }, set = { s, v -> s.copy(bootSplash = v) }),
         PrefSpec("standby", listOf("standby", "standby time", "screen standby", "standby timer", "clock screen", "clock after"), "standby",
@@ -134,12 +138,14 @@ object PrefTable {
     )
 
     private fun voice() = listOf(
-        switch("chat", "chat", listOf("chat", "meg chat", "your chat", "meg s chat"), get = { it.megChat }, set = { s, v -> s.copy(megChat = v) }),
+        switch("chat", "chat", listOf("chat", "meg chat", "your chat", "meg s chat"), also = "only quick commands", get = { it.megChat }, set = { s,
+            v -> s.copy(megChat = v) }),
         switch("alerts", "spoken alerts", listOf("spoken alerts", "car alerts", "voice alerts", "alerts", "alert", "warnings", "car warnings",
-            "spoken warnings", "warning"), also = "telling tell bolna bolo speak saying car spoken", get = { it.spokenAlerts }, set = { s,
+            "spoken warnings", "warning"), also = "telling tell bolna bolo bola speak saying car spoken gaadi", get = { it.spokenAlerts }, set = { s,
             v -> s.copy(spokenAlerts = v) }),
         switch("routines", "usual trips", listOf("usual trips", "usual trip", "trip suggestions", "routines", "routine trips", "route suggestions",
-            "suggesting where i am going", "suggestions"), also = "suggesting suggest offers where going", get = { it.megRoutines },
+            "suggesting where i am going", "suggestions"), also = "suggesting suggest offers where going", ruleNames = listOf("suggest routes",
+                "suggest route", "suggest trips"), get = { it.megRoutines },
             set = { s, v -> s.copy(megRoutines = v) }),
         PrefSpec("voice", listOf("voice", "your voice", "meg s voice", "meg voice", "awaaz", "aawaz", "awaz"), "my voice",
             CloudVoices.ALL.map { opt(it.key, it.name, it.name, it.key) } + opt(CloudVoices.PHONE, "the phone's voice", "phone", "phone voice",

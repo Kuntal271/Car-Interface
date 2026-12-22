@@ -539,6 +539,20 @@ Left as they are, and pinned by tests:
 **Health 2, 4, 5, 7 and qa-drive 20, 21, 23**: see the commits; the shell's halves (touch launches cancel `ComeBack`, the map's typed
 search during a call, the app asking for the microphone) are the lead's.
 
+### Round 4 of qa-voice (8dbec98)
+- On the second unseen set (`control-phrases-unseen-2.tsv`), by the grammar alone: 84 of 100 controls are right, up from 35. All
+  35 settings and 15 Home lines land. 1 trap of 50 is taken, and it is not hers ("bandh aankhein sunao" is closed by ClosePhrases).
+  The 15 left are back, brightness and close phrasings in the cockpit's phrase books.
+- `Remarks`: a cockpit control with a remark around it ("it's glaring dim the display", "i pressed the wrong thing go back"). After
+  two or more words of remark it must start with a command verb, it may end with one more word ("ab", "please"), and never in a
+  question or a "don't".
+- v50: `PrefAsks` (in ChatAsks): she asks first before the model changes her chat, voice, hearing, wake phrases or the data source.
+  The driver's own words for that setting need no question.
+- v51, v53: "midnight look laga do" sets the theme; Home takes "X ki jagah Y", "wala tile", "default home layout", "get X off my home
+  screen", and a verbless "drive score on home" (only for Home's own items).
+- v52: the model's "setting" form is written from the table (`PrefForms`); only phrases that parse back to the same choice are
+  listed, and `PrefFormsTest` checks every alternative of every form.
+
 ### Still weak
 - "Spoken alerts is now off": her setting sentences use "is" for plural names.
 - Nothing of this has run on the unit.
