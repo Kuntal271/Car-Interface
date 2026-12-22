@@ -296,7 +296,14 @@ never replaced. Tests (`settings/CockpitCopyTest`): `aDemoCopyAndALiteCopyLeaveT
 whole way through `CockpitCopyIo.bringIn`), `theUnitsCopyNeverPutsThePhoneOnItsAdapter`; the Lite test now also checks that the unit
 takes no adapter from the phone.
 
-**Ready to drive (backlog 20).** The first page in Settings, and the page Settings opens on (`MainActivity`'s default page). One list
+**Home, Work and recents at once.** The map's `NavStore` (source/OpenNav.kt, team maps' file, agreed with the lead) now watches its
+preferences: when a copy writes `nav.recents`, `nav.saved.home` or `nav.saved.work`, `OpenNav`'s recents and `SavedBook`'s Home and
+Work are read again on the spot (the listeners are held by the store: preferences hold them weakly). No restart, and a route started
+before (resumed after a restart) remembers into the fresh list, so it never writes the old recents back. Test:
+`settings/CopyPlacesNowTest`. The PM's `data/CopyFromPhoneTest` (docs/teams/findings/pm.md) is in as written, and green.
+
+**Ready to drive (backlog 20).** The first page in Settings' list. Settings still opens on Display: opening on this page broke a
+dozen tests of other teams that expect Display first (the daily shell, quick panel and notice tests), so that is the lead's call. One list
 (`data/ReadyToDrive.kt` for the words, `ReadyAccess.kt` for what Android says, `ui/screens/ReadyPage.kt`):
 
 | Row | OK when | Not OK says | The button |
@@ -313,8 +320,11 @@ A permission asked before (kept in the "ready" preferences) that Android would n
 says "App settings" and opens Cockpit's own page in Android's settings. A row this build cannot have (no notification listener in
 the plain demo; a permission the manifest does not declare) says so and has no button. Every row is read when the page opens and
 again each time the driver comes back to it; nothing is asked or opened by itself. Tests (`settings/ReadyPageTest`): the words and
-button of each state; the first page and the page Settings opens on; opening asks nothing, Allow asks for the microphone, and the
+button of each state; the first row of the list, tapped, opens it, and with all 11 pages each row is still at least 56 high (62);
+opening asks nothing, Allow asks for the microphone, and the
 row reads OK after coming back with it allowed; approximate location is not OK and says why, then OK once precise; refused for good
 opens the app's own settings page and asks no dialog.
 
-Touched outside my area: `MainActivity.kt` (one line: the default Settings page).
+System pages open through `AppStarts.start` (full screen), the first one the unit has.
+
+Touched outside my area: `source/OpenNav.kt` (the watch, 12 lines).

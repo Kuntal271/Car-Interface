@@ -70,6 +70,8 @@ class OpenNav(
 
     init {
         store.resume()?.let { _state.value = NavState.Planning(it, waitingForGps = true) }
+        // recents brought in from a copy show at once, and the next route keeps them (it never writes the old list back)
+        store.watch(saved = false) { _recents.value = store.recents() }
         scope.launch { fixes.collect { f -> if (f != null) onFix(f) } }
         // The GPS stays on for as long as a drive is on, whatever screen is showing, so guidance and arrival carry on behind it.
         scope.launch { _state.map { it != NavState.Idle }.distinctUntilChanged().collect(gps) }
@@ -298,6 +300,8 @@ internal class SavedBook(private val store: NavStore) : PlaceBook {
     private val _saved = MutableStateFlow(store.saved())
     override val saved: StateFlow<SavedPlaces> = _saved
 
+    init { store.watch(saved = true) { _saved.value = store.saved() } }      // Home or Work brought in from a copy shows at once
+
     override fun save(kind: SavedKind, place: Destination?) {
         if (place != null && !place.at.valid) return
         _saved.value = store.save(kind, place, _saved.value)
@@ -309,6 +313,15 @@ internal class SavedBook(private val store: NavStore) : PlaceBook {
  * to, and the saved Home and Work. One line per place; anything unreadable is dropped rather than trusted.
  */
 internal class NavStore(private val prefs: SharedPreferences?, private val wall: () -> Long) {
+    private val watching = mutableListOf<SharedPreferences.OnSharedPreferenceChangeListener>()   // held here: prefs hold them weakly
+
+    /** [reread] whenever someone else (a copy brought in, Settings > About) writes the saved places ([saved]) or the recents. */
+    fun watch(saved: Boolean, reread: () -> Unit) {
+        val keys = if (saved) setOf(KEY_HOME, KEY_WORK) else setOf(KEY_RECENTS)
+        val l = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key in keys) reread() }
+        watching += l
+        prefs?.registerOnSharedPreferenceChangeListener(l)
+    }
 
     /** The destination of a drive cut short by a restart, if it is recent enough to still be wanted. */
     fun resume(): Destination? {

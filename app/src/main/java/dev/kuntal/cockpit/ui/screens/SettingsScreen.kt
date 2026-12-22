@@ -161,6 +161,9 @@ private fun PageBody(page: SettingsPage, settings: Settings, link: Link, onChang
 private const val X = 412
 
 /** Where the rows of the list on the left are: shared with the tests that tap them, so a new page moves both. */
+/** The pitch of the list's rows with [pages] pages (for tests: with every page listed it must stay easy to hit). */
+internal fun settingsListPitch(pages: Int): Int = SettingsList.pitch(pages)
+
 internal object SettingsList {
     const val TOP = 86
     private const val ROW = 76

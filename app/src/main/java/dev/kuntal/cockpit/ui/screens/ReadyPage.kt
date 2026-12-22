@@ -31,6 +31,7 @@ import dev.kuntal.cockpit.ui.components.SettingRow
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.theme.LocalPalette
+import dev.kuntal.cockpit.voice.android.AppStarts
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -78,9 +79,9 @@ private fun fix(ctx: Context, r: ReadyRow, meg: MegHooks?, reread: () -> Unit, a
     }
 }
 
-/** The first of [pages] the unit can open (a head unit may lack a page). */
+/** The first of [pages] the unit can open (a head unit may lack a page), full screen ([AppStarts]). */
 private fun open(ctx: Context, pages: List<Intent>) {
-    pages.any { page -> runCatching { ctx.startActivity(Intent(page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
+    pages.any { page -> AppStarts.start(ctx, page) }
 }
 
 private val NO_WAKE: StateFlow<dev.kuntal.cockpit.voice.core.WakeCheck?> = MutableStateFlow(null)

@@ -78,7 +78,7 @@ object CockpitCopyIo {
 
     /**
      * Home and Work from the copy, only where this app has none saved: the car's own Home is never overwritten by the phone's. The
-     * map reads them when it starts (team maps' SavedBook), so a place brought in shows there after the next start.
+     * map watches its preferences (team maps' NavStore.watch), so a place brought in shows there at once.
      */
     private fun bringSaved(ctx: Context, incoming: List<String>): Int {
         val prefs = placesPrefs(ctx)

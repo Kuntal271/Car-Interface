@@ -114,11 +114,16 @@ class ReadyPageTest {
 
     // ---- in the app ------------------------------------------------------------------------------------------------------------
 
-    @Test fun itIsTheFirstPageAndSettingsOpensOnIt() {
+    @Test fun itIsTheFirstPageInTheListAndTheListIsStillEasyToHit() {
         assertEquals(SettingsPage.Ready, SettingsPage.pages(car = true).first())
         assertEquals(SettingsPage.Ready, SettingsPage.pages(car = false).first())
+        assertTrue("every page's row is at least a finger high", dev.kuntal.cockpit.ui.screens.SettingsPage.entries.size.let { n ->
+            dev.kuntal.cockpit.ui.screens.settingsListPitch(n) >= MIN_ROW })
         open(page = null)
-        assertTrue(text, "Ready to drive" in text && "Microphone" in text && "Internet" in text)
+        // the first row of the list, tapped where the driver would: the page opens with every row
+        val nodes = textNodes(m!!.activity.window.decorView)
+        val c = nodes.first { it.first == "Ready to drive" }.second.boundsInRoot.center
+        m!!.tapPx(c.x, c.y); m!!.idle(MonkeyHarness.SETTLE_MS)
         for (item in ReadyItem.entries) assertTrue("${item.title} listed: $text", item.title in text)
     }
 
@@ -162,6 +167,7 @@ class ReadyPageTest {
     }
 
     private companion object {
+        const val MIN_ROW = 56
         const val ROW_TO_BTN = 12f          // a row's title sits a little above the middle of its button
     }
 }
