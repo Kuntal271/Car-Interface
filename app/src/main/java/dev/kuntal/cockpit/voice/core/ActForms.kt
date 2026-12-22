@@ -67,10 +67,8 @@ object ActForms {
             "turn off screen control", "her own reading and use of other apps"),
         ActForm("screen_block", "block <app> | unblock <app> | which apps are blocked", "block PhonePe", "apps she never reads or touches"),
         // ---- team meg: every setting and Home's layout ----
-        ActForm("setting", "set <setting> to <choice> | switch to <choice> | <setting> on | <setting> off", "switch to miles",
-            "settings: clock 12/24 hour, motion, speed/pressure/temperature units, splash, standby off/5/10/30 minutes, videos in a window, " +
-                "night colours at sunset/with headlights/always/never, chat, spoken alerts, usual trips, voice <name>|phone, <wake phrase> wake " +
-                "word on/off, engine sound, engine volume, data source, demo data, performance overlay, redline/tach max/shift light/speed scale <number>"),
+        ActForm("setting", "<setting> <choice> | turn <setting> on | turn <setting> off", "switch to miles",
+            "only these settings and choices, each as written: " + PrefForms.note),
         ActForm("setting_ask", "what is <setting> set to | is <setting> on", "what is the clock set to", "the setting as it is now"),
         ActForm("home_layout", "put <app or Home item> on home | remove <item> from home | replace <item> with <item> on home | reset home",
             "put WhatsApp on home", "Home has 3 tiles, 5 shortcuts, 2 readings: what goes on takes a slot"),

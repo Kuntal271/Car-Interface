@@ -88,7 +88,7 @@ internal object PrefRules {
 
     private val JOIN = WordRule.words("the a an in to at as of on for with over ko ka ki ke pe par mein me se")
     private val NOT_ALONE = WordRule.words("bar km mile c f sim demo")
-    private val NEG = WordRule.words("dont don never not mat nahi nahin")
+    private val NEG = WordRule.words("dont don never not mat nahi nahin no")
     private val TURN_ON = WordRule.words(
         "on chalu chaalu start shuru enable show dikhao dikha open kholo use want chahiye record wake bring lagao laga daal daalo",
     )
@@ -101,7 +101,7 @@ internal object PrefRules {
         "the a an my our your this that it its please ko ka ki ke se pe par mein me main to of for in at on into as by with over na yaar " +
             "karo kar kardo do de dena dijiye kijiye karna rakho rakh wala wali wale waali i just now abhi bhi wapas back again can you could " +
             "would be is it am set put make change switch turn keep get go apni apna mera meri mujhe bit thoda thodi little slightly zara " +
-            "nice hai",
+            "nice hai only",
     )
 }
 
@@ -131,6 +131,8 @@ internal object PrefSaid {
     private val HI = mapOf("ek" to 1, "do" to 2, "teen" to 3, "char" to 4, "chaar" to 4, "paanch" to 5, "panch" to 5, "chhe" to 6, "saat" to 7,
         "aath" to 8, "nau" to 9)
     private val HUNDRED = WordRule.words("hundred sau")
+    /** "Sadhe paanch hazaar": five and a half thousand. */
+    private const val HALF = "sadhe"
     private val THOUSAND = WordRule.words("thousand hazaar hazar")
 
     private fun value(w: String, next: String?): Int? =
@@ -143,6 +145,7 @@ internal object PrefSaid {
         w.forEachIndexed { i, x ->
             val v = value(x, w.getOrNull(i + 1))
             when {
+                x == HALF && value(w.getOrNull(i + 1).orEmpty(), w.getOrNull(i + 2)) != null -> { n.end(out); n.half = true }
                 v != null && n.takes(v) -> n.add(v)
                 v != null -> { n.end(out); n.add(v) }
                 n.open && x in HUNDRED -> n.times(HUNDRED_)
@@ -164,11 +167,12 @@ internal object PrefSaid {
         /** "Twenty" then "four"; a figure after a thousand: one figure. "Twelve" then "twenty four": two. */
         fun takes(v: Int) = open && (part == 0 || part >= TWENTY && part % TEN_ == 0 && v in 1 until TEN_)
         fun add(v: Int) { part += v; open = true }
-        fun times(by: Int) { part = maxOf(part, 1) * by }
-        fun thousands() { total += maxOf(part, 1) * THOUSAND_; part = 0 }
+        var half = false
+        fun times(by: Int) { part = maxOf(part, 1) * by + (if (half) by / 2 else 0); half = false }
+        fun thousands() { total += maxOf(part, 1) * THOUSAND_ + (if (half) THOUSAND_ / 2 else 0); part = 0; half = false }
         fun end(out: MutableList<String>) {
             if (open) out += (total + part).toString()
-            total = 0; part = 0; open = false
+            total = 0; part = 0; open = false; half = false
         }
     }
 

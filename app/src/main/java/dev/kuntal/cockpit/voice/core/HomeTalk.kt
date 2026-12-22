@@ -17,7 +17,7 @@ enum class HomeOp { Put, Remove, Replace, Reset }
  */
 object HomePhrases {
     private const val HOME = "(?:the |my )?home(?: screen| page)?"
-    private const val KIND = "(?: tile| shortcut| app| reading| ka shortcut| ki tile| ka tile)?"
+    private const val KIND = "(?: tile| shortcut| app| reading| ka shortcut| ki tile| ka tile| wala tile| wala shortcut| wali tile| wala)?"
     private const val HI_PUT = "(?:daal do|dalo|daalo|lagao|laga do|rakho|rakh do|add karo|add kar do|dikhao|chahiye)"
     private const val HI_OFF = "(?:hatao|hata do|nikalo|nikal do|remove karo|remove kar do)"
     private const val NTH = "(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|pehla|pehli|pahla|pahli|dusra|doosra|dusri|doosri|teesra|teesri)"
@@ -26,15 +26,22 @@ object HomePhrases {
         Regex("^(?:add|pin|put|create)(?: a| an| the)? (.+?) (?:tile|shortcut)$"),
         Regex("^(.+?)$KIND (?:ko )?home(?: screen)? (?:pe|par|mein|me) $HI_PUT$"),
         Regex("^home(?: screen)? (?:pe|par|mein|me) (.+?)$KIND $HI_PUT$"),
+        // "drive score on home please": no verb, so only one of Home's own items ([HomeNames])
+        Regex("^(?:the )?(.+?)$KIND (?:on|to) $HOME(?: please)?$"),
     )
     private val REMOVE = listOf(
-        Regex("^(?:remove|take|delete|hide|drop) (.+?)$KIND (?:from|off|off of) $HOME$"),
+        Regex("^(?:remove|take|delete|hide|drop|get) (.+?)$KIND (?:from|off|off of) $HOME$"),
         Regex("^(?:remove|delete|hide|drop)(?: the)? (.+?) (?:tile|shortcut)$"),
         Regex("^(.+?)$KIND (?:ko )?home(?: screen)? se $HI_OFF$"),
         Regex("^home(?: screen)? se (.+?)$KIND $HI_OFF$"),
     )
     private val REPLACE = Regex("^(?:replace|swap|change) (.+?) (?:with|for|to|and) (.+?) on $HOME$")
     private val INSTEAD = Regex("^(?:put|show) (.+?) (?:instead of|in place of) (.+?)(?: on $HOME)?$")
+    /** "Home pe coolant ki jagah oil temperature dikhao": Y in X's place. */
+    private val JAGAH = listOf(
+        Regex("^home(?: screen)? (?:pe|par|mein) (.+?) (?:ki|ke) jagah (.+?)$KIND $HI_PUT$"),
+        Regex("^(.+?) (?:ki|ke) jagah (.+?)$KIND (?:ko )?home(?: screen)? (?:pe|par|mein) $HI_PUT$"),
+    )
     /** "Change the first tile to Last trip", "make the second shortcut Phone": a slot by its place. */
     private val SLOT = Regex("^(?:change|make|set|replace|switch)(?: the)? $NTH (tile|shortcut)(?: on $HOME)?(?: to| with| into| as)? (.+)$")
     private val RESET = setOf(
@@ -42,7 +49,8 @@ object HomePhrases {
         "original home layout", "put home back", "home layout reset", "default home screen", "restore home", "restore the home screen",
     )
     private val RESET_RX = Regex("^(?:put |set |make )?$HOME (?:back )?(?:to )?(?:the |its )?(?:default|original|normal)(?: layout)?$|" +
-        "^$HOME (?:ko )?pehle jaisa (?:kar do|karo|kar dijiye)$|^(?:reset|restore) $HOME(?: layout)?(?: to default)?$")
+        "^$HOME (?:ko )?pehle jaisa (?:kar do|karo|kar dijiye)$|^(?:reset|restore) $HOME(?: layout)?(?: to default)?$|" +
+        "^$HOME(?: layout)? reset (?:kar do|karo|kar dijiye)$|^(?:the )?(?:default|original) $HOME(?: layout)?(?: please)?$")
 
     fun parse(text: String): MegCommand? {
         val s = PrefWords.norm(HindiWords.latin(text))
@@ -51,10 +59,12 @@ object HomePhrases {
 
     private fun edit(s: String): MegCommand? =
         INSTEAD.matchEntire(s)?.let { MegCommand.EditHome(HomeOp.Replace, it.groupValues[2], it.groupValues[1]) }
+            ?: JAGAH.firstNotNullOfOrNull { it.matchEntire(s) }?.let { MegCommand.EditHome(HomeOp.Replace, it.groupValues[1], it.groupValues[2]) }
             ?: SLOT.matchEntire(s)?.let { m -> m.destructured.let { (nth, kind, with) -> slot(nth, kind, with) } }
             // Only "replace ... on Home": a bare "replace X with Y" is not Home's to take.
             ?: REPLACE.matchEntire(s)?.let { MegCommand.EditHome(HomeOp.Replace, it.groupValues[1], it.groupValues[2]) }
-            ?: PUT.firstNotNullOfOrNull { it.matchEntire(s) }?.let { MegCommand.EditHome(HomeOp.Put, it.groupValues[1]) }
+            ?: PUT.firstNotNullOfOrNull { rx -> rx.matchEntire(s)?.takeIf { rx !== PUT.last() || HomeNames.own(it.groupValues[1]) } }
+                ?.let { MegCommand.EditHome(HomeOp.Put, it.groupValues[1]) }
             ?: REMOVE.firstNotNullOfOrNull { it.matchEntire(s) }?.let { MegCommand.EditHome(HomeOp.Remove, it.groupValues[1]) }
 
     private fun slot(nth: String, kind: String, with: String): MegCommand =
@@ -64,6 +74,16 @@ object HomePhrases {
         setOf("first", "1st", "pehla", "pehli", "pahla", "pahli"), setOf("second", "2nd", "dusra", "doosra", "dusri", "doosri"),
         setOf("third", "3rd", "teesra", "teesri"), setOf("fourth", "4th"), setOf("fifth", "5th"),
     )
+}
+
+/** The names of Home's own items (tiles, screen shortcuts, readings), whatever the build: a verbless "X on home" must be one. */
+internal object HomeNames {
+    private val ALL: Set<String> by lazy {
+        (HomeTile.entries.flatMap { listOf(it.label, it.name) } + HomeLink.entries.flatMap { listOf(it.label(true), it.label(false), it.name) } +
+            HomeVital.entries.map { it.label }).map { PrefWords.norm(it) }.toSet()
+    }
+
+    fun own(said: String): Boolean = PrefWords.norm(said).removePrefix("the ") in ALL
 }
 
 /** One thing Home can show: a big [tile], a [link] (a screen or an app), or a [vital] reading; [name] as she says it. */

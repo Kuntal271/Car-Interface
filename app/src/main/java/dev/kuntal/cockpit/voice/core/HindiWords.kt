@@ -33,6 +33,10 @@ internal object HindiWords {
         // team meg: settings and Home's layout
         "घड़ी" to "ghadi", "बारह" to "barah", "चौबीस" to "chaubis", "घंटे" to "ghante", "वाली" to "wali", "अलर्ट" to "alert", "अलर्ट्स" to "alerts",
         "बोलना" to "bolna", "होम" to "home", "माइलेज" to "mileage", "टाइल" to "tile", "शॉर्टकट" to "shortcut", "स्पीड" to "speed",
-        "मील" to "miles", "किलोमीटर" to "kilometres", "आवाज़" to "awaaz", "आवाज" to "awaaz", "इंजन" to "engine", "चैट" to "chat", "हटा" to "hata",
+        "मील" to "miles", "में" to "mein", "से" to "se", "पे" to "pe", "रेडियो" to "radio", "एनिमेशन" to "animation", "चमक" to "chamak",
+        "तेज़" to "tez", "तेज" to "tez", "पचास" to "pachas", "सौ" to "sau", "स्पॉटिफाई" to "spotify", "स्पोटिफाई" to "spotify", "पेज" to "page",
+        "बीस" to "bees", "तीस" to "tees", "चालीस" to "chalis", "साठ" to "saath", "सत्तर" to "sattar", "अस्सी" to "assi", "नब्बे" to "nabbe",
+        "हज़ार" to "hazaar", "हजार" to "hazaar", "लेआउट" to "layout", "डिफ़ॉल्ट" to "default", "डिफॉल्ट" to "default", "किलोमीटर" to "kilometres",
+            "आवाज़" to "awaaz", "आवाज" to "awaaz", "इंजन" to "engine", "चैट" to "chat", "हटा" to "hata",
     ).associate { (hi, latin) -> plain(hi) to latin }
 }

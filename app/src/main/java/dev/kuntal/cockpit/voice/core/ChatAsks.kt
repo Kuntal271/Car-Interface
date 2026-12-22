@@ -14,6 +14,8 @@ object ChatAsks {
         c is MegCommand.ScreenBlock && !c.block -> c.copy(fromChat = true)
         c is MegCommand.ScreenSwitch && (c.on == true || c.whileMoving == true) -> c.copy(fromChat = true)
         c is MegCommand.Forget -> c.copy(fromChat = true)
+        // her chat, her ears, her voice and the car's data: never changed on the model's word alone (qa-voice v50, team meg)
+        c is MegCommand.SetPref && PrefAsks.risky(c.key) && !PrefAsks.said(c, heard) -> c.copy(fromChat = true)
         else -> c
     }
 
@@ -25,6 +27,7 @@ object ChatAsks {
             cmd is MegCommand.ScreenBlock && cmd.fromChat -> t.unblock(Planner.titleCase(cmd.name)) to cmd.copy(fromChat = false)
             cmd is MegCommand.ScreenSwitch && cmd.fromChat -> t.screen(cmd.whileMoving == true) to cmd.copy(fromChat = false)
             cmd is MegCommand.Forget && cmd.fromChat -> t.forget(cmd.query, cmd.all) to cmd.copy(fromChat = false)
+            cmd is MegCommand.SetPref && cmd.fromChat -> PrefAsks.ask(cmd, ctx.lang) to cmd.copy(fromChat = false)
             else -> return null
         }
         return Outcome.Ask(says, Replies(ctx.lang).hintYesNo(), Question.Confirm(then, t.yes(), t.no()))
@@ -63,4 +66,23 @@ class ChatAskReplies(private val lang: Lang) {
     }
     fun yes() = t("Yes", "Haan")
     fun no() = t("No", "Nahi")
+}
+
+/**
+ * Settings the chat model may not change alone (team meg): turning off her chat leaves the driver with quick commands only, a wake
+ * phrase or her voice changes how she is called and heard, and the data source changes what the car shows. The driver's own words
+ * for the same setting need no question.
+ */
+internal object PrefAsks {
+    fun risky(key: String) = key == "chat" || key == "voice" || key == "source" || key == "hearing" || key.startsWith("wake:")
+
+    fun said(c: MegCommand.SetPref, heard: String): Boolean = (LocalGrammar.parse(heard)?.command as? MegCommand.SetPref)?.key == c.key
+
+    fun ask(c: MegCommand.SetPref, lang: Lang): String {
+        val spec = PrefTable.of(c.key)
+        val what = spec?.say ?: c.key
+        val label = spec?.option(c.option)?.label ?: c.option
+        return if (lang == Lang.En) "Set ${what.removePrefix("the ")} to $label? You didn't ask for that." else
+            "${what.removePrefix("the ")} ko $label kar doon? Aapne yeh nahi kaha tha."
+    }
 }

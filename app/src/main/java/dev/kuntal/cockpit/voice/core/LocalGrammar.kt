@@ -14,8 +14,9 @@ object LocalGrammar {
         ScreenPhrases.parse(text)?.let { return Parsed(it, lang) }
         val s = normalize(text)
         if (s.isEmpty()) return null
-        return rules(s)?.let { Parsed(songWithNow(text, s, it), lang) }
+        return (rules(s) ?: Remarks.command(s, ::controls))?.let { Parsed(songWithNow(text, s, it), lang) }
     }
+
 
     /**
      * "Play Right Now" is a song: "now" is dropped from the end of every command ("next song now"), but in a song's name it is a

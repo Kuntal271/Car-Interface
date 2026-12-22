@@ -891,6 +891,26 @@ class MegDailyTest {
         assertEquals(listOf("volume 8"), h.did)
     }
 
+    /**
+     * qa-voice v50: the real model sent "turn off chat" for something else, and her chat went off for good with no question. A setting
+     * that changes how she listens, talks or what the car shows is asked first when the model, not the driver, asks for it.
+     */
+    @Test fun theModelCannotSwitchHerChatOffUnasked() {
+        val store = dev.kuntal.cockpit.SettingsStore.get(app)
+        store.update { it.copy(megChat = true) }
+        try {
+            brain.answer = { chatted += it; BrainAnswer.Said(BrainTurn(BrainReply(Mood.Warm, "Okay."), listOf("turn off chat")), emptyList()) }
+            val s = say("i am tired of all your talking")
+            assertTrue("she asks first: $s", ui is MegUi.Asking && "You didn't ask for that" in s)
+            assertTrue("her chat is still on", store.flow.value.megChat)
+            done()
+            answer("no")
+            assertTrue(store.flow.value.megChat)
+        } finally {
+            store.update { it.copy(megChat = true) }
+        }
+    }
+
     // ---- PM item 4: "Say that again" ----
 
     /** A truck passed while she talked: her words again, word for word, and the volume is not set a second time. */

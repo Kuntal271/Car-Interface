@@ -1,0 +1,150 @@
+return	en	go back one screen	back
+get me back to where i was	en	go back one screen	back
+undo that screen take me back	en	go back one screen	back
+back please meg	en	go back one screen	back
+jahan the wahin wapas jao	hinglish	go back one screen	back
+ek screen peeche	hinglish	go back one screen	back
+pehle wali screen lao	hinglish	go back one screen	back
+back kar do na	hinglish	go back one screen	back
+पिछला पेज खोलो	hi	go back one screen	back
+थोड़ा पीछे जाओ	hi	go back one screen	back
+i pressed the wrong thing go back	en	go back one screen	back
+peeche wali screen	hinglish	go back one screen	back
+screen brighter please	en	screen brighter by one step	brightness
+turn the brightness right down	en	brightness to the lowest readable level	brightness
+bump up the brightness	en	screen brighter by one step	brightness
+lower the screen brightness a bit	en	screen dimmer by one step	brightness
+put brightness on sixty five	en	brightness to 65 percent	brightness
+brightness forty kar do	hinglish	brightness to 40 percent	brightness
+brightness ko sau pe le jao	hinglish	brightness to the maximum	brightness
+thodi roshni badha do screen ki	hinglish	screen brighter by one step	brightness
+screen aankhon mein chubh rahi hai	hinglish	screen dimmer by one step	brightness
+kuch dikh nahi raha screen pe brightness badhao	hinglish	screen brighter by one step	brightness
+it's glaring dim the display	en	screen dimmer by one step	brightness
+let the brightness be automatic	en	automatic brightness on	brightness
+brightness ek dum kam	hinglish	brightness to the lowest readable level	brightness
+चमक कम करो	hi	screen dimmer by one step	brightness
+स्क्रीन थोड़ी तेज़ करो	hi	screen brighter by one step	brightness
+ब्राइटनेस पचास करो	hi	brightness to 50 percent	brightness
+youtube off	en	close YouTube	close
+youtube bas karo ab	hinglish	close YouTube	close
+i'm finished with youtube	en	close YouTube	close
+just close it already	en	close the app in front	close
+take youtube off the screen	en	close YouTube	close
+swiggy band karo	hinglish	close Swiggy	close
+close prime video	en	close Prime Video	close
+close the google maps app and open drive	en	close Google Maps, then show Drive	close
+yeh hatao saamne se	hinglish	close the app in front	close
+isko hatao	hinglish	close the app in front	close
+app se bahar niklo	hinglish	close the app in front	close
+yeh sab band kar do	hinglish	close every open app	close
+clear everything off the screen	en	close every open app	close
+close all of these	en	close every open app	close
+saari apps ko band kar do	hinglish	close every open app	close
+band kar youtube	hinglish	close YouTube	close
+youtube aur spotify dono band karo	hinglish	close YouTube and Spotify	close
+स्पॉटिफाई बंद करो	hi	close Spotify	close
+इसे बंद कर दो	hi	close the app in front	close
+गूगल मैप्स बंद करो	hi	close Google Maps	close
+close hotstar please	en	close Disney+ Hotstar	close
+could you shut the app that's open	en	close the app in front	close
+twelve hour time please	en	clock format to 12 h	setting
+clock ko chaubees ghante wala kar do	hinglish	clock format to 24 h	setting
+make the clock 12 hours	en	clock format to 12 h	setting
+speed in kmph	en	speed unit to km/h	setting
+switch to miles	en	speed unit to mph	setting
+speed mile mein kar do	hinglish	speed unit to mph	setting
+pressure in bar please	en	pressure unit to bar	setting
+change tyre pressure to kpa	en	pressure unit to kPa	setting
+temperature in celsius	en	temperature unit to C	setting
+temperature fahrenheit mein chahiye	hinglish	temperature unit to F	setting
+stop the animations	en	motion to Reduced	setting
+animation band karo	hinglish	motion to Reduced	setting
+bring the animations back	en	motion to Full	setting
+redline at 6500	en	redline to 6500 rpm	setting
+redline ko sadhe paanch hazaar karo	hinglish	redline to 5500 rpm	setting
+shift light 4800	en	shift light to 4800 rpm	setting
+increase the redline	en	redline one step up (100 rpm)	setting
+use the simulator	en	source to the simulator	setting
+demo data chalu karo	hinglish	demo data on	setting
+no demo data	en	demo data off	setting
+switch off the start up screen	en	start-up splash off	setting
+standby after ten minutes	en	standby after 10 minutes, or the nearest choice offered	setting
+don't record my sessions	en	session recording off	setting
+spoken alerts on	en	spoken alerts on	setting
+gaadi ki warnings mat bola karo	hinglish	spoken alerts off	setting
+don't suggest routes to me	en	Meg's routine offers off	setting
+only quick commands no chat	en	Meg's chat off	setting
+engine sound on karo	hinglish	synthetic engine sound on	setting
+engine sound at sixty	en	engine sound level to 60	setting
+night colours with the headlights	en	night colours to Headlights	setting
+only use night colours after sunset	en	night colours to Sunset	setting
+midnight look laga do	hinglish	theme to Midnight	setting
+hide the performance overlay	en	performance overlay off	setting
+स्पीड किलोमीटर में दिखाओ	hi	speed unit to km/h	setting
+एनिमेशन बंद करो	hi	motion to Reduced	setting
+drive score on home please	en	put the Drive score tile on Home	home
+swap maps for mileage on the home screen	en	swap the Maps tile for Mileage	home
+get the radio off my home screen	en	take the Radio tile off Home	home
+home pe service wala tile lagao	hinglish	put the Service tile on Home	home
+home se climate hata do	hinglish	take the Climate tile off Home	home
+last trip home pe dikhao	hinglish	put the Last trip tile on Home	home
+add youtube to my home screen	en	YouTube as a Home shortcut	home
+home pe phone ka shortcut lagao	hinglish	Phone as a Home shortcut	home
+remove spotify from home	en	take the Spotify shortcut off Home	home
+show the battery on home	en	a Home reading to Battery	home
+home pe coolant ki jagah oil temperature dikhao	hinglish	swap the Coolant reading for Oil temp	home
+make the first tile maps	en	first big tile to Maps	home
+home screen reset kar do	hinglish	Home back to its default layout (ask first)	home
+default home layout	en	Home back to its default layout (ask first)	home
+होम स्क्रीन से रेडियो हटाओ	hi	take the Radio tile off Home	home
+play back in time	en	TRAP song	chat
+play bring me back to life	en	TRAP song	chat
+play brighter days	en	TRAP song	chat
+play closing doors	en	TRAP song	chat
+play take me home country roads	en	TRAP song	chat
+play miles away	en	TRAP song	chat
+play simulator music	en	TRAP song	chat
+play engine sounds for sleeping	en	TRAP song or video	chat
+wapas mil gaye bajao	hinglish	TRAP song	chat
+bandh aankhein sunao	hinglish	TRAP song	chat
+navigate to back gate	en	TRAP place	chat
+navigate to bright horizon school	en	TRAP place	chat
+navigate to the old closed mill	en	TRAP place	chat
+navigate to home town furniture	en	TRAP place, not Home	chat
+take me back to the airport	en	TRAP place: navigate to the airport	chat
+wapas airport le chalo	hinglish	TRAP place: navigate to the airport	chat
+roshni nagar chalo	hinglish	TRAP place: Roshni Nagar	chat
+call roshni	en	TRAP contact: Roshni, not brightness	chat
+roshni ko call karo	hinglish	TRAP contact: Roshni	chat
+call brightness home lighting	en	TRAP contact	chat
+call back office	en	TRAP contact: Back Office	chat
+message roshni saying close the gate	en	TRAP message text	chat
+tell rahul i closed the app	en	TRAP message text	chat
+tell mom the screen is too bright for her	en	TRAP message text	chat
+remember the shutter closes at ten	en	TRAP note	chat
+remember to reset the clock	en	TRAP note	chat
+is my brightness on auto	en	TRAP question	chat
+what is the redline	en	TRAP question	chat
+redline kya hota hai	hinglish	TRAP question	chat
+which theme is on	en	TRAP question	chat
+what units are we using	en	TRAP question	chat
+is the simulator on	en	TRAP question	chat
+what tiles can i put on home	en	TRAP question	chat
+kya tum app band kar sakti ho	hinglish	TRAP question: say yes, close nothing	chat
+did i close the garage	en	TRAP question	chat
+how do i go back	en	TRAP question	chat
+bank kab band hota hai	hinglish	TRAP question	chat
+don't close it	en	TRAP negation	chat
+isko band mat karo	hinglish	TRAP negation	chat
+don't change the brightness	en	TRAP negation	chat
+wapas mat jao	hinglish	TRAP negation	chat
+don't reset my home screen	en	TRAP negation	chat
+close the back door	en	TRAP car part	chat
+turn down the ac	en	TRAP car part	chat
+seat peeche karo	hinglish	TRAP car part: the seat, not Back	chat
+headlight ki roshni kam karo	hinglish	TRAP car part: headlights, not the screen	chat
+peeche wali khidki band karo	hinglish	TRAP car part: rear window	chat
+turn the temperature down two degrees	en	TRAP car part: the AC, not the unit	chat
+stay close to the left	en	TRAP chatter	chat
+we'll be back by nine	en	TRAP chatter	chat
