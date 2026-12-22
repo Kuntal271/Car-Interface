@@ -121,6 +121,9 @@ class Replies(val lang: Lang) {
     fun searchOpened(q: String) =
         t("I've opened a search for $q in YouTube Music. Tap a song to play it.", "$q YouTube Music mein search kiya. Gaana tap kijiye.")
     fun appClosed() = t("I can't do that while the cockpit is closed. Open it and ask again.", "Cockpit band hai, abhi nahi kar sakti. Kholke phir boliye.")
+    /** Done in Cockpit, but Android keeps Cockpit behind the app in front. */
+    fun appBehind() = t("Done, but Android won't let me bring Cockpit to the front. Open Cockpit to see it.",
+        "Ho gaya, par Android Cockpit ko aage nahi laane deta. Dekhne ke liye Cockpit kholiye.")
     fun somethingWentWrong() = t("Sorry, something went wrong there. Please try again.", "Sorry, kuch gadbad ho gayi. Phir se boliye.")
     fun noContact(name: String) = t("I couldn't find $name in your contacts.", "$name naam ka contact nahi mila.")
     /** READ_CONTACTS was refused: the phone book reads empty, so no name can be found. */
