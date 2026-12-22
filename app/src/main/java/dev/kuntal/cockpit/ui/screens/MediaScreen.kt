@@ -276,7 +276,11 @@ private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
         // a drag sends one seek once the finger rests, and a live stream takes none (MediaParts.kt)
         val bar = rememberSeekBar(media, st)
         SegSlider(360, 397, 292, 10, 40, frac = bar.frac, onFrac = bar.onFrac)
-        LiveTxt({ MediaFmt.clock(st.value?.positionSec ?: 0) }, 20, 24, p.text, Modifier.at(360, 413), cond, FontWeight.Medium, tnum = true)
+        // a live stream has no length: its "Live" on the right, and no "0:00" position on the left
+        LiveTxt(
+            { st.value?.takeIf { (it.track?.durationSec ?: 0) > 0 }?.let { MediaFmt.clock(it.positionSec) }.orEmpty() }, 20, 24, p.text,
+            Modifier.at(360, 413), cond, FontWeight.Medium, tnum = true,
+        )
         LiveTxt(       // elapsed / total, as on Home
             { st.value?.track?.durationSec?.takeIf { it > 0 }?.let(MediaFmt::clock) ?: "Live" }, 20, 24, p.text,
             Modifier.at(500, 413).width(152.dp), cond, FontWeight.Medium, TextAlign.End,

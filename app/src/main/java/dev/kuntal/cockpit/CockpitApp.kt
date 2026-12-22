@@ -617,7 +617,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Split -> SplitScreen(
                         splitMap.value, data.media, night = nightColours, grantAccess = grantMediaAccess,
                         askDestination = { if (!meg.askDestination()) meg.begin() },
-                    ) { launch("media", "media") }
+                    ) {
+                        // the card's button says YouTube Music: open it, not whatever the unit calls its default player (team media)
+                        if (!tasks.showApp(TaskLauncher.YOUTUBE_MUSIC)) launch("media", "media")
+                    }
                     Dest.Boot -> BootScreen { leaveBoot(returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home) }
                     Dest.Standby -> StandbyScreen(state, canbox, lastTripKm(data)) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
                     else -> NotYet(screen) { home(key = true) }
