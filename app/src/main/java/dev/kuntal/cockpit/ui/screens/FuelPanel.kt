@@ -64,19 +64,22 @@ internal fun FuelPanel(
     var litres by remember { mutableIntStateOf(LITRES_DEFAULT) }
     var amount by remember(price) { mutableIntStateOf(guess(LITRES_DEFAULT, price)) }
     var touchedAmount by remember { mutableStateOf(false) }
+    // One tank, one entry: after a save the button rests until the form changes, so a double tap (or a tap while the first one is
+    // still landing) logs it once. A second fill-up of the very same amount is one change of a figure away (or say it to Meg).
+    var saved by remember { mutableStateOf(false) }
     // the fill-up the first tap armed: Confirm deletes that one, never a fill-up logged in between (Meg, another tap) (TwoTapDelete)
     var armedId by remember { mutableStateOf<Long?>(null) }
     val armed = armedId != null && armedId == fills.firstOrNull()?.id
     Box {
         FuelFigures(stats, demo)
         FuelForm(litres, amount, onLitres = { l ->
-            litres = l
+            litres = l; saved = false
             if (!touchedAmount) amount = guess(l, price)
-        }, onAmount = { a -> amount = a; touchedAmount = true })
+        }, onAmount = { a -> amount = a; touchedAmount = true; saved = false })
         LatestFills(fills, nowMs, zone)
         PillBtn(518, 712, 461, "Save fill-up", {
-            onSave(litres, amount); touchedAmount = false; armedId = null
-        }, h = 64, ic = Ic.Check, primary = true)
+            if (!saved) { saved = true; onSave(litres, amount); touchedAmount = false; armedId = null }
+        }, h = 64, ic = Ic.Check, primary = true, enabled = !saved)
         DeleteLatest(enabled = fills.isNotEmpty(), armed = armed) {
             val tap = TwoTapDelete.tap(armedId, fills.firstOrNull()?.id)
             armedId = tap.armed

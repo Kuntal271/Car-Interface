@@ -206,3 +206,7 @@ Before and after, as the driver sees it:
 2. Home's Last trip tile on the 24-hour clock in 12-hour mode (CockpitApp, one argument).
 3. Meg's spoken lines still name the OpenRouter key and "rebuild" (voice/core MegBrain, Meg's team).
 4. Drive's "Peak" boost pill is still an outlined pill (it holds a live value, so it is not a plain StatusTag yet).
+- **Drive finding 10: one tank, one entry.** Two quick taps on "Save fill-up" logged the fill-up twice. Now the button rests (disabled
+  look) after a save until litres or amount change, and a second tap that lands before the screen redraws is ignored too. Checked
+  with team qa-drive's `DriveWeekTest.aDoubleTapOnSaveLogsOneFillUp` (run here from their branch; it stays on their branch) and
+  their `tripTimesFollowTheTwelveHourClock`, both green.

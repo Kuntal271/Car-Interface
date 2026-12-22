@@ -90,7 +90,7 @@ private fun TripList(
     if (shown.isEmpty()) {
         // an empty period says so, and where the earlier drives are; with no drive at all, how they get recorded
         EmptyList(
-            listY, if (none) "No trips yet" else if (filter == TripFilter.Week) "None this week" else "None in 30 days",
+            listY, if (none) "No trips yet" else if (filter == TripFilter.Week) NONE_THIS_WEEK else "No drives in 30 days",
             if (none) (if (st.carData) NEEDS_ADAPTER else NEEDS_GPS) else "Tap All for your earlier drives.",
         )
         return
@@ -229,14 +229,14 @@ fun TripsScreen(
         }, onExportAll = { onNotice(onExport(shown)) })
         else {
             // the full height of the column, as the trip card it stands in for; it says what will be here, not "nothing"
-            NoDetail(never = all.isEmpty())
+            NoDetail(never = all.isEmpty(), month = filter == TripFilter.Month)
         }
     }
 }
 
 @Composable
-private fun NoDetail(never: Boolean) = WaitingCard(
-    518, 80, 626, 696, Ic.Gauge, if (never) "Your first drive" else "No drives in this period",
+private fun NoDetail(never: Boolean, month: Boolean) = WaitingCard(
+    518, 80, 626, 696, Ic.Gauge, if (never) "Your first drive" else if (month) "No drives in 30 days" else NONE_THIS_WEEK,
     "Its distance, time, speeds and drive score show here when it ends.",
 )
 
