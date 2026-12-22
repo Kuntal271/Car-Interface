@@ -266,3 +266,21 @@ The new journeys and their tests are rows 21-34 of [settings-daily.md](settings-
 - **Not yet**: saved places other than the recents (backlog 1's) are not in the copy until maps' store exists: add its lines as a
   section in `CockpitCopyIo.make` and a merge in `bringIn`. Reminders (backlog 9) the same. Not tried on a phone: the file pickers
   are Android's own and are not covered by a test here.
+
+## Data stores: qa-monkey's trip and fuel findings, two confirmations, saved places in the copy
+
+| Break | Fix | Test (`settings/StoreFixesTest` unless named) |
+|---|---|---|
+| HIGH: a drive that ended while the unit's clock still read 1970 was thrown away when the history was full (`FileTripStore.add` sorted by start time, then took the first 200: the new trip sorted last) | `StoreRules.trim`: a full history drops its oldest record, never the one just saved | `aDriveThatEndsWhileTheClockReads1970IsKeptWhenTheHistoryIsFull` |
+| The same in the fuel log (`FileFuelLog.add`, 500 fills) | the same rule | `aFillLoggedWhileTheClockReads1970IsKeptWhenTheLogIsFull` |
+| The same line twice in trips.tsv was two trips with one id | `FileTripStore.load` keeps the first of each id (the fuel log already kept one) | `theSameTripLineTwiceIsOneTripAndDeletingItLeavesNone` |
+| Trips' Confirm and the fuel log's "Delete last" Confirm deleted whatever was current at the second tap: a trip the recorder saved, or a fill-up Meg logged, between the two taps went instead of the one armed | `TwoTapDelete`: the first tap arms that record's id; the second deletes that id, and a tap on another record arms it instead (TripsScreen, FuelPanel) | `confirmDeletesTheRecordThatWasArmedNeverOneSavedInBetween` |
+
+The service log is one record per item with no cap, so neither of the first two can happen there; a duplicated line is already one
+record (the last wins). Home and Work saved on the map (team maps' a336d41, `nav.saved.home` / `nav.saved.work` in its preferences)
+now travel in the copy, and fill only an app that has none of its own: the car's Home is never replaced by the phone's
+(`CockpitCopyTest.homeAndWorkTravelOnlyIntoAnAppThatHasNoneOfItsOwn`). The map reads them at its start, so a place brought in shows
+there after the next start; a reload on maps' side would show it at once.
+
+Touched outside my area for this: `data/Trips.kt`, `data/FuelLog.kt`, `ui/screens/TripsScreen.kt`, `ui/screens/FuelPanel.kt` (the
+lead's assignment), new `data/StoreRules.kt`.
