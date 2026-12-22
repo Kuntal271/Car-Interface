@@ -29,6 +29,8 @@ object CockpitCopyIo {
     private const val PLACES_PREFS = "opennav"
     private const val RECENTS = "nav.recents"
     private const val MAX_RECENTS = 12
+    /** Home and Work saved on the map (team maps' SavedBook keeps them in the same preferences, one encoded place each). */
+    private val SAVED = listOf("home" to "nav.saved.home", "work" to "nav.saved.work")
 
     /** The file's text: the settings, then each store's lines as its own file holds them. */
     fun make(app: Application): String {
@@ -41,6 +43,7 @@ object CockpitCopyIo {
             "notes" to TextFiles.lines(File(dir, NOTES)),
             "navigations" to TextFiles.lines(File(dir, NAVS)),
             "places" to recents(app),
+            "saved places" to SAVED.mapNotNull { (kind, key) -> placesPrefs(app).getString(key, null)?.takeIf { it.isNotBlank() }?.let { "$kind\t$it" } },
         )
         val from = runCatching { app.packageName + " " + app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrDefault(app.packageName)
         return CopyFormat.write(from, sections)
@@ -49,7 +52,7 @@ object CockpitCopyIo {
     /** What a copy holds, read through each store's own parser. */
     fun counts(ctx: Context, ok: CopyFormat.Read.Ok): CopyCounts = withScratch(ctx, ok) { s ->
         CopyCounts(s.trips.all().count { !it.demo }, s.fuel.all().count { !it.demo }, s.service.all().count { !it.demo }, s.notes.all().size,
-            s.navs.all().size, ok.sections["places"].orEmpty().size)
+            s.navs.all().size, ok.sections["places"].orEmpty().size + ok.sections["saved places"].orEmpty().size)
     }
 
     /** Brings [ok] into this app's live stores; returns what was added (nothing twice, nothing from a demo). */
@@ -62,15 +65,29 @@ object CockpitCopyIo {
         val notes = CopyMerge.notes(meg.memos.all().map { it.text to it.atMs }, s.notes.all().map { it.text to it.atMs })
             .onEach { (text, at) -> meg.memos.add(text, at) }
         val navs = CopyMerge.navs(meg.navLog.all(), s.navs.all()).onEach { meg.navLog.add(it) }
-        val places = bringPlaces(app, ok.sections["places"].orEmpty())
+        val places = bringPlaces(app, ok.sections["places"].orEmpty()) + bringSaved(app, ok.sections["saved places"].orEmpty())
         val settings = SettingsStore.get(app)
         val incoming = ok.sections["settings"].orEmpty().mapNotNull { l -> l.split('\t', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
         settings.update { CopyMerge.settings(it, incoming) }
         CopyCounts(trips.size, fills.size, service.size, notes.size, navs.size, places)
     }
 
-    private fun recents(ctx: Context): List<String> =
-        ctx.getSharedPreferences(PLACES_PREFS, Context.MODE_PRIVATE).getString(RECENTS, null).orEmpty().lines().filter { it.isNotBlank() }
+    private fun placesPrefs(ctx: Context) = ctx.getSharedPreferences(PLACES_PREFS, Context.MODE_PRIVATE)
+
+    private fun recents(ctx: Context): List<String> = placesPrefs(ctx).getString(RECENTS, null).orEmpty().lines().filter { it.isNotBlank() }
+
+    /**
+     * Home and Work from the copy, only where this app has none saved: the car's own Home is never overwritten by the phone's. The
+     * map reads them when it starts (team maps' SavedBook), so a place brought in shows there after the next start.
+     */
+    private fun bringSaved(ctx: Context, incoming: List<String>): Int {
+        val prefs = placesPrefs(ctx)
+        val add = incoming.mapNotNull { l -> l.split('\t', limit = 2).takeIf { it.size == 2 } }
+            .mapNotNull { (kind, place) -> SAVED.firstOrNull { it.first == kind }?.second?.let { it to place } }
+            .filter { (key, place) -> place.isNotBlank() && prefs.getString(key, null).isNullOrBlank() }
+        if (add.isNotEmpty()) prefs.edit().apply { add.forEach { (k, v) -> putString(k, v) } }.apply()
+        return add.size
+    }
 
     private fun bringPlaces(ctx: Context, incoming: List<String>): Int {
         val have = recents(ctx)

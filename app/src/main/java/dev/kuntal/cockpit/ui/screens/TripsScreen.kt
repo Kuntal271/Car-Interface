@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.kuntal.cockpit.data.TwoTapDelete
 import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.DriveScore
 import dev.kuntal.cockpit.data.Fmt
@@ -93,7 +94,8 @@ fun TripsScreen(
     var version by remember { mutableIntStateOf(0) }
     var filter by rememberSaveable { mutableStateOf(TripFilter.All) }
     var sel by rememberSaveable { mutableIntStateOf(0) }
-    var armed by remember { mutableStateOf(false) }
+    // the trip the first tap on Delete armed: Confirm deletes that one, never a trip saved in between (TwoTapDelete)
+    var armedId by remember { mutableStateOf<Long?>(null) }
     var fuelView by rememberSaveable { mutableStateOf(false) }
     var fuelVersion by remember { mutableIntStateOf(0) }
     // StoreChanges: a trip the recorder saved, or a fill-up Meg logged, while this screen is open shows at once
@@ -118,12 +120,12 @@ fun TripsScreen(
             Box(Modifier.at(518, 562).size(626.dp, 138.dp).card())
         }
         // disarms Delete too: the tab shows another trip, and an armed Delete deleted that one with a single tap (monkey)
-        TabPills(306, 78, TripFilter.entries, filter, { it.label }) { filter = it; sel = 0; armed = false }
+        TabPills(306, 78, TripFilter.entries, filter, { it.label }) { filter = it; sel = 0; armedId = null }
         if (data.demo) DemoMark(110, 86)
 
         // Trip A (real: the OBD trip counters) and Trip B (the recorded trips since the last fill-up in the fuel log)
         TripA(state, u, onNotice)
-        SinceFillUp(fuel.kmSinceLast, u, fuelView) { fuelView = !fuelView; armed = false }
+        SinceFillUp(fuel.kmSinceLast, u, fuelView) { fuelView = !fuelView; armedId = null }
 
         if (shown.isEmpty()) {
             NoTrips(never = all.isEmpty(), st.carData)
@@ -132,7 +134,7 @@ fun TripsScreen(
                 itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
                     val on = t === cur
                     Box(
-                        Modifier.size(454.dp, 80.dp).tap { sel = i; armed = false; fuelView = false }
+                        Modifier.size(454.dp, 80.dp).tap { sel = i; armedId = null; fuelView = false }
                             .then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else Modifier),
                     ) {
                         val fg = if (on) p.onAccent else p.text; val sub = if (on) p.onAccent else p.dim
@@ -153,12 +155,14 @@ fun TripsScreen(
                     fuelVersion++
                     onNotice(loggedNotice(l, rs))
                 } else onNotice("The unit's clock isn't set yet, so the fill-up can't be dated.")
-            }, onDeleteLatest = { fills.firstOrNull()?.let { data.fuel.delete(it.id); fuelVersion++; onNotice("Fill-up removed") } })
-        } else if (cur != null) Detail(cur, nowMs, zone, u, st.pressureUnit, armed, onExport = {
+            }, onDeleteLatest = { id -> data.fuel.delete(id); fuelVersion++; onNotice("Fill-up removed") })
+        } else if (cur != null) Detail(cur, nowMs, zone, u, st.pressureUnit, armedId == cur.id, onExport = {
             onNotice(onExport(listOf(cur)))
         }, onDelete = {
-            if (!armed) { armed = true; onNotice("Tap Delete again to remove this trip") }
-            else { data.trips.delete(cur.id); armed = false; sel = 0; version++ }
+            val tap = TwoTapDelete.tap(armedId, cur.id)
+            armedId = tap.armed
+            if (tap.delete == null) onNotice("Tap Delete again to remove this trip")
+            else { data.trips.delete(tap.delete); sel = 0; version++ }
         }, onExportAll = { onNotice(onExport(shown)) })
         else {
             // the full height of the column, as the trip card it stands in for; it says what will be here, not "nothing"

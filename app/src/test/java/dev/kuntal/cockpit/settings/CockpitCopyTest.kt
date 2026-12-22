@@ -28,6 +28,14 @@ import java.io.File
 class CockpitCopyTest {
     private val app get() = ApplicationProvider.getApplicationContext<android.app.Application>()
 
+    /** Meg and the settings store are process singletons: each test starts with its own app's (Robolectric makes a new one per test). */
+    @org.junit.Before fun freshSingletons() {
+        Meg::class.java.getDeclaredField("instance").apply { isAccessible = true }.let { f ->
+            (f.get(Meg) as? dev.kuntal.cockpit.voice.android.MegController)?.shutdown(); f.set(Meg, null)
+        }
+        SettingsStore::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+    }
+
     private fun trip(id: Long, demo: Boolean = false) =
         TripRecord(id, id * 1000, id * 1000 + 600_000, 12.5, 30.0, 80.0, null, 1.1, emptyList(), emptyList(), demo = demo)
 
@@ -103,6 +111,18 @@ class CockpitCopyTest {
         assertEquals(before, Snapshot.of(app))
         assertEquals("brought in twice, nothing is added the second time", "nothing but the settings", CockpitCopyIo.bringIn(app, ok).said())
         assertEquals(before, Snapshot.of(app))
+    }
+
+    @Test fun homeAndWorkTravelOnlyIntoAnAppThatHasNoneOfItsOwn() {
+        val prefs = app.getSharedPreferences("opennav", android.content.Context.MODE_PRIVATE)
+        prefs.edit().putString("nav.saved.home", "12.97|77.59|Home on the phone").putString("nav.saved.work", "12.93|77.62|Office").commit()
+        val text = CockpitCopyIo.make(app)
+        val ok = CopyFormat.read(text.length.toLong()) { text } as CopyFormat.Read.Ok
+        prefs.edit().clear().putString("nav.saved.home", "13.0|77.6|Home in the car").commit()
+        val added = CockpitCopyIo.bringIn(app, ok)
+        assertEquals("the car's own Home stays", "13.0|77.6|Home in the car", prefs.getString("nav.saved.home", null))
+        assertEquals("an empty Work is filled", "12.93|77.62|Office", prefs.getString("nav.saved.work", null))
+        assertTrue(added.said(), added.places >= 1)
     }
 
     /** What the driver has, compared across a round trip. */
