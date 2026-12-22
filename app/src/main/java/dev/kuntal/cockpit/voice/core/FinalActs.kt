@@ -17,7 +17,7 @@ object FinalActs {
         "भेजें", "भेजो", "हटाएं", "हटाओ", "मिटाएं", "भुगतान", "खरीदें", "कॉल करें",
     )
     private val WORDS = Regex(
-        "(?<![\\p{L}\\p{N}])(" + (EN + HI).sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) } + ")(?![\\p{L}\\p{N}])",
+        "(?<![\\p{L}\\p{N}])(" + (EN + HI + ScreenGate.MORE).sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) } + ")(?![\\p{L}\\p{N}])",
     )
     /** A field a message is written in: typing there with the send key is sending. */
     private val MESSAGE_FIELD = Regex("(?i)\\b(message|reply|comment|post|chat|tweet|caption|text|email|sms|सन्देश|संदेश)\\b")
@@ -30,8 +30,9 @@ object FinalActs {
 
     /** Whether [act], chosen from [look], cannot be undone and needs the driver's yes first. */
     fun isFinal(act: ScreenAct, look: ScreenLook): Boolean = when (act) {
-        is ScreenAct.Tap -> look.item(act.id)?.let { word(it.label) != null } == true
-        is ScreenAct.LongPress -> false
+        // a tap by id, a long press and a tap by coordinates: judged alike, on the item they land on (guard G-01)
+        is ScreenAct.Tap, is ScreenAct.LongPress, is ScreenAct.TapAt ->
+            ScreenGate.target(act, look)?.let { ScreenGate.final(it, look) { l -> word(l) != null } } == true
         is ScreenAct.Type -> act.submit && look.item(act.id)?.let { MESSAGE_FIELD.containsMatchIn(it.label) || look.isChat() } == true
         else -> false
     }
@@ -41,23 +42,28 @@ object FinalActs {
      * screen's field earlier in the run (a Send tap after a Type), so she can say what will be sent.
      */
     fun question(act: ScreenAct, look: ScreenLook, typed: String?, lang: Lang): String {
-        val label = (act as? ScreenAct.Tap)?.let { look.item(it.id)?.label }.orEmpty().trim()
+        val label = ScreenGate.target(act, look)?.label.orEmpty().trim()
         // What the field on this screen holds wins over the last text typed in the run (which may have been on another screen).
         val text = (act as? ScreenAct.Type)?.text ?: look.items.firstOrNull { it.editable && !it.hidden && !it.value.isNullOrBlank() }?.value ?: typed
-        val sending = act is ScreenAct.Type || word(label) in SEND_WORDS
+        val sending = act is ScreenAct.Type || word(label) in SEND_WORDS || (label.isEmpty() && text != null)
         val who = if (sending) recipient(look) else null
         return when {
-            sending && text != null -> sendLine(short(text), who, lang)
+            sending && text != null -> sendLine(text, who, lang)
             lang == Lang.En -> "Tap ${label.ifEmpty { "that" }} in ${look.app}?"
             else -> "${look.app} mein ${label.ifEmpty { "woh" }} dabaun?"
         }
     }
 
-    private fun sendLine(text: String, who: String?, lang: Lang): String = when {
-        lang == Lang.En && who != null -> "Send '$text' to $who?"
-        lang == Lang.En -> "Send '$text'?"
-        who != null -> "$who ko '$text' bhej doon?"
-        else -> "'$text' bhej doon?"
+    /** All of a message she can read out; past that its start and how many words more (guard G-05). */
+    private fun sendLine(message: String, who: String?, lang: Lang): String {
+        val (head, more) = ScreenGate.quote(message)
+        val text = if (more == 0) "'$head'" else if (lang == Lang.En) "'$head...' and $more more words" else "'$head...' aur $more shabd"
+        return when {
+            lang == Lang.En && who != null -> "Send $text to $who?"
+            lang == Lang.En -> "Send $text?"
+            who != null -> "$who ko $text bhej doon?"
+            else -> "$text bhej doon?"
+        }
     }
 
     /** Who a chat is with: the top-most line of text near the top of the screen (WhatsApp's title bar). */
@@ -66,13 +72,10 @@ object FinalActs {
         .filter { it.label.trim() != look.app && !NOT_A_NAME.matches(it.label.trim()) }
         .minByOrNull { it.box.top }?.label?.trim()?.take(MAX_NAME)
 
-    private fun short(s: String): String = s.trim().let { if (it.length <= MAX_QUOTE) it else it.take(MAX_QUOTE).substringBeforeLast(' ') + "..." }
-
     private fun ScreenLook.isChat(): Boolean = items.any { it.kind == ItemKind.BUTTON && word(it.label) in SEND_WORDS }
 
     private const val TITLE_BAND = 0.2
     private const val MAX_NAME = 40
-    private const val MAX_QUOTE = 60
 }
 
 /** The item with [id] in this look; null when there is none. */
