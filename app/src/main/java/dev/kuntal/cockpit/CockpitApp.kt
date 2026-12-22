@@ -122,6 +122,7 @@ import dev.kuntal.cockpit.ui.screens.SplitScreen
 import dev.kuntal.cockpit.source.NavWatch
 import dev.kuntal.cockpit.source.OpenMaps
 import dev.kuntal.cockpit.ui.screens.SoundScreen
+import dev.kuntal.cockpit.ui.screens.LouderUi
 import dev.kuntal.cockpit.ui.screens.StandbyScreen
 import dev.kuntal.cockpit.ui.screens.TripsScreen
 import dev.kuntal.cockpit.ui.shell.AppLauncher
@@ -290,6 +291,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val gps = remember { GpsWhileShown(openMaps) }
     // Screen control's "parked only" goes by the car's speed: the adapter's, else the GPS's, held while that setting is on (team maps)
     val speedGps = rememberScreenSpeedGps(ctx, live, settings.screenSpeedGpsWanted())
+    // Louder with speed and start-up volume (backlog 8, team media); snapshot mode keeps the design's frozen volume
+    if (!DebugHooks.snapshot) MusicVolumeByDriving(ctx, volume, live, speedGps, settings.speedVolume, settings.startVolume)
     val splitMap = remember {
         lazy {
             val maps = openMaps.value
@@ -585,7 +588,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             onStyle = { st -> vm.settings.update { it.copy(engineStyle = st) } },
                             onLevel = { v -> vm.settings.update { it.copy(engineVolume = v) } },
                         )
-                        SoundScreen(data.audio, volume, engine) { launch("eq", "equalizer") }
+                        val louder = LouderUi(settings.speedVolume, { v -> vm.settings.update { it.copy(speedVolume = v) } })
+                        SoundScreen(data.audio, volume, engine, louder) { launch("eq", "equalizer") }
                     }
                     Dest.Trips -> TripsScreen(
                         state, data, nowMs, java.time.ZoneId.systemDefault(), { trips -> exportTrips(trips) }, { notice = it },

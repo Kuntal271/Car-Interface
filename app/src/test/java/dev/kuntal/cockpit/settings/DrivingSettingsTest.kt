@@ -81,9 +81,10 @@ class DrivingSettingsTest {
     }
 
     @Test fun nothingUnbuiltIsListed() {
-        assertTrue("no row's feature is merged yet: $Built", Built.DRIVING.isEmpty())
-        assertFalse(SettingsPage.Driving in SettingsPage.pages(car = true))
-        assertFalse(SettingsPage.Driving in SettingsPage.pages(car = false))
+        // backlog 8 (team media) built louder with speed and start-up volume: their rows are listed, the reminders (7) are not yet
+        assertEquals(setOf(DrivingRow.LouderWithSpeed, DrivingRow.StartVolume), Built.DRIVING)
+        assertTrue(SettingsPage.Driving in SettingsPage.pages(car = true))
+        assertTrue("Lite has the same page", SettingsPage.Driving in SettingsPage.pages(car = false))
         assertFalse(Built.HEARING)
     }
 
