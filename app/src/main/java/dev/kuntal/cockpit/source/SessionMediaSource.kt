@@ -138,6 +138,14 @@ class SessionMediaSource(context: Context) : MediaSource {
         c.act { it.playFromSearch(q, Bundle()) }
         return true
     }
+    override fun unlike(): Boolean {
+        val c = watcher.controller ?: return false
+        val offered = c.playbackState?.customActions.orEmpty().map { it.action to it.name.toString() }
+        PlayerActions.unlikeAction(offered)?.let { id -> c.act { it.sendCustomAction(id, null) }; return true }
+        if (c.ratingType != Rating.RATING_THUMB_UP_DOWN) return false
+        c.act { it.setRating(Rating.newUnratedRating(Rating.RATING_THUMB_UP_DOWN)) }
+        return true
+    }
     private fun custom(action: String, args: Bundle.() -> Unit) = watcher.controller.act { it.sendCustomAction(action, Bundle().apply(args)) }
     override fun setKind(kind: MediaKind) = Unit           // a real player is what it is; the tabs only label it
 
@@ -264,7 +272,10 @@ private class SessionWatcher(context: Context) {
             controller?.unregisterCallback(callback)
             controller = best
             cache = if (best == null) SessionCache()
-            else SessionCache(best.packageName, MetaInfo.of(best.metadata), best.playbackState, app = app.labelOf(best.packageName)).withQueue(best.queue)
+            else SessionCache(
+                best.packageName, MetaInfo.of(best.metadata), best.playbackState, app = app.labelOf(best.packageName),
+                thumbs = runCatching { best.ratingType == Rating.RATING_THUMB_UP_DOWN }.getOrDefault(false),
+            ).withQueue(best.queue)
             best?.registerCallback(callback, main)
         }
         publish()
@@ -300,6 +311,8 @@ private data class MetaInfo(
     val title: String?, val artist: String?, val album: String?, val durationMs: Long,
     val art: Artwork? = null, val artSize: Pair<Int, Int>? = null,       // the size the player sent the cover at
     val ad: Boolean = false,
+    /** The metadata's own rating says liked (a thumbs-up USER_RATING). */
+    val rated: Boolean = false,
 ) {
     companion object {
         /**
@@ -323,6 +336,8 @@ private data class MetaInfo(
             durationMs = m.getLong(MediaMetadata.METADATA_KEY_DURATION),
             // the compat library's advertisement flag (no platform constant): 1 while an ad plays
             ad = runCatching { m.getLong(KEY_ADVERTISEMENT) == 1L }.getOrDefault(false),
+            rated = runCatching { m.getRating(MediaMetadata.METADATA_KEY_USER_RATING) }.getOrNull()
+                ?.takeIf { it.isRated && it.ratingStyle == Rating.RATING_THUMB_UP_DOWN }?.isThumbUp == true,
         )
         private const val KEY_ADVERTISEMENT = "android.media.metadata.ADVERTISEMENT"
 
@@ -362,6 +377,7 @@ private data class SessionCache(
     val app: String? = null,
     val shuffle: Boolean = false, val repeat: RepeatMode = RepeatMode.Off,      // as last sent to this player (it does not say)
     val want: Boolean? = null, val askedAt: Long = 0L,                           // a play / pause the player has not answered yet
+    val thumbs: Boolean = false,                                                 // the player takes a thumbs rating (read once, at pick)
 ) {
     fun withQueue(items: List<MediaSession.QueueItem>?): SessionCache {
         val q = items.orEmpty().take(MAX_KEPT)
@@ -378,6 +394,7 @@ private data class SessionCache(
         val shownPlaying = playing || p?.state in GOING
         val error = if (p?.state == PlaybackState.STATE_ERROR) p.errorMessage?.toString().orEmpty() else null
         val active = p?.let { queueIds.indexOf(it.activeQueueItemId) } ?: -1
+        val offered = p?.customActions.orEmpty().map { it.action to it.name.toString() }
         val start = SessionMapping.windowStart(queue.size, active, MAX_QUEUE)
         val end = minOf(queue.size, start + MAX_QUEUE)
         return SessionSnapshot(
@@ -386,6 +403,8 @@ private data class SessionCache(
             activeQueueIndex = if (active < 0) -1 else active - start, queueStart = start,
             seekable = p == null || (p.actions and PlaybackState.ACTION_SEEK_TO) != 0L,
             shuffle = shuffle, repeat = repeat, app = app, art = meta?.art, error = error, ad = meta?.ad == true,
+            canLike = thumbs || PlayerActions.likeAction(offered, true) != null || PlayerActions.unlikeAction(offered) != null,
+            liked = meta?.rated == true || PlayerActions.unlikeAction(offered) != null,
         )
     }
 }

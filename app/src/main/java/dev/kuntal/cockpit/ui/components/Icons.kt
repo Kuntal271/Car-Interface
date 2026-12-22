@@ -79,6 +79,15 @@ enum class Ic(val d: String, val dots: List<Triple<Float, Float, Float>> = empty
     Fog("M10 5c5 0 8 3 8 7s-3 7-8 7zM2.500 8h5M2.500 12h5M2.500 16h5M5 6.500c-1 1.200 1 2.300 0 3.500s1 2.300 0 3.500 1 2.300 0 3.500 1 2.300 0 3"),
     Storage("M5 14H19a2 2 0 0 1 2 2V18a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2V16a2 2 0 0 1 2 -2zM5 14l2-8h10l2 8M7.500 17h.01M11 17h6"),
     Video("M3 6h13v12H3zM16 10.500l5-3v9l-5-3"),
+    // thumbs up and down for a song (team media), Lucide's shapes
+    ThumbUp(
+        "M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76" +
+            "a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z",
+    ),
+    ThumbDown(
+        "M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76" +
+            "a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z",
+    ),
     Trash("M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"),
     Export("M12 3v12M7 8l5-5 5 5M4 15v6h16v-6"),
     Steer("M3 12h7M14 12h7M12 14v7", listOf(Triple(12f, 12f, 9f), Triple(12f, 12f, 2f))),

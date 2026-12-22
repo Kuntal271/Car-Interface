@@ -78,6 +78,7 @@ internal fun MusicSide(media: MediaSource?, grantAccess: () -> Unit, openMusic: 
     }
     Track(media, st)
     Transport(media, st)
+    SplitThumbs(media, st)
     UpNext(st)
 }
 
@@ -116,6 +117,19 @@ private fun Transport(media: MediaSource, st: State<MediaState?>) = Box(Modifier
         Icon(if (playing) Ic.Pause else Ic.Play, 42, p.onAccent, Modifier.at(27, 23))
     }
     Box(Modifier.at(260, BTN_Y).size(BTN_W.dp, BTN_H.dp).roundBtn().tap { media.next() }) { Icon(Ic.Next, 32, p.text, Modifier.at(32, 28)) }
+}
+
+/** Thumbs up and down in the card's head, right of the player's name: only while the player takes them for this song. */
+@Composable
+private fun SplitThumbs(media: MediaSource, st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    val can by remember { derivedStateOf { st.value?.canLike == true } }
+    if (!can) return@Box
+    val liked by remember { derivedStateOf { st.value?.liked == true } }
+    Box(Modifier.at(244, 12).size(56.dp).tap { if (liked) media.unlike() else media.like(true) }, contentAlignment = Alignment.Center) {
+        Icon(Ic.ThumbUp, 26, if (liked) p.accent else p.dim)
+    }
+    Box(Modifier.at(300, 12).size(56.dp).tap { media.like(false) }, contentAlignment = Alignment.Center) { Icon(Ic.ThumbDown, 26, p.dim) }
 }
 
 /** Previous, play / pause and next as media keys, for when no session can be read: one play / pause key, the state is unknown. */

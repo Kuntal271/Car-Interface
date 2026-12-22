@@ -223,9 +223,26 @@ private fun MediaScreen(
         val ytm by remember { derivedStateOf { st.value?.pkg == YTM } }
         if (music.installed && (ytm || demo)) OptionChip(46, 497, 140, "Video", Ic.Video, false, music.onShow, h = 36)
         else if (!music.installed && demo) OptionChip(46, 497, 290, "Get YouTube Music", Ic.Music, false, music.onGet, h = 36)
+        Thumbs(media, st)
         VolumeAndOptions(media, st, volume, eqPreset, onSound)
         // the demo plays invented tracks: a library row would start real music behind it
         RightPanel(media, st, music, demo, recent)
+    }
+}
+
+/**
+ * Thumbs up and down under the cover, beside Video, as Android Auto shows them: only while the player takes them for this song.
+ * Up is lit when the player says the song is liked, and a second tap takes the like off; down is the player's own dislike (YouTube
+ * Music then skips the song). What is lit is what the player reports, never a guess.
+ */
+@Composable
+private fun Thumbs(media: MediaSource, st: State<MediaState?>) {
+    val can by remember { derivedStateOf { st.value?.canLike == true } }
+    if (!can) return
+    val liked by remember { derivedStateOf { st.value?.liked == true } }
+    Box(Modifier.fillMaxSize()) {      // one node: both are placed absolutely on the canvas
+        OptionChip(196, 497, 64, "", Ic.ThumbUp, liked, { if (liked) media.unlike() else media.like(true) }, h = 36)
+        OptionChip(270, 497, 64, "", Ic.ThumbDown, false, { media.like(false) }, h = 36)
     }
 }
 
