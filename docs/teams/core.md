@@ -331,3 +331,15 @@ Still weak:
 Tests: guard's GuardScreenTest (8) and GuardReaderTest (2) green, with ScreenGateTest, ChatAsksTest, ScreenBlockingLaterTest and one
 more ScreenReaderTest. Not verified: the live model (GuardLiveTest is opt-in); how often the longer final-word list asks on a real
 drive (OK, Continue, Allow in Android's own dialogs during a task); whether PhonePe also forbids screenshots by itself.
+
+## Lite's drive score, G-11, G-16 (2026-12-22)
+
+- Drive score (PM item 22, Lite part): a trip with no engine speed read (Cockpit Lite, GPS only) is not judged on idling: a
+  standstill may be with the engine off. `DriveHabits.rpm` (written as a fifth field `gps` only for such trips; older lines read as
+  before), the Idling column shows a dash and "not read", and the card says what the score is based on ("Based on braking,
+  pull-aways and speed. Idling needs the engine's data."). Tests in DriveScoreTest (3).
+- G-11: the trip checkpoint is written every 15 s in a trip's first hour, every 30 s in its second, and so on, so each hour writes
+  about the same (measured: 1.1, 1.6 and 1.7 MB in hours one to three, 4.4 MB for three hours instead of 11). TripCheckpointTest.
+- G-16: `docs/SECURITY.md` says what the app is now: permissions, services, `PendingIntent`s, network hosts, what leaves the unit,
+  and the release check expects those permissions.
+- G-15 (the probe sees no frames): not done this round.
