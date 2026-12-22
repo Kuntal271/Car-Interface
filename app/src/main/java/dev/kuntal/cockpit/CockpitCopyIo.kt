@@ -1,0 +1,97 @@
+package dev.kuntal.cockpit
+
+import android.app.Application
+import android.content.Context
+import dev.kuntal.cockpit.data.CopyCounts
+import dev.kuntal.cockpit.data.CopyFormat
+import dev.kuntal.cockpit.data.CopyMerge
+import dev.kuntal.cockpit.data.FileFuelLog
+import dev.kuntal.cockpit.data.FileMemoStore
+import dev.kuntal.cockpit.data.FileNavLog
+import dev.kuntal.cockpit.data.FileServiceLog
+import dev.kuntal.cockpit.data.FileTripStore
+import dev.kuntal.cockpit.data.TextFiles
+import dev.kuntal.cockpit.voice.android.Meg
+import java.io.File
+
+/**
+ * Saving and bringing in a copy of everything (backlog 13), with the app's live stores, so the screens and Meg see what came in at
+ * once. Each store's section is its own file's lines; reading a section back goes through that store's own parser (a store on a
+ * scratch file), so the copy never needs a second format for a trip or a note. Nothing is sent anywhere: the driver chooses where the
+ * file goes (Android's own file picker) and where it comes from.
+ */
+object CockpitCopyIo {
+    private const val TRIPS = "trips.tsv"
+    private const val FUEL = "fuel.tsv"
+    private const val SERVICE = "service.tsv"
+    private const val NOTES = "meg-notes.tsv"
+    private const val NAVS = "meg-navigations.tsv"
+    private const val PLACES_PREFS = "opennav"
+    private const val RECENTS = "nav.recents"
+    private const val MAX_RECENTS = 12
+
+    /** The file's text: the settings, then each store's lines as its own file holds them. */
+    fun make(app: Application): String {
+        val dir = app.filesDir
+        val sections = linkedMapOf(
+            "settings" to SettingsStore.get(app).flow.value.toMap().map { (k, v) -> "$k\t$v" },
+            "trips" to TextFiles.lines(File(dir, TRIPS)),
+            "fuel" to TextFiles.lines(File(dir, FUEL)),
+            "service" to TextFiles.lines(File(dir, SERVICE)),
+            "notes" to TextFiles.lines(File(dir, NOTES)),
+            "navigations" to TextFiles.lines(File(dir, NAVS)),
+            "places" to recents(app),
+        )
+        val from = runCatching { app.packageName + " " + app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrDefault(app.packageName)
+        return CopyFormat.write(from, sections)
+    }
+
+    /** What a copy holds, read through each store's own parser. */
+    fun counts(ctx: Context, ok: CopyFormat.Read.Ok): CopyCounts = withScratch(ctx, ok) { s ->
+        CopyCounts(s.trips.all().count { !it.demo }, s.fuel.all().count { !it.demo }, s.service.all().count { !it.demo }, s.notes.all().size,
+            s.navs.all().size, ok.sections["places"].orEmpty().size)
+    }
+
+    /** Brings [ok] into this app's live stores; returns what was added (nothing twice, nothing from a demo). */
+    fun bringIn(app: Application, ok: CopyFormat.Read.Ok): CopyCounts = withScratch(app, ok) { s ->
+        val core = CockpitCore.get(app)
+        val meg = Meg.get(app)
+        val trips = CopyMerge.trips(core.trips.all(), s.trips.all()).onEach { core.trips.add(it) }
+        val fills = CopyMerge.fuel(core.fuel.all(), s.fuel.all()).onEach { core.fuel.add(it) }
+        val service = CopyMerge.service(core.service.all(), s.service.all()).onEach { core.service.put(it) }
+        val notes = CopyMerge.notes(meg.memos.all().map { it.text to it.atMs }, s.notes.all().map { it.text to it.atMs })
+            .onEach { (text, at) -> meg.memos.add(text, at) }
+        val navs = CopyMerge.navs(meg.navLog.all(), s.navs.all()).onEach { meg.navLog.add(it) }
+        val places = bringPlaces(app, ok.sections["places"].orEmpty())
+        val settings = SettingsStore.get(app)
+        val incoming = ok.sections["settings"].orEmpty().mapNotNull { l -> l.split('\t', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
+        settings.update { CopyMerge.settings(it, incoming) }
+        CopyCounts(trips.size, fills.size, service.size, notes.size, navs.size, places)
+    }
+
+    private fun recents(ctx: Context): List<String> =
+        ctx.getSharedPreferences(PLACES_PREFS, Context.MODE_PRIVATE).getString(RECENTS, null).orEmpty().lines().filter { it.isNotBlank() }
+
+    private fun bringPlaces(ctx: Context, incoming: List<String>): Int {
+        val have = recents(ctx)
+        val next = CopyMerge.recents(have, incoming.filter { it.isNotBlank() }, MAX_RECENTS)
+        ctx.getSharedPreferences(PLACES_PREFS, Context.MODE_PRIVATE).edit().putString(RECENTS, next.joinToString("\n")).apply()
+        return next.count { it !in have }
+    }
+
+    /** The copy's sections as scratch files read by each store's own parser; deleted afterwards. */
+    private class Scratch(private val dir: File, private val ok: CopyFormat.Read.Ok) {
+        private fun file(name: String, section: String) =
+            File(dir, name).apply { TextFiles.write(this, ok.sections[section].orEmpty().joinToString("") { "$it\n" }) }
+        val trips = FileTripStore(file(TRIPS, "trips"), maxTrips = Int.MAX_VALUE)
+        val fuel = FileFuelLog(file(FUEL, "fuel"))
+        val service = FileServiceLog(file(SERVICE, "service"))
+        val notes = FileMemoStore(file(NOTES, "notes"))
+        val navs = FileNavLog(file(NAVS, "navigations"))
+    }
+
+    private fun <T> withScratch(ctx: Context, ok: CopyFormat.Read.Ok, use: (Scratch) -> T): T {
+        val dir = File(ctx.cacheDir, "copy-in").apply { deleteRecursively(); mkdirs() }
+        return try { use(Scratch(dir, ok)) } finally { dir.deleteRecursively() }
+    }
+}

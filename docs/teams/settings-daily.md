@@ -61,3 +61,12 @@ real app and Meg's host), `settings/ScreenSettingsTest` (defaults, the stored fo
 | 32 | "which apps are blocked", "kaunse apps blocked hain" | on Home | `which apps are blocked names them as the driver knows them` |
 | 33 | Screen control by voice in the plain demo: she says it isn't in this build, nothing changes | no service | `in a build without the service she says so and changes nothing` |
 | 34 | "open screen control settings" | on Media | `open screen control opens its Settings page` |
+
+## A copy of everything (backlog 13)
+
+| # | Every day | Start state | Test |
+|---|---|---|---|
+| 35 | Save a copy on the S24, bring it into the head unit: the same trips, fills, service, notes, navigations and settings | an empty app | `CockpitCopyTest.aRoundTripIntoAnEmptyAppGivesEqualDataAndASecondAddsNothing` |
+| 36 | A cut, foreign, newer or huge file: nothing changes, she says why | any | `aCutForeignNewerOrHugeFileIsRefusedAndSaysWhy` |
+| 37 | Into a used app: nothing twice, the newer service record, no demo records | a used app | `nothingTwiceNothingFromADemoAndTheNewerServiceRecordWins` |
+| 38 | Lite takes a copy from the car's app without its OBD adapter | Lite | `liteNeverTakesTheCarsAdapterAndTheCopyNeverSwitchesCarDataOn` |

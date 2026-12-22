@@ -407,16 +407,18 @@ private fun AboutPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val ctx = LocalContext.current
     val info = remember { appInfo(ctx) }
     SettingRow(X, Y0, "Version") { Txt(info, 21, 26, p.text, weight = FontWeight.SemiBold) }
-    SettingRow(X, Y0 + 72, "Fonts") { Txt("Barlow, SIL Open Font License 1.1", 19, 24, p.dim) }
+    // a copy of everything, to take from the phone to the car (backlog 13)
+    CopyRows(Y0 + 72)
     val access = if (s.carData) "Read-only (OBD-II mode 01)" else "Not read. Speed comes from the GPS"
-    SettingRow(X, Y0 + 144, "Vehicle access", last = true) { Txt(access, 19, 24, p.dim) }
+    SettingRow(X, Y0 + 216, "Vehicle access", last = true) { Txt(access, 19, 24, p.dim) }
+    // the font credit joins the trademark note: with the copy rows a row of its own pushed the developer rows off the card
     Para(
-        "Ford and the Blue Oval are trademarks of Ford Motor Company. This is an independent, non-commercial personal project, " +
-            "not affiliated with or endorsed by Ford.",
-        18, 26, p.dim, 708, Modifier.at(X, Y0 + 232),
+        "Fonts: Barlow, SIL Open Font License 1.1. Ford and the Blue Oval are trademarks of Ford Motor Company. This is an " +
+            "independent, non-commercial personal project, not affiliated with or endorsed by Ford.",
+        18, 26, p.dim, 708, Modifier.at(X, Y0 + 300),
     )
     // build type and frame-time tools are for whoever develops the app: debug builds only, under their own heading
-    if (BuildConfig.DEBUG) DeveloperGroup(s, set, Y0 + 340)
+    if (BuildConfig.DEBUG) DeveloperGroup(s, set, Y0 + 360)
 }
 
 @Composable
