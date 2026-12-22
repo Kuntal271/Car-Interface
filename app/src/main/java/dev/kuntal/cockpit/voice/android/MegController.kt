@@ -108,6 +108,8 @@ interface MegHost : MegCarHost {
      * app is not in front), and Meg opens Cockpit's page in Android's settings instead.
      */
     val askMicrophone: (() -> Boolean)? get() = null
+    /** The newest fill-up's (true) or trip's id in the cockpit's logs, or null: "delete my last trip" asks about that one. */
+    val lastRecord: ((Boolean) -> Long?)? get() = null
 }
 
 /**
@@ -157,6 +159,8 @@ interface MegCarHost {
     fun service(): List<ServiceLine>? = null
     /** Records [item] as done today; false when there is no service log. */
     fun markServiced(item: String): Boolean = false
+    /** Records [item] as done on that day ([LocalDate.toEpochDay]), a day the driver said; false when there is no service log. */
+    fun markServicedOn(item: String, epochDay: Long): Boolean = false
     /** The last scored drive, for "how was my drive". Called off the main thread; null when no drive has a score. */
     fun drive(): DriveFacts? = null
     /** What the player is playing, for her chat ("Tum Hi Ho by Arijit Singh"). Called off the main thread; null when nothing. */

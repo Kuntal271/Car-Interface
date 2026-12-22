@@ -51,6 +51,7 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
             maps = { sight },
             playing = { h?.playingFacts() },
             carData = s.carData,
+            lastRecord = { fill -> h?.lastRecord?.invoke(fill) },
         )
     }
 

@@ -60,13 +60,18 @@ fun MonkeyHarness.vehicleMoves(ms: Long): Boolean {
  * the launcher shows Parking with no dock (on purpose), which the probe would report as a wedge.
  */
 fun MonkeyHarness.probeOutOfReverse(where: String) {
+    waitOutReverse()
+    probe(where)
+}
+
+/** Lets time pass until the demo car is out of reverse. */
+fun MonkeyHarness.waitOutReverse() {
     // one step per wait, so the hang rule still times each one
     var waited = 0L
     while (runCatching { ViewModelProvider(activity)[CockpitViewModel::class.java].canbox.value?.reverse }.getOrNull() == true && waited < REVERSE_MAX_MS) {
         act("wait out reverse") { idle(REVERSE_STEP_MS) }
         waited += REVERSE_STEP_MS
     }
-    probe(where)
 }
 
 /** BACK, as fast as a hand (or a stuck key) can send it: [n] presses with 0..[gapMs] between, a long press now and then. */

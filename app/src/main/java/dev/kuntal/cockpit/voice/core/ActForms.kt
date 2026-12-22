@@ -106,7 +106,7 @@ object ActForms {
         is MegCommand.ScreenTask, is MegCommand.SetPref, is MegCommand.AskPref, is MegCommand.EditHome -> apps(c)
         MegCommand.CarHealth, is MegCommand.CarQuery, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
         is MegCommand.ResetTrip,
-        is MegCommand.MarkServiced -> car(c)
+        is MegCommand.MarkServiced, is MarkServicedOn -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
         MegCommand.SayAgain, MegCommand.AskDestination, is MegCommand.TripAsk, is MegCommand.MediaQuery -> null
     }
@@ -169,10 +169,11 @@ object ActForms {
      * and dropped when it is not one of [ALL]'s forms (a cancel, a yes) or not a command at all. Two commands glued into one phrase
      * ("navigate to the airport and play jazz") are the driver's own way of saying several at once, so they count as two.
      */
-    fun parse(phrases: List<String>): List<MegCommand> = phrases
+    fun parse(phrases: List<String>, heard: String = ""): List<MegCommand> = phrases
         .mapNotNull { p -> LocalGrammar.parse(p, Lang.En)?.command }
         .flatMap { if (it is MegCommand.Multi) it.parts else listOf(it) }
         .filter { of(it) != null }
+        .map { ChatAsks.mark(it, heard) }       // what the driver must agree to first (guard G-06, G-07); [heard]: their words
 }
 
 /** The form of closing something ([MegCommand.Close]) or of one of the cockpit's own controls ([MegCommand.Cockpit]). */
@@ -186,8 +187,8 @@ private fun form(a: CockpitAct) = when (a) {
     is CockpitAct.QuickPanel -> "panel"
     is CockpitAct.DriveView -> "drive_view"
     is CockpitAct.MapZoom, CockpitAct.MapRecentre, is CockpitAct.MapVoice -> "map"
-    is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill -> "trips_data"
+    is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill, is CockpitAct.DeleteRecord -> "trips_data"
     is CockpitAct.Camera -> "camera"
     is CockpitAct.Radio, CockpitAct.SystemSettings -> "radio"
-    CockpitAct.Dismiss, CockpitAct.Back, CockpitAct.Clear -> "dismiss"
+    CockpitAct.Dismiss, CockpitAct.Back, CockpitAct.Clear, is CockpitAct.CloseScreen -> "dismiss"
 }

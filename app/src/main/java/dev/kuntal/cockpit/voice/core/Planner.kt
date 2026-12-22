@@ -152,6 +152,8 @@ data class PlanContext(
     val carData: Boolean = true,
     /** The stored settings now, read only for a setting or Home's layout asked about or changed by voice; null when unknown. */
     val settings: () -> dev.kuntal.cockpit.data.Settings? = { null },
+    /** The newest fill-up's ([fill]) or trip's id, or null: "delete my last trip" asks about this one (team meg). */
+    val lastRecord: (fill: Boolean) -> Long? = { null },
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -165,6 +167,7 @@ object Planner {
     internal const val MAX_CHOICES = 3
 
     fun plan(cmd: MegCommand, ctx: PlanContext): Outcome {
+        ChatAsks.ask(cmd, ctx)?.let { return it }       // the chat model's command the driver did not say: asked first
         val r = Replies(ctx.lang)
         return when (cmd) {
             is MegCommand.OpenScreen -> Outcome.Done(listOf(Effect.OpenScreen(cmd.screen)), r.opened(cmd.screen))
@@ -212,6 +215,7 @@ object Planner {
                 else Outcome.Ask(r.resetTripAsk(), r.hintYesNo(), Question.Confirm(MegCommand.ResetTrip(confirmed = true), "Reset", "Keep it"))
             is MegCommand.Clock -> Outcome.Say(ClockReplies(ctx.lang).say(cmd.date, ctx.nowMs(), ctx.zone))
             is MegCommand.MediaQuery -> Outcome.Say(MediaReplies(ctx.lang).answer(cmd.ask, ctx.playing()))
+            is MarkServicedOn -> ServiceDateTalk.plan(cmd, ctx)
             is MegCommand.MarkServiced -> Outcome.Done(
                 listOf(Effect.MarkServiced(cmd.item)),
                 ServiceReplies(ctx.lang).marked(cmd.item, ServiceItems.everyKm(cmd.item), ServiceItems.everyMonths(cmd.item)),

@@ -303,4 +303,48 @@ class OpenNavTest {
         n.navigateTo("Indiranagar")
         assertTrue(asked.first(), asked.first().contains("viewbox=77.1245"))       // searched around Koramangala, not the old fix
     }
+
+    // ---- item 1: "take me home" really goes home ----
+
+    private val home = Destination("Koramangala 5th Block", "Bengaluru", LatLon(12.9352, 77.6245))
+
+    @Test fun aSavedHomeIsDrivenToWithNoSearch() = runTest {
+        known = LatLon(12.9756, 77.6066)
+        val n = nav()
+        n.save(dev.kuntal.cockpit.data.SavedKind.Home, home)
+        val routed = mutableListOf<Boolean>()
+        var place: Destination? = null
+        n.navigateTo("home", routed = { routed += it }) { place = it }
+        assertEquals(home, place)
+        assertEquals(listOf(true), routed)
+        assertEquals(home, (n.state.value as NavState.Guiding).route.to)
+        assertTrue("no place search for the word: $asked", asked.none { it.contains("nominatim") })
+        assertTrue("routed to Home's exact position: ${asked.single()}", asked.single().contains("77.624500,12.935200"))
+    }
+
+    @Test fun noHomeSavedMeansNoSearchAndNoRoute() = runTest {
+        known = LatLon(12.9756, 77.6066)
+        val n = nav()
+        val routed = mutableListOf<Boolean>()
+        n.navigateTo("office", routed = { routed += it })
+        assertEquals(listOf(false), routed)
+        assertTrue(asked.toString(), asked.isEmpty())
+        assertEquals(NavState.Idle, n.state.value)
+        // a shop with the word in its name is still looked up as a name
+        n.navigateTo("Home Centre")
+        assertTrue(asked.toString(), asked.first().contains("nominatim") && asked.first().contains("Home"))
+    }
+
+    @Test fun savedPlacesSurviveARestartAndADamagedLineIsDropped() = runTest {
+        val n = nav()
+        n.save(dev.kuntal.cockpit.data.SavedKind.Home, home)
+        n.save(dev.kuntal.cockpit.data.SavedKind.Work, home.copy(name = "Office"))
+        assertEquals(home, nav().saved.value.home)                                   // a new navigator over the same storage
+        prefs.edit().putString("nav.saved.work", "Office\tno position").commit()
+        val after = nav().saved.value
+        assertEquals(home, after.home)
+        assertEquals("the damaged line reads as not saved", null, after.work)
+        n.save(dev.kuntal.cockpit.data.SavedKind.Home, null)                         // removed
+        assertEquals(null, nav().saved.value.home)
+    }
 }

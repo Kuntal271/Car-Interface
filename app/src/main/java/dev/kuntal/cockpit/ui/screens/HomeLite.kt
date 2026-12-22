@@ -65,11 +65,12 @@ private fun SmallCard(x: Int, ic: Ic, label: String, t: Shortcut, onTap: () -> U
 @Composable
 private fun Figure(x: Int, baseline: Int, t: Shortcut) {
     val p = LocalPalette.current
-    val size = if (t.value.length <= FIGURE_CHARS) 56 else 36
+    val shown = if (t.value == Fmt.DASH) "None yet" else t.value       // words, not a lone dash, before the first drive
+    val size = if (shown.length <= FIGURE_CHARS) 56 else 36
     val ink = when { t.warn -> p.warn; t.value == Fmt.DASH || t.value.length > FIGURE_CHARS -> p.dim; else -> p.text }
     ValueUnit(
         x, baseline,
-        value = { Txt(t.value, size, size, ink, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, tnum = true) },
+        value = { Txt(shown, size, size, ink, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, tnum = true) },
         unit = { t.unit?.takeIf { t.value != Fmt.DASH }?.let { Txt(it, 23, 28, p.dim, family = CockpitFonts.Condensed) } },
     )
 }

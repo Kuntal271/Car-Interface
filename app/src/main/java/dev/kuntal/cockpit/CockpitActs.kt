@@ -20,6 +20,8 @@ internal interface CockpitShell {
     var quick: Boolean
     var standby: Boolean
     val onHome: Boolean
+    /** Whether the screen a driver calls [key] is the one showing. */
+    fun showing(key: String): Boolean
     val onSplit: Boolean
     /** The card or banner on screen that a tap would take away, or null. */
     val card: Overlay?
@@ -39,6 +41,8 @@ internal class CockpitRecords(
     val trips: () -> List<TripRecord>, val deleteTrip: (Long) -> Unit,
     /** The newest fill-up's id, or null. */
     val lastFill: () -> Long?, val deleteFill: (Long) -> Unit,
+    /** Every fill-up's id: a yes deletes the one she asked about only while it is still there. */
+    val fillIds: () -> List<Long> = { listOfNotNull(lastFill()) },
 )
 
 /**
@@ -53,7 +57,7 @@ internal class CockpitActs(private val shell: CockpitShell) {
         is CockpitAct.QuickPanel -> changed(shell.quick, act.open) { shell.quick = it }
         is CockpitAct.DriveView -> driveView(act.view)
         is CockpitAct.MapZoom, CockpitAct.MapRecentre, is CockpitAct.MapVoice -> map(act)
-        is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill -> records(act)
+        is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill, is CockpitAct.DeleteRecord -> records(act)
         is CockpitAct.Camera -> if (shell.launch(act.what)) CockpitDid.Done() else CockpitDid.NotHere
         is CockpitAct.Radio -> radio(act)
         CockpitAct.SystemSettings -> if (shell.controls.openSystem()) CockpitDid.PageOpened else CockpitDid.NotHere
@@ -93,6 +97,7 @@ internal class CockpitActs(private val shell: CockpitShell) {
 
     private fun records(act: CockpitAct): CockpitDid {
         val r = shell.records
+        if (act is CockpitAct.DeleteRecord) return deleted(r, act)
         if (act == CockpitAct.DeleteLastFill) {
             val id = r.lastFill() ?: return CockpitDid.Nothing
             r.deleteFill(id)
@@ -101,6 +106,17 @@ internal class CockpitActs(private val shell: CockpitShell) {
         val trips = r.trips()
         val last = trips.maxByOrNull { it.startMs } ?: return CockpitDid.Nothing
         if (act is CockpitAct.ExportTrips) shell.export(if (act.all) trips else listOf(last)) else r.deleteTrip(last.id)
+        return CockpitDid.Done()
+    }
+
+    /** The newest fill-up's ([fill]) or trip's id: the one "delete the last ..." asks about. */
+    fun last(fill: Boolean): Long? = shell.records.let { r -> if (fill) r.lastFill() else r.trips().maxByOrNull { it.startMs }?.id }
+
+    /** The record she asked about, by its id; gone meanwhile (deleted by touch), nothing else is deleted in its place. */
+    private fun deleted(r: CockpitRecords, act: CockpitAct.DeleteRecord): CockpitDid {
+        val there = if (act.fill) act.id in r.fillIds() else r.trips().any { it.id == act.id }
+        if (!there) return CockpitDid.Nothing
+        if (act.fill) r.deleteFill(act.id) else r.deleteTrip(act.id)
         return CockpitDid.Done()
     }
 
@@ -120,6 +136,7 @@ internal class CockpitActs(private val shell: CockpitShell) {
         val something = shell.quick || card != null || !shell.onHome
         if (act == CockpitAct.Clear) { shell.quick = false; card?.let(shell::dismiss); shell.open("home"); return CockpitDid.Done() }
         return when {
+            act is CockpitAct.CloseScreen && !shell.showing(act.screen) -> CockpitDid.Nothing
             act == CockpitAct.Dismiss -> if (card == null) CockpitDid.Nothing else { shell.dismiss(card); CockpitDid.Done() }
             !something -> CockpitDid.Nothing
             shell.quick -> { shell.quick = false; CockpitDid.Done() }

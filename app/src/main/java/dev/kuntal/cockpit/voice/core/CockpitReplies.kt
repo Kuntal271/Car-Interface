@@ -40,6 +40,7 @@ class CockpitReplies(private val lang: Lang) {
         is CockpitAct.ExportTrips -> t("Choose where to save it.", "Kahan save karna hai, chuniye.")
         CockpitAct.DeleteLastTrip -> t("Deleted your last trip.", "Pichli trip delete kar di.")
         CockpitAct.DeleteLastFill -> t("Removed that fill-up.", "Woh fill-up hata diya.")
+        is CockpitAct.DeleteRecord -> if (act.fill) t("Removed that fill-up.", "Woh fill-up hata diya.") else t("Deleted that trip.", "Woh trip delete kar di.")
         is CockpitAct.Camera -> if (act.what == "dashcam") t("Opening the dash cam.", "Dash cam khol rahi hoon.") else t("Opening the camera.",
             "Camera khol rahi hoon.")
         else -> t("Done.", "Ho gaya.")
@@ -70,6 +71,8 @@ class CockpitReplies(private val lang: Lang) {
     private fun nothing(act: CockpitAct): String = when (act) {
         is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip -> t("There are no trips recorded yet.", "Abhi koi trip record nahi hui.")
         CockpitAct.DeleteLastFill -> t("There's no fill-up in the log.", "Log mein koi fill-up nahi hai.")
+        is CockpitAct.DeleteRecord -> if (act.fill) t("That fill-up is already gone.", "Woh fill-up pehle hi hat chuka hai.")
+            else t("That trip is already gone.", "Woh trip pehle hi delete ho chuki hai.")
         CockpitAct.Dismiss -> t("There's nothing on screen to clear.", "Screen pe hatane ko kuch nahi hai.")
         CockpitAct.Back -> t("This is Home, there's nothing behind it.", "Yeh Home hai, iske peeche kuch nahi.")
         else -> t("There's nothing to do that to.", "Aisa kuch nahi hai.")
@@ -106,6 +109,7 @@ class CloseReplies(private val lang: Lang) {
         "$label screen se hat gaya, par raasta abhi chal raha hai. Band karne ke liye Maps mein route end kijiye.")
     fun everything() = t("All clear, back on Home.", "Sab band, wapas Home pe.")
     fun screenClosed() = t("Closed. Back on Home.", "Band kar diya. Home pe aa gaye.")
+    fun notShowing() = t("That isn't what's on screen now.", "Woh abhi screen pe nahi hai.")
     fun nothingOpen() = t("Nothing's open over Cockpit.", "Cockpit ke upar kuch khula nahi hai.")
     fun cockpitStays() = t("I'm your home screen, so I stay. Say screen off if you want it dark.",
         "Main hi home screen hoon, isliye band nahi hoti. Andhera chahiye toh screen off boliye.")

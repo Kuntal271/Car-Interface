@@ -100,7 +100,7 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
         }
         TxtR("Tap to wake", 22, 26, p.text.copy(alpha = .9f), 1190, 68, 300)
         val hasCanbox by remember { derivedStateOf { canbox.value != null } }
-        if (hasCanbox) DemoMark(90, 556)          // outside temperature and doors come from the mock Canbox
+        if (hasCanbox) DemoMark(90, 66)          // outside temperature and doors come from the mock Canbox
 
         // the strip of four facts
         Box(Modifier.at(90, 600).size(1100.dp, 1.dp).background(p.hair))
