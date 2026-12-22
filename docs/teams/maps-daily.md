@@ -59,6 +59,7 @@ The chains:
 | 45 | Parked underground ten minutes after the ramp: the search can be typed (an old fix's speed does not lock it) | last fix at 25 km/h, none since | DriveWeekMapsTest.parkedUndergroundTheSearchCanBeTyped |
 | 46 | The last stretch: the card counts down to the destination by name, "You have arrived" only on arrival | after the last turn | DriveWeekMapsTest.afterTheLastTurnTheCardDoesNotSayYouHaveArrived |
 | 47 | A passenger's Spotify on the split screen is headed "Spotify"; a live station says "Live", not 0:00 and 0:00 | Spotify; live radio | DriveWeekSplitMusicTest |
+| 48 | "Show me the whole route", "poora rasta dikhao", or the route button by the zoom buttons: the whole route in view, then following again by itself after 12 s (or at a second tap) | guiding | WholeRouteTest; SplitEverydayTest (theWholeRouteButtonShowsItAndFollowingComesBackBySelf) |
 
 ## What the real services taught us
 

@@ -2,7 +2,6 @@ package dev.kuntal.cockpit.source
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -98,7 +97,7 @@ class ScreenService : AccessibilityService() {
 
         override fun launch(pkg: String): Boolean {
             val i = packageManager.getLaunchIntentForPackage(pkg) ?: return false
-            return try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: ActivityNotFoundException) { false }
+            return dev.kuntal.cockpit.voice.android.AppStarts.start(this@ScreenService, i)       // full screen, not a pop-up over Cockpit (home's helper)
         }
 
         override fun appName(pkg: String): String = try {

@@ -16,6 +16,8 @@ sealed interface CockpitAct {
     /** Zoom of the cockpit's own map: +1 in, -1 out. */
     data class MapZoom(val by: Int) : CockpitAct
     data object MapRecentre : CockpitAct
+    /** The whole route on the map at once ("show me the whole route", "poora rasta dikhao"); following comes back by itself. */
+    data object MapWhole : CockpitAct
     /** The spoken turns of the cockpit's own map. */
     data class MapVoice(val on: Boolean) : CockpitAct
     data class ExportTrips(val all: Boolean) : CockpitAct
@@ -50,7 +52,7 @@ sealed interface CockpitAct {
     /** Whether the driver asked to see something: with Cockpit behind another app it then comes to the front. */
     val shows: Boolean
         get() = when (this) {
-            is DriveView, is MapZoom, MapRecentre, is ExportTrips, is Standby -> true
+            is DriveView, is MapZoom, MapRecentre, MapWhole, is ExportTrips, is Standby -> true
             is QuickPanel -> open
             else -> false
         }

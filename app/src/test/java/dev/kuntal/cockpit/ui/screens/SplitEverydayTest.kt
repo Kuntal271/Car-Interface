@@ -39,6 +39,25 @@ class SplitEverydayTest {
         endEndsTheDriveAndTheTopBarComesBack()
         homeIsSetFromARecentDrivenToByOneTapAndRemoved()
         theSpeedIsOnTheMapAndADashWhenUnknown()
+        theWholeRouteButtonShowsItAndFollowingComesBackBySelf()
+    }
+
+    /** The whole-route button while guided: one tap shows the route, another follows the car; after 12 s it follows by itself. */
+    private fun theWholeRouteButtonShowsItAndFollowingComesBackBySelf() {
+        val h = SplitHost(media = MockMediaSource())
+        h.fix.value = SplitHost.CAR
+        h.nav.state.value = NavState.Guiding(SplitHost.route(), null)
+        h.idle(300)
+        assertTrue(h.descriptions().toString(), "Whole route" in h.descriptions())
+        h.tapUntil(WHOLE_X, BTN_Y) { h.map.camera.whole }
+        assertTrue(h.map.camera.whole && !h.map.camera.follow)
+        h.tapUntil(WHOLE_X, BTN_Y) { !h.map.camera.whole }
+        assertTrue(h.map.camera.follow)
+        h.map.camera.showWhole(h.nav.state.value)
+        h.idle(300)
+        h.idle(WHOLE_MS + 500)
+        assertTrue("following again by itself", !h.map.camera.whole && h.map.camera.follow)
+        h.close()
     }
 
     /** Item 3: the speed, large, bottom left: the GPS's or the adapter's, never the simulator's, 0 for a standstill's jitter. */
@@ -196,6 +215,7 @@ class SplitEverydayTest {
         const val HOME_EDIT_X = 24 + 16 + 20 + 318 - 36
         const val REMOVE_X = 24 + 16 + 688 - 20 - 132 - 12 - 66
         const val PLUS_X = 24 + 648 + 28
+        const val WHOLE_X = 24 + 512 + 28
         const val MINUS_X = 24 + 580 + 28
         const val BTN_Y = 80 + 592 + 28
         const val RECENTRE_X = 24 + 528 + 88
