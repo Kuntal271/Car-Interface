@@ -102,8 +102,7 @@ The full list, per screen with P0/P1/P2, file, line and exact change, is `docs/d
 1. **Settings**: the picker offers all six looks (hookup done by the lead). With six cards the theme row scrolls and the third card is cut at the card edge with no hint (render checked): give the row an end fade, or lay the six looks out as a 3 x 2 grid on their own row.
 2. **Screens** `EngineSoundUi.kt` L42: drop `hit = 28` (the slider now enforces 56; there is room for 76 by moving the chips up 6).
    With style Off, pass `onFrac = null` and draw "Level" in `p.dim`.
-3. **Screens** `RadioScreen.kt` L83-87: a frequency of 100 MHz or more overprints the station name; move the right column to x 500
-   and use 190 sp.
+3. **Screens** `RadioScreen.kt`: done in the company round (see below).
 4. **Screens** `StandbyScreen.kt` L200: show the boot model name only when `p.fordMark` ("Welcome" colour: done by the lead).
 5. **App** `CockpitApp.kt` (Night toggle scrim: done by the lead). L432 / L470: a direct start on Phone or Maps shows the developer fallback "Not built yet"; route through `go()`.
 6. **Everyone**: status markers (Stereo, RDS, Connected, Peak, Gear, FLAC, Mode xx, the trip score) use the round outlined pill of
@@ -120,3 +119,53 @@ The full list, per screen with P0/P1/P2, file, line and exact change, is `docs/d
 11. **Voice** `MegLayer.kt` L135/157/161: gate the infinite sweep / breathe / spin on Reduced motion. **Shell** `OverlayHost.kt` L287:
     hold the warning blink steady under Reduced motion.
 12. **Build owner**: `testImplementation("androidx.compose.ui:ui-test-junit4")` would let semantics tests use the standard rule.
+
+## Company round 1 (22 December): every screen, full app and Lite, head unit and S24
+
+Renders: every screen and every Settings page of the full app and of Cockpit Lite (`carData` off), day and night, at 1280x800 and
+at the Galaxy S24's landscape window: 176 renders (a temporary Robolectric test, not committed). Two designers reviewed them (full
+app; Lite) against the code; every fix below was checked on a fresh render.
+
+Before and after, as the driver sees it:
+
+- **Radio at 100 MHz and up.** Before: "104.0" at 210 sp ran 85 px under the station name. After: five glyphs are drawn at 168 sp and
+  end clear of the name; under 100 MHz nothing changes.
+- **Statuses that looked like buttons.** Before: Stereo, RDS, Read-only, Simulated / Connected, Active and Missed were the same
+  outlined round pill as the tabs and buttons beside them. After: `StatusTag`s (a dot, radius 8, no border) on Radio, Diagnostics,
+  Projection and Phone.
+- **Empty states.** Before: the body text of every empty card (Media, Trips, Apps, Car waiting) was left-aligned under a centred
+  icon and title. After: centred (`Para(align = ...)`, used by `WaitingCard`). Trips with no trips showed two "nothing" cards, the
+  right one 76 px short and saying "Nothing to show"; now it spans the column and says what will be there: "Your first drive".
+- **Dashes as values.** Before: Drive with no reading showed a 236 sp white "–" (it read as a redaction), 0-100 best a cyan "– s",
+  Home's Last trip "– km" in white, Lite's Drive score a lone dash. After: a small dim dash on Drive, no unit and no accent where there
+  is no value, and "None yet" in Lite's small cards.
+- **Phone dial pad.** Before: the backspace was an X (read as "clear all") on a 62x56 target. After: the backspace glyph, a 76 px hit
+  area and a spoken name ("Delete digit").
+- **Alignment.** Parking's guide lines no longer poke out of the camera card's rounded corners (clipped); Standby's "Demo data" moved
+  out of the clock's gap to the top corner; Sound's preset row ends on the EQ card edge (it ran 8 px past); Split's map / music gutter
+  is 24 px like every other screen (was 16); Settings > Home slot rows end on the 708 px content edge (they ended at 1095 / 1111 /
+  863); Trips' Week pill and Reset sit on the card's inner edges; Projection's "AA" and "Cockpit" labels are centred in their boxes and
+  "Demo data" no longer touches "Connected".
+- **Lite copy.** Lite no longer mentions a radio (Home media card), steering-wheel keys (Meg > Wake), needles (Display > Motion) or
+  "None: speed from the GPS" (About: "Not read. Speed comes from the GPS"). Media's empty text is plain words ("Start a song in your
+  music app and it shows up here"), the Maps location card's title no longer repeats its button ("Show where you are").
+- **Touch and night.** Trips' "Fuel log" link has a 76 px target (was 56); Sound's EQ off segments use `p.unlit` (they vanished at
+  night); every copied chip fill is `p.chip`. The Meg wake status gets a second line instead of "…app setti…" when there is room.
+
+### Still weak, ranked (what the owner would notice next)
+
+1. **On/off settings are still "On | Off" chips** (Wake phrases, Meg chat and alerts, Display splash and video window, Screen
+   control, About overlay): a selected "Off" is a solid blue pill, so a page of things that are off looks all on. `SettingToggle`
+   is ready; moving nine rows is a settings-team change with their tests, so it is a request, not done here.
+2. **S24 letterbox** (shell / DesignCanvas owner): the background glow stops in a hard vertical seam at the canvas edge against flat
+   side bars; paint the bars with the canvas edge colours.
+3. **Developer text on the car screen** (voice, for the lead): "ELEVENLABS_API_KEY in .env" in Meg's voice line, and "phone's app
+   settings" in the wake check.
+4. **Lite Home header** repeats "No GPS yet · Trip A 0.0 km", which the Speed and Trip A cards already show; a quiet greeting by time
+   of day would be calmer and a small moment of delight.
+5. **Phone and Maps started directly** (`--es screen phone|maps`) show "isn't part of this version" (`CockpitApp.kt`, the lead's file).
+6. **Text on the S24**: 18 px design text is about 9 sp on the phone window and the map attribution about 6 sp; if the phone is a real
+   target, a phone-only text scale for anything under 20 px.
+7. **Lite default shortcuts** duplicate the dock (Trips, Media, Phone, Settings); only Service is new (`data/HomeLayout.kt`).
+8. **Service in Lite** says "Service" twice and shows lone dashes; **Boost** on Drive is still a 120 sp white dash with no reading;
+   Diagnostics' Mode lines are still outlined pills.

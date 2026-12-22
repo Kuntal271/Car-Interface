@@ -96,8 +96,8 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, engine: EngineSound
             Txt("Speed-sensitive volume", 22, 26, p.text, Modifier.at(762, 677), weight = FontWeight.SemiBold)
             Txt("Raises level with road noise", 18, 22, p.dim, Modifier.at(762, 703), weight = FontWeight.Normal)
         }
-        DemoMark(150, 88)
-        TabPills(296, 78, AudioPresets.NAMES, preset, { it }) { audio.applyPreset(it) }
+        DemoMark(124, 88)
+        TabPills(288, 78, AudioPresets.NAMES, preset, { it }) { audio.applyPreset(it) }
 
         // the selected tab already names the preset; the badge only says when the bands were changed after choosing it
         val edited by remember { derivedStateOf { st.value.edited } }

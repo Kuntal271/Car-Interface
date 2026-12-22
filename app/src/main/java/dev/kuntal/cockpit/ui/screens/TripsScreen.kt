@@ -117,7 +117,7 @@ fun TripsScreen(
             Box(Modifier.at(518, 562).size(626.dp, 138.dp).card())
         }
         // disarms Delete too: the tab shows another trip, and an armed Delete deleted that one with a single tap (monkey)
-        TabPills(309, 78, TripFilter.entries, filter, { it.label }) { filter = it; sel = 0; armed = false }
+        TabPills(306, 78, TripFilter.entries, filter, { it.label }) { filter = it; sel = 0; armed = false }
         if (data.demo) DemoMark(110, 86)
 
         // Trip A (real: the OBD trip counters) and Trip B (the recorded trips since the last fill-up in the fuel log)
@@ -160,7 +160,8 @@ fun TripsScreen(
             else { data.trips.delete(cur.id); armed = false; sel = 0; version++ }
         }, onExportAll = { onNotice(onExport(shown)) })
         else {
-            WaitingCard(518, 80, 626, 620, Ic.Route, "Nothing to show", "Pick a trip on the left once there is one.")
+            // the full height of the column, as the trip card it stands in for; it says what will be here, not "nothing"
+            WaitingCard(518, 80, 626, 696, Ic.Gauge, "Your first drive", "Its distance, time, speeds and drive score show here when it ends.")
         }
     }
 }
@@ -177,7 +178,7 @@ private fun TripA(state: State<VehicleUiState>, u: SpeedUnit, onNotice: (String)
             if (armed) { TripResets.a.set(true); armed = false; onNotice("Trip A reset") }
             else { armed = true; onNotice("Tap Reset again to zero Trip A") }
         })
-        Txt(if (armed) "Confirm" else "Reset", 19, 21, if (armed) p.warn else p.cyan, Modifier.at(160, 156).width(80.dp), align = TextAlign.End)
+        Txt(if (armed) "Confirm" else "Reset", 19, 21, if (armed) p.warn else p.cyan, Modifier.at(149, 156).width(80.dp), align = TextAlign.End)
         ValueUnit(
             48, 223,
             value = { LiveTxt({ Fmt.distance(state.value.trip.distanceKm, u) }, 38, 34, p.text, family = cond, weight = FontWeight.Bold, tnum = true) },
@@ -197,7 +198,7 @@ private fun SinceFillUp(km: Double?, u: SpeedUnit, fuelView: Boolean, onToggle: 
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     Box {
-        Box(Modifier.at(370, 138).size(124.dp, 56.dp).tap(onToggle))
+        Box(Modifier.at(370, 136).size(124.dp, 76.dp).tap(onToggle))      // 76 px to hit, like every link
         Txt(if (fuelView) "Trips" else "Fuel log", 19, 21, p.cyan, Modifier.at(406, 156))
         if (km != null) {
             ValueUnit(

@@ -101,13 +101,8 @@ fun PhoneDemoScreen(call: DemoCall?, onCall: (DemoContact) -> Unit, onEnd: () ->
             }
             Row(Modifier.at(608, y + 14), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Txt(e.contact.name, 23, 28, p.text, Modifier.widthIn(max = 300.dp), weight = FontWeight.SemiBold, maxLines = 1)      // clear of the time
-                // a cyan outline, not the amber block: amber is kept for warnings
-                if (e.missed) Row(
-                    Modifier.size(80.dp, 28.dp).pill(border = p.cyan),
-                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Txt("Missed", 18, 22, p.cyan, weight = FontWeight.SemiBold)
-                }
+                // a status tag (dot, no border), not amber (kept for warnings) and not the outlined pill of a button
+                if (e.missed) StatusTag("Missed")
             }
             Txt(e.detail, 18, 22, p.dim, Modifier.at(608, y + 42), weight = FontWeight.Normal)
             if (e.time.isNotEmpty()) TxtR(e.time, 18, 22, p.dim, 1050, y + 28, 120)

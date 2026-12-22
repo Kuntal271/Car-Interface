@@ -149,7 +149,8 @@ private const val Y0 = 150
 private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     ThemeRow(s.theme) { t -> set { it.copy(theme = t) } }
     SettingRow(X, Y0 + THEME_H, "Clock") { Chips(ClockFormat.entries, s.clock, { it.label }) { v -> set { it.copy(clock = v) } } }
-    SettingRow(X, Y0 + THEME_H + 72, "Motion", "Reduced: needles jump to a value instead of sweeping") {
+    val motionHelp = if (s.carData) "Reduced: needles jump to a value instead of sweeping" else "Reduced: things snap into place instead of sliding"
+    SettingRow(X, Y0 + THEME_H + 72, "Motion", motionHelp) {
         Chips(MotionMode.entries, s.motion, { it.label }) { v -> set { it.copy(motion = v) } }
     }
     SettingRow(X, Y0 + THEME_H + 144, "Start-up splash", "A short welcome on a cold start. Any touch skips it") {
@@ -390,7 +391,8 @@ private fun AboutPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val info = remember { appInfo(ctx) }
     SettingRow(X, Y0, "Version") { Txt(info, 21, 26, p.text, weight = FontWeight.SemiBold) }
     SettingRow(X, Y0 + 72, "Fonts") { Txt("Barlow, SIL Open Font License 1.1", 19, 24, p.dim) }
-    SettingRow(X, Y0 + 144, "Vehicle access", last = true) { Txt(if (s.carData) "Read-only (OBD-II mode 01)" else "None: speed from the GPS", 19, 24, p.dim) }
+    val access = if (s.carData) "Read-only (OBD-II mode 01)" else "Not read. Speed comes from the GPS"
+    SettingRow(X, Y0 + 144, "Vehicle access", last = true) { Txt(access, 19, 24, p.dim) }
     Para(
         "Ford and the Blue Oval are trademarks of Ford Motor Company. This is an independent, non-commercial personal project, " +
             "not affiliated with or endorsed by Ford.",
