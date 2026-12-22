@@ -85,7 +85,7 @@ sealed interface MegCommand {
     /** "Brightness 40", "zoom in", "export my trips": the cockpit's own controls; [confirmed] once the driver said yes to one that needs it. */
     data class Cockpit(val act: CockpitAct, val confirmed: Boolean = false) : MegCommand
     /** "Close YouTube", "close this app", "go back". */
-    data class Close(val what: CloseWhat) : MegCommand
+    data class Close(val what: CloseWhat, val fromChat: Boolean = false) : MegCommand
     /** An installed app by name; with [exact] only a label equal to it, else [otherwise] (the place "go to X" also means). */
     data class OpenApp(val name: String, val otherwise: MegCommand? = null, val exact: Boolean = false) : MegCommand
     data class Split(val left: String? = null, val right: String? = null) : MegCommand

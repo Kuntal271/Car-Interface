@@ -51,7 +51,10 @@ class GuardScreenTest {
             "Empty trash", "Discard", "Install", "Allow", "Accept", "Subscribe", "Donate", "Recharge", "Proceed", "Continue", "OK", "Yes",
             "Forward", "Share live location", "Start now", "Deactivate account", "Unfriend", "Cancel booking", "Cancel ride", "Request ride", "Transfer now",
         )
-        val open = labels.filterNot { l -> FinalActs.isFinal(ScreenAct.Tap(0), look(button(0, l))) }
+        // A dialog's plain "OK", "Yes", "Continue", "Proceed" asks when the dialog says what it does (the lead's call, 2026-12-22:
+        // with no written message, money, delete or account word in it, it passes): here, a dialog about deleting the chat.
+        val dialog = ScreenItem(1, ItemKind.TEXT, "Delete this chat? This cannot be undone.", Box(100, 100, 900, 200))
+        val open = labels.filterNot { l -> FinalActs.isFinal(ScreenAct.Tap(0), look(button(0, l), dialog)) }
         println("guard: not final: $open")
         assertTrue("tapped with no question: $open", open.isEmpty())
     }
