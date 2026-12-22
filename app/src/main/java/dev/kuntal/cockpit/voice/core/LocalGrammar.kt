@@ -64,18 +64,19 @@ object LocalGrammar {
     private val STARTERS = setOf(
         "play", "call", "phone", "dial", "ring", "navigate", "open", "show", "set", "volume", "go", "take", "skip", "pause", "tell", "message",
         "text", "msg", "send", "remember", "note", "find", "add", "stop", "next", "previous", "mute", "unmute", "turn", "search", "resume",
-        "louder", "quieter", "whatsapp", "sms",
+        "louder", "quieter", "whatsapp", "sms", "close", "exit", "quit", "switch", "brightness", "dim", "zoom", "export", "delete", "increase",
+        "decrease", "lower", "raise", "make", "enable", "disable",
     )
     /** Last words of a Hinglish command: "aur Arijit bajao", "aur ghar chalo". */
     private val ENDERS = setOf(
-        "bajao", "lagao", "chalao", "sunao", "chalo", "karo", "kholo", "dikhao", "dhundo", "dhoondo", "badhao", "do", "बजाओ", "लगाओ", "चलाओ",
+        "bajao", "lagao", "chalao", "sunao", "chalo", "karo", "kholo", "dikhao", "dhundo", "dhoondo", "badhao", "do", "hatao", "बजाओ", "लगाओ", "चलाओ",
         "चलो", "करो", "खोलो",
     )
 
     /** Commands about the car and the player, tried first: their phrases are fixed and must never become a search. */
     private fun controls(s: String): MegCommand? =
         CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: talk(s) ?: goHome(s) ?: openScreen(s) ?:
-            SettingsPhrases.parse(s)
+            SettingsPhrases.parse(s) ?: CockpitPhrases.parse(s) ?: ClosePhrases.parse(s)
 
     /**
      * The phrase books of the car, the service log, driving, notes, messages and split view. Notes and messages come before the
@@ -83,7 +84,8 @@ object LocalGrammar {
      * to fill 20 litres" were logged instead of sent. A sentence that starts with tell / message / remember is never a log entry.
      */
     private fun talk(s: String): MegCommand? =
-        ClockPhrases.parse(s) ?: MemoryPhrases.parse(s) ?: MessagePhrases.parse(s) ?: CarPhrases.parse(s) ?: ServicePhrases.parse(s) ?:
+        ClockPhrases.parse(s) ?: MemoryPhrases.parse(s) ?: ClosePhrases.whatsApp(s) ?:
+            MessagePhrases.parse(s) ?: CarPhrases.parse(s) ?: ServicePhrases.parse(s) ?:
             DrivePhrases.parse(s) ?: SplitPhrases.parse(s) ?: IdentityPhrases.parse(s) ?: TripPhrases.parse(s) ?: MediaPhrases.parse(s)
 
     /** Then the ones that carry a name: a contact, a video, a place nearby, a song, a destination. */
@@ -475,7 +477,9 @@ private val PREV = setOf("previous", "previous song", "previous track", "go back
     "pichla gaana chalao")
 private val PAUSE = setOf("pause", "pause music", "pause the music", "pause song", "pause the song", "stop music", "stop the music", "stop the song",
     "stop song", "gaana roko", "gana roko", "music roko", "gaana band karo", "music band karo", "gaana band", "music band",
-    "गाना रोको")
+    "gaana band kar do", "gana band karo", "gana band kar do", "music band kar do", "gaane band karo", "gaane band kar do", "turn off the music",
+    "turn the music off", "turn off music", "switch off the music", "switch the music off", "music off", "stop playing", "close the music",
+    "गाना रोको", "गाना बंद करो", "गाना बंद कर दो")
 private val PLAY = setOf("play", "resume", "play music", "resume music", "resume the music", "resume the song", "continue", "gaana chalao", "gana chalao",
     "music chalao", "gaana lagao", "music lagao", "gaana bajao", "play some music", "गाना चलाओ")
 
