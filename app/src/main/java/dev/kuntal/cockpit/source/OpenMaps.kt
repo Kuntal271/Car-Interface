@@ -69,11 +69,21 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
          */
         fun of(ctx: Context): OpenMaps = of(ctx) { TtsNavSpeaker(it) }
 
+        /** The drive a restart cut short, without starting the map engine to find out. Reads the disk: not on the main thread. */
+        fun unfinished(ctx: Context): dev.kuntal.cockpit.data.Destination? =
+            NavStore(ctx.applicationContext.getSharedPreferences("opennav", Context.MODE_PRIVATE), System::currentTimeMillis).resume()
+
         /** The same, speaking through [speaker] instead of the phone's TextToSpeech (tests). */
         internal fun of(ctx: Context, speaker: (Context) -> NavSpeaker): OpenMaps = synchronized(this) {
             val app = ctx.applicationContext
-            one?.takeIf { it.app === app } ?: OpenMaps(app, speaker(app)).also { one?.close(); one = it }
+            one?.takeIf { it.app === app } ?: OpenMaps(app, speaker(app)).also { one?.close(); one = it; built.value++ }
         }
+
+        /** Counts the ones built: Home watches it to read a route from a map built after Home showed ([running]). */
+        val built = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+        /** The one already built for [ctx]'s app, or null: Home shows a running route without starting the map engine. */
+        fun running(ctx: Context): OpenMaps? = one?.takeIf { it.app === ctx.applicationContext }
 
         /** Android's location switch, for when the owner turned location off for the whole unit. */
         fun locationSettings(ctx: Context) = runCatching {

@@ -113,7 +113,7 @@ fun QuickPanel(
             val x = 542f + step * (i % perRow); val y = 92 + dy + 144 * (i / perRow)
             val shape = RoundedCornerShape(22.dp)
             // null = no known state (a link to the system page): an outline, so it reads neither as on nor as off
-            val look = if (state == null) Modifier.border(2.dp, p.hair, shape) else Modifier.background(if (on) p.accent else p.sky.copy(alpha = .12f))
+            val look = if (state == null) Modifier.border(2.dp, p.hair, shape) else Modifier.background(if (on) p.accent else p.chip)
             Box(
                 Modifier.at(x.toInt(), y).size((step - 12f).dp, 132.dp).clip(shape).then(look).tap(act),
                 contentAlignment = Alignment.Center,

@@ -410,7 +410,13 @@ class MonkeyHarness(seed: Long, private val log: (String) -> Unit = ::println) {
             repeat(BACKS) { key(KeyEvent.KEYCODE_BACK); idle(SETTLE_MS) }    // Meg, then the quick panel, then the screen (Parking has no dock)
             // Twice at most: on a loaded machine (the whole suite in parallel forks) one settle can be too short for a screen
             // change, and a real wedge fails the slow pass as well.
-            val stuck = (0 until 2).all { pass -> dockStuck(if (pass == 0) SETTLE_MS else WAIT_MS) }
+            var stuck = (0 until 2).all { pass -> dockStuck(if (pass == 0) SETTLE_MS else WAIT_MS) }
+            // The demo car may go into reverse during the probe itself, and Parking has no dock on purpose: once more, out of reverse
+            if (stuck && dev.kuntal.cockpit.DebugHooks.shown == "Parking") {
+                waitOutReverse()
+                repeat(BACKS) { key(KeyEvent.KEYCODE_BACK); idle(SETTLE_MS) }
+                stuck = dockStuck(WAIT_MS)
+            }
             if (stuck) {
                 val state = activity.lifecycle.currentState
                 log("monkey: wedge diag: meg=${dev.kuntal.cockpit.voice.android.Meg.get(activity).ui.value} back=${activity.onBackPressedDispatcher.hasEnabledCallbacks()} focus=${activity.currentFocus}")

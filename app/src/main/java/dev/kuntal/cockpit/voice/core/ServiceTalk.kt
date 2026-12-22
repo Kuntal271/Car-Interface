@@ -61,7 +61,8 @@ object ServicePhrases {
         val words = s.split(' ')
         if (words.first() in ASKING || words.none { it in DONE_WORDS } || words.any { it in NOT_DONE }) return null
         val item = ITEM_WORDS.entries.firstOrNull { (_, names) -> names.any { n -> containsPhrase(s, n) } }?.key ?: return null
-        return MegCommand.MarkServiced(item)
+        // with a date said ("last month", "in October") it is recorded on that day; ServiceDateTalk reads it
+        return ServiceDateTalk.said(s)?.let { MarkServicedOn(item, it) } ?: MegCommand.MarkServiced(item)
     }
 
     private fun containsPhrase(s: String, p: String) = " $s ".contains(" $p ")

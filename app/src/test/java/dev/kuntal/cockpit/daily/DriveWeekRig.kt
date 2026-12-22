@@ -33,7 +33,7 @@ abstract class DriveWeekRig : DailyBase() {
         gps.setProviderEnabled(LocationManager.GPS_PROVIDER, true)
     }
 
-    /** One GPS fix at [kmh], on the test route by default. A second fix within a second of the test's clock is dropped, as on a device. */
+    /** One GPS fix at [kmh], on the test route by default. */
     protected fun fix(kmh: Float, lat: Double = SplitHost.CAR.lat, lon: Double = SplitHost.CAR.lon) = gps.simulateLocation(
         Location(LocationManager.GPS_PROVIDER).apply {
             latitude = lat; longitude = lon; accuracy = 5f; speed = kmh / KMH_PER_MPS; bearing = 92f

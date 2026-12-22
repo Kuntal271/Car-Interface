@@ -270,6 +270,58 @@ watch and the cache live and die with the composition.
 Only a device can prove how quickly the tile follows the end of a real drive (the recorder decides when a trip ends: engine off
 or the adapter lost).
 
+## No blocker on the screen
+
+The owner: "check all problems, no blocker on the screen". What changed:
+
+- **One way to open another app or a system page** (`AppStarts.start`, in voice/android/FreeformWindow.kt): asks for full screen where
+  there are pop-up windows, and falls back to the plain start when that is refused. The dock and Home shortcuts, installed apps, Wi-Fi /
+  Bluetooth / hotspot, the "Display over other apps" page and the media-access page go through it. So do TaskLauncher's routes, calls,
+  messages and store pages. The window the owner switched on (music in a window) and side by side do not.
+- **The "Display over other apps" offer** is a small card under the status bar. Nothing is dimmed, and a tap beside it reaches the
+  screen. Unanswered, it goes after 20 s, which is not "Not now": it can come back after the next blocked start.
+  `DailyFrontAccessTest.aTapBesideTheCardDoesNotPressTheScreenUnderIt` stated the old wish and was changed on purpose to
+  `aTapBesideTheCardReachesTheScreenUnderIt`.
+- **Meg** no longer dims the screen or eats its taps while she listens, works or speaks. Only her caption band (y 560 to 800) is hers,
+  and a tap there closes her. Only a choice (her numbered cards) still dims the screen, and a tap beside the cards closes her. Safety
+  banners are drawn over her as before.
+- **Her panel over a pop-up**: Cockpit counts as in front only while it is started and its window has the focus. With a pop-up window
+  over Cockpit her panel shows, and Cockpit draws no caption of its own while the panel is up, so there is only ever one of her.
+- **Checked, no change needed**: low battery and low fuel banners go by themselves (30 s, 8 s) or with one tap. Notices go in 2.5 s or
+  with one tap; toasts and the shift hint take no taps; the quick panel closes with one tap beside it. The coolant card stays modal.
+  The run strip windows follow the run and go with it. The overlay windows die with the process, so a restart leaves no panel.
+  Incoming-call and reverse cards are not posted by anything yet (snapshots only).
+- **docs/INSTALL.md**: how to switch off picture-in-picture for YouTube and Maps (the app's setting, Android's special access, adb).
+
+Not verified, only on a device: that Samsung honours the full-screen request for an app last used in a pop-up, and that a pop-up really
+takes the window focus from Cockpit (the S24's multi-resume). Not changed, outside my files: `source/OpenMaps.kt` (location settings,
+Maps), `source/ScreenService.kt`, `ui/screens/SettingsScreen.kt` (Bluetooth), `ui/screens/ScreenControlPage.kt` and `MegEffects.kt` still
+start plainly. Each is a one-line swap to `AppStarts.start(ctx, intent)`.
+
+## Drive findings, design review, the real cover
+
+- **Drive finding 6**: without notification access Home's media card says "Allow music access" (its button opens Android's page),
+  never "Nothing playing" while a song may be playing. **7**: while a route runs on the open map, the Maps tile names the place and
+  the minutes left ("Finding the route", "Finding a new route" as they happen). When Google Maps guides instead, the tile shows its
+  next turn. It recomposes only when those words change, not on every GPS fix. **9**: after the first fill-up the Mileage tile
+  says "1 fill-up logged · Next gives km/L". The tester's three tests run here unchanged in `DriveWeekHomeTest` (with
+  `DriveWeekRig` taken from claude/team-qa-drive).
+- **Design 2**: the S24's letterbox bars carry the canvas's own gradient and glows past its edge (`FramePaint` in Theme.kt), so there
+  is no seam. **4**: Lite's header greets by the hour ("Good morning" ... "Drive safe tonight") instead of repeating the Speed and
+  Trip A cards. **7**: Lite's default shortcuts no longer repeat the dock: Service, YouTube Music, Google Maps, YouTube, WhatsApp.
+  An app that is not installed shows "Not installed" and its tap opens Settings > Home. That is a choice of apps the PM may want to
+  change. Dash cam was left out because Lite has none.
+- **PM 5**: Home shows the cover the player sent with this track, the placeholder without one, and never the last song's after a
+  skip (`NowPlaying.art`, compared by identity, so a position tick changes nothing). With nothing playing, the line reads "Any music
+  app, or ask Meg" (it said "Bluetooth, USB or radio", none of which this build plays itself).
+
+- **Drive finding 22**: an adapter that answered and dropped is reconnected by Cockpit, so Home says "Reconnecting to the OBD
+  adapter…" under "No data" ("Tap to connect" stays for one that has not answered yet). Known limit: the "was connected" memory
+  is Home's own, so after leaving Home during the drop it says "Tap to connect" until the link comes back.
+
+Touched outside my area: `source/OpenMaps.kt` (`running(ctx)` and a `built` counter, so Home reads a route without starting the map
+engine), `data/HomeContent.kt` / `HomeLayout.kt` (mine), `ui/theme/Theme.kt` (DesignCanvas, as asked).
+
 ## What is still weak
 
 - Meg's panel over other apps and the run overlay are tested in Robolectric only: background mic, touch pass-through on the S24

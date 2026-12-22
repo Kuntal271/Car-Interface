@@ -334,7 +334,7 @@ private fun LocationAsk(ask: () -> Unit) {
     val p = LocalPalette.current
     Box(Modifier.at(MAP_W / 2 - 250, H / 2 - 100).size(500.dp, 200.dp).card()) {
         Icon(Ic.Nav, 28, p.cyan, Modifier.at(24, 30))
-        Txt("Allow location", 26, 32, p.text, Modifier.at(64, 28), CockpitFonts.Condensed, FontWeight.SemiBold)
+        Txt("Show where you are", 26, 32, p.text, Modifier.at(64, 28), CockpitFonts.Condensed, FontWeight.SemiBold)
         Txt("The map follows the car and guides you to places.", 19, 24, p.dim, Modifier.at(24, 72).width(452.dp), maxLines = 2)
         PillBtn(24, 120, 452, "Allow location", ask, primary = true)
     }
@@ -577,8 +577,8 @@ private fun StatusCard(
 private const val TOP = 80
 internal const val H = 696
 private const val MAP_X = 24
-internal const val MAP_W = 720
-private const val MUSIC_X = MAP_X + MAP_W + 16
+internal const val MAP_W = 712
+private const val MUSIC_X = MAP_X + MAP_W + 24       // the 24 px gutter every other screen has
 private const val MUSIC_W = 384
 internal const val CARD_W = MAP_W - 32
 private const val TURN_H = 128
