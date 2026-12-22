@@ -32,7 +32,7 @@ class PrefPlanTest {
     @Test fun everyChoiceOfEverySettingPlansWithItsOwnEffect() {
         // a Bluetooth adapter chosen, so nothing is refused for want of one
         val s = car.copy(btAddress = "00:11:22:33:44:55").sanitized()
-        for (spec in PrefTable.ALL) for (o in spec.options) {
+        for (spec in PrefTable.ALL.filter { it.shown() }) for (o in spec.options) {
             val out = plan(spec.key, o.id, s)
             if (spec.read(s) == o.id) {
                 assertTrue("${spec.key}/${o.id}: $out", out is Outcome.Say && "already" in out.says)
@@ -116,9 +116,9 @@ class PrefPlanTest {
 
     @Test fun theChatIsToldEverySettingAndOnlyTheCarsWhenThereIsACar() {
         val all = PrefPlan.facts(car).split("; ")
-        assertEquals(PrefTable.ALL.map { "${it.say} ${it.label(car)}" }, all)
+        assertEquals(PrefTable.ALL.filter { it.shown() }.map { "${it.say} ${it.label(car)}" }, all)
         val liteFacts = PrefPlan.facts(lite).split("; ")
-        assertEquals(PrefTable.ALL.filter { !it.carOnly }.map { "${it.say} ${it.label(lite)}" }, liteFacts)
+        assertEquals(PrefTable.ALL.filter { it.shown() && !it.carOnly }.map { "${it.say} ${it.label(lite)}" }, liteFacts)
         PrefTable.ALL.filter { it.carOnly }.forEach { spec -> assertFalse(spec.say, liteFacts.any { it.startsWith(spec.say + " ") }) }
         assertTrue("the clock 24-hour" in all)
         assertTrue("the redline 6000 rpm" in all)

@@ -80,7 +80,7 @@ object LocalGrammar {
             cockpitCommand(s)
 
     /** Team meg: a setting or Home's layout. */
-    private fun prefs(s: String): MegCommand? = PrefPhrases.parse(s) ?: HomePhrases.parse(s)
+    private fun prefs(s: String): MegCommand? = PrefPhrases.parse(s) ?: HomePhrases.parse(s) ?: PrefRules.parse(s)
 
     /**
      * The phrase books of the car, the service log, driving, notes, messages and split view. Notes and messages come before the

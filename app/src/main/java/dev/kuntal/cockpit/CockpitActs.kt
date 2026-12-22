@@ -98,11 +98,7 @@ internal class CockpitActs(private val shell: CockpitShell) {
     private fun records(act: CockpitAct): CockpitDid {
         val r = shell.records
         if (act is CockpitAct.DeleteRecord) return deleted(r, act)
-        if (act == CockpitAct.DeleteLastFill) {
-            val id = r.lastFill() ?: return CockpitDid.Nothing
-            r.deleteFill(id)
-            return CockpitDid.Done()
-        }
+        if (act == CockpitAct.DeleteLastFill) return r.lastFill()?.let { r.deleteFill(it); CockpitDid.Done() } ?: CockpitDid.Nothing
         val trips = r.trips()
         val last = trips.maxByOrNull { it.startMs } ?: return CockpitDid.Nothing
         if (act is CockpitAct.ExportTrips) shell.export(if (act.all) trips else listOf(last)) else r.deleteTrip(last.id)

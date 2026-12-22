@@ -515,3 +515,30 @@ Left as they are, and pinned by tests:
   `ComposeMain.unstick()` in setUp instead; the ThreadLocal is not used on the main thread.
 - **Shell**: wire `MegHost.navigator` to the open map (`openMaps.value.nav`) when team maps lands.
 - **Lead**: re-measure the four new wake phrases on the 282 recorded clips before turning any on by default.
+
+## Company loop round 2: settings by meaning, "say that again", the health fixes
+
+**Settings and Home said any way** (`PrefRules.kt`, built from `PrefTable` as the lead's `WordRule` is):
+- A setting is named by all the words of one of its names, a choice by all the words of one of its phrases, and every other word must
+  be one that may stand beside them (verbs, "the", "ko", "karo", the setting's own `also`). A new setting gets its phrasings from its
+  table entry.
+- Numbers in words ("five thousand five hundred", "barah"), steps ("raise the redline a bit", "thoda kam": `StepPref`), "don't" and
+  "never" (off), a bare "turn on" (`onId`), and choices that name their setting alone only with a verb that sets ("use the simulator";
+  "show me miles" stays nothing).
+- New entries: session recording, the source's "back to the adapter" (Simulator off), and Settings > Driving's rows, each hidden
+  while `Built` hides its feature (now: louder with speed and start-up volume are shown; speed and break reminders and hearing are not).
+- Home: slots by place ("change the first tile to Last trip"), "swap A and B on Home", Hinglish with "home pe" first, "pehle jaisa".
+- `ControlPhrasesTest.moreAndMoreSettingsAreUnderstood`: 113 of the 114 setting and Home lines (seen and unseen) land; the count is
+  now held at 1. The one left: "don't wake up when I just say Meg" (the trailing "meg" is cut as a filler).
+- QA's pinned "Meg's chat off" / "Meg's voice Simran" / "Meg's voice phone kar do" now work; the asserts are flipped to QA's expected values.
+
+**"Say that again"** (PM item 4): `LastWords` remembers what her voice last said; repeated offline without running anything twice.
+
+**qa-monkey 12**: the confirm question carries the record's id (`CockpitAct.DeleteRecord`).
+
+**Health 2, 4, 5, 7 and qa-drive 20, 21, 23**: see the commits; the shell's halves (touch launches cancel `ComeBack`, the map's typed
+search during a call, the app asking for the microphone) are the lead's.
+
+### Still weak
+- "Spoken alerts is now off": her setting sentences use "is" for plural names.
+- Nothing of this has run on the unit.

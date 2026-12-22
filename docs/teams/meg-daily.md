@@ -110,6 +110,9 @@ SettingsStore. The chat cannot be reached throughout. What she says is read back
 | P6 | Edits Home's shortcuts | "remove Trips from Home", "put trips on home", "reset home", "home screen reset karo" | She says what took the slot, or what it replaced. Reset brings back the original layout, and asked again she says it already has it. |
 | P7 | Swaps a tile | "replace Radio with Last trip on Home" | "Last trip is on Home now, in place of Radio." |
 | P8 | Changes a car setting in Cockpit Lite | "engine sound V8" (PrefPlanTest) | She says Cockpit Lite doesn't read the car, and nothing is changed. |
+| P9 | Says a setting the way people say it | "stop telling me car warnings", "show speed in miles", "make redline five thousand five hundred", "raise the redline a bit", "redline thoda kam karo", "don't open videos in a window" (MegSettingsDailyTest.settingsSaidAnyWayAreUnderstood) | Each changes its setting and says the new value; a step moves from where it is; "don't" turns it off. |
+| P10 | Asks her to say it again | "volume 12", then "say that again", "phir se bolo" (MegDailyTest.sayThatAgain*) | Her last words again, word for word; the volume is not set twice. During a question she asks it again. |
+| P11 | A drive is saved while she asks "Delete your last trip?" | "delete my last trip", a drive ends, "yes" (MonkeyDeleteRecordTest) | The trip she asked about goes, not the new one. |
 
 ## What broke, and the fix
 

@@ -1,0 +1,179 @@
+package dev.kuntal.cockpit.voice.core
+
+/**
+ * Every setting by what its words mean, built from [PrefTable] (the lead's [WordRule] idea): a setting is named by all the words of
+ * one of its names, a choice by all the words of one of its phrases, and every other word of the sentence must be one that may stand
+ * beside them (a verb, "the", "ko", "karo", the setting's own [PrefSpec.also]). So "show speed in miles", "redline six thousand karo",
+ * "stop telling me car warnings" and "don't open videos in a window" are understood without being written down, and a new setting
+ * gets its phrasings from its table entry. "Don't", "never" turn a setting off; "a bit more" / "thoda kam" step it. A question is
+ * not a change ([PrefPhrases] answers those); two settings that fit equally well are left to the chat.
+ */
+internal object PrefRules {
+    fun parse(said: String): MegCommand? {
+        val w = PrefSaid.words(said) ?: return null
+        val heard = w.toSet()
+        if (heard.none { it in KNOWN }) return null                                   // most sentences: nothing a setting is called
+        val hits = TABLE.filter { it.spec.shown() }.mapNotNull { hit(it, heard) }
+        val best = hits.maxByOrNull { it.score } ?: return null
+        return best.cmd.takeIf { hits.none { h -> h.score == best.score && h.cmd != best.cmd } }
+    }
+
+    private class Hit(val cmd: MegCommand, val score: Int)
+
+    /** A table entry's words, worked out once. */
+    private class Entry(val spec: PrefSpec) {
+        val names: List<Set<String>> = (spec.names + spec.ruleNames).map(::content).filter { it.isNotEmpty() }
+        val options: List<Pair<PrefOption, List<Set<String>>>> = spec.options.map { o -> o to o.words.map(::content).filter { it.isNotEmpty() } }
+        val also: Set<String> = WordRule.words(spec.also)
+        val loose: Set<String> = spec.loose ?: if (spec.alone) spec.options.flatMap { o -> o.words.filter { ' ' !in it } }.toSet() - NOT_ALONE
+            else emptySet()
+        val looseOk = spec.alone || spec.loose != null
+    }
+
+    private val TABLE: List<Entry> by lazy { PrefTable.ALL.map(::Entry) }
+    private val KNOWN: Set<String> by lazy { TABLE.flatMap { e -> e.names.flatten() + e.options.flatMap { it.second.flatten() } }.toSet() - FILLER }
+
+    /** What [said] asks of [e]'s setting, if every word is accounted for; null when it is not this setting, or not clearly. */
+    private fun hit(e: Entry, said: Set<String>): Hit? {
+        val name = e.names.filter { said.containsAll(it) }.maxByOrNull { it.size }.orEmpty()
+        val picks = e.options.mapNotNull { (o, phrases) -> phrases.filter { (said - name).containsAll(it) }.maxByOrNull { it.size }?.let { o to it } }
+        val top = picks.maxOfOrNull { it.second.size }
+        val pick = picks.filter { it.second.size == top }.singleOrNull()
+        // "on" and "off" both: no telling which; nothing that names the setting: not this one
+        val named = name.isNotEmpty() || pick != null && loose(e, pick.second, said)
+        if (picks.isNotEmpty() && pick == null || !named) return null
+        val step = if (e.spec.step > 0 && pick == null) direction(said) else 0
+        val cmd = command(e.spec, pick, step, said) ?: return null
+        val used = name + (pick?.second ?: emptySet()) + (if (step != 0) STEPS else emptySet())
+        return Hit(cmd, used.size).takeIf { (said - used).all { it in e.also || it in BESIDE } }
+    }
+
+    private fun command(spec: PrefSpec, pick: Pair<PrefOption, Set<String>>?, step: Int, said: Set<String>): MegCommand? {
+        val neg = said.any { it in NEG }
+        val id = when {
+            step != 0 -> return MegCommand.StepPref(spec.key, step)
+            pick != null -> return chosen(spec, pick.first.id, neg, pick.second)
+            neg -> spec.offId
+            said.any { it in TURN_ON } -> spec.onId
+            else -> null
+        }
+        return id?.let { MegCommand.SetPref(spec.key, it) }
+    }
+
+    /** A choice said with "don't" or "never": the opposite of "on" is "off"; "don't use miles" is no choice at all. */
+    private fun chosen(spec: PrefSpec, id: String, neg: Boolean, phrase: Set<String>): MegCommand? = when {
+        !neg || phrase.any { it in NEG } -> MegCommand.SetPref(spec.key, id)
+        id == spec.onId -> spec.offId?.let { MegCommand.SetPref(spec.key, it) }
+        else -> null
+    }
+
+    /**
+     * A choice that names its setting alone: two words or more ("24 hour", "am pm"), or a word its table entry allows said with a verb
+     * that sets ("use the simulator") or a word of the setting ("show speed in miles"); "show me miles" is no setting.
+     */
+    private fun loose(e: Entry, phrase: Set<String>, said: Set<String>): Boolean = e.looseOk && when {
+        phrase.size > 1 -> phrase.any { it.toIntOrNull() == null }
+        phrase.single() !in e.loose -> false
+        else -> said.any { it in SETS || it in e.also }
+    }
+
+    private fun direction(said: Set<String>): Int = when {
+        said.any { it in UP } && said.none { it in DOWN } -> 1
+        said.any { it in DOWN } && said.none { it in UP } -> -1
+        else -> 0
+    }
+
+    /** The words of [phrase] that say something: "in miles" is "miles". */
+    private fun content(phrase: String): Set<String> = phrase.split(' ').filter { it.isNotEmpty() && it !in JOIN }.toSet()
+
+    private val JOIN = WordRule.words("the a an in to at as of on for with over ko ka ki ke pe par mein me se")
+    private val NOT_ALONE = WordRule.words("bar km mile c f sim demo")
+    private val NEG = WordRule.words("dont don never not mat nahi nahin")
+    private val TURN_ON = WordRule.words(
+        "on chalu chaalu start shuru enable show dikhao dikha open kholo use want chahiye record wake bring lagao laga daal daalo",
+    )
+    private val UP = WordRule.words("raise increase up higher badhao badha zyada more upar louder")
+    private val DOWN = WordRule.words("lower decrease reduce down kam ghatao ghata less quieter neeche")
+    private val STEPS = UP + DOWN
+    private val BESIDE: Set<String> by lazy { FILLER + NEG + TURN_ON }
+    private val SETS = WordRule.words("switch change use set make turn laga lagao karo kar kardo rakho chahiye want")
+    private val FILLER = WordRule.words(
+        "the a an my our your this that it its please ko ka ki ke se pe par mein me main to of for in at on into as by with over na yaar " +
+            "karo kar kardo do de dena dijiye kijiye karna rakho rakh wala wali wale waali i just now abhi bhi wapas back again can you could " +
+            "would be is it am set put make change switch turn keep get go apni apna mera meri mujhe bit thoda thodi little slightly zara " +
+            "nice hai",
+    )
+}
+
+/** The sentence as [PrefRules] reads it: Devanagari spelt in Latin letters, glued words, numbers in figures ("five thousand five hundred"). */
+internal object PrefSaid {
+    fun words(said: String): List<String>? {
+        if (said.length > LONGEST) return null
+        val glued = GLUE.fold(PrefWords.norm(HindiWords.latin(said))) { t, (rx, to) -> t.replace(rx, to) }
+        val w = numbers(glued.split(' ').filter { it.isNotEmpty() && it != "s" && it != "t" })
+        return w.takeUnless { it.isEmpty() || it.first() in ASKS || it.last() == "kya" }
+    }
+
+    private const val LONGEST = 120
+    private val ASKS = WordRule.words("is are was were does did how why what when where which who kya kyun kaise kab")
+    private val GLUE = listOf(
+        "\\bdon t\\b|\\bdo not\\b" to "dont", "\\bk p a\\b" to "kpa", "\\bp s i\\b" to "psi", "\\bwi fi\\b" to "wifi", "\\bam pm\\b" to "ampm",
+        "\\bdash cam\\b" to "dashcam", "\\bstart up\\b" to "startup", "\\bcolors?\\b|\\bcolours?\\b" to "colours", "\\bkilometers?\\b" to "kilometres",
+        "\\bkilometre\\b" to "kilometres",
+    ).map { (rx, to) -> Regex(rx) to to }
+
+    private val ONES = listOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
+        "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen").withIndex().associate { (i, w) -> w to i } +
+        mapOf("barah" to 12, "baarah" to 12, "bees" to 20, "pachas" to 50, "pachaas" to 50, "chaubis" to 24, "chaubees" to 24)
+    private val TENS = listOf("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety").withIndex()
+        .associate { (i, w) -> w to (i + 2) * 10 }
+    /** Hindi figures only before a hundred or a thousand: "do" and "ek" are everyday words too. */
+    private val HI = mapOf("ek" to 1, "do" to 2, "teen" to 3, "char" to 4, "chaar" to 4, "paanch" to 5, "panch" to 5, "chhe" to 6, "saat" to 7,
+        "aath" to 8, "nau" to 9)
+    private val HUNDRED = WordRule.words("hundred sau")
+    private val THOUSAND = WordRule.words("thousand hazaar hazar")
+
+    private fun value(w: String, next: String?): Int? =
+        w.toIntOrNull() ?: ONES[w] ?: TENS[w] ?: HI[w]?.takeIf { next in HUNDRED || next in THOUSAND }
+
+    /** Runs of number words as one figure: "five thousand five hundred" is 5500, "twenty four" is 24. */
+    private fun numbers(w: List<String>): List<String> {
+        val out = mutableListOf<String>()
+        val n = Figure()
+        w.forEachIndexed { i, x ->
+            val v = value(x, w.getOrNull(i + 1))
+            when {
+                v != null && n.takes(v) -> n.add(v)
+                v != null -> { n.end(out); n.add(v) }
+                n.open && x in HUNDRED -> n.times(HUNDRED_)
+                n.open && x in THOUSAND -> n.thousands()
+                else -> { n.end(out); out += x }
+            }
+        }
+        n.end(out)
+        return out
+    }
+
+    /** A figure being read, word by word. */
+    private class Figure {
+        private var total = 0
+        private var part = 0
+        var open = false
+            private set
+
+        /** "Twenty" then "four"; a figure after a thousand: one figure. "Twelve" then "twenty four": two. */
+        fun takes(v: Int) = open && (part == 0 || part >= TWENTY && part % TEN_ == 0 && v in 1 until TEN_)
+        fun add(v: Int) { part += v; open = true }
+        fun times(by: Int) { part = maxOf(part, 1) * by }
+        fun thousands() { total += maxOf(part, 1) * THOUSAND_; part = 0 }
+        fun end(out: MutableList<String>) {
+            if (open) out += (total + part).toString()
+            total = 0; part = 0; open = false
+        }
+    }
+
+    private const val TEN_ = 10
+    private const val TWENTY = 20
+    private const val HUNDRED_ = 100
+    private const val THOUSAND_ = 1000
+}

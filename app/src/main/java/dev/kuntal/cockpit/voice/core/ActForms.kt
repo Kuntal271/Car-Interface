@@ -103,7 +103,8 @@ object ActForms {
         is MegCommand.OpenApp -> "app"
         is MegCommand.Close, is MegCommand.Cockpit -> cockpitForm(c)
         is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock, MegCommand.ScreenBlockedList, MegCommand.ReadScreen,
-        is MegCommand.ScreenTask, is MegCommand.SetPref, is MegCommand.AskPref, is MegCommand.EditHome -> apps(c)
+        is MegCommand.ScreenTask, is MegCommand.SetPref, is MegCommand.AskPref, is MegCommand.EditHome,
+        is MegCommand.StepPref -> apps(c)
         MegCommand.CarHealth, is MegCommand.CarQuery, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
         is MegCommand.ResetTrip,
         is MegCommand.MarkServiced, is MarkServicedOn -> car(c)
@@ -116,7 +117,7 @@ object ActForms {
         is MegCommand.ScreenSwitch -> "screen_control"
         MegCommand.ReadScreen -> "read_screen"
         is MegCommand.ScreenTask -> "screen_task"
-        is MegCommand.SetPref -> "setting"
+        is MegCommand.SetPref, is MegCommand.StepPref -> "setting"
         is MegCommand.AskPref -> "setting_ask"
         is MegCommand.EditHome -> "home_layout"
         else -> "screen_block"

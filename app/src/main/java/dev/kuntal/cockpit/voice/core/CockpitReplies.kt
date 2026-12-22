@@ -10,7 +10,7 @@ class CockpitReplies(private val lang: Lang) {
     fun ask(act: CockpitAct) = if (act == CockpitAct.DeleteLastTrip) t("Delete your last trip for good?", "Pichli trip hamesha ke liye delete kar doon?")
         else t("Delete the last fill-up from the fuel log?", "Fuel log se pichla fill-up delete kar doon?")
 
-    fun say(act: CockpitAct, did: CockpitDid): String = when (did) {
+    fun say(act: CockpitAct, did: CockpitDid): String = if (act is CockpitAct.DeleteRecord) RecordReplies(lang).say(act.fill, did) else when (did) {
         is CockpitDid.Done -> done(act, did.value)
         CockpitDid.Already -> already(act)
         CockpitDid.PageOpened -> page(act)
@@ -40,7 +40,6 @@ class CockpitReplies(private val lang: Lang) {
         is CockpitAct.ExportTrips -> t("Choose where to save it.", "Kahan save karna hai, chuniye.")
         CockpitAct.DeleteLastTrip -> t("Deleted your last trip.", "Pichli trip delete kar di.")
         CockpitAct.DeleteLastFill -> t("Removed that fill-up.", "Woh fill-up hata diya.")
-        is CockpitAct.DeleteRecord -> if (act.fill) t("Removed that fill-up.", "Woh fill-up hata diya.") else t("Deleted that trip.", "Woh trip delete kar di.")
         is CockpitAct.Camera -> if (act.what == "dashcam") t("Opening the dash cam.", "Dash cam khol rahi hoon.") else t("Opening the camera.",
             "Camera khol rahi hoon.")
         else -> t("Done.", "Ho gaya.")
@@ -71,8 +70,6 @@ class CockpitReplies(private val lang: Lang) {
     private fun nothing(act: CockpitAct): String = when (act) {
         is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip -> t("There are no trips recorded yet.", "Abhi koi trip record nahi hui.")
         CockpitAct.DeleteLastFill -> t("There's no fill-up in the log.", "Log mein koi fill-up nahi hai.")
-        is CockpitAct.DeleteRecord -> if (act.fill) t("That fill-up is already gone.", "Woh fill-up pehle hi hat chuka hai.")
-            else t("That trip is already gone.", "Woh trip pehle hi delete ho chuki hai.")
         CockpitAct.Dismiss -> t("There's nothing on screen to clear.", "Screen pe hatane ko kuch nahi hai.")
         CockpitAct.Back -> t("This is Home, there's nothing behind it.", "Yeh Home hai, iske peeche kuch nahi.")
         else -> t("There's nothing to do that to.", "Aisa kuch nahi hai.")
@@ -121,3 +118,15 @@ class CloseReplies(private val lang: Lang) {
 }
 
 private fun view(a: CockpitAct.DriveView) = if (a.view == CockpitAct.NEXT) "next" else a.view
+
+/** The trip or fill-up she asked about, deleted by its id once the driver said yes (team meg, [CockpitAct.DeleteRecord]). */
+internal class RecordReplies(private val lang: Lang) {
+    private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
+
+    fun say(fill: Boolean, did: CockpitDid): String = when {
+        did is CockpitDid.Done -> if (fill) t("Removed that fill-up.", "Woh fill-up hata diya.") else t("Deleted that trip.", "Woh trip delete kar di.")
+        // deleted by touch meanwhile: nothing else goes in its place
+        fill -> t("That fill-up is already gone.", "Woh fill-up pehle hi hat chuka hai.")
+        else -> t("That trip is already gone.", "Woh trip pehle hi delete ho chuki hai.")
+    }
+}

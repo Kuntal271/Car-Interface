@@ -30,5 +30,9 @@ internal object HindiWords {
         "विंडो" to "window",
         "कब" to "kab", "दुकान" to "dukaan", "होगी" to "hogi", "फुल" to "full", "पेज" to "page", "पिछले" to "pichle", "पर" to "par",
         "वाईफ़ाई" to "wifi", "व्हाट्सएप" to "whatsapp", "दिखा" to "dikha",
+        // team meg: settings and Home's layout
+        "घड़ी" to "ghadi", "बारह" to "barah", "चौबीस" to "chaubis", "घंटे" to "ghante", "वाली" to "wali", "अलर्ट" to "alert", "अलर्ट्स" to "alerts",
+        "बोलना" to "bolna", "होम" to "home", "माइलेज" to "mileage", "टाइल" to "tile", "शॉर्टकट" to "shortcut", "स्पीड" to "speed",
+        "मील" to "miles", "किलोमीटर" to "kilometres", "आवाज़" to "awaaz", "आवाज" to "awaaz", "इंजन" to "engine", "चैट" to "chat", "हटा" to "hata",
     ).associate { (hi, latin) -> plain(hi) to latin }
 }
