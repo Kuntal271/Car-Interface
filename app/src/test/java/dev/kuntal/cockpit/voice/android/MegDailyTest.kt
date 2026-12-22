@@ -987,6 +987,19 @@ class MegDailyTest {
         assertTrue(st, "Maps" in st)
     }
 
+    /** qa-drive round 2, item 20: a tap on Meg during a call did nothing at all. She says why, on the screen only. */
+    @Test fun aTapDuringACallSaysWhyOnTheScreen() {
+        val m = MegController(app, MegParts(MegTurnTest.FakeEars(), mouth, wake, seeing, online = { true }, inCall = { true })).also { it.host = h }
+        m.begin(); idle()
+        val ui = m.ui.value
+        assertTrue("$ui", ui is MegUi.Speaking && "during a call" in ui.says)
+        assertTrue("nothing aloud during the call: ${mouth.said}", mouth.said.isEmpty())
+        idle(MegController.NOT_DURING_CALL_MS + 1)
+        assertEquals(MegUi.Idle, m.ui.value)
+        m.begin(byVoice = true); idle()
+        assertEquals("\"Hey Meg\" during a call stays silent and closed", MegUi.Idle, m.ui.value)
+    }
+
     /** Item 7: a call that rang and was hung up within 8 s went through. */
     @Test fun aShortCallIsNotSaidToHaveFailed() {
         var calling = false

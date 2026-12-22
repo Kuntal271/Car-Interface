@@ -16,6 +16,8 @@ class Replies(val lang: Lang) {
     fun confirmContact(name: String) = t("$name?", "$name?")
     fun someoneElse() = t("Someone else", "Koi aur")
     fun noPhone() = t("There's no SIM or connected phone to call from.", "Call karne ke liye koi SIM ya phone connected nahi hai.")
+    /** Shown, not spoken: a tap on Meg during a phone call (the call has the microphone). */
+    fun notDuringCall() = t("I can't listen during a call. Ask me again once it's over.", "Call ke dauraan main sun nahi sakti. Call ke baad poochiye.")
     fun callDidNotStart() = t("The call didn't go through. Is your phone connected?", "Call nahi laga. Phone connected hai?")
     fun whatMessageTo(name: String) = t("What should I say to $name?", "$name ko kya bolna hai?")
     fun hintMessage() = t("Say the message", "Message boliye")

@@ -252,6 +252,12 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     fun begin(answering: Boolean = false, byVoice: Boolean = false) {
         if (!answering && life.inCall()) {
             if (life.state.value == MegUi.Idle) life.armWake()          // the wake word paused itself on hearing her name: listen again
+            // A tap (the Meg button, the map's Set destination) did nothing at all: she says why on the screen, without a word aloud
+            if (!byVoice && life.state.value == MegUi.Idle) {
+                val t = ++life.turn
+                life.show(MegUi.Speaking("", Replies(Lang.En).notDuringCall()))
+                life.main.postDelayed({ if (t == life.turn) life.close() }, NOT_DURING_CALL_MS)
+            }
             return
         }
         val t = ++life.turn
@@ -593,6 +599,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         const val CALL_POLL_MS = WakeArming.POLL_MS
         /** How often she looks for the call during [CALL_CHECK_MS]. */
         const val CALL_SEEN_POLL_MS = 500L
+        /** How long "I can't listen during a call" stays on the screen. */
+        const val NOT_DURING_CALL_MS = 4_000L
         /** Chat replies in a row after which she stops reopening the mic by herself. */
         const val MAX_FOLLOW_UPS = 2
         /** Her own questions and follow-ups in a row, at most: past this she answers and closes. */
