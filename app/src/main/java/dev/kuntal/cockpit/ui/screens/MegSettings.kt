@@ -82,7 +82,10 @@ internal fun WakePage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(
     }
     // every phrase off is allowed, and says what is left rather than leaving her silently deaf
     val y = WAKE_LIST_Y + WAKE_ROW * known.size + 16
-    val help = if (s.wakePhrases.isEmpty()) "No phrase wakes her now. The steering-wheel key and the mic button still call her."
+    val help = if (s.wakePhrases.isEmpty()) {
+        if (s.carData) "No phrase wakes her now. The steering-wheel key and the mic button still call her."
+        else "No phrase wakes her now. The mic button still calls her."            // Lite has no steering-wheel keys
+    }
     else "She listens for the phrases that are on. One that wakes her by mistake can be turned off here."
     Txt(help, 18, 22, if (s.wakePhrases.isEmpty()) p.warn else p.dim, Modifier.at(X, y).width(708.dp), maxLines = 2)
     // Meg's ears (backlog 0): listed only once team speech's recogniser choice is in the build (Built.HEARING), so it is never a
@@ -132,7 +135,7 @@ private fun WakeRow(wake: StateFlow<WakeCheck>?, retry: () -> Unit) = Box(Modifi
     val p = LocalPalette.current
     val c = wake?.collectAsState()?.value ?: WakeCheck()
     Txt("Hey Meg", 21, 26, p.text, Modifier.at(X, WAKE_Y + 10), weight = FontWeight.SemiBold)
-    Txt(c.state(), 18, 22, if (c.listening) p.dim else p.warn, Modifier.at(X, WAKE_Y + 38).width(480.dp), maxLines = 1)
+    Txt(c.state(), 18, 22, if (c.listening) p.dim else p.warn, Modifier.at(X, WAKE_Y + 38).width(480.dp), maxLines = if (c.heardLine().isEmpty()) 2 else 1)
     Txt(c.heardLine(), 18, 22, p.dim, Modifier.at(X, WAKE_Y + 62).width(480.dp), maxLines = 1)
     if (c.listening) {
         // Her mark, still but for its ring and core following the mic: the same mark that answers once the phrase is heard.

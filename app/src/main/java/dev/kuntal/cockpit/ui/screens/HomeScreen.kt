@@ -380,7 +380,8 @@ private fun NothingPlaying(openMedia: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         AlbumArt(Modifier.at(44, 152).size(270.dp).graphicsLayer { alpha = .35f })
         Txt("Nothing playing", 56, 56, p.text, Modifier.width(346.dp).baselineAt(338, 240), cond, FontWeight.SemiBold)
-        Txt("Bluetooth, USB or radio", 26, 26, p.dim, Modifier.width(346.dp).baselineAt(338, 284), cond, FontWeight.SemiBold)
+        val sources = if (LocalSettings.current.carData) "Bluetooth, USB or radio" else "Pick something for the drive"      // Lite has no radio
+        Txt(sources, 26, 26, p.dim, Modifier.width(346.dp).baselineAt(338, 284), cond, FontWeight.SemiBold)
         Row(
             Modifier.at(338, 342).size(346.dp, 80.dp).roundBtn(primary = true).tap(openMedia),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
@@ -503,7 +504,8 @@ private fun ShortcutTile(x: Int, ic: Ic, label: String, t: Shortcut, onClick: ()
     val size = remember(t.value) { listOf(54, 46, 40, 34).firstOrNull { fits(t.value, it, FontWeight.Bold, 171) } ?: 34 }
     Box(Modifier.at(x, 454).size(219.dp, 170.dp).card().tap(onClick))
     CardLabel(x + 24, 472, ic, label)
-    val tint = when { t.warn -> p.warn; t.muted -> p.dim; t.accent -> p.cyan; else -> p.text }
+    val empty = t.value == Fmt.DASH                       // nothing yet: a dim dash with no unit, not a bright "– km"
+    val tint = when { t.warn -> p.warn; t.muted || empty -> p.dim; t.accent -> p.cyan; else -> p.text }
     // a value still too wide at the smallest size is cut at the tile's text edge, never drawn over the next tile or the right column
     val clip = Modifier.fillMaxSize().drawWithContent {
         clipRect((x + 24).dp.toPx(), 454.dp.toPx(), (x + 195).dp.toPx(), 624.dp.toPx()) { this@drawWithContent.drawContent() }
@@ -512,7 +514,7 @@ private fun ShortcutTile(x: Int, ic: Ic, label: String, t: Shortcut, onClick: ()
         ValueUnit(
             x + 24, 548,
             value = { Txt(t.value, size, size, tint, family = cond, weight = FontWeight.Bold) },
-            unit = { if (t.unit != null) Txt(t.unit, 23, 28, p.dim, family = cond) },
+            unit = { if (t.unit != null && !empty) Txt(t.unit, 23, 28, p.dim, family = cond) },
         )
     }
     Txt(t.title, 26, 26, p.text, Modifier.width(171.dp).baselineAt(x + 24, 579), cond, FontWeight.SemiBold)

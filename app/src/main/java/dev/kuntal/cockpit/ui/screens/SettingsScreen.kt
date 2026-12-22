@@ -165,7 +165,8 @@ private const val Y0 = 150
 private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     ThemeRow(s.theme) { t -> set { it.copy(theme = t) } }
     SettingRow(X, Y0 + THEME_H, "Clock") { Chips(ClockFormat.entries, s.clock, { it.label }) { v -> set { it.copy(clock = v) } } }
-    SettingRow(X, Y0 + THEME_H + 72, "Motion", "Reduced: needles jump to a value instead of sweeping") {
+    val motionHelp = if (s.carData) "Reduced: needles jump to a value instead of sweeping" else "Reduced: things snap into place instead of sliding"
+    SettingRow(X, Y0 + THEME_H + 72, "Motion", motionHelp) {
         Chips(MotionMode.entries, s.motion, { it.label }) { v -> set { it.copy(motion = v) } }
     }
     SettingRow(X, Y0 + THEME_H + 144, "Start-up splash", "A short welcome on a cold start. Any touch skips it") {
@@ -336,7 +337,7 @@ private fun AdapterList(s: Settings, set: ((Settings) -> Settings) -> Unit, onPa
             val gone = paired.none { it.second == addr }
             Row(
                 Modifier.fillMaxWidth().height(BT_ROW.dp)
-                    .pill(fill = if (on) p.accent else p.sky.copy(alpha = .12f), border = if (on) Color.Transparent else p.hair)
+                    .pill(fill = if (on) p.accent else p.chip, border = if (on) Color.Transparent else p.hair)
                     .tap { set { it.copy(btAddress = addr, btName = name) } }
                     .padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -358,7 +359,7 @@ private fun SourceRow(y: Int, ic: Ic, title: String, sub: String, selected: Bool
         Txt(sub, 18, 22, p.dim, Modifier.at(52, 48).width(490.dp), weight = FontWeight.Normal, maxLines = 1)
         // Bluetooth chosen but no adapter picked yet is not "In use" (the status above says no data source): it asks for the adapter
         val inUse = selected && !pending
-        Row(Modifier.at(558, 22).size(150.dp, 44.dp).pill(fill = if (inUse) p.accent else p.sky.copy(alpha = .12f), border = if (inUse) Color.Transparent else if (selected) p.warn else p.hair), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.at(558, 22).size(150.dp, 44.dp).pill(fill = if (inUse) p.accent else p.chip, border = if (inUse) Color.Transparent else if (selected) p.warn else p.hair), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Txt(if (inUse) "In use" else if (selected) "Pick below" else "Use", 18, 22, if (inUse) p.onAccent else p.text, weight = FontWeight.SemiBold)
         }
         if (!last) Box(Modifier.at(0, 87).size(708.dp, 1.dp).background(p.hairSoft))
@@ -406,7 +407,8 @@ private fun AboutPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val info = remember { appInfo(ctx) }
     SettingRow(X, Y0, "Version") { Txt(info, 21, 26, p.text, weight = FontWeight.SemiBold) }
     SettingRow(X, Y0 + 72, "Fonts") { Txt("Barlow, SIL Open Font License 1.1", 19, 24, p.dim) }
-    SettingRow(X, Y0 + 144, "Vehicle access", last = true) { Txt(if (s.carData) "Read-only (OBD-II mode 01)" else "None: speed from the GPS", 19, 24, p.dim) }
+    val access = if (s.carData) "Read-only (OBD-II mode 01)" else "Not read. Speed comes from the GPS"
+    SettingRow(X, Y0 + 144, "Vehicle access", last = true) { Txt(access, 19, 24, p.dim) }
     Para(
         "Ford and the Blue Oval are trademarks of Ford Motor Company. This is an independent, non-commercial personal project, " +
             "not affiliated with or endorsed by Ford.",
