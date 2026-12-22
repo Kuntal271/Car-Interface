@@ -144,7 +144,7 @@ class TaskLauncher(
     internal enum class Outcome { Started, Missing, Refused }
 
     private fun launch(i: Intent, opts: Bundle?): Outcome = try {
-        starter(Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), opts); Outcome.Started
+        starter(Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), opts); OpenedApps.opened(i.`package` ?: i.component?.packageName); Outcome.Started
     } catch (_: ActivityNotFoundException) {
         Outcome.Missing
     } catch (_: SecurityException) {

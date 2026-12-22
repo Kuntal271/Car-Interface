@@ -24,6 +24,12 @@ class Brightness(private val activity: Activity?, initial: Int) {
         if (DebugHooks.snapshot) return
         activity?.window?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = pct / 100f } }
     }
+
+    /** Android's own brightness again, automatic where the unit has it. */
+    fun auto() {
+        val none = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        activity?.window?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = none } }
+    }
 }
 
 @Composable
@@ -43,6 +49,14 @@ class QuickControls(private val ctx: Context) {
     fun openWifi() = start(Settings.ACTION_WIFI_SETTINGS)
     fun openBluetooth() = start(Settings.ACTION_BLUETOOTH_SETTINGS)
     fun openHotspot() = start("android.settings.TETHER_SETTINGS") || start(Settings.ACTION_WIRELESS_SETTINGS)
+    fun openSystem() = start(Settings.ACTION_SETTINGS)
+
+    /** Bluetooth really switched (Android still lets an app do that): false when it refused, and its page is the way. */
+    @Suppress("DEPRECATION")
+    fun setBluetooth(on: Boolean): Boolean = try {
+        BluetoothAdapter.getDefaultAdapter()?.let { if (on) it.enable() else it.disable() } == true
+    } catch (_: SecurityException) { false }
+
     private fun start(action: String): Boolean = AppStarts.start(ctx, Intent(action))
 }
 

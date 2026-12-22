@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import dev.kuntal.cockpit.data.AppEntry
 import dev.kuntal.cockpit.data.AppIndex
 import dev.kuntal.cockpit.data.RecentApps
+import dev.kuntal.cockpit.voice.android.OpenedApps
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,10 +43,10 @@ object InstalledApps {
     fun launch(ctx: Context, app: AppEntry): Boolean {
         if (app.activity.isNotBlank()) {
             val exact = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(app.pkg, app.activity)
-            if (start(ctx, exact)) return true
+            if (start(ctx, exact)) { OpenedApps.opened(app.pkg); return true }
         }
         val i = try { ctx.packageManager.getLaunchIntentForPackage(app.pkg) } catch (_: Exception) { null } ?: return false
-        return start(ctx, i)
+        return start(ctx, i).also { if (it) OpenedApps.opened(app.pkg) }
     }
     private fun start(ctx: Context, i: Intent): Boolean = AppStarts.start(ctx, i)
 
