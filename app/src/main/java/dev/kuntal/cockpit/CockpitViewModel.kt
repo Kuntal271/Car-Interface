@@ -8,6 +8,7 @@ import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.FileFuelLog
 import dev.kuntal.cockpit.data.FileServiceLog
 import dev.kuntal.cockpit.data.FileTripStore
+import dev.kuntal.cockpit.data.GpsSpeed
 import dev.kuntal.cockpit.data.HubHold
 import dev.kuntal.cockpit.data.HubHolds
 import dev.kuntal.cockpit.data.Link
@@ -17,11 +18,13 @@ import dev.kuntal.cockpit.data.MusicLibrary
 import dev.kuntal.cockpit.data.Radar
 import dev.kuntal.cockpit.data.SessionRecorder
 import dev.kuntal.cockpit.data.TripCheckpointStore
+import dev.kuntal.cockpit.data.TripRecorder
 import dev.kuntal.cockpit.data.VehicleHub
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.data.throttleLatest
 import dev.kuntal.cockpit.perf.Perf
 import dev.kuntal.cockpit.sound.EngineSoundPlayer
+import dev.kuntal.cockpit.source.LocationFeed
 import dev.kuntal.cockpit.source.MediaLibraryBrowser
 import dev.kuntal.cockpit.source.Sources
 import dev.kuntal.cockpit.source.VehicleService
@@ -65,7 +68,9 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     val service = FileServiceLog(File(app.filesDir, "service.tsv"), writer = writer)
     val media = dev.kuntal.cockpit.source.SessionMediaSource(app)
     val hub = VehicleHub(
-        scope, settings.flow, Sources::states, trips, io,
+        scope, settings.flow, { s, a -> Sources.states(s, a, LocationFeed.of(app)) }, trips, io,
+        // a tunnel is no reason to split a drive the GPS records
+        recorder = if (settings.flow.value.carData) TripRecorder() else TripRecorder(awayMs = GpsSpeed.LOST_MS),
         session = SessionRecorder(File(app.filesDir, SessionRecorder.DIR)),
         sessionName = { SessionRecorder.nameFor(System.currentTimeMillis()) },
         // the trip in progress and Trip A, through a kill (ADR-0008 part 4)
@@ -93,9 +98,14 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
 
     init { scope.launch(io) { trips.all() } }      // parse the history once, off the UI thread
 
+    private val locating = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** Cockpit came to the front, or left it: with the GPS as the source (Cockpit Lite) drives are recorded from there on. */
+    fun front(on: Boolean) { locating.value = on && LocationFeed.of(app).allowed }
+
     // The process is held for the car while a real adapter is selected or a trip is open; never for the simulator.
     private val holding = scope.launch {
-        HubHolds.of(settings.flow, hub.states, hub.tripOpen).collect { h ->
+        HubHolds.of(settings.flow, hub.states, hub.tripOpen, inFront = locating).collect { h ->
             if (h == HubHold.None) VehicleService.release(app) else VehicleService.hold(app, h)
         }
     }

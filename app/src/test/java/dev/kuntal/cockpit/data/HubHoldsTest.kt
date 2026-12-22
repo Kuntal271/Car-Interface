@@ -74,4 +74,42 @@ class HubHoldsTest {
         assertEquals(HubHold.None, seen.last())
         job.cancel()
     }
+
+    // ---- the GPS (Cockpit Lite)
+
+    private val front = MutableStateFlow(false)
+    private val lite = Settings(carData = false).sanitized()
+
+    @Test fun theGpsIsHeldInFrontAndForTheTimeItTakesToSetOff() = runTest {
+        settings.value = lite
+        val seen = mutableListOf<HubHold>()
+        val job = launch { HubHolds.of(settings, states, open, inFront = front).collect { seen += it } }
+        runCurrent()
+        assertEquals("a start behind other apps holds nothing", listOf(HubHold.None), seen)
+        front.value = true; runCurrent()
+        advanceTimeBy(HubHolds.GPS_IDLE_MS * 5); runCurrent()
+        assertEquals("on screen however long", HubHold.Gps, seen.last())
+        front.value = false; runCurrent()                         // Maps over it, still in the basement
+        advanceTimeBy(HubHolds.GPS_IDLE_MS - 1); runCurrent()
+        assertEquals(HubHold.Gps, seen.last())
+        advanceTimeBy(2); runCurrent()
+        assertEquals("a phone put away rests its GPS", listOf(HubHold.None, HubHold.Gps, HubHold.None), seen)
+        job.cancel()
+    }
+
+    @Test fun aGpsTripBehindMapsIsHeldToItsEndAndThroughAPetrolStop() = runTest {
+        settings.value = lite; front.value = true
+        val seen = mutableListOf<HubHold>()
+        val job = launch { HubHolds.of(settings, states, open, inFront = front).collect { seen += it } }
+        runCurrent()
+        front.value = false; advanceTimeBy(60_000); open.value = true; runCurrent()
+        advanceTimeBy(3 * 3_600_000L); runCurrent()
+        assertEquals(HubHold.Gps, seen.last())
+        open.value = false; advanceTimeBy(HubHolds.GPS_IDLE_MS / 2); open.value = true; runCurrent()      // filled up, driving on
+        advanceTimeBy(3_600_000L); open.value = false; runCurrent()
+        assertEquals("one hold all the way", listOf(HubHold.Gps), seen)
+        advanceTimeBy(HubHolds.GPS_IDLE_MS + 1); runCurrent()
+        assertEquals(HubHold.None, seen.last())
+        job.cancel()
+    }
 }

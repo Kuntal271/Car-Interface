@@ -91,7 +91,13 @@ enum class SettingsPage(val label: String, val icon: Ic) {
     About("About", Ic.Flag),
     ;
 
+    /** Its name in the list: without [car] data the Vehicle page is the units alone. */
+    fun label(car: Boolean): String = if (!car && this == Vehicle) "Units" else label
+
     companion object {
+        /** The pages of this build: without [car] data (Cockpit Lite) there is nothing to connect. */
+        fun pages(car: Boolean): List<SettingsPage> = if (car) entries else entries - Connections
+
         /** The page Meg opens by its spoken key (voice/core SettingsPhrases: "display", "wake", "meg"...), or null. */
         fun byKey(key: String): SettingsPage? = when (key) {
             "display" -> Display; "home" -> Home; "meg" -> Meg; "wake" -> Wake; "screen" -> Screen; "notes" -> Notes
@@ -107,20 +113,21 @@ fun SettingsScreen(
     meg: MegHooks? = null,
 ) {
     val p = LocalPalette.current
-    var page by rememberSaveable { mutableStateOf(startPage) }
+    val pages = SettingsPage.pages(settings.carData)
+    var page by rememberSaveable { mutableStateOf(startPage.takeIf { it in pages } ?: SettingsPage.Display) }
     Box(Modifier.fillMaxSize()) {
         // category list: 340 wide, 76 high rows, selected = solid accent pill
         Box(Modifier.at(24, 80).size(340.dp, 696.dp).card())
-        SettingsPage.entries.forEachIndexed { i, c ->
+        pages.forEachIndexed { i, c ->
             val on = c == page
             Box(Modifier.at(34, 86 + 76 * i).size(320.dp, 76.dp).pill(fill = if (on) p.accent else Color.Transparent, border = Color.Transparent).tap { page = c }) {
                 Icon(c.icon, 28, if (on) p.onAccent else p.text, Modifier.at(20, 24))
-                Txt(c.label, 22, 28, if (on) p.onAccent else p.text, Modifier.at(62, 24), weight = FontWeight.SemiBold)
+                Txt(c.label(settings.carData), 22, 28, if (on) p.onAccent else p.text, Modifier.at(62, 24), weight = FontWeight.SemiBold)
             }
         }
         // detail card
         Box(Modifier.at(388, 80).size(756.dp, 696.dp).card())
-        Txt(page.label, 32, 36, p.text, Modifier.at(412, 98), CockpitFonts.Condensed, FontWeight.SemiBold)
+        Txt(page.label(settings.carData), 32, 36, p.text, Modifier.at(412, 98), CockpitFonts.Condensed, FontWeight.SemiBold)
         when (page) {
             SettingsPage.Display -> DisplayPage(settings, onChange)
             SettingsPage.Home -> HomePage(settings, onChange)
@@ -212,10 +219,16 @@ private const val THEME_H = THEME_GRID_Y + THEME_GRID_H + 14      // the theme b
 @Composable
 private fun VehiclePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val p = LocalPalette.current
-    Txt("Units", 18, 22, p.dim, Modifier.at(X, 146))
+    if (s.carData) Txt("Units", 18, 22, p.dim, Modifier.at(X, 146))
     SettingRow(X, 168, "Speed and distance") { Chips(SpeedUnit.entries, s.speedUnit, { if (it == SpeedUnit.KMH) "km/h" else "mph" }) { v -> set { it.copy(speedUnit = v) } } }
-    SettingRow(X, 240, "Pressure") { Chips(PressureUnit.entries, s.pressureUnit, { if (it == PressureUnit.KPA) "kPa" else it.name.lowercase() }) { v -> set { it.copy(pressureUnit = v) } } }
-    SettingRow(X, 312, "Temperature") { Chips(TempUnit.entries, s.tempUnit, { if (it == TempUnit.C) "\u00B0C" else "\u00B0F" }) { v -> set { it.copy(tempUnit = v) } } }
+    // tyres and boost only: nothing in Cockpit Lite shows a pressure
+    if (s.carData) SettingRow(X, 240, "Pressure") {
+        Chips(PressureUnit.entries, s.pressureUnit, { if (it == PressureUnit.KPA) "kPa" else it.name.lowercase() }) { v -> set { it.copy(pressureUnit = v) } }
+    }
+    SettingRow(X, if (s.carData) 312 else 240, "Temperature") {
+        Chips(TempUnit.entries, s.tempUnit, { if (it == TempUnit.C) "\u00B0C" else "\u00B0F" }) { v -> set { it.copy(tempUnit = v) } }
+    }
+    if (!s.carData) return          // Cockpit Lite has no gauges to set
     Txt("Gauges", 18, 22, p.dim, Modifier.at(X, 396))
     SettingRow(X, 418, "Redline") { Stepper(Fmt.grouped(s.redlineRpm), "rpm", { set { Thresholds.redline(it, -1) } }, { set { Thresholds.redline(it, +1) } }) }
     SettingRow(X, 490, "Tach scale") { Stepper(Fmt.grouped(s.tachMaxRpm), "rpm", { set { Thresholds.tachMax(it, -1) } }, { set { Thresholds.tachMax(it, +1) } }) }
@@ -377,7 +390,7 @@ private fun AboutPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val info = remember { appInfo(ctx) }
     SettingRow(X, Y0, "Version") { Txt(info, 21, 26, p.text, weight = FontWeight.SemiBold) }
     SettingRow(X, Y0 + 72, "Fonts") { Txt("Barlow, SIL Open Font License 1.1", 19, 24, p.dim) }
-    SettingRow(X, Y0 + 144, "Vehicle access", last = true) { Txt("Read-only (OBD-II mode 01)", 19, 24, p.dim) }
+    SettingRow(X, Y0 + 144, "Vehicle access", last = true) { Txt(if (s.carData) "Read-only (OBD-II mode 01)" else "None: speed from the GPS", 19, 24, p.dim) }
     Para(
         "Ford and the Blue Oval are trademarks of Ford Motor Company. This is an independent, non-commercial personal project, " +
             "not affiliated with or endorsed by Ford.",

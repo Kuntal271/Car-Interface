@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import dev.kuntal.cockpit.data.AppIndex
 import dev.kuntal.cockpit.data.BoostBar
 import dev.kuntal.cockpit.data.Fmt
+import dev.kuntal.cockpit.data.GpsWait
 import dev.kuntal.cockpit.data.HomeContent
 import dev.kuntal.cockpit.data.HomeLayout
 import dev.kuntal.cockpit.data.HomeLink
@@ -97,13 +98,14 @@ sealed interface HomeAction {
  * [elapsed] is the playing position, read only in the live layer (the card's static part changes with the track, never with the
  * position); null takes it from [content]. [onSplitPair] opens the saved side-by-side app pair (Side by side tile and shortcut);
  * without it, or when the caller finds no installed pair, they open Apps, where a pair is set up. [onConnect] opens Settings >
- * Connections: the Speed card's tap while there is no reading; without it the card opens Settings.
+ * Connections: the Speed card's tap while there is no reading; without it the card opens Settings. Without car data (Cockpit Lite)
+ * the right column is [LiteColumn], [gps] says why there is no speed yet, and [onConnect] does something about it.
  */
 @Composable
 fun HomeScreen(
     s: State<VehicleUiState>, content: HomeContent, onAction: (HomeAction) -> Unit,
     onPrev: (() -> Unit)? = null, onPlayPause: (() -> Unit)? = null, onNext: (() -> Unit)? = null, elapsed: (() -> Int)? = null,
-    onSplitPair: (() -> Unit)? = null, onConnect: (() -> Unit)? = null,
+    onSplitPair: (() -> Unit)? = null, onConnect: (() -> Unit)? = null, gps: GpsWait = GpsWait.Searching,
 ) {
     val p = LocalPalette.current
     val openMedia = { onAction(HomeAction.Go(Dest.Media)) }
@@ -114,7 +116,7 @@ fun HomeScreen(
     val cond = CockpitFonts.Condensed
     val m = content.media
     // whatever list Settings holds (an in-memory change skips parse()), Home draws exactly its 3 / 5 / 2 slots, never a hole
-    val home = remember(st.home) { st.home.normalised() }
+    val home = remember(st.home, st.carData) { st.home.normalised(st.carData) }
     Box(Modifier.fillMaxSize()) {
         // Static layer: cards, labels, icons, artwork, buttons. Cached as one render node; telemetry never re-records it.
         StaticLayer {
@@ -144,27 +146,26 @@ fun HomeScreen(
             Links(home.links, onAction, pair)
 
             // read at tap time, not in composition: no reading yet means the card's caption is the action (connect the adapter)
-            Box(Modifier.at(728, 80).size(416.dp, 250.dp).card().tap { if (s.value.sample == null) connect() else onAction(HomeAction.Go(Dest.Drive)) })
+            val speedGoes = if (st.carData) Dest.Drive else Dest.Trips
+            Box(Modifier.at(728, 80).size(416.dp, 250.dp).card().tap { if (s.value.sample == null) connect() else onAction(HomeAction.Go(speedGoes)) })
             Txt("Speed", 19, 21, p.dim, Modifier.at(752, 105))
-            Box(Modifier.at(728, 342).size(416.dp, 170.dp).card())
-            Txt("Engine", 19, 21, p.dim, Modifier.at(752, 370))
-            Txt("Boost", 19, 21, p.dim, Modifier.at(752, 441))
-            Box(Modifier.at(728, 524).size(416.dp, 130.dp).card())
-            IconLabel(752, 544, Ic.Fuel, "Fuel")
-            home.vitals.forEachIndexed { i, v -> VitalFrame(VITAL_X[i], v.label, HomeParts.vitalIcon(v)) }
+            if (st.carData) EngineFrames(home.vitals) else LiteFrames(content, onAction)
         }
 
         // Live layer: only values that change with telemetry. A sample re-records this node and nothing else.
         Layer {
             MediaProgress(m, elapsed)
             BaselineRow(x = 704, baseline = 107, gap = 4, alignEnd = true) {
-                LiveTxt({ HomeParts.engineText(s.value.link, s.value.sample?.rpm) + " \u00B7 Trip A" }, 19, 21, p.dim)
+                val source = { v: VehicleUiState -> if (st.carData) HomeParts.engineText(v.link, v.sample?.rpm) else HomeParts.gpsText(v.link) }
+                LiveTxt({ source(s.value) + " \u00B7 Trip A" }, 19, 21, p.dim)
                 LiveTxt({ Fmt.distance(s.value.trip.distanceKm, u) + (if (u == SpeedUnit.KMH) " km" else " mi") }, 19, 21, p.text, weight = FontWeight.SemiBold)
             }
 
-            EngineColumn(s)
-            val none by remember(s) { derivedStateOf { s.value.sample == null } }
-            home.vitals.forEachIndexed { i, v -> Vital(VITAL_X[i], v, s, tu, none) }
+            if (st.carData) {
+                EngineColumn(s)
+                val none by remember(s) { derivedStateOf { s.value.sample == null } }
+                home.vitals.forEachIndexed { i, v -> Vital(VITAL_X[i], v, s, tu, none) }
+            } else LiteColumn(s, gps)
         }
     }
 }
@@ -192,10 +193,8 @@ private fun EngineColumn(s: State<VehicleUiState>) {
                 LiveTxt({ Fmt.gear(s.value.gear) }, 18, 22, p.text, weight = FontWeight.SemiBold)
             }
         }
-        SpeedReadout(s, u)
-        SegBar(40, 10.dp, Modifier.at(752, 300).width(368.dp), litCount = {
-            Fmt.lit(Fmt.fraction(s.value.sample?.speedKmh, 0.0, st.speedScaleKmh.toDouble()), 40)
-        })
+        SpeedReadout(s, u, "No data", "Tap to connect the OBD adapter")
+        SpeedBar(s)
 
         BaselineRow(1120, 396, gap = 11, alignEnd = true) {
             LiveTxt({ rpmText(s.value.sample?.rpm) }, 40, 40, ink, family = cond, weight = FontWeight.SemiBold, tnum = true)
@@ -225,9 +224,23 @@ private fun EngineColumn(s: State<VehicleUiState>) {
     }
 }
 
+/** The right column's cards under the speed: engine and boost, fuel, and the two readings. */
+@Composable
+private fun EngineFrames(vitals: List<HomeVital>) {
+    val p = LocalPalette.current
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.at(728, 342).size(416.dp, 170.dp).card())
+        Txt("Engine", 19, 21, p.dim, Modifier.at(752, 370))
+        Txt("Boost", 19, 21, p.dim, Modifier.at(752, 441))
+        Box(Modifier.at(728, 524).size(416.dp, 130.dp).card())
+        CardLabel(752, 544, Ic.Fuel, "Fuel")
+        vitals.forEachIndexed { i, v -> VitalFrame(VITAL_X[i], v.label, HomeParts.vitalIcon(v)) }
+    }
+}
+
 private val TILE_X = intArrayOf(24, 255, 485)
 private val LINK_X = intArrayOf(24, 162, 301, 439, 578)
-private val VITAL_X = intArrayOf(728, 942)
+internal val VITAL_X = intArrayOf(728, 942)
 
 /** One of the two reading cards, by kind: its value, unit and 6-segment bar over a range that suits it. */
 @Composable
@@ -259,13 +272,14 @@ private fun Vital(x: Int, v: HomeVital, s: State<VehicleUiState>, tu: TempUnit, 
 /** The five shortcuts: a screen of the cockpit, or an installed app. */
 @Composable
 private fun Links(links: List<String>, onAction: (HomeAction) -> Unit, pair: () -> Unit) {
+    val car = LocalSettings.current.carData
     Box(Modifier.fillMaxSize()) {
         links.forEachIndexed { i, id ->
             val x = LINK_X.getOrNull(i) ?: return@forEachIndexed
             val pkg = id.removePrefix(HomeLayout.APP).takeIf { id.startsWith(HomeLayout.APP) }
             if (pkg != null) AppShortcut(x, pkg, { onAction(HomeAction.OpenApp(pkg)) }, { onAction(HomeAction.Edit) })
             else HomeLink.entries.firstOrNull { it.name == id }?.let { l ->
-                Recent(x, HomeParts.linkIcon(l), l.label) { if (l == HomeLink.SideBySide) pair() else onAction(HomeParts.linkAction(l)) }
+                Recent(x, HomeParts.linkIcon(l, car), l.label(car)) { if (l == HomeLink.SideBySide) pair() else onAction(HomeParts.linkAction(l)) }
             }
         }
     }
@@ -310,16 +324,22 @@ private fun AppShortcut(x: Int, pkg: String, onOpen: () -> Unit, onMissing: () -
     }
 }
 
-/** The speed, or plainly "No data" while there is no reading: a lone 168 px dash reads as broken, not as "not connected". */
 @Composable
-private fun SpeedReadout(s: State<VehicleUiState>, u: SpeedUnit) {
+internal fun SpeedBar(s: State<VehicleUiState>) {
+    val scale = LocalSettings.current.speedScaleKmh.toDouble()
+    SegBar(40, 10.dp, Modifier.at(752, 300).width(368.dp), litCount = { Fmt.lit(Fmt.fraction(s.value.sample?.speedKmh, 0.0, scale), 40) })
+}
+
+/** The speed, or plainly [noneTitle] and what to do ([hint]) while there is no reading: a lone 168 px dash reads as broken, not as "not connected". */
+@Composable
+internal fun SpeedReadout(s: State<VehicleUiState>, u: SpeedUnit, noneTitle: String, hint: String) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     val none by remember(s) { derivedStateOf { s.value.sample == null } }
     Box(Modifier.fillMaxSize()) {
         if (none) {
-            Txt("No data", 40, 40, p.dim, Modifier.baselineAt(752, 240), cond, FontWeight.SemiBold)
-            Txt("Tap to connect the OBD adapter", 19, 21, p.dim, Modifier.at(752, 262).width(368.dp))
+            Txt(noneTitle, 40, 40, p.dim, Modifier.baselineAt(752, 240), cond, FontWeight.SemiBold)
+            Txt(hint, 19, 21, p.dim, Modifier.at(752, 262).width(368.dp))
         } else {
             ValueUnit(
                 752, 282,
@@ -465,7 +485,7 @@ private fun clock(sec: Int): String {
 }
 
 @Composable
-private fun IconLabel(x: Int, y: Int, ic: Ic, text: String) {
+internal fun CardLabel(x: Int, y: Int, ic: Ic, text: String) {
     val p = LocalPalette.current
     Row(Modifier.at(x, y), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(ic, 22, p.dim)
@@ -482,7 +502,7 @@ private fun ShortcutTile(x: Int, ic: Ic, label: String, t: Shortcut, onClick: ()
     // a word in the value slot ("Navigation") steps down from 54 sp until it fits the tile; numbers always fit at 54
     val size = remember(t.value) { listOf(54, 46, 40, 34).firstOrNull { fits(t.value, it, FontWeight.Bold, 171) } ?: 34 }
     Box(Modifier.at(x, 454).size(219.dp, 170.dp).card().tap(onClick))
-    IconLabel(x + 24, 472, ic, label)
+    CardLabel(x + 24, 472, ic, label)
     val tint = when { t.warn -> p.warn; t.muted -> p.dim; t.accent -> p.cyan; else -> p.text }
     // a value still too wide at the smallest size is cut at the tile's text edge, never drawn over the next tile or the right column
     val clip = Modifier.fillMaxSize().drawWithContent {
@@ -519,7 +539,7 @@ private fun Recent(x: Int, ic: Ic, label: String, onClick: () -> Unit) {
 @Composable
 private fun VitalFrame(x: Int, label: String, ic: Ic) {
     Box(Modifier.at(x, 666).size(202.dp, 110.dp).card())
-    IconLabel(x + 24, 684, ic, label)
+    CardLabel(x + 24, 684, ic, label)
 }
 
 @Composable

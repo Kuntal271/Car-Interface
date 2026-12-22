@@ -165,7 +165,7 @@ object MegCockpit {
         val voice = dev.kuntal.cockpit.voice.core.CloudVoices.of(st.megVoice)?.name ?: "the phone's own voice"
         return "theme $theme; speed in ${dev.kuntal.cockpit.data.Units.label(st.speedUnit)}, temperature in " +
             "${dev.kuntal.cockpit.data.Units.label(st.tempUnit)}, pressure in ${dev.kuntal.cockpit.data.Units.label(st.pressureUnit)}; " +
-            "wake words: $wake; Meg's voice: $voice; chat ${if (st.megChat) "on" else "off"}."
+            "wake words: $wake; Meg's voice: $voice; chat ${if (st.megChat) "on" else "off"}." + if (st.carData) "" else NO_CAR
     }
 
     private fun gauges(v: dev.kuntal.cockpit.vehicle.VehicleSample, speed: dev.kuntal.cockpit.data.SpeedUnit, temp: dev.kuntal.cockpit.data.TempUnit): String =
@@ -197,6 +197,9 @@ object MegCockpit {
     /** The car's speed while vehicle data is coming in; null otherwise (no adapter: screen control cannot tell it moves). */
     fun speedKmh(s: VehicleUiState): Double? = s.sample?.speedKmh?.takeIf { s.link == Link.Connected || s.link == Link.Simulated }
 
+    /** So the chat never invents a fuel level or offers to read a fault code in the build that cannot (Cockpit Lite). */
+    private const val NO_CAR = " This version reads nothing from the car: no engine, fuel level, battery, tyre or fault readings; speed and " +
+        "trips come from the GPS, and the driver logs fuel and service by voice or on screen."
     private const val SECONDS_PER_MINUTE = 60
     private val SCREEN_NAMES = mapOf("Split" to "Maps and music", "PhoneDemo" to "Phone", "RadioDemo" to "Radio")
 }

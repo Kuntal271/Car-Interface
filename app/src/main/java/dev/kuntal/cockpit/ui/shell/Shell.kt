@@ -69,14 +69,27 @@ enum class Dest(val label: String, val icon: Ic, val dock: Boolean = true) {
     Projection("Projection", Ic.Cast, dock = false), Split("Maps & music", Ic.Split, dock = false),
     // full-screen states with no status bar or dock
     Boot("Boot", Ic.Power, dock = false), Standby("Standby", Ic.Moon, dock = false),
+    ;
+
+    companion object {
+        /** The dock from top to bottom. Without [car] data (Cockpit Lite) Trips takes the place of the gauges and the car. */
+        fun dock(car: Boolean): List<Dest> = if (car) entries.filter { it.dock } else listOf(Home, Media, Phone, Maps, Trips, Apps, Settings)
+
+        /** Screens that only the car's readings or the Canbox could fill, or that stand in with invented ones. */
+        private val CAR_ONLY = setOf(Drive, Car, Parking, Sound, PhoneDemo, RadioDemo, Projection)
+
+        /** The screens this build has, for the dock, Home and Meg ("open the drive screen"). */
+        fun names(car: Boolean): List<String> = (if (car) entries else entries - CAR_ONLY).map { it.name }
+    }
 }
 
 /**
  * Which dock slot lights up for a screen. Trips, Diagnostics and Sound are opened from Home's tiles, so Home stays lit (lighting Apps or
  * Media pointed at a dock slot that does not lead there). Radio is one of Media's own tabs.
  */
-fun Dest.dockSlot(): Dest? = when (this) {
-    Dest.Trips, Dest.Diagnostics, Dest.Sound -> Dest.Home
+fun Dest.dockSlot(car: Boolean = true): Dest? = when (this) {
+    Dest.Trips -> if (car) Dest.Home else Dest.Trips          // Cockpit Lite has it in the dock
+    Dest.Diagnostics, Dest.Sound -> Dest.Home
     Dest.RadioDemo -> Dest.Media
     Dest.PhoneDemo -> Dest.Phone
     Dest.Projection, Dest.Split -> Dest.Maps
@@ -133,6 +146,10 @@ private fun LinkRow(state: State<VehicleUiState>, snap: Boolean) {
     val st = LocalSettings.current
     val link by remember { derivedStateOf { state.value.link } }       // recompose on a link change, not on every sample
     val obdOn = link == Link.Connected || link == Link.Simulated
+    if (!st.carData) {          // Cockpit Lite: the one link it has
+        Row(Modifier.at(0, 17).width(1280.dp), horizontalArrangement = Arrangement.Center) { LinkItem("GPS", null, on = obdOn, warn = link == Link.Lost) }
+        return
+    }
     val sim = if (st.demoData && !snap) "sim" else null
     Row(Modifier.at(0, 17).width(1280.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally)) {
         LinkItem("OBD", if (link == Link.Simulated && !snap) "sim" else null, on = obdOn, warn = link == Link.Lost)
@@ -148,8 +165,10 @@ private fun Readouts(state: State<VehicleUiState>, volume: State<Int>, onMeg: ()
     val st = LocalSettings.current
     Row(Modifier.at(0, 16).width(1252.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.End)) {
         MegButton(onMeg)
-        StatusReadout(Ic.Sun) { state.value.sample?.ambientC?.let { Fmt.temp(it, st.tempUnit) + "\u00B0" } ?: Fmt.DASH }
-        StatusReadout(Ic.Batt) { state.value.sample?.batteryV?.let { Fmt.dec(it, 1) + " V" } ?: Fmt.DASH }
+        if (st.carData) {
+            StatusReadout(Ic.Sun) { state.value.sample?.ambientC?.let { Fmt.temp(it, st.tempUnit) + "\u00B0" } ?: Fmt.DASH }
+            StatusReadout(Ic.Batt) { state.value.sample?.batteryV?.let { Fmt.dec(it, 1) + " V" } ?: Fmt.DASH }
+        }
         // read here, not in the readout's lambda: the icon changes with it (rarely: a mute or unmute, never per volume step)
         val off = !snap && muted()
         StatusReadout(if (off) Ic.Mute else Ic.Vol) {
@@ -198,13 +217,14 @@ private fun StatusReadout(ic: Ic, read: () -> String) {
 @Composable
 fun Dock(current: Dest, onSelect: (Dest) -> Unit) {
     val p = LocalPalette.current
+    val car = LocalSettings.current.carData
     // ShellFrame holds these numbers because the music window (data/AppWindow.kt) is sized to the area left of the dock and below the bar
     val frame = Modifier.at(ShellFrame.DOCK_X, ShellFrame.STATUS_BAR_H).width(ShellFrame.DOCK_W.dp).height((ShellFrame.H - ShellFrame.STATUS_BAR_H).dp)
     Box(frame.background(p.s1.copy(alpha = .72f))) {
         Box(Modifier.width(1.dp).fillMaxSize().background(p.hairSoft))
-        Dest.entries.filter { it.dock }.forEachIndexed { i, d ->
+        Dest.dock(car).forEachIndexed { i, d ->
             val top = 8 + 91 * i
-            val on = d == current.dockSlot()
+            val on = d == current.dockSlot(car)
             Box(
                 Modifier.at(11, top + 3).size(91.dp, 85.dp)
                     .clip(RoundedCornerShape(20.dp))

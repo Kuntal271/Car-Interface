@@ -69,6 +69,9 @@ import dev.kuntal.cockpit.ui.theme.LocalSettings
 import dev.kuntal.cockpit.voice.core.DriveHabit
 import java.time.ZoneId
 
+private const val NEEDS_ADAPTER = "Trips are recorded while the app is connected to the car's OBD adapter and the car moves."
+private const val NEEDS_GPS = "Drives are recorded by the GPS. Open Cockpit when you set off: it goes on behind Maps and your music."
+
 private enum class TripFilter(val label: String) { All("All"), Week("Week") }
 
 /**
@@ -122,7 +125,7 @@ fun TripsScreen(
         SinceFillUp(fuel.kmSinceLast, u, fuelView) { fuelView = !fuelView; armed = false }
 
         if (shown.isEmpty()) {
-            WaitingCard(24, 286, 470, 490, Ic.Route, "No trips yet", "Trips are recorded while the app is connected to the car's OBD adapter and the car moves.")
+            WaitingCard(24, 286, 470, 490, Ic.Route, "No trips yet", if (st.carData) NEEDS_ADAPTER else NEEDS_GPS)
         } else {
             LazyColumn(Modifier.at(32, 292).size(454.dp, 478.dp)) {
                 itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
@@ -235,16 +238,9 @@ private fun Detail(
     ValueUnit(781, 235, value = { Txt(Fmt.speed(t.avgKmh, u), 40, 36, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt(Units.label(u), 23, 28, p.dim, family = cond) })
     ValueUnit(960, 235, value = { Txt(Fmt.speed(t.topKmh, u), 40, 36, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt(Units.label(u), 23, 28, p.dim, family = cond) })
     Box(Modifier.at(542, 252).size(578.dp, 1.dp).background(p.hairSoft))
-    Txt("Max boost", 19, 21, p.dim, Modifier.at(560, 265)); Txt("Fuel \u00B7 est.", 19, 21, p.dim, Modifier.at(781, 265)); Txt("Avg \u00B7 est.", 19, 21, p.dim, Modifier.at(960, 265))
-    ValueUnit(560, 328, value = { Txt(t.maxBoostBar?.let { Fmt.boost(it * 100.0, pu) } ?: Fmt.DASH, 40, 36, p.cyan, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt(Units.label(pu), 23, 28, p.dim, family = cond) })
-    ValueUnit(781, 328, value = { Txt(t.fuelL?.let { Fmt.dec(it, 1) } ?: Fmt.DASH, 40, 36, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt("L", 23, 28, p.dim, family = cond) })
-    ValueUnit(
-        960, 328,
-        value = { Txt(t.avgLPer100?.let { Fmt.dec(it, 1) } ?: Fmt.DASH, 40, 36, p.text, family = cond, weight = FontWeight.Bold, tnum = true) },
-        unit = { Txt("L/100 km", 23, 28, p.dim, family = cond) },
-    )
+    if (LocalSettings.current.carData) BoostAndFuel(t, pu) else TimeRow(t, zone)
 
-    Txt("Speed & boost", 19, 21, p.dim, Modifier.at(542, 370))
+    Txt(if (LocalSettings.current.carData) "Speed & boost" else "Speed", 19, 21, p.dim, Modifier.at(542, 370))
     Chart(t, u, zone)
 
     if (score != null && scoreView) { ScoreCard(score, u); Buttons(armed, onExport, onDelete); return }
@@ -257,6 +253,37 @@ private fun Detail(
         TxtR(TripFmt.clockAt(t, e.atSec, zone), 28, 34, p.text, 1120, (cy - 17).toInt(), 80, cond, FontWeight.Bold, tnum = true)
     }
     Buttons(armed, onExport, onDelete)
+}
+
+/** What the adapter adds to a trip: the highest boost and the estimated fuel. */
+@Composable
+private fun BoostAndFuel(t: TripRecord, pu: PressureUnit) = Box {
+    val p = LocalPalette.current
+    val cond = CockpitFonts.Condensed
+    Txt("Max boost", 19, 21, p.dim, Modifier.at(560, 265)); Txt("Fuel \u00B7 est.", 19, 21, p.dim, Modifier.at(781, 265)); Txt("Avg \u00B7 est.", 19, 21, p.dim, Modifier.at(960, 265))
+    ValueUnit(560, 328, value = { Txt(t.maxBoostBar?.let { Fmt.boost(it * 100.0, pu) } ?: Fmt.DASH, 40, 36, p.cyan, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt(Units.label(pu), 23, 28, p.dim, family = cond) })
+    ValueUnit(781, 328, value = { Txt(t.fuelL?.let { Fmt.dec(it, 1) } ?: Fmt.DASH, 40, 36, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt("L", 23, 28, p.dim, family = cond) })
+    ValueUnit(
+        960, 328,
+        value = { Txt(t.avgLPer100?.let { Fmt.dec(it, 1) } ?: Fmt.DASH, 40, 36, p.text, family = cond, weight = FontWeight.Bold, tnum = true) },
+        unit = { Txt("L/100 km", 23, 28, p.dim, family = cond) },
+    )
+}
+
+/** The same row without car data (Cockpit Lite): how long the drive took, and when. */
+@Composable
+private fun TimeRow(t: TripRecord, zone: ZoneId) = Box {
+    val p = LocalPalette.current
+    val cond = CockpitFonts.Condensed
+    val cells = listOf(
+        Triple(560, "Driving time", TripFmt.duration(t.durationSec)),
+        Triple(781, "Started", TripFmt.clockAt(t, 0, zone)),
+        Triple(960, "Arrived", TripFmt.clockAt(t, t.durationSec, zone)),
+    )
+    for ((x, label, value) in cells) {
+        Txt(label, 19, 21, p.dim, Modifier.at(x, 265))
+        Txt(value, 40, 36, p.text, Modifier.at(x, 295), cond, FontWeight.Bold, tnum = true)
+    }
 }
 
 /** Export and the two-tap Delete under the detail. */
@@ -354,24 +381,35 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.traces(t: TripRecor
 
 private fun bY(bar: Double) = (484.0 - bar.coerceIn(-1.0, 2.0) * 27.0).toFloat()
 
+/** Which line is which: solid speed, dashed boost. */
+@Composable
+private fun Legend() = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    Canvas(Modifier.fillMaxSize()) {
+        val d = 1.dp.toPx()
+        drawLine(p.cyan, Offset(916 * d, 380.5f * d), Offset(946 * d, 380.5f * d), 3 * d)
+        drawLine(p.text, Offset(1032.7f * d, 380.5f * d), Offset(1060.7f * d, 380.5f * d), 3 * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6 * d, 5 * d)))
+    }
+    Txt("Speed", 19, 23, p.dim, Modifier.at(954, 369)); Txt("Boost", 19, 23, p.dim, Modifier.at(1069, 369))
+}
+
 @Composable
 private fun Chart(t: TripRecord, u: SpeedUnit, zone: ZoneId) {
     val p = LocalPalette.current
     val pu = LocalSettings.current.pressureUnit       // both axes in the units chosen in Settings, as their numbers are
     val axis = speedAxisTop(t.topKmh, u)
     val axisKmh = axis / Units.speed(1.0, u)
-    Txt(Units.label(u), 18, 22, p.text, Modifier.at(542, 396)); Txt(Units.label(pu), 18, 22, p.text, Modifier.at(1092, 396))
+    val boost = LocalSettings.current.carData         // Cockpit Lite has the speed alone: no second axis, no second line
+    Txt(Units.label(u), 18, 22, p.text, Modifier.at(542, 396)); if (boost) Txt(Units.label(pu), 18, 22, p.text, Modifier.at(1092, 396))
     listOf(axis, axis * 2 / 3, axis / 3, 0).forEachIndexed { i, v ->
         TxtR(v.toString(), 18, 22, p.text, 576, 418 + 27 * i, 40)
         // whole bars read as the design's "+2"; psi and kPa need their own figures
         val tick = if (pu == PressureUnit.BAR) listOf("+2", "+1", "0", "\u22121")[i] else Fmt.boostTick(listOf(200.0, 100.0, 0.0, -100.0)[i], pu)
-        Txt(tick, 18, 22, p.text, Modifier.at(1092, 418 + 27 * i))
+        if (boost) Txt(tick, 18, 22, p.text, Modifier.at(1092, 418 + 27 * i))
     }
-    // legend
+    if (boost) Legend()
     Canvas(Modifier.at(0, 0).fillMaxSize()) {
         val d = 1.dp.toPx()
-        drawLine(p.cyan, Offset(916 * d, 380.5f * d), Offset(946 * d, 380.5f * d), 3 * d)
-        drawLine(p.text, Offset(1032.7f * d, 380.5f * d), Offset(1060.7f * d, 380.5f * d), 3 * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6 * d, 5 * d)))
         for (y in listOf(430f, 457f, 484f)) drawLine(p.dim.copy(alpha = .3f), Offset(582 * d, y * d), Offset(1086 * d, y * d), d)
         drawLine(p.dim.copy(alpha = .6f), Offset(582 * d, 511 * d), Offset(1086 * d, 511 * d), 1.5f * d)
         if (t.points.size >= 2) {
@@ -384,7 +422,6 @@ private fun Chart(t: TripRecord, u: SpeedUnit, zone: ZoneId) {
             drawLine(p.dim.copy(alpha = .6f), Offset((CX0 + CW) * d, 511 * d), Offset((CX0 + CW) * d, 517 * d), 1.5f * d)
         }
     }
-    Txt("Speed", 19, 23, p.dim, Modifier.at(954, 369)); Txt("Boost", 19, 23, p.dim, Modifier.at(1069, 369))
     if (t.points.size < 2) Txt("Too short to chart", 19, 23, p.dim, Modifier.at(CX0.toInt(), 455).width(CW.toInt().dp), align = TextAlign.Center)
     val durMin = t.durationSec / 60.0
     val step = (Math.ceil(durMin / 4.0 / 6.0) * 6).coerceAtLeast(6.0)

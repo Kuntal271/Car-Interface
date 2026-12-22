@@ -339,12 +339,12 @@ driver's "Parked only" setting did nothing.
   Location permission is never asked from here; without it the hold does nothing and the source is NONE. `LocationFeed.of(ctx)` is
   now the process's one feed, so the map, its navigation and this share one GPS listener.
 - **Unknown speed with "Parked only" refuses.** `ScreenWhy.NO_SPEED` (meg's ScreenLoop: one line next to MOVING in each check; ScreenTalk: three
-  sentences): "I can't tell our speed, and you've set me to work the screen only when parked. Connect the car adapter or allow
+  sentences): "I can't tell our speed, and you've set me to work the screen only when parked. Allow
   location, or turn on 'while moving' in my settings." With moving allowed (the default) nothing changes.
 - **GPS jitter**: parked, the GPS reads 1 to 3 km/h. The run counts as moving above 5 km/h (`ScreenLoop.MOVING_KMH`), and a test runs
   the loop at 1.0, 2.0 and 3.0 km/h GPS speeds.
 - **Settings > Screen control**: with "Parked only", the line under the switch says "Speed from: car adapter / GPS / simulator
-  (demo) / unknown, so she won't start (connect the adapter or allow location)". It is read again on each GPS fix
+  (demo) / unknown, so she won't start (allow location)". It is read again on each GPS fix
   (`SpeedNow.changes`) and each return to the page.
 
 ### Tests

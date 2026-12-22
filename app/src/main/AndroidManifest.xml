@@ -112,10 +112,11 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
-        <!-- Holds the process while a real adapter is selected or a trip is open (ADR-0008 part 3); never for the simulator. -->
+        <!-- Holds the process while a real adapter is selected or a trip is open (ADR-0008 part 3); never for the simulator.
+             location: Cockpit Lite records trips by the GPS behind other apps (ADR-0017). -->
         <service
             android:name=".source.VehicleService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
+            android:foregroundServiceType="connectedDevice|location" />
     </application>
 </manifest>

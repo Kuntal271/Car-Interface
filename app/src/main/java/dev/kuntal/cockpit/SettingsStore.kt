@@ -41,6 +41,6 @@ class SettingsStore private constructor(ctx: Context) {
         private fun storedStrings(sp: SharedPreferences): Map<String, String> =
             try { sp.all.orEmpty().mapNotNull { (k, v) -> v?.let { k to it.toString() } }.toMap() } catch (_: RuntimeException) { emptyMap() }
 
-        private fun load(sp: SharedPreferences): Settings = Settings.fromMap(storedStrings(sp))
+        private fun load(sp: SharedPreferences): Settings = Settings.fromMap(storedStrings(sp), carData = BuildConfig.CAR_DATA)
     }
 }

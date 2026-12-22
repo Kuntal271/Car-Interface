@@ -144,7 +144,7 @@ private fun speedLine(src: SpeedSource) = "Speed from: " + when (src) {
     SpeedSource.CAR -> "car adapter"
     SpeedSource.GPS -> "GPS"
     SpeedSource.SIMULATED -> "simulator (demo)"
-    SpeedSource.NONE -> "unknown, so she won't start (connect the adapter or allow location)"
+    SpeedSource.NONE -> "unknown, so she won't start (allow location)"
 }
 
 private fun blockedLine(n: Int) = when (n) {

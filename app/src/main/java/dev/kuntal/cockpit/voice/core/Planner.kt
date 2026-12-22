@@ -141,6 +141,8 @@ data class PlanContext(
     val maps: () -> MapsSight = { MapsSight.NoListener },
     /** What the player plays, read only when asked about ("what's playing", "what's next"); null = no player known. */
     val playing: () -> PlayingFacts? = { null },
+    /** False in Cockpit Lite, the build that never reads the car (Settings.carData). */
+    val carData: Boolean = true,
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -185,15 +187,15 @@ object Planner {
             is MegCommand.LogFuel ->
                 Outcome.Done(listOf(Effect.LogFuel(cmd.litres, cmd.rupees, cmd.odoKm)), CarReplies(ctx.lang).logged(cmd.litres, cmd.rupees))
             MegCommand.FuelReport -> Outcome.Say(CarReplies(ctx.lang).fuelReport(ctx.fuel()))
-            MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist, ctx.press).health(ctx.car()))
-            is MegCommand.CarQuery -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist, ctx.press).topic(cmd.topic, ctx.car()))
+            MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist, ctx.press, ctx.carData).health(ctx.car()))
+            is MegCommand.CarQuery -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist, ctx.press, ctx.carData).topic(cmd.topic, ctx.car()))
             is MegCommand.Split -> if (SplitPhrases.native(cmd.left, cmd.right)) {
                 Outcome.Done(listOf(Effect.OpenScreen("split")), SplitReplies(ctx.lang).native())
             } else {
                 Outcome.Done(listOf(Effect.Split(cmd.left, cmd.right)), "")
             }
             MegCommand.ServiceReport -> Outcome.Say(ServiceReplies(ctx.lang).report(ctx.service()))
-            MegCommand.DriveReport -> Outcome.Say(DriveReplies(ctx.lang).report(ctx.drive()))
+            MegCommand.DriveReport -> Outcome.Say(DriveReplies(ctx.lang, ctx.carData).report(ctx.drive()))
             // Who she is is hers to say in her own words when the chat is there; the plain line is for when it is not.
             MegCommand.Identity -> Outcome.Pass(IdentityPhrases.reply(ctx.lang))
             is MegCommand.TripAsk -> TripPlan.plan(cmd.what, ctx)

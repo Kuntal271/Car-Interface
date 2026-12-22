@@ -81,7 +81,7 @@ class TripsTest {
     private fun smp(tMs: Long, kmh: Double, mapKpa: Double? = null) = VehicleSample(tsMs = tMs, speedKmh = kmh, mapKpa = mapKpa, baroKpa = if (mapKpa != null) 100.0 else null)
 
     @Test fun recorderStartsOnMovementAndEndsAfterAStop() {
-        val r = TripRecorder { 5 }
+        val r = TripRecorder(nextId = { 5 })
         var done: TripRecord? = null
         var t = 0L
         // 10 minutes at 60 km/h = 10 km, boost to +0.8 bar once
@@ -107,6 +107,16 @@ class TripsTest {
         for (t in 0L..300_000L step 1_000) r.accept(smp(t, 50.0))
         assertNotNull(r.accept(smp(400_000, 50.0)))                              // 100 s of silence
         assertNull(r.flush())
+    }
+
+    @Test fun aTunnelDoesNotSplitADriveTheGpsRecords() {
+        val r = TripRecorder(awayMs = GpsSpeed.LOST_MS)
+        for (t in 0L..300_000L step 1_000) r.accept(smp(t, 50.0))
+        for (t in 301_000L..400_000L step 1_000) assertNull(r.accept(VehicleSample(tsMs = t)))      // a dash, 100 s under the hill
+        assertNull("the same drive", r.accept(smp(401_000, 50.0)))
+        for (t in 402_000L..700_000L step 1_000) r.accept(smp(t, 50.0))
+        val trip = r.flush()!!
+        assertTrue("one trip, ${trip.distanceKm} km", trip.distanceKm in 8.0..10.0)
     }
 
     @Test fun recorderIgnoresSamplesWithoutSpeed() = assertNull(TripRecorder().accept(VehicleSample(tsMs = 1)))

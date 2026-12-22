@@ -22,7 +22,8 @@ value class ThemeId(val id: String) {
 }
 enum class ClockFormat(val label: String) { H24("24 h"), H12("12 h") }
 enum class MotionMode(val label: String) { Full("Full"), Reduced("Reduced") }
-enum class SourceKind { Simulator, ObdTcp, ObdBluetooth }
+/** Where the car's readings come from. [Gps]: the speed alone, in the build with no car data ([Settings.carData] off). */
+enum class SourceKind { Simulator, ObdTcp, ObdBluetooth, Gps }
 
 /**
  * The phrases that wake Meg, by id, as Settings stores them: the ids and on-by-default set of voice/core's WakePhrase table (only
@@ -86,10 +87,16 @@ data class Settings(
     val screenWhileMoving: Boolean = true,
     val screenBlocked: Set<String> = ScreenBlocking.DEFAULT_PKGS,
     val screenSeeded: Boolean = false,
+    /**
+     * Not a choice and never stored: false in Cockpit Lite, the build that reads nothing from the car (ADR-0017). [sanitized] then
+     * keeps the source at the GPS and every made-up reading off, whatever the file or a change says; the screens and Meg read it
+     * here to leave out what they could only show with an OBD adapter or a Canbox.
+     */
+    val carData: Boolean = true,
 ) {
     /** The adapter "Simulator off" returns to, or null when that is Bluetooth and no adapter has been chosen yet. */
     val realSource: SourceKind?
-        get() = lastObd.takeIf { it != SourceKind.ObdBluetooth || btAddress.isNotBlank() }
+        get() = lastObd.takeIf { carData && (it != SourceKind.ObdBluetooth || btAddress.isNotBlank()) }
 
     /** Changes only when the connection itself would have to change: theme and units never reconnect. */
     val sourceKey: String
@@ -97,6 +104,7 @@ data class Settings(
             SourceKind.Simulator -> "sim"
             SourceKind.ObdTcp -> "tcp:${tcpHost.trim()}:$tcpPort"
             SourceKind.ObdBluetooth -> if (btAddress.isBlank()) "none" else "bt:$btAddress"
+            SourceKind.Gps -> GPS_KEY
         }
 
     fun sanitized(): Settings {
@@ -105,11 +113,11 @@ data class Settings(
         val shift = shiftRpm.coerceIn(2000, red)
         return copy(
             theme = ThemeId.clean(theme.id),
-            lastObd = if (source != SourceKind.Simulator) source else lastObd.takeIf { it != SourceKind.Simulator } ?: SourceKind.ObdTcp,
+            lastObd = source.takeIf { it.adapter } ?: lastObd.takeIf { it.adapter } ?: SourceKind.ObdTcp,
             tachMaxRpm = tach, redlineRpm = red, shiftRpm = shift,
             speedScaleKmh = speedScaleKmh.coerceIn(120, 300),
             standbyMin = if (standbyMin in Standby.CHOICES) standbyMin else 0,
-            home = home.normalised(),          // exactly the slots Home draws, whatever was stored or built
+            home = home.normalised(carData),   // exactly the slots Home draws, whatever was stored or built
             tcpHost = cleanHost(tcpHost),
             tcpPort = if (tcpPort in 1..65535) tcpPort else DEFAULT_PORT,
             btAddress = cleanMac(btAddress),
@@ -119,7 +127,14 @@ data class Settings(
             wakePhrases = WakePhrases.clean(wakePhrases),
             screenBlocked = ScreenBlocking.clean(screenBlocked),
             splitLeft = cleanPkg(splitLeft, SPLIT_LEFT), splitRight = cleanPkg(splitRight, SPLIT_RIGHT),
-        )
+        ).forBuild()
+    }
+
+    /** What this build can have: without car data the speed is the GPS's and nothing is simulated or made up; with it, never the GPS. */
+    private fun forBuild(): Settings = when {
+        !carData -> copy(source = SourceKind.Gps, demoData = false, engineStyle = EngineStyle.Off, recordSessions = false)
+        source == SourceKind.Gps -> copy(source = SourceKind.Simulator)
+        else -> this
     }
 
     fun toMap(): Map<String, String> = mapOf(
@@ -146,6 +161,7 @@ data class Settings(
          * cannot cover (a key renamed or a meaning changed).
          */
         const val SCHEMA = 2
+        const val GPS_KEY = "gps"             // [sourceKey] of the GPS
         const val SPLIT_LEFT = "com.google.android.apps.maps"            // the first pair, before the owner picks one
         const val SPLIT_RIGHT = "com.google.android.apps.youtube.music"
         const val DEFAULT_HOST = "192.168.0.10"      // what most Wi-Fi ELM327 adapters answer on
@@ -187,7 +203,8 @@ data class Settings(
 
         private fun Map<String, String>.text(key: String, default: String): String = this[key] ?: default
 
-        fun fromMap(m: Map<String, String>): Settings {
+        /** [carData]: what the build is ([Settings.carData]), not what the file says. */
+        fun fromMap(m: Map<String, String>, carData: Boolean = true): Settings {
             val d = Settings()
             return Settings(
                 theme = ThemeId.clean(m["theme"]), clock = m.enum("clock", d.clock), motion = m.enum("motion", d.motion),
@@ -214,7 +231,7 @@ data class Settings(
                 splitLeft = m["splitL"]?.takeIf { it.isNotBlank() } ?: d.splitLeft,
                 splitRight = m["splitR"]?.takeIf { it.isNotBlank() } ?: d.splitRight,
                 nightLook = NightLook.entries.firstOrNull { it.name == m["nightLook"] } ?: d.nightLook,
-                home = HomeLayout.parse(m["homeTiles"], m["homeLinks"], m["homeVitals"]),
+                home = HomeLayout.parse(m["homeTiles"], m["homeLinks"], m["homeVitals"], carData),
                 engineStyle = m.enum("engineStyle", d.engineStyle),
                 engineVolume = m["engineVol"]?.toIntOrNull() ?: d.engineVolume,
                 screenControl = m.bool("screen", d.screenControl),
@@ -222,10 +239,14 @@ data class Settings(
                 // missing: the defaults; written empty: the driver unticked every app, which stays so
                 screenBlocked = ScreenBlocking.parse(m["screenBlocked"]),
                 screenSeeded = m.bool("screenSeeded", d.screenSeeded),
+                carData = carData,
             ).sanitized()
         }
     }
 }
+
+/** An OBD adapter, over Wi-Fi or Bluetooth. */
+private val SourceKind.adapter get() = this == SourceKind.ObdTcp || this == SourceKind.ObdBluetooth
 
 /** One step of a +/- control, always landing on a valid, mutually consistent set (shift <= redline <= tach scale). */
 object Thresholds {

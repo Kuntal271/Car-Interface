@@ -54,8 +54,8 @@ object ScreenTalk {
         ScreenWhy.NO_KEY to { _ -> "This version of the app has no chat key, so it cannot work other apps' screens. Nothing was done." },
         ScreenWhy.MOVING to { _ -> "Screen control is set to work only while the car is parked, and the car is moving. Nothing was done." },
         ScreenWhy.NO_SPEED to { _ ->
-            "Screen control is set to work only while parked, and the car's speed is unknown (no car adapter, no GPS speed): " +
-                "nothing was done. Connecting the adapter, allowing location, or allowing it while moving in Settings fixes it."
+            "Screen control is set to work only while parked, and the car's speed is unknown (no GPS speed and no car adapter): " +
+                "nothing was done. Allowing location, or allowing it while moving in Settings, fixes it."
         },
     )
 
@@ -79,7 +79,7 @@ object ScreenTalk {
         ScreenWhy.MOVING to { _ -> "I only work the screen when we're parked. You can change that in my settings." },
         ScreenWhy.NO_SPEED to { _ ->
             "I can't tell our speed, and you've set me to work the screen only when parked. " +
-                "Connect the car adapter or allow location, or turn on 'while moving' in my settings."
+                "Allow location, or turn on 'while moving' in my settings."
         },
     )
 
@@ -103,7 +103,7 @@ object ScreenTalk {
         ScreenWhy.MOVING to { _ -> "Main screen sirf gaadi rukne par chalati hoon. Settings mein badal sakte ho." },
         ScreenWhy.NO_SPEED to { _ ->
             "Gaadi ki speed pata nahi chal rahi, aur aapne screen sirf rukne par chalane ko kaha hai. " +
-                "Car adapter connect karo ya location allow karo, ya settings mein 'while moving' on karo."
+                "Location allow karo, ya settings mein 'while moving' on karo."
         },
     )
 }

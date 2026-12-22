@@ -284,6 +284,24 @@ choose to install anyway). First start: allow the microphone, contacts and phone
   text ready to send.
 - The design is 16:10; on a 19.5:9 phone it is centred with dark bars at the sides.
 
+## Cockpit Lite (no OBD adapter)
+
+The same app without anything that needs the car: no gauges, fault codes, climate, radar or simulated drive. Music, maps, phone, apps,
+Meg, the split screen, the fuel log and the service dates are all there, and the speed, Trip A, the trip history and the drive score
+come from the GPS. Why and how: [ADR-0017](adr/0017-cockpit-lite.md).
+
+    ./gradlew :app:assembleLite              # for a phone: app/build/outputs/apk/lite/app-lite.apk (64-bit ARM, not a launcher)
+    ./gradlew :app:assembleLite -PliteHome   # for the head unit: can be the Home app, for both ARM types
+
+- It installs beside Cockpit and Cockpit Demo as "Cockpit Lite", with its own settings and trips. Both apps listen for "Hey Meg", so
+  keep only one open.
+- It has the notification listener and screen control, like the `-demo-media` build: pause Play Protect to install it, then allow
+  Notification access, and "Display over other apps" so that it can come back after starting a song.
+- **Location** must be allowed ("While using the app" is enough): tap the Speed card. "Finding GPS" needs a view of the sky and can take
+  a minute the first time.
+- **Trips**: open Cockpit Lite when you set off. It goes on recording behind Maps and your music, with a notice while it does. Ten
+  minutes after you leave the app with no drive on, it rests the GPS.
+
 ## API keys: one .env file
 
 Every key the app uses lives in one git-ignored file at the repository root, `.env`. Copy the template and fill it in:

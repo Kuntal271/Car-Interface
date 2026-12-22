@@ -234,8 +234,11 @@ class CompositeTripStore(private val real: TripStore, private val demo: TripStor
 class TripRecorder(
     private val wallNow: () -> Long = { System.currentTimeMillis() },
     private val nextId: () -> Long = { System.currentTimeMillis() },
+    /** No readings for this long: the adapter was gone and the trip closes. Longer for the GPS, which is only in a tunnel. */
+    private val awayMs: Long = AWAY_MS,
 ) {
     companion object {
+        const val AWAY_MS = 30_000L
         const val STOP_END_SEC = 180; const val MIN_KM = 0.3; const val MOVE_KMH = 3.0; private const val MAX_KMH = 400.0
         private const val MAX_KMH_PER_SEC = 60.0      // as TripTracker: about 1.7 g
         private const val MAX_GAP_MS = 5_000L
@@ -274,7 +277,7 @@ class TripRecorder(
             tripId = nextId(); savedAt = t
         }
         val dt = (t - lastMs).coerceAtLeast(0)
-        if (dt > 30_000) { val r = finish(lastMs); active = false; return r }          // adapter was gone: close what we have
+        if (dt > awayMs) { val r = finish(lastMs); active = false; return r }          // adapter was gone: close what we have
         // Some seconds without readings: nothing to integrate across, and this reading has nothing to be checked against yet.
         if (dt > MAX_GAP_MS) { unchecked = true; lastMs = t; lastKmh = v; return null }
         // One damaged speed byte (a 240 between two 60s) is no car's acceleration: Trip A drops it, so the saved trip must too, or

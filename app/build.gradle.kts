@@ -23,6 +23,7 @@ android {
         targetSdk = 30          // revisit after M4: match the unit's real Android version
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("boolean", "CAR_DATA", "true")       // false: Cockpit Lite (Settings.carData)
         apiKeyNames.forEach { buildConfigField("String", it, "\"${cloudKey(it)}\"") }
     }
 
@@ -66,6 +67,21 @@ android {
             ndk { abiFilters.clear(); abiFilters += (project.findProperty("demoAbi") as String? ?: "arm64-v8a") }     // -PdemoAbi=x86_64: emulator smoke test
             manifestPlaceholders["homeCategory"] = "android.intent.category.DEFAULT"
             manifestPlaceholders["appLabel"] = "Cockpit Demo"
+        }
+        // Cockpit Lite (./gradlew :app:assembleLite, ADR-0017): a second app beside Cockpit that reads nothing from the car: no OBD
+        // adapter, no Canbox, no simulator. Speed, trips and drive score come from the GPS. By default for a phone (not a launcher,
+        // 64-bit ARM); -PliteHome builds it for the head unit: a launcher, for both ARM types.
+        create("lite") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".lite"
+            versionNameSuffix = "-lite"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "CAR_DATA", "false")
+            val unit = project.hasProperty("liteHome")
+            ndk { abiFilters.clear(); abiFilters += if (unit) listOf("arm64-v8a", "armeabi-v7a") else listOf("arm64-v8a") }
+            manifestPlaceholders["homeCategory"] = "android.intent.category." + if (unit) "HOME" else "DEFAULT"
+            manifestPlaceholders["appLabel"] = "Cockpit Lite"
         }
     }
     // -PdemoListener: the phone demo keeps the notification listener (src/demoListener), for a phone whose Play Protect is paused.

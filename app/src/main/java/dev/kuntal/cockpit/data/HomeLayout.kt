@@ -8,6 +8,15 @@ import dev.kuntal.cockpit.voice.core.ServiceLine
 enum class HomeTile(val label: String) {
     Maps("Maps"), Radio("Radio"), Climate("Climate"), Service("Service"), Mileage("Mileage"), LastTrip("Last trip"),
     SideBySide("Side by side"), DriveScore("Drive score"),
+    ;
+
+    companion object {
+        /** What Cockpit Lite's right column shows under the speed and the trip, always: from the owner's own records. */
+        val LITE_COLUMN = listOf(Mileage, Service, DriveScore)
+
+        /** The tiles to choose from. Without [car] data (Cockpit Lite) there is no climate to show. */
+        fun choices(car: Boolean): List<HomeTile> = if (car) entries else entries - Climate
+    }
 }
 
 /** The reading in one of the two small cards at the bottom right of Home. */
@@ -19,6 +28,17 @@ enum class HomeVital(val label: String) {
 enum class HomeLink(val label: String) {
     Trips("Trips"), Parking("Parking"), Diagnose("Diagnostics"), Sound("Sound"), DashCam("Dash cam"), Car("Car"), Media("Media"),
     Drive("Drive"), Apps("Apps"), Settings("Settings"), SideBySide("Side by side"), Phone("Phone"),
+    ;
+
+    /** Its words on Home: without [car] data (Cockpit Lite) the Diagnostics screen is the service dates alone. */
+    fun label(car: Boolean): String = if (!car && this == Diagnose) "Service" else label
+
+    companion object {
+        private val CAR_ONLY = setOf(Parking, Sound, Car, Drive)
+
+        /** The shortcuts to choose from; without [car] data, none to a screen that would be empty. */
+        fun choices(car: Boolean): List<HomeLink> = if (car) entries else entries - CAR_ONLY
+    }
 }
 
 /**
@@ -38,10 +58,11 @@ data class HomeLayout(
     /**
      * Exactly the 3 tiles, 5 shortcuts and 2 readings Home has room for, by the same rules as [parse]: extra entries are dropped, and a
      * hole, an unknown shortcut or a repeat gets a default that is not shown elsewhere. Home draws from this, whatever list it is given.
+     * Without [car] data (Cockpit Lite) the same goes for what only the car could fill.
      */
-    fun normalised(): HomeLayout = HomeLayout(
-        tiles = fill(DEFAULT_TILES.indices.map { tiles.getOrNull(it) }, DEFAULT_TILES),
-        links = fill(DEFAULT_LINKS.indices.map { i -> links.getOrNull(i)?.takeIf(::validLink) }, DEFAULT_LINKS),
+    fun normalised(car: Boolean = true): HomeLayout = HomeLayout(
+        tiles = fill(DEFAULT_TILES.indices.map { i -> tiles.getOrNull(i)?.takeIf { it in HomeTile.choices(car) } }, defaultFor(car).tiles),
+        links = fill(DEFAULT_LINKS.indices.map { i -> links.getOrNull(i)?.takeIf { validLink(it, car) } }, defaultFor(car).links),
         vitals = fill(DEFAULT_VITALS.indices.map { vitals.getOrNull(it) }, DEFAULT_VITALS),
     )
 
@@ -51,15 +72,25 @@ data class HomeLayout(
         val DEFAULT_TILES = listOf(HomeTile.Maps, HomeTile.Radio, HomeTile.Climate)
         val DEFAULT_LINKS = listOf(HomeLink.Trips, HomeLink.Parking, HomeLink.Diagnose, HomeLink.Sound, HomeLink.DashCam).map { it.name }
         val DEFAULT_VITALS = listOf(HomeVital.Coolant, HomeVital.EngineLoad)
+        /** Cockpit Lite's Home: what works with no car data. The right side is fixed there (speed, trip, mileage, service, drive score). */
+        private val LITE = HomeLayout(
+            tiles = listOf(HomeTile.Maps, HomeTile.SideBySide, HomeTile.LastTrip),
+            links = listOf(HomeLink.Trips, HomeLink.Diagnose, HomeLink.Media, HomeLink.Phone, HomeLink.Settings).map { it.name },
+        )
+        private val CAR = HomeLayout()
+
+        /** The layout a new install has, and "Original layout" puts back. */
+        fun defaultFor(car: Boolean): HomeLayout = if (car) CAR else LITE
+
         private val PKG = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")
 
         /** A shortcut id that Home can show: a [HomeLink] name, or [APP] + a well-formed package name. */
-        fun validLink(id: String): Boolean = HomeLink.entries.any { it.name == id } ||
+        fun validLink(id: String, car: Boolean = true): Boolean = HomeLink.choices(car).any { it.name == id } ||
             (id.startsWith(APP) && id.length <= APP.length + MAX_PKG && PKG.matches(id.removePrefix(APP)))
 
-        fun parse(tiles: String?, links: String?, vitals: String?): HomeLayout = HomeLayout(
-            tiles = slots(tiles, DEFAULT_TILES) { s -> HomeTile.entries.firstOrNull { it.name == s } },
-            links = slots(links, DEFAULT_LINKS) { s -> s.takeIf(::validLink) },
+        fun parse(tiles: String?, links: String?, vitals: String?, car: Boolean = true): HomeLayout = HomeLayout(
+            tiles = slots(tiles, defaultFor(car).tiles) { s -> HomeTile.choices(car).firstOrNull { it.name == s } },
+            links = slots(links, defaultFor(car).links) { s -> s.takeIf { validLink(it, car) } },
             vitals = slots(vitals, DEFAULT_VITALS) { s -> HomeVital.entries.firstOrNull { it.name == s } },
         )
 

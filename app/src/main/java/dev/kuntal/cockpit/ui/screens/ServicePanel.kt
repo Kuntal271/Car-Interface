@@ -3,12 +3,16 @@ package dev.kuntal.cockpit.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -19,12 +23,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.ServiceRow
+import dev.kuntal.cockpit.data.StoreChanges
 import dev.kuntal.cockpit.ui.components.DemoMark
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
+import dev.kuntal.cockpit.ui.components.Para
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.TxtR
 import dev.kuntal.cockpit.ui.components.at
+import dev.kuntal.cockpit.ui.components.card
 import dev.kuntal.cockpit.ui.components.pill
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
@@ -86,6 +93,26 @@ internal fun ServicePanel(rows: List<ServiceRow>, zone: ZoneId, onMark: (String)
     }
 }
 
+/**
+ * The service dates on their own, for Cockpit Lite: the full app shows them inside Diagnostics, whose other half (the adapter, live
+ * readings, fault codes) that build cannot have. The panel keeps its place, centred by a move of the whole card.
+ */
+@Composable
+internal fun ServiceScreen(rows: () -> List<ServiceRow>, onMark: (String) -> Unit) {
+    val p = LocalPalette.current
+    val stored by StoreChanges.changes.collectAsState()           // "oil change done" said with the screen open
+    var marked by remember { mutableIntStateOf(0) }
+    val list = remember(stored, marked) { rows() }
+    Box(Modifier.fillMaxSize()) {
+        Txt("Service", 34, 34, p.text, Modifier.at(24, 85), CockpitFonts.Condensed, FontWeight.SemiBold)
+        Para("What is due and when. Tap Done once a job is done, and Cockpit counts from that day.", 19, 26, p.dim, 340, Modifier.at(24, 134))
+        Box(Modifier.at(400, 212 - UP).size(744.dp, 564.dp).card())
+        Box(Modifier.offset(y = -UP.dp).fillMaxSize()) { ServicePanel(list, ZoneId.systemDefault()) { onMark(it); marked++ } }
+    }
+}
+
+private const val UP = 132
+
 @Composable
 private fun ServiceRowView(r: ServiceRow, y: Int, zone: ZoneId, armed: Boolean, onMark: () -> Unit) {
     val p = LocalPalette.current
@@ -93,8 +120,10 @@ private fun ServiceRowView(r: ServiceRow, y: Int, zone: ZoneId, armed: Boolean, 
     val tone = when (l.state) { DueState.Due -> p.warn; DueState.Soon -> p.cyan; else -> p.text }
     Box {
         Txt(ServiceItems.name(l.item), 22, 26, p.text, Modifier.at(424, y + 6), weight = FontWeight.SemiBold)
-        Txt(sub(r, zone), 18, 22, p.dim, Modifier.at(424, y + 36).width(330.dp), weight = FontWeight.Normal)      // clear of the value on the right
-        TxtR(left(l), 30, 34, tone, 960, y + 14, 260, CockpitFonts.Condensed, FontWeight.Bold, tnum = true)
+        val value = left(l)
+        val subW = if (value == Fmt.DASH) 500 else 330      // clear of the value on the right; a dash leaves room for the whole line
+        Txt(sub(r, zone), 18, 22, p.dim, Modifier.at(424, y + 36).width(subW.dp), weight = FontWeight.Normal)
+        TxtR(value, 30, 34, tone, 960, y + 14, 260, CockpitFonts.Condensed, FontWeight.Bold, tnum = true)
         Row(
             Modifier.at(984, y + 6).size(136.dp, 56.dp)                      // 56: tapped at a light
                 .pill(fill = if (armed) p.accent else Color.Transparent, border = if (armed) Color.Transparent else p.hair)

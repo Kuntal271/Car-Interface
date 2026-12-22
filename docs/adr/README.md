@@ -20,5 +20,6 @@ One file per decision: context, decision, consequences. Status is Accepted (alre
 | [0014](0014-quality-gates-baseline-mode.md) | Quality gates: detekt (+ Compose rules), Android lint and JaCoCo, all in baseline mode | Accepted |
 | [0015](0015-meg-voice-assistant.md) | Meg: one action registry, a local grammar and Claude tool use; every control reachable by voice | Proposed |
 | [0016](0016-meg-screen-control.md) | Meg reads and operates other apps through an accessibility service, with a stop, a blocked list and a yes before anything final | Accepted |
+| [0017](0017-cockpit-lite.md) | Cockpit Lite: a second app from the same code with no car data; speed and trips from the GPS | Accepted |
 
 New decision: copy the shape of any file here, take the next number, add a row above.

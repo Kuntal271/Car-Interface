@@ -69,15 +69,18 @@ internal fun HomePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Txt("Big tiles", 21, 26, p.text, Modifier.at(X, 166), weight = FontWeight.SemiBold)
         home.tiles.forEachIndexed { i, t -> SlotPill(X + 232 * i, 202, 220, t.label) { editing = Slot(SlotKind.Tile, i) } }
         Txt("Shortcuts", 21, 26, p.text, Modifier.at(X, 290), weight = FontWeight.SemiBold)
-        home.links.forEachIndexed { i, id -> SlotPill(X + 142 * i, 326, 132, homeLinkLabel(id, read), warn = isMissing(id, read)) {
+        home.links.forEachIndexed { i, id -> SlotPill(X + 142 * i, 326, 132, homeLinkLabel(id, read, s.carData), warn = isMissing(id, read)) {
             editing = Slot(SlotKind.Link, i)
         } }
-        Txt("Readings", 21, 26, p.text, Modifier.at(X, 414), weight = FontWeight.SemiBold)
-        home.vitals.forEachIndexed { i, v -> SlotPill(X + 232 * i, 450, 220, v.label) { editing = Slot(SlotKind.Vital, i) } }
-        Txt("Tap a slot to choose what Home shows there. Changes show on Home straight away.", 18, 22, p.dim, Modifier.at(X, 546))
-        PillBtn(X, 590, 260, "Original layout", { set { it.copy(home = HomeLayout()) } }, ic = Ic.Repeat)
+        if (s.carData) {
+            Txt("Readings", 21, 26, p.text, Modifier.at(X, 414), weight = FontWeight.SemiBold)
+            home.vitals.forEachIndexed { i, v -> SlotPill(X + 232 * i, 450, 220, v.label) { editing = Slot(SlotKind.Vital, i) } }
+        }
+        val up = if (s.carData) 0 else VITALS_H          // no readings to choose in Cockpit Lite: the rest moves up
+        Txt("Tap a slot to choose what Home shows there. Changes show on Home straight away.", 18, 22, p.dim, Modifier.at(X, 546 - up))
+        PillBtn(X, 590 - up, 260, "Original layout", { set { it.copy(home = HomeLayout.defaultFor(it.carData)) } }, ic = Ic.Repeat)
         editing?.let { slot ->
-            Chooser(slot, choices(slot.kind, apps), current(home, slot), onClose = { editing = null }) { id ->
+            Chooser(slot, choices(slot.kind, apps, s.carData), current(home, slot), onClose = { editing = null }) { id ->
                 set { it.copy(home = pick(it.home, slot, id)) }
                 editing = null
             }
@@ -86,6 +89,7 @@ internal fun HomePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
 }
 
 private const val X = 412
+private const val VITALS_H = 124
 
 /** A shortcut's words: the screen's name, the app's name, or (never a piece of the package) loading / not installed. */
 /** An app shortcut whose app is gone (once the app list has been read): the one slot that needs action. */
@@ -93,16 +97,16 @@ private fun isMissing(id: String, apps: List<AppEntry>?): Boolean =
     apps != null && id.startsWith(HomeLayout.APP) && apps.none { it.pkg == id.removePrefix(HomeLayout.APP) }
 
 /** "Missing" rather than "Not installed": the 132 px pill cut that to "Not instal…". */
-internal fun homeLinkLabel(id: String, apps: List<AppEntry>?): String =
-    HomeLink.entries.firstOrNull { it.name == id }?.label
+internal fun homeLinkLabel(id: String, apps: List<AppEntry>?, car: Boolean = true): String =
+    HomeLink.entries.firstOrNull { it.name == id }?.label(car)
         ?: id.removePrefix(HomeLayout.APP).let { pkg ->
             apps?.firstOrNull { it.pkg == pkg }?.label ?: if (apps == null) "Loading\u2026" else "Missing"
         }
 
-private fun choices(kind: SlotKind, apps: List<AppEntry>): List<Choice> = when (kind) {
-    SlotKind.Tile -> HomeTile.entries.map { Choice(it.name, it.label) }
+private fun choices(kind: SlotKind, apps: List<AppEntry>, car: Boolean): List<Choice> = when (kind) {
+    SlotKind.Tile -> HomeTile.choices(car).map { Choice(it.name, it.label) }
     SlotKind.Vital -> HomeVital.entries.map { Choice(it.name, it.label) }
-    SlotKind.Link -> HomeLink.entries.map { Choice(it.name, it.label) } +
+    SlotKind.Link -> HomeLink.choices(car).map { Choice(it.name, it.label(car)) } +
         apps.filter { HomeLayout.validLink(HomeLayout.APP + it.pkg) }.distinctBy { it.pkg }.map { Choice(HomeLayout.APP + it.pkg, it.label) }
 }
 

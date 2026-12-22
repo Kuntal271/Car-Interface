@@ -150,7 +150,9 @@ private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: M
             hooks?.chat?.invoke(v)
         }
     }
-    SettingRow(X, VOICE_Y + VOICE_H + 72, "Car alerts", "Engine hot, battery, low fuel and new fault codes") {
+    // without car data (Cockpit Lite) the start-up service reminder is all there is to say
+    val alerts = if (s.carData) "Car alerts" to "Engine hot, battery, low fuel and new fault codes" else "Service reminder" to "Says once a day what is due"
+    SettingRow(X, VOICE_Y + VOICE_H + 72, alerts.first, alerts.second) {
         Chips(listOf(true, false), s.spokenAlerts, { if (it) "On" else "Off" }) { v -> set { it.copy(spokenAlerts = v) } }
     }
     SettingRow(X, VOICE_Y + VOICE_H + 144, "Usual trips", "Offers the route when you usually leave for a place", last = true) {

@@ -50,6 +50,7 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
             contactsAllowed = ContactsReader.granted(ctx), press = s.pressureUnit,  // refused contacts: "call Mom" says so
             maps = { sight },
             playing = { h?.playingFacts() },
+            carData = s.carData,
         )
     }
 
@@ -61,7 +62,7 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
         val s = settings.flow.value
         return BrainFacts(
             time = MegHarness.now(System.currentTimeMillis(), TimeZone.getDefault().id),
-            car = h?.car(), nav = trip, memos = memos.all(), seed = sparks.nextInt(), playing = h?.playing(), world = world.sentence(),
+            car = h?.car().takeIf { s.carData }, nav = trip, memos = memos.all(), seed = sparks.nextInt(), playing = h?.playing(), world = world.sentence(),
             temp = s.tempUnit, dist = s.speedUnit, cockpit = cockpit(h),
             maps = TripFacts.line(sight),
         )

@@ -219,6 +219,7 @@ private fun Kv(i: Int, v: String) {
 private fun describe(s: Settings): Triple<String, String, String> = when (s.source) {
     SourceKind.Simulator -> Triple("Simulator", "Built-in drive cycle", "No adapter")
     SourceKind.ObdTcp -> Triple("ELM327 \u00B7 Wi-Fi", "CAN 11-bit 500k", "${s.tcpHost}:${s.tcpPort}")
+    SourceKind.Gps -> Triple("None", "None", "GPS")          // not shown: that build has the service dates alone (ServiceScreen)
     SourceKind.ObdBluetooth -> Triple("ELM327 \u00B7 Bluetooth", "CAN 11-bit 500k", s.btName.ifBlank { "Not chosen" })
 }
 

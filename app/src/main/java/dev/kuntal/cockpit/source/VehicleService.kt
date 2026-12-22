@@ -24,7 +24,7 @@ import dev.kuntal.cockpit.data.HubHold
  *
  * targetSdk 30: Android 14 asks a foreground service type and its permission only of apps that target 34 or later, and stops
  * background starts only for apps that target 31 or later; the type is still declared (connectedDevice), so the unit (Android 11)
- * and the S24 (Android 14) treat it as the car link it is.
+ * and the S24 (Android 14) treat it as the car link it is. In Cockpit Lite it holds the GPS instead ([HubHold.Gps], type location).
  */
 class VehicleService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
@@ -36,7 +36,7 @@ class VehicleService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val hold = intent?.getStringExtra(EXTRA_HOLD)?.let { n -> HubHold.entries.firstOrNull { it.name == n } } ?: HubHold.Looking
         val promoted = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(ID, notice(this, hold), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(ID, notice(this, hold), type(hold))
             else startForeground(ID, notice(this, hold))
             true
         } catch (e: IllegalStateException) {
@@ -49,10 +49,23 @@ class VehicleService : Service() {
     }
 
     companion object {
+        /** The GPS goes on behind another app only for a service of the location type (Android 10 and later). */
+        @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+        private fun type(hold: HubHold) =
+            if (hold == HubHold.Gps) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+
+        /** The notice's title and line for [hold]. */
+        private fun words(hold: HubHold) = when (hold) {
+            HubHold.Gps -> GPS_ON to "Speed and trips from the GPS, also behind other apps"
+            HubHold.Connected -> TITLE to "Recording the trip and watching the readings"
+            else -> LOOKING to "Waiting for the adapter to answer"
+        }
+
         const val CHANNEL = "car_link"
         const val ID = 8
         const val TITLE = "Cockpit: connected to the car"
         const val LOOKING = "Cockpit: looking for the car"
+        const val GPS_ON = "Cockpit: ready to record your drive"
         private const val EXTRA_HOLD = "hold"
 
         /** The quiet notice: no sound, no badge, low in the shade; a tap opens Cockpit. Its line says whether the car answers. */
@@ -64,9 +77,9 @@ class VehicleService : Service() {
             val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             return Notification.Builder(ctx, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-                .setContentTitle(if (hold == HubHold.Connected) TITLE else LOOKING)
-                .setContentText(if (hold == HubHold.Connected) "Recording the trip and watching the readings" else "Waiting for the adapter to answer")
+                .setSmallIcon(if (hold == HubHold.Gps) android.R.drawable.ic_menu_mylocation else android.R.drawable.stat_sys_data_bluetooth)
+                .setContentTitle(words(hold).first)
+                .setContentText(words(hold).second)
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)

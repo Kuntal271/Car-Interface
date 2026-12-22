@@ -2,8 +2,10 @@ package dev.kuntal.cockpit.source
 
 import dev.kuntal.cockpit.DebugHooks
 import dev.kuntal.cockpit.data.FaultHub
+import dev.kuntal.cockpit.data.GpsSpeed
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.Settings
+import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.TripState
 import dev.kuntal.cockpit.data.VehicleRepository
 import dev.kuntal.cockpit.data.VehicleUiState
@@ -28,11 +30,22 @@ import dev.kuntal.cockpit.vehicle.VehicleSource
  */
 object Sources {
     private const val TCP_TIMEOUT_MS = 4000
-    /** [tripA]: Trip A as it was when the process last stopped, for a real adapter (ADR-0008 part 4); the simulator ignores it. */
-    fun states(s: Settings, tripA: TripState? = null): Flow<VehicleUiState> {
+    /**
+     * [tripA]: Trip A as it was when the process last stopped, for a real adapter (ADR-0008 part 4); the simulator ignores it.
+     * [gps]: the unit's position, for [SourceKind.Gps]. Collected on the main thread, where the feed lives.
+     */
+    fun states(s: Settings, tripA: TripState? = null, gps: LocationFeed? = null): Flow<VehicleUiState> {
         FaultHub.clear()                       // a fault report belongs to the adapter that read it
-        return build(s, tripA)
+        return if (s.source == SourceKind.Gps && gps != null) {
+            VehicleRepository(gps.speedSource(), simulated = false, onError = ::report, startTrip = tripA).states()
+        } else build(s, tripA)
     }
+
+    /** The GPS held for as long as its speed is read, whatever else (the map, screen control) holds it too. */
+    private fun LocationFeed.speedSource() = GpsSpeed(
+        start = { allowed && enabled && hold(GPS_HOLDER) }, stop = { release(GPS_HOLDER) }, speed = { gpsSpeed() },
+    )
+    private const val GPS_HOLDER = "speed"
 
     private fun build(s: Settings, tripA: TripState?): Flow<VehicleUiState> = when {
         s.sourceKey == "sim" && DebugHooks.freeze ->

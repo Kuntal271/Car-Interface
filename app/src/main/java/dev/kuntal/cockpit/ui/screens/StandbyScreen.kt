@@ -104,6 +104,13 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
 
         // the strip of four facts
         Box(Modifier.at(90, 600).size(1100.dp, 1.dp).background(p.hair))
+        if (!st.carData) {
+            // Cockpit Lite: no temperature, battery or doors to show, so the two figures it has, at the two ends
+            val tripA by remember(state, st.speedUnit) { derivedStateOf { Fmt.distance(state.value.trip.distanceKm, st.speedUnit) } }
+            Fact(90, "Trip A", tripA, Fmt.distUnit(st.speedUnit))
+            LastTrip(lastTripKm)
+            return@Box
+        }
         for (x in listOf(351, 640, 928)) Box(Modifier.at(x, 601).size(1.dp, 109.dp).background(p.hairSoft))
         // Read through derived states: the readings arrive at 20 Hz and the clock screen recomposed whole for each one; now only when
         // a shown figure changes.
@@ -116,9 +123,14 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
         // open doors as a count ("2 open"): "Front right door open" at 48 sp ran across the Last trip column
         val doors by remember { derivedStateOf { canbox.value?.let(::doorFact) } }
         Fact(668, "Doors", doors?.first ?: Fmt.DASH, doors?.second)
-        val tripText = lastTripKm?.let { Fmt.distance(it, st.speedUnit) } ?: Fmt.DASH
-        Fact(1190, "Last trip", tripText, Fmt.distUnit(st.speedUnit).takeIf { lastTripKm != null }, alignEnd = true)
+        LastTrip(lastTripKm)
     }
+}
+
+@Composable
+private fun LastTrip(km: Double?) {
+    val u = LocalSettings.current.speedUnit
+    Fact(1190, "Last trip", km?.let { Fmt.distance(it, u) } ?: Fmt.DASH, Fmt.distUnit(u).takeIf { km != null }, alignEnd = true)
 }
 
 /** The Doors fact: "2" with "open", or "Locked" / "Unlocked" / "Closed" with no unit. */

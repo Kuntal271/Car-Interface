@@ -184,7 +184,7 @@ class ScreenSpeedDailyTest {
         assertEquals(SpeedSource.NONE, host.speedSource)
         val said = askOnWhatsApp()
         assertTrue(said, said.startsWith("Gaadi ki speed pata nahi chal rahi"))
-        assertTrue(said, said.contains("Car adapter connect karo ya location allow karo"))
+        assertTrue(said, said.contains("Location allow karo"))
         assertTrue("nothing was done", hands.acts.isEmpty())
     }
 

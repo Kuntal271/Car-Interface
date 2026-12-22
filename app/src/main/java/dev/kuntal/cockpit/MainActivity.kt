@@ -67,8 +67,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun applyDevSettings(dev: DevLaunch) {
         val store = SettingsStore.get(this)
-        if (dev.reset || dev.snapshot) store.update { Settings() }
-        if (dev.set.isNotEmpty()) store.update { Settings.fromMap(it.toMap() + dev.set) }
+        if (dev.reset || dev.snapshot) store.update { Settings(carData = it.carData) }
+        if (dev.set.isNotEmpty()) store.update { Settings.fromMap(it.toMap() + dev.set, it.carData) }
     }
 
     /**

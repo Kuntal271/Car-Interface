@@ -38,6 +38,9 @@ object HomeParts {
         HomeTile.SideBySide -> HomeAction.Go(Dest.Apps)      // HomeScreen opens the saved pair through onSplitPair when it has one
     }
 
+    /** Without [car] data the Diagnostics shortcut is the service dates: the same icon as the Service tile. */
+    fun linkIcon(l: HomeLink, car: Boolean): Ic = if (!car && l == HomeLink.Diagnose) Ic.Calendar else linkIcon(l)
+
     fun linkIcon(l: HomeLink): Ic = when (l) {
         HomeLink.Trips -> Ic.Route
         HomeLink.Parking -> Ic.Park
@@ -74,6 +77,9 @@ object HomeParts {
         val r = apps.firstOrNull { it.pkg == right } ?: return null
         return l to r
     }
+
+    /** Home's header in Cockpit Lite, which knows the GPS and no engine. */
+    fun gpsText(link: Link): String = if (link == Link.Connected) "GPS" else "No GPS yet"
 
     /** Home's header: "Engine off" only from a live reading of a stopped engine, never from missing data. */
     fun engineText(link: Link, rpm: Double?): String = when {

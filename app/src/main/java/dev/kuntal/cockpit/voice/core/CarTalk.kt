@@ -166,8 +166,16 @@ class CarReplies(
     private val temp: TempUnit = TempUnit.C,
     private val dist: SpeedUnit = SpeedUnit.KMH,
     private val press: PressureUnit = PressureUnit.BAR,
+    /** False in Cockpit Lite, which reads nothing from the car: she says that, never "connect the adapter". */
+    private val carData: Boolean = true,
 ) {
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
+
+    /** What she says to any question about the car's readings when there never are any, and what she can answer instead. */
+    private val noCar = t(
+        "This Cockpit doesn't read the car. I can tell you about your trips, your fuel log and what service is due.",
+        "Yeh Cockpit gaadi ka data nahi padhta. Trips, fuel log aur service ka bata sakti hoon.",
+    )
 
     fun logged(litres: Double, rupees: Int?): String {
         val l = litres(litres)
@@ -190,6 +198,7 @@ class CarReplies(
 
     /** Problems first; "all good" only when every reading that was read is fine. */
     fun health(c: CarFacts?): String {
+        if (!carData) return noCar
         val parts = c?.clean()?.let { listOfNotNull(coolant(it), battery(it), fuel(it), faults(it)) }.orEmpty()
             .let { p -> if (p.isEmpty()) p else p + listOfNotNull(c?.let { tyres(it.clean(), all = false) }) }
         if (parts.isEmpty()) return t(
@@ -206,6 +215,7 @@ class CarReplies(
      * adapter (no [CarFacts] at all), or that this reading in particular is not sent.
      */
     fun topic(topic: CarTopic, c: CarFacts?): String {
+        if (!carData) return noCar
         val f = c?.clean()
         val part = f?.let {
             when (topic) {

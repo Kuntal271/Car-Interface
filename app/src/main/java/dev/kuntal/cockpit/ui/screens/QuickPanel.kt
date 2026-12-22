@@ -95,25 +95,27 @@ fun QuickPanel(
         PillBtn(310, 304 + dy, 208, "Edit Home", onEditHome, h = 64, ic = Ic.Rows)      // not the dock's Home glyph: this arranges Home
 
         val sim = st.source == SourceKind.Simulator
-        val tiles = listOf<Pair<Triple<String, Ic, Boolean?>, () -> Unit>>(
+        val tiles = listOfNotNull<Pair<Triple<String, Ic, Boolean?>, () -> Unit>>(
             Triple("Wi-Fi", Ic.Wifi, wifi) to { if (!controls.openWifi()) onNotice("Wi-Fi settings aren't available") },
             Triple("Bluetooth", Ic.Bt, bt) to { if (!controls.openBluetooth()) onNotice("Bluetooth settings aren't available") },
             Triple("Hotspot", Ic.Signal, null) to { if (!controls.openHotspot()) onNotice("Hotspot settings aren't available") },
             Triple("Mute", Ic.Mute, volume.muted) to { volume.toggleMute(restore = volume.max / 2) },
             Triple("Night", Ic.Moon, night) to onNight,
             Triple("Screen off", Ic.Power, false) to onStandby,
-            Triple("Dash cam", Ic.Camera, false) to onDashcam,
-            Triple("Simulator", Ic.Gauge, sim) to onSimulator,
+            (Triple("Dash cam", Ic.Camera, false) to onDashcam).takeIf { st.carData },
+            (Triple("Simulator", Ic.Gauge, sim) to onSimulator).takeIf { st.carData },
         )
+        val perRow = tiles.size / 2
+        val step = (4 * 147.5f) / perRow
         tiles.forEachIndexed { i, (t, act) ->
             val (label, ic, state) = t
             val on = state == true
-            val x = 542f + 147.5f * (i % 4); val y = 92 + dy + 144 * (i / 4)
+            val x = 542f + step * (i % perRow); val y = 92 + dy + 144 * (i / perRow)
             val shape = RoundedCornerShape(22.dp)
             // null = no known state (a link to the system page): an outline, so it reads neither as on nor as off
             val look = if (state == null) Modifier.border(2.dp, p.hair, shape) else Modifier.background(if (on) p.accent else p.sky.copy(alpha = .12f))
             Box(
-                Modifier.at(x.toInt(), y).size(135.5.dp, 132.dp).clip(shape).then(look).tap(act),
+                Modifier.at(x.toInt(), y).size((step - 12f).dp, 132.dp).clip(shape).then(look).tap(act),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {

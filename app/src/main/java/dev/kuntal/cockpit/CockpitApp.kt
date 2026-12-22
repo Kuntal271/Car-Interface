@@ -60,6 +60,7 @@ import dev.kuntal.cockpit.data.HomeContent
 import dev.kuntal.cockpit.data.HomeLayout
 import dev.kuntal.cockpit.data.DriveScore
 import dev.kuntal.cockpit.data.HomeTile
+import dev.kuntal.cockpit.data.GpsWait
 import dev.kuntal.cockpit.data.HomeTiles
 import dev.kuntal.cockpit.data.KeyPress
 import dev.kuntal.cockpit.data.MotionMode
@@ -95,7 +96,9 @@ import dev.kuntal.cockpit.ui.screens.rememberInstalledApps
 import dev.kuntal.cockpit.ui.screens.BootScreen
 import dev.kuntal.cockpit.ui.screens.CarScreen
 import dev.kuntal.cockpit.ui.screens.DemoCall
+import dev.kuntal.cockpit.source.LocationFeed
 import dev.kuntal.cockpit.ui.screens.DiagnosticsScreen
+import dev.kuntal.cockpit.ui.screens.ServiceScreen
 import dev.kuntal.cockpit.ui.screens.DriveExtras
 import dev.kuntal.cockpit.ui.screens.DriveHost
 import dev.kuntal.cockpit.ui.screens.DriveScreen
@@ -171,6 +174,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage.Display, homePresses: Int = 0, boot: Boolean = false, vm: CockpitViewModel = viewModel()) {
+    FollowFront()
     val state = vm.state.collectAsStateWithLifecycle()      // pass the State itself: screens read .value in leaf/draw scopes
     val canbox = vm.canbox.collectAsStateWithLifecycle()
     val radar = vm.radar.collectAsStateWithLifecycle()
@@ -269,6 +273,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
     ) { granted -> if (granted.values.none { it }) locationDenials[0]++ }
+    fun allowLocation() {
+        if (locationDenials[0] >= 2) OpenMaps.appSettings(ctx)
+        else askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
     // Built on the first visit to the split screen, not at start-up: OpenMaps starts the map engine, the router and the GPS feed. They
     // are the process's (one engine, one feed, whatever happens to the activity), so navigation carries on behind other apps.
     val openMaps = remember { lazy { OpenMaps.of(ctx) } }
@@ -282,10 +290,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 maps.gps.fix, NavWatch.guide, NavWatch.arrow, maps.surface,
                 LocationAccess(
                     allowed = { maps.gps.allowed },
-                    ask = {
-                        if (locationDenials[0] >= 2) OpenMaps.appSettings(ctx)
-                        else askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
-                    },
+                    ask = ::allowLocation,
                     start = gps::start, stop = gps::stop,
                     enabled = { maps.gps.enabled }, openSettings = { OpenMaps.locationSettings(ctx) },
                 ),
@@ -344,7 +349,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
     // Every request for a screen (dock, Home's tiles, Meg) goes through ShellNav: true only when something really opened, so Meg
     // never says "Opening Radio" on a unit that has no radio app.
-    fun open(name: String): Boolean = when (val r = ShellNav.route(name, data.demo, DEST_NAMES) { AppLauncher.launch(ctx, it) }) {
+    fun open(name: String): Boolean = when (val r = ShellNav.route(name, data.demo, Dest.names(settings.carData)) { AppLauncher.launch(ctx, it) }) {
         is ShellNav.Route.Show -> { screen = Dest.valueOf(r.dest); true }
         is ShellNav.Route.App -> true
         is ShellNav.Route.Missing -> { notice = "No ${r.what} app found on this unit"; false }
@@ -396,7 +401,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             quick = false
             // "change the theme", "wake phrases": Settings on that page (key() below rebuilds it on the new page)
             val page = if (screen.startsWith("settings/")) SettingsPage.byKey(screen.substringAfter('/')) else null
-            page?.let { settingsPage = it }
+            page?.takeIf { it in SettingsPage.pages(settings.carData) }?.let { settingsPage = it }
             lastOpened[0] = open(if (screen.startsWith("settings/")) "settings" else screen)
         }
         override val opened get() = lastOpened[0]
@@ -498,9 +503,18 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 // Standby and back keeps the screen's own state (Settings' page, Apps' search): a tap wakes to the screen it left
                 screens.SaveableStateProvider(screen.name) { when (screen) {
                     Dest.Home -> HomeRoute(
-                        state, content, data.media, canbox, settings.tempUnit, settings.home.tiles,
+                        state, content, data.media, canbox, settings.tempUnit, settings.homeTiles,
                         extras = { homeExtras(ctx, data, settings, canbox.value?.odometerKm, clockNow(nowMs)) },
-                        onConnect = { settingsPage = SettingsPage.Connections; screen = Dest.Settings }, known = homeKnown,
+                        // no reading yet: the adapter's page, or in Cockpit Lite whatever keeps the GPS from giving a speed
+                        onConnect = {
+                            if (settings.carData) { settingsPage = SettingsPage.Connections; screen = Dest.Settings }
+                            else when (gpsWait(ctx)) {
+                                GpsWait.NotAllowed -> allowLocation()
+                                GpsWait.SwitchedOff -> OpenMaps.locationSettings(ctx)
+                                GpsWait.Searching -> go(Dest.Trips)
+                            }
+                        },
+                        known = homeKnown,
                     ) { a ->
                         when (a) {
                             is HomeAction.Go -> go(a.dest)
@@ -513,16 +527,17 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Drive -> DriveHost(state, driveView, { driveView = it }, driveExtras)
                     Dest.Car -> CarScreen(canbox) { screen = Dest.Parking }
                     Dest.Parking -> ParkingScreen(radar, reverse, onExit = { screen = Dest.Car }, onOpenCamera = { launch("camera", "camera") })
-                    Dest.Diagnostics -> DiagnosticsScreen(
-                        state, data.diag,
-                        service = { odo -> ServiceDue.rows(data.service.all(), odo, data.trips.all(), clockNow(nowMs), java.time.ZoneId.systemDefault()) },
-                        odoKm = { canbox.value?.odometerKm },
-                        onMarkService = { item ->
+                    Dest.Diagnostics -> {
+                        val zone = java.time.ZoneId.systemDefault()
+                        val rows = { odo: Int? -> ServiceDue.rows(data.service.all(), odo, data.trips.all(), clockNow(nowMs), zone) }
+                        val mark = { item: String ->
                             notice = if (MegCar.markServiced(data, item, canbox.value?.odometerKm)) {
                                 ServiceItems.name(item) + " recorded as done today"
                             } else MegCar.CLOCK_NOT_SET
-                        },
-                    )
+                        }
+                        if (settings.carData) DiagnosticsScreen(state, data.diag, service = rows, odoKm = { canbox.value?.odometerKm }, onMarkService = mark)
+                        else ServiceScreen({ rows(null) }, mark)
+                    }
                     Dest.Sound -> {
                         val engine = EngineSoundUi(
                             settings.engineStyle, settings.engineVolume,
@@ -552,7 +567,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         }
                         MediaRoute(
                             data.media, volume, eq?.value?.preset,
-                            onSound = { screen = Dest.Sound },
+                            onSound = { if (settings.carData) screen = Dest.Sound else launch("eq", "equalizer") },      // the unit's own, without ours
                             onRadio = { open("radio") },
                             onOpenPlayer = { launch("media", "media") },
                             music = music,
@@ -735,6 +750,7 @@ private fun HomeRoute(
     HomeScreen(
         state, content, onAction, onPrev = { media?.prev() }, onPlayPause = { media?.toggle() }, onNext = { media?.next() },
         elapsed = if (DebugHooks.snapshot) null else elapsed, onSplitPair = { onAction(HomeAction.Split) }, onConnect = onConnect,
+        gps = if (LocalSettings.current.carData) GpsWait.Searching else rememberGpsWait(state),
     )
 }
 
@@ -761,7 +777,10 @@ private fun rememberNight(look: NightLook, canbox: State<CanboxState?>): State<B
 }
 
 private const val NIGHT_CHECK_MS = 30_000L
-private val DEST_NAMES = Dest.entries.map { it.name }
+
+/** The tiles whose words are read from the records: the owner's three, and in Cockpit Lite the right column's too. */
+private val Settings.homeTiles: List<HomeTile> get() = if (carData) home.tiles else (home.tiles + HomeTile.LITE_COLUMN).distinct()
+
 private const val VEIL_MS = 320
 
 /** What the Night tile says when it overrides an automatic look, so the driver knows it will not stay that way. */
@@ -775,7 +794,7 @@ private fun nightNotice(look: NightLook, night: Boolean, overridden: Boolean): S
 /** The words on the Home tiles that come from the app's own records. Off the main thread: it reads the stores and the app list. */
 private fun homeExtras(ctx: android.content.Context, data: CockpitData, s: Settings, odoKm: Int?, nowMs: Long): Map<HomeTile, Shortcut> {
     val zone = ZoneId.systemDefault()
-    val tiles = s.home.tiles
+    val tiles = s.homeTiles
     return buildMap {
         if (HomeTile.Service in tiles) put(HomeTile.Service, HomeTiles.service(MegCar.service(data, odoKm, nowMs)))
         if (HomeTile.Mileage in tiles) put(HomeTile.Mileage, HomeTiles.mileage(MegCar.stats(data, nowMs)))

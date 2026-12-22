@@ -34,10 +34,14 @@ object DrivePhrases {
 }
 
 /** Meg's drive score sentences, in the turn's language (Hinglish in Latin script). */
-class DriveReplies(private val lang: Lang) {
+/** [carData]: false in Cockpit Lite, where drives are recorded by the GPS, not an adapter. */
+class DriveReplies(private val lang: Lang, private val carData: Boolean = true) {
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
 
     fun report(f: DriveFacts?): String {
+        if (f == null && !carData) return t(
+            "No scored drives yet. Your next drive gets a score by itself.", "Abhi koi scored drive nahi hai. Agli drive ka score apne aap banega.",
+        )
         if (f == null) return t(
             "No scored drives yet. A drive gets a score once it's recorded with the OBD adapter connected.",
             "Abhi koi scored drive nahi hai. OBD adapter connected ho toh har drive ka score banta hai.",

@@ -97,6 +97,9 @@ keys. `.env` must never be committed; the repository's `.gitignore` covers it.
     ./gradlew :app:assembleDemo                  # app/build/outputs/apk/demo/app-demo.apk
     ./gradlew :app:assembleDemo -PdemoListener   # the same, and it can see YouTube Music and Google Maps' turn card
 
+**Cockpit Lite** (`:app:assembleLite`) is a second app for a car with no OBD adapter: speed, trips and drive score from the GPS, and nothing
+simulated ([docs/INSTALL.md](docs/INSTALL.md#cockpit-lite-no-obd-adapter)).
+
 The demo installs as `dev.kuntal.cockpit.demo` next to the phone's own launcher, with demo data and the simulated drive on. It is a
 64-bit ARM build signed with the debug key.
 

@@ -153,8 +153,7 @@ class CarWatch(
         val offered = OfferedToday(ctx)
         var runningSince = -1L
         while (true) {
-            val s = feed.state
-            val running = s != null && (s.link == Link.Connected || s.link == Link.Simulated) && (s.sample?.rpm ?: 0.0) > 0
+            val running = feed.state?.let(::running) == true
             val now = wall()
             runningSince = if (!running) -1L else if (runningSince < 0) now else runningSince
             val justStarted = running && now - runningSince < START_WINDOW_MS
@@ -165,6 +164,10 @@ class CarWatch(
             delay(CHECK_MS)
         }
     }
+
+    /** The engine runs. Without car data there is no rpm: a drive starts when the GPS comes up (the unit starts with the ignition). */
+    private fun running(s: VehicleUiState) = (s.link == Link.Connected || s.link == Link.Simulated) &&
+        ((s.sample?.rpm ?: 0.0) > 0 || s.sourceKey == Settings.GPS_KEY)
 
     /** Asks about the trip the [log] says is due now, if there is one not offered today. */
     private fun offer(offered: OfferedToday, log: List<NavStart>, now: Long) {
