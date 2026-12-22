@@ -55,7 +55,7 @@ object ReadyRows {
         val line = when (state) {
             ReadyState.Ok -> OK_LINE[item].orEmpty()
             ReadyState.NotInBuild -> NOT_IN_BUILD[item] ?: "This build of Cockpit can't have it"
-            ReadyState.Approximate -> "Only approximate: the map can't follow the car on the road, and no speed from GPS"
+            ReadyState.Approximate -> "Only approximate: the map can't follow the car"
             ReadyState.Working -> WORKING[item] ?: "Under way"
             ReadyState.Missing, ReadyState.Refused -> COST[item].orEmpty()
         }
@@ -71,9 +71,21 @@ object ReadyRows {
     /** The whole list, in [ReadyItem] order. */
     fun all(states: Map<ReadyItem, ReadyState>): List<ReadyRow> = ReadyItem.entries.map { row(it, states[it] ?: ReadyState.Missing) }
 
+    /** The rows that still cost something and can be fixed: not OK, not impossible in this build, not under way by itself. */
+    fun open(rows: List<ReadyRow>): Int = rows.count { !it.ok && it.state != ReadyState.NotInBuild && it.state != ReadyState.Working }
+
+    /** Home's line ("3 things to set up"), only while something essential (the microphone, location) is not OK; else null. */
+    fun homeLine(rows: List<ReadyRow>): String? {
+        if (rows.none { it.item in ESSENTIAL && !it.ok }) return null
+        val n = open(rows)
+        return if (n == 1) "1 thing to set up" else "$n things to set up"
+    }
+
+    private val ESSENTIAL = setOf(ReadyItem.Mic, ReadyItem.Location)
+
     /** The heading line: all set, or how many rows still cost something (a row this build cannot have is not counted). */
     fun summary(rows: List<ReadyRow>): String {
-        val open = rows.count { !it.ok && it.state != ReadyState.NotInBuild && it.state != ReadyState.Working }
+        val open = open(rows)
         return when (open) {
             0 -> "Everything Cockpit needs is allowed"
             1 -> "1 thing is missing: tap its button to fix it"
@@ -94,19 +106,19 @@ object ReadyRows {
     /** What does not work without it. */
     private val COST = mapOf(
         ReadyItem.Mic to "Meg can't hear you: no voice commands, no \u201cHey Meg\u201d",
-        ReadyItem.Location to "No position on the map, no routes from here, no speed from GPS",
+        ReadyItem.Location to "No position on the map, no routes, no GPS speed",
         ReadyItem.Contacts to "Meg can't call anyone by name",
         ReadyItem.Music to "Meg can't see or control YouTube Music and other players",
         ReadyItem.Overlay to "Behind another app, a route Meg starts stays hidden",
-        ReadyItem.WakeModel to "\u201cHey Meg\u201d can't wake her: use the mic button (37 MB, once)",
-        ReadyItem.Internet to "No chat with Meg, no place search, no routes, no streaming",
+        ReadyItem.WakeModel to "\u201cHey Meg\u201d can't wake her; the mic button still can",
+        ReadyItem.Internet to "No chat, place search, routes or streaming",
     )
 
-    private val WORKING = mapOf(ReadyItem.WakeModel to "Downloading the model now (37 MB, once)")
+    private val WORKING = mapOf(ReadyItem.WakeModel to "Downloading now (37 MB, once)")
 
     private val NOT_IN_BUILD = mapOf(
-        ReadyItem.Music to "Not in this build: the -media build and the head unit have it",
-        ReadyItem.Overlay to "Not on this unit: Android here has no such switch",
+        ReadyItem.Music to "Not in this build (the -media build has it)",
+        ReadyItem.Overlay to "Not on this unit: Android here has no such page",
         ReadyItem.Contacts to "Not in this build: calls go through the phone",
     )
 

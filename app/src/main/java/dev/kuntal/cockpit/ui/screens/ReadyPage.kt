@@ -5,6 +5,8 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -58,11 +61,14 @@ internal fun ReadyPage(meg: MegHooks?) = Box(Modifier.fillMaxSize()) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { reads++ }
     Txt(ReadyRows.summary(rows), 19, 24, p.dim, Modifier.at(X, SUMMARY_Y))
     rows.forEachIndexed { i, r ->
-        val y = Y0 + ROW * i
-        Icon(if (r.ok) Ic.Check else Ic.Warn, ICON, if (r.ok) p.cyan else p.warn, Modifier.at(X, y + ICON_Y), if (r.ok) "OK" else "Missing")
-        SettingRow(X + TEXT_X, y, r.item.title, r.line, last = i == rows.lastIndex, helpWidth = HELP_W) {
+        SettingRow(X, Y0 + ROW * i, r.item.title, r.line, last = i == rows.lastIndex, helpWidth = HELP_W) {
+            // OK: a quiet tick where the button would be; else a warning mark beside the one button that fixes it
+            Icon(if (r.ok) Ic.Check else Ic.Warn, ICON, if (r.ok) p.cyan else p.warn, contentDescription = if (r.ok) "OK" else "Missing")
             val label = r.button
-            if (label != null) PillBtn(0, 0, BTN_W, label, { fix(ctx, r, meg, { reads++ }) { ask.launch(it.toTypedArray()) } }, size = BTN_TEXT)
+            if (label != null) {
+                Spacer(Modifier.width(GAP.dp))
+                PillBtn(0, 0, BTN_W, label, { fix(ctx, r, meg, { reads++ }) { ask.launch(it.toTypedArray()) } }, size = BTN_TEXT)
+            }
         }
     }
 }
@@ -90,9 +96,8 @@ private const val X = 412
 private const val SUMMARY_Y = 146
 private const val Y0 = 176
 private const val ROW = 80
-private const val ICON = 26
-private const val ICON_Y = 23
-private const val TEXT_X = 40
-private const val HELP_W = 470
+private const val ICON = 24
+private const val GAP = 14
+private const val HELP_W = 480
 private const val BTN_W = 190
 private const val BTN_TEXT = 19
