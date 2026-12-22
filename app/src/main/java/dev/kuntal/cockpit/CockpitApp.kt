@@ -386,6 +386,45 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         ) { wake(); quick = false }
     }
     androidx.lifecycle.compose.LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { dev.kuntal.cockpit.source.RouteNotice.clear(ctx) }
+    val autoNight by rememberNight(settings.nightLook, canbox)
+    // The quick panel's Night tile over an automatic look (Sunset, Lights) flips the colours until that look changes by itself, and
+    // leaves the setting alone: one tap at night must not keep the next night in day colours. Saved as "look:automatic value".
+    var flipped by rememberSaveable { mutableStateOf<String?>(null) }
+    val flipKey = "${settings.nightLook}:$autoNight"
+    LaunchedEffect(flipKey) { if (flipped != null && flipped != flipKey) flipped = null }
+    val nightColours = if (flipped == flipKey) !autoNight else autoNight
+    fun toggleNight() = when (settings.nightLook) {
+        NightLook.Always, NightLook.Never -> vm.settings.update { it.copy(nightLook = if (nightColours) NightLook.Never else NightLook.Always) }
+        else -> { flipped = if (flipped == flipKey) null else flipKey; notice = nightNotice(settings.nightLook, !nightColours, flipped != null) }
+    }
+    // Meg's hands on the shell itself: the quick panel's controls, Drive's faces, the map, the logs (CockpitActs)
+    val acts = CockpitActs(object : CockpitShell {
+        override val brightness get() = brightness
+        override val controls get() = controls
+        override var night: Boolean
+            get() = nightColours
+            set(on) { if (on != nightColours) toggleNight() }
+        override var quick: Boolean
+            get() = quick
+            set(on) { quick = on }
+        override var standby: Boolean
+            get() = screen == Dest.Standby
+            set(on) { if (on) sleep() else { wake(); screen = returnTo } }
+        override val onHome get() = screen == Dest.Home
+        override val onSplit get() = screen == Dest.Split
+        override val card get() = overlay.shown.value.lastOrNull { it.lane != dev.kuntal.cockpit.data.Lane.Toast }
+        override fun dismiss(card: Overlay) = overlay.dismiss(card)
+        override fun open(screen: String): Boolean { wake(); quick = false; return open(screen) }
+        override fun launch(what: String) = AppLauncher.launch(ctx, what)
+        override var driveView: DriveVariant
+            get() = driveView
+            set(v) { driveView = v }
+        override val map get() = splitMap.value
+        override val records = CockpitRecords(
+            { data.trips.all() }, { data.trips.delete(it) }, { data.fuel.all().maxByOrNull { it.atMs }?.id }, { data.fuel.delete(it) },
+        )
+        override fun export(trips: List<dev.kuntal.cockpit.data.TripRecord>) { notice = exportTrips(trips) }
+    })
     val lastOpened = remember { booleanArrayOf(true) }               // what Meg's last "open ..." really did
     val host = object : MegHost {
         override val navigator get() = megNavigator
@@ -430,6 +469,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         // What Meg's chat is told about Cockpit itself: the screen in front and the settings (MegCar.kt, MegCockpit)
         override val cockpitScreen get() = vm.settings.flow.value.let { st -> MegCockpit.screen(screen.name, live.value, data, st.speedUnit, st.tempUnit) }
         override val cockpitSettings get() = vm.settings.flow.value.let { MegCockpit.settings(it, ThemeChoices.resolve(it.theme).name) }
+        override fun cockpit(act: dev.kuntal.cockpit.voice.core.CockpitAct) = acts.run(act)
+        override val soundFrom get() = soundFrom(data.media)
+        override fun endMapsRoute() = NavWatch.endRoute()
         override val speedKmh get() = dev.kuntal.cockpit.source.SpeedFeed.read(live.value, speedGps).kmh
         override val speedSource get() = dev.kuntal.cockpit.source.SpeedFeed.read(live.value, speedGps).source
     }
@@ -450,17 +492,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
     }
 
-    val autoNight by rememberNight(settings.nightLook, canbox)
-    // The quick panel's Night tile over an automatic look (Sunset, Lights) flips the colours until that look changes by itself, and
-    // leaves the setting alone: one tap at night must not keep the next night in day colours. Saved as "look:automatic value".
-    var flipped by rememberSaveable { mutableStateOf<String?>(null) }
-    val flipKey = "${settings.nightLook}:$autoNight"
-    LaunchedEffect(flipKey) { if (flipped != null && flipped != flipKey) flipped = null }
-    val nightColours = if (flipped == flipKey) !autoNight else autoNight
-    fun toggleNight() = when (settings.nightLook) {
-        NightLook.Always, NightLook.Never -> vm.settings.update { it.copy(nightLook = if (nightColours) NightLook.Never else NightLook.Always) }
-        else -> { flipped = if (flipped == flipKey) null else flipKey; notice = nightNotice(settings.nightLook, !nightColours, flipped != null) }
-    }
     // "Display over other apps", offered once, after Android hid a screen Meg started from behind another app (FrontAccess)
     val startBlocked by UiStarts.blocked.collectAsStateWithLifecycle()
     var frontOffer by remember { mutableStateOf(false) }
@@ -485,7 +516,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
     DisposableEffect(lifecycle) {
         val front = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_START) dev.kuntal.cockpit.ui.shell.MegPanelWindow.setFront(true)
+            if (e == Lifecycle.Event.ON_START) {
+                dev.kuntal.cockpit.ui.shell.MegPanelWindow.setFront(true)
+                dev.kuntal.cockpit.voice.android.OpenedApps.backInFront()      // the app that covered the whole screen is behind now
+            }
             if (e == Lifecycle.Event.ON_STOP) dev.kuntal.cockpit.ui.shell.MegPanelWindow.setFront(false)
         }
         lifecycle.addObserver(front)
