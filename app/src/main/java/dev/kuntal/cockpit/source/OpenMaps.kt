@@ -129,7 +129,9 @@ class OpenMapsNavigator(
         // Meg's answer is the route's, not the place's: "Starting navigation" only once there is a route to drive. A place found but
         // with no route (the router down, or no internet by then) goes to Google Maps like a place not found, and the map stops
         // trying on its own, so the two never guide at once.
+        val asked = ++asks
         n.navigateTo(destination, routed = { ok ->
+            if (asked != asks) return@navigateTo                    // abandoned, or a newer trip: this answer reaches nobody
             // the place was found (its route failed, a new Failed state) rather than not found at all: Meg says so ([miss])
             val noRoute = !ok && n.state.value.let { it is NavState.Failed && it !== before }
             if (noRoute) missed = destination to MapMiss.NoRoute
@@ -160,6 +162,17 @@ class OpenMapsNavigator(
     }
 
     override fun stop() { clearNotice(); if (nav.isInitialized()) nav.value.stop() }
+
+    /** Counts the trips asked for: an answer for an older one, or one abandoned, is dropped. */
+    private var asks = 0
+
+    override fun abandon() {
+        asks++
+        if (!nav.isInitialized()) return
+        val n = nav.value
+        // the look-up (and a route still being worked out for it) stops; a drive already under way is left alone
+        if (n.state.value is NavState.Guiding) n.clearSearch() else n.stop()
+    }
 
     override val active: Boolean? get() = if (nav.isInitialized()) nav.value.state.value != NavState.Idle else null
 
