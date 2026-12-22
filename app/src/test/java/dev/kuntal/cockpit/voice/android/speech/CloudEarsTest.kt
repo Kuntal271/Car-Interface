@@ -40,7 +40,7 @@ class CloudEarsTest {
             sizes += (wav.size - 58) / 16
             firsts += first
             return when (a) {
-                is IOException -> throw a
+                is Exception -> throw a
                 is CountDownLatch -> { a.await(5, TimeUnit.SECONDS); throw IOException("cancelled") }
                 else -> a as Transcript
             }
@@ -121,6 +121,13 @@ class CloudEarsTest {
         assertEquals("not tried twice while the driver waits", listOf(true), scribe.firsts.toList())
     }
 
+    /** Not only network errors come out of a connection; on a bare thread any of them would take the launcher down. */
+    @Test fun anUnexpectedFailureGoesToThePhoneToo() {
+        listen(FakeScribe(SecurityException("no internet permission")))
+        untilOver()
+        assertEquals(listOf("missed: Network"), ends)
+    }
+
     @Test fun aRefusedKeyIsSaidSo() {
         listen(FakeScribe(KeyRefused("http 401")))
         untilOver()
@@ -157,10 +164,16 @@ class CloudEarsTest {
     }
 
     @Test fun aNewListenEndsTheOldOne() {
-        val old = FakeMic()
-        val ears = listen(FakeScribe(Transcript("next song", 700)), old)
+        val mics = CopyOnWriteArrayList<FakeMic>()
+        val scribe = FakeScribe(Transcript("Navigate", 760), Transcript("next song", 1_300))
+        val ears = CloudEars(scribe, { null }, { OpenMic(FakeMic().also { mics += it }) }, { main.put(it) }).also { ears = it }
         ears.listen(calls)
-        assertTrue(old.closed)
+        while (scribe.sizes.isEmpty()) Thread.sleep(2)              // the first one is under way, its microphone open
+        ears.listen(calls)
+        assertTrue(mics.first().closed)
+        untilOver()
+        settle()
+        assertEquals("one ending, the new listen's", listOf("done: next song"), ends)
     }
 
     @Test fun talkWithoutEndStopsAtTheLimit() {

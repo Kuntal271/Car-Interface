@@ -53,6 +53,19 @@ class HinglishScriptTest {
         assertEquals("ம 🎵 x", latin("ம 🎵 x"))
     }
 
+    /** What the grammar already understood in Devanagari it understands in Latin letters too, as the same command. */
+    @Test fun everyHindiPhraseOfTheVoiceTestersMeansTheSame() {
+        val hindi = javaClass.getResource("/voice/control-phrases.tsv")!!.readText().lines().map { it.split('\t') }.filter { it.size >= 3 && it[1] == "hi" }
+        val changed = hindi.map { it[0] }.filter { p ->
+            val was = LocalGrammar.parse(p)?.command
+            was != null && kind(was) != kind(LocalGrammar.parse(HinglishScript.forMeg(p))?.command)
+        }
+        assertEquals(changed.joinToString("\n") { "$it: ${LocalGrammar.parse(it)?.command} -> ${latin(it)}: ${LocalGrammar.parse(latin(it))?.command}" }, 0, changed.size)
+    }
+
+    /** A command without the spelling of a name in it, which rightly changes script. */
+    private fun kind(c: MegCommand?): String = c.toString().filter { it.code < 0x80 }.replace(Regex("(name|query|text)=[^,)]*"), "$1")
+
     /** Vowel signs with nothing in front, joiners, lone marks: nothing a recogniser should send, and nothing that may crash. */
     @Test fun brokenTextDoesNotCrash() {
         listOf("ा", "ं", "्", "़", "ः", "क़्", "\u200Dक\u200D", "।।", "ॐ", "ऱॠ", "ि ी ु").forEach { latin(it) }

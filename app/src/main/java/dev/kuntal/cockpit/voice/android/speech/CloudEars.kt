@@ -95,8 +95,8 @@ class CloudEars(
             sentMs = ms
             val t = write(wav) ?: return if (failures > 0) ms + SentenceEnd.STEP_MS else null
             failures = 0
-            val latin = HinglishScript.toLatin(t.text)
-            val heard = Heard(if (woken) WakeTrim.strip(latin) else latin, t.lastWordMs, ms).also { last = it }
+            val said = HinglishScript.forMeg(if (woken) WakeTrim.strip(t.text) else t.text)
+            val heard = Heard(said, t.lastWordMs, ms).also { last = it }
             show(heard.text)
             return when (val next = end.hear(heard)) {
                 is SentenceEnd.Next.At -> next.audioMs
@@ -112,6 +112,9 @@ class CloudEars(
             } catch (@Suppress("SwallowedException") e: KeyRefused) {
                 CloudMiss.KeyRefused
             } catch (@Suppress("SwallowedException") e: IOException) {
+                CloudMiss.Network
+            } catch (@Suppress("TooGenericExceptionCaught", "SwallowedException") e: RuntimeException) {
+                // Last stop on a bare thread: anything uncaught here would crash the whole launcher, not just this sentence.
                 CloudMiss.Network
             }
             // Nothing heard so far: the connection is not there, and the phone's recogniser had better start while they still talk.

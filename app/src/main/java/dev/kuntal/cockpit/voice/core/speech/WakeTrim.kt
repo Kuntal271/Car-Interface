@@ -16,12 +16,15 @@ import dev.kuntal.cockpit.voice.core.WakePhrase
 object WakeTrim {
     fun strip(text: String): String {
         val words = RX_WORD.findAll(text).take(LOOK_IN).toList()
-        val at = (0 until words.size - 1).firstOrNull { i -> isWake(words[i].value.lowercase(), words[i + 1].value.lowercase()) }
+        val spelled = words.map { HinglishScript.toLatin(it.value).lowercase() }          // "हे मेग" and "Hey मेघ" too
+        val at = (0 until words.size - 1).firstOrNull { i -> isWake(spelled[i], spelled[i + 1]) }
         if (at != null) return after(text, words[at + 1])
         if (words.size < 2) return text
         val rest = after(text, words[0])
-        return if (LocalGrammar.parse(text) == null && LocalGrammar.parse(rest) != null) rest else text
+        return if (!isCommand(text) && isCommand(rest)) rest else text
     }
+
+    private fun isCommand(text: String) = LocalGrammar.parse(HinglishScript.forMeg(text)) != null
 
     private fun after(text: String, word: MatchResult) = text.substring(word.range.last + 1).trimStart { !it.isLetterOrDigit() }
 

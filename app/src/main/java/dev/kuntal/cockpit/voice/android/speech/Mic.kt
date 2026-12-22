@@ -16,14 +16,32 @@ interface Mic {
 /** A microphone already listening, with what it heard just before ([before]: the wake phrase, or nothing after a key or a tap). */
 class OpenMic(val mic: Mic, val before: ShortArray = ShortArray(0))
 
-/** An [AudioRecord] that is recording. */
+/**
+ * An [AudioRecord] that is recording. [close] stops it at once, which frees the microphone and makes a blocked read return; it is
+ * released only when no read is in it any more, as the native recorder must not go away under one.
+ */
 class RecordMic(private val rec: AudioRecord) : Mic {
-    private var closed = false          // guarded by this: a stop and a release may not overlap a second close
+    private var closed = false          // both guarded by this
+    private var reading = false
 
-    override fun read(buf: ShortArray): Int = if (closed) 0 else rec.read(buf, 0, buf.size)
+    override fun read(buf: ShortArray): Int {
+        synchronized(this) {
+            if (closed) return 0
+            reading = true
+        }
+        val n = runCatching { rec.read(buf, 0, buf.size) }.getOrDefault(0)
+        synchronized(this) {
+            reading = false
+            if (closed) rec.release()
+            return if (closed) 0 else n
+        }
+    }
 
     override fun close() = synchronized(this) {
-        if (!closed) { closed = true; runCatching { rec.stop() }; rec.release() }
+        if (closed) return
+        closed = true
+        runCatching { rec.stop() }
+        if (!reading) rec.release()
     }
 
     companion object {

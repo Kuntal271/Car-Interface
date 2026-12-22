@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.voice.core.speech
 
+import dev.kuntal.cockpit.voice.core.LocalGrammar
+
 /**
  * Writes the Hindi in a transcript with Latin letters, the way people type Hinglish: "Volume थोड़ा कम करो" becomes "Volume thoda kam
  * karo". A cloud recogniser writes each language in its own script, inside one sentence too; the grammar, the phone book and the
@@ -9,6 +11,15 @@ package dev.kuntal.cockpit.voice.core.speech
  * letter by letter ([letters]). Text without Devanagari comes back untouched.
  */
 object HinglishScript {
+    /**
+     * [text] as the rest of Meg should read it: in Latin letters, unless the grammar knows the sentence only as it was written. It has
+     * Hindi phrases of its own, and one of them must not be lost to an unusual spelling here.
+     */
+    fun forMeg(text: String): String {
+        val latin = toLatin(text)
+        return if (latin != text && LocalGrammar.parse(latin) == null && LocalGrammar.parse(text) != null) text else latin
+    }
+
     fun toLatin(text: String): String {
         if (text.none { it in DEVANAGARI }) return text
         val clean = text.replace(JOINERS, "").replace("।", ".")

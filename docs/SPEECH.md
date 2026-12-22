@@ -27,21 +27,26 @@ The 68 commands of the first set:
 |---|---|---|---|---|---|---|---|
 | **ElevenLabs Scribe v3, with place and artist hints** | 100 | 100 | 96 | 74 | 5.5 % | 0.23 s | $0.22 + $0.05 |
 | ElevenLabs Scribe v3 | 100 | 99 | 97 | 69 | 9.1 % | 0.22 s | $0.22 |
-| ElevenLabs Scribe v2 | 98 | 98 | 94 | 71 | 9.9 % | 0.21 s | $0.22 |
-| Microsoft MAI-Transcribe 2.5 (OpenRouter) | 95 | 96 | 96 | 85 | 8.5 % | 0.40 s | $0.10 |
-| Google Chirp 3 (OpenRouter) | 97 | 97 | 95 | - | 4.6 % (1) | 0.95 s | $0.96 |
-| Whisper large v3 (OpenRouter) | 79 | 85 | 69 | - | 18.9 % (1) | 0.43 s | $0.11 |
+| ElevenLabs Scribe v2 | 98 | 98 | 95 | 71 | 9.8 % | 0.21 s | $0.22 |
+| Microsoft MAI-Transcribe 2.5 (OpenRouter) | 99 | 98 | 96 | 87 | 7.4 % | 0.40 s | $0.10 |
+| Google Chirp 3 (OpenRouter) | 100 | 99 | 96 | - | 3.9 % (1) | 0.95 s | $0.96 |
+| Whisper large v3 (OpenRouter) | 79 | 86 | 70 | - | 18.7 % (1) | 0.43 s | $0.11 |
 
 (1) Without the -3 dB level, so not comparable with the others. Chirp also lost 20 of 408 clips to rate limits; they are left out.
 The prices of the ElevenLabs rows are its published live prices, used as an estimate; the others are what OpenRouter charged.
 
 The Hindi spelling table below was written with that set in view, which flatters it. So 30 more commands were written after it was
-frozen: Scribe v3 with hints got 98 / 100 / 93 / 78, MAI with the same hints 90 / 90 / 88 / 78 (its best variant there).
+frozen: Scribe v3 with hints got 98 / 100 / 93 / 78, MAI with the same hints 90 / 90 / 88 / 78. MAI without hints was not run on them.
+The table then grew by the English words people say in Hindi, which helps MAI most, as it writes them in Hindi letters; the scores of
+the first set are with the larger table (MAI had 95 / 96 / 96 / 85 before), those of the new set are not.
 
-- **Scribe v3 with hints won** where a car normally is. MAI held up best in the loudest noise on the first set, but not on the new one.
+- **Scribe v3 with hints was chosen, and it is close.** In a quiet or normally noisy car it is level or a little ahead, it answers sooner,
+  and it writes English words in Latin letters, so it leans less on our table. **MAI is clearly better in the loudest noise** (87 against
+  74) at less than half the price. Chirp 3 is as good as
+  both but four times slower to answer, the dearest, and it refused requests. If "Best" disappoints in the real car, MAI is the next thing to try: one new class behind `Scribe`.
 - **Contact names as hints added nothing** (93.6 against 93.2 over all levels), so they are not sent and there is no setting for it.
 - **Half of the gain is ours.** Cloud recognisers write each language in its own script, inside one sentence: "Volume थोड़ा कम करो". The
-  grammar understands 45 to 68 % of Scribe's text as it comes, and 89 to 93 % once `HinglishScript` has written it as "Volume thoda kam karo".
+  grammar understands 45 to 68 % of Scribe's text as it comes (all levels together), and 89 to 93 % once `HinglishScript` has written it as "Volume thoda kam karo".
 
 Others, from their documentation only: Sarvam Saaras v4 (live, writes Hinglish mixed or in Latin letters, 50 hints) and OpenAI GPT Live
 Transcribe (live, several languages at once) both look worth a test, and both need a new account, which is the owner's decision.

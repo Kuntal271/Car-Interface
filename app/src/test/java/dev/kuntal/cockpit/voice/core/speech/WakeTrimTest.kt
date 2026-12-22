@@ -22,6 +22,12 @@ class WakeTrimTest {
 
     @Test fun andWhatWasSaidJustBeforeIt() = assertEquals("next song", WakeTrim.strip("right hey Meg next song"))
 
+    @Test fun theWakePhraseInHindiLetters() {
+        assertEquals("gaana badlo.", HinglishScript.forMeg(WakeTrim.strip("हे मेग, गाना बदलो।")))
+        assertEquals("volume thoda kam karo.", HinglishScript.forMeg(WakeTrim.strip("Handmaid, volume थोड़ा कम करो।")))
+        assertEquals("ghar le chalo.", HinglishScript.forMeg(WakeTrim.strip("Hey मेघ, घर ले चलो।")))
+    }
+
     @Test fun nothingButThePhraseLeavesNothing() = assertEquals("", WakeTrim.strip("Hey Meg."))
 
     @Test fun aSentenceWithoutThePhraseIsLeftAlone() {
