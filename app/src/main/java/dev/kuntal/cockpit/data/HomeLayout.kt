@@ -177,10 +177,10 @@ object HomeTiles {
 
     private fun fillUps(n: Int) = if (n == 1) "1 fill-up" else "$n fill-ups"
 
-    fun lastTrip(t: TripRecord?, nowMs: Long, zone: java.time.ZoneId, u: SpeedUnit): Shortcut =
+    fun lastTrip(t: TripRecord?, nowMs: Long, zone: java.time.ZoneId, u: SpeedUnit, clock: ClockFormat = ClockFormat.H24): Shortcut =
         if (t == null) Shortcut(Fmt.DASH, if (u == SpeedUnit.KMH) "km" else "mi", "No trips yet", "Start driving")
         else Shortcut(
-            Fmt.distance(t.distanceKm, u), if (u == SpeedUnit.KMH) "km" else "mi", TripFmt.title(t.startMs, nowMs, zone),
+            Fmt.distance(t.distanceKm, u), if (u == SpeedUnit.KMH) "km" else "mi", TripFmt.title(t.startMs, nowMs, zone, clock),
             TripFmt.duration(t.durationSec) + " · " + Fmt.speed(t.avgKmh, u) + " " + Units.label(u),       // the average; "avg" did not fit the tile
         )
 

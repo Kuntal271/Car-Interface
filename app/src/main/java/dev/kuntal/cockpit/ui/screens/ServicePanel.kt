@@ -31,6 +31,7 @@ import dev.kuntal.cockpit.data.StoreChanges
 import dev.kuntal.cockpit.ui.components.DemoMark
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
+import dev.kuntal.cockpit.ui.components.minHit
 import dev.kuntal.cockpit.ui.components.Para
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.TxtR
@@ -87,12 +88,13 @@ internal fun ServicePanel(
     /** A tap on an item's name sets its date: the day it was done, or the day insurance or the PUC runs out. */
     onDate: (String, LocalDate) -> Unit = { _, _ -> },
     today: LocalDate = LocalDate.now(zone),
+    heading: String = "Service",
 ) {
     val p = LocalPalette.current
     var armed by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<String?>(null) }
     Box {
-        Txt("Service", 26, 29, p.text, Modifier.at(424, 232), CockpitFonts.Condensed, FontWeight.SemiBold)
+        Txt(heading, 26, 29, p.text, Modifier.at(424, 232), CockpitFonts.Condensed, FontWeight.SemiBold)
         if (rows.any { it.demo }) DemoMark(540, 230, "Demo records")
         val open = rows.firstOrNull { it.line.item == editing }
         if (open != null) {
@@ -160,7 +162,8 @@ internal fun ServiceScreen(rows: () -> List<ServiceRow>, onMark: (String) -> Uni
         Para("What is due and when. Tap Done once a job is done, and Cockpit counts from that day.", 19, 26, p.dim, 340, Modifier.at(24, 134))
         Box(Modifier.at(400, 212 - UP).size(744.dp, 564.dp).card())
         Box(Modifier.offset(y = -UP.dp).fillMaxSize()) {
-            ServicePanel(list, ZoneId.systemDefault(), { onMark(it); marked++ }, { i, d -> onDate(i, d); marked++ })
+            // the page title already says Service: the card says what it lists
+            ServicePanel(list, ZoneId.systemDefault(), { onMark(it); marked++ }, { i, d -> onDate(i, d); marked++ }, heading = "Last done and next due")
         }
     }
 }
@@ -178,15 +181,18 @@ private fun ServiceRowView(r: ServiceRow, y: Int, zone: ZoneId, armed: Boolean, 
         val value = left(l)
         val subW = if (value == Fmt.DASH) 500 else 330      // clear of the value on the right; a dash leaves room for the whole line
         Txt(sub(r, zone), 18, 22, p.dim, Modifier.at(424, y + 36).width(subW.dp), weight = FontWeight.Normal)
-        TxtR(value, 30, 34, tone, 960, y + 14, 260, CockpitFonts.Condensed, FontWeight.Bold, tnum = true)
-        Row(
-            Modifier.at(984, y + 6).size(136.dp, 56.dp)                      // 56: tapped at a light
-                .pill(fill = if (armed) p.accent else Color.Transparent, border = if (armed) Color.Transparent else p.hair)
-                .tap(onMark).padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Ic.Check, 20, if (armed) p.onAccent else p.text)
-            Txt(if (armed) "Confirm" else "Done", 19, 23, if (armed) p.onAccent else p.text, weight = FontWeight.SemiBold)
+        // no lone dash on the right: the line under the name already says why there is no figure
+        if (value != Fmt.DASH) TxtR(value, 30, 34, tone, 960, y + 14, 260, CockpitFonts.Condensed, FontWeight.Bold, tnum = true)
+        // 56 to see, 76 to hit (tapped at a light): the hit box overflows evenly around the pill, which keeps its place
+        Box(Modifier.at(984, y + 6).size(136.dp, 56.dp).minHit().tap(onMark), contentAlignment = Alignment.Center) {
+            Row(
+                Modifier.size(136.dp, 56.dp)
+                    .pill(fill = if (armed) p.accent else Color.Transparent, border = if (armed) Color.Transparent else p.hair).padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Ic.Check, 20, if (armed) p.onAccent else p.text)
+                Txt(if (armed) "Confirm" else "Done", 19, 23, if (armed) p.onAccent else p.text, weight = FontWeight.SemiBold)
+            }
         }
         if (y + ROW_H < ROW_Y + ROW_H * ServiceItems.ALL.size) Box(Modifier.at(424, y + ROW_H - 4).size(696.dp, 1.dp).height(1.dp).pill(fill = p.hairSoft))
     }

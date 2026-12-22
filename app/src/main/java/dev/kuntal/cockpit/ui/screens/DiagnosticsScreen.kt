@@ -151,11 +151,8 @@ fun DiagnosticsScreen(
             Icon(Ic.Key, 22, p.dim, Modifier.at(48, 475))
             Txt("Command guard", 19, 26, p.dim, Modifier.at(78, 476))
             for ((i, t) in listOf("Mode 03 / 07 \u00B7 read", "Mode 04 \u00B7 blocked", "Mode 22 \u00B7 blocked").withIndex()) {
-                val read = i == 0
-                val pill = Modifier.at(48, 636 + 44 * i).height(32.dp).pill(border = if (read) p.cyan.copy(alpha = .5f) else p.hair)
-                Row(pill.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Txt(t, 18, 22, if (read) p.cyan else p.dim, weight = FontWeight.SemiBold)
-                }
+                // statuses, not buttons: what the guard lets through gets the data dot, what it blocks a dim one
+                StatusTag(t, Modifier.at(48, 638 + 44 * i), dot = if (i == 0) p.cyan else p.dim)
             }
             for (i in 0..3) Box(Modifier.at(400 + 189 * i, 80).size(177.dp, 120.dp).card())
             Txt("Battery", 19, 21, p.dim, Modifier.at(424, 100)); Txt("Coolant", 19, 21, p.dim, Modifier.at(613, 100)); Txt("Service", 19, 21, p.dim, Modifier.at(802, 100)); Txt("Faults", 19, 21, p.dim, Modifier.at(991, 100))

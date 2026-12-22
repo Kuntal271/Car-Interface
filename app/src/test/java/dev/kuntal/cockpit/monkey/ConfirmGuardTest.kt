@@ -37,9 +37,9 @@ class ConfirmGuardTest {
         val m = MonkeyHarness(0)
         m.start("Trips")
         val before = m.trips()
-        m.tapDesign(259f, 492f); m.idle(SETTLE)          // the third trip in the list
+        m.tapDesign(259f, 556f); m.idle(SETTLE)          // the third trip in the list (rows start at 356, under the period tabs)
         m.tapDesign(1067f, 744f); m.idle(SETTLE)         // Delete: armed ("tap Delete again") for that trip
-        m.tapDesign(446f, 102f); m.idle(SETTLE)          // the Week tab: the newest trip is shown now
+        m.tapDesign(178f, 320f); m.idle(SETTLE)          // the Week tab (head of the list): the newest trip is shown now
         m.tapDesign(1067f, 744f); m.idle(SETTLE)         // one tap on the newest trip's Delete
         assertEquals("one tap must only arm Delete for the trip on screen", before.map { it.id }, m.trips().map { it.id })
         m.tapDesign(1067f, 744f); m.idle(SETTLE)         // the second tap confirms

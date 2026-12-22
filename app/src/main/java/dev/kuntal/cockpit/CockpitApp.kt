@@ -893,7 +893,7 @@ private fun homeExtras(ctx: android.content.Context, data: CockpitData, s: Setti
         if (HomeTile.Service in tiles) put(HomeTile.Service, HomeTiles.service(MegCar.service(data, odoKm, nowMs)))
         if (HomeTile.Mileage in tiles) put(HomeTile.Mileage, HomeTiles.mileage(MegCar.stats(data, nowMs)))
         if (HomeTile.LastTrip in tiles) {
-            put(HomeTile.LastTrip, HomeTiles.lastTrip(data.trips.all().maxByOrNull { it.startMs }, nowMs, zone, s.speedUnit))
+            put(HomeTile.LastTrip, HomeTiles.lastTrip(data.trips.all().maxByOrNull { it.startMs }, nowMs, zone, s.speedUnit, s.clock))
         }
         if (HomeTile.DriveScore in tiles) put(HomeTile.DriveScore, HomeTiles.driveScore(data.trips.all(), nowMs, zone))
         if (HomeTile.SideBySide in tiles) {

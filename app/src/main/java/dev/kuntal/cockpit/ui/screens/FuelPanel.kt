@@ -139,7 +139,7 @@ private fun LatestFills(fills: List<FuelFill>, nowMs: Long, zone: ZoneId) {
         fills.take(2).forEachIndexed { i, f ->
             val y = 580 + i * 56
             Icon(Ic.Fuel, 24, p.cyan, Modifier.at(542, y + 14))
-            Txt(TripFmt.title(f.atMs, nowMs, zone), 21, 25, p.text, Modifier.at(584, y + 13), weight = FontWeight.SemiBold)
+            Txt(TripFmt.title(f.atMs, nowMs, zone, LocalSettings.current.clock), 21, 25, p.text, Modifier.at(584, y + 13), weight = FontWeight.SemiBold)
             TxtR(fillLine(f), 24, 30, p.text, 1120, y + 10, 330, CockpitFonts.Condensed, FontWeight.SemiBold, tnum = true)
         }
     }

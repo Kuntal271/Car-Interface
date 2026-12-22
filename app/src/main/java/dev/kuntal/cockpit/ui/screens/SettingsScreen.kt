@@ -74,6 +74,7 @@ import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.Para
 import dev.kuntal.cockpit.ui.components.SettingRow
+import dev.kuntal.cockpit.ui.components.SettingToggle
 import dev.kuntal.cockpit.ui.components.Stepper
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
@@ -177,9 +178,8 @@ private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     SettingRow(X, Y0 + THEME_H + 72, "Motion", motionHelp) {
         Chips(MotionMode.entries, s.motion, { it.label }) { v -> set { it.copy(motion = v) } }
     }
-    SettingRow(X, Y0 + THEME_H + 144, "Start-up splash", "A short welcome on a cold start. Any touch skips it") {
-        Chips(listOf(true, false), s.bootSplash, { if (it) "On" else "Off" }) { v -> set { it.copy(bootSplash = v) } }
-    }
+    SettingToggle(X, Y0 + THEME_H + 144, "Start-up splash", s.bootSplash, { set { it.copy(bootSplash = !it.bootSplash) } },
+        help = "A short welcome on a cold start. Any touch skips it")
     SettingRow(X, Y0 + THEME_H + 216, "Standby clock", "Only while parked") {
         Chips(Standby.CHOICES, s.standbyMin, { Standby.label(it) }) { v -> set { it.copy(standbyMin = v) } }
     }
@@ -189,10 +189,8 @@ private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     // Without freeform windows (switched on once over adb, docs/INSTALL.md) the apps open full screen whatever the chips say: the
     // subtitle used to promise a window regardless. It now says what will really happen on this unit.
     // Songs are never in one: they play behind Cockpit's Media screen (SongStart).
-    val windowSub = if (freeform) "Over Cockpit, beside the dock. Songs stay behind" else "Full screen here: freeform windows are off"
-    SettingRow(X, Y0 + THEME_H + 288, "Open videos in a window", windowSub) {
-        Chips(listOf(true, false), s.musicInWindow, { if (it) "On" else "Off" }) { v -> set { it.copy(musicInWindow = v) } }
-    }
+    val windowSub = if (freeform) "Over Cockpit, beside the dock. Songs stay behind" else "Full screen here: this unit doesn't open app windows"
+    SettingToggle(X, Y0 + THEME_H + 288, "Open videos in a window", s.musicInWindow, { set { it.copy(musicInWindow = !it.musicInWindow) } }, help = windowSub)
     SettingRow(X, Y0 + THEME_H + 360, "Night colours", "When they come on", last = true) {
         Chips(NightLook.entries, s.nightLook, { it.label }) { v -> set { it.copy(nightLook = v) } }
     }
@@ -437,9 +435,8 @@ private fun DeveloperGroup(s: Settings, set: ((Settings) -> Settings) -> Unit, y
     SettingRow(X, y + 94, "Frame time", "p50 / p99, last ten seconds. Gate: p99 under 10 ms") {
         Txt(if (perf.count == 0) Fmt.DASH else "%.1f / %.1f ms".format(perf.p50, perf.p99), 21, 26, if (perf.count > 0 && perf.meetsGate()) p.cyan else p.text, weight = FontWeight.SemiBold)
     }
-    SettingRow(X, y + 166, "Frame-time overlay", "Live verdict on every screen, for testing", last = true) {
-        Chips(listOf(true, false), s.perfOverlay, { if (it) "On" else "Off" }) { v -> set { it.copy(perfOverlay = v) } }
-    }
+    SettingToggle(X, y + 166, "Frame-time overlay", s.perfOverlay, { set { it.copy(perfOverlay = !it.perfOverlay) } },
+        help = "Live verdict on every screen, for testing", last = true)
 }
 
 private fun appInfo(ctx: Context): String =
