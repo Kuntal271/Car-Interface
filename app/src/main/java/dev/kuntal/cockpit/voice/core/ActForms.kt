@@ -88,7 +88,7 @@ object ActForms {
         is MegCommand.PlayMusic, is MegCommand.PlayOnYouTube, is MegCommand.Media, is MegCommand.Control, is MegCommand.Volume,
         is MegCommand.Mute -> music(c)
         is MegCommand.Call, is MegCommand.Message -> if (c is MegCommand.Call) "call" else "message"
-        is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget -> notes(c)
+        is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget, WalkToCar -> notes(c)
         is MegCommand.OpenScreen, is MegCommand.Split, is MegCommand.ShowApp -> screen(c)
         is MegCommand.OpenSettings -> "settings_page"
         is MegCommand.SetTheme -> "theme"
@@ -133,7 +133,8 @@ object ActForms {
         else -> if (c is MegCommand.Split) "split" else "open"
     }
 
-    private fun notes(c: MegCommand) = when (c) { is MegCommand.Remember -> "remember"; is MegCommand.Recall -> "recall"; else -> "forget" }
+    // "walk there" is offered after "where did I park": the recall form
+    private fun notes(c: MegCommand) = when (c) { is MegCommand.Remember -> "remember"; is MegCommand.Recall, WalkToCar -> "recall"; else -> "forget" }
 
     private fun car(c: MegCommand) = when (c) {
         MegCommand.CarHealth, is MegCommand.CarQuery -> "car"

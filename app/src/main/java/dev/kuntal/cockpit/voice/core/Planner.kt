@@ -136,6 +136,8 @@ data class PlanContext(
     /** The cockpit has its own map that routes in the app (the host's navigator): a stopped route really stops. */
     val inAppNav: Boolean = false,
     /** The units the screens show, for what she says about the car. */
+    /** Where the car was left when the last recorded trip ended (data/Parking.kt); null when there is no spot. */
+    val parked: () -> ParkedFacts? = { null },
     val temp: TempUnit = TempUnit.C,
     val dist: SpeedUnit = SpeedUnit.KMH,
     val press: PressureUnit = PressureUnit.BAR,
@@ -215,8 +217,9 @@ object Planner {
             is MegCommand.Remember -> Outcome.Done(
                 listOf(Effect.Remember(cmd.text)), MemoryReplies(ctx.lang).saved(cmd.text, Memory.replaced(ctx.memos(), cmd.text).isNotEmpty()),
             )
-            is MegCommand.Recall -> Compound.recall(cmd, ctx, r)
-            is MegCommand.Forget -> Compound.forget(cmd, ctx)
+            is MegCommand.Recall -> ParkingTalk.recall(cmd, ctx) ?: Compound.recall(cmd, ctx, r)
+            is MegCommand.Forget -> ParkingTalk.forget(cmd, ctx) ?: Compound.forget(cmd, ctx)
+            WalkToCar -> ParkingTalk.walk(ctx)
             is MegCommand.Message -> Compound.message(cmd, ctx, r)
             is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
             is MegCommand.OpenSettings, is MegCommand.SetTheme, is MegCommand.OpenApp, is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock,

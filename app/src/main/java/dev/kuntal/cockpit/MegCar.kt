@@ -21,6 +21,7 @@ import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.ServiceLine
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.roundToInt
 
 /** What Meg knows about the car and the fuel log, built from the app's own state (docs/VOICE.md, "Car talk"). */
 object MegCar {
@@ -108,6 +109,18 @@ class CarHost(
     override fun drive() = dev.kuntal.cockpit.data.DriveScore.facts(data.trips.all(), now(), zone())
     override fun playing() = MegCar.playing(data)
     override fun playingFacts() = dev.kuntal.cockpit.data.MediaFacts.of(data.media)
+}
+
+/** Where the car was left when the last trip ended ([store]), and where the unit is now ([here]), for Meg (backlog item 10). */
+class ParkingHost(
+    private val store: dev.kuntal.cockpit.data.ParkedStore,
+    private val here: () -> dev.kuntal.cockpit.data.LatLon?,
+) : dev.kuntal.cockpit.voice.core.ParkedHost {
+    override fun parked(): dev.kuntal.cockpit.voice.core.ParkedFacts? = store.get()?.let { s ->
+        val m = here()?.takeIf { it.valid }?.let { dev.kuntal.cockpit.data.MapMath.distanceM(it, s.at).roundToInt() }
+        dev.kuntal.cockpit.voice.core.ParkedFacts(s.at.lat, s.at.lon, s.atMs, m)
+    }
+    override fun forgetParked(): Boolean = store.get()?.let { store.clear(); true } ?: false
 }
 
 /** The day the start-up service reminder was last given, so it comes at most once a day however often the app starts. */
