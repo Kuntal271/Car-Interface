@@ -14,6 +14,7 @@ Every item also keeps to these:
 
 | # | Item | Builder | Min | Needs |
 |---|---|---|---|---|
+| 0 | She hears you right (the owner's wish) | speech | 90 + 90 | measure first |
 | 1 | "Take me home" really goes home | maps | 60 | |
 | 2 | Service dates that can be true | car | 60 | |
 | 3 | Your speed on the map | maps | 30 | after 1 |
@@ -29,12 +30,59 @@ Every item also keeps to these:
 | 13 | Take everything with you to the car | settings | 90 | after 1, 6 |
 | 14 | Stops on our own map | maps | 90 | after 3 |
 
-**Order.** Seven can start now without sharing files: 1 maps, 2 car, 4 meg, 5 home, 6 settings, 10 core, 11 design. Media starts with
+**Order.** Item 0 is first; it has that number because 1 to 14 were already handed out. Seven more can start now without sharing files: 1 maps, 2 car, 4 meg, 5 home, 6 settings, 10 core, 11 design. Media starts with
 12 and takes 8 once 6 is merged. Only item 6 edits `Settings.kt`; only meg edits `LocalGrammar`, `MegCommand` and `Planner`, so where
 another item needs a phrase it lists it under "Meg's part".
 
 **What the owner can try today.** The S24 has no adapter and Demo drives a simulator, so items 7, 8 and 10 show themselves in Lite. The
 other eleven work in both.
+
+### 0. She hears you right (speech, 90 to measure, 90 to build)
+
+- **Driver:** speaks as they would to a person, in English, Hindi or both at once, with the windows down and music on. The words appear
+  while they talk, and they are the right words.
+- **Why:** the owner, through the lead: "Stt model that we are using is not very good, are you sure its sota". It is not a chosen model:
+  it is whatever recogniser the phone has, set to `en-IN`. Every other thing Meg does starts here.
+- **Checked:** `SpeechInput.kt` is Android's `SpeechRecognizer` with no hints and one result. docs/VOICE.md 2.1 picked ElevenLabs Scribe
+  v2 Realtime with Deepgram Nova-3 as the other candidate; 2.4 asks for a bake-off. Neither was done.
+
+**Part A, measure.** Both vendors' current streaming models, over one set that stays in the repository as a test:
+- At least 120 commands: English, Hindi and Hinglish in equal parts. 30 or more carry a contact, a song or artist, or a Bengaluru place.
+  Each clean, with road noise and with music, at 10 dB and 5 dB.
+- A command passes when `LocalGrammar` gives the intended command with the intended name, whatever script it was written in. Report
+  that, the word error rate and the times, per language and per noise level, for each candidate.
+- Say what the voices are. Made voices with mixed-in noise are not this driver in this car, and Android's recogniser cannot run in the
+  container: "better than today" stays unproven until the owner reads the same 20 lines to both on the S24.
+
+**Part B, build. Accept:**
+- **Right words:** the chosen one passes 95 % clean, 90 % at 10 dB and 80 % at 5 dB, and no language is more than 5 points under the
+  average. Of the names, 85 % at 10 dB. If none gets there, report the figures; the bar is not lowered to fit.
+- **Quick:** from the end of speech to the final text, median 1.0 s and 95th percentile 1.8 s, with audio fed at real speed. First live
+  words within 1.0 s of the first word. A pause inside an unfinished sentence still does not cut the driver off.
+- **No lost first word:** "Hey Meg volume up", in one breath, gives "volume up". The audio since the wake phrase is handed over.
+- **No network:** with no connection at the start, or none open within 300 ms, today's recogniser listens, and no speech is lost to the
+  wait. If it drops in mid-sentence, the audio kept in memory is sent once more, or decoded on the unit; only then does she ask again.
+  Android 11 cannot take recorded audio into its own recogniser, so that one can only help from the start of a turn. One turn never
+  runs a command twice.
+- **Private:** audio leaves only between the wake phrase (or a tap) and the end of the sentence, never while she waits for her name.
+  Settings > Meg names the company it goes to, in plain words, with a switch back to the phone's own recogniser. Nothing is written
+  to disk, and no log holds audio or words.
+- **Hints:** her name, app names and places from a fixed list only. The driver's contacts are not sent (see "For the owner"); names are
+  matched on the unit by `ContactMatch`, in Latin and Devanagari.
+- **Cost:** shown in docs/VOICE.md with its sum, and the day's use is capped so that a stuck microphone cannot run up a bill.
+- **Settings:** the field for the switch is added with item 6.
+- **Lite:** the same.
+
+**Cost to expect:** 40 turns a day of 8 s each is 2.7 hours a month. At the vendors' own list prices on 22 Dec 2026, name hints included:
+
+| Recogniser | Price | A month |
+|---|---|---|
+| ElevenLabs Scribe v2 Realtime | $0.27 an hour | about $0.70 |
+| Deepgram Nova-3 multilingual | $0.0071 a minute (promotional; $0.0105 before) | about $1.15 to $1.70 |
+| Deepgram Flux multilingual | $0.0091 a minute | about $1.45 |
+
+Published Hinglish tests lean to ElevenLabs over Deepgram, but they disagree on others and some are run by vendors. Part A decides.
+Sources: [ElevenLabs](https://elevenlabs.io/pricing/api), [Deepgram](https://deepgram.com/pricing).
 
 ### 1. "Take me home" really goes home (maps, 60)
 
@@ -232,6 +280,9 @@ Not specified yet; each was seen missing in the code. They move up as round 1 la
 
 Not to be built before an answer.
 
+0. **Your contacts' names as hints.** Hearing "Call Aarav" gets easier if the speech company is given your contacts' names. That sends
+   names from your phone book off the unit, so it is not done. Item 0 reports the gain, measured with invented names. Yes or no?
+
 1. **Arrival time to a contact.** May Meg put your arrival time, or your live position, into a message you send yourself? The time
    alone says less than the position.
 2. **Weather on the clock and Home.** She already asks a weather service (Open-Meteo, no key) with the car's rough position when you
@@ -240,4 +291,6 @@ Not to be built before an answer.
    screen when you ask.
 4. **Live traffic and speed limits.** Both need a paid service or an account. Without one our map has neither, and item 7 uses the
    limit you choose.
-5. **Map search and routes for daily use.** They run on free public servers with no guarantee. A paid or own server would be steadier.
+5. **A recogniser from another company** (Sarvam is built for mixed Indian speech). It needs a new account and key. Only worth asking
+   if item 0 misses its bar.
+6. **Map search and routes for daily use.** They run on free public servers with no guarantee. A paid or own server would be steadier.
