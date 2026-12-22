@@ -62,24 +62,29 @@ internal fun MusicSide(media: MediaSource?, grantAccess: () -> Unit, openMusic: 
         PillBtn(28, 352, 328, "Open YouTube Music", openMusic, ic = Ic.Music, primary = true)
         return@Box
     }
-    Track(st)
+    Track(media, st)
     Transport(media, st)
     UpNext(st)
 }
 
 @Composable
-private fun Track(st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
+private fun Track(media: MediaSource, st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
-    Box(Modifier.at(28, 86).size(328.dp, 144.dp), contentAlignment = Alignment.BottomStart) {
+    // the cover sent with this song (the placeholder without one, never the last song's), the title beside it: three lines of the
+    // title end above the artist, and nothing reaches the buttons below
+    Cover(st, Modifier.at(28, 86).size(COVER.dp), corner = 14)
+    Box(Modifier.at(TITLE_X, 86).size(TITLE_W.dp, 144.dp), contentAlignment = Alignment.BottomStart) {
         val title by remember { derivedStateOf { st.value?.track?.title.orEmpty() } }
-        Txt(title, 44, 46, p.text, Modifier.width(328.dp), cond, FontWeight.SemiBold, maxLines = 3)
+        Txt(title, 32, 34, p.text, Modifier.width(TITLE_W.dp), cond, FontWeight.SemiBold, maxLines = 3)
     }
     LiveTxt({ st.value?.track?.artist.orEmpty() }, 24, 28, p.dim, Modifier.at(28, 236).width(328.dp), cond, FontWeight.SemiBold)
-    SegSlider(28, 292, 328, 10, 30, frac = { st.value?.progress?.toFloat() ?: 0f })
+    // a drag sends one seek once the finger rests; a live stream takes none (MediaParts.kt)
+    val bar = rememberSeekBar(media, st)
+    SegSlider(28, 292, 328, 10, 30, frac = bar.frac, onFrac = bar.onFrac)
     LiveTxt({ MediaFmt.clock(st.value?.positionSec ?: 0) }, 19, 23, p.dim, Modifier.at(28, 314), cond, tnum = true)
     LiveTxt(
-        { MediaFmt.clock(st.value?.track?.durationSec ?: 0) }, 19, 23, p.dim, Modifier.at(206, 314).width(150.dp), cond,
+        { st.value?.track?.durationSec?.takeIf { it > 0 }?.let(MediaFmt::clock) ?: "Live" }, 19, 23, p.dim, Modifier.at(206, 314).width(150.dp), cond,
         align = TextAlign.End, tnum = true,
     )
 }
@@ -105,6 +110,9 @@ private fun UpNext(st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
     Txt(n.artist, 19, 23, p.dim, Modifier.at(28, 578).width(328.dp), maxLines = 1)
 }
 
+private const val COVER = 120
+private const val TITLE_X = 164
+private const val TITLE_W = 192
 private const val BTN_Y = 392
 private const val BTN_W = 96
 private const val BTN_H = 88

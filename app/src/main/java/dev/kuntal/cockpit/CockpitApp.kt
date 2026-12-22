@@ -556,6 +556,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         // (a refused or missing service just hides the panel)
                         val library = remember { vm.musicLibrary() }
                         val installed by vm.musicInstalled.collectAsStateWithLifecycle()
+                        // the last searches outlive the process (an ignition cycle on the unit): one store per composition of Media
+                        val recentSearches = remember { dev.kuntal.cockpit.data.RecentSearches(dev.kuntal.cockpit.source.PrefsRecentStore(ctx)) }
                         val music = remember(library, installed) {
                             MusicApp(
                                 installed = installed, library = library,
@@ -563,6 +565,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                                 onGet = { if (!tasks.openStore(TaskLauncher.YOUTUBE_MUSIC)) notice = "No app store or browser on this unit" },
                                 // as "Hey Meg, play …": YouTube Music starts it, and this screen comes back once it plays
                                 onSearch = { q -> meg.play(q)?.let { notice = it } },
+                                recent = recentSearches,
                             )
                         }
                         MediaRoute(
