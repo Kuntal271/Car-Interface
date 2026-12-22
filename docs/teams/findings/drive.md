@@ -1,9 +1,9 @@
 # Everyday drive: what a week with the app turned up
 
-Round 1, 22 Dec, on the lead branch at `f52e47a`. Every numbered finding has a test that fails for that reason, run through the real
+Rounds 1 and 2, 22 Dec, on the lead branch at `f52e47a`. Every numbered finding has a test that fails for that reason, run through the real
 MainActivity unless it says otherwise. Nothing is fixed. Nothing here has run on the head unit, on the S24 or with a real adapter.
 
-- Findings: `daily/DriveWeekTest` (14) and `daily/DriveWeekMusicTest` (4), all 18 failing.
+- Round 1 findings: `daily/DriveWeekTest` (14) and `daily/DriveWeekMusicTest` (4), all 18 failing.
 - Controls: `daily/DriveWeekControlTest` (4), all passing. The same journeys with the one thing changed that the finding is about.
 - The rig (`daily/DriveWeekRig`) puts a finished route or an arrival into `OpenNav` by reflection, as the router's answer would, because
   a test has no router. Following the route, the GPS and the screens are the app's own.
@@ -55,14 +55,43 @@ MainActivity unless it says otherwise. Nothing is fixed. Nothing here has run on
 - **Waiting cards**: the text is left-aligned under a centred title ("Nothing to show"). One for the designer.
 - **Lite's Home shows Trip A's distance twice**, in the header and in its card.
 
+## Round 2: a call, the adapter, no network, the first start, a commute by voice
+
+Test class: `daily/DriveWeekRoundTwoTest`, 10 tests: 5 fail, one per finding below, and 5 pass. Ranked by how much they hurt.
+
+| # | Journey step | Expected | What happened | Cause | Test |
+|---|---|---|---|---|---|
+| 19 | After the last turn, 650 m still to go. Both | "Your destination is ahead" | The turn card says "650 m, You have arrived" for the whole last stretch. The voice gets this right (`NavPrompts.say`) | `data/Route.kt:184` words the last step so when the router names no side of the road, and `ui/screens/SplitScreen.kt` `GuideTurn` shows it as it is | `afterTheLastTurnTheCardDoesNotSayYouHaveArrived` |
+| 20 | On a hands-free call, a tap on "Set destination". Both | "I can't listen during a call", or the button greyed out | Nothing at all. By the code the Meg button in the status bar is as dead | `voice/android/MegController.kt` `begin()` returns without a word during a call. Right for "Hey Meg", not for a tap | `duringACallSetDestinationSaysWhyNothingHappens` |
+| 21 | The microphone was refused at the start; the driver taps Meg. Lite tested, same code in both | The question, or Android's settings page | She says "Allow it once on the screen", and there is nothing on the screen to allow it with | `voice/core/Replies.kt:168`; only `MainActivity.startMeg` ever asks, at a start | `microphoneRefusedMegSaysAllowItOnTheScreenAndTheScreenOffersIt` |
+| 22 | The adapter drops at 60 km/h. Full app | "Reconnecting" | Home says "No data, tap to connect the OBD adapter" while Cockpit is already reconnecting by itself. The Drive screen shows dashes and no word, only the amber OBD dot | `ui/screens/HomeScreen.kt` `EngineColumn`: one text for never connected and for dropped | `whenTheAdapterDropsHomeSaysItIsReconnecting` |
+| 23 | "Play something", "kuch gaana bajao". Both | As "play some music" | Not in her grammar, so they go to the chat: with no network nothing plays | `voice/core/LocalGrammar.kt` | `playSomethingIsUnderstoodWithoutTheChat` (the grammar alone) |
+
+What passed:
+
+- **The commute by voice** (`aCommuteByVoiceAlone`, full app): "take me home" routes on the map, "play some music" reaches the paused player, "open
+  YouTube" and "close YouTube" go there and back with the route still up, "brightness kam karo" dims, "go back" goes Home with the
+  route still running, "stop navigation" ends it. The words are injected as if heard; no microphone or recogniser took part.
+- **Off the route with no network**: "No signal: following the last route", then a new route by itself once the network is back.
+- **The adapter coming back**: the speed returns without a tap. The adapter is a stand-in on the loopback, over the Wi-Fi source, so the
+  Bluetooth socket itself is not covered.
+- **The turn card during a call** keeps following the car. The control for 20, the same tap with no call, opens Meg.
+
+Seen or read, without a test:
+
+- With nothing playing and no session, "play some music" is answered "Playing." The code counts on Android waking the last player
+  (`data/MediaSource.kt` `reaches`); when none wakes, she has claimed a song that is not there. One for qa-voice.
+- A nine-hour night drive in Lite reads well on Home, Trips and Standby. Only a single trip over 1,000 km runs its "km" into the average.
+
 ## What was walked, and what was not
 
 - Pictures looked at: Home, the quick panel, the split screen (idle, guiding, in a tunnel), Trips, Media, Service / Diagnostics, Standby,
   Apps and Settings (Display page), and in the full app Drive, Car, Parking and Phone. All were made in day and night looks at
   1280 x 800 and the S24's 780 x 360 dp. I looked at a selection of them, mostly 1280 x 800; four at the S24 size. No text was cut off
   in those. The test's map is the sketch, not the real one.
-- Read in the code only, no journey driven yet: a call while navigating, the adapter's Bluetooth dropping, the trip through a power cut (`TripCheckpointTest`
-  has that), a long night drive.
-- Not walked: losing the network mid-route, a real first start with Android's own dialogs, anything by voice (qa-voice has it).
+- Round 2 looked at pictures of a long night in Lite (Home, Trips, Standby), the adapter gone (Home, Drive) and planning with no network. The
+  night drive was a stored trip and a Trip A put in place, not nine hours driven.
+- Read in the code only: the trip through a power cut (`TripCheckpointTest` has that).
+- Not walked: Android's own permission dialogs (a test only sees that they were asked for), a real Bluetooth link, the commute by voice in Lite.
 
-Next round: those, then each fix as it lands.
+Next round: each fix as it lands.
