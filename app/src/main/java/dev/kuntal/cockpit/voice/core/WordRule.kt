@@ -26,8 +26,15 @@ internal class WordRule<T>(val means: T, vararg needs: String, also: String = ""
         /** "is bluetooth on", "how do I", "did you": a question about it. ("is app ko" is Hindi: this app.) */
         private val ASKS = words("is are was were does did how why what when where which who kya kyun kaise kab")
 
-        /** The words of a control as the rules know them, or null when it is no request: a negation or a question. */
-        fun of(s: String): List<String>? {
+        /** The words of a control as the rules know them, or null when it is no request: a negation, a question, or a whole story. */
+        fun of(s: String): List<String>? = if (s.length > LONGEST) null else last.takeIf { it.said == s }?.words ?: read(s).also { last = Read(s, it) }
+
+        /** The sentence read last: every phrase book asks about the same one, one after the other. */
+        private class Read(val said: String, val words: List<String>?)
+        @Volatile private var last = Read("", null)
+        private const val LONGEST = 120
+
+        private fun read(s: String): List<String>? {
             val glued = GLUE.fold(HindiWords.latin(s)) { t, (rx, to) -> t.replace(rx, to) }
             val w = glued.split(' ').filter { it.isNotEmpty() }
             return w.takeUnless { it.isEmpty() || it.any { x -> x in NOT } || (it.first() in ASKS && it.getOrNull(1) !in HINDI_THIS) || it.last() == "kya" }

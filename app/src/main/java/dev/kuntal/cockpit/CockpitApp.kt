@@ -161,6 +161,7 @@ import dev.kuntal.cockpit.voice.core.ServiceItems
 import dev.kuntal.cockpit.voice.core.SplitOutcome
 import dev.kuntal.cockpit.voice.core.SplitReplies
 import dev.kuntal.cockpit.voice.core.SplitResult
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -309,7 +310,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // A drive the unit lost power in goes on without a visit to the map: the engine starts only when there is one
     LaunchedEffect(Unit) {
         if (DebugHooks.snapshot) return@LaunchedEffect
-        repeat(CLOCK_TRIES) { if (!dev.kuntal.cockpit.data.WallClock.plausible(System.currentTimeMillis())) delay(CLOCK_TRY_MS) }   // how old it is, is told by the clock
+        // how old it is, is told by the clock
+        repeat(CLOCK_TRIES) { if (!dev.kuntal.cockpit.data.WallClock.plausible(System.currentTimeMillis())) delay(CLOCK_TRY_MS) }
         val to = withContext(Dispatchers.IO) { OpenMaps.unfinished(ctx) }
         if (to != null && openMaps.value.nav.state.value != NavState.Idle) notice = "Carrying on to ${to.name}"
     }
@@ -652,7 +654,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Split -> SplitScreen(
                         splitMap.value, data.media, night = nightColours, grantAccess = grantMediaAccess,
                         askDestination = { if (!meg.askDestination()) meg.begin() },
-                    ) { if (!tasks.showApp(TaskLauncher.YOUTUBE_MUSIC)) notice = "Couldn't open YouTube Music" }
+                    ) {
+                        val got = tasks.isInstalled(TaskLauncher.YOUTUBE_MUSIC)
+                        if (!got) tasks.openStore(TaskLauncher.YOUTUBE_MUSIC) else if (!tasks.showApp(TaskLauncher.YOUTUBE_MUSIC)) notice = "Couldn't open YouTube Music"
+                    }
                     Dest.Boot -> BootScreen { leaveBoot(returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home) }
                     Dest.Standby -> StandbyScreen(state, canbox, lastTripKm(data)) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
                     else -> NotYet(screen) { home(key = true) }

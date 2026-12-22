@@ -19,6 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.PillBtn
@@ -65,7 +68,9 @@ object FrontAccess {
 fun FrontAccessCard(onAllow: () -> Unit, onLater: () -> Unit, onExpire: () -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val expire by rememberUpdatedState(onExpire)
-    LaunchedEffect(Unit) { delay(FrontAccess.offerMs); expire() }
+    // counted only while Cockpit is on screen: the song that raised the offer covers it at once
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { delay(FrontAccess.offerMs); expire() } }
     Box(modifier.at(CARD_X, CARD_Y).size(CARD_W.dp, CARD_H.dp).card().clickable(remember { MutableInteractionSource() }, null) {}) {
         Icon(Ic.Mic, 32, p.cyan, Modifier.at(24, 22))
         Txt("Let Meg bring Cockpit to the front", 26, 32, p.text, Modifier.at(72, 20).width(560.dp), CockpitFonts.Condensed, FontWeight.SemiBold)

@@ -71,6 +71,7 @@ import java.time.ZoneId
 
 private const val NEEDS_ADAPTER = "Trips are recorded while the app is connected to the car's OBD adapter and the car moves."
 private const val NEEDS_GPS = "Drives are recorded by the GPS. Open Cockpit when you set off: it goes on behind Maps and your music."
+private const val NONE_THIS_WEEK = "No drives this week"
 
 private enum class TripFilter(val label: String) { All("All"), Week("Week") }
 
@@ -125,7 +126,8 @@ fun TripsScreen(
         SinceFillUp(fuel.kmSinceLast, u, fuelView) { fuelView = !fuelView; armed = false }
 
         if (shown.isEmpty()) {
-            WaitingCard(24, 286, 470, 490, Ic.Route, "No trips yet", if (st.carData) NEEDS_ADAPTER else NEEDS_GPS)
+            WaitingCard(24, 286, 470, 490, Ic.Route, if (all.isEmpty()) "No trips yet" else NONE_THIS_WEEK,
+                if (all.isNotEmpty()) "Tap All for the earlier ones." else if (st.carData) NEEDS_ADAPTER else NEEDS_GPS)
         } else {
             LazyColumn(Modifier.at(32, 292).size(454.dp, 478.dp)) {
                 itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
@@ -161,7 +163,10 @@ fun TripsScreen(
         }, onExportAll = { onNotice(onExport(shown)) })
         else {
             // the full height of the column, as the trip card it stands in for; it says what will be here, not "nothing"
-            WaitingCard(518, 80, 626, 696, Ic.Gauge, "Your first drive", "Its distance, time, speeds and drive score show here when it ends.")
+            WaitingCard(
+                518, 80, 626, 696, Ic.Gauge, if (all.isEmpty()) "Your first drive" else NONE_THIS_WEEK,
+                "Its distance, time, speeds and drive score show here when it ends.",
+            )
         }
     }
 }

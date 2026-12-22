@@ -168,6 +168,33 @@ class DailyNoBlockerTest {
         assertTrue("and she is back in Cockpit", r.waitFor(WAIT_MS) { "Listening" in r.texts() })
     }
 
+    private fun controller(r: DailyRig) = MonkeyHarness::class.java.getDeclaredField("controller").apply { isAccessible = true }
+        .get(r.m) as org.robolectric.android.controller.ActivityController<*>
+
+    /** The offer is raised by a song that covers Cockpit: its clock must not run out behind that app (architect's review). */
+    @Test fun theOfferWaitsForTheDriverToComeBack() {
+        FrontAccess.offerMs = SHORT_OFFER_MS
+        val r = rig()
+        UiStarts.blocked.value = true; r.m.idle(DailyRig.SETTLE)             // the song starts, Cockpit still in front
+        assertTrue("control: offered", OFFER in r.texts())
+        controller(r).pause().stop(); r.m.idle(DailyRig.SETTLE)             // YouTube Music covers it
+        r.pumpRealTime(SHORT_OFFER_MS * 2)
+        controller(r).restart().start().resume(); r.m.idle(DailyRig.SETTLE)
+        assertTrue("back in Cockpit the offer is still there", OFFER in r.texts())
+    }
+
+    @Test fun aWeekWithNoDrivesIsNotTheFirstDrive() {
+        SettingsStore.get(app).update { Settings(spokenAlerts = false, demoData = false) }
+        val r = DailyRig(MonkeyHarness(0).also { harnesses += it }).also { it.m.start("Trips") }
+        val then = System.currentTimeMillis() - 40 * 86_400_000L
+        val d = androidx.lifecycle.ViewModelProvider(r.m.activity)[dev.kuntal.cockpit.CockpitViewModel::class.java].data.value
+        d.trips.add(dev.kuntal.cockpit.data.TripRecord(then, then, then + 1_800_000, 12.0, 30.0, 70.0, null, null, emptyList(), emptyList()))
+        r.m.idle(DailyRig.SETTLE)
+        r.tapText("Week")
+        assertFalse("one drive recorded, none this week: ${r.texts()}", "Your first drive" in r.texts())
+        d.trips.delete(then)
+    }
+
     private companion object {
         const val FREEFORM = "enable_freeform_support"
         const val WINDOWING_MODE = "android.activity.windowingMode"     // ActivityOptions.KEY_LAUNCH_WINDOWING_MODE (hidden)

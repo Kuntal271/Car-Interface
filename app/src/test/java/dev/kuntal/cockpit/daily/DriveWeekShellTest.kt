@@ -3,6 +3,8 @@ package dev.kuntal.cockpit.daily
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.SourceKind
@@ -77,6 +79,9 @@ class DriveWeekShellTest : DriveWeekRig() {
     @Test fun openYouTubeMusicOpensYouTubeMusic() {
         access(true)
         YtmFixtures.install(app, YtmFixtures.YTM, "YouTube Music")
+        val main = ComponentName(YtmFixtures.YTM, "Main")
+        shadowOf(app.packageManager).addActivityIfNotPresent(main)
+        shadowOf(app.packageManager).addIntentFilterForActivity(main, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
         val d = drive("Split")
         assertTrue("${d.texts()}", d.waitFor { d.has("Open YouTube Music") })
         generateSequence { shadowOf(app).nextStartedActivity }.count()

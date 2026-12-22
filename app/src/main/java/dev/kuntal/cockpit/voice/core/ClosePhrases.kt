@@ -37,7 +37,7 @@ object ClosePhrases {
     /** Another command, another sentence, or a part of one. */
     private val OTHER = WordRule.words(
         "play navigate find search text tell remember open who what want doesn't and then aur phir or while when at because baje shop bank mall road " +
-            "raasta friend kab hogi hoga dukaan phone to for lagao bajao chalo karke chat apps aid wake",
+            "raasta friend me here kab hogi hoga dukaan phone to for lagao bajao chalo karke chat apps aid wake",
     )
     private const val MAX_NAME = 3
 

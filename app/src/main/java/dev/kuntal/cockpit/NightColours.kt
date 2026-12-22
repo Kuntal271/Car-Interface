@@ -8,11 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
+import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.DayNight
 import dev.kuntal.cockpit.data.Headlights
 import dev.kuntal.cockpit.data.NightLook
 import dev.kuntal.cockpit.data.Place
-import dev.kuntal.vehicle.CanboxState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -30,7 +30,10 @@ import java.time.ZonedDateTime
  * last composition told Meg "already on" about colours that were off.
  */
 internal class NightColours(
-    private val settings: SettingsStore, private val headlights: () -> Headlights?, private val flipped: MutableState<String?>, private val say: (String) -> Unit,
+    private val settings: SettingsStore,
+    private val headlights: () -> Headlights?,
+    private val flipped: MutableState<String?>,
+    private val say: (String) -> Unit,
 ) {
     val shown: MutableState<Boolean> = mutableStateOf(now())
 
@@ -84,7 +87,6 @@ internal fun rememberNightColours(settings: SettingsStore, canbox: State<CanboxS
 
 private const val NIGHT_CHECK_MS = 30_000L
 
-
 /** What the Night tile says when it overrides an automatic look, so the driver knows it will not stay that way. */
 private fun nightNotice(look: NightLook, night: Boolean, overridden: Boolean): String {
     val colours = if (night) "Night colours" else "Day colours"
@@ -92,4 +94,3 @@ private fun nightNotice(look: NightLook, night: Boolean, overridden: Boolean): S
     val until = when { look == NightLook.Headlights -> "the headlights change"; night -> "sunset"; else -> "sunrise" }
     return "$colours until $until"
 }
-
