@@ -72,11 +72,19 @@ data class HomeLayout(
         val DEFAULT_TILES = listOf(HomeTile.Maps, HomeTile.Radio, HomeTile.Climate)
         val DEFAULT_LINKS = listOf(HomeLink.Trips, HomeLink.Parking, HomeLink.Diagnose, HomeLink.Sound, HomeLink.DashCam).map { it.name }
         val DEFAULT_VITALS = listOf(HomeVital.Coolant, HomeVital.EngineLoad)
-        /** Cockpit Lite's Home: what works with no car data. The right side is fixed there (speed, trip, mileage, service, drive score). */
+        /**
+         * Cockpit Lite's Home: what works with no car data. The right side is fixed there (speed, trip, mileage, service, drive score).
+         * The shortcuts are what the dock does not already have (Trips, Media, Phone and Settings are in Lite's dock): the service
+         * dates, and the apps a phone in India usually has. One that is missing says so ("Not installed") and its tap picks another.
+         */
         private val LITE = HomeLayout(
             tiles = listOf(HomeTile.Maps, HomeTile.SideBySide, HomeTile.LastTrip),
-            links = listOf(HomeLink.Trips, HomeLink.Diagnose, HomeLink.Media, HomeLink.Phone, HomeLink.Settings).map { it.name },
+            links = listOf(HomeLink.Diagnose.name, APP + YOUTUBE_MUSIC, APP + GOOGLE_MAPS, APP + YOUTUBE, APP + WHATSAPP),
         )
+        private const val YOUTUBE_MUSIC = "com.google.android.apps.youtube.music"
+        private const val GOOGLE_MAPS = "com.google.android.apps.maps"
+        private const val YOUTUBE = "com.google.android.youtube"
+        private const val WHATSAPP = "com.whatsapp"
         private val CAR = HomeLayout()
 
         /** The layout a new install has, and "Original layout" puts back. */
@@ -145,11 +153,18 @@ object HomeTiles {
         }
     }
 
+    /** A mileage needs two fills: after the first one the tile says it was logged (not "No fill-ups yet") and what makes the figure. */
     fun mileage(stats: FuelStats?): Shortcut {
         val k = stats?.kmPerL ?: stats?.lastKmPerL
-        return if (k == null) Shortcut(Fmt.DASH, "km/L", "No fill-ups yet", "Log one in Trips")
-        else Shortcut(Fmt.dec(k, 1), "km/L", if (stats?.kmPerL != null) "Average" else "Last tank", "From ${stats?.fills ?: 0} fill-ups")
+        val fills = stats?.fills ?: 0
+        return when {
+            k != null -> Shortcut(Fmt.dec(k, 1), "km/L", if (stats?.kmPerL != null) "Average" else "Last tank", "From ${fillUps(fills)}")
+            fills > 0 -> Shortcut(Fmt.DASH, "km/L", "${fillUps(fills)} logged", "Next gives km/L")
+            else -> Shortcut(Fmt.DASH, "km/L", "No fill-ups yet", "Log one in Trips")
+        }
     }
+
+    private fun fillUps(n: Int) = if (n == 1) "1 fill-up" else "$n fill-ups"
 
     fun lastTrip(t: TripRecord?, nowMs: Long, zone: java.time.ZoneId, u: SpeedUnit): Shortcut =
         if (t == null) Shortcut(Fmt.DASH, if (u == SpeedUnit.KMH) "km" else "mi", "No trips yet", "Start driving")

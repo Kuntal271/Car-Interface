@@ -39,6 +39,7 @@ class HomeTileFitTest {
             HomeTiles.service(emptyList()),
             HomeTiles.service(listOf(ServiceLine(ServiceItems.OIL, DueState.Ok, 4000, 200))),
             HomeTiles.mileage(null),
+            HomeTiles.mileage(dev.kuntal.cockpit.data.FuelStats(null, null, null, 0, 0.0, null, null, 1)),      // the first fill
             HomeTiles.lastTrip(null, 0, zone, SpeedUnit.KMH),
             HomeTiles.driveScore(emptyList(), 0, zone),
             HomeTiles.sideBySide(null, null), HomeTiles.sideBySide("Spotify", "Waze"), HomeTiles.sideBySide("Spotify", "Google Maps"),

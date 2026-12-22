@@ -34,6 +34,8 @@ data class HomeContent(
     val climate: Shortcut,
     /** The other tiles (Service, Mileage, Last trip, Side by side), filled in by the app when Home shows one of them. */
     val extra: Map<HomeTile, Shortcut> = emptyMap(),
+    /** Cockpit may not see the players (no notification access): the media card asks for it instead of "Nothing playing". */
+    val mediaAccess: Boolean = false,
 ) {
     /**
      * What [t] shows. A tile whose figures are still being read says "Loading" (its icon label already names it). With [demo] on, the
@@ -79,6 +81,25 @@ data class HomeContent(
             )
             return base.copy(media = media ?: base.media, climate = climate)
         }
+
+        /**
+         * The Maps tile while a route runs: on the open map ([nav]) the place and the minutes left, else Google Maps' own turn
+         * ([guide], read from its notification). Null when nothing is driven to: the tile keeps "Where to?". Home used to ask
+         * "Where to?" on the way to the place it was guiding to.
+         */
+        fun routeTile(nav: NavState?, guide: NavGuide?): Shortcut? = when (nav) {
+            is NavState.Guiding -> Shortcut(
+                value = nav.progress?.let { Fmt.whole(Math.ceil(it.leftS / SECONDS_PER_MIN)) } ?: "Route",
+                unit = nav.progress?.let { "min" },
+                title = nav.route.to.name,
+                subtitle = when { nav.rerouting -> "Finding a new route"; nav.offline -> "No signal, following the route"; else -> "On the way" },
+                accent = true,
+            )
+            is NavState.Planning -> Shortcut("Route", null, nav.to.name, if (nav.waitingForGps) "Waiting for GPS" else "Finding the route", accent = true)
+            else -> guide?.let { g -> Shortcut(g.distance ?: "Maps", null, g.instruction, g.eta ?: "Google Maps", accent = true) }
+        }
+
+        private const val SECONDS_PER_MIN = 60.0
 
         /** The design mock-up's values, used only by snapshot mode for pixel comparison. */
         val DEMO = HomeContent(

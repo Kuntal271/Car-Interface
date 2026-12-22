@@ -15,6 +15,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -88,6 +90,8 @@ sealed interface HomeAction {
     data object Split : HomeAction
     /** "Edit Home": Settings > Home. */
     data object Edit : HomeAction
+    /** Android's notification-access page: without it Cockpit cannot see what plays (Home says so instead of "Nothing playing"). */
+    data object AllowMedia : HomeAction
 }
 
 /**
@@ -128,7 +132,7 @@ fun HomeScreen(
                 Txt("Cockpit", 34, 34, p.text, Modifier.baselineAt(62, 113), cond, FontWeight.SemiBold)
             }
 
-            MediaCard(m, openMedia, onPrev, onPlayPause, onNext)
+            MediaCard(m, openMedia, onPrev, onPlayPause, onNext, allowMedia = { onAction(HomeAction.AllowMedia) }.takeIf { content.mediaAccess })
 
             // the three tiles, the five shortcuts and the two readings are the owner's choice (Settings > Home)
             val demo = st.demoData
@@ -155,11 +159,10 @@ fun HomeScreen(
         // Live layer: only values that change with telemetry. A sample re-records this node and nothing else.
         Layer {
             MediaProgress(m, elapsed)
-            BaselineRow(x = 704, baseline = 107, gap = 4, alignEnd = true) {
-                val source = { v: VehicleUiState -> if (st.carData) HomeParts.engineText(v.link, v.sample?.rpm) else HomeParts.gpsText(v.link) }
-                LiveTxt({ source(s.value) + " \u00B7 Trip A" }, 19, 21, p.dim)
+            if (st.carData) BaselineRow(x = 704, baseline = 107, gap = 4, alignEnd = true) {
+                LiveTxt({ HomeParts.engineText(s.value.link, s.value.sample?.rpm) + " \u00B7 Trip A" }, 19, 21, p.dim)
                 LiveTxt({ Fmt.distance(s.value.trip.distanceKm, u) + (if (u == SpeedUnit.KMH) " km" else " mi") }, 19, 21, p.text, weight = FontWeight.SemiBold)
-            }
+            } else LiteGreeting()
 
             if (st.carData) {
                 EngineColumn(s)
@@ -364,13 +367,27 @@ private fun Layer(content: @Composable () -> Unit) {
 
 /** The media card. Static: it changes only with the track or play / pause, never with the position. */
 @Composable
-private fun MediaCard(m: NowPlaying?, openMedia: () -> Unit, onPrev: (() -> Unit)?, onPlayPause: (() -> Unit)?, onNext: (() -> Unit)?) {
+private fun MediaCard(
+    m: NowPlaying?, openMedia: () -> Unit, onPrev: (() -> Unit)?, onPlayPause: (() -> Unit)?, onNext: (() -> Unit)?, allowMedia: (() -> Unit)?,
+) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.at(24, 132).size(680.dp, 310.dp).card())
-        if (m == null) NothingPlaying(openMedia)
+        if (m == null && allowMedia != null) MusicAccess(allowMedia)
+        else if (m == null) NothingPlaying(openMedia)
         else PlayingCard(m, openMedia, onPrev ?: openMedia, onPlayPause ?: openMedia, onNext ?: openMedia)
     }
 }
+
+/** Cockpit Lite's header: a greeting for the time of day, looked at once a minute (India's hour starts at :30 UTC). */
+@Composable
+private fun LiteGreeting() {
+    val hour by produceState(java.time.LocalTime.now().hour) {
+        while (true) { delay(MINUTE_MS); value = java.time.LocalTime.now().hour }       // the same hour recomposes nothing
+    }
+    BaselineRow(x = 704, baseline = 107, gap = 4, alignEnd = true) { Txt(HomeParts.greeting(hour), 19, 21, LocalPalette.current.dim) }
+}
+
+private const val MINUTE_MS = 60_000L
 
 /** Nothing to control: no times, no dead transport, one clear next step. */
 @Composable
@@ -387,6 +404,28 @@ private fun NothingPlaying(openMedia: () -> Unit) {
         ) {
             Icon(Ic.Music, 32, p.onAccent)
             Txt("Open Media", 26, 30, p.onAccent, family = cond, weight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/**
+ * Without notification access Cockpit cannot see any player, so "Nothing playing" may be false (a song plays on the phone's own
+ * app): it says what is missing, as Media and the split screen do, and the button opens Android's page for it.
+ */
+@Composable
+private fun MusicAccess(allow: () -> Unit) {
+    val p = LocalPalette.current
+    val cond = CockpitFonts.Condensed
+    Box(Modifier.fillMaxSize()) {
+        AlbumArt(Modifier.at(44, 152).size(270.dp).graphicsLayer { alpha = .35f })
+        Txt("Allow music access", 44, 48, p.text, Modifier.width(346.dp).baselineAt(338, 220), cond, FontWeight.SemiBold, maxLines = 2)
+        Txt("To show and control what plays", 24, 28, p.dim, Modifier.width(346.dp).baselineAt(338, 300), cond, FontWeight.SemiBold)
+        Row(
+            Modifier.at(338, 342).size(346.dp, 80.dp).roundBtn(primary = true).tap(allow),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Ic.Key, 32, p.onAccent)
+            Txt("Allow access", 26, 30, p.onAccent, family = cond, weight = FontWeight.SemiBold)
         }
     }
 }
