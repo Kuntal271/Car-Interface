@@ -48,6 +48,8 @@ import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.NetFail
+import dev.kuntal.cockpit.data.SpeedNow
+import dev.kuntal.cockpit.data.SpeedRead
 import dev.kuntal.cockpit.data.Route
 import dev.kuntal.cockpit.data.RouteProgress
 import dev.kuntal.cockpit.data.RouteWords
@@ -139,6 +141,10 @@ class SplitMap(
     val openMaps: () -> Unit,
     val voiceMuted: StateFlow<Boolean> = MutableStateFlow(false),
     val toggleVoice: () -> Unit = {},
+    /** The car's speed now (team maps' item 3): the shell's reading, adapter or GPS ([SpeedNow]); the map shows it, large. */
+    val speed: () -> SpeedRead = { SpeedNow.read() },
+    /** Moves on with every new GPS fix: the speed is read again at once. */
+    val speedChanges: StateFlow<Long> = SpeedNow.changes,
 ) {
     val camera = MapCamera()
 }
@@ -234,6 +240,7 @@ private fun Chrome(
             else -> 0
         }
         Notes(m, nav, g, fix, loc.allowed && loc.enabled, 16 + cardH + 8)
+        SpeedBadge(m)
         BottomBar(m, nav, fix, g)
         if (!loc.allowed) LocationAsk(m.location.ask) else if (!loc.enabled) LocationOff(m.location.openSettings)
     }

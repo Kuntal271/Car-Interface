@@ -66,4 +66,31 @@ class SpeedPickTest {
             ScriptDriver(speed = null)).run("what is on the screen")
         assertEquals(ScreenWhy.ANSWERED, allowed.why)
     }
+
+    /** Item 3: what the map shows. A dash (null) once nothing is fresh, never the last value; never the simulator's. */
+    @Test fun theMapShowsTheAdaptersOrTheGpsSpeedNeverTheSimulators() {
+        assertEquals(40.0, SpeedPick.onMap(pick(gps = 40 / 3.6, gpsAge = 500))!!, 1e-9)
+        assertEquals(35.0, SpeedPick.onMap(pick(car = 35.0, carAge = 100, gps = 10.0, gpsAge = 100))!!, 0.0)
+        assertNull(SpeedPick.onMap(pick(sim = 60.0)))
+        assertNull("5 s after the last fix: a dash", SpeedPick.onMap(pick(gps = 11.0, gpsAge = SpeedPick.FRESH_MS + 1, sim = 60.0)))
+        assertEquals("a parked GPS's 2 km/h is a standstill", 0.0, SpeedPick.onMap(pick(gps = 0.6, gpsAge = 100))!!, 0.0)
+        assertEquals(3.6, SpeedPick.onMap(pick(gps = 1.0, gpsAge = 100))!!, 1e-9)
+    }
+
+    /** Item 3: the badge sits above the bottom row in every state, clear of the trip bar, Google Maps, the zoom row and the credits. */
+    @Test fun theSpeedBadgeIsClearOfTheBottomRow() {
+        val h = 696; val btn = 56
+        val bottomY = h - 48 - btn
+        val badge = Rect(16, dev.kuntal.cockpit.ui.screens.SPEED_Y, dev.kuntal.cockpit.ui.screens.SPEED_W, dev.kuntal.cockpit.ui.screens.SPEED_H)
+        val others = mapOf(
+            "trip bar" to Rect(16, bottomY - 4, 480, 64), "Google Maps" to Rect(16, bottomY, 210, btn),
+            "zoom" to Rect(720 - 16 - 2 * btn - 12, bottomY, 2 * btn + 12, btn), "Recentre" to Rect(720 - 16 - 176, bottomY - btn - 12, 176, btn),
+            "attribution" to Rect(0, h - 32, 720, 20), "location card" to Rect(720 / 2 - 250, h / 2 - 100, 500, 200),
+        )
+        for ((name, r) in others) assertEquals(name, false, badge.overlaps(r))
+    }
+
+    private data class Rect(val x: Int, val y: Int, val w: Int, val h: Int) {
+        fun overlaps(o: Rect) = x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h
+    }
 }
