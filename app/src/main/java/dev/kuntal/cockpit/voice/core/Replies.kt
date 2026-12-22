@@ -167,6 +167,9 @@ class Replies(val lang: Lang) {
     )
     /** The call is not placed by itself (no call permission): the dialer is open with the number and waits for one tap. */
     fun dialerReady() = t("The dialer is open with the number. Tap Call.", "Dialer mein number daal diya hai. Call dabaiye.")
+    fun micAsked() = t("I need the microphone. Tap Allow on the screen.", "Mujhe microphone chahiye. Screen pe Allow dabaiye.")
+    fun micInSettings() = t("I need the microphone. Switch it on under Permissions on the page I opened.",
+        "Mujhe microphone chahiye. Jo page khula hai, usme Permissions mein on kar dijiye.")
     fun needsPermission(what: String) = t("I need permission for $what. Allow it once on the screen.", "$what ki permission chahiye. Screen pe ek baar allow kar dijiye.")
 
     // "settings/wake" (a page of Settings) is named as Settings in a reply about the screen

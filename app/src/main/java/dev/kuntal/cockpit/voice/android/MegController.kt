@@ -103,6 +103,11 @@ interface MegHost : MegCarHost {
     val soundFrom: String? get() = null
     /** Ends Google Maps' route through its navigation notification. False: none, or it cannot be reached. */
     fun endMapsRoute(): Boolean = false
+    /**
+     * The microphone was refused: Android's question for it, from the app in front. False when Android will not ask again (or the
+     * app is not in front), and Meg opens Cockpit's page in Android's settings instead.
+     */
+    fun askMicrophone(): Boolean = false
 }
 
 /**
@@ -437,7 +442,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             }
             quiet -> life.close()
             code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                life.finishWith("", Replies(questionLang).needsPermission("the microphone"), questionLang)
+                life.finishWith("", askForMicrophone(ctx, host, Replies(questionLang)), questionLang)
             else -> life.finishWith("", Replies(questionLang).couldntHear(), questionLang)       // the recogniser failed: not a grammar miss
         }
     }

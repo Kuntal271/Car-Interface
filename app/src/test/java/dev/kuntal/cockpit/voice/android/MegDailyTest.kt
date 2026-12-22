@@ -1000,6 +1000,25 @@ class MegDailyTest {
         assertEquals("\"Hey Meg\" during a call stays silent and closed", MegUi.Idle, m.ui.value)
     }
 
+    /** qa-drive round 2, item 21: the microphone refused, and the screen offers it. Android's question when the app can still ask. */
+    @Test fun microphoneRefusedTheAppAsks() {
+        val hh = object : MegHost by h { var asked = 0; override fun askMicrophone(): Boolean { asked++; return true } }
+        meg.host = hh
+        meg.begin(); idle(); ears.fail(android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS); idle()
+        assertEquals(1, hh.asked)
+        assertTrue(mouth.said.toString(), mouth.said.last().contains("Tap Allow"))
+        assertTrue("nothing else opened: $started", started.isEmpty())
+    }
+
+    /** Item 21: Android will not ask again (or no app in front): Cockpit's page in Android's settings opens, and she says where to look. */
+    @Test fun microphoneRefusedForGoodOpensTheSettingsPage() {
+        meg.begin(); idle(); ears.fail(android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS); idle()
+        val i = started.single()
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, i.action)
+        assertEquals(app.packageName, i.data?.schemeSpecificPart)
+        assertTrue(mouth.said.toString(), mouth.said.last().contains("page I opened"))
+    }
+
     /** Item 7: a call that rang and was hung up within 8 s went through. */
     @Test fun aShortCallIsNotSaidToHaveFailed() {
         var calling = false
