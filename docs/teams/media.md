@@ -193,6 +193,22 @@ Gradle's unit-test task and lint cannot run here (Maven Central 429 on the Robol
 from me; the lead runs it. Every pure test was run with JUnit's own runner: 1,056 ran, 1,047 passed. The 9 failures are
 `PaletteContrastTest`, which needs Compose on that hand-made classpath and is not touched here.
 
+## Backlog item 12: music that remembers, and a cover beside the map
+
+- **Recent searches survive a restart.** `data/RecentSearches.kt` writes the last five searches to the app's private preferences
+  (`source/PrefsRecentStore`) on every change and reads them back cleaned: blank, repeated, control-character and overlong lines
+  go. A store that throws keeps them in memory. Each row has a cross (64 px) that removes it for good.
+- **Maps & music shows the cover.** The cover moved to `ui/screens/MediaParts.kt` (`Cover`), so Media and the split screen draw it
+  by the same rules: the cover sent with this track, else the placeholder, never the last song's. It is read through a derived
+  state, so a position tick does not redraw it. A 120 px cover sits beside a 192 px title (3 lines of 32 sp end above the artist;
+  the buttons start at y 392).
+- **The split screen's song bar seeks.** `SeekBar` (also used by Media now) sends one seek once the finger rests 150 ms. The knob
+  shows the finger meanwhile, a live stream takes none, and a track change drops a pending seek. A live stream reads "Live" there
+  too, not "0:00".
+- Tests: `data/RecentSearchesTest` (6) and `ui/screens/SeekBarTest` (3), both run here and passing.
+- Unverified here: how the split screen looks with a real cover and a three-line title (no screenshot, since Robolectric cannot run
+  in this container), and a finger drag on the device.
+
 ## Still weak
 
 - Audio, device-only: how YouTube Music really ducks under our focus, the timing on real speakers, and the head unit's routing
