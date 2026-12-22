@@ -45,6 +45,9 @@ gate decides whether the tests pass.
 The guard's findings are in `findings/guard.md` on `claude/team-guard`, the drive's and the voice's likewise on their branches. A fix is done
 when the finder's own test is green.
 
+**Shown by a test, not only read** (22:42 UTC): fixes 1 and 2, three red tests of three on settings `115dd00`; the source is in
+`findings/pm.md`, for settings to take over. Item 2's "for one year" was run on car `7bbb16a`: it is read as an unreadable date.
+
 **For item 13 to be accepted:** the connection, the demo setting and the recording switch are never taken from a copy, in any direction;
 blocked apps are joined; places work at once, without a restart; and a test brings a Demo copy and a Lite copy into a unit on its own adapter.
 
