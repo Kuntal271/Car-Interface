@@ -144,11 +144,6 @@ interface MegNavigator {
      * was found but no route came). Null: Meg goes by her own rules (offline, no position, not found).
      */
     fun miss(destination: String): dev.kuntal.cockpit.voice.core.MapMiss? = null
-    /**
-     * The driver closed her while a place was being looked up: the look-up stops, its late answer reaches nobody, and nothing goes to
-     * Google Maps. A route already being guided goes on.
-     */
-    fun abandon() = Unit
 }
 
 /** What Meg can ask the car side of the app: readings, the fuel log and the service log. Every method has a "not here" default. */
