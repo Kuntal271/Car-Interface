@@ -1,0 +1,86 @@
+package dev.kuntal.cockpit.voice.android.speech
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.speech.SpeechRecognizer
+import dev.kuntal.cockpit.SettingsStore
+import dev.kuntal.cockpit.config.ApiKey
+import dev.kuntal.cockpit.config.ApiKeys
+import dev.kuntal.cockpit.voice.android.BrainClient
+import dev.kuntal.cockpit.voice.android.Ears
+import dev.kuntal.cockpit.voice.android.SpeechInput
+import dev.kuntal.cockpit.voice.core.speech.SpeechHints
+
+/**
+ * Meg's ears: the cloud recogniser when the driver chose it (Settings > Meg > Meg's ears) and it can work now ([cloudReady]), else the
+ * phone's own. When the cloud fails in the middle of a listen, the phone's recogniser goes on with the same listen, and it is given
+ * the next ones too for a while ([rest]), so a bad connection costs one sentence and not every sentence. Main thread.
+ */
+class BestEars(
+    private val phone: Ears,
+    private val cloud: CloudEars,
+    private val cloudReady: () -> Boolean,
+    private val now: () -> Long = SystemClock::elapsedRealtime,
+) : Ears {
+    private var restUntil = Long.MIN_VALUE
+
+    private val useCloud: Boolean get() = now() >= restUntil && cloudReady()
+
+    override val available: Boolean get() = useCloud || phone.available
+
+    override fun listen(onPartial: (String) -> Unit, onFinal: (String) -> Unit, onError: (Int) -> Unit) {
+        stop()
+        if (!useCloud) {
+            MicBaton.drop()                                       // the phone's recogniser opens the microphone itself
+            phone.listen(onPartial, onFinal, onError)
+            return
+        }
+        cloud.listen(EarCalls(
+            partial = onPartial,
+            done = onFinal,
+            nothing = { onError(SpeechRecognizer.ERROR_NO_MATCH) },
+            missed = { why ->
+                rest(why)
+                if (phone.available) phone.listen(onPartial, onFinal, onError) else onError(errorFor(why))
+            },
+        ))
+    }
+
+    override fun stop() { cloud.stop(); phone.stop() }
+
+    private fun rest(why: CloudMiss) {
+        restUntil = now() + when (why) {
+            CloudMiss.KeyRefused -> REST_REFUSED_MS
+            CloudMiss.Network -> REST_NETWORK_MS
+            CloudMiss.NoMic -> 0
+        }
+    }
+
+    private fun errorFor(why: CloudMiss) = if (why == CloudMiss.NoMic) SpeechRecognizer.ERROR_AUDIO else SpeechRecognizer.ERROR_NETWORK
+
+    companion object {
+        const val REST_NETWORK_MS = 60_000L
+        const val REST_REFUSED_MS = 600_000L
+
+        /** The unit's own: the wake word's microphone when it hands one over ([MicBaton]), else a new one. */
+        fun of(ctx: Context): Ears {
+            val main = Handler(Looper.getMainLooper())
+            val online = BrainClient.online(ctx)
+            val cloud = CloudEars(
+                scribe = ElevenScribe(ApiKeys.get(ApiKey.ElevenLabs).orEmpty()),
+                handedOver = MicBaton::take,
+                openMic = { RecordMic.open()?.let { OpenMic(it) } },
+                post = { main.post(it) },
+                hints = { SpeechHints.ALL },
+            )
+            return BestEars(SpeechInput(ctx), cloud, cloudReady = {
+                SettingsStore.get(ctx).flow.value.cloudEars && ApiKeys.has(ApiKey.ElevenLabs) && online() &&
+                    ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            })
+        }
+    }
+}

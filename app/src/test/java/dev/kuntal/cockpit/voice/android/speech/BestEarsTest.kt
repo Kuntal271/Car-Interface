@@ -1,0 +1,139 @@
+package dev.kuntal.cockpit.voice.android.speech
+
+import android.Manifest
+import android.app.Application
+import android.os.Looper
+import android.speech.SpeechRecognizer
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.kuntal.cockpit.SettingsStore
+import dev.kuntal.cockpit.data.Settings
+import dev.kuntal.cockpit.voice.android.Ears
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.IOException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/** Which ears listen, and how a listen passes from the cloud to the phone's recogniser without the driver doing anything. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [33])
+class BestEarsTest {
+    private class FakeMic : Mic {
+        @Volatile var closed = false
+        override fun read(buf: ShortArray): Int { Thread.sleep(1); return if (closed) 0 else buf.size }
+        override fun close() { closed = true }
+    }
+    private class FakePhone(override var available: Boolean = true) : Ears {
+        var listens = 0
+        var stops = 0
+        override fun listen(onPartial: (String) -> Unit, onFinal: (String) -> Unit, onError: (Int) -> Unit) { listens++; onFinal("phone heard") }
+        override fun stop() { stops++ }
+    }
+
+    private var answer: () -> Transcript = { Transcript("next song", 100) }
+    private val scribe = object : Scribe {
+        override fun write(wav: ByteArray, hints: List<String>, first: Boolean) = answer()
+        override fun cancel() = Unit
+    }
+    private val main = LinkedBlockingQueue<Runnable>()
+    private val phone = FakePhone()
+    private var ready = true
+    private var clock = 0L
+    private var micWorks = true
+    private val ears = BestEars(phone, CloudEars(scribe, MicBaton::take, { if (micWorks) OpenMic(FakeMic()) else null }, { main.put(it) }), { ready }, { clock })
+    private val heard = mutableListOf<String>()
+
+    private fun listen(): String {
+        heard.clear()
+        ears.listen({}, { heard += it }, { heard += "error $it" })
+        while (heard.isEmpty()) main.poll(5, TimeUnit.SECONDS)?.run() ?: throw AssertionError("nothing came")
+        return heard.single()
+    }
+
+    @After fun tearDown() { ears.stop(); MicBaton.drop() }
+
+    @Test fun theCloudListensWhenItCan() { assertEquals("next song", listen()); assertEquals(0, phone.listens) }
+
+    @Test fun thePhoneListensWhenTheCloudCannot() { ready = false; assertEquals("phone heard", listen()) }
+
+    @Test fun aLostConnectionGoesOnWithThePhoneAndRestsAMinute() {
+        answer = { throw IOException("no route") }
+        assertEquals("phone heard", listen())
+        answer = { Transcript("next song", 100) }
+        clock = BestEars.REST_NETWORK_MS - 1
+        assertEquals("phone heard", listen())
+        clock = BestEars.REST_NETWORK_MS
+        assertEquals("next song", listen())
+    }
+
+    @Test fun aRefusedKeyRestsLonger() {
+        answer = { throw KeyRefused("http 401") }
+        assertEquals("phone heard", listen())
+        clock = BestEars.REST_NETWORK_MS * 2
+        assertEquals("phone heard", listen())
+        assertEquals(2, phone.listens)
+    }
+
+    @Test fun noRecogniserOnThePhoneIsAnErrorNotSilence() {
+        phone.available = false
+        answer = { throw IOException() }
+        assertEquals("error ${SpeechRecognizer.ERROR_NETWORK}", listen())
+        assertFalse("nothing to listen with until the cloud is tried again", ears.available)
+        clock = BestEars.REST_NETWORK_MS
+        assertTrue(ears.available)
+    }
+
+    @Test fun silenceIsReportedAsThePhoneReportsIt() {
+        answer = { Transcript("", 0) }
+        assertEquals("error ${SpeechRecognizer.ERROR_NO_MATCH}", listen())
+    }
+
+    /** The wake word's microphone: used by the cloud, and closed before the phone's recogniser opens its own. One owner at a time. */
+    @Test fun theHandedMicrophoneIsUsedOrClosedNeverLeftOpen() {
+        val handed = FakeMic()
+        micWorks = false                                         // only the handed one can work
+        MicBaton.offer(OpenMic(handed, ShortArray(1_600)))
+        assertEquals("next song", listen())
+        assertTrue(handed.closed)
+        ready = false
+        val second = FakeMic()
+        MicBaton.offer(OpenMic(second))
+        listen()
+        assertTrue(second.closed)
+        assertNull(MicBaton.take())
+    }
+
+    @Test fun anUntakenMicrophoneIsClosedByTheNextOne() {
+        val a = FakeMic()
+        MicBaton.offer(OpenMic(a))
+        MicBaton.offer(OpenMic(FakeMic()))
+        assertTrue(a.closed)
+    }
+
+    /** Off until the driver turns it on: then, and only then, does the sound of a sentence leave the unit. */
+    @Test fun theCloudIsAChoiceThatIsKept() {
+        assertFalse(Settings().cloudEars)
+        assertTrue(Settings.fromMap(Settings(cloudEars = true).toMap()).cloudEars)
+        assertFalse(Settings.fromMap(mapOf("ears" to "nonsense")).cloudEars)
+    }
+
+    /** The unit's own ears with the setting off: Android's recogniser is started, no microphone of ours. */
+    @Test fun withTheSettingOffAndroidsRecogniserListens() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        assertFalse(SettingsStore.get(app).flow.value.cloudEars)
+        val e = BestEars.of(app)
+        e.listen({}, {}, {})
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(org.robolectric.shadows.ShadowSpeechRecognizer.getLatestSpeechRecognizer() != null)
+        e.stop()
+    }
+}

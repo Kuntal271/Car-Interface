@@ -1,0 +1,78 @@
+package dev.kuntal.cockpit.voice.core.speech
+
+import dev.kuntal.cockpit.voice.core.speech.SentenceEnd.Next
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** When a sentence is over, from answers as they came in the bench: (words, end of the last word, length of the audio), in ms. */
+class SentenceEndTest {
+    private fun hear(vararg h: Heard, startMs: Int = 0): List<Next> = SentenceEnd(startMs).let { e -> h.map(e::hear) }
+
+    @Test fun aNamedPlaceWaitsForMoreAndThenEnds() {
+        val said = "Navigate to Indiranagar."
+        val r = hear(Heard("Navigate", 760, 800), Heard("Navigate to", 1_280, 1_400), Heard(said, 1_820, 2_000), Heard(said, 1_820, 2_600), Heard(said, 1_820, 3_400))
+        assertEquals(Next.At(1_400), r[0])
+        assertEquals(Next.At(2_600), r[2])
+        assertEquals("asked again when it can end: 1.4 s after the last word", Next.At(3_220), r[3])
+        assertEquals(Next.Done(said), r[4])
+    }
+
+    @Test fun aWholeCommandDoesNotWaitLong() {
+        assertEquals(Next.Done("Next song."), hear(Heard("Next song.", 900, 1_000), Heard("Next song.", 900, 1_820)).last())
+        assertTrue(SentenceEnd.waitMs("volume 12") < SentenceEnd.waitMs("navigate to MG Road"))
+    }
+
+    @Test fun halfASentenceWaitsForTheRest() {
+        listOf("Set the destination to", "Set the destination too.", "Call", "mujhe jaana hai", "Rahul ko", "Tell Priyanka", "play song").forEach {
+            assertEquals(it, SentenceEnd.UNFINISHED_MS, SentenceEnd.waitMs(it))
+        }
+        assertEquals("two words that mean nothing yet", SentenceEnd.SCRAP_MS, SentenceEnd.waitMs("Rahul go"))
+        assertEquals("a yes is an answer", SentenceEnd.OPEN_MS, SentenceEnd.waitMs("haan"))
+    }
+
+    /** Noise made the recogniser stretch the last word on and on: the same words, heard again long enough later, are the sentence. */
+    @Test fun aStretchedLastWordDoesNotKeepHerWaiting() {
+        val s = "Go back 10 seconds."
+        assertEquals(Next.Done(s), hear(Heard(s, 1_900, 2_000), Heard(s, 2_500, 2_600), Heard(s, 3_100, 3_200)).last())
+    }
+
+    @Test fun newWordsStartTheWaitAgain() {
+        val r = hear(Heard("Navigate to the airport", 1_500, 1_600), Heard("Navigate to the airport and call Rahul", 2_700, 2_800))
+        assertEquals(Next.At(3_400), r[1])
+    }
+
+    @Test fun nobodyTalkingEndsWithoutWords() {
+        assertEquals(Next.Nothing, hear(Heard("", 0, 6_000)).last())
+        assertEquals("counted from when she was called", Next.At(7_000), hear(Heard("", 0, 6_400), startMs = 1_600).last())
+    }
+
+    @Test fun aSentenceThatNeverEndsIsUsedAtTheLimit() {
+        assertEquals(Next.Done("and then and"), hear(Heard("and then and", 24_990, 25_000)).last())
+    }
+
+    @Test fun onlyAFinishedSentenceIsUsedWhenTheServiceIsLost() {
+        assertTrue(SentenceEnd.usable(Heard("Next song", 900, 1_400)))
+        assertTrue(!SentenceEnd.usable(Heard("Next song", 900, 1_000)))            // she may still be talking
+        assertTrue(!SentenceEnd.usable(Heard("Navigate to", 900, 2_000)))
+        assertTrue(!SentenceEnd.usable(Heard("", 0, 2_000)))
+    }
+
+    /** Whatever comes, the next question is about more audio than the last, so the asking always ends. */
+    @Test fun alwaysMovesForward() {
+        val rnd = java.util.Random(3)
+        val words = listOf("", "call", "next song", "navigate to the", "गाना", "play kesariya", "haan")
+        repeat(2_000) {
+            val e = SentenceEnd()
+            var at = SentenceEnd.FIRST_MS
+            var rounds = 0
+            while (true) {
+                val n = e.hear(Heard(words[rnd.nextInt(words.size)], rnd.nextInt(at + 500), at))
+                if (n !is Next.At) break
+                assertTrue(n.audioMs > at)
+                at = n.audioMs
+                assertTrue(++rounds < 200)
+            }
+        }
+    }
+}

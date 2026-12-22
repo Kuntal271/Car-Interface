@@ -74,6 +74,8 @@ data class Settings(
     val megRoutines: Boolean = true,           // Meg offers the route when the driver usually leaves for a place
     val wakePhrases: Set<String> = WakePhrases.DEFAULT,  // which phrases wake her (Settings > Wake phrases)
     val megVoice: String = CloudVoices.DEFAULT, // her voice: an ElevenLabs voice (needs a key) or "phone"
+    /** Her ears: the cloud recogniser (ElevenLabs, which then gets the sound of each sentence said to her), or the phone's own. */
+    val cloudEars: Boolean = false,
     val spokenAlerts: Boolean = true,          // Meg says engine hot, battery not charging, fuel low and new fault codes out loud
     val splitLeft: String = SPLIT_LEFT,        // the last "side by side" pair (Apps > Side by side, or "Hey Meg, split screen"): packages
     val splitRight: String = SPLIT_RIGHT,
@@ -146,6 +148,7 @@ data class Settings(
         "demoData" to demoData.toString(), "bootSplash" to bootSplash.toString(), "standbyMin" to standbyMin.toString(),
         "record" to recordSessions.toString(), "videoWindow" to musicInWindow.toString(), "alerts" to spokenAlerts.toString(),
         "routines" to megRoutines.toString(), "voice" to megVoice, "wake" to WakePhrases.text(wakePhrases), "chat" to megChat.toString(),
+        "ears" to cloudEars.toString(),
         "splitL" to splitLeft, "splitR" to splitRight, "nightLook" to nightLook.name,
         "homeTiles" to home.tilesText(), "homeLinks" to home.linksText(), "homeVitals" to home.vitalsText(),
         "engineStyle" to engineStyle.name, "engineVol" to engineVolume.toString(),
@@ -227,6 +230,7 @@ data class Settings(
                 megRoutines = m.bool("routines", d.megRoutines),
                 megChat = m.bool("chat", d.megChat),
                 megVoice = m.text("voice", d.megVoice),
+                cloudEars = m.bool("ears", d.cloudEars),
                 wakePhrases = WakePhrases.parse(m["wake"]),
                 splitLeft = m["splitL"]?.takeIf { it.isNotBlank() } ?: d.splitLeft,
                 splitRight = m["splitR"]?.takeIf { it.isNotBlank() } ?: d.splitRight,

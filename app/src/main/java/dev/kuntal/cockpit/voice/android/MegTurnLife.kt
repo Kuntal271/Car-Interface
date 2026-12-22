@@ -38,7 +38,7 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
     val settings: SettingsStore = SettingsStore.get(ctx)
     val voices = MegVoiceChoice(settings)
     val cloudSpeaker by lazy { MegSpeaker(ctx, voices::cloudVoice, voices::said) }
-    val speech: Ears = parts.ears ?: SpeechInput(ctx)
+    val speech: Ears = parts.ears ?: dev.kuntal.cockpit.voice.android.speech.BestEars.of(ctx)
     val speaker: Mouth = parts.mouth ?: cloudSpeaker
     val brain: Brain = parts.brain ?: BrainClient(BrainClient.online(ctx))
     // WakeWord already hands the wake to the main thread and drops it when paused meanwhile: a second post let a car alert start

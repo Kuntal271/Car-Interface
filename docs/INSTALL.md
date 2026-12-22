@@ -255,7 +255,7 @@ On the phone: open the APK, allow installs from that app when asked, install (Pl
 choose to install anyway). First start: allow the microphone, contacts and phone (Meg), and notifications (her mic notification).
 
 - **Meg**: tap **Meg** in the status bar and speak, or say "Hey Meg" once her wake-word model (about 40 MB) has downloaded on the
-  first start (needs internet once). She uses the phone's own speech recognition and voice.
+  first start (needs internet once). She uses the phone's own speech recognition; Settings → Meg → Meg's ears → Best uses ElevenLabs instead (docs/SPEECH.md).
 - **"Hey Meg" not waking her?** Settings → Meg → "Hey Meg" shows what the listener is doing (downloading the model, microphone
   held by another app, listening), a live microphone level, and the words it last heard, with "Try again".
 - What she does on a phone is real: "call Aarav" calls from your contacts, "navigate to the airport" opens Google Maps, volume
