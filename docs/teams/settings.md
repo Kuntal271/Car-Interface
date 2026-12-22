@@ -328,3 +328,13 @@ opens the app's own settings page and asks no dialog.
 System pages open through `AppStarts.start` (full screen), the first one the unit has.
 
 Touched outside my area: `source/OpenNav.kt` (the watch, 12 lines).
+
+### qa-monkey's round 3, breaks 17 and 18 (the copy)
+
+- **17, a copy into a full history (200 trips)** dropped one of the unit's own trips, counted 20 as added while nearly all went
+  again, and "added" 19 more the second time. `CopyMerge.trips` and `CopyMerge.fuel` now take only the room left (`MAX_TRIPS`
+  200, `MAX_FILLS` 500), newest first: a copy never pushes out the app's own records, and what is said to be added stays.
+- **18, a copy saved while a record is still being written lacked it.** `CockpitCopyIo.make` reads the live stores (what the
+  screens show) in each file's own line format, not the files.
+- Tests: their three, as written, in `settings/CopyFullHistoryTest` (their `MonkeyRound3Test` also holds media's two, so I took
+  only these). Also `HomeCoverTest.kt:49`: the lead's one-line lint fix (the state made outside `setContent`).

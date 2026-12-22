@@ -46,7 +46,8 @@ class HomeCoverTest {
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         ComposeMain.unstick()
         ctl = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        ctl!!.get().setContent { DesignCanvas { HomeScreen(mutableStateOf(VehicleUiState()), content.value, {}) } }
+        val state = mutableStateOf(VehicleUiState())          // made outside the composition (lint: UnrememberedMutableState)
+        ctl!!.get().setContent { DesignCanvas { HomeScreen(state, content.value, {}) } }
         idle(500)
     }
 
