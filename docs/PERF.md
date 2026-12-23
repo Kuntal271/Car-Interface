@@ -226,15 +226,21 @@ within 1 KB.
 
 | for each reading, driving | frames | composables run | memory | limit |
 |---|---|---|---|---|
-| Home | 1.0 | 6.2 | 47 KB | 3 frames, 12 composables, 130 KB |
-| Drive | 1.6 | 1.0 | 50 KB | 3 frames, 4 composables, 130 KB |
-| Diagnostics | 1.0 | 6.1 | 41 KB | 1.5 frames, 12 composables, 100 KB |
-| every other screen | 0 to 0.1 | 0 to 0.6 | 19 to 24 KB | 0.3 frames, 2 composables, 60 KB |
-| any screen, parked | 0 to 0.1 | 0 to 0.6 | 3 to 6 KB | 0.3 frames, 2 composables, 25 KB |
+| Home | 1.0 | 6.2 | 40 KB | 3 frames, 12 composables, 80 KB |
+| Drive | 1.6 | 1.0 | 46 KB | 3 frames, 4 composables, 80 KB |
+| Diagnostics | 1.0 | 6.1 | 37 KB | 1.5 frames, 12 composables, 65 KB |
+| every other screen | 0 to 0.1 | 0 to 0.6 | 15 to 19 KB | 0.3 frames, 2 composables, 30 KB |
+| any screen, parked | 0 to 0.1 | 0 to 0.6 | 3 to 6 KB | 0.3 frames, 2 composables, 15 KB |
 
 - **It fails when it should.** Reading the revs where the Drive screen is composed, instead of where they are drawn, took Drive from 1.0
   to 32.4 composables a reading, and the test failed naming them. Four small screens made slow on purpose stay in the test as a check.
 - **It cannot see** slow code that makes no garbage, the GPU, or the app's own thinning of readings (they are put in after it). Those need the
   unit: `FrameMeter`, above.
-- Driving costs about 17 KB a reading (some 350 KB a second) on screens that show nothing of the drive. Not looked into.
+- **Memory on screens that show nothing of the drive.** It was 20 KB a reading. About 4 KB of that was the overlays: any change in the fuel
+  level re-armed their timer and listed the lanes again, on every screen. Now only the reading that raises the warning does
+  (`aDriftingFuelLevelCostsNothing`). It helps most on the simulator, whose level moves at every reading; an adapter reports fuel in steps
+  of 0.4 %, so in the car it moves far less often.
+- Of the 16 KB left, an allocation profile puts about two thirds in the test itself (Robolectric, and names coroutines carry only in
+  tests). About 5 KB, some 110 KB a second, would be made on a device too: Compose passing each reading to those that watch it, about half
+  a KB for each. No single part stands out, so it is left. These shares come from about 200 samples and are rough.
 - `ScreenCostProbe` (opt-in) prints the same counts with this machine's CPU time beside them.

@@ -9,9 +9,11 @@ import dev.kuntal.cockpit.data.FileFuelLog
 import dev.kuntal.cockpit.data.FileTripStore
 import dev.kuntal.cockpit.data.FuelFill
 import dev.kuntal.cockpit.data.HomeTile
+import dev.kuntal.cockpit.data.SavedKind
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.TripCheckpoint
 import dev.kuntal.cockpit.data.TripCheckpointStore
+import dev.kuntal.cockpit.data.TripEnds
 import dev.kuntal.cockpit.data.TripEvent
 import dev.kuntal.cockpit.data.TripEventKind
 import dev.kuntal.cockpit.data.TripPoint
@@ -43,7 +45,7 @@ class DamagedFilesStormTest : DailyBase() {
     private fun trip(r: Random, at: Long) = TripRecord(
         at, at, at + r.nextLong(60_000, 7_200_000), r.nextDouble(1.0, 90.0), 40.0, 120.0, 0.9, 3.2,
         List(12) { TripPoint(r.nextInt(120).toDouble(), 0.4, 2_000) }, listOf(TripEvent(TripEventKind.TopSpeed, "Top speed 120 km/h", 30)),
-        habits = DriveHabits(1, 2, 30, 0),
+        habits = DriveHabits(1, 2, 30, 0), ends = TripEnds(SavedKind.entries.random(r), if (r.nextBoolean()) SavedKind.Work else null),
     )
 
     /** One to four wounds to [text]. */
@@ -54,7 +56,8 @@ class DamagedFilesStormTest : DailyBase() {
             val i = r.nextInt(lines.size)
             val cells = lines[i].split('\t').toMutableList()
             val c = r.nextInt(cells.size)
-            lines = when (r.nextInt(6)) {
+            lines = when (r.nextInt(7)) {
+                6 -> lines.toMutableList().apply { this[i] = this[i] + "\t" + ODD.random(r) + "\tfrom a newer build" }
                 0 -> lines + lines[i]
                 1 -> lines.toMutableList().apply { cells.removeAt(c); this[i] = cells.joinToString("\t") }
                 2 -> lines.toMutableList().apply { cells[c] = ODD[r.nextInt(ODD.size)]; this[i] = cells.joinToString("\t") }

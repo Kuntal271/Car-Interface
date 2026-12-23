@@ -278,3 +278,29 @@ Not verified: on a unit. Meg's refusal is still the generic fuel-log failure lin
   copied files) keeps any of them and sends anything else to Off; team meg's PrefTalk is to read it too.
 - Settings > Driving keeps its five chips; a limit that is not one (90) takes the nearest chip's place, chosen (`speedChips`).
 - Tests: `SpeedLimitsTest` (5, the page at 1280x800) and `SpeedLimitsPhoneTest` (the same on the S24's window).
+
+## qa-drive round 6: 58, 59, 60 and the pad
+
+- **58:** the demo's Canbox reading is never written: not with a fill said to Meg, not as the form's start, not with a service
+  marked done by voice or by touch (`MegCar.realOdo`, used by CarHost and CockpitApp). The demo's invented fills are no reference
+  for the rule either. My own older `CarDailyTest` asserted the demo's reading on an oil change: it now uses a real Canbox.
+- **59:** `OdoRule.before` gives the last reading, the fuel logged since (this fill's litres too) and whether that reading looked
+  wrong; more km than that fuel could drive (100 km/L) is asked about, not only 10,000 km.
+- **60:** a pair no tank could drive is left out of the mileage on its own. Below a last reading that itself looked wrong is asked
+  about ("The last 58,290 km looked wrong. Tap Save again to keep this one."), so a right one wins; below a right one is refused
+  with the way out: "Below the last 52,840 km. Wrong? Delete last and log it again."
+- **Pad:** the first digit replaces the reading it opened with, back edits it; one card over both while it is open, so no border
+  runs through the keys (the keys stay where qa-drive's tests tap them). Looked at in the real Trips screen, unit and S24.
+- Tests: qa-drive's `aReadingNoTankCouldDriveIsAskedAbout`, `theDemosOdometerIsNotWrittenIntoTheDriversFillUps`,
+  `one mistyped reading does not take the mileage away for months`, `megCalledWithThePadOpenLeavesTheFigure` (unit and S24),
+  `FuelOdometerTest` +4, `CarDailyTest` +1. Their tests untouched.
+
+
+## qa-monkey round 5: 25 to 28 (the pad)
+
+- **25:** the pad keeps the unit its digits were typed in: "switch to miles" with it open changes no figure.
+- **26:** in miles, a reading whose shown figure is the last fill-up's is that reading (the rounding lost up to a kilometre).
+- **27:** `FuelPanel`'s `onSave` says whether the fill was stored; refused (the clock reads 1970), the form keeps all that was typed.
+- **28:** each key adds to the digits as they are now, not as the last frame drew them.
+- Tests: qa-monkey's `OdoPadFindingsTest` (25, 26, 28 green; 27 runs only with the clock before 2024 and is skipped here), and
+  `FuelOdometerScreenTest` "a fill-up the app refuses keeps what was typed" for 27 with any clock.

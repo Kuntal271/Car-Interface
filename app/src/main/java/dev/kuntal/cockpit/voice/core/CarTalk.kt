@@ -36,8 +36,8 @@ data class FuelFacts(
     val rupeesPerKm: Double? = null,
     val monthRupees: Int = 0,
     val monthLitres: Double = 0.0,
-    /** The newest fill's odometer (OdoRule.last): one said with a new fill is checked against it. Null when none has one. */
-    val lastOdoKm: Int? = null,
+    /** The last odometer reading and the fuel logged since (OdoRule.before): one said with a new fill is checked against it. */
+    val odo: dev.kuntal.cockpit.data.OdoBefore? = null,
 )
 
 /** The phrases, tried by [LocalGrammar] before screen names (so "car health" is not the Car screen). Input is already normalised. */

@@ -78,7 +78,8 @@ object Smoothness {
             private const val P50 = 0.50
             private const val P99 = 0.99
 
-            private fun ms(v: Double) = "%.1f ms".format(java.util.Locale.US, v)
+            /** A figure in ms; beyond the scale (the last bin, 50 ms and slower) it says so instead of a number it never measured. */
+            private fun ms(v: Double) = if (v.isInfinite()) "over ${(BINS * BIN_MS).roundToInt()} ms" else "%.1f ms".format(java.util.Locale.US, v)
 
             fun of(ws: List<Window>, timings: Boolean, hz: Float): Report {
                 val all = IntArray(BINS).also { a -> ws.forEach { w -> w.bins.forEachIndexed { i, n -> a[i] += n } } }
@@ -91,13 +92,16 @@ object Smoothness {
                 return Report(n, (PCT * under / n).toInt(), pct(all, P50), pct(all, P99), slowest, ws.any { it.reduced }, timings, hz)
             }
 
-            /** The nearest-rank percentile of a histogram, as the bin's upper edge (never better than measured). */
+            /**
+             * The nearest-rank percentile of a histogram, as the bin's upper edge (never better than measured); in the last bin, which
+             * has no upper edge, infinity ("over 50 ms").
+             */
             private fun pct(h: IntArray, q: Double): Double {
                 val n = h.sum()
                 val rank = kotlin.math.ceil(q * n).toInt().coerceAtLeast(1)
                 var seen = 0
-                h.forEachIndexed { i, c -> seen += c; if (seen >= rank) return (i + 1) * BIN_MS }
-                return BINS * BIN_MS
+                h.forEachIndexed { i, c -> seen += c; if (seen >= rank) return if (i == BINS - 1) Double.POSITIVE_INFINITY else (i + 1) * BIN_MS }
+                return Double.POSITIVE_INFINITY
             }
         }
     }

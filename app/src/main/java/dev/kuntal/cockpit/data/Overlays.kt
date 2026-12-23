@@ -266,5 +266,10 @@ class OverlayWatch(private val queue: OverlayQueue, saved: List<Boolean>? = null
         batteryOn = on
     }
 
-    fun fuel(pct: Double?, nowMs: Long) { if (fuel.step(pct) && pct != null) queue.show(Overlay.LowFuel(pct.roundToInt(), null), nowMs) }
+    /** True when it put the warning up; every other reading changes nothing on screen. */
+    fun fuel(pct: Double?, nowMs: Long): Boolean {
+        if (!fuel.step(pct) || pct == null) return false
+        queue.show(Overlay.LowFuel(pct.roundToInt(), null), nowMs)
+        return true
+    }
 }

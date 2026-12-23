@@ -27,6 +27,10 @@ sealed interface SaveHere {
     data class Rough(val accuracyM: Float) : SaveHere
     /** This map keeps no saved places. */
     data object NotHere : SaveHere
+    /** Only "approximate" location is allowed: no fix is ever close enough. Precise location for Cockpit, in Android's settings. */
+    data object Imprecise : SaveHere
+    /** The car is moving (over about 10 km/h): Home and Work are places to park. Nothing saved. */
+    data object Moving : SaveHere
 }
 
 /**

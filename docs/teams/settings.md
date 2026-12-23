@@ -401,3 +401,14 @@ holds ..." may take a second line there, which is the last copy row and has no h
 block at its longest (full detail, effects reduced, the longest screen name, a 60 Hz limit), no two texts on About overlap and the
 Save help ends above its hairline. Not covered by it: the Save row's other lines ("Saved. ...", "Not saved: ...", the no-picker
 line) and a long "This copy holds ...", which only appear after the file picker answers.
+
+### qa-monkey round 5, break 29; the ears of a file with no version number
+
+- **29**: frames slower than About's scale (50 ms) are said as "over 50 ms", never "50.0 ms" (`Smoothness.pct` gives no upper edge
+  to the last bin); a negative or not-a-number timing is not counted at all (`FrameStats.histogram` skips it; `record` and the
+  governor are unchanged). Their two tests, as written, are in `settings/SmoothnessTest`, with one more: broken timings beside
+  real ones leave only the real ones counted.
+- **Hearing, the lead's decision**: a file with "Phone" and no schema number, or an unreadable one, reads as Phone (no build wrote
+  such a file: it is damaged, and a damaged file never sends sound away). Only a readable schema below 4 moves to Best; no hearing
+  key stays at the default. `DrivingSettingsTest` now asks for that (its old assertion asked the opposite); `GuardHearingTest`
+  (copies never put a phone chosen here online) passes unchanged.

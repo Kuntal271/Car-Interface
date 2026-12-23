@@ -98,6 +98,14 @@ class SaveHereReplies(private val lang: Lang) {
             "The location isn't precise enough yet to save ${name(k)}. Ask me again in a minute.",
             "Location abhi itni sahi nahi hai ki ${name(k)} save karoon. Ek minute mein phir boliye.",
         )
+        dev.kuntal.cockpit.data.SaveHere.Moving -> t(
+            "I save Home and Office while we're parked, not on the move. Ask me again once we've stopped.",
+            "Ghar aur Office main gaadi rukne par save karti hoon, chalte hue nahi. Rukne ke baad phir boliye.",
+        )
+        dev.kuntal.cockpit.data.SaveHere.Imprecise -> t(
+            "Cockpit only has your rough location, so I can't save ${name(k)}. Allow precise location for Cockpit in Android's settings.",
+            "Cockpit ke paas sirf andaazan location hai, isliye ${name(k)} save nahi kar sakti. Android settings mein Cockpit ko precise location dijiye.",
+        )
         dev.kuntal.cockpit.data.SaveHere.NotHere -> t(
             "Saving a place needs Cockpit's own map, and it can't save one here. You can save ${name(k)} in Google Maps.",
             "Jagah save karne ke liye Cockpit ka apna map chahiye, jo yahan save nahi kar sakta. ${name(k)} Google Maps mein save kar sakte hain.",

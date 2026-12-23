@@ -221,11 +221,13 @@ data class Settings(
 
         /**
          * Meg's ears in a stored file. Before version 4 every save wrote "Phone" because it was the default, so there it is nobody's
-         * choice and the new default applies; from then on it is. A damaged value is the phone's own: a broken file sends no audio away.
+         * choice and the new default applies; from then on it is. A damaged value, or a file with no readable version number (no
+         * build wrote one), is the phone's own: a broken file sends no audio away.
          */
         private fun hearingOf(m: Map<String, String>, default: Hearing): Hearing {
             val stored = m["hearing"] ?: return default
-            val version = m["schema"]?.let { it.trim().toIntOrNull() ?: HEARING_CHOSEN } ?: 0
+            // only a readable number below 4 is an old install: no number or a broken one is a damaged file, which keeps the phone's ears
+            val version = m["schema"]?.trim()?.toIntOrNull() ?: HEARING_CHOSEN
             if (stored == Hearing.Phone.name && version < HEARING_CHOSEN) return default
             return Hearing.entries.firstOrNull { it.name == stored } ?: Hearing.Phone
         }

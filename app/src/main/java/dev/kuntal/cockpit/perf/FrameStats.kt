@@ -26,7 +26,8 @@ class FrameStats(private val capacity: Int = 600) {
      */
     @Synchronized fun histogram(binMs: Double, bins: Int): IntArray {
         val h = IntArray(bins)
-        for (i in 0 until size) h[(ring[i] / binMs).toInt().coerceIn(0, bins - 1)]++
+        // a timing that is no timing (negative, not a number) is not a frame at all, and certainly not a fast one
+        for (i in 0 until size) ring[i].takeIf { it.isFinite() && it >= 0.0 }?.let { h[(it / binMs).toInt().coerceIn(0, bins - 1)]++ }
         return h
     }
 

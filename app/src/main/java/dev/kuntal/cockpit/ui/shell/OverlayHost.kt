@@ -175,7 +175,8 @@ fun rememberOverlay(
         snapshotFlow { state.value.sample?.let { s -> s.batteryV?.let { Math.round(it * 10) / 10.0 } to ((s.rpm ?: 0.0) >= running) } }
             .distinctUntilChanged().collect { r -> watch.battery(r?.first, if (r?.second == true) running else 0.0, now()); changed() }
     }
-    LaunchedEffect(Unit) { snapshotFlow { state.value.sample?.fuelPct }.collect { watch.fuel(it, now()); changed() } }
+    // only the reading that raises the warning: a level that drifts re-armed the timer and listed the lanes at every reading, on every screen
+    LaunchedEffect(Unit) { snapshotFlow { state.value.sample?.fuelPct }.collect { if (watch.fuel(it, now())) changed() } }
     return OverlayCtl(shown, top, banner, quickNow) { o -> queue.dismiss(o, now()); changed() }
 }
 

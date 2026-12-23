@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.voice.core
 
 import dev.kuntal.cockpit.data.FuelLogged
+import dev.kuntal.cockpit.data.OdoBefore
 import dev.kuntal.cockpit.data.OdoCheck
 import dev.kuntal.cockpit.data.OdoRule
 import java.util.Locale
@@ -19,12 +20,20 @@ class FuelReplies(private val lang: Lang) {
             listOf(Effect.LogFuel(cmd.litres, cmd.rupees, cmd.odoKm, cmd.jumpOk)), CarReplies(lang).logged(cmd.litres, cmd.rupees),
         )
         val odo = cmd.odoKm ?: return logged
-        return when (val c = OdoRule.check(odo, ctx.fuel()?.lastOdoKm)) {
-            OdoCheck.Ok -> logged
-            is OdoCheck.Jump -> if (cmd.jumpOk) logged else Outcome.Ask(
-                t("That's ${km(c.byKm)} since the last fill-up. Log it at ${km(odo)}?",
-                    "Pichhle fill-up se ${km(c.byKm)} zyada hai. ${km(odo)} pe log karoon?"),
-                Replies(lang).hintYesNo(), Question.Confirm(cmd.copy(jumpOk = true), t("Log it", "Haan, log karo"), t("Don't", "Rehne do")),
+        // the fuel form's rule with the fuel logged since the last reading, this fill's litres included (team car's OdoRule.before)
+        val before = ctx.fuel()?.odo?.let { it.copy(litresSince = it.litresSince + cmd.litres) } ?: OdoBefore(null, 0.0, doubtful = false)
+        val c = OdoRule.check(odo, before)
+        val ask = when (c) {
+            is OdoCheck.Jump -> t("That's ${km(c.byKm)} since the last fill-up. Log it at ${km(odo)}?",
+                "Pichhle fill-up se ${km(c.byKm)} zyada hai. ${km(odo)} pe log karoon?")
+            is OdoCheck.BelowDoubtful -> t("That's lower than the last fill-up's ${km(c.lastKm)}, but that one looked wrong. Log it at ${km(odo)}?",
+                "Yeh pichhle fill-up ke ${km(c.lastKm)} se kam hai, par woh reading galat lag rahi thi. ${km(odo)} pe log karoon?")
+            else -> null
+        }
+        return when {
+            c == OdoCheck.Ok || cmd.jumpOk && ask != null -> logged
+            ask != null -> Outcome.Ask(
+                ask, Replies(lang).hintYesNo(), Question.Confirm(cmd.copy(jumpOk = true), t("Log it", "Haan, log karo"), t("Don't", "Rehne do")),
             )
             else -> Outcome.Say(refused(c, odo))
         }
@@ -43,6 +52,10 @@ class FuelReplies(private val lang: Lang) {
         OdoCheck.OutOfRange -> t(
             "I haven't logged it: ${odo?.let(::km) ?: "that"} isn't an odometer reading.",
             "Log nahi kiya: ${odo?.let(::km) ?: "yeh"} odometer ki reading nahi hai.",
+        )
+        is OdoCheck.BelowDoubtful -> t(
+            "I haven't logged it: that's lower than the last fill-up's ${km(c.lastKm)}. If it's right, say it again and I'll ask.",
+            "Log nahi kiya: yeh pichhle fill-up ke ${km(c.lastKm)} se kam hai. Sahi hai to phir boliye, main poochhungi.",
         )
         OdoCheck.Ok -> ""
     }

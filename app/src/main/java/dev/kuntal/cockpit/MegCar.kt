@@ -83,6 +83,9 @@ object MegCar {
         return true
     }
 
+    /** [odoKm] from the Canbox, or null when it is the demo's invented one: no invented reading is ever written to a log. */
+    fun realOdo(data: CockpitData, odoKm: Int?): Int? = odoKm.takeIf { !data.demo }
+
     /** Message for the screens when a record was refused because the clock is not set. */
     const val CLOCK_NOT_SET = "The unit's clock isn't set yet, so it can't be dated. Try again once it shows the right time."
 }
@@ -100,19 +103,19 @@ class CarHost(
 ) : dev.kuntal.cockpit.voice.android.MegCarHost {
     override fun car() = MegCar.car(live(), data, canbox()?.tyresBar)
     override fun fuel() = MegCar.stats(data, now()).let {
-        FuelFacts(it.fills, it.kmPerL, it.rupeesPerKm, it.monthRupees, it.monthLitres, dev.kuntal.cockpit.data.OdoRule.last(data.fuel.all()))
+        FuelFacts(it.fills, it.kmPerL, it.rupeesPerKm, it.monthRupees, it.monthLitres, dev.kuntal.cockpit.data.OdoRule.before(data.fuel.all(), 0.0))
     }
     /**
      * The odometer goes by the fuel form's rule ([OdoRule]): one said lower than the last fill's, or a jump that cannot be true, is
      * refused (the form asks about a jump; Meg cannot yet). The Canbox's own reading is only kept when the rule takes it.
      */
     override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?, jumpOk: Boolean): dev.kuntal.cockpit.data.FuelLogged {
-        val last = dev.kuntal.cockpit.data.OdoRule.last(data.fuel.all())
-        val check = { km: Int -> dev.kuntal.cockpit.data.OdoRule.check(km, last) }
+        val before = dev.kuntal.cockpit.data.OdoRule.before(data.fuel.all(), litres)
+        val check = { km: Int -> dev.kuntal.cockpit.data.OdoRule.check(km, before) }
         // a jump the driver said yes to is kept, as the form keeps it ([jumpOk])
-        val said = odoKm?.let(check)?.takeUnless { jumpOk && it is dev.kuntal.cockpit.data.OdoCheck.Jump }
+        val said = odoKm?.let(check)?.takeUnless { jumpOk && (it is dev.kuntal.cockpit.data.OdoCheck.Jump || it is dev.kuntal.cockpit.data.OdoCheck.BelowDoubtful) }
         if (said != null && said != dev.kuntal.cockpit.data.OdoCheck.Ok) return dev.kuntal.cockpit.data.FuelLogged.OdoRefused(said)
-        val odo = odoKm ?: canbox()?.odometerKm?.takeIf { check(it) == dev.kuntal.cockpit.data.OdoCheck.Ok }
+        val odo = odoKm ?: realOdo?.takeIf { check(it) == dev.kuntal.cockpit.data.OdoCheck.Ok }
         return if (MegCar.log(data, litres, rupees, odo, now())) dev.kuntal.cockpit.data.FuelLogged.Saved else dev.kuntal.cockpit.data.FuelLogged.NotSaved
     }
     override val lastDrive: (dev.kuntal.cockpit.data.SavedKind?, dev.kuntal.cockpit.data.SavedKind?) -> dev.kuntal.cockpit.voice.core.DriveTrip? =
@@ -121,9 +124,12 @@ class CarHost(
                 ?.let { dev.kuntal.cockpit.voice.core.DriveTrip(it.ends?.label(), it.distanceKm, it.durationSec / MegCockpit.SECONDS_PER_MINUTE) }
         }
     override fun service() = MegCar.service(data, canbox()?.odometerKm, now())
-    override fun markServiced(item: String): Boolean = MegCar.markServiced(data, item, canbox()?.odometerKm, now())
+    override fun markServiced(item: String): Boolean = MegCar.markServiced(data, item, realOdo, now())
     override fun markServicedOn(item: String, epochDay: Long): Boolean =
-        MegCar.markServicedOn(data, item, LocalDate.ofEpochDay(epochDay), canbox()?.odometerKm, now(), zone())
+        MegCar.markServicedOn(data, item, LocalDate.ofEpochDay(epochDay), realOdo, now(), zone())
+
+    /** The Canbox's odometer, for what is written to the driver's own logs: never the demo's invented one (qa-drive 58). */
+    private val realOdo: Int? get() = MegCar.realOdo(data, canbox()?.odometerKm)
     override fun clockSet(): Boolean = WallClock.plausible(now())
     override fun drive() = dev.kuntal.cockpit.data.DriveScore.facts(data.trips.all(), now(), zone())
     override fun playing() = MegCar.playing(data)

@@ -192,3 +192,53 @@ than the driver set it.
 - The service date picker: what it shows is what is stored, also across the clock change in London. `ServiceDatePickerTest`.
 - Midnight, 31 December into 1 January: the full app in India time and Lite in UTC (500 and 600 steps), and the fuel and service forms. 1 January
   1970: the Lite storm. No failure.
+
+## Round 5 (23 Dec, 08:10 to 08:30 UTC): `a62df1b`, the hostile side of the new features
+
+15, 16, 22, 23 and 24 are fixed: their tests are green. 7 new breaks, 7 red tests, and one more that is skipped unless the clock is before 2024.
+
+### Medium
+
+25. **The number pad open, "switch to miles", Save: 8,000 km is stored as 12,875 km, without a question.** Both. Owner: car.
+    Cause: `ui/screens/FuelPanel.kt`, `typing` holds digits only; `OdoForm.typedKm(pad, u)` reads them in the unit of the moment. A jump
+    under 10,000 km is not asked about, so a low odometer is stored wrong and spoils the mileage.
+    Test: `monkey/OdoPadFindingsTest.aChangeOfUnitsWhileThePadIsOpenKeepsTheReading`
+26. **In miles, the last fill-up's own reading is refused: "Below the last fill-up's 6,214 mi", with 6,214 typed.** Both. Owner: car.
+    One reading in five (9,464 of the 50,001 from 10,000 to 60,000 km). The pad fills it in itself, so opening it and saving is enough.
+    Cause: `data/FuelLog.kt`, `OdoForm.digitsOf` and `typedKm` round to whole miles and back, up to 1 km low; `OdoRule` compares km.
+    Test: `monkey/OdoPadFindingsTest.inMilesTheLastReadingItselfIsNotRefused`
+
+### Low
+
+27. **A fill-up refused because the clock still reads 1970 empties the odometer and greys Save out.** Both. Owner: car.
+    Cause: `FuelPanel.kt`, the Save button takes `onSave` for stored (`saved = true`, `odo = null`); `TripsScreen.kt:222` may refuse it.
+    Test: `monkey/OdoPadFindingsTest.aFillUpRefusedForTheClockStaysInTheForm`, skipped with a normal clock; red here with the clock moved.
+28. **Digits typed within one drawn frame are lost: 528473 leaves "3".** Both. Owner: car. Only when a frame hangs; typed as fast as a hand can
+    with frames drawn, all are kept (a green control). Cause: `FuelPanel.kt`, `onKey` adds to the digits of the last composition (`pad`), not to
+    `typing`. Test: `monkey/OdoPadFindingsTest.digitsTypedWithinOneFrameAreAllKept`
+29. **About says "99th percentile 50.0 ms" for frames that took 400 ms, and counts a negative or not-a-number timing as a fast frame.**
+    Both. Owner: settings. `Smoothness.pct` promises "never better than measured"; the last bin (50 ms and slower) is printed as 50.0.
+    `perf/FrameStats.kt`, `histogram` puts impossible timings in bin 0.
+    Tests: `monkey/HostileFilesTest.frozenFramesAreNotReportedAsFiftyMilliseconds`, `impossibleTimingsAreNotCountedAsSmooth`
+30. **A 4 MB router answer full of junctions beside the line takes over 20 s to read, on this machine.** Both. Owner: maps. The route does not come
+    meanwhile. Only a broken or hostile server sends one. Cause: `source/OpenRoute.kt`, `lanesOf` walks the whole line for every junction
+    (`nearestIndex` stops early only on the line). Test: `monkey/HostileFilesTest.aFourMegabyteAnswerFullOfLanesIsReadInTime`
+31. **Two "set this as home" waits at once: the first to end turns the GPS off for the other.** Owner: maps. Not reachable today: nothing calls
+    `MegNavigator.saveHere` yet, and the map has one banner. It will be when Meg gets the words. Cause: both hold the GPS under one name
+    (`OpenMaps.HERE`). Test: `monkey/HereStormTest.twoWaitsAtOnceTheFirstToEndLeavesTheGpsOnForTheOther`
+
+### A question, not a break
+
+A settings file with "hearing Phone" and no schema number becomes online hearing (`DrivingSettingsTest` asks for that: "a file older than the
+number"). By the git history the number (`6c2621e`) came before the hearing setting (`e20501f`), so no build wrote such a file: it can only be a
+damaged one, and `Settings.hearingOf` says a broken file sends no audio away. For the owner of settings to decide.
+
+### What held
+
+- "Here": 800 random runs of one wait at a time (400 a seed): the GPS is on exactly while it waits, and each ends once. On the real map, two seeds
+  of 24: tapped twice, cancelled, the map left, BACK, HOME, the window changed, the app rebuilt and killed: the GPS hold always came back.
+- Damaged and newer trips (with place names), fuel (with odometers), service and settings files: `DamagedFilesStormTest`, seed 5.
+- Lanes: 300 answers with 400 lanes, unknown arrows and wrong types everywhere: the route always comes through, never more than six are shown.
+- Settings: damaged and future numbers keep a Phone choice, the move happens once, and an old copy does not undo it.
+- The speed reminder at every limit in both units: stored, on the page, unchanged by a switch of units. "Don't warn me at 90" changes nothing.
+- About with no frames, one, 299 and 300. The storms: full and Lite, 700 steps each (seeds 91, 92); the demo's phone shape, fuel and settings forms (93).

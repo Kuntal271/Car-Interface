@@ -3,7 +3,7 @@ package dev.kuntal.cockpit.voice.core.speech
 /** The spellings [HinglishScript] uses, as the grammar's phrases spell them. `hindi=latin`, with `_` for a space. */
 internal object HinglishWords {
     /** Said as one thing, spelled as another. Before the words. */
-    val PHRASES = listOf("ए आर रहमान" to "a r rahman", "ए.आर. रहमान" to "a r rahman", "ए टी एम" to "atm")
+    val PHRASES = listOf("ए आर रहमान" to "a r rahman", "ए.आर. रहमान" to "a r rahman", "ए टी एम" to "atm", "कोरा मंगला" to "koramangala")
 
     const val TABLE = """
 बजाओ=bajao बजाना=bajana बजा=baja लगाओ=lagao लगा=laga लगाना=lagana चलाओ=chalao चला=chala चलाना=chalana सुनाओ=sunao सुना=suna चलो=chalo
@@ -45,6 +45,18 @@ internal object HinglishWords {
 सिटी=city रोड=road पार्क=park टेक=tech बैंक=bank स्कूल=school मेडिकल=medical फार्मेसी=pharmacy नियरेस्ट=nearest हाईवे=highway टोल=toll लेआउट=layout इलेक्ट्रॉनिक=electronic
 हाईलाइट्स=highlights लेफ्ट=left राइट=right फ्रंट=front बैक=back क्लोज=close क्लोज़=close ओपन=open स्टार्ट=start स्विच=switch टर्न=turn हेडलाइट=headlight मिनी=mini स्प्लिट=split
 पेज=page रोशनी=roshni डिस्प्ले=display नाईट=night क्रूज़=cruise व्हॉट्सएप=whatsapp शीशा=sheesha पंखा=pankha विंडो=window
+फर्स्ट=first सेकंड=second सेकेंड=second थर्ड=third फोर्थ=fourth फिफ्थ=fifth सिक्स्थ=sixth सेवंथ=seventh एट्थ=eighth ब्लॉक=block फेज=phase
+फेज़=phase स्टेज=stage सेक्टर=sector
+क्रॉस=cross मेन=main गेट=gate टावर=tower टॉवर=tower टावर्स=towers अपार्टमेंट=apartment अपार्टमेंट्स=apartments सर्कल=circle जंक्शन=junction
+सिग्नल=signal फ्लाईओवर=flyover ब्रिज=bridge
+मार्केट=market टेंपल=temple टेम्पल=temple मंदिर=mandir मस्जिद=masjid चर्च=church लेक=lake गार्डन=garden कॉलेज=college यूनिवर्सिटी=university
+क्लिनिक=clinic स्टोर=store शॉप=shop
+सुपरमार्केट=supermarket कैफे=cafe कैफ़े=cafe कॉफी=coffee कॉफ़ी=coffee बेकरी=bakery पिज़्ज़ा=pizza पिज्जा=pizza बर्गर=burger बस=bus स्टैंड=stand
+टर्मिनल=terminal ईस्ट=east वेस्ट=west नॉर्थ=north साउथ=south
+आउटर=outer इनर=inner रिंग=ring एग्जिट=exit सेंटर=centre सेंट्रल=central कॉम्प्लेक्स=complex कॉलोनी=colony एवेन्यू=avenue स्ट्रीट=street
+सोसाइटी=society
+अमेज़न=amazon स्विगी=swiggy ज़ोमैटो=zomato उबर=uber ओला=ola फोनपे=phonepe पेटीएम=paytm फ्लिपकार्ट=flipkart
+फूल=phool फल=phal फीट=feet
 बेंगलुरु=bengaluru बैंगलोर=bangalore बेंगलोर=bangalore इंदिरानगर=indiranagar इंदिरा=indira कोरमंगला=koramangala व्हाइटफील्ड=whitefield वाइटफील्ड=whitefield मराठाहल्ली=marathahalli
 मराथाहल्ली=marathahalli जयनगर=jayanagar हेब्बल=hebbal येलहंका=yelahanka मल्लेश्वरम=malleshwaram राजाजीनगर=rajajinagar बेलंदूर=bellandur मैसूर=mysore बनशंकरी=banashankari
 मैजेस्टिक=majestic दिल्ली=delhi मुंबई=mumbai चेन्नई=chennai हैदराबाद=hyderabad

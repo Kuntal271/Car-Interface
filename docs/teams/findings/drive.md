@@ -1,6 +1,6 @@
 # Everyday drive: what a week with the app turned up
 
-Rounds 1 and 2, 22 Dec, on the lead branch at `f52e47a`; round 3 at `11cbb6b`; round 4 at `23a8789`; round 5 at `8e19c29`. Every numbered finding has a test that failed for that reason when it was written, run through the real
+Rounds 1 and 2, 22 Dec, on the lead branch at `f52e47a`; round 3 at `11cbb6b`; round 4 at `23a8789`; round 5 at `8e19c29`; round 6 at `a62df1b`. Every numbered finding has a test that failed for that reason when it was written, run through the real
 MainActivity unless it says otherwise. Round 3 says which are fixed since. Nothing here has run on the head unit, on the S24 or with a real adapter.
 
 - Round 1 findings: `daily/DriveWeekTest` (14) and `daily/DriveWeekMusicTest` (4), all 18 failing then.
@@ -212,6 +212,45 @@ failing, 5 controls), the second also at the S24's window (`DriveWeekFourPhoneTe
 - Not tried: Google's traffic beside a guided drive with a reminder due, tapping "Forget" and "Cancel all reminders" (other tests do the
   first), whether "X reached. On to Y." is heard whole, a real router, a real speech engine.
 
+## Round 6: a new owner's days, a move, and an old install that updates
+
+23 Dec, on `a62df1b`. First the daily package and all drive-week tests: 257 run, none failing, so 34, 40, 42, 43 and 48 to 53 are fixed as
+far as their tests show. New tests: `data/DriveWeekSixRulesTest` (7: 5 failing, 2 controls) and `daily/DriveWeekSixTest` (7: 3 failing, 4
+controls), the second also at the S24's window with the same result. The trip tests join the hub, the recorder, the GPS source, the
+checkpoint file and the naming rule as `CockpitCore` does, on a virtual clock.
+
+### New findings, by how much they hurt
+
+| # | Severity, team | Journey step | Expected | What happened | Cause | Test |
+|---|---|---|---|---|---|---|
+| 54 | High, core | Lite: Home to Work, parked in the open with Cockpit left on | "Home to Work" | "From Home". Every such trip loses where it ended | A trip closes after three minutes standing and is dated back to the moment the car stopped (`data/Trips.kt:267`). By then the last fix is three minutes past that end, and `data/TripPlaces.kt:46` takes two at most | `parked at Work with the app still on the trip is Home to Work` |
+| 55 | High, core | The unit goes off with the engine at Work and starts again in the evening. That is how a head unit ends most drives | "Home to Work" | No name at all | The fixes are only in memory, and `data/VehicleRepository.kt:323` files the open trip without asking for a name. The checkpoint has no ends in it | `the unit off with the engine at Work the trip is named in the evening` |
+| 56 | Medium, core | The app is killed half-way and goes on: one drive | "Home to Work" | "To Work" | The same: the first part is carried with no `from`, so `TripJoin`, which would keep it, has nothing to keep. Its own test puts the name in by hand | `a drive joined over a restart keeps where it began` |
+| 57 | Medium, core | Ten minutes' drive, petrol for eight with the unit off, then past Work, where the GPS is lost, and on for 2.7 km | No end named: "never a guess" | "To Work" | `data/TripPlaces.kt:69` reads the joined trip's speeds by the clock, but the joined trip leaves the eight minutes out. After the stop it counts too few metres | `after a petrol stop a drive past Work is not called to Work` |
+| 58 | Medium, car | Demo data on; "filled 30 litres for 3200" | The driver's fill-up, with no odometer | 48,214 km, the demo's invented reading, is written into the driver's own log. By the code the form starts from it too, and a real car with less on the clock is then refused: "an odometer only goes up" | `MegCar.kt:112` does not ask whether the Canbox is the demo's | `theDemosOdometerIsNotWrittenIntoTheDriversFillUps` |
+| 59 | Medium, car | 58,290 typed for 53,290 at the second fill of 30 L | A question: 5,450 km on 30 L is no car | Saved without a word. By the rule, every right reading after it is then refused as too low until that fill is deleted, and only the newest can be | `data/FuelLog.kt:211` looks at 10,000 km only, never at the litres. `MAX_KM_PER_L` is in the same file | `aReadingNoTankCouldDriveIsAskedAbout` |
+| 60 | Medium, car | 5,284 typed for 52,840 in the first fill, the question about the jump answered with Save, then four right fills | 15 km/L, from the right ones | No mileage and no cost. It stays so until enough petrol is burned to hide 48,000 km | `data/FuelLog.kt:138` drops the whole figure for one impossible pair, instead of that pair | `one mistyped reading does not take the mileage away for months` |
+| 61 | Low, maps | Only "approximate" location allowed; Set home, Here | "Allow precise location", as Home and Ready say | After ten seconds: "Only within 2000 m: wait a moment". Waiting never helps | `ui/screens/SplitMapParts.kt:369` | `withApproximateLocationHereSaysWhatWouldHelp` |
+
+### What passed
+
+- Home saved with Here, saved anew at another house, and saved while a drive is on (the drive goes on to where it was going).
+- A drive Cockpit missed: two odometer readings give 15.0 km/L, "odometer". A reading lower than the last is refused in words (their test).
+- Meg called with the number pad open: she answers, and the figure typed so far is still there.
+- A trip whose GPS goes within two minutes of parking is named "Home to Work".
+- An old install moves to Best once; Phone chosen after that stays, also when a copy from the old version is brought in.
+- Pictures, day and night, unit and S24: named trips, the pad, the pad with Meg speaking, lanes with three stops, with and without "GPS signal
+  lost", the banner with its messages, the speed reminder at 90, About. Nothing is cut off. Meg covers the pad's lowest row while she speaks.
+
+### Seen, without a test
+
+- The pad opens with the last reading in it, and typing adds to it: five taps on "back" before every new figure.
+- The pad's third row and Cancel lie across the border between two cards, so a line runs through the keys.
+- Here also saves while the car moves; the question is about where it stands. By the code only.
+- The naming of trips has no tests on real GPS. 54 to 57 are the app's own rules on made-up fixes.
+- Not tried: the voice phrases for Home (not merged), Best hearing itself, the smoothness figures (a test draws no real frames), a real
+  update of an installed app.
+
 ## What was walked, and what was not
 
 - Pictures looked at: Home, the quick panel, the split screen (idle, guiding, in a tunnel), Trips, Media, Service / Diagnostics, Standby,
@@ -223,4 +262,4 @@ failing, 5 controls), the second also at the S24's window (`DriveWeekFourPhoneTe
 - Read in the code only: the trip through a power cut (`TripCheckpointTest` has that).
 - Not walked: Android's own permission dialogs (a test only sees that they were asked for), a real Bluetooth link, the commute by voice in Lite.
 
-Next round: the fixes for 34, 40, 42, 43 and 48 to 53.
+Next round: the fixes for 54 to 61, and Home by voice.

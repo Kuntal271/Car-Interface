@@ -361,3 +361,21 @@ too. Any other trip shows what it showed before.
 - Not built: naming a trip after the navigation destination it ended at (allowed, optional); "how was my last trip" saying the
   name (team meg's phrase side).
 - Device-only: how often the start fix comes in time on the unit (cold GPS) and on the S24; the 250 m radius in real parking.
+
+### Round 6: the ordinary drives (qa-drive 54 to 57)
+
+- Every part of a trip is named as it is checkpointed (every 15 s of driving), not only when it is saved, so the checkpoint's trip
+  carries its place kinds. The unit off with the engine at Work: the trip filed from the checkpoint in the evening says "Home to Work"
+  (55). Only the kinds go into the checkpoint, measured against the trip as checkpointed, which is the record that is filed: how far
+  the car drove after the fix is in that record's own speeds, and anything driven after the checkpoint is a new part, named on its own.
+- The part driven after a restart is named before it is joined; the join keeps the first part's start and the last part's end (56).
+- The end fix may come after the trip's dated end when the trip's own speeds cover it: a trip closed after three minutes standing
+  is dated back to the stop and its zero speeds go on to the close (54). A trip closed because the adapter or the GPS went has no
+  speeds after its end, and a fix then names nothing.
+- A record whose speeds cover less time than its dates (two parts joined, the minutes between unknown) gets no end from a fix: the
+  clock cannot place it (57). No name beats a wrong one.
+- `TripFixes` is read at every checkpoint and forgotten at the first fix once no trip is open; one left from an earlier trip is
+  older than the new trip's start and not taken.
+- Walked: `TripNamesDayTest`, a day with the power gone at every stop: Home, school (off four minutes, one drive), Work; in the
+  evening Work to a pump beyond Work (off a quarter of an hour) and Home past Work. "Home to Work", "From Work", "To Home". On the
+  code before this round all three had no name.
