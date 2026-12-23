@@ -35,7 +35,8 @@ class DriveWeekThreeRulesTest {
     /** Drives [fixAt] through the app's own GPS source and hub; the spot is noted as CockpitCore notes it. */
     private fun TestScope.drive(store: ParkedStore, fixAt: (Long) -> Fix?, minutes: Int) {
         var last: Pair<Fix, Long>? = null
-        val now = { fixAt(currentTime)?.let { last = it to currentTime }; currentTime }
+        val driving = DrivingFix()                                     // as CockpitCore: each fix noted with the car's speed
+        val now = { fixAt(currentTime)?.let { last = it to currentTime; driving.note(it.kmh, it.at) }; currentTime }
         val source = GpsSpeed(start = { true }, stop = { }, speed = { now(); last?.let { (f, t) -> f.kmh / 3.6 to currentTime - t } }, now = { currentTime })
         val hub = VehicleHub(
             backgroundScope, MutableStateFlow(lite), { _, _ -> VehicleRepository(source, simulated = false).states() },
@@ -43,7 +44,7 @@ class DriveWeekThreeRulesTest {
             recorder = TripRecorder(wallNow = { 1_800_000_000_000L }, nextId = { currentTime }, awayMs = GpsSpeed.LOST_MS),
             onTripSaved = {
                 val fresh = last?.takeIf { currentTime - it.second <= Parking.MAX_FIX_AGE_MS }?.first?.at
-                Parking.tripEnded(store, fresh, 1_800_000_000_000L)
+                Parking.tripEnded(store, Parking.spot(driving.take(), fresh, null), 1_800_000_000_000L)       // the app's rule
             },
         )
         backgroundScope.launch { hub.states.collect { } }
