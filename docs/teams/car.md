@@ -239,3 +239,23 @@ missed; the 10 s after it are then not held). Google Maps' distance is read from
   queue of lights. `data/TurnHold.kt` (pure, one per caller: car alerts, speed and break reminders, Meg's timed reminders),
   `TurnWatch.kt` (the distance from `source/TurnNear.kt` with `SpeedFeed`). Tests: `TurnHoldTest`, qa-drive's
   `aReminderDueWhileStandingAtTheStopIsSaidThere` (unit and S24), round 4's turn tests still green.
+
+## Round 3: the odometer in the fuel form
+
+- **Why:** Lite records no drive with the app closed, so a mileage from the trips alone comes out too low.
+- **Form** (`FuelPanel`, third row): optional. Left out it shows a dash and the fill saves as today. The first tap takes it to the
+  Canbox's reading (else the last fill's); then 10 km, or 10 mi in miles, a tap; "Leave out" clears it.
+- **One rule** (`data/FuelLog.kt` `OdoRule`) for the form and Meg: 100 to 1,999,999 km (CarTalk's range now reads it), never below
+  the last fill's reading, a jump of more than 10,000 km asked about. The form: lower is refused in words under the rows and nothing
+  in the form is lost; a jump asks "30,000 km since the last fill-up? Tap Save again to keep it." By voice (`CarHost.logFuel`) a
+  reading said lower or too far ahead is refused (Meg says the fuel log could not take it); a Canbox reading the rule refuses is
+  left off and the fill kept.
+- **Mileage:** a pair of fills that both have an odometer uses it; otherwise that pair uses the trips, as before. The Mileage label
+  says which: "Mileage · odometer", "· trips" or "· odometer + trips".
+- Tests: `FuelOdometerTest` (7), `FuelOdometerScreenTest` (3, by touch), `CarDailyTest` (+2, by voice). Looked at the panel at
+  1280x800 with a refusal and on the S24.
+- Touched outside the fuel panel: `TripsScreen.kt` (the FuelPanel call: the odometer passed to the store, one param for the
+  Canbox's reading) and `CockpitApp.kt` (one line: that reading).
+
+Not verified: on a unit. With no Canbox and no earlier reading the stepper has nowhere to start, so the first reading is given by
+voice. Meg's refusal is the generic fuel-log failure line, and she cannot ask about a jump: words for both need team meg.

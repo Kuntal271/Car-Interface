@@ -164,6 +164,8 @@ fun TripsScreen(
     onExport: (List<TripRecord>) -> String, onNotice: (String) -> Unit,
     /** Today, for the fuel figures ([nowMs] is when the app started): "since the last fill", "this month". */
     clock: () -> Long = System::currentTimeMillis,
+    /** The Canbox's odometer, when it reads one: where the fuel form's starts. */
+    odoKm: () -> Int? = { null },
 ) {
     val p = LocalPalette.current
     val st = LocalSettings.current
@@ -212,10 +214,10 @@ fun TripsScreen(
         TripList(shown, cur, listY, filter, all.isEmpty(), nowMs, zone) { i -> sel = i; armedId = null; fuelView = false }
 
         if (fuelView) {
-            FuelPanel(fills, fuel, nowMs, zone, data.demo, onSave = { l, rs ->
+            FuelPanel(fills, fuel, nowMs, zone, data.demo, startOdoKm = odoKm(), onSave = { l, rs, odo ->
                 val now = System.currentTimeMillis()
                 if (WallClock.plausible(now)) {
-                    data.fuel.add(FuelFill(now, now, l.toDouble(), rs.takeIf { it > 0 }))
+                    data.fuel.add(FuelFill(now, now, l.toDouble(), rs.takeIf { it > 0 }, odo))
                     fuelVersion++
                     onNotice(loggedNotice(l, rs))
                 } else onNotice("The unit's clock isn't set yet, so the fill-up can't be dated.")

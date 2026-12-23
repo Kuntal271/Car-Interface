@@ -100,7 +100,16 @@ class CarHost(
 ) : dev.kuntal.cockpit.voice.android.MegCarHost {
     override fun car() = MegCar.car(live(), data, canbox()?.tyresBar)
     override fun fuel() = MegCar.stats(data, now()).let { FuelFacts(it.fills, it.kmPerL, it.rupeesPerKm, it.monthRupees, it.monthLitres) }
-    override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean = MegCar.log(data, litres, rupees, odoKm ?: canbox()?.odometerKm, now())
+    /**
+     * The odometer goes by the fuel form's rule ([OdoRule]): one said lower than the last fill's, or a jump that cannot be true, is
+     * refused (the form asks about a jump; Meg cannot yet). The Canbox's own reading is only kept when the rule takes it.
+     */
+    override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean {
+        val last = dev.kuntal.cockpit.data.OdoRule.last(data.fuel.all())
+        val ok = { km: Int -> dev.kuntal.cockpit.data.OdoRule.check(km, last) == dev.kuntal.cockpit.data.OdoCheck.Ok }
+        if (odoKm != null && !ok(odoKm)) return false
+        return MegCar.log(data, litres, rupees, odoKm ?: canbox()?.odometerKm?.takeIf(ok), now())
+    }
     override fun service() = MegCar.service(data, canbox()?.odometerKm, now())
     override fun markServiced(item: String): Boolean = MegCar.markServiced(data, item, canbox()?.odometerKm, now())
     override fun markServicedOn(item: String, epochDay: Long): Boolean =
