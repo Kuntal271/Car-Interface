@@ -2,7 +2,9 @@ package dev.kuntal.cockpit.ui.screens
 
 import java.time.ZoneId
 import dev.kuntal.cockpit.data.ShownTime
+import dev.kuntal.cockpit.data.LaneSpot
 import dev.kuntal.cockpit.data.arrivalName
+import dev.kuntal.cockpit.data.lanesAhead
 import dev.kuntal.cockpit.data.goesThrough
 import dev.kuntal.cockpit.data.DriveTimes
 import dev.kuntal.cockpit.data.DriveTimeBook
@@ -295,7 +297,7 @@ private fun StopsOnTheWay(m: SplitMap, nav: NavState, google: NavGuide?) {
 @Composable
 private fun topCard(m: SplitMap, nav: NavState, g: NavGuide?, allowed: Boolean, askDestination: () -> Unit, search: () -> Unit): Int = when {
     g != null -> { GoogleTurnCard(g, m.arrow, m.openMaps); TURN_H }
-    nav != NavState.Idle -> { NavCard(nav, m); if (nav is NavState.Guiding) TURN_H else STATUS_H }
+    nav != NavState.Idle -> { NavCard(nav, m); (nav as? NavState.Guiding)?.let(::turnCardH) ?: STATUS_H }
     allowed -> { WhereTo(askDestination, search); WHERE_H }
     else -> 0
 }
@@ -594,10 +596,10 @@ private fun TurnText(distance: String?, instruction: String, color: Color) = Box
 @Composable
 private fun NavCard(s: NavState, m: SplitMap) {
     val nav = m.nav
-    val h = if (s is NavState.Guiding) TURN_H else STATUS_H
+    val h = (s as? NavState.Guiding)?.let(::turnCardH) ?: STATUS_H
     Box(Modifier.at(16, 16).size(CARD_W.dp, h.dp).card()) {
         when (s) {
-            is NavState.Guiding -> { GuideTurn(s); VoiceButton(m) }
+            is NavState.Guiding -> { GuideTurn(s); VoiceButton(m); lanesNow(s)?.let { LaneRow(it, TURN_H - LANE_LIFT) } }
             is NavState.Planning -> StatusCard(null, if (s.waitingForGps) "Waiting for GPS…" else "Finding a route…", "to ${s.to.name}", "Cancel", nav::stop)
             is NavState.Failed -> StatusCard(Ic.Warn, failText(s.why), "to ${s.to.name}", "Cancel", nav::stop, "Retry", nav::retry)
             is NavState.Arrived -> StatusCard(Ic.Flag, "You have arrived", s.to.name, "Done", nav::stop)
@@ -605,6 +607,12 @@ private fun NavCard(s: NavState, m: SplitMap) {
         }
     }
 }
+
+/** The lanes to show under the turn (item 18): none while a new route is coming, or when the router sent none near enough. */
+private fun lanesNow(s: NavState.Guiding): LaneSpot? = if (s.rerouting) null else s.progress?.let { s.route.lanesAhead(it) }
+
+/** The turn card grows by a row of lanes when there are some to show; what is under it (the notes) moves down with it. */
+private fun turnCardH(s: NavState.Guiding): Int = if (lanesNow(s) != null) TURN_H + LANES_H - LANE_LIFT else TURN_H
 
 /** Our spoken directions on or off, at the turn card's right edge where the driver's hand finds it. */
 @Composable
@@ -675,6 +683,8 @@ private const val MUSIC_X = MAP_X + MAP_W + 24       // the 24 px gutter every o
 private const val MUSIC_W = 384
 internal const val CARD_W = MAP_W - 32
 private const val TURN_H = 128
+private const val LANES_H = 52
+private const val LANE_LIFT = 8                 // the lane row tucks up under the turn's words, which end well above the card's edge
 private const val STATUS_H = 112
 private const val STATUS_BTN = 136
 internal const val BTN = 56

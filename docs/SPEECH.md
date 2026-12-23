@@ -80,9 +80,9 @@ Transcribe (live, several languages at once) both look worth a test, and both ne
 With "Best": the sound from the wake phrase to the end of the sentence, to ElevenLabs. Nothing is sent
 before the wake is confirmed. The sound then sent starts where the wake phrase starts, by the timed words of the recogniser on the unit
 (at most 0.1 s earlier). It starts at the phrase and not after it because the end is found up to 0.14 s late, which would clip "volume" in
-"Hey Meg volume up". A wake that recogniser did not write out itself (the phrase said twice) sends the last 1.6 s, which can hold up to about
+"Hey Meg volume up". When neither check on the unit can say where the phrase starts, the last 1.6 s go, which can hold up to about
 half a second of talk from before. After a key, a tap or her own question it starts when she
-listens. 
+listens. After a chat answer she listens again by herself, up to twice in a row: that sound goes too, 6 s if nobody speaks.
 
 A wake by mistake sends **at most 2.9 s, usually about 2.4 s, in one piece**: the sound begins with the wake phrase, so when the first answer
 holds no wake phrase and no command, she was not called, and nothing more goes out. (Before 23 December it was up to 27 s with people

@@ -133,7 +133,8 @@ class LocationFeed(ctx: Context) {
         val speed = l.speed.takeIf { l.hasSpeed() && it.isFinite() && it >= 0f }
         fixAt = l.elapsedRealtimeNanos
         val bearing = l.bearing.takeIf { l.hasBearing() && it.isFinite() }
-        _fix.value = GeoFix(l.latitude, l.longitude, bearing, speed, l.elapsedRealtimeNanos / NANOS_PER_MS, mock(l))
+        val accuracy = l.accuracy.takeIf { l.hasAccuracy() && it.isFinite() && it >= 0f }
+        _fix.value = GeoFix(l.latitude, l.longitude, bearing, speed, l.elapsedRealtimeNanos / NANOS_PER_MS, mock(l), accuracy)
     }
 
     /** A fix from a mock location provider (Android 12 named it isMock; the unit runs 11). */

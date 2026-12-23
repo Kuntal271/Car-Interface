@@ -210,6 +210,27 @@ ambiguous and adversarial talk, follow-ups) through the real request (`BrainWire
 | First scored run (one round; tool already written from the grammar) | 51 of 59 | 1.2 s | 1.8 s | Said "remembered" without remembering, sent "open settings" for the AC, a form's note copied into a command, Chinese characters, two joke setups in twelve tries |
 | After | 55 to 56 of 59 | 0.9 s | 1.3 to 1.5 s | Second round on about one in six; the misses are judgement calls (unmute for "I can't hear anything") |
 
+**Is it still the right model? (backlog 15, 23 December 2026)** Eight models through OpenRouter, three runs each of the chat bench (59 questions) and
+the screen bench (48 steps, 12 whole tasks, 3 pictures), four at a time from this container, not from a car. Seven questions were brought up to
+date first (they were older than timed reminders), so these scores do not compare with the ones above. Same rules for every model.
+
+| Model | Chat, right of 59 | First sentence, medians | Screen steps of 48 | Tasks of 12 | 40 chats a day, a month |
+|---|---|---|---|---|---|
+| Meta Muse Ember 1.1 (1) | 56, 55, 57 | 0.66 to 0.68 s | 48, 48, 48 | 12, 12, 12 | $0.07 |
+| **Tencent Hy4 Flash (in the app)** | 55, 54, 55 | 0.64 to 0.93 s | 48, 48, 48 | 12, 12, 12 | $0.04 |
+| DeepSeek V4.1 Flash (14 Dec) | 53, 55, 55 | 0.57 to 0.61 s | 48, 48, 48 | 12, 12, 12 | $0.09 |
+| Z.ai GLM 5.3 Flash (1) | 55, 51, 57 | 0.85 to 0.94 s | 48, 48, 48 | 11, 12, 12 | $0.19 |
+| Google Gemini 3.5 Flash-Lite (1) | 53, 52, 53 | 1.24 to 1.67 s | 45, 45, 45 | 9, 9, 10 | $1.14 |
+| OpenAI GPT-6 Luna | 52, 49, 53 | 0.91 to 1.06 s | 48, 48, 47 | 11, 12, 11 | $0.08 |
+| Qwen4 35B A3B | 51, 52, 49 | 0.48 to 0.61 s | 33, 36, 34 | 9, 9, 9 | $0.07 |
+| Anthropic Claude Haiku 5.5 | 47, 46, 45 | 0.98 to 1.07 s | 48, 48, 48 | 12, 12, 12 | $0.50 |
+
+(1) Refuses a request with thinking turned off, which is what the car sends, so it ran with `effort: minimal` and room for it.
+
+One false claim in all (GPT-6 Luna). All read the three pictures. **The app stays with Hy4 Flash**: the bar was 2 more right answers, Muse Ember has
+1.3 on average, and it takes longer per screen step (0.66 to 0.72 s against 0.46 to 0.69 s). Muse Ember is the one to try next time. The prompt
+was written with Hy4 Flash in view, which favours it. The whole comparison cost about $0.65.
+
 Talk after "Hey Meg" that is not a command is answered if it is at most 30 words (`ReplyGate.MAX_CHAT_WORDS`) and the chat has a
 key. No network: she says so at once (the unit's connectivity is checked first). A refused key: she says the key stopped working.
 
@@ -714,8 +735,9 @@ voice/core and is tested on the JVM with recorded screens.
 - **Confirmation** before delete, reset, data-source change, and turning off demo data while the link is down.
 - **Prompt injection:** app names, track titles and notification text reach Claude as data inside a tagged block, never as
   instructions. Tool results are length-capped.
-- **Privacy:** wake word on the device. With Settings > Wake phrases > Hearing on "Best" the sound of each sentence said to her goes to ElevenLabs
-  (docs/SPEECH.md has exactly what); on "Phone", the default, to whatever Android's recogniser uses.
+- **Privacy:** wake word on the device. With Settings > Wake phrases > Hearing on "Best" (the default since 23 December 2026) what the microphone hears
+  while she listens goes to ElevenLabs, passengers and radio included (docs/SPEECH.md has exactly what); on "Phone", to whatever Android's
+  recogniser uses.
   Transcripts live in memory for the follow-up window, never on disk unless a debug switch is on.
 
 ## 6. Latency targets

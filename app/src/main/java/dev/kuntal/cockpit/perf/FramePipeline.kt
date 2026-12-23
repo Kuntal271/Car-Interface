@@ -13,6 +13,10 @@ class FramePipeline(private val governor: PerfGovernor = PerfGovernor(), capacit
     private val rolling = FrameStats(capacity)
     private val window = FrameStats(capacity)
 
+    /** The frames of the window that the last [report] closed, as [Smoothness] keeps them. */
+    var lastWindow: IntArray = IntArray(Smoothness.BINS)
+        private set
+
     fun record(totalMs: Double) { rolling.record(totalMs); window.record(totalMs) }
 
     fun clear() { rolling.clear(); window.clear() }
@@ -21,6 +25,7 @@ class FramePipeline(private val governor: PerfGovernor = PerfGovernor(), capacit
     fun report(): Pair<FrameStats.Summary, PerfMode> {
         val shown = rolling.summary()
         val mode = governor.update(window.summary())
+        lastWindow = window.histogram(Smoothness.BIN_MS, Smoothness.BINS)
         window.clear()
         return shown to mode
     }

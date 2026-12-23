@@ -257,5 +257,24 @@ missed; the 10 s after it are then not held). Google Maps' distance is read from
 - Touched outside the fuel panel: `TripsScreen.kt` (the FuelPanel call: the odometer passed to the store, one param for the
   Canbox's reading) and `CockpitApp.kt` (one line: that reading).
 
-Not verified: on a unit. With no Canbox and no earlier reading the stepper has nowhere to start, so the first reading is given by
-voice. Meg's refusal is the generic fuel-log failure line, and she cannot ask about a jump: words for both need team meg.
+- **The number itself:** tapping the odometer's figure opens a number pad in place of the form, inside the fuel panel (no system
+  keyboard, no dialog: nothing covers the screen or Meg). Large keys (96 x 64), the driver's distance unit, 7 digits at most, a
+  back key, a check key; Cancel and Leave out beside the figure. It starts from the figure shown (or the last reading); the 10 km
+  steps stay for fine tuning; OdoRule decides on Save, the first reading ever too. With nowhere to start, the line under the rows
+  says "Tap the odometer to type it, or say it to Meg".
+- **Voice:** `MegCarHost.logFuel` returns `FuelLogged` (Saved, NotSaved, OdoRefused(check)) instead of a Boolean, so Meg can say
+  why once team meg adds the words; today she still says the generic fuel-log line.
+- Tests: `FuelOdometerLiteTest` (Lite, empty fuel log, through the real shell: the first fill and the second typed on the pad, then
+  "Mileage · odometer" 15.0; lower refused in words, Leave out one tap), the same on the S24 (`FuelOdometerLitePhoneTest`), and the
+  pad's keys in `FuelOdometerTest`. The pad looked at in a render at 1280x800.
+
+Not verified: on a unit. Meg's refusal is still the generic fuel-log failure line and she cannot ask about a jump: the reason is in
+`FuelLogged`, the words are team meg's.
+
+## The speed reminder takes the number said
+
+- `DrivingChoices.speedLimits(u)`: every limit the driver may set, as stored km/h: every 10 from 40 to 140 km/h, or every 5 from
+  25 to 85 mph (stored as their km/h, read back as the same mph). The one list: `cleanSpeed` (so `sanitized`, old, damaged and
+  copied files) keeps any of them and sends anything else to Off; team meg's PrefTalk is to read it too.
+- Settings > Driving keeps its five chips; a limit that is not one (90) takes the nearest chip's place, chosen (`speedChips`).
+- Tests: `SpeedLimitsTest` (5, the page at 1280x800) and `SpeedLimitsPhoneTest` (the same on the S24's window).

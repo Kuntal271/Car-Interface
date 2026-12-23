@@ -149,6 +149,8 @@ class VehicleHub(
     private val reading: Flow<Boolean> = flowOf(true),
     /** A finished trip was saved (not a checkpoint of one still open): where the car was left is noted then (data/Parking.kt). */
     private val onTripSaved: (TripRecord) -> Unit = {},
+    /** A finished trip's saved places ("Home to Work", data/TripPlaces.kt), added just before it is saved; never stops the save. */
+    private val nameTrip: (TripRecord) -> TripRecord = { it },
 ) {
     private val lock = Mutex()
     // The trip that was open when the process was killed minutes ago: the drive goes on, and the next part of it joins this one.
@@ -271,7 +273,8 @@ class VehicleHub(
     }
 
     /** A finished trip into the history, and kept in the checkpoint for a minute in case the history write is cut off. */
-    private fun save(t: TripRecord) {
+    private fun save(trip: TripRecord) {
+        val t = runCatching { nameTrip(trip) }.getOrDefault(trip)
         trips.add(t)
         closed = t; closedAtMs = wallNow()
         runCatching { onTripSaved(t) }                // a failure to note the spot must not stop the recording

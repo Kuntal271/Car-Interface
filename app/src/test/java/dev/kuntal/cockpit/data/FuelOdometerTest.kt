@@ -57,4 +57,23 @@ class FuelOdometerTest {
         assertEquals(OdoCheck.OutOfRange, OdoRule.check(OdoRule.MIN_KM - 1, null))
         assertEquals(OdoCheck.Ok, OdoRule.check(OdoRule.MAX_KM, null))
     }
+
+    @Test fun theNumberPadTypesSevenDigitsAtMostWithABackKey() {
+        var d = ""
+        for (k in "052840") d = OdoForm.key(d, k)
+        assertEquals("no leading zero", "52840", d)
+        assertEquals("52,840", OdoForm.typedShown(d))
+        d = OdoForm.key(d, OdoForm.BACK)
+        assertEquals("5284", d)
+        for (k in "99999") d = OdoForm.key(d, k)
+        assertEquals("7 digits at most", "5284999", d)
+        assertEquals(5_284_999, OdoForm.typedKm(d, SpeedUnit.KMH))
+        assertTrue("and the rule refuses it on Save", OdoForm.save(OdoForm.typedKm(d, SpeedUnit.KMH), null, null, SpeedUnit.KMH) is OdoSave.Refuse)
+        assertNull(OdoForm.typedKm("", SpeedUnit.KMH))
+    }
+
+    @Test fun inMilesThePadTypesMiles() {
+        assertEquals(80_467, OdoForm.typedKm("50000", SpeedUnit.MPH))
+        assertEquals("50000", OdoForm.digitsOf(80_467, SpeedUnit.MPH))
+    }
 }

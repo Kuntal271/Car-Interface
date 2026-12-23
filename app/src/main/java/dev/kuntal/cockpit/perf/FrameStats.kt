@@ -20,6 +20,16 @@ class FrameStats(private val capacity: Int = 600) {
     @Synchronized fun record(ms: Double) { ring[next] = ms; next = (next + 1) % capacity; if (size < capacity) size++ }
     @Synchronized fun clear() { next = 0; size = 0 }
 
+    /**
+     * The frames held, counted in [bins] steps of [binMs] (the last bin takes everything slower), for [Smoothness]. Called once per
+     * report (every 5 s), never per frame: [record] does exactly what it did before.
+     */
+    @Synchronized fun histogram(binMs: Double, bins: Int): IntArray {
+        val h = IntArray(bins)
+        for (i in 0 until size) h[(ring[i] / binMs).toInt().coerceIn(0, bins - 1)]++
+        return h
+    }
+
     @Synchronized fun summary(): Summary {
         if (size == 0) return Summary(0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
         val v = ring.copyOf(size).also { it.sort() }
