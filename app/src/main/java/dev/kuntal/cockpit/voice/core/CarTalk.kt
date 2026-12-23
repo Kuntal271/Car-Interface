@@ -44,8 +44,8 @@ object CarPhrases {
     private const val MAX_LITRES = 200.0
     private const val MIN_RUPEES = 10
     private const val MAX_RUPEES = 100_000
-    private const val MIN_ODO = 100
-    private const val MAX_ODO = 1_999_999                // a six-digit odometer and then some; more was saved as Int.MAX_VALUE km
+    private const val MIN_ODO = dev.kuntal.cockpit.data.OdoRule.MIN_KM          // one range for the form and the voice (OdoRule)
+    private const val MAX_ODO = dev.kuntal.cockpit.data.OdoRule.MAX_KM
 
     fun parse(s: String): MegCommand? = when (s) {
         in HEALTH -> MegCommand.CarHealth

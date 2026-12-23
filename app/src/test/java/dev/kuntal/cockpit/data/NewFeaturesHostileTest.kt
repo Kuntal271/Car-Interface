@@ -117,7 +117,7 @@ class TripCsvHostileTest {
         TripRecord(id, start, start + 1_800_000, km, 40.0, 120.0, 0.95, null, emptyList(), emptyList())
 
     @Test fun zeroTripsIsJustTheHeader() {
-        assertEquals("start,end,distance_km,avg_kmh,top_kmh,max_boost_bar,fuel_l_est,demo\n", TripCsv.build(emptyList(), utc))
+        assertEquals("start,end,distance_km,avg_kmh,top_kmh,max_boost_bar,fuel_l_est,demo,route\n", TripCsv.build(emptyList(), utc))
     }
 
     @Test fun everyRowHasTheSameShapeAndNoCellCanBeAFormula() {
@@ -129,9 +129,10 @@ class TripCsvHostileTest {
         val stamps = Regex("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{2}:\\d{2}|\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z")
         for (l in lines.drop(1)) {
             val c = l.split(',')
-            assertEquals(l, 8, c.size)
+            assertEquals(l, 9, c.size)                     // the last one: the trip's name ("Home to Work"), empty here
             assertTrue(l, stamps.matches(c[0]) && stamps.matches(c[1]))
-            for (cell in c.drop(2)) assertTrue("cell '$cell' in $l", cell.isEmpty() || cell == "true" || cell == "false" || Regex("-?\\d+(\\.\\d+)?").matches(cell))
+            for (cell in c.drop(2).dropLast(1)) assertTrue("cell '$cell' in $l", cell.isEmpty() || cell == "true" || cell == "false" || Regex("-?\\d+(\\.\\d+)?").matches(cell))
+            assertTrue("the name cell: ${c.last()}", c.last().isEmpty() || Regex("[A-Z][a-z]+( [a-z]+ [A-Z][a-z]+| and back)?").matches(c.last()))
         }
     }
 
