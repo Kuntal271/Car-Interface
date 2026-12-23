@@ -39,7 +39,7 @@ enum class Handoff { Done, NeedsTap, NoApp, Blocked, NoPhone }
  */
 class TaskLauncher(
     private val ctx: Context,
-    private val windowed: () -> Boolean = { SettingsStore.get(ctx).flow.value.musicInWindow },
+    internal val windowed: () -> Boolean = { SettingsStore.get(ctx).flow.value.musicInWindow },
     /** Whether this app may open another app's screen now; [UiStarts.allowed] by default. */
     private val canStartUi: () -> Boolean = { UiStarts.allowed(ctx) },
     private val starter: (Intent, Bundle?) -> Unit = { i, opts -> ctx.startActivity(i, opts) },
@@ -127,7 +127,7 @@ class TaskLauncher(
      * launch. Full screen is asked for too, where there are windows: an app last used in a pop-up would come back in it. False only
      * when the app is missing.
      */
-    private fun startUi(i: Intent, inWindow: Boolean): Boolean {
+    internal fun startUi(i: Intent, inWindow: Boolean): Boolean {
         val bounds = if (inWindow) window.bounds() else null
         val asWindow = bounds != null && AppWindow.style(inWindow, window.supported(), bounds) == LaunchStyle.Window
         val tries = if (asWindow) listOf(window.options(bounds, freeform = true), window.options(bounds, freeform = false)) else listOf(window.fullScreen())
@@ -193,6 +193,17 @@ private fun placeCall(ctx: Context, telUri: String): Boolean = try {
     false
 } catch (_: UnsupportedOperationException) {
     false
+}
+
+/**
+ * Google Maps on its traffic layer ([url] from TrafficView), in the window beside Cockpit when the owner wants that (Settings > Display),
+ * else full screen: never a pop-up over Cockpit or Meg. [Handoff.NoApp] when Google Maps is not on the unit (no browser instead: the
+ * driver asked for Google's traffic, and a web page is no place to read it while driving).
+ */
+fun TaskLauncher.showTraffic(url: String): Handoff {
+    if (!mayStartUi) return Handoff.Blocked
+    val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(dev.kuntal.cockpit.data.TrafficView.MAPS)
+    return if (startUi(i, windowed())) Handoff.Done else Handoff.NoApp
 }
 
 /** Opens the text message to [number] with [body] written in; the driver taps send (sending by itself needs SEND_SMS). */

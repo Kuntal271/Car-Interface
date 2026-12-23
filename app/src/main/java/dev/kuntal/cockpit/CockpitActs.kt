@@ -34,7 +34,9 @@ internal class CockpitActs(private val shell: CockpitShell) {
         is CockpitAct.DriveView -> driveView(act.view)
         is CockpitAct.MapZoom, CockpitAct.MapRecentre, CockpitAct.MapWhole, is CockpitAct.MapVoice -> map(act)
         is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill, is CockpitAct.DeleteRecord -> records(act)
-        is CockpitAct.Camera -> if (shell.launch(act.what)) CockpitDid.Done() else CockpitDid.NotHere
+        // team maps: traffic and an area kept are not built yet, so she says so rather than claim them (until merged)
+        is CockpitAct.Camera, CockpitAct.KeepArea -> shell.launched(act)
+        is CockpitAct.Traffic -> shell.traffic(act.on)          // Google Maps' own traffic layer, beside Cockpit (TrafficOpen.kt)
         is CockpitAct.Radio -> radio(act)
         CockpitAct.SystemSettings -> if (shell.controls.openSystem()) CockpitDid.PageOpened else CockpitDid.NotHere
         else -> away(act)
@@ -114,3 +116,6 @@ internal class CockpitActs(private val shell: CockpitShell) {
 
 /** The package whose sound plays now, or null: what "close YouTube" also has to stop. */
 internal fun soundFrom(m: MediaSource?): String? = m?.current()?.takeIf { it.playing }?.pkg
+
+/** The unit's camera app; nothing yet for traffic or a kept area (team maps builds them). */
+private fun CockpitShell.launched(act: CockpitAct): CockpitDid = if (act is CockpitAct.Camera && launch(act.what)) CockpitDid.Done() else CockpitDid.NotHere

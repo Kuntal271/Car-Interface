@@ -364,6 +364,29 @@ Sources: [ElevenLabs](https://elevenlabs.io/pricing/api), [Deepgram](https://dee
   card. Tested on the two recorded routes.
 - **Lite:** the same.
 
+### 25. Traffic without a provider (home, 90)
+
+- **Driver:** "show traffic" opens Google Maps' own traffic view beside Cockpit. On our map the arrival time learns from the driver's own drives.
+- **Why:** the owner asked for live traffic on 23 December 2026. The terms of five providers were read that day, and none allows it on a
+  self-serve plan for an app on a screen in the car that draws an OpenStreetMap map:
+
+  | Provider | What stands in the way |
+  |---|---|
+  | [Google](https://cloud.google.com/maps-platform/terms) | "No Use With Non-Google Maps" and "No Use in Embedded Vehicle Systems" |
+  | [Mappls](https://about.mappls.com/api/terms-&-conditions) | "No Use With Non-Mappls Maps", routing included |
+  | [TomTom](https://docs.tomtom.com/legal/terms-and-conditions) | 2.1 leaves out "any Automotive Usage or Navigation Functionality" without a separate written agreement; 2.2 allows "Evaluation Use" only |
+  | [HERE](https://www.here.com/en-gb/terms/here-platform-terms) | Not in "display screens installed in a vehicle" without a separate agreement; mixing maps is allowed |
+  | [Mapbox](https://www.mapbox.com/pricing) | "A Commercial Application License is also required" for vehicle usage |
+
+- **Accept:**
+  - Google's view opens through `AppStarts`, never over the screen or Meg, and our guiding goes on. She says it is Google's traffic and never
+    states a jam or a delay we do not know.
+  - The learned time needs 5 finished trips in the same hours, uses the median, stays on the unit, is wiped with the other learned data, and
+    is marked "from your drives", never as live traffic.
+- **Owner:** real jams on our own map need a written agreement with a provider. TomTom's coverage list has India for flow, incidents and routing.
+- **Lite:** the same.
+
+
 ### 19. Smoothness you can read on the phone (settings, 30)
 
 - **Driver:** opens Settings > About on the S24, later on the unit, and reads "Smooth: 99 of 100 frames under 8 ms".
