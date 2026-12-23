@@ -174,12 +174,12 @@ class HomeTalkTest {
         assertEquals(Outcome.Say("Home already has its original layout."), plan("reset home", liteHome, car = false))
         val changed = carHome.withLink(4, "app:com.whatsapp")
         assertEquals(Outcome.Done(listOf(Effect.SetHome(carHome)), "Home is back to its original layout."), plan("reset Home", changed))
-        assertEquals(Outcome.Say("I can't change Home from here."), HomePlan.plan(MegCommand.EditHome(HomeOp.Reset), null, true, apps, Lang.En))
+        assertEquals(Outcome.Say("Home's layout changes once Cockpit is open; open it and ask again."), HomePlan.plan(MegCommand.EditHome(HomeOp.Reset), null, true, apps, Lang.En))
     }
 
     @Test fun cockpitLiteHasNoClimate() {
         val out = plan("put Climate on Home", liteHome, car = false)
-        assertEquals(Outcome.Say("I don't know climate as something Home can show."), out)
+        assertEquals(Outcome.Say("Home has no climate; it can show tiles like Mileage or Last trip, and any app as a shortcut."), out)
         assertTrue(HomeTile.Climate !in HomeTile.choices(false))
         // in a car it is a tile (and on Home already)
         assertEquals(Outcome.Say("Climate is already on Home."), plan("put Climate on Home"))
@@ -192,7 +192,7 @@ class HomeTalkTest {
     }
 
     @Test fun unknownThings() {
-        assertEquals(Outcome.Say("I don't know the moon as something Home can show."), plan("put the moon on Home"))
+        assertEquals(Outcome.Say("Home has no moon; it can show tiles like Mileage or Last trip, and any app as a shortcut."), plan("put the moon on Home"))
         assertNull(HomePhrases.parse(""))
     }
 }

@@ -119,11 +119,12 @@ class Replies(val lang: Lang) {
     fun searchingNearbyHere(q: String) = t("Looking for $q near you.", "Paas mein $q dhoond rahi hoon.")
     fun navStopped() = t("Back to the home screen. End navigation in Maps.", "Home screen pe aa gayi. Navigation Maps mein band kijiye.")
     fun playing(q: String) = t("Playing $q on YouTube Music.", "$q, YouTube Music pe.")
-    fun calling(name: String, type: NumberType) = t("Calling $name, ${type.label().lowercase()}.", "$name ko ${type.label().lowercase()} pe call kar rahi hoon.")
+    fun calling(name: String, type: NumberType) = t("Calling $name, ${type.label().lowercase()}.",
+        "$name ko ${type.label().lowercase()} pe call kar rahi hoon.")
     fun callingNumber(number: String) = t("Calling $number.", "$number pe call kar rahi hoon.")
     fun searchOpened(q: String) =
         t("I've opened a search for $q in YouTube Music. Tap a song to play it.", "$q YouTube Music mein search kiya. Gaana tap kijiye.")
-    fun appClosed() = t("I can't do that while the cockpit is closed. Open it and ask again.", "Cockpit band hai, abhi nahi kar sakti. Kholke phir boliye.")
+    fun appClosed() = t("Cockpit is closed; open it and ask again, it works then.", "Cockpit band hai; kholke phir boliye, tab ho jayega.")
     /** Done in Cockpit, but Android keeps Cockpit behind the app in front. */
     fun appBehind() = t("Done, but Android won't let me bring Cockpit to the front. Open Cockpit to see it.",
         "Ho gaya, par Android Cockpit ko aage nahi laane deta. Dekhne ke liye Cockpit kholiye.")
@@ -145,17 +146,21 @@ class Replies(val lang: Lang) {
     /** The message is open in the messaging app; the driver sends it with one tap. */
     fun messageReady(name: String, body: String) =
         t("Message to $name is ready: “$body” Tap send.", "$name ke liye message taiyaar hai: “$body” Send dabaiye.")
-    fun hintNumber(c: Contact) = c.byType().take(2).map { it.type.label().lowercase() }.let { t("Say “${it[0]}” or “${it[1]}”", "Boliye “${it[0]}” ya “${it[1]}”") }
+    fun hintNumber(c: Contact) = c.byType().take(2).map { it.type.label().lowercase() }.let { t("Say “${it[0]}” or “${it[1]}”",
+        "Boliye “${it[0]}” ya “${it[1]}”") }
     fun okayLeftIt() = t("Okay, leaving it.", "Theek hai, rehne diya.")
     fun notSure() = t("Sorry, I'm not sure what that was for.", "Sorry, yeh kis baare mein tha?")
     fun couldntHear() = t("I couldn't hear that, so I've stopped. Say Hey Meg to try again.", "Awaaz nahi aayi, isliye ruk gayi. Phir se Hey Meg boliye.")
     fun didntCatch() = t("Sorry, I didn't catch that. Say it again?", "Sorry, samjhi nahi. Ek baar phir boliye?")
-    fun offlineOnly() = t("I can only do quick commands for now: volume, songs, screens, navigation and calls.", "Abhi sirf quick commands: awaaz, gaane, screens, navigation aur calls.")
-    fun noRecognizer() = t("I can't listen on this unit: it has no speech recogniser. Install Google speech services.", "Is unit pe sunne ke liye speech recogniser nahi hai.")
+    fun offlineOnly() = t("I can only do quick commands for now: volume, songs, screens, navigation and calls.",
+        "Abhi sirf quick commands: awaaz, gaane, screens, navigation aur calls.")
+    fun noRecognizer() = t("I can't listen on this unit: it has no speech recogniser. Install Google speech services.",
+        "Is unit pe sunne ke liye speech recogniser nahi hai.")
     /** A record that is kept for months needs a real date: the unit still thinks it is 1970. */
     fun clockNotSet() = t("The unit's clock isn't set yet, so I can't date that. Ask me again once it shows the right time.",
         "Unit ki ghadi abhi set nahi hai, isliye date nahi daal sakti. Time aa jaye toh phir boliye.")
-    fun failed(what: String) = t("I couldn't open $what on this unit.", "$what is unit pe nahi khula.")
+    fun failed(what: String) = t("${what.replaceFirstChar { it.uppercase() }} didn't open on this unit; Apps on Home has everything that's here.",
+        "$what is unit pe nahi khula; Home pe Apps mein sab hai.")
     /** Android kept Cockpit, in the background, from opening [what]: nothing appeared, so she does not say it did. */
     fun blocked(what: String) = t(
         "I can't open $what while Cockpit is in the background. Open Cockpit and ask me again.",
@@ -171,7 +176,8 @@ class Replies(val lang: Lang) {
     fun micAsked() = t("I need the microphone. Tap Allow on the screen.", "Mujhe microphone chahiye. Screen pe Allow dabaiye.")
     fun micInSettings() = t("I need the microphone. Switch it on under Permissions on the page I opened.",
         "Mujhe microphone chahiye. Jo page khula hai, usme Permissions mein on kar dijiye.")
-    fun needsPermission(what: String) = t("I need permission for $what. Allow it once on the screen.", "$what ki permission chahiye. Screen pe ek baar allow kar dijiye.")
+    fun needsPermission(what: String) = t("I need permission for $what. Allow it once on the screen.",
+        "$what ki permission chahiye. Screen pe ek baar allow kar dijiye.")
 
     // "settings/wake" (a page of Settings) is named as Settings in a reply about the screen
     private fun screenName(s: String) = when (s.substringBefore('/')) {

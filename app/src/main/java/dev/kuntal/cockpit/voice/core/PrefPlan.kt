@@ -72,13 +72,15 @@ class PrefReplies(private val lang: Lang) {
     fun now(what: String, label: String) = t("${cap(what)} ${be(what)} now $label.", "${cap(what)} ab $label ${hai(what)}.")
     fun already(what: String, label: String) = t("${cap(what)} ${be(what)} already $label.", "${cap(what)} pehle se $label ${hai(what)}.")
     fun value(what: String, label: String) = t("${cap(what)} ${be(what)} $label.", "${cap(what)} $label ${hai(what)}.")
-    fun carOnly(what: String) = t("Cockpit Lite doesn't read the car, so ${what.removePrefix("the ")} isn't something I can change here.",
-        "Cockpit Lite gaadi ka data nahi padhta, isliye ${what.removePrefix("the ")} yahan nahi badal sakti.")
+    fun carOnly(what: String) = t("Cockpit Lite doesn't read the car, so ${what.removePrefix("the ")} stays as it is; units, the clock and my voice " +
+        "are yours to change.", "Cockpit Lite gaadi ka data nahi padhta, isliye ${what.removePrefix("the ")} waisa hi rahega; units, clock aur meri " +
+        "awaaz badal sakte hain.")
     fun noAdapter() = t("No Bluetooth adapter has been chosen yet. Pick one in Settings, under Connections.",
         "Abhi koi Bluetooth adapter chuna nahi gaya. Settings mein Connections mein chuniye.")
     fun noWake() = t("No wake phrase is on now: the steering key and the mic button still call me.",
         "Ab koi wake phrase on nahi hai: steering ka button aur mic button ab bhi mujhe bulate hain.")
-    fun unknown() = t("I can't change that setting.", "Woh setting main nahi badal sakti.")
+    fun unknown() = t("That one isn't a setting of mine; ask \"open settings\" and it's on the screen.", "Woh setting mere paas nahi hai; " +
+        "\"settings kholo\" boliye, screen pe mil jayegi.")
     fun didNotStick() = t("That setting didn't change. Try it in Settings.", "Setting nahi badli. Settings mein try kariye.")
 
     private companion object {

@@ -126,7 +126,7 @@ class ScreenVoiceTest {
         open()
         val before = store.flow.value.screenBlocked
         val said = say("block zorblax")
-        assertTrue(said, said.contains("couldn't find an app called Zorblax"))
+        assertTrue(said, said.contains("no app called Zorblax"))
         assertEquals(before, store.flow.value.screenBlocked)
     }
 

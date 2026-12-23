@@ -91,7 +91,7 @@ class CoreDailyTest {
         val r = ShellNav.route(out.effects.filterIsInstance<Effect.OpenScreen>().single().screen, demo = false, dests) { false }
         assertEquals(ShellNav.Route.Missing("radio"), r)
         // MegEffects then says this instead of the planned "Opening Radio." (walked on Android in ShellDailyTest)
-        assertEquals("I couldn't open the radio on this unit.", dev.kuntal.cockpit.voice.core.Replies(Lang.En).failed("the radio"))
+        assertEquals("The radio didn't open on this unit; Apps on Home has everything that's here.", dev.kuntal.cockpit.voice.core.Replies(Lang.En).failed("the radio"))
     }
 
     @Test fun `open boot or open standby is not a screen anyone asks for`() {

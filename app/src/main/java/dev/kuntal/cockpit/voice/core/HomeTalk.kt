@@ -223,10 +223,11 @@ class HomeReplies(private val lang: Lang) {
     fun removed(name: String, now: String) = t("$name is off Home; $now is in its place.", "$name Home se hat gaya; uski jagah $now hai.")
     fun already(name: String) = t("$name is already on Home.", "$name pehle se Home pe hai.")
     fun notOn(name: String) = t("${name.replaceFirstChar { it.uppercase() }} isn't on Home.", "$name Home pe nahi hai.")
-    fun unknown(name: String) = t("I don't know $name as something Home can show.", "$name Home pe dikhane wali cheez nahi lagti.")
+    fun unknown(name: String) = t("Home has no ${name.removePrefix("the ")}; it can show tiles like Mileage or Last trip, and any app as a shortcut.",
+        "Home pe $name nahi aa sakta; Mileage ya Last trip jaise tiles, aur koi bhi app shortcut ban sakta hai.")
     fun otherKind(old: String, new: String, kind: String) = t("$old is a different kind of slot; $new can only go on Home as a $kind.",
         "$old alag tarah ka slot hai; $new Home pe sirf $kind ban sakta hai.")
     fun reset() = t("Home is back to its original layout.", "Home wapas original layout pe hai.")
     fun alreadyOriginal() = t("Home already has its original layout.", "Home pehle se original layout mein hai.")
-    fun cannot() = t("I can't change Home from here.", "Main yahan se Home nahi badal sakti.")
+    fun cannot() = t("Home's layout changes once Cockpit is open; open it and ask again.", "Cockpit khulne pe Home badal jayega; kholke phir boliye.")
 }

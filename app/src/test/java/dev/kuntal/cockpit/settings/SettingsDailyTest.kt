@@ -168,7 +168,7 @@ class SettingsDailyTest {
         open("Home")
         val said = say("open spotify")
         assertNull(shadowOf(app).nextStartedActivity)
-        assertEquals("I couldn't find an app called Spotify on this unit.", said)
+        assertEquals("There's no app called Spotify on this unit; Apps on Home shows every one there is.", said)
     }
 
     @Test fun `go to the airport is still a route`() {
