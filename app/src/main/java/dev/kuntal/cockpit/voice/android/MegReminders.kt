@@ -23,12 +23,12 @@ class ReminderBook private constructor(private val file: File) {
     fun all(): List<Reminder> = state.value
 
     /** False when it could not be written: she then says nothing is set. */
-    fun add(atMs: Long, text: String?, lang: Lang): Boolean = change { l ->
+    fun add(atMs: Long, text: String?, lang: Lang): Boolean = change(wait = true) { l ->
         val id = maxOf(System.currentTimeMillis(), (l.maxOfOrNull { it.id } ?: 0L) + 1)
         l + Reminder(id, atMs, text, System.currentTimeMillis(), lang = lang)
     }
 
-    fun remove(ids: Collection<Long>) { change { l -> l.filter { it.id !in ids } } }
+    fun remove(ids: Collection<Long>) { change(wait = true) { l -> l.filter { it.id !in ids } } }
 
     fun mark(id: Long, saidMs: Long? = null, missed: Boolean = false) {
         change { l -> l.map { if (it.id == id) it.copy(saidMs = saidMs ?: it.saidMs, missed = missed || it.missed) else it } }
@@ -37,11 +37,20 @@ class ReminderBook private constructor(private val file: File) {
     /** Said or missed ones older than a day go; the list stays short. */
     fun tidy(nowMs: Long) { change { l -> l.filter { (it.saidMs == null && !it.missed) || nowMs - it.atMs < DAY_MS } } }
 
-    private fun change(f: (List<Reminder>) -> List<Reminder>): Boolean = synchronized(lock) {
+    /**
+     * Only when the list changed, through a temporary file and a rename (TextFiles), off the main thread (qa-drive 37): a look every
+     * 15 s writes nothing, and an engine cut in a write leaves the old file or the new one. False when the folder cannot be written.
+     */
+    private fun change(wait: Boolean = false, f: (List<Reminder>) -> List<Reminder>): Boolean = synchronized(lock) {
         val next = f(state.value)
-        val ok = runCatching { file.parentFile?.mkdirs(); file.writeText(next.joinToString("\n") { line(it) }) }.isSuccess
-        if (ok) state.value = next
-        ok
+        if (next == state.value) return@synchronized true
+        val dir = file.parentFile
+        if (dir != null && !dir.isDirectory && !dir.mkdirs()) return@synchronized false
+        state.value = next
+        val text = next.joinToString("\n") { line(it) }
+        val write = WRITER.submit<Boolean> { dev.kuntal.cockpit.data.TextFiles.write(file, text) }
+        // the driver's own change (set, cancel) is on disk before she says so; the looks' marks are not waited for
+        !wait || runCatching { write.get() }.getOrDefault(false)
     }
 
     private fun line(r: Reminder) = listOf(r.id, r.atMs, r.setMs, r.saidMs ?: "", if (r.missed) 1 else 0, r.lang.name,
@@ -65,6 +74,8 @@ class ReminderBook private constructor(private val file: File) {
         private const val LANG = 5
         private const val TEXT = 6
         const val DAY_MS = 24 * 3_600_000L
+        /** One writer, in order: the file always ends as the last list. */
+        private val WRITER = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "reminders").apply { isDaemon = true } }
         @Volatile private var one: ReminderBook? = null
         /** The book of this app's files (a test's own app has its own files: it gets its own book). */
         fun get(ctx: Context): ReminderBook {
