@@ -59,7 +59,8 @@ class TripNamesScreenTest {
         trips.add(trip(2, now - 3_600_000, null))
         val data = CockpitData(demo = false, realTrips = trips, nowMs = now, zone = zone)
         val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        c.get().setContent { DesignCanvas { TripsScreen(mutableStateOf(VehicleUiState(link = Link.Off)), data, now, zone, { "" }, {}, { now }) } }
+        val live = mutableStateOf(VehicleUiState(link = Link.Off))
+        c.get().setContent { DesignCanvas { TripsScreen(live, data, now, zone, { "" }, {}, { now }) } }
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
         val t = texts(c.get().window.decorView)
         assertTrue(t.toString(), "Home to Work" in t)
