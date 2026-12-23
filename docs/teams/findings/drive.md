@@ -1,9 +1,9 @@
 # Everyday drive: what a week with the app turned up
 
-Rounds 1 and 2, 22 Dec, on the lead branch at `f52e47a`. Every numbered finding has a test that fails for that reason, run through the real
-MainActivity unless it says otherwise. Nothing is fixed. Nothing here has run on the head unit, on the S24 or with a real adapter.
+Rounds 1 and 2, 22 Dec, on the lead branch at `f52e47a`; round 3 at `11cbb6b`. Every numbered finding has a test that failed for that reason when it was written, run through the real
+MainActivity unless it says otherwise. Round 3 says which are fixed since. Nothing here has run on the head unit, on the S24 or with a real adapter.
 
-- Round 1 findings: `daily/DriveWeekTest` (14) and `daily/DriveWeekMusicTest` (4), all 18 failing.
+- Round 1 findings: `daily/DriveWeekTest` (14) and `daily/DriveWeekMusicTest` (4), all 18 failing then.
 - Controls: `daily/DriveWeekControlTest` (4), all passing. The same journeys with the one thing changed that the finding is about.
 - The rig (`daily/DriveWeekRig`) puts a finished route or an arrival into `OpenNav` by reflection, as the router's answer would, because
   a test has no router. Following the route, the GPS and the screens are the app's own.
@@ -83,6 +83,58 @@ Seen or read, without a test:
   (`data/MediaSource.kt` `reaches`); when none wakes, she has claimed a song that is not there. One for qa-voice.
 - A nine-hour night drive in Lite reads well on Home, Trips and Standby. Only a single trip over 1,000 km runs its "km" into the average.
 
+## Round 3: the fixes checked, and a week with only what is new
+
+On the lead branch at `11cbb6b`, 23 Dec.
+
+### Findings 1 to 23
+
+22 of 23 are confirmed fixed: their tests, unchanged, pass on the new base. **12 is reopened**: with only approximate location allowed, Lite's
+Home still says "Finding GPS, it needs a clear view of the sky" (`approximateLocationOnlyIsNotTheSkysFault`). Ready to drive says it right
+("Only approximate: the map can't follow the car"); `GpsWaiting.kt` `gpsWait` does not know the case.
+
+`aCommuteByVoiceAlone` failed first because "take me home" now wants Home saved on the map and says how. That is a deliberate change, so
+the test saves Home first, and passes.
+
+### New findings
+
+Tests: `daily/DriveWeekThreeTest` (through the app) and `data/DriveWeekThreeRulesTest` (the app's own hub, recorder, GPS source and rules on a virtual
+clock, joined the way `CockpitCore` joins them). Ranked by how much they hurt.
+
+| # | Journey step | Expected | What happened | Cause | Test |
+|---|---|---|---|---|---|
+| 24 | Settings > About > Save a copy, on a unit without Android's file picker | A line that says so, as Trips' export has | `ActivityNotFoundException`: the launcher stops. "Open" makes the same unguarded call | `ui/screens/CopyRows.kt`: `save.launch`, `open.launch` with no catch; `CockpitApp.kt` `exportTrips` has one | `aUnitWithNoFilePickerSaysSoInsteadOfStopping` |
+| 25 | Lite on the phone: park, walk 440 m to the office, "where did I park?" | Where the car stands | Where the phone was when the trip was saved: 444 m off. Walking is over 3 km/h, so the trip goes on until the driver sits down | `CockpitViewModel.kt` `onTripSaved` takes the position at the save, not at the last stop | `the phone walked to the office does not move the car` |
+| 26 | Park in a basement, "where did I park?". Lite | The ramp, the last place seen | The spot is deleted. With no fix a trip ends after 3 min, and a fix older than 2 min is refused, so this happens every time | `data/GpsSpeed.kt` `LOST_MS` against `data/Parking.kt` `MAX_FIX_AGE_MS` | `parked in a basement the spot is the ramp, not forgotten` |
+| 27 | A copy from the old phone with last month's "locker code is 42", on a unit told "57" today | 57 stays | 57 is gone, 42 stands | `CockpitCopyIo.kt` `bringIn` adds notes with `memos.add`, which replaces any note on the subject whatever its age | `anOlderNoteFromThePhoneDoesNotReplaceTheUnitsNewerOne` |
+| 28 | Start-up volume 8, Cockpit killed behind Maps on the highway and started again | The music stays where the driver put it | Turned down mid-drive, from 12 to 4 of 15 | `MusicVolume.kt` `StartVolumeOnce` is per process; the splash already goes by `BOOT_COUNT` (`MainActivity.splashDue`) | `theStartUpVolumeDoesNotTurnTheMusicDownMidDrive` |
+| 29 | The usual late trip: she offers at 23:57, the driver says yes at 23:58, and it is 00:01 | Silence | The same trip can be offered again on the way: "not driven today" and "offered today" both go by the date. Needs the first five minutes of the drive to cross midnight | `data/MegMemory.kt` `RoutineFinder.suggest`; `MegRoutines.kt` `OfferedToday` | `a trip begun at 23 58 is not offered again at 00 01` (the rule alone) |
+| 30 | Ready to drive with Android's location switch off for the whole unit | "Location is off", and the way to switch it on | "OK: the map follows the car" | `ReadyAccess.kt` `location()` looks at the permission only; `LocationFeed.enabled` knows | `readyDoesNotCallLocationOkWhileItIsSwitchedOff` |
+| 31 | Microphone refused for good at the start-ups, then "Allow" on Ready to drive | Android's settings page | The first tap does nothing; the second works | `MainActivity.startMeg` asks without `ReadyAccess.markAsked` | `readyAllowLeadsSomewhereAfterTheStartsOwnQuestionWasRefusedForGood` |
+| 32 | Louder with speed on, pulling away on the map | The music rises, nothing else | The volume card pops up at each step nobody asked for, three times to 100 km/h | `ui/shell/OverlayHost.kt:149` shows every level change | `louderDoesItWithoutAVolumeCardOverTheMap` |
+| 33 | A copy with five recent places, on a unit that has five | A true count | "Added 5 places", none of them on the map | `CockpitCopyIo.kt` `MAX_RECENTS` is 12, `OpenNav.kt` `RECENTS` is 5 | `placesSaidToBeAddedAreOnTheMap` |
+
+### What passed
+
+- **The first day**, full app and Lite: Home's "things to set up" opens Ready to drive, both count the same, and the line goes once the
+  microphone and location are allowed.
+- **Louder with speed**: up at 100 km/h, still in a call, back to the driver's own level at a standstill, and right again after a restart.
+- **The copy**: 40 notes come in, and a second tap on Add loses and doubles none of them.
+- **Where did I park**: "40 minutes ago, 330 metres from here", and forgotten when asked. The spot was put in place by the test.
+- **A drive from 23:50 to 00:20** is one drive in the Week totals, with both times right.
+- **23:57 the night before** still counts for tonight's usual trip.
+
+### Seen, without a test
+
+- **A second tap on Add makes the page say the wrong count** ("Added 4 notes" for 40, or "Added nothing but the settings"). Both taps run
+  at once and share one scratch folder (`CockpitCopyIo.kt` `withScratch`). It depends on timing, so it has no test: in 30 forced races
+  the notes were always right and the later count was always wrong.
+- On About, the help lines under "Save a copy" and "Bring a copy in" take two lines in a one-line row and run into the divider.
+- Lite's Home on a unit without YouTube Music, Maps, YouTube and WhatsApp has four of its five shortcuts reading "Not installed" on day one.
+- "2 hard stops cost 1 points."
+- By the code, while the "Hey Meg" model downloads, Home counts it as a thing to set up and Ready to drive does not.
+- **Hearing**: the row shows and says "Best needs an ElevenLabs key in the build", which is true of the test build. Best itself was not tried.
+
 ## What was walked, and what was not
 
 - Pictures looked at: Home, the quick panel, the split screen (idle, guiding, in a tunnel), Trips, Media, Service / Diagnostics, Standby,
@@ -94,4 +146,4 @@ Seen or read, without a test:
 - Read in the code only: the trip through a power cut (`TripCheckpointTest` has that).
 - Not walked: Android's own permission dialogs (a test only sees that they were asked for), a real Bluetooth link, the commute by voice in Lite.
 
-Next round: each fix as it lands.
+Next round: the fixes for 12 and 24 to 33.

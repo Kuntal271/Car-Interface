@@ -3,6 +3,7 @@ package dev.kuntal.cockpit.daily
 import android.Manifest
 import android.app.NotificationManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
@@ -186,11 +187,15 @@ class DriveWeekRoundTwoTest : DriveWeekRig() {
         launchable(YOUTUBE, "YouTube")
         val ytm = FakePlayer.of(app, YtmFixtures.YTM, YtmFixtures.song(), YtmFixtures.state(PlaybackState.STATE_PAUSED))
         Shadow.extract<ShadowGatedMediaSessionManager>(app.getSystemService(MediaSessionManager::class.java)).addController(ytm.controller)
+        // Home saved once on the map: without it her answer is Google Maps, and how to save it
+        val home = listOf("HSR Layout", "Bengaluru", "12.9116", "77.6389").joinToString("\t")
+        app.getSharedPreferences("opennav", Context.MODE_PRIVATE).edit().putString("nav.saved.home", home).commit()
         val d = drive("Home")
         fix(0f); network(::answers); d.settle(1_000)
 
         d.say("take me home")
-        assertTrue("the route: ${maps.nav.state.value}", d.waitReal(5_000) { maps.nav.state.value is NavState.Guiding })
+        val homeSays = Meg.get(app).ui.value
+        assertTrue("the route: ${maps.nav.state.value}, $homeSays", d.waitReal(5_000) { maps.nav.state.value is NavState.Guiding })
         assertTrue("on the map: ${d.texts()}", d.waitFor { d.has("End") })
 
         d.say("play some music")
