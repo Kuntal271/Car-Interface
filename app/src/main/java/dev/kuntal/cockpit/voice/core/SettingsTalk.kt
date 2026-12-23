@@ -32,7 +32,8 @@ object SettingsPhrases {
         Regex("^(?:switch|change|go|set) (?:the )?theme to (.+)$"),
         Regex("^(?:switch to|use|change to|set|apply|put on|go to) (?:the )?(.+?) theme$"),
         Regex("^(.+?) theme(?: lagao| laga do| karo| kar do| on)?$"),
-        Regex("^(.+?) look (?:lagao|laga do|karo|kar do|on)$"),          // "midnight look laga do" (qa-voice v51)
+        Regex("^(.+?) look (?:lagao|laga do|karo|kar do|on)$"),
+        Regex("^theme (.+?) (?:kar do|karo|laga do|lagao|rakho)$"),                // "theme midnight kar do"          // "midnight look laga do" (qa-voice v51)
     )
     /** Words that name no theme ("change the theme" is the page, "a new theme" nothing in particular). */
     private val NOT_A_THEME = setOf("the", "a", "new", "different", "another", "my", "this", "that", "dark", "light", "night")

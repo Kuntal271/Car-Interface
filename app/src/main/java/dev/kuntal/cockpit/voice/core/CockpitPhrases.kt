@@ -10,7 +10,7 @@ object CockpitPhrases {
     private const val BR = "brightness roshni chamak"
     private const val SCREEN = "screen display"
     private const val OFF = "off band bandh"
-    private const val ON = "on chalu start enable activate"
+    private const val ON = "on chalu start enable activate jala jalao"
     private const val SHOW = "open show kholo khol dikhao view see"
     private const val COLOURS = "mode colour look rang"
     private const val MAP = "map maps"
@@ -23,7 +23,7 @@ object CockpitPhrases {
 
     private val BRIGHTNESS: List<WordRule<CockpitAct>> = listOf(
         WordRule(CockpitAct.BrightnessAuto, "auto automatic adaptive", "brightness", also = "$ON $SCREEN let be"),
-        WordRule(CockpitAct.Brightness(MAX), "max maximum full fully poori puri brightest", "$BR bright brightest", also = "up $SCREEN at"),
+        WordRule(CockpitAct.Brightness(MAX), "max maximum full fully poori puri brightest", "$BR bright brightest", also = "up $SCREEN at bilkul"),
         WordRule(CockpitAct.Brightness(MAX), "sabse", "zyada tez", BR, also = SCREEN),
         WordRule(CockpitAct.Brightness(MIN), "min minimum lowest sabse fully right dum", BR, also = "kam down $SCREEN at ek"),
         WordRule(CockpitAct.Brightness(HALF), "half aadhi aadha medium", BR, also = "$SCREEN at"),
@@ -41,17 +41,17 @@ object CockpitPhrases {
     )
 
     private val SURFACE: List<WordRule<CockpitAct>> = listOf(
-        WordRule(CockpitAct.Standby(true), "$OFF black blank kill out", SCREEN, also = "ho"),
+        WordRule(CockpitAct.Standby(true), "$OFF black blank kill out", SCREEN, also = "ho thodi der liye"),
         WordRule(CockpitAct.Standby(false), "$ON wake", SCREEN, also = "back wapas again up"),
         WordRule(CockpitAct.Standby(false), "wake", "up"),
         WordRule(CockpitAct.Standby(true), "standby", also = "mode $SCREEN on"),
         WordRule(CockpitAct.Standby(true), "clock", "show dikhao screen", also = "display"),
-        WordRule(CockpitAct.Standby(true), "sleep so", "mode screen display"),
+        WordRule(CockpitAct.Standby(true), "sleep so", "mode screen display", also = "jaye jao"),
         WordRule(CockpitAct.Night(false), "night dark raat", COLOURS, "$OFF disable stop exit hatao hata remove", also = "leave"),
         WordRule(CockpitAct.Night(true), "night dark raat", COLOURS, also = "$ON in into use lagao laga activate"),
         WordRule(CockpitAct.Night(false), "day light din", COLOURS, also = "$ON in into use back wapas lagao laga"),
-        WordRule(CockpitAct.QuickPanel(false), "panel", "close hatao hata hide shut exit dismiss $OFF", also = "up upar top quick"),
-        WordRule(CockpitAct.QuickPanel(true), "panel", also = "$SHOW $ON bring pull drop down up upar top quick"),
+        WordRule(CockpitAct.QuickPanel(false), "panel", "close hatao hata hide shut exit dismiss chhupa chhupao $OFF", also = "up upar top quick"),
+        WordRule(CockpitAct.QuickPanel(true), "panel", also = "$SHOW $ON bring pull drop down up upar top quick neeche lao"),
     )
 
     private val DRIVING: List<WordRule<CockpitAct>> = listOf(
@@ -68,8 +68,8 @@ object CockpitPhrases {
         WordRule(CockpitAct.MapZoom(1), "zoom", also = "$MAP in on closer bada"),
         WordRule(CockpitAct.MapZoom(1), MAP, "closer bada bigger larger nazdeek paas", also = "on"),
         WordRule(CockpitAct.MapRecentre, "recentre", also = "$MAP on car"),
-        WordRule(CockpitAct.MapRecentre, MAP, "centre beech back car gaadi location position where",
-            also = "on bring lao le show find dikhao am i meri mera wapas"),
+        WordRule(CockpitAct.MapRecentre, MAP, "centre beech back car gaadi location position where kidhar kahan",
+            also = "on bring lao le show find dikhao am i meri mera wapas main hoon"),
         WordRule(CockpitAct.MapRecentre, "follow show", "car location position", also = "on $MAP"),
         WordRule(CockpitAct.MapVoice(false), "navigation directions direction $MAP", GUIDE, "$OFF mute stop silence", also = "turns"),
         WordRule(CockpitAct.MapVoice(false), "voice spoken", "guidance directions", "$OFF mute stop silence"),
@@ -86,7 +86,8 @@ object CockpitPhrases {
         WordRule(CockpitAct.DeleteLastTrip, DELETE, LAST, "trip drive"),
         WordRule(CockpitAct.DeleteLastFill, DELETE, LAST, "fillup refill fuel petrol fill", also = "entry log up"),
         WordRule(CockpitAct.ExportTrips(all = false), "export save send file", "$LAST this", "trip drive", also = "$INTO export banao"),
-        WordRule(CockpitAct.ExportTrips(all = true), "export save send file csv", "trips drives", also = "$INTO export banao all saare sari sab"),
+        WordRule(CockpitAct.ExportTrips(all = true), "export save send file csv", "trips drives",
+            also = "$INTO export banao all saare sari saari sab meri mere"),
         WordRule(CockpitAct.ExportTrips(all = true), "export", "trip", also = "$INTO all"),
     )
 

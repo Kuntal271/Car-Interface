@@ -16,7 +16,8 @@ object ClosePhrases {
     )
 
     private val BACK: List<WordRule<Unit>> = listOf(
-        WordRule(Unit, "back peeche piche wapas vapas wapis", also = "take one step screen page button press hit chalo le ek get me where i was " +
+        WordRule(Unit, "back peeche piche wapas vapas wapis",
+            also = "take one step screen page button press hit chalo le ek get me where i was baar pe pichli wali " +
             "jahan the tha wahin jao undo that"),
         WordRule(Unit, "previous last pichli pichla pichle pehle pehli", "screen page", also = "return show dikhao one kholo khol open lao wali wala"),
         WordRule(Unit, "return", also = "go screen"),
@@ -39,7 +40,7 @@ object ClosePhrases {
     /** Another command, another sentence, or a part of one. */
     private val OTHER = WordRule.words(
         "play navigate find search text tell remember open who what want doesn't and then aur phir or while when at because baje shop bank mall road " +
-            "raasta friend me here kab hogi hoga dukaan phone to for lagao bajao sunao chalo karke chat apps aid wake",
+            "raasta friend me here kab hogi hoga dukaan phone to for lagao bajao sunao chalo karke chat apps aid wake kisne kiya kiye",
     )
     private const val MAX_NAME = 3
 

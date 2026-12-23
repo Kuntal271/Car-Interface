@@ -50,7 +50,7 @@ internal object HinglishWords {
 मैजेस्टिक=majestic दिल्ली=delhi मुंबई=mumbai चेन्नई=chennai हैदराबाद=hyderabad
 अरिजीत=arijit अरिजित=arijit सिंह=singh लता=lata मंगेशकर=mangeshkar किशोर=kishore कुमार=kumar रहमान=rahman श्रेया=shreya घोषाल=ghoshal मोहम्मद=mohammed रफ़ी=rafi
 सोनू=sonu निगम=nigam आतिफ=atif असलम=aslam कोल्डप्ले=coldplay केसरिया=kesariya दीपक=deepak दीपिका=deepika वेंकटेश=venkatesh मूर्ति=murthy अनन्या=ananya
-घड़ी=ghadi चौबीस=chaubis अलर्ट=alert अलर्ट्स=alerts बोलना=bolna टाइल=tile शॉर्टकट=shortcut मील=miles एनिमेशन=animation चमक=chamak पचास=pachas ड्राइव=drive स्कोर=score सिम्युलेटर=simulator
+घड़ी=ghadi चौबीस=chaubis अलर्ट=alert अलर्ट्स=alerts बोलना=bolna टाइल=tile शॉर्टकट=shortcut मील=miles एनिमेशन=animation चमक=chamak पचास=pachas ड्राइव=drive स्कोर=score सिम्युलेटर=simulator तापमान=temperature सेल्सियस=celsius प्रतिशत=percent थीम=theme मिडनाइट=midnight नेटफ्लिक्स=netflix
 सौ=sau स्पोटिफाई=spotify चालीस=chalis साठ=saath सत्तर=sattar अस्सी=assi नब्बे=nabbe हजार=hazaar डिफॉल्ट=default किलोमीटर=kilometres
 """
 }

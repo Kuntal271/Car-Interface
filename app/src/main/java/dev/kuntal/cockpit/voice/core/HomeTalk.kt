@@ -41,6 +41,7 @@ object HomePhrases {
     private val JAGAH = listOf(
         Regex("^home(?: screen)? (?:pe|par|mein) (.+?) (?:ki|ke) jagah (.+?)$KIND $HI_PUT$"),
         Regex("^(.+?) (?:ki|ke) jagah (.+?)$KIND (?:ko )?home(?: screen)? (?:pe|par|mein) $HI_PUT$"),
+        Regex("^(.+?) (?:ki|ke) jagah (.+?)$KIND $HI_PUT home(?: screen)? (?:pe|par|mein)$"),
     )
     /** "Change the first tile to Last trip", "make the second shortcut Phone": a slot by its place. */
     private val SLOT = Regex("^(?:change|make|set|replace|switch)(?: the)? $NTH (tile|shortcut)(?: on $HOME)?(?: to| with| into| as)? (.+)$")
@@ -49,7 +50,7 @@ object HomePhrases {
         "original home layout", "put home back", "home layout reset", "default home screen", "restore home", "restore the home screen",
     )
     private val RESET_RX = Regex("^(?:put |set |make )?$HOME (?:back )?(?:to )?(?:the |its )?(?:default|original|normal)(?: layout)?$|" +
-        "^$HOME (?:ko )?pehle jaisa (?:kar do|karo|kar dijiye)$|^(?:reset|restore) $HOME(?: layout)?(?: to default)?$|" +
+        "^$HOME (?:ko )?(?:wapas )?(?:pehle|original) jaisa (?:kar do|karo|kar dijiye)$|^(?:reset|restore) $HOME(?: layout)?(?: to default)?$|" +
         "^$HOME(?: layout)? reset (?:kar do|karo|kar dijiye)$|^(?:the )?(?:default|original) $HOME(?: layout)?(?: please)?$")
 
     fun parse(text: String): MegCommand? {
