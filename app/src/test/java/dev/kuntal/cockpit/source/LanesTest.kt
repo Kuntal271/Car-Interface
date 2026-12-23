@@ -16,8 +16,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Item 18, which lane to be in, on the recorded Bengaluru routes that have lanes (to Phoenix Marketcity and to the petrol pump):
- * the router's lanes are kept, shown only for the next junction that has them, within 1 km, up to six; nothing where there are none.
+ * Item 18, which lane to be in. On the recorded Bengaluru routes that have lanes (to Phoenix Marketcity and to the petrol pump) the
+ * router's lanes are kept, but every lane there goes the route's way, so nothing shows. A route MADE UP from the Phoenix recording,
+ * with its left lane marked as not for the route, shows the next junction's lanes within 1 km, up to six; nothing where there are none.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30])
@@ -45,8 +46,23 @@ class LanesTest {
         }
     }
 
-    @Test fun shownWithin1KmOfTheNextJunctionOnly() {
+    /** MADE UP, not recorded: the Phoenix route with the first junction's left lane not for the route (it turns left there). */
+    private fun withAWrongLane(): Route {
         val r = route("osrm_phoenix.json")
+        val first = r.lanes.first()
+        val wrong = first.copy(lanes = listOf(RoadLane(listOf("left"), false)) + first.lanes)
+        return Route(r.points, r.steps, r.distanceM, r.durationS, r.to, r.stops, listOf(wrong) + r.lanes.drop(1))
+    }
+
+    @Test fun onTheRecordedRoutesEveryLaneGoesOurWaySoNothingShows() {
+        for (name in listOf("osrm_phoenix.json", "osrm_petrol.json")) {
+            val r = route(name)
+            assertTrue(name, r.points.indices.all { i -> RouteProgress.of(r, r.points[i])?.let(r::lanesAhead) == null })
+        }
+    }
+
+    @Test fun shownWithin1KmOfTheNextJunctionOnly() {
+        val r = withAWrongLane()
         val spot = r.lanes.first()
         assertEquals(spot, r.lanesAhead(before(r, spot, 600.0)))
         assertEquals(spot, r.lanesAhead(before(r, spot, 60.0)))
@@ -54,7 +70,7 @@ class LanesTest {
     }
 
     @Test fun offTheRouteNothing() {
-        val r = route("osrm_phoenix.json")
+        val r = withAWrongLane()
         val p = before(r, r.lanes.first(), 300.0)
         assertNull(r.lanesAhead(p.copy(offM = 120.0)))
     }
@@ -66,9 +82,10 @@ class LanesTest {
     }
 
     @Test fun moreThanSixLanesOrLanesPastTheNextTurnShowNone() {
-        val r = route("osrm_phoenix.json")
+        val r = withAWrongLane()
         val spot = r.lanes.first()
-        val wide = Route(r.points, r.steps, r.distanceM, r.durationS, r.to, r.stops, listOf(spot.copy(lanes = List(7) { RoadLane(listOf("straight"), true) })))
+        val seven = List(6) { RoadLane(listOf("straight"), true) } + RoadLane(listOf("right"), false)
+        val wide = Route(r.points, r.steps, r.distanceM, r.durationS, r.to, r.stops, listOf(spot.copy(lanes = seven)))
         assertNull(wide.lanesAhead(before(wide, spot, 300.0)))
         val p = before(r, spot, 300.0)
         val turnFirst = dev.kuntal.cockpit.data.Step(spot.pointIndex - 1, dev.kuntal.cockpit.data.Turn.Left, "Turn left")

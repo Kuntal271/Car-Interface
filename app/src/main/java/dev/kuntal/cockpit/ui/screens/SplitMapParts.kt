@@ -18,10 +18,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +59,7 @@ import dev.kuntal.cockpit.data.NetFail
 import dev.kuntal.cockpit.data.PlaceSearch
 import dev.kuntal.cockpit.data.RouteWords
 import dev.kuntal.cockpit.data.SaveHere
+import dev.kuntal.cockpit.data.SaveWait
 import dev.kuntal.cockpit.data.SavedKind
 import dev.kuntal.cockpit.data.SavedPlaces
 import dev.kuntal.cockpit.data.SpeedUnit
@@ -192,7 +195,7 @@ fun SearchPanel(nav: Navigator, fix: GeoFix?, askDestination: () -> Unit, onClos
         RoundClose("Close search", ::close, Modifier.at(CARD_W - 20 - BTN, 24))
         val k = setting
         if (k == null) SavedRow(saved, ::pick) { setting = it }
-        else SettingBanner(k, saved[k] != null, { nav.save(k, null); setting = null }, { nav.saveHere(k, replace = true) }) { setting = null }
+        else SettingBanner(k, saved[k] != null, { nav.save(k, null); setting = null }, { d -> nav.saveHere(k, replace = true, done = d) }) { setting = null }
         AskMegRow(askDestination)
         SearchBody(search, recents, query, fix, LIST_Y, ::tapRow) { nav.find(query) }
     }
@@ -293,9 +296,18 @@ private fun SavedPill(kind: SavedKind, place: Destination, x: Int, onTap: () -> 
  * driver's choice to replace it, so Here replaces without asking again. When the position cannot be saved, the line says why.
  */
 @Composable
-private fun SettingBanner(kind: SavedKind, has: Boolean, remove: () -> Unit, here: () -> SaveHere, cancel: () -> Unit) {
+private fun SettingBanner(kind: SavedKind, has: Boolean, remove: () -> Unit, here: ((SaveHere) -> Unit) -> SaveWait, close: () -> Unit) {
     val p = LocalPalette.current
     var why by remember(kind) { mutableStateOf<String?>(null) }
+    // a wait for the GPS goes with the banner: closed, or another kind chosen, nothing is saved and the GPS rests again
+    var wait by remember(kind) { mutableStateOf<SaveWait?>(null) }
+    DisposableEffect(kind) { onDispose { wait?.cancel() } }
+    val closeNow by rememberUpdatedState(close)        // the answer may come seconds later: the banner's close as it is then
+    fun saveHere() {
+        wait?.cancel()
+        val w = here { r -> wait = null; if (r is SaveHere.Saved) closeNow() else why = hereWhy(r) }
+        if (w.waiting) { wait = w; why = FINDING }
+    }
     val buttons = if (has) 3 else 2
     val textW = CARD_W - 40 - buttons * (BANNER_BTN_W + 12)
     Txt(
@@ -303,10 +315,10 @@ private fun SettingBanner(kind: SavedKind, has: Boolean, remove: () -> Unit, her
         Modifier.at(28, SAVED_Y + 4).width(textW.dp), weight = FontWeight.SemiBold, maxLines = 2,
     )
     var x = CARD_W - 20 - BANNER_BTN_W
-    PillBtn(x, SAVED_Y, BANNER_BTN_W, "Cancel", cancel, h = BTN, size = 19)
+    PillBtn(x, SAVED_Y, BANNER_BTN_W, "Cancel", close, h = BTN, size = 19)
     if (has) { x -= BANNER_BTN_W + 12; PillBtn(x, SAVED_Y, BANNER_BTN_W, "Remove", remove, h = BTN, size = 19) }
     x -= BANNER_BTN_W + 12
-    PillBtn(x, SAVED_Y, BANNER_BTN_W, "Here", { here().let { r -> if (r is SaveHere.Saved) cancel() else why = hereWhy(r) } }, h = BTN, size = 19)
+    PillBtn(x, SAVED_Y, BANNER_BTN_W, "Here", ::saveHere, h = BTN, size = 19)
 }
 
 /**
@@ -346,6 +358,9 @@ internal fun laneTurn(arrow: String): Turn? = when (arrow) {
 
 private const val LANE_W = 44
 private const val LANE_ARROW = 30
+
+/** While the GPS is woken to find where the car stands. */
+internal const val FINDING = "One moment, finding where we are"
 
 /** Why where the car stands was not saved, in words for the banner. */
 internal fun hereWhy(r: SaveHere): String = when (r) {

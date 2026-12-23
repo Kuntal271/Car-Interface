@@ -679,34 +679,39 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
 ## Company loop, round 3: "Set this as home"
 
 - **By touch**: Search, then "Set home" or "Edit" on Home or Work, then **Here**. That saves where the car stands. Edit was the
-  driver's own choice to replace the place, so Here does not ask again. When it cannot save, the banner line says why instead:
-  - "No position yet: is location on?"
-  - "The position is old: wait for the GPS"
-  - "Only within 120 m: wait a moment"
-- **For Meg**: `saveHere(kind, replace = false): SaveHere`, on `PlaceBook` and `MegNavigator`. It answers:
-  - `Saved(place)`
-  - `Taken(current)`: nothing changed; ask, then call again with replace.
-  - `NoFix`, `Stale` (older than 10 s) or `Rough(accuracyM)` (over 50 m).
-  - `NotHere`
-- **The name**:
-  - "Saved here, 23 Dec" at once.
-  - Then one Nominatim reverse lookup (`OpenRoute.placeAt`, same host and manners) replaces it with the street's name. It does so
-    only if the place was not changed meanwhile.
-  - With no network, the plain name stays.
-  - The lookup sends where the car stands to Nominatim, as the search already sends the area around the car.
+  driver's own choice to replace it, so Here does not ask again.
+  - With the GPS resting, the line reads "One moment, finding where we are" while it waits.
+  - When it cannot save, the line says why: "No position yet: is location on?" or "Only within 120 m: wait a moment".
+  - Closing the banner cancels the wait.
+- **For Meg**: `saveHere(kind, replace = false, done): SaveWait` on `PlaceBook` and `MegNavigator`, plus `saved(kind)`. It is read
+  through `running`, so the map is never built to answer it.
+  - `done` gets one answer on the main thread: `Saved(place)`, `Taken(current)` (nothing changed), `NoFix`, `Rough(accuracyM)`
+    or `NotHere`.
+  - The answer comes before the call returns when it is known at once. Otherwise `SaveWait.waiting` is true.
+  - `cancel()` saves nothing, answers nothing, and lets the GPS rest.
+  - `Stale` is kept but no longer answered.
+- **A resting GPS** (parked at home, the map not on screen):
+  - The GPS is woken under its own hold ("save-here", apart from a drive's), and the call waits up to 10 s for a fix younger than
+    10 s and closer than 50 m.
+  - A rough fix waits on for a better one; at 10 s the answer is `Rough`, or `NoFix` if there was nothing.
+  - The hold is let go however the wait ends: saved, failed, cancelled, or the map closed.
+- **Nothing leaves the unit**, by the lead's rule: no lookup names the place. A recent destination within 50 m lends its name ("Toit
+  Brewpub"); else it is "Saved here, 23 Dec".
 - **Kept** like any saved place (NavStore), so "take me home" drives there after a restart. `GeoFix.accuracyM` is new, read in
   LocationFeed.
-- **Tests**: SaveHereTest (6). The reverse answer there is shaped like Nominatim's, not a recording.
+- **Tests**: SaveHereTest (8). Among them: no request at all, and the GPS woken, then resting, on every way the wait ends.
 - **Not verified on a device**:
-  - the real accuracy figures of the unit's GPS (is 50 m right?);
-  - by voice from another screen with the GPS resting: the last fix is then old, so she says "Stale" or "NoFix" and does not wake
-    the GPS to wait for one.
+  - the unit's real accuracy figures (50 m stays until there are figures);
+  - how long the unit's cold GPS takes in a garage: 10 s may be short there.
 
 ## Company loop, round 3: which lane to be in (item 18)
 
 - **What it shows**: a row of lane arrows grows under the turn card's words. The lanes the route can take are bright, the others
   faint, and a lane painted with two arrows (straight and right) shows both. The card grows by the row, so the notes under it move
   down with it. It never covers the turn text, the stop chips or Meg.
+- **Only when it helps** (the lead's change): the row shows only if at least one lane is NOT for the route. "Every lane goes your way"
+  shows nothing. So it shows seldom in Bengaluru: our two recorded routes with lanes have every lane for the route, and are kept as
+  tests that nothing shows.
 - **The rule** (`Route.lanesAhead`):
   - The lanes come from the next junction ahead that has any. That junction must be within 1 km, and must not be past the next turn.
   - The car must be on the route, and no new route can be coming.
@@ -716,7 +721,10 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
     So what shows today is "all three lanes go your way" before such a junction.
   - The kept route (item 17) does not keep lanes. After a restart they come back with the next new route.
 - **Tests**:
-  - LanesTest (5) runs on the recorded Phoenix Marketcity and petrol pump routes, and on one route with no lanes.
-  - SplitEverydayTest.theLanesShowUnderTheTurnWhereTheRouterKnowsThem: three lanes 300 m out, none 1.8 km out.
+  - LanesTest (6) runs on the recorded Phoenix Marketcity and petrol pump routes (nothing shows) and on a route with no lanes.
+    It also uses a route MADE UP from the Phoenix recording, with a left lane not for the route: within 1 km only, up to six, and
+    none off the route or past the next turn.
+  - SplitEverydayTest.theLanesShowUnderTheTurnWhereTheRouterKnowsThem: on that made-up junction, one faint and three bright 300 m
+    out, none 1.8 km out.
 - **Not verified on a device**: how the 44 px lane tiles read on the unit and the S24, by day and night. A Robolectric picture was
   looked at.

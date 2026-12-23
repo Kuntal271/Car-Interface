@@ -37,6 +37,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import dev.kuntal.cockpit.data.SaveWait
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -59,14 +62,13 @@ class OpenNav(
     private val gps: (Boolean) -> Unit = {},
     // The route being guided, kept whole (item 17): a restart with no network guides on. Null: only the destination is kept.
     routeFile: java.io.File? = null,
+    // The GPS woken for "set this as home" and let rest again: a hold of its own, apart from the drive's ([gps]).
+    hereGps: (Boolean) -> Unit = {},
     // Where the car is when the GPS is not running (Meg asked from another screen): searches are still made around it.
     private val lastKnown: () -> LatLon? = { null },
 ) : Navigator, PlaceBook by SavedBook(
     NavStore(prefs, wall = wall),
-    HereFix(
-        fix = { fixes.value }, clock = clock, plainName = { "Saved here, " + SAVED_DAY.format(java.time.Instant.ofEpochMilli(wall())) },
-        name = { at, done -> scope.launch { withContext(io) { client.placeAt(at) }?.let(done) } },
-    ),
+    HereFix(fixes, clock, { "Saved here, " + SAVED_DAY.format(java.time.Instant.ofEpochMilli(wall())) }, hereGps, scope),
 ) {
     private val store = NavStore(prefs, RouteFile(routeFile, wall), wall)
     /** Where routes come from: a live-traffic provider put in front of the open router ([RouteSource]); null: the open router itself. */
@@ -407,14 +409,15 @@ private class PlaceFinder(private val client: OpenRoute, private val scope: Coro
 }
 
 /**
- * Where the car stands, for "set this as home": the last fix, the clock it is timed by, the plain name of a place saved there ("Saved
- * here, 23 Dec"), and the network's name for it, given on the main thread when it comes (never if none came).
+ * Where the car stands, for "set this as home": the fixes and the clock they are timed by, the plain name of a place saved there
+ * ("Saved here, 23 Dec"), and the GPS woken while it waits for a fresh fix ([hold], let rest again however the wait ends).
  */
 internal class HereFix(
-    val fix: () -> GeoFix? = { null },
+    val fixes: StateFlow<GeoFix?>? = null,
     val clock: () -> Long = { 0L },
     val plainName: () -> String = { "Saved here" },
-    val name: (LatLon, (Destination) -> Unit) -> Unit = { _, _ -> },
+    private val hold: (Boolean) -> Unit = {},
+    private val scope: CoroutineScope? = null,
 ) {
     /** Why [f] is no place to save, or null when it is fresh and close enough. */
     fun whyNot(f: GeoFix?): SaveHere? = when {
@@ -424,9 +427,33 @@ internal class HereFix(
         else -> null
     }
 
+    /**
+     * Wakes the GPS and waits up to [WAIT_MS] for a fresh, close enough fix: [answer] gets where it is, or why there is none (still
+     * rough at the end, else no fix). Cancelled, it answers nothing. The GPS rests again either way.
+     */
+    fun find(answer: (LatLon?, SaveHere) -> Unit): SaveWait {
+        val flow = fixes ?: return SaveWait.DONE.also { answer(null, SaveHere.NotHere) }
+        val s = scope ?: return SaveWait.DONE.also { answer(null, SaveHere.NotHere) }
+        hold(true)
+        var last: GeoFix? = null
+        val job = s.launch {
+            val good = withTimeoutOrNull(WAIT_MS) { flow.first { f -> last = f ?: last; whyNot(f) == null } }
+            if (good != null) answer(good.at, SaveHere.NoFix) else answer(null, whyNot(last) as? SaveHere.Rough ?: SaveHere.NoFix)
+        }
+        job.invokeOnCompletion { hold(false) }
+        return object : SaveWait {
+            override val waiting = true
+            override fun cancel() = job.cancel()
+        }
+    }
+
     companion object {
         /** A fix rougher than this saves the neighbour's house: the driver is told to wait for a better one. */
         const val ROUGH_M = 50f
+        /** A recent destination this close is the place being saved, and lends it its name. */
+        const val SAME_PLACE_M = 50.0
+        /** How long a resting GPS gets to find where the car is. */
+        const val WAIT_MS = 10_000L
     }
 }
 
@@ -435,16 +462,20 @@ internal class SavedBook(private val store: NavStore, private val here: HereFix 
     private val _saved = MutableStateFlow(store.saved())
     override val saved: StateFlow<SavedPlaces> = _saved
 
-    override fun saveHere(kind: SavedKind, replace: Boolean): SaveHere {
-        val f = here.fix()
-        val why = here.whyNot(f)
-        if (why != null || f == null) return why ?: SaveHere.NoFix
-        _saved.value[kind]?.takeIf { !replace }?.let { return SaveHere.Taken(it) }
-        val plain = Destination(here.plainName(), "", f.at)
-        save(kind, plain)
-        // a real name when the network can give one; kept only if the place was not changed meanwhile
-        here.name(f.at) { named -> if (_saved.value[kind] == plain) save(kind, named) }
-        return SaveHere.Saved(plain)
+    override fun saveHere(kind: SavedKind, replace: Boolean, done: (SaveHere) -> Unit): SaveWait {
+        _saved.value[kind]?.takeIf { !replace }?.let { done(SaveHere.Taken(it)); return SaveWait.DONE }
+        val now = here.fixes?.value?.takeIf { here.whyNot(it) == null }
+        if (now != null) { done(keep(kind, now.at)); return SaveWait.DONE }
+        if (here.fixes == null) { done(SaveHere.NotHere); return SaveWait.DONE }
+        return here.find { at, why -> done(at?.let { keep(kind, it) } ?: why) }
+    }
+
+    /** Saves [at] as [kind], named after a recent destination within [HereFix.SAME_PLACE_M] if there is one: nothing is looked up. */
+    private fun keep(kind: SavedKind, at: LatLon): SaveHere {
+        val known = store.recents().firstOrNull { MapMath.distanceM(it.at, at) <= HereFix.SAME_PLACE_M }
+        val place = Destination(known?.name ?: here.plainName(), known?.detail.orEmpty(), at)
+        save(kind, place)
+        return SaveHere.Saved(place)
     }
 
     init { store.watch(saved = true) { _saved.value = store.saved() } }      // Home or Work brought in from a copy shows at once
