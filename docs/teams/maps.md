@@ -544,3 +544,21 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
 - **Not verified on a device**:
   - That Android keeps delivering fixes behind other apps for the 40-minute rule.
   - How a real tunnel's last fix ages on the S24 and the unit.
+
+## The whole route at a glance
+
+- **By voice**:
+  - "show me the whole route", "poora rasta dikhao", "pura route dikhao", "route overview": `CockpitAct.MapWhole` (the act in
+    CockpitTalk, its phrase in CockpitPhrases, the map side in CockpitActs).
+  - With no route she says so: "There's no route on the map to show."
+  - Three phrases came off ControlPhrasesTest's left-to-chat list, since they are understood now.
+- **By touch**: a route button left of the zoom buttons, while guided, toggles between the whole route and following.
+- **The view**:
+  - `MapCamera.whole` with `showWhole` / `followAgain`. MapLibre fits the route, the car and the destination, flat and north up,
+    with 96 px of room.
+  - It follows the car again by itself after 12 s (`WHOLE_MS`), or as soon as the route ends.
+  - A drag ends it where the driver left the map.
+  - The sketch fallback (offline first run) does not fit the route; there the button only stops following.
+- **AppStarts** (home's helper): `OpenMaps.locationSettings`, `OpenMaps.appSettings` and `ScreenService`'s app launch now open full
+  screen through `AppStarts.start`.
+- **Not verified on a device**: how the fitted view looks with the turn card and the trip bar on the S24 and the unit.

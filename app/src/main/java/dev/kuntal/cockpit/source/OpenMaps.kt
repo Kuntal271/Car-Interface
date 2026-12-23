@@ -86,16 +86,13 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
         fun running(ctx: Context): OpenMaps? = one?.takeIf { it.app === ctx.applicationContext }
 
         /** Android's location switch, for when the owner turned location off for the whole unit. */
-        fun locationSettings(ctx: Context) = runCatching {
-            ctx.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.isSuccess
+        fun locationSettings(ctx: Context) =
+            dev.kuntal.cockpit.voice.android.AppStarts.start(ctx, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))      // full screen
 
         /** This app's own page in Settings: the only way back after location was denied for good. */
-        fun appSettings(ctx: Context) = runCatching {
-            ctx.startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }.isSuccess
+        fun appSettings(ctx: Context) = dev.kuntal.cockpit.voice.android.AppStarts.start(
+            ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null)),
+        )
     }
 }
 

@@ -38,6 +38,9 @@ class CockpitReplies(private val lang: Lang) {
         is CockpitAct.DriveView -> t("Here's the ${view(act)} view.", "Yeh raha ${view(act)} view.")
         is CockpitAct.MapZoom -> if (act.by > 0) t("Zoomed in.", "Map bada kar diya.") else t("Zoomed out.", "Map chhota kar diya.")
         CockpitAct.MapRecentre -> t("The map's back on you.", "Map wapas aap pe hai.")
+        CockpitAct.MapWhole -> t(
+            "Here's the whole route. The map follows you again in a moment.", "Yeh raha poora rasta. Thodi der mein map phir aap ke saath.",
+        )
         is CockpitAct.MapVoice -> if (act.on) t("I'll speak the turns.", "Turns bol ke bataungi.") else t("No more spoken turns.", "Turns ab chup.")
         is CockpitAct.ExportTrips -> t("Choose where to save it.", "Kahan save karna hai, chuniye.")
         CockpitAct.DeleteLastTrip -> t("Deleted your last trip.", "Pichli trip delete kar di.")
@@ -74,6 +77,7 @@ class CockpitReplies(private val lang: Lang) {
         CockpitAct.DeleteLastFill -> t("There's no fill-up in the log.", "Log mein koi fill-up nahi hai.")
         CockpitAct.Dismiss -> t("There's nothing on screen to clear.", "Screen pe hatane ko kuch nahi hai.")
         CockpitAct.Back -> t("This is Home, there's nothing behind it.", "Yeh Home hai, iske peeche kuch nahi.")
+        CockpitAct.MapWhole -> t("There's no route on the map to show.", "Map pe abhi koi route nahi hai.")
         else -> t("There's nothing to do that to.", "Aisa kuch nahi hai.")
     }
 

@@ -84,7 +84,7 @@ internal class CockpitActs(private val shell: CockpitShell) {
         is CockpitAct.Standby -> changed(shell.standby, act.on) { shell.standby = it }
         is CockpitAct.QuickPanel -> changed(shell.quick, act.open) { shell.quick = it }
         is CockpitAct.DriveView -> driveView(act.view)
-        is CockpitAct.MapZoom, CockpitAct.MapRecentre, is CockpitAct.MapVoice -> map(act)
+        is CockpitAct.MapZoom, CockpitAct.MapRecentre, CockpitAct.MapWhole, is CockpitAct.MapVoice -> map(act)
         is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill, is CockpitAct.DeleteRecord -> records(act)
         is CockpitAct.Camera -> if (shell.launch(act.what)) CockpitDid.Done() else CockpitDid.NotHere
         is CockpitAct.Radio -> radio(act)
@@ -117,7 +117,11 @@ internal class CockpitActs(private val shell: CockpitShell) {
         val m = shell.map
         if (act is CockpitAct.MapVoice) return changed(!m.voiceMuted.value, act.on) { m.toggleVoice() }
         if (!shell.onSplit && !shell.open("split")) return CockpitDid.NotHere
-        if (act !is CockpitAct.MapZoom) { m.camera.follow = true; return CockpitDid.Done() }
+        if (act !is CockpitAct.MapZoom) return when {
+            act != CockpitAct.MapWhole -> { m.camera.followAgain(); CockpitDid.Done() }
+            m.camera.showWhole(m.nav.state.value) -> CockpitDid.Done()
+            else -> CockpitDid.Nothing                    // no route: nothing to show
+        }
         val before = m.camera.zoom
         m.camera.zoomBy(act.by.toDouble())
         return if (m.camera.zoom == before) CockpitDid.Already else CockpitDid.Done()

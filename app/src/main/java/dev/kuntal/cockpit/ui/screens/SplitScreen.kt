@@ -67,7 +67,9 @@ import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -98,8 +100,21 @@ class MapCamera {
     var follow by mutableStateOf(true)
     var status by mutableStateOf(MapStatus.Loading)
     var touches by mutableIntStateOf(0)
+    /** The whole route in view instead of following the car; following comes back by itself after [WHOLE_MS] (SplitScreen). */
+    var whole by mutableStateOf(false)
 
     fun zoomBy(d: Double) { zoom = (zoom + d).coerceIn(MapMath.MIN_ZOOM, MapMath.MAX_ZOOM) }
+
+    /** Shows the whole route of [nav]; false when no route is being guided (nothing to show). */
+    fun showWhole(nav: NavState): Boolean {
+        if (nav !is NavState.Guiding) return false
+        whole = true
+        follow = false
+        return true
+    }
+
+    /** Back to following the car. */
+    fun followAgain() { whole = false; follow = true }
 }
 
 /** The map's colours, from the palette: the route, its darker edge, the car and destination, and the sketch's land and streets. */
@@ -237,7 +252,8 @@ private fun SearchFollowsNav(nav: Navigator, state: NavState, open: (Boolean) ->
 private fun Chrome(
     m: SplitMap, nav: NavState, g: NavGuide?, fix: GeoFix?, loc: LocationState, askDestination: () -> Unit, search: () -> Unit,
 ) = Box(Modifier.fillMaxSize()) {
-        if (loc.allowed && fix != null) MapButtons(m.camera, true)
+        if (loc.allowed && fix != null) MapButtons(m.camera, true, nav is NavState.Guiding)
+        WholeRouteReturns(m.camera, nav is NavState.Guiding)
         Attribution(m.camera.status)
         val cardH = when {
             g != null -> { GoogleTurnCard(g, m.arrow, m.openMaps); TURN_H }
@@ -298,9 +314,23 @@ private fun ahead(route: Route?, progress: RouteProgress?, fix: GeoFix?): List<L
     return listOf(snap) + route.points.subList(i + 1, route.points.size)
 }
 
-/** Zoom out, zoom in, and Recentre once the map was dragged away from the car. */
+/**
+ * The whole route lasts [WHOLE_MS], then the map follows the car again (a glance, not a mode to forget); a drag ends it where the
+ * driver left the map, as any drag does, and so does the end of the route.
+ */
 @Composable
-private fun MapButtons(camera: MapCamera, hasFix: Boolean) = Box(Modifier.fillMaxSize()) {
+private fun WholeRouteReturns(camera: MapCamera, guiding: Boolean) {
+    LaunchedEffect(camera.whole, guiding) {
+        if (!camera.whole) return@LaunchedEffect
+        if (!guiding) { camera.followAgain(); return@LaunchedEffect }
+        withContext(Dispatchers.Main) { delay(WHOLE_MS) }
+        camera.followAgain()
+    }
+}
+
+/** Zoom out, zoom in, the whole route or following (while guided), and Recentre once the map was dragged away from the car. */
+@Composable
+private fun MapButtons(camera: MapCamera, hasFix: Boolean, route: Boolean) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     val x = MAP_W - 16 - BTN
     if (!camera.follow && hasFix) {
@@ -310,6 +340,11 @@ private fun MapButtons(camera: MapCamera, hasFix: Boolean) = Box(Modifier.fillMa
         ) {
             Icon(Ic.Nav, 24, p.onAccent)
             Txt("Recentre", 20, 24, p.onAccent, weight = FontWeight.SemiBold)
+        }
+    }
+    if (route) {
+        MapBtn(x - 2 * (BTN + 12), if (camera.whole) Ic.Nav else Ic.Route, if (camera.whole) "Follow the car" else "Whole route") {
+            if (camera.whole) camera.followAgain() else { camera.whole = true; camera.follow = false }
         }
     }
     MapBtn(x - BTN - 12, Ic.Minus, "Zoom out") { camera.zoomBy(-1.0) }
@@ -582,6 +617,8 @@ private fun StatusCard(
 
 private const val TOP = 80
 internal const val H = 696
+/** How long the whole route stays on screen before the map follows the car again. */
+internal const val WHOLE_MS = 12_000L
 private const val MAP_X = 24
 internal const val MAP_W = 712
 private const val MUSIC_X = MAP_X + MAP_W + 24       // the 24 px gutter every other screen has

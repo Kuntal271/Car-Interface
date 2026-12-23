@@ -56,8 +56,7 @@ class ControlPhrasesTest {
         val LEFT_TO_CHAT = setOf(
             // one trip among many, or all of them: she asks which, or shows Trips
             "delete this trip", "delete all my trips", "remove yesterday's trip", "clear the trip history", "saare trips delete kar do",
-            "show this week's trips", "is hafte ke trips dikhao", "show the whole route",
-            "show me the full route", "poora raasta dikhao", "wipe all trips",
+            "show this week's trips", "is hafte ke trips dikhao", "wipe all trips",
         )
     }
 }

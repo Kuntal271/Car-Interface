@@ -186,7 +186,7 @@ private fun form(a: CockpitAct) = when (a) {
     is CockpitAct.Standby -> "standby"
     is CockpitAct.QuickPanel -> "panel"
     is CockpitAct.DriveView -> "drive_view"
-    is CockpitAct.MapZoom, CockpitAct.MapRecentre, is CockpitAct.MapVoice -> "map"
+    is CockpitAct.MapZoom, CockpitAct.MapRecentre, CockpitAct.MapWhole, is CockpitAct.MapVoice -> "map"
     is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill, is CockpitAct.DeleteRecord -> "trips_data"
     is CockpitAct.Camera -> "camera"
     is CockpitAct.Radio, CockpitAct.SystemSettings -> "radio"

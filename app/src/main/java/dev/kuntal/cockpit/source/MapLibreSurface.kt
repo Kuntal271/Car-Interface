@@ -38,6 +38,7 @@ import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.LocationComponentOptions
 import org.maplibre.android.location.OnCameraTrackingChangedListener
@@ -178,7 +179,10 @@ class MapLibreSurface(private val app: Context) : MapSurface {
         // The driver's pinch or drag is the only zoom fed back to the buttons: the map's own animations would overwrite a tap.
         var gesture = false
         m.addOnCameraMoveStartedListener { why ->
-            if (why == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) { gesture = true; current().camera.touches++ }
+            // a drag ends the whole-route view where the driver left the map, as it ends following
+            if (why == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                gesture = true; current().camera.touches++; current().camera.whole = false
+            }
         }
         m.addOnCameraIdleListener {
             val cam = current().camera
@@ -254,6 +258,15 @@ class MapLibreSurface(private val app: Context) : MapSurface {
             }
         }
         ZoomAndTilt(m, scene.tilt, camera, has)
+        // the whole route, and the car, in view at once ("show me the whole route"): flat, north up, with room for the cards
+        LaunchedEffect(camera.whole) {
+            val pts = scene.route + listOfNotNull(scene.fix?.at, scene.destination)
+            if (!camera.whole || pts.size < 2) return@LaunchedEffect
+            val b = LatLngBounds.Builder().apply { pts.forEach { include(LatLng(it.lat, it.lon)) } }.build()
+            lc.cameraMode = CameraMode.NONE
+            val fit = CameraUpdateFactory.newLatLngBounds(b, 0.0, 0.0, WHOLE_PAD, WHOLE_PAD, WHOLE_PAD, WHOLE_PAD)
+            runCatching { m.animateCamera(fit, ZOOM_MS.toInt()) }
+        }
     }
 
     /** The buttons' zoom, and the navigating lean: through the puck while it is followed, on the camera itself otherwise. */
@@ -325,6 +338,7 @@ class MapLibreSurface(private val app: Context) : MapSurface {
         const val RETRY_MS = 15_000L
         const val CITY_ZOOM = 11.0
         const val ZOOM_MS = 300L
+        const val WHOLE_PAD = 96                         // px around the whole route: clear of the turn card and the bottom row
         const val ZOOM_EPS = 0.05
         const val NAV_TILT = 45.0
         const val PUCK_DROP = 220f                    // dp of top padding: the car sits low, so more of the road ahead shows

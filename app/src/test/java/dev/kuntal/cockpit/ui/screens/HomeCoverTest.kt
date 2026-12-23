@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import dev.kuntal.cockpit.data.Artwork
 import dev.kuntal.cockpit.data.HomeContent
 import dev.kuntal.cockpit.data.NowPlaying
