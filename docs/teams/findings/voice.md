@@ -268,7 +268,7 @@ from the list of new kinds before I read the rules): **8 of 60 cause an action**
 The lines only count when she is listening: after the wake word, or in the few seconds she keeps listening after a chat reply. The reply
 gate stopped none of the 8, as all are under its 16 words. What the chat would do with the other 52 is not measured.
 
-After reading the rules I tried about 45 more lines aimed at them. They are not a rate, only places where it breaks: 80, 81, 83, 84, 92, 93.
+After reading the rules I tried 55 more lines aimed at them. They are not a rate, only places where it breaks: 80, 81, 83, 84, 92, 93.
 
 | # | The driver or a passenger | What happens |
 |---|---|---|
