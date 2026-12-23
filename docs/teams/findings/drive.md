@@ -1,6 +1,6 @@
 # Everyday drive: what a week with the app turned up
 
-Rounds 1 and 2, 22 Dec, on the lead branch at `f52e47a`; round 3 at `11cbb6b`; round 4 at `23a8789`. Every numbered finding has a test that failed for that reason when it was written, run through the real
+Rounds 1 and 2, 22 Dec, on the lead branch at `f52e47a`; round 3 at `11cbb6b`; round 4 at `23a8789`; round 5 at `8e19c29`. Every numbered finding has a test that failed for that reason when it was written, run through the real
 MainActivity unless it says otherwise. Round 3 says which are fixed since. Nothing here has run on the head unit, on the S24 or with a real adapter.
 
 - Round 1 findings: `daily/DriveWeekTest` (14) and `daily/DriveWeekMusicTest` (4), all 18 failing then.
@@ -179,6 +179,39 @@ failing, 5 controls), the second also at the S24's window (`DriveWeekFourPhoneTe
   text ran out of its box; a long reminder ends in dots. The pictures never caught the reminder card itself.
 - Not tried: Google's traffic beside a guided drive with a reminder due, a real download, a real speech engine, the stops' touch part.
 
+## Round 5: stops by touch and voice, the kept route, no signal
+
+23 Dec, on `8e19c29`. First the daily package and all drive-week tests: 233 run, 4 failing, which are 34, 40, 42 and 43, still open. 35 to
+39, 41 and 44 to 47 are fixed as far as their tests show. New tests: `source/DriveWeekFiveRulesTest` (7: 4 failing, 3 controls) and
+`daily/DriveWeekFiveTest` (6: 4 failing, 2 controls), the second also at the S24's window with the same result. The router is a fake
+(`daily/FakeRoads`), one leg per stop as OSRM answers.
+
+### New findings, by how much they hurt
+
+| # | Team | Journey step | Expected | What happened | Cause | Test |
+|---|---|---|---|---|---|---|
+| 48 | meg | Toit picked by touch, our map guiding; "add a petrol pump". Full app and Lite | The pump is added | "There's no trip running. Tell me where to go first." By the code the same after a restart, and "find a petrol pump" only lists places | `voice/android/MegKnows.kt:28`: she knows only trips she started herself; `voice/core/Planner.kt:200` asks nothing else | `addAPetrolPumpWorksOnATripPickedByTouch`, `...InLite` |
+| 49 | maps | A stop taken off by its cross with no signal; signal comes back two minutes later. Also with an engine off and on in between | The route leaves it out as soon as there is signal | The chip is gone, but the car is guided through the stop to the end. The router is not asked again while the car is on the line, and nothing says so | `source/TripStops.kt:61` asks once; `source/OpenNav.kt:253` forgets the miss at the next fix on the route; `source/OpenNav.kt:110` takes the kept route without comparing its stops | `aStopTakenOffWithNoSignalIsOffTheRouteOnceThereIsOne`, `aStopTakenOffWithNoSignalStaysOffAfterARestartWithSignal` |
+| 50 | maps | Engine off while the route through a new stop is on its way, then on | The stop's chip and a route through it | The chip is there; the route goes past the stop, and is not asked for again. By the code the stop can then never be "reached" either | `source/OpenNav.kt:110`, the same missing comparison as 49 | `aStopStillPendingAtTheEngineOffIsOnTheRouteAfterwards` |
+| 51 | maps | Coming up to the petrol stop, Toit still 2.4 km away | "HP Petrol is ahead" | "In 500 metres, your destination is ahead, then head along MG Road", and again at 160 m | `data/NavPrompts.kt:120`: every arrival step is taken for the destination | `onTheWayToAStopNothingSaysTheDestinationIsAhead` |
+| 52 | car, with meg | A reminder comes due while the car stands at the pump, or within 150 m of any turn (the test: five minutes). In Lite, the same code in both | Said: nobody is turning | Not a word for as long as the car stands. With the engine then switched off it waits for the next start. By the code the car alerts wait in the same way | `source/TurnNear.kt:16`: distance only, never whether the car moves | `aReminderDueWhileStandingAtTheStopIsSaidThere` |
+| 53 | meg | "Remove the stop" with none left | "There's no stop on the route" | "Taking a stop off our route isn't ready yet; Google Maps can" | `voice/core/Replies.kt:115`: written before stops were built | `removeTheStopWithNoneLeftSaysThereIsNone` |
+
+### What passed
+
+- A stop asked for with no signal: the answer is "not searched", and the drive goes on unchanged.
+- End while a stop is pending: the drive ends, no stop is left, and a restart stays idle.
+- A new destination with a stop on: the stop is gone, also after a restart.
+- The cross on a chip takes the stop off and the drive goes on (Lite). A pump added by voice to a trip she started is named and added.
+
+### Seen, and not tried
+
+- Pictures looked at, day and night, unit and S24: three stops with "GPS signal lost", a reminder over the trip bar, Meg's notes with a missed
+  reminder and "Cancel all reminders", Settings > Maps. Nothing was cut off except a long stop name, which ends in dots. While a
+  reminder is shown it covers the speed and End. "Nothing yet" still stands under the reminders.
+- Not tried: Google's traffic beside a guided drive with a reminder due, tapping "Forget" and "Cancel all reminders" (other tests do the
+  first), whether "X reached. On to Y." is heard whole, a real router, a real speech engine.
+
 ## What was walked, and what was not
 
 - Pictures looked at: Home, the quick panel, the split screen (idle, guiding, in a tunnel), Trips, Media, Service / Diagnostics, Standby,
@@ -190,4 +223,4 @@ failing, 5 controls), the second also at the S24's window (`DriveWeekFourPhoneTe
 - Read in the code only: the trip through a power cut (`TripCheckpointTest` has that).
 - Not walked: Android's own permission dialogs (a test only sees that they were asked for), a real Bluetooth link, the commute by voice in Lite.
 
-Next round: the fixes for 34 to 47, and the stops by touch.
+Next round: the fixes for 34, 40, 42, 43 and 48 to 53.
