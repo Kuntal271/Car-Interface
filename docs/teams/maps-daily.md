@@ -64,6 +64,7 @@ The chains:
 | 50 | A fourth stop, a stop with no trip, nothing there, no signal for the search or the route: the old route goes on and she says which | offline at each step | TripStopsTest.noTripNoStopAndAFourthIsTooMany, nothingFoundIsSaidAndTheRouteStaysAsItWas, aRouteThatDoesNotComeKeepsTheOldOneAndTheStopComesOff, theNetworkLostAtEveryStep |
 | 51 | At the stop: "Shell reached. On to Toit.", and guiding goes on; off the route, a restart, the stops left stay | open map guiding | TripStopsTest.reachingAStopSaysSoAndGoesOnToTheDestination, aRerouteKeepsTheStopsLeft, aRestartKeepsTheStopsLeftAndRoutesThroughThem; NavVoiceTest.aStopReachedIsSaidAndNothingWhenMuted |
 | 52 | The stops on the left of the map, a cross on each; "remove the stop" by voice | split screen | SplitEverydayTest.theStopsShowAboveTheTripBarAndATouchTakesOneOff; TripStopsTest.aStopTakenOffRoutesWithoutItAndEndingTheDriveForgetsThem; OpenMapsNavigatorTest.aStopIsTakenOffOurRouteOnlyWhenThereIsOne |
+| 53 | The unit loses power at a petrol pump in a dead zone; back on within two hours, still no network: guiding goes on along the same route; off it, "Off the route. A new route needs a signal" | restart, offline | RouteKeptTest; NavPromptsTest.reroutingIsSilentAndTheNewRouteIsSaidOnce |
 
 ## What the real services taught us
 

@@ -24,6 +24,8 @@ class NavPrompts {
     private var stepAt = -1                 // the point index of the step being announced: steps before it are done
     private var said = Band.None
     private var arrived = false
+    /** "A new route needs a signal" was said for this time off the route with no network; said again only after it ended. */
+    private var toldSignal = false
     /** The last line was the "now" band (the turn is seconds away): it may cut into Meg (data/AudioArbiter.kt). */
     var lastWasNow = false
         private set
@@ -41,7 +43,7 @@ class NavPrompts {
         }
     }
 
-    private fun forget() { route = null; stepAt = -1; said = Band.None; arrived = false }
+    private fun forget() { route = null; stepAt = -1; said = Band.None; arrived = false; toldSignal = false }
 
     private fun guiding(s: NavState.Guiding, speedMps: Double?, miles: Boolean): String? {
         arrived = false
@@ -54,7 +56,15 @@ class NavPrompts {
         val p = s.progress
         // Off the road (before the navigator notices, or while it asks for a new route) the old turns would send the driver wrong.
         val turn = if (s.rerouting || p == null || !(p.offM <= RouteProgress.OFF_ROUTE_M)) null else turn(s.route, p, speedMps, miles)
-        return listOfNotNull(opening, turn).joinToString(". ").ifEmpty { null }
+        return listOfNotNull(opening, signal(s, p) ?: turn).joinToString(". ").ifEmpty { null }
+    }
+
+    /** Off the route with no network (item 17: a route kept across a restart, or a tunnel): once, that a new route needs a signal. */
+    private fun signal(s: NavState.Guiding, p: RouteProgress?): String? {
+        val lost = s.offline && p != null && p.offM > RouteProgress.OFF_ROUTE_M
+        val say = lost && !toldSignal
+        if (s.offline) toldSignal = toldSignal || lost else toldSignal = false     // back on the network: may be said again later
+        return NEEDS_SIGNAL.takeIf { say }
     }
 
     private fun start(s: NavState.Guiding): String {
@@ -110,11 +120,10 @@ class NavPrompts {
         else -> "$DESTINATION is ahead"
     }
 
-    private fun lowerFirst(s: String) = s.replaceFirstChar { it.lowercaseChar() }
-
     companion object {
         const val ARRIVED = "You have arrived"
         const val NEW_ROUTE = "New route"
+        const val NEEDS_SIGNAL = "Off the route. A new route needs a signal"
         private const val DESTINATION = "Your destination"
         private const val TOWN_MPS = 13.9               // 50 km/h when the GPS gives no speed
         private const val HIGHWAY_MPS = 19.4            // 70 km/h and faster: the far line comes a full kilometre ahead
@@ -153,3 +162,5 @@ class NavPrompts {
         }
     }
 }
+
+private fun lowerFirst(s: String) = s.replaceFirstChar { it.lowercaseChar() }
