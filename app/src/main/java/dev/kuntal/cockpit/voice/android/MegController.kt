@@ -169,7 +169,8 @@ interface MegCarHost {
     /** False while the unit's clock is not set (1970 after a cold start): fill-ups and services are then not recorded. */
     fun clockSet(): Boolean = true
     /** Saves a fill-up; false when there is no fuel log. */
-    fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean = false
+    /** What came of it; [dev.kuntal.cockpit.data.FuelLogged.OdoRefused] says why an odometer was refused (team car's OdoRule). */
+    fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): dev.kuntal.cockpit.data.FuelLogged = dev.kuntal.cockpit.data.FuelLogged.NotSaved
     /** Service items as Meg talks about them, for "what's due". Called off the main thread. */
     fun service(): List<ServiceLine>? = null
     /** Records [item] as done today; false when there is no service log. */

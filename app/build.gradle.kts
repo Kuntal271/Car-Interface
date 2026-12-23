@@ -108,6 +108,8 @@ android {
             project.findProperty("perfProbeJfr")?.let { f -> it.jvmArgs("-XX:StartFlightRecording=filename=$f,settings=profile") }
             project.findProperty("phoneShot")?.let { d -> it.systemProperty("phoneShot", d.toString()) }
             project.findProperty("megBench")?.let { d -> it.systemProperty("megBench", d.toString()) }       // MegBenchTest: live chat benchmark
+            project.findProperty("megBenchEffort")?.let { e -> it.systemProperty("megBench.effort", e.toString()) }
+            project.findProperty("megBenchModel")?.let { m -> it.systemProperty("megBench.model", m.toString()) }  // the benches only: another model (backlog 15)
             project.findProperty("megRecord")?.let { d -> it.systemProperty("megRecord", project.file(d.toString()).absolutePath) }  // MegChatRecordTest: records chat fixtures
             project.findProperty("engineWav")?.let { d -> it.systemProperty("engineWav", d.toString()) }      // EngineSoundSamples: one WAV per style
             // The monkey (MonkeyTest.kt): a short run is always on; -Pmonkey=<events per screen> makes it long, -PmonkeySeed=<n> picks other seeds.
