@@ -336,11 +336,21 @@ class ReminderReplies(private val lang: Lang) {
         return "${if (h == 0) HALF_DAY else h}:${"%02d".format(at.minute)} ${if (at.hour < HALF_DAY) "am" else "pm"}"
     }
 
+    /** The day of [atMs] from [nowMs]'s: nothing today, "tomorrow", "in 2 days", "yesterday", "3 days ago" (qa-drive 39, 47). */
     private fun day(atMs: Long, nowMs: Long, zone: String): String {
         val z = runCatching { ZoneId.of(zone) }.getOrDefault(ZoneId.systemDefault())
         val days = ChronoUnit.DAYS.between(Instant.ofEpochMilli(nowMs).atZone(z).toLocalDate(), Instant.ofEpochMilli(atMs).atZone(z).toLocalDate())
-        return when (days) { 0L -> ""; 1L -> t(" tomorrow", " kal"); else -> t(" in $days days", " $days din baad") }
+        return when {
+            days == 0L -> ""
+            days == 1L -> t(" tomorrow", " kal")
+            days == -1L -> t(" yesterday", " kal (beeta)")
+            days < 0 -> t(" ${-days} days ago", " ${-days} din pehle")
+            else -> t(" in $days days", " $days din baad")
+        }
     }
+
+    /** Its time and its day, as the notes page and the list say it. */
+    fun at(atMs: Long, nowMs: Long, zone: String): String = clock(atMs, zone) + day(atMs, nowMs, zone)
 
     fun set(text: String?, atMs: Long, relative: Boolean, nowMs: Long, zone: String): String {
         val time = clock(atMs, zone) + day(atMs, nowMs, zone)
@@ -373,7 +383,7 @@ class ReminderReplies(private val lang: Lang) {
     }
 
     fun list(open: List<Reminder>, nowMs: Long, zone: String): String = open.joinToString(" ", prefix = t("Your reminders: ", "Aapke reminders: ")) {
-        "${clock(it.atMs, zone)}${day(it.atMs, nowMs, zone)}${it.text?.let { s -> ", $s" }.orEmpty()}."
+        "${at(it.atMs, nowMs, zone)}${it.text?.let { s -> ", $s" }.orEmpty()}${if (it.missed) t(" (missed)", " (chhoot gaya)") else ""}."
     }
 
     private companion object {
