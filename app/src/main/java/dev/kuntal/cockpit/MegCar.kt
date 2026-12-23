@@ -113,7 +113,8 @@ class CarHost(
         val before = dev.kuntal.cockpit.data.OdoRule.before(data.fuel.all(), litres)
         val check = { km: Int -> dev.kuntal.cockpit.data.OdoRule.check(km, before) }
         // a jump the driver said yes to is kept, as the form keeps it ([jumpOk])
-        val said = odoKm?.let(check)?.takeUnless { jumpOk && (it is dev.kuntal.cockpit.data.OdoCheck.Jump || it is dev.kuntal.cockpit.data.OdoCheck.BelowDoubtful) }
+        val asked = { c: dev.kuntal.cockpit.data.OdoCheck -> c is dev.kuntal.cockpit.data.OdoCheck.Jump || c is dev.kuntal.cockpit.data.OdoCheck.BelowDoubtful }
+        val said = odoKm?.let(check)?.takeUnless { jumpOk && asked(it) }
         if (said != null && said != dev.kuntal.cockpit.data.OdoCheck.Ok) return dev.kuntal.cockpit.data.FuelLogged.OdoRefused(said)
         val odo = odoKm ?: realOdo?.takeIf { check(it) == dev.kuntal.cockpit.data.OdoCheck.Ok }
         return if (MegCar.log(data, litres, rupees, odo, now())) dev.kuntal.cockpit.data.FuelLogged.Saved else dev.kuntal.cockpit.data.FuelLogged.NotSaved

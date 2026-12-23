@@ -52,7 +52,7 @@ object LocalGrammar {
         // The fill-up and service logs read words anywhere in the sentence, so "filled 30 litres and then navigate to the office"
         // was one fill-up and the navigation was dropped. For those two, a split into several commands wins when there is one.
         if (c is MegCommand.LogFuel || c is MegCommand.MarkServiced || c is MarkServicedOn) return multi(s) ?: c
-        return c ?: multi(s) ?: AppPhrases.parse(s, places(s)) ?: MemoryPhrases.loose(s) ?: LoosePhrases.late(s)
+        return (c ?: multi(s) ?: AppPhrases.parse(s, places(s)) ?: MemoryPhrases.loose(s) ?: LoosePhrases.late(s)).takeUnless(Reported::aboutSomeone)
     }
 
     /** One command, never split: a part of a several-part request. */
@@ -73,8 +73,10 @@ object LocalGrammar {
 
     private fun joined(left: String, right: String, depth: Int): MegCommand.Multi? {
         if (left.isEmpty() || (right.substringBefore(' ') !in STARTERS && right.substringAfterLast(' ') !in ENDERS)) return null
-        val first = single(left)?.takeIf { it != MegCommand.Cancel } ?: return null
-        val rest = multi(right, depth + 1)?.parts ?: single(right)?.takeIf { it != MegCommand.Cancel }?.let { listOf(it) } ?: return null
+        // a part that is only a guess ([MegCommand.Loose]) makes no sure list of commands
+        val first = single(left)?.takeIf { it != MegCommand.Cancel && it !is MegCommand.Loose } ?: return null
+        val rest = multi(right, depth + 1)?.parts ?: single(right)?.takeIf { it != MegCommand.Cancel && it !is MegCommand.Loose }?.let { listOf(it) }
+            ?: return null
         return MegCommand.Multi(listOf(first) + rest)
     }
 
@@ -187,7 +189,7 @@ object LocalGrammar {
     private fun addStop(s: String): MegCommand? {
         if (RX_REMOVE_STOP.matches(s) || RX_REMOVE_STOP_HI.matches(s)) return MegCommand.RemoveStop(next = !RX_LAST_STOP.containsMatchIn(s))
         val m = RX_ADD_STOP.matchEntire(s) ?: RX_STOP_ON_THE_WAY.matchEntire(s) ?: RX_ADD_A.matchEntire(s) ?: return null
-        return SpokenNames.stop(m.groupValues[1])?.let { MegCommand.AddStop(it) }
+        return SpokenNames.stop(m.groupValues[1])?.let { LooseRoute.stopAt(it, s) }
     }
 
     /**
@@ -342,7 +344,10 @@ object LocalGrammar {
     private fun navigate(s: String): MegCommand? {
         if (RX_ASK_DESTINATION.matches(s)) return MegCommand.AskDestination
         val m = RX_NAVIGATE.matchEntire(s) ?: RX_NAVIGATE_HI.matchEntire(s) ?: RX_DESTINATION.matchEntire(s) ?: return null
-        val place = placeOrNull(m.groupValues[1])
+        // "go to the doctor tomorrow" is a plan, not a drive now
+        val place = placeOrNull(m.groupValues[1])?.takeUnless { p -> p.split(' ').any { it in LATER } }
+        // "let's go to ...", "X jaana hai", "X ki taraf le lo": said to her or about a plan, so a guess at most (two levels of sure)
+        if (LooseRoute.planned(s)) return place?.let { LooseRoute.goingTo(it, s) }
         // "set the destination to" with the place cut off: she asks for it rather than leaving it to the model
         return if (place != null) MegCommand.Navigate(place) else MegCommand.AskDestination.takeIf { RX_SET_DESTINATION.containsMatchIn(s) }
     }
@@ -568,6 +573,7 @@ private val RX_NAVIGATE = Regex("^(?:(?:set|change|update) (?:the |my |a |our |n
     "navigate (?:me )?to|navigate|take me to|directions to|get directions to|drive to|go to|navigation to|route to|" +
     "start (?:the )?navigation (?:to|for)|start navigating to|let s go to|lets go to|destination to) (.+)$")
 private val RX_SET_DESTINATION = Regex("^(?:set|change|update) ")
+private val LATER = setOf("tomorrow", "kal", "tonight", "later", "parso", "someday", "baad")
 /** A destination asked for with no place: "set the destination", "change destination", "start navigation", "destination set karo". */
 private val RX_ASK_DESTINATION = Regex("^(?:(?:set|change|update|enter|choose|pick|add) (?:the |my |a |our |new |a new )?(?:destination|location)|" +
     "(?:set|start) (?:the |a )?(?:navigation|route)|navigate|navigation|start navigating|where to|take me somewhere|" +

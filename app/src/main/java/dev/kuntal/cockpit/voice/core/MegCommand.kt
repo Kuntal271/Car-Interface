@@ -54,7 +54,12 @@ sealed interface MegCommand {
     /** Add a stop on the active route ("petrol pump", "ATM"). */
     data class AddStop(val query: String) : MegCommand
     /** "Remove the stop", "agla stop hatao": a stop off the active route, the next one ([next]) or the last added (team meg, for maps). */
-    data class RemoveStop(val next: Boolean = true, val name: String? = null, val all: Boolean = false) : MegCommand
+    data class RemoveStop(val next: Boolean = true, val name: String? = null, val all: Boolean = false, val at: Int? = null) : MegCommand
+    /**
+     * A command caught by a word or two in a longer sentence ([LoosePhrases]): never carried out by itself. With the network the chat
+     * reads the whole sentence; without, she asks one short question and does [guess] only on a yes ([LooseAsk]).
+     */
+    data class Loose(val guess: MegCommand) : MegCommand
     /** "Clear my recent places": the places driven to forgotten, after a yes ([confirmed]); Home and Work stay. */
     data class ForgetRecents(val confirmed: Boolean = false) : MegCommand
     /** "Set this as home", "yahi mera office hai": where the car stands saved as [kind]; [replace] once the driver said yes. */

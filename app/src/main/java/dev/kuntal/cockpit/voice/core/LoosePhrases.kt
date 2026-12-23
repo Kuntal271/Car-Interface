@@ -1,159 +1,163 @@
 package dev.kuntal.cockpit.voice.core
 
 /*
- * Kinds of wording the fixed rules missed (qa-voice's fourth set, 70 to 78): the same commands said the way drivers say them, not
- * the way a manual writes them. Each rule is a kind ("a stop taken out by its name", "a reminder without 'remind me'"), never one
- * sentence; each needs the words that make it clearly that command, and anything less goes to the chat. Pure: every rule is a test.
+ * Two levels of sure (the lead's rule after qa-voice's second score, 79 to 95).
  *
- * [early] runs before the apps to close and the Home layout ("drop the coffee stop" is no app called "drop coffee"); [late] only
- * when no other rule took the sentence.
+ * SURE: the whole sentence is a command she knows, said as one, nothing left over. She acts, as always.
+ * LOOSE: a command caught by a word or two inside a longer sentence. It comes back as [MegCommand.Loose] and never acts by itself:
+ * with the network the chat reads the whole sentence and acts through its forms; without, she asks one short question ("Navigate
+ * to Goa?") and acts only on a yes ([LooseAsk]). Anything that starts, ends or changes a route or its stops, calls, sends or deletes
+ * is at least LOOSE unless its wording is SURE, and talk reported from someone else ("he said", "usko") is never even that. A guess
+ * that is not a plausible place, person or time ("be late", "bhi goa", "sugar") is not made at all.
+ *
+ * Which rules are SURE was judged by the traps I could write against them, not by the phrase lists: a rule stays SURE only when no
+ * ordinary sentence hits it by accident. [early] runs before the apps to close and Home's layout; [late] only when no other rule took
+ * the sentence.
  */
 object LoosePhrases {
-    /**
-     * A "don't" that is no refusal, put as the command it is: "don't let me forget the cake at 5:30" is a reminder, "I don't want
-     * to go via Silk Board any more, take it out" a stop off the route.
-     */
+    /** A "don't" that is no refusal, put as the command it is: "don't let me forget the cake at 5:30" is a reminder. */
     fun reword(s: String): String = REWORDS.firstNotNullOfOrNull { (rx, to) -> rx.matchEntire(s)?.let { m -> to(m.groupValues[1]) } } ?: s
 
     private val REWORDS: List<Pair<Regex, (String) -> String?>> = listOf(
         Regex("^(?:don t|dont|do not) let me forget (?:to |about )?(.+)$") to ::timed,
         Regex("^make sure i (?:don t|dont|do not) forget (?:to |about )?(.+)$") to ::timed,
-        Regex("^i (?:don t|dont|do not) want to (?:go|drive|stop) (?:via|through|at) (.+?)(?: any ?more)?(?: take it out| remove it| drop it| skip it)?$")
-            to { x -> "remove the $x stop" },
+        Regex("^(?:in|after) (.+)$") to ::timeFirst,
     )
 
     /** "Remind me [x]" when [x] says when; without a time it stays as said (the chat keeps it as a note). */
     private fun timed(x: String): String? = "remind me $x".takeIf { (ReminderPhrases.parse(it) as? MegCommand.SetReminder)?.time != null }
 
-    fun early(s: String): MegCommand? = LooseRoute.early(s)
+    /** "In 20 minutes tell me to call the plumber": the time first, then who is to be told. */
+    private fun timeFirst(x: String): String? = TIME_FIRST.matchEntire(x)?.let { m -> timed("in ${m.groupValues[1]} to ${m.groupValues[2]}") }
 
-    fun late(s: String): MegCommand? = reminder(s) ?: LooseRoute.addStop(s) ?: stopNavigation(s) ?: goTo(s) ?: everyday(s)
+    private val TIME_FIRST = Regex("^(.+?) (?:tell|remind|ping|nudge) me (?:to |about )?(.+)$")
 
-    /** "Get me to the domestic terminal", "head to Indiranagar", "let's go to the airport". */
+    fun early(s: String): MegCommand? = if (Reported.talk(s)) null else LooseRoute.early(s)
+
+    fun late(s: String): MegCommand? =
+        if (Reported.talk(s)) null else reminder(s) ?: LooseRoute.addStop(s) ?: stopNavigation(s) ?: goTo(s) ?: LooseEveryday.parse(s)
+
+    /** "Get me to the domestic terminal", "head to Indiranagar": a place said after a verb of going, in a sentence: LOOSE. */
     private val GO_TO = Regex("^(?:get me to|get us to|head to|drive me to|drive us to|take us to|let s go to|lets go to|let s head to|" +
         "we re going to|i need to get to|i need to go to) (?:the )?(.+)$")
 
     private fun goTo(s: String): MegCommand? = GO_TO.matchEntire(s)?.groupValues?.get(1)
-        ?.takeIf { it.split(' ').size <= MAX_PLACE_WORDS }?.let { MegCommand.Navigate(it) }
+        ?.takeIf { Plausible.place(it) }?.let { MegCommand.Loose(MegCommand.Navigate(it)) }
 
-    /** "We are done driving there, stop the directions": the end of a longer sentence; a question about it is not one. */
+    /** "We are done driving there, stop the directions": the end of a longer sentence: LOOSE; a question about it is not one. */
     private val STOP_NAV = Regex("^(?!how |what |why |when |can |could |should |do |does |is |will )(?:.+ )(?:stop|end|cancel|kill) (?:the )?" +
         "(?:directions|navigation|route)$")
 
-    private fun stopNavigation(s: String): MegCommand? = if (STOP_NAV.matches(s)) MegCommand.StopNavigation else null
+    private fun stopNavigation(s: String): MegCommand? = if (STOP_NAV.matches(s)) MegCommand.Loose(MegCommand.StopNavigation) else null
 
-    // ---- a reminder without "remind me" ----
+    // ---- a reminder without "remind me": SURE (it changes no route, sends and deletes nothing) and only with a time ----
 
-    private val REMIND_EN = Regex("^(?:wake me up|ping me|nudge me|alert me|don t let me forget|do not let me forget|make sure i remember|" +
-        "give me a shout|tell me) (?:to |about |for )?(.+)$")
+    private val REMIND_EN = Regex("^(?:wake me up|ping me|nudge me|alert me|give me a nudge|give me a shout|give me a reminder) " +
+        "(?:to |about |for )?(.+)$")
     private val REMIND_HI = Regex("^(.+?) (?:bata dena|batana|bolna|bol dena|yaad kara dena|yaad karana|alert karna|alert kar dena) ?(.*)$")
 
-    /** Only with a time said: "tell me the score" is no reminder. */
     private fun reminder(s: String): MegCommand? {
         val asked = REMIND_EN.matchEntire(s)?.let { "remind me " + it.groupValues[1] }
             ?: REMIND_HI.matchEntire(s)?.let { "${it.groupValues[1]} yaad dilana ${it.groupValues[2]}".trim() } ?: return null
         return (ReminderPhrases.parse(asked) as? MegCommand.SetReminder)?.takeIf { it.time != null }
     }
+}
 
-    // ---- calls, messages, music, volume, notes ----
-
+/** Calls, messages, music, the volume and notes said loosely. A call or a message is LOOSE; music, the volume and a note are SURE. */
+object LooseEveryday {
+    /** "Papa ko zara phone laga": a call said loosely (the plain "X ko call karo" is SURE in [LocalGrammar]). */
     private val CALL_HI = Regex("^(.+?) ko (?:zara |jara |ek |abhi |jaldi )?(?:phone|call|fone) (?:laga|lagao|laga do|laga de|milao|mila do|mila|" +
         "kar|kar de)(?: na| zara| do)?$")
+    private val CALL_EN = Regex("^get (?:my )?(.+?) on the (?:phone|line)$")
     private val TELL = Regex("^let ([a-z]+) know (?:that )?(.+)$|^tell ([a-z]+) (?:that )?((?:i|we) .+)$")
+    private val WRITE_HI = Regex("^(.+?) ko (?:likh do|likh de|message kar do|msg kar do) (.+)$")
     private val PLAY = Regex("^(?:stick on|put on|throw on|chuck on|bang on|play me|get me) (?:some |a few |a bit of )?(.+?(?:songs|song|music|tracks|hits))$")
+    private val NOTE = Regex("^(.+?) (?:remember it|remember that|remember this|yaad rakhna|yaad rakho|note it|note that)$")
+    private val NEXT_ONE = Regex("^(?:ye|yeh|this) (?:wala|one) (?:nahi|not this) (?:agla|next)(?: wala| one)?$")
+
+    fun parse(s: String): MegCommand? =
+        call(s) ?: tell(s)
+            ?: PLAY.matchEntire(s)?.let { MegCommand.PlayMusic(it.groupValues[1]) }
+            ?: NOTE.matchEntire(s)?.let { MegCommand.Remember(it.groupValues[1]) }
+            ?: NEXT_ONE.matchEntire(s)?.let { MegCommand.Loose(MegCommand.Media(MediaOp.Next)) }
+            ?: LooseSound.volume(s)
+
+    private fun call(s: String): MegCommand? {
+        val who = (CALL_HI.matchEntire(s) ?: CALL_EN.matchEntire(s))?.groupValues?.get(1)?.let(::person) ?: return null
+        return MegCommand.Loose(MegCommand.Call(who))
+    }
+
+    private fun tell(s: String): MegCommand? {
+        val parts = TELL.matchEntire(s)?.groupValues?.drop(1)?.filter { it.isNotEmpty() }
+            ?: WRITE_HI.matchEntire(s)?.groupValues?.drop(1) ?: return null
+        val who = person(parts[0]) ?: return null
+        return MegCommand.Loose(MegCommand.Message(parts[1], who))
+    }
+
+    /** A name to call or write to, or null: "him", "the kids", "everyone" name nobody in the phone book. */
+    private fun person(raw: String): String? = raw.trim().removePrefix("my ").takeIf { it.isNotEmpty() && it.split(' ').none { w -> w in NOBODY } }
+
+    private val NOBODY = WordRule.words("me us it him her them they everyone everybody kids children he she car meg usko unko isko use unhe")
+}
+
+/** The volume said in a sentence: SURE only when the sentence starts with the volume or a verb for it, and says which way. */
+object LooseSound {
     private val SOUND = Regex("\\b(?:volume|awaaz|awaz|aawaz|sound)\\b")
     private val UP = Regex("\\b(?:up|raise|increase|badhao|badha do|tez karo|zyada karo|louder)\\b")
     private val DOWN = Regex("\\b(?:down|lower|reduce|decrease|kam karo|kam kar do|ghatao|ghata do|dheere karo|quieter|softer)\\b")
-    private val NOTE = Regex("^(.+?) (?:remember it|remember that|remember this|yaad rakhna|yaad rakho|note it|note that)$")
+    /** "knock the volume down", "awaaz badhao"; not "the sound is up to the mark", "make a sound louder than that". */
+    private val LEAD = WordRule.words("volume awaaz awaz aawaz knock turn bring crank pump thoda zara")
+    private val ABOUT = Regex("\\b(?:is|was|are|than|like)\\b")
 
-    private fun everyday(s: String): MegCommand? =
-        CALL_HI.matchEntire(s)?.let { MegCommand.Call(it.groupValues[1].trim()) } ?: tell(s)
-            ?: PLAY.matchEntire(s)?.let { MegCommand.PlayMusic(it.groupValues[1]) }
-            ?: NOTE.matchEntire(s)?.let { MegCommand.Remember(it.groupValues[1]) } ?: volume(s)
-
-    private fun tell(s: String): MegCommand? = TELL.matchEntire(s)?.let { m -> m.groupValues.drop(1).filter { it.isNotEmpty() } }
-        ?.takeIf { it[0] !in NOT_A_PERSON }?.let { (who, what) -> MegCommand.Message(what, who) }
-
-    /** A volume sentence starts with the volume or a verb for it: "knock the volume down", "awaaz badhao"; not "Handmaid, volume kam karo". */
-    private val VOLUME_LEAD = WordRule.words("volume awaaz awaz aawaz sound knock turn bring put take crank pump make the a little bit thoda zara " +
-        "please can could")
-
-    private fun volume(s: String): MegCommand? {
-        if (!SOUND.containsMatchIn(s) || s.substringBefore(' ') !in VOLUME_LEAD) return null
+    fun volume(s: String): MegCommand? {
+        if (!SOUND.containsMatchIn(s) || s.substringBefore(' ') !in LEAD || ABOUT.containsMatchIn(s)) return null
         val up = UP.containsMatchIn(s)
-        val down = DOWN.containsMatchIn(s)
-        return if (up == down) null else MegCommand.Volume(step = if (up) STEP else -STEP)
+        return if (up == DOWN.containsMatchIn(s)) null else MegCommand.Volume(step = if (up) STEP else -STEP)
     }
 
-    private val NOT_A_PERSON = setOf("me", "us", "it", "them", "everyone", "the car", "meg")
-    private const val MAX_PLACE_WORDS = 5
     /** As "volume up" ([VolumePhrases]). */
     private const val STEP = 2
 }
 
-/** Stops by name or all at once, a stop said without "stop at", the map's area, its traffic, and recent places (qa-voice 71 to 76). */
-object LooseRoute {
-    fun early(s: String): MegCommand? = removeStop(s) ?: mapAct(s) ?: forgetRecents(s)
+/** Talk reported from someone else, or about someone else: never a command of the driver's. */
+object Reported {
+    private val SAID = Regex(
+        "\\b(?:he|she|they|someone|rahul|the driver) (?:said|says|told|asked|wants|wanted|had to)\\b|\\btold (?:him|her|them|me|us)\\b|" +
+            "(?:^| )(?:usko|usne|unko|unhone|use|unhe|uski|uska) |\\b(?:bol raha tha|bol rahi thi|bola tha|keh raha tha|keh rahi thi|kaha tha)\\b|" +
+            "\\b(?:he|she) (?:needs|has) to\\b|\\bif (?:he|she|they) asks?\\b|\\bhad to\\b",
+    )
 
-    // ---- stops ----
+    fun talk(s: String): Boolean = SAID.containsMatchIn(s)
 
-    private val STOP_ALL = Regex("^(?:remove|clear|delete|drop|cancel|skip) (?:all|all the|every|all my) stops?(?: from the route)?$|" +
-        "^(?:saare|sare|sab|sabhi) stops? (?:hata do|hatao|nikaal do|nikal do|cancel karo|cancel kar do)$")
-    private val STOP_NAMED = Regex("^(?:drop|remove|skip|delete|cancel|take off|take out|cut) (?:the |my )?(.+?) stop(?: from the route| please)?$|" +
-        "^(.+?) (?:wala|wali|waala|vala) stop (?:hata do|hatao|nikaal do|nikal do|nikalo|cancel karo|cancel kar do|skip karo)$|" +
-        "^(?:.* )?(?:go|going|drive|driving) (?:via|through) (.+?)(?: any ?more)? (?:take it out|remove it|drop it|skip it|cancel it)$")
-    private val STOP_NEXT = Regex("^(?:.* )?stop (?:nikaal do|nikal do|nikaalo|nikalo|hata do|hatao)$")
+    /**
+     * "Tell her I said hi", said on its own: "her" is nobody in the phone book, and it is as often talk about someone. After a name
+     * ("call Mom and tell her ...") the part is planned with that person ([Compound]), so only a whole sentence is left out.
+     */
+    fun aboutSomeone(c: MegCommand?): Boolean = c is MegCommand.Message && c.name == null && c.text.substringBefore(' ') in PRONOUN_LEAD
 
-    private fun removeStop(s: String): MegCommand? {
-        if (STOP_ALL.matches(s)) return MegCommand.RemoveStop(all = true)
-        STOP_NAMED.matchEntire(s)?.let { m ->
-            val name = m.groupValues.drop(1).first { it.isNotEmpty() }.trim()
-            return if (name in NOT_A_NAME) MegCommand.RemoveStop(next = name != "last") else MegCommand.RemoveStop(name = name)
-        }
-        return if (STOP_NEXT.matches(s)) MegCommand.RemoveStop() else null
-    }
+    private val PRONOUN_LEAD = setOf("him", "her", "them", "everyone", "everybody", "us")
+}
 
-    private val NOT_A_NAME = setOf("next", "last", "this", "that", "the", "agla", "pichla", "yeh", "woh")
-
-    private val ROUTE_WORD = Regex("\\b(?:route|way|drive|trip|stop)\\b")
-    private val ADD_IN = Regex("^(?:.* )?(?:put|add|throw|pop|stick) (?:a|an|one|ek) (.+?) in(?: too| as well)?$")
-    private val ADD_BEFORE = Regex("^(?:add|put in) (?:a |an )?(.+?) (?:before|on the way to|en route to|ahead of) (?:the )?.+$")
-    private val ADD_HI = Regex("^(?:beech mein|beech me|bich mein|bich me|beech|raste mein|raaste mein|raste me|pehle) (?:ek |koi )?(.+?)" +
-        "(?: bhi)?(?: (?:pe|par) (?:rukna hai|rukenge|ruk jaana|rukna)| (?:daal do|daalo|dalo|add karo|add kar do|jod do|jodo|laga do))$")
-    private val ADD_NAMED = Regex("^(?:route|raste|rasta|raaste) (?:mein|me) (?:ek |koi )?stop (?:add karo|add kar do|daalo|daal do|jodo|lagao) (.+)$")
-
-    fun addStop(s: String): MegCommand? {
-        val q = ADD_NAMED.matchEntire(s)?.groupValues?.get(1) ?: ADD_HI.matchEntire(s)?.groupValues?.get(1)
-            ?: ADD_BEFORE.matchEntire(s)?.groupValues?.get(1)
-            ?: ADD_IN.matchEntire(s)?.takeIf { ROUTE_WORD.containsMatchIn(s) }?.groupValues?.get(1)
-        return q?.trim()?.takeIf { it.isNotEmpty() && it.split(' ').size <= MAX_PLACE_WORDS }?.let { MegCommand.AddStop(it) }
-    }
-
-    // ---- the map: an area kept for no signal, the traffic, recent places ----
-
-    private val MAP_WORD = Regex("\\b(?:map|maps|area|region)\\b")
-    private val KEEP = Regex("\\b(?:save|keep|download|store)\\b")
-    private val TRAFFIC = Regex("\\b(?:traffic|jam)\\b")
-    private val SHOW = Regex("\\b(?:on|show|dikha|dikhao|dikha do|display|turn on|switch on)\\b")
-    private val HIDE = Regex("\\b(?:off|hide|hata|hatao|hata do|band|remove|turn off|switch off|chhupao)\\b")
-
-    private fun mapAct(s: String): MegCommand? = when {
-        MAP_WORD.containsMatchIn(s) && KEEP.containsMatchIn(s) && OFFLINE.containsMatchIn(s) -> MegCommand.Cockpit(CockpitAct.KeepArea)
-        TRAFFIC.containsMatchIn(s) && LAYER.containsMatchIn(s) && HIDE.containsMatchIn(s) -> MegCommand.Cockpit(CockpitAct.Traffic(false))
-        TRAFFIC.containsMatchIn(s) && LAYER.containsMatchIn(s) && SHOW.containsMatchIn(s) -> MegCommand.Cockpit(CockpitAct.Traffic(true))
-        else -> null
-    }
-
-    /** What makes a map kept for later: here, offline, no signal ahead. */
-    private val OFFLINE = Regex("\\b(?:offline|signal|network|this|here|yahan|yaha|is|aage)\\b")
-    /** What makes "traffic" the map's layer, not a question about the road: the layer, its colours or lines, on the map. */
-    private val LAYER = Regex("\\b(?:layer|colours|colors|lines|map|overlay|wali|wala)\\b")
-
-    private val RECENT = Regex("\\b(?:recent places|recents|recent destinations|where i went|where i ve been|places i went|hal ki jagahen|" +
-        "haal ki jagahen|hal ki jagah|purani jagahen|recent jagahen)\\b")
-    private val WIPE = Regex("\\b(?:clear|delete|forget|erase|wipe|remove|mita do|mitao|hata do|hatao|bhool jao)\\b")
-
-    private fun forgetRecents(s: String): MegCommand? = if (RECENT.containsMatchIn(s) && WIPE.containsMatchIn(s)) MegCommand.ForgetRecents() else null
-
+/** Whether a guess is worth even asking about: a place, not a time, a feeling or someone's plan. */
+object Plausible {
+    private val NOT_A_PLACE = WordRule.words(
+        "be bed have baby late rest sleep sone sona head they we he she it him her them us bhi yaar kal aaj parso tomorrow tonight later " +
+            "soon movies usko unko use usne my your his our their thoda zara time minute minutes hours list friday meeting word good joke song gaana music",
+    )
     private const val MAX_PLACE_WORDS = 5
+
+    /** A kind of place to stop at ("a petrol pump", "the ATM", "mithai ki dukaan", "Indian Oil"), not a thing ("sugar", "a joke"). */
+    fun kind(q: String): Boolean =
+        dev.kuntal.cockpit.data.PlaceQuery.of(q).kind || q.split(' ').any { it in PLACE_NOUNS } && place(q)
+
+    private val PLACE_NOUNS = WordRule.words(
+        "petrol pump oil hp shell bpcl iocl fuel cng cafe coffee atm bank medical pharmacy chemist store shop dukaan dukan dhaba hotel " +
+            "restaurant hospital clinic mall parlour parlor station bakery mart bazaar market mandir temple toilet washroom dhaba " +
+            "garage puncture showroom sweets mithai chai tea",
+    )
+
+    fun place(q: String): Boolean {
+        val w = q.trim().split(' ').filter { it.isNotEmpty() }
+        return w.isNotEmpty() && w.size <= MAX_PLACE_WORDS && w.none { it in NOT_A_PLACE } && w.none { it.toIntOrNull() != null }
+    }
 }

@@ -173,7 +173,9 @@ class MegDailyTest {
         // The chat asks streamed: a wrapper made by delegation must route that ask through its own, or it is bypassed.
         override fun ask(facts: BrainFacts, said: String, nowMs: Long, early: (BrainReply) -> Unit) = ask(facts, said, nowMs)
     }
-    private val meg = MegController(app, MegParts(ears, mouth, wake, seeing, online = { true }, inCall = { false }))
+    /** The unit's internet, as a test sets it: the loose path goes to the chat online and asks first offline. */
+    private var net = true
+    private val meg = MegController(app, MegParts(ears, mouth, wake, seeing, online = { net }, inCall = { false }))
     private var host: Host? = Host()
 
     @Before fun setUp() {
@@ -714,6 +716,27 @@ class MegDailyTest {
         assertTrue(dev.kuntal.cockpit.data.TripResets.a.getAndSet(false))
     }
 
+    /**
+     * Two levels of sure: a guess from a word or two ("mujhe majestic pahunchna hai") goes to the chat with the network; without, she
+     * asks one short question and acts only on a yes. A whole plain command acts either way.
+     */
+    @Test fun aGuessGoesToTheChatOnlineAndIsAskedOffline() {
+        say("mujhe majestic pahunchna hai"); over()
+        assertEquals("online: the chat reads the whole sentence", listOf("mujhe majestic pahunchna hai"), chatted)
+        assertTrue("nothing routed by the grammar", h.map!!.did.isEmpty())
+        net = false
+        assertEquals("Majestic chalein?", say("mujhe majestic pahunchna hai")); done()
+        answer("no"); over()
+        assertTrue("a no routes nothing", h.map!!.did.isEmpty())
+        say("mujhe majestic pahunchna hai"); done()
+        answer("yes"); over()
+        assertEquals("route majestic", h.map!!.did.last())
+        assertEquals(1, chatted.size)
+        net = true
+        say("navigate to hebbal"); over()
+        assertEquals("a plain command acts as always", "route hebbal", h.map!!.did.last())
+    }
+
     /** The GPS resting in a parked car: "One moment", and what came of it said when the fix comes; closing her saves nothing. */
     @Test fun aPlaceSavedAfterWaitingForAFixIsSaidWhenItComes() {
         val map = h.map!!.apply { slowFix = true }
@@ -1033,7 +1056,7 @@ class MegDailyTest {
         assertEquals("Added HP Petrol on the way; it adds 3 min.", say("add a petrol pump")); over()
         assertEquals(map.did.toString(), listOf("stops [petrol pump]", "route Toit Brewpub"), map.did.take(2))
         map.guided = map.guided!!.copy(stops = listOf("HP Petrol"))                       // the map added it
-        assertEquals("Done, that stop is off the route.", say("remove the stop")); over()
+        assertEquals("Okay, HP Petrol is off the route.", say("remove the stop")); over()
         assertEquals(emptyList<String>(), map.guided!!.stops)
         assertTrue("never Google Maps for our map's own drive", started.none { it.`package` == TaskSpecs.GOOGLE_MAPS })
     }

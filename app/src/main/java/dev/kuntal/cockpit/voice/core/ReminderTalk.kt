@@ -57,7 +57,9 @@ object ReminderPhrases {
 
     /** "Remind me in 20 minutes to call Rahul", "remind me to call Rahul at 6", "20 minute baad yaad dilana ki ...". */
     private fun set(s: String): MegCommand? {
-        val rest = EN.matchEntire(s)?.groupValues?.get(1) ?: HI.matchEntire(s)?.let { it.groupValues[1] + " " + it.groupValues[2] } ?: return null
+        // "reminder mat lagana abhi": no reminder wanted
+        val asked = EN.matchEntire(s)?.groupValues?.get(1) ?: HI.matchEntire(s)?.let { it.groupValues[1] + " " + it.groupValues[2] }
+        val rest = asked?.takeIf { s.split(' ').none { w -> w in NOT_NOW } } ?: return null
         val (said, text) = ReminderWords.split(rest.trim())
         // "remind me about the locker code" with no time is a note read back (MemoryPhrases), not a reminder
         if (said == null && (rest.trim().startsWith("about ") || s.startsWith("remind me about"))) return null
@@ -70,6 +72,7 @@ object ReminderPhrases {
         "(?: (?:lagao|laga do|lagana|set karo|set kar do))?(?: (.*))?$")
     private val HI = Regex("^(.*?) ?(?:yaad dilana|yaad dila dena|yaad dila do|yaad dilao|yaad dilaana|remind karna|remind kar dena) ?(.*)$")
     private val ANY = setOf("", "the", "my", "that", "this")
+    private val NOT_NOW = setOf("mat", "nahi", "nahin", "don", "dont", "मत", "नहीं")
     private val ALL = setOf("all", "saare", "sare", "saari", "sari", "sab", "sabhi", "sab ke sab", "every", "all my", "all the", "sab reminders")
     const val SNOOZE_MIN = 10
 }
@@ -175,7 +178,9 @@ object ReminderWords {
     private val IN_HI = Regex("\\b($DUR) (?:ke baad|baad|mein|me)\\b")
     private const val DAY = "(?:(tomorrow|today|kal|aaj) )?"
     private const val PART = "(?:(morning|subah|afternoon|dopahar|evening|shaam|sham|night|raat|tonight) )?"
-    private val AT_EN = Regex("\\b$DAY${PART}at $N(?: $N)?(?: ?(am|pm|a m|p m|o clock))?" +
+    /** "for 8 tonight" is a time too, but only with the part of the day said: "for 2 people" is none. */
+    private const val FOR_TIME = "for(?= \\d{1,2}(?: \\d{2})? ?(?:am|pm|a m|p m|o clock|tonight|in the morning|in the evening|at night)\\b)"
+    private val AT_EN = Regex("\\b$DAY$PART(?:at|$FOR_TIME) $N(?: $N)?(?: ?(am|pm|a m|p m|o clock))?" +
         "(?: (tomorrow|today|tonight|in the morning|in the evening|at night))?\\b")
     private val AT_HI = Regex("\\b$DAY$PART(?:(saade|sava|paune) )?$N(?: bajke $N(?: minute)?)? baje\\b")
 

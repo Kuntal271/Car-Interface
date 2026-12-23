@@ -119,7 +119,7 @@ object ActForms {
         is MegCommand.ResetTrip, is MegCommand.LastDrive,
         is MegCommand.MarkServiced, is MarkServicedOn -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
-        MegCommand.SayAgain, MegCommand.AskDestination, is MegCommand.TripAsk, is MegCommand.MediaQuery -> null
+        MegCommand.SayAgain, MegCommand.AskDestination, is MegCommand.TripAsk, is MegCommand.MediaQuery, is MegCommand.Loose -> null
     }
 
     /** Other apps: screen control's settings (team settings) and Meg reading or working the app in front (team meg). */
@@ -192,6 +192,8 @@ object ActForms {
      */
     fun parse(phrases: List<String>, heard: String = ""): List<MegCommand> = phrases
         .mapNotNull { p -> LocalGrammar.parse(p, Lang.En)?.command }
+        // the chat read the whole sentence: a phrase it sends is meant, though the grammar alone would only guess ([MegCommand.Loose])
+        .map { if (it is MegCommand.Loose) it.guess else it }
         .flatMap { if (it is MegCommand.Multi) it.parts else listOf(it) }
         .filter { of(it) != null }
         .map { ChatAsks.mark(it, heard) }       // what the driver must agree to first (guard G-06, G-07); [heard]: their words

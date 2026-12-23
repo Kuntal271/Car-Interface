@@ -92,6 +92,11 @@ sealed interface Question {
     /** "Remind me to call Rahul" with no time: "When?", and the answer is the time. */
     data class ReminderWhen(val text: String?) : Question
 
+    /** Which of the stops [stops] (place in the row, name) "remove the petrol pump stop" meant ([StopPick]). */
+    data class PickStop(val stops: List<Pair<Int, String>>) : Question {
+        override val options get() = stops.take(3).map { Option(it.second, "") }
+    }
+
     /** Yes or no; yes carries out [then]. */
     data class Confirm(val then: MegCommand, val yes: String, val no: String) : Question {
         override val options get() = listOf(Option("Yes", yes), Option("No", no))
@@ -207,6 +212,7 @@ object Planner {
             is MegCommand.SaveHere -> SavePlacePlan.plan(cmd, ctx)
             is MegCommand.RemoveStop -> ctx.nav?.let { StopPick(ctx.lang).remove(it, cmd) } ?: Outcome.Say(r.noTrip())
             is MegCommand.ForgetRecents -> StopPick(ctx.lang).forgetRecents(cmd)
+            is MegCommand.Loose -> LooseAsk(ctx.lang).plan(cmd.guess, plan(cmd.guess, ctx), ctx.nav?.stops.orEmpty())
             is MegCommand.AddStop -> ctx.nav?.let { addStop(it, cmd.query, r) }
                 ?: Outcome.Say(TripReplies(ctx.lang).notMine(ctx.maps()) ?: r.noTrip())
             MegCommand.AskDestination -> Outcome.Ask(r.whereTo(), r.hintWhereTo(), Question.Destination)
@@ -297,11 +303,20 @@ object Planner {
             is Question.WriteMessage -> Compound.text(q.contact, MessageText.body(text), r)
             // The run that asked takes the answer itself (MegScreen); planned, it is no command.
             is Question.ScreenAsk -> Outcome.Pass(r.notSure())
-            is Question.Confirm -> when {
-                a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 -> plan(q.then, ctx)
-                (a as? MegCommand.Pick)?.index == 1 -> Outcome.Say(RoutineReplies(ctx.lang).okay())
-                else -> newCommand(a, text, ctx) ?: Outcome.Ask(RoutineReplies(ctx.lang).yesOrNo(), r.hintYesNo(), q)
-            }
+            is Question.PickStop, is Question.Confirm -> chosen(q, a, text, ctx, r)
+        }
+    }
+
+    /** A yes or no ([Question.Confirm]), or which stop ([Question.PickStop]); a command of its own instead is planned as one. */
+    private fun chosen(q: Question, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
+        if (q is Question.PickStop) {
+            return StopPick(ctx.lang).answer(q, a, text, ctx.nav) ?: newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
+        }
+        val c = q as Question.Confirm
+        return when {
+            a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 -> plan(c.then, ctx)
+            (a as? MegCommand.Pick)?.index == 1 -> Outcome.Say(RoutineReplies(ctx.lang).okay())
+            else -> newCommand(a, text, ctx) ?: Outcome.Ask(RoutineReplies(ctx.lang).yesOrNo(), r.hintYesNo(), c)
         }
     }
 
@@ -356,9 +371,6 @@ object Planner {
         return Outcome.Done(listOf(Effect.Call(n.number)), r.calling(c.name, n.type))
     }
 
-
-    private fun navigateEffect(nav: NavSession) =
-        Effect.OpenUrl(nav.url(), TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.googleNavigation(nav.destination), nav = nav)
 
     fun titleCase(s: String) = s.trim().split(' ').filter { it.isNotEmpty() }
         .joinToString(" ") { w -> if (w in ACRONYMS) w.uppercase() else w.replaceFirstChar { it.uppercase() } }
@@ -418,6 +430,9 @@ object SpokenNumberType {
 }
 
 /** One number per type, in the order stored (the first mobile, the first office...). */
+private fun navigateEffect(nav: NavSession) =
+    Effect.OpenUrl(nav.url(), TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.googleNavigation(nav.destination), nav = nav)
+
 fun Contact.byType(): List<PhoneNumber> = numbers.distinctBy { it.type }
 
 fun NumberType.label() = when (this) { NumberType.Mobile -> "Mobile"; NumberType.Work -> "Office"; NumberType.Home -> "Home"; NumberType.Other -> "Other" }

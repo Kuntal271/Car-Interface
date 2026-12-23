@@ -27,7 +27,8 @@ class LocalGrammarTest {
             "take me to the airport" to Navigate("airport"),
             "Phoenix chalo" to Navigate("phoenix"),
             "airport tak chalo" to Navigate("airport"),
-            "mujhe MG Road jana hai" to Navigate("mg road"),
+            // "X jana hai" is as often a plan as a request: a guess she asks about offline (two levels of sure; changed by team meg)
+            "mujhe MG Road jana hai" to MegCommand.Loose(Navigate("mg road")),
             "Koramangala ka rasta dikhao" to Navigate("koramangala"),
             "एयरपोर्ट चलो" to Navigate("एयरपोर्ट"),
         )

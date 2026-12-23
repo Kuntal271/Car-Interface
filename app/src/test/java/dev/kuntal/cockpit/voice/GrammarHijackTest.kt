@@ -181,9 +181,10 @@ class GrammarHijackTest {
         }
     }
 
-    // "Let mom know I'm on my way" left the corpus: "let X know ..." is a message by its own words (qa-voice 78), sent on the unit.
+    // "Let mom know I'm on my way" left the corpus: "let X know ..." reads as a message (qa-voice 78), but only as a guess (two levels
+    // of sure): the chat reads the whole sentence, and offline she asks before anything is written.
     @Test fun letSomeoneKnowIsAMessage() {
-        assertEquals("Message(text=i m on my way, name=mom)", cmd("let mom know I'm on my way").toString())
+        assertEquals("Loose(guess=Message(text=i m on my way, name=mom))", cmd("let mom know I'm on my way").toString())
     }
 
     private companion object {

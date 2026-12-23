@@ -28,7 +28,14 @@ class VoiceBreakSixTest {
         assertTrue(bad.joinToString("\n", "${bad.size} of ${said.size}:\n"), bad.isEmpty())
     }
 
-    private fun act(said: List<String>, want: CockpitAct) = check(said) { it == MegCommand.Cockpit(want) }
+    private fun act(said: List<String>, want: CockpitAct) = check(said) { meant(it) == MegCommand.Cockpit(want) }
+
+    /**
+     * Two levels of sure (the lead's rule after round 7): these kinds are caught by a word or two, so they come back as a guess
+     * ([MegCommand.Loose]) that the chat reads whole, or that she asks about offline. Changed openly by team meg: v71 to v74, v77, v78's
+     * call, and v72's two sentences with words around the removal now expect the guess, no longer the act.
+     */
+    private fun meant(c: MegCommand?): MegCommand? = (c as? MegCommand.Loose)?.guess ?: c
 
     // ---- wrong actions ----
 
@@ -80,12 +87,12 @@ class VoiceBreakSixTest {
     @Test fun v71_stopsAddedInOtherWords() = check(
         listOf("we need to grab coffee on the route put a cafe in", "add indian oil before the airport", "beech mein ek atm bhi daal do",
             "pehle medical store pe rukna hai", "Route में एक stop add करो, Nandini milk parlour."),
-    ) { it is MegCommand.AddStop }
+    ) { meant(it) is MegCommand.AddStop }
 
     @Test fun v72_stopsTakenOutByNameOrAllAtOnce() = check(
         listOf("drop the coffee stop", "i don't want to go via silk board any more take it out", "petrol pump wala stop hata do",
             "ab wahan nahi rukna stop nikaal do", "remove all the stops"),
-    ) { it is MegCommand.RemoveStop }
+    ) { meant(it) is MegCommand.RemoveStop }
 
     @Test fun v73_savingTheMapHere() = act(
         listOf("save this area for when there's no signal", "keep the maps of this place offline", "yahan ka map save kar lo",
@@ -116,14 +123,14 @@ class VoiceBreakSixTest {
 
     @Test fun v77_whereToGoInOtherWords() {
         check(listOf("get me to the domestic terminal", "mujhe majestic pahunchna hai", "gaadi phoenix mall ki taraf le lo",
-            "Whitefield जाना है, रास्ता दिखाओ।")) { it is MegCommand.Navigate }
-        check(listOf("we are done driving there stop the directions")) { it == MegCommand.StopNavigation }
+            "Whitefield जाना है, रास्ता दिखाओ।")) { meant(it) is MegCommand.Navigate }
+        check(listOf("we are done driving there stop the directions")) { meant(it) == MegCommand.StopNavigation }
         check(listOf("kitni door reh gaya")) { it is MegCommand.TripAsk }
     }
 
     @Test fun v78_callsMessagesAndMusicInOtherWords() {
-        check(listOf("papa ko zara phone laga")) { it is MegCommand.Call }
-        check(listOf("let priya know i'm ten minutes out")) { it is MegCommand.Message }
+        check(listOf("papa ko zara phone laga")) { meant(it) is MegCommand.Call }
+        check(listOf("let priya know i'm ten minutes out")) { meant(it) is MegCommand.Message }
         check(listOf("stick on some old lata songs")) { it is MegCommand.PlayMusic }
         check(listOf("knock the volume down a touch", "awaaz itni kyun kam hai badhao")) { it is MegCommand.Volume }
         check(listOf("i left the car at pillar c nine remember it")) { it is MegCommand.Remember }

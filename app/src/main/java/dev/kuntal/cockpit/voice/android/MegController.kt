@@ -225,6 +225,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         set(h) { field = h; if (h != null) effects.arrived(h) }
     /** Settings > Meg > Chat, read from the stored settings each time (she also runs from her service with no screen open). */
     private val chat: Boolean get() = life.settings.flow.value.megChat
+    /** Whether the unit has internet now; tests pass their own ([MegParts.online]). */
+    private val online: () -> Boolean = parts.online ?: BrainClient.online(ctx)
     /** What Settings > Meg shows under Voice: the voice she really speaks with, and why when it is not the one picked. */
     val voiceStatus: StateFlow<VoiceStatus> = life.voices.status
     /** Planning reads the phone book for "call X": on a big book that froze the UI, so it runs on its own thread. */
@@ -377,8 +379,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         } else {
             val spoken = LocalGrammar.detectLang(text)              // once: it normalises the whole text
             val canChat = chat && life.brain.hasKey
-            // "Home or the office?" "Home": her chat's answer, not Cockpit's Home screen
-            val parsed = LocalGrammar.parse(text, spoken).takeUnless { answeringChat && canChat && Answers.bareScreen(text, it?.command) }
+            val parsed = LocalGrammar.parse(text, spoken).takeUnless { forChat(it?.command, text, answeringChat, canChat) }
             // A wake by voice that led to talk she cannot act on (or chat about) was most likely not for her: she closes silently.
             // Not a command: the brain answers (and acts, through the same grammar). With chat off she says only quick commands work.
             if (!ReplyGate.replies(byVoice, answering = answeringChat, text, parsed?.command, canChat)) { life.close(); return }
@@ -397,6 +398,13 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             r.fold({ handle(it, text, lang) }, { life.finishWith(text, Replies(lang).somethingWentWrong(), lang, keep = false) })
         }
     }
+
+    /**
+     * What the chat takes though the grammar parsed it: "Home or the office?" "Home" (her chat's answer, not Cockpit's Home screen),
+     * and a guess from a word or two ([MegCommand.Loose]), which the chat reads whole when it can; offline she asks first.
+     */
+    private fun forChat(c: MegCommand?, text: String, answeringChat: Boolean, canChat: Boolean): Boolean =
+        canChat && (answeringChat && Answers.bareScreen(text, c) || c is MegCommand.Loose && online())
 
     /** The chat's side of a turn ([MegChat]): what it needs from the turn it runs in. */
     private val chatTurn = object : MegChat.Turn {

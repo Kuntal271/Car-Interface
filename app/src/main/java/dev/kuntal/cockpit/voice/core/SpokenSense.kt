@@ -27,6 +27,8 @@ internal object Negation {
         MegCommand.Cancel, is MegCommand.Message, is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget, is MegCommand.ScreenSwitch,
         is MegCommand.SetPref, is MegCommand.StepPref -> true
         is MegCommand.Control -> c.ctl == MediaCtl.Like(false)
+        // "I don't want to go via Silk Board any more, take it out": a stop off, still only a guess
+        is MegCommand.Loose -> c.guess is MegCommand.RemoveStop
         else -> false
     }
 
