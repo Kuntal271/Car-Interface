@@ -191,6 +191,56 @@ green against the real path.
 
 `ControlPhrasesTest` stays green on 54 and 55 because it accepts any "close", even of an app that is not there.
 
+## Round 6: a fourth unseen set, at `3ce4d46` (`VoiceBreakSixTest`)
+
+**First score** on `control-phrases-unseen-4.tsv`: 100 phrases (85 to be done, 15 traps; 45 English, 33 Hinglish, 7 Hindi, 15 written in
+two scripts as the cloud recogniser writes them). I wrote them before opening the grammar. One run, no model, every phrase through
+`HinglishScript.forMeg` first, with a route and three stops running, judged by what the phrase asks for.
+
+| | Lines | Right on the unit | Left to the chat | Wrong action |
+|---|---|---|---|---|
+| Reminders | 15 | 7 | 5 | 3 |
+| Stops | 12 | 1 | 10 | 1 |
+| Saving a map area | 6 | 0 | 6 | 0 |
+| Traffic | 7 | 3 | 4 | 0 |
+| Speed and break limits | 10 | 2 | 7 | 1 |
+| Forgetting recent places | 3 | 0 | 3 | 0 |
+| Everyday driving | 32 | 8 | 22 | 2 |
+| **All** | **85** | **21** | **57** | **7** |
+
+- Traps: **1 of 15** taken (64).
+- The recogniser's spellings are mine, copied from its style in `HinglishScriptTest`. They are not transcripts of real speech.
+- This set is looser in its wording than the third and covers different things, so 21 of 85 against 38 of 100 is no proof of a step back.
+- How many of the 57 the chat would get right is not measured.
+- Findings 1 to 62: all green.
+- 30 more phrases are held back for the second score. The split was a seeded shuffle of one list of 130.
+
+**Wrong actions**
+
+| # | The driver | What happens |
+|---|---|---|
+| 63 | "Reminder लगाओ साढ़े चार बजे meeting का" (4:30) | Sets **4:00**, with the text "lagao sadhe meeting ka" |
+| 64 | "Abhi break mat lagao" (do not brake now) | Switches the break reminder off |
+| 65 | "Speed limit saath pe laga do"; "दफ्तर का रास्ता लगा दो" | Plays a song by that name |
+| 66 | "Remind me at quarter past six to..." | Asks "When?", and keeps "at quarter past 6" as part of the text |
+| 67 | "Saare reminder hata do" (all) | "No reminder called saare" |
+| 68 | "रास्ते में मिठाई की दुकान पर रुकना है" | The stop is called "मिठाई की दुकान पर रुकना है" (the sweet shop, have to stop at) |
+| 69 | "कोरा मंगला फोर्थ ब्लॉक चलो" | Navigates to "Kora Mangla Phorth Blok": `HinglishScript` spells English words letter by letter |
+
+**Left to the chat, by kind of wording**
+
+| # | Kind | Examples |
+|---|---|---|
+| 70 | A reminder without "remind me" | "don't let me forget the cake at five thirty", "das minute mein bata dena chai ka", "what reminders do i have" |
+| 71 | A stop without "stop at" in front | "add indian oil before the airport", "beech mein ek atm bhi daal do" |
+| 72 | A stop taken out by its name, or all of them | "drop the coffee stop", "remove all the stops". `RemoveStop` knows only the next and the last one |
+| 73 | Saving the map, every wording tried | "yahan ka map save kar lo", "keep the maps of this place offline" |
+| 74 | Traffic as a layer, colours or lines | "turn the traffic layer on", "traffic wali lines hata do" |
+| 75 | A limit without its name | "sau se upar jaun to bata dena", "stop nagging me about breaks" |
+| 76 | Recent places | "clear my recent places". There is no voice command for this: it is only a button in Settings |
+| 77 | Where to go, as people say it | "get me to the domestic terminal", "mujhe majestic pahunchna hai" |
+| 78 | Calls, messages, music and volume | "papa ko zara phone laga", "let priya know i'm ten minutes out", "knock the volume down a touch" |
+
 ## No test, for a decision
 
 - Resetting Home by voice throws away the driver's own layout with no question. The phrase files say "ask first".

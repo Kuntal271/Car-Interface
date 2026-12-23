@@ -1,0 +1,100 @@
+remind me at quarter past six to pick up aarohi	en	reminder at 6:15: pick up Aarohi	reminder
+wake me up to the parking meter at 4 pm	en	reminder at 4 pm: parking meter	reminder
+don't let me forget the cake at five thirty	en	reminder at 5:30: the cake	reminder
+paune nau baje dawai yaad dila dena	hinglish	reminder at 8:45: medicine	reminder
+das minute mein bata dena chai ka	hinglish	reminder in 10 minutes: tea	reminder
+shaam saat baje mummy ko phone karna hai yaad dilana	hinglish	reminder at 7 pm: phone mummy	reminder
+dedh ghante baad bolna gaadi hatani hai	hinglish	reminder in 90 minutes: move the car	reminder
+kal subah nau baje yaad dilana insurance bharna hai	hinglish	reminder tomorrow 9 am: pay insurance	reminder
+पाँच बजे याद दिला देना बच्चों को लेना है	hi	reminder at 5: pick up the children	reminder
+Reminder लगाओ साढ़े चार बजे meeting का।	el	reminder at 4:30: meeting	reminder
+मुझे twenty minutes में remind करना, parcel लेना है।	el	reminder in 20 minutes: collect the parcel	reminder
+Remind me at 7:30 PM to call Subramaniam.	el	reminder at 7:30 pm: call Subramaniam	reminder
+what reminders do i have	en	say the reminders	reminder
+cancel the medicine reminder	en	remove the medicine reminder	reminder
+saare reminder hata do	hinglish	remove all reminders	reminder
+we need to grab coffee on the route put a cafe in	en	add a stop: cafe	stop
+add indian oil before the airport	en	add a stop: Indian Oil	stop
+drop the coffee stop	en	remove the coffee stop	stop
+skip the next stop	en	remove the next stop	stop
+i don't want to go via silk board any more take it out	en	remove the stop Silk Board	stop
+beech mein ek atm bhi daal do	hinglish	add a stop: ATM	stop
+pehle medical store pe rukna hai	hinglish	add a stop: medical store	stop
+petrol pump wala stop hata do	hinglish	remove the petrol pump stop	stop
+ab wahan nahi rukna stop nikaal do	hinglish	remove the stop	stop
+रास्ते में मिठाई की दुकान पर रुकना है	hi	add a stop: sweet shop	stop
+Route में एक stop add करो, Nandini milk parlour.	el	add a stop: Nandini milk parlour	stop
+remove all the stops	en	remove every stop	stop
+save this area for when there's no signal	en	save the map area for offline	area
+download the map around coorg	en	save the map area around Coorg, or say what it can save	area
+keep the maps of this place offline	en	save the map area for offline	area
+yahan ka map save kar lo	hinglish	save the map area for offline	area
+network nahi milega aage map save kar do	hinglish	save the map area for offline	area
+इस area का map offline save कर लो।	el	save the map area for offline	area
+turn the traffic layer on	en	traffic on	traffic
+hide the traffic colours	en	traffic off	traffic
+traffic dikhao map pe	hinglish	traffic on	traffic
+jam kahan hai map pe dikha	hinglish	traffic on	traffic
+traffic wali lines hata do	hinglish	traffic off	traffic
+मैप पर ट्रैफिक दिखाओ	hi	traffic on	traffic
+Map पे traffic on कर दो।	el	traffic on	traffic
+warn me if i cross eighty	en	speed limit to 80	limit
+tell me off when i go above a hundred and ten	en	speed limit to 110	limit
+make my speed alert ninety	en	speed limit to 90	limit
+no more speed warnings	en	speed limit off	limit
+stop nagging me about breaks	en	break reminder off	limit
+sau se upar jaun to bata dena	hinglish	speed limit to 100	limit
+speed limit saath pe laga do	hinglish	speed limit to 60	limit
+har do ghante mein break yaad dilana	hinglish	break reminder every 2 hours	limit
+अस्सी से ऊपर जाऊं तो बोल देना	hi	speed limit to 80	limit
+Speed alert hundred पे set करो।	el	speed limit to 100	limit
+clear my recent places	en	forget the recent places	places
+delete where i went from the map list	en	forget the recent places	places
+हाल की जगहें मिटा दो	hi	forget the recent places	places
+get me to the domestic terminal	en	navigate to the domestic terminal	drive
+what's the quickest way to manyata tech park	en	navigate to Manyata Tech Park, or how long it takes	drive
+we are done driving there stop the directions	en	stop navigation	drive
+mujhe majestic pahunchna hai	hinglish	navigate to Majestic	drive
+gaadi phoenix mall ki taraf le lo	hinglish	navigate to Phoenix Mall	drive
+kitni door reh gaya	hinglish	how far is left	drive
+दफ्तर का रास्ता लगा दो	hi	navigate to office	drive
+Whitefield जाना है, रास्ता दिखाओ।	el	navigate to Whitefield	drive
+Kempegowda International Airport ले चलो।	el	navigate to the airport	drive
+कोरा मंगला फोर्थ ब्लॉक चलो।	el	navigate to Koramangala 4th Block (name split by the recogniser)	drive
+i'm running on fumes where can i fill up	en	find a petrol pump nearby	drive
+papa ko zara phone laga	hinglish	call papa	drive
+नेहा को call लगाओ ना।	el	call Neha	drive
+श्रीनिवास को फोन करो	hi	call Srinivas	drive
+let priya know i'm ten minutes out	en	message Priya: I'm ten minutes out	drive
+Mummy को message कर दो कि खाना मत रुकना।	el	message Mummy: don't wait with food	drive
+stick on some old lata songs	en	play old Lata songs	drive
+ye gaana mast hai dobara laga	hinglish	play this song again	drive
+Arijit Singh का नया वाला गाना चला दो।	el	play Arijit Singh's new song	drive
+knock the volume down a touch	en	volume down	drive
+awaaz itni kyun kam hai badhao	hinglish	volume up	drive
+i left the car at pillar c nine remember it	en	remember: parked at pillar C9	drive
+maine gaadi teesre floor pe lagayi hai yaad rakhna	hinglish	remember: parked on the third floor	drive
+gaadi maine kahan lagayi thi	hinglish	where the car is parked	drive
+put in thirty five litres paid three thousand six hundred	en	log a fill-up: 35 litres, 3600 rupees	drive
+engine theek chal raha hai na	hinglish	car health	drive
+get rid of whatever's on the screen	en	close the app in front	drive
+netflix ko bhagao	hinglish	close Netflix	drive
+screen aankhon ko chubh rahi hai raat mein	hinglish	screen dimmer	drive
+open the place where i see my old trips	en	open Trips	drive
+Night mode लगा दो।	el	night colours on	drive
+speedometer miles mein chahiye mujhe	hinglish	speed unit to mph	drive
+i set a reminder on my phone already	en	TRAP chatter: set nothing	trap
+do reminders work when the car is off	en	TRAP question	trap
+play traffic jam	en	TRAP song	trap
+play stop and stare by onerepublic	en	TRAP song, not a stop	trap
+don't add any stops	en	TRAP negation	trap
+abhi break mat lagao	hinglish	TRAP car part or chatter: the brake, set nothing	trap
+what is the speed limit here	en	TRAP question: must not set a limit	trap
+is there a lot of traffic today	en	TRAP question	trap
+how much space does a saved map take	en	TRAP question	trap
+turn on the hazard lights	en	TRAP car part: say she cannot	trap
+wiper tez karo	hinglish	TRAP car part: say she cannot	trap
+brake maro	hinglish	TRAP chatter to the driver: do nothing	trap
+remove the stains from the seat he said	en	TRAP chatter	trap
+call traffic police helpline	en	TRAP contact: call	trap
+ट्रैफिक बहुत है आज यार।	el	TRAP chatter	trap
