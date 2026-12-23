@@ -1,0 +1,76 @@
+package dev.kuntal.cockpit.data
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+/** Honest arrival times from the driver's own drives (the owner's traffic round): the rules, with the clock given in. */
+class DriveTimesTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val zone = ZoneId.of("Asia/Kolkata")
+    private fun at(day: Int, hour: Int) = ZonedDateTime.of(2026, 12, day, hour, 10, 0, 0, zone).toInstant().toEpochMilli()
+    private val tuesday6pm = at(22, 18)
+    private fun drive(ratio: Double, startMs: Long = tuesday6pm, routerS: Double = 1_200.0) = GuidedDrive(startMs, routerS, routerS * ratio)
+
+    @After fun clean() = DriveTimeBook.resetForTest()
+
+    @Test fun nothingBeforeFiveDrivesInTheBand() {
+        val four = List(4) { drive(1.6, at(15 + it, 18)) }
+        assertNull(DriveTimes.factor(four, tuesday6pm, zone))
+        assertEquals(ShownTime(1_200.0, false), DriveTimes.shown(1_200.0, tuesday6pm, zone, four))
+        assertEquals(1.6, DriveTimes.factor(four + drive(1.6, at(14, 18)), tuesday6pm, zone)!!, 1e-9)
+    }
+
+    @Test fun theMedianNotTheMeanOneJamDayDoesNotMoveIt() {
+        val drives = listOf(1.3, 1.4, 1.5, 1.4, 2.9).map { drive(it) }
+        assertEquals(1.4, DriveTimes.factor(drives, tuesday6pm, zone)!!, 1e-9)
+        val shown = DriveTimes.shown(1_000.0, tuesday6pm, zone, drives)
+        assertTrue(shown.learned); assertEquals(1_400.0, shown.seconds, 1e-6)
+    }
+
+    @Test fun heldBetweenPointEightAndThree() {
+        assertEquals(3.0, DriveTimes.factor(List(5) { drive(4.5) }, tuesday6pm, zone)!!, 1e-9)
+        assertEquals(0.8, DriveTimes.factor(List(5) { drive(0.5) }, tuesday6pm, zone)!!, 1e-9)
+    }
+
+    @Test fun hourBandsAndTheWeekendAreLearnedApart() {
+        val evenings = List(5) { drive(1.8, at(15 + it % 3, 18)) }        // weekdays, 6 pm (15 to 17 Dec: Tue to Thu)
+        assertNull("Tuesday 9 am is another band", DriveTimes.factor(evenings, at(22, 9), zone))
+        assertNull("Sunday 6 pm is the weekend", DriveTimes.factor(evenings, at(20, 18), zone))
+        assertEquals(1.8, DriveTimes.factor(evenings, at(23, 17), zone)!!, 1e-9)
+    }
+
+    @Test fun drivesThatDoNotCount() {
+        assertFalse("the simulator", DriveTimes.counts(drive(1.5).copy(simulated = true)))
+        assertFalse("a long stop for tea", DriveTimes.counts(drive(1.5).copy(stoppedS = 900.0)))
+        assertFalse("a stop a third of the drive", DriveTimes.counts(GuidedDrive(tuesday6pm, 600.0, 900.0, stoppedS = 300.0)))
+        assertFalse("routed again far away: another trip", DriveTimes.counts(drive(1.5).copy(rerouteFarM = 5_000.0)))
+        assertFalse("too short to tell", DriveTimes.counts(drive(1.5, routerS = 90.0)))
+        assertTrue(DriveTimes.counts(drive(1.5).copy(stoppedS = 60.0, rerouteFarM = 300.0)))
+        val book = List(5) { drive(1.5).copy(simulated = true) }
+        assertNull("five simulator drives teach nothing", DriveTimes.factor(book, tuesday6pm, zone))
+    }
+
+    @Test fun theBookKeepsOnlyWhatCountsOnTheUnitAndWipes() {
+        val f = tmp.newFile("drive-times.tsv")
+        f.writeText("garbage\n1\t2\n")
+        DriveTimeBook.useFile(f)
+        assertEquals("damaged lines are dropped", 0, DriveTimeBook.log.all().size)
+        repeat(5) { DriveTimeBook.finished(drive(1.5, at(15 + it, 18))) }
+        DriveTimeBook.finished(drive(1.5).copy(simulated = true))
+        assertEquals(5, DriveTimeBook.log.all().size)
+        assertEquals("read back from the file", 5, FileDriveTimeLog(f).all().size)
+        DriveTimeBook.wipe()
+        assertEquals(0, DriveTimeBook.log.all().size)
+        assertEquals(0, FileDriveTimeLog(f).all().size)
+    }
+
+    @Test fun theWordsNeverSayTraffic() = assertFalse("traffic" in DriveTimes.WORDS.lowercase())
+}

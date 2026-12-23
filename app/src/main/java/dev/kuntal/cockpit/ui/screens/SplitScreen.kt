@@ -1,5 +1,9 @@
 package dev.kuntal.cockpit.ui.screens
 
+import java.time.ZoneId
+import dev.kuntal.cockpit.data.ShownTime
+import dev.kuntal.cockpit.data.DriveTimes
+import dev.kuntal.cockpit.data.DriveTimeBook
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -160,6 +164,13 @@ class SplitMap(
     val speed: () -> SpeedRead = { SpeedNow.read() },
     /** Moves on with every new GPS fix: the speed is read again at once. */
     val speedChanges: StateFlow<Long> = SpeedNow.changes,
+    /**
+     * The time left as shown, from the router's seconds: stretched by the driver's own drives at this hour when there are enough of
+     * them (DriveTimes), marked "from your drives". Never live traffic.
+     */
+    val shownTime: (Double) -> ShownTime = { s -> DriveTimes.shown(s, System.currentTimeMillis(), ZoneId.systemDefault(), DriveTimeBook.log.all()) },
+    /** Google Maps on its traffic layer, beside Cockpit (the map's "Traffic" button); null: no button. Our guidance goes on. */
+    val showTraffic: (() -> Unit)? = null,
 ) {
     val camera = MapCamera()
 }
@@ -253,6 +264,8 @@ private fun Chrome(
     m: SplitMap, nav: NavState, g: NavGuide?, fix: GeoFix?, loc: LocationState, askDestination: () -> Unit, search: () -> Unit,
 ) = Box(Modifier.fillMaxSize()) {
         if (loc.allowed && fix != null) MapButtons(m.camera, true, nav is NavState.Guiding)
+        // Google's traffic (no fix: Google Maps opens where it is): over the zoom buttons and Recentre, clear of the trip bar
+        m.showTraffic?.let { MapBtn(MAP_W - 16 - BTN, Ic.Globe, "Traffic in Google Maps", y = BOTTOM_Y - TRAFFIC_ROWS * (BTN + 12), onTap = it) }
         WholeRouteReturns(m.camera, nav is NavState.Guiding)
         Attribution(m.camera.status)
         val cardH = when {
@@ -352,10 +365,10 @@ private fun MapButtons(camera: MapCamera, hasFix: Boolean, route: Boolean) = Box
 }
 
 @Composable
-private fun MapBtn(x: Int, ic: Ic, label: String, onTap: () -> Unit) {
+private fun MapBtn(x: Int, ic: Ic, label: String, y: Int = BOTTOM_Y, onTap: () -> Unit) {
     val p = LocalPalette.current
     Box(
-        Modifier.at(x, BOTTOM_Y).size(BTN.dp).pill(fill = p.s2, border = p.hair).tap(onTap).semantics { contentDescription = label },
+        Modifier.at(x, y).size(BTN.dp).pill(fill = p.s2, border = p.hair).tap(onTap).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Icon(ic, 26, p.text) }
 }
@@ -477,8 +490,13 @@ private fun BottomBar(m: SplitMap, nav: NavState, fix: GeoFix?, google: NavGuide
         google != null -> TripBar(google.etaLead, "Google Maps", google.etaRest, "Open Maps", m.openMaps)
         g != null && progress != null -> {
             val miles = LocalSettings.current.speedUnit == SpeedUnit.MPH
-            val sub = listOf(RouteWords.distance(progress.leftM, miles), arrival(progress.leftS)).filter { it.isNotEmpty() }.joinToString(" · ")
-            TripBar(RouteWords.duration(progress.leftS), g.route.to.name, sub, "End", m.nav::stop)
+            // the router's time for an empty road, stretched by the driver's own drives at this hour when there are enough of them
+            val left = remember(m, (progress.leftS / SECONDS_PER_MIN).toInt()) { m.shownTime(progress.leftS) }
+            // learned: the arrival and where it comes from (the distance gives way: all three were cut on the head unit's bar)
+            val distance = RouteWords.distance(progress.leftM, miles).takeIf { !left.learned }
+            val sub = listOfNotNull(distance, arrival(left.seconds), DriveTimes.WORDS.takeIf { left.learned })
+                .filter { it.isNotEmpty() }.joinToString(" · ")
+            TripBar(RouteWords.duration(left.seconds), g.route.to.name, sub, "End", m.nav::stop)
         }
         nav == NavState.Idle -> PillBtn(16, BOTTOM_Y, 210, "Google Maps", m.openMaps, h = BTN, ic = Ic.Nav, size = 19)
     }
@@ -621,6 +639,8 @@ internal const val H = 696
 internal const val WHOLE_MS = 12_000L
 private const val MAP_X = 24
 internal const val MAP_W = 712
+private const val TRAFFIC_ROWS = 2                // above the zoom row and the Recentre row
+private const val SECONDS_PER_MIN = 60                // after zoom in, zoom out and whole route
 private const val MUSIC_X = MAP_X + MAP_W + 24       // the 24 px gutter every other screen has
 private const val MUSIC_W = 384
 internal const val CARD_W = MAP_W - 32
