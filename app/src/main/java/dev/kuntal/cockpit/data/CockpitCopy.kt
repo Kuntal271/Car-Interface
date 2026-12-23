@@ -136,7 +136,10 @@ object CopyMerge {
      */
     fun settings(mine: Settings, incoming: Map<String, String>): Settings {
         val own = mine.toMap()
-        val merged = Settings.fromMap(own + (incoming - KEPT_KEYS), mine.carData)
+        // a copy from before the ears were a choice says "Phone" for everyone: it must not change what is chosen here
+        val old = (incoming["schema"]?.trim()?.toIntOrNull() ?: 0) < Settings.HEARING_CHOSEN
+        val taken = incoming - KEPT_KEYS - "schema" - (if (old) setOf("hearing") else emptySet())
+        val merged = Settings.fromMap(own + taken, mine.carData)
         return merged.copy(carData = mine.carData, screenBlocked = mine.screenBlocked + merged.screenBlocked).sanitized()
     }
 

@@ -3,6 +3,8 @@
 Read at `4549f57` on `claude/team-speech` (`voice/android/speech/`, `voice/core/speech/`), 22 December 2026. The same code is in the lead branch at `11cbb6b`. Nothing was changed. No sound was
 sent for this review: the numbers come from running `SentenceEnd` and `SpeechBudget` as they are, on made-up answers.
 
+**Since 23 December 2026 the owner has made "Best" the default.** S-1 to S-3 were fixed before that (docs/SPEECH.md).
+
 **My answer: ship it as an option that is off, as it is now, once S-1 to S-3 are fixed.** I would refuse making "Best" the default, and
 any way to switch it on by voice or by the chat model.
 

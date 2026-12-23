@@ -99,6 +99,7 @@ android {
         unitTests.all {
             // Every Robolectric class runs in one test JVM; with all the teams' suites the default 512 MB heap ran out part way through.
             it.maxHeapSize = "2g"
+            it.systemProperty("cockpit.noCloudEars", "1")      // Meg hears online by default: no test may send sound to the service (BestEars.NO_CLOUD)
             it.systemProperty("demoFilm", project.findProperty("demoFilm")?.toString().orEmpty())
             project.findProperty("demoFilmSeconds")?.let { s -> it.systemProperty("demoFilm.seconds", s.toString()) }
             project.findProperty("demoFilmTrace")?.let { _ -> it.systemProperty("demoFilm.trace", "1") }

@@ -152,18 +152,26 @@ class BestEarsTest {
         assertTrue(a.closed)
     }
 
-    /** Off until the driver turns it on: then, and only then, does the sound of a sentence leave the unit. */
-    @Test fun theCloudIsAChoiceThatIsKept() {
-        assertEquals(Hearing.Phone, Settings().hearing)
-        assertEquals(Hearing.Best, Settings.fromMap(Settings(hearing = Hearing.Best).toMap()).hearing)
+    /** Online by the owner's decision; with the phone chosen, or a damaged file, no sound of a sentence leaves the unit. */
+    @Test fun theCloudIsTheDefaultAndThePhoneAChoiceThatIsKept() {
+        assertEquals(Hearing.Best, Settings().hearing)
+        assertEquals(Hearing.Phone, Settings.fromMap(Settings(hearing = Hearing.Phone).toMap()).hearing)
         assertEquals(Hearing.Phone, Settings.fromMap(mapOf("hearing" to "nonsense")).hearing)
     }
 
-    /** The unit's own ears with the setting off: Android's recogniser is started, no microphone of ours. */
-    @Test fun withTheSettingOffAndroidsRecogniserListens() {
+    /** The build's switch that keeps every test's sound at home, off for [t]. */
+    private fun withoutTheTestGuard(t: () -> Unit) {
+        val was = System.clearProperty(BestEars.NO_CLOUD)
+        try { t() } finally { System.setProperty(BestEars.NO_CLOUD, was ?: "1") }
+    }
+
+    @Test fun noTestSendsSoundToTheService() = assertTrue(System.getProperty(BestEars.NO_CLOUD) != null)
+
+    /** The unit's own ears with the phone chosen: Android's recogniser is started, no microphone of ours. */
+    @Test fun withThePhoneChosenAndroidsRecogniserListens() = withoutTheTestGuard {
         val app = ApplicationProvider.getApplicationContext<Application>()
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
-        assertEquals(Hearing.Phone, SettingsStore.get(app).flow.value.hearing)
+        SettingsStore.get(app).update { it.copy(hearing = Hearing.Phone) }
         val e = BestEars.of(app)
         e.listen({}, {}, {})
         shadowOf(Looper.getMainLooper()).idle()

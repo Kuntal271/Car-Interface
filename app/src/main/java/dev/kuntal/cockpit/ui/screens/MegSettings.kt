@@ -93,7 +93,7 @@ internal fun WakePage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(
     else "She listens for the phrases that are on. One that wakes her by mistake can be turned off here."
     Txt(help, 18, 22, if (s.wakePhrases.isEmpty()) p.warn else p.dim, Modifier.at(X, y).width(708.dp), maxLines = 2)
     // Meg's ears (backlog 0): listed only once team speech's recogniser choice is in the build (Built.HEARING), so it is never a
-    // switch that does nothing. The phone's own is the default; Best sends her the audio of a turn over the network.
+    // switch that does nothing. Best is the default (the owner's decision): it sends the audio of a turn over the network.
     if (Built.HEARING) {
         val refused by HearingStatus.refused.collectAsState()
         val where = when {

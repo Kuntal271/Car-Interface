@@ -93,7 +93,7 @@ data class Settings(
     val breakReminderH: Int = DrivingChoices.DEFAULT_BREAK,
     val speedVolume: SpeedVolume = SpeedVolume.Off,
     val startVolume: Int = DrivingChoices.LEAVE_IT,
-    val hearing: Hearing = Hearing.Phone,          // Meg's ears (backlog 0, read by team speech): the phone's own unless chosen
+    val hearing: Hearing = Hearing.Best,           // Meg's ears: online by the owner's decision (23 Dec 2026), the phone's own when it cannot
     /**
      * Not a choice and never stored: false in Cockpit Lite, the build that reads nothing from the car (ADR-0017). [sanitized] then
      * keeps the source at the GPS and every made-up reading off, whatever the file or a change says; the screens and Meg read it
@@ -167,11 +167,14 @@ data class Settings(
 
     companion object {
         /**
-         * The stored form's version, written with every save. 2: screen control (ADR-0016). 3: Driving and hearing. Every key still falls back on its own,
+         * The stored form's version, written with every save. 2: screen control (ADR-0016). 3: Driving and hearing. 4: hearing is online unless
+         * chosen ([hearingOf]). Every key still falls back on its own,
          * so an older file reads as before with the new settings at their defaults; the number is there for a change a default
          * cannot cover (a key renamed or a meaning changed).
          */
-        const val SCHEMA = 3
+        const val SCHEMA = 4
+        /** From this version on, a stored "Phone" is the driver's own choice. */
+        const val HEARING_CHOSEN = 4
         const val GPS_KEY = "gps"             // [sourceKey] of the GPS
         const val SPLIT_LEFT = "com.google.android.apps.maps"            // the first pair, before the owner picks one
         const val SPLIT_RIGHT = "com.google.android.apps.youtube.music"
@@ -216,6 +219,17 @@ data class Settings(
 
         private fun Map<String, String>.text(key: String, default: String): String = this[key] ?: default
 
+        /**
+         * Meg's ears in a stored file. Before version 4 every save wrote "Phone" because it was the default, so there it is nobody's
+         * choice and the new default applies; from then on it is. A damaged value is the phone's own: a broken file sends no audio away.
+         */
+        private fun hearingOf(m: Map<String, String>, default: Hearing): Hearing {
+            val stored = m["hearing"] ?: return default
+            val version = m["schema"]?.let { it.trim().toIntOrNull() ?: HEARING_CHOSEN } ?: 0
+            if (stored == Hearing.Phone.name && version < HEARING_CHOSEN) return default
+            return Hearing.entries.firstOrNull { it.name == stored } ?: Hearing.Phone
+        }
+
         /** [carData]: what the build is ([Settings.carData]), not what the file says. */
         fun fromMap(m: Map<String, String>, carData: Boolean = true): Settings {
             val d = Settings()
@@ -255,8 +269,7 @@ data class Settings(
                 speedReminderKmh = m.int("speedReminder", d.speedReminderKmh), breakReminderH = m.int("breakReminder", d.breakReminderH),
                 speedVolume = m.enum("speedVolume", d.speedVolume),
                 startVolume = m.int("startVolume", d.startVolume),
-                // a damaged or unknown value is the phone's own: no audio goes anywhere the driver did not choose
-                hearing = m.enum("hearing", d.hearing),
+                hearing = hearingOf(m, d.hearing),
                 carData = carData,
             ).sanitized()
         }

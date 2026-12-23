@@ -65,13 +65,15 @@ Transcribe (live, several languages at once) both look worth a test, and both ne
   3 s when it clearly stops half-way ("set the destination to"). No word at all for 6 s: nobody is talking to her.
 - **The first word is kept.** On a wake the microphone is not closed and opened again: the wake word hands it over still recording
   (`MicBaton`), with what it holds in memory from the start of "Hey Meg" on (`WakeSpan`). `WakeTrim` takes the phrase off the text again.
-- **`BestEars`** picks: the cloud when the driver chose it, the build has the key, there is internet and today's hour of audio is not
+- **`BestEars`** picks: the cloud unless the driver chose the phone, when the build has the key, there is internet and today's hour of audio is not
   used up (`SpeechBudget`, about $0.27 a day at most); else the phone's own. Whether the service can be reached at all is known within
   0.3 s, while the microphone already records; if not, the phone listens. No first answer (at most about 4 s), two lost answers in a row, a refused key or no microphone: the phone's recogniser takes over the same
   listen, and the next ones for a minute. After a refused key
   nothing is sent until the app starts again or the driver chooses Best again, and the Hearing row says so (`HearingStatus`).
-- **Settings > Wake phrases > Hearing**: Phone or Best (online). **Phone is the default**, because Best sends the driver's voice to a
-  company that did not get it before, and that is the owner's decision (docs/teams/COMPANY.md). To change it: `Settings.hearing`.
+- **Settings > Wake phrases > Hearing**: Best (online) or Phone. **Best is the default since 23 December 2026, by the owner's
+  decision**; it sends the driver's voice to ElevenLabs. An install from before had "Phone" stored without being asked, and moves to Best
+  once (`Settings.HEARING_CHOSEN`); a Phone chosen since stays, and a damaged setting reads as Phone. No unit test sends sound
+  (`BestEars.NO_CLOUD`).
 
 ### What leaves the unit
 

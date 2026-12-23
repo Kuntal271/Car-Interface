@@ -86,7 +86,7 @@ is written to fail until the pinned policy in the test is changed with it.
     | Host | What it is sent |
     | --- | --- |
     | openrouter.ai (chat model) | see "What leaves the unit" below |
-    | api.elevenlabs.io (her voice, and her hearing on "Best") | each sentence she says in her cloud voice, so a reminder's words when it is said; with Hearing on "Best" (off by default) also the sound she listens to (`docs/teams/findings/guard-speech.md`) |
+    | api.elevenlabs.io (her voice, and her hearing on "Best") | each sentence she says in her cloud voice, so a reminder's words when it is said; with Hearing on "Best" (the default since 23 December 2026, by the owner's decision; "Phone" sends none) also the sound she listens to (`docs/teams/findings/guard-speech.md`) |
     | tiles.openfreemap.org (map) | which tiles are asked for: the area on screen, or an area the driver keeps for use without signal. User-Agent `Cockpit-car-launcher/0.1 (Android)`: no owner, device or version of Android |
     | router.project-osrm.org (routes) | the car's position, its heading when moving, the stops left and the destination; again at each new route |
     | nominatim.openstreetmap.org (places) | the words searched for (a stop's too) and a box centred on the car. User-Agent `Cockpit car launcher`, and the unit's language |

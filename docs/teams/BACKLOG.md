@@ -36,7 +36,7 @@ Items 7, 9, 14, 17 and 25 are done, tested on a computer only: speed and break r
 map areas and the route kept over a restart, Google's traffic view beside Cockpit and arrival times learned from the driver's drives.
 In the list above, 5, 6, 7 and 8 are therefore done; 4 stays open only as an agreement with a traffic provider (the owner's call).
 Two test days found 20 faults (findings/drive.md, rounds 4 and 5), all fixed. Full run: 2,869 tests, 0 failed, 20 skipped.
-Still open: the odometer in the fuel form, G-15, items 18 and 19, the online recogniser (the owner's yes).
+Still open: the odometer in the fuel form, G-15, items 18 and 19. The online recogniser is the default since the owner's yes.
 
 ## Where it stands (end of the night, 23 Dec, on `ae81a96`): start here next round
 
@@ -104,7 +104,7 @@ others work in both.
 - **Why:** the owner, through the lead: "Stt model that we are using is not very good, are you sure its sota". It is not a chosen model:
   it is whatever recogniser the phone has, set to `en-IN`. Every other thing Meg does starts here.
 - **A choice, not a switch-over:** the owner asked for better recognition, and has not agreed to their voice going to a speech company. So
-  Settings > Meg > Hearing offers **Phone** (as today, the default) and **Best (online)**. Installing or updating never changes it.
+  Settings > Meg > Hearing offers **Phone** and **Best (online)**, the default since the owner's yes on 23 December.
 - **Checked:** `SpeechInput.kt` is Android's `SpeechRecognizer` with no hints and one result. docs/VOICE.md 2.1 picked ElevenLabs Scribe
   v2 Realtime with Deepgram Nova-3 as the other candidate; 2.4 asks for a bake-off. Neither was done.
 

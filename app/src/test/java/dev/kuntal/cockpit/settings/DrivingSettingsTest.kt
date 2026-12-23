@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import dev.kuntal.cockpit.data.Built
 import dev.kuntal.cockpit.data.DrivingChoices
 import dev.kuntal.cockpit.data.DrivingRow
+import dev.kuntal.cockpit.data.CopyMerge
 import dev.kuntal.cockpit.data.Hearing
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.SpeedUnit
@@ -38,19 +39,19 @@ class DrivingSettingsTest {
         const val GAP = 8f
     }
 
-    @Test fun theDefaultsAreOffTwoHoursOffLeaveItAndThePhonesEars() {
+    @Test fun theDefaultsAreOffTwoHoursOffLeaveItAndTheBestEars() {
         val s = Settings()
         assertEquals(DrivingChoices.OFF, s.speedReminderKmh)
         assertEquals(2, s.breakReminderH)
         assertEquals(SpeedVolume.Off, s.speedVolume)
         assertEquals(DrivingChoices.LEAVE_IT, s.startVolume)
-        assertEquals(Hearing.Phone, s.hearing)
+        assertEquals(Hearing.Best, s.hearing)
     }
 
     @Test fun everyFieldSurvivesARestart() {
-        val s = Settings(speedReminderKmh = 100, breakReminderH = 3, speedVolume = SpeedVolume.High, startVolume = 12, hearing = Hearing.Best)
+        val s = Settings(speedReminderKmh = 100, breakReminderH = 3, speedVolume = SpeedVolume.High, startVolume = 12, hearing = Hearing.Phone)
         assertEquals(s, Settings.fromMap(s.toMap()))
-        assertEquals("3", s.toMap()["schema"])
+        assertEquals("4", s.toMap()["schema"])
     }
 
     @Test fun aDamagedValueFallsBackToItsDefault() {
@@ -71,6 +72,24 @@ class DrivingSettingsTest {
     @Test fun anOlderFileReadsAsTheDefaults() {
         val old = Settings().toMap() - listOf("speedReminder", "breakReminder", "speedVolume", "startVolume", "hearing")
         assertEquals(Settings(), Settings.fromMap(old))
+    }
+
+    /** Every install before version 4 stored "Phone" without being asked: it moves to the online ears once; a choice made since stays. */
+    @Test fun anInstallFromBeforeMovesToTheOnlineEarsOnceAndAChoiceStays() {
+        val before = Settings().toMap() + mapOf("hearing" to "Phone", "schema" to "3")
+        val moved = Settings.fromMap(before)
+        assertEquals(Hearing.Best, moved.hearing)
+        assertEquals("a file older than the number", Hearing.Best, Settings.fromMap(before - "schema").hearing)
+        val chosen = moved.copy(hearing = Hearing.Phone)
+        assertEquals("the phone, chosen since, survives every restart", Hearing.Phone, Settings.fromMap(chosen.toMap()).hearing)
+        assertEquals("a damaged number does not undo it", Hearing.Phone, Settings.fromMap(chosen.toMap() + ("schema" to "x")).hearing)
+    }
+
+    @Test fun anOldCopyDoesNotChangeTheEarsChosenHere() {
+        val old = Settings().toMap() + mapOf("hearing" to "Phone", "schema" to "3")
+        assertEquals(Hearing.Phone, CopyMerge.settings(Settings(hearing = Hearing.Phone), old).hearing)
+        assertEquals(Hearing.Best, CopyMerge.settings(Settings(), old).hearing)
+        assertEquals("a choice in a newer copy comes along", Hearing.Phone, CopyMerge.settings(Settings(), Settings(hearing = Hearing.Phone).toMap()).hearing)
     }
 
     @Test fun limitsShowAsRoundMph() {
