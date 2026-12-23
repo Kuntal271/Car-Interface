@@ -42,7 +42,7 @@ class ControlPhrasesTest {
 
     private companion object {
         val GROWING = setOf("setting", "home")
-        const val SETTINGS_LEFT_TO_CHAT = 1                 // "don't wake up when i just say meg": the trailing "meg" is cut as a filler
+        const val SETTINGS_LEFT_TO_CHAT = 0
 
         val MINE = mapOf(
             "close" to setOf("close", "pause", "panel", "dismiss", "stop_nav"), "back" to setOf("back", "open", "home"), "brightness" to setOf("brightness"),
