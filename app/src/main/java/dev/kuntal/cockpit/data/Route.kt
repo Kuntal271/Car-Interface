@@ -25,6 +25,8 @@ class Route(
     val to: Destination,
     /** The stops on the way, in order, each pinned to the point of the line where it is reached (item 14). */
     val stops: List<Stop> = emptyList(),
+    /** The junctions where the router knows the lanes, in order along the line (item 18); most roads have none. */
+    val lanes: List<LaneSpot> = emptyList(),
 ) {
     /** Metres from the start to each point along the line. */
     val along: DoubleArray = DoubleArray(points.size).also { a ->
@@ -203,6 +205,30 @@ object RouteWords {
 
     private const val TENTHS = 10
 }
+
+/** One lane at a junction: the arrows painted on it ("straight", "slight right"...), and whether the route can take it. */
+data class RoadLane(val arrows: List<String>, val take: Boolean)
+
+/** The lanes at the junction at [pointIndex] of the line, left to right, as the router sends them (item 18). */
+data class LaneSpot(val pointIndex: Int, val lanes: List<RoadLane>)
+
+/**
+ * The lanes to show at [p] (item 18): those of the next junction ahead that has any, when it is within [LANES_AHEAD_M] and not past
+ * the next turn, the car is on the route, and there are no more than [MAX_LANES]. Otherwise none: never a guess.
+ */
+fun Route.lanesAhead(p: RouteProgress): LaneSpot? {
+    if (p.offM > RouteProgress.OFF_ROUTE_M) return null
+    val turnAt = p.next?.pointIndex ?: return null
+    val spot = lanes.firstOrNull { along[it.pointIndex.coerceIn(0, along.size - 1)] > p.alongM } ?: return null
+    val ahead = along[spot.pointIndex.coerceIn(0, along.size - 1)] - p.alongM
+    return spot.takeIf { it.pointIndex <= turnAt && ahead <= LANES_AHEAD_M && it.lanes.size in 1..MAX_LANES }
+}
+
+/** Lanes further ahead than this are not shown yet. */
+const val LANES_AHEAD_M = 1_000.0
+
+/** As many lanes as the turn card has room for; a wider road shows none rather than some. */
+const val MAX_LANES = 6
 
 /** Who an arrival [step] of this route arrives at: the stop pinned there (item 14), else the destination (drive finding 51). */
 fun Route.arrivalName(step: Step): String = (stops.firstOrNull { it.pointIndex == step.pointIndex }?.place ?: to).name.trim()

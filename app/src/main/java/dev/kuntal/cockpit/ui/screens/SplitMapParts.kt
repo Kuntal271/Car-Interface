@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kuntal.cockpit.data.Destination
 import dev.kuntal.cockpit.data.GeoFix
+import dev.kuntal.cockpit.data.LaneSpot
 import dev.kuntal.cockpit.data.MapMath
 import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.NetFail
@@ -307,6 +308,44 @@ private fun SettingBanner(kind: SavedKind, has: Boolean, remove: () -> Unit, her
     x -= BANNER_BTN_W + 12
     PillBtn(x, SAVED_Y, BANNER_BTN_W, "Here", { here().let { r -> if (r is SaveHere.Saved) cancel() else why = hereWhy(r) } }, h = BTN, size = 19)
 }
+
+/**
+ * The lanes of the junction ahead, left to right, under the turn (item 18): the ones the route can take bright, the others faint.
+ * A lane with two arrows (straight and right) shows both. Inside the turn card, from [y], clear of the turn's words.
+ */
+@Composable
+fun LaneRow(spot: LaneSpot, y: Int, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    Row(modifier.at(24, y), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        spot.lanes.forEach { lane ->
+            val ink = if (lane.take) p.text else p.dim.copy(alpha = .45f)
+            Box(
+                Modifier.size(LANE_W.dp, LANE_W.dp).pill(fill = if (lane.take) p.s3 else p.s1, border = p.hair)
+                    .semantics { contentDescription = (if (lane.take) "Lane: " else "Other lane: ") + lane.arrows.joinToString(" or ") },
+                contentAlignment = Alignment.Center,
+            ) {
+                val turns = lane.arrows.mapNotNull(::laneTurn).ifEmpty { listOf(Turn.Straight) }      // "none": a lane with no arrow painted
+                turns.forEach { TurnArrow(it, ink, Modifier.size(LANE_ARROW.dp)) }
+            }
+        }
+    }
+}
+
+/** OSRM's lane arrow as ours; one we do not draw ("merge to left") is left out rather than drawn as something else. */
+internal fun laneTurn(arrow: String): Turn? = when (arrow) {
+    "straight" -> Turn.Straight
+    "left" -> Turn.Left
+    "slight left" -> Turn.SlightLeft
+    "sharp left" -> Turn.SharpLeft
+    "right" -> Turn.Right
+    "slight right" -> Turn.SlightRight
+    "sharp right" -> Turn.SharpRight
+    "uturn" -> Turn.UTurn
+    else -> null
+}
+
+private const val LANE_W = 44
+private const val LANE_ARROW = 30
 
 /** Why where the car stands was not saved, in words for the banner. */
 internal fun hereWhy(r: SaveHere): String = when (r) {

@@ -701,3 +701,22 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
   - the real accuracy figures of the unit's GPS (is 50 m right?);
   - by voice from another screen with the GPS resting: the last fix is then old, so she says "Stale" or "NoFix" and does not wake
     the GPS to wait for one.
+
+## Company loop, round 3: which lane to be in (item 18)
+
+- **What it shows**: a row of lane arrows grows under the turn card's words. The lanes the route can take are bright, the others
+  faint, and a lane painted with two arrows (straight and right) shows both. The card grows by the row, so the notes under it move
+  down with it. It never covers the turn text, the stop chips or Meg.
+- **The rule** (`Route.lanesAhead`):
+  - The lanes come from the next junction ahead that has any. That junction must be within 1 km, and must not be past the next turn.
+  - The car must be on the route, and no new route can be coming.
+  - Up to six lanes. A wider road, or a junction with none, shows nothing; there is no guess.
+- **Parsing**: `parseRoute` keeps every intersection's `lanes` (`RoadLane`, `LaneSpot`), pinned to the line.
+  - In our recordings the router sends lanes only at junctions the route passes straight through. It sends none at a turn itself.
+    So what shows today is "all three lanes go your way" before such a junction.
+  - The kept route (item 17) does not keep lanes. After a restart they come back with the next new route.
+- **Tests**:
+  - LanesTest (5) runs on the recorded Phoenix Marketcity and petrol pump routes, and on one route with no lanes.
+  - SplitEverydayTest.theLanesShowUnderTheTurnWhereTheRouterKnowsThem: three lanes 300 m out, none 1.8 km out.
+- **Not verified on a device**: how the 44 px lane tiles read on the unit and the S24, by day and night. A Robolectric picture was
+  looked at.
