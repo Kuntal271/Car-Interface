@@ -12,6 +12,7 @@ import dev.kuntal.cockpit.data.FileServiceLog
 import dev.kuntal.cockpit.data.FileTripStore
 import dev.kuntal.cockpit.data.TextFiles
 import dev.kuntal.cockpit.voice.android.Meg
+import dev.kuntal.cockpit.voice.core.Memory
 import java.io.File
 
 /**
@@ -28,7 +29,7 @@ object CockpitCopyIo {
     private const val NAVS = "meg-navigations.tsv"
     private const val PLACES_PREFS = "opennav"
     private const val RECENTS = "nav.recents"
-    private const val MAX_RECENTS = 12
+    private const val MAX_RECENTS = 5               // what the map keeps (OpenNav's RECENTS): more would be said added and never shown
     /** Home and Work saved on the map (team maps' SavedBook keeps them in the same preferences, one encoded place each). */
     private val SAVED = listOf("home" to "nav.saved.home", "work" to "nav.saved.work")
 
@@ -66,7 +67,9 @@ object CockpitCopyIo {
         val trips = CopyMerge.trips(core.trips.all(), s.trips.all(), FileTripStore.MAX_TRIPS).onEach { core.trips.add(it) }
         val fills = CopyMerge.fuel(core.fuel.all(), s.fuel.all(), FileFuelLog.MAX_FILLS).onEach { core.fuel.add(it) }
         val service = CopyMerge.service(core.service.all(), s.service.all()).onEach { core.service.put(it) }
+        // a note on a subject this app has a newer note on is not taken: the newer one stands ("the locker code is 57", told today)
         val notes = CopyMerge.notes(meg.memos.all().map { it.text to it.atMs }, s.notes.all().map { it.text to it.atMs })
+            .filter { (text, at) -> Memory.replaced(meg.memos.all(), text).none { it.atMs > at } }
             .onEach { (text, at) -> meg.memos.add(text, at) }
         val navs = CopyMerge.navs(meg.navLog.all(), s.navs.all()).onEach { meg.navLog.add(it) }
         val places = bringPlaces(app, ok.sections["places"].orEmpty()) + bringSaved(app, ok.sections["saved places"].orEmpty())

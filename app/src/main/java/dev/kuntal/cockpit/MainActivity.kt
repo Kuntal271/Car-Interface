@@ -82,7 +82,10 @@ class MainActivity : ComponentActivity() {
         val want = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
             .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         // Only on a real start: a recreate (font size, language, night mode) would otherwise ask again each time.
-        if (want.isNotEmpty() && !DebugHooks.snapshot && firstStart) requestPermissions(want.toTypedArray(), REQ_MEG)
+        if (want.isNotEmpty() && !DebugHooks.snapshot && firstStart) {
+            ReadyAccess.markAsked(this, want)            // Ready to drive tells a refusal for good from a question never asked
+            requestPermissions(want.toTypedArray(), REQ_MEG)
+        }
         // After the first frames: a service started while the main thread is still building the UI can miss Android's 20 s service
         // deadline on a slow unit (seen on the emulator as an ANR kill on every cold start).
         else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {

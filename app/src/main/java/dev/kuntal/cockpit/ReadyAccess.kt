@@ -13,6 +13,7 @@ import android.provider.Settings as AndroidSettings
 import dev.kuntal.cockpit.data.ReadyItem
 import dev.kuntal.cockpit.data.ReadyRows
 import dev.kuntal.cockpit.data.ReadyState
+import dev.kuntal.cockpit.source.LocationFeed
 import dev.kuntal.cockpit.source.MediaListener
 import dev.kuntal.cockpit.ui.shell.FrontAccess
 import dev.kuntal.cockpit.voice.android.WakeWord
@@ -56,6 +57,8 @@ object ReadyAccess {
 
     /** Precise is OK; approximate alone is not (the map cannot follow the car); neither is missing or refused. */
     private fun location(ctx: Context): ReadyState = when {
+        // allowed, but the unit's own location switch is off: nothing comes, whatever Cockpit may do
+        !LocationFeed.of(ctx).enabled -> ReadyState.SwitchedOff
         granted(ctx, Manifest.permission.ACCESS_FINE_LOCATION) -> ReadyState.Ok
         granted(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) -> ReadyState.Approximate
         refused(ctx, Manifest.permission.ACCESS_FINE_LOCATION) -> ReadyState.Refused
@@ -121,6 +124,7 @@ object ReadySystem {
     fun pages(ctx: Context, item: ReadyItem): List<Intent> = when (item) {
         ReadyItem.Music -> listOf(MediaListener.accessPage(ctx), MediaListener.accessListPage())
         ReadyItem.Overlay -> listOf(Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName)))
+        ReadyItem.Location -> listOf(Intent(AndroidSettings.ACTION_LOCATION_SOURCE_SETTINGS))
         ReadyItem.Internet -> listOf(Intent(AndroidSettings.ACTION_WIFI_SETTINGS), Intent(AndroidSettings.ACTION_WIRELESS_SETTINGS))
         else -> emptyList()
     } + appPage(ctx)
