@@ -120,6 +120,9 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
 
     init { scope.launch(io) { trips.all() } }      // parse the history once, off the UI thread
 
+    // the drives kept for arrival times, read on their own thread: Settings > Maps lists and forgets them with the map never opened
+    init { dev.kuntal.cockpit.data.DriveTimeBook.useFile(File(app.filesDir, "drive-times.tsv")) }
+
     init { dev.kuntal.cockpit.source.OfflineMaps.install(app) }      // kept map areas can be listed before the map is shown
 
     private val locating = kotlinx.coroutines.flow.MutableStateFlow(false)

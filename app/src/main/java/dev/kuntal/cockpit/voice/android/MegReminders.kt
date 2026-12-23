@@ -2,6 +2,7 @@ package dev.kuntal.cockpit.voice.android
 
 import android.content.Context
 import android.os.Handler
+import dev.kuntal.cockpit.data.TextFiles
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Reminder
 import dev.kuntal.cockpit.voice.core.ReminderReplies
@@ -23,7 +24,7 @@ class ReminderBook private constructor(private val file: File) {
     fun all(): List<Reminder> = state.value
 
     /** False when it could not be written: she then says nothing is set. */
-    fun add(atMs: Long, text: String?, lang: Lang): Boolean = change { l ->
+    fun add(atMs: Long, text: String?, lang: Lang): Boolean = change(must = true) { l ->
         val id = maxOf(System.currentTimeMillis(), (l.maxOfOrNull { it.id } ?: 0L) + 1)
         l + Reminder(id, atMs, text, System.currentTimeMillis(), lang = lang)
     }
@@ -37,15 +38,21 @@ class ReminderBook private constructor(private val file: File) {
     /** Said or missed ones older than a day go; the list stays short. */
     fun tidy(nowMs: Long) { change { l -> l.filter { (it.saidMs == null && !it.missed) || nowMs - it.atMs < DAY_MS } } }
 
-    private fun change(f: (List<Reminder>) -> List<Reminder>): Boolean = synchronized(lock) {
+    /**
+     * Writes only what changed (a look comes every 15 s), whole through a temporary file: an engine cut leaves the old list or the new
+     * one. With [must] a list that could not be written is not taken; without, it holds for this run (said is said: else a full disk
+     * had her say the same reminder at every look).
+     */
+    private fun change(must: Boolean = false, f: (List<Reminder>) -> List<Reminder>): Boolean = synchronized(lock) {
         val next = f(state.value)
-        val ok = runCatching { file.parentFile?.mkdirs(); file.writeText(next.joinToString("\n") { line(it) }) }.isSuccess
-        if (ok) state.value = next
+        if (next == state.value) return true
+        val ok = TextFiles.write(file, next.joinToString("\n") { line(it) })
+        if (ok || !must) state.value = next
         ok
     }
 
     private fun line(r: Reminder) = listOf(r.id, r.atMs, r.setMs, r.saidMs ?: "", if (r.missed) 1 else 0, r.lang.name,
-        r.text.orEmpty().replace('\t', ' ').replace('\n', ' ')).joinToString("\t")
+        r.text.orEmpty().replace(BREAKS, " ")).joinToString("\t")
 
     private fun load(): List<Reminder> = runCatching { file.readLines() }.getOrDefault(emptyList()).mapNotNull { l ->
         runCatching {
@@ -57,6 +64,7 @@ class ReminderBook private constructor(private val file: File) {
     }
 
     companion object {
+        private val BREAKS = Regex("[\\t\\r\\n]")           // each would split the line it is kept in
         private const val ID = 0
         private const val AT = 1
         private const val SET = 2

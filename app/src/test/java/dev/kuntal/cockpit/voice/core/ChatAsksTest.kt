@@ -61,6 +61,18 @@ class ChatAsksTest {
         assertTrue("the driver's own words", fromDriver("sab band karo") !is Outcome.Ask)
     }
 
+    @Test fun `cancelling a reminder the driver did not speak of is asked about from the chat`() {
+        val cake = ctx.copy(reminders = { listOf(Reminder(1, Long.MAX_VALUE, "pick up the cake", 1)) })
+        fun model(heard: String) = Planner.plan(ActForms.parse(listOf("cancel the cake reminder"), heard).single(), cake)
+        val out = model("what song is this")
+        assertTrue("$out", out is Outcome.Ask)
+        val done = Planner.answer((out as Outcome.Ask).question, "haan", cake)
+        assertTrue("$done", done is Outcome.Done && done.effects.single() is Effect.Unremind)
+        assertTrue("the driver's own words", model("I don't need that cake reminder any more") is Outcome.Done)
+        assertTrue("in Hindi", model("cake wali baat yaad mat dilana") is Outcome.Done)
+        assertTrue("without the chat", Planner.plan(LocalGrammar.parse("cancel the cake reminder")!!.command, cake) is Outcome.Done)
+    }
+
     @Test fun `in a row of commands, the ones before go ahead and the call waits for the yes`() {
         val cmds = ActForms.parse(listOf("volume 12", "call +1 900 555 0199"))
         val out = Planner.plan(MegCommand.Multi(cmds), ctx)

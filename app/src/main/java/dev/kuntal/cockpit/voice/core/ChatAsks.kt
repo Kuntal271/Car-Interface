@@ -12,6 +12,7 @@ object ChatAsks {
     fun mark(c: MegCommand, heard: String): MegCommand = when (c) {
         is MegCommand.Call -> SpokenDigits.of(c.name)?.takeIf { !said(it, heard) }?.let { c.copy(fromChat = true) } ?: c
         is MegCommand.Forget -> c.copy(fromChat = true)
+        is MegCommand.CancelReminder -> if (REMINDER.containsMatchIn(heard)) c else c.copy(fromChat = true)
         // every app closed at once, the route in Maps with them; deleting a trip or a fill-up asks anyone already (CockpitPlan),
         // and saving trips opens Android's own picker, where the driver chooses
         is MegCommand.Close -> if (c.what == CloseWhat.Everything) c.copy(fromChat = true) else c
@@ -36,6 +37,7 @@ object ChatAsks {
 
     private fun question(c: MegCommand, t: ChatAskReplies, lang: Lang): Pair<String, MegCommand>? = when {
         c is MegCommand.Call && c.fromChat -> t.call(PhoneFormat.pretty(SpokenDigits.of(c.name) ?: c.name)) to c.copy(fromChat = false)
+        c is MegCommand.CancelReminder && c.fromChat -> t.cancelReminder(c.which) to c.copy(fromChat = false)
         c is MegCommand.Forget && c.fromChat -> t.forget(c.query, c.all) to c.copy(fromChat = false)
         c is MegCommand.Close && c.fromChat -> t.closeAll() to c.copy(fromChat = false)
         c is MegCommand.SetPref && c.fromChat -> PrefAsks.ask(c, lang) to c.copy(fromChat = false)
@@ -62,6 +64,8 @@ object ChatAsks {
         }
     }
 
+    /** The driver spoke of a reminder, in English or Hindi. */
+    private val REMINDER = Regex("remind|yaa?d (?:mat )?dila|रिमाइंडर|याद (?:मत )?दिला", RegexOption.IGNORE_CASE)
     private const val TAIL = 10
     private const val MIN = 3
 }
@@ -78,6 +82,11 @@ class ChatAskReplies(private val lang: Lang) {
         all -> t("Forget everything I remember for you?", "Jo bhi yaad rakha hai, sab bhool jaun?")
         query != null -> t("Forget your note about $query?", "$query wala note bhool jaun?")
         else -> t("Forget your last note?", "Aapka pichhla note bhool jaun?")
+    }
+    fun cancelReminder(which: String?) = when (which) {
+        null -> t("Cancel your reminder?", "Aapka reminder cancel karun?")
+        "all" -> t("Cancel all your reminders?", "Saare reminders cancel karun?")
+        else -> t("Cancel your reminder about $which?", "$which wala reminder cancel karun?")
     }
     fun closeAll() = t("Close every app, Maps too?", "Saare apps band kar doon, Maps bhi?")
     fun yes() = t("Yes", "Haan")

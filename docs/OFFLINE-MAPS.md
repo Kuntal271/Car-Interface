@@ -29,7 +29,8 @@ Downloads", last updated 19 December 2026).
   is refused with the widest square that fits here ("up to about 60 by 60 km fits here"). During the download, a look that passes
   50 MB is stopped and says so.
 - **MapLibre's own offline download at its default settings** (`source/OfflineMaps.kt`, `OfflineManager`, nothing tuned), and
-  every map request carries Cockpit's own User-Agent.
+  every map request carries Cockpit's own User-Agent. The HTTP client that adds it allows 20 requests at once to the server, as
+  MapLibre's own does.
 - **Day and night are two downloads** (the "liberty" and "dark" styles, each with its sprites and fonts at the screen's pixel
   ratio), each within the limits, started by the same yes. The tiles are the same; the map database keeps one copy.
 - **Mobile data:** on a metered connection she asks first ("You're on mobile data. Download about ... on it?"); a download the
