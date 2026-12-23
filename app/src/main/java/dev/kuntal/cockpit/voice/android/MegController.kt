@@ -138,6 +138,13 @@ interface MegNavigator {
     fun abandon() = Unit
     /** What came of the last stop asked for on the way (item 14): added with its minutes, or why not; null before any. */
     val stopNote: dev.kuntal.cockpit.data.StopNote? get() = null
+
+    /** "Set this as home": where the car stands saved as Home or Work (team maps, [dev.kuntal.cockpit.data.PlaceBook.saveHere]). */
+    fun saveHere(
+        kind: dev.kuntal.cockpit.data.SavedKind, replace: Boolean = false, done: (dev.kuntal.cockpit.data.SaveHere) -> Unit,
+    ): dev.kuntal.cockpit.data.SaveWait { done(dev.kuntal.cockpit.data.SaveHere.NotHere); return dev.kuntal.cockpit.data.SaveWait.DONE }
+    /** The place saved as [kind] now, or null; "set this as home" asks before replacing it. Main thread; never builds the map. */
+    fun saved(kind: dev.kuntal.cockpit.data.SavedKind): dev.kuntal.cockpit.data.Destination? = null
     /** Whether a route is running right now: true, false, or null when the map cannot tell. A false clears Meg's own idea of the trip. */
     val active: Boolean? get() = null
     /** The route it is guiding now (next turn, time and distance left), or null when none is. */
