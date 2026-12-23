@@ -91,7 +91,7 @@ object DriveReminderPhrases {
     /** The choice nearest [value] among the setting's own (off left out). */
     private fun nearest(key: String, value: Int): MegCommand? {
         val ids = PrefTable.of(key)?.options?.mapNotNull { it.id.toIntOrNull() }?.filter { it > 0 } ?: return null
-        return ids.minByOrNull { kotlin.math.abs(it - value) }?.let { MegCommand.SetPref(key, it.toString()) }
+        return ids.minByOrNull { kotlin.math.abs(it - value) }?.let { MegCommand.SetPref(key, it.toString(), asked = value) }
     }
 }
 
