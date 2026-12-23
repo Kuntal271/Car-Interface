@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.voice.android.speech
 
+import dev.kuntal.cockpit.voice.core.speech.Hush
 import dev.kuntal.cockpit.voice.core.speech.SpeechWav
 
 /**
@@ -26,9 +27,15 @@ class Take(before: ShortArray, private val limitMs: Int) {
 
     /** Waits until there are [untilMs] of audio, or no more will come. Everything so far, as a WAV file, and its length in ms. */
     @Synchronized fun await(untilMs: Int): Pair<ByteArray, Int> {
-        while (!ended && ms(size) < minOf(untilMs, limitMs)) (this as Object).wait(WAIT_MS)
+        waitFor(untilMs)
         return SpeechWav.of(data, size) to ms(size)
     }
+
+    /** Whether nothing was said since [lastWordMs], as far as the sound itself can tell. */
+    @Synchronized fun quietSince(lastWordMs: Int): Boolean = Hush.since(lastWordMs, data, size)
+
+    /** Waits like [await], for the length alone. */
+    @Synchronized fun waitFor(untilMs: Int) { while (!ended && ms(size) < minOf(untilMs, limitMs)) (this as Object).wait(WAIT_MS) }
 
     private fun ms(samples: Int) = (samples.toLong() * MS / SpeechWav.RATE).toInt()
 

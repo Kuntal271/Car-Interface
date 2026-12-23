@@ -1,8 +1,6 @@
 package dev.kuntal.cockpit.voice.android.speech
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -14,12 +12,13 @@ import dev.kuntal.cockpit.data.Hearing
 import dev.kuntal.cockpit.voice.android.BrainClient
 import dev.kuntal.cockpit.voice.android.Ears
 import dev.kuntal.cockpit.voice.android.SpeechInput
+import dev.kuntal.cockpit.voice.core.speech.HearingNow
 import dev.kuntal.cockpit.voice.core.speech.HearingStatus
 import dev.kuntal.cockpit.voice.core.speech.HinglishScript
 import dev.kuntal.cockpit.voice.core.speech.SpeechHints
 
 /**
- * Meg's ears: the cloud recogniser unless the driver chose the phone's (Settings > Wake phrases > Hearing), when it can work now ([cloudReady]), else the
+ * Meg's ears: the cloud recogniser unless the driver chose the phone's (Settings > Wake phrases > Hearing), when it can work now ([state]), else the
  * phone's own. When the cloud fails in the middle of a listen, the phone's recogniser goes on with the same listen, and it is given
  * the next ones too for a while ([rest]), so a bad connection costs one sentence and not every sentence. After a refused key
  * nothing is sent any more ([HearingStatus]). Main thread.
@@ -27,19 +26,32 @@ import dev.kuntal.cockpit.voice.core.speech.SpeechHints
 class BestEars(
     private val phone: Ears,
     private val cloud: CloudEars,
-    private val cloudReady: () -> Boolean,
+    /** Who listens now, given whether the cloud is resting after a failure. */
+    private val state: (resting: Boolean) -> HearingNow,
+    private val internet: () -> Boolean = { true },
     private val now: () -> Long = SystemClock::elapsedRealtime,
 ) : Ears {
     private var restUntil = Long.MIN_VALUE
 
-    private val useCloud: Boolean get() = now() >= restUntil && cloudReady() && !HearingStatus.refused.value
+    init { HearingStatus.probe = ::hearing }
+
+    private fun hearing() = state(now() < restUntil)
+    private val useCloud: Boolean get() = hearing() == HearingNow.Online
 
     override val available: Boolean get() = useCloud || phone.available
 
     override fun listen(onPartial: (String) -> Unit, onFinal: (String) -> Unit, onError: (Int) -> Unit) {
         stop()
         // The phone's recogniser writes Hindi in its own letters at times too.
-        val byPhone = { phone.listen({ onPartial(HinglishScript.forMeg(it)) }, { onFinal(HinglishScript.forMeg(it)) }, onError) }
+        val byPhone = {
+            HearingStatus.look()
+            phone.listen(
+                onPartial = { onPartial(HinglishScript.forMeg(it)) },
+                onFinal = { onFinal(HinglishScript.forMeg(it)) },
+                onError = { onError(if (lacksLanguage(it)) Ears.NO_LANGUAGE else it) },
+            )
+        }
+        HearingStatus.look()
         if (!useCloud) {
             MicBaton.drop()                                       // it opens the microphone itself
             byPhone()
@@ -58,6 +70,12 @@ class BestEars(
 
     override fun stop() { cloud.stop(); phone.stop() }
 
+    /**
+     * Android 12 and later say so. Before that, and from recognisers that do not, a recogniser that wants the network when there is
+     * none is one that cannot do without it: it has no language on the phone.
+     */
+    private fun lacksLanguage(code: Int) = code in NO_LANGUAGE || (code in WANTS_NETWORK && !internet())
+
     private fun rest(why: CloudMiss) {
         restUntil = now() + when (why) {
             CloudMiss.KeyRefused -> { HearingStatus.refuse(); 0 }
@@ -69,6 +87,9 @@ class BestEars(
     private fun errorFor(why: CloudMiss) = if (why == CloudMiss.NoMic) SpeechRecognizer.ERROR_AUDIO else SpeechRecognizer.ERROR_NETWORK
 
     companion object {
+        // SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED and ERROR_LANGUAGE_UNAVAILABLE, which Android 11 does not name
+        private val NO_LANGUAGE = setOf(12, 13)
+        private val WANTS_NETWORK = setOf(SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT)
         const val REST_NETWORK_MS = 60_000L
         /** Set for every unit test (app/build.gradle.kts), never on a device: no test sends sound to the service. */
         const val NO_CLOUD = "cockpit.noCloudEars"
@@ -86,10 +107,13 @@ class BestEars(
                 hints = { SpeechHints.ALL },
                 sent = meter::sent,
             )
-            return BestEars(SpeechInput(ctx), cloud, cloudReady = {
-                System.getProperty(NO_CLOUD) == null && SettingsStore.get(ctx).flow.value.hearing == Hearing.Best &&
-                    ApiKeys.has(ApiKey.ElevenLabs) && online() && meter.left() &&
-                    ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            // Without the microphone's permission the phone's recogniser takes over by itself, and says that it is missing.
+            return BestEars(SpeechInput(ctx), cloud, internet = online, state = { resting ->
+                HearingNow.of(
+                    chosen = SettingsStore.get(ctx).flow.value.hearing == Hearing.Best,
+                    key = System.getProperty(NO_CLOUD) == null && ApiKeys.has(ApiKey.ElevenLabs),
+                    refused = HearingStatus.refused.value, internet = online(), left = meter.left(), resting = resting,
+                )
             })
         }
     }

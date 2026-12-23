@@ -150,6 +150,33 @@ Not tried here, as they need a real microphone: Android's noise suppressor and e
 **Next:** record the owner saying "Hey Meg" 20 times in the car (kept on the phone), and count again. If it is still short, a wake model
 trained for this phrase (openWakeWord) is the real answer; the loud-car numbers above say this one will not get there.
 
+## Round 3: quicker, and she says which ears she has
+
+**Quicker without waiting less.** The last request of a sentence only asked whether anybody was still talking. The unit can often tell that
+itself: when everything since the last word is at least 15 dB softer than the voice before it (`Hush`), the words already received are the
+sentence. Over a louder road it cannot tell, and the service is asked as before. Replayed on the same recorded answers and their sound, with no
+paid call (final text after the last word, middle / 95 %):
+
+| | before | now |
+|---|---|---|
+| a name or free words, quiet (70 clips) | 1.75 s / 2.32 s | **1.35 s / 1.50 s** |
+| a name or free words, all levels (202 clips) | 1.77 s / 2.52 s | 1.71 s / 2.47 s |
+| with a pause in it (22 clips, 1.4 s wait) | 1.75 s / 2.05 s | 1.36 s / 2.05 s |
+| sure commands (89) | 0.83 s / 1.39 s | the same |
+
+At +10 dB it stays 1.73 s and at +3 dB 1.85 s: there the sound is never plainly quiet. None of the 32 sentences with a pause was cut, and no ordinary one. The gain is for a
+quiet car; in a test with 76 sentences that went on after 1 s, with noise 10, 15 and 20 dB under the voice and without, a fifth of a second of new
+talk was never taken for quiet. **The bar of 1.0 s is not met for these sentences and will not be without cutting people off:** 1.4 s is
+the wait itself, and the owner complained when it was shorter. An earlier extra request for sure commands was tried and made them slower (0.92 s).
+
+**She says which ears she has.** Settings > Wake phrases > Hearing shows what is true now (`HearingNow`), looked at every 2 s while the page is
+open: online, no internet, today's listening used up (until midnight where the car is; it was midnight in Greenwich), the service not answering, the key refused.
+She does not bring it up. After a miss on the phone's recogniser she adds one short reason, once each time the phone takes over.
+
+**No speech language on the phone.** When the phone's recogniser has none, she says so and where to add it, the first time after "Hey Meg" and
+whenever she is called by hand. Android 12 and later report it. On Android 11, or from a recogniser that does not, a network error with no internet is taken to
+mean it. The way there is given as a search in the phone's Settings, because the menu differs by maker; it was not checked on a phone.
+
 ## Against the product manager's bar (BACKLOG item 0)
 
 | Asked | Now |

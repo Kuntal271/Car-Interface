@@ -9,6 +9,8 @@ import dev.kuntal.cockpit.voice.android.speech.MicBaton
 import dev.kuntal.cockpit.voice.android.speech.OpenMic
 import dev.kuntal.cockpit.voice.android.speech.Scribe
 import dev.kuntal.cockpit.voice.android.speech.Transcript
+import dev.kuntal.cockpit.voice.core.speech.HearingNow
+import dev.kuntal.cockpit.voice.core.speech.HearingStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -90,7 +92,9 @@ class EarsStormTest {
             override fun reachable() = script.reachable()
         }
         val cloud = CloudEars(scribe, MicBaton::take, { newMic()?.let { OpenMic(it) } }, { main.put(it) })
-        val ears = BestEars(phone, cloud, { true }, { clock })
+        val ears = BestEars(phone, cloud, { resting ->
+            HearingNow.of(chosen = true, key = true, refused = HearingStatus.refused.value, internet = true, left = true, resting = resting)
+        }, now = { clock })
         for (i in 0 until n) {
             clock += rnd.nextLong(700_000)
             script = StormScribe(seed * n + i, SENTENCES.random(rnd).split(' '))
