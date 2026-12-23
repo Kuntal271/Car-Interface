@@ -210,3 +210,25 @@ Before and after, as the driver sees it:
   look) after a save until litres or amount change, and a second tap that lands before the screen redraws is ignored too. Checked
   with team qa-drive's `DriveWeekTest.aDoubleTapOnSaveLogsOneFillUp` (run here from their branch; it stays on their branch) and
   their `tripTimesFollowTheTwelveHourClock`, both green.
+
+## Company round 3 (23 December, 00:10): a look at tonight's new screens
+
+Rendered every screen again (full app and Lite, head unit and S24, day and night, 192 renders) on the lead's 11cbb6b and looked at
+what other teams built tonight: Media and the Maps & music card, Wake phrases' Hearing row, Ready to drive and Home's setup line,
+Driving, Home's Lite greeting and shortcuts. They read well: Ready to drive is a clear checklist (amber marks, one button each),
+Home's "7 things to set up ›" sits quietly in the shortcuts row, the Lite greeting ("Drive safe tonight") is the small kind touch it
+should be. Fixed here:
+
+- **Hearing row** said "Best needs an ElevenLabs key in the build" (developer words): now "Best (online) isn't in this version: the
+  phone hears her".
+- **S24 spots that were one line each**, widened so a larger text size later fits: Radio's "Strong" moved 20 px left of the
+  right-aligned "48 dBµV"; Diagnostics' adapter values have 26 px more room (same right edge); Sound's EQ axis labels sit in 22 px
+  boxes (the 18 px boxes cut the glyphs); Settings > Meg's service descriptions start 12 px further from their names. The text boost
+  stays off.
+
+Not seen in renders (need a tap or real data, so not judged): the Service date picker, Trips' totals with real trips (seen earlier
+with demo trips), the speed on the map while moving and "GPS signal lost", the Go home / Go to work / Call shortcuts, the where-parked
+card. Still on the S24 list and not one-line: Settings > Home's hint (home's file), Display's Motion and Screen control help lines
+(two-line help that crosses the divider), the Maps location card's text over its button, Home's Climate "Needs the Canbox".
+Lite Home in the renders shows "Not installed" on four shortcut slots, because the test device has no apps; on a phone the slots show
+the apps; an empty slot reading "Not installed" is home's to word.

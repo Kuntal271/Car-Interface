@@ -93,7 +93,7 @@ internal fun WakePage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(
     // switch that does nothing. The phone's own is the default; Best sends her the audio of a turn over the network.
     if (Built.HEARING) {
         val where = if (ApiKeys.has(ApiKey.ElevenLabs)) "Best sends the sound of what you say to her to ElevenLabs"
-        else "Best needs an ElevenLabs key in the build"
+        else "Best (online) isn't in this version: the phone hears her"      // no developer words on the car screen
         SettingRow(X, y + HEARING_GAP, "Hearing", where, last = true) {
             Chips(Hearing.entries, s.hearing, { it.label }) { v -> set { it.copy(hearing = v) } }
         }
@@ -189,7 +189,7 @@ private fun Services() = Box(Modifier.fillMaxSize()) {
     rows.forEachIndexed { i, (name, use, has) ->
         val y = SERVICES_Y + 30 + SERVICE_ROW * i
         Txt(name, 19, 24, p.text, Modifier.at(X, y), weight = FontWeight.SemiBold)
-        Txt(use, 18, 24, p.dim, Modifier.at(X + 150, y).width(360.dp), maxLines = 1)
+        Txt(use, 18, 24, p.dim, Modifier.at(X + 162, y).width(348.dp), maxLines = 1)
         Txt(if (has) "Key in the build" else "No key", 18, 24, if (has) p.cyan else p.warn, Modifier.at(X + 508, y).width(200.dp),
             weight = FontWeight.SemiBold, align = TextAlign.End)
     }
@@ -214,7 +214,7 @@ private fun OverAppsRow(y: Int) = Box(Modifier.fillMaxSize()) {
         onDispose { owner.lifecycle.removeObserver(check) }
     }
     Txt("Over other apps", 19, 24, p.text, Modifier.at(X, y), weight = FontWeight.SemiBold)
-    Txt("Shows her over YouTube Music, Maps", 18, 24, p.dim, Modifier.at(X + 150, y).width(360.dp), maxLines = 1)
+    Txt("Shows her over YouTube Music, Maps", 18, 24, p.dim, Modifier.at(X + 162, y).width(348.dp), maxLines = 1)
     if (allowed) {
         Txt("Allowed", 18, 24, p.cyan, Modifier.at(X + 508, y).width(200.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
     } else {
