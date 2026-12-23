@@ -14,10 +14,11 @@ Every item also keeps to these:
 
 Ranked by what they give on the road in this EcoSport. "Your yes" marks what waits for your decision.
 
-1. **Make "Hey Meg" work in a loud car.** On the first test, with made voices, she caught the call in quiet but almost never over road noise
-   and music, and everything else you say to her waits behind that. Until then, tap her button in the top bar.
-2. **Choose how she hears you (your yes).** The online recogniser got 100 of 100 test commands in moderate noise, Hinglish included, but it
-   sends what you say after "Hey Meg" to ElevenLabs, which may keep it. Try it in Settings, Wake phrases, Hearing.
+1. **Record yourself saying "Hey Meg" 20 times in the car (kept on the phone).** She now hears 29 of 30 made calls in quiet and 21 of 30 in
+   normal noise, up from 17 and 4, but only 9 of 30 in loud noise. Your own voice shows whether she needs a model trained for her name.
+   Until then, her button in the top bar does not need the phrase.
+2. **Choose how she hears you (your yes).** The online recogniser got 100 of 100 test commands in moderate noise, Hinglish included, with
+   made voices, but it sends what you say to ElevenLabs, which may keep it. Try it in Settings, Wake phrases, Hearing.
 3. **A drive with the real head unit and the OBD adapter.** Everything so far was tested on a computer. Only the car shows whether it is
    smooth, stays connected and reads your engine.
 4. **Live traffic (your yes).** Our map does not know about jams, so its arrival times are too hopeful for Bengaluru. One company, Mapbox,
@@ -29,39 +30,32 @@ Ranked by what they give on the road in this EcoSport. "Your yes" marks what wai
 9. **A better brain for her, by measurement.** Newer small models have come out since hers was picked, and nobody has compared them.
 10. **Tyre pressure and doors (your yes: hardware).** The screens are ready, but they need the car's Canbox link, and sensors for the tyres.
 
-## Where it stands (23 Dec, 00:15 UTC, on `11cbb6b`)
+## Where it stands (end of the night, 23 Dec, on `ae81a96`): start here next round
 
-How it was checked: **run** = a test of mine on that commit; **read** = the code against the criteria. The full gate is the lead's. Nothing has
-been tried on a phone or in a car.
+From the lead's report, the commits and a look at the code. I ran no tests on this commit. My own runs were on `11cbb6b`: the three copy
+tests and 22 phrases. Nothing has been tried on a phone, on the head unit or with a real adapter.
 
-| Item | State | Still missing |
-|---|---|---|
-| 0 Hearing | Built as a choice, Phone stays the default (read; figures from `docs/SPEECH.md`) | Slower than asked: 1.7 s to the final text, 0.8 s for sure commands (worked out, not timed). Live models and Deepgram were not measured. A sentence spoken while the network drops is lost. "Better than today" needs the owner's 20 lines on the S24 |
-| 1 Home and Work | Done (read; phrases run) | Place name 14 sp, asked of design |
-| 2 Service dates | Done but for one phrase (run) | "Insurance renewed for one year" is still asked back |
-| 3 Speed on the map | Done (read) | Amber over the limit comes with item 7 |
-| 4 Say that again | Done (phrases run) | Nothing seen |
-| 5 Cover on Home | Done (read) | |
-| 6 Driving page | Done (read) | Its two reminder rows stay hidden until item 7 |
-| 7 Speed and break reminders | **Not built** | All of it |
-| 8 Louder with speed | Done (read) | "Louder with speed on" steps up by one: said when it is on Low, it goes to High |
-| 9 Reminders | **Not built** (run: not understood) | All of it |
-| 10 Where you parked | Done (read; phrases run) | |
-| 11 Week and month | Done (read) | |
-| 12 Music remembers | Done (read) | |
-| 13 Copy of everything | **Accepted** (run: my three tests, red before, are green) | |
-| 14 to 19 | **Not built** | 16 has its first measurement: the wake phrase written out for 17 of 30 made voices in quiet, 2 at 10 dB, 0 at 3 dB. One pass, not the whole wake check |
-| 20 Ready to drive | Done (read) | |
-| 21 Shortcuts | Done (read) | |
-| 22 First drive adds up | Splash and demo history done; **score open** | Lite still takes points for every stop, engine off or not |
-| 23 Press play once | Done (read) | |
+| State | Items |
+|---|---|
+| Done | 1, 2, 3, 4, 5, 6, 8, 10, 11, 12, 13, 20, 21, 22, 23 |
+| Done as a choice, off | 0 (hearing). Below its bar on time: 1.7 s to the final text, against 1.0 asked; 0.8 s for sure commands, worked out from recorded answers |
+| Better, not finished | 16 ("Hey Meg"): see the figures in the list above; 7 wrong wakes in 3.1 hours of speech, down from 54. `docs/SPEECH.md` |
+| Not built | 7, 9, 14, 15, 17, 18, 19 |
 
-**Fixes.** Done: the item 13 fixes, G-10, G-13, the double fill-up, "no thanks" and the other voice mix-ups listed here before (six phrases
-run), and voice 50: she asks before her chat is turned off (read). Open, in this order:
+Also in tonight, beyond the items: the whole route at a glance, night colours at the car's real sunset, "call an ambulance" offers 112 and
+rings only after a yes, Reset Home asks first.
 
-1. The idling points in Lite (core, in work): it is in the score the owner sees first.
-2. G-08 (speech): the "Hey Meg" model is still downloaded again every minute if it will not install; no limit in the code.
-3. "Insurance renewed for one year" (car).
+**Open, in this order:**
+
+1. **Item 7**, speed and break reminders (car, 60). The settings are there and hidden; nothing speaks yet.
+2. **The odometer in the fuel form** (design or car, 35). In Lite a drive with the app closed is not recorded, so mileage comes out too low.
+   Optional; starts from the last reading; lower than the last is refused in words; two fills with odometers give the right km/L.
+3. **Item 9**, "remind me in 20 minutes" (meg, 90).
+4. **G-15** (guard, core): the screen cost probe counts no frames, so nothing guards smoothness. Do it with item 19.
+5. **Item 14**, stops on our own map, then 17, 15, 18.
+6. **New words offline** (meg): on phrases she had never seen, 38 of 100 controls were understood on the unit, 53 left to the chat and 9
+   wrong (qa-voice, on `11cbb6b`, before tonight's last fixes). The sets since fixed against score 91 and more, which does not show how she
+   does on new ones. Next round: a fourth unseen set first.
 
 ## Round 1
 
@@ -382,7 +376,7 @@ Sources: [ElevenLabs](https://elevenlabs.io/pricing/api), [Deepgram](https://dee
 ## State of the art check
 
 The owner: "I want every bit of application to be sota". Looked up on 22 Dec 2026 for an Android 11 head unit in India. "(search)" marks a
-figure taken from a search summary, not read on the page itself. Nothing was measured for this table.
+figure taken from a search summary, not read on the page itself. Nothing was measured for this table. It shows the evening of 22 Dec, before the round; "Where it stands" above has what changed.
 
 | Part | We use today | Best available now | The gap a driver feels | What closes it |
 |---|---|---|---|---|
@@ -406,11 +400,8 @@ and the car's own signals cannot reach the state of the art without the owner.
 
 Not specified yet; each was seen missing in the code. They move up as round 1 lands.
 
-- **Odometer in the fuel form** (car, 30): voice takes it, the form does not. In Lite a drive with the app closed is not recorded, so
-  without the odometer the mileage comes out too low.
 - **"Set this as home"** (maps, 30): saves where the car stands; today Home is picked from a search or a recent place.
 - **Trips with names** (core, 60): "Home to Work" from the saved places of item 1, matched on the unit.
-- **Night colours at the real sunset** (home, 30): from the last known position; today the middle of India stands in for it.
 - **"Text Mom when I'll be there"** (meg, 45): the arrival time in a message the driver sends with a tap; see the first question below.
 
 ## For the owner
@@ -418,8 +409,9 @@ Not specified yet; each was seen missing in the code. They move up as round 1 la
 Not to be built before an answer.
 
 - **Make Best the default for hearing?** What you say after "Hey Meg" then goes to ElevenLabs, which may keep it under its terms. If she
-  wakes by mistake, up to 6 seconds of talk in the car go too. It costs about $1.20 a month at 40 commands a day, and is capped at about
-  $0.27 a day. Until you say yes it is a choice in Settings, off.
+  wakes by mistake, usually about 2.4 seconds of talk in the car go too, passengers and radio included. If that talk happens to sound like a
+  command, up to 27. After a chat answer she also listens again by herself for a moment. It costs about $1.20 a month at 40 commands a day, capped at about $0.27 a day. The guard advises against making it
+  the default. Until you say yes it is a choice in Settings, off.
 
 1. **Arrival time to a contact.** May Meg put your arrival time, or your live position, into a message you send yourself? The time
    alone says less than the position.
