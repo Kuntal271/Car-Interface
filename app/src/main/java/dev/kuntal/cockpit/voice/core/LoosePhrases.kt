@@ -122,12 +122,25 @@ object LooseSound {
 /** Talk reported from someone else, or about someone else: never a command of the driver's. */
 object Reported {
     private val SAID = Regex(
-        "\\b(?:he|she|they|someone|rahul|the driver) (?:said|says|told|asked|wants|wanted|had to)\\b|\\btold (?:him|her|them|me|us)\\b|" +
+        "\\b(?!(?:i|you|we|please|meg|what|just) )[a-z]+ (?:said|says|told|asked|wants|wanted)\\b|\\btold (?:him|her|them|me|us)\\b|" +
             "(?:^| )(?:usko|usne|unko|unhone|use|unhe|uski|uska) |\\b(?:bol raha tha|bol rahi thi|bola tha|keh raha tha|keh rahi thi|kaha tha)\\b|" +
-            "\\b(?:he|she) (?:needs|has) to\\b|\\bif (?:he|she|they) asks?\\b|\\bhad to\\b",
+            "\\b(?:he|she) (?:needs|has) to\\b|\\bif (?:he|she|they) asks?\\b|\\bhad to\\b|" +
+            "\\b(?:aapko|aap ko|tumko|tumhe) (?:[a-z]+ ){0,3}ja+na\\b",
     )
 
     fun talk(s: String): Boolean = SAID.containsMatchIn(s)
+
+    /**
+     * What the chat asked for, when the driver's sentence was talk about someone ("he said cancel the route"): a change of the route is
+     * then a guess however sure the chat is, so she asks before doing it. [heard] is the sentence as it was recognised.
+     */
+    fun careful(c: MegCommand, heard: String): MegCommand = if (route(c) && talk(LocalGrammar.normalize(heard))) MegCommand.Loose(c) else c
+
+    private fun route(c: MegCommand): Boolean = when (c) {
+        is MegCommand.Multi -> c.parts.any(::route)
+        is MegCommand.Navigate, is MegCommand.AddStop, is MegCommand.RemoveStop, MegCommand.StopNavigation -> true
+        else -> false
+    }
 
     /**
      * "Tell her I said hi", said on its own: "her" is nobody in the phone book, and it is as often talk about someone. After a name

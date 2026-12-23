@@ -14,6 +14,7 @@ import dev.kuntal.cockpit.voice.core.OffMain
 import dev.kuntal.cockpit.voice.core.OfflineAnswers
 import dev.kuntal.cockpit.voice.core.Outcome
 import dev.kuntal.cockpit.voice.core.Replies
+import dev.kuntal.cockpit.voice.core.Reported
 import dev.kuntal.cockpit.voice.core.Telling
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -103,7 +104,7 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
         val dropped = a.turn.commands.filter { it in leaked || ActForms.parse(listOf(it)).isEmpty() }
         val talk = Talk(a, words, a.turn.commands.size, dropped)
         when {
-            acts.isNotEmpty() -> turn.plan(acts.singleOrNull() ?: MegCommand.Multi(acts), text, lang, talk)
+            acts.isNotEmpty() -> turn.plan(Reported.careful(acts.singleOrNull() ?: MegCommand.Multi(acts), text), text, lang, talk)
             leaked.isNotEmpty() -> retold(talk, text, lang, MegClaims.jokeNotCommand(leaked), Replies(lang).notSure())
             // It meant to act but sent nothing her grammar knows ("turn on the AC"): she says so in her own words, never pretends.
             a.turn.commands.isNotEmpty() -> retold(talk, text, lang, MegHarness.cannotDo(a.turn.commands), Replies(lang).notSure())

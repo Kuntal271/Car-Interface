@@ -737,6 +737,22 @@ class MegDailyTest {
         assertEquals("a plain command acts as always", "route hebbal", h.map!!.did.last())
     }
 
+    /** The chat may take talk about someone for a request: a change of the route then waits for a yes, whoever is sure. */
+    @Test fun whatSomeoneSaidChangesNoRouteWithoutAYesOnlineEither() {
+        fun chatSends(act: String) { brain.answer = { BrainAnswer.Said(BrainTurn(BrainReply(Mood.Warm, "On it."), listOf(act)), emptyList()) } }
+        chatSends("navigate to mysore")
+        assertEquals("Navigate to Mysore?", say("papa was in a mood, mom said we should see mysore")); done()
+        assertTrue("asked first", h.map!!.did.isEmpty())
+        answer("no"); over()
+        assertTrue("a no routes nothing", h.map!!.did.isEmpty())
+        say("papa was in a mood, mom said we should see mysore"); done()
+        answer("yes"); over()
+        assertEquals("route mysore", h.map!!.did.last())
+        chatSends("navigate to coorg")
+        say("i feel like seeing the hills, take us somewhere green like coorg"); over()
+        assertEquals("the driver's own wish needs no question", "route coorg", h.map!!.did.last())
+    }
+
     /** The GPS resting in a parked car: "One moment", and what came of it said when the fix comes; closing her saves nothing. */
     @Test fun aPlaceSavedAfterWaitingForAFixIsSaidWhenItComes() {
         val map = h.map!!.apply { slowFix = true }
