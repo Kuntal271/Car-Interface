@@ -10,13 +10,17 @@ class CockpitReplies(private val lang: Lang) {
     fun ask(act: CockpitAct) = if (act == CockpitAct.DeleteLastTrip) t("Delete your last trip for good?", "Pichli trip hamesha ke liye delete kar doon?")
         else t("Delete the last fill-up from the fuel log?", "Fuel log se pichla fill-up delete kar doon?")
 
-    fun say(act: CockpitAct, did: CockpitDid): String = if (act is CockpitAct.DeleteRecord) RecordReplies(lang).say(act.fill, did) else when (did) {
-        is CockpitDid.Done -> done(act, did.value)
-        CockpitDid.Already -> already(act)
-        CockpitDid.PageOpened -> page(act)
-        CockpitDid.Nothing -> nothing(act)
-        CockpitDid.NotHere -> notHere(act)
-        CockpitDid.InReverse -> inReverse(lang)
+    fun say(act: CockpitAct, did: CockpitDid): String = when {
+        act is CockpitAct.DeleteRecord -> RecordReplies(lang).say(act.fill, did)
+        act is CockpitAct.Traffic -> TrafficReplies(lang).say(act.on, did)
+        else -> when (did) {
+            is CockpitDid.Done -> done(act, did.value)
+            CockpitDid.Already -> already(act)
+            CockpitDid.PageOpened -> page(act)
+            CockpitDid.Nothing -> nothing(act)
+            CockpitDid.NotHere -> notHere(act)
+            CockpitDid.InReverse -> inReverse(lang)
+        }
     }
 
 
@@ -82,8 +86,6 @@ class CockpitReplies(private val lang: Lang) {
     }
 
     private fun notHere(act: CockpitAct): String = when (act) {
-        is CockpitAct.Traffic -> t("Our map doesn't show traffic yet; Google Maps does, if you open it.",
-            "Humare map pe abhi traffic nahi dikhta; Google Maps mein dikhta hai.")
         CockpitAct.KeepArea -> t("Saving a map area for no signal isn't ready yet; the map keeps the places you've driven through.",
             "Map ka area save karna abhi taiyaar nahi hai; jahan se guzre ho woh map rakhta hai.")
         is CockpitAct.DriveView -> t("That view needs the car's data, which this version doesn't read; the map and music are on the split screen.",
@@ -145,5 +147,21 @@ internal class RecordReplies(private val lang: Lang) {
         // deleted by touch meanwhile: nothing else goes in its place
         fill -> t("That fill-up is already gone.", "Woh fill-up pehle hi hat chuka hai.")
         else -> t("That trip is already gone.", "Woh trip pehle hi delete ho chuki hai.")
+    }
+}
+
+/**
+ * Traffic is Google Maps' own view beside Cockpit (team home, TrafficOpen); our map has no jam data, so no word of hers claims a jam
+ * or a delay.
+ */
+internal class TrafficReplies(private val lang: Lang) {
+    private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
+
+    fun say(on: Boolean, did: CockpitDid): String = when {
+        did == CockpitDid.NotHere -> t("I couldn't open Google Maps' traffic. Check that Google Maps is on this unit.",
+            "Google Maps ka traffic nahi khul paya. Dekhiye ki Google Maps is unit pe hai.")
+        on && did is CockpitDid.Done -> t("Here's Google Maps' traffic, beside the map.", "Yeh raha Google Maps ka traffic, map ke saath.")
+        else -> t("Our map shows no traffic of its own. Close Google Maps to hide it.",
+            "Humara map apna traffic nahi dikhata. Chhupane ke liye Google Maps band kar dijiye.")
     }
 }
