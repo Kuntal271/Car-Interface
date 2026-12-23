@@ -204,6 +204,20 @@ object RouteWords {
     private const val TENTHS = 10
 }
 
+/** Who an arrival [step] of this route arrives at: the stop pinned there (item 14), else the destination (drive finding 51). */
+fun Route.arrivalName(step: Step): String = (stops.firstOrNull { it.pointIndex == step.pointIndex }?.place ?: to).name.trim()
+
+/**
+ * Whether this route goes through exactly [wanted], in order, from [alongM] on (a stop within [STOP_REACHED_M] counts as reached).
+ * False when they differ (drive findings 49, 50): a stop taken off with no signal is still on the line, or the engine went off while
+ * the route through a new one was on its way. Then the route is asked for again.
+ */
+fun Route.goesThrough(wanted: List<Destination>, alongM: Double): Boolean =
+    stops.filter { along[it.pointIndex.coerceIn(0, along.size - 1)] - alongM > STOP_REACHED_M }.map { it.place } == wanted
+
+/** A stop this close ahead along the route is reached. */
+const val STOP_REACHED_M = 40.0
+
 /** The router's manoeuvres in words and arrows: OSRM's "turn"/"left"/"MG Road" becomes "Turn left onto MG Road". */
 object Manoeuvres {
     /** OSRM's modifier ("left", "slight right", "uturn", ...) as an arrow. */

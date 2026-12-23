@@ -142,6 +142,25 @@ class RouteKeptTest {
         assertFalse(file.exists())
     }
 
+    /** End tapped while the route is still on its way: the route that comes back after it is not kept (guard, by reading). */
+    @Test fun aRouteThatComesBackAfterEndIsNotKept() = runTest {
+        var meanwhile: () -> Unit = {}
+        val d = UnconfinedTestDispatcher(testScheduler)
+        val io = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler)      // the request really leaves the main thread
+        val n = OpenNav(OpenRoute(pause = {}) { meanwhile().also { meanwhile = {} }; osrm }, prefs, fixes,
+            kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + d), io, { now }, { wall }, routeFile = file)
+        fixes.value = start
+        meanwhile = { n.stop() }
+        n.go(to)
+        testScheduler.runCurrent()
+        assertEquals(NavState.Idle, n.state.value)
+        assertFalse("the line to the destination outlived the drive", file.exists())
+        meanwhile = { n.go(to.copy(name = "Elsewhere", at = LatLon(12.98, 77.62))) }
+        n.go(to)
+        testScheduler.runCurrent()
+        assertNull("a newer destination's request won: the old one is not kept", RouteFile(file) { wall }.load(to))
+    }
+
     @Test fun aNewRouteReplacesTheKeptOneWhole() = runTest {
         val n = nav()
         fixes.value = start

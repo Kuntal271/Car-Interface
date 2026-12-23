@@ -654,3 +654,24 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
     the usual schedule: 20 s doubling while offline, and at once when the signal is back. A restart on the kept route does the same.
   - Tests: TripStopsTest.aStopTakenOffWithNoSignalLeavesTheLineUntilTheSignalIsBack and
     aRestartOnAKeptLineThroughAStopTakenOffAsksAgain. Both fail without the change.
+
+## qa-drive round 5: maps' findings 49, 50 and 51
+
+- **49 and 50 have one cause.** The route guided and the stops wanted could differ, and nothing compared them. That happens when a
+  stop is taken off with no signal, or when the engine goes off while the route through a new stop is on its way.
+  - Now `Route.goesThrough(stops, alongM)` (data/Route.kt) compares them on every fix. While they differ, the router is asked again
+    at the growing gap of the other retries. This holds also after a restart on the kept route.
+  - With no signal, the note says "No signal: the route changes for your stops once there is", in place of "following the last
+    route".
+- **51, the arrival at a stop names the stop.** Approaching the pump, she says "In 500 metres, HP Petrol is ahead", not "your
+  destination is ahead". The turn card shows the stop's name too (`Route.arrivalName`).
+- **Tests**: qa-drive's DriveWeekFiveRulesTest passes now (7 of 7), and I did not edit it. Also new: OfflineNoteTest, and my
+  TripStopsTest cases for 49.
+- **The gate**: I ran the targeted tests (134 across the maps suites and qa's week 4 and 5), detekt and lint (0 errors), as the lead
+  asked. The lead runs the full gate.
+- **Guard's finding, by reading:** a route request still on its way when the drive ended wrote `nav-route.json` again when it came
+  back.
+  - Now the route is kept on the main thread, after the request is known to still be the drive's. A request cancelled by End or a
+    newer destination never gets there.
+  - Test: RouteKeptTest.aRouteThatComesBackAfterEndIsNotKept. It fails with the old placement.
+- **Merged meg's c013a62** (`OpenMapsNavigator.running`, `guide` through it, the new `trip`). I looked it over and it is fine.

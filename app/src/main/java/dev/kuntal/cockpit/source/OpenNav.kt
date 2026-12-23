@@ -256,7 +256,8 @@ class OpenNav(
         // Back on the route: the old one is right again, so "no signal" no longer matters.
         _state.value = s.copy(progress = p, offline = s.offline && !onRoute)
         if (clock() - savedAt > SAVE_EVERY_MS) { store.save(s.route.to); savedAt = clock() }    // a long drive still resumes
-        val due = clock() - routedAt > if (s.offline) retryGap else REROUTE_GAP_MS
+        // with no signal, or a route that is not the stops wanted, the router is asked at the growing gap of the other retries
+        val due = clock() - routedAt > gapBefore(s.offline, stale, retryGap, REROUTE_GAP_MS)
         // off the route, or a line through a stop taken off while there was no signal: asked again when due, until one comes
         val wanted = offCount >= OFF_FIXES || stale
         if (wanted && routing?.isActive != true && due) route(s.route.to, rerouteOf = s.route)
@@ -283,9 +284,10 @@ class OpenNav(
         }
         routing = scope.launch {
             val vias = stops.list.value
-            val r = withContext(io) {
-                source.route(from.at, vias, to, from.bearing.takeIf { from.moving }).also(store.route::keep)
-            }
+            val r = withContext(io) { source.route(from.at, vias, to, from.bearing.takeIf { from.moving }) }
+            // Kept here, on the main thread, only once this request is known to still be the drive's: one that comes back after End
+            // or a new destination (its job cancelled) never gets this far, so the file never outlives the drive.
+            store.route.keep(r)
             when (r) {
                 is Fetched.Ok -> {
                     log.routed(r.value, offNowM)
@@ -324,6 +326,9 @@ class OpenNav(
         const val MAX_DOUBLINGS = 4                    // 20 s, 40 s, 80 s, 160 s, then 320 s between tries with no internet
     }
 }
+
+/** The wait before the router is asked again: the growing [retry] with no signal or a route that is not the stops, else [normal]. */
+private fun gapBefore(offline: Boolean, stale: Boolean, retry: Long, normal: Long) = if (offline || stale) retry else normal
 
 /** How far a fix without a speed must be from where the parked clock last started, to be a car that drives. */
 private const val MOVED_M = 200.0
