@@ -9,6 +9,7 @@ import dev.kuntal.cockpit.data.ArrivalTime
 import dev.kuntal.cockpit.data.DriveTimeBook
 import dev.kuntal.cockpit.data.DriveTimes
 import dev.kuntal.cockpit.data.NavGuide
+import dev.kuntal.cockpit.data.NavPrompts
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.RouteWords
@@ -57,6 +58,8 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
         nav.arrival = ArrivalTime { s, nowMs -> DriveTimes.shown(s, nowMs, ZoneId.systemDefault(), DriveTimeBook.log.all()).seconds }
         scope.launch { nav.finished.collect(DriveTimeBook::finished) }
         scope.launch { nav.state.collect { voice.arrival = nav.arrival; voice.on(it) } }
+        // a stop reached: she says so, and the drive goes on (item 14)
+        scope.launch { nav.stops.note.collect { n -> if (n is dev.kuntal.cockpit.data.StopNote.Reached) voice.tell(NavPrompts.reached(n)) } }
     }
 
     fun toggleVoice() = voice.toggle()

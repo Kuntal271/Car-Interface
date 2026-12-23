@@ -220,3 +220,14 @@ Not verified: on a unit or in a car. A spoken direction is seen by polling the a
 missed; the 10 s after it are then not held). Google Maps' distance is read from its notification text; formats other than
 "m/km/ft/mi" count as not near. With no screen hosting Meg the notification goes out even during a call (as other car alerts do).
 "Remind me when I go over 80" reaches nothing yet (team meg takes it); "speed reminder 100", "break reminder off" do.
+
+## qa-drive round 4: 35, 36, 44
+
+- **35, 36:** one check, `source/TurnNear.kt`: our own map's next turn (`OpenMaps.running`, never starting the map engine) or Google
+  Maps' (its notification), within 150 m, directions muted or not. Used by the car alerts, the speed and break reminders (CarWatch)
+  and Meg's timed reminders (`MegController.kt:218`, the one line team meg left to car). Tests (qa-drive's): `DriveWeekFourTest`
+  `aReminderWaitsForTheTurnOnOurMap`, `...InLite`, `overTheSpeedWaitsForTheTurnOnOurMap`, and their controls far from the turn; the
+  same on the S24 (`DriveWeekFourPhoneTest`).
+- **44:** gone with cd692d1 (the break said is kept with the trip checkpoint). Its test resumed without what was said, the old rule;
+  it now passes `first.breakSaidAtMs` as the checkpoint does, and stays green.
+

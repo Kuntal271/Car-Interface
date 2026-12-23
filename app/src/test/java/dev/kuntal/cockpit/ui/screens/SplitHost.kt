@@ -43,11 +43,23 @@ class FakeNav : Navigator {
     override fun go(place: Destination) { calls += "go:${place.name}" }
     override fun stop() { calls += "stop"; state.value = NavState.Idle }
     override fun retry() { calls += "retry" }
+    /** Stops for the trip bar's chips (item 14); null: a navigator without stops, as before. */
+    var book: FakeStops? = null
+    override val stops: dev.kuntal.cockpit.data.StopBook? get() = book
     override val saved = MutableStateFlow(dev.kuntal.cockpit.data.SavedPlaces())
     override fun save(kind: dev.kuntal.cockpit.data.SavedKind, place: Destination?) {
         calls += "save:${kind.label}:${place?.name}"
         saved.value = saved.value.with(kind, place)
     }
+}
+
+/** Stops the screen shows; a removal is recorded and takes the stop off, as the real book does. */
+class FakeStops(vararg names: String) : dev.kuntal.cockpit.data.StopBook {
+    override val list = MutableStateFlow(names.mapIndexed { i, n -> Destination(n, "", LatLon(12.97 + i * 1e-3, 77.6)) })
+    override val note = MutableStateFlow<dev.kuntal.cockpit.data.StopNote?>(null)
+    val removed = mutableListOf<Int>()
+    override fun add(query: String, done: (dev.kuntal.cockpit.data.StopNote) -> Unit) = Unit
+    override fun remove(index: Int) { removed += index; list.value = list.value.filterIndexed { i, _ -> i != index } }
 }
 
 /**

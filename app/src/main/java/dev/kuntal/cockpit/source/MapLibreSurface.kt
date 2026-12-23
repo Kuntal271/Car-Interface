@@ -49,6 +49,7 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.offline.OfflineManager
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
@@ -138,7 +139,7 @@ class MapLibreSurface(private val app: Context) : MapSurface {
             }
         }
         // All drawing on the style in one place, after checking it is still the live one.
-        LaunchedEffect(style, scene.route, scene.destination, scene.ink) {
+        LaunchedEffect(style, scene.route, scene.destination, scene.stops, scene.ink) {
             val s = style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
             drawRoute(s, scene)
         }
@@ -321,14 +322,19 @@ class MapLibreSurface(private val app: Context) : MapSurface {
     private fun drawRoute(s: Style, scene: MapScene) {
         s.getLayer(ROUTE_EDGE)?.setProperties(PropertyFactory.lineColor(scene.ink.casing.toArgb()))
         s.getLayer(ROUTE_LINE)?.setProperties(PropertyFactory.lineColor(scene.ink.route.toArgb()))
+        val isStop = Expression.has(STOP)
         s.getLayer(DEST_DOT)?.setProperties(
-            PropertyFactory.circleColor(scene.ink.car.toArgb()), PropertyFactory.circleStrokeColor(scene.ink.casing.toArgb()),
+            PropertyFactory.circleColor(Expression.switchCase(isStop, Expression.color(scene.ink.route.toArgb()), Expression.color(scene.ink.car.toArgb()))),
+            PropertyFactory.circleRadius(Expression.switchCase(isStop, Expression.literal(STOP_R), Expression.literal(DOT_R))),
+            PropertyFactory.circleStrokeColor(scene.ink.casing.toArgb()),
         )
         val pts = scene.route.filter { it.valid }
         val line = if (pts.size >= 2) Feature.fromGeometry(LineString.fromLngLats(pts.map { Point.fromLngLat(it.lon, it.lat) })) else null
         (s.getSource(ROUTE) as? GeoJsonSource)?.let { src -> if (line != null) src.setGeoJson(line) else src.setGeoJson(EMPTY) }
-        val dot = scene.destination?.takeIf { it.valid }?.let { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }
-        (s.getSource(DEST) as? GeoJsonSource)?.let { src -> if (dot != null) src.setGeoJson(dot) else src.setGeoJson(EMPTY) }
+        // The destination and the stops on the way in one source: a stop is smaller and in the route's colour ([STOP] set).
+        val dots = listOfNotNull(scene.destination?.takeIf { it.valid }?.let { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }) +
+            scene.stops.filter { it.valid }.map { v -> Feature.fromGeometry(Point.fromLngLat(v.lon, v.lat)).also { it.addBooleanProperty(STOP, true) } }
+        (s.getSource(DEST) as? GeoJsonSource)?.setGeoJson(FeatureCollection.fromFeatures(dots))
     }
 
     private companion object {
@@ -352,6 +358,8 @@ class MapLibreSurface(private val app: Context) : MapSurface {
         const val LINE_W = 7f
         const val EDGE_W = 11f
         const val DOT_R = 9f
+        const val STOP_R = 7f
+        const val STOP = "stop"
         const val DOT_EDGE = 3f
         val EMPTY: FeatureCollection = FeatureCollection.fromFeatures(emptyList())
 

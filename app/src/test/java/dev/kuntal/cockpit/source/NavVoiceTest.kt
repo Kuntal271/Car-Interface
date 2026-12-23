@@ -72,6 +72,17 @@ class NavVoiceTest {
         assertEquals(listOf("You have arrived"), f.said)
     }
 
+    @Test fun aStopReachedIsSaidAndNothingWhenMuted() {
+        val f = Fake()
+        val v = voice(f)
+        val shell = Destination("Shell", "Indiranagar", LatLon(0.0, 0.05))
+        v.tell(dev.kuntal.cockpit.data.NavPrompts.reached(dev.kuntal.cockpit.data.StopNote.Reached(shell, "Toit")))
+        assertEquals(listOf("Shell reached. On to Toit."), f.said)
+        v.toggle()
+        v.tell("Anything")
+        assertEquals(1, f.said.size)
+    }
+
     @Test fun theMuteIsKeptAcrossARestart() {
         voice(Fake()).toggle()
         assertTrue(prefs.getBoolean(NavVoice.KEY_MUTED, false))
