@@ -93,6 +93,16 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
         return fetch(url) { body -> parseRoute(body, to, vias) }
     }
 
+    /**
+     * The name of the place at [at] ("Indiranagar 100 Feet Road"), or null with no network or none known: Nominatim's reverse lookup,
+     * one request ("set this as home"; the same server and the same one-a-second manners as the search).
+     */
+    fun placeAt(at: LatLon): Destination? {
+        if (!at.valid) return null
+        val url = "$NOMINATIM/reverse?format=jsonv2&zoom=$STREET_ZOOM&lat=${at.lat}&lon=${at.lon}"
+        return (fetch(url) { body -> parsePlaces("[$body]").firstOrNull() } as? Fetched.Ok)?.value?.copy(at = at)
+    }
+
     private fun <T> fetch(url: String, parse: (String) -> T?): Fetched<T> = try {
         val body = get(url) ?: return Fetched.Failed(NetFail.Offline)
         parse(body)?.let { Fetched.Ok(it) } ?: Fetched.Failed(NetFail.NotFound)
@@ -111,6 +121,7 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
         const val OSRM = "https://router.project-osrm.org"
         const val NOMINATIM = "https://nominatim.openstreetmap.org"
         private const val SEARCH_LIMIT = 6
+        private const val STREET_ZOOM = 18
         private const val MAX_QUERY = 200
         private const val BIAS_DEG = 0.5
         private val NEAR_RINGS = listOf(0.03, 0.1, 0.5)          // about 3, 10 and 50 km: the closest of a kind, not the best known

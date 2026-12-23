@@ -55,11 +55,13 @@ import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.NetFail
 import dev.kuntal.cockpit.data.PlaceSearch
 import dev.kuntal.cockpit.data.RouteWords
+import dev.kuntal.cockpit.data.SaveHere
 import dev.kuntal.cockpit.data.SavedKind
 import dev.kuntal.cockpit.data.SavedPlaces
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.Turn
 import dev.kuntal.cockpit.ui.components.Ic
+import kotlin.math.roundToInt
 import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.Txt
@@ -189,7 +191,7 @@ fun SearchPanel(nav: Navigator, fix: GeoFix?, askDestination: () -> Unit, onClos
         RoundClose("Close search", ::close, Modifier.at(CARD_W - 20 - BTN, 24))
         val k = setting
         if (k == null) SavedRow(saved, ::pick) { setting = it }
-        else SettingBanner(k, saved[k] != null, { nav.save(k, null); setting = null }) { setting = null }
+        else SettingBanner(k, saved[k] != null, { nav.save(k, null); setting = null }, { nav.saveHere(k, replace = true) }) { setting = null }
         AskMegRow(askDestination)
         SearchBody(search, recents, query, fix, LIST_Y, ::tapRow) { nav.find(query) }
     }
@@ -285,19 +287,35 @@ private fun SavedPill(kind: SavedKind, place: Destination, x: Int, onTap: () -> 
     }
 }
 
-/** Choosing a place for [kind]: what to do, Remove when one is saved, and Cancel. */
+/**
+ * Choosing a place for [kind]: what to do, "Here" (where the car stands, [here]), Remove when one is saved, and Cancel. Edit was the
+ * driver's choice to replace it, so Here replaces without asking again. When the position cannot be saved, the line says why.
+ */
 @Composable
-private fun SettingBanner(kind: SavedKind, has: Boolean, remove: () -> Unit, cancel: () -> Unit) {
+private fun SettingBanner(kind: SavedKind, has: Boolean, remove: () -> Unit, here: () -> SaveHere, cancel: () -> Unit) {
     val p = LocalPalette.current
-    val buttons = if (has) 2 else 1
+    var why by remember(kind) { mutableStateOf<String?>(null) }
+    val buttons = if (has) 3 else 2
     val textW = CARD_W - 40 - buttons * (BANNER_BTN_W + 12)
     Txt(
-        "Tap a place below to save it as ${kind.label}", 19, 24, p.text,
+        why ?: "Tap a place below, or Here", 19, 24, if (why != null) p.warn else p.text,
         Modifier.at(28, SAVED_Y + 4).width(textW.dp), weight = FontWeight.SemiBold, maxLines = 2,
     )
     var x = CARD_W - 20 - BANNER_BTN_W
     PillBtn(x, SAVED_Y, BANNER_BTN_W, "Cancel", cancel, h = BTN, size = 19)
     if (has) { x -= BANNER_BTN_W + 12; PillBtn(x, SAVED_Y, BANNER_BTN_W, "Remove", remove, h = BTN, size = 19) }
+    x -= BANNER_BTN_W + 12
+    PillBtn(x, SAVED_Y, BANNER_BTN_W, "Here", { here().let { r -> if (r is SaveHere.Saved) cancel() else why = hereWhy(r) } }, h = BTN, size = 19)
+}
+
+/** Why where the car stands was not saved, in words for the banner. */
+internal fun hereWhy(r: SaveHere): String = when (r) {
+    SaveHere.NoFix -> "No position yet: is location on?"
+    SaveHere.Stale -> "The position is old: wait for the GPS"
+    is SaveHere.Rough -> "Only within ${r.accuracyM.roundToInt()} m: wait a moment"
+    is SaveHere.Taken -> "${r.current.name} is saved there"
+    is SaveHere.Saved -> "Saved"
+    SaveHere.NotHere -> "This map cannot save places"
 }
 
 @Composable

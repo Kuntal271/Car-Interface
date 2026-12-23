@@ -190,6 +190,10 @@ class OpenMapsNavigator(
         book.add(stops[i]) { note -> stopNote = note; addEach(book, stops, i + 1, done) }
     }
 
+    /** "Set this as home" by voice: the map's own navigation saves where the car stands (built for it if need be: the GPS is its). */
+    override fun saveHere(kind: dev.kuntal.cockpit.data.SavedKind, replace: Boolean): dev.kuntal.cockpit.data.SaveHere =
+        nav.value.saveHere(kind, replace)
+
     /** Takes the next stop ([next]) or the last one added off the route, which then goes on through the rest; false when none. */
     override fun removeStop(next: Boolean): Boolean {
         val book = nav.value.stops ?: return false       // the map's own navigation: after a restart it holds the stops kept

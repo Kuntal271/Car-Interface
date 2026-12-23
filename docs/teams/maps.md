@@ -675,3 +675,29 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
     newer destination never gets there.
   - Test: RouteKeptTest.aRouteThatComesBackAfterEndIsNotKept. It fails with the old placement.
 - **Merged meg's c013a62** (`OpenMapsNavigator.running`, `guide` through it, the new `trip`). I looked it over and it is fine.
+
+## Company loop, round 3: "Set this as home"
+
+- **By touch**: Search, then "Set home" or "Edit" on Home or Work, then **Here**. That saves where the car stands. Edit was the
+  driver's own choice to replace the place, so Here does not ask again. When it cannot save, the banner line says why instead:
+  - "No position yet: is location on?"
+  - "The position is old: wait for the GPS"
+  - "Only within 120 m: wait a moment"
+- **For Meg**: `saveHere(kind, replace = false): SaveHere`, on `PlaceBook` and `MegNavigator`. It answers:
+  - `Saved(place)`
+  - `Taken(current)`: nothing changed; ask, then call again with replace.
+  - `NoFix`, `Stale` (older than 10 s) or `Rough(accuracyM)` (over 50 m).
+  - `NotHere`
+- **The name**:
+  - "Saved here, 23 Dec" at once.
+  - Then one Nominatim reverse lookup (`OpenRoute.placeAt`, same host and manners) replaces it with the street's name. It does so
+    only if the place was not changed meanwhile.
+  - With no network, the plain name stays.
+  - The lookup sends where the car stands to Nominatim, as the search already sends the area around the car.
+- **Kept** like any saved place (NavStore), so "take me home" drives there after a restart. `GeoFix.accuracyM` is new, read in
+  LocationFeed.
+- **Tests**: SaveHereTest (6). The reverse answer there is shaped like Nominatim's, not a recording.
+- **Not verified on a device**:
+  - the real accuracy figures of the unit's GPS (is 50 m right?);
+  - by voice from another screen with the GPS resting: the last fix is then old, so she says "Stale" or "NoFix" and does not wake
+    the GPS to wait for one.

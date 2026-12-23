@@ -17,6 +17,7 @@ import dev.kuntal.cockpit.data.PlaceSearch
 import dev.kuntal.cockpit.data.Route
 import dev.kuntal.cockpit.data.RouteProgress
 import dev.kuntal.cockpit.data.RouteSource
+import dev.kuntal.cockpit.data.SaveHere
 import dev.kuntal.cockpit.data.SavedKind
 import dev.kuntal.cockpit.data.SavedPlaces
 import dev.kuntal.cockpit.data.SavedWords
@@ -60,7 +61,13 @@ class OpenNav(
     routeFile: java.io.File? = null,
     // Where the car is when the GPS is not running (Meg asked from another screen): searches are still made around it.
     private val lastKnown: () -> LatLon? = { null },
-) : Navigator, PlaceBook by SavedBook(NavStore(prefs, wall = wall)) {
+) : Navigator, PlaceBook by SavedBook(
+    NavStore(prefs, wall = wall),
+    HereFix(
+        fix = { fixes.value }, clock = clock, plainName = { "Saved here, " + SAVED_DAY.format(java.time.Instant.ofEpochMilli(wall())) },
+        name = { at, done -> scope.launch { withContext(io) { client.placeAt(at) }?.let(done) } },
+    ),
+) {
     private val store = NavStore(prefs, RouteFile(routeFile, wall), wall)
     /** Where routes come from: a live-traffic provider put in front of the open router ([RouteSource]); null: the open router itself. */
     var routes: RouteSource? = null
@@ -330,6 +337,9 @@ class OpenNav(
 /** The wait before the router is asked again: the growing [retry] with no signal or a route that is not the stops, else [normal]. */
 private fun gapBefore(offline: Boolean, stale: Boolean, retry: Long, normal: Long) = if (offline || stale) retry else normal
 
+/** "23 Dec", in the unit's own time zone: the day a place was saved, while the network has not named it. */
+private val SAVED_DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH).withZone(java.time.ZoneId.systemDefault())
+
 /** How far a fix without a speed must be from where the parked clock last started, to be a car that drives. */
 private const val MOVED_M = 200.0
 
@@ -396,10 +406,46 @@ private class PlaceFinder(private val client: OpenRoute, private val scope: Coro
         found.singleOrNull() ?: found.firstOrNull()?.takeIf { it.name.equals(q, ignoreCase = true) }
 }
 
+/**
+ * Where the car stands, for "set this as home": the last fix, the clock it is timed by, the plain name of a place saved there ("Saved
+ * here, 23 Dec"), and the network's name for it, given on the main thread when it comes (never if none came).
+ */
+internal class HereFix(
+    val fix: () -> GeoFix? = { null },
+    val clock: () -> Long = { 0L },
+    val plainName: () -> String = { "Saved here" },
+    val name: (LatLon, (Destination) -> Unit) -> Unit = { _, _ -> },
+) {
+    /** Why [f] is no place to save, or null when it is fresh and close enough. */
+    fun whyNot(f: GeoFix?): SaveHere? = when {
+        f == null || !f.at.valid -> SaveHere.NoFix
+        f.stale(clock()) -> SaveHere.Stale
+        (f.accuracyM ?: 0f) > ROUGH_M -> SaveHere.Rough(f.accuracyM ?: 0f)
+        else -> null
+    }
+
+    companion object {
+        /** A fix rougher than this saves the neighbour's house: the driver is told to wait for a better one. */
+        const val ROUGH_M = 50f
+    }
+}
+
 /** Home and Work, saved in the map's preferences ([NavStore]); a place off the earth is not saved. */
-internal class SavedBook(private val store: NavStore) : PlaceBook {
+internal class SavedBook(private val store: NavStore, private val here: HereFix = HereFix()) : PlaceBook {
     private val _saved = MutableStateFlow(store.saved())
     override val saved: StateFlow<SavedPlaces> = _saved
+
+    override fun saveHere(kind: SavedKind, replace: Boolean): SaveHere {
+        val f = here.fix()
+        val why = here.whyNot(f)
+        if (why != null || f == null) return why ?: SaveHere.NoFix
+        _saved.value[kind]?.takeIf { !replace }?.let { return SaveHere.Taken(it) }
+        val plain = Destination(here.plainName(), "", f.at)
+        save(kind, plain)
+        // a real name when the network can give one; kept only if the place was not changed meanwhile
+        here.name(f.at) { named -> if (_saved.value[kind] == plain) save(kind, named) }
+        return SaveHere.Saved(plain)
+    }
 
     init { store.watch(saved = true) { _saved.value = store.saved() } }      // Home or Work brought in from a copy shows at once
 
