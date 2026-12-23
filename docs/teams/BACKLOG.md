@@ -30,6 +30,14 @@ Ranked by what they give on the road in this EcoSport. "Your yes" marks what wai
 9. **A better brain for her, by measurement.** Newer small models have come out since hers was picked, and nobody has compared them.
 10. **Tyre pressure and doors (your yes: hardware).** The screens are ready, but they need the car's Canbox link, and sensors for the tyres.
 
+## Built since (23 Dec, on `5980a2b`, sent as S24 v42 and Lite v3)
+
+Items 7, 9, 14, 17 and 25 are done, tested on a computer only: speed and break reminders, timed reminders, stops on our own map, kept
+map areas and the route kept over a restart, Google's traffic view beside Cockpit and arrival times learned from the driver's drives.
+In the list above, 5, 6, 7 and 8 are therefore done; 4 stays open only as an agreement with a traffic provider (the owner's call).
+Two test days found 20 faults (findings/drive.md, rounds 4 and 5), all fixed. Full run: 2,869 tests, 0 failed, 20 skipped.
+Still open: the odometer in the fuel form, G-15, items 18 and 19, the online recogniser (the owner's yes).
+
 ## Where it stands (end of the night, 23 Dec, on `ae81a96`): start here next round
 
 From the lead's report, the commits and a look at the code. I ran no tests on this commit. My own runs were on `11cbb6b`: the three copy
