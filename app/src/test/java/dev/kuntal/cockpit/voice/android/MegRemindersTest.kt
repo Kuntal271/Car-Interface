@@ -122,6 +122,20 @@ class MegRemindersTest {
         assertFalse(mouth.said.any { "old one" in it })
     }
 
+    /** No screen hosts her: the car alerts' notification, so it is never silent while the process lives (the lead's list, 1). */
+    @Test fun withNoScreenItIsANotification() {
+        say("remind me in 20 minutes to call Rahul")
+        dueNow(book.all().single().id)
+        meg.host = null
+        val said = mouth.said.size
+        idle(MegReminders.TICK_MS + 1)
+        val nm = app.getSystemService(android.app.NotificationManager::class.java)
+        val posted = shadowOf(nm).allNotifications.map { it.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString() }
+        assertTrue("$posted", posted.any { "call rahul" in it })
+        assertEquals("nothing spoken without a screen", said, mouth.said.size)
+        assertTrue(book.all().single().saidMs != null)
+    }
+
     @Test fun noTimeAsksWhen() {
         assertEquals("When?", say("remind me to call Rahul").also { meg.begin(answering = true) })
     }

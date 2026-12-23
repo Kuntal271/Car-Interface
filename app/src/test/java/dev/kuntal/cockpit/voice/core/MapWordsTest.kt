@@ -45,3 +45,17 @@ class MapWordsTest {
         assertEquals(Outcome.Say(Replies(Lang.En).noTrip()), Planner.plan(MegCommand.RemoveStop(), PlanContext(Lang.En)))
     }
 }
+
+/** The lead's last list: "yes keep it" as a yes, the Maps settings page by name. */
+class LastListWordsTest {
+    @Test fun yesKeepItIsAYes() {
+        for (s in listOf("yes keep it", "haan rakh lo")) assertEquals(s, MegCommand.Yes, LocalGrammar.parseAnswer(s))
+        assertEquals(MegCommand.No, LocalGrammar.parseAnswer("no"))
+    }
+
+    @Test fun theMapsSettingsPage() {
+        for (s in listOf("open maps settings", "offline maps", "open arrival times")) {
+            assertEquals(s, MegCommand.OpenSettings("maps"), LocalGrammar.parse(s)?.command)
+        }
+    }
+}
