@@ -20,6 +20,7 @@ import dev.kuntal.cockpit.data.MusicLibrary
 import dev.kuntal.cockpit.data.Radar
 import dev.kuntal.cockpit.data.SessionRecorder
 import dev.kuntal.cockpit.data.StopFix
+import dev.kuntal.cockpit.data.DrivingFix
 import dev.kuntal.cockpit.data.TripCheckpointStore
 import dev.kuntal.cockpit.data.TripRecorder
 import dev.kuntal.cockpit.data.VehicleHub
@@ -75,6 +76,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     val media = dev.kuntal.cockpit.source.SessionMediaSource(app)
     private val parked = FileParkedStore(File(app.filesDir, Parking.FILE))
     private val stopFix = StopFix()
+    private val drivingFix = DrivingFix()
     val hub = VehicleHub(
         scope, settings.flow, { s, a -> Sources.states(s, a, LocationFeed.of(app)) }, trips, io,
         // a tunnel is no reason to split a drive the GPS records
@@ -87,7 +89,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         // where the car was left: the position when a finished trip is saved, from a fix no older than two minutes (item 10)
         // or, when no app held the GPS by then, the fix asked for when the car stopped ([StopFix])
         onTripSaved = { t ->
-            val fix = LocationFeed.of(app).fresh(Parking.MAX_FIX_AGE_MS) ?: stopFix.spot()
+            val fix = Parking.spot(drivingFix.take(), LocationFeed.of(app).fresh(Parking.MAX_FIX_AGE_MS), stopFix.spot())
             Parking.saved(parked, fix, t, System.currentTimeMillis())
         },
     )
@@ -125,6 +127,11 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     }
     private val watching = watch.start(scope)
 
+    // Each fix that comes while the car drives (the map open, or Lite's GPS): the last one is where it was left (qa-drive 25, 26)
+    private val driving = scope.launch {
+        LocationFeed.of(app).fix.collect { f -> drivingFix.note(hub.states.replayCache.lastOrNull()?.sample?.speedKmh, f?.at) }
+    }
+
     // One fix when the car stops with a trip open: with an OBD adapter nothing else holds the GPS during a drive (item 10)
     private val stopping = scope.launch {
         val feed = LocationFeed.of(app)
@@ -136,8 +143,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         }
     }
 
-    /** The car-link hold, the car watch and the stop fix are running: true for the life of the core, false once it is closed. */
-    internal val running get() = holding.isActive && watching.isActive && stopping.isActive
+    /** The car-link hold, the car watch and the parking fixes are running: true for the life of the core, false once it is closed. */
+    internal val running get() = holding.isActive && watching.isActive && stopping.isActive && driving.isActive
 
     /** Ends what the core started: its coroutines (the source, the hold, the watch), the trips writer and the car-link service. */
     internal fun close() { scope.cancel(); writer.shutdown(); VehicleService.release(app) }

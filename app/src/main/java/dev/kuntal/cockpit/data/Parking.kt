@@ -72,6 +72,13 @@ object Parking {
      */
     fun saved(store: ParkedStore, fix: LatLon?, t: TripRecord, nowMs: Long) =
         tripEnded(store, fix.takeIf { nowMs - t.endMs in 0..LATE_MS }, t.endMs)
+
+    /**
+     * Where the car was left, best first: the last position seen at driving speed in this trip ([DrivingFix]: the walk to the office
+     * with Lite on the phone, or a basement with no sky, came after it), else a fix from the last two minutes, else the one asked
+     * for when the car stopped ([StopFix]).
+     */
+    fun spot(driving: LatLon?, fresh: LatLon?, stopped: LatLon?): LatLon? = driving ?: fresh ?: stopped
 }
 
 /**
@@ -103,5 +110,26 @@ class StopFix {
             Link.Lost, Link.Off, Link.Connecting -> true          // the adapter fell silent: the ignition, most likely; it retries
             Link.Simulated -> false
         }
+    }
+}
+
+/**
+ * The last position seen while the car moved at driving speed ([DRIVE_KMH]), taken (and forgotten) when the trip is saved. Walking
+ * away with the phone is slower, and a basement gives no fix at all: either way the spot stays where the car was last seen driving.
+ */
+class DrivingFix {
+    @Volatile private var last: LatLon? = null
+
+    /** A fix [at] while the car goes [kmh]: kept when that is driving speed. */
+    fun note(kmh: Double?, at: LatLon?) {
+        if ((kmh ?: 0.0) > DRIVE_KMH && at != null && at.valid) last = at
+    }
+
+    /** The position for the trip saved now; the next trip starts with none. */
+    fun take(): LatLon? = last.also { last = null }
+
+    companion object {
+        /** Faster than anyone walks or runs with the phone. */
+        const val DRIVE_KMH = 10.0
     }
 }
