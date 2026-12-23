@@ -49,6 +49,25 @@ object PrefPlan {
             else spec.options.lastOrNull { (it.id.toIntOrNull() ?: Int.MAX_VALUE) < v }
     }
 
+    /**
+     * A figure said that is no choice ("warn me over 90"): she says which there are and which she set, so nobody believes 90 was set
+     * (the lead: "I can warn you at 80 or 100; I've set 80").
+     */
+    fun nearest(cmd: MegCommand.SetPref, out: Outcome, lang: Lang): Outcome {
+        val asked = cmd.asked ?: return out
+        val set = cmd.option.toIntOrNull() ?: return out
+        if (asked == set) return out
+        val ids = PrefTable.of(cmd.key)?.options?.mapNotNull { it.id.toIntOrNull() }?.filter { it > 0 }.orEmpty()
+        val lo = ids.filter { it <= asked }.maxOrNull()
+        val hi = ids.filter { it >= asked }.minOrNull()
+        val line = nearestLine(lang, cmd.key, listOfNotNull(lo, hi).distinct(), set)
+        return when (out) {
+            is Outcome.Done -> out.copy(says = line)
+            is Outcome.Say -> if ("already" in out.says) Outcome.Say(line) else out
+            else -> out
+        }
+    }
+
     /** "What is the clock set to": the value now. */
     fun ask(key: String, s: Settings?, lang: Lang): Outcome {
         val r = PrefReplies(lang)
@@ -93,5 +112,17 @@ class PrefReplies(private val lang: Lang) {
         val PLURAL = setOf("spoken alerts", "usual trips", "night colours")
         fun be(what: String) = if (what in PLURAL) "are" else "is"
         fun hai(what: String) = if (what in PLURAL) "hain" else "hai"
+    }
+}
+
+/** The choices around a figure that is none of them, and the one set. */
+internal fun nearestLine(lang: Lang, key: String, around: List<Int>, set: Int): String {
+    val en = lang == Lang.En
+    val or = around.joinToString(if (en) " or " else " ya ")
+    return when {
+        key == "speedReminder" && en -> "I can warn you at $or; I've set $set."
+        key == "speedReminder" -> "Main $or pe bata sakti hoon; $set set kar diya."
+        en -> "The choices near that are $or; I've set $set."
+        else -> "Uske paas $or hain; $set set kar diya."
     }
 }

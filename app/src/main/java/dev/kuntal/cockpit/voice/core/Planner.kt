@@ -251,7 +251,7 @@ object Planner {
             is MegCommand.Cockpit -> CockpitPlan.act(cmd, ctx)
             is MegCommand.Close -> CockpitPlan.close(cmd.what, ctx)
             // ---- team meg: every setting and Home's layout, worked out from the stored settings (PrefPlan, HomePlan) ----
-            is MegCommand.SetPref -> PrefPlan.plan(cmd.key, cmd.option, ctx.settings(), ctx.lang)
+            is MegCommand.SetPref -> PrefPlan.nearest(cmd, PrefPlan.plan(cmd.key, cmd.option, ctx.settings(), ctx.lang), ctx.lang)
             is MegCommand.AskPref -> PrefPlan.ask(cmd.key, ctx.settings(), ctx.lang)
             is MegCommand.StepPref -> PrefPlan.step(cmd.key, cmd.by, ctx.settings(), ctx.lang)
             is MegCommand.EditHome -> HomePlan.plan(cmd, ctx.settings()?.home, ctx.carData, if (cmd.op == HomeOp.Reset) emptyList() else ctx.apps(), ctx.lang)
