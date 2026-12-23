@@ -56,6 +56,7 @@ class OpenNav(
     private val store = NavStore(prefs, wall)
     /** Where routes come from: a live-traffic provider put in front of the open router ([RouteSource]); null: the open router itself. */
     var routes: RouteSource? = null
+    private val source: RouteSource get() = routes ?: client
     private val _state = MutableStateFlow<NavState>(NavState.Idle)
     override val state: StateFlow<NavState> = _state
     private val finder by lazy { PlaceFinder(client, scope, io) }
@@ -240,7 +241,7 @@ class OpenNav(
             NavState.Planning(to)
         }
         routing = scope.launch {
-            val r = withContext(io) { (routes ?: client).route(from.at, emptyList(), to, from.bearing.takeIf { from.moving }) }
+            val r = withContext(io) { source.route(from.at, emptyList(), to, from.bearing.takeIf { from.moving }) }
             when (r) {
                 is Fetched.Ok -> {
                     segment = 0
