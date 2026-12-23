@@ -50,6 +50,7 @@ import dev.kuntal.cockpit.voice.core.Memory
 import dev.kuntal.cockpit.voice.core.MemoryReplies
 import dev.kuntal.cockpit.voice.core.WakeCheck
 import dev.kuntal.cockpit.voice.core.WakePhrase
+import dev.kuntal.cockpit.voice.core.speech.HearingNow
 import dev.kuntal.cockpit.voice.core.speech.HearingStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -95,12 +96,10 @@ internal fun WakePage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(
     // Meg's ears (backlog 0): listed only once team speech's recogniser choice is in the build (Built.HEARING), so it is never a
     // switch that does nothing. Best is the default (the owner's decision): it sends the audio of a turn over the network.
     if (Built.HEARING) {
-        val refused by HearingStatus.refused.collectAsState()
-        val where = when {
-            !ApiKeys.has(ApiKey.ElevenLabs) -> "Best (online) isn't in this version: the phone hears her"      // no developer words on the car screen
-            refused && s.hearing == Hearing.Best -> "ElevenLabs refused the key: the phone listens for now"
-            else -> "Best sends what the mic hears after Hey Meg to ElevenLabs"
-        }
+        // Looked at again while the page is open: the internet comes and goes, and the line says what is true now.
+        LaunchedEffect(s.hearing) { while (true) { HearingStatus.look(); delay(LOOK_MS) } }
+        val now by HearingStatus.now.collectAsState()
+        val where = if (ApiKeys.has(ApiKey.ElevenLabs)) now.line else HearingNow.NoKey.line
         SettingRow(X, y + HEARING_GAP, "Hearing", where, last = true) {
             Chips(Hearing.entries, s.hearing, { it.label }) { v -> HearingStatus.chosenAnew(); set { it.copy(hearing = v) } }
         }
@@ -318,6 +317,7 @@ private const val NOTES_Y = 150
 private const val WAKE_LIST_Y = 150
 private const val WAKE_ROW = 72
 private const val HEARING_GAP = 60
+private const val LOOK_MS = 2_000L
 private const val SERVICES_Y = VOICE_Y + VOICE_H + 236
 private const val SERVICE_ROW = 34              // four rows: the three services and "Over other apps"
 private const val METER_X = 568

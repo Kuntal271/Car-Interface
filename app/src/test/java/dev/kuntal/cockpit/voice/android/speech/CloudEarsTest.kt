@@ -100,6 +100,30 @@ class CloudEarsTest {
         }
     }
 
+    /** A voice, then real quiet: the words the service already gave are the sentence, and it is not asked once more. Not so over noise. */
+    @Test fun plainQuietEndsTheSentenceWithoutAskingAgain() {
+        fun requests(after: Int): Int {
+            ends.clear()
+            val mic = object : Mic {
+                @Volatile private var closed = false
+                private var at = 0
+                override fun read(buf: ShortArray): Int {
+                    if (closed) return 0
+                    Thread.sleep(2)
+                    for (i in buf.indices) { buf[i] = (if (at / 16 < 1_000) 6_000 else after).let { if (at / 20 % 2 == 0) it else -it }.toShort(); at++ }
+                    return buf.size
+                }
+                override fun close() { closed = true }
+            }
+            val scribe = FakeScribe(Transcript("Call Ananya", 760), Transcript("Call Ananya.", 1_000))
+            listen(scribe, mic)
+            untilOver()
+            assertEquals(listOf("done: Call Ananya."), ends)
+            return scribe.sizes.size
+        }
+        assertTrue("quiet needs fewer requests than noise", requests(after = 20) < requests(after = 5_000))
+    }
+
     @Test fun nobodySpeakingEndsWithNothing() {
         listen(FakeScribe(Transcript("", 0)))
         untilOver()

@@ -32,6 +32,8 @@ data class GeoFix(
     val atMs: Long? = null,
     /** From a mock location provider (a test drive, a GPS simulator): such a trip teaches nothing about real arrival times. */
     val mock: Boolean = false,
+    /** How far off it may be, in metres (Android's 68% radius); null when the GPS does not say. */
+    val accuracyM: Float? = null,
 ) {
     val at: LatLon get() = LatLon(lat, lon)
 

@@ -270,3 +270,11 @@ missed; the 10 s after it are then not held). Google Maps' distance is read from
 
 Not verified: on a unit. Meg's refusal is still the generic fuel-log failure line and she cannot ask about a jump: the reason is in
 `FuelLogged`, the words are team meg's.
+
+## The speed reminder takes the number said
+
+- `DrivingChoices.speedLimits(u)`: every limit the driver may set, as stored km/h: every 10 from 40 to 140 km/h, or every 5 from
+  25 to 85 mph (stored as their km/h, read back as the same mph). The one list: `cleanSpeed` (so `sanitized`, old, damaged and
+  copied files) keeps any of them and sends anything else to Off; team meg's PrefTalk is to read it too.
+- Settings > Driving keeps its five chips; a limit that is not one (90) takes the nearest chip's place, chosen (`speedChips`).
+- Tests: `SpeedLimitsTest` (5, the page at 1280x800) and `SpeedLimitsPhoneTest` (the same on the S24's window).

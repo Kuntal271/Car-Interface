@@ -138,6 +138,13 @@ interface MegNavigator {
     fun abandon() = Unit
     /** What came of the last stop asked for on the way (item 14): added with its minutes, or why not; null before any. */
     val stopNote: dev.kuntal.cockpit.data.StopNote? get() = null
+
+    /** "Set this as home": where the car stands saved as Home or Work (team maps, [dev.kuntal.cockpit.data.PlaceBook.saveHere]). */
+    fun saveHere(
+        kind: dev.kuntal.cockpit.data.SavedKind, replace: Boolean = false, done: (dev.kuntal.cockpit.data.SaveHere) -> Unit,
+    ): dev.kuntal.cockpit.data.SaveWait { done(dev.kuntal.cockpit.data.SaveHere.NotHere); return dev.kuntal.cockpit.data.SaveWait.DONE }
+    /** The place saved as [kind] now, or null; "set this as home" asks before replacing it. Main thread; never builds the map. */
+    fun saved(kind: dev.kuntal.cockpit.data.SavedKind): dev.kuntal.cockpit.data.Destination? = null
     /** Whether a route is running right now: true, false, or null when the map cannot tell. A false clears Meg's own idea of the trip. */
     val active: Boolean? get() = null
     /** The route it is guiding now (next turn, time and distance left), or null when none is. */
@@ -251,6 +258,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private var reasks = 0                     // how often this question was asked again: talk that is no answer must not loop it
     private var answeredQ: Question? = null    // the question the words being planned answer; null for a fresh command
     private var asked = ""                     // what she asked last, shown above the cards while she listens for the answer
+    private val hearingTalk = dev.kuntal.cockpit.voice.core.speech.HearingTalk()
     private var followUps = 0                  // chat replies in a row that reopened the mic by themselves
     private var chatAsked = false              // her chat asked the driver something: what comes next is the answer
     private var listenUntil = 0L               // the latest a listen may run, partials or not
@@ -454,15 +462,20 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private fun missed(code: Int) {
         val quiet = code == SpeechRecognizer.ERROR_NO_MATCH || code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
         val asked = ReplyGate.asksAgain(byVoice, answering = question != null || chatAsked)
+        if (code == Ears.NO_LANGUAGE) {
+            val says = hearingTalk.noLanguage(questionLang, asked)
+            if (says != null) life.finishWith("", says, questionLang, keep = false) else life.close()
+            return
+        }
         when {
             // A wake by voice that heard nothing usable was most likely not for her: no "I couldn't hear you" out of the blue.
             !asked && code != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> life.close()
             quiet && misses == 0 -> {
                 misses++
-                val r = Replies(questionLang)
-                life.show(MegUi.Speaking("", r.didntCatch()))
+                val says = hearingTalk.didntCatch(Replies(questionLang).didntCatch(), questionLang)
+                life.show(MegUi.Speaking("", says))
                 val t = life.turn                                    // a cancel or barge-in while she says it must not reopen the mic
-                life.speaker.speak(r.didntCatch(), questionLang, Mood.Sorry) { life.main.post { if (t == life.turn) begin(answering = true) } }
+                life.speaker.speak(says, questionLang, Mood.Sorry) { life.main.post { if (t == life.turn) begin(answering = true) } }
             }
             quiet -> life.close()
             code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->

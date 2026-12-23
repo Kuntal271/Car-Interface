@@ -10,6 +10,7 @@ import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.Hearing
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.voice.android.Ears
+import dev.kuntal.cockpit.voice.core.speech.HearingNow
 import dev.kuntal.cockpit.voice.core.speech.HearingStatus
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,7 +38,11 @@ class BestEarsTest {
         var listens = 0
         var says = "phone heard"
         var stops = 0
-        override fun listen(onPartial: (String) -> Unit, onFinal: (String) -> Unit, onError: (Int) -> Unit) { listens++; onFinal(says) }
+        var fails: Int? = null
+        override fun listen(onPartial: (String) -> Unit, onFinal: (String) -> Unit, onError: (Int) -> Unit) {
+            listens++
+            fails?.let(onError) ?: onFinal(says)
+        }
         override fun stop() { stops++ }
     }
 
@@ -50,9 +55,13 @@ class BestEarsTest {
     private val main = LinkedBlockingQueue<Runnable>()
     private val phone = FakePhone()
     private var ready = true
+    private var chosen = true
+    private var left = true
     private var clock = 0L
     private var micWorks = true
-    private val ears = BestEars(phone, CloudEars(scribe, MicBaton::take, { if (micWorks) OpenMic(FakeMic()) else null }, { main.put(it) }), { ready }, { clock })
+    private val ears = BestEars(phone, CloudEars(scribe, MicBaton::take, { if (micWorks) OpenMic(FakeMic()) else null }, { main.put(it) }), { resting ->
+        HearingNow.of(chosen = chosen, key = true, refused = HearingStatus.refused.value, internet = ready, left = left, resting = resting)
+    }, { ready }, { clock })
     private val heard = mutableListOf<String>()
 
     private fun listen(): String {
@@ -99,6 +108,43 @@ class BestEarsTest {
         assertEquals("phone heard", listen())
         clock = BestEars.REST_NETWORK_MS
         assertEquals("next song", listen())
+    }
+
+    /** Settings > Hearing at each of these moments, looked at without anyone speaking. */
+    @Test fun saysWhoListensNowAndWhy() {
+        fun now() = HearingStatus.run { look(); now.value }
+        assertEquals(HearingNow.Online, now())
+        ready = false
+        assertEquals(HearingNow.NoInternet, now())
+        ready = true; left = false
+        assertEquals(HearingNow.UsedUp, now())
+        assertEquals("phone heard", listen())
+        left = true; chosen = false
+        assertEquals(HearingNow.PhoneChosen, now())
+        chosen = true
+        answer = { throw IOException("reset") }
+        listen()
+        assertEquals("she says so while it rests", HearingNow.Unreachable, now())
+        clock = BestEars.REST_NETWORK_MS
+        assertEquals("and stops saying it by herself", HearingNow.Online, now())
+        answer = { throw KeyRefused("http 401") }
+        listen()
+        assertEquals(HearingNow.Refused, now())
+    }
+
+    @Test fun thePhoneWithoutItsLanguageIsToldFromSilence() {
+        ready = false
+        listOf(12, 13, SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT).forEach {
+            phone.fails = it
+            assertEquals("$it with no internet", "error ${Ears.NO_LANGUAGE}", listen())
+        }
+        phone.fails = SpeechRecognizer.ERROR_NO_MATCH
+        assertEquals("silence is silence", "error ${SpeechRecognizer.ERROR_NO_MATCH}", listen())
+        ready = true; chosen = false
+        phone.fails = SpeechRecognizer.ERROR_NETWORK
+        assertEquals("a bad moment online is no missing language", "error ${SpeechRecognizer.ERROR_NETWORK}", listen())
+        phone.fails = 13
+        assertEquals("error ${Ears.NO_LANGUAGE}", listen())
     }
 
     /** Nothing is sent with a key that was refused, however long ago, until the driver chooses again. */

@@ -80,9 +80,9 @@ Transcribe (live, several languages at once) both look worth a test, and both ne
 With "Best": the sound from the wake phrase to the end of the sentence, to ElevenLabs. Nothing is sent
 before the wake is confirmed. The sound then sent starts where the wake phrase starts, by the timed words of the recogniser on the unit
 (at most 0.1 s earlier). It starts at the phrase and not after it because the end is found up to 0.14 s late, which would clip "volume" in
-"Hey Meg volume up". A wake that recogniser did not write out itself (the phrase said twice) sends the last 1.6 s, which can hold up to about
+"Hey Meg volume up". When neither check on the unit can say where the phrase starts, the last 1.6 s go, which can hold up to about
 half a second of talk from before. After a key, a tap or her own question it starts when she
-listens. 
+listens. After a chat answer she listens again by herself, up to twice in a row: that sound goes too, 6 s if nobody speaks.
 
 A wake by mistake sends **at most 2.9 s, usually about 2.4 s, in one piece**: the sound begins with the wake phrase, so when the first answer
 holds no wake phrase and no command, she was not called, and nothing more goes out. (Before 23 December it was up to 27 s with people
@@ -149,6 +149,33 @@ Not tried here, as they need a real microphone: Android's noise suppressor and e
 
 **Next:** record the owner saying "Hey Meg" 20 times in the car (kept on the phone), and count again. If it is still short, a wake model
 trained for this phrase (openWakeWord) is the real answer; the loud-car numbers above say this one will not get there.
+
+## Round 3: quicker, and she says which ears she has
+
+**Quicker without waiting less.** The last request of a sentence only asked whether anybody was still talking. The unit can often tell that
+itself: when everything since the last word is at least 15 dB softer than the voice before it (`Hush`), the words already received are the
+sentence. Over a louder road it cannot tell, and the service is asked as before. Replayed on the same recorded answers and their sound, with no
+paid call (final text after the last word, middle / 95 %):
+
+| | before | now |
+|---|---|---|
+| a name or free words, quiet (70 clips) | 1.75 s / 2.32 s | **1.35 s / 1.50 s** |
+| a name or free words, all levels (202 clips) | 1.77 s / 2.52 s | 1.71 s / 2.47 s |
+| with a pause in it (22 clips, 1.4 s wait) | 1.75 s / 2.05 s | 1.36 s / 2.05 s |
+| sure commands (89) | 0.83 s / 1.39 s | the same |
+
+At +10 dB it stays 1.73 s and at +3 dB 1.85 s: there the sound is never plainly quiet. None of the 32 sentences with a pause was cut, and no ordinary one. The gain is for a
+quiet car; in a test with 76 sentences that went on after 1 s, with noise 10, 15 and 20 dB under the voice and without, a fifth of a second of new
+talk was never taken for quiet. **The bar of 1.0 s is not met for these sentences and will not be without cutting people off:** 1.4 s is
+the wait itself, and the owner complained when it was shorter. An earlier extra request for sure commands was tried and made them slower (0.92 s).
+
+**She says which ears she has.** Settings > Wake phrases > Hearing shows what is true now (`HearingNow`), looked at every 2 s while the page is
+open: online, no internet, today's listening used up (until midnight where the car is; it was midnight in Greenwich), the service not answering, the key refused.
+She does not bring it up. After a miss on the phone's recogniser she adds one short reason, once each time the phone takes over.
+
+**No speech language on the phone.** When the phone's recogniser has none, she says so and where to add it, the first time after "Hey Meg" and
+whenever she is called by hand. Android 12 and later report it. On Android 11, or from a recogniser that does not, a network error with no internet is taken to
+mean it. The way there is given as a search in the phone's Settings, because the menu differs by maker; it was not checked on a phone.
 
 ## Against the product manager's bar (BACKLOG item 0)
 
