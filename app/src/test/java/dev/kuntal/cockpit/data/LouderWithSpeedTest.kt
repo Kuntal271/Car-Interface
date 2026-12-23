@@ -171,4 +171,15 @@ class LouderWithSpeedTest {
         u.drive(0.0, 20)
         assertEquals("then exactly the driver's level", 12, u.level)
     }
+
+    @Test fun `after a restart on the motorway the kept base wins over start-up volume (qa-monkey 24)`() {
+        val kept = Kept()
+        var level = 10
+        var t = 0L
+        val first = LouderWithSpeed(kept)
+        repeat(25) { t += 1_000; first.tick(LouderWithSpeed.In(SpeedVolume.High, if (it == 0) 0.0 else 120.0, level, 30, false, false, t))?.let { v -> level = v } }
+        val again = LouderWithSpeed(kept)                // a new process, still on the motorway
+        assertTrue("raised music on record: start-up volume must wait", again.boostOnRecord(level))
+        assertTrue(!again.boostOnRecord(level - 1))      // the driver changed it meanwhile: start-up volume may apply
+    }
 }
