@@ -12,7 +12,7 @@ object CockpitPhrases {
     private const val OFF = "off band bandh"
     private const val ON = "on chalu start enable activate"
     private const val SHOW = "open show kholo khol dikhao view see"
-    private const val COLOURS = "mode colour look"
+    private const val COLOURS = "mode colour look rang"
     private const val MAP = "map maps"
     private const val GUIDE = "voice sound guidance awaaz spoken"
     private const val LAST = "last latest previous pichli pichla pichle aakhri akhri"

@@ -95,13 +95,13 @@ internal object PrefRules {
     private val NOT_ALONE = WordRule.words("bar km mile c f sim demo")
     private val NEG = WordRule.words("dont don never not mat nahi nahin no")
     private val TURN_ON = WordRule.words(
-        "on chalu chaalu start shuru enable show dikhao dikha open kholo use want chahiye record wake bring lagao laga daal daalo",
+        "on chalu chaalu chala chalao start shuru enable show dikhao dikha open kholo use want chahiye record wake bring lagao laga daal daalo",
     )
     private val UP = WordRule.words("raise increase up higher badhao badha zyada more upar louder")
     private val DOWN = WordRule.words("lower decrease reduce down kam ghatao ghata less quieter neeche")
     private val STEPS = UP + DOWN
     private val BESIDE: Set<String> by lazy { FILLER + NEG + TURN_ON }
-    private val SETS = WordRule.words("switch change use set make turn laga lagao karo kar kardo rakho chahiye want")
+    private val SETS = WordRule.words("chala chalao switch change use set make turn laga lagao karo kar kardo rakho chahiye want")
     private val FILLER = WordRule.words(
         "the a an my our your this that it its please ko ka ki ke se pe par mein me main to of for in at on into as by with over na yaar " +
             "karo kar kardo do de dena dijiye kijiye karna rakho rakh wala wali wale waali i just now abhi bhi wapas back again can you could " +
@@ -185,7 +185,8 @@ internal object PrefSaid {
         fun times(by: Int) { part = maxOf(part, 1) * by + (if (half) by / 2 else 0); half = false }
         fun thousands() { total += maxOf(part, 1) * THOUSAND_ + (if (half) THOUSAND_ / 2 else 0); part = 0; half = false }
         fun end(out: MutableList<String>) {
-            if (open) out += (total + part).toString()
+            if (!open) return                                        // "sadhe" waits for its figure
+            out += (total + part).toString()
             total = 0; part = 0; open = false; half = false
         }
     }

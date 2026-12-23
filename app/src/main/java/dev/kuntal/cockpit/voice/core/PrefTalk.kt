@@ -167,9 +167,9 @@ object PrefTable {
                 opt(SourceKind.ObdBluetooth.name, "the Bluetooth adapter", "bluetooth adapter", "bluetooth obd", "bluetooth", "obd over bluetooth"),
                 // "simulator off" (the quick panel's Simulator tile): back to the adapter last used
                 opt(ADAPTER, "the adapter", "simulator off", "simulator band", "stop simulator", "simulator hatao", "real car",
-                    "real data")),
+                    "real data", "simulator bahar")),
             { it.source.name }, { s, id -> s.copy(source = if (id == ADAPTER) s.lastObd else SourceKind.valueOf(id)) }, carOnly = true,
-            also = "connect adapter obd use over", loose = setOf("simulator")),
+            also = "connect adapter obd use over se aao asli bahar", loose = setOf("simulator")),
         switch("demo", "demo data", listOf("demo data", "demo mode", "mock data"), carOnly = true, get = { it.demoData }, set = { s,
             v -> s.copy(demoData = v) }),
         PrefSpec("redline", listOf("redline", "red line", "redline rpm"), "the redline", numbers(REDLINE_MIN..RPM_MAX step RPM_STEP, "rpm"),
@@ -232,7 +232,7 @@ private fun extraEngineWords(e: EngineStyle): List<String> = when (e) {
 
 /** Word handling shared by the table and the parser: lower case, letters and digits only, single spaces. */
 object PrefWords {
-    private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
+    private val NOT_WORD = Regex("[^\\p{L}\\p{M}\\p{N}]+")           // p{M}: Devanagari vowel signs are part of a word (qa-voice v58)
     fun norm(s: String): String = if (clean(s)) s else s.lowercase().replace(NOT_WORD, " ").trim()
 
     /** Most sentences come normalised already: small letters and digits, one space between words. */
