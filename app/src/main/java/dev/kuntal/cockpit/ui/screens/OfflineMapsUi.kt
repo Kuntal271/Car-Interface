@@ -99,7 +99,23 @@ internal fun OfflineMapsPage() = Box(Modifier.fillMaxSize()) {
         Modifier.at(PAGE_X, AREAS_Y).width(PAGE_W.dp), maxLines = 2)
     if (areas.isEmpty()) { Txt("Nothing kept yet.", 21, 26, p.text, Modifier.at(PAGE_X, AREAS_Y + 70)); return@Box }
     var armed by remember { mutableStateOf<Long?>(null) }
-    areas.take(MAX_ROWS).forEachIndexed { i, a -> AreaRow(a, PAGE_Y + ROW_H * i, armed == a.id, keeper) { armed = if (armed == a.id) null else a.id } }
+    var mobileAsked by remember { mutableStateOf<Long?>(null) }
+    // five rows a page: with more kept, "N more ›" pages on (and "‹ First" back), so every area can be seen and deleted
+    var page by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val pages = (areas.size + MAX_ROWS - 1) / MAX_ROWS
+    if (page >= pages) page = 0
+    areas.drop(page * MAX_ROWS).take(MAX_ROWS).forEachIndexed { i, a ->
+        val resume = {
+            if (mobileAsked == a.id) { keeper.resume(a.id, useMobile = true); mobileAsked = null }
+            else if (!keeper.resume(a.id)) mobileAsked = a.id          // on mobile data: asked first, never spent unasked
+        }
+        AreaRow(a, PAGE_Y + ROW_H * i, armed == a.id, mobileAsked == a.id, resume, { keeper.delete(a.id) }) { armed = if (armed == a.id) null else a.id }
+    }
+    if (pages > 1) {
+        val left = areas.size - (page + 1) * MAX_ROWS
+        val label = if (left > 0) "$left more \u203A" else "\u2039 First"
+        PillBtn(PAGE_X + PAGE_W - MORE_W, PAGE_Y + ROW_H * MAX_ROWS + 8, MORE_W, label, { page = if (left > 0) page + 1 else 0 }, h = 52, size = 19)
+    }
 }
 
 /**
@@ -130,16 +146,20 @@ private fun DriveTimesRow() = Box(Modifier.fillMaxSize()) {
 }
 
 @Composable
-private fun AreaRow(a: OfflineArea, y: Int, armed: Boolean, keeper: OfflineKeeper, arm: () -> Unit) = Box(Modifier.fillMaxSize()) {
+private fun AreaRow(
+    a: OfflineArea, y: Int, armed: Boolean, mobileAsked: Boolean, resume: () -> Unit, delete: () -> Unit, arm: () -> Unit,
+) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     val warn = a.state == AreaState.Failed || a.state == AreaState.FullDisk || a.state == AreaState.TooBig
     Txt(a.name, 21, 26, p.text, Modifier.at(PAGE_X, y + 8).width(420.dp), weight = FontWeight.SemiBold, maxLines = 1)
     Txt(OfflineWords.line(a) + " \u00B7 " + DATE.format(Instant.ofEpochMilli(a.savedMs)), 18, 22, if (warn) p.warn else p.dim,
         Modifier.at(PAGE_X, y + 38).width(460.dp), maxLines = 1)
-    if (a.state == AreaState.Paused || a.state == AreaState.Failed) PillBtn(PAGE_X + 470, y + 8, 110, "Resume", { keeper.resume(a.id) }, h = 52, size = 19)
+    // a download stopped by a full storage can go on once room is made, as a paused or failed one can
+    val canGoOn = a.state == AreaState.Paused || a.state == AreaState.Failed || a.state == AreaState.FullDisk
+    if (canGoOn) PillBtn(PAGE_X + 470, y + 8, 110, if (mobileAsked) "Use data" else "Resume", resume, h = 52, size = 19, primary = mobileAsked)
     Row(
         Modifier.at(PAGE_X + 590, y + 8).size(118.dp, 52.dp).pill(fill = if (armed) p.warn else androidx.compose.ui.graphics.Color.Transparent, border = p.hair)
-            .tap { if (armed) keeper.delete(a.id) else arm() }.semantics { contentDescription = "Delete ${a.name}" },
+            .tap { if (armed) delete() else arm() }.semantics { contentDescription = "Delete ${a.name}" },
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Ic.Trash, 22, if (armed) p.onWarn else p.text)
@@ -164,3 +184,4 @@ private const val PAGE_Y = AREAS_Y + 60
 private const val ARM_MS = 5_000L
 private const val ROW_H = 84
 private const val MAX_ROWS = 5
+private const val MORE_W = 150

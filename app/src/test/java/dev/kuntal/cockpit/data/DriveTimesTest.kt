@@ -50,11 +50,12 @@ class DriveTimesTest {
 
     @Test fun drivesThatDoNotCount() {
         assertFalse("the simulator", DriveTimes.counts(drive(1.5).copy(simulated = true)))
-        assertFalse("a long stop for tea", DriveTimes.counts(drive(1.5).copy(stoppedS = 900.0)))
-        assertFalse("a stop a third of the drive", DriveTimes.counts(GuidedDrive(tuesday6pm, 600.0, 900.0, stoppedS = 300.0)))
+        assertFalse("a long stop for tea", DriveTimes.counts(drive(1.5).copy(longestStopS = 900.0)))
+        assertFalse("ten minutes in one go is a stop", DriveTimes.counts(drive(1.5).copy(longestStopS = 600.0)))
+        assertTrue("red lights of a minute each are traffic, however many", DriveTimes.counts(drive(2.0).copy(longestStopS = 60.0)))
         assertFalse("routed again far away: another trip", DriveTimes.counts(drive(1.5).copy(rerouteFarM = 5_000.0)))
         assertFalse("too short to tell", DriveTimes.counts(drive(1.5, routerS = 90.0)))
-        assertTrue(DriveTimes.counts(drive(1.5).copy(stoppedS = 60.0, rerouteFarM = 300.0)))
+        assertTrue(DriveTimes.counts(drive(1.5).copy(longestStopS = 60.0, rerouteFarM = 300.0)))
         val book = List(5) { drive(1.5).copy(simulated = true) }
         assertNull("five simulator drives teach nothing", DriveTimes.factor(book, tuesday6pm, zone))
     }
@@ -85,6 +86,15 @@ class DriveTimesTest {
         log.add(drive(1.4, at(19, 18)))
         assertFalse("no stray temporary file after a write", java.io.File(f.path + ".tmp").exists())
         assertEquals(4, FileDriveTimeLog(f, now).all().size)
+    }
+
+    /** A line written before the rule changed (the fourth number was the sum of the stands) still reads, and still counts. */
+    @Test fun anOldLineStillReads() {
+        val f = tmp.newFile("drive-times.tsv")
+        f.writeText("$tuesday6pm\t1200.0\t1800.0\t420.0\t0.0\t0\n")
+        val d = FileDriveTimeLog(f, now).all().single()
+        assertEquals(420.0, d.longestStopS, 0.0)
+        assertTrue(DriveTimes.counts(d))
     }
 
     /** The file is never read or written on the caller's thread: the log hands every file job to its own. */
