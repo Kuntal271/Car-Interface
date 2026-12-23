@@ -71,7 +71,8 @@ object TripPhrases {
             "how far$STILL", "how far(?: is it| to go| left| away| more| is it now| are we| till there| to destination| to the destination)",
             "how much (?:distance|further|farther)(?: is)?(?: left| to go| remaining| more)?", "distance left",
             "(?:how many )?(?:km|kilometers|kilometres) (?:more|to go)",
-            "(?:aur )?kitna door(?: hai| bacha hai| aur| reh gaya| hai abhi)?", "(?:aur )?kitni door(?: hai)?", "kitni doori(?: hai| bachi hai)?",
+            "(?:aur )?kitna door(?: hai| bacha hai| aur| reh gaya| hai abhi)?",
+            "(?:aur )?kitni door(?: hai| reh gaya| reh gayi| reh gaya hai| bacha hai| baaki hai)?", "kitni doori(?: hai| bachi hai)?",
             "(?:aur )?कितना दूर(?: है)?",
         ) to TripQuestion.DistanceLeft,
         rx(

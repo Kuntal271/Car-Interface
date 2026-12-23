@@ -102,6 +102,10 @@ class MegDailyTest {
             val g = guided?.takeIf { it.stops.isNotEmpty() } ?: return false
             guided = g.copy(stops = if (next) g.stops.drop(1) else g.stops.dropLast(1)); did += "unstop $next"; return true
         }
+        override fun removeStopAt(index: Int): Boolean {
+            val g = guided?.takeIf { index in it.stops.indices } ?: return false
+            guided = g.copy(stops = g.stops.filterIndexed { i, _ -> i != index }); did += "unstop at $index"; return true
+        }
         override fun navigate(destination: String, stops: List<String>, answer: (Boolean) -> Unit): Boolean {
             if ((stops.isNotEmpty() && !takesStops) || destination.isBlank()) return false
             if (stops.isNotEmpty()) did += "stops $stops"
@@ -695,6 +699,25 @@ class MegDailyTest {
         say("reset the trip meter"); done()
         assertEquals("Trip meter reset.", answer("haan"))
         assertTrue(dev.kuntal.cockpit.data.TripResets.a.getAndSet(false))
+    }
+
+    /** qa-voice 72: a stop taken off by its name, or all of them; and 76: recent places forgotten after a yes. */
+    @Test fun stopsOffByNameOrAllAndRecentPlacesForgotten() {
+        val map = h.map!!.apply { guided = dev.kuntal.cockpit.voice.core.NavSession("Airport", "Airport", listOf("HP Petrol", "Cafe Coffee Day", "SBI ATM")) }
+        assertEquals("Okay, Cafe Coffee Day is off the route.", say("drop the coffee stop")); over()
+        assertEquals(listOf("HP Petrol", "SBI ATM"), map.guided!!.stops)
+        assertEquals("Okay, all 2 stops are off the route.", say("remove all the stops")); over()
+        assertEquals(emptyList<String>(), map.guided!!.stops)
+        assertEquals("Route mein koi stop nahi hai.", say("petrol pump wala stop hata do")); over()
+        meg.navLog.add(dev.kuntal.cockpit.data.NavStart(System.currentTimeMillis(), "hebbal", "Hebbal"))
+        val kept = meg.navLog.all().size
+        assertEquals("Forget the places you've driven to? Home and Office stay saved.", say("clear my recent places")); done()
+        answer("no"); over()
+        assertEquals("a no forgets nothing", kept, meg.navLog.all().size)
+        say("clear my recent places"); done()
+        assertEquals("Done, the places you've driven to are forgotten.", answer("yes")); over()
+        assertEquals(0, meg.navLog.all().size)
+        assertNoChat()
     }
 
     /** Round 3, B: "set this as home" saves where the car stands; one saved already is replaced only after a yes. */

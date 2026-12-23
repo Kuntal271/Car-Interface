@@ -31,7 +31,8 @@ object ReminderPhrases {
     }
 
     private val LIST = Regex("^(?:what are|what s|whats|show|show me|tell me|read|list)(?: all)? (?:my |the )?reminders(?: please)?$|" +
-        "^(?:do i have|have i got|are there) any reminders$|^(?:any|my) reminders$|^(?:mere |meri )?reminders?(?: kya hain| kya hai| batao| dikhao)$")
+        "^(?:do i have|have i got|are there) any reminders$|^(?:what|which) reminders (?:do i have|have i got|are (?:set|there|on))$|" +
+        "^(?:any|my) reminders$|^(?:mere |meri )?reminders?(?: kya hain| kya hai| batao| dikhao)$")
     private val CANCEL = Regex("^(?:cancel|delete|remove|clear|forget)(?: all)? (?:my |the |that |this )?(.*?) ?reminders?(?: one)?$|" +
         "^(?:cancel|delete|remove|forget) the (.+?) one$|^(.*?) ?(?:wala )?reminders? (?:cancel|hatao|hata do|band|delete) ?(?:karo|kar do)?$")
     private val SNOOZE = Regex("^(?:snooze(?: it| that)?(?: for)?|remind me again(?: in)?|again in|phir se yaad dilana|yaad dilana phir)(?: (.+?))?$|" +

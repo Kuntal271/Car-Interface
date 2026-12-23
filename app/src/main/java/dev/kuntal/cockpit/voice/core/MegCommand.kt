@@ -54,7 +54,9 @@ sealed interface MegCommand {
     /** Add a stop on the active route ("petrol pump", "ATM"). */
     data class AddStop(val query: String) : MegCommand
     /** "Remove the stop", "agla stop hatao": a stop off the active route, the next one ([next]) or the last added (team meg, for maps). */
-    data class RemoveStop(val next: Boolean = true) : MegCommand
+    data class RemoveStop(val next: Boolean = true, val name: String? = null, val all: Boolean = false) : MegCommand
+    /** "Clear my recent places": the places driven to forgotten, after a yes ([confirmed]); Home and Work stay. */
+    data class ForgetRecents(val confirmed: Boolean = false) : MegCommand
     /** "Set this as home", "yahi mera office hai": where the car stands saved as [kind]; [replace] once the driver said yes. */
     data class SaveHere(val kind: dev.kuntal.cockpit.data.SavedKind, val replace: Boolean = false) : MegCommand
     data object StopNavigation : MegCommand

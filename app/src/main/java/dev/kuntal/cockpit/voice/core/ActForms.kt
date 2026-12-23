@@ -22,7 +22,9 @@ object ActForms {
         ActForm("navigate", "navigate to <place>", "navigate to Indiranagar metro"),
         ActForm("home", "take me home", "take me home"),
         ActForm("add_stop", "add a stop at <place>", "add a stop at Starbucks", "only while navigating"),
-        ActForm("remove_stop", "remove the next stop | remove the last stop", "remove the next stop", "only while navigating"),
+        ActForm("remove_stop", "remove the next stop | remove the last stop | remove the <name> stop | remove all stops", "remove the next stop",
+            "only while navigating"),
+        ActForm("forget_recents", "forget my recent places", "forget my recent places", "the places driven to; she asks first; Home and Office stay"),
         ActForm("save_here", "set this as home | set this as office", "set this as home",
             "saves where the car stands now on Cockpit's map; she asks before replacing one saved"),
         ActForm("stop_nav", "stop navigation", "stop navigation"),
@@ -97,7 +99,7 @@ object ActForms {
      */
     fun of(c: MegCommand): String? = when (c) {
         is MegCommand.Navigate, is MegCommand.AddStop, MegCommand.StopNavigation, is MegCommand.FindNearby, is MegCommand.RemoveStop,
-        is MegCommand.SaveHere -> route(c)
+        is MegCommand.SaveHere, is MegCommand.ForgetRecents -> route(c)
         is MegCommand.PlayMusic, is MegCommand.PlayOnYouTube, is MegCommand.Media, is MegCommand.Control, is MegCommand.Volume,
         is MegCommand.Mute -> music(c)
         is MegCommand.Call, is MegCommand.Message -> if (c is MegCommand.Call) "call" else "message"
@@ -134,6 +136,7 @@ object ActForms {
         is MegCommand.AddStop -> "add_stop"
         is MegCommand.RemoveStop -> "remove_stop"
         is MegCommand.SaveHere -> "save_here"
+        is MegCommand.ForgetRecents -> "forget_recents"
         is MegCommand.FindNearby -> "find_nearby"
         else -> "stop_nav"
     }

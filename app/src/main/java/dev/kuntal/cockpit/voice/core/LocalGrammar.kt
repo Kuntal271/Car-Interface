@@ -36,7 +36,8 @@ object LocalGrammar {
     }
 
     /** What was refused is not done, whatever rule would have taken it ([Negation]); what was corrected is not done as first said. */
-    private fun rules(s: String): MegCommand? {
+    private fun rules(said: String): MegCommand? {
+        val s = LoosePhrases.reword(said)
         if (Negation.refuses(s)) return allRules(s)?.takeIf(Negation::meansIt)
         val meant = Correction.of(s, ::single)
         return if (meant != null) meant.command else allRules(s)
@@ -51,7 +52,7 @@ object LocalGrammar {
         // The fill-up and service logs read words anywhere in the sentence, so "filled 30 litres and then navigate to the office"
         // was one fill-up and the navigation was dropped. For those two, a split into several commands wins when there is one.
         if (c is MegCommand.LogFuel || c is MegCommand.MarkServiced || c is MarkServicedOn) return multi(s) ?: c
-        return c ?: multi(s) ?: AppPhrases.parse(s, places(s)) ?: MemoryPhrases.loose(s)
+        return c ?: multi(s) ?: AppPhrases.parse(s, places(s)) ?: MemoryPhrases.loose(s) ?: LoosePhrases.late(s)
     }
 
     /** One command, never split: a part of a several-part request. */
@@ -96,7 +97,7 @@ object LocalGrammar {
     /** Commands about the car and the player, tried first: their phrases are fixed and must never become a search. */
     private fun controls(s: String): MegCommand? =
         CANCEL(s) ?: prefs(s) ?:
-            spelled(s, ::stopNavigation) ?: addStop(s) ?: spelled(s, VolumePhrases::parse) ?: spelled(s, ::media) ?: control(s) ?:
+            spelled(s, ::stopNavigation) ?: addStop(s) ?: LoosePhrases.early(s) ?: spelled(s, VolumePhrases::parse) ?: spelled(s, ::media) ?: control(s) ?:
             showApp(s) ?: talk(s) ?: goHome(s) ?: if (s.length > LONGEST_CONTROL) null else openScreen(s) ?: cockpitCommand(s)
 
     /** A control is short: a whole story read out (or a passenger's chatter) is not searched for one. */
@@ -571,8 +572,10 @@ private val RX_SET_DESTINATION = Regex("^(?:set|change|update) ")
 private val RX_ASK_DESTINATION = Regex("^(?:(?:set|change|update|enter|choose|pick|add) (?:the |my |a |our |new |a new )?(?:destination|location)|" +
     "(?:set|start) (?:the |a )?(?:navigation|route)|navigate|navigation|start navigating|where to|take me somewhere|" +
     "(?:destination|मंज़िल|manzil) (?:set karo|set kar do|batati hoon|सेट करो)|kahan chalna hai|kahin chalo)$")
-private val RX_NAVIGATE_HI = Regex("^(?:mujhe |humein |hume |मुझे )?(.+?) (?:tak |ko |को |तक )?(?:chalo|chaliye|chalte hain|le chalo|" +
-    "le chalo na|jaana hai|jana hai|jaana he|ka rasta dikhao|ka raasta dikhao|ka rasta|ka raasta|navigate karo|ki taraf chalo|चलो|ले चलो|जाना है)$")
+private val RX_NAVIGATE_HI = Regex("^(?:mujhe |humein |hume |मुझे )?(?:gaadi |gadi |car )?(.+?) (?:tak |ko |को |तक )?(?:chalo|chaliye|chalte hain|le chalo|" +
+    "le chalo na|jaana hai|jana hai|jaana he|ka rasta dikhao|ka raasta dikhao|ka rasta|ka raasta|navigate karo|ki taraf chalo|चलो|ले चलो|जाना है|" +
+    "pahunchna hai|pahuchna hai|pohochna hai|jaana hai rasta dikhao|jana hai rasta dikhao|jaana hai route dikhao|ka rasta laga do|" +
+    "ka raasta laga do|ka route laga do|ki taraf le lo|ki taraf le chalo|ki taraf le jao|ki taraf chalao|tak le lo|tak le jao)$")
 private val RX_DESTINATION = Regex("^(?:destination|मंज़िल) (.+?)(?: set karo| set kar do| rakho| सेट करो)?$")
 
 /** Parts of the car people switch on with "chalao" or "chala do", which would otherwise read as a song to play. */

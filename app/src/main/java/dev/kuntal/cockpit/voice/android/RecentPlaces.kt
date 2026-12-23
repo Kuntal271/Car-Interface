@@ -19,8 +19,8 @@ object RecentPlaces {
      * Forgets both, at once: Meg's log empties in memory (so no usual trip is offered from it), and the map's list is removed from its
      * preferences, which the map watches (its list empties on screen).
      */
-    fun forget(ctx: Context) {
-        Meg.get(ctx).navLog.clear()
+    fun forget(ctx: Context, log: dev.kuntal.cockpit.data.FileNavLog = Meg.get(ctx).navLog) {
+        log.clear()
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).commit()
     }
 

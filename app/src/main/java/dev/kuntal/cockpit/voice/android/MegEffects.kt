@@ -32,6 +32,8 @@ class MegEffects(
     private val main: Handler,
     private val memos: FileMemoStore,
     private val host: () -> MegHost?,
+    /** Forgets the places driven to (Settings > Maps' "Forget recent places"). */
+    private val forgetPlaces: () -> Unit = { RecentPlaces.forget(ctx) },
 ) {
     private val launcher = TaskLauncher(ctx)
     /** Settings and Home's layout by voice (team meg). */
@@ -74,7 +76,7 @@ class MegEffects(
         if (e.leavesCockpit) songs.cancel()
         return when (e) {
             is Effect.OpenScreen, is Effect.SetVolume, is Effect.StepVolume, is Effect.Mute, is Effect.Media, is Effect.Control -> cockpit(e, r)
-            is Effect.RemoveStop, is Effect.SaveHere -> onMap(host()?.navigator, e, r)
+            is Effect.RemoveStop, is Effect.SaveHere, Effect.ForgetRecents -> onMap(host()?.navigator, e, r, forgetPlaces)
             is Effect.MarkServiced, is MarkServicedAt, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> record(e, r)
             is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
             is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
@@ -278,11 +280,23 @@ private fun screenSetting(ctx: Context, e: Effect, s: ScreenReplies): String {
 }
 
 /** On the cockpit's own map ([n]): a stop off the route, or where the car stands saved as Home or Work; her words when not done. */
-private fun onMap(n: MegNavigator?, e: Effect, r: Replies): String? = when (e) {
+private fun onMap(n: MegNavigator?, e: Effect, r: Replies, forget: () -> Unit): String? = when (e) {
+    Effect.ForgetRecents -> { forget(); null }
     // not taken off: our map is guiding with none left, or the route is Google Maps', which takes no change from outside
-    is Effect.RemoveStop -> if (n?.removeStop(e.next) == true) null else if (n?.trip != null) r.noStops() else r.stopNotRemoved()
+    is Effect.RemoveStop -> if (taken(n, e)) null else if (n?.trip != null) r.noStops() else r.stopNotRemoved()
     // with no map, or no fix good enough, she says why and nothing is saved
     is Effect.SaveHere -> dev.kuntal.cockpit.voice.core.SaveHereReplies(r.lang)
         .say(n?.saveHere(e.kind, e.replace) ?: dev.kuntal.cockpit.data.SaveHere.NotHere, e.kind)
     else -> null
 }
+
+/** The stop or stops [e] names taken off the route by [n]: one at its place, the next or last, or every one in turn. */
+private fun taken(n: MegNavigator?, e: Effect.RemoveStop): Boolean = when {
+    n == null -> false
+    e.all -> generateSequence { n.removeStop(true).takeIf { it } }.take(MAX_STOPS_OFF).count() > 0
+    e.index != null && e.index > 0 -> n.removeStopAt(e.index)
+    else -> n.removeStop(e.next)
+}
+
+/** More than a route can hold ([dev.kuntal.cockpit.voice.core.NavSession.MAX_STOPS]): "remove all" never loops for long. */
+private const val MAX_STOPS_OFF = 16

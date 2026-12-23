@@ -199,6 +199,14 @@ class OpenMapsNavigator(
         return true
     }
 
+    /** Takes the stop at [index] off the route (Meg's "remove the coffee stop"); false when there is none there. */
+    override fun removeStopAt(index: Int): Boolean {
+        val book = nav.value.stops ?: return false
+        if (index !in book.list.value.indices) return false
+        book.remove(index)
+        return true
+    }
+
     /** What came of the last stop asked for: added with its minutes, reached, or why not (Meg's reply). */
     override var stopNote: dev.kuntal.cockpit.data.StopNote? = null
         private set

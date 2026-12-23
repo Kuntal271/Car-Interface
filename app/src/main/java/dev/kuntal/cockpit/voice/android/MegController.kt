@@ -134,6 +134,8 @@ interface MegNavigator {
     fun stop()
     /** Takes the next stop ([next]) or the last added off the route; false when the map cannot (team maps builds it). */
     fun removeStop(next: Boolean): Boolean = false
+    /** Takes the stop at [index] (0: the next) off the route; false when there is none there or the map cannot (team maps). */
+    fun removeStopAt(index: Int): Boolean = false
     /** Drops a look-up or a route still being planned (Meg was closed meanwhile); a route being guided goes on. Team maps implements it. */
     fun abandon() = Unit
     /** What came of the last stop asked for on the way (item 14): added with its minutes, or why not; null before any. */
@@ -232,7 +234,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /** Her notes and the navigations she started (for routines). */
     val memos get() = knows.memos
     val navLog get() = knows.navLog
-    private val effects = MegEffects(ctx, life.main, memos) { host }
+    private val effects = MegEffects(ctx, life.main, memos, { host }) { RecentPlaces.forget(ctx, knows.navLog) }
         .also { e -> e.mapAnswer = { place, found, searched -> maps.answered(place, found, searched) }; e.prefs.onVoice = { life.voices.refresh() } }
     /** A route the cockpit's own map is looking up: her reply waits for its answer. */
     private val maps: MapWait by lazy {

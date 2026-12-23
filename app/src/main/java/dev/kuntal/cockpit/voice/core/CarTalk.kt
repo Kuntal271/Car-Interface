@@ -119,7 +119,7 @@ object CarPhrases {
     private val BEFORE_PRICE = setOf("for", "rs", "inr", "rupees", "paid", "₹")
     private val AFTER_PRICE = setOf("rupees", "rupee", "rs", "rupaye", "rupay", "rupiya", "ka", "ke", "ki", "bucks")
     private val FUEL_WORDS = setOf(
-        "filled", "fill", "filling", "refuelled", "refueled", "refuel", "fuelled", "fueled", "tanked", "topped", "logged", "log",
+        "filled", "fill", "filling", "put", "refuelled", "refueled", "refuel", "fuelled", "fueled", "tanked", "topped", "logged", "log",
         "petrol", "diesel", "fuel", "tank", "bhara", "bharaya", "bharwaya", "bharwaaya", "dala", "daala", "dalwaya", "dalwaaya", "dalaya",
     )
     /** Litres of something else, or litres wanted: not a fill-up. */

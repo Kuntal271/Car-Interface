@@ -26,7 +26,9 @@ sealed interface Effect {
     /** End the route in the cockpit's own map (Google Maps' cannot be ended from outside: then she says so instead). */
     data object EndNavigation : Effect
     /** A stop off the cockpit's own route ([MegNavigator.removeStop]); her words say what came of it. */
-    data class RemoveStop(val next: Boolean) : Effect
+    data class RemoveStop(val next: Boolean, val index: Int? = null, val all: Boolean = false) : Effect
+    /** The places driven to forgotten: Meg's log and the map's recent list (Settings > Maps' "Forget recent places"). */
+    data object ForgetRecents : Effect
     /** Where the car stands saved as [kind] on the cockpit's own map ([MegNavigator.saveHere]); her words say what came of it. */
     data class SaveHere(val kind: dev.kuntal.cockpit.data.SavedKind, val replace: Boolean) : Effect
     /** A reminder kept by the app (MegReminders) and said at [atMs]. */
@@ -201,7 +203,8 @@ object Planner {
             is MegCommand.CancelReminder -> ReminderPlan.cancel(cmd, ctx)
             is MegCommand.SnoozeReminder -> ReminderPlan.snooze(cmd, ctx)
             is MegCommand.SaveHere -> SavePlacePlan.plan(cmd, ctx)
-            is MegCommand.RemoveStop -> ctx.nav?.let { removeStop(it, cmd.next, r) } ?: Outcome.Say(r.noTrip())
+            is MegCommand.RemoveStop -> ctx.nav?.let { StopPick(ctx.lang).remove(it, cmd) } ?: Outcome.Say(r.noTrip())
+            is MegCommand.ForgetRecents -> StopPick(ctx.lang).forgetRecents(cmd)
             is MegCommand.AddStop -> ctx.nav?.let { addStop(it, cmd.query, r) }
                 ?: Outcome.Say(TripReplies(ctx.lang).notMine(ctx.maps()) ?: r.noTrip())
             MegCommand.AskDestination -> Outcome.Ask(r.whereTo(), r.hintWhereTo(), Question.Destination)
@@ -413,13 +416,6 @@ object SpokenNumberType {
 }
 
 /** One number per type, in the order stored (the first mobile, the first office...). */
-/** The next or the last stop off the route; with none left she says so (finding 53), and nothing is done. */
-private fun removeStop(nav: NavSession, next: Boolean, r: Replies): Outcome {
-    if (nav.stops.isEmpty()) return Outcome.Say(r.noStops())
-    val left = if (next) nav.stops.drop(1) else nav.stops.dropLast(1)
-    return Outcome.Done(listOf(Effect.RemoveStop(next)), r.stopRemoved(), nav = nav.copy(stops = left))
-}
-
 fun Contact.byType(): List<PhoneNumber> = numbers.distinctBy { it.type }
 
 fun NumberType.label() = when (this) { NumberType.Mobile -> "Mobile"; NumberType.Work -> "Office"; NumberType.Home -> "Home"; NumberType.Other -> "Other" }
