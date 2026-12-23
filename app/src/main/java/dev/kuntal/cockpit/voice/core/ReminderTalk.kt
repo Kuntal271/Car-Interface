@@ -27,7 +27,7 @@ sealed interface ReminderWhen {
 object ReminderPhrases {
     fun parse(said: String): MegCommand? {
         val s = ReminderWords.figures(said)
-        return list(s) ?: cancel(s) ?: snooze(s) ?: set(s)
+        return DriveReminderPhrases.parse(s) ?: list(s) ?: cancel(s) ?: snooze(s) ?: set(s)
     }
 
     private val LIST = Regex("^(?:what are|what s|whats|show|show me|tell me|read|list)(?: all)? (?:my |the )?reminders(?: please)?$|" +
@@ -67,11 +67,40 @@ object ReminderPhrases {
     const val SNOOZE_MIN = 10
 }
 
+/**
+ * "Remind me when I go over 80", "80 se upar jaun to batana", "remind me to take a break every 2 hours": Settings > Driving's speed and
+ * break reminders (team car), set through the settings' own path, never a timed reminder or a note. A figure that is no choice takes
+ * the nearest one, and her answer names it. "Remind me in 2 hours to take a break" stays a timed reminder.
+ */
+object DriveReminderPhrases {
+    private const val UNIT = "(?: km h| kmph| km per hour| kilometres per hour| kilometers per hour| kmh)?"
+    private val SPEED = Regex("^(?:please )?(?:remind me|tell me|warn me|alert me|let me know|batana)(?: when| if| whenever| jab)(?: i| we)?" +
+        "(?: go| drive| am going| am driving| cross| exceed| hit| reach| go above| go over| goes over| crosses)" +
+        "(?: over| above| past| faster than)? (\\d{2,3})$UNIT$")
+    private val SPEED_HI = Regex("^(?:jab )?(\\d{2,3})$UNIT (?:se )?(?:upar|zyada|paar|cross)(?: jaun| jaaun| jau| jaye| jaaye| ho| karun| karoon)?" +
+        "(?: to| toh)? (?:batana|bata dena|bolna|bol dena|yaad dilana|warn karna|alert karna)$")
+    private val BREAK = Regex("^(?:please )?(?:remind me|tell me)(?: to)? (?:take|have)(?: a)? breaks? every (\\d|an|a) hours?$|" +
+        "^har (\\d) ghante(?: mein| me| pe)? break(?: lene)?(?: ke liye)? (?:yaad dilana|batana)$")
+
+    fun parse(s: String): MegCommand? {
+        (SPEED.matchEntire(s) ?: SPEED_HI.matchEntire(s))?.let { m -> return nearest("speedReminder", m.groupValues[1].toInt()) }
+        val h = BREAK.matchEntire(s)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() } ?: return null
+        return nearest("breakReminder", if (h == "an" || h == "a") 1 else h.toInt())
+    }
+
+    /** The choice nearest [value] among the setting's own (off left out). */
+    private fun nearest(key: String, value: Int): MegCommand? {
+        val ids = PrefTable.of(key)?.options?.mapNotNull { it.id.toIntOrNull() }?.filter { it > 0 } ?: return null
+        return ids.minByOrNull { kotlin.math.abs(it - value) }?.let { MegCommand.SetPref(key, it.toString()) }
+    }
+}
+
 /** Figures, durations and clock times in the words of a reminder, English and Hinglish. */
 object ReminderWords {
     private val ONES = listOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
         "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen").withIndex().associate { (i, w) -> w to i }
-    private val TENS = mapOf("twenty" to 20, "thirty" to 30, "forty" to 40, "fifty" to 50)
+    private val TENS = mapOf("twenty" to 20, "thirty" to 30, "forty" to 40, "fifty" to 50, "sixty" to 60, "seventy" to 70, "eighty" to 80,
+        "ninety" to 90, "hundred" to 100)
     private val HI = mapOf("ek" to 1, "do" to 2, "teen" to 3, "char" to 4, "chaar" to 4, "paanch" to 5, "panch" to 5, "chhe" to 6, "che" to 6,
         "saat" to 7, "aath" to 8, "nau" to 9, "das" to 10, "gyarah" to 11, "barah" to 12, "baarah" to 12, "pandrah" to 15, "bees" to 20,
         "pachchis" to 25, "tees" to 30, "chalis" to 40, "pachas" to 50)

@@ -215,7 +215,10 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     private val knows = MegKnows(ctx) { host }
     /** Timed reminders, said when they come due (team meg, backlog 9); started here, stopped by [shutdown]. */
-    private val reminders = MegReminders(ctx, life.main, { canAnnounce }, { s, l -> announce("Reminder", s, Mood.Warm, l) })
+    // With no screen hosting her, the car alerts' notification (CarNotice): a reminder is never silent while the process lives.
+    private val reminders = MegReminders(ctx, life.main, { host == null || canAnnounce }, { s, l ->
+        if (host == null) dev.kuntal.cockpit.CarNotice.post(ctx, "Reminder", s) else announce("Reminder", s, Mood.Warm, l)
+    })
     /** Her notes and the navigations she started (for routines). */
     val memos get() = knows.memos
     val navLog get() = knows.navLog

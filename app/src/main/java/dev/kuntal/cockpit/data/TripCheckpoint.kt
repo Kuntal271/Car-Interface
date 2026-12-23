@@ -17,6 +17,8 @@ data class TripCheckpoint(
     val open: TripRecord?,
     /** The trip that ended a moment before, in case its history write was cut off. */
     val closed: TripRecord? = null,
+    /** The driving time (ms) of the [open] drive at which the break reminder was last said (DriveReminders); 0: not said. */
+    val breakSaidMs: Long = 0L,
 )
 
 /**
@@ -54,6 +56,7 @@ class TripCheckpointStore(
             append("tripA\t").append(tripA.joinToString("\t")).append('\n')
             c.open?.let { append("open\t").append(FileTripStore.encode(it)).append('\n') }
             c.closed?.let { append("closed\t").append(FileTripStore.encode(it)).append('\n') }
+            if (c.breakSaidMs > 0) append("break\t").append(c.breakSaidMs).append('\n')        // optional: older files have none
         }
 
         /** Null for anything but a whole checkpoint of this version: a half-written or damaged file is never half-applied. */
@@ -66,7 +69,8 @@ class TripCheckpointStore(
             val tripA = tripState(requireNotNull(row("tripA")).split('\t'))
             val open = row("open")?.let { requireNotNull(FileTripStore.decode(it)) }
             val closed = row("closed")?.let { requireNotNull(FileTripStore.decode(it)) }
-            TripCheckpoint(saved, source, tripA, open, closed)
+            val breakSaid = row("break")?.let { requireNotNull(it.toLongOrNull()?.takeIf { ms -> ms >= 0 }) } ?: 0L
+            TripCheckpoint(saved, source, tripA, open, closed, breakSaid)
         } catch (_: IllegalArgumentException) { null }
 
         private const val TRIP_A_FIELDS = 5

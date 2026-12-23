@@ -23,6 +23,8 @@ object SettingsPhrases {
         "vehicle" to listOf("units", "change units", "change the units", "vehicle settings", "gauge settings", "redline"),
         "home" to listOf("home settings", "edit home", "edit the home screen", "change the home screen"),
         "about" to listOf("about settings", "app version"),
+        // team home's page
+        "maps" to listOf("maps settings", "map settings", "offline maps", "offline map settings", "kept map areas", "arrival times", "drive times"),
         "notes" to listOf("meg s notes", "notes settings", "notes page", "your notes page", "meg notes", "meg s notes page"),
     )
 

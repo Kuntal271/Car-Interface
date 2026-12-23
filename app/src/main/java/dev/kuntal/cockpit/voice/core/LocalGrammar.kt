@@ -410,7 +410,8 @@ object LocalGrammar {
     private val VIDEO = setOf("show the video", "show video", "show me the video", "switch to video", "play the video", "video mode",
         "watch the video", "show the music video", "video dikhao", "video chalao", "gaane ka video dikhao", "वीडियो दिखाओ")
 
-    private val YES = setOf("yes", "yeah", "yep", "yup", "sure", "ok", "okay", "do it", "go ahead", "haan", "han", "haa", "ha", "haanji", "haan ji",
+    private val YES = setOf("yes", "yes keep it", "yes keep", "haan rakh lo", "haan rakho", "yes save it", "haan save karo", "yeah", "yep", "yup",
+        "sure", "ok", "okay", "do it", "go ahead", "haan", "han", "haa", "ha", "haanji", "haan ji",
         "ji haan", "ji", "theek hai", "thik hai", "kar do", "karo", "bilkul", "हाँ", "हां", "जी", "ठीक है", "कर दो")
     private val NO = setOf("no", "nope", "nah", "don t", "dont", "nahi", "nahin", "na", "mat karo", "mat", "नहीं", "मत करो")
     private val ORDINALS = listOf(

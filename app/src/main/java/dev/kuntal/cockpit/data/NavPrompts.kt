@@ -144,6 +144,9 @@ class NavPrompts {
         }
 
         /** "23 minutes", "1 hour 5 minutes", "2 hours": [RouteWords.duration] read aloud; empty for nonsense. */
+        /** "Shell Indiranagar reached. On to 100 Feet Road." */
+        fun reached(n: StopNote.Reached): String = "${n.place.name.trim()} reached. On to ${n.next.trim()}."
+
         fun spokenDuration(s: Double): String = RouteWords.duration(s).split(' ').chunked(2).filter { it.size == 2 }.joinToString(" ") { (n, u) ->
             val word = if (u == "h") "hour" else "minute"
             if (n == "1") "$n $word" else "$n ${word}s"

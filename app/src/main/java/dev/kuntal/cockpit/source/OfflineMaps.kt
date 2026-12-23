@@ -35,6 +35,7 @@ object OfflineMaps {
     /** The styles a kept area is downloaded for: they must be the ones the map draws (MapLibreSurface). */
     const val DAY = "https://tiles.openfreemap.org/styles/liberty"
     const val NIGHT = "https://tiles.openfreemap.org/styles/dark"
+    /** Unique to this app, as OpenFreeMap asks, and nothing personal: no name, link, address or package (it goes with every request). */
     const val USER_AGENT = "Cockpit-car-launcher/0.1 (Android)"
 
     /**
