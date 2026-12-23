@@ -86,7 +86,7 @@ internal fun HomePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             home.vitals.forEachIndexed { i, v -> SlotPill(X + 240 * i, 450, 228, v.label) { editing = Slot(SlotKind.Vital, i) } }
         }
         val up = if (s.carData) 0 else VITALS_H          // no readings to choose in Cockpit Lite: the rest moves up
-        Txt("Tap a slot to choose what Home shows there. Changes show on Home straight away.", 18, 22, p.dim, Modifier.at(X, 546 - up))
+        Txt("Tap a slot to change what Home shows there.", 18, 22, p.dim, Modifier.at(X, 546 - up))
         PillBtn(X, 590 - up, 260, "Original layout", { set { it.copy(home = HomeLayout.defaultFor(it.carData)) } }, ic = Ic.Repeat)
         editing?.let { slot ->
             Chooser(slot, choices(slot.kind, apps, s.carData, people.orEmpty()), current(home, slot), onClose = { editing = null }) { id ->

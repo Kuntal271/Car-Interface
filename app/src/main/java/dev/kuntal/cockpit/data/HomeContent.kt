@@ -59,7 +59,7 @@ data class HomeContent(
             // its tap opens Settings > Home, to put something else in the slot
             radio = Shortcut("FM", null, "No radio app", "Tap to replace", muted = true),
             // a word, not a lone dash: the three default tiles read word / state / reason
-            climate = Shortcut("A/C", null, "Not connected", "Needs the Canbox", muted = true),      // short: the tile has room for about 16 characters
+            climate = Shortcut("A/C", null, "Not connected", "No Canbox yet", muted = true),      // short: the tile has room for about 16 characters
         )
 
         /** The Radio tile with demo data on: it opens the demo radio. */
@@ -69,7 +69,7 @@ data class HomeContent(
 
         /**
          * Home as the sources say it: the media card from whatever plays ([media]), the Climate tile from the Canbox ([canbox]).
-         * Anything without a source keeps [base]'s honest placeholder, so a missing Canbox still reads "Needs the Canbox".
+         * Anything without a source keeps [base]'s honest placeholder, so a missing Canbox still reads "No Canbox yet".
          */
         fun live(base: HomeContent, media: NowPlaying?, canbox: CanboxState?, tempUnit: TempUnit = TempUnit.C): HomeContent {
             val raw = canbox?.climate ?: return base.copy(media = media ?: base.media)

@@ -91,7 +91,7 @@ class ScreenControlPageTest {
     @Test fun serviceOffSaysSoAndItsButtonOpensAndroidsAccessibilitySettings() {
         ScreenServiceFake.declare(app)
         open()
-        assertTrue(text.toString(), "Off: switch Cockpit on there so Meg can use other apps" in text)
+        assertTrue(text.toString(), "Off: switch Cockpit on there for Meg" in text)
         tap("Switch on")
         assertEquals(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(app).nextStartedActivity?.action)
         assertFalse("no Android 13 note on Android 11", "Greyed out?" in text)

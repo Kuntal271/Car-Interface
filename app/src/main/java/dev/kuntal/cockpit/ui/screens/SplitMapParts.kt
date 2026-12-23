@@ -279,8 +279,8 @@ private fun SavedPill(kind: SavedKind, place: Destination, x: Int, onTap: () -> 
     ) {
         Icon(if (kind == SavedKind.Home) Ic.Home else Ic.Flag, 22, p.cyan)
         Column {
-            Txt(kind.label, 18, 21, p.text, weight = FontWeight.SemiBold, maxLines = 1)
-            Txt(place.name, 14, 17, p.dim, maxLines = 1)
+            Txt(kind.label, 18, 20, p.text, weight = FontWeight.SemiBold, maxLines = 1)
+            Txt(place.name, 18, 20, p.dim, maxLines = 1)          // 18: the 14 sp name was under the floor a driver can read
         }
     }
 }
