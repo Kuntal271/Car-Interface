@@ -66,6 +66,7 @@ import dev.kuntal.cockpit.data.TempUnit
 import dev.kuntal.cockpit.data.ThemeId
 import dev.kuntal.cockpit.data.Thresholds
 import dev.kuntal.cockpit.perf.Perf
+import dev.kuntal.cockpit.perf.Smoothness
 import dev.kuntal.cockpit.source.pairedAdapters
 import dev.kuntal.cockpit.voice.android.AppStarts
 import dev.kuntal.cockpit.voice.android.FreeformWindow
@@ -174,6 +175,8 @@ internal object SettingsList {
 }
 
 private const val ICON = 28
+private const val SMOOTH_Y = 390
+private const val DEV_Y = 530
 private const val Y0 = 150
 
 @Composable
@@ -428,21 +431,30 @@ private fun AboutPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             "independent, non-commercial personal project, not affiliated with or endorsed by Ford.",
         18, 26, p.dim, 708, Modifier.at(X, Y0 + 300),
     )
-    // build type and frame-time tools are for whoever develops the app: debug builds only, under their own heading
-    if (BuildConfig.DEBUG) DeveloperGroup(s, set, Y0 + 360)
+    // how smooth the last minute of use was (backlog 19), read as the page opens: its own frames are never the answer
+    SmoothRows(remember { Smoothness.read() }, Y0 + SMOOTH_Y)
+    // the frame-time overlay is for whoever develops the app: debug builds only, under its own heading
+    if (BuildConfig.DEBUG) DeveloperGroup(s, set, Y0 + DEV_Y)
+}
+
+/** "Smooth: 99 of 100 frames under 8 ms", the minute's median and 99th percentile, the slowest screen, and this screen's limit. */
+@Composable
+private fun SmoothRows(r: Smoothness.Report, y: Int) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    Txt("Smoothness", 21, 26, p.text, Modifier.at(X, y), weight = FontWeight.SemiBold)
+    Para(r.headline(), 19, 24, if (r.enough) p.text else p.dim, 708, Modifier.at(X, y + 30))
+    val more = listOfNotNull(r.detail(), r.limit()).joinToString(". ")
+    if (more.isNotEmpty()) Para(more, 17, 22, p.dim, 708, Modifier.at(X, y + 58))
 }
 
 @Composable
-private fun DeveloperGroup(s: Settings, set: ((Settings) -> Settings) -> Unit, y: Int) {
+private fun DeveloperGroup(s: Settings, set: ((Settings) -> Settings) -> Unit, y: Int) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     val perf by Perf.summary.collectAsState()
-    Txt("Developer", 18, 22, p.dim, Modifier.at(X, y))
-    SettingRow(X, y + 22, "Build") { Txt("Debug", 21, 26, p.text, weight = FontWeight.SemiBold) }
-    SettingRow(X, y + 94, "Frame time", "p50 / p99, last ten seconds. Gate: p99 under 10 ms") {
-        Txt(if (perf.count == 0) Fmt.DASH else "%.1f / %.1f ms".format(perf.p50, perf.p99), 21, 26, if (perf.count > 0 && perf.meetsGate()) p.cyan else p.text, weight = FontWeight.SemiBold)
-    }
-    SettingToggle(X, y + 166, "Frame-time overlay", s.perfOverlay, { set { it.copy(perfOverlay = !it.perfOverlay) } },
-        help = "Live verdict on every screen, for testing", last = true)
+    val gate = if (perf.count == 0) "" else ": p50 %.1f, p99 %.1f ms now".format(perf.p50, perf.p99)
+    Txt("Developer (debug build)", 18, 22, p.dim, Modifier.at(X, y))
+    SettingToggle(X, y + 22, "Frame-time overlay", s.perfOverlay, { set { it.copy(perfOverlay = !it.perfOverlay) } },
+        help = "Live verdict on every screen$gate", last = true)
 }
 
 private fun appInfo(ctx: Context): String =

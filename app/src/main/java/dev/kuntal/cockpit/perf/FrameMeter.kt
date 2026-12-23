@@ -43,6 +43,7 @@ class FrameMeter(private val window: Window, private val log: Boolean) {
             val (s, governed) = pipeline.report()
             val mode = DebugHooks.pinMode ?: governed
             Perf.publish(s, mode)
+            Smoothness.add(pipeline.lastWindow, DebugHooks.shown, reduced = mode == PerfMode.Light)
             val u = uiStats.summary()
             if (log) Log.i(TAG, "n=${s.count} total p50=%.1f p99=%.1f max=%.1f over12=%.1f%% missed=%.1f%% | app-cpu p50=%.1f p99=%.1f max=%.1f | gate=%s mode=%s".format(
                 s.p50, s.p99, s.max, s.over12Pct, s.missedPct, u.p50, u.p99, u.max, if (s.meetsGate()) "PASS" else "FAIL", mode) + gcStats())
@@ -58,7 +59,11 @@ class FrameMeter(private val window: Window, private val log: Boolean) {
         remove = { window.removeOnFrameMetricsAvailableListener(listener) },
     )
 
-    fun start() { pipeline.clear(); uiStats.clear(); lastReport = System.nanoTime(); warmUpUntil = lastReport + WARMUP_NS; registration.attach() }
+    fun start() {
+        Smoothness.timings = true
+        runCatching { window.decorView.display?.refreshRate }.getOrNull()?.let { Smoothness.refreshHz = it }
+        pipeline.clear(); uiStats.clear(); lastReport = System.nanoTime(); warmUpUntil = lastReport + WARMUP_NS; registration.attach()
+    }
     fun stop() = registration.detach()
     fun release() { stop(); thread.quitSafely() }
 
