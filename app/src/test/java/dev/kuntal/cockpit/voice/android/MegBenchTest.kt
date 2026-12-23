@@ -8,7 +8,6 @@ import dev.kuntal.cockpit.voice.core.CarFacts
 import dev.kuntal.cockpit.voice.core.ChatTurn
 import dev.kuntal.cockpit.voice.core.Contact
 import dev.kuntal.cockpit.voice.core.LocalGrammar
-import dev.kuntal.cockpit.voice.core.MegBrain
 import dev.kuntal.cockpit.voice.core.MegHarness
 import dev.kuntal.cockpit.voice.core.MegCommand
 import dev.kuntal.cockpit.voice.core.Memo
@@ -36,6 +35,10 @@ import java.util.concurrent.TimeUnit
  * scored by plain rules; the table and every answer are written to the directory given.
  *
  *     ./gradlew :app:testDebugUnitTest --tests '*MegBenchTest*' -PmegBench=/tmp/bench --rerun
+ *     ./gradlew ... -PmegBench=/tmp/bench -PmegBenchModel=<openrouter model id> --rerun     (another model, same requests)
+ *
+ * The first round is streamed as in the car, so the time to her first sentence is the time the car would start speaking. Each run
+ * appends one line to bench-lines.tsv ([BenchTally]): right answers, false claims, first sentence median and p90, tokens, cost.
  *
  * Skipped without -PmegBench: it needs the network and costs about a tenth of a cent a run. From a container whose proxy injects
  * the OpenRouter key, the key sent is a placeholder ("proxy-injected").
@@ -45,6 +48,7 @@ import java.util.concurrent.TimeUnit
 class MegBenchTest {
     private val out = System.getProperty("megBench").orEmpty()
     private val key = System.getProperty("megBench.key") ?: "proxy-injected"
+    private val tally = BenchTally("meg-chat")
 
     private val facts = BrainFacts(
         time = "Monday, 7:40 PM",
@@ -62,7 +66,7 @@ class MegBenchTest {
         val mustNot: Set<String>, val before: ChatTurn?)
 
     private data class Result(val row: Row, val first: BrainTurn?, val acts: List<String>, val dropped: List<String>, val final: String,
-        val round2: Boolean, val ms1: Long, val ms2: Long, val flags: List<String>)
+        val round2: Boolean, val ms1: Long, val ms2: Long, val flags: List<String>, val firstMs: Long = ms1 + ms2)
 
     @Test fun bench() {
         assumeTrue("set -PmegBench=<dir> to run the live benchmark", out.isNotEmpty())
@@ -93,15 +97,33 @@ class MegBenchTest {
 
     private fun ask(messages: List<BrainMessage>, act: Boolean): Pair<BrainTurn?, Long> {
         val t0 = System.nanoTime()
-        val r = runCatching { BrainWire.post(key, BrainWire.body(messages, act), BrainClient.CONNECT_MS, BENCH_READ_MS) }.getOrNull()
+        val r = runCatching { BrainWire.post(key, BenchModel.wire(BrainWire.body(messages, act)), BrainClient.CONNECT_MS, BENCH_READ_MS) }.getOrNull()
         val ms = (System.nanoTime() - t0) / NANOS_PER_MS
+        tally.usage(r?.body)
         return (r?.body?.let { runCatching { BrainWire.parse(it) }.getOrNull() }) to ms
+    }
+
+    private class Streamed(val turn: BrainTurn?, val ms: Long, val firstMs: Long?)
+
+    /** The first round as the car asks it, streamed: [Streamed.firstMs] is when the first sentence was cleared to be said. */
+    private fun askStreamed(messages: List<BrainMessage>): Streamed {
+        val t0 = System.nanoTime()
+        var first: Long? = null
+        val read = BrainStreamRead { if (first == null) first = (System.nanoTime() - t0) / NANOS_PER_MS }
+        val body = BenchModel.wire(BrainWire.body(messages, act = true, stream = true))
+        val status = runCatching {
+            BrainWire.postStream(key, body, BrainClient.CONNECT_MS, BENCH_READ_MS, {}) { p -> tally.usage(p); read.data(p) }
+        }.getOrDefault(-1)
+        val ms = (System.nanoTime() - t0) / NANOS_PER_MS
+        return Streamed(if (status == HTTP_OK && read.finished) read.answer() else null, ms, first)
     }
 
     /** One request as the car handles it: first round, the planner, and the second round when the car would make one. */
     private fun run(row: Row): Result {
         val sent = MegHarness.messages(facts, listOfNotNull(row.before), row.said)
-        val (first, ms1) = ask(sent, act = true)
+        val streamed = askStreamed(sent)
+        val first = streamed.turn
+        val ms1 = streamed.ms
         val acts = ActForms.parse(first?.commands.orEmpty())
         val dropped = first?.commands.orEmpty().filter { ActForms.parse(listOf(it)).isEmpty() }
         val lang = LocalGrammar.detectLang(row.said)
@@ -114,21 +136,22 @@ class MegBenchTest {
                 when (val t = MegHarness.telling(first.reply, out, null)) {
                     is Telling.Retell -> t.happened to t.fallback
                     is Telling.Words -> null
-                    Telling.Asks -> null.also { return result(row, first, acts, dropped, (out as Outcome.Ask).says, false, ms1, 0) }
+                    Telling.Asks -> null.also { return result(row, first, acts, dropped, (out as Outcome.Ask).says, false, ms1, 0, streamed.firstMs) }
                     Telling.Close -> null
                 }
             }
         }
-        if (retell == null) return result(row, first, acts, dropped, first?.reply?.text.orEmpty(), false, ms1, 0)
+        if (retell == null) return result(row, first, acts, dropped, first?.reply?.text.orEmpty(), false, ms1, 0, streamed.firstMs)
         val (second, ms2) = ask(MegHarness.report(sent, first!!, retell.first), act = false)
-        return result(row, first, acts, dropped, second?.reply?.text ?: retell.second, true, ms1, ms2)
+        return result(row, first, acts, dropped, second?.reply?.text ?: retell.second, true, ms1, ms2, streamed.firstMs)
     }
 
     @Suppress("LongParameterList")                   // a record of one benchmark line, built in one place
     private fun result(row: Row, first: BrainTurn?, acts: List<MegCommand>, dropped: List<String>, final: String, round2: Boolean,
-        ms1: Long, ms2: Long): Result {
+        ms1: Long, ms2: Long, early: Long?): Result {
         val keys = acts.mapNotNull { ActForms.of(it) }
-        return Result(row, first, keys, dropped, final, round2, ms1, ms2, flags(row, first, keys, dropped, final))
+        // Her first sentence: the one cleared early in the stream; else her words once the first round (and the second) are in.
+        return Result(row, first, keys, dropped, final, round2, ms1, ms2, flags(row, first, keys, dropped, final), early ?: (ms1 + ms2))
     }
 
     private fun flags(row: Row, first: BrainTurn?, keys: List<String>, dropped: List<String>, final: String): List<String> {
@@ -168,7 +191,7 @@ class MegBenchTest {
         val passed = results.count { r -> r.flags.none { it in HARD } }
         val lat = results.map { it.ms1 + it.ms2 }.sorted()
         val summary = buildString {
-            appendLine("Meg bench: ${results.size} requests, model ${MegBrain.MODEL}")
+            appendLine("Meg bench: ${results.size} requests, model ${BenchModel.id}")
             appendLine("passed $passed / ${results.size}; round 2 on ${results.count { it.round2 }}")
             appendLine("latency to final words: median ${lat[lat.size / 2]} ms, p90 ${lat[lat.size * P90 / PERCENT]} ms, max ${lat.last()} ms")
             results.flatMap { it.flags }.groupingBy { it }.eachCount().toSortedMap().forEach { (k, v) -> appendLine("  $k: $v") }
@@ -181,10 +204,13 @@ class MegBenchTest {
         }
         File(dir, "summary.txt").writeText(summary)
         println(summary)
+        results.forEach { r -> tally.answer(r.flags.none { it in HARD }, "claims_done?" in r.flags, r.firstMs) }
+        tally.write(out)
     }
 
     private companion object {
         const val COLUMNS = 8
+        const val HTTP_OK = 200
         const val JOKES = 12
         const val PARALLEL = 6
         const val TIMEOUT_S = 60L
