@@ -562,3 +562,33 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
 - **AppStarts** (home's helper): `OpenMaps.locationSettings`, `OpenMaps.appSettings` and `ScreenService`'s app launch now open full
   screen through `AppStarts.start`.
 - **Not verified on a device**: how the fitted view looks with the turn card and the trip bar on the S24 and the unit.
+
+## Company loop, round 2: team home's two seams, and stops on our own map (item 14, the core)
+
+- **Arrival time, one door** (`data/ArrivalTime.kt`): `fun interface ArrivalTime { fun shown(routerS: Double, nowMs: Long): Double }`.
+  - Today it is `ArrivalTime.ROUTER`, the identity.
+  - Everything goes through `Navigator.arrival`: the trip bar's time left and clock, Meg's `guide` eta, and the spoken "Starting route
+    to X, 23 minutes".
+  - `OpenNav.arrival` is a `var`, so team home sets it from its own files.
+- **A guided trip finished** (`Navigator.finished: Flow<GuidedTrip>`, `GuidedTrip` in `data/ArrivalTime.kt`): sent once when a guided trip
+  arrives. A drive ended by End, or by itself, sends nothing. It carries:
+  - `routerS`, `drivenS` (monotonic clock) and `startMs` (wall clock);
+  - `rerouted`: any later route, a stop added or taken off, or a restart in the middle;
+  - `stoppedLong`: 5 minutes standing still at once; a red light is not one;
+  - `simulated`: a fix from a mock location provider. `GeoFix.mock` is new and is read in LocationFeed.
+  - The log is `source/TripLog.kt`.
+- **Stops** (`source/TripStops.kt`, `StopBook`/`StopNote` in `data/Route.kt`):
+  - Up to 3 stops, in the order said, all in one OSRM request with via points (`RouteSource`).
+  - A kind of place ("petrol pump") picks the one ahead that is least off the route, never one behind. A name picks the place named.
+  - `StopNote.Added(place, addedMin)` comes once the new route is there.
+  - If no route comes, the old route goes on and the note is `NoRoute`.
+  - If the search itself does not come back, the note is `NotSearched`, not "nothing found".
+  - A stop reached (within 40 m, on the route) drops off with `Reached(place, next)`, and the drive goes on.
+  - A reroute and a restart (`nav.stops` in NavStore) keep the stops left. End and a new destination clear them.
+  - Meg: `MegNavigator.navigate(dest, stops)` now stays on our map. `stopNote` is the reply for her (name and minutes).
+    `removeStop(next)` takes the next or the last-added stop off.
+  - Still to come: the stops on the map and in the trip bar, removing one by touch, and what is said when one is reached.
+- **Tests**: TripSeamsTest (7) and TripStopsTest (10). Both run on recorded answers, and TripStopsTest includes a storm that loses
+  the network at every step. Also one more test in OpenMapsNavigatorTest (removeStop). Its "stops go to Google Maps" line came out,
+  because stops are ours now.
+- **Not verified on a device**: whether a mock-location test drive on the unit really reports `isFromMockProvider`.

@@ -4,6 +4,7 @@ import android.content.Context
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.voice.core.Effect
 import dev.kuntal.cockpit.voice.core.PrefReplies
+import dev.kuntal.cockpit.voice.core.ReminderReplies
 import dev.kuntal.cockpit.voice.core.PrefTable
 import dev.kuntal.cockpit.voice.core.Replies
 
@@ -12,7 +13,7 @@ import dev.kuntal.cockpit.voice.core.Replies
  * another app or closed, and READ BACK. What she says was worked out from the same change ([dev.kuntal.cockpit.voice.core.PrefPlan]);
  * when the stored settings do not show it afterwards she says so instead. A new voice also refreshes what Settings > Meg shows ([onVoice]).
  */
-class PrefEffects(ctx: Context) {
+class PrefEffects(private val ctx: Context) {
     private val store = SettingsStore.get(ctx)
     /** Her voice was changed: the voice status is worked out afresh, as Settings' own picker does. */
     var onVoice: () -> Unit = {}
@@ -26,6 +27,9 @@ class PrefEffects(ctx: Context) {
             val car = store.flow.value.carData
             if (store.flow.value.home.normalised(car) == want.normalised(car)) null else PrefReplies(r.lang).didNotStick()
         }
+        // team meg: reminders, kept by the app ([ReminderBook]) and said by [MegReminders]
+        is Effect.Remind -> if (ReminderBook.get(ctx).add(e.atMs, e.text, e.lang)) null else ReminderReplies(r.lang).ask.notKept()
+        is Effect.Unremind -> { ReminderBook.get(ctx).remove(e.ids); null }
         else -> null
     }
 

@@ -35,10 +35,9 @@ internal class CockpitActs(private val shell: CockpitShell) {
         is CockpitAct.Standby -> changed(shell.standby, act.on) { shell.standby = it }
         is CockpitAct.QuickPanel -> changed(shell.quick, act.open) { shell.quick = it }
         is CockpitAct.DriveView -> driveView(act.view)
-        is CockpitAct.MapZoom, CockpitAct.MapRecentre, CockpitAct.MapWhole, is CockpitAct.MapVoice, CockpitAct.KeepArea -> map(act)
+        is CockpitAct.MapZoom, CockpitAct.MapRecentre, CockpitAct.MapWhole, is CockpitAct.MapVoice -> map(act)
         is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill, is CockpitAct.DeleteRecord -> records(act)
-        is CockpitAct.Camera -> shell.launched(act)
-        is CockpitAct.Traffic -> shell.traffic(act.on)          // Google Maps' own traffic layer, beside Cockpit (TrafficOpen.kt)
+        is CockpitAct.Camera, is CockpitAct.Traffic, CockpitAct.KeepArea -> shell.beyond(act)
         is CockpitAct.Radio -> radio(act)
         CockpitAct.SystemSettings -> if (shell.controls.openSystem()) CockpitDid.PageOpened else CockpitDid.NotHere
         else -> away(act)
@@ -66,12 +65,8 @@ internal class CockpitActs(private val shell: CockpitShell) {
 
     /** The cockpit's own map; a zoom also shows it, so the driver sees what changed. */
     private fun map(act: CockpitAct): CockpitDid {
-        // the area on screen kept by the offline maps (backlog 17), without starting the map for it; the spoken turns switched
-        if (act == CockpitAct.KeepArea || act is CockpitAct.MapVoice) {
-            return if (act !is CockpitAct.MapVoice) OfflineVoice.keep(shell.onSplit)
-                else shell.map.let { m -> changed(!m.voiceMuted.value, act.on) { m.toggleVoice() } }
-        }
         val m = shell.map
+        if (act is CockpitAct.MapVoice) return changed(!m.voiceMuted.value, act.on) { m.toggleVoice() }
         if (!shell.onSplit && !shell.open("split")) return CockpitDid.NotHere
         if (act !is CockpitAct.MapZoom) return when {
             act != CockpitAct.MapWhole -> { m.camera.followAgain(); CockpitDid.Done() }
@@ -123,5 +118,10 @@ internal class CockpitActs(private val shell: CockpitShell) {
 /** The package whose sound plays now, or null: what "close YouTube" also has to stop. */
 internal fun soundFrom(m: MediaSource?): String? = m?.current()?.takeIf { it.playing }?.pkg
 
-/** The unit's camera app; nothing yet for traffic or a kept area (team maps builds them). */
-private fun CockpitShell.launched(act: CockpitAct): CockpitDid = if (act is CockpitAct.Camera && launch(act.what)) CockpitDid.Done() else CockpitDid.NotHere
+/** What reaches past Cockpit's own screens: the unit's camera, Google Maps' traffic beside us, and a map area kept for no signal. */
+private fun CockpitShell.beyond(act: CockpitAct): CockpitDid = when (act) {
+    is CockpitAct.Traffic -> traffic(act.on)                    // TrafficOpen.kt
+    CockpitAct.KeepArea -> OfflineVoice.keep(onSplit)
+    is CockpitAct.Camera -> if (launch(act.what)) CockpitDid.Done() else CockpitDid.NotHere
+    else -> CockpitDid.NotHere
+}

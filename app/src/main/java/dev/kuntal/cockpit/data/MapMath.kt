@@ -30,6 +30,8 @@ data class GeoFix(
     val speedMps: Float? = null,
     /** When it was taken, on the elapsed-realtime clock in ms; null when unknown (then it counts as current). */
     val atMs: Long? = null,
+    /** From a mock location provider (a test drive, a GPS simulator): such a trip teaches nothing about real arrival times. */
+    val mock: Boolean = false,
 ) {
     val at: LatLon get() = LatLon(lat, lon)
 

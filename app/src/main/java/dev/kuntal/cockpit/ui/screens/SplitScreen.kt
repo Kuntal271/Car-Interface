@@ -268,18 +268,22 @@ private fun Chrome(
         m.showTraffic?.let { MapBtn(MAP_W - 16 - BTN, Ic.Globe, "Traffic in Google Maps", y = BOTTOM_Y - TRAFFIC_ROWS * (BTN + 12), onTap = it) }
         WholeRouteReturns(m.camera, nav is NavState.Guiding)
         Attribution(m.camera.status)
-        val cardH = when {
-            g != null -> { GoogleTurnCard(g, m.arrow, m.openMaps); TURN_H }
-            nav != NavState.Idle -> { NavCard(nav, m); if (nav is NavState.Guiding) TURN_H else STATUS_H }
-            loc.allowed -> { WhereTo(askDestination, search); WHERE_H }
-            else -> 0
-        }
+        val cardH = topCard(m, nav, g, loc.allowed, askDestination, search)
         Notes(m, nav, g, fix, loc.allowed && loc.enabled, 16 + cardH + 8)
         SpeedBadge(m)
         BottomBar(m, nav, fix, g)
         KeepAreaControl(loc.allowed, fix, nav, g)       // kept areas (OfflineMapsUi.kt)
         if (!loc.allowed) LocationAsk(m.location.ask) else if (!loc.enabled) LocationOff(m.location.openSettings)
     }
+
+/** The card at the top of the map (Google's turn, our own trip, or "Where to?"); gives back its height, for what goes under it. */
+@Composable
+private fun topCard(m: SplitMap, nav: NavState, g: NavGuide?, allowed: Boolean, askDestination: () -> Unit, search: () -> Unit): Int = when {
+    g != null -> { GoogleTurnCard(g, m.arrow, m.openMaps); TURN_H }
+    nav != NavState.Idle -> { NavCard(nav, m); if (nav is NavState.Guiding) TURN_H else STATUS_H }
+    allowed -> { WhereTo(askDestination, search); WHERE_H }
+    else -> 0
+}
 
 /** Brings the map back to the car ten seconds after the driver last dragged it, while there is a route to follow. */
 @Composable

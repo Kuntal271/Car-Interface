@@ -27,13 +27,18 @@ class MapWordsTest {
         assertEquals(MegCommand.Cockpit(CockpitAct.Traffic(false)), cmd("traffic hatao"))
         assertEquals(MegCommand.Cockpit(CockpitAct.KeepArea), cmd("save this map area"))
         assertEquals(MegCommand.Cockpit(CockpitAct.KeepArea), cmd("is area ka map download karo"))
-        assertFalse(cmd("how is the traffic") is MegCommand.Cockpit)
+        // the lead: a question about the traffic opens Google Maps' traffic view (team home builds it)
+        for (s in listOf("how is the traffic", "how's the traffic", "traffic kaisa hai", "kitna traffic hai")) {
+            assertEquals(s, MegCommand.Cockpit(CockpitAct.Traffic(true)), cmd(s))
+        }
         assertFalse(cmd("show traffic to home") is MegCommand.Cockpit)
     }
 
     @Test fun untilMapsBuildsThemSheSaysSo() {
         val r = CockpitReplies(Lang.En)
-        assertFalse(r.say(CockpitAct.Traffic(true), CockpitDid.NotHere).contains("I can't"))
+        assertEquals("I couldn't open Google Maps' traffic. Check that Google Maps is on this unit.", r.say(CockpitAct.Traffic(true), CockpitDid.NotHere))
+        assertEquals("Here's Google Maps' traffic, beside the map.", r.say(CockpitAct.Traffic(true), CockpitDid.Done()))
+        assertEquals("Our map shows no traffic of its own. Close Google Maps to hide it.", r.say(CockpitAct.Traffic(false), CockpitDid.Nothing))
         val nav = NavSession("office", "Office")
         val out = Planner.plan(MegCommand.RemoveStop(), PlanContext(Lang.En, nav = nav))
         assertEquals(listOf(Effect.RemoveStop(true)), (out as Outcome.Done).effects)

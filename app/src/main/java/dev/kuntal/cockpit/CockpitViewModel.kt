@@ -114,6 +114,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         override val datas = this@CockpitCore.settings.flow.map { it.demoData }.distinctUntilChanged().map { dataFor(it) }
         override val odoKm get() = this@CockpitCore.odoKm
         override val resumedDriveMs get() = hub.resumedDriveMs
+        override val resumedBreakSaidMs get() = hub.resumedBreakSaidMs
+        override fun breakSaid(ms: Long) { hub.breakSaidMs = ms }
         override val navSpeaking get() = dev.kuntal.cockpit.source.CockpitAudio.of(app).playing == dev.kuntal.cockpit.data.Voice.Nav
         override val turnNear get() = DriveReminders.nearTurn(dev.kuntal.cockpit.source.NavWatch.guide.value?.distance)
     }, MegOrNotice(app, Meg::current))

@@ -90,7 +90,7 @@ enum class SettingsPage(val label: String, val icon: Ic) {
     Ready("Ready to drive", Ic.Check),
     Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Wake("Wake phrases", Ic.Bell), Screen("Screen control", Ic.Grid),
     Notes("Meg's notes", Ic.Chat), Driving("Driving", Ic.Gauge),
-    Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car), Maps("Offline maps", Ic.Storage),
+    Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car), Maps("Maps", Ic.Storage),
     About("About", Ic.Flag),
     ;
 
