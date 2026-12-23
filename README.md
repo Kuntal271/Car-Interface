@@ -20,13 +20,14 @@ flashed or replaced: removing the app brings the stock launcher back.
 | Drive | Speed, rpm, boost, coolant and battery gauges, with Cruise and Boost faces and a shift light |
 | Car, Parking | Doors, climate and parking sensors from the Canbox (the decoder is built; the link to this unit waits for access to it) |
 | Media | Whatever plays on the device, through its media session (YouTube Music, Spotify, ...): controls, queue, cover, library and search |
-| Maps & music | Its own map (MapLibre with OpenFreeMap tiles), place search (Nominatim) and routes (OSRM), with music beside it; Google Maps takes over when the map cannot |
+| Maps & music | Its own map (MapLibre with OpenFreeMap tiles), place search (Nominatim) and routes (OSRM) through up to three stops, with music beside it. Areas can be kept for driving without signal; arrival times learn from your own drives. It has no live traffic of its own: a button opens Google Maps' traffic view |
 | Trips | Trip log and a fuel log, with mileage from your fill-ups |
 | Diagnostics | Fault codes (OBD modes 03 and 07, read only) and service reminders |
 | Sound | Equaliser and an optional engine sound made from the live rpm and load |
 | Apps, Phone, Settings, Standby | App grid, the phone, settings, and an idle clock |
 
 Other features:
+- speed and break reminders, off until you choose a limit;
 - six themes;
 - automatic day and night colours;
 - metric or imperial units;
@@ -46,6 +47,8 @@ Other features:
   - "Starting navigation" only once the map has found the place;
   - "Volume 12" with the real level, and "already at full volume" when nothing moved;
   - a near-match contact is confirmed before calling.
+- **Reminders:** "remind me in 20 minutes to call Rahul", "remind me at 6", in English and Hindi. She says them while Cockpit is
+  running; one that came due while the unit was off is said at the next start, for up to 12 hours.
 - **Memory:** notes ("remember I parked on level 3"), usual trips learned from her own navigations, and up to three commands in
   one sentence.
 
@@ -60,7 +63,7 @@ Other features:
 
 | Part | State |
 | --- | --- |
-| App: every screen, the six themes, units, Meg and the map | Built. About 1,570 JVM tests, detekt and Android lint are green on every merge |
+| App: every screen, the six themes, units, Meg and the map | Built. Over 2,700 JVM tests, detekt and Android lint run before every build is sent out |
 | Phone demo (Galaxy S24) | In daily use; everyday journeys tested end to end in seven areas ([docs/teams](docs/teams)) |
 | ELM327 over Wi-Fi, loss and automatic recovery | Verified against the ELM327 emulator |
 | ELM327 over Bluetooth | Built, **not verified** (needs a real adapter) |

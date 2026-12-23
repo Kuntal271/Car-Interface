@@ -165,6 +165,7 @@ class MapLibreSurface(private val app: Context) : MapSurface {
     }
 
     private fun setUp(m: MapLibreMap, first: GeoFix?, current: () -> Now): MapLibreMap {
+        OfflineMaps.attach(app, m)                     // kept areas (backlog 17): the area on screen, and the downloads
         with(m.uiSettings) {
             isAttributionEnabled = false
             isLogoEnabled = false

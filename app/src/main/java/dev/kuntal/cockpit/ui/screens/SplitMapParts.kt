@@ -373,7 +373,8 @@ fun StopChips(stops: List<Destination>, remove: (Int) -> Unit, bottom: Int, modi
             Box(Modifier.size(28.dp).pill(fill = p.sky.copy(alpha = .22f)), contentAlignment = Alignment.Center) {
                 Txt("${i + 1}", 17, 20, p.text, weight = FontWeight.SemiBold)
             }
-            Txt(d.name, 18, 22, p.text, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
+            // the place's own name, not its address: "Bharat Petroleum, 100 Feet Road, Indiranagar" was cut to "Bharat Petroleum, 10…"
+            Txt(stopName(d.name), 18, 22, p.text, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
             Box(
                 Modifier.size(BTN.dp).tap(enabled = true, label = "Remove stop ${d.name}") { remove(i) },
                 contentAlignment = Alignment.Center,
@@ -381,6 +382,9 @@ fun StopChips(stops: List<Destination>, remove: (Int) -> Unit, bottom: Int, modi
         }
     }
 }
+
+/** A stop's name on its chip: up to the first comma (the place, without its street and area), else the whole name. */
+internal fun stopName(name: String): String = name.substringBefore(',').trim().ifEmpty { name.trim() }
 
 private const val STOP_W = 300
 private const val STOP_GAP = 8

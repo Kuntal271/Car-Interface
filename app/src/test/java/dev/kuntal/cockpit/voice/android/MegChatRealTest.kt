@@ -235,8 +235,12 @@ class MegChatRealTest {
         assertTrue(up.did.toString(), up.did.single().matches(Regex("step [1-9]\\d*")))
     }
 
+    /**
+     * The model's own note: "remind me to buy milk" is the grammar's now (a timed reminder, "When?", ReminderTalkTest), so the recorded
+     * answer is replayed for words only the chat takes.
+     */
     @Test fun remindMeToBuyMilkKeepsANoteAndPromisesNoReminder() {
-        val t = turn("milk")
+        val t = turn("milk", said = "don't let me forget the milk")
         assertEquals(listOf("buy milk"), t.notes)
         assertTrue(t.brain.happened.single(), "nothing will remind" in t.brain.happened.single())
         assertFalse(t.says, Regex("(?i)i'?ll remind|remind you (later|when)").containsMatchIn(t.says))

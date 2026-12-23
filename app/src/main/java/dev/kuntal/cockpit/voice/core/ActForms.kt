@@ -41,7 +41,9 @@ object ActForms {
         ActForm("call", "call <contact name or number>", "call Rahul"),
         ActForm("message", "message <contact name> saying <text>", "message Rahul saying running ten minutes late",
             "writes the text; the driver taps Send"),
-        ActForm("remember", "remember <fact>", "remember the locker code is 4417", "keeps a note; there are no timed reminders"),
+        ActForm("remember", "remember <fact>", "remember the locker code is 4417", "keeps a note; for a time, use remind"),
+        ActForm("remind", "remind me in <n> minutes to <thing> | remind me at <time> to <thing> | what are my reminders | cancel the <thing> reminder",
+            "remind me in 20 minutes to call Rahul", "said at that time, while the app runs"),
         ActForm("recall", "what do you remember | what do you remember about <thing> | where did i park", "what do you remember"),
         ActForm("forget", "forget <thing> | forget that", "forget the locker code"),
         ActForm("open", "open <" + Screens.SYNONYMS.keys.filter { it != "split" }.joinToString("|") + ">", "open trips"),
@@ -96,7 +98,8 @@ object ActForms {
         is MegCommand.PlayMusic, is MegCommand.PlayOnYouTube, is MegCommand.Media, is MegCommand.Control, is MegCommand.Volume,
         is MegCommand.Mute -> music(c)
         is MegCommand.Call, is MegCommand.Message -> if (c is MegCommand.Call) "call" else "message"
-        is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget, WalkToCar -> notes(c)
+        is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget, WalkToCar, is MegCommand.SetReminder, MegCommand.Reminders,
+        is MegCommand.CancelReminder, is MegCommand.SnoozeReminder -> notes(c)
         is MegCommand.OpenScreen, is MegCommand.Split, is MegCommand.ShowApp -> screen(c)
         is MegCommand.OpenSettings -> "settings_page"
         is MegCommand.SetTheme -> "theme"
@@ -147,7 +150,12 @@ object ActForms {
     }
 
     // "walk there" is offered after "where did I park": the recall form
-    private fun notes(c: MegCommand) = when (c) { is MegCommand.Remember -> "remember"; is MegCommand.Recall, WalkToCar -> "recall"; else -> "forget" }
+    private fun notes(c: MegCommand) = when (c) {
+        is MegCommand.Remember -> "remember"
+        is MegCommand.Recall, WalkToCar -> "recall"
+        is MegCommand.Forget -> "forget"
+        else -> "remind"
+    }
 
     private fun car(c: MegCommand) = when (c) {
         MegCommand.CarHealth, is MegCommand.CarQuery -> "car"

@@ -22,6 +22,7 @@ import dev.kuntal.cockpit.ui.shell.OverlayCtl
 import dev.kuntal.cockpit.ui.shell.QuickControls
 import dev.kuntal.cockpit.voice.core.CockpitAct
 import dev.kuntal.cockpit.voice.core.CockpitDid
+import dev.kuntal.cockpit.voice.android.showTraffic
 
 /** What of the shell Meg can work: CockpitApp's own state, handed over as it is on screen now. Main thread. */
 internal interface CockpitShell {
@@ -48,6 +49,8 @@ internal interface CockpitShell {
     val map: SplitMap
     val records: CockpitRecords
     fun export(trips: List<TripRecord>)
+    /** Google Maps on its traffic layer, centred on the car when its position is known; how the hand-off went. */
+    fun showTraffic(): dev.kuntal.cockpit.voice.android.Handoff = dev.kuntal.cockpit.voice.android.Handoff.NoApp
 }
 
 /** The trip and fuel logs, as far as Meg changes them. */
@@ -142,4 +145,9 @@ internal class LiveShell(
         { parts.data().fuel.delete(it) }, { parts.data().fuel.all().map { it.id } },
     )
     override fun export(trips: List<TripRecord>) = export.invoke(trips)
+    // the position Android already has (nothing started, nothing sent): only the URL's centre, which Google Maps opens on
+    override fun showTraffic(): dev.kuntal.cockpit.voice.android.Handoff {
+        val at = dev.kuntal.cockpit.source.LocationFeed.of(ctx).lastKnown()
+        return dev.kuntal.cockpit.voice.android.TaskLauncher(ctx).showTraffic(dev.kuntal.cockpit.data.TrafficView.url(at))
+    }
 }

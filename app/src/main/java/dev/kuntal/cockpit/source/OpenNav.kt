@@ -5,7 +5,7 @@ import android.os.SystemClock
 import dev.kuntal.cockpit.data.ArrivalTime
 import dev.kuntal.cockpit.data.Fetched
 import dev.kuntal.cockpit.data.GeoFix
-import dev.kuntal.cockpit.data.GuidedTrip
+import dev.kuntal.cockpit.data.GuidedDrive
 import dev.kuntal.cockpit.data.LatLon
 import dev.kuntal.cockpit.data.MapMath
 import dev.kuntal.cockpit.data.NavState
@@ -68,13 +68,15 @@ class OpenNav(
     /** The stops on the way (item 14): every route is asked through the ones left. */
     override val stops: TripStops = TripStops(scope, io, { _state.value }, { retry() }, { q, at -> client.search(q, at) }, { near })
 
-    /** Every arrival time shown or said ([ArrivalTime]): the router's own until team home puts learned times here. */
+    /** Every arrival time shown or said ([ArrivalTime]): the router's own, or the driver's own drives' (set by OpenMaps). */
     override var arrival: ArrivalTime = ArrivalTime.ROUTER
 
-    /** The guided trip just finished at its destination, for learning arrival times ([GuidedTrip]). */
-    private val _finished = MutableSharedFlow<GuidedTrip>(extraBufferCapacity = FINISHED_BUFFER)
-    override val finished: SharedFlow<GuidedTrip> = _finished.asSharedFlow()
+    /** The guided trip just finished at its destination, for learning arrival times ([GuidedDrive]). */
+    private val _finished = MutableSharedFlow<GuidedDrive>(extraBufferCapacity = FINISHED_BUFFER)
+    override val finished: SharedFlow<GuidedDrive> = _finished.asSharedFlow()
     private val log = TripLog(clock, wall)
+    /** How far off the route the car is now: what a new route is asked for from. */
+    private val offNowM: Double get() = (_state.value as? NavState.Guiding)?.progress?.offM ?: 0.0
     private val _state = MutableStateFlow<NavState>(NavState.Idle)
     override val state: StateFlow<NavState> = _state
     private val finder by lazy { PlaceFinder(client, scope, io) }
@@ -280,12 +282,12 @@ class OpenNav(
             }
             when (r) {
                 is Fetched.Ok -> {
+                    log.routed(r.value, offNowM)
                     segment = 0
                     offCount = 0
                     offlineTries = 0
                     _state.value = NavState.Guiding(r.value, fix?.let { RouteProgress.of(r.value, it.at) })
                     stops.routed(r.value)
-                    log.routed(r.value)
                 }
                 is Fetched.Failed -> {
                     _state.value = if (rerouteOf != null) {

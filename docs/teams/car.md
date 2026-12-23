@@ -195,3 +195,39 @@ not looked at on screen). The 2 s window was chosen, not measured on a forecourt
 | Lite lost up to 20 points for idling it cannot know about (no rpm) | a trip with no rpm at all counts no idling | `LiteIdleScoreTest` |
 
 Not verified: the stop fix on a unit (time to a fix in a car park, the hold's battery cost); the CockpitCore wiring of it is not under a test.
+
+## Backlog 7: over your speed, and time for a break
+
+- **Rule** (`data/DriveReminders.kt`, pure, elapsed clock given in): "You're over 100." after 5 s above the limit, once per episode;
+  again only after 5 km/h under and 5 minutes. A jump no car makes (30 km/h a second) is no reading unless the next agrees, so a
+  single spike says nothing. "Two hours of driving. A chai stop would do you good." once per 2 h (or 3 h) of driving; a stop of
+  10 min starts it again. A tunnel (no reading) neither ends nor starts an episode. Held while quiet; said after if still true.
+- **Voice** (`CarWatch.reminders`): the car-alert path (Meg over other apps, a notification with no screen). Speed only from a real
+  source with the link up (the adapter, or the GPS in Lite); never the simulator. Quiet = Meg busy or a call (`voice.free`), Cockpit's
+  own direction being said or said in the last 10 s (the audio arbiter), or Google Maps' next turn within 150 m (its notification).
+  "Car alerts" off silences both. A drive cut by a restart keeps its time (`VehicleHub.resumedDriveMs`, from the trip checkpoint).
+  Speeds said in the driver's unit (round mph).
+- `Built.DRIVING` lists both rows (same commit), so their voice phrases are live.
+- A restart does not repeat the break: the driving time at which it was said goes into the trip checkpoint (an optional `break` row;
+  older files read as not said) and comes back with the drive (`VehicleHub.breakSaidMs`, `resumedBreakSaidMs`). After a restart
+  it waits until the car has moved a minute, so it is never the greeting. Said at 2 h, engine off 5 min, on again: silent until 4 h.
+- Tests: `DriveRemindersTest` (17, the storm included: spikes, tunnels, midnight, clock jumps, a random 20 000-tick storm),
+  `CarWatchRemindersTest` (6: over the music, Lite in mph, never the simulator, alerts off, a spoken direction, a restart),
+  `CarRemindersDailyTest` (the real shell: Lite told from GPS fixes; the full app's simulator never reminds), `DriveReminderWordsTest`.
+- Looked at: Settings > Driving rendered at 1280x800 and on the S24 (2340x1080): four rows, chips in line, help lines clear of them.
+
+Not verified: on a unit or in a car. A spoken direction is seen by polling the arbiter once a second (a line under a second could be
+missed; the 10 s after it are then not held). Google Maps' distance is read from its notification text; formats other than
+"m/km/ft/mi" count as not near. With no screen hosting Meg the notification goes out even during a call (as other car alerts do).
+"Remind me when I go over 80" reaches nothing yet (team meg takes it); "speed reminder 100", "break reminder off" do.
+
+## qa-drive round 4: 35, 36, 44
+
+- **35, 36:** one check, `source/TurnNear.kt`: our own map's next turn (`OpenMaps.running`, never starting the map engine) or Google
+  Maps' (its notification), within 150 m, directions muted or not. Used by the car alerts, the speed and break reminders (CarWatch)
+  and Meg's timed reminders (`MegController.kt:218`, the one line team meg left to car). Tests (qa-drive's): `DriveWeekFourTest`
+  `aReminderWaitsForTheTurnOnOurMap`, `...InLite`, `overTheSpeedWaitsForTheTurnOnOurMap`, and their controls far from the turn; the
+  same on the S24 (`DriveWeekFourPhoneTest`).
+- **44:** gone with cd692d1 (the break said is kept with the trip checkpoint). Its test resumed without what was said, the old rule;
+  it now passes `first.breakSaidAtMs` as the checkpoint does, and stays green.
+

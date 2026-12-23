@@ -377,11 +377,11 @@ interface Navigator : PlaceBook {
     /** The stops on the way, where this navigator keeps them; null where it does not. */
     val stops: StopBook? get() = null
 
-    /** What every shown or spoken arrival time goes through ([ArrivalTime]); the router's own seconds unless team home sets it. */
+    /** What every shown or spoken arrival time goes through ([ArrivalTime]); the router's own seconds unless the app sets another. */
     val arrival: ArrivalTime get() = ArrivalTime.ROUTER
 
-    /** Each guided trip that reaches its destination, once ([GuidedTrip]); a drive ended by End or by itself sends nothing. */
-    val finished: kotlinx.coroutines.flow.Flow<GuidedTrip> get() = kotlinx.coroutines.flow.emptyFlow()
+    /** Each guided trip that reaches its destination, once ([GuidedDrive]); a drive ended by End or by itself sends nothing. */
+    val finished: kotlinx.coroutines.flow.Flow<GuidedDrive> get() = kotlinx.coroutines.flow.emptyFlow()
     fun clearSearch()
     fun go(place: Destination)
     fun stop()

@@ -100,7 +100,7 @@ sealed interface MegCommand {
     data class Close(val what: CloseWhat, val fromChat: Boolean = false) : MegCommand
     // ---- every setting and Home's layout by voice (team meg, PrefTalk.kt / HomeTalk.kt) ----
     /** A setting of [PrefTable] ([key]) set to its option [option] ("switch to miles", "chat band karo"). */
-    data class SetPref(val key: String, val option: String, val fromChat: Boolean = false) : MegCommand
+    data class SetPref(val key: String, val option: String, val fromChat: Boolean = false, val asked: Int? = null) : MegCommand
     /** "Raise the redline a bit", "engine sound thoda kam karo": the setting [key] [by] steps up (+) or down (-) from where it is. */
     data class StepPref(val key: String, val by: Int) : MegCommand
     /** "What is the clock set to", "is chat on": the setting [key] as it is now. */
@@ -134,6 +134,15 @@ sealed interface MegCommand {
     /** "What's your name?": she says she is Meg. */
     data object Identity : MegCommand
     data object Cancel : MegCommand
+    // ---- timed reminders (team meg, ReminderTalk.kt) ----
+    /** "Remind me in 20 minutes to call Rahul": [time] null when none was said (she asks "When?"); [text] null for "remind me in 20 minutes". */
+    data class SetReminder(val time: ReminderWhen?, val text: String?) : MegCommand
+    /** "What are my reminders?" */
+    data object Reminders : MegCommand
+    /** "Cancel the reminder", "cancel the cake one": [which] the driver's words for it, "all", or null. */
+    data class CancelReminder(val which: String?) : MegCommand
+    /** "10 minute baad phir", right after one was said. */
+    data class SnoozeReminder(val minutes: Int) : MegCommand
     /** "Say that again", "phir se bolo": her last words again, word for word, without running anything twice (MegController). */
     data object SayAgain : MegCommand
     data object Yes : MegCommand

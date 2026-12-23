@@ -85,6 +85,7 @@ internal class CockpitHost(
     override val cockpitSettings get() = now.let { MegCockpit.settings(it, ThemeChoices.resolve(it.theme).name) }
     override fun cockpit(act: CockpitAct) = acts.run(act)
     override val lastRecord = acts.lastRecord
+    override val keepArea = acts.keepArea
     override val soundFrom get() = soundFrom(data.media)
     override fun endMapsRoute() = NavWatch.endRoute()
     override val reversing get() = shell.rearViewStays()

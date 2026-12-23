@@ -6,11 +6,14 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.kuntal.cockpit.data.ArrivalTime
 import dev.kuntal.cockpit.data.Destination
+import dev.kuntal.cockpit.data.DriveTimes
 import dev.kuntal.cockpit.data.GeoFix
-import dev.kuntal.cockpit.data.GuidedTrip
+import dev.kuntal.cockpit.data.GuidedDrive
 import dev.kuntal.cockpit.data.LatLon
 import dev.kuntal.cockpit.data.NavPrompts
 import dev.kuntal.cockpit.data.NavState
+import dev.kuntal.cockpit.data.Route
+import dev.kuntal.cockpit.data.Stop
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
@@ -28,7 +31,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Team home's two seams: every arrival time shown or said goes through one [ArrivalTime], and each guided trip that arrives is told
- * once as a [GuidedTrip] (router seconds, real seconds, start, and the flags that spoil the comparison). Recorded OSRM answers.
+ * once as a [GuidedDrive] (router seconds, real seconds, start, and what spoils the comparison). Recorded OSRM answers.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -56,7 +59,7 @@ class TripSeamsTest {
             kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + d), d, { now }, { wall })
     }
 
-    private fun TestScope.trips(n: OpenNav): List<GuidedTrip> = mutableListOf<GuidedTrip>().also { got ->
+    private fun TestScope.trips(n: OpenNav): List<GuidedDrive> = mutableListOf<GuidedDrive>().also { got ->
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { n.finished.toList(got) }
     }
 
@@ -71,48 +74,37 @@ class TripSeamsTest {
         wall += 900_000
         fixes.value = there
         assertEquals(NavState.Arrived(to), n.state.value)
-        assertEquals(listOf(GuidedTrip(routerS, 900.0, startWall, rerouted = false, stoppedLong = false, simulated = false)), got)
+        assertEquals(listOf(GuidedDrive(startWall, routerS, 900.0)), got)
         fixes.value = there.copy(lat = there.lat + 1e-6)
         assertEquals("told once", 1, got.size)
     }
 
-    @Test fun aNewRouteOnTheWayMarksTheTripRerouted() = runTest {
+    @Test fun aNewRouteNearTheOldOneLeavesTheTripAsItWas() = runTest {
         val n = nav()
         val got = trips(n)
         fixes.value = start
         n.go(to)
         now += 10_000
-        n.retry()                                                   // a reroute while guiding (as a stop added or taken off does)
+        n.retry()                                                   // a missed turn, asked again near the road
         assertEquals(2, asked.size)
         fixes.value = there
-        assertTrue(got.single().rerouted)
+        assertTrue(got.single().rerouteFarM < DriveTimes.FAR_REROUTE_M)
+        assertFalse(got.single().changed)
     }
 
-    @Test fun standingFiveMinutesAtOnceIsALongStopAndAMockFixASimulatedTrip() = runTest {
+    @Test fun standingStillAddsUpAndAMockFixIsASimulatedTrip() = runTest {
         val n = nav()
         val got = trips(n)
         fixes.value = start
         n.go(to)
         repeat(6) { now += 60_000; fixes.value = start.copy(speedMps = 0f, lat = start.lat + it * 1e-7) }
-        fixes.value = start.copy(mock = true)
+        now += 30_000
+        fixes.value = start.copy(mock = true)                         // moving again: this half minute is no standing
         fixes.value = there
         val t = got.single()
-        assertTrue(t.stoppedLong)
+        assertEquals(360.0, t.longestStopS, 0.0)
         assertTrue(t.simulated)
-        assertFalse(t.rerouted)
-    }
-
-    @Test fun aRedLightIsNoLongStop() = runTest {
-        val n = nav()
-        val got = trips(n)
-        fixes.value = start
-        n.go(to)
-        repeat(4) { now += 60_000; fixes.value = start.copy(speedMps = 0f, lat = start.lat + it * 1e-7) }
-        now += 1_000
-        fixes.value = start.copy(lat = start.lat + 1e-5)              // moving again after four minutes
-        repeat(4) { now += 60_000; fixes.value = start.copy(speedMps = 0f, lat = start.lat + it * 1e-7) }
-        fixes.value = there
-        assertFalse(got.single().stoppedLong)
+        assertFalse(t.changed)
     }
 
     @Test fun aDriveEndedWithoutArrivingTellsNothingAndTheNextTripStartsClean() = runTest {
@@ -125,10 +117,22 @@ class TripSeamsTest {
         assertTrue(got.isEmpty())
         n.go(to)
         fixes.value = there
-        assertFalse("the ended drive's reroute is not this trip's", got.single().rerouted)
+        assertEquals("the ended drive's reroute is not this trip's", 0.0, got.single().rerouteFarM, 0.0)
     }
 
-    @Test fun aTripResumedAfterARestartIsMarkedLikeAReroute() = runTest {
+    /** A stop on the way: the router's time knows nothing of the wait at the pump, so the trip teaches nothing. */
+    @Test fun aStopPutOnTheWayChangesTheTrip() = runTest {
+        val route = (nav().let { fixes.value = start; it.go(to); it.state.value } as NavState.Guiding).route
+        val log = TripLog({ now }, { wall })
+        log.routed(route, 0.0)
+        log.routed(Route(route.points, route.steps, route.distanceM, route.durationS, route.to, listOf(Stop(to, 1))), 0.0)
+        log.routed(route, 0.0)                                       // the stop is behind the car: still that trip
+        assertTrue(log.arrived()!!.changed)
+        log.routed(route, 0.0)
+        assertFalse("the next trip starts clean", log.arrived()!!.changed)
+    }
+
+    @Test fun aTripResumedAfterARestartIsMarkedChanged() = runTest {
         nav().let { fixes.value = start; it.go(to) }
         fixes.value = null
         val n = nav()
@@ -136,7 +140,7 @@ class TripSeamsTest {
         fixes.value = start
         assertTrue(n.state.value is NavState.Guiding)
         fixes.value = there
-        assertTrue(got.single().rerouted)
+        assertTrue(got.single().changed)
     }
 
     @Test fun theTimeShownAndSaidGoThroughTheNavigatorsArrivalTime() = runTest {

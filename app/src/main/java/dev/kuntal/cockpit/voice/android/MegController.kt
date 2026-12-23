@@ -113,6 +113,8 @@ interface MegHost : MegCarHost {
     val reversing: Boolean get() = false
     /** The newest fill-up's (true) or trip's id in the cockpit's logs, or null: "delete my last trip" asks about that one. */
     val lastRecord: ((Boolean) -> Long?)? get() = null
+    /** "Keep this area" (backlog 17): the question for the map on screen, or why not; null where there is no map engine. */
+    val keepArea: (() -> dev.kuntal.cockpit.data.KeepAsk?)? get() = null
 }
 
 /**
@@ -197,7 +199,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /** Arms "Hey Meg". Called when the app starts and after every turn. */
     fun arm() = life.arm()
     /** The service is going away (see [MegTurnLife.shutdown]). */
-    fun shutdown() = life.shutdown()
+    fun shutdown() { reminders.stop(); life.shutdown() }
     /** True when an alert can be spoken now: she is not in a turn and there is no phone call. */
     val canAnnounce: Boolean get() = life.canAnnounce
 
@@ -212,6 +214,12 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private val offMain = OffMain(Executors.newSingleThreadExecutor { r -> Thread(r, "meg-plan").apply { isDaemon = true } }) { life.main.post(it) }
 
     private val knows = MegKnows(ctx) { host }
+    /** Timed reminders, said when they come due (team meg, backlog 9); started here, stopped by [shutdown]. */
+    // With no screen hosting her, the car alerts' notification (CarNotice): a reminder is never silent while the process lives.
+    // ...and never over a turn, ours or Google Maps' (team car: source/TurnNear.kt)
+    private val reminders = MegReminders(ctx, life.main, { (host == null || canAnnounce) && !dev.kuntal.cockpit.source.TurnNear.now(ctx) }, { s, l ->
+        if (host == null) dev.kuntal.cockpit.CarNotice.post(ctx, "Reminder", s) else announce("Reminder", s, Mood.Warm, l)
+    })
     /** Her notes and the navigations she started (for routines). */
     val memos get() = knows.memos
     val navLog get() = knows.navLog
@@ -247,6 +255,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
 
     init {
+        reminders.start()
         // Keys pasted from the clipboard by older versions: every key now comes from the build (config/ApiKeys.kt).
         ctx.deleteSharedPreferences(LEGACY_SECRETS)
     }
@@ -565,7 +574,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
      * Meg speaks first (a car alert): [says] is spoken and captioned, [title] is the amber line above it. Only when [canAnnounce];
      * the wake word pauses meanwhile and comes back after, and a tap or the key during it barges in as usual.
      */
-    fun announce(title: String, says: String, mood: Mood = Mood.Concerned) {
+    fun announce(title: String, says: String, mood: Mood = Mood.Concerned, lang: Lang = Lang.En) {
         if (!canAnnounce) return
         val t = ++life.turn
         life.wake.pause()
@@ -573,7 +582,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         life.speaker.prepare()
         question = null
         life.show(MegUi.Speaking("", says, alert = title))
-        life.speaker.speak(says, Lang.En, mood) { life.lingerThenClose(t) }
+        life.speaker.speak(says, lang, mood) { life.lingerThenClose(t) }
     }
 
     /**

@@ -150,6 +150,8 @@ dependencies {
     // build rather than the default Vulkan one: head units ship old, weak GPUs whose Vulkan drivers are the least tested. 13.0.x is the
     // newest line built on the Kotlin 2.0 standard library; later ones pull in 2.2, a step for the whole app (and its compiler) first.
     implementation("org.maplibre.gl:android-sdk-opengl:13.0.2")
+    // MapLibre's own HTTP client (it brings this version): kept-area downloads must carry Cockpit's User-Agent (OpenFreeMap's rule)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

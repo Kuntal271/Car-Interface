@@ -312,6 +312,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 nav = maps.nav,
                 openMaps = { launch("maps", "navigation") },
                 voiceMuted = maps.voiceMuted, toggleVoice = maps::toggleVoice,
+                showTraffic = { openTraffic(ctx, maps.gps.lastKnown())?.let { notice = it } },      // Google's traffic, beside Cockpit
             )
         }
     }

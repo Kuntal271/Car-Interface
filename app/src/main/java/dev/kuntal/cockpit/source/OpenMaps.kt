@@ -4,18 +4,20 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.ArrivalTime
+import dev.kuntal.cockpit.data.DriveTimeBook
+import dev.kuntal.cockpit.data.DriveTimes
 import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavPrompts
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.RouteWords
 import dev.kuntal.cockpit.data.SavedWords
+import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.voice.android.MegNavigator
 import dev.kuntal.cockpit.voice.core.MapMiss
 import dev.kuntal.cockpit.voice.core.Planner
-import dev.kuntal.cockpit.SettingsStore
-import dev.kuntal.cockpit.data.SpeedUnit
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +25,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.io.File
+import java.time.ZoneId
 
 /**
  * The split screen's map, GPS and navigation, one of each for the whole process: a drive under way survives the activity being
@@ -49,6 +53,10 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
     val voiceMuted: StateFlow<Boolean> = voice.muted
 
     init {
+        // Arrival times from the driver's own drives (DriveTimes), kept on the unit: before the first route, whatever screen asked for it
+        DriveTimeBook.useFile(File(app.filesDir, "drive-times.tsv"))
+        nav.arrival = ArrivalTime { s, nowMs -> DriveTimes.shown(s, nowMs, ZoneId.systemDefault(), DriveTimeBook.log.all()).seconds }
+        scope.launch { nav.finished.collect(DriveTimeBook::finished) }
         scope.launch { nav.state.collect { voice.arrival = nav.arrival; voice.on(it) } }
         // a stop reached: she says so, and the drive goes on (item 14)
         scope.launch { nav.stops.note.collect { n -> if (n is dev.kuntal.cockpit.data.StopNote.Reached) voice.tell(NavPrompts.reached(n)) } }

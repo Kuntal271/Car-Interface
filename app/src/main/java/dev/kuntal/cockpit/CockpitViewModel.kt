@@ -112,9 +112,16 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         override val data get() = dataFor(settings.demoData)
         override val datas = this@CockpitCore.settings.flow.map { it.demoData }.distinctUntilChanged().map { dataFor(it) }
         override val odoKm get() = this@CockpitCore.odoKm
+        override val resumedDriveMs get() = hub.resumedDriveMs
+        override val resumedBreakSaidMs get() = hub.resumedBreakSaidMs
+        override fun breakSaid(ms: Long) { hub.breakSaidMs = ms }
+        override val navSpeaking get() = dev.kuntal.cockpit.source.CockpitAudio.of(app).playing == dev.kuntal.cockpit.data.Voice.Nav
+        override val turnNear get() = dev.kuntal.cockpit.source.TurnNear.now(app)       // our map's turn or Google Maps', muted or not
     }, MegOrNotice(app, Meg::current))
 
     init { scope.launch(io) { trips.all() } }      // parse the history once, off the UI thread
+
+    init { dev.kuntal.cockpit.source.OfflineMaps.install(app) }      // kept map areas can be listed before the map is shown
 
     private val locating = kotlinx.coroutines.flow.MutableStateFlow(false)
 

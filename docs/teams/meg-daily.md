@@ -153,3 +153,14 @@ Each failure was written as a test first and fixed in voice/**.
   command), but "play … Arijit" resumes the old song.
 - The map's own failures (GPS off when the split screen is not showing, no route found) reach Meg only through `lost()`, a moment
   after she has said "Starting navigation". That part belongs to the maps team.
+
+## Timed reminders (backlog 9)
+
+| # | The driver | Says (as recognition writes it) | Expected |
+|---|---|---|---|
+| R1 | Sets one and hears it | "remind me in 20 minutes to call Rahul", then it comes due (MegRemindersTest.setThenSaidWhenDueThenSnoozed) | "In 20 minutes, at 3:45 pm, I'll remind you: call rahul." Then, when due: "You asked me to remind you: call rahul." |
+| R2 | Snoozes it | "10 minute baad phir" right after (same test) | A new reminder 10 minutes on, said with its time. |
+| R3 | Never over a call or a turn | due during a call (MegRemindersTest.neverOverATurnOrACall) | Waits, then says it once she is free. |
+| R4 | Lists and cancels | "remind me at 6 to pick up the cake", "what are my reminders", "cancel the reminder", "cancel the cake one" (MegRemindersTest.listedAndCancelled) | Lists both with times; asks which; cancels the cake one only. |
+| R5 | One came due while Cockpit was off | the next start (MegRemindersTest.aRestartSaysWhatCameDueWhileOffAndDropsTheVeryLate) | "At 2:10 pm you asked me to remind you: ..."; one over 12 h old is not said, and shows as missed. |
+| R6 | No time said | "remind me to call Rahul" (MegRemindersTest.noTimeAsksWhen) | "When?", once; "in 10 minutes" sets it. |

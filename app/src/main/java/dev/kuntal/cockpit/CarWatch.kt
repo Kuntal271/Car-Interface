@@ -8,6 +8,8 @@ import android.content.Intent
 import android.os.SystemClock
 import dev.kuntal.cockpit.data.CarAlerts
 import dev.kuntal.cockpit.data.CockpitData
+import dev.kuntal.cockpit.data.DriveReminder
+import dev.kuntal.cockpit.data.DriveReminders
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.NavStart
 import dev.kuntal.cockpit.data.RoutineFinder
@@ -97,6 +99,16 @@ interface CarFeed {
     /** [data] each time "Demo data" changes it. */
     val datas: Flow<CockpitData>
     val odoKm: Int?
+    /** The drive a restart cut short ran this long (the trip checkpoint); null when none. */
+    val resumedDriveMs: Long? get() = null
+    /** In that drive, the driving time at which the break line had been said (0: not). */
+    val resumedBreakSaidMs: Long get() = 0L
+    /** The break line was said at this driving time of the drive now (0: not, or a new drive): kept with the trip checkpoint. */
+    fun breakSaid(ms: Long) = Unit
+    /** Cockpit's own navigation is saying a direction now. */
+    val navSpeaking: Boolean get() = false
+    /** A turn is close, on our own map or Google Maps' (source/TurnNear.kt), directions muted or not: a turn is under way. */
+    val turnNear: Boolean get() = false
 }
 
 /**
@@ -121,6 +133,30 @@ class CarWatch(
         launch { faults() }
         launch { alerts() }
         launch { routines() }
+        launch { reminders() }
+    }
+
+    /**
+     * Backlog 7: over the chosen speed, and time for a break ([DriveReminders]). Only from a real source's speed (the adapter, or the
+     * GPS in Lite), never the simulator's. Held during a turn, a call, Meg talking, and for [NAV_QUIET_MS] after a spoken direction.
+     * "Car alerts" off silences both (the rule still runs, so turning them back on mid-episode says nothing stale).
+     */
+    private suspend fun reminders() {
+        delay(MainActivity.MEG_START_DELAY_MS + FIRST_ALERT_AFTER_MS)
+        val rule = DriveReminders().apply { feed.resumedDriveMs?.let { resume(it, feed.resumedBreakSaidMs) } }
+        var kept = feed.resumedBreakSaidMs           // what the checkpoint holds already
+        var navAt = Long.MIN_VALUE / 2
+        while (true) {
+            val t = elapsed()
+            if (feed.navSpeaking) navAt = t
+            val s = feed.settings
+            val kmh = feed.state?.takeIf { it.link == Link.Connected }?.sample?.speedKmh
+            val quiet = !voice.free || t - navAt < NAV_QUIET_MS || feed.turnNear
+            rule.tick(t, kmh, s.speedReminderKmh, s.breakReminderH, quiet, s.speedUnit)
+                ?.takeIf { on }?.let { voice.alert(if (it is DriveReminder.Speed) SPEED_TITLE else BREAK_TITLE, it.says) }
+            if (rule.breakSaidAtMs != kept) { kept = rule.breakSaidAtMs; feed.breakSaid(kept) }      // a restart does not say it again
+            delay(TICK_MS)
+        }
     }
 
     /** New fault codes as they are read, from whichever data ("Demo data") is current. */
@@ -142,7 +178,8 @@ class CarWatch(
             if (t - kmplAt > MILEAGE_EVERY_MS) { kmpl = MegCar.stats(feed.data).kmPerL; kmplAt = t }
             feed.settings.let { alerts.temp = it.tempUnit; alerts.dist = it.speedUnit }       // Settings > Units
             // nobody runs the source (the simulator with no screen): nothing to read, and the queue waits
-            feed.state?.let { s -> ticker.tick(s, t, kmpl, on) { voice.free }?.let { voice.alert(it.title, it.says) } }
+            // held over a turn, ours or Google Maps' (TurnNear), as the reminders are; said once it is done
+            feed.state?.let { s -> ticker.tick(s, t, kmpl, on) { voice.free && !feed.turnNear }?.let { voice.alert(it.title, it.says) } }
             delay(TICK_MS)
         }
     }
@@ -181,6 +218,9 @@ class CarWatch(
 
     companion object {
         const val TICK_MS = 1_000L
+        const val NAV_QUIET_MS = 10_000L
+        const val SPEED_TITLE = "Speed"
+        const val BREAK_TITLE = "Time for a break"
         const val FIRST_ALERT_AFTER_MS = 3_000L
         const val MILEAGE_EVERY_MS = 60_000L
         const val FIRST_OFFER_AFTER_MS = 12_000L     // after the start-up and any car alert
