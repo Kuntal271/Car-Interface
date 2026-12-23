@@ -38,7 +38,8 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
     val nav = OpenNav(OpenRoute(), prefs, gps.fix, gps = { on ->
         if (on) gps.hold(NAV) else gps.release(NAV)
     }, lastKnown = gps::lastKnown, routeFile = java.io.File(app.filesDir, "nav-route.json"),
-        hereGps = { on -> if (on) gps.hold(HERE) else gps.release(HERE) })
+        hereGps = { on -> if (on) gps.hold(HERE) else gps.release(HERE) },
+        precise = { app.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED })
     val surface = MapLibreSurface(app).also { it.warm() }
 
     // Spoken turn-by-turn for our own navigation (Google Maps speaks for itself). It talks over Meg if both speak at once: both duck

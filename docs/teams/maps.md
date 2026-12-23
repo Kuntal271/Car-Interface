@@ -728,3 +728,17 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
     out, none 1.8 km out.
 - **Not verified on a device**: how the 44 px lane tiles read on the unit and the S24, by day and night. A Robolectric picture was
   looked at.
+- **qa-drive round 6, finding 61, and parked only** (lead's message, 08:23):
+  - With only "approximate" location allowed, Here and Meg get `SaveHere.Imprecise` at once, and the GPS is not woken. The banner
+    says "Allow precise location for Cockpit in Android's settings". Before, it said "wait a moment", which never helped.
+  - Over about 10 km/h (2.8 m/s), `SaveHere.Moving`: "Home and Work are saved parked, not while driving". Nothing is saved, and a
+    wait ends at once on a moving fix.
+  - Tests: SaveHereTest.withOnlyApproximateLocationItSaysSoAtOnce and whileDrivingNothingIsSaved. qa's
+    DriveWeekSixTest.withApproximateLocationHereSaysWhatWouldHelp passes.
+- **qa-monkey round 5, findings 30 and 31** (the lead's message, 08:27):
+  - 31: waits for "set this as home" that overlap (the banner and Meg) share one GPS hold. The GPS goes on with the first and rests
+    with the last, so the first to end no longer turns it off for the other. qa's HereStormTest passes, both tests.
+  - 30: lanes are read from a capped amount of the answer. That is the first 300 junctions of a step, each searched for within 400
+    points of the line and kept only within 30 m of it, and 200 junctions with lanes at most for a whole route. The route itself is
+    untouched. The 4 MB hostile answer now reads in about 2.4 s here, most of it the line itself, against over 20 s before. qa's
+    HostileFilesTest.aFourMegabyteAnswerFullOfLanesIsReadInTime passes.

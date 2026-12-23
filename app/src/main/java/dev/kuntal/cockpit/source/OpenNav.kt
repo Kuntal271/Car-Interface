@@ -64,11 +64,13 @@ class OpenNav(
     routeFile: java.io.File? = null,
     // The GPS woken for "set this as home" and let rest again: a hold of its own, apart from the drive's ([gps]).
     hereGps: (Boolean) -> Unit = {},
+    // Whether precise location is allowed: with only "approximate", "set this as home" says so rather than wait for a close fix.
+    precise: () -> Boolean = { true },
     // Where the car is when the GPS is not running (Meg asked from another screen): searches are still made around it.
     private val lastKnown: () -> LatLon? = { null },
 ) : Navigator, PlaceBook by SavedBook(
     NavStore(prefs, wall = wall),
-    HereFix(fixes, clock, { "Saved here, " + SAVED_DAY.format(java.time.Instant.ofEpochMilli(wall())) }, hereGps, scope),
+    HereFix(fixes, clock, { "Saved here, " + SAVED_DAY.format(java.time.Instant.ofEpochMilli(wall())) }, hereGps, scope, precise),
 ) {
     private val store = NavStore(prefs, RouteFile(routeFile, wall), wall)
     /** Where routes come from: a live-traffic provider put in front of the open router ([RouteSource]); null: the open router itself. */
@@ -418,12 +420,17 @@ internal class HereFix(
     val plainName: () -> String = { "Saved here" },
     private val hold: (Boolean) -> Unit = {},
     private val scope: CoroutineScope? = null,
+    val precise: () -> Boolean = { true },
 ) {
-    /** Why [f] is no place to save, or null when it is fresh and close enough. */
+    /** Waits under way: the GPS is held while any is. Main thread. */
+    private var holding = 0
+
+    /** Why [f] is no place to save, or null when it is fresh, close enough, and the car stands (or crawls). */
     fun whyNot(f: GeoFix?): SaveHere? = when {
         f == null || !f.at.valid -> SaveHere.NoFix
         f.stale(clock()) -> SaveHere.Stale
         (f.accuracyM ?: 0f) > ROUGH_M -> SaveHere.Rough(f.accuracyM ?: 0f)
+        (f.speedMps ?: 0f) > PARKED_MPS -> SaveHere.Moving
         else -> null
     }
 
@@ -434,13 +441,15 @@ internal class HereFix(
     fun find(answer: (LatLon?, SaveHere) -> Unit): SaveWait {
         val flow = fixes ?: return SaveWait.DONE.also { answer(null, SaveHere.NotHere) }
         val s = scope ?: return SaveWait.DONE.also { answer(null, SaveHere.NotHere) }
-        hold(true)
+        if (holding++ == 0) hold(true)                     // waits overlap (the banner and Meg): the GPS goes on with the first
         var last: GeoFix? = null
         val job = s.launch {
-            val good = withTimeoutOrNull(WAIT_MS) { flow.first { f -> last = f ?: last; whyNot(f) == null } }
-            if (good != null) answer(good.at, SaveHere.NoFix) else answer(null, whyNot(last) as? SaveHere.Rough ?: SaveHere.NoFix)
+            // a fresh fix of a moving car ends the wait at once: waiting would not park it
+            val good = withTimeoutOrNull(WAIT_MS) { flow.first { f -> last = f ?: last; whyNot(f).let { it == null || it == SaveHere.Moving } } }
+            val why = whyNot(good ?: last)
+            if (why == null) answer(good!!.at, SaveHere.NoFix) else answer(null, why.takeIf { it is SaveHere.Rough || it == SaveHere.Moving } ?: SaveHere.NoFix)
         }
-        job.invokeOnCompletion { hold(false) }
+        job.invokeOnCompletion { if (--holding == 0) hold(false) }       // and rests with the last (monkey finding 31)
         return object : SaveWait {
             override val waiting = true
             override fun cancel() = job.cancel()
@@ -452,6 +461,8 @@ internal class HereFix(
         const val ROUGH_M = 50f
         /** A recent destination this close is the place being saved, and lends it its name. */
         const val SAME_PLACE_M = 50.0
+        /** About 10 km/h: faster than this the car is driving, not parked where Home or Work is. */
+        const val PARKED_MPS = 2.8f
         /** How long a resting GPS gets to find where the car is. */
         const val WAIT_MS = 10_000L
     }
@@ -464,8 +475,10 @@ internal class SavedBook(private val store: NavStore, private val here: HereFix 
 
     override fun saveHere(kind: SavedKind, replace: Boolean, done: (SaveHere) -> Unit): SaveWait {
         _saved.value[kind]?.takeIf { !replace }?.let { done(SaveHere.Taken(it)); return SaveWait.DONE }
-        val now = here.fixes?.value?.takeIf { here.whyNot(it) == null }
-        if (now != null) { done(keep(kind, now.at)); return SaveWait.DONE }
+        // answered at once, the GPS not woken: only approximate location allowed (waiting never helps), or the car is driving
+        val at = here.fixes?.value
+        val why = if (!here.precise()) SaveHere.Imprecise else here.whyNot(at)
+        if (why == null || why == SaveHere.Imprecise || why == SaveHere.Moving) { done(why ?: keep(kind, at!!.at)); return SaveWait.DONE }
         if (here.fixes == null) { done(SaveHere.NotHere); return SaveWait.DONE }
         return here.find { at, why -> done(at?.let { keep(kind, it) } ?: why) }
     }

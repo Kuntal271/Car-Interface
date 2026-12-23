@@ -53,11 +53,13 @@ class SaveHereTest {
         prefs.edit().clear().commit()
     }
 
+    private var precise = true
+
     private fun TestScope.nav(): OpenNav {
         val d = UnconfinedTestDispatcher(testScheduler)
         return OpenNav(OpenRoute(pause = {}) { url -> asked += url; drive }, prefs, fixes,
             kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + kotlinx.coroutines.Job() + d), d, { now }, { wall },
-            hereGps = { held += it })
+            hereGps = { held += it }, precise = { precise })
     }
 
     private val day = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(wall))
@@ -150,6 +152,35 @@ class SaveHereTest {
         n.saveHere(SavedKind.Home, replace = true) { answers += it }
         assertTrue(answers.last() is SaveHere.Saved)
         assertEquals(LatLon(12.9719, 77.6412), n.saved.value.home!!.at)
+    }
+
+    /** Drive finding 61: with only "approximate" location allowed no fix is ever close enough; it says so at once, no waiting. */
+    @Test fun withOnlyApproximateLocationItSaysSoAtOnce() = runTest {
+        precise = false
+        val n = nav()
+        val w = n.saveHere(SavedKind.Home) { answers += it }
+        assertFalse(w.waiting)
+        assertEquals(listOf<SaveHere>(SaveHere.Imprecise), answers)
+        assertTrue("the GPS was not woken", held.isEmpty())
+        assertTrue(dev.kuntal.cockpit.ui.screens.hereWhy(SaveHere.Imprecise).contains("precise"))
+    }
+
+    /** Home and Work are places to park: a moving car saves nothing, whether it was moving already or the fix waited for says so. */
+    @Test fun whileDrivingNothingIsSaved() = runTest {
+        val n = nav()
+        fixes.value = here.copy(speedMps = 11f)                                     // 40 km/h
+        n.saveHere(SavedKind.Home) { answers += it }
+        assertEquals(listOf<SaveHere>(SaveHere.Moving), answers)
+        assertTrue(held.isEmpty())
+        fixes.value = null
+        n.saveHere(SavedKind.Work) { answers += it }
+        fixes.value = here.copy(speedMps = 8f)
+        assertEquals(SaveHere.Moving, answers.last())
+        assertEquals(listOf(true, false), held)
+        fixes.value = here.copy(speedMps = 1.5f)                                    // creeping into the parking space: that is parked
+        n.saveHere(SavedKind.Home) { answers += it }
+        assertTrue(answers.last() is SaveHere.Saved)
+        assertNull(n.saved.value.work)
     }
 
     @Test fun theBannerSaysWhyInWords() {
