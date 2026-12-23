@@ -58,18 +58,53 @@ class DriveTimesTest {
         assertNull("five simulator drives teach nothing", DriveTimes.factor(book, tuesday6pm, zone))
     }
 
+    private val now: (() -> Unit) -> Unit = { it() }          // the file work at once, not on the log's own thread
+
     @Test fun theBookKeepsOnlyWhatCountsOnTheUnitAndWipes() {
         val f = tmp.newFile("drive-times.tsv")
         f.writeText("garbage\n1\t2\n")
-        DriveTimeBook.useFile(f)
+        DriveTimeBook.useFile(f, now)
         assertEquals("damaged lines are dropped", 0, DriveTimeBook.log.all().size)
         repeat(5) { DriveTimeBook.finished(drive(1.5, at(15 + it, 18))) }
         DriveTimeBook.finished(drive(1.5).copy(simulated = true))
         assertEquals(5, DriveTimeBook.log.all().size)
-        assertEquals("read back from the file", 5, FileDriveTimeLog(f).all().size)
+        assertEquals("read back from the file", 5, FileDriveTimeLog(f, now).all().size)
         DriveTimeBook.wipe()
         assertEquals(0, DriveTimeBook.log.all().size)
-        assertEquals(0, FileDriveTimeLog(f).all().size)
+        assertEquals(0, FileDriveTimeLog(f, now).all().size)
+    }
+
+    /** An engine cut while writing: the write goes to a temporary file and is renamed whole, so the drives on file are never half. */
+    @Test fun writtenWholeThroughATemporaryFile() {
+        val f = tmp.newFile("drive-times.tsv")
+        val log = FileDriveTimeLog(f, now)
+        repeat(3) { log.add(drive(1.4, at(15 + it, 18))) }
+        java.io.File(f.path + ".tmp").writeText("1\t2\t3")               // what a cut halfway through the next write leaves
+        assertEquals("the file is the last whole write", 3, FileDriveTimeLog(f, now).all().size)
+        log.add(drive(1.4, at(19, 18)))
+        assertFalse("no stray temporary file after a write", java.io.File(f.path + ".tmp").exists())
+        assertEquals(4, FileDriveTimeLog(f, now).all().size)
+    }
+
+    /** The file is never read or written on the caller's thread: the log hands every file job to its own. */
+    @Test fun theFileWorkIsHandedAway() {
+        val jobs = mutableListOf<() -> Unit>()
+        val log = FileDriveTimeLog(tmp.newFile("drive-times.tsv")) { jobs += it }
+        log.add(drive(1.4))
+        assertEquals("the first read and the write, queued, none run here", 2, jobs.size)
+        assertEquals("the drive is in memory at once", 1, log.all().size)
+        jobs.forEach { it() }
+        assertEquals(1, log.all().size)
+    }
+
+    /** Maps forgets a drive with planned stops, or whose stops changed: it never reaches the book. */
+    @Test fun aForgottenDriveNeverReachesTheBook() {
+        val t = DriveTiming()
+        t.started(0, tuesday6pm, 1_200.0)
+        t.fix(60_000, 12f)
+        t.forget()                                                   // a stop was added on the way
+        t.arrived(1_800_000, simulated = false)?.let(DriveTimeBook::finished)
+        assertEquals(0, DriveTimeBook.log.all().size)
     }
 
     @Test fun theWordsNeverSayTraffic() = assertFalse("traffic" in DriveTimes.WORDS.lowercase())

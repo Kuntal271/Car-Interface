@@ -93,31 +93,43 @@ class MemoryDriveTimeLog : DriveTimeLog {
 }
 
 /**
- * One line per drive (tab-separated numbers); a damaged line is dropped, never trusted. The newest [MemoryDriveTimeLog.MAX_KEPT]. Read
- * from the file once, then kept in memory: the map asks for it every minute.
+ * One line per drive (tab-separated numbers); a damaged line is dropped, never trusted. The newest [MemoryDriveTimeLog.MAX_KEPT].
+ * The file is read once and written after each drive on [io] (never the main thread: the map asks for the drives every minute), and
+ * written whole through a temporary file and a rename ([TextFiles.write]): an engine cut halfway leaves the old file or the new one.
+ * Until the first read is done the book reads as empty, which only means the router's time for a moment.
  */
-class FileDriveTimeLog(private val file: File) : DriveTimeLog {
+class FileDriveTimeLog(private val file: File, private val io: (() -> Unit) -> Unit = ::onIoThread) : DriveTimeLog {
     private val lock = Any()
-    private var kept: List<GuidedDrive>? = null
+    @Volatile private var kept: List<GuidedDrive> = emptyList()
+    @Volatile private var read = false
 
-    override fun all(): List<GuidedDrive> = synchronized(lock) { kept ?: read().also { kept = it } }
+    init { io { load() } }
 
-    override fun add(d: GuidedDrive) = synchronized(lock) {
-        val now = (all() + d).takeLast(MemoryDriveTimeLog.MAX_KEPT)
-        kept = now
-        runCatching { file.writeText(now.joinToString("\n", postfix = "\n") { encode(it) }) }
-        Unit
+    override fun all(): List<GuidedDrive> = kept
+
+    override fun add(d: GuidedDrive) {
+        synchronized(lock) { kept = (kept + d).takeLast(MemoryDriveTimeLog.MAX_KEPT) }
+        io { load(); save() }
     }
 
-    override fun wipe() = synchronized(lock) { kept = emptyList(); runCatching { file.delete() }; Unit }
+    override fun wipe() {
+        synchronized(lock) { kept = emptyList(); read = true }
+        io { synchronized(lock) { runCatching { file.delete() } } }
+    }
 
-    private fun read(): List<GuidedDrive> =
-        runCatching { if (file.exists()) file.readLines() else emptyList() }.getOrDefault(emptyList()).mapNotNull(::decode)
+    /** The drives on file, once, merged with any added before the read ended (a drive that finished in the first second). */
+    private fun load() = synchronized(lock) {
+        if (read) return@synchronized
+        read = true
+        kept = (TextFiles.lines(file).mapNotNull(::decode) + kept).takeLast(MemoryDriveTimeLog.MAX_KEPT)
+    }
+
+    private fun save() = synchronized(lock) { TextFiles.write(file, kept.joinToString("\n", postfix = "\n") { encode(it) }) }
 
     private fun encode(d: GuidedDrive) = listOf(d.startMs, d.routerS, d.drivenS, d.stoppedS, d.rerouteFarM, if (d.simulated) 1 else 0).joinToString("\t")
 
     private fun decode(line: String): GuidedDrive? {
-        val f = line.split('\t').takeIf { it.size == FIELDS } ?: return null
+        val f = TextFiles.cells(line).takeIf { it.size == FIELDS } ?: return null
         val n = f.drop(1).map { it.toDoubleOrNull() ?: Double.NaN }
         val start = f[0].toLongOrNull()
         if (start == null || n.any { !it.isFinite() || it < 0 }) return null
@@ -127,6 +139,8 @@ class FileDriveTimeLog(private val file: File) : DriveTimeLog {
     private companion object {
         const val FIELDS = 6
         const val ROUTER = 0; const val DRIVEN = 1; const val STOPPED = 2; const val FAR = 3; const val SIM = 4
+        private val IO = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "drive-times-io").apply { isDaemon = true } }
+        fun onIoThread(work: () -> Unit) { IO.execute(work) }
     }
 }
 
@@ -138,7 +152,10 @@ object DriveTimeBook {
     @Volatile var log: DriveTimeLog = MemoryDriveTimeLog()
         private set
 
-    fun useFile(file: File) { if ((log as? FileDriveTimeLog) == null) log = FileDriveTimeLog(file) }
+    /** The unit's file from now on (read on its own thread); [io] runs the file work (tests run it at once). */
+    fun useFile(file: File, io: ((() -> Unit) -> Unit)? = null) {
+        if (log !is FileDriveTimeLog) log = if (io == null) FileDriveTimeLog(file) else FileDriveTimeLog(file, io)
+    }
 
     /** A guided drive ended on arrival: remembered when it counts ([DriveTimes.counts]); the others are dropped here. */
     fun finished(d: GuidedDrive) { if (DriveTimes.counts(d)) log.add(d) }
