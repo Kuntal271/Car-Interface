@@ -53,7 +53,7 @@ internal fun CopyRows(y: Int, io: CoroutineDispatcher = Dispatchers.IO) = Box(Mo
         if (uri != null) scope.launch { state = withContext(io) { read(app, uri) } }
     }
     SettingRow(X, y, "Save a copy", saved ?: "Anyone with the file can read it: it holds your places and notes") {
-        PillBtn(0, 0, BTN_W, "Save", { save.launch("cockpit-copy.txt") }, size = BTN_TEXT)
+        PillBtn(0, 0, BTN_W, "Save", { if (!tryLaunch { save.launch("cockpit-copy.txt") }) saved = NO_PICKER }, size = BTN_TEXT)
     }
     val line = when (val s = state) {
         CopyState.Idle -> "Settings, places, notes, fuel, service and trips from another Cockpit"
@@ -68,10 +68,21 @@ internal fun CopyRows(y: Int, io: CoroutineDispatcher = Dispatchers.IO) = Box(Mo
                     scope.launch { state = CopyState.Said(withContext(io) { "Added " + CockpitCopyIo.bringIn(app, s.copy).said() }) }
                 }, size = BTN_TEXT, primary = true)
             }
-            else -> PillBtn(0, 0, BTN_W, "Open", { open.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) }, size = BTN_TEXT)
+            else -> PillBtn(0, 0, BTN_W, "Open", {
+                if (!tryLaunch { open.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) }) state = CopyState.Said(NO_PICKER)
+            }, size = BTN_TEXT)
         }
     }
 }
+
+/** Android's file picker opened; false on a unit that has none (it threw instead of opening: the launcher used to stop). */
+private fun tryLaunch(launch: () -> Unit): Boolean = try {
+    launch(); true
+} catch (_: android.content.ActivityNotFoundException) {
+    false
+}
+
+private const val NO_PICKER = "This unit has no file picker: a copy can't be saved or opened here"
 
 private fun save(app: Application, uri: Uri): String = try {
     val text = CockpitCopyIo.make(app)

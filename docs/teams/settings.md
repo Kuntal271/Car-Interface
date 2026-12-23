@@ -353,3 +353,15 @@ Touched outside my area: `source/OpenNav.kt` (the watch, 12 lines).
   Allow of the microphone, location and contacts asks Android, and over other apps and Wi-Fi open their pages.
 
 Touched outside my area: `CockpitApp.kt` (the one call).
+
+### qa-drive round 3 (24, 27, 30, 31, 33)
+
+- **24** Save a copy / Open on a unit with no file picker: the `ActivityNotFoundException` is caught and the row says so.
+- **27** A note from a copy on a subject this app has a newer note on is not taken: the newer one stands (`Memory.replaced`).
+- **30** Ready to drive with the unit's location switch off: "Location is off on this unit", and "Switch on" opens Android's location page.
+- **31** The start-up's own question now marks the permissions asked (`MainActivity.startMeg`), so a refusal for good there sends the
+  page's button to Cockpit's own settings page on the first tap. That button now says "Allow" in every state; it used to say
+  "App settings" when refused for good.
+- **33** The copy keeps 5 recent places, as the map does, so "added" places are places on the map.
+- Their tests for these (`DriveWeekThreeTest`, on claude/team-qa-drive 614ed3e) pass here. I did not commit their files, which also
+  hold other teams' red tests. 12 (GpsWaiting's words) is not done.

@@ -57,11 +57,16 @@ class ReadyPageTest {
 
     @After fun end() { m?.finish() }
 
-    private fun open(page: String? = "Ready"): MonkeyHarness {
+    private fun open(page: String? = "Ready", keepAsked: Boolean = false): MonkeyHarness {
         ComposeMain.unstick()
         FreshViewModels.reset()
         val extras = buildMap<String, Any> { put("noboot", true); if (page != null) put("page", page) }
-        return MonkeyHarness(0).also { m = it; it.start("Settings", extras); it.idle(MonkeyHarness.SETTLE_MS) }
+        return MonkeyHarness(0).also {
+            m = it; it.start("Settings", extras)
+            // the start-up's own question was answered with a plain no, which Android would ask again (Robolectric has no rationale)
+            if (!keepAsked) { app.getSharedPreferences("ready", 0).edit().clear().commit(); it.leave(); it.comeBack() }   // read again
+            it.idle(MonkeyHarness.SETTLE_MS)
+        }
     }
 
     private val text get() = screenText(m!!.activity.window.decorView).joinToString(" | ")
@@ -155,11 +160,11 @@ class ReadyPageTest {
     @Test fun refusedForGoodOpensCockpitsOwnSettingsPage() {
         // asked before, and Android would not explain it again (Robolectric's rationale is false): the dialog won't come back
         ReadyAccess.markAsked(app, listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE))
-        open()
-        assertTrue(text, "App settings" in text)
+        open(keepAsked = true)
+        assertTrue(text, "Allow" in text)
         val before = shadowOf(m!!.activity).lastRequestedPermission
         while (shadowOf(app).nextStartedActivity != null) Unit
-        tap("App settings", row = "Contacts and calls")
+        tap("Allow", row = "Contacts and calls")
         val started: Intent? = shadowOf(app).nextStartedActivity
         assertEquals(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, started?.action)
         assertEquals("package:" + app.packageName, started?.dataString)

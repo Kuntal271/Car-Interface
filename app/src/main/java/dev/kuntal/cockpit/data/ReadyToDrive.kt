@@ -28,6 +28,9 @@ enum class ReadyState {
     /** Location allowed only as approximate: the map cannot follow the car on the road. */
     Approximate,
 
+    /** The whole unit's switch for it is off (location): Android's own page switches it on. */
+    SwitchedOff,
+
     /** Under way by itself ("Hey Meg" model downloading): nothing to tap. */
     Working,
 
@@ -55,14 +58,16 @@ object ReadyRows {
         val line = when (state) {
             ReadyState.Ok -> OK_LINE[item].orEmpty()
             ReadyState.NotInBuild -> NOT_IN_BUILD[item] ?: "This build of Cockpit can't have it"
+            ReadyState.SwitchedOff -> "Location is off on this unit: no position, no routes"
             ReadyState.Approximate -> "Only approximate: the map can't follow the car"
             ReadyState.Working -> WORKING[item] ?: "Under way"
             ReadyState.Missing, ReadyState.Refused -> COST[item].orEmpty()
         }
         val (button, fix) = when (state) {
             ReadyState.Ok, ReadyState.NotInBuild, ReadyState.Working -> null to null
-            ReadyState.Refused -> "App settings" to ReadyFix.AppPage
+            ReadyState.Refused -> "Allow" to ReadyFix.AppPage            // the same word: Android no longer asks, so it opens Cockpit's own page
             ReadyState.Approximate -> "Make precise" to ReadyFix.Ask
+            ReadyState.SwitchedOff -> "Switch on" to ReadyFix.SystemPage
             ReadyState.Missing -> MISSING_FIX.getValue(item)
         }
         return ReadyRow(item, state, line, button, fix)

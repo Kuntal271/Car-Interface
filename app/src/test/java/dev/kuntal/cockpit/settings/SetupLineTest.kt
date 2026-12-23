@@ -58,7 +58,10 @@ class SetupLineTest {
         ComposeMain.unstick()
         FreshViewModels.reset()
         return MonkeyHarness(0).also { h ->
-            m = h; h.start("Home", mapOf("noboot" to true)); h.configChange(window); h.idle(MonkeyHarness.SETTLE_MS)
+            m = h; h.start("Home", mapOf("noboot" to true))
+            // the start-up's own question was answered with a plain no, which Android would ask again (Robolectric has no rationale)
+            app.getSharedPreferences("ready", 0).edit().clear().commit()
+            h.configChange(window); h.idle(MonkeyHarness.SETTLE_MS)
         }
     }
 
