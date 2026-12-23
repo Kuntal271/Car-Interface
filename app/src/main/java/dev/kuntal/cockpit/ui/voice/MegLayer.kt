@@ -57,10 +57,11 @@ private fun MegContent(ui: MegUi, alert: String?, onDismiss: () -> Unit, onPick:
     val p = LocalPalette.current
     // The cards stay while she listens for the answer: they are what "the second one" refers to.
     val options = (ui as? MegUi.Asking)?.options ?: (ui as? MegUi.Listening)?.options.orEmpty()
-    // Only a choice holds the screen (dimmed, a tap beside the cards closes her). While she listens, works or speaks the screen
+    // Only a choice the driver's own words led to holds the screen (dimmed, a tap beside the cards closes her). A question she raises
+    // herself ("Heading to Office?") dims nothing and takes no tap beside its cards. While she listens, works or speaks the screen
     // above her caption stays as it is and takes its own taps: she used to dim it all and eat every tap until she was done.
     if (options.isNotEmpty()) {
-        Box(Modifier.at(0, 0).size(1168.dp, 800.dp).background(p.bg.copy(alpha = .6f)).pointerInput(Unit) { detectTapGestures { onDismiss() } })
+        if (!ui.hers) Box(Modifier.at(0, 0).size(1168.dp, 800.dp).background(p.bg.copy(alpha = .6f)).pointerInput(Unit) { detectTapGestures { onDismiss() } })
         Choices(options, onPick)
     }
     Box(

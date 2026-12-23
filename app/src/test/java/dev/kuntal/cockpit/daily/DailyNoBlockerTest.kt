@@ -20,7 +20,9 @@ import dev.kuntal.cockpit.voice.android.AppStarts
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.TaskLauncher
 import dev.kuntal.cockpit.voice.android.UiStarts
+import dev.kuntal.cockpit.voice.core.MegCommand
 import dev.kuntal.cockpit.voice.core.MegUi
+import dev.kuntal.cockpit.voice.core.Question
 import dev.kuntal.cockpit.voice.core.ScreenRuns
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -154,6 +156,25 @@ class DailyNoBlockerTest {
         assertTrue("and did not close her", meg.ui.value.visible)
         r.m.tapDesign(CAPTION_X, CAPTION_Y); r.m.idle(DailyRig.SETTLE)
         assertFalse("a tap on her caption closes her", meg.ui.value.visible)
+    }
+
+    /** "Heading to Office?" comes unasked: Home must go on working around it. A question the driver's own words led to holds the screen. */
+    @Test fun aQuestionSheRaisesHerselfLeavesTheScreenLiveAndOneTheDriverAskedForHoldsIt() {
+        val r = rig()
+        val home = HomeDriver(r.m)
+        val q = Question.Confirm(MegCommand.Navigate("Office"), "Start navigation", "Not now")
+        assertTrue(meg.offer("Heading to Office? Shall I start navigation?", q)); r.m.idle(DailyRig.SETTLE)
+        home.tapAt(HomeDriver.QUICK_BAR_X, HomeDriver.QUICK_BAR_Y)
+        assertFalse("control: a question that came from the driver takes the tap", home.quickOpen())
+        assertFalse("and it closes her", meg.ui.value.visible)
+
+        assertTrue(meg.offer("Heading to Office? Shall I start navigation?", q, own = true)); r.m.idle(DailyRig.SETTLE)
+        assertTrue("her cards show: ${r.texts()}", "Start navigation" in r.texts())
+        home.tapAt(HomeDriver.QUICK_BAR_X, HomeDriver.QUICK_BAR_Y)
+        assertTrue("the first tap reached Cockpit", home.quickOpen())
+        assertTrue("and she still waits for the answer", meg.ui.value.visible)
+        meg.begin(answering = true); r.m.idle(DailyRig.SETTLE)
+        assertTrue("nor while she listens for it: ${meg.ui.value}", meg.ui.value is MegUi.Listening && meg.ui.value.hers)
     }
 
     @Test fun withAPopUpOverCockpitHerPanelShowsOverItAndNeverTwoOfHer() {

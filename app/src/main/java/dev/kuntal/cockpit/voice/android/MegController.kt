@@ -299,7 +299,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             chatAsked = false
             if (!followingUp) followUps = 0
         }
-        val listening = MegUi.Listening("", answering, if (answering) asked else "", question?.options.orEmpty())
+        val listening = MegUi.Listening("", answering, if (answering) asked else "", question?.options.orEmpty(), own = answering && ui.value.hers)
         life.show(listening)
         listenUntil = SystemClock.uptimeMillis() + TurnDeadline.LISTEN_CAP_MS
         // No recogniser installed: say so, not "quick commands only".
@@ -601,9 +601,9 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     /**
      * Meg asks first (a routine trip): [says] is spoken, then she listens for the answer to [q] as in any turn. Only when
-     * [canAnnounce]. False when she could not ask now.
+     * [canAnnounce]. False when she could not ask now. [own]: nobody asked for it, so the screen beside her cards stays the driver's.
      */
-    fun offer(says: String, q: Question, lang: Lang = Lang.En, hint: String = Replies(lang).hintYesNo()): Boolean {
+    fun offer(says: String, q: Question, lang: Lang = Lang.En, hint: String = Replies(lang).hintYesNo(), own: Boolean = false): Boolean {
         if (!canAnnounce || !life.speech.available) return false
         val t = ++life.turn
         life.wake.pause()
@@ -611,7 +611,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         life.speaker.prepare()
         byVoice = false; misses = 0; reasks = 0
         question = q; questionLang = lang; after = emptyList(); asked = says
-        life.show(MegUi.Asking("", says, hint, q.options))
+        life.show(MegUi.Asking("", says, hint, q.options, own))
         life.speaker.speak(says, lang, Mood.Warm) { life.main.post { if (t == life.turn) begin(answering = true) } }
         return true
     }

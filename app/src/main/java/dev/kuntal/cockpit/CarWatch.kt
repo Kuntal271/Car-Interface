@@ -62,7 +62,7 @@ class MegOrNotice(private val ctx: Context, private val meg: () -> MegController
     override fun alert(title: String, says: String) { hosted()?.announce(title, says) ?: CarNotice.post(ctx, title, says) }
     override fun offer(says: String, q: Question, title: String, note: String): Boolean {
         val m = hosted() ?: return true.also { CarNotice.post(ctx, title, note) }
-        return m.offer(says, q)
+        return m.offer(says, q, own = true)
     }
     override fun navLog(): List<NavStart>? = meg()?.navLog?.all()
 }

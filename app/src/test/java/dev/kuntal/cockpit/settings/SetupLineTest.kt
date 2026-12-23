@@ -10,6 +10,7 @@ import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.ThemeId
 import dev.kuntal.cockpit.monkey.MonkeyHarness
 import dev.kuntal.cockpit.testing.ComposeMain
+import dev.kuntal.cockpit.testing.FreshMeg
 import dev.kuntal.cockpit.testing.FreshViewModels
 import dev.kuntal.cockpit.ui.shell.InstalledApps
 import org.junit.After
@@ -57,6 +58,7 @@ class SetupLineTest {
         app.getSharedPreferences("ready", 0).edit().clear().commit()      // each start is a first start: nothing asked before
         ComposeMain.unstick()
         FreshViewModels.reset()
+        FreshMeg.reset()                  // an earlier test's Meg remembers its trips and asks "Heading to Office?" over Home
         return MonkeyHarness(0).also { h ->
             m = h; h.start("Home", mapOf("noboot" to true))
             // the start-up's own question was answered with a plain no, which Android would ask again (Robolectric has no rationale)
