@@ -52,7 +52,7 @@ internal fun CopyRows(y: Int, io: CoroutineDispatcher = Dispatchers.IO) = Box(Mo
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch { state = withContext(io) { read(app, uri) } }
     }
-    SettingRow(X, y, "Save a copy", saved ?: "Anyone with the file can read it: it holds your places and notes") {
+    SettingRow(X, y, "Save a copy", saved ?: "Anyone can read it. Not in it: reminders, learned drive times") {
         PillBtn(0, 0, BTN_W, "Save", { if (!tryLaunch { save.launch("cockpit-copy.txt") }) saved = NO_PICKER }, size = BTN_TEXT)
     }
     val line = when (val s = state) {

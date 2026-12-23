@@ -85,7 +85,7 @@ private fun KeepCard(keeper: OfflineKeeper, a: KeepAsk, close: () -> Unit) {
 @Composable
 internal fun OfflineMapsPage() = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
-    DriveTimesRow()
+    LearnedRows()
     val keeper = remember { OfflineHub.keeper() }
     if (keeper == null) {
         Txt(
@@ -118,31 +118,44 @@ internal fun OfflineMapsPage() = Box(Modifier.fillMaxSize()) {
     }
 }
 
+/** What the map learned from the driver: drive times, then the places driven to (Home and Work, saved by hand, stay). */
+@Composable
+private fun LearnedRows() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    ForgetRow(
+        TIMES_Y, "Arrival times from your drives", { DriveTimeBook.log.all().size },
+        { if (it == 1) "1 drive kept on this unit" else "$it drives kept on this unit" }, "Forget arrival times from your drives",
+    ) { DriveTimeBook.wipe() }
+    ForgetRow(
+        TIMES_Y + ROW_H, "Recent places", { dev.kuntal.cockpit.voice.android.RecentPlaces.count(ctx) },
+        { if (it == 1) "1 place driven to, kept on this unit" else "$it places driven to, kept on this unit" }, "Forget recent places",
+    ) { dev.kuntal.cockpit.voice.android.RecentPlaces.forget(ctx) }
+}
+
 /**
- * "Arrival times from your drives · 12 drives kept", and Forget: two taps (the first arms it, "Sure?"; it stands down by itself), then
- * every drive is gone and the map shows the router's times again. Kept on this unit only.
+ * One thing learned, how much of it is kept, and Forget: two taps (the first arms it, "Sure?"; it stands down by itself), then it is
+ * gone. Kept on this unit only.
  */
 @Composable
-private fun DriveTimesRow() = Box(Modifier.fillMaxSize()) {
+private fun ForgetRow(y: Int, title: String, count: () -> Int, words: (Int) -> String, what: String, forget: () -> Unit) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     var version by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    val kept = remember(version) { DriveTimeBook.log.all().size }
+    val kept = remember(version) { count() }
     var armed by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(ARM_MS); armed = false } }
-    Txt("Arrival times from your drives", 21, 26, p.text, Modifier.at(PAGE_X, TIMES_Y + 8).width(460.dp), weight = FontWeight.SemiBold, maxLines = 1)
-    val count = if (kept == 1) "1 drive kept on this unit" else "$kept drives kept on this unit"
-    Txt(count, 18, 22, p.dim, Modifier.at(PAGE_X, TIMES_Y + 38).width(460.dp), maxLines = 1)
+    Txt(title, 21, 26, p.text, Modifier.at(PAGE_X, y + 8).width(460.dp), weight = FontWeight.SemiBold, maxLines = 1)
+    Txt(words(kept), 18, 22, p.dim, Modifier.at(PAGE_X, y + 38).width(460.dp), maxLines = 1)
     if (kept > 0) Row(
-        Modifier.at(PAGE_X + 590, TIMES_Y + 8).size(118.dp, 52.dp)
+        Modifier.at(PAGE_X + 590, y + 8).size(118.dp, 52.dp)
             .pill(fill = if (armed) p.warn else androidx.compose.ui.graphics.Color.Transparent, border = p.hair)
-            .tap { if (armed) { DriveTimeBook.wipe(); armed = false; version++ } else armed = true }
-            .semantics { contentDescription = "Forget arrival times from your drives" },
+            .tap { if (armed) { forget(); armed = false; version++ } else armed = true }
+            .semantics { contentDescription = what },
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Ic.Trash, 22, if (armed) p.onWarn else p.text)
         Txt(if (armed) "Sure?" else "Forget", 19, 24, if (armed) p.onWarn else p.text, weight = FontWeight.SemiBold)
     }
-    Box(Modifier.at(PAGE_X, TIMES_Y + ROW_H - 1).size(PAGE_W.dp, 1.dp).background(p.hairSoft))
+    Box(Modifier.at(PAGE_X, y + ROW_H - 1).size(PAGE_W.dp, 1.dp).background(p.hairSoft))
 }
 
 @Composable
@@ -179,9 +192,9 @@ private const val ASK_Y = 176                        // under the top buttons, a
 private const val PAGE_X = 412
 private const val PAGE_W = 708
 private const val TIMES_Y = 140                   // the drive times first, then the kept areas under them
-private const val AREAS_Y = TIMES_Y + 84 + 12
+private const val AREAS_Y = TIMES_Y + 2 * 84 + 12             // under the drive times and the recent places
 private const val PAGE_Y = AREAS_Y + 60
 private const val ARM_MS = 5_000L
 private const val ROW_H = 84
-private const val MAX_ROWS = 5
+private const val MAX_ROWS = 4                   // with "N more" under them (one page fits the card)
 private const val MORE_W = 150
