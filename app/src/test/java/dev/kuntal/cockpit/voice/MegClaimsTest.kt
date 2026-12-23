@@ -21,6 +21,14 @@ import org.junit.Test
  * keep what she says and what the car did in step (MegChatRealTest replays them on real answers).
  */
 class MegClaimsTest {
+    /** Said live with no command sent: a deed that never happened, on the road the worst kind. */
+    @Test fun aDeedUnderWayWithNoCommandIsAClaim() {
+        listOf("Removing the last stop from your route now.", "Adding a Shell stop to your route now.", "Taking you to Hebbal now.",
+            "Sure! Cancelling that for you.").forEach { assertTrue(it, MegClaims.claims(it)) }
+        listOf("Taking a break sounds lovely.", "I love adding songs to a road trip.", "Kal ka plan mast hai!")
+            .forEach { assertFalse(it, MegClaims.claims(it)) }
+    }
+
     @Test fun aClaimOfAnActionIsSeen() {
         listOf(
             "Done, destination set to the airport!", "I've turned the volume down.", "Playing some jazz now.", "I'll put on something soft.",

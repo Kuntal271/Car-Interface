@@ -46,8 +46,10 @@ object ActForms {
         ActForm("message", "message <contact name> saying <text>", "message Rahul saying running ten minutes late",
             "writes the text; the driver taps Send"),
         ActForm("remember", "remember <fact>", "remember the locker code is 4417", "keeps a note; for a time, use remind"),
-        ActForm("remind", "remind me in <n> minutes to <thing> | remind me at <time> to <thing> | what are my reminders | cancel the <thing> reminder",
-            "remind me in 20 minutes to call Rahul", "said at that time, while the app runs"),
+        ActForm("remind", "remind me in <n> minutes to <thing> | remind me at <time> to <thing> | remind me tomorrow at <time> to <thing> | " +
+            "what are my reminders | cancel the <thing> reminder",
+            "remind me in 20 minutes to call Rahul", "said at that time, while the app runs; keep the day and the time as said (sava paanch is 5:15); " +
+                "add AM for a morning (subah) and PM for an afternoon, evening or night (shaam, raat); neither said: the bare hour"),
         ActForm("recall", "what do you remember | what do you remember about <thing> | where did i park", "what do you remember"),
         ActForm("forget", "forget <thing> | forget that", "forget the locker code"),
         ActForm("open", "open <" + Screens.SYNONYMS.keys.filter { it != "split" }.joinToString("|") + ">", "open trips"),

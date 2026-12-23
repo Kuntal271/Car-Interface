@@ -75,7 +75,8 @@ object MegClaims {
         Regex(
             """(^|[.!?]\s+)(done|all set|ok(ay)?,? done|calling|playing|navigating|setting|turning|opening|starting|finding|searching|""" +
                 """lowering|raising|muting|pausing|skipping|changing|enabling|disabling|switching|closing|closed|dimming|zooming|deleting|""" +
-                """exporting)\b""",
+                """exporting|adding|removing|cancell?ing|ending|stopping|saving|logging|sending|showing|hiding|taking (you|us|it|that)|""" +
+                """putting (it|that|on)|heading to)\b""",
             RegexOption.IGNORE_CASE,
         ),
         Regex("""\b(destination|route|alarm|reminder|volume) (is )?(set|changed|lowered|raised)\b|\bstarting navigation\b""", RegexOption.IGNORE_CASE),
