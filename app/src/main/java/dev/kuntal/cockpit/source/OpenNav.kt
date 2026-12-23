@@ -446,8 +446,10 @@ internal class HereFix(
         val job = s.launch {
             // a fresh fix of a moving car ends the wait at once: waiting would not park it
             val good = withTimeoutOrNull(WAIT_MS) { flow.first { f -> last = f ?: last; whyNot(f).let { it == null || it == SaveHere.Moving } } }
-            val why = whyNot(good ?: last)
-            if (why == null) answer(good!!.at, SaveHere.NoFix) else answer(null, why.takeIf { it is SaveHere.Rough || it == SaveHere.Moving } ?: SaveHere.NoFix)
+            val best = good ?: last
+            val why = whyNot(best)
+            if (why == null) answer(best?.at, SaveHere.NoFix)
+            else answer(null, why.takeIf { it is SaveHere.Rough || it == SaveHere.Moving } ?: SaveHere.NoFix)
         }
         job.invokeOnCompletion { if (--holding == 0) hold(false) }       // and rests with the last (monkey finding 31)
         return object : SaveWait {
@@ -476,11 +478,11 @@ internal class SavedBook(private val store: NavStore, private val here: HereFix 
     override fun saveHere(kind: SavedKind, replace: Boolean, done: (SaveHere) -> Unit): SaveWait {
         _saved.value[kind]?.takeIf { !replace }?.let { done(SaveHere.Taken(it)); return SaveWait.DONE }
         // answered at once, the GPS not woken: only approximate location allowed (waiting never helps), or the car is driving
-        val at = here.fixes?.value
-        val why = if (!here.precise()) SaveHere.Imprecise else here.whyNot(at)
-        if (why == null || why == SaveHere.Imprecise || why == SaveHere.Moving) { done(why ?: keep(kind, at!!.at)); return SaveWait.DONE }
-        if (here.fixes == null) { done(SaveHere.NotHere); return SaveWait.DONE }
-        return here.find { at, why -> done(at?.let { keep(kind, it) } ?: why) }
+        val now = here.fixes?.value
+        val not = if (!here.precise()) SaveHere.Imprecise else here.whyNot(now)
+        val known = if (now != null && not == null) keep(kind, now.at) else not?.takeIf { it == SaveHere.Imprecise || it == SaveHere.Moving }
+        if (known != null) { done(known); return SaveWait.DONE }
+        return here.find { at, why -> done(at?.let { keep(kind, it) } ?: why) }      // with no GPS at all it answers NotHere itself
     }
 
     /** Saves [at] as [kind], named after a recent destination within [HereFix.SAME_PLACE_M] if there is one: nothing is looked up. */
