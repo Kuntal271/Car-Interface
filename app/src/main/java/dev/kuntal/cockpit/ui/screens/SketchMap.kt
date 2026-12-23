@@ -43,6 +43,10 @@ object SketchMap : MapSurface {
                     drawPath(path, ink.casing, style = Stroke(ROUTE_EDGE * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
                     drawPath(path, ink.route, style = Stroke(ROUTE_W * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
+                for (v in scene.stops) {                                // a stop: the route's colour, smaller than the end
+                    drawCircle(ink.casing, STOP_R * density + 3 * density, at(v))
+                    drawCircle(ink.route, STOP_R * density, at(v))
+                }
                 scene.destination?.let { d ->
                     drawCircle(ink.casing, DEST_R * density + 3 * density, at(d))
                     drawCircle(ink.car, DEST_R * density, at(d))
@@ -122,6 +126,7 @@ object SketchMap : MapSurface {
     private const val ROUTE_W = 12f
     private const val ROUTE_EDGE = 18f
     private const val DEST_R = 11f
+    private const val STOP_R = 8f
     private const val HALO_R = 44f
 }
 

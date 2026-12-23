@@ -7,6 +7,7 @@ import dev.kuntal.cockpit.voice.core.MapMiss
 import dev.kuntal.cockpit.voice.core.Outcome
 import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Replies
+import dev.kuntal.cockpit.voice.core.StopReplies
 import dev.kuntal.cockpit.voice.core.TaskSpecs
 
 /**
@@ -59,7 +60,7 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
         late?.takeIf { it.place == place }?.let { l ->
             late = null
             val r = Replies(l.lang)
-            turn.later(if (found) effects.shown(place, r) ?: r.routeReady(Planner.titleCase(place)) else says(place, l.lang, searched))
+            turn.later(if (found) stopSays(l) ?: effects.shown(place, r) ?: r.routeReady(Planner.titleCase(place)) else says(place, l.lang, searched))
             return
         }
         val p = pending?.takeIf { it.t == turn.now && it.place == place }
@@ -68,7 +69,8 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
             return
         }
         cancel()
-        val shown = if (found) effects.shown(place, Replies(p.lang)) else null
+        // a stop on the way: what the map really did with it (team maps' stopNote), its name and minutes or the plain truth
+        val shown = if (found) stopSays(p) ?: effects.shown(place, Replies(p.lang)) else null
         when {
             // talk = null: a chat-started turn would say the model's own words ("Taking you to the airport!") instead of the notice
             shown != null -> turn.found(Pending(p.t, p.place, p.out.copy(says = shown), p.heard, p.lang, talk = null))
@@ -78,6 +80,12 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
     }
 
     fun cancel() { pending = null; effects.lookingUp = null }
+
+    /** For a trip with stops, the map's note about the last one asked for, in her words; null otherwise. */
+    private fun stopSays(p: Pending): String? {
+        if (p.out.nav?.stops.isNullOrEmpty()) return null
+        return effects.hostNow?.navigator?.stopNote?.let { StopReplies(p.lang).say(it) }
+    }
 
     /** A place whose look-up was closed ([abandon]); its answer, if one still comes, is dropped. */
     private var dropped: String? = null

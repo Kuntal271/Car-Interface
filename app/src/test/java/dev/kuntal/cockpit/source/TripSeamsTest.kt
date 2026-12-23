@@ -102,7 +102,7 @@ class TripSeamsTest {
         fixes.value = start.copy(mock = true)                         // moving again: this half minute is no standing
         fixes.value = there
         val t = got.single()
-        assertEquals(360.0, t.stoppedS, 0.0)
+        assertEquals(360.0, t.longestStopS, 0.0)
         assertTrue(t.simulated)
         assertFalse(t.changed)
     }

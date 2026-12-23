@@ -128,12 +128,14 @@ class DriveReminders {
          * Google Maps' distance to its next turn ("200 m", "0.1 km", "500 ft", "0.1 mi") is close enough that the turn is under way.
          * Null or unread: not near.
          */
+        /** [metres] to the next turn is close enough that the turn is under way. */
+        fun nearTurnM(metres: Double): Boolean = metres.isFinite() && metres <= TURN_NEAR_M
+
         fun nearTurn(distance: String?): Boolean {
             val m = distance?.let { DISTANCE.find(it.lowercase()) } ?: return false
             val t = m.groupValues[1]
             val n = (if (THOUSANDS.matches(t)) t.replace(",", "") else t.replace(',', '.')).toDoubleOrNull() ?: return false
-            val metres = n * (UNIT_M[m.groupValues[2]] ?: 1.0)
-            return metres <= TURN_NEAR_M
+            return nearTurnM(n * (UNIT_M[m.groupValues[2]] ?: 1.0))
         }
         private val DISTANCE = Regex("(\\d+(?:[.,]\\d+)*)\\s*(km|mi|ft|m)\\b")
         const val TURN_NEAR_M = 150.0

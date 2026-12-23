@@ -79,8 +79,13 @@ class MegDailyTest {
         var finds: Boolean? = true
         /** The answer of a look-up that has not answered yet ([finds] null), for a test to give later. */
         var unanswered: ((Boolean) -> Unit)? = null
+        /** Stops on our own map (team maps' item 14) and what came of the last one asked for. */
+        var takesStops = false
+        var note: dev.kuntal.cockpit.data.StopNote? = null
+        override val stopNote get() = note
         override fun navigate(destination: String, stops: List<String>, answer: (Boolean) -> Unit): Boolean {
-            if (stops.isNotEmpty() || destination.isBlank()) return false
+            if ((stops.isNotEmpty() && !takesStops) || destination.isBlank()) return false
+            if (stops.isNotEmpty()) did += "stops $stops"
             did += "route $destination"; routing = destination
             if (finds == null) unanswered = answer
             // A real look-up answers a moment later (a search over the network); an answer inside navigate() means nothing was searched.
@@ -909,6 +914,19 @@ class MegDailyTest {
         } finally {
             store.update { it.copy(megChat = true) }
         }
+    }
+
+    /** A stop on the way, on our own map: her words come from what the map really did (maps' stopNote). */
+    @Test fun aStopOnTheWaySaysItsNameAndMinutesOrThePlainTruth() {
+        h.map!!.takesStops = true
+        say("navigate to nandi hills"); over()
+        val shell = dev.kuntal.cockpit.data.Destination("Shell, Hebbal", "", dev.kuntal.cockpit.data.LatLon(13.0, 77.6))
+        h.map!!.note = dev.kuntal.cockpit.data.StopNote.Added(shell, 4)
+        assertEquals("Added Shell, Hebbal on the way; it adds 4 min.", say("add a petrol pump")); over()
+        assertTrue(h.map!!.did.toString(), h.map!!.did.any { it.startsWith("stops") })
+        h.map!!.note = dev.kuntal.cockpit.data.StopNote.NotSearched("atm")
+        assertEquals("There's no signal to look for atm; the route goes on as it was.", say("add an atm")); over()
+        assertTrue("no Google Maps for a stop the map could not look up", started.none { it.`package` == TaskSpecs.GOOGLE_MAPS })
     }
 
     // ---- PM item 4: "Say that again" ----

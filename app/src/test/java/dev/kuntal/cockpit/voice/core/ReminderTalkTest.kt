@@ -102,15 +102,19 @@ class DriveReminderWordsTest {
     private fun cmd(s: String) = LocalGrammar.parse(s)?.command
 
     @Test fun speedAndBreakAreSettings() {
-        assertEquals(MegCommand.SetPref("speedReminder", "80"), cmd("remind me when I go over 80"))
-        assertEquals(MegCommand.SetPref("speedReminder", "100"), cmd("tell me if I cross 100"))
-        assertEquals(MegCommand.SetPref("speedReminder", "80"), cmd("80 se upar jaun to batana"))
-        assertEquals(MegCommand.SetPref("speedReminder", "100"), cmd("warn me if I go over 95 km h"))     // the nearest choice
-        assertEquals(MegCommand.SetPref("breakReminder", "2"), cmd("remind me to take a break every 2 hours"))
-        assertEquals(MegCommand.SetPref("breakReminder", "2"), cmd("remind me to take a break every two hours"))
+        assertEquals(MegCommand.SetPref("speedReminder", "80", asked = 80), cmd("remind me when I go over 80"))
+        assertEquals(MegCommand.SetPref("speedReminder", "100", asked = 100), cmd("tell me if I cross 100"))
+        assertEquals(MegCommand.SetPref("speedReminder", "80", asked = 80), cmd("80 se upar jaun to batana"))
+        assertEquals(MegCommand.SetPref("speedReminder", "100", asked = 95), cmd("warn me if I go over 95 km h"))     // the nearest choice
+        assertEquals(MegCommand.SetPref("breakReminder", "2", asked = 2), cmd("remind me to take a break every 2 hours"))
+        assertEquals(MegCommand.SetPref("breakReminder", "2", asked = 2), cmd("remind me to take a break every two hours"))
         assertEquals(MegCommand.SetReminder(ReminderWhen.In(120), "take a break"), cmd("remind me in 2 hours to take a break"))
         val said = (Planner.plan(cmd("remind me when I go over 80")!!, PlanContext(Lang.En, settings = { dev.kuntal.cockpit.data.Settings() }))
             as Outcome.Done).says
         assertTrue(said, "80" in said)
+        // 90 is no choice: she says so (the lead's words)
+        val ninety = (Planner.plan(cmd("warn me if I go over 90")!!, PlanContext(Lang.En, settings = { dev.kuntal.cockpit.data.Settings() }))
+            as Outcome.Done).says
+        assertEquals("I can warn you at 80 or 100; I've set 80.", ninety)
     }
 }

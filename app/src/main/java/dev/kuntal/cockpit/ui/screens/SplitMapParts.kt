@@ -355,6 +355,35 @@ private fun PlaceList(places: List<Destination>, fix: GeoFix?, y: Int, ic: Ic, p
     }
 }
 
+/**
+ * The stops of the trip, in order from the top, stacked on the left above the speed (item 14): a number, the name, and a 56 px cross
+ * that takes that stop off (the route is asked again through the rest). [bottom] is where the last one ends. A column, not a row:
+ * three names side by side were cut to two letters, and a row would meet the recentre button.
+ */
+@Composable
+fun StopChips(stops: List<Destination>, remove: (Int) -> Unit, bottom: Int, modifier: Modifier = Modifier) {
+    if (stops.isEmpty()) return
+    val p = LocalPalette.current
+    stops.forEachIndexed { i, d ->
+        val y = bottom - BTN - (stops.size - 1 - i) * (BTN + STOP_GAP)
+        Row(
+            modifier.at(16, y).size(STOP_W.dp, BTN.dp).pill(fill = p.s1, border = p.hair).padding(start = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(28.dp).pill(fill = p.sky.copy(alpha = .22f)), contentAlignment = Alignment.Center) {
+                Txt("${i + 1}", 17, 20, p.text, weight = FontWeight.SemiBold)
+            }
+            Txt(d.name, 18, 22, p.text, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
+            Box(
+                Modifier.size(BTN.dp).tap(enabled = true, label = "Remove stop ${d.name}") { remove(i) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Ic.Close, 22, p.dim) }
+        }
+    }
+}
+
+private const val STOP_W = 300
+private const val STOP_GAP = 8
 private const val TYPING_MPS = 2.8f          // ~10 km/h: a crawl in traffic still allows it, driving does not
 private const val MAX_QUERY = 120
 private const val MAX_ROWS = 4

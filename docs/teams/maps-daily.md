@@ -27,7 +27,7 @@ The chains:
 | 13 | No internet: search, route, reroute | offline | OpenNavTest.noInternetIsRetriedOnItsOwn, aFailedRerouteKeepsTheOldRouteAndSaysSo; MapsEverydayVoiceTest (a spoken trip goes to Google Maps, and Meg says so) |
 | 14 | No location permission, or location switched off for the whole phone | | SplitEverydayTest.noPermissionAsksAndLocationOffOpensSettings; OpenMapsNavigatorTest.withNoPositionAtAllASpokenTripGoesToGoogleMaps; OpenNavTest.aSpokenPlaceWithNoPositionAtAllGoesToGoogleMapsNotAcrossTheWorld |
 | 15 | First launch vs a restart mid-drive | cold start, warm start | OpenNavTest.aRestartMidDriveCarriesOn, anOldDriveIsNotResumed; OpenNavBreakTest (corrupt prefs) |
-| 16 | The Google Maps fallback: trips with stops, a place the open map cannot find | | OpenMapsNavigatorTest.whatTheOpenMapCannotDoGoesBackToGoogleMaps; MapsEverydayVoiceTest |
+| 16 | The Google Maps fallback: a place the open map cannot find, or no route at all (stops stay on our map since item 14) | | OpenMapsNavigatorTest.whatTheOpenMapCannotDoGoesBackToGoogleMaps; MapsEverydayVoiceTest |
 | 17 | Google Maps' own turn card while Google Maps navigates | | SplitEverydayTest.googleMapsCardOpensGoogleMaps; NavGuideTest; NavWatchTest |
 | 18 | Pinch zoom, the zoom buttons, Recentre | | SplitEverydayTest.zoomAndRecentre (buttons, Recentre); pinch, drag and rotate are MapLibre's own gestures on the GPU view, which the JVM cannot run, so they are on the S24 checklist in maps.md |
 | 19 | Day and night | | SplitShots 14 (picture); MapLibreSurface review (one drawing effect, a style change never touches the old style) |
@@ -60,6 +60,10 @@ The chains:
 | 46 | The last stretch: the card counts down to the destination by name, "You have arrived" only on arrival | after the last turn | DriveWeekMapsTest.afterTheLastTurnTheCardDoesNotSayYouHaveArrived |
 | 47 | A passenger's Spotify on the split screen is headed "Spotify"; a live station says "Live", not 0:00 and 0:00 | Spotify; live radio | DriveWeekSplitMusicTest |
 | 48 | "Show me the whole route", "poora rasta dikhao", or the route button by the zoom buttons: the whole route in view, then following again by itself after 12 s (or at a second tap) | guiding | WholeRouteTest; SplitEverydayTest (theWholeRouteButtonShowsItAndFollowingComesBackBySelf) |
+| 49 | "Add a petrol pump on the way" while guided on our map: the one ahead that is least off the route, never one behind; she gives its name and the minutes it adds | open map guiding | TripStopsTest.aKindOfPlaceIsTheOneAheadThatTakesTheCarLeastOffTheRoute, aNamedStopIsThePlaceNamed |
+| 50 | A fourth stop, a stop with no trip, nothing there, no signal for the search or the route: the old route goes on and she says which | offline at each step | TripStopsTest.noTripNoStopAndAFourthIsTooMany, nothingFoundIsSaidAndTheRouteStaysAsItWas, aRouteThatDoesNotComeKeepsTheOldOneAndTheStopComesOff, theNetworkLostAtEveryStep |
+| 51 | At the stop: "Shell reached. On to Toit.", and guiding goes on; off the route, a restart, the stops left stay | open map guiding | TripStopsTest.reachingAStopSaysSoAndGoesOnToTheDestination, aRerouteKeepsTheStopsLeft, aRestartKeepsTheStopsLeftAndRoutesThroughThem; NavVoiceTest.aStopReachedIsSaidAndNothingWhenMuted |
+| 52 | The stops on the left of the map, a cross on each; "remove the stop" by voice | split screen | SplitEverydayTest.theStopsShowAboveTheTripBarAndATouchTakesOneOff; TripStopsTest.aStopTakenOffRoutesWithoutItAndEndingTheDriveForgetsThem; OpenMapsNavigatorTest.aStopIsTakenOffOurRouteOnlyWhenThereIsOne |
 
 ## What the real services taught us
 

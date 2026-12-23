@@ -40,6 +40,26 @@ class SplitEverydayTest {
         homeIsSetFromARecentDrivenToByOneTapAndRemoved()
         theSpeedIsOnTheMapAndADashWhenUnknown()
         theWholeRouteButtonShowsItAndFollowingComesBackBySelf()
+        theStopsShowAboveTheTripBarAndATouchTakesOneOff()
+    }
+
+    /** Item 14: the stops left, in order, above the trip bar; the cross on one takes that one off and the others stay. */
+    private fun theStopsShowAboveTheTripBarAndATouchTakesOneOff() {
+        val h = SplitHost(media = MockMediaSource())
+        val r = SplitHost.route()
+        val book = FakeStops("Shell Indiranagar", "Toit")
+        h.nav.book = book
+        h.fix.value = SplitHost.CAR
+        h.nav.state.value = NavState.Guiding(r, RouteProgress.of(r, SplitHost.CAR.at))
+        h.idle(500)
+        h.tapUntil(CROSS_X, STOPS_BOTTOM - 28) { book.removed.isNotEmpty() }                     // the second (lower) chip's cross
+        assertEquals(listOf(1), book.removed)
+        assertEquals(listOf("Shell Indiranagar"), book.list.value.map { it.name })
+        assertTrue("the drive goes on", h.nav.state.value is NavState.Guiding)
+        h.idle(300)
+        h.tapUntil(CROSS_X, STOPS_BOTTOM - 28) { book.removed.size == 2 }                         // the one left moved down
+        assertEquals(listOf(1, 0), book.removed)
+        h.close()
     }
 
     /** The whole-route button while guided: one tap shows the route, another follows the car; after 12 s it follows by itself. */
@@ -226,5 +246,7 @@ class SplitEverydayTest {
         const val CARD_Y = 80 + 16 + 64
         const val END_X = 24 + 16 + 480 - 4 - 56
         const val END_Y = 80 + 592 + 28
+        const val STOPS_BOTTOM = 80 + 696 - 48 - 56 - 4 - 16 - 96 - 8               // above the speed badge
+        const val CROSS_X = 24 + 16 + 16 + 300 - 28
     }
 }
