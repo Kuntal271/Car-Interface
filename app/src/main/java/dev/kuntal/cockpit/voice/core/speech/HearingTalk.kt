@@ -17,12 +17,14 @@ class HearingTalk {
         if (!now.standIn || hintedAt == standIns) return plain
         hintedAt = standIns
         val why = when (now) {
-            HearingNow.NoInternet -> t(lang, "I hear less well without internet.", "Internet ke bina mujhe kam samajh aata hai.")
+            HearingNow.NoInternet -> t(lang, "I hear less well without internet.", "Internet ke bina main thoda kam samajh paati hoon.")
             HearingNow.UsedUp -> t(
-                lang, "I hear less well: today's online listening is used up.", "Aaj ki online listening khatam hai, isliye kam samajh aata hai.",
+                lang, "I hear less well: today's online listening is used up.",
+                "Aaj ki online listening khatam ho gayi hai, isliye thoda kam samajh paa rahi hoon.",
             )
             else -> t(
-                lang, "I hear less well: my online listening isn't working.", "Meri online listening abhi band hai, isliye kam samajh aata hai.",
+                lang, "I hear less well: my online listening isn't working.",
+                "Meri online listening abhi kaam nahi kar rahi, isliye thoda kam samajh paa rahi hoon.",
             )
         }
         return "$why ${t(lang, "Say it again?", "Ek baar phir boliye?")}"
@@ -42,7 +44,7 @@ class HearingTalk {
             t(lang, "I can't hear you: this phone's speech language isn't installed.", "Main sun nahi sakti: is phone ki speech language install nahi hai.")
         }
         val where = t(lang, "When you're online and parked, search the phone's Settings for offline speech recognition and add English, India.",
-            "Internet aane pe, gaadi rok ke, phone ki Settings mein offline speech recognition dhoondhiye aur English India add kijiye.")
+            "Jab internet ho aur gaadi khadi ho, phone ki Settings mein offline speech recognition dhoondh kar English (India) add kar lijiye.")
         return "$what $where"
     }
 

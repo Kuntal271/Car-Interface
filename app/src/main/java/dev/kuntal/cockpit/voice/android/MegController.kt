@@ -243,8 +243,9 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /** Her notes and the navigations she started (for routines). */
     val memos get() = knows.memos
     val navLog get() = knows.navLog
+    // what came of a place saved after waiting for a fix: said when she is free, never over something else; else the car's notice
     private val effects = MegEffects(ctx, life.main, memos, { host }, { RecentPlaces.forget(ctx, knows.navLog) }) { s, l ->
-        if (host == null) dev.kuntal.cockpit.CarNotice.post(ctx, "Meg", s) else announce("Meg", s, Mood.Warm, l)
+        if (host != null && canAnnounce) announce("Meg", s, Mood.Warm, l) else dev.kuntal.cockpit.CarNotice.post(ctx, "Meg", s)
     }
         .also { e -> e.mapAnswer = { place, found, searched -> maps.answered(place, found, searched) }; e.prefs.onVoice = { life.voices.refresh() } }
     /** A route the cockpit's own map is looking up: her reply waits for its answer. */
@@ -308,6 +309,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         if (!answering && life.inCall()) { duringCall(byVoice); return }
         val t = ++life.turn
         life.brain.cancel()
+        if (!answering) effects.saver.cancel()                   // a new command: a place still waiting for a fix is not saved
         chats.afterEffects = null                                // the last command's result is no answer to what is asked now
         life.voice.hush()
         life.speaker.prepare()                                   // the voice engine starts while the driver speaks, not at app start
