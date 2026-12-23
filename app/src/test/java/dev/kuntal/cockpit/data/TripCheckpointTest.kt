@@ -52,7 +52,9 @@ class TripCheckpointTest {
     }
 
     /** One run of the app: a new hub over the same files, driven by [src]. */
-    private fun TestScope.start(src: FakeVehicleSource, settings: Settings = adapter, history: java.io.File = tripsFile): Process {
+    private fun TestScope.start(
+        src: FakeVehicleSource, settings: Settings = adapter, history: java.io.File = tripsFile, name: (TripRecord) -> TripRecord = { it },
+    ): Process {
         val job = Job().also { alive += it }
         val life = CoroutineScope(coroutineContext + job)
         val trips = FileTripStore(history)
@@ -61,7 +63,7 @@ class TripCheckpointTest {
             { s, a -> VehicleRepository(src, simulated = s.source == SourceKind.Simulator, startTrip = a).states() }, trips,
             StandardTestDispatcher(testScheduler),
             recorder = TripRecorder(wallNow = { wall() }, nextId = { wall() }),
-            checkpoints = TripCheckpointStore(openFile, { bad += it }) { written += it }, wallNow = { wall() },
+            checkpoints = TripCheckpointStore(openFile, { bad += it }) { written += it }, wallNow = { wall() }, nameTrip = name,
         )
         life.launch { hub.states.collect { } }                     // a screen watching
         return Process(hub, job, trips)
@@ -179,6 +181,14 @@ class TripCheckpointTest {
         assertTrue("$perHour", perHour.sum() < 5_000_000)
         assertEquals(HUB_MIN, VehicleHub.checkpointEvery(0))
         assertEquals(3 * HUB_MIN, VehicleHub.checkpointEvery(2 * 3_600_000L + 1))
+    }
+
+    @Test fun `a finished trip is saved with the names its ends were given, and kept through the history file`() = drive {
+        val ends = TripEnds(SavedKind.Home, SavedKind.Work)
+        val p = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 40.0 }, dropAfterMs = 6 * 60_000L), name = { it.copy(ends = ends) })
+        pass(6 * 60_000L + 5_000)
+        assertEquals("Home to Work", history().single().ends?.label())
+        p.kill()
     }
 
     @Test fun `the hub says a trip is open while driving, after a restart that may drive on, and not once it is over`() = drive {
