@@ -29,7 +29,7 @@ class PrefEffects(private val ctx: Context) {
         }
         // team meg: reminders, kept by the app ([ReminderBook]) and said by [MegReminders]
         is Effect.Remind -> if (ReminderBook.get(ctx).add(e.atMs, e.text, e.lang)) null else ReminderReplies(r.lang).ask.notKept()
-        is Effect.Unremind -> if (ReminderBook.get(ctx).remove(e.ids)) null else ReminderReplies(r.lang).ask.notCancelled()
+        is Effect.Unremind -> if (ReminderBook.get(ctx).remove(e.ids)) null else ReminderReplies(r.lang).ask.notKept(cancel = true)
         else -> null
     }
 
