@@ -183,7 +183,7 @@ than the driver set it.
 
 ### What held
 
-- Best (online) hearing: `EarsStormTest`, about 2,800 listens over three seeds with a fake service: refused key, unreachable service, dropped lines
+- Best (online) hearing: `EarsStormTest`, 2,700 listens over three seeds with a fake service: refused key, unreachable service, dropped lines
   in mid sentence, nonsense answers, a microphone taken away, barge-ins. Each ends once, says nothing after a stop, never holds the microphone
   while the phone's recogniser starts, leaves no microphone or thread behind. No request left this machine.
 - The copy: 4,000 damaged ones all refused; 120 with nonsense under a good checksum changed nothing that was there; one brought in during a GPS
