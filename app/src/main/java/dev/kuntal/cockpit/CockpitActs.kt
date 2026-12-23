@@ -14,6 +14,9 @@ internal class CockpitActs(private val shell: CockpitShell) {
     /** See [CockpitRecords.last]. */
     val lastRecord: (Boolean) -> Long? = { shell.records.last(it) }
 
+    /** "Keep this area": the map's area on screen, asked about; with no map on screen she says to open it (backlog 17). */
+    val keepArea: () -> dev.kuntal.cockpit.data.KeepAsk? = { OfflineVoice.ask(shell.onSplit) }
+
     fun run(act: CockpitAct): CockpitDid = if (shell.reversing && act.leavesScreen) reversing(act) else work(act)
 
     /** BACK and "close everything" still close what is open over the rear view; the view itself stays. */
@@ -35,7 +38,8 @@ internal class CockpitActs(private val shell: CockpitShell) {
         is CockpitAct.MapZoom, CockpitAct.MapRecentre, CockpitAct.MapWhole, is CockpitAct.MapVoice -> map(act)
         is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill, is CockpitAct.DeleteRecord -> records(act)
         // team maps: traffic and an area kept are not built yet, so she says so rather than claim them (until merged)
-        is CockpitAct.Camera, CockpitAct.KeepArea, is CockpitAct.Traffic -> shell.launched(act)
+        is CockpitAct.Camera, is CockpitAct.Traffic -> shell.launched(act)
+        CockpitAct.KeepArea -> OfflineVoice.keep(shell.onSplit)
         is CockpitAct.Radio -> radio(act)
         CockpitAct.SystemSettings -> if (shell.controls.openSystem()) CockpitDid.PageOpened else CockpitDid.NotHere
         else -> away(act)

@@ -42,7 +42,7 @@ import java.util.Locale
 /**
  * "Keep this area" on the map's own controls (backlog 17): a tap says the size first (or why not, and what would fit), a yes starts
  * the download, and the button then shows its progress. Only with no route on: the trip bar has the row then. The card it asks in sits
- * over the bottom corner only, and goes as soon as it is answered; nothing stays over the map or Meg.
+ * under the top buttons, clear of the car and the speed, and goes as soon as it is answered; nothing stays over the map or Meg.
  */
 @Composable
 internal fun KeepAreaControl(show: Boolean) {
@@ -59,21 +59,19 @@ internal fun KeepAreaControl(show: Boolean) {
 @Composable
 private fun KeepCard(keeper: OfflineKeeper, a: KeepAsk, close: () -> Unit) {
     val p = LocalPalette.current
-    Box(Modifier.at(16, ASK_Y).size(ASK_W.dp, ASK_H.dp).card()) {
+    Box(Modifier.at(ASK_X, ASK_Y).size(ASK_W.dp, ASK_H.dp).card()) {
         val says = when (a) { is KeepAsk.Confirm -> a.says; is KeepAsk.Refused -> a.says }
         Txt(says, 19, 24, p.text, Modifier.at(20, 16).width((ASK_W - 40).dp), maxLines = 3)
         when (a) {
             is KeepAsk.Confirm -> {
-                PillBtn(20, ASK_H - 72, 200, if (a.mobile) "Use mobile data" else "Keep it", { keeper.keep(a, areaName()); close() }, primary = true)
+                val yes = { keeper.keep(a, OfflineWords.name(System.currentTimeMillis(), ZoneId.systemDefault())); close() }
+                PillBtn(20, ASK_H - 72, 200, if (a.mobile) "Use mobile data" else "Keep it", yes, primary = true)
                 PillBtn(232, ASK_H - 72, 160, "Not now", close)
             }
             is KeepAsk.Refused -> PillBtn(20, ASK_H - 72, 160, "OK", close)
         }
     }
 }
-
-/** A kept area's name: when it was kept ("Area of 23 Dec, 14:05"). Never looked up online: that would send where the car is. */
-private fun areaName(): String = "Area of " + DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH).withZone(ZoneId.systemDefault()).format(Instant.now())
 
 /** Settings > Offline maps: each kept area with its size and date, its progress, and Delete (two taps) or Resume. */
 @Composable
@@ -115,9 +113,10 @@ private val DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).wit
 private const val KEEP_X = 16 + 210 + 12            // beside "Google Maps", clear of the zoom buttons
 private const val KEEP_W = 220
 private const val KEEP_Y = H - 48 - BTN
+private const val ASK_X = 16                         // the speed badge and the car stay in sight while she asks
 private const val ASK_W = 520
 private const val ASK_H = 168
-private const val ASK_Y = KEEP_Y - 12 - ASK_H
+private const val ASK_Y = 176                        // under the top buttons, above the car (which sits low on the map)
 private const val PAGE_X = 412
 private const val PAGE_W = 708
 private const val PAGE_Y = 210

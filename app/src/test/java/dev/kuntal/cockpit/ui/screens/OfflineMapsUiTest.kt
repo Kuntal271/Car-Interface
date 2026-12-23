@@ -84,8 +84,8 @@ class OfflineMapsUiTest {
     private companion object {
         // design coordinates on the 1280x800 canvas: the map card starts at x 24, y 80
         val KEEP = 24 + 238 + 110 to 80 + 592 + 28
-        val YES = 24 + 16 + 20 + 100 to 80 + 412 + 96 + 28
-        val NOT_NOW = 24 + 16 + 232 + 80 to 80 + 412 + 96 + 28
+        val YES = 24 + 16 + 20 + 100 to 80 + 176 + 96 + 28
+        val NOT_NOW = 24 + 16 + 232 + 80 to 80 + 176 + 96 + 28
         val DELETE = 412 + 590 + 59 to 210 + 8 + 26
     }
 }

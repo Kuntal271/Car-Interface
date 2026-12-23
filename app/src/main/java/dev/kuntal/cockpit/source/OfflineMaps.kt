@@ -40,10 +40,13 @@ object OfflineMaps {
      * The map's hook (MapLibreSurface.setUp): the live map's visible area for "Keep this area", and the keeper started if it was not.
      */
     fun attach(app: Context, m: MapLibreMap) {
-        OfflineHub.shown = {
-            runCatching { m.projection.visibleRegion.latLngBounds.let { AreaBounds(it.latitudeSouth, it.longitudeWest, it.latitudeNorth, it.longitudeEast) } }
-                .getOrNull()
-        }
+        // the area on screen, read on the main thread when the camera settles; Meg's question may be planned on another thread
+        fun read() = runCatching {
+            m.projection.visibleRegion.latLngBounds.let { AreaBounds(it.latitudeSouth, it.longitudeWest, it.latitudeNorth, it.longitudeEast) }
+        }.getOrNull()
+        val last = java.util.concurrent.atomic.AtomicReference(read())
+        m.addOnCameraIdleListener { last.set(read()) }
+        OfflineHub.shown = { last.get() }
         OfflineHub.open = { open(app) }
         OfflineHub.keeper()
     }
@@ -68,7 +71,42 @@ object OfflineMaps {
         HttpRequestUtil.setOkHttpClient(OkHttpClient.Builder().addNetworkInterceptor { c ->
             c.proceed(c.request().newBuilder().header("User-Agent", USER_AGENT).build())
         }.build())
-        return OfflineKeeper(MapLibreStore(ctx), AndroidDevice(ctx), System::currentTimeMillis).also { it.start() }
+        return OfflineKeeper(MapLibreStore(ctx), AndroidDevice(ctx), System::currentTimeMillis).also { k ->
+            val watch = ConnectionWatch(ctx.getSystemService(ConnectivityManager::class.java), k)
+            k.watch = watch::hold
+            k.start()
+        }
+    }
+}
+
+/**
+ * The connection, watched only while a kept area downloads or waits ([OfflineKeeper.watch]): every change tells the keeper, on the
+ * main thread, which pauses a Wi-Fi-only download on mobile data (a phone's hotspot counts, as Android marks it metered) and goes on
+ * back on Wi-Fi. Unregistered as soon as nothing downloads.
+ */
+internal class ConnectionWatch(private val cm: ConnectivityManager?, private val keeper: OfflineKeeper) {
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var on: ConnectivityManager.NetworkCallback? = null
+
+    fun hold(need: Boolean) = main.post { if (need) register() else unregister() }
+
+    val registered: Boolean get() = on != null
+
+    private fun register() {
+        if (on != null) return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: android.net.Network, caps: NetworkCapabilities) { main.post(keeper::connectionChanged) }
+            override fun onLost(network: android.net.Network) { main.post(keeper::connectionChanged) }
+            override fun onAvailable(network: android.net.Network) { main.post(keeper::connectionChanged) }
+        }
+        val c = cm ?: return
+        runCatching { c.registerDefaultNetworkCallback(cb) }.onSuccess { on = cb }
+    }
+
+    private fun unregister() {
+        val cb = on ?: return
+        on = null
+        runCatching { cm?.unregisterNetworkCallback(cb) }
     }
 }
 

@@ -124,6 +124,10 @@ object OfflineAreas {
 
 /** What the card, the list and Meg say about kept areas. */
 object OfflineWords {
+    /** A kept area's name: when it was kept ("Area of 23 Dec, 14:05"). Never looked up online: that would send where the car is. */
+    fun name(nowMs: Long, zone: java.time.ZoneId): String = "Area of " +
+        java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH).withZone(zone).format(java.time.Instant.ofEpochMilli(nowMs))
+
     /** What she or the card says about [c]: the size first, or why not and what would fit. */
     fun says(c: AreaCheck): String = when (c) {
         is AreaCheck.Fits -> "Keep this area for use without signal? About ${OfflineAreas.size(c.estimate.bytes)} for each of the day and night maps."

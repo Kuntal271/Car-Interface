@@ -42,9 +42,19 @@ class OfflineKeeper(private val store: OfflineStore, private val device: Offline
     private val all = MutableStateFlow<List<OfflineArea>>(emptyList())
     val areas: StateFlow<List<OfflineArea>> = all
 
+    /**
+     * Told true when a download is running or waiting for a connection, false when none is: the device's connection is watched only
+     * then ([connectionChanged] on every change), so a Wi-Fi-only download never goes on over mobile data, and nothing is held otherwise.
+     */
+    var watch: (Boolean) -> Unit = {}
+    private var watching = false
+
+    /** Whether any area needs the connection watched: downloading, waiting for one, or paused for Wi-Fi. */
+    val needsWatch: Boolean get() = all.value.any { it.state == AreaState.Downloading || it.state == AreaState.Waiting || it.state == AreaState.Paused }
+
     /** The list from the store, and every stopped download picked up again where the connection allows. Once at start. */
     fun start() = store.list { list ->
-        all.value = list
+        set(list)
         list.filter { it.state != AreaState.Done && it.state != AreaState.TooBig && it.state != AreaState.Downloading }
             .forEach { a -> if (!device.metered || a.mobileOk) store.resume(a.id, ::updated) else updated(a.copy(state = AreaState.Paused)) }
     }
@@ -69,7 +79,7 @@ class OfflineKeeper(private val store: OfflineStore, private val device: Offline
 
     fun pause(id: Long) { store.pause(id); all.value.firstOrNull { it.id == id }?.let { updated(it.copy(state = AreaState.Paused)) } }
 
-    fun delete(id: Long) = store.delete(id) { all.value = all.value.filterNot { it.id == id } }
+    fun delete(id: Long) = store.delete(id) { set(all.value.filterNot { it.id == id }) }
 
     /** The device moved to mobile data: downloads the driver did not allow on it wait for Wi-Fi. */
     fun connectionChanged() {
@@ -86,7 +96,13 @@ class OfflineKeeper(private val store: OfflineStore, private val device: Offline
 
     private fun updated(a: OfflineArea) = synchronized(this) {
         val list = all.value
-        all.value = if (list.any { it.id == a.id }) list.map { if (it.id == a.id) a else it } else list + a
+        set(if (list.any { it.id == a.id }) list.map { if (it.id == a.id) a else it } else list + a)
+    }
+
+    private fun set(list: List<OfflineArea>) {
+        all.value = list
+        val need = needsWatch
+        if (need != watching) { watching = need; watch(need) }
     }
 
     companion object {

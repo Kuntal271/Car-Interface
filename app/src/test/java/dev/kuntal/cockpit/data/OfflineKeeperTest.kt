@@ -111,4 +111,37 @@ class OfflineKeeperTest {
         assertEquals("Stopped at the 50 MB limit: 12% kept", OfflineWords.line(a.copy(state = AreaState.TooBig)))
         assertEquals("Waiting for a connection: 12%", OfflineWords.line(a.copy(state = AreaState.Waiting)))
     }
+
+    @Test fun `Wi-Fi then mobile data then Wi-Fi - a Wi-Fi-only download pauses and goes on, and a metered hotspot counts as mobile`() {
+        keeper.keep(keeper.ask(city) as KeepAsk.Confirm, "A")
+        val id = keeper.areas.value.single().id
+        device.metered = true; keeper.connectionChanged()                // the car left the house's Wi-Fi
+        assertEquals(AreaState.Paused, keeper.areas.value.single().state)
+        device.metered = false; keeper.connectionChanged()               // back on Wi-Fi
+        assertEquals(AreaState.Downloading, keeper.areas.value.single().state)
+        assertTrue(store.did.toString(), store.did.containsAll(listOf("pause $id", "resume $id")))
+        // a phone's hotspot is Wi-Fi that Android marks metered: the same as mobile data
+        device.metered = true; keeper.connectionChanged()
+        assertEquals(AreaState.Paused, keeper.areas.value.single().state)
+    }
+
+    @Test fun `a download allowed on mobile data goes on there`() {
+        device.metered = true
+        keeper.keep(keeper.ask(city) as KeepAsk.Confirm, "A")
+        keeper.connectionChanged()
+        assertEquals(AreaState.Downloading, keeper.areas.value.single().state)
+        assertTrue(store.did.none { it.startsWith("pause") })
+    }
+
+    @Test fun `the connection is watched only while something downloads, waits or is paused`() {
+        val told = mutableListOf<Boolean>()
+        keeper.watch = { told += it }
+        keeper.keep(keeper.ask(city) as KeepAsk.Confirm, "A")
+        val a = keeper.areas.value.single()
+        store.progress(a.copy(done = 50))
+        store.progress(a.copy(done = 100, state = AreaState.Done))
+        assertEquals(listOf(true, false), told)
+        keeper.delete(a.id)
+        assertEquals("nothing more", listOf(true, false), told)
+    }
 }
