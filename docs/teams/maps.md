@@ -170,7 +170,13 @@ state.
 - "GPS lost in a tunnel" is not shown; the card keeps the last step.
 - No route overview or preview before starting: the drive starts at once, as the owner asked for while driving.
 - **Spoken prompts and Meg can talk over each other.** A turn instruction cannot wait for her to finish.
-- **Trips with stops** ("navigate to X via Y") still go to Google Maps.
+- **Stops on our map (item 14) are only tested against recorded answers.**
+  - Up to three stops, routed with OSRM via points.
+  - A kind of place is searched in rings around the car, not along the whole route. So a pump 20 km ahead on a highway is found
+    only when nothing nearer is.
+  - The "minutes added" figure is the router's, not traffic.
+- **A route kept across a restart (item 17)** has only been checked in tests: a real power cut and the file-read time at start-up
+  are device-only.
 - **A route started from behind another app is unproven on a device**: Android's background-start rules on the S24 (Android 14)
   and the unit (11), the notice on the S24 (notifications may be off for a sideloaded app), and the real time to a first fix and a
   route (the 8 s wait).
@@ -601,3 +607,25 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
   - how the stop dots look on MapLibre (Robolectric cannot run GL). The chips were looked at in a Robolectric picture only, not on
     the unit or the S24, by day or night;
   - a real stop added by voice against the live OSRM and Nominatim. The tests use recorded answers.
+
+## Company loop, round 2: the route kept across a restart (item 17, the route half)
+
+- **The route itself is kept** (`source/RouteFile.kt`, `filesDir/nav-route.json`):
+  - It is written whole through Android's `AtomicFile` each time a route comes back. A power cut mid-write leaves the old route or
+    the new one, never half.
+  - It is forgotten with the drive: End, arriving, or a drive too old to resume.
+- **After a restart**: if the drive resumes (destination younger than 2 h) and the kept route is for that destination and younger
+  than 2 h itself, guiding goes on at once along it. It needs no network and no new request while the car is on the route. Its trip
+  counts as rerouted for team home's `GuidedTrip`.
+- **Damaged = none**: a file that does not parse, or that breaks any rule of a route, is no route. That covers an unknown turn, a step
+  or stop off the line, a point off the earth, an odd number count, a negative time, a newer format, another destination, or an
+  unset clock. The drive then waits for the GPS and asks for a route as before.
+- **Off the route with no network**:
+  - The note stays "No signal: following the last route"; qa's DriveWeekRoundTwoTest reads it.
+  - She says "Off the route. A new route needs a signal" once, and again only after the network came back.
+  - The old route stays drawn.
+  - NavPromptsTest's reroute case now expects this line (it was silent before).
+- **Tests**: RouteKeptTest (7). It covers a restart 90 minutes later with no network, guiding along the kept route with nothing
+  asked. It also covers the signal line said once, a route over 2 h old, six damaged files, another destination, End and arrival
+  forgetting it, and a new route replacing the old one whole.
+- **Not verified on a device**: a real power cut on the unit mid-drive, and the time it takes to read the file at start-up there.

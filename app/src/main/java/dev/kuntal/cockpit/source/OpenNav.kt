@@ -55,10 +55,12 @@ class OpenNav(
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     wall: () -> Long = System::currentTimeMillis,
     private val gps: (Boolean) -> Unit = {},
+    // The route being guided, kept whole (item 17): a restart with no network guides on. Null: only the destination is kept.
+    routeFile: java.io.File? = null,
     // Where the car is when the GPS is not running (Meg asked from another screen): searches are still made around it.
     private val lastKnown: () -> LatLon? = { null },
-) : Navigator, PlaceBook by SavedBook(NavStore(prefs, wall)) {
-    private val store = NavStore(prefs, wall)
+) : Navigator, PlaceBook by SavedBook(NavStore(prefs, wall = wall)) {
+    private val store = NavStore(prefs, RouteFile(routeFile, wall), wall)
     /** Where routes come from: a live-traffic provider put in front of the open router ([RouteSource]); null: the open router itself. */
     var routes: RouteSource? = null
     private val source: RouteSource get() = routes ?: client
@@ -103,7 +105,14 @@ class OpenNav(
     private var savedAt = 0L
 
     init {
-        store.resume()?.let { _state.value = NavState.Planning(it, waitingForGps = true); stops.restore(store.stops); log.resumed() }
+        store.resume()?.let { to ->
+            // the route itself kept: guiding goes on at once, with or without a network; else the route is asked for again
+            val kept = store.route.load(to)
+            _state.value = if (kept != null) NavState.Guiding(kept, null) else NavState.Planning(to, waitingForGps = true)
+            kept?.let(log::routed)
+            stops.restore(store.stops)
+            log.resumed()
+        }
         scope.launch { stops.list.collect { store.stops = it } }       // a restart keeps the stops left
         // recents brought in from a copy show at once, and the next route keeps them (it never writes the old list back)
         store.watch(saved = false) { _recents.value = store.recents() }
@@ -267,7 +276,10 @@ class OpenNav(
             NavState.Planning(to)
         }
         routing = scope.launch {
-            val r = withContext(io) { source.route(from.at, stops.list.value, to, from.bearing.takeIf { from.moving }) }
+            val vias = stops.list.value
+            val r = withContext(io) {
+                source.route(from.at, vias, to, from.bearing.takeIf { from.moving }).also(store.route::keep)
+            }
             when (r) {
                 is Fetched.Ok -> {
                     log.routed(r.value, offNowM)
@@ -390,7 +402,7 @@ internal class SavedBook(private val store: NavStore) : PlaceBook {
  * What the navigation keeps on disk: the destination of the drive under way (so a restart carries on), the last few places driven
  * to, and the saved Home and Work. One line per place; anything unreadable is dropped rather than trusted.
  */
-internal class NavStore(private val prefs: SharedPreferences?, private val wall: () -> Long) {
+internal class NavStore(private val prefs: SharedPreferences?, val route: RouteFile = RouteFile(null), private val wall: () -> Long) {
     private val watching = mutableListOf<SharedPreferences.OnSharedPreferenceChangeListener>()   // held here: prefs hold them weakly
 
     /** [reread] whenever someone else (a copy brought in, Settings > About) writes the saved places ([saved]) or the recents. */
@@ -414,6 +426,7 @@ internal class NavStore(private val prefs: SharedPreferences?, private val wall:
 
     fun save(to: Destination?) {
         val e = prefs?.edit() ?: return
+        if (to == null) route.save(null)                // the drive is over: its route goes with it
         if (to == null) e.remove(KEY_TO).remove(KEY_TO_AT).remove(KEY_STOPS) else e.putString(KEY_TO, encode(to)).putLong(KEY_TO_AT, wall())
         e.apply()
     }
