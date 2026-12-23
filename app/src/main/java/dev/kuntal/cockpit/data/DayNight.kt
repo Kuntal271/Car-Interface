@@ -34,6 +34,13 @@ data class Place(val lat: Double, val lon: Double) {
         private const val DEG_PER_HOUR = 15.0
         private const val SEC_PER_HOUR = 3600.0
 
+        /**
+         * Where the sun is reckoned from: the car's last known position when location is allowed ([known]: Guwahati's sunset is an
+         * hour before Bengaluru's in the same zone), else the time zone's place as before.
+         */
+        fun of(known: LatLon?, zone: ZoneId, at: ZonedDateTime): Place =
+            known?.takeIf { it.valid }?.let { Place(it.lat, it.lon) } ?: of(zone, at)
+
         /** The zone's main city, else a latitude of 25 degrees north on the zone's own meridian (its UTC offset times 15). */
         fun of(zone: ZoneId, at: ZonedDateTime): Place = KNOWN[zone.id]
             ?: Place(

@@ -11,6 +11,8 @@ import androidx.compose.runtime.snapshotFlow
 import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.DayNight
 import dev.kuntal.cockpit.data.Headlights
+import dev.kuntal.cockpit.data.LatLon
+import dev.kuntal.cockpit.data.NightPlace
 import dev.kuntal.cockpit.data.NightLook
 import dev.kuntal.cockpit.data.Place
 import kotlinx.coroutines.delay
@@ -34,6 +36,8 @@ internal class NightColours(
     private val headlights: () -> Headlights?,
     private val flipped: MutableState<String?>,
     private val say: (String) -> Unit,
+    /** The car's last known position, read without starting the GPS; null without the location permission (then the time zone). */
+    private val position: () -> LatLon? = { null },
 ) {
     val shown: MutableState<Boolean> = mutableStateOf(now())
 
@@ -42,7 +46,8 @@ internal class NightColours(
         val use = if (DebugHooks.snapshot && look != NightLook.Always) NightLook.Never else look
         val zone = ZoneId.systemDefault()
         val t = ZonedDateTime.now(zone)
-        return DayNight.night(use, headlights(), t, Place.of(zone, t))
+        val known = position().also { NightPlace.known = it }
+        return DayNight.night(use, headlights(), t, Place.of(known, zone, t))
     }
     private fun key(auto: Boolean) = "$look:$auto"
 
@@ -76,7 +81,9 @@ internal class NightColours(
 @Composable
 internal fun rememberNightColours(settings: SettingsStore, canbox: State<CanboxState?>, say: (String) -> Unit): NightColours {
     val flipped = rememberSaveable { mutableStateOf<String?>(null) }
-    val night = remember { NightColours(settings, { canbox.value?.headlights }, flipped, say) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val feed = remember { dev.kuntal.cockpit.source.LocationFeed.of(ctx) }        // read only: lastKnown() starts nothing
+    val night = remember { NightColours(settings, { canbox.value?.headlights }, flipped, say, feed::lastKnown) }
     LaunchedEffect(night) {
         combine(snapshotFlow { canbox.value?.headlights }, settings.flow.map { it.nightLook }.distinctUntilChanged()) { _, _ -> }.collectLatest {
             while (true) { night.refresh(); delay(NIGHT_CHECK_MS) }
