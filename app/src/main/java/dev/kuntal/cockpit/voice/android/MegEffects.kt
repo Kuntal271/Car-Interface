@@ -73,8 +73,8 @@ class MegEffects(
     fun run(e: Effect, r: Replies): String? {
         if (e.leavesCockpit) songs.cancel()
         return when (e) {
-            is Effect.OpenScreen, is Effect.SetVolume, is Effect.StepVolume, is Effect.Mute, is Effect.Media, is Effect.Control,
-            is Effect.RemoveStop -> cockpit(e, r)
+            is Effect.OpenScreen, is Effect.SetVolume, is Effect.StepVolume, is Effect.Mute, is Effect.Media, is Effect.Control -> cockpit(e, r)
+            is Effect.RemoveStop, is Effect.SaveHere -> onMap(host()?.navigator, e, r)
             is Effect.MarkServiced, is MarkServicedAt, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> record(e, r)
             is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
             is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
@@ -87,10 +87,6 @@ class MegEffects(
 
     /** In the cockpit itself, through its host. */
     private fun cockpit(e: Effect, r: Replies): String? = when (e) {
-        is Effect.RemoveStop -> host()?.navigator.let { n ->
-            // not taken off: our map is guiding with none left, or the route is Google Maps', which takes no change from outside
-            if (n?.removeStop(e.next) == true) null else if (n?.trip != null) r.noStops() else r.stopNotRemoved()
-        }
         is Effect.OpenScreen -> openScreen(host(), e.screen, r, ::bringAppToFront)
         // No host: the cockpit is not composed, nothing would change, so she must not say "Volume 12."
         // (Not `host()?.let { …; null } ?: closed`: the let's null would fall through to the elvis after every success.)
@@ -279,4 +275,14 @@ private fun screenSetting(ctx: Context, e: Effect, s: ScreenReplies): String {
             s.blockedList(before.screenBlocked.map { ScreenBlocking.name(it, apps) }.sortedBy { it.lowercase() })
         }
     }
+}
+
+/** On the cockpit's own map ([n]): a stop off the route, or where the car stands saved as Home or Work; her words when not done. */
+private fun onMap(n: MegNavigator?, e: Effect, r: Replies): String? = when (e) {
+    // not taken off: our map is guiding with none left, or the route is Google Maps', which takes no change from outside
+    is Effect.RemoveStop -> if (n?.removeStop(e.next) == true) null else if (n?.trip != null) r.noStops() else r.stopNotRemoved()
+    // with no map, or no fix good enough, she says why and nothing is saved
+    is Effect.SaveHere -> dev.kuntal.cockpit.voice.core.SaveHereReplies(r.lang)
+        .say(n?.saveHere(e.kind, e.replace) ?: dev.kuntal.cockpit.data.SaveHere.NotHere, e.kind)
+    else -> null
 }

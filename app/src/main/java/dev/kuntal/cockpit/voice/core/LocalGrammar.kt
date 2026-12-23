@@ -103,7 +103,8 @@ object LocalGrammar {
     private const val LONGEST_CONTROL = 120
 
     /** Team meg: a setting or Home's layout. */
-    private fun prefs(s: String): MegCommand? = if (s.length > LONGEST_CONTROL) null else PrefPhrases.parse(s) ?: HomePhrases.parse(s) ?: PrefRules.parse(s)
+    private fun prefs(s: String): MegCommand? =
+        if (s.length > LONGEST_CONTROL) null else SavePlacePhrases.parse(s) ?: PrefPhrases.parse(s) ?: HomePhrases.parse(s) ?: PrefRules.parse(s)
 
     /**
      * The phrase books of the car, the service log, driving, notes, messages and split view. Notes and messages come before the

@@ -55,6 +55,7 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
             lastRecord = { fill -> h?.lastRecord?.invoke(fill) },
             keepArea = { h?.keepArea?.invoke() },
             reminders = { ReminderBook.get(ctx).all() },
+            saved = { k -> h?.navigator?.saved(k)?.name },
         )
     }
 

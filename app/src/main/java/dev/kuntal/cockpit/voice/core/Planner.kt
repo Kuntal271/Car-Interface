@@ -27,6 +27,8 @@ sealed interface Effect {
     data object EndNavigation : Effect
     /** A stop off the cockpit's own route ([MegNavigator.removeStop]); her words say what came of it. */
     data class RemoveStop(val next: Boolean) : Effect
+    /** Where the car stands saved as [kind] on the cockpit's own map ([MegNavigator.saveHere]); her words say what came of it. */
+    data class SaveHere(val kind: dev.kuntal.cockpit.data.SavedKind, val replace: Boolean) : Effect
     /** A reminder kept by the app (MegReminders) and said at [atMs]. */
     data class Remind(val atMs: Long, val text: String?, val lang: Lang = Lang.En) : Effect
     data class Unremind(val ids: List<Long>) : Effect
@@ -167,6 +169,8 @@ data class PlanContext(
     val keepArea: () -> dev.kuntal.cockpit.data.KeepAsk? = { null },
     /** The reminders kept now, said ones included (for "10 minute baad phir"). */
     val reminders: () -> List<Reminder> = { emptyList() },
+    /** The name of the place the map has saved as a kind now, or null: "set this as home" asks before replacing it. */
+    val saved: (dev.kuntal.cockpit.data.SavedKind) -> String? = { null },
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -196,6 +200,7 @@ object Planner {
             MegCommand.Reminders -> ReminderPlan.list(ctx)
             is MegCommand.CancelReminder -> ReminderPlan.cancel(cmd, ctx)
             is MegCommand.SnoozeReminder -> ReminderPlan.snooze(cmd, ctx)
+            is MegCommand.SaveHere -> SavePlacePlan.plan(cmd, ctx)
             is MegCommand.RemoveStop -> ctx.nav?.let { removeStop(it, cmd.next, r) } ?: Outcome.Say(r.noTrip())
             is MegCommand.AddStop -> ctx.nav?.let { addStop(it, cmd.query, r) }
                 ?: Outcome.Say(TripReplies(ctx.lang).notMine(ctx.maps()) ?: r.noTrip())

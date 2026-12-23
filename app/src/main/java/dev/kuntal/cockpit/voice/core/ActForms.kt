@@ -23,6 +23,8 @@ object ActForms {
         ActForm("home", "take me home", "take me home"),
         ActForm("add_stop", "add a stop at <place>", "add a stop at Starbucks", "only while navigating"),
         ActForm("remove_stop", "remove the next stop | remove the last stop", "remove the next stop", "only while navigating"),
+        ActForm("save_here", "set this as home | set this as office", "set this as home",
+            "saves where the car stands now on Cockpit's map; she asks before replacing one saved"),
         ActForm("stop_nav", "stop navigation", "stop navigation"),
         ActForm("find_nearby", "find <thing> nearby", "find petrol pump nearby", "petrol, ATM, food, chai, coffee, pharmacy, parking..."),
         ActForm("play", "play <song, artist, album, genre or mood>", "play old Kishore Kumar songs"),
@@ -94,7 +96,8 @@ object ActForms {
      * The first `when` is exhaustive, so a new kind of command does not compile until it is placed here.
      */
     fun of(c: MegCommand): String? = when (c) {
-        is MegCommand.Navigate, is MegCommand.AddStop, MegCommand.StopNavigation, is MegCommand.FindNearby, is MegCommand.RemoveStop -> route(c)
+        is MegCommand.Navigate, is MegCommand.AddStop, MegCommand.StopNavigation, is MegCommand.FindNearby, is MegCommand.RemoveStop,
+        is MegCommand.SaveHere -> route(c)
         is MegCommand.PlayMusic, is MegCommand.PlayOnYouTube, is MegCommand.Media, is MegCommand.Control, is MegCommand.Volume,
         is MegCommand.Mute -> music(c)
         is MegCommand.Call, is MegCommand.Message -> if (c is MegCommand.Call) "call" else "message"
@@ -130,6 +133,7 @@ object ActForms {
         is MegCommand.Navigate -> if (c.query == "home") "home" else "navigate"
         is MegCommand.AddStop -> "add_stop"
         is MegCommand.RemoveStop -> "remove_stop"
+        is MegCommand.SaveHere -> "save_here"
         is MegCommand.FindNearby -> "find_nearby"
         else -> "stop_nav"
     }

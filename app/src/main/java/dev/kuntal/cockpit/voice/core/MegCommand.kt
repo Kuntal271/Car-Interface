@@ -55,6 +55,8 @@ sealed interface MegCommand {
     data class AddStop(val query: String) : MegCommand
     /** "Remove the stop", "agla stop hatao": a stop off the active route, the next one ([next]) or the last added (team meg, for maps). */
     data class RemoveStop(val next: Boolean = true) : MegCommand
+    /** "Set this as home", "yahi mera office hai": where the car stands saved as [kind]; [replace] once the driver said yes. */
+    data class SaveHere(val kind: dev.kuntal.cockpit.data.SavedKind, val replace: Boolean = false) : MegCommand
     data object StopNavigation : MegCommand
     /** "Set the destination" with no place said: she asks "Where to?" and takes the answer as the place. */
     data object AskDestination : MegCommand

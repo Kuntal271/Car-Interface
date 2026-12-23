@@ -86,6 +86,18 @@ class MegDailyTest {
         /** A drive the map guides that she did not start (picked by touch, or kept over a restart): where to, and its stops. */
         var guided: dev.kuntal.cockpit.voice.core.NavSession? = null
         override val trip get() = guided
+        /** Saved places as maps keeps them, and what saving where the car stands answers ([saveHere]). */
+        val places = mutableMapOf<dev.kuntal.cockpit.data.SavedKind, dev.kuntal.cockpit.data.Destination>()
+        var fix: dev.kuntal.cockpit.data.SaveHere? = null
+        override fun saved(kind: dev.kuntal.cockpit.data.SavedKind) = places[kind]
+        override fun saveHere(kind: dev.kuntal.cockpit.data.SavedKind, replace: Boolean): dev.kuntal.cockpit.data.SaveHere {
+            did += "save $kind $replace"
+            fix?.let { return it }
+            places[kind]?.takeUnless { replace }?.let { return dev.kuntal.cockpit.data.SaveHere.Taken(it) }
+            val here = dev.kuntal.cockpit.data.Destination("Saved here, 23 Dec", "", dev.kuntal.cockpit.data.LatLon(12.97, 77.6))
+            places[kind] = here
+            return dev.kuntal.cockpit.data.SaveHere.Saved(here)
+        }
         override fun removeStop(next: Boolean): Boolean {
             val g = guided?.takeIf { it.stops.isNotEmpty() } ?: return false
             guided = g.copy(stops = if (next) g.stops.drop(1) else g.stops.dropLast(1)); did += "unstop $next"; return true
@@ -683,6 +695,26 @@ class MegDailyTest {
         say("reset the trip meter"); done()
         assertEquals("Trip meter reset.", answer("haan"))
         assertTrue(dev.kuntal.cockpit.data.TripResets.a.getAndSet(false))
+    }
+
+    /** Round 3, B: "set this as home" saves where the car stands; one saved already is replaced only after a yes. */
+    @Test fun setThisAsHomeSavesItAndAsksBeforeReplacing() {
+        val map = h.map!!
+        assertEquals("Done, this place is saved as Home.", say("set this as home")); over()
+        assertEquals(listOf("save Home false"), map.did)
+        val office = dev.kuntal.cockpit.data.Destination("Prestige Tech Park", "", dev.kuntal.cockpit.data.LatLon(12.93, 77.69))
+        map.places[dev.kuntal.cockpit.data.SavedKind.Work] = office
+        assertEquals("Office abhi Prestige Tech Park pe save hai. Ise yahan se badal doon?", say("yahi mera office hai")); done()
+        answer("no"); over()
+        assertEquals("a no replaces nothing", office, map.places[dev.kuntal.cockpit.data.SavedKind.Work])
+        say("save this place as office"); done()
+        assertEquals("Done, this place is saved as Office.", answer("yes")); over()
+        assertEquals(listOf("save Home false", "save Work true"), map.did)
+        map.places.clear(); map.fix = dev.kuntal.cockpit.data.SaveHere.Stale                 // in a basement, nothing saved yet
+        assertEquals("Kaafi der se nayi location nahi mili, isliye Ghar save nahi kiya. Khule mein pahunch kar phir boliye.",
+            say("isko ghar set karo"))
+        assertEquals(null, map.places[dev.kuntal.cockpit.data.SavedKind.Home])
+        assertNoChat()
     }
 
     // ---- team maps' findings: she waits for the map's answer, and says what really happened ----------------------------------------
