@@ -629,3 +629,22 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
   asked. It also covers the signal line said once, a route over 2 h old, six damaged files, another destination, End and arrival
   forgetting it, and a new route replacing the old one whole.
 - **Not verified on a device**: a real power cut on the unit mid-drive, and the time it takes to read the file at start-up there.
+
+## qa-drive round 4: maps' findings 34, 40, 42 and 43
+
+- **34, a direction that cannot be said** (`TtsNavSpeaker`, NavVoice.kt):
+  - With no engine, or one that fails to start, the waiting line is told over to the audio arbiter. Before, it counted as speaking
+    for ever, so Meg waited and the music stayed lowered.
+  - A line the engine never ends (it died mid-line) is ended after 8 s plus 120 ms a letter. That guard goes with the next line,
+    `stop` and `shutdown`.
+- **40, a start with the clock not set**: the stops are written only when they change, never the empty list a start begins with. So
+  the drive kept on purpose keeps its petrol stop for the next start.
+- **42, two stops asked for quickly**: the second waits until the first one's route is there. Then it goes on the route and gets its
+  own answer and its own minutes. Searches on their way count towards the three. End or a new destination answers anything still
+  waiting with `NoTrip`.
+- **43, a stop taken off before its route came**: it is answered with the new `StopNote.Removed(place)`, never `Added`. Meg's
+  StopReplies got one line for it: "Okay, X is off the route."
+- **Tests**: qa-drive's DriveWeekFourRulesTest (aDirectionThatCannotBeSaidDoesNotSilenceMegAndTheMusic,
+  aStartWithTheClockNotSetKeepsTheStopsWithTheDestination, twoStopsAskedForQuicklyAreBothAnswered,
+  aStopTakenOffBeforeItsRouteCameIsNotSaidToBeAdded) pass now. I did not edit them.
+- **Not verified on a device**: a unit with no TTS engine, and an engine dying mid-line. Only the shadow engine's ERROR was tested.

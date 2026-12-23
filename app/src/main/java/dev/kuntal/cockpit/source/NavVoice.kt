@@ -137,6 +137,8 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
         } else {
             e.shutdown()                                     // no engine (none installed, or it crashed): the next line tries again
             tts = null
+            // The line that waited for it cannot be said: it is over, so Meg and the music are not held behind it (drive finding 34).
+            if (waiting != null) part?.let(audio::done)
         }
         waiting = null
     }
@@ -146,7 +148,13 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
         speaking = id to part
         val vol = android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, if (audio.ducked) DUCKED else 1f) }
         if (e.speak(text, TextToSpeech.QUEUE_FLUSH, vol, id) != TextToSpeech.SUCCESS) ended(id)
+        // An engine that dies mid-line calls nothing back: the line is over by this time whatever happened (finding 34).
+        guard?.let(main::removeCallbacks)
+        guard = Runnable { ended(id) }.also { main.postDelayed(it, LINE_MS + text.length * PER_CHAR_MS) }
     }
+
+    /** Ends the line being said if the engine never says it did ([speak]); taken down with the next line, [stop] and [shutdown]. */
+    private var guard: Runnable? = null
 
     /** Any thread (TextToSpeech calls back on a binder thread); giving focus back is safe from there. */
     private fun ended(id: String?) {
@@ -158,13 +166,19 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
     @Volatile private var speaking: Pair<String, dev.kuntal.cockpit.data.AudioArbiter.Part?> = "" to null
 
     override fun stop() {
+        guard?.let(main::removeCallbacks)
+        guard = null
         waiting = null
         tts?.stop()
         part = null
         audio.drop(dev.kuntal.cockpit.data.Voice.Nav)
     }
 
-    private companion object { const val DUCKED = 0.35f }
+    private companion object {
+        const val DUCKED = 0.35f
+        const val LINE_MS = 8_000L                     // the longest a direction takes, with room: about 2.5 words a second
+        const val PER_CHAR_MS = 120L
+    }
 
     /** Safe when no engine was ever built. */
     override fun shutdown() {
