@@ -264,6 +264,7 @@ private fun Chrome(
         Notes(m, nav, g, fix, loc.allowed && loc.enabled, 16 + cardH + 8)
         SpeedBadge(m)
         BottomBar(m, nav, fix, g)
+        KeepAreaControl(loc.allowed && fix != null && nav == NavState.Idle && g == null)       // kept areas (OfflineMapsUi.kt)
         if (!loc.allowed) LocationAsk(m.location.ask) else if (!loc.enabled) LocationOff(m.location.openSettings)
     }
 
