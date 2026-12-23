@@ -54,6 +54,12 @@ class NavVoice(
         if (!_muted.value) speaker.say(line, urgent = prompts.lastWasNow, fresh = { gen == lines && prompts.step == step })
     }
 
+    /** A line of the drive that no navigation state carries (a stop reached, item 14): said like a turn line, unless muted. */
+    fun tell(line: String) {
+        val gen = ++lines
+        if (!_muted.value) speaker.say(line, urgent = false, fresh = { gen == lines })
+    }
+
     fun toggle() {
         val m = !_muted.value
         _muted.value = m

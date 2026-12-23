@@ -587,8 +587,17 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
   - A reroute and a restart (`nav.stops` in NavStore) keep the stops left. End and a new destination clear them.
   - Meg: `MegNavigator.navigate(dest, stops)` now stays on our map. `stopNote` is the reply for her (name and minutes).
     `removeStop(next)` takes the next or the last-added stop off.
-  - Still to come: the stops on the map and in the trip bar, removing one by touch, and what is said when one is reached.
+  - **On screen**: the stops left are stacked on the left of the map, above the speed and in order from the top. Each shows a
+    number, the name, and a 56 px cross that takes that stop off; the route is then asked again through the rest. Three in a row
+    cut the names to two letters, so they are a column. Both maps draw each stop as a smaller dot in the route's colour; the
+    destination keeps its own dot.
+  - **A stop reached**: she says "Shell Indiranagar reached. On to Toit." (`NavPrompts.reached`, said through
+    `NavVoice.tell`). It is quiet when muted.
 - **Tests**: TripSeamsTest (7) and TripStopsTest (10). Both run on recorded answers, and TripStopsTest includes a storm that loses
   the network at every step. Also one more test in OpenMapsNavigatorTest (removeStop). Its "stops go to Google Maps" line came out,
   because stops are ours now.
-- **Not verified on a device**: whether a mock-location test drive on the unit really reports `isFromMockProvider`.
+- **Not verified on a device**:
+  - whether a mock-location test drive on the unit really reports `isFromMockProvider`;
+  - how the stop dots look on MapLibre (Robolectric cannot run GL). The chips were looked at in a Robolectric picture only, not on
+    the unit or the S24, by day or night;
+  - a real stop added by voice against the live OSRM and Nominatim. The tests use recorded answers.
