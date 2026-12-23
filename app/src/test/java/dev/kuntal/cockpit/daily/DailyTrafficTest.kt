@@ -134,6 +134,22 @@ open class DailyTrafficTest : DriveWeekRig() {
         assertFalse("${d.texts()}", d.texts().any { "from your drives" in it })
     }
 
+    /** "Umm, traffic dikhao" to Meg: Google Maps' own traffic opens beside Cockpit, and what she says claims nothing about the roads. */
+    @Test fun trafficDikhaoByVoice() {
+        gpsOn()
+        val d = drive("Split")
+        fix(30f); d.settle(1_000)
+        started()
+        val meg = dev.kuntal.cockpit.voice.android.Meg.get(app)
+        meg.inject("umm traffic dikhao")
+        d.waitReal(3_000) { meg.ui.value is dev.kuntal.cockpit.voice.core.MegUi.Speaking }
+        val opened = started()
+        assertTrue("Google's traffic: $opened", opened.any { it.`package` == TrafficView.MAPS && "layer=traffic" in it.dataString.orEmpty() })
+        val says = (meg.ui.value as? dev.kuntal.cockpit.voice.core.MegUi.Speaking)?.says.orEmpty().lowercase()
+        assertFalse("she states no jam or delay: \"$says\"", listOf("jam", "delay", "clear road", "heavy", "minutes late").any { it in says })
+        meg.cancel()
+    }
+
     /** A storm on the map: Traffic, zoom and End tapped at random while guiding. Nothing crashes, only Google's traffic opens. */
     @Test fun aStormOfTapsOnTheMap() {
         gpsOn()

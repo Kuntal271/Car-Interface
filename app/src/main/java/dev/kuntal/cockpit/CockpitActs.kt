@@ -35,7 +35,8 @@ internal class CockpitActs(private val shell: CockpitShell) {
         is CockpitAct.MapZoom, CockpitAct.MapRecentre, CockpitAct.MapWhole, is CockpitAct.MapVoice -> map(act)
         is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill, is CockpitAct.DeleteRecord -> records(act)
         // team maps: traffic and an area kept are not built yet, so she says so rather than claim them (until merged)
-        is CockpitAct.Camera, CockpitAct.KeepArea, is CockpitAct.Traffic -> shell.launched(act)
+        is CockpitAct.Camera, CockpitAct.KeepArea -> shell.launched(act)
+        is CockpitAct.Traffic -> shell.traffic(act.on)          // Google Maps' own traffic layer, beside Cockpit (TrafficOpen.kt)
         is CockpitAct.Radio -> radio(act)
         CockpitAct.SystemSettings -> if (shell.controls.openSystem()) CockpitDid.PageOpened else CockpitDid.NotHere
         else -> away(act)
