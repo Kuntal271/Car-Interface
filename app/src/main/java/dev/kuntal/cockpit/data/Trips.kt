@@ -30,6 +30,8 @@ data class TripRecord(
     val demo: Boolean = false,
     /** What the drive score is worked out from; null for trips saved before scores existed. */
     val habits: DriveHabits? = null,
+    /** The saved places it began and ended at ("Home to Work", data/TripPlaces.kt); null when neither was seen. */
+    val ends: TripEnds? = null,
 ) {
     val durationSec: Int get() = ((endMs - startMs) / 1000).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()      // a damaged span wrapped Int
     val avgLPer100: Double? get() = if (fuelL != null && distanceKm > 0.5) fuelL / distanceKm * 100.0 else null
@@ -195,6 +197,7 @@ class FileTripStore(
         /** The history keeps this many trips; a full one drops its oldest ([StoreRules.trim]). */
         const val MAX_TRIPS = 200
         private const val HABITS_FIELD = 10          // added later: older lines have ten fields and no score
+        private const val ENDS_FIELD = 11            // added later still: older lines have no saved places
         private fun d(v: Double?) = v?.toString() ?: "-"
         private fun clean(s: String) = s.replace('\t', ' ').replace(';', ' ').replace(',', ' ').replace('\n', ' ')
         fun encode(t: TripRecord): String = listOf(
@@ -202,7 +205,7 @@ class FileTripStore(
             t.points.joinToString(";") { "${it.speedKmh},${d(it.boostBar)},${it.rpm ?: "-"}" },
             t.events.joinToString(";") { "${it.kind.name},${it.atSec},${clean(it.text)}" },
             t.habits?.encode() ?: "-",
-        ).joinToString("\t")
+        ).let { cells -> if (t.ends == null) cells else cells + t.ends.encode() }.joinToString("\t")
 
         /** "NaN" and "-5.0" parse as doubles and showed as "NaN km" or a negative average; an end before the start, a negative time. */
         private fun sane(t: TripRecord) = t.endMs >= t.startMs && listOf(t.distanceKm, t.avgKmh, t.topKmh).all { it.isFinite() && it >= 0 }
@@ -233,6 +236,7 @@ class FileTripStore(
                 events = f[9].split(';').filter { it.isNotEmpty() }.mapNotNull(::event),
                 demo = false,
                 habits = DriveHabits.decode(f.getOrNull(HABITS_FIELD)),
+                ends = TripEnds.decode(f.getOrNull(ENDS_FIELD)),
             )
         } catch (_: Exception) { null }
     }
@@ -396,10 +400,10 @@ object TripCsv {
     private fun num(v: Double?, d: Int) = v?.takeIf { it.isFinite() }?.let { Fmt.dec(it, d) }.orEmpty()
 
     fun build(trips: List<TripRecord>, zone: ZoneId): String = buildString {
-        append("start,end,distance_km,avg_kmh,top_kmh,max_boost_bar,fuel_l_est,demo\n")
+        append("start,end,distance_km,avg_kmh,top_kmh,max_boost_bar,fuel_l_est,demo,route\n")
         for (t in trips) append(listOf(
             stamp(t.startMs, zone), stamp(t.endMs, zone), num(t.distanceKm, 2), num(t.avgKmh, 1), num(t.topKmh, 1),
-            num(t.maxBoostBar, 2), num(t.fuelL, 2), t.demo.toString(),
+            num(t.maxBoostBar, 2), num(t.fuelL, 2), t.demo.toString(), t.ends?.label().orEmpty(),
         ).joinToString(",")).append('\n')
     }
 }

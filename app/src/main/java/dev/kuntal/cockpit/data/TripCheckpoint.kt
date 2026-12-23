@@ -106,6 +106,7 @@ object TripJoin {
         return TripRecord(
             a.id, a.startMs, maxOf(a.endMs, b.endMs), km, km / (drivingMs / MS_PER_H), top, boost, fuel, a.points + b.points, events,
             demo = false, habits = habits,
+            ends = TripEnds(a.ends?.from, b.ends?.to).takeUnless { it.none },     // where the first part began, the last one ended
         )
     }
 
