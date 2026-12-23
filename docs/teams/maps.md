@@ -648,3 +648,9 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
   aStartWithTheClockNotSetKeepsTheStopsWithTheDestination, twoStopsAskedForQuicklyAreBothAnswered,
   aStopTakenOffBeforeItsRouteCameIsNotSaidToBeAdded) pass now. I did not edit them.
 - **Not verified on a device**: a unit with no TTS engine, and an engine dying mid-line. Only the shadow engine's ERROR was tested.
+- **The lead's extra check: a stop taken off with no signal.**
+  - Before: the chip went, but the line kept going through the stop. A new route came only once the car left the line.
+  - Now `TripStops.passing` says when the line still goes through a stop ahead that is off the list. OpenNav then asks again on
+    the usual schedule: 20 s doubling while offline, and at once when the signal is back. A restart on the kept route does the same.
+  - Tests: TripStopsTest.aStopTakenOffWithNoSignalLeavesTheLineUntilTheSignalIsBack and
+    aRestartOnAKeptLineThroughAStopTakenOffAsksAgain. Both fail without the change.

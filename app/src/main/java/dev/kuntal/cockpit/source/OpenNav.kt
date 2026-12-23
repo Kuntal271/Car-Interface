@@ -241,7 +241,7 @@ class OpenNav(
         val p = RouteProgress.of(s.route, f.at, segment) ?: return
         segment = p.segment
         log.fix(f)
-        stops.passing(s.route, p)                         // a stop reached: on to the next one, or the destination
+        val stale = stops.passing(s.route, p)             // a stop reached: on to the next one, or the destination
         val onRoute = p.offM <= RouteProgress.OFF_ROUTE_M
         if (p.arrived && onRoute) {                     // near the end of the line but on a parallel road is not there yet
             routing?.cancel()
@@ -257,7 +257,9 @@ class OpenNav(
         _state.value = s.copy(progress = p, offline = s.offline && !onRoute)
         if (clock() - savedAt > SAVE_EVERY_MS) { store.save(s.route.to); savedAt = clock() }    // a long drive still resumes
         val due = clock() - routedAt > if (s.offline) retryGap else REROUTE_GAP_MS
-        if (offCount >= OFF_FIXES && routing?.isActive != true && due) route(s.route.to, rerouteOf = s.route)
+        // off the route, or a line through a stop taken off while there was no signal: asked again when due, until one comes
+        val wanted = offCount >= OFF_FIXES || stale
+        if (wanted && routing?.isActive != true && due) route(s.route.to, rerouteOf = s.route)
     }
 
     /**

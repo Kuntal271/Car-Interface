@@ -107,13 +107,20 @@ class TripStops(
         next()
     }
 
-    /** The car at [p] on [r]: the next stop reached is done, and the drive carries on to the one after or the destination. */
-    fun passing(r: Route, p: RouteProgress) {
-        val next = _list.value.firstOrNull() ?: return
-        val at = r.stops.firstOrNull { it.place == next }?.pointIndex ?: return
-        if (r.along[at.coerceIn(0, r.along.size - 1)] - p.alongM > REACHED_M || p.offM > RouteProgress.OFF_ROUTE_M) return
+    /**
+     * The car at [p] on [r]: the next stop reached is done, and the drive carries on to the one after or the destination. True when
+     * [r] still goes through a stop ahead that is off the list (taken off with no signal, or before a restart on the kept route): it
+     * is out of date, and a new route is due even on it.
+     */
+    fun passing(r: Route, p: RouteProgress): Boolean {
+        fun ahead(at: Int) = r.along[at.coerceIn(0, r.along.size - 1)] - p.alongM > REACHED_M
+        val stale = r.stops.any { ahead(it.pointIndex) && it.place !in _list.value }
+        val next = _list.value.firstOrNull() ?: return stale
+        val at = r.stops.firstOrNull { it.place == next }?.pointIndex ?: return stale
+        if (ahead(at) || p.offM > RouteProgress.OFF_ROUTE_M) return stale
         _list.value = _list.value.drop(1)
         _note.value = StopNote.Reached(next, _list.value.firstOrNull()?.name ?: r.to.name)
+        return stale
     }
 
     /** A new destination, or the drive ended: no stops. */
