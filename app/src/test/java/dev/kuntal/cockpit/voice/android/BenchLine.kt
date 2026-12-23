@@ -14,7 +14,13 @@ object BenchModel {
 
     /** [body] as the car builds it, for [id], with the service asked to count tokens and cost in its answer. */
     fun wire(body: String): String =
-        JSONObject(body).put("model", id).put("usage", JSONObject().put("include", true)).toString()
+        JSONObject(body).put("model", id).put("usage", JSONObject().put("include", true)).apply {
+            effort?.let { put("reasoning", JSONObject().put("effort", it)).put("max_tokens", optInt("max_tokens") + THINKING_TOKENS) }
+        }.toString()
+
+    /** -PmegBenchEffort=minimal: some models refuse a request that turns their thinking off, as the car's does; they get room for it. */
+    private val effort: String? get() = System.getProperty("megBench.effort")?.takeIf { it.isNotBlank() }
+    private const val THINKING_TOKENS = 500
 }
 
 /**
