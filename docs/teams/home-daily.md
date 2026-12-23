@@ -49,3 +49,7 @@ Daylight), and a font-size or configuration change in the middle of a screen.
 | 36 | A song with its cover, then the next one without | The real cover on Home, then the placeholder (never the last song's) | `HomeCoverTest` |
 | 37 | Cockpit on the S24 (wider than 16:10) | The side bars carry the background on: no seam at the canvas edge | `LetterboxTest` |
 | 38 | The adapter drops at 60 km/h | Home: "No data · Reconnecting to the OBD adapter…", not "Tap to connect" | `DriveWeekAdapterTest.whenTheAdapterDropsHomeSaysItIsReconnecting` |
+| 39 | "Go home" on Home, Home saved on the map | The route to Home starts at once on Cockpit's map | `DailyGoHomeTest.goHomeDrivesToTheSavedHomeAtOnce` |
+| 40 | "Go to work" with no Work saved yet | Cockpit's map opens on the place search ("Set work"); nothing is driven to | `DailyGoHomeTest.goToWorkWithNoWorkSavedOpensThePlaceSearch` |
+| 41 | "Call Aarav" on Home | Rings at once (no question) and says "Calling Aarav Mehta"; without the call permission the dialer opens and it says to tap Call | `DailyHomeShortcutsTest` |
+| 42 | A shortcut's contact was deleted | "Missing", and its tap opens Settings > Home | `DailyHomeShortcutsTest.aContactDeletedSinceShowsMissingAndItsTapPicksAnother` |

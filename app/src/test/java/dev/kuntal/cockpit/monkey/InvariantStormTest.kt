@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -286,8 +287,13 @@ class InvariantStormTest {
         check(odd.isEmpty()) { "the file disagrees with the app on ${odd.keys}" }
         if (DebugHooks.shown != Dest.Settings.name) return
         val page = tree.firstOrNull { n -> n.words().isNotEmpty() && m.design(n.boundsInWindow.topLeft).let { (x, y) -> x in 410f..414f && y in 94f..102f } }?.words()?.first()
-        val marked = tree.filter { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton && it.config.getOrNull(SemanticsProperties.Selected) == true }
-            .sortedBy { it.boundsInWindow.top }.map { n -> texts(n).firstOrNull().orEmpty() }
+        // a chip group marks its selected chip; an on / off setting is a switch (SettingToggle) that says its state
+        val marked = tree.filter {
+            (it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton && it.config.getOrNull(SemanticsProperties.Selected) == true) ||
+                it.config.getOrNull(SemanticsProperties.Role) == Role.Switch
+        }.sortedBy { it.boundsInWindow.top }.map { n ->
+            n.config.getOrNull(SemanticsProperties.ToggleableState)?.let { onOff(it == ToggleableState.On) } ?: texts(n).firstOrNull().orEmpty()
+        }
         val want = when (page) {
             "Display" -> listOf(st.clock.label, st.motion.label, onOff(st.bootSplash), Standby.label(st.standbyMin), onOff(st.musicInWindow), st.nightLook.label)
             "Vehicle", "Units" -> listOfNotNull(

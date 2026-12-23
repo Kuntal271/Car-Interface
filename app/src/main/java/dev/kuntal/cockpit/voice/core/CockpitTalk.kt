@@ -21,6 +21,11 @@ sealed interface CockpitAct {
     data class ExportTrips(val all: Boolean) : CockpitAct
     data object DeleteLastTrip : CockpitAct
     data object DeleteLastFill : CockpitAct
+    /**
+     * The trip or fill-up she asked about, by its id, once the driver said yes (team meg). A drive saved or a fill logged between her
+     * question and the yes is newer, so "the last one" at the yes would be the wrong record (qa-monkey round 2, finding 12).
+     */
+    data class DeleteRecord(val fill: Boolean, val id: Long) : CockpitAct
     /** The unit's own camera apps: "dashcam", "camera" (the rear view). */
     data class Camera(val what: String) : CockpitAct
     /** Wi-Fi, Bluetooth or the hotspot on or off, or its page of Android's settings when [on] is null. */
@@ -54,6 +59,14 @@ sealed interface CockpitAct {
             is QuickPanel -> open
             else -> false
         }
+
+    /** Whether it takes the screen in front away: not while the car is in reverse and that screen is the rear view. */
+    val leavesScreen: Boolean
+        get() = when (this) {
+            is DriveView, is MapZoom, MapRecentre, is CloseScreen, Back, Clear -> true
+            is Standby -> on
+            else -> false
+        }
 }
 
 /** What came of a [CockpitAct], so she says what happened and nothing else. */
@@ -68,6 +81,8 @@ sealed interface CockpitDid {
     data object Nothing : CockpitDid
     /** This unit or this build cannot: no such app, no such screen. */
     data object NotHere : CockpitDid
+    /** The car is in reverse: the rear view stays, as it does for BACK and HOME. */
+    data object InReverse : CockpitDid
 }
 
 /** What the driver wants closed. */

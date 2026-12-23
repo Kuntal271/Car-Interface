@@ -124,11 +124,12 @@ object RoutineFinder {
         return recent.groupBy { key(it.destination) }.mapNotNull { (k, starts) ->
             if (k in skip || starts.any { day(it, zone) == today }) return@mapNotNull null
             val sameKind = starts.filter { weekend(day(it, zone)) == weekend(today) }
-            val mins = sameKind.map { minuteOf(it, zone) }.filter { abs(it - nowMin) <= WINDOW_MIN * 2 }
-            val days = sameKind.filter { abs(minuteOf(it, zone) - nowMin) <= WINDOW_MIN * 2 }.map { day(it, zone) }.distinct().size
+            val near = sameKind.filter { abs(offset(minuteOf(it, zone), nowMin)) <= WINDOW_MIN * 2 }
+            val days = near.map { day(it, zone) }.distinct().size
             if (days < MIN_DAYS) return@mapNotNull null
-            val usual = mins.sorted()[mins.size / 2]
-            if (abs(usual - nowMin) > WINDOW_MIN) return@mapNotNull null
+            val off = near.map { offset(minuteOf(it, zone), nowMin) }.sorted()[near.size / 2]
+            if (abs(off) > WINDOW_MIN) return@mapNotNull null
+            val usual = Math.floorMod(nowMin + off, MIN_PER_DAY.toInt())
             val newest = starts.maxBy { it.atMs }
             Routine(newest.destination, newest.label, usual, days)
         }.maxByOrNull { it.days }
@@ -136,6 +137,10 @@ object RoutineFinder {
 
     /** The same place said slightly differently ("the office", "Office") is one destination. */
     fun key(destination: String) = destination.trim().lowercase().removePrefix("the ").trim()
+
+    /** Minutes from [nowMin] to [min] the short way round the clock: 23:55 is ten minutes before 00:05, not a day after it. */
+    private fun offset(min: Int, nowMin: Int): Int =
+        Math.floorMod(min - nowMin + MIN_PER_DAY.toInt() / 2, MIN_PER_DAY.toInt()) - MIN_PER_DAY.toInt() / 2
 
     private fun day(n: NavStart, zone: ZoneId): LocalDate = Instant.ofEpochMilli(n.atMs).atZone(zone).toLocalDate()
     private fun minuteOf(n: NavStart, zone: ZoneId): Int = Instant.ofEpochMilli(n.atMs).atZone(zone).let { it.hour * MIN_PER_HOUR + it.minute }

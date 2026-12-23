@@ -14,7 +14,19 @@ package dev.kuntal.cockpit.data
  * - Switched off while it had raised the music: the music goes back to the base once.
  * Pure: speed, level and clock are given in. One instance per app process.
  */
-class LouderWithSpeed {
+class LouderWithSpeed(private val memory: Memory? = null) {
+    /**
+     * The driver's level and the level this last set, kept outside the process (the app's preferences): Android may end Cockpit on
+     * the motorway while the music is raised, and a new process that took the raised level for the driver's own climbed with every
+     * restart (12, 20, 28, 30 in three drives; qa-monkey 14).
+     */
+    interface Memory {
+        /** (base, applied), or null when nothing is kept. */
+        fun read(): Pair<Int, Int>?
+        fun write(base: Int, applied: Int)
+        fun clear()
+    }
+
     data class In(
         val setting: SpeedVolume,
         val speedKmh: Double?,
@@ -43,11 +55,13 @@ class LouderWithSpeed {
     private fun on(i: In, speed: Double?): Int? {
         val b = base
         val a = applied
+        if (b == null && resumed(i, speed)) return null
         if (b == null || a != i.level) {
             // someone else set the volume (or this is the first look): their level is the base, the boost so far is absorbed
             base = i.level; applied = i.level
             if (speed != null) band = bandFor(speed, i.setting, band)
             absorbed = band
+            keep()
             return null
         }
         return if (i.muted || i.hold || speed == null) null else step(i, speed, b, a)
@@ -61,11 +75,29 @@ class LouderWithSpeed {
         if (target == a || i.nowMs - lastMove < STEP_MS) return null
         val next = a + if (target > a) 1 else -1
         applied = next; lastMove = i.nowMs
+        keep()
         return next
     }
 
+    /**
+     * A new process (or the first look after the setting came on): when the unit's level is still the one this last set, the kept
+     * base is the driver's, and the boost goes on from there. Any other level means the driver (or another app) set it meanwhile.
+     */
+    private fun resumed(i: In, speed: Double?): Boolean {
+        val (b, a) = runCatching { memory?.read() }.getOrNull() ?: return false
+        if (a != i.level || b !in 0..i.max) return false
+        base = b; applied = a; absorbed = 0
+        if (speed != null) band = bandFor(speed, i.setting, band)
+        return true
+    }
+
+    private fun keep() { val b = base; val a = applied; if (b != null && a != null) runCatching { memory?.write(b, a) } }
+
     /** Switched off: the music goes back to the base once, if it is still where this left it; then nothing until switched on. */
     private fun off(i: In): Int? {
+        // switched off in a new process while the music was still raised: the kept base is the driver's
+        if (base == null) runCatching { memory?.read() }.getOrNull()?.let { (kb, ka) -> base = kb; applied = ka }
+        runCatching { memory?.clear() }
         val b = base
         val raised = applied?.takeIf { it == i.level && it != b }
         base = null; applied = null; band = 0; absorbed = 0

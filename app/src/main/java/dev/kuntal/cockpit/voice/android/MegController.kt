@@ -11,6 +11,7 @@ import dev.kuntal.cockpit.data.FileNavLog
 import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavStart
 import dev.kuntal.cockpit.voice.core.ActForms
+import dev.kuntal.cockpit.voice.core.Answers
 import dev.kuntal.cockpit.voice.core.BrainAnswer
 import dev.kuntal.cockpit.voice.core.BrainFacts
 import dev.kuntal.cockpit.voice.core.BrainReply
@@ -103,6 +104,15 @@ interface MegHost : MegCarHost {
     val soundFrom: String? get() = null
     /** Ends Google Maps' route through its navigation notification. False: none, or it cannot be reached. */
     fun endMapsRoute(): Boolean = false
+    /**
+     * The microphone was refused: Android's question for it, from the app in front. False when Android will not ask again (or the
+     * app is not in front), and Meg opens Cockpit's page in Android's settings instead.
+     */
+    val askMicrophone: (() -> Boolean)? get() = null
+    /** The rear view shows and the car is in reverse: she takes no screen in front of it. */
+    val reversing: Boolean get() = false
+    /** The newest fill-up's (true) or trip's id in the cockpit's logs, or null: "delete my last trip" asks about that one. */
+    val lastRecord: ((Boolean) -> Long?)? get() = null
 }
 
 /**
@@ -120,6 +130,8 @@ interface MegNavigator {
     fun search(query: String): Boolean = false
     /** Ends the route. */
     fun stop()
+    /** Drops a look-up or a route still being planned (Meg was closed meanwhile); a route being guided goes on. Team maps implements it. */
+    fun abandon() = Unit
     /** Whether a route is running right now: true, false, or null when the map cannot tell. A false clears Meg's own idea of the trip. */
     val active: Boolean? get() = null
     /** The route it is guiding now (next turn, time and distance left), or null when none is. */
@@ -211,6 +223,10 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             override fun later(says: String) { if (canAnnounce) announce("Maps", says, Mood.Warm) else life.mapNotice = says }
         })
     }
+    /** "Play": her "Playing." waits until music is heard, else YouTube Music opens or she says nothing started (team media). */
+    private val plays by lazy {
+        PlayWait(life.main, ctx, { life.turn }, { p -> told(p.out, null, p.heard, p.lang, p.talk) }, { h, s, l -> life.finishWith(h, s, l) })
+    }
     private var question: Question? = null
     /** The rest of a several-part request, carried out once [question] is answered. */
     private var after: List<MegCommand> = emptyList()
@@ -243,6 +259,9 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /** Settings > Meg > Try again. */
     fun retryWake() { if (life.state.value == MegUi.Idle) life.armWake(now = true) }
 
+    /** A phone call is on: she can neither listen nor speak. */
+    val inCall: Boolean get() = life.inCall()
+
     /**
      * A wake from the steering key, a tap, or the wake word. Barge-in: a wake while she talks or thinks stops her and listens (the
      * wake word itself is paused while she talks, so her own voice cannot wake her: that barge-in is the key's or a tap's). During
@@ -250,12 +269,10 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
      * [byVoice]: opened by the wake word, so what follows may not be for her: she answers only what she can act on ([ReplyGate]).
      */
     fun begin(answering: Boolean = false, byVoice: Boolean = false) {
-        if (!answering && life.inCall()) {
-            if (life.state.value == MegUi.Idle) life.armWake()          // the wake word paused itself on hearing her name: listen again
-            return
-        }
+        if (!answering && life.inCall()) { duringCall(byVoice); return }
         val t = ++life.turn
         life.brain.cancel()
+        chats.afterEffects = null                                // the last command's result is no answer to what is asked now
         life.voice.hush()
         life.speaker.prepare()                                   // the voice engine starts while the driver speaks, not at app start
         if (chat) knows.world.refresh()                           // where the car is and the weather, ready by the time she answers
@@ -298,7 +315,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     /** Debug and tests: act as if [text] had been heard. */
     fun inject(text: String) {
-        ++life.turn; life.brain.cancel(); byVoice = false
+        ++life.turn; life.brain.cancel(); chats.afterEffects = null; byVoice = false
         life.voice.hush(); life.wake.pause(); life.speech.stop(); life.callWatch.start(); heard(text)
     }
 
@@ -311,7 +328,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private fun heard(text: String) {
         misses = 0
         // A run of screen control: "Meg, stop" stops it, and the answer to its question goes back to it.
-        if (screen.heard(question, text)) return
+        if (screen.heard(question, text) || sayAgain(text, question)) return
         life.show(MegUi.Working(text))
         val q = question
         val lang: Lang
@@ -325,8 +342,9 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             val c = knows.plan(lang); plan = { Compound.then(Planner.answer(q, text, c), rest, c) }
         } else {
             val spoken = LocalGrammar.detectLang(text)              // once: it normalises the whole text
-            val parsed = LocalGrammar.parse(text, spoken)
             val canChat = chat && life.brain.hasKey
+            // "Home or the office?" "Home": her chat's answer, not Cockpit's Home screen
+            val parsed = LocalGrammar.parse(text, spoken).takeUnless { answeringChat && canChat && Answers.bareScreen(text, it?.command) }
             // A wake by voice that led to talk she cannot act on (or chat about) was most likely not for her: she closes silently.
             // Not a command: the brain answers (and acts, through the same grammar). With chat off she says only quick commands work.
             if (!ReplyGate.replies(byVoice, answering = answeringChat, text, parsed?.command, canChat)) { life.close(); return }
@@ -431,7 +449,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             }
             quiet -> life.close()
             code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                life.finishWith("", Replies(questionLang).needsPermission("the microphone"), questionLang)
+                life.finishWith("", askForMicrophone(ctx, host, Replies(questionLang)), questionLang)
             else -> life.finishWith("", Replies(questionLang).couldntHear(), questionLang)       // the recogniser failed: not a grammar miss
         }
     }
@@ -463,20 +481,63 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         if (problem == null && out.effects.any { it is Effect.Call }) watchTheCall()
         val place = effects.lookingUp
         if (place != null && problem == null) { maps.await(MapWait.Pending(life.turn, place, out, heard, lang, talk)); return }
+        val playing = effects.startingMusic.also { effects.startingMusic = false }
+        if (playing && problem == null) { plays.await(MapWait.Pending(life.turn, "", out, heard, lang, talk)); return }
         effects.lookingUp = null
         told(out, problem, heard, lang, talk)
     }
 
     /**
      * A call handed to the phone: if no call has started a few seconds later (no phone linked, no account), she says so once she is
-     * free, rather than leaving "Calling Mom" as the last word on a call that never rang.
+     * free, rather than leaving "Calling Mom" as the last word on a call that never rang. A call seen at any time before that (one that
+     * rang and was hung up within the eight seconds) went through: she looks every half second, not once at the end.
      */
     private fun watchTheCall() {
-        life.main.postDelayed({ if (!life.inCall()) { if (life.canAnnounce) announce("Phone", Replies(Lang.En).callDidNotStart()) } }, CALL_CHECK_MS)
+        val until = SystemClock.uptimeMillis() + CALL_CHECK_MS
+        val look = object : Runnable {
+            override fun run() {
+                when {
+                    life.inCall() -> Unit
+                    SystemClock.uptimeMillis() < until -> life.main.postDelayed(this, CALL_SEEN_POLL_MS)
+                    life.canAnnounce -> announce("Phone", Replies(Lang.En).callDidNotStart())
+                }
+            }
+        }
+        life.main.postDelayed(look, CALL_SEEN_POLL_MS)
     }
 
     private fun told(out: Outcome.Done, problem: String?, heard: String, lang: Lang, talk: MegChat.Talk?) =
         if (talk == null) life.finishWith(heard, problem ?: out.says, lang) else chats.tell(talk, out, problem, heard, lang)
+
+    /** Asked for during a phone call: she cannot listen (the call has the microphone). */
+    private fun duringCall(byVoice: Boolean) {
+        if (life.state.value != MegUi.Idle) return
+        life.armWake()                                               // the wake word paused itself on hearing her name: listen again
+        // A tap (the Meg button, the map's Set destination) did nothing at all: she says why on the screen, without a word aloud
+        if (byVoice) return
+        val t = ++life.turn
+        life.show(MegUi.Speaking("", Replies(Lang.En).notDuringCall()))
+        life.main.postDelayed({ if (t == life.turn) life.close() }, NOT_DURING_CALL_MS)
+    }
+
+    /**
+     * "Say that again" (PM item 4): her last words, word for word and offline, without running their command again. While she waits
+     * for an answer she asks the question again, and still takes the answer; it does not count as one more asking ([MAX_REASKS]).
+     */
+    private fun sayAgain(heard: String, q: Question?): Boolean {
+        if (LocalGrammar.parse(heard)?.command != MegCommand.SayAgain) return false
+        val asking = life.lastAsking
+        val t = life.turn
+        if (q != null && asking != null) {
+            life.show(asking.copy(heard = heard))
+            life.say(asking.says, questionLang, null) { life.main.post { if (t == life.turn) begin(answering = true) } }
+            return true
+        }
+        val last = life.speaker.text
+        if (last == null) life.finishWith(heard, Replies(LocalGrammar.detectLang(heard)).nothingToRepeat(), LocalGrammar.detectLang(heard), keep = false)
+        else life.finishWith(heard, last, life.speaker.lang, keep = false)
+        return true
+    }
 
     /**
      * She asks and listens for the answer. The same question asked again more than [MAX_REASKS] times (the passengers talk, the
@@ -568,7 +629,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     }
 
     /** On close: the question, the rest of a request and anything still awaited are dropped. */
-    private fun forget() { question = null; after = emptyList(); answeredQ = null; chats.afterEffects = null; maps.cancel(); screen.dropped() }
+    private fun forget() { question = null; after = emptyList(); answeredQ = null; chats.afterEffects = null; maps.abandon(); screen.dropped() }
 
     companion object {
         const val LINGER_MS = MegTurnLife.LINGER_MS
@@ -580,6 +641,10 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         /** How long after placing a call it must have started (ringing counts) before she says it did not go through. */
         const val CALL_CHECK_MS = 8_000L
         const val CALL_POLL_MS = WakeArming.POLL_MS
+        /** How often she looks for the call during [CALL_CHECK_MS]. */
+        const val CALL_SEEN_POLL_MS = 500L
+        /** How long "I can't listen during a call" stays on the screen. */
+        const val NOT_DURING_CALL_MS = 4_000L
         /** Chat replies in a row after which she stops reopening the mic by herself. */
         const val MAX_FOLLOW_UPS = 2
         /** Her own questions and follow-ups in a row, at most: past this she answers and closes. */

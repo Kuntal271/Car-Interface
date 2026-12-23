@@ -9,6 +9,8 @@ import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.PlaceSearch
 import dev.kuntal.cockpit.data.RouteProgress
+import dev.kuntal.cockpit.data.SpeedRead
+import dev.kuntal.cockpit.data.SpeedSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -36,6 +38,30 @@ class SplitEverydayTest {
         googleMapsCardOpensGoogleMaps()
         endEndsTheDriveAndTheTopBarComesBack()
         homeIsSetFromARecentDrivenToByOneTapAndRemoved()
+        theSpeedIsOnTheMapAndADashWhenUnknown()
+    }
+
+    /** Item 3: the speed, large, bottom left: the GPS's or the adapter's, never the simulator's, 0 for a standstill's jitter. */
+    private fun theSpeedIsOnTheMapAndADashWhenUnknown() {
+        val h = SplitHost(media = MockMediaSource())
+        h.fix.value = SplitHost.CAR
+        fun shows(r: SpeedRead): String {
+            h.speed = r
+            h.speedChanged()
+            h.idle(300)
+            return h.descriptions().single { it.startsWith("Speed") }
+        }
+        assertEquals("Speed 42 km/h", shows(SpeedRead(41.6, SpeedSource.GPS)))
+        assertEquals("Speed 35 km/h", shows(SpeedRead(35.0, SpeedSource.CAR)))
+        assertEquals("a simulator's speed on a real map would be false", "Speed unknown", shows(SpeedRead(60.0, SpeedSource.SIMULATED)))
+        assertEquals("Speed 0 km/h", shows(SpeedRead(2.2, SpeedSource.GPS)))
+        assertEquals("Speed unknown", shows(SpeedRead(null, SpeedSource.NONE)))
+        // an adapter's reading changes with no GPS fix: the once-a-second read still picks it up
+        h.speed = SpeedRead(50.0, SpeedSource.CAR)
+        // the read comes on a real-time second (kotlinx's own delay thread), so the test waits in real time too, at most 3 s
+        repeat(30) { if (h.descriptions().none { it == "Speed 50 km/h" }) { Thread.sleep(100); h.idle(100) } }
+        assertEquals("Speed 50 km/h", h.descriptions().single { it.startsWith("Speed") })
+        h.close()
     }
 
     /**

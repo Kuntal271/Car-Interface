@@ -1,5 +1,8 @@
 package dev.kuntal.cockpit.voice.android
 
+import dev.kuntal.cockpit.voice.android.speech.MicBaton
+import dev.kuntal.cockpit.voice.android.speech.OpenMic
+import dev.kuntal.cockpit.voice.android.speech.RecordMic
 import dev.kuntal.cockpit.voice.core.SilencedMic
 
 import android.annotation.SuppressLint
@@ -71,7 +74,7 @@ class WakeMic(
         try {
             r = recognizers()
             val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT, BUFFER_SAMPLES * 2)
+                AudioFormat.ENCODING_PCM_16BIT, SAMPLE_RATE * 2)       // 1 s: what is said during the check and the hand-over waits in it
             synchronized(lock) { record = rec }
             if (rec.state != AudioRecord.STATE_INITIALIZED) { onError("mic busy: failed to open the microphone"); return }
             rec.startRecording()
@@ -101,7 +104,10 @@ class WakeMic(
             val failed = if (n < 0) "error: microphone read failed ($n)" else SilencedMic.STATUS.takeIf { n > 0 && silence.silenced(level(buf, n), n) }
             if (failed != null) { onError(failed); return }
             if (arm.changed()) { running = false; arm.onChanged(); return }
-            if (n > 0 && stages.feed(buf, n)) { running = false; onHit(); return }
+            if (n > 0 && stages.feed(buf, n)) {
+                if (handOver(rec, stages.said())) onHit()
+                return
+            }
         }
     }
 
@@ -110,6 +116,18 @@ class WakeMic(
      * a candidate. 0.6 s later the full recogniser, which knows the whole language, re-decodes the last 3 s: only if it also hears
      * the phrase does Meg wake. On recorded car talk this took false wakes from 48 in 282 clips to none.
      */
+    /**
+     * She was called: the microphone goes on recording and is passed to what listens next ([MicBaton]), with the wake phrase itself, so
+     * no word after it is lost. False when the loop was stopped meanwhile: then it is not passed on.
+     */
+    private fun handOver(rec: AudioRecord, said: ShortArray): Boolean = synchronized(lock) {
+        if (!running) return false
+        running = false
+        record = null
+        MicBaton.offer(OpenMic(RecordMic(rec), said))
+        true
+    }
+
     /** The loudest sample of this read, in [WakeCheck.LEVELS] steps (written only when it changes); returns the raw peak. */
     private fun level(buf: ShortArray, n: Int): Int {
         var peak = 0
@@ -160,6 +178,9 @@ class WakeMic(
             confirmIn = CONFIRM_AFTER_BUFFERS
         }
 
+        /** The end of what was heard: the wake phrase and the 0.8 s since, not the talk before it. */
+        fun said(): ShortArray = ring.snapshot().let { it.copyOfRange(maxOf(0, it.size - SAID_SAMPLES), it.size) }
+
         /** The full recogniser's verdict on the last [RING_SAMPLES] of audio: did someone really say the wake phrase? */
         private fun confirmed(): Boolean {
             r.full.reset()
@@ -176,6 +197,7 @@ class WakeMic(
         const val SAMPLE_RATE = 16_000                         // what the small Vosk models are trained on
         private const val BUFFER_SAMPLES = SAMPLE_RATE / 5     // 0.2 s per read, as SpeechService used
         private const val RING_SAMPLES = SAMPLE_RATE * 3       // 3 s: the phrase and a little before it
+        private const val SAID_SAMPLES = SAMPLE_RATE * 8 / 5   // 1.6 s: 0.8 s since the quick hit, and 0.8 s for the phrase itself
         private const val CONFIRM_AFTER_BUFFERS = 3            // 0.6 s more after the quick hit, so the name is not cut off
         private const val REPEAT_MIN_BUFFERS = 4L              // 0.8 s: the same "Hey Meg" proposed twice is not a repeat
         private const val REPEAT_MAX_BUFFERS = 20L             // 4 s

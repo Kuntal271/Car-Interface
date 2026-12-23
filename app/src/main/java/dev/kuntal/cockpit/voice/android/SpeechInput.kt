@@ -13,7 +13,7 @@ import dev.kuntal.cockpit.voice.core.MegLevel
 import dev.kuntal.cockpit.voice.core.Unfinished
 
 /**
- * One utterance through the unit's speech recogniser (V0: Android's own; V1 swaps in ElevenLabs Scribe behind the same calls).
+ * One utterance through the unit's speech recogniser (Android's own; the cloud one is [dev.kuntal.cockpit.voice.android.speech.CloudEars]).
  * en-IN is used for every language: it writes Hinglish in Latin script, which is what the grammar and the captions expect.
  * Must be used from the main thread.
  */

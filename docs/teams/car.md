@@ -159,3 +159,21 @@ file: `docs/teams/car-daily.md` lists them with their tests (`voice/android/CarD
   (the app keeps `DriveExtras.logKmPerL` current on every fill-up), else the Cruise face's own estimate, and its unit line says
   which ("km · fuel log", "km · estimate"); Meg then says she needs fill-ups. Tests: `CarDailyTest` "Meg's range and the Cruise
   face's range are one figure from the fuel log", `CarDailyScreenTest` "the Cruise range says which mileage it is from".
+
+## Drive tester's findings 10, 14, 17, 18 (docs/teams/findings/drive.md)
+
+Each test is the tester's own, brought from claude/team-qa-drive (cd97f6f) into `daily/CarDriveWeekTest.kt` with its rig
+(`daily/DriveWeekRig.kt`, unchanged). All four failed before the fix and pass after it.
+
+| Finding | Fix | Test |
+|---|---|---|
+| 10. A double tap on "Save fill-up" logged the tank twice | the button takes one save per 2 s; a second tank that soon is the same tap bouncing | `aDoubleTapOnSaveLogsOneFillUp` |
+| 14. Trip times stayed 24 h with the 12 h clock chosen (trip list, detail header, events, chart axis, Started/Arrived, fuel log, Home's Last trip tile) | `TripFmt.title/range/clockAt` and `HomeTiles.lastTrip` take the chosen `ClockFormat` | `tripTimesFollowTheTwelveHourClock` |
+| 17. The demo at 08:15 listed today's 09:05 and 18:12 drives | `MockTripStore` leaves out any drive that has not ended by its "now" | `theDemoHistoryHasNoDriveFromLaterToday` |
+| 18. Cockpit Lite's splash said "Starting vehicle services" | Lite says "Starting up"; the full app keeps the line | `theLiteSplashPromisesNoVehicleServices` |
+
+Touched outside my area: `CockpitApp.kt` (one line: Home's Last trip tile gets the clock format) and `data/HomeLayout.kt`
+(`HomeTiles.lastTrip` takes it, default 24 h).
+
+Not verified: the 12 h times on a real unit's Trips screen (the chart's axis labels are 50 dp wide; "12:40" fits in the test,
+not looked at on screen). The 2 s window was chosen, not measured on a forecourt.
