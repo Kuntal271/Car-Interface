@@ -166,7 +166,7 @@ class InvariantStormTest {
             r < 63 -> go("BACK") { m.key(KeyEvent.KEYCODE_BACK) }
             r < 67 -> go("HOME") { m.home() }
             r < 71 -> go("status bar") { m.tapDesign(STATUS_X, STATUS_Y) }
-            r < 76 -> { val say = MonkeyHarness.SAYS.random(m.rnd); go("Meg: $say") { Meg.get(m.activity).inject(say) } }
+            r < 76 -> { val say = (if (m.rnd.nextBoolean()) MonkeyHarness.SAYS else VOICE_SETTINGS).random(m.rnd); go("Meg: $say") { Meg.get(m.activity).inject(say) } }
             r < 78 -> go("drag") { m.drag(any(m), any(m), m.rnd.nextInt(1, 9), MonkeyHarness.FRAME_MS, cancel = m.rnd.nextInt(4) == 0) }
             r < 81 -> go("fingers") { m.multiTouch(m.rnd.nextInt(2, 6), cancel = m.rnd.nextBoolean()) }
             r < 84 -> { val w = WINDOWS.random(m.rnd); go("window $w") { m.configChange(w) } }
@@ -285,6 +285,11 @@ class InvariantStormTest {
         val file = app.getSharedPreferences("cockpit_settings", 0).all
         val odd = st.toMap().filter { (k, v) -> file[k] != null && file[k].toString() != v }
         check(odd.isEmpty()) { "the file disagrees with the app on ${odd.keys}" }
+        if (DebugHooks.shown == Dest.Home.name) {
+            val words = tree.flatMap { it.words() }
+            val missing = st.home.tiles.map { dev.kuntal.cockpit.ui.screens.HomeParts.tileLabel(it) }.filter { it !in words }
+            check(missing.isEmpty()) { "Home does not show the stored tiles $missing" }
+        }
         if (DebugHooks.shown != Dest.Settings.name) return
         val page = tree.firstOrNull { n -> n.words().isNotEmpty() && m.design(n.boundsInWindow.topLeft).let { (x, y) -> x in 410f..414f && y in 94f..102f } }?.words()?.first()
         // a chip group marks its selected chip; an on / off setting is a switch (SettingToggle) that says its state
@@ -384,6 +389,12 @@ class InvariantStormTest {
         val NO_DOCK = setOf(Dest.Boot.name, Dest.Standby.name, Dest.Parking.name)
         val CAR_ONLY = setOf(Dest.Drive, Dest.Car, Dest.Parking, Dest.Sound, Dest.PhoneDemo, Dest.RadioDemo, Dest.Projection).map { it.name }
         val RECORDS = listOf("trips.tsv", "fuel.tsv", "service.tsv", "trip-open.txt")
+        /** Settings and Home's layout by voice: the Settings pages and Home are compared with the store after each. */
+        val VOICE_SETTINGS = dev.kuntal.cockpit.voice.core.PrefTable.ALL.filterNot { it.key == "voice" }
+            .flatMap { p -> p.options.let { if (it.size > MANY) listOf(it.first(), it.last()) else it }.map { "set ${p.names.first()} to ${it.words.first()}" } } +
+            listOf("reset home", "put mileage on home", "remove radio from home", "replace trips with apps on home", "put music on home", "put battery on home",
+                "put drive score on home", "remove everything from home", "open display settings", "open vehicle settings", "turn off the screen", "go back", "close everything")
+        const val MANY = 6
         val AWAY = listOf(200L, 3_000L, 12_000L)
         val WINDOWS = listOf(HEAD_UNIT, HEAD_UNIT, "w640dp-h800dp-port-mdpi", "w400dp-h300dp-land-mdpi", "w360dp-h780dp-port-xxhdpi", "w780dp-h360dp-land-xxhdpi")
         val PACKAGES = listOf(
