@@ -83,11 +83,11 @@ class WakeOptionsTest {
         assertFalse(WakePhrase.heardLoosely("hey girl"))
     }
 
-    @Test fun onlyTheMeasuredPhraseWakesOnARepeat() {
-        // Said twice, "Hey Meg" wakes her even when the free-form pass mishears it (measured on recorded clips). The others were not
-        // measured that way, and a lone name in the grammar is proposed far more often, so a repeat alone must not wake her.
-        assertTrue(opt("hey_meg").trustRepeat)
-        all.filter { it.id != "hey_meg" }.forEach { assertFalse(it.id, it.trustRepeat) }
+    @Test fun onlyTheMeasuredPhraseIsDecidedByTheContest() {
+        // "Hey Meg" is decided against common words when the free-form pass mishears it (measured, docs/SPEECH.md). The others were not
+        // measured that way, and a lone name in the grammar is proposed far more often.
+        assertTrue(opt("hey_meg").contested)
+        all.filter { it.id != "hey_meg" }.forEach { assertFalse(it.id, it.contested) }
     }
 
     @Test fun theStoredSettingKnowsExactlyThisTable() {

@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.voice.android.speech.MicBaton
 import dev.kuntal.cockpit.voice.core.WakeCheck
+import dev.kuntal.cockpit.voice.core.WakeContest
 import dev.kuntal.cockpit.voice.core.WakePhrase
 import dev.kuntal.cockpit.voice.core.WakeRetry
 import org.vosk.Model
@@ -133,7 +134,12 @@ class WakeWord(
             recognizers = {
                 val rate = WakeMic.SAMPLE_RATE.toFloat()
                 reuse(m, grammar) ?:
-                    WakeRecognizers(quick = Recognizer(m, rate, grammar), full = Recognizer(m, rate).apply { setWords(true) }, grammar = grammar)
+                    WakeRecognizers(
+                        quick = Recognizer(m, rate, grammar),
+                        full = Recognizer(m, rate).apply { setWords(true) },
+                        contest = WakeContest.grammar(enabled)?.let { g -> Recognizer(m, rate, g).apply { setWords(true) } },
+                        grammar = grammar,
+                    )
             },
             // Whatever the turn did not take of the microphone is let go: she may not listen at all (a call), or with the phone's recogniser.
             onHit = {
