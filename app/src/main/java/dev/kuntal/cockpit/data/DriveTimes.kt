@@ -7,12 +7,14 @@ import java.time.ZoneId
 
 /**
  * A guided drive that finished on Cockpit's own map, as the learning sees it. [routerS]: what the router said the drive would take
- * (for an empty road); [drivenS]: what it really took, start to arrival; [stoppedS]: time standing still on the way (a stop for tea);
+ * (for an empty road); [drivenS]: what it really took, start to arrival; [longestStopS]: the longest single time standing still on
+ * the way (a stop for tea; many short red lights are traffic, not a stop). A line kept before this held the sum of the stands, which
+ * was under the limit for every drive kept, so it reads as it is;
  * [rerouteFarM]: how far from the route the car went before it was routed again (0 when never); [simulated]: the drive came from the
  * simulator, not the road; [changed]: a stop was on the way or the unit restarted in the middle, so the two times are not of one road.
  */
 data class GuidedDrive(
-    val startMs: Long, val routerS: Double, val drivenS: Double, val stoppedS: Double = 0.0, val rerouteFarM: Double = 0.0,
+    val startMs: Long, val routerS: Double, val drivenS: Double, val longestStopS: Double = 0.0, val rerouteFarM: Double = 0.0,
     val simulated: Boolean = false, val changed: Boolean = false,
 )
 
@@ -30,15 +32,14 @@ data class ShownTime(val seconds: Double, val learned: Boolean)
  *
  * - A band says nothing before [MIN_DRIVES] drives in it; then the median (one jam-day must not move it), held to [MIN_FACTOR] ..
  *   [MAX_FACTOR].
- * - A drive does not count when it came from the simulator, had a stop put on its way, stood still for long ([MAX_STOP_S],
- *   or [MAX_STOP_SHARE] of it), was routed again far from its route ([FAR_REROUTE_M]: another road, another trip), or was too short to tell ([MIN_ROUTER_S]).
+ * - A drive does not count when it came from the simulator, had a stop put on its way, stood still in one go for [MAX_STOP_S] or
+ *   more, was routed again far from its route ([FAR_REROUTE_M]: another road, another trip), or was too short to tell ([MIN_ROUTER_S]).
  */
 object DriveTimes {
     const val MIN_DRIVES = 5
     const val MIN_FACTOR = 0.8
     const val MAX_FACTOR = 3.0
     const val MAX_STOP_S = 600.0
-    const val MAX_STOP_SHARE = 0.25
     const val FAR_REROUTE_M = 2_000.0
     const val MIN_ROUTER_S = 180.0
     private const val HALF = 2
@@ -53,7 +54,7 @@ object DriveTimes {
     }
 
     fun counts(d: GuidedDrive): Boolean = !d.simulated && !d.changed && d.routerS >= MIN_ROUTER_S && d.drivenS > 0 && d.drivenS.isFinite() &&
-        d.stoppedS <= MAX_STOP_S && d.stoppedS <= d.drivenS * MAX_STOP_SHARE && d.rerouteFarM <= FAR_REROUTE_M
+        d.longestStopS < MAX_STOP_S && d.rerouteFarM <= FAR_REROUTE_M
 
     /** The learned factor for a drive starting at [atMs], or null while the band has fewer than [MIN_DRIVES] drives that count. */
     fun factor(drives: List<GuidedDrive>, atMs: Long, zone: ZoneId): Double? {
@@ -126,7 +127,7 @@ class FileDriveTimeLog(private val file: File, private val io: (() -> Unit) -> U
 
     private fun save() = synchronized(lock) { TextFiles.write(file, kept.joinToString("\n", postfix = "\n") { encode(it) }) }
 
-    private fun encode(d: GuidedDrive) = listOf(d.startMs, d.routerS, d.drivenS, d.stoppedS, d.rerouteFarM, if (d.simulated) 1 else 0).joinToString("\t")
+    private fun encode(d: GuidedDrive) = listOf(d.startMs, d.routerS, d.drivenS, d.longestStopS, d.rerouteFarM, if (d.simulated) 1 else 0).joinToString("\t")
 
     private fun decode(line: String): GuidedDrive? {
         val f = TextFiles.cells(line).takeIf { it.size == FIELDS } ?: return null

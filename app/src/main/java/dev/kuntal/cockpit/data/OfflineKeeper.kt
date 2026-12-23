@@ -75,7 +75,18 @@ class OfflineKeeper(private val store: OfflineStore, private val device: Offline
     /** The driver said yes to [c]: the download starts. */
     fun keep(c: KeepAsk.Confirm, name: String) = store.keep(c.bounds, name, now(), c.mobile, ::updated)
 
-    fun resume(id: Long) = store.resume(id, ::updated)
+    /**
+     * Goes on with a stopped area. On mobile data an area the driver did not allow on it is not resumed: false, and the screen asks
+     * ([useMobile] true once the driver said yes there; the area may then use mobile data from now on).
+     */
+    fun resume(id: Long, useMobile: Boolean = false): Boolean {
+        val a = all.value.firstOrNull { it.id == id }
+        val notAllowed = a != null && !allowed(a)
+        if (notAllowed && !useMobile) return false
+        if (notAllowed && a != null) updated(a.copy(mobileOk = true))
+        store.resume(id, ::updated)
+        return true
+    }
 
     fun pause(id: Long) { store.pause(id); all.value.firstOrNull { it.id == id }?.let { updated(it.copy(state = AreaState.Paused)) } }
 
@@ -87,7 +98,7 @@ class OfflineKeeper(private val store: OfflineStore, private val device: Offline
         for (a in list) {
             val running = a.state == AreaState.Downloading || a.state == AreaState.Waiting
             if (running && !allowed(a)) pause(a.id)
-            else if (a.state == AreaState.Paused && allowed(a) && device.online) resume(a.id)
+            else if (a.state == AreaState.Paused && allowed(a) && device.online) store.resume(a.id, ::updated)
         }
     }
 
