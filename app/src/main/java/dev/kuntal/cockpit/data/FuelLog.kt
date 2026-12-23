@@ -117,6 +117,8 @@ data class FuelStats(
     val lastPerLitre: Double?,
     val kmSinceLast: Double?,
     val fills: Int,
+    /** Where [kmPerL]'s kilometres came from: the odometers given with the fills, the recorded trips, or some of each. */
+    val from: MileageFrom? = null,
 ) {
     companion object {
         private const val MIN_KM = 20.0                // fewer and the figure is mostly rounding of the litres
@@ -131,6 +133,7 @@ data class FuelStats(
             val pairs = f.zipWithNext().filter { (a, b) -> km(a, b, trips) > 0.0 }
             val totalKm = pairs.sumOf { (a, b) -> km(a, b, trips) }
             val burned = pairs.sumOf { it.second.litres }
+            val from = from(pairs)
             val paid = pairs.mapNotNull { it.second.rupees }
             val enough = totalKm >= MIN_KM && totalKm <= burned * MAX_KM_PER_L
             val last = f.lastOrNull()
@@ -145,6 +148,7 @@ data class FuelStats(
                 lastPerLitre = last?.perLitre,
                 kmSinceLast = last?.let { l -> trips.filter { it.startMs >= l.atMs && it.startMs <= nowMs }.sumOf { it.distanceKm } },
                 fills = f.size,
+                from = from,
             )
         }
 
@@ -153,10 +157,26 @@ data class FuelStats(
          * that went down is a typo; it made the pair 0 km while its litres still counted, so the mileage came out far too low.
          */
         private fun km(a: FuelFill, b: FuelFill, trips: List<TripRecord>): Double {
-            val ao = a.odoKm
-            val bo = b.odoKm
-            if (ao != null && bo != null && bo > ao) return (bo.toLong() - ao).toDouble()
+            odo(a, b)?.let { return it }
             return trips.filter { it.startMs >= a.atMs && it.startMs < b.atMs }.sumOf { it.distanceKm }
+        }
+
+        /** Which kilometres the mileage pairs used: each pair's odometers when both fills have one, else its recorded trips. */
+        private fun from(pairs: List<Pair<FuelFill, FuelFill>>): MileageFrom? {
+            val byOdo = pairs.count { (a, b) -> odo(a, b) != null }
+            return when {
+                pairs.isEmpty() -> null
+                byOdo == pairs.size -> MileageFrom.Odometer
+                byOdo == 0 -> MileageFrom.Trips
+                else -> MileageFrom.Both
+            }
+        }
+
+        /** Between two fills by their odometers, when both have one and it went up; else null (then the trips count). */
+        private fun odo(a: FuelFill, b: FuelFill): Double? {
+            val ao = a.odoKm ?: return null
+            val bo = b.odoKm ?: return null
+            return if (bo > ao) (bo.toLong() - ao).toDouble() else null
         }
 
         private fun sameMonth(a: Long, b: Long, zone: ZoneId): Boolean {
@@ -165,4 +185,69 @@ data class FuelStats(
             return x.year == y.year && x.monthValue == y.monthValue
         }
     }
+}
+
+/** Where a mileage's kilometres came from, as the fuel panel says it. */
+enum class MileageFrom(val label: String) { Odometer("odometer"), Trips("trips"), Both("odometer + trips") }
+
+/** What [OdoRule.check] says of an odometer reading given with a fill, by touch or by voice. */
+sealed interface OdoCheck {
+    data object Ok : OdoCheck
+    /** Lower than the last fill's [lastKm]: an odometer only goes up. Refused. */
+    data class Lower(val lastKm: Int) : OdoCheck
+    /** [byKm] more than the last fill's: a typo more likely than a drive. Asked about; stored once confirmed. */
+    data class Jump(val byKm: Int) : OdoCheck
+    /** Not an odometer reading at all. Refused. */
+    data object OutOfRange : OdoCheck
+}
+
+/**
+ * The one rule for an odometer given with a fill, the fuel form's and Meg's ("filled 30 litres at 52,840 km"): within the range a
+ * car's odometer has, never lower than the last fill's, and a jump of more than [MAX_JUMP_KM] since it is asked about first.
+ */
+object OdoRule {
+    const val MIN_KM = 100
+    const val MAX_KM = 1_999_999                // a six-digit odometer and then some; more was saved as Int.MAX_VALUE km
+    const val MAX_JUMP_KM = 10_000              // a long road trip between two fills, and then some
+
+    /** The newest fill's odometer, the reading a new one is compared with; null when no fill has one. */
+    fun last(fills: List<FuelFill>): Int? = fills.filter { it.odoKm != null }.maxByOrNull { it.atMs }?.odoKm
+
+    fun check(km: Int, lastKm: Int?): OdoCheck = when {
+        km !in MIN_KM..MAX_KM -> OdoCheck.OutOfRange
+        lastKm != null && km < lastKm -> OdoCheck.Lower(lastKm)
+        lastKm != null && km - lastKm > MAX_JUMP_KM -> OdoCheck.Jump(km - lastKm)
+        else -> OdoCheck.Ok
+    }
+}
+
+/** What the fuel form does with a Save: store the fill, refuse it (the form keeps everything), or ask about a jump first. */
+sealed interface OdoSave {
+    data class Store(val odoKm: Int?) : OdoSave
+    data class Refuse(val says: String) : OdoSave
+    data class Ask(val km: Int, val says: String) : OdoSave
+}
+
+/** The fuel form's Save with an odometer, by [OdoRule], in the driver's distance unit. */
+object OdoForm {
+    /** One tap of the odometer stepper, in the unit shown: 10 km, or 10 miles. */
+    fun stepKm(u: SpeedUnit): Int = if (u == SpeedUnit.MPH) Math.round(STEP * Units.KM_PER_MILE).toInt() else STEP
+
+    /** A reading as the form shows it: "52,840" (km), or in miles. */
+    fun shown(km: Int, u: SpeedUnit): String = Fmt.grouped(Math.round(Units.distance(km.toDouble(), u)).toInt())
+
+    /** [km] null: left out. [confirmed]: the reading the driver already saw the jump question for, and saved again. */
+    fun save(km: Int?, lastKm: Int?, confirmed: Int?, u: SpeedUnit): OdoSave {
+        if (km == null) return OdoSave.Store(null)
+        val unit = Fmt.distUnit(u)
+        return when (val c = OdoRule.check(km, lastKm)) {
+            OdoCheck.Ok -> OdoSave.Store(km)
+            is OdoCheck.Lower -> OdoSave.Refuse("Below the last fill-up's ${shown(c.lastKm, u)} $unit: an odometer only goes up.")
+            OdoCheck.OutOfRange -> OdoSave.Refuse("Not an odometer reading: change it or leave it out.")
+            is OdoCheck.Jump -> if (confirmed == km) OdoSave.Store(km)
+                else OdoSave.Ask(km, "${shown(c.byKm, u)} $unit since the last fill-up? Tap Save again to keep it.")
+        }
+    }
+
+    private const val STEP = 10
 }
