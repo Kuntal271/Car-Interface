@@ -134,6 +134,15 @@ sealed interface MegCommand {
     /** "What's your name?": she says she is Meg. */
     data object Identity : MegCommand
     data object Cancel : MegCommand
+    // ---- timed reminders (team meg, ReminderTalk.kt) ----
+    /** "Remind me in 20 minutes to call Rahul": [time] null when none was said (she asks "When?"); [text] null for "remind me in 20 minutes". */
+    data class SetReminder(val time: ReminderWhen?, val text: String?) : MegCommand
+    /** "What are my reminders?" */
+    data object Reminders : MegCommand
+    /** "Cancel the reminder", "cancel the cake one": [which] the driver's words for it, "all", or null. */
+    data class CancelReminder(val which: String?) : MegCommand
+    /** "10 minute baad phir", right after one was said. */
+    data class SnoozeReminder(val minutes: Int) : MegCommand
     /** "Say that again", "phir se bolo": her last words again, word for word, without running anything twice (MegController). */
     data object SayAgain : MegCommand
     data object Yes : MegCommand

@@ -40,6 +40,7 @@ import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.shell.FrontAccess
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.voice.MegMark
+import dev.kuntal.cockpit.voice.android.ReminderBook
 import dev.kuntal.cockpit.voice.core.CloudVoices
 import dev.kuntal.cockpit.voice.core.VoiceStatus
 import dev.kuntal.cockpit.voice.core.Lang
@@ -236,6 +237,12 @@ private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
     var version by remember { mutableIntStateOf(0) }
     var armed by remember { mutableStateOf(false) }
     val list = remember(notes, version) { notes?.all().orEmpty() }
+    // team meg: timed reminders first, one row each, above the notes (backlog 9)
+    val book = ReminderBook.get(androidx.compose.ui.platform.LocalContext.current)
+    val reminders by book.flow.collectAsState()
+    val open = reminders.filter { it.saidMs == null }.sortedBy { it.atMs }.take(ROWS)
+    ReminderRows(open, book)
+    val shift = if (open.isEmpty()) 0 else ROW_H * open.size + REMINDER_GAP
     // "Tap to confirm" stands down by itself: left armed, a tap minutes later wiped every note at once
     LaunchedEffect(armed) { if (armed) { delay(CONFIRM_MS); armed = false } }
     // the page title already says "Meg's notes": a second "Notes" heading under it only repeated it
@@ -247,13 +254,13 @@ private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
     }
     if (list.isEmpty()) {
         Txt("Nothing yet. Say “remember I parked on level 3”, then ask “where did I park?”", 19, 24, p.dim,
-            Modifier.at(X, NOTES_Y + 72).width(700.dp), maxLines = 2)
+            Modifier.at(X, NOTES_Y + 72 + shift).width(700.dp), maxLines = 2)
         return@Box
     }
     val now = System.currentTimeMillis()
     val replies = MemoryReplies(Lang.En)
-    list.take(ROWS).forEachIndexed { i, m ->
-        val y = NOTES_Y + 68 + ROW_H * i
+    list.take(ROWS - open.size).forEachIndexed { i, m ->
+        val y = NOTES_Y + 68 + shift + ROW_H * i
         Box(Modifier.at(X, y).size(708.dp, 64.dp).background(p.s2, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)))
         Txt(Memory.toYou(m.text, Lang.En).replaceFirstChar { it.uppercase() }, 19, 24, p.text, Modifier.at(X + 18, y + 9).width(560.dp),
             weight = FontWeight.SemiBold, maxLines = 1)
@@ -262,7 +269,29 @@ private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
             Icon(Ic.Close, 22, p.dim)
         }
     }
-    if (list.size > ROWS) Txt("And ${list.size - ROWS} more", 18, 22, p.dim, Modifier.at(X, NOTES_Y + 72 + ROW_H * ROWS))
+    if (list.size > ROWS - open.size) Txt("And ${list.size - ROWS + open.size} more", 18, 22, p.dim, Modifier.at(X,
+        NOTES_Y + 72 + ROW_H * ROWS + shift - ROW_H * open.size))
+}
+
+/**
+ * Timed reminders, each with its time and a delete. Said while Cockpit runs; one that comes due with it closed is said at the next
+ * start, and the row says so: no alarm wakes the unit for it.
+ */
+@Composable
+private fun ReminderRows(open: List<dev.kuntal.cockpit.voice.core.Reminder>, book: ReminderBook) {
+    if (open.isEmpty()) return
+    val p = LocalPalette.current
+    val r = dev.kuntal.cockpit.voice.core.ReminderReplies(Lang.En)
+    val zone = java.util.TimeZone.getDefault().id
+    open.forEachIndexed { i, rem ->
+        val y = NOTES_Y + 68 + ROW_H * i
+        Box(Modifier.at(X, y).size(708.dp, 64.dp).background(p.s2, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)))
+        Txt("Reminder: " + (rem.text ?: "it's time"), 19, 24, p.text, Modifier.at(X + 18, y + 9).width(560.dp), weight = FontWeight.SemiBold, maxLines = 1)
+        Txt("${r.clock(rem.atMs, zone)} · said while Cockpit is open, or when it next starts", 17, 20, p.dim, Modifier.at(X + 18, y + 36), maxLines = 1)
+        Box(Modifier.at(X + 644, y).size(64.dp).tap { book.remove(listOf(rem.id)) }, contentAlignment = Alignment.Center) {
+            Icon(Ic.Close, 22, p.dim)
+        }
+    }
 }
 
 private const val X = 412
@@ -280,5 +309,6 @@ private const val METER_X = 568
 private const val MARK_X = 500
 private const val BAR_STEP = 14
 private const val ROWS = 6
+private const val REMINDER_GAP = 8
 private const val CONFIRM_MS = 4_000L
 private const val ROW_H = 72

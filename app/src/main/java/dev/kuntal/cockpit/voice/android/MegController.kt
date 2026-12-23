@@ -199,7 +199,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /** Arms "Hey Meg". Called when the app starts and after every turn. */
     fun arm() = life.arm()
     /** The service is going away (see [MegTurnLife.shutdown]). */
-    fun shutdown() = life.shutdown()
+    fun shutdown() { reminders.stop(); life.shutdown() }
     /** True when an alert can be spoken now: she is not in a turn and there is no phone call. */
     val canAnnounce: Boolean get() = life.canAnnounce
 
@@ -214,6 +214,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private val offMain = OffMain(Executors.newSingleThreadExecutor { r -> Thread(r, "meg-plan").apply { isDaemon = true } }) { life.main.post(it) }
 
     private val knows = MegKnows(ctx) { host }
+    /** Timed reminders, said when they come due (team meg, backlog 9); started here, stopped by [shutdown]. */
+    private val reminders = MegReminders(ctx, life.main, { canAnnounce }, { s, l -> announce("Reminder", s, Mood.Warm, l) })
     /** Her notes and the navigations she started (for routines). */
     val memos get() = knows.memos
     val navLog get() = knows.navLog
@@ -249,6 +251,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
 
     init {
+        reminders.start()
         // Keys pasted from the clipboard by older versions: every key now comes from the build (config/ApiKeys.kt).
         ctx.deleteSharedPreferences(LEGACY_SECRETS)
     }
@@ -567,7 +570,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
      * Meg speaks first (a car alert): [says] is spoken and captioned, [title] is the amber line above it. Only when [canAnnounce];
      * the wake word pauses meanwhile and comes back after, and a tap or the key during it barges in as usual.
      */
-    fun announce(title: String, says: String, mood: Mood = Mood.Concerned) {
+    fun announce(title: String, says: String, mood: Mood = Mood.Concerned, lang: Lang = Lang.En) {
         if (!canAnnounce) return
         val t = ++life.turn
         life.wake.pause()
@@ -575,7 +578,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         life.speaker.prepare()
         question = null
         life.show(MegUi.Speaking("", says, alert = title))
-        life.speaker.speak(says, Lang.En, mood) { life.lingerThenClose(t) }
+        life.speaker.speak(says, lang, mood) { life.lingerThenClose(t) }
     }
 
     /**

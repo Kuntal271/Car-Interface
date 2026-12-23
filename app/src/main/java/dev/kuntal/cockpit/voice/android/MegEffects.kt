@@ -139,7 +139,7 @@ class MegEffects(
         // without the call permission the dialer waits for one tap on Call: not a permission prompt
         is Effect.Call -> said(launcher.call(TaskSpecs.tel(e.number)), "the phone", r, tap = r.dialerReady())
         is Effect.Message -> said(launcher.message(e.number, e.body), "Messages", r)
-        is Effect.SetPref, is Effect.SetHome -> prefs.run(e, r)                      // team meg: a setting, Home's layout (PrefEffects)
+        is Effect.SetPref, is Effect.SetHome, is Effect.Remind, is Effect.Unremind -> prefs.run(e, r)      // team meg: settings, Home, reminders
         else -> null
     }
 

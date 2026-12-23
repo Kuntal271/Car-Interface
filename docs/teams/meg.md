@@ -556,3 +556,31 @@ search during a call, the app asking for the microphone) are the lead's.
 ### Still weak
 - "Spoken alerts is now off": her setting sentences use "is" for plural names.
 - Nothing of this has run on the unit.
+
+## Round: timed reminders (backlog 9) and map words for maps
+
+**Reminders** (`voice/core/ReminderTalk.kt`, `voice/android/MegReminders.kt`):
+- Words: relative ("in 20 minutes", "in half an hour", "aadhe ghante mein", "sava ghante baad", "an hour and a half") and clock times
+  ("at 6", "at 6 30 pm", "kal subah 8 baje", "saade 5 baje"), the driver's words before or after the time, no words at all ("remind
+  me in 20 minutes": she says it's time), no time ("When?" once), list, cancel (one by its words, or asks which), snooze right after
+  ("10 minute baad phir", "snooze"). "Remind me about X" stays a note read back.
+- "At 6" is the next 6 o'clock, morning or evening; her answer names the time it was set for, and the day past midnight.
+- Kept in `files/reminders.tsv` as wall-clock instants: a restart or the process dying loses none, and a change of time zone moves
+  none. A look every 15 s on the main thread reads the clock afresh, so a clock that jumps is taken as it now is.
+- Said through `announce` (the car alerts' path): never over a turn or a call, it waits until she is free. Late ones (over 2 min)
+  are said with their time; after 12 h none is said, and the notes page shows it as missed until a day has passed.
+- **No Android alarm**: with the app closed nothing sounds. Exact alarms need no permission at targetSdk 30, but the alarm would have
+  to start her service from the background, which Android 12+ limits and nothing here can prove on the S24; so the process's own timer
+  plus the next start, as the backlog allows. The notes page says so on each row ("said while Cockpit is open, or when it next starts").
+- Notes page: reminders above the notes, each with its time and a delete.
+- ActForms: "there are no timed reminders" is gone; the model has a "remind" form. "Remind me to buy milk" is now the grammar's.
+
+**Map words** (early push dee8e92, for maps and core): AddStop for "add a petrol pump"; `MegCommand.RemoveStop`;
+`CockpitAct.Traffic(on)` and `CockpitAct.KeepArea`, answering NotHere until maps merges them.
+
+**Tests changed to the new behaviour**: GrammarHijackTest no longer lists "remind me to pick up milk on the way home" among the
+chat's (it asks when now, ReminderTalkTest pins it); MegChatRealTest replays its recorded "milk" note for "don't let me forget the milk".
+
+### Not verified
+- Nothing on a device: whether Android keeps the process (and so the 15 s look) alive for long with Cockpit behind other apps.
+- No notification when no screen hosts her: she speaks through the service; a notification needs a permission on Android 13+.

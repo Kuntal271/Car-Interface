@@ -111,7 +111,12 @@ object CockpitPhrases {
 
     private val RULES = BRIGHTNESS + SURFACE + DRIVING + RECORDS + SYSTEM
 
+    /** "How is the traffic", "traffic kaisa hai": Google Maps' traffic view is the answer (team home); no word claims a jam. */
+    private val TRAFFIC_ASK = Regex("^(?:how s|hows|how is|what s|whats|what is|how does)(?: the)? traffic(?: like| look| looking| ahead| now| today)?$|" +
+        "^(?:aage )?(?:traffic kaisa hai|kitna traffic hai|traffic kitna hai|traffic kaisi hai)$")
+
     fun parse(said: String): MegCommand? {
+        if (TRAFFIC_ASK.matches(said)) return MegCommand.Cockpit(CockpitAct.Traffic(true))
         val w = WordRule.of(said) ?: return null
         return (RULES.first(w) ?: level(w))?.let { MegCommand.Cockpit(it) }
     }
