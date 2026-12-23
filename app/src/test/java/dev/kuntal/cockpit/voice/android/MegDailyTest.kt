@@ -83,6 +83,13 @@ class MegDailyTest {
         var takesStops = false
         var note: dev.kuntal.cockpit.data.StopNote? = null
         override val stopNote get() = note
+        /** A drive the map guides that she did not start (picked by touch, or kept over a restart): where to, and its stops. */
+        var guided: dev.kuntal.cockpit.voice.core.NavSession? = null
+        override val trip get() = guided
+        override fun removeStop(next: Boolean): Boolean {
+            val g = guided?.takeIf { it.stops.isNotEmpty() } ?: return false
+            guided = g.copy(stops = if (next) g.stops.drop(1) else g.stops.dropLast(1)); did += "unstop $next"; return true
+        }
         override fun navigate(destination: String, stops: List<String>, answer: (Boolean) -> Unit): Boolean {
             if ((stops.isNotEmpty() && !takesStops) || destination.isBlank()) return false
             if (stops.isNotEmpty()) did += "stops $stops"
@@ -927,6 +934,21 @@ class MegDailyTest {
         h.map!!.note = dev.kuntal.cockpit.data.StopNote.NotSearched("atm")
         assertEquals("There's no signal to look for atm; the route goes on as it was.", say("add an atm")); over()
         assertTrue("no Google Maps for a stop the map could not look up", started.none { it.`package` == TaskSpecs.GOOGLE_MAPS })
+    }
+
+    /** Finding 48: a drive picked by touch on our map is a trip to her too; finding 53: with no stop left she says there is none. */
+    @Test fun aDrivePickedByTouchTakesStopsAndSaysWhenThereAreNone() {
+        val map = h.map!!.apply { takesStops = true; guided = dev.kuntal.cockpit.voice.core.NavSession("Toit Brewpub", "Toit Brewpub") }
+        assertEquals("There's no stop on the route.", say("remove the stop")); over()
+        assertTrue(map.did.toString(), map.did.none { it.startsWith("unstop") })
+        val pump = dev.kuntal.cockpit.data.Destination("HP Petrol", "", dev.kuntal.cockpit.data.LatLon(12.97, 77.61))
+        map.note = dev.kuntal.cockpit.data.StopNote.Added(pump, 3)
+        assertEquals("Added HP Petrol on the way; it adds 3 min.", say("add a petrol pump")); over()
+        assertEquals(map.did.toString(), listOf("stops [petrol pump]", "route Toit Brewpub"), map.did.take(2))
+        map.guided = map.guided!!.copy(stops = listOf("HP Petrol"))                       // the map added it
+        assertEquals("Done, that stop is off the route.", say("remove the stop")); over()
+        assertEquals(emptyList<String>(), map.guided!!.stops)
+        assertTrue("never Google Maps for our map's own drive", started.none { it.`package` == TaskSpecs.GOOGLE_MAPS })
     }
 
     // ---- PM item 4: "Say that again" ----

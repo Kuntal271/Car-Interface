@@ -87,7 +87,10 @@ class MegEffects(
 
     /** In the cockpit itself, through its host. */
     private fun cockpit(e: Effect, r: Replies): String? = when (e) {
-        is Effect.RemoveStop -> if (host()?.navigator?.removeStop(e.next) == true) null else r.stopNotRemoved()     // team maps builds it
+        is Effect.RemoveStop -> host()?.navigator.let { n ->
+            // not taken off: our map is guiding with none left, or the route is Google Maps', which takes no change from outside
+            if (n?.removeStop(e.next) == true) null else if (n?.trip != null) r.noStops() else r.stopNotRemoved()
+        }
         is Effect.OpenScreen -> openScreen(host(), e.screen, r, ::bringAppToFront)
         // No host: the cockpit is not composed, nothing would change, so she must not say "Volume 12."
         // (Not `host()?.let { …; null } ?: closed`: the let's null would fall through to the elvis after every success.)
