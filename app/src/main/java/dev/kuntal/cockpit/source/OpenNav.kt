@@ -109,7 +109,7 @@ class OpenNav(
             // the route itself kept: guiding goes on at once, with or without a network; else the route is asked for again
             val kept = store.route.load(to)
             _state.value = if (kept != null) NavState.Guiding(kept, null) else NavState.Planning(to, waitingForGps = true)
-            kept?.let(log::routed)
+            kept?.let { log.routed(it, 0.0) }
             stops.restore(store.stops)
             log.resumed()
         }
