@@ -156,8 +156,9 @@ class VehicleHub(
     @Volatile private var tripA: Pair<String, TripState>? = null
     private var lastCheckpointTs = Long.MIN_VALUE / 2
     @Volatile private var last: VehicleUiState? = null
-    private val restored: Deferred<Unit> = scope.async(io) { restore() }
+    // before [restored]: restore() runs on the io thread at once and sets it; declared after, it could still be null then
     private val opened = MutableStateFlow(false)
+    private val restored: Deferred<Unit> = scope.async(io) { restore() }
 
     /**
      * A trip is open: one being driven now, or one carried over a restart that may still go on (ADR-0008 part 3 holds the process
