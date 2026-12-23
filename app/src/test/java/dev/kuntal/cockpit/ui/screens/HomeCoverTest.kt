@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import dev.kuntal.cockpit.data.Artwork
 import dev.kuntal.cockpit.data.HomeContent
 import dev.kuntal.cockpit.data.NowPlaying
@@ -46,7 +47,7 @@ class HomeCoverTest {
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         ComposeMain.unstick()
         ctl = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        ctl!!.get().setContent { DesignCanvas { HomeScreen(mutableStateOf(VehicleUiState()), content.value, {}) } }
+        ctl!!.get().setContent { DesignCanvas { HomeScreen(remember { mutableStateOf(VehicleUiState()) }, content.value, {}) } }
         idle(500)
     }
 
