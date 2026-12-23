@@ -53,21 +53,18 @@ class ModelFetch(
         if (free() < NEEDS_BYTES) throw IOException("not enough free space")           // before the download, not after it
         val tmp = File(cache, "$name.zip")
         var got = 0L
+        var installed = false
         try {
-            open().use { input -> tmp.outputStream().use { out -> got = copy(input, out) { got = it } } }
+            open().use { input -> tmp.outputStream().use { out -> copy(input, out) { got = it } } }
             ModelInstall.install(tmp, root, name, marker)
-        } catch (e: IOException) {
-            if (got >= COSTLY_BYTES) failed()
-            throw e
-        } catch (e: IllegalStateException) {                                           // what was downloaded is not the model
-            if (got >= COSTLY_BYTES) failed()
-            throw e
+            installed = true
         } finally {
             tmp.delete()
+            if (!installed && got >= COSTLY_BYTES) failed()        // whatever went wrong: the line, the disk, or what was downloaded
         }
     }
 
-    private fun copy(input: InputStream, out: java.io.OutputStream, at: (Long) -> Unit): Long {
+    private fun copy(input: InputStream, out: java.io.OutputStream, at: (Long) -> Unit) {
         val buf = ByteArray(CHUNK)
         var total = 0L
         var n = input.read(buf)
@@ -77,7 +74,6 @@ class ModelFetch(
             at(total)
             n = input.read(buf)
         }
-        return total
     }
 
     companion object {

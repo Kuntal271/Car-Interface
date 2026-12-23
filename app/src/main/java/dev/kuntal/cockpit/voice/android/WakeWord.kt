@@ -69,17 +69,13 @@ class WakeWord(
         wanted = true
         model?.let { listen(it); return }
         if (loading) return
-        val wait = if (modelReady) 0L else fetch.waitMs()
-        if (wait > 0) {
-            status("unavailable: download failed, waiting")
-            main.removeCallbacks(retry); main.postDelayed(retry, minOf(wait, LOOK_AGAIN_MS)); return
-        }
+        if (mustWait()) return
         loading = true
         Thread({
             try {
                 if (!modelReady) { status("downloading"); fetch.fetch() }
                 status("loading")
-                val m = try { Model(dir.absolutePath) } catch (e: java.io.IOException) { dir.deleteRecursively(); fetch.failed(); throw e }   // corrupt: fetch again, in a while
+                val m = loadModel(dir, fetch)
                 fetch.forget()
                 // Only open the mic if nobody paused meanwhile: a load that ends while Meg is listening must not take the mic from her.
                 main.post {
@@ -97,6 +93,16 @@ class WakeWord(
                 main.post { loading = false; status("unavailable: ${e.javaClass.simpleName}") }
             }
         }, "meg-wake-load").start()
+    }
+
+    /** The last downloads cost a lot and gave no model: the next one waits ([ModelFetch]), and this looks again by itself. */
+    private fun mustWait(): Boolean {
+        val wait = if (modelReady) 0L else fetch.waitMs()
+        if (wait == 0L) return false
+        status("unavailable: download failed, waiting")
+        main.removeCallbacks(retry)
+        main.postDelayed(retry, minOf(wait, LOOK_AGAIN_MS))
+        return true
     }
 
     /** Gives the mic back without blocking: the loop's thread lets go of the AudioRecord and hands the recogniser back itself. */
@@ -184,4 +190,13 @@ class WakeWord(
         const val MODEL_NAME = "vosk-model-small-en-in-0.4"
         const val MODEL_URL = "https://alphacephei.com/vosk/models/$MODEL_NAME.zip"
     }
+}
+
+/** The model from its folder; a corrupt one is removed and downloaded again, in a while. */
+private fun loadModel(dir: File, fetch: ModelFetch): Model = try {
+    Model(dir.absolutePath)
+} catch (e: java.io.IOException) {
+    dir.deleteRecursively()
+    fetch.failed()
+    throw e
 }
