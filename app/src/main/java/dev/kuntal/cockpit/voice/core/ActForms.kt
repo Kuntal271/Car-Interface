@@ -22,6 +22,7 @@ object ActForms {
         ActForm("navigate", "navigate to <place>", "navigate to Indiranagar metro"),
         ActForm("home", "take me home", "take me home"),
         ActForm("add_stop", "add a stop at <place>", "add a stop at Starbucks", "only while navigating"),
+        ActForm("remove_stop", "remove the next stop | remove the last stop", "remove the next stop", "only while navigating"),
         ActForm("stop_nav", "stop navigation", "stop navigation"),
         ActForm("find_nearby", "find <thing> nearby", "find petrol pump nearby", "petrol, ATM, food, chai, coffee, pharmacy, parking..."),
         ActForm("play", "play <song, artist, album, genre or mood>", "play old Kishore Kumar songs"),
@@ -57,7 +58,8 @@ object ActForms {
         ActForm("standby", "turn off the screen | turn on the screen", "turn off the screen", "the dark standby clock"),
         ActForm("panel", "open quick panel | close quick panel", "open quick panel"),
         ActForm("drive_view", "show cluster view | show boost view | show cruise view", "show boost view", "Drive's faces"),
-        ActForm("map", "zoom in | zoom out | recentre the map | turn off voice guidance | turn on voice guidance", "zoom in", "Cockpit's own map"),
+        ActForm("map", "zoom in | zoom out | recentre the map | turn off voice guidance | turn on voice guidance | show traffic | hide traffic | " +
+            "save this map area", "zoom in", "Cockpit's own map"),
         ActForm("trips_data", "export my trips | export my last trip | delete my last trip | delete the last fill up", "export my trips",
             "she asks before deleting"),
         ActForm("camera", "open dash cam | show rear camera", "open dash cam"),
@@ -90,7 +92,7 @@ object ActForms {
      * The first `when` is exhaustive, so a new kind of command does not compile until it is placed here.
      */
     fun of(c: MegCommand): String? = when (c) {
-        is MegCommand.Navigate, is MegCommand.AddStop, MegCommand.StopNavigation, is MegCommand.FindNearby -> route(c)
+        is MegCommand.Navigate, is MegCommand.AddStop, MegCommand.StopNavigation, is MegCommand.FindNearby, is MegCommand.RemoveStop -> route(c)
         is MegCommand.PlayMusic, is MegCommand.PlayOnYouTube, is MegCommand.Media, is MegCommand.Control, is MegCommand.Volume,
         is MegCommand.Mute -> music(c)
         is MegCommand.Call, is MegCommand.Message -> if (c is MegCommand.Call) "call" else "message"
@@ -124,6 +126,7 @@ object ActForms {
     private fun route(c: MegCommand) = when (c) {
         is MegCommand.Navigate -> if (c.query == "home") "home" else "navigate"
         is MegCommand.AddStop -> "add_stop"
+        is MegCommand.RemoveStop -> "remove_stop"
         is MegCommand.FindNearby -> "find_nearby"
         else -> "stop_nav"
     }
@@ -186,7 +189,7 @@ private fun form(a: CockpitAct) = when (a) {
     is CockpitAct.Standby -> "standby"
     is CockpitAct.QuickPanel -> "panel"
     is CockpitAct.DriveView -> "drive_view"
-    is CockpitAct.MapZoom, CockpitAct.MapRecentre, CockpitAct.MapWhole, is CockpitAct.MapVoice -> "map"
+    is CockpitAct.MapZoom, CockpitAct.MapRecentre, CockpitAct.MapWhole, is CockpitAct.MapVoice, CockpitAct.KeepArea, is CockpitAct.Traffic -> "map"
     is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill, is CockpitAct.DeleteRecord -> "trips_data"
     is CockpitAct.Camera -> "camera"
     is CockpitAct.Radio, CockpitAct.SystemSettings -> "radio"

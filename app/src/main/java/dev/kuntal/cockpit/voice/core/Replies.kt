@@ -111,6 +111,9 @@ class Replies(val lang: Lang) {
     )
     fun stopAdded(stop: String, dest: String) = t("Added a stop for $stop on the way to $dest.", "Raste mein $stop ka stop add kar diya.")
     fun searchingNearby(q: String) = t("Looking for $q near you in Maps.", "Paas mein $q Maps pe dhoond rahi hoon.")
+    fun stopRemoved() = t("Done, that stop is off the route.", "Ho gaya, woh stop route se hat gaya.")
+    fun stopNotRemoved() = t("Taking a stop off our route isn't ready yet; Google Maps can, from its route screen.",
+        "Route se stop hatana abhi taiyaar nahi hai; Google Maps ke route screen se ho jayega.")
     fun noTrip() = t("There's no trip running. Tell me where to go first.", "Abhi koi trip nahi chal rahi. Pehle bataiye kahan jaana hai.")
     fun tooManyStops(max: Int) = t("This trip already has $max stops, the most Maps takes. I didn't add another.",
         "Is trip mein pehle se $max stops hain, Maps isse zyada nahi leta. Aur stop add nahi kiya.")

@@ -18,6 +18,10 @@ sealed interface CockpitAct {
     data object MapRecentre : CockpitAct
     /** The whole route on the map at once ("show me the whole route", "poora rasta dikhao"); following comes back by itself. */
     data object MapWhole : CockpitAct
+    /** "Save this map area", "is area ka map download karo": the map around here kept for use without signal (team maps builds it). */
+    data object KeepArea : CockpitAct
+    /** Traffic on the cockpit's own map, shown or hidden (team maps builds it). */
+    data class Traffic(val on: Boolean) : CockpitAct
     /** The spoken turns of the cockpit's own map. */
     data class MapVoice(val on: Boolean) : CockpitAct
     data class ExportTrips(val all: Boolean) : CockpitAct

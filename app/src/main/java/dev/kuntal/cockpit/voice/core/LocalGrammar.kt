@@ -182,7 +182,8 @@ object LocalGrammar {
         if (RX_STOP_NAV.matches(s) || s == "stop navigating" || RX_STOP_NAV_HI.matches(s)) MegCommand.StopNavigation else null
 
     private fun addStop(s: String): MegCommand? {
-        val m = RX_ADD_STOP.matchEntire(s) ?: RX_STOP_ON_THE_WAY.matchEntire(s) ?: return null
+        if (RX_REMOVE_STOP.matches(s) || RX_REMOVE_STOP_HI.matches(s)) return MegCommand.RemoveStop(next = !RX_LAST_STOP.containsMatchIn(s))
+        val m = RX_ADD_STOP.matchEntire(s) ?: RX_STOP_ON_THE_WAY.matchEntire(s) ?: RX_ADD_A.matchEntire(s) ?: return null
         return SpokenNames.stop(m.groupValues[1])?.let { MegCommand.AddStop(it) }
     }
 
@@ -456,7 +457,15 @@ private val RX_STOP_NAV = Regex("^(stop|cancel|end|exit|close) (the )?(navigatio
 private val RX_STOP_NAV_HI = Regex("^(navigation|directions|route) (band|khatam|bandh|ruko|roko)( karo| kar do| kijiye)?$")
 private const val ON_THE_WAY = "(?:on the way|along the way|raste mein|raste me|raaste mein|raaste me)"
 private val RX_ADD_STOP = Regex("^(?:add (?:a )?stop (?:at|for)|stop at|on the way|along the way|raste mein|raste me|raaste mein|raaste me|रास्ते में) " +
-    "(?:a |an |koi |ek )?(.+?)(?: dhundo| dhoondo| chahiye| bhi| please| ढूंढो)?$")
+    "(?:a |an |koi |ek )?(.+?)(?: dhundo| dhoondo| chahiye| bhi| please| ढूंढो| add karo| add kar do| jodo| jod do| daalo| daal do)?$")
+/** "Add a petrol pump", "add an ATM stop", "add a stop": a stop by its kind (team meg, for maps). */
+private val RX_ADD_A = Regex("^add (?:a|an|one|ek) (?!note|reminder|song|songs|tile|shortcut|contact|playlist|fill|fuel|litre|liter|stop$)(.+?)(?: stop)?" +
+    "(?: on the way| to the route| to my route)?$")
+private val RX_REMOVE_STOP = Regex("^(?:remove|skip|cancel|delete|drop|take off)(?: the| my)?(?: next| last| this| that)? stop" +
+    "(?: from the route| please)?$")
+private val RX_REMOVE_STOP_HI = Regex("^(?:agla |next |pichla |last |yeh |woh )?stop " +
+    "(?:hatao|hata do|cancel karo|cancel kar do|skip karo|skip kar do|nikalo|nikal do)$")
+private val RX_LAST_STOP = Regex("\\b(?:last|pichla)\\b")
 private val RX_STOP_ON_THE_WAY = Regex("^(?:a |an |koi |ek )?(.+?) $ON_THE_WAY(?: dhundo| dhoondo| chahiye| bhi)?$")
 private val RX_ON_THE_WAY = Regex("^(.+?) $ON_THE_WAY$")
 
