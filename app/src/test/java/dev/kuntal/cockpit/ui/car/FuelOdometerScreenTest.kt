@@ -59,7 +59,7 @@ class FuelOdometerScreenTest {
     private val plus = 814f + 64 + 14 + 170 + 14 + 32 to 512f + 28
     private val save = 748f to 744f
 
-    private fun form(startOdoKm: Int, saved: MutableList<Int?>): View {
+    private fun form(startOdoKm: Int, saved: MutableList<Int?>, stores: Boolean = true): View {
         ComposeMain.unstick()
         ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         val now = System.currentTimeMillis()
@@ -68,7 +68,7 @@ class FuelOdometerScreenTest {
         c.get().setContent {
             DesignCanvas {
                 FuelPanel(fills, FuelStats.of(fills, emptyList(), now, zone), now, zone, demo = false,
-                    onSave = { _, _, odo -> saved += odo }, onDeleteLatest = {}, startOdoKm = startOdoKm)
+                    onSave = { _, _, odo -> saved += odo; stores }, onDeleteLatest = {}, startOdoKm = startOdoKm)
             }
         }
         idle()
@@ -102,5 +102,17 @@ class FuelOdometerScreenTest {
         val root = form(53_000, saved)
         tapAt(root, save.first, save.second)
         assertEquals(listOf<Int?>(null), saved)
+    }
+
+    /** qa-monkey 27: refused by the app (the clock reads 1970), the fill keeps its odometer, and Save can be tapped again. */
+    @Test fun `a fill-up the app refuses keeps what was typed`() {
+        val asked = mutableListOf<Int?>()
+        val root = form(53_000, asked, stores = false)
+        tapAt(root, plus.first, plus.second)
+        tapAt(root, save.first, save.second)
+        assertEquals(listOf<Int?>(53_000), asked)
+        assertTrue("the odometer is still there: ${texts(root)}", "53,000" in texts(root))
+        tapAt(root, save.first, save.second)
+        assertEquals("Save is not greyed out", listOf<Int?>(53_000, 53_000), asked)
     }
 }

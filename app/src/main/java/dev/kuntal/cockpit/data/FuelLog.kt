@@ -283,8 +283,11 @@ object OdoForm {
     fun save(km: Int?, lastKm: Int?, confirmed: Int?, u: SpeedUnit): OdoSave = save(km, OdoBefore(lastKm, 0.0, false), confirmed, u)
 
     /** [km] null: left out. [confirmed]: the reading the driver already saw the question for, and saved again. */
-    fun save(km: Int?, before: OdoBefore, confirmed: Int?, u: SpeedUnit): OdoSave {
-        if (km == null) return OdoSave.Store(null)
+    fun save(typed: Int?, before: OdoBefore, confirmed: Int?, u: SpeedUnit): OdoSave {
+        if (typed == null) return OdoSave.Store(null)
+        // in miles the shown figure is rounded: the last reading's own figure typed again (or as the pad filled it in) is that reading,
+        // not "below" it by the kilometre the rounding lost
+        val km = before.lastKm?.takeIf { typed < it && shown(typed, u) == shown(it, u) } ?: typed
         val unit = Fmt.distUnit(u)
         val ask = { says: String -> if (confirmed == km) OdoSave.Store(km) else OdoSave.Ask(km, says) }
         return when (val c = OdoRule.check(km, before)) {

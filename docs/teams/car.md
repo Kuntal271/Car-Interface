@@ -295,3 +295,12 @@ Not verified: on a unit. Meg's refusal is still the generic fuel-log failure lin
   `one mistyped reading does not take the mileage away for months`, `megCalledWithThePadOpenLeavesTheFigure` (unit and S24),
   `FuelOdometerTest` +4, `CarDailyTest` +1. Their tests untouched.
 
+
+## qa-monkey round 5: 25 to 28 (the pad)
+
+- **25:** the pad keeps the unit its digits were typed in: "switch to miles" with it open changes no figure.
+- **26:** in miles, a reading whose shown figure is the last fill-up's is that reading (the rounding lost up to a kilometre).
+- **27:** `FuelPanel`'s `onSave` says whether the fill was stored; refused (the clock reads 1970), the form keeps all that was typed.
+- **28:** each key adds to the digits as they are now, not as the last frame drew them.
+- Tests: qa-monkey's `OdoPadFindingsTest` (25, 26, 28 green; 27 runs only with the clock before 2024 and is skipped here), and
+  `FuelOdometerScreenTest` "a fill-up the app refuses keeps what was typed" for 27 with any clock.

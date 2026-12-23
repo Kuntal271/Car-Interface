@@ -77,7 +77,8 @@ private const val PRICE_GUESS = 105.0          // ₹ a litre of petrol, only to
 @Composable
 internal fun FuelPanel(
     fills: List<FuelFill>, stats: FuelStats, nowMs: Long, zone: ZoneId, demo: Boolean,
-    onSave: (litres: Int, rupees: Int, odoKm: Int?) -> Unit, onDeleteLatest: (id: Long) -> Unit,
+    /** True when the fill was stored; false (the clock not set) keeps everything in the form. */
+    onSave: (litres: Int, rupees: Int, odoKm: Int?) -> Boolean, onDeleteLatest: (id: Long) -> Unit,
     /** The odometer to start the form's from: the Canbox's reading when there is one, else the last fill's. */
     startOdoKm: Int? = null,
 ) {
@@ -99,6 +100,7 @@ internal fun FuelPanel(
     var said by remember { mutableStateOf<String?>(null) }            // why Save did not store, in words; nothing is lost
     var asked by remember { mutableStateOf<Int?>(null) }              // a jump the driver was asked about
     var typing by remember { mutableStateOf<String?>(null) }          // the number pad, open: the digits typed so far
+    var typedIn by remember { mutableStateOf(SpeedUnit.KMH) }          // ...in this unit: "switch to miles" with it open changes no figure
     var fresh by remember { mutableStateOf(false) }                    // still the reading it opened with: a digit replaces it
     val setOdo = { v: Int? -> odo = v; saved = false; said = null; asked = null }
     Box {
@@ -107,8 +109,9 @@ internal fun FuelPanel(
         if (pad != null) {
             // in place of the form and the latest fills: nothing covers the screen or Meg, and no system keyboard comes up
             OdoPad(
-                pad, u, said, onKey = { k -> typing = OdoForm.key(pad, k, fresh); fresh = false; saved = false },
-                onEnter = { setOdo(OdoForm.typedKm(pad, u)); typing = null },
+                // to the digits as they are now, not as the last frame drew them: fast fingers within one frame lost all but the last
+                pad, typedIn, said, onKey = { k -> typing = OdoForm.key(typing.orEmpty(), k, fresh); fresh = false; saved = false },
+                onEnter = { setOdo(OdoForm.typedKm(typing.orEmpty(), typedIn)); typing = null },
                 onCancel = { typing = null }, onLeaveOut = { setOdo(null); typing = null },
             )
         } else {
@@ -116,16 +119,19 @@ internal fun FuelPanel(
                 litres = l; saved = false
                 if (!touchedAmount) amount = guess(l, price)
             }, onAmount = { a -> amount = a; touchedAmount = true; saved = false })
-            val open = { typing = OdoForm.digitsOf(odo ?: start, u).also { fresh = it.isNotEmpty() } }
+            val open = { typedIn = u; typing = OdoForm.digitsOf(odo ?: start, u).also { fresh = it.isNotEmpty() } }
             OdoRow(odo, start, u, said, onOdo = setOdo, onType = open)
             LatestFills(fills, nowMs, zone)
         }
         PillBtn(518, 712, 461, "Save fill-up", {
             // Save with the pad open takes what it shows
-            typing?.let { odo = OdoForm.typedKm(it, u); typing = null; asked = asked.takeIf { a -> a == odo } }
+            typing?.let { odo = OdoForm.typedKm(it, typedIn); typing = null; asked = asked.takeIf { a -> a == odo } }
             // against the last reading and the fuel logged since, this fill's litres too (5,450 km on 30 L is asked about)
             if (!saved) when (val r = OdoForm.save(odo, OdoRule.before(fills, litres.toDouble()), asked, u)) {
-                is OdoSave.Store -> { saved = true; onSave(litres, amount, r.odoKm); touchedAmount = false; armedId = null; odo = null; said = null }
+                // stored: the form starts again; refused (the clock not set) it keeps all that was typed
+                is OdoSave.Store -> if (onSave(litres, amount, r.odoKm)) {
+                    saved = true; touchedAmount = false; armedId = null; odo = null; said = null
+                } else odo = r.odoKm
                 is OdoSave.Refuse -> said = r.says
                 is OdoSave.Ask -> { said = r.says; asked = r.km }
             }
