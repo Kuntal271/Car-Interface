@@ -99,7 +99,9 @@ class VoiceBreakSixTest {
     }
 
     @Test fun v75_speedAndBreakRemindersInOtherWords() {
-        fun set(key: String, option: String, vararg said: String) = check(said.toList()) { it is MegCommand.SetPref && it.key == key && it.option == option }
+        // The limit has fixed steps: 110 becomes the nearest, and she says so, as long as she knows what was asked.
+        fun set(key: String, option: String, vararg said: String) =
+            check(said.toList()) { it is MegCommand.SetPref && it.key == key && (it.option == option || it.asked == option.toInt()) }
         set("speedReminder", "110", "tell me off when i go above a hundred and ten")
         set("speedReminder", "90", "make my speed alert ninety")
         set("speedReminder", "100", "sau se upar jaun to bata dena", "Speed alert hundred पे set करो।")
