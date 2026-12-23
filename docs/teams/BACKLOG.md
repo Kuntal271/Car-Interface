@@ -29,7 +29,7 @@ Ranked by what they give on the road in this EcoSport. "Your yes" marks what wai
 9. **A better brain for her, by measurement.** Newer small models have come out since hers was picked, and nobody has compared them.
 10. **Tyre pressure and doors (your yes: hardware).** The screens are ready, but they need the car's Canbox link, and sensors for the tyres.
 
-## Where it stands (23 Dec, 00:25 UTC, on `11cbb6b`)
+## Where it stands (23 Dec, 00:15 UTC, on `11cbb6b`)
 
 How it was checked: **run** = a test of mine on that commit; **read** = the code against the criteria. The full gate is the lead's. Nothing has
 been tried on a phone or in a car.
@@ -57,12 +57,11 @@ been tried on a phone or in a car.
 | 23 Press play once | Done (read) | |
 
 **Fixes.** Done: the item 13 fixes, G-10, G-13, the double fill-up, "no thanks" and the other voice mix-ups listed here before (six phrases
-run). Open, in this order:
+run), and voice 50: she asks before her chat is turned off (read). Open, in this order:
 
 1. The idling points in Lite (core, in work): it is in the score the owner sees first.
 2. G-08 (speech): the "Hey Meg" model is still downloaded again every minute if it will not install; no limit in the code.
-3. Voice 50 (meg): "don't record my sessions" once turned her chat off with no question. Check that the new asking covers settings too.
-4. "Insurance renewed for one year" (car).
+3. "Insurance renewed for one year" (car).
 
 ## Round 1
 
