@@ -104,12 +104,12 @@ is written to fail until the pinned policy in the test is changed with it.
     | --- | --- | --- | --- |
     | `trips.tsv`, `fuel.tsv`, `service.tsv` | drives, fill-ups, services | yes | in their screens |
     | `meg-notes.tsv` | what the driver told Meg to remember | yes | Settings > Meg's notes, or "forget everything" |
-    | `meg-navigations.tsv` | places navigated to, with the time | yes | no way in the app |
-    | `reminders.tsv` | each reminder's words and time; a said or missed one goes after a day | no | one by one in Settings > Meg's notes, or by voice. "Forget all" there leaves them |
+    | `meg-navigations.tsv` | places navigated to, with the time | yes | Settings > Maps > Recent places > Forget |
+    | `reminders.tsv` | each reminder's words and time; a said or missed one goes after a day | no | Settings > Meg's notes (one by one, or "Cancel all reminders"), or by voice |
     | `drive-times.tsv` | the last 400 guided drives: start time, the router's time, the real time, time stood still. No places | no | Settings > Maps > Forget |
     | `parked.txt` | where the car was last parked | no | replaced at the next stop |
     | `trip-open.txt`, the recorded OBD sessions (newest 10), `last-crash.txt` | the drive under way, the adapter's readings, the last crash | no | replaced by newer ones |
-    | `opennav` preferences | Home, Work, 5 recent places, the destination under way and its stops (these two go when the drive ends) | Home, Work, recents | Home and Work on the map |
+    | `opennav` preferences | Home, Work, 5 recent places, the destination under way and its stops (these two go when the drive ends) | Home, Work, recents | Home and Work on the map; recents in Settings > Maps > Recent places |
     | `nav-route.json` | the whole route being driven: its line, turns, stops and destination, so a restart guides on without signal | no | goes when the drive ends; not used after 2 hours |
     | MapLibre's map database | map tiles seen or kept, so roughly where the car has been; a kept area is named by its time only | no | Settings > Maps > Delete, for a kept area; its tiles may stay until MapLibre needs the room |
     | `exports/` (the app's folder on shared storage) | trips the driver exported | - | a file manager |

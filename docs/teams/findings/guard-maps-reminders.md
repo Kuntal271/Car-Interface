@@ -19,23 +19,18 @@ unit or a phone.
 | R-9 | LOW | A carriage return in a reminder's words cut it short after a restart | kept as a space |
 | R-10 | LOW | Since `34fdb99` a reminder with no Cockpit screen is a notification, with its words. Usual trips there name a place | with sensitive content hidden, a lock screen shows only the title. If Android is set to show everything, it shows the words |
 
-## Left for the teams, by harm
+## Left, by harm
 
-1. **MEDIUM, privacy: places can't be erased.** `meg-navigations.tsv` (places navigated to, with times) and the 5 recent places have no
-   delete in the app. Suggested: "Forget recent places" in Settings > Maps, clearing both.
-2. **LOW, privacy: "Forget all" on Meg's notes leaves the reminders** listed on the same page. Either it takes them too or its label says
-   "Forget all notes".
-3. **LOW, privacy: Delete on a kept area may leave its tiles** in MapLibre's database until it needs the room. Someone with the unit's
-   files could see roughly which area it was. To be checked on a device.
-4. **LOW: "save a copy" leaves out reminders and drive times.** Right for privacy. A driver moving to a new unit loses open reminders
-   without being told: one line on that page would do.
-5. **LOW: setting or cancelling a reminder waits for the disk** on the main thread. It must, to say truthfully whether it was kept.
-   With the storage full, a cancelled reminder comes back, and she has said "Cancelled".
-
-6. **LOW, privacy: a finished drive's route can stay in `nav-route.json`** (new in `27a464dc`). Ending the drive deletes the file, but a
+1. **LOW, privacy: a finished drive's route can stay in `nav-route.json`** (new in `27a464dc`). Ending the drive deletes the file, but a
    route request still on its way writes it again when it comes back: `OpenNav.route()` saves it before it looks whether the drive is
    still on. It is never guided on by mistake, but the line from the car to the destination stays on the unit until the next drive. Found
    by reading, not tested.
+2. **LOW, privacy: Delete on a kept area may leave its tiles** in MapLibre's database until it needs the room. Someone with the unit's
+   files could see roughly which area it was. To be checked on a device.
+
+Fixed by the teams since (read, and their tests pass in the gate): places driven to can be erased (Settings > Maps > Recent places);
+"Forget all notes" and "Cancel all reminders" are two buttons; the copy's row says what it leaves out; a reminder that could not be
+cancelled is said to be still set.
 
 ## Looked at and fine
 
