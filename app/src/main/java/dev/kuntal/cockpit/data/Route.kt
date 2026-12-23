@@ -410,6 +410,12 @@ interface PlaceBook {
 
     /** Saves [place] as [kind], replacing the one there; null removes it. Kept across restarts. */
     fun save(kind: SavedKind, place: Destination?) = Unit
+
+    /**
+     * Saves where the car stands as [kind], from a fresh and close enough GPS fix only; else says why not ([SaveHere]). With a place
+     * there already it changes nothing and answers [SaveHere.Taken] unless [replace]. Main thread; answers at once.
+     */
+    fun saveHere(kind: SavedKind, replace: Boolean = false): SaveHere = SaveHere.NotHere
 }
 
 /** No saved places: the default of a [Navigator] that keeps none. */

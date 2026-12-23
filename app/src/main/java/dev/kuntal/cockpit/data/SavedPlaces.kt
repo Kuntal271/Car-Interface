@@ -11,6 +11,25 @@ data class SavedPlaces(val home: Destination? = null, val work: Destination? = n
 }
 
 /**
+ * What came of "set this as home" ([PlaceBook.saveHere]): saving where the car stands as Home or Work. Nothing is changed unless the
+ * answer is [Saved].
+ */
+sealed interface SaveHere {
+    /** Saved. [place] has a plain name ("Saved here, 23 Dec") until the network gives a real one, which replaces it by itself. */
+    data class Saved(val place: Destination) : SaveHere
+    /** One is saved there already: ask the driver, then call again with replace = true. */
+    data class Taken(val current: Destination) : SaveHere
+    /** No position at all (location off, no fix since the start). */
+    data object NoFix : SaveHere
+    /** The last fix is too old to be where the car stands (a tunnel, a basement). */
+    data object Stale : SaveHere
+    /** The fix is too rough to save a place by: [accuracyM] metres either way. */
+    data class Rough(val accuracyM: Float) : SaveHere
+    /** This map keeps no saved places. */
+    data object NotHere : SaveHere
+}
+
+/**
  * The saved place a destination's words mean, or null for any other place. Only the whole words: "home", "ghar", "work", "office"
  * (with "my" or "the" before them) are the saved place; "Home Centre" and "Work Cafe" are names to search for, as before.
  */
