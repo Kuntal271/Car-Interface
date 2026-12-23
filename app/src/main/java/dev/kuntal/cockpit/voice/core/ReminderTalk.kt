@@ -408,7 +408,10 @@ class ReminderAsks(private val lang: Lang) {
     fun nothingToSnooze() = t("There's no reminder just said to put off; tell me when, and what.", "Abhi koi reminder nahi bola; kab aur kya, bataiye.")
     fun whenQ() = t("When?", "Kab?")
     fun hintWhen() = t("in 20 minutes · at 6", "20 minute baad · 6 baje")
-    fun notKept() = t("That reminder couldn't be saved on this unit; nothing is set.", "Reminder save nahi ho paya; kuch set nahi hua.")
+    /** The reminders file could not be written: a new one is not set ([cancel] false), or a cancelled one is still set. */
+    fun notKept(cancel: Boolean = false) = if (cancel) t("That reminder couldn't be cancelled on this unit; it's still set.",
+        "Reminder cancel nahi ho paya; woh abhi bhi set hai.") else t("That reminder couldn't be saved on this unit; nothing is set.",
+        "Reminder save nahi ho paya; kuch set nahi hua.")
     fun noTime() = t("I didn't catch a time, so nothing is set.", "Time samajh nahi aaya, isliye kuch set nahi kiya.")
 
 }

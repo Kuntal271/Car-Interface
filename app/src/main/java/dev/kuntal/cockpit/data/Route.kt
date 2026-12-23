@@ -51,6 +51,8 @@ sealed interface StopNote {
     /** No route through it came back (no signal): the old route goes on. */
     data class NoRoute(val place: Destination) : StopNote
     data object TooMany : StopNote
+    /** Taken off again (by touch or voice) before its route came: not on the route. */
+    data class Removed(val place: Destination) : StopNote
     /** No route is being guided on our map to add it to. */
     data object NoTrip : StopNote
 }

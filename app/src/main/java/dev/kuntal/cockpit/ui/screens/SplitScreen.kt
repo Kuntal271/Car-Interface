@@ -269,7 +269,7 @@ private fun Chrome(
 ) = Box(Modifier.fillMaxSize()) {
         if (loc.allowed && fix != null) MapButtons(m.camera, true, nav is NavState.Guiding)
         // Google's traffic (no fix: Google Maps opens where it is): over the zoom buttons and Recentre, clear of the trip bar
-        m.showTraffic?.let { MapBtn(MAP_W - 16 - BTN, Ic.Globe, "Traffic in Google Maps", y = BOTTOM_Y - TRAFFIC_ROWS * (BTN + 12), onTap = it) }
+        m.showTraffic?.let { MapBtn(MAP_W - 16 - BTN, Ic.Traffic, "Traffic in Google Maps", y = BOTTOM_Y - TRAFFIC_ROWS * (BTN + 12), onTap = it) }
         WholeRouteReturns(m.camera, nav is NavState.Guiding)
         Attribution(m.camera.status)
         val cardH = topCard(m, nav, g, loc.allowed, askDestination, search)

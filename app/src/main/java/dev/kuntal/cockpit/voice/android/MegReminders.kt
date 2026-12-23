@@ -28,7 +28,8 @@ class ReminderBook private constructor(private val file: File) {
         l + Reminder(id, atMs, text, System.currentTimeMillis(), lang = lang)
     }
 
-    fun remove(ids: Collection<Long>) { change(wait = true) { l -> l.filter { it.id !in ids } } }
+    /** False when it could not be written: the reminders stay, and she says they could not be cancelled. */
+    fun remove(ids: Collection<Long>): Boolean = change(wait = true) { l -> l.filter { it.id !in ids } }
 
     fun mark(id: Long, saidMs: Long? = null, missed: Boolean = false) {
         change { l -> l.map { if (it.id == id) it.copy(saidMs = saidMs ?: it.saidMs, missed = missed || it.missed) else it } }

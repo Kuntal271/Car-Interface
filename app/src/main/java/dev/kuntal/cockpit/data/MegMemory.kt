@@ -89,6 +89,12 @@ class FileNavLog(private val file: File, private val writer: java.util.concurren
         writer.execute { TextFiles.write(file, text) }
     }
 
+    /** Forgets every navigation (Settings > Maps, Recent places): empty at once, the file deleted on [writer]. */
+    fun clear() = synchronized(lock) {
+        cache = emptyList()
+        writer.execute { synchronized(lock) { if (cache.isNullOrEmpty()) runCatching { file.delete() } } }
+    }
+
     private fun load(): List<NavStart> = TextFiles.lines(file).mapNotNull { line ->
         val c = TextFiles.cells(line)
         val at = c.getOrNull(0)?.toLongOrNull()

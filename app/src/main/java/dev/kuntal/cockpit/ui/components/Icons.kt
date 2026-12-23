@@ -109,6 +109,11 @@ enum class Ic(val d: String, val dots: List<Triple<Float, Float, Float>> = empty
     Split("M3 5h10.5v14H3zM15.5 5H21v14h-5.5z"),
     Feet("M12 3.500v11M7.500 10.500 12 15l4.500-4.500M4.500 20h15"),                         // airflow to the footwell
     Face("M3 10h9M9 7l3 3-3 3M14 20.500a4 4 0 0 1 7 0", listOf(Triple(17.500f, 9f, 3f))),  // airflow to the face
+    // a traffic light: the housing, its three lamps and the small visors at the sides (the map's "traffic" button; a globe said nothing)
+    Traffic(
+        "M9 2.5h6a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM7 6.500H4.500M7 11.500H4.500M17 6.500h2.500M17 11.500h2.500",
+        listOf(Triple(12f, 7f, 1.6f), Triple(12f, 12f, 1.6f), Triple(12f, 17f, 1.6f)),
+    ),
     Backspace("M8.5 5H20a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H8.5L3 12zM11.5 9.5l5 5M16.5 9.5l-5 5"),
 }
 

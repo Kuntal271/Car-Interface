@@ -23,6 +23,8 @@ class StopReplies(private val lang: Lang) {
             "${note.place.name} mil gaya, par uske raste route nahi bana; purana route chal raha hai.")
         StopNote.TooMany -> t("That's three stops already, the most our map takes.", "Teen stop ho chuke hain, isse zyada nahi.")
         StopNote.NoTrip -> Replies(lang).noTrip()
+        // team maps, drive finding 43: taken off before its route came
+        is StopNote.Removed -> t("Okay, ${note.place.name} is off the route.", "Theek hai, ${note.place.name} route se hata diya.")
         is StopNote.Reached -> t("Here's ${note.place.name}; then on to ${note.next}.", "${note.place.name} aa gaya; ab ${note.next} ki taraf.")
     }
 }
