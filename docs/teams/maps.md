@@ -455,3 +455,92 @@ meg added `MapMiss.NoRoute` and `MegNavigator.miss()` (89ee657). `OpenMapsNaviga
 but its route failed: a new Failed state since the request. Nothing found stays null, so meg's own rules apply. She now says "I found
 Indiranagar, but I couldn't get a route there right now, so Google Maps is taking you."
 (`MapsEverydayVoiceTest.aPlaceFoundButNoRouteGoesToGoogleMapsNotStartingNavigation`).
+
+## Company loop, round 1, item 1: "Take me home" really goes home
+
+- **By touch**:
+  - The place search has a Home and a Work button at the top. The first time each reads "Set home" / "Set work"; tapping it asks
+    for a place, and a tap on a recent place or a search result saves it (no drive starts).
+  - A saved one drives there in one tap.
+  - Edit beside it offers Remove, or saving another place replaces it.
+  - All targets are 56 px or more. The list now shows 4 rows (it moved down by one row).
+- **By voice**:
+  - "take me home", "ghar chalo", "navigate to work", "office chalo" (the grammar already gave `Navigate("home"/"work"/"office")`).
+  - With the place saved, OpenNav drives to its exact position and makes no search request.
+  - With nothing saved: no search, no route; the trip goes to Google Maps (which knows the driver's own Home). She says, for example,
+    "Home isn't saved on our map yet, so Google Maps is taking you there. To save it, open the map's search and tap Set home."
+  - In Hinglish: "Ghar abhi humare map pe save nahi hai, isliye Google Maps le chalega. Save karne ke liye map ki search mein Set
+    home dabaiye."
+- **Only the whole words** (`data/SavedPlaces.kt`, `SavedWords`): home, ghar, घर, work, office (with my/the). "Home Centre" and
+  "Work Cafe" are still searched as names.
+- **Kept in the map's preferences** (`nav.saved.home`, `nav.saved.work`), the same line format as the recents. A damaged line is
+  dropped and reads as not saved. They survive a restart.
+- **Meg's part**, kept out of LocalGrammar and Planner:
+  - One `MapMiss` value, `NotSaved`, with its sentence in the new `voice/core/SavedPlaceTalk.kt` (EN and Hinglish).
+  - `OpenMapsNavigator.miss()` answers it.
+  - No grammar or planner line was needed: the phrases already parsed.
+- **Tests**:
+  - `SavedWordsTest` (the words, the spoken phrases through LocalGrammar, her lines).
+  - `OpenNavTest` (exact position, no search; nothing saved: no request; restart and a damaged line).
+  - `MapsEverydayVoiceTest` (four voice journeys over the recorded Bengaluru answers).
+  - `SplitEverydayTest` (set from a recent, one-tap drive, Edit > Remove).
+- **Lite**: the same; the split screen and its map are shared.
+- **Not verified**:
+  - Nothing ran on the S24 or the unit.
+  - That Google Maps resolves the words "home" and "work" to the driver's own saved places from our hand-off URL. That is Google's
+    feature and needs a signed-in Maps.
+
+## Company loop, round 1, item 3: your speed on the map
+
+- **What it shows**:
+  - A card, 112 × 96, at the bottom left of the map, just above the trip bar or the Google Maps button (`ui/screens/SplitSpeed.kt`).
+  - The number is large (44 px), with km/h or mph under it, in the driver's unit.
+- **Where the number comes from**:
+  - The adapter's speed when connected and fresh, else the GPS's from a fix under 5 s old (`SpeedPick.onMap`, on top of the
+    screen-control speed rule and the shell's `SpeedNow` reading).
+  - Never the simulator's: on a real map that would be a false speed, so the demo shows its GPS speed or a dash.
+  - A dash once nothing is fresh, never the last value.
+  - Under 3 km/h it reads 0: a parked GPS jitters 1–3 km/h.
+- **Refreshing**: it is read again on every GPS fix (`SpeedNow.changes`) and once a second (an adapter's reading, a reading going
+  stale). Only the card recomposes.
+- **Layout**: clear of the trip bar, the Google Maps button, the zoom row, Recentre, the credits and the location cards (a geometry
+  test). The place search covers it while open, as it covers the whole map.
+- **Not yet**: amber above the driver's limit waits for item 7.
+- **Tests**:
+  - `SplitEverydayTest`: GPS 41.6 → "42 km/h", the adapter, the simulator → dash, 2.2 → 0, none → dash, the adapter's change
+    without a fix.
+  - `SpeedPickTest`: the rule, and that the card is clear of the bottom row.
+- **Not verified**: how the number reads at a glance on the S24 and the unit, and the GPS speed's lag against the car's speedo.
+
+## Company loop, round 1: abandon() for meg, and the drive testers' findings
+
+- **`MegNavigator.abandon()`** (12433ab): Meg closed mid look-up stops the look-up, and any route still being worked out for it. Its
+  late answer reaches nobody, so no Google Maps and no line from her. A drive already under way goes on. The GPS held for the look-up
+  rests. Test: `MapsEverydayVoiceTest.anAbandonedLookUpStopsAndItsAnswerReachesNobody`.
+- **Drive findings**, each with the tester's own test from `claude/team-qa-drive` (copied into `DriveWeekMapsTest` and
+  `DriveWeekSplitMusicTest` with `DriveWeekRig`):
+  - **3, tunnel**:
+    - `GeoFix.atMs` comes from the fix's own time. After 10 s without a fix while guiding, the note under the turn card says "GPS
+      signal lost: the distance shown is old".
+    - It is read again every second (`rememberElapsed`, on the main thread's handler, so it follows a test's clock too).
+  - **4 and guard G-13, a drive nobody ends**:
+    - Not moving for 40 minutes with a drive on ends it: the route, the saved drive and the GPS.
+    - A minute stood still in a jam does not, and a 40-minute standstill is rare.
+    - With no internet, the router is asked again after 20 s, doubling to 5 minutes, and not at all once the drive ends. The guard
+      counted 1,029 requests in six hours; now at most 12.
+    - Both run on `Watchdog`, a small job in OpenNav's own scope, so it stops with OpenNav.
+  - **8, basement typing**: an old fix's speed no longer locks the keyboard.
+  - **13, arriving underground**: "You have arrived" for a minute, then Idle on a timer, with no further fix needed; the GPS rests.
+  - **19, last stretch**:
+    - The turn card counts down to the destination by its name ("Toit Brewpub", ", on the left" when the router says). "You have
+      arrived" is only the Arrived card's.
+    - The router's arrive step without a side now reads "Your destination is ahead" (for Meg's facts as well).
+  - **15**: the split screen's player is headed with the app that plays (Spotify), and "YouTube Music" before anything plays.
+  - **16**: a live stream says "Live" in place of the bar and 0:00 / 0:00.
+- **A test-rig note**:
+  - `MapsEverydayVoiceTest.network()` now runs only the current tasks. `advanceUntilIdle` also jumped OpenNav's 40-minute timer and
+    ended every drive.
+  - OpenNav's timers are virtual-time in every test that drives it.
+- **Not verified on a device**:
+  - That Android keeps delivering fixes behind other apps for the 40-minute rule.
+  - How a real tunnel's last fix ages on the S24 and the unit.

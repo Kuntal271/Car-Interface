@@ -10,13 +10,18 @@ import android.os.Handler
 import dev.kuntal.cockpit.MainActivity
 import dev.kuntal.cockpit.data.FileMemoStore
 import dev.kuntal.cockpit.voice.core.Effect
+import dev.kuntal.cockpit.voice.core.MarkServicedAt
+import dev.kuntal.cockpit.voice.core.ForgetParked
+import dev.kuntal.cockpit.voice.core.ParkedHost
 import dev.kuntal.cockpit.voice.core.Lang
+import dev.kuntal.cockpit.voice.core.MapsSight
 import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.ScreenReplies
 import dev.kuntal.cockpit.voice.core.SettingsReplies
 import dev.kuntal.cockpit.voice.core.SplitReplies
 import dev.kuntal.cockpit.voice.core.TaskSpecs
+import dev.kuntal.cockpit.voice.core.inReverse
 
 /**
  * Carries out what the planner decided ([Effect]s): in the cockpit through its [host], or handed to another app. Main thread. Each
@@ -29,6 +34,8 @@ class MegEffects(
     private val host: () -> MegHost?,
 ) {
     private val launcher = TaskLauncher(ctx)
+    /** Settings and Home's layout by voice (team meg). */
+    val prefs = PrefEffects(ctx)
     private val songs = MegSongs(SongStart(ctx, main, launcher), launcher, host, { mapsGuides }, ::bringAppToFront)
     private val closer = AppCloser(ctx, main, { launcher.mayStartUi }, host) { bringAppToFront(null) }
     private var pendingScreen: String? = null
@@ -37,12 +44,21 @@ class MegEffects(
      * guiding behind the cockpit until the driver ends it there: no app can end it from outside, so "stop navigation" must not
      * answer "Navigation stopped." while Maps still talks.
      */
-    private var mapsGuides = false
+    private var mapsHandedAt: Long? = null
+    /**
+     * Over once Maps' navigation notification went away after the hand-off (arrived, or ended in Maps), as MegKnows counts it. Without
+     * notification access nothing ends it but "stop navigation".
+     */
+    private val mapsGuides: Boolean
+        get() = mapsHandedAt?.let { at -> ((host()?.mapsSight as? MapsSight.Idle)?.endedAtMs ?: 0L) <= at } ?: false
 
     /** The place the cockpit's own map is looking up for this turn, until [mapAnswer] reports it; null when none. */
     var lookingUp: String? = null
     /** Where the map's answer goes (the controller): the place, whether the map found it, and whether it searched at all. Main thread. */
     var mapAnswer: (String, Boolean, Boolean) -> Unit = { _, _, _ -> }
+
+    /** A play was sent this turn: her "Playing." waits until music is heard (PlayWait, team media). Read and cleared by the controller. */
+    var startingMusic = false
 
     /** A route the cockpit's map is taking while Android keeps Cockpit behind another app; null when it is on screen. */
     var behind: String? = null
@@ -58,13 +74,12 @@ class MegEffects(
         if (e.leavesCockpit) songs.cancel()
         return when (e) {
             is Effect.OpenScreen, is Effect.SetVolume, is Effect.StepVolume, is Effect.Mute, is Effect.Media, is Effect.Control -> cockpit(e, r)
-            is Effect.MarkServiced, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> record(e, r)
+            is Effect.MarkServiced, is MarkServicedAt, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> record(e, r)
             is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
             is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
             is Effect.SetTheme -> withHost(r) { theme(it, e.name, SettingsReplies(r.lang)) }
             is Effect.ScreenSwitch, is Effect.ScreenBlock, Effect.ScreenBlockedList -> screenSetting(ctx, e, ScreenReplies(r.lang))
-            is Effect.Cockpit -> cockpitAct(host(), e.act, r, ::bringAppToFront)
-            is Effect.Close -> closer.close(e, r)
+            is Effect.Cockpit, is Effect.Close -> closer.run(e, host(), r, ::bringAppToFront)
             else -> handOff(e, r)
         }
     }
@@ -78,13 +93,16 @@ class MegEffects(
         is Effect.StepVolume -> withHost(r) { it.stepVolume(e.step); null }
         is Effect.Mute -> withHost(r) { it.mute(e.on); null }
         // No media session (nothing started yet, or the app is gone): "I couldn't open the music player" read as if the unit had none.
-        is Effect.Media -> if (host()?.media(e.op) == true) null else r.noPlayer()
+        is Effect.Media -> if (host()?.media(e.op) == true) { startingMusic = e.op == dev.kuntal.cockpit.voice.core.MediaOp.Play; null } else r.noPlayer()
         is Effect.Control -> withHost(r) { if (it.control(e.ctl)) null else r.controlUnsupported() }
         else -> null
     }
 
     /** Kept on the unit: her notes, the fuel log, the service log. */
     private fun record(e: Effect, r: Replies): String? = when (e) {
+        is MarkServicedAt -> withHost(r) { h ->
+            if (!h.clockSet()) r.clockNotSet() else if (h.markServicedOn(e.item, e.epochDay)) null else r.failed("the service log")
+        }
         is Effect.MarkServiced -> withHost(r) { h ->
             if (!h.clockSet()) r.clockNotSet() else if (h.markServiced(e.item)) null else r.failed("the service log")
         }
@@ -100,10 +118,11 @@ class MegEffects(
 
     /** Handed to another app: Maps, the phone, Messages. */
     private fun handOff(e: Effect, r: Replies): String? = when (e) {
+        ForgetParked -> { (host() as? ParkedHost)?.forgetParked(); null }          // where the car was left (item 10)
         is Effect.OpenUrl -> if (inApp(e)) null else {
             songs.cancel()
             said(launcher.openUrl(e.url, e.pkg, e.fallback), "Maps", r) {
-                if (TaskSpecs.startsNavigation(e.url)) mapsGuides = true
+                if (TaskSpecs.startsNavigation(e.url)) mapsHandedAt = System.currentTimeMillis()
                 backToSplit(e.url)
             }
         }
@@ -111,12 +130,13 @@ class MegEffects(
         // goes Home and says to end it there, as without the open map.
         Effect.EndNavigation -> {
             host()?.navigator?.stop()
-            if (host()?.endMapsRoute() == true) { mapsGuides = false; null }
-            else if (mapsGuides || googleGuides(host())) { mapsGuides = false; cockpit(Effect.OpenScreen("home"), r); r.navStopped() } else null
+            if (host()?.endMapsRoute() == true) { mapsHandedAt = null; null }
+            else if (mapsGuides || googleGuides(host())) { mapsHandedAt = null; cockpit(Effect.OpenScreen("home"), r); r.navStopped() } else null
         }
         // without the call permission the dialer waits for one tap on Call: not a permission prompt
         is Effect.Call -> said(launcher.call(TaskSpecs.tel(e.number)), "the phone", r, tap = r.dialerReady())
         is Effect.Message -> said(launcher.message(e.number, e.body), "Messages", r)
+        is Effect.SetPref, is Effect.SetHome -> prefs.run(e, r)                      // team meg: a setting, Home's layout (PrefEffects)
         else -> null
     }
 
@@ -155,7 +175,10 @@ class MegEffects(
 
     /** A route started from the split screen: Maps keeps guiding behind it, and the split screen comes back. Nothing to say. */
     private fun backToSplit(url: String): String? {
-        if (host()?.onSplit == true && TaskSpecs.startsNavigation(url)) main.postDelayed({ bringAppToFront(null) }, BACK_TO_SPLIT_MS)
+        if (host()?.onSplit == true && TaskSpecs.startsNavigation(url)) {
+            val still = ComeBack.start()                                // anything opened since, by voice or touch, keeps its screen
+            main.postDelayed({ if (still()) bringAppToFront(null) }, BACK_TO_SPLIT_MS)
+        }
         return null
     }
 
@@ -215,6 +238,7 @@ private fun theme(h: MegHost, name: String, s: SettingsReplies): String {
  * other app. Nothing opened at all (a unit with no radio app and no stand-in): she says so instead of "Opening Radio."
  */
 internal fun openScreen(h: MegHost?, screen: String, r: Replies, front: (String?) -> Boolean): String? {
+    if (h?.reversing == true && screen != "parking") return inReverse(r.lang)
     h?.openScreen(screen)
     return when {
         h != null && !h.opened -> r.failed("the $screen")

@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kuntal.cockpit.data.Artwork
 import dev.kuntal.cockpit.data.MediaFmt
 import dev.kuntal.cockpit.data.MediaSearch
+import dev.kuntal.cockpit.data.RecentSearches
 import dev.kuntal.cockpit.voice.core.TaskSpecs
 import dev.kuntal.cockpit.data.MediaKind
 import dev.kuntal.cockpit.data.LibRow
@@ -112,7 +113,7 @@ fun MediaRoute(
     val needsAccess by (media?.accessNeeded ?: noAccess).collectAsStateWithLifecycle()
     // the last searches live here, above every card that shows the search box: a search switches to Up next (or a player
     // appears on the waiting card), which leaves the box, and the list must still be there next time
-    val recent = rememberSaveable(saver = SearchHistory.Saver) { SearchHistory() }
+    val recent = music.recent
     when {
         media != null && needsAccess -> Waiting(
             music, Ic.Key, "Allow media access",
@@ -132,20 +133,17 @@ fun MediaRoute(
         // YouTube Music when it is there (the generic music player is often another app), else the unit's own player
         music.installed -> Waiting(
             music, Ic.Music, "Nothing playing",
-            "No player has shared a session yet. Start music in YouTube Music or any player and it shows up here.",
+            "Start a song in YouTube Music or any music app and it shows up here.",
             "Open YouTube Music", music.onShow, recent, modifier, keys = media,
         )
         else -> Waiting(
             music, Ic.Music, "Nothing playing",
-            "No player has shared a session yet. Start music in the player app and it shows up here.",
+            "Start a song in your music app and it shows up here.",
             "Open the music player", onOpenPlayer, recent, modifier, keys = media,
         )
     }
 }
 
-private const val SEEK_SETTLE_MS = 150L
-/** How long the dragged place stays drawn after the seek went out, while the player answers with its new position. */
-private const val SEEK_SHOW_MS = 600L
 /** YouTube Music, known by its package (its label differs by language and version). */
 private const val YTM = TaskSpecs.YOUTUBE_MUSIC
 
@@ -157,7 +155,7 @@ private val noAccess = kotlinx.coroutines.flow.MutableStateFlow(false)
  */
 @Composable
 private fun Waiting(
-    music: MusicApp, ic: Ic, title: String, body: String, action: String, onAction: () -> Unit, recent: SearchHistory,
+    music: MusicApp, ic: Ic, title: String, body: String, action: String, onAction: () -> Unit, recent: RecentSearches,
     modifier: Modifier = Modifier, keys: MediaSource? = null,
 ) {
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<LibraryState>(LibraryState.Unavailable) }
@@ -200,7 +198,7 @@ private fun Waiting(
 @Composable
 private fun MediaScreen(
     media: MediaSource, volume: SystemVolume, eqPreset: String?,
-    onSound: () -> Unit, onRadio: () -> Unit, music: MusicApp, recent: SearchHistory,
+    onSound: () -> Unit, onRadio: () -> Unit, music: MusicApp, recent: RecentSearches,
 ) {
     val st = media.state.collectAsStateWithLifecycle()
     val kind by remember { derivedStateOf { st.value?.kind ?: MediaKind.Bluetooth } }
@@ -225,25 +223,28 @@ private fun MediaScreen(
         val ytm by remember { derivedStateOf { st.value?.pkg == YTM } }
         if (music.installed && (ytm || demo)) OptionChip(46, 497, 140, "Video", Ic.Video, false, music.onShow, h = 36)
         else if (!music.installed && demo) OptionChip(46, 497, 290, "Get YouTube Music", Ic.Music, false, music.onGet, h = 36)
+        Thumbs(media, st)
         VolumeAndOptions(media, st, volume, eqPreset, onSound)
         // the demo plays invented tracks: a library row would start real music behind it
         RightPanel(media, st, music, demo, recent)
     }
 }
 
-/** The player's own cover when it sent one with this track, else the drawn placeholder (never the previous track's cover). */
+/**
+ * Thumbs up and down under the cover, beside Video, as Android Auto shows them: only while the player takes them for this song.
+ * Up is lit when the player says the song is liked, and a second tap takes the like off; down is the player's own dislike (YouTube
+ * Music then skips the song). What is lit is what the player reports, never a guess.
+ */
 @Composable
-private fun Cover(st: State<MediaState?>, modifier: Modifier = Modifier) {
-    val art by remember { derivedStateOf { st.value?.art } }
-    val image = remember(art) { art?.let(::coverBitmap) }
-    if (image == null) AlbumArt(modifier)
-    else Image(image, contentDescription = null, modifier.clip(RoundedCornerShape(22.dp)), contentScale = ContentScale.Crop)
+private fun Thumbs(media: MediaSource, st: State<MediaState?>) {
+    val can by remember { derivedStateOf { st.value?.canLike == true } }
+    if (!can) return
+    val liked by remember { derivedStateOf { st.value?.liked == true } }
+    Box(Modifier.fillMaxSize()) {      // one node: both are placed absolutely on the canvas
+        OptionChip(196, 497, 64, "", Ic.ThumbUp, liked, { if (liked) media.unlike() else media.like(true) }, h = 36)
+        OptionChip(270, 497, 64, "", Ic.ThumbDown, false, { media.like(false) }, h = 36)
+    }
 }
-
-/** Plain pixels to a drawable image; null for pixels Android will not take (never a crash on the Media screen). */
-private fun coverBitmap(a: Artwork): ImageBitmap? = try {
-    android.graphics.Bitmap.createBitmap(a.argb, a.width, a.height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
-} catch (_: IllegalArgumentException) { null }
 
 /** A real player: where the sound comes from, by name, and the way to the radio. */
 @Composable
@@ -289,26 +290,14 @@ private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
         if (e != null) Txt(e, 19, 21, p.warn, Modifier.at(360, 365).width(292.dp), weight = FontWeight.SemiBold)
         else LiveTxt({ st.value?.track?.let { t -> t.album.takeIf { it != t.artist } }.orEmpty() }, 19, 21, p.dim, Modifier.at(360, 365).width(292.dp))
         // a live stream (no length) or a player without seeking: the bar shows progress but a tap does nothing
-        // A drag reports every move; the player gets one seek once the finger rests [SEEK_SETTLE_MS] (the last place), not dozens a
-        // second over IPC.
-        // While a seek is on its way the bar shows where the finger put it, not the player's old position snapping back.
-        val scope = rememberCoroutineScope()
-        val pending = remember { arrayOfNulls<Job>(1) }
-        val dragged = remember { mutableStateOf<Float?>(null) }
-        val track by remember { derivedStateOf { st.value?.track } }
-        LaunchedEffect(track) { pending[0]?.cancel(); dragged.value = null }     // a new track: no seek or knob left over from the old one
-        SegSlider(360, 397, 292, 10, 40, frac = { dragged.value ?: st.value?.progress?.toFloat() ?: 0f }) { f ->
-            if (st.value?.canSeek != true) return@SegSlider
-            dragged.value = f
-            pending[0]?.cancel()
-            pending[0] = scope.launch {
-                delay(SEEK_SETTLE_MS)
-                // the length read now: a track change during the wait must not get a seek sized for the old track
-                st.value?.takeIf { it.canSeek }?.track?.let { media.seekTo((f * it.durationSec).toInt()) }
-                delay(SEEK_SHOW_MS); dragged.value = null
-            }
-        }
-        LiveTxt({ MediaFmt.clock(st.value?.positionSec ?: 0) }, 20, 24, p.text, Modifier.at(360, 413), cond, FontWeight.Medium, tnum = true)
+        // a drag sends one seek once the finger rests, and a live stream takes none (MediaParts.kt)
+        val bar = rememberSeekBar(media, st)
+        SegSlider(360, 397, 292, 10, 40, frac = bar.frac, onFrac = bar.onFrac)
+        // a live stream has no length: its "Live" on the right, and no "0:00" position on the left
+        LiveTxt(
+            { st.value?.takeIf { (it.track?.durationSec ?: 0) > 0 }?.let { MediaFmt.clock(it.positionSec) }.orEmpty() }, 20, 24, p.text,
+            Modifier.at(360, 413), cond, FontWeight.Medium, tnum = true,
+        )
         LiveTxt(       // elapsed / total, as on Home
             { st.value?.track?.durationSec?.takeIf { it > 0 }?.let(MediaFmt::clock) ?: "Live" }, 20, 24, p.text,
             Modifier.at(500, 413).width(152.dp), cond, FontWeight.Medium, TextAlign.End,
@@ -370,7 +359,7 @@ private fun KeyControls(media: MediaSource) {
  * search would start real music behind the invented tracks.
  */
 @Composable
-private fun RightPanel(media: MediaSource, st: State<MediaState?>, music: MusicApp, demo: Boolean, recent: SearchHistory) {
+private fun RightPanel(media: MediaSource, st: State<MediaState?>, music: MusicApp, demo: Boolean, recent: RecentSearches) {
     val p = LocalPalette.current
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<LibraryState>(LibraryState.Unavailable) }
     val library = music.library.takeIf { !demo }
@@ -406,10 +395,10 @@ private fun searchYtm(q: String, music: MusicApp, libraryReady: Boolean) {
 
 /** A search box for YouTube Music, the last searches to tap again, and the hands-free way while driving. */
 @Composable
-private fun SearchPane(history: SearchHistory, onSearch: (String) -> Unit) {
+private fun SearchPane(history: RecentSearches, onSearch: (String) -> Unit) {
     val p = LocalPalette.current
     var query by rememberSaveable { mutableStateOf("") }
-    val recent = history.items
+    val recent by history.items.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     fun go(raw: String) {
@@ -441,26 +430,18 @@ private fun SearchPane(history: SearchHistory, onSearch: (String) -> Unit) {
         Txt("While driving, say \u201CHey Meg, play \u2026\u201D", 18, 22, p.dim, Modifier.at(718, 284).width(406.dp), weight = FontWeight.Normal)
         if (recent.isNotEmpty()) Txt("Recent", 18, 22, p.dim, Modifier.at(728, 330), weight = FontWeight.SemiBold)
         recent.forEachIndexed { i, q ->
-            Box(Modifier.at(708, 360 + i * 64).size(426.dp, 64.dp).tap { go(q) }) {
-                Icon(Ic.Play, 22, p.sky, Modifier.at(12, 21))
-                Txt(q, 22, 26, p.text, Modifier.at(54, 19).width(362.dp), weight = FontWeight.SemiBold)
+            Box(Modifier.at(708, 360 + i * 64).size(426.dp, 64.dp)) {
+                Box(Modifier.size(362.dp, 64.dp).tap { go(q) }) {
+                    Icon(Ic.Play, 22, p.sky, Modifier.at(12, 21))
+                    Txt(q, 22, 26, p.text, Modifier.at(54, 19).width(300.dp), weight = FontWeight.SemiBold)
+                }
+                // the cross takes this one off the list, for good (it is kept across restarts)
+                Box(Modifier.at(362, 0).size(64.dp, 64.dp).tap { history.remove(q) }, contentAlignment = Alignment.Center) {
+                    Icon(Ic.Close, 20, p.dim)
+                }
                 if (i < recent.size - 1) Box(Modifier.at(0, 63).size(426.dp, 1.dp).background(p.hairSoft))
             }
         }
-    }
-}
-
-/** The last searches, newest first, kept across a trip away from the screen (and a process restart). */
-@Stable
-private class SearchHistory(initial: List<String> = emptyList()) {
-    var items by mutableStateOf(initial)
-        private set
-
-    fun add(q: String) { items = (listOf(q) + items.filter { it != q }).take(RECENT_SEARCHES) }
-
-    companion object {
-        const val RECENT_SEARCHES = 5
-        val Saver = Saver<SearchHistory, ArrayList<String>>({ ArrayList(it.items) }, { SearchHistory(it.take(RECENT_SEARCHES)) })
     }
 }
 

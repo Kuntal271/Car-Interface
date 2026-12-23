@@ -8,6 +8,7 @@ import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.RouteWords
+import dev.kuntal.cockpit.data.SavedWords
 import dev.kuntal.cockpit.voice.android.MegNavigator
 import dev.kuntal.cockpit.voice.core.MapMiss
 import dev.kuntal.cockpit.voice.core.Planner
@@ -68,11 +69,21 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
          */
         fun of(ctx: Context): OpenMaps = of(ctx) { TtsNavSpeaker(it) }
 
+        /** The drive a restart cut short, without starting the map engine to find out. Reads the disk: not on the main thread. */
+        fun unfinished(ctx: Context): dev.kuntal.cockpit.data.Destination? =
+            NavStore(ctx.applicationContext.getSharedPreferences("opennav", Context.MODE_PRIVATE), System::currentTimeMillis).resume()
+
         /** The same, speaking through [speaker] instead of the phone's TextToSpeech (tests). */
         internal fun of(ctx: Context, speaker: (Context) -> NavSpeaker): OpenMaps = synchronized(this) {
             val app = ctx.applicationContext
-            one?.takeIf { it.app === app } ?: OpenMaps(app, speaker(app)).also { one?.close(); one = it }
+            one?.takeIf { it.app === app } ?: OpenMaps(app, speaker(app)).also { one?.close(); one = it; built.value++ }
         }
+
+        /** Counts the ones built: Home watches it to read a route from a map built after Home showed ([running]). */
+        val built = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+        /** The one already built for [ctx]'s app, or null: Home shows a running route without starting the map engine. */
+        fun running(ctx: Context): OpenMaps? = one?.takeIf { it.app === ctx.applicationContext }
 
         /** Android's location switch, for when the owner turned location off for the whole unit. */
         fun locationSettings(ctx: Context) = runCatching {
@@ -123,13 +134,17 @@ class OpenMapsNavigator(
         if (stops.isNotEmpty() || destination.isBlank()) return false
         val n = nav.value
         val before = n.state.value
+        // "take me home" with no Home saved here: nothing is searched, and she says where to save it ([miss])
+        missed = SavedWords.of(destination)?.takeIf { n.saved.value[it] == null }?.let { destination to MapMiss.NotSaved }
         // Meg's answer is the route's, not the place's: "Starting navigation" only once there is a route to drive. A place found but
         // with no route (the router down, or no internet by then) goes to Google Maps like a place not found, and the map stops
         // trying on its own, so the two never guide at once.
+        val asked = ++asks
         n.navigateTo(destination, routed = { ok ->
+            if (asked != asks) return@navigateTo                    // abandoned, or a newer trip: this answer reaches nobody
             // the place was found (its route failed, a new Failed state) rather than not found at all: Meg says so ([miss])
             val noRoute = !ok && n.state.value.let { it is NavState.Failed && it !== before }
-            missed = if (noRoute) destination to MapMiss.NoRoute else null
+            if (noRoute) missed = destination to MapMiss.NoRoute
             if (!ok && n.state.value is NavState.Failed) n.stop()
             answer(ok)
             if (!ok) lost(destination)
@@ -138,11 +153,14 @@ class OpenMapsNavigator(
         return true
     }
 
-    /** The notice names the place the route goes to ("Kempegowda International Airport"), not only the words said. */
-    /** Why the last route to [destination] was not taken, when it is more than found or not: the place found, no route. */
+    /**
+     * Why the last route to [destination] was not taken, when it is more than found or not: the place found but no route, or a saved
+     * place ("home") not saved here.
+     */
     override fun miss(destination: String): MapMiss? = missed?.takeIf { it.first.equals(destination, ignoreCase = true) }?.second
     private var missed: Pair<String, MapMiss>? = null
 
+    /** The notice names the place the route goes to ("Kempegowda International Airport"), not only the words said. */
     override fun ready(destination: String): Boolean =
         notice((nav.value.state.value as? NavState.Guiding)?.route?.to?.name ?: Planner.titleCase(destination))
 
@@ -154,6 +172,17 @@ class OpenMapsNavigator(
     }
 
     override fun stop() { clearNotice(); if (nav.isInitialized()) nav.value.stop() }
+
+    /** Counts the trips asked for: an answer for an older one, or one abandoned, is dropped. */
+    private var asks = 0
+
+    override fun abandon() {
+        asks++
+        if (!nav.isInitialized()) return
+        val n = nav.value
+        // the look-up (and a route still being worked out for it) stops; a drive already under way is left alone
+        if (n.state.value is NavState.Guiding) n.clearSearch() else n.stop()
+    }
 
     override val active: Boolean? get() = if (nav.isInitialized()) nav.value.state.value != NavState.Idle else null
 

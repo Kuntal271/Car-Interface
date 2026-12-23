@@ -66,6 +66,12 @@ object ActForms {
         ActForm("screen_control", "turn screen control on | turn screen control off | use apps while driving | don't use apps while driving",
             "turn off screen control", "her own reading and use of other apps"),
         ActForm("screen_block", "block <app> | unblock <app> | which apps are blocked", "block PhonePe", "apps she never reads or touches"),
+        // ---- team meg: every setting and Home's layout ----
+        ActForm("setting", "<setting> <choice> | turn <setting> on | turn <setting> off", "switch to miles",
+            "only these settings and choices, each as written: " + PrefForms.note),
+        ActForm("setting_ask", "what is <setting> set to | is <setting> on", "what is the clock set to", "the setting as it is now"),
+        ActForm("home_layout", "put <app or Home item> on home | remove <item> from home | replace <item> with <item> on home | reset home",
+            "put WhatsApp on home", "Home has 3 tiles, 5 shortcuts, 2 readings: what goes on takes a slot"),
         ActForm("car", "check the car", "check the car", "reads fuel, range, coolant, battery and fault codes; no tyre data"),
         ActForm("mileage", "what is my mileage", "what is my mileage"),
         ActForm("service", "when is my next service", "when is my next service"),
@@ -88,19 +94,20 @@ object ActForms {
         is MegCommand.PlayMusic, is MegCommand.PlayOnYouTube, is MegCommand.Media, is MegCommand.Control, is MegCommand.Volume,
         is MegCommand.Mute -> music(c)
         is MegCommand.Call, is MegCommand.Message -> if (c is MegCommand.Call) "call" else "message"
-        is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget -> notes(c)
+        is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget, WalkToCar -> notes(c)
         is MegCommand.OpenScreen, is MegCommand.Split, is MegCommand.ShowApp -> screen(c)
         is MegCommand.OpenSettings -> "settings_page"
         is MegCommand.SetTheme -> "theme"
         is MegCommand.OpenApp -> "app"
         is MegCommand.Close, is MegCommand.Cockpit -> cockpitForm(c)
         is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock, MegCommand.ScreenBlockedList, MegCommand.ReadScreen,
-        is MegCommand.ScreenTask -> apps(c)
+        is MegCommand.ScreenTask, is MegCommand.SetPref, is MegCommand.AskPref, is MegCommand.EditHome,
+        is MegCommand.StepPref -> apps(c)
         MegCommand.CarHealth, is MegCommand.CarQuery, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
         is MegCommand.ResetTrip,
-        is MegCommand.MarkServiced -> car(c)
+        is MegCommand.MarkServiced, is MarkServicedOn -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
-        MegCommand.AskDestination, is MegCommand.TripAsk, is MegCommand.MediaQuery -> null
+        MegCommand.SayAgain, MegCommand.AskDestination, is MegCommand.TripAsk, is MegCommand.MediaQuery -> null
     }
 
     /** Other apps: screen control's settings (team settings) and Meg reading or working the app in front (team meg). */
@@ -108,6 +115,9 @@ object ActForms {
         is MegCommand.ScreenSwitch -> "screen_control"
         MegCommand.ReadScreen -> "read_screen"
         is MegCommand.ScreenTask -> "screen_task"
+        is MegCommand.SetPref, is MegCommand.StepPref -> "setting"
+        is MegCommand.AskPref -> "setting_ask"
+        is MegCommand.EditHome -> "home_layout"
         else -> "screen_block"
     }
 
@@ -133,7 +143,8 @@ object ActForms {
         else -> if (c is MegCommand.Split) "split" else "open"
     }
 
-    private fun notes(c: MegCommand) = when (c) { is MegCommand.Remember -> "remember"; is MegCommand.Recall -> "recall"; else -> "forget" }
+    // "walk there" is offered after "where did I park": the recall form
+    private fun notes(c: MegCommand) = when (c) { is MegCommand.Remember -> "remember"; is MegCommand.Recall, WalkToCar -> "recall"; else -> "forget" }
 
     private fun car(c: MegCommand) = when (c) {
         MegCommand.CarHealth, is MegCommand.CarQuery -> "car"
@@ -158,10 +169,11 @@ object ActForms {
      * and dropped when it is not one of [ALL]'s forms (a cancel, a yes) or not a command at all. Two commands glued into one phrase
      * ("navigate to the airport and play jazz") are the driver's own way of saying several at once, so they count as two.
      */
-    fun parse(phrases: List<String>): List<MegCommand> = phrases
+    fun parse(phrases: List<String>, heard: String = ""): List<MegCommand> = phrases
         .mapNotNull { p -> LocalGrammar.parse(p, Lang.En)?.command }
         .flatMap { if (it is MegCommand.Multi) it.parts else listOf(it) }
         .filter { of(it) != null }
+        .map { ChatAsks.mark(it, heard) }       // what the driver must agree to first (guard G-06, G-07); [heard]: their words
 }
 
 /** The form of closing something ([MegCommand.Close]) or of one of the cockpit's own controls ([MegCommand.Cockpit]). */
@@ -175,8 +187,8 @@ private fun form(a: CockpitAct) = when (a) {
     is CockpitAct.QuickPanel -> "panel"
     is CockpitAct.DriveView -> "drive_view"
     is CockpitAct.MapZoom, CockpitAct.MapRecentre, is CockpitAct.MapVoice -> "map"
-    is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill -> "trips_data"
+    is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill, is CockpitAct.DeleteRecord -> "trips_data"
     is CockpitAct.Camera -> "camera"
     is CockpitAct.Radio, CockpitAct.SystemSettings -> "radio"
-    CockpitAct.Dismiss, CockpitAct.Back, CockpitAct.Clear -> "dismiss"
+    CockpitAct.Dismiss, CockpitAct.Back, CockpitAct.Clear, is CockpitAct.CloseScreen -> "dismiss"
 }

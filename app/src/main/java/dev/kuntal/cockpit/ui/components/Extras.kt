@@ -96,7 +96,7 @@ fun WaitingCard(x: Int, y: Int, w: Int, h: Int, ic: Ic, title: String, body: Str
             androidx.compose.foundation.layout.Spacer(Modifier.height(18.dp))
             Txt(title, 44, 48, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold)
             androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
-            Para(body, 21, 28, p.dim, minOf(w - 120, 640))
+            Para(body, 21, 28, p.dim, minOf(w - 120, 640), align = TextAlign.Center)     // under a centred title
         }
     }
 }
@@ -298,25 +298,31 @@ fun ToggleSwitch(x: Int, y: Int, on: Boolean, onToggle: () -> Unit) = ToggleSwit
 /** [ToggleSwitch] with a spoken [label] (the setting it switches) and a disabled state. */
 @Composable
 fun ToggleSwitch(x: Int, y: Int, on: Boolean, label: String?, enabled: Boolean = true, onToggle: () -> Unit) {
-    val p = LocalPalette.current
-    val reduced = LocalSettings.current.motion == MotionMode.Reduced
-    val t by animateFloatAsState(if (on) 1f else 0f, if (reduced) snap() else tween(SWITCH_MS), label = "switch")
     val named = if (label != null) Modifier.semantics { contentDescription = label } else Modifier
     Box(
         Modifier.at(x, y - 6).size(88.dp, 56.dp).minHit().tapToggle(on, enabled = enabled) { onToggle() }.then(named),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(88.dp, 44.dp).graphicsLayer { alpha = if (enabled) 1f else DISABLED_ALPHA }) {
-            val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
-            drawRoundRect(androidx.compose.ui.graphics.lerp(p.unlit, p.accent, t), cornerRadius = r)
-            if (t < 1f) {
-                val edge = p.hair.copy(alpha = p.hair.alpha * (1f - t))
-                drawRoundRect(edge, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-            }
-            val knob = androidx.compose.ui.graphics.lerp(p.dim, p.onAccent, t)       // the label colour of a selected pill: legible on any accent
-            val cx = 22.dp.toPx() + (size.width - 44.dp.toPx()) * t
-            drawCircle(knob, 16.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, size.height / 2))
+        SwitchTrack(on, enabled)
+    }
+}
+
+/** The switch's drawing alone (88 x 44, track and sliding knob), for a control that owns its own touch area ([SettingToggle]). */
+@Composable
+internal fun SwitchTrack(on: Boolean, enabled: Boolean = true) {
+    val p = LocalPalette.current
+    val reduced = LocalSettings.current.motion == MotionMode.Reduced
+    val t by animateFloatAsState(if (on) 1f else 0f, if (reduced) snap() else tween(SWITCH_MS), label = "switch")
+    Canvas(Modifier.size(88.dp, 44.dp).graphicsLayer { alpha = if (enabled) 1f else DISABLED_ALPHA }) {
+        val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+        drawRoundRect(androidx.compose.ui.graphics.lerp(p.unlit, p.accent, t), cornerRadius = r)
+        if (t < 1f) {
+            val edge = p.hair.copy(alpha = p.hair.alpha * (1f - t))
+            drawRoundRect(edge, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
         }
+        val knob = androidx.compose.ui.graphics.lerp(p.dim, p.onAccent, t)       // the label colour of a selected pill: legible on any accent
+        val cx = 22.dp.toPx() + (size.width - 44.dp.toPx()) * t
+        drawCircle(knob, 16.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, size.height / 2))
     }
 }
 

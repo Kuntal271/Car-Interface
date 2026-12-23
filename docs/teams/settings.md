@@ -227,3 +227,129 @@ The new journeys and their tests are rows 21-34 of [settings-daily.md](settings-
 - **Meg**: `MegHost.screenPrefs` is live; "Meg, stop" during a run is yours (`ScreenRuns.stop`). The settings phrases above must stay
   ahead of any loop phrase that starts with "block" or "turn off".
 - **Lead**: no change to `ScreenContract.kt` was needed.
+
+## Backlog 6: a Driving page in Settings (and Meg's hearing field)
+
+- **Fields** (`data/Settings.kt`, schema 3): `speedReminderKmh` (0 = Off; stored in km/h), `breakReminderH` (Off, 2, 3; default 2),
+  `speedVolume` (Off, Low, High; enum `SpeedVolume`), `startVolume` (-1 = Leave it, else a level of 30), and for backlog 0 `hearing`
+  (`Hearing.Phone`, the default, or `Best`). A damaged value falls back to its default; a damaged `hearing` is always Phone, so no
+  audio goes anywhere the driver did not choose. Choices and cleaning are in `data/DrivingPrefs.kt` (`DrivingChoices`).
+- **mph**: the speed reminder offers 60/80/100/120 km/h, or 40/50/60/75 mph stored as their km/h, labelled as round mph.
+- **The one list of what is built**: `Built.DRIVING` (empty) and `Built.HEARING` (false) in `data/DrivingPrefs.kt`. Settings > Driving
+  is listed only when `Built.DRIVING` has a row, and shows only those rows; the Hearing row (Settings > Wake phrases, under the
+  phrases) only when `Built.HEARING`. **Hookup:** item 7 adds `SpeedReminder` and `BreakReminder`, item 8 adds `LouderWithSpeed` and
+  `StartVolume`, team speech sets `HEARING = true`, each in the same commit as its feature. Nothing else to change.
+- **Readers**: item 7 reads `speedReminderKmh` and `breakReminderH`; item 8 reads `speedVolume` and `startVolume`; speech reads
+  `hearing`. Read `SettingsStore.get(ctx).flow.value` at use time so a change applies at once.
+- **The list fits** any number of pages: rows share the card's height (76 each up to nine, closer after).
+- **Voice**: team meg's `PrefTalk.kt` was not pushed when this was written, so these settings by voice are left to meg.
+- **Tests**: `settings/DrivingSettingsTest` (defaults, restart, damaged values, an older file, round mph, nothing unbuilt listed, the
+  page with every row: each help line ends before its row's chips). `Units.KM_PER_MILE` was made public for the mph choices.
+
+## Backlog 13: take everything with you to the car
+
+- **Settings > About**: "Save a copy" (Android's file picker: a USB stick, Downloads; the row says anyone with the file can read
+  your places and notes) and "Bring a copy in" (picks a file, says "This copy holds 84 trips, 12 fill-ups, 6 notes", adds it after
+  Add, then says what was added). Nothing is sent anywhere by Cockpit. The font credit joined the trademark note to make room.
+- **The file** (`data/CockpitCopy.kt` `CopyFormat`): plain text, `cockpit-copy 1`, where it came from, then sections (settings as
+  key and value; trips, fuel, service, notes and navigations as their own files' lines; recent places), ending with a SHA-256 of
+  everything before it. Refused, changing nothing and saying why: a file over 50 MB (never loaded), not a Cockpit copy, from a newer
+  version, or cut short (no end line, or the checksum does not match).
+- **Bringing it in** (`CockpitCopyIo`, through the app's live stores so the screens and Meg see it at once): every section is read
+  by its own store's parser on a scratch file. `CopyMerge`: trips and fill-ups by id, notes by words and minute, navigations by time
+  and place, recent places as a union; demo records never; the newer service record of each item wins. Settings are the copy's,
+  except that an app without car data keeps its own connection (no OBD address comes in) and `carData` is never taken from a copy.
+  No key is in the file (keys come from the build).
+- **Tests** (`settings/CockpitCopyTest`): the file reads back as written, lines that look like its own included; cut, foreign,
+  newer and huge files refused (a huge one never loaded); the merge rules; Lite keeps its connection; a round trip into an empty app
+  gives equal trips, fills, service, notes, navigations and settings, and a second bring-in adds nothing.
+- **Not yet**: saved places other than the recents (backlog 1's) are not in the copy until maps' store exists: add its lines as a
+  section in `CockpitCopyIo.make` and a merge in `bringIn`. Reminders (backlog 9) the same. Not tried on a phone: the file pickers
+  are Android's own and are not covered by a test here.
+
+## Data stores: qa-monkey's trip and fuel findings, two confirmations, saved places in the copy
+
+| Break | Fix | Test (`settings/StoreFixesTest` unless named) |
+|---|---|---|
+| HIGH: a drive that ended while the unit's clock still read 1970 was thrown away when the history was full (`FileTripStore.add` sorted by start time, then took the first 200: the new trip sorted last) | `StoreRules.trim`: a full history drops its oldest record, never the one just saved | `aDriveThatEndsWhileTheClockReads1970IsKeptWhenTheHistoryIsFull` |
+| The same in the fuel log (`FileFuelLog.add`, 500 fills) | the same rule | `aFillLoggedWhileTheClockReads1970IsKeptWhenTheLogIsFull` |
+| The same line twice in trips.tsv was two trips with one id | `FileTripStore.load` keeps the first of each id (the fuel log already kept one) | `theSameTripLineTwiceIsOneTripAndDeletingItLeavesNone` |
+| Trips' Confirm and the fuel log's "Delete last" Confirm deleted whatever was current at the second tap: a trip the recorder saved, or a fill-up Meg logged, between the two taps went instead of the one armed | `TwoTapDelete`: the first tap arms that record's id; the second deletes that id, and a tap on another record arms it instead (TripsScreen, FuelPanel) | `confirmDeletesTheRecordThatWasArmedNeverOneSavedInBetween` |
+
+The service log is one record per item with no cap, so neither of the first two can happen there; a duplicated line is already one
+record (the last wins). Home and Work saved on the map (team maps' a336d41, `nav.saved.home` / `nav.saved.work` in its preferences)
+now travel in the copy, and fill only an app that has none of its own: the car's Home is never replaced by the phone's
+(`CockpitCopyTest.homeAndWorkTravelOnlyIntoAnAppThatHasNoneOfItsOwn`). The map reads them at its start, so a place brought in shows
+there after the next start; a reload on maps' side would show it at once.
+
+Touched outside my area for this: `data/Trips.kt`, `data/FuelLog.kt`, `ui/screens/TripsScreen.kt`, `ui/screens/FuelPanel.kt` (the
+lead's assignment), new `data/StoreRules.kt`.
+
+## The copy keeps each install's own car, and item 20: Ready to drive
+
+**The copy (the PM's finding).** A copy from the S24's demo or from Lite put the head unit on "Simulator", with the demo's drives in
+its history. `CopyMerge.settings` now never takes, in either direction, what belongs to the install: `source`, `lastObd`, the
+adapter (`bt`, `btName`, `tcpHost`, `tcpPort`), `demoData`, `record` (sessions) and `screenSeeded` (`KEPT_KEYS`); `carData` was
+already the app's own. The demo's drives were never in its file (`VehicleRepository` writes no simulated drive): they came with
+`demoData=true`, which no longer travels. Screen control's blocked apps are joined (an app either side kept Meg out of stays out),
+never replaced. Tests (`settings/CockpitCopyTest`): `aDemoCopyAndALiteCopyLeaveTheUnitOnItsOwnAdapterAndJoinTheBlockedApps` (the
+whole way through `CockpitCopyIo.bringIn`), `theUnitsCopyNeverPutsThePhoneOnItsAdapter`; the Lite test now also checks that the unit
+takes no adapter from the phone.
+
+**Home, Work and recents at once.** The map's `NavStore` (source/OpenNav.kt, team maps' file, agreed with the lead) now watches its
+preferences: when a copy writes `nav.recents`, `nav.saved.home` or `nav.saved.work`, `OpenNav`'s recents and `SavedBook`'s Home and
+Work are read again on the spot (the listeners are held by the store: preferences hold them weakly). No restart, and a route started
+before (resumed after a restart) remembers into the fresh list, so it never writes the old recents back. Test:
+`settings/CopyPlacesNowTest`. The PM's `data/CopyFromPhoneTest` (docs/teams/findings/pm.md) is in as written, and green.
+
+**Ready to drive (backlog 20).** The first page in Settings' list. Settings still opens on Display: opening on this page broke a
+dozen tests of other teams that expect Display first (the daily shell, quick panel and notice tests), so that is the lead's call. One list
+(`data/ReadyToDrive.kt` for the words, `ReadyAccess.kt` for what Android says, `ui/screens/ReadyPage.kt`):
+
+| Row | OK when | Not OK says | The button |
+|---|---|---|---|
+| Microphone | RECORD_AUDIO | Meg can't hear you | Allow: Android's dialog |
+| Location (precise) | FINE | none: no position, routes or GPS speed; approximate only: the map can't follow the car | Allow / Make precise: the dialog |
+| Contacts and calls | READ_CONTACTS and CALL_PHONE | Meg can't call anyone by name | Allow: the dialog |
+| Music access | notification access | Meg can't see or control the players | Allow: Android's listener page |
+| Show over other apps | canDrawOverlays | a route Meg starts behind another app stays hidden | Allow: Android's overlay page |
+| "Hey Meg" model | the model is on the unit | can't wake her (37 MB, once); "downloading" while it is | Download: the wake word starts again |
+| Internet | a validated network | no chat, place search, routes or streaming | Wi-Fi: Android's page |
+
+A permission asked before (kept in the "ready" preferences) that Android would no longer explain is refused for good: the button
+says "App settings" and opens Cockpit's own page in Android's settings. A row this build cannot have (no notification listener in
+the plain demo; a permission the manifest does not declare) says so and has no button. Every row is read when the page opens and
+again each time the driver comes back to it; nothing is asked or opened by itself. Tests (`settings/ReadyPageTest`): the words and
+button of each state; the first row of the list, tapped, opens it, and with all 11 pages each row is still at least 56 high (62);
+opening asks nothing, Allow asks for the microphone, and the
+row reads OK after coming back with it allowed; approximate location is not OK and says why, then OK once precise; refused for good
+opens the app's own settings page and asks no dialog.
+
+System pages open through `AppStarts.start` (full screen), the first one the unit has.
+
+Touched outside my area: `source/OpenNav.kt` (the watch, 12 lines).
+
+### qa-monkey's round 3, breaks 17 and 18 (the copy)
+
+- **17, a copy into a full history (200 trips)** dropped one of the unit's own trips, counted 20 as added while nearly all went
+  again, and "added" 19 more the second time. `CopyMerge.trips` and `CopyMerge.fuel` now take only the room left (`MAX_TRIPS`
+  200, `MAX_FILLS` 500), newest first: a copy never pushes out the app's own records, and what is said to be added stays.
+- **18, a copy saved while a record is still being written lacked it.** `CockpitCopyIo.make` reads the live stores (what the
+  screens show) in each file's own line format, not the files.
+- Tests: their three, as written, in `settings/CopyFullHistoryTest` (their `MonkeyRound3Test` also holds media's two, so I took
+  only these). Also `HomeCoverTest.kt:49`: the lead's one-line lint fix (the state made outside `setContent`).
+
+### The first start: Home's setup line, and Ready to drive in both windows
+
+- **Home** shows one quiet line, "7 things to set up ›" with a small warning mark, in the free space of the Shortcuts line (after
+  its label, before "Edit Home ›" and its tap area) while the microphone or location is not OK. A tap opens Settings > Ready to
+  drive. It is read again each time Home comes to the front and is gone once both are allowed. `ui/screens/SetupLine.kt`; one call
+  in `CockpitApp` (Home's branch), left out of snapshots. The count is every row still to fix (`ReadyRows.open`).
+- **Ready to drive** now draws each row's mark next to its button, inside the card. It used to stick out past the card's right edge.
+  The lines were shortened so each one fits on one line.
+- Looked at in both windows, the head unit's 1280 x 800 and the S24's (w780dp-h360dp-land-xxhdpi, letterboxed), day and night, Home
+  and the page (`SetupLineTest` writes them to app/build/setup-shots). Tests (`settings/SetupLineTest`): the line in both windows
+  covers no other text and opens the page; it goes once both are allowed, also on coming back; in both windows, day and night, the
+  Allow of the microphone, location and contacts asks Android, and over other apps and Wi-Fi open their pages.
+
+Touched outside my area: `CockpitApp.kt` (the one call).

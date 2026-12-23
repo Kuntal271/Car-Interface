@@ -10,9 +10,13 @@ import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.NetFail
 import dev.kuntal.cockpit.data.Destination
+import dev.kuntal.cockpit.data.PlaceBook
 import dev.kuntal.cockpit.data.PlaceSearch
 import dev.kuntal.cockpit.data.Route
 import dev.kuntal.cockpit.data.RouteProgress
+import dev.kuntal.cockpit.data.SavedKind
+import dev.kuntal.cockpit.data.SavedPlaces
+import dev.kuntal.cockpit.data.SavedWords
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -47,7 +51,7 @@ class OpenNav(
     private val gps: (Boolean) -> Unit = {},
     // Where the car is when the GPS is not running (Meg asked from another screen): searches are still made around it.
     private val lastKnown: () -> LatLon? = { null },
-) : Navigator {
+) : Navigator, PlaceBook by SavedBook(NavStore(prefs, wall)) {
     private val store = NavStore(prefs, wall)
     private val _state = MutableStateFlow<NavState>(NavState.Idle)
     override val state: StateFlow<NavState> = _state
@@ -57,6 +61,16 @@ class OpenNav(
     override val recents: StateFlow<List<Destination>> = _recents
 
     private var fix: GeoFix? = null
+    /**
+     * A drive nobody ends (parked a street short, End never tapped; or no internet, asking the router again and again) ends by itself
+     * once the car has not moved for [PARKED_END_MS], and with it the GPS it held (drive finding 4, guard G-13).
+     */
+    private val parked = Watchdog(scope, PARKED_END_MS) { stop() }
+    /** "You have arrived" for a minute, then the drive is over and the GPS rests, whether or not a fix comes (finding 13). */
+    private val arrivedEnd = Watchdog(scope, ARRIVED_SHOWN_MS) { if (_state.value is NavState.Arrived) _state.value = NavState.Idle }
+    /** Routes asked for in a row with no internet: the next try waits longer each time ([retryGap]), up to five minutes. */
+    private var offlineTries = 0
+    private val retryGap: Long get() = RETRY_MS shl (offlineTries.coerceIn(1, MAX_DOUBLINGS + 1) - 1)
     private var routing: Job? = null
     private var segment = 0
     private var offCount = 0
@@ -66,9 +80,21 @@ class OpenNav(
 
     init {
         store.resume()?.let { _state.value = NavState.Planning(it, waitingForGps = true) }
+        // recents brought in from a copy show at once, and the next route keeps them (it never writes the old list back)
+        store.watch(saved = false) { _recents.value = store.recents() }
         scope.launch { fixes.collect { f -> if (f != null) onFix(f) } }
         // The GPS stays on for as long as a drive is on, whatever screen is showing, so guidance and arrival carry on behind it.
         scope.launch { _state.map { it != NavState.Idle }.distinctUntilChanged().collect(gps) }
+        // The two ends nobody has to tap: a minute after arriving, and a drive the car has not moved on for a long while
+        scope.launch {
+            _state.collect { s ->
+                when (s) {
+                    is NavState.Arrived -> { parked.cancel(); if (!arrivedEnd.armed) arrivedEnd.arm() }
+                    NavState.Idle -> { parked.cancel(); arrivedEnd.cancel() }
+                    else -> if (!parked.armed) parked.arm()
+                }
+            }
+        }
     }
 
     /** Looks for places called [query] near the car. A newer search replaces one still on its way. */
@@ -76,6 +102,15 @@ class OpenNav(
 
     override fun navigateTo(query: String, routed: (Boolean) -> Unit, outcome: (Destination?) -> Unit) {
         onRouted = null
+        // "Take me home": the saved place itself, never a search for the word (any place with "Home" in its name could win). Not saved
+        // here: no search and no route either; the trip goes on to Google Maps, which knows the driver's own Home.
+        SavedWords.of(query)?.let { kind ->
+            val place = saved.value[kind] ?: run { outcome(null); routed(false); return }
+            onRouted = routed
+            go(place)
+            outcome(place)
+            return
+        }
         // Nowhere to search around and nothing to route from (location off, never had a fix): the whole world's first "airport" could
         // be in another country. The trip goes to Google Maps, which finds the car itself.
         val around = near ?: run { outcome(null); routed(false); return }
@@ -113,6 +148,7 @@ class OpenNav(
         savedAt = clock()
         segment = 0
         offCount = 0
+        parked.arm()                                      // a new destination: the clock to a forgotten drive starts again
         route(place, rerouteOf = null)
     }
 
@@ -120,9 +156,12 @@ class OpenNav(
     override fun stop() {
         if (finder.drives) clearSearch()                  // a place said a moment ago must not start the drive just ended
         onRouted = null
+        parked.cancel()
+        arrivedEnd.cancel()
         routing?.cancel()
         routing = null
         store.save(null)
+        if (_state.value == NavState.Idle) gps(false)    // a look-up ended before any drive: the GPS it held for it rests
         _state.value = NavState.Idle
     }
 
@@ -146,9 +185,10 @@ class OpenNav(
         if (!f.at.valid) return
         fix = f
         fixAt = clock()
+        if (parked.armed && (f.speedMps ?: 0f) > MapMath.MOVING_MPS) parked.arm()      // armed only while a drive is on
         when (val s = _state.value) {
             is NavState.Planning -> if (s.waitingForGps) route(s.to, rerouteOf = null)
-            is NavState.Failed -> if (s.why == NetFail.Offline && clock() - routedAt > RETRY_MS) route(s.to, rerouteOf = null)
+            is NavState.Failed -> if (s.why == NetFail.Offline && clock() - routedAt > retryGap) route(s.to, rerouteOf = null)
             is NavState.Guiding -> follow(s, f)
             is NavState.Arrived -> if (clock() - arrivedAt > ARRIVED_SHOWN_MS) _state.value = NavState.Idle
             NavState.Idle -> Unit
@@ -171,7 +211,7 @@ class OpenNav(
         // Back on the route: the old one is right again, so "no signal" no longer matters.
         _state.value = s.copy(progress = p, offline = s.offline && !onRoute)
         if (clock() - savedAt > SAVE_EVERY_MS) { store.save(s.route.to); savedAt = clock() }    // a long drive still resumes
-        val due = clock() - routedAt > if (s.offline) RETRY_MS else REROUTE_GAP_MS
+        val due = clock() - routedAt > if (s.offline) retryGap else REROUTE_GAP_MS
         if (offCount >= OFF_FIXES && routing?.isActive != true && due) route(s.route.to, rerouteOf = s.route)
     }
 
@@ -200,6 +240,7 @@ class OpenNav(
                 is Fetched.Ok -> {
                     segment = 0
                     offCount = 0
+                    offlineTries = 0
                     _state.value = NavState.Guiding(r.value, fix?.let { RouteProgress.of(r.value, it.at) })
                 }
                 is Fetched.Failed -> _state.value = if (rerouteOf != null) {
@@ -209,6 +250,7 @@ class OpenNav(
                     NavState.Failed(to, r.why)
                 }
             }
+            if ((r as? Fetched.Failed)?.why == NetFail.Offline) offlineTries++
             tell?.invoke(r is Fetched.Ok)                 // only once the state says what came of it
         }
     }
@@ -221,6 +263,9 @@ class OpenNav(
         const val SAVE_EVERY_MS = 5 * 60 * 1000L
         /** A fix older than this (the GPS stopped with the map) is no place to search around or start a route from. */
         const val FIX_FRESH_MS = 60_000L
+        /** Not moving this long with a drive on: it is over (a jam rarely stands still for 40 minutes; a parked car does). */
+        const val PARKED_END_MS = 40 * 60_000L
+        const val MAX_DOUBLINGS = 4                    // 20 s, 40 s, 80 s, 160 s, then 320 s between tries with no internet
     }
 }
 
@@ -280,11 +325,33 @@ private class PlaceFinder(private val client: OpenRoute, private val scope: Coro
         found.singleOrNull() ?: found.firstOrNull()?.takeIf { it.name.equals(q, ignoreCase = true) }
 }
 
+/** Home and Work, saved in the map's preferences ([NavStore]); a place off the earth is not saved. */
+internal class SavedBook(private val store: NavStore) : PlaceBook {
+    private val _saved = MutableStateFlow(store.saved())
+    override val saved: StateFlow<SavedPlaces> = _saved
+
+    init { store.watch(saved = true) { _saved.value = store.saved() } }      // Home or Work brought in from a copy shows at once
+
+    override fun save(kind: SavedKind, place: Destination?) {
+        if (place != null && !place.at.valid) return
+        _saved.value = store.save(kind, place, _saved.value)
+    }
+}
+
 /**
- * What the navigation keeps on disk: the destination of the drive under way (so a restart carries on) and the last few places driven
- * to. One line per place; anything unreadable is dropped rather than trusted.
+ * What the navigation keeps on disk: the destination of the drive under way (so a restart carries on), the last few places driven
+ * to, and the saved Home and Work. One line per place; anything unreadable is dropped rather than trusted.
  */
 internal class NavStore(private val prefs: SharedPreferences?, private val wall: () -> Long) {
+    private val watching = mutableListOf<SharedPreferences.OnSharedPreferenceChangeListener>()   // held here: prefs hold them weakly
+
+    /** [reread] whenever someone else (a copy brought in, Settings > About) writes the saved places ([saved]) or the recents. */
+    fun watch(saved: Boolean, reread: () -> Unit) {
+        val keys = if (saved) setOf(KEY_HOME, KEY_WORK) else setOf(KEY_RECENTS)
+        val l = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key in keys) reread() }
+        watching += l
+        prefs?.registerOnSharedPreferenceChangeListener(l)
+    }
 
     /** The destination of a drive cut short by a restart, if it is recent enough to still be wanted. */
     fun resume(): Destination? {
@@ -292,6 +359,7 @@ internal class NavStore(private val prefs: SharedPreferences?, private val wall:
         val to = decode(read { p.getString(KEY_TO, null) })
         val age = wall() - (read { p.getLong(KEY_TO_AT, 0L) } ?: 0L)
         if (to != null && age in 0..RESUME_MS) return to
+        if (age < 0) return null                     // the unit's clock is not set yet after the power cut: how old it is cannot be told, so it is kept
         save(null)
         return null
     }
@@ -300,6 +368,18 @@ internal class NavStore(private val prefs: SharedPreferences?, private val wall:
         val e = prefs?.edit() ?: return
         if (to == null) e.remove(KEY_TO).remove(KEY_TO_AT) else e.putString(KEY_TO, encode(to)).putLong(KEY_TO_AT, wall())
         e.apply()
+    }
+
+    /** Home and Work as saved; a damaged line is dropped (that place reads as not saved). */
+    fun saved(): SavedPlaces = SavedPlaces(
+        decode(read { prefs?.getString(KEY_HOME, null) }), decode(read { prefs?.getString(KEY_WORK, null) }),
+    )
+
+    /** [place] saved as [kind] (null: removed) over [now]; the new set. */
+    fun save(kind: SavedKind, place: Destination?, now: SavedPlaces): SavedPlaces {
+        val key = if (kind == SavedKind.Home) KEY_HOME else KEY_WORK
+        prefs?.edit()?.apply { if (place == null) remove(key) else putString(key, encode(place)) }?.apply()
+        return now.with(kind, place)
     }
 
     fun recents(): List<Destination> = read { prefs?.getString(KEY_RECENTS, null) }.orEmpty().lines().mapNotNull { decode(it) }.take(RECENTS)
@@ -320,6 +400,8 @@ internal class NavStore(private val prefs: SharedPreferences?, private val wall:
         const val KEY_TO = "nav.to"
         const val KEY_TO_AT = "nav.to.at"
         const val KEY_RECENTS = "nav.recents"
+        const val KEY_HOME = "nav.saved.home"
+        const val KEY_WORK = "nav.saved.work"
         const val RECENTS = 5
         const val SAME_PLACE_M = 100.0
         const val RESUME_MS = 2 * 60 * 60 * 1000L       // a drive is picked up again within two hours of the last change

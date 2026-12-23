@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.data.AppEntry
 import dev.kuntal.cockpit.data.HomeLayout
 import dev.kuntal.cockpit.data.HomeLink
+import dev.kuntal.cockpit.voice.android.ContactsReader
 import dev.kuntal.cockpit.data.HomeTile
 import dev.kuntal.cockpit.data.HomeVital
 import dev.kuntal.cockpit.data.Settings
@@ -61,26 +62,34 @@ internal fun HomePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     // null while the first read of the app list runs (a unit with no other apps reads an empty list: then "Not installed", not "Loading")
     val read by produceState(InstalledApps.lastQuery.ifEmpty { null }) { value = withContext(InstalledApps.iconDispatcher) { InstalledApps.query(ctx) } }
     val apps = read.orEmpty()
+    // the phone book of this unit, for "Call ..." shortcuts: names and ids only, read off main; empty without the contacts permission
+    val people by produceState<List<Pair<Long, String>>?>(null) {
+        value = withContext(InstalledApps.iconDispatcher) {
+            if (!ContactsReader.granted(ctx)) emptyList() else ContactsReader.read(ctx).mapNotNull { c -> c.id?.let { it to c.name } }
+        }
+    }
     var editing by remember { mutableStateOf<Slot?>(null) }
     // BACK closes the chooser first; registered after the app's own handler, so it wins while the chooser is open
     BackHandler(enabled = editing != null) { editing = null }
     val home = s.home
     Box {
         Txt("Big tiles", 21, 26, p.text, Modifier.at(X, 166), weight = FontWeight.SemiBold)
-        home.tiles.forEachIndexed { i, t -> SlotPill(X + 232 * i, 202, 220, t.label) { editing = Slot(SlotKind.Tile, i) } }
+        home.tiles.forEachIndexed { i, t -> SlotPill(X + 240 * i, 202, 228, t.label) { editing = Slot(SlotKind.Tile, i) } }
         Txt("Shortcuts", 21, 26, p.text, Modifier.at(X, 290), weight = FontWeight.SemiBold)
-        home.links.forEachIndexed { i, id -> SlotPill(X + 142 * i, 326, 132, homeLinkLabel(id, read, s.carData), warn = isMissing(id, read)) {
+        home.links.forEachIndexed { i, id ->
+            val label = callLabel(id, people) ?: homeLinkLabel(id, read, s.carData)
+            SlotPill(X + 144 * i, 326, 132, label, warn = isMissing(id, read) || label == MISSING) {
             editing = Slot(SlotKind.Link, i)
         } }
         if (s.carData) {
             Txt("Readings", 21, 26, p.text, Modifier.at(X, 414), weight = FontWeight.SemiBold)
-            home.vitals.forEachIndexed { i, v -> SlotPill(X + 232 * i, 450, 220, v.label) { editing = Slot(SlotKind.Vital, i) } }
+            home.vitals.forEachIndexed { i, v -> SlotPill(X + 240 * i, 450, 228, v.label) { editing = Slot(SlotKind.Vital, i) } }
         }
         val up = if (s.carData) 0 else VITALS_H          // no readings to choose in Cockpit Lite: the rest moves up
         Txt("Tap a slot to choose what Home shows there. Changes show on Home straight away.", 18, 22, p.dim, Modifier.at(X, 546 - up))
         PillBtn(X, 590 - up, 260, "Original layout", { set { it.copy(home = HomeLayout.defaultFor(it.carData)) } }, ic = Ic.Repeat)
         editing?.let { slot ->
-            Chooser(slot, choices(slot.kind, apps, s.carData), current(home, slot), onClose = { editing = null }) { id ->
+            Chooser(slot, choices(slot.kind, apps, s.carData, people.orEmpty()), current(home, slot), onClose = { editing = null }) { id ->
                 set { it.copy(home = pick(it.home, slot, id)) }
                 editing = null
             }
@@ -103,12 +112,22 @@ internal fun homeLinkLabel(id: String, apps: List<AppEntry>?, car: Boolean = tru
             apps?.firstOrNull { it.pkg == pkg }?.label ?: if (apps == null) "Loading\u2026" else "Missing"
         }
 
-private fun choices(kind: SlotKind, apps: List<AppEntry>, car: Boolean): List<Choice> = when (kind) {
+private fun choices(kind: SlotKind, apps: List<AppEntry>, car: Boolean, people: List<Pair<Long, String>>): List<Choice> = when (kind) {
     SlotKind.Tile -> HomeTile.choices(car).map { Choice(it.name, it.label) }
     SlotKind.Vital -> HomeVital.entries.map { Choice(it.name, it.label) }
     SlotKind.Link -> HomeLink.choices(car).map { Choice(it.name, it.label(car)) } +
-        apps.filter { HomeLayout.validLink(HomeLayout.APP + it.pkg) }.distinctBy { it.pkg }.map { Choice(HomeLayout.APP + it.pkg, it.label) }
+        apps.filter { HomeLayout.validLink(HomeLayout.APP + it.pkg) }.distinctBy { it.pkg }.map { Choice(HomeLayout.APP + it.pkg, it.label) } +
+        people.map { (id, name) -> Choice(HomeLayout.CALL + id, "Call $name") }
 }
+
+/** A "Call ..." shortcut's words: the contact's name, or "Missing" once the phone book was read and the contact is gone. */
+private fun callLabel(id: String, people: List<Pair<Long, String>>?): String? {
+    val contact = HomeLayout.callId(id) ?: return null
+    if (people == null) return "Loading\u2026"
+    return people.firstOrNull { it.first == contact }?.let { "Call ${it.second}" } ?: MISSING
+}
+
+private const val MISSING = "Missing"
 
 private fun current(home: HomeLayout, slot: Slot): String = when (slot.kind) {
     SlotKind.Tile -> home.tiles[slot.index].name

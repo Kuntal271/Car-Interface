@@ -52,6 +52,7 @@ import dev.kuntal.cockpit.data.StoreChanges
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.Units
 import dev.kuntal.cockpit.data.VehicleUiState
+import dev.kuntal.cockpit.ui.components.StatusTag
 import dev.kuntal.cockpit.ui.components.DemoMark
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
@@ -106,6 +107,8 @@ fun DiagnosticsScreen(
     /** The odometer, when the car reports one (Canbox): read in a derived state, so the screen recomposes only when the km change. */
     odoKm: () -> Int? = { null },
     onMarkService: (String) -> Unit = {},
+    /** The date the driver set for a service item (done on, or for insurance and PUC, runs out on). */
+    onDateService: (String, java.time.LocalDate) -> Unit = { _, _ -> },
 ) {
     val p = LocalPalette.current
     val st = LocalSettings.current
@@ -140,9 +143,7 @@ fun DiagnosticsScreen(
     Box(Modifier.fillMaxSize()) {
         StaticLayer {
             Txt("Diagnostics", 34, 34, p.text, Modifier.at(24, 85), cond, FontWeight.SemiBold)
-            Row(Modifier.at(242, 86).height(32.dp).pill(border = p.cyan.copy(alpha = .5f)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Ic.Key, 16, p.cyan); Txt("Read-only", 18, 22, p.cyan, weight = FontWeight.SemiBold)
-            }
+            StatusTag("Read-only", Modifier.at(242, 88))           // a status, not a button
             Box(Modifier.at(24, 136).size(352.dp, 308.dp).card())
             Txt("OBD adapter", 19, 21, p.dim, Modifier.at(48, 154))
             for ((i, k) in listOf("Type", "Protocol", "PIDs seen", "Poll rate", "Source").withIndex()) Txt(k, 20, 24, p.dim, Modifier.at(48, 200 + 50 * i + if (i == 4) 1 else 0))
@@ -150,11 +151,8 @@ fun DiagnosticsScreen(
             Icon(Ic.Key, 22, p.dim, Modifier.at(48, 475))
             Txt("Command guard", 19, 26, p.dim, Modifier.at(78, 476))
             for ((i, t) in listOf("Mode 03 / 07 \u00B7 read", "Mode 04 \u00B7 blocked", "Mode 22 \u00B7 blocked").withIndex()) {
-                val read = i == 0
-                val pill = Modifier.at(48, 636 + 44 * i).height(32.dp).pill(border = if (read) p.cyan.copy(alpha = .5f) else p.hair)
-                Row(pill.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Txt(t, 18, 22, if (read) p.cyan else p.dim, weight = FontWeight.SemiBold)
-                }
+                // statuses, not buttons: what the guard lets through gets the data dot, what it blocks a dim one
+                StatusTag(t, Modifier.at(48, 638 + 44 * i), dot = if (i == 0) p.cyan else p.dim)
             }
             for (i in 0..3) Box(Modifier.at(400 + 189 * i, 80).size(177.dp, 120.dp).card())
             Txt("Battery", 19, 21, p.dim, Modifier.at(424, 100)); Txt("Coolant", 19, 21, p.dim, Modifier.at(613, 100)); Txt("Service", 19, 21, p.dim, Modifier.at(802, 100)); Txt("Faults", 19, 21, p.dim, Modifier.at(991, 100))
@@ -172,7 +170,7 @@ fun DiagnosticsScreen(
         val link by remember { derivedStateOf { state.value.link } }
         val (linkText, linkOn) = when (link) { Link.Connected -> "Connected" to true; Link.Simulated -> "Simulated" to true; Link.Connecting -> "Connecting\u2026" to false; Link.Lost -> "Lost" to false; Link.Off -> "No source" to false }
         Row(Modifier.at(212, 148).width(140.dp).height(32.dp), horizontalArrangement = Arrangement.End) {      // right edge 24 px inside the card
-            Row(Modifier.height(32.dp).pill(border = (if (linkOn) p.cyan else p.warn).copy(alpha = .5f)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) { Txt(linkText, 18, 22, if (linkOn) p.cyan else p.warn, weight = FontWeight.SemiBold) }
+            StatusTag(linkText, dot = if (linkOn) p.cyan else p.warn)
         }
         val (typeT, protoT, srcT) = describe(st)
         Kv(0, typeT); Kv(1, protoT)
@@ -201,7 +199,9 @@ fun DiagnosticsScreen(
 
         when {
             panel == DiagPanel.Faults && diag != null -> FaultList(diag, faults.orEmpty(), onClose = { panel = DiagPanel.Live })
-            panel == DiagPanel.Service -> ServicePanel(serviceRows, java.time.ZoneId.systemDefault()) { onMarkService(it); serviceVersion++ }
+            panel == DiagPanel.Service -> ServicePanel(
+                serviceRows, java.time.ZoneId.systemDefault(), { onMarkService(it); serviceVersion++ }, { i, d -> onDateService(i, d); serviceVersion++ },
+            )
             else -> Table(state, rs, trend, rate)
         }
     }

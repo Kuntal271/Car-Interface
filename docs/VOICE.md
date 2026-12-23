@@ -40,6 +40,9 @@ documentation and vendor-run tests. They are the candidates for a bake-off on re
 
 ### 2.1 Speech to text
 
+**Newer than this section:** `docs/SPEECH.md` (December 2026) measured the recognisers again and says what runs now: ElevenLabs Scribe v3 as
+"Best" (off until the driver picks it), Android's own otherwise.
+
 What vals.ai shows ([VoiceCodeBench](https://www.vals.ai/benchmarks/voice-code-bench), English only, updated 24 Sep 2026):
 
 | Model | Task success | Time to first partial | Cost / task |
@@ -620,8 +623,11 @@ cockpit's map, export of trips, deleting the last trip or fill-up (she asks firs
 hotspot, Android's settings, and the card on screen. Wi-Fi and the hotspot only open Android's page, because an app may not switch them;
 she says so. Each act reports what came of it (`CockpitDid`), and `CockpitReplies` speaks only from that.
 
-The phrases are tested against `app/src/test/resources/voice/control-phrases.tsv`: 331 controls and 110 traps (songs, places, contacts
-and questions that only look like a control), written by the voice tester. They are written, not recorded.
+These phrases are not a list of sentences. A `WordRule` names the groups of words a control needs one of each from ("screen" and "off")
+and what may stand beside them, and every word must be accounted for, so new word orders are understood and "play dark mode playlist" is
+not. The first version was a list of patterns: it knew 318 of the 331 controls it was written against and 30 of 106 it had never seen.
+The rules are tested against both sets (`app/src/test/resources/voice/control-phrases*.tsv`, with 160 traps: songs, places, contacts and
+questions that only look like a control). They were written by the voice tester, not recorded.
 
 ### 4.7 Tasks in other apps, done end to end
 
@@ -708,7 +714,8 @@ voice/core and is tested on the JVM with recorded screens.
 - **Confirmation** before delete, reset, data-source change, and turning off demo data while the link is down.
 - **Prompt injection:** app names, track titles and notification text reach Claude as data inside a tagged block, never as
   instructions. Tool results are length-capped.
-- **Privacy:** wake word on the device. Audio goes to the cloud only after a trigger and only when the local grammar did not match.
+- **Privacy:** wake word on the device. With Settings > Wake phrases > Hearing on "Best" the sound of each sentence said to her goes to ElevenLabs
+  (docs/SPEECH.md has exactly what); on "Phone", the default, to whatever Android's recogniser uses.
   Transcripts live in memory for the follow-up window, never on disk unless a debug switch is on.
 
 ## 6. Latency targets

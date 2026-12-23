@@ -8,13 +8,17 @@ import dev.kuntal.cockpit.data.PlaceQuery
  * cloud brain when there is one.
  */
 object LocalGrammar {
+    /** What is read before "hey", "please" and the like are cut: screen control's words, "home please" (go home), "hey girl wake word off". */
+    private fun asSaid(text: String): MegCommand? = ScreenPhrases.parse(text)
+        ?: (if (RX_HOME_WISH.matches(text.trim().lowercase())) MegCommand.Navigate("home") else null)
+        ?: PrefPhrases.wakeFirst(text)
 
     /** A command spoken at the top level of a turn, or null when the grammar does not know it. [lang]: pass it when already known. */
     fun parse(text: String, lang: Lang = detectLang(text)): Parsed? {
-        ScreenPhrases.parse(text)?.let { return Parsed(it, lang) }
+        asSaid(text)?.let { return Parsed(it, lang) }
         val s = normalize(text)
         if (s.isEmpty()) return null
-        return rules(s)?.let { Parsed(songWithNow(text, s, it), lang) }
+        return (rules(s) ?: Remarks.command(s, ::controls))?.let { Parsed(songWithNow(text, s, it), lang) }
     }
 
     /**
@@ -28,17 +32,30 @@ object LocalGrammar {
         return if (kept == s) c else playMusic(kept) ?: c
     }
 
+    /** What was refused is not done, whatever rule would have taken it ([Negation]); what was corrected is not done as first said. */
     private fun rules(s: String): MegCommand? {
+        if (Negation.refuses(s)) return allRules(s)?.takeIf(Negation::meansIt)
+        val meant = Correction.of(s, ::single)
+        return if (meant != null) meant.command else allRules(s)
+    }
+
+    /** Whether [s] starts or ends as a command does: "call Mom", "Arijit bajao". */
+    internal fun commandLike(s: String): Boolean = s.substringBefore(' ') in STARTERS || (' ' in s && s.substringAfterLast(' ') in ENDERS)
+
+    private fun allRules(s: String): MegCommand? {
         commandOnTheWay(s)?.let { return rules(it) }
         val c = controls(s)
         // The fill-up and service logs read words anywhere in the sentence, so "filled 30 litres and then navigate to the office"
         // was one fill-up and the navigation was dropped. For those two, a split into several commands wins when there is one.
-        if (c is MegCommand.LogFuel || c is MegCommand.MarkServiced) return multi(s) ?: c
+        if (c is MegCommand.LogFuel || c is MegCommand.MarkServiced || c is MarkServicedOn) return multi(s) ?: c
         return c ?: multi(s) ?: AppPhrases.parse(s, places(s)) ?: MemoryPhrases.loose(s)
     }
 
     /** One command, never split: a part of a several-part request. */
-    private fun single(s: String): MegCommand? = (commandOnTheWay(s)?.let { single(it) }) ?: controls(s) ?: AppPhrases.parse(s, places(s))
+    private fun single(s: String): MegCommand? {
+        val c = (commandOnTheWay(s)?.let { single(it) }) ?: controls(s) ?: AppPhrases.parse(s, places(s))
+        return c?.takeIf { !Negation.refuses(s) || Negation.meansIt(it) }
+    }
 
     /**
      * "Navigate to the airport and call Rahul", "next song then volume up": split at an "and" / "then" whose next word starts a
@@ -57,7 +74,7 @@ object LocalGrammar {
         return MegCommand.Multi(listOf(first) + rest)
     }
 
-    private const val MAX_PARTS = 3
+    private const val MAX_PARTS = 6
     /** Words after an "and" that make a sentence of their own rather than the rest of a place's name. */
     private const val CLAUSE_WORDS = 3
     private val RX_JOIN = Regex(" (?:and then|and also|and|then|after that|aur phir|aur|phir|uske baad) ")
@@ -65,7 +82,7 @@ object LocalGrammar {
         "play", "call", "phone", "dial", "ring", "navigate", "open", "show", "set", "volume", "go", "take", "skip", "pause", "tell", "message",
         "text", "msg", "send", "remember", "note", "find", "add", "stop", "next", "previous", "mute", "unmute", "turn", "search", "resume",
         "louder", "quieter", "whatsapp", "sms", "close", "exit", "quit", "switch", "brightness", "dim", "zoom", "export", "delete", "increase",
-        "decrease", "lower", "raise", "make", "enable", "disable",
+        "decrease", "lower", "raise", "reduce", "make", "enable", "disable",
     )
     /** Last words of a Hinglish command: "aur Arijit bajao", "aur ghar chalo". */
     private val ENDERS = setOf(
@@ -75,8 +92,15 @@ object LocalGrammar {
 
     /** Commands about the car and the player, tried first: their phrases are fixed and must never become a search. */
     private fun controls(s: String): MegCommand? =
-        CANCEL(s) ?: stopNavigation(s) ?: addStop(s) ?: volume(s) ?: media(s) ?: control(s) ?: showApp(s) ?: talk(s) ?: goHome(s) ?: openScreen(s) ?:
-            SettingsPhrases.parse(s) ?: CockpitPhrases.parse(s) ?: ClosePhrases.parse(s)
+        CANCEL(s) ?: prefs(s) ?:
+            spelled(s, ::stopNavigation) ?: addStop(s) ?: spelled(s, VolumePhrases::parse) ?: spelled(s, ::media) ?: control(s) ?:
+            showApp(s) ?: talk(s) ?: goHome(s) ?: if (s.length > LONGEST_CONTROL) null else openScreen(s) ?: cockpitCommand(s)
+
+    /** A control is short: a whole story read out (or a passenger's chatter) is not searched for one. */
+    private const val LONGEST_CONTROL = 120
+
+    /** Team meg: a setting or Home's layout. */
+    private fun prefs(s: String): MegCommand? = if (s.length > LONGEST_CONTROL) null else PrefPhrases.parse(s) ?: HomePhrases.parse(s) ?: PrefRules.parse(s)
 
     /**
      * The phrase books of the car, the service log, driving, notes, messages and split view. Notes and messages come before the
@@ -84,13 +108,16 @@ object LocalGrammar {
      * to fill 20 litres" were logged instead of sent. A sentence that starts with tell / message / remember is never a log entry.
      */
     private fun talk(s: String): MegCommand? =
-        ClockPhrases.parse(s) ?: MemoryPhrases.parse(s) ?: ClosePhrases.whatsApp(s) ?:
+        SayAgainPhrases.parse(s) ?: ClockPhrases.parse(s) ?: ParkingPhrases.parse(s) ?: MemoryPhrases.parse(s) ?: ClosePhrases.whatsApp(s) ?:
             MessagePhrases.parse(s) ?: CarPhrases.parse(s) ?: ServicePhrases.parse(s) ?:
             DrivePhrases.parse(s) ?: SplitPhrases.parse(s) ?: IdentityPhrases.parse(s) ?: TripPhrases.parse(s) ?: MediaPhrases.parse(s)
 
+    /** [rule] on [s] as it is, then with its Devanagari command words in Latin letters ([HindiWords]). */
+    private fun spelled(s: String, rule: (String) -> MegCommand?): MegCommand? = rule(s) ?: HindiWords.latin(s).takeIf { it != s }?.let(rule)
+
     /** Then the ones that carry a name: a contact, a video, a place nearby, a song, a destination. */
     private fun places(s: String): MegCommand? {
-        return call(s) ?: youTube(s) ?: findNearby(s) ?: playMusic(s) ?: navigate(s)
+        return call(s) ?: youTube(s) ?: findNearby(s) ?: onTheMap(s) ?: playMusic(s) ?: navigate(s)
     }
 
     /** An answer while Meg waits for one: yes, no, cancel or the n-th option. Returns null for anything else (it may be an option's name). */
@@ -98,7 +125,8 @@ object LocalGrammar {
         val s = normalize(text).ifEmpty { withoutWakeName(text) }
         if (s.isEmpty()) return null
         CANCEL(s)?.let { return it }
-        if (s in YES) return MegCommand.Yes
+        if (Answers.callsOff(s)) return MegCommand.Cancel
+        if (s in YES || Answers.yes(s)) return MegCommand.Yes
         if (s in NO) return MegCommand.No
         val stripped = s.removeSuffix(" wala").removeSuffix(" wali").removeSuffix(" wale").removeSuffix(" वाला").removeSuffix(" वाली").removeSuffix(" वाले").removeSuffix(" one").removePrefix("the ").removePrefix("number ").trim()
         ORDINALS.forEachIndexed { i, words -> if (stripped in words) return MegCommand.Pick(i) }
@@ -133,6 +161,8 @@ object LocalGrammar {
             for (p in LEADING) if (s == p || s.startsWith("$p ")) { s = s.removePrefix(p).trim(); changed = true }
             for (f in FILLERS) if (s.startsWith("$f ")) { s = s.removePrefix(f).trim(); changed = true }
         }
+        s = s.replace(HESITATION, "")                            // "play uh Arijit Singh"
+        if (MUSIC_CHALO.containsMatchIn(s)) s = s.removePrefix("chalo ")
         changed = true
         while (changed) {                                       // "next song please na": every trailing filler, in any order
             changed = false
@@ -149,9 +179,8 @@ object LocalGrammar {
         if (RX_STOP_NAV.matches(s) || s == "stop navigating" || RX_STOP_NAV_HI.matches(s)) MegCommand.StopNavigation else null
 
     private fun addStop(s: String): MegCommand? {
-        RX_ADD_STOP.matchEntire(s)?.let { return MegCommand.AddStop(it.groupValues[1]) }
-        RX_STOP_ON_THE_WAY.matchEntire(s)?.let { return MegCommand.AddStop(it.groupValues[1]) }
-        return null
+        val m = RX_ADD_STOP.matchEntire(s) ?: RX_STOP_ON_THE_WAY.matchEntire(s) ?: return null
+        return SpokenNames.stop(m.groupValues[1])?.let { MegCommand.AddStop(it) }
     }
 
     /**
@@ -161,23 +190,6 @@ object LocalGrammar {
     private fun commandOnTheWay(s: String): String? =
         RX_ON_THE_WAY.matchEntire(s)?.groupValues?.get(1)
             ?.takeIf { it.substringBefore(' ') in VERBS }
-
-    private fun volume(s: String): MegCommand? {
-        RX_VOL_LEVEL.matchEntire(s)?.let { m ->       // "volume ko 10 karo" too
-            number(m.groupValues[1])?.let { return MegCommand.Volume(level = it) }
-        }
-        RX_VOL_UP.matchEntire(s)?.let { return MegCommand.Volume(step = 2) }
-        RX_VOL_DOWN.matchEntire(s)?.let { return MegCommand.Volume(step = -2) }
-        if (s in LOUDER) return MegCommand.Volume(step = 2)
-        if (s in QUIETER) return MegCommand.Volume(step = -2)
-        RX_TURN_VOL.matchEntire(s)?.let { return MegCommand.Volume(step = if (it.groupValues[1] == "up") 2 else -2) }
-        if (s in MUTE) return MegCommand.Mute(true)
-        if (s in UNMUTE) return MegCommand.Mute(false)
-        if (s in FULL_VOLUME) return MegCommand.Volume(level = MegCommand.Volume.MAX)
-        if (s in HALF_VOLUME) return MegCommand.Volume(level = MegCommand.Volume.HALF)
-        RX_VOL_MAX.matchEntire(s)?.let { return MegCommand.Volume(level = MegCommand.Volume.MAX) }
-        return null
-    }
 
     private fun media(s: String): MegCommand? = when {
         s in NEXT -> MegCommand.Media(MediaOp.Next)
@@ -247,9 +259,10 @@ object LocalGrammar {
         RX_PLAY.matchEntire(s)?.let { m ->
             // "my liked songs" is YouTube Music's playlist by that name: the trailing "songs" stays on.
             val q = m.groupValues[1].let { if (it.endsWith("liked") && s.endsWith("liked songs")) "$it songs" else it }
+            if (SpokenNames.elsewhere(s)) return null
             if (q !in GENERIC_MUSIC && q !in CUT_OFF && !TalkPhrases.isTalk(q)) return MegCommand.PlayMusic(q)
         }
-        RX_PLAY_BY_HI.matchEntire(s)?.let { return MegCommand.PlayMusic(it.groupValues[1]) }
+        RX_PLAY_BY_HI.matchEntire(s)?.takeIf { !SpokenNames.notASong(it.groupValues[1]) }?.let { return MegCommand.PlayMusic(it.groupValues[1]) }
         return RX_PLAY_HI.matchEntire(s)?.let { m -> hindiSong(m.groupValues[1])?.let { MegCommand.PlayMusic(it) } }
     }
 
@@ -259,7 +272,7 @@ object LocalGrammar {
      */
     private fun hindiSong(raw: String): String? {
         val q = raw.removeSuffix(" wala gaana").removeSuffix(" gaana").removeSuffix(" song").trim()
-        if (TalkPhrases.isTalk(q)) return null
+        if (TalkPhrases.isTalk(q) || SpokenNames.notASong(q)) return null
         // "AC chala do", "wiper chalao": a part of the car switched on, not a song called "AC". She has no control of these; the
         // chat model says so instead of playing something.
         if (q.split(' ').any { it in CAR_PARTS }) return null
@@ -303,7 +316,7 @@ object LocalGrammar {
         // "find parking nearby": said with a word of nearness, "parking" is a place to find, not the parking-sensors screen.
         val screen = Screens.find(q) != null && !RX_NEAR_WORD.containsMatchIn(s)
         return q.takeIf { it.isNotEmpty() && it !in CUT_OFF && !screen && it.substringBefore(' ') !in VERBS && !joinsAClause(it) }
-            ?.let { MegCommand.FindNearby(it) }
+            ?.takeIf { RX_NEAR_WORD.containsMatchIn(s) || SpokenNames.nearby(it) }?.let { MegCommand.FindNearby(it) }
     }
 
     /**
@@ -315,6 +328,9 @@ object LocalGrammar {
         val rest = q.substring(join.range.last + 1)
         return rest.split(' ').size >= CLAUSE_WORDS || rest.substringBefore(' ') in STARTERS
     }
+
+    /** "Map pe airport lagao": put on the map, not played. */
+    private fun onTheMap(s: String): MegCommand? = RX_ON_THE_MAP.matchEntire(s)?.let { placeOrNull(it.groupValues[1]) }?.let { MegCommand.Navigate(it) }
 
     private fun navigate(s: String): MegCommand? {
         if (RX_ASK_DESTINATION.matches(s)) return MegCommand.AskDestination
@@ -329,13 +345,13 @@ object LocalGrammar {
     /** Pronouns and "back" name nobody in the phone book ("call him" was a search for a contact called "him"). */
     private fun nameOrNull(raw: String): String? = raw.trim().takeIf {
         it.isNotEmpty() && it !in NOBODY
-    }
+    }?.let(SpokenNames::person)
 
     /** A place, or null when it was cut off or names a screen. Home ("navigate home", "ghar chalo") is the place Maps has saved as Home. */
     private fun placeOrNull(raw: String): String? {
-        val q = raw.trim().removePrefix("the ").trim()
-        if (q == "home" || q == "ghar") return "home"
-        return q.takeIf { it.isNotEmpty() && it !in CUT_OFF && Screens.find(it) == null }
+        val q = raw.trim().removePrefix("the ").replaceFirst(BACK_TO, "").trim()
+        if (q == "home" || q == "ghar" || q == "घर") return "home"
+        return q.takeIf { it.isNotEmpty() && it !in CUT_OFF && Screens.find(it) == null && !SpokenNames.manner(it) }
     }
 
     /** Digits, English words (zero..thirty) or Hindi number words (ek..tees). */
@@ -344,10 +360,11 @@ object LocalGrammar {
     // The recogniser writes the driver's hesitation down too: "umm play Arijit" was no command, and went to the chat model. The wake
     // phrases the driver can switch on (Settings > Wake phrases: "hey girl", "girl", "hey AI") lead a sentence as "hey Meg" does.
     private val LEADING = listOf("hey meg", "hi meg", "ok meg", "okay meg", "meg", "hey girl", "girl", "hey ai", "hey", "please", "plz", "zara",
-        "jara", "can you", "could you", "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग", "umm", "um", "uhh", "uh",
+        "jara", "i need you to", "i need to", "can you", "could you", "will you", "i want to", "i d like to", "i would like to", "हे मेग", "मेग",
+        "umm", "um", "uhh", "uh",
         "hmm", "erm", "er", "okay so", "ok so", "so")
     /** Only in front of more words: "okay" or "acha" on its own is an answer (yes), not a filler. */
-    private val FILLERS = listOf("okay", "ok", "acha", "achha", "uhm")
+    private val FILLERS = listOf("okay", "ok", "acha", "achha", "uhm", "arre", "arrey")
     private const val NOW = "now"
     private val TRAILING = listOf("please", "plz", "na", "yaar", "jaldi", "now", "for me", "meg")
     /** What is left when the place or song itself was cut off ("navigate to", "play the"): never a destination or a search. */
@@ -364,7 +381,8 @@ object LocalGrammar {
     private val TENS = mapOf("thirty" to 30, "forty" to 40, "fifty" to 50, "sixty" to 60)
     private val RESTART = setOf("replay", "replay this", "replay this song", "replay the song", "restart", "restart the song",
         "restart song", "restart this song", "start again", "start the song again", "start over", "from the beginning", "from the start",
-        "play from the beginning", "play it again", "play again", "play this again", "play the song again", "play that again", "play that song again",
+        "play from the beginning", "play it again", "play again", "play this again", "play this song again", "play the song again",
+        "play that again", "play that song again",
         "phir se chalao", "phir se bajao",
         "shuru se chalao", "shuru se", "dobara chalao", "dobara bajao", "gaana phir se", "gaana phir se chalao", "फिर से चलाओ")
     private val SHUFFLE_ON = setOf("shuffle", "shuffle on", "turn on shuffle", "turn shuffle on", "shuffle the songs", "shuffle songs",
@@ -386,14 +404,6 @@ object LocalGrammar {
         "ye gaana pasand nahi", "yeh gaana pasand nahi hai", "dislike karo", "dislike kar do")
     private val VIDEO = setOf("show the video", "show video", "show me the video", "switch to video", "play the video", "video mode",
         "watch the video", "show the music video", "video dikhao", "video chalao", "gaane ka video dikhao", "वीडियो दिखाओ")
-
-    private val MUTE = setOf("mute", "mute it", "mute the music", "mute the sound", "mute the volume", "mute karo", "mute kar do",
-        "awaaz band karo", "awaaz band", "awaaz band kar do", "sound off", "sound band karo", "आवाज़ बंद करो", "आवाज बंद करो")
-    private val UNMUTE = setOf("unmute", "unmute it", "un mute", "unmute the music", "unmute the sound", "unmute karo", "unmute kar do",
-        "sound on", "sound back on", "turn the sound back on", "turn the sound on", "awaaz chalu karo", "awaaz chalu", "awaaz wapas karo",
-        "awaaz wapas lao", "आवाज़ चालू करो", "आवाज चालू करो")
-    private val FULL_VOLUME = setOf("full volume", "max volume", "maximum volume", "volume all the way up", "turn it all the way up",
-        "turn the volume all the way up", "full awaaz", "poori awaaz", "puri awaaz", "poori awaaz karo", "full awaaz karo")
 
     private val YES = setOf("yes", "yeah", "yep", "yup", "sure", "ok", "okay", "do it", "go ahead", "haan", "han", "haa", "ha", "haanji", "haan ji",
         "ji haan", "ji", "theek hai", "thik hai", "kar do", "karo", "bilkul", "हाँ", "हां", "जी", "ठीक है", "कर दो")
@@ -427,6 +437,16 @@ private val NON_WORD = Regex("[^\\p{L}\\p{M}\\p{N} .]")
 private val THOUSANDS = Regex("(?<=\\d),(?=(?:\\d{2},)*\\d{3}(?!\\d))")
 private val STRAY_DOT = Regex("(?<!\\d)\\.|\\.(?!\\d)")
 private val SPACES = Regex("\\s+")
+/** The driver's hesitation inside a sentence; in front it goes with the other fillers. */
+private val HESITATION = Regex("(?<= )(?:uhh|uh|umm|um) ")
+/** "Chalo koi gaana lagao": "come on", not a word of the song. */
+private val MUSIC_CHALO = Regex("^chalo .*(?:gaana|gana|gaane|music|song|songs) (?:lagao|bajao|chalao|sunao)$")
+/** Home is a drive there when it is wished for; "go home" alone stays the cockpit's Home screen. Before [LocalGrammar.normalize] takes the wish. */
+private val RX_HOME_WISH = Regex("^(?:(?:hey |ok |okay )?meg,? )?(?:i (?:want|need|have|would like) to|i'd like to" +
+    "|i wanna) go (?:back )?home[.!]?(?: now| please)?[.!]?$")
+/** "Wapas ghar chalo", "wapas office chalo": back to a place; the "wapas" is no part of its name. */
+private val BACK_TO = Regex("^(?:wapas|wapis|vapas|vapis|वापस) ")
+private val RX_ON_THE_MAP = Regex("^(?:google )?maps? (?:pe|par|mein|me) (.+?) (?:lagao|laga do|daalo|daal do|dalo|set karo|set kar do)$")
 private val CANCEL_WORDS = setOf("cancel", "stop", "never mind", "nevermind", "forget it", "rehne do", "rahne do", "chhodo", "chodo", "kuch nahi",
     "ruko", "रहने दो", "छोड़ो", "कुछ नहीं", "रुको")
 private val RX_STOP_NAV = Regex("^(stop|cancel|end|exit|close) (the )?(navigation|navigating|directions|route|trip)$")
@@ -437,29 +457,10 @@ private val RX_ADD_STOP = Regex("^(?:add (?:a )?stop (?:at|for)|stop at|on the w
 private val RX_STOP_ON_THE_WAY = Regex("^(?:a |an |koi |ek )?(.+?) $ON_THE_WAY(?: dhundo| dhoondo| chahiye| bhi)?$")
 private val RX_ON_THE_WAY = Regex("^(.+?) $ON_THE_WAY$")
 
-private const val VOL_NOUN = "(?:volume|awaaz|aawaz|awaz|aavaz|sound|आवाज़|आवाज|वॉल्यूम)"
-private const val VOL_LEVEL = "(\\w+|twenty \\w+)(?: kar do| karo| kijiye| pe| par| पर| कर दो| करो)?"
-private const val VOL_BIT = "(?:ko )?(?:thoda |thodi |zara |a bit |a little )?"
-private val RX_VOL_LEVEL = Regex("^(?:set )?$VOL_NOUN (?:to |level |ko )?$VOL_LEVEL$")       // "volume ko 10 karo" too
-private val RX_VOL_UP = Regex("^$VOL_NOUN $VOL_BIT(up|badhao|badha do|tez karo|tez|zyada karo|increase|louder|बढ़ाओ)$")
-private val RX_VOL_DOWN = Regex("^$VOL_NOUN $VOL_BIT(down|kam karo|kam kar do|kam|ghatao|dheere karo|decrease|lower|quieter|कम करो)$")
-private val RX_VOL_MAX = Regex("^$VOL_NOUN (?:ko )?(max|maximum|full|poora|poori|puri|pura|full on|sabse tez|पूरी|फुल)" +
-    "(?: kar do| karo| kijiye| कर दो| करो)?$")
-private val LOUDER = setOf("louder", "turn it up", "turn up the volume", "turn the volume up", "increase the volume", "increase volume",
-    "make it louder", "a bit louder", "little louder", "a little louder", "more volume", "louder music", "make it a lot louder",
-    "pump up the volume", "pump it up")
-/** "turn the music down a bit", "turn it up a little": up or down, and the "bit" changes nothing (one step is already small). */
-private val RX_TURN_VOL = Regex(
-    "^turn (?:it|this|the music|the volume|the sound|music|volume|sound) (up|down)(?: a bit| a little| a little bit| a tad| some)?$",
-)
-private val QUIETER = setOf("quieter", "turn it down", "turn down the volume", "turn the volume down", "decrease the volume", "decrease volume",
-    "lower the volume", "make it quieter", "make it softer", "softer", "a bit quieter", "a little quieter", "less volume")
-/** "Half volume", "aadha volume": half the unit's own scale (the planner knows the scale). */
-private val HALF_VOLUME = setOf("half volume", "volume half", "volume to half", "volume at half", "set volume to half", "aadha volume",
-    "volume aadha", "volume aadha karo", "volume aadhi karo", "awaaz aadhi karo", "half")
 /** "Radio chalao", "FM lagao": the radio, not a song called "radio". */
 private val RX_RADIO_ON = Regex(
-    "^(?:radio|fm)(?: ko| pe kuch| pe| par kuch| par)? (?:chalao|chala do|lagao|laga do|bajao|baja do|sunao|on karo|on kar do|chalu karo|chalu kar do)$",
+    "^(?:radio|fm)(?: ko| pe kuch| pe| par kuch| par)? (?:chalao|chala do|lagao|laga do|bajao|baja do|sunao|on karo|on kar do" +
+        "|chalu karo|chalu kar do)$|^play (?:the )?(?:radio|fm)$",
 )
 /** "Reset trip", "trip reset karo": the trip meter back to zero (she asks first). */
 private val RX_RESET_TRIP = Regex("^(?:reset|clear|zero)(?: the| my)? trip(?: meter| a| counter| distance)?$|^trip (?:reset|zero) (?:karo|kar do)$")
@@ -470,18 +471,22 @@ private val SCREEN_FORMS by lazy { listOf(RX_OPEN, RX_OPEN_HI, RX_OPEN_VERB_FIRS
 private val NEXT = setOf("next", "next song", "next track", "skip", "skip song", "skip this", "skip this song", "agla", "agla gaana", "agla gana",
     "gaana badlo", "gana badlo", "song badlo", "change the song", "change song", "अगला गाना", "गाना बदलो",
     // "play the next song" was PlayMusic("the next"): a search for a song called "the next".
-    "play next", "play next song", "play the next song", "skip to next song", "skip to the next song", "agla gaana lagao", "agla gaana chalao",
+    "play next", "play next song", "play the next song", "skip to next song", "skip to the next song", "go to next song", "go to the next song",
+    "agla gaana lagao", "agla gaana chalao",
     "agla gaana bajao")
 private val PREV = setOf("previous", "previous song", "previous track", "go back a song", "last song", "pichla", "pichla gaana", "pichhla gaana",
-    "pichla gana", "पिछला गाना", "play previous song", "play the previous song", "play the last song", "pichla gaana lagao",
+    "pichla gana", "पिछला गाना", "play previous", "play last song", "play previous song", "play the previous song", "play the last song", "pichla gaana lagao",
     "pichla gaana chalao")
 private val PAUSE = setOf("pause", "pause music", "pause the music", "pause song", "pause the song", "stop music", "stop the music", "stop the song",
-    "stop song", "gaana roko", "gana roko", "music roko", "gaana band karo", "music band karo", "gaana band", "music band",
+    "stop song", "gaana roko", "gaana rok do", "gana roko", "music roko", "gaana band karo", "music band karo", "gaana band", "music band",
     "gaana band kar do", "gana band karo", "gana band kar do", "music band kar do", "gaane band karo", "gaane band kar do", "turn off the music",
     "turn the music off", "turn off music", "switch off the music", "switch the music off", "music off", "stop playing", "close the music",
     "गाना रोको", "गाना बंद करो", "गाना बंद कर दो")
 private val PLAY = setOf("play", "resume", "play music", "resume music", "resume the music", "resume the song", "continue", "gaana chalao", "gana chalao",
-    "music chalao", "gaana lagao", "music lagao", "gaana bajao", "play some music", "गाना चलाओ")
+    "music chalao", "gaana lagao", "music lagao", "gaana bajao", "play some music", "गाना चलाओ",
+    // qa-drive round 2, item 23: "something" is any music, as "play some music" is (resume, else her usual)
+    "play something", "play anything", "play a song", "play some songs", "kuch gaana bajao", "kuch gaana lagao", "kuch gaana chalao",
+    "koi gaana bajao", "koi gaana lagao", "koi gaana chalao", "kuch music lagao", "kuch music chalao", "kuch bajao", "कुछ गाना बजाओ")
 
 private const val SEEK_AMOUNT = "(\\w+|twenty \\w+|thirty|forty|fifty|sixty) (seconds|second|secs|sec|minutes|minute|mins|min)"
 private val RX_SEEK_FWD = Regex("^(?:skip |go |jump |fast )?(?:forward|ahead|aage)(?: by)? $SEEK_AMOUNT$")

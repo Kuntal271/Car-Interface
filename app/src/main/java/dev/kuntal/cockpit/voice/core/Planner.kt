@@ -44,6 +44,9 @@ sealed interface Effect {
     data class OpenApp(val pkg: String, val label: String) : Effect
     /** The theme called [name]; the cockpit says whether there is one. */
     data class SetTheme(val name: String) : Effect
+    // ---- team meg: a setting and Home's layout, applied to the stored settings and read back (voice/android/PrefEffects.kt) ----
+    data class SetPref(val key: String, val option: String) : Effect
+    data class SetHome(val layout: dev.kuntal.cockpit.data.HomeLayout) : Effect
     /** Screen control's settings (ADR-0016): the cockpit changes them and says what they now are. */
     data class ScreenSwitch(val on: Boolean?, val whileMoving: Boolean?) : Effect
     /** [pkg] null: no app by that name, which is said after the build has been checked. */
@@ -136,6 +139,8 @@ data class PlanContext(
     /** The cockpit has its own map that routes in the app (the host's navigator): a stopped route really stops. */
     val inAppNav: Boolean = false,
     /** The units the screens show, for what she says about the car. */
+    /** Where the car was left when the last recorded trip ended (data/Parking.kt); null when there is no spot. */
+    val parked: () -> ParkedFacts? = { null },
     val temp: TempUnit = TempUnit.C,
     val dist: SpeedUnit = SpeedUnit.KMH,
     val press: PressureUnit = PressureUnit.BAR,
@@ -147,6 +152,10 @@ data class PlanContext(
     val playing: () -> PlayingFacts? = { null },
     /** False in Cockpit Lite, the build that never reads the car (Settings.carData). */
     val carData: Boolean = true,
+    /** The stored settings now, read only for a setting or Home's layout asked about or changed by voice; null when unknown. */
+    val settings: () -> dev.kuntal.cockpit.data.Settings? = { null },
+    /** The newest fill-up's ([fill]) or trip's id, or null: "delete my last trip" asks about this one (team meg). */
+    val lastRecord: (fill: Boolean) -> Long? = { null },
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -160,6 +169,7 @@ object Planner {
     internal const val MAX_CHOICES = 3
 
     fun plan(cmd: MegCommand, ctx: PlanContext): Outcome {
+        ChatAsks.ask(cmd, ctx)?.let { return it }       // the chat model's command the driver did not say: asked first
         val r = Replies(ctx.lang)
         return when (cmd) {
             is MegCommand.OpenScreen -> Outcome.Done(listOf(Effect.OpenScreen(cmd.screen)), r.opened(cmd.screen))
@@ -207,6 +217,7 @@ object Planner {
                 else Outcome.Ask(r.resetTripAsk(), r.hintYesNo(), Question.Confirm(MegCommand.ResetTrip(confirmed = true), "Reset", "Keep it"))
             is MegCommand.Clock -> Outcome.Say(ClockReplies(ctx.lang).say(cmd.date, ctx.nowMs(), ctx.zone))
             is MegCommand.MediaQuery -> Outcome.Say(MediaReplies(ctx.lang).answer(cmd.ask, ctx.playing()))
+            is MarkServicedOn -> ServiceDateTalk.plan(cmd, ctx)
             is MegCommand.MarkServiced -> Outcome.Done(
                 listOf(Effect.MarkServiced(cmd.item)),
                 ServiceReplies(ctx.lang).marked(cmd.item, ServiceItems.everyKm(cmd.item), ServiceItems.everyMonths(cmd.item)),
@@ -214,15 +225,23 @@ object Planner {
             is MegCommand.Remember -> Outcome.Done(
                 listOf(Effect.Remember(cmd.text)), MemoryReplies(ctx.lang).saved(cmd.text, Memory.replaced(ctx.memos(), cmd.text).isNotEmpty()),
             )
-            is MegCommand.Recall -> Compound.recall(cmd, ctx, r)
-            is MegCommand.Forget -> Compound.forget(cmd, ctx)
+            is MegCommand.Recall -> ParkingTalk.recall(cmd, ctx) ?: Compound.recall(cmd, ctx, r)
+            is MegCommand.Forget -> ParkingTalk.forget(cmd, ctx) ?: Compound.forget(cmd, ctx)
+            WalkToCar -> ParkingTalk.walk(ctx)
             is MegCommand.Message -> Compound.message(cmd, ctx, r)
             is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
             is MegCommand.OpenSettings, is MegCommand.SetTheme, is MegCommand.OpenApp, is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock,
             MegCommand.ScreenBlockedList -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
             is MegCommand.Cockpit -> CockpitPlan.act(cmd, ctx)
             is MegCommand.Close -> CockpitPlan.close(cmd.what, ctx)
+            // ---- team meg: every setting and Home's layout, worked out from the stored settings (PrefPlan, HomePlan) ----
+            is MegCommand.SetPref -> PrefPlan.plan(cmd.key, cmd.option, ctx.settings(), ctx.lang)
+            is MegCommand.AskPref -> PrefPlan.ask(cmd.key, ctx.settings(), ctx.lang)
+            is MegCommand.StepPref -> PrefPlan.step(cmd.key, cmd.by, ctx.settings(), ctx.lang)
+            is MegCommand.EditHome -> HomePlan.plan(cmd, ctx.settings()?.home, ctx.carData, if (cmd.op == HomeOp.Reset) emptyList() else ctx.apps(), ctx.lang)
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
+            // Her last words live in the controller, which answers this before planning; here (a chat's own act) there is nothing to add.
+            MegCommand.SayAgain -> Outcome.Pass(r.notSure())
             // "Yes", "the second one" with no question asked: most likely an answer to something she said in the chat.
             MegCommand.Yes, is MegCommand.Pick -> Outcome.Pass(r.notSure())
             // Screen control runs outside the planner (MegScreen); planned, there is no screen to work.
@@ -243,7 +262,7 @@ object Planner {
     fun answer(q: Question, text: String, ctx: PlanContext): Outcome {
         val r = Replies(ctx.lang)
         val a = LocalGrammar.parseAnswer(text)
-        if (a == MegCommand.Cancel || a == MegCommand.No) return Outcome.Say(r.okayLeftIt())
+        if (Answers.turnsDown(q, a, text)) return Outcome.Say(r.okayLeftIt())
         return when (q) {
             is Question.PickContact -> pickContact(q, a, text, ctx, r)
             is Question.PickNumber -> pickNumber(q, a, text, ctx, r)
@@ -260,7 +279,7 @@ object Planner {
     }
 
     private fun pickContact(q: Question.PickContact, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
-        val pick = (a as? MegCommand.Pick)?.index?.let { q.contacts.getOrNull(it) }
+        val pick = (a as? MegCommand.Pick)?.index?.let { q.contacts.getOrNull(it) } ?: Answers.corrected(q, text)
             ?: ContactMatch.match(text, q.contacts).singleOrNull()
             ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
         return if (q.message != null) Compound.text(pick, q.message, r) else dial(pick, r)

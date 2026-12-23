@@ -15,6 +15,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import dev.kuntal.cockpit.data.Artwork
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,6 +43,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.kuntal.cockpit.data.AppIndex
 import dev.kuntal.cockpit.data.BoostBar
 import dev.kuntal.cockpit.data.Fmt
@@ -43,6 +53,8 @@ import dev.kuntal.cockpit.data.GpsWait
 import dev.kuntal.cockpit.data.HomeContent
 import dev.kuntal.cockpit.data.HomeLayout
 import dev.kuntal.cockpit.data.HomeLink
+import dev.kuntal.cockpit.voice.android.ContactsReader
+import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.HomeTile
 import dev.kuntal.cockpit.data.HomeVital
 import dev.kuntal.cockpit.data.NowPlaying
@@ -88,6 +100,12 @@ sealed interface HomeAction {
     data object Split : HomeAction
     /** "Edit Home": Settings > Home. */
     data object Edit : HomeAction
+    /** A saved place on Cockpit's map ([work] false: Home): the route starts at once; none saved opens the place search. */
+    data class Drive(val work: Boolean) : HomeAction
+    /** Rings a contact from the phone book of this unit, as Meg's "call" does, with no question first. */
+    data class Call(val contactId: Long) : HomeAction
+    /** Android's notification-access page: without it Cockpit cannot see what plays (Home says so instead of "Nothing playing"). */
+    data object AllowMedia : HomeAction
 }
 
 /**
@@ -128,7 +146,7 @@ fun HomeScreen(
                 Txt("Cockpit", 34, 34, p.text, Modifier.baselineAt(62, 113), cond, FontWeight.SemiBold)
             }
 
-            MediaCard(m, openMedia, onPrev, onPlayPause, onNext)
+            MediaCard(m, openMedia, onPrev, onPlayPause, onNext, allowMedia = { onAction(HomeAction.AllowMedia) }.takeIf { content.mediaAccess })
 
             // the three tiles, the five shortcuts and the two readings are the owner's choice (Settings > Home)
             val demo = st.demoData
@@ -155,11 +173,10 @@ fun HomeScreen(
         // Live layer: only values that change with telemetry. A sample re-records this node and nothing else.
         Layer {
             MediaProgress(m, elapsed)
-            BaselineRow(x = 704, baseline = 107, gap = 4, alignEnd = true) {
-                val source = { v: VehicleUiState -> if (st.carData) HomeParts.engineText(v.link, v.sample?.rpm) else HomeParts.gpsText(v.link) }
-                LiveTxt({ source(s.value) + " \u00B7 Trip A" }, 19, 21, p.dim)
+            if (st.carData) BaselineRow(x = 704, baseline = 107, gap = 4, alignEnd = true) {
+                LiveTxt({ HomeParts.engineText(s.value.link, s.value.sample?.rpm) + " \u00B7 Trip A" }, 19, 21, p.dim)
                 LiveTxt({ Fmt.distance(s.value.trip.distanceKm, u) + (if (u == SpeedUnit.KMH) " km" else " mi") }, 19, 21, p.text, weight = FontWeight.SemiBold)
-            }
+            } else LiteGreeting()
 
             if (st.carData) {
                 EngineColumn(s)
@@ -193,7 +210,7 @@ private fun EngineColumn(s: State<VehicleUiState>) {
                 LiveTxt({ Fmt.gear(s.value.gear) }, 18, 22, p.text, weight = FontWeight.SemiBold)
             }
         }
-        SpeedReadout(s, u, "No data", "Tap to connect the OBD adapter")
+        SpeedReadout(s, u, "No data", rememberAdapterHint(s))
         SpeedBar(s)
 
         BaselineRow(1120, 396, gap = 11, alignEnd = true) {
@@ -277,13 +294,41 @@ private fun Links(links: List<String>, onAction: (HomeAction) -> Unit, pair: () 
         links.forEachIndexed { i, id ->
             val x = LINK_X.getOrNull(i) ?: return@forEachIndexed
             val pkg = id.removePrefix(HomeLayout.APP).takeIf { id.startsWith(HomeLayout.APP) }
+            val contact = HomeLayout.callId(id)
             if (pkg != null) AppShortcut(x, pkg, { onAction(HomeAction.OpenApp(pkg)) }, { onAction(HomeAction.Edit) })
+            else if (contact != null) CallShortcut(x, contact, { onAction(HomeAction.Call(contact)) }, { onAction(HomeAction.Edit) })
             else HomeLink.entries.firstOrNull { it.name == id }?.let { l ->
                 Recent(x, HomeParts.linkIcon(l, car), l.label(car)) { if (l == HomeLink.SideBySide) pair() else onAction(HomeParts.linkAction(l)) }
             }
         }
     }
 }
+
+/**
+ * "Call Aarav": the contact's name from this unit's phone book, read off the main thread. A contact deleted since (or contacts no
+ * longer allowed) shows "Missing", dimmed, and its tap opens Settings > Home ([onMissing]) to choose another.
+ */
+@Composable
+private fun CallShortcut(x: Int, id: Long, onCall: () -> Unit, onMissing: () -> Unit) {
+    val p = LocalPalette.current
+    val ctx = LocalContext.current
+    var name by remember(id) { mutableStateOf<String?>(LOADING_NAME) }
+    LaunchedEffect(id) { name = withContext(InstalledApps.iconDispatcher) { contactName(ctx, id) } }
+    val missing = name == null
+    Box(Modifier.at(x, 666).size(126.dp, 110.dp).tile().tap(if (missing) onMissing else onCall)) {
+        Icon(Ic.Phone, 34, if (missing) p.dim else p.sky, Modifier.at(46, 21))
+        Txt(
+            name?.let { "Call ${it.substringBefore(' ')}" } ?: "Missing", 19, 23, if (missing) p.dim else p.text,
+            Modifier.width(126.dp).at(0, 67).padding(horizontal = 6.dp), weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 1,
+        )
+    }
+}
+
+private const val LOADING_NAME = "\u2026"
+
+/** A contact's name on this unit, or null when it is gone or contacts are not allowed. A content query: off main. */
+internal fun contactName(ctx: Context, id: Long): String? =
+    if (!ContactsReader.granted(ctx)) null else ContactsReader.read(ctx).firstOrNull { it.id == id }?.name
 
 /** An installed app's name, or null when it is not installed (or not visible to the launcher). A package manager call: off main. */
 internal fun appLabel(ctx: Context, pkg: String): String? = try {
@@ -304,10 +349,13 @@ private fun AppShortcut(x: Int, pkg: String, onOpen: () -> Unit, onMissing: () -
     val ctx = LocalContext.current
     var name by remember(pkg) { mutableStateOf(InstalledApps.lastQuery.firstOrNull { it.pkg == pkg }?.label?.let { AppName(it, true) }) }
     var icon by remember(pkg) { mutableStateOf(InstalledApps.cachedIcon(pkg)) }
-    LaunchedEffect(pkg) {
-        val label = withContext(InstalledApps.iconDispatcher) { appLabel(ctx, pkg) }
-        name = if (label != null) AppName(label, true) else AppName("Not installed", false)
-        if (icon == null && label != null) icon = withContext(InstalledApps.iconDispatcher) { InstalledApps.icon(ctx, pkg) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(pkg, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {               // read again on return: it may have been removed meanwhile
+            val label = withContext(InstalledApps.iconDispatcher) { appLabel(ctx, pkg) }
+            name = if (label != null) AppName(label, true) else AppName("Not installed", false)
+            if (icon == null && label != null) icon = withContext(InstalledApps.iconDispatcher) { InstalledApps.icon(ctx, pkg) }
+        }
     }
     val missing = name?.installed == false
     Box(Modifier.at(x, 666).size(126.dp, 110.dp).tile().tap { if (missing) onMissing() else onOpen() }) {
@@ -356,6 +404,19 @@ internal fun SpeedReadout(s: State<VehicleUiState>, u: SpeedUnit, noneTitle: Str
     }
 }
 
+/**
+ * The line under "No data". An adapter that answered and dropped (Bluetooth at 60 km/h) is being reconnected already: Home says so
+ * instead of telling the driver to tap ("Tap to connect" stays for an adapter that has not answered yet). Only a change of the link
+ * recomposes this.
+ */
+@Composable
+private fun rememberAdapterHint(s: State<VehicleUiState>): String {
+    val link by remember(s) { derivedStateOf { s.value.link } }
+    var wasUp by remember { mutableStateOf(link == Link.Connected) }
+    LaunchedEffect(link) { if (link == Link.Connected) wasUp = true }
+    return if (wasUp && (link == Link.Lost || link == Link.Connecting)) "Reconnecting to the OBD adapter\u2026" else "Tap to connect the OBD adapter"
+}
+
 /** A full-screen render node of its own: content inside is recorded once and replayed until something *inside* it changes. */
 @Composable
 private fun Layer(content: @Composable () -> Unit) {
@@ -364,13 +425,39 @@ private fun Layer(content: @Composable () -> Unit) {
 
 /** The media card. Static: it changes only with the track or play / pause, never with the position. */
 @Composable
-private fun MediaCard(m: NowPlaying?, openMedia: () -> Unit, onPrev: (() -> Unit)?, onPlayPause: (() -> Unit)?, onNext: (() -> Unit)?) {
+private fun MediaCard(
+    m: NowPlaying?, openMedia: () -> Unit, onPrev: (() -> Unit)?, onPlayPause: (() -> Unit)?, onNext: (() -> Unit)?, allowMedia: (() -> Unit)?,
+) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.at(24, 132).size(680.dp, 310.dp).card())
-        if (m == null) NothingPlaying(openMedia)
+        if (m == null && allowMedia != null) MusicAccess(allowMedia)
+        else if (m == null) NothingPlaying(openMedia)
         else PlayingCard(m, openMedia, onPrev ?: openMedia, onPlayPause ?: openMedia, onNext ?: openMedia)
     }
 }
+
+/** The cover the player sent with this track, as on the Media screen; the drawn placeholder without one (or one Android refuses). */
+@Composable
+private fun HomeCover(art: Artwork?, modifier: Modifier) {
+    val image = remember(art) {
+        art?.let { a ->
+            runCatching { android.graphics.Bitmap.createBitmap(a.argb, a.width, a.height, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull()
+        }?.asImageBitmap()
+    }
+    if (image == null) AlbumArt(modifier)
+    else Image(image, contentDescription = null, modifier.clip(RoundedCornerShape(22.dp)), contentScale = ContentScale.Crop)
+}
+
+/** Cockpit Lite's header: a greeting for the time of day, looked at once a minute (India's hour starts at :30 UTC). */
+@Composable
+private fun LiteGreeting() {
+    val hour by produceState(java.time.LocalTime.now().hour) {
+        while (true) { delay(MINUTE_MS); value = java.time.LocalTime.now().hour }       // the same hour recomposes nothing
+    }
+    BaselineRow(x = 704, baseline = 107, gap = 4, alignEnd = true) { Txt(HomeParts.greeting(hour), 19, 21, LocalPalette.current.dim) }
+}
+
+private const val MINUTE_MS = 60_000L
 
 /** Nothing to control: no times, no dead transport, one clear next step. */
 @Composable
@@ -380,13 +467,36 @@ private fun NothingPlaying(openMedia: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         AlbumArt(Modifier.at(44, 152).size(270.dp).graphicsLayer { alpha = .35f })
         Txt("Nothing playing", 56, 56, p.text, Modifier.width(346.dp).baselineAt(338, 240), cond, FontWeight.SemiBold)
-        Txt("Bluetooth, USB or radio", 26, 26, p.dim, Modifier.width(346.dp).baselineAt(338, 284), cond, FontWeight.SemiBold)
+        // what this build really plays: any player's session (YouTube Music, Spotify...), or a song asked of Meg; no radio or USB of its own
+        Txt("Any music app, or ask Meg", 26, 26, p.dim, Modifier.width(346.dp).baselineAt(338, 284), cond, FontWeight.SemiBold)
         Row(
             Modifier.at(338, 342).size(346.dp, 80.dp).roundBtn(primary = true).tap(openMedia),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Ic.Music, 32, p.onAccent)
             Txt("Open Media", 26, 30, p.onAccent, family = cond, weight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/**
+ * Without notification access Cockpit cannot see any player, so "Nothing playing" may be false (a song plays on the phone's own
+ * app): it says what is missing, as Media and the split screen do, and the button opens Android's page for it.
+ */
+@Composable
+private fun MusicAccess(allow: () -> Unit) {
+    val p = LocalPalette.current
+    val cond = CockpitFonts.Condensed
+    Box(Modifier.fillMaxSize()) {
+        AlbumArt(Modifier.at(44, 152).size(270.dp).graphicsLayer { alpha = .35f })
+        Txt("Allow music access", 44, 48, p.text, Modifier.width(346.dp).baselineAt(338, 220), cond, FontWeight.SemiBold, maxLines = 2)
+        Txt("To show and control what plays", 24, 28, p.dim, Modifier.width(346.dp).baselineAt(338, 300), cond, FontWeight.SemiBold)
+        Row(
+            Modifier.at(338, 342).size(346.dp, 80.dp).roundBtn(primary = true).tap(allow),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Ic.Key, 32, p.onAccent)
+            Txt("Allow access", 26, 30, p.onAccent, family = cond, weight = FontWeight.SemiBold)
         }
     }
 }
@@ -398,7 +508,7 @@ private fun PlayingCard(m: NowPlaying, openMedia: () -> Unit, onPrev: () -> Unit
     val cond = CockpitFonts.Condensed
     val fits = rememberFit()
     Box(Modifier.fillMaxSize()) {
-        AlbumArt(Modifier.at(44, 152).size(270.dp))
+        HomeCover(m.art, Modifier.at(44, 152).size(270.dp))
         Row(
             Modifier.at(338, 152).size(187.dp, 40.dp).pill(fill = p.blue.copy(alpha = .30f), border = Color.Transparent),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
@@ -503,7 +613,8 @@ private fun ShortcutTile(x: Int, ic: Ic, label: String, t: Shortcut, onClick: ()
     val size = remember(t.value) { listOf(54, 46, 40, 34).firstOrNull { fits(t.value, it, FontWeight.Bold, 171) } ?: 34 }
     Box(Modifier.at(x, 454).size(219.dp, 170.dp).card().tap(onClick))
     CardLabel(x + 24, 472, ic, label)
-    val tint = when { t.warn -> p.warn; t.muted -> p.dim; t.accent -> p.cyan; else -> p.text }
+    val empty = t.value == Fmt.DASH                       // nothing yet: a dim dash with no unit, not a bright "– km"
+    val tint = when { t.warn -> p.warn; t.muted || empty -> p.dim; t.accent -> p.cyan; else -> p.text }
     // a value still too wide at the smallest size is cut at the tile's text edge, never drawn over the next tile or the right column
     val clip = Modifier.fillMaxSize().drawWithContent {
         clipRect((x + 24).dp.toPx(), 454.dp.toPx(), (x + 195).dp.toPx(), 624.dp.toPx()) { this@drawWithContent.drawContent() }
@@ -512,7 +623,7 @@ private fun ShortcutTile(x: Int, ic: Ic, label: String, t: Shortcut, onClick: ()
         ValueUnit(
             x + 24, 548,
             value = { Txt(t.value, size, size, tint, family = cond, weight = FontWeight.Bold) },
-            unit = { if (t.unit != null) Txt(t.unit, 23, 28, p.dim, family = cond) },
+            unit = { if (t.unit != null && !empty) Txt(t.unit, 23, 28, p.dim, family = cond) },
         )
     }
     Txt(t.title, 26, 26, p.text, Modifier.width(171.dp).baselineAt(x + 24, 579), cond, FontWeight.SemiBold)

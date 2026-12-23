@@ -16,6 +16,7 @@ import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.ScreenAct
 import dev.kuntal.cockpit.voice.core.ScreenHands
 import dev.kuntal.cockpit.voice.core.TaskSpecs
+import dev.kuntal.cockpit.voice.core.inReverse
 import kotlin.concurrent.thread
 
 /**
@@ -49,7 +50,7 @@ class AppCloser(
         return when (val what = e.what) {
             CloseWhat.Back -> back(h, r)
             CloseWhat.Everything -> everything(h, say)
-            is CloseWhat.Screen -> if (h != null && h.inFront && OpenedApps.last == null) { h.openScreen("home"); say.screenClosed() } else current(h, say)
+            is CloseWhat.Screen -> if (h != null && h.inFront && OpenedApps.last == null) closeScreen(h, what.key, say) else current(h, say)
             is CloseWhat.App -> app(h, checkNotNull(e.pkg), e.label, say)
             else -> current(h, say)
         }
@@ -128,8 +129,21 @@ class AppCloser(
     }
 }
 
+private fun closeScreen(h: MegHost, key: String, say: CloseReplies) = when (h.cockpit(CockpitAct.CloseScreen(key))) {
+    is CockpitDid.Done -> say.screenClosed()
+    CockpitDid.InReverse -> inReverse(say.lang)
+    else -> say.notShowing()
+}
+
 /** Google Maps is guiding a route now, as its navigation notification says. */
 internal fun googleGuides(h: MegHost?): Boolean = (h?.mapsSight as? MapsSight.Live)?.own == false
+
+/** Closes something ([Effect.Close]) or works one of the cockpit's controls ([Effect.Cockpit]); what she says about it. */
+internal fun AppCloser.run(e: Effect, h: MegHost?, r: Replies, front: (String?) -> Boolean): String? = when (e) {
+    is Effect.Close -> close(e, r)
+    is Effect.Cockpit -> cockpitAct(h, e.act, r, front)
+    else -> null
+}
 
 /** One of the cockpit's own controls ([Effect.Cockpit]); what it shows comes to the front with Cockpit when that is behind another app. */
 internal fun cockpitAct(h: MegHost?, act: CockpitAct, r: Replies, front: (String?) -> Boolean): String {

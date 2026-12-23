@@ -303,4 +303,105 @@ class OpenNavTest {
         n.navigateTo("Indiranagar")
         assertTrue(asked.first(), asked.first().contains("viewbox=77.1245"))       // searched around Koramangala, not the old fix
     }
+
+    // ---- item 1: "take me home" really goes home ----
+
+    private val home = Destination("Koramangala 5th Block", "Bengaluru", LatLon(12.9352, 77.6245))
+
+    @Test fun aSavedHomeIsDrivenToWithNoSearch() = runTest {
+        known = LatLon(12.9756, 77.6066)
+        val n = nav()
+        n.save(dev.kuntal.cockpit.data.SavedKind.Home, home)
+        val routed = mutableListOf<Boolean>()
+        var place: Destination? = null
+        n.navigateTo("home", routed = { routed += it }) { place = it }
+        assertEquals(home, place)
+        assertEquals(listOf(true), routed)
+        assertEquals(home, (n.state.value as NavState.Guiding).route.to)
+        assertTrue("no place search for the word: $asked", asked.none { it.contains("nominatim") })
+        assertTrue("routed to Home's exact position: ${asked.single()}", asked.single().contains("77.624500,12.935200"))
+    }
+
+    @Test fun noHomeSavedMeansNoSearchAndNoRoute() = runTest {
+        known = LatLon(12.9756, 77.6066)
+        val n = nav()
+        val routed = mutableListOf<Boolean>()
+        n.navigateTo("office", routed = { routed += it })
+        assertEquals(listOf(false), routed)
+        assertTrue(asked.toString(), asked.isEmpty())
+        assertEquals(NavState.Idle, n.state.value)
+        // a shop with the word in its name is still looked up as a name
+        n.navigateTo("Home Centre")
+        assertTrue(asked.toString(), asked.first().contains("nominatim") && asked.first().contains("Home"))
+    }
+
+    @Test fun savedPlacesSurviveARestartAndADamagedLineIsDropped() = runTest {
+        val n = nav()
+        n.save(dev.kuntal.cockpit.data.SavedKind.Home, home)
+        n.save(dev.kuntal.cockpit.data.SavedKind.Work, home.copy(name = "Office"))
+        assertEquals(home, nav().saved.value.home)                                   // a new navigator over the same storage
+        prefs.edit().putString("nav.saved.work", "Office\tno position").commit()
+        val after = nav().saved.value
+        assertEquals(home, after.home)
+        assertEquals("the damaged line reads as not saved", null, after.work)
+        n.save(dev.kuntal.cockpit.data.SavedKind.Home, null)                         // removed
+        assertEquals(null, nav().saved.value.home)
+    }
+
+    // ---- drive findings 4 and 13, guard G-13: the ends nobody taps ----
+
+    private val held = mutableListOf<Boolean>()
+
+    private fun TestScope.navWithGps(): OpenNav {
+        val d = UnconfinedTestDispatcher(testScheduler)
+        return OpenNav(
+            OpenRoute { url -> asked += url; answer(url) }, prefs, fixes,
+            kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + d), d, { now }, { wall }, { held += it },
+        ) { known }
+    }
+
+    @Test fun aDriveLeftOpenWhenParkedEndsItselfAndTheGpsRests() = runTest {
+        val n = navWithGps()
+        fixes.value = start
+        n.go(to)
+        assertTrue(n.state.value is NavState.Guiding)
+        fixes.value = start.copy(speedMps = 0f)                                     // parked a street short, End never tapped
+        testScheduler.advanceTimeBy(39 * 60_000L)
+        assertTrue("not yet: a long jam is still a drive", n.state.value is NavState.Guiding)
+        testScheduler.advanceTimeBy(2 * 60_000L)
+        assertEquals(NavState.Idle, n.state.value)
+        assertEquals(false, held.last())
+        assertTrue("forgotten, so a restart does not bring it back", !prefs.contains("nav.to"))
+    }
+
+    @Test fun movingKeepsTheDriveOn() = runTest {
+        val n = navWithGps()
+        fixes.value = start
+        n.go(to)
+        repeat(6) { i -> testScheduler.advanceTimeBy(20 * 60_000L); fixes.value = start.copy(lat = 12.9756 + i * 1e-5, speedMps = 12f) }
+        assertTrue("two hours of driving: ${n.state.value}", n.state.value is NavState.Guiding)
+    }
+
+    @Test fun withNoInternetTheRouterIsAskedLessAndLessThenNotAtAll() = runTest {
+        answer = { null }
+        val n = navWithGps()
+        fixes.value = start
+        n.go(to)
+        // six hours parked with a fix every second minute, no internet: the guard counted 1,029 requests before
+        repeat(180) { i -> now += 120_000; testScheduler.advanceTimeBy(120_000); fixes.value = start.copy(lat = 12.9756 + (i % 2) * 1e-6, speedMps = 0f) }
+        assertTrue("asked ${asked.size} times", asked.size <= 12)
+        assertEquals(NavState.Idle, n.state.value)
+        assertEquals(false, held.last())
+    }
+
+    @Test fun afterArrivingTheGpsRestsWithNoFurtherFix() = runTest {
+        val n = navWithGps()
+        fixes.value = start
+        n.go(to)
+        fixes.value = GeoFix(12.97192, 77.64118)
+        assertEquals(NavState.Arrived(to), n.state.value)
+        testScheduler.advanceTimeBy(61_000)                                          // underground: no fix comes
+        assertEquals(NavState.Idle, n.state.value)
+        assertEquals(false, held.last())
+    }
 }

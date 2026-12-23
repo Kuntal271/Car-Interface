@@ -61,7 +61,8 @@ object ServicePhrases {
         val words = s.split(' ')
         if (words.first() in ASKING || words.none { it in DONE_WORDS } || words.any { it in NOT_DONE }) return null
         val item = ITEM_WORDS.entries.firstOrNull { (_, names) -> names.any { n -> containsPhrase(s, n) } }?.key ?: return null
-        return MegCommand.MarkServiced(item)
+        // with a date said ("last month", "in October") it is recorded on that day; ServiceDateTalk reads it
+        return ServiceDateTalk.said(s)?.let { MarkServicedOn(item, it) } ?: MegCommand.MarkServiced(item)
     }
 
     private fun containsPhrase(s: String, p: String) = " $s ".contains(" $p ")
@@ -79,6 +80,8 @@ object ServicePhrases {
     private val NOT_DONE = setOf(
         "when", "due", "kab", "should", "need", "needs", "remind", "kya", "you", "puncture", "punctured", "flat", "find", "nearest",
         "shop", "where", "how", "what", "why",
+        // not done; done on another day is read with its date (ServiceDateTalk)
+        "nahi", "nahin", "not", "don", "didn",
     )
     /** First words of a question ("did I get the oil changed", "is the oil done"). "Had" stays a report: "had the brakes checked". */
     private val ASKING = setOf("did", "do", "does", "is", "are", "was", "were", "have", "has", "can", "could", "will", "would", "shall")

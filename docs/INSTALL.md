@@ -119,6 +119,24 @@ needed), then reboot:
 Without them, or when the system refuses the window for any reason, the apps open full screen. To undo: set both values back to 0 and
 reboot.
 
+**Nothing floats over Cockpit.** Every app and system page Cockpit opens (a dock or Home shortcut, Wi-Fi and Bluetooth from the quick
+panel, a route or a call Meg hands over, an access page) asks for full screen, so one last used in a pop-up does not come back floating
+over Cockpit. Only the window you switched on above, and side by side, are windows.
+
+**Switch off picture-in-picture for YouTube and Maps.** When you go back to Cockpit, YouTube (a video playing) and Google Maps (while
+navigating) shrink into a small picture-in-picture window that stays on top of Cockpit and of Meg. Cockpit cannot close it. Switch it
+off once per app:
+
+- On the unit or phone: Settings -> Apps -> (the three-dot menu or "Special access") -> Picture-in-picture -> YouTube: off, Maps: off.
+  On a Samsung phone: Settings -> Apps -> the sort/filter icon or the three dots -> Special access -> Picture-in-picture.
+- In YouTube itself: Settings -> General -> Picture-in-picture: off. In Maps: Settings -> Navigation settings -> Picture-in-picture: off.
+- Over adb (no root), the same switches:
+
+      adb shell appops set com.google.android.youtube PICTURE_IN_PICTURE ignore
+      adb shell appops set com.google.android.apps.maps PICTURE_IN_PICTURE ignore
+
+  `allow` instead of `ignore` turns it back on.
+
 The Media screen also shows:
 
 - **Video**: brings YouTube Music to the front (in the window when that is on). Switch Song / Video there; another app's
@@ -255,7 +273,7 @@ On the phone: open the APK, allow installs from that app when asked, install (Pl
 choose to install anyway). First start: allow the microphone, contacts and phone (Meg), and notifications (her mic notification).
 
 - **Meg**: tap **Meg** in the status bar and speak, or say "Hey Meg" once her wake-word model (about 40 MB) has downloaded on the
-  first start (needs internet once). She uses the phone's own speech recognition and voice.
+  first start (needs internet once). She uses the phone's own speech recognition; Settings → Wake phrases → Hearing → Best uses ElevenLabs instead (docs/SPEECH.md).
 - **"Hey Meg" not waking her?** Settings → Meg → "Hey Meg" shows what the listener is doing (downloading the model, microphone
   held by another app, listening), a live microphone level, and the words it last heard, with "Try again".
 - What she does on a phone is real: "call Aarav" calls from your contacts, "navigate to the airport" opens Google Maps, volume

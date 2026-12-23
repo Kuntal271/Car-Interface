@@ -133,6 +133,7 @@ class MonkeyTest {
         m.phase("settings")
         m.act("open Settings") { m.start("Settings") }
         Forms.settings(m, n * FORM_FACTOR)
+        m.act("typed") { check(m.typed > 0) { "the form monkey never reached a text field: its coordinates are stale (Forms.kt)" } }
         m.probeOutOfReverse("settings")
     }
 

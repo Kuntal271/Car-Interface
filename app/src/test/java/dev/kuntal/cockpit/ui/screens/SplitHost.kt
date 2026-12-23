@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.getOrNull
 import dev.kuntal.cockpit.data.Destination
 import dev.kuntal.cockpit.data.GeoFix
 import dev.kuntal.cockpit.data.LatLon
@@ -42,6 +43,11 @@ class FakeNav : Navigator {
     override fun go(place: Destination) { calls += "go:${place.name}" }
     override fun stop() { calls += "stop"; state.value = NavState.Idle }
     override fun retry() { calls += "retry" }
+    override val saved = MutableStateFlow(dev.kuntal.cockpit.data.SavedPlaces())
+    override fun save(kind: dev.kuntal.cockpit.data.SavedKind, place: Destination?) {
+        calls += "save:${kind.label}:${place?.name}"
+        saved.value = saved.value.with(kind, place)
+    }
 }
 
 /**
@@ -68,10 +74,14 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
     var started = 0
     var stopped = 0
     val night = mutableStateOf(false)
+    /** The speed the shell reads (team maps' item 3); [speedChanged] tells the map a new one came, as a GPS fix does. */
+    @Volatile var speed = dev.kuntal.cockpit.data.SpeedRead(null, dev.kuntal.cockpit.data.SpeedSource.NONE)
+    private val speedTicks = MutableStateFlow(0L)
+    fun speedChanged() { speedTicks.value = speedTicks.value + 1 }
     val map = SplitMap(
         fix, guide, MutableStateFlow(null), SketchMap,
         LocationAccess({ this.allowed }, { asked++ }, { started++; true }, { stopped++ }, { enabled }, { settingsOpened++ }),
-        nav, openMaps = { opened++ },
+        nav, openMaps = { opened++ }, speed = { speed }, speedChanges = speedTicks,
     )
     private val controller = run {
         // Compose caches its main-thread dispatcher, and with it the Choreographer of the first test that drew, in a ThreadLocal;
@@ -134,6 +144,23 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
      * Taps ([x], [y]) until [done] or a few tries are used: under a loaded JVM Robolectric's frames can lag a state change by more than
      * any fixed wait, and a driver would tap again too. The caller still asserts the outcome.
      */
+    /** What the screen says to a screen reader: the content descriptions on screen now. */
+    fun descriptions(): List<String> {
+        fun find(v: android.view.View): android.view.View? {
+            if (v.javaClass.name.endsWith("AndroidComposeView")) return v
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        val root = find(activity.window.decorView) as androidx.compose.ui.node.RootForTest
+        val out = mutableListOf<String>()
+        fun walk(n: androidx.compose.ui.semantics.SemanticsNode) {
+            n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.let { d -> out += d }
+            n.children.forEach(::walk)
+        }
+        walk(root.semanticsOwner.unmergedRootSemanticsNode)
+        return out
+    }
+
     fun tapUntil(x: Int, y: Int, done: () -> Boolean) {
         repeat(TRIES) { if (!done()) { idle(500); tap(x, y) } }
     }

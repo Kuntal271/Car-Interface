@@ -28,6 +28,8 @@ enum class HomeVital(val label: String) {
 enum class HomeLink(val label: String) {
     Trips("Trips"), Parking("Parking"), Diagnose("Diagnostics"), Sound("Sound"), DashCam("Dash cam"), Car("Car"), Media("Media"),
     Drive("Drive"), Apps("Apps"), Settings("Settings"), SideBySide("Side by side"), Phone("Phone"),
+    /** One tap drives to the place saved as Home / Work on Cockpit's map (the place search when none is saved). */
+    GoHome("Go home"), GoWork("Go to work"),
     ;
 
     /** Its words on Home: without [car] data (Cockpit Lite) the Diagnostics screen is the service dates alone. */
@@ -72,11 +74,19 @@ data class HomeLayout(
         val DEFAULT_TILES = listOf(HomeTile.Maps, HomeTile.Radio, HomeTile.Climate)
         val DEFAULT_LINKS = listOf(HomeLink.Trips, HomeLink.Parking, HomeLink.Diagnose, HomeLink.Sound, HomeLink.DashCam).map { it.name }
         val DEFAULT_VITALS = listOf(HomeVital.Coolant, HomeVital.EngineLoad)
-        /** Cockpit Lite's Home: what works with no car data. The right side is fixed there (speed, trip, mileage, service, drive score). */
+        /**
+         * Cockpit Lite's Home: what works with no car data. The right side is fixed there (speed, trip, mileage, service, drive score).
+         * The shortcuts are what the dock does not already have (Trips, Media, Phone and Settings are in Lite's dock): the service
+         * dates, and the apps a phone in India usually has. One that is missing says so ("Not installed") and its tap picks another.
+         */
         private val LITE = HomeLayout(
             tiles = listOf(HomeTile.Maps, HomeTile.SideBySide, HomeTile.LastTrip),
-            links = listOf(HomeLink.Trips, HomeLink.Diagnose, HomeLink.Media, HomeLink.Phone, HomeLink.Settings).map { it.name },
+            links = listOf(HomeLink.Diagnose.name, APP + YOUTUBE_MUSIC, APP + GOOGLE_MAPS, APP + YOUTUBE, APP + WHATSAPP),
         )
+        private const val YOUTUBE_MUSIC = "com.google.android.apps.youtube.music"
+        private const val GOOGLE_MAPS = "com.google.android.apps.maps"
+        private const val YOUTUBE = "com.google.android.youtube"
+        private const val WHATSAPP = "com.whatsapp"
         private val CAR = HomeLayout()
 
         /** The layout a new install has, and "Original layout" puts back. */
@@ -84,9 +94,18 @@ data class HomeLayout(
 
         private val PKG = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")
 
-        /** A shortcut id that Home can show: a [HomeLink] name, or [APP] + a well-formed package name. */
+        /**
+         * A shortcut id that Home can show: a [HomeLink] name, [APP] + a well-formed package name, or [CALL] + a contact's id on this
+         * unit (the id only: the name and number stay in the phone book, read when shown).
+         */
         fun validLink(id: String, car: Boolean = true): Boolean = HomeLink.choices(car).any { it.name == id } ||
-            (id.startsWith(APP) && id.length <= APP.length + MAX_PKG && PKG.matches(id.removePrefix(APP)))
+            (id.startsWith(APP) && id.length <= APP.length + MAX_PKG && PKG.matches(id.removePrefix(APP))) || callId(id) != null
+
+        const val CALL = "call:"
+        private val CONTACT_ID = Regex("[0-9]{1,18}")
+
+        /** The contact a "call:" shortcut rings, or null for any other id (or a damaged one). */
+        fun callId(id: String): Long? = id.takeIf { it.startsWith(CALL) }?.removePrefix(CALL)?.takeIf(CONTACT_ID::matches)?.toLongOrNull()
 
         fun parse(tiles: String?, links: String?, vitals: String?, car: Boolean = true): HomeLayout = HomeLayout(
             tiles = slots(tiles, defaultFor(car).tiles) { s -> HomeTile.choices(car).firstOrNull { it.name == s } },
@@ -145,16 +164,23 @@ object HomeTiles {
         }
     }
 
+    /** A mileage needs two fills: after the first one the tile says it was logged (not "No fill-ups yet") and what makes the figure. */
     fun mileage(stats: FuelStats?): Shortcut {
         val k = stats?.kmPerL ?: stats?.lastKmPerL
-        return if (k == null) Shortcut(Fmt.DASH, "km/L", "No fill-ups yet", "Log one in Trips")
-        else Shortcut(Fmt.dec(k, 1), "km/L", if (stats?.kmPerL != null) "Average" else "Last tank", "From ${stats?.fills ?: 0} fill-ups")
+        val fills = stats?.fills ?: 0
+        return when {
+            k != null -> Shortcut(Fmt.dec(k, 1), "km/L", if (stats?.kmPerL != null) "Average" else "Last tank", "From ${fillUps(fills)}")
+            fills > 0 -> Shortcut(Fmt.DASH, "km/L", "${fillUps(fills)} logged", "Next gives km/L")
+            else -> Shortcut(Fmt.DASH, "km/L", "No fill-ups yet", "Log one in Trips")
+        }
     }
 
-    fun lastTrip(t: TripRecord?, nowMs: Long, zone: java.time.ZoneId, u: SpeedUnit): Shortcut =
+    private fun fillUps(n: Int) = if (n == 1) "1 fill-up" else "$n fill-ups"
+
+    fun lastTrip(t: TripRecord?, nowMs: Long, zone: java.time.ZoneId, u: SpeedUnit, clock: ClockFormat = ClockFormat.H24): Shortcut =
         if (t == null) Shortcut(Fmt.DASH, if (u == SpeedUnit.KMH) "km" else "mi", "No trips yet", "Start driving")
         else Shortcut(
-            Fmt.distance(t.distanceKm, u), if (u == SpeedUnit.KMH) "km" else "mi", TripFmt.title(t.startMs, nowMs, zone),
+            Fmt.distance(t.distanceKm, u), if (u == SpeedUnit.KMH) "km" else "mi", TripFmt.title(t.startMs, nowMs, zone, clock),
             TripFmt.duration(t.durationSec) + " · " + Fmt.speed(t.avgKmh, u) + " " + Units.label(u),       // the average; "avg" did not fit the tile
         )
 

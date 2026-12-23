@@ -21,6 +21,7 @@ import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.ServiceLine
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.roundToInt
 
 /** What Meg knows about the car and the fuel log, built from the app's own state (docs/VOICE.md, "Car talk"). */
 object MegCar {
@@ -61,6 +62,20 @@ object MegCar {
         return true
     }
 
+    /**
+     * [item] done on [date] (or, with [expiry], insurance or PUC running out on it), by the Service panel's date or a date said to Meg.
+     * False (nothing recorded) while the clock is not set: "a month ago" and "never in the future" both need today.
+     */
+    fun markServicedOn(
+        data: CockpitData, item: String, date: LocalDate, odoKm: Int?, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault(),
+        expiry: Boolean = false,
+    ): Boolean {
+        if (!WallClock.plausible(now)) return false
+        val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        data.service.put(dev.kuntal.cockpit.data.ServiceDates.record(item, date, today, zone, odoKm, expiry))
+        return true
+    }
+
     /** False (nothing logged) while the unit's clock is not set yet. */
     fun log(data: CockpitData, litres: Double, rupees: Int?, odoKm: Int?, now: Long = System.currentTimeMillis()): Boolean {
         if (!WallClock.plausible(now)) return false
@@ -88,10 +103,24 @@ class CarHost(
     override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): Boolean = MegCar.log(data, litres, rupees, odoKm ?: canbox()?.odometerKm, now())
     override fun service() = MegCar.service(data, canbox()?.odometerKm, now())
     override fun markServiced(item: String): Boolean = MegCar.markServiced(data, item, canbox()?.odometerKm, now())
+    override fun markServicedOn(item: String, epochDay: Long): Boolean =
+        MegCar.markServicedOn(data, item, LocalDate.ofEpochDay(epochDay), canbox()?.odometerKm, now(), zone())
     override fun clockSet(): Boolean = WallClock.plausible(now())
     override fun drive() = dev.kuntal.cockpit.data.DriveScore.facts(data.trips.all(), now(), zone())
     override fun playing() = MegCar.playing(data)
     override fun playingFacts() = dev.kuntal.cockpit.data.MediaFacts.of(data.media)
+}
+
+/** Where the car was left when the last trip ended ([store]), and where the unit is now ([here]), for Meg (backlog item 10). */
+class ParkingHost(
+    private val store: dev.kuntal.cockpit.data.ParkedStore,
+    private val here: () -> dev.kuntal.cockpit.data.LatLon?,
+) : dev.kuntal.cockpit.voice.core.ParkedHost {
+    override fun parked(): dev.kuntal.cockpit.voice.core.ParkedFacts? = store.get()?.let { s ->
+        val m = here()?.takeIf { it.valid }?.let { dev.kuntal.cockpit.data.MapMath.distanceM(it, s.at).roundToInt() }
+        dev.kuntal.cockpit.voice.core.ParkedFacts(s.at.lat, s.at.lon, s.atMs, m)
+    }
+    override fun forgetParked(): Boolean = store.get()?.let { store.clear(); true } ?: false
 }
 
 /** The day the start-up service reminder was last given, so it comes at most once a day however often the app starts. */
@@ -165,7 +194,10 @@ object MegCockpit {
         val voice = dev.kuntal.cockpit.voice.core.CloudVoices.of(st.megVoice)?.name ?: "the phone's own voice"
         return "theme $theme; speed in ${dev.kuntal.cockpit.data.Units.label(st.speedUnit)}, temperature in " +
             "${dev.kuntal.cockpit.data.Units.label(st.tempUnit)}, pressure in ${dev.kuntal.cockpit.data.Units.label(st.pressureUnit)}; " +
-            "wake words: $wake; Meg's voice: $voice; chat ${if (st.megChat) "on" else "off"}." + if (st.carData) "" else NO_CAR
+            "wake words: $wake; Meg's voice: $voice; chat ${if (st.megChat) "on" else "off"}. " +
+            // every other setting, from the table she changes them with (PrefTable), and Home's layout
+            "Also: ${dev.kuntal.cockpit.voice.core.PrefPlan.facts(st)}; Home shows ${st.home.tiles.joinToString { it.label }} tiles, shortcuts " +
+            st.home.links.joinToString { it.removePrefix(dev.kuntal.cockpit.data.HomeLayout.APP) } + "." + if (st.carData) "" else NO_CAR
     }
 
     private fun gauges(v: dev.kuntal.cockpit.vehicle.VehicleSample, speed: dev.kuntal.cockpit.data.SpeedUnit, temp: dev.kuntal.cockpit.data.TempUnit): String =

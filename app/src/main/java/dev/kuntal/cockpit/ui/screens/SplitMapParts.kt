@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,6 +55,8 @@ import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.NetFail
 import dev.kuntal.cockpit.data.PlaceSearch
 import dev.kuntal.cockpit.data.RouteWords
+import dev.kuntal.cockpit.data.SavedKind
+import dev.kuntal.cockpit.data.SavedPlaces
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.Turn
 import dev.kuntal.cockpit.ui.components.Ic
@@ -167,19 +170,28 @@ private const val SPIN_SWEEP = 270f
 fun SearchPanel(nav: Navigator, fix: GeoFix?, askDestination: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val search by nav.search.collectAsStateWithLifecycle()
     val recents by nav.recents.collectAsStateWithLifecycle()
+    val saved by nav.saved.collectAsStateWithLifecycle()
+    // Choosing a place for Home or Work: a row then saves it instead of driving to it
+    var setting by rememberSaveable { mutableStateOf<SavedKind?>(null) }
     var query by rememberSaveable { mutableStateOf(search.query) }
     // A search started elsewhere (Meg, a retry) takes over the field, so its results show: a half-typed word left there would hide
     // them (results only show for the words in the field). The driver's own search is already the field's words and changes nothing.
     LaunchedEffect(search.query) { if (search.query.isNotEmpty() && search.query != query.trim()) query = search.query }
-    val driving = (fix?.speedMps ?: 0f) > TYPING_MPS
+    // the speed of a fix from before the basement ramp is not the speed now: an old fix does not lock the keyboard (drive finding 8)
+    val now by rememberElapsed()
+    val driving = (fix?.takeUnless { it.stale(now) }?.speedMps ?: 0f) > TYPING_MPS
     val keyboard = LocalSoftwareKeyboardController.current
     fun close() { keyboard?.hide(); nav.clearSearch(); onClose() }
     fun pick(d: Destination) { keyboard?.hide(); nav.go(d); onClose() }
+    fun tapRow(d: Destination) { val k = setting; if (k == null) pick(d) else { nav.save(k, d); setting = null } }
     Box(modifier.at(16, 16).size(CARD_W.dp, (H - 32).dp).card()) {
         SearchField(query, driving, { query = it }, { query = ""; nav.clearSearch() }) { keyboard?.hide(); nav.find(query) }
         RoundClose("Close search", ::close, Modifier.at(CARD_W - 20 - BTN, 24))
+        val k = setting
+        if (k == null) SavedRow(saved, ::pick) { setting = it }
+        else SettingBanner(k, saved[k] != null, { nav.save(k, null); setting = null }) { setting = null }
         AskMegRow(askDestination)
-        SearchBody(search, recents, query, fix, LIST_Y, ::pick) { nav.find(query) }
+        SearchBody(search, recents, query, fix, LIST_Y, ::tapRow) { nav.find(query) }
     }
 }
 
@@ -233,13 +245,59 @@ private fun RoundClose(label: String, onTap: () -> Unit, modifier: Modifier = Mo
 private fun AskMegRow(askDestination: () -> Unit) {
     val p = LocalPalette.current
     Row(
-        Modifier.at(20, 100).size((CARD_W - 40).dp, BTN.dp).pill(fill = p.accent.copy(alpha = .16f), border = p.accent.copy(alpha = .4f))
+        Modifier.at(20, MEG_Y).size((CARD_W - 40).dp, BTN.dp).pill(fill = p.accent.copy(alpha = .16f), border = p.accent.copy(alpha = .4f))
             .tap(askDestination).padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Ic.Mic, 24, p.cyan)
         Txt("Set destination with Meg", 20, 24, p.text, weight = FontWeight.SemiBold, maxLines = 1)
     }
+}
+
+/** Home and Work, one tap to drive there; "Set home" / "Set work" the first time; Edit beside a saved one (replace or remove). */
+@Composable
+private fun SavedRow(saved: SavedPlaces, go: (Destination) -> Unit, set: (SavedKind) -> Unit) {
+    SavedKind.entries.forEachIndexed { i, kind ->
+        val x = 20 + i * (HALF_W + 12)
+        val place = saved[kind]
+        if (place == null) {
+            PillBtn(x, SAVED_Y, HALF_W, "Set ${kind.label.lowercase()}", { set(kind) }, h = BTN, ic = Ic.Plus, size = 20)
+        } else {
+            SavedPill(kind, place, x) { go(place) }
+            PillBtn(x + HALF_W - EDIT_W, SAVED_Y, EDIT_W, "Edit", { set(kind) }, h = BTN, size = 18)
+        }
+    }
+}
+
+@Composable
+private fun SavedPill(kind: SavedKind, place: Destination, x: Int, onTap: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.at(x, SAVED_Y).size((HALF_W - EDIT_W - 8).dp, BTN.dp).pill(fill = p.s2, border = p.hair)
+            .tap(enabled = true, label = "Drive to ${kind.label}", onClick = onTap).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (kind == SavedKind.Home) Ic.Home else Ic.Flag, 22, p.cyan)
+        Column {
+            Txt(kind.label, 18, 21, p.text, weight = FontWeight.SemiBold, maxLines = 1)
+            Txt(place.name, 14, 17, p.dim, maxLines = 1)
+        }
+    }
+}
+
+/** Choosing a place for [kind]: what to do, Remove when one is saved, and Cancel. */
+@Composable
+private fun SettingBanner(kind: SavedKind, has: Boolean, remove: () -> Unit, cancel: () -> Unit) {
+    val p = LocalPalette.current
+    val buttons = if (has) 2 else 1
+    val textW = CARD_W - 40 - buttons * (BANNER_BTN_W + 12)
+    Txt(
+        "Tap a place below to save it as ${kind.label}", 19, 24, p.text,
+        Modifier.at(28, SAVED_Y + 4).width(textW.dp), weight = FontWeight.SemiBold, maxLines = 2,
+    )
+    var x = CARD_W - 20 - BANNER_BTN_W
+    PillBtn(x, SAVED_Y, BANNER_BTN_W, "Cancel", cancel, h = BTN, size = 19)
+    if (has) { x -= BANNER_BTN_W + 12; PillBtn(x, SAVED_Y, BANNER_BTN_W, "Remove", remove, h = BTN, size = 19) }
 }
 
 @Composable
@@ -299,7 +357,12 @@ private fun PlaceList(places: List<Destination>, fix: GeoFix?, y: Int, ic: Ic, p
 
 private const val TYPING_MPS = 2.8f          // ~10 km/h: a crawl in traffic still allows it, driving does not
 private const val MAX_QUERY = 120
-private const val MAX_ROWS = 5
-private const val LIST_Y = 172
+private const val MAX_ROWS = 4
+private const val SAVED_Y = 96
+private const val MEG_Y = 164
+private const val LIST_Y = 236
+private const val HALF_W = (CARD_W - 40 - 12) / 2
+private const val EDIT_W = 72
+private const val BANNER_BTN_W = 132
 private const val ROW_H = 72
 private const val ROW_PITCH = 80

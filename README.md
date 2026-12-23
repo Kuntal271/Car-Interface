@@ -83,8 +83,8 @@ file at the repository root, which the build compiles into the app:
 
     cp .env.example .env      # then fill in the values
     # OPENROUTER_API_KEY=   Meg's chat (OpenRouter)
-    # ELEVENLABS_API_KEY=   Meg's voice (ElevenLabs)
-    # DEEPGRAM_API_KEY=     reserved for speech recognition, not used yet
+    # ELEVENLABS_API_KEY=   Meg's voice, and her ears on "Best" (ElevenLabs)
+    # DEEPGRAM_API_KEY=     not used
 
 An environment variable of the same name overrides the file, which suits CI. A missing key isn't an error: commands still work,
 chat stays off, and she speaks with the phone's voice. Settings > Meg shows which keys the build has.

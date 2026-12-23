@@ -50,12 +50,14 @@ import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.Para
 import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.SettingRow
+import dev.kuntal.cockpit.ui.components.SettingToggle
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.pill
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
+import dev.kuntal.cockpit.voice.android.AppStarts
 
 /** What Android says about screen control's parts, read when the page opens and each time the driver comes back to it. */
 private data class Access(val inBuild: Boolean, val on: Boolean, val listenerInBuild: Boolean, val listenerOn: Boolean)
@@ -92,7 +94,7 @@ internal fun ScreenControlPage(s: Settings, set: ((Settings) -> Settings) -> Uni
     }
 }
 
-private fun open(ctx: Context, i: Intent) { runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+private fun open(ctx: Context, i: Intent) { AppStarts.start(ctx, i) }
 
 @Composable
 private fun Controls(s: Settings, set: ((Settings) -> Settings) -> Unit, a: Access, speed: SpeedSource, onChoose: () -> Unit) =
@@ -118,9 +120,8 @@ private fun Controls(s: Settings, set: ((Settings) -> Settings) -> Unit, a: Acce
         }
         y += ROW
     }
-    SettingRow(X, y, "Screen control", "Meg reads and operates other apps when you ask") {
-        Chips(listOf(true, false), s.screenControl, { if (it) "On" else "Off" }) { v -> set { it.copy(screenControl = v) } }
-    }
+    SettingToggle(X, y, "Screen control", s.screenControl, { set { it.copy(screenControl = !it.screenControl) } },
+        help = "Meg reads and operates other apps when you ask")
     y += ROW
     // Parked only goes by the car's speed: where it comes from is said under the switch (team maps' speed picker)
     val moving = if (s.screenWhileMoving) "She asks before anything final, moving or not" else speedLine(speed)

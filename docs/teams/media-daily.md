@@ -105,3 +105,48 @@ The tests run the real prompt chain (NavState -> NavPrompts -> NavVoice) and Meg
 
 Device-only: how YouTube Music really ducks on the S24 and the head unit, the timing on real speakers, and whether the head
 unit's audio routes USAGE_ASSISTANT and USAGE_ASSISTANCE_NAVIGATION_GUIDANCE the way the phone does.
+
+
+## Music that remembers, and louder with the road (backlog 12 and 8)
+
+| # | What the driver does | Device state | Test |
+|---|---|---|---|
+| 35 | Finds last night's searches after the car was switched off | new process, store on disk | `data/RecentSearchesTest` "five searches survive a new process, newest first" |
+| 36 | Takes one search off the list with its cross | after a restart too | `data/RecentSearchesTest` "the cross removes one, and it stays removed after a restart" |
+| 37 | Drags the song bar on Maps & music | YouTube Music playing | `ui/screens/SeekBarTest` "a drag of twenty moves sends one seek..." |
+| 38 | Touches the bar on a live radio stream | stream, no length | `ui/screens/SeekBarTest` "a live stream takes no seek..." |
+| 39 | "Louder with speed" on Low, drives at 95, stops at a light | adapter connected | `MusicVolumeTest` "on Low at 95 the music is two steps of 15 louder, and back exactly at the light" |
+| 40 | Turns the music down at speed | Low, at 95 | `data/LouderWithSpeedTest` "a change by the driver at speed is the new base, with no jump..." |
+| 41 | "Hey Meg, volume 8" at the light, then drives | Low | `data/LouderWithSpeedTest` "Meg's volume 8 at a standstill is the base the next boost starts from" |
+| 42 | A call, or Meg talking, at speed | Low | `data/LouderWithSpeedTest` "mute, a call or Meg speaking, the simulator and no speed reading change nothing" |
+| 43 | Starts the car with the volume left at the top | Start-up volume 12 | `MusicVolumeTest` "start-up volume lowers once per cold start and never raises" |
+
+Device-only: how the steps sound on the unit's amplifier and on the S24, and the GPS speed's lag at a light (Lite, and the phone
+without an adapter).
+
+
+## Thumbs on screen (state of the art: "like", chosen as the weakest music row against YouTube Music in Android Auto)
+
+| # | What the driver does | Device state | Test |
+|---|---|---|---|
+| 44 | Taps the thumbs up on Media or Maps & music, then again | YouTube Music playing, its toggle "Like" / "Undo like" | `source/MediaDailyTest` "the thumbs show what YouTube Music says, and the thumbs up tapped again takes the like off" |
+| 45 | Looks at a song liked earlier | the metadata's thumbs rating says liked | `source/MediaDailyTest` "a liked rating in the metadata lights the thumb too" |
+| 46 | Spotify plays | no thumbs offered | `source/MediaDailyTest` "Spotify without thumbs shows none" |
+
+The rule behind them, pure: `data/MediaHardeningTest` "YouTube Music's like toggle". Device-only: whether YouTube Music on the S24
+updates its toggle's label at once after a tap (the thumb lights when it does, not before).
+
+
+## Press play once, hear music (backlog 23), and "what's playing" in the real app
+
+| # | What the driver does | Device state | Test |
+|---|---|---|---|
+| 47 | "What's playing", "ye kaunsa gaana hai" (paused), "which app is this", "who sings this" | the real app, YouTube Music / Spotify sessions | `daily/DailyWhatsPlayingTest` |
+| 48 | "What's playing" before notification access | access off, a song plays | `daily/DailyWhatsPlayingTest` "withoutAccessSheSaysWhyAndNamesNoSong" |
+| 49 | "Play music", YouTube Music paused | session there | `daily/DailyPressPlayTest` "playingIsSaidOnceTheMusicIsHeard" |
+| 50 | "Gaana chalao", no session, nothing wakes in 5 s | access off, YouTube Music installed | `daily/DailyPressPlayTest` "silenceForFiveSecondsOpensYouTubeMusicAndSheSaysSo" |
+| 51 | "Play", nothing wakes, no YouTube Music | access off | `daily/DailyPressPlayTest` "withoutYouTubeMusicSheSaysNothingStarted" |
+| 52 | "Pause" while only Meg's own voice is sounding | no session | `source/MediaDailyTest` "Meg's own voice is not music..." |
+
+The rule, pure: `data/PlayWatchTest`. Device-only: how fast YouTube Music on the S24 starts after a media key (the 5 s limit is
+generous for a warm app; a cold start of YouTube Music may need longer).

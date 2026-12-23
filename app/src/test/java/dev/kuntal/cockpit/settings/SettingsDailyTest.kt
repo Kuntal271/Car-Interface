@@ -231,6 +231,27 @@ class SettingsDailyTest {
         assertTrue("the line under the chips says what she uses: $text", "Speaking with the phone's own voice" in text)
     }
 
+    /** Asked for the page again after a tap on another one (architect, health 6). */
+    @Test fun samePageTwice() {
+        open("Home")
+        say("open wake phrases"); settle { "“Hey girl”" in text }
+        assertTrue("first time", "“Hey girl”" in text)
+        Meg.get(app).cancel(); m!!.idle(400)
+        m!!.tapDesign(200f, 120f); m!!.idle(400)                       // Display
+        assertFalse("on Display now", "“Hey girl”" in text)
+        val s = say("open wake phrases")
+        settle { "“Hey girl”" in text }
+        assertTrue("she said '$s'", "“Hey girl”" in text)
+    }
+
+    /** "What's playing?" needs the player's facts from the app's own host (architect, health 1). */
+    @Test fun whatIsPlaying() {
+        store.update { it.copy(demoData = true) }
+        open("Home")
+        val host = Meg.get(app).host!!
+        assertTrue("the app's host hands on the player's facts", host.playingFacts() != null)
+    }
+
     private companion object {
         const val FIRST_TILE_X = 112f
         const val FIRST_TILE_Y = 222f

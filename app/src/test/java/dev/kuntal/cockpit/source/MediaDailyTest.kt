@@ -59,8 +59,12 @@ class MediaDailyTest {
     private val audio get() = shadowOf(ctx.getSystemService(AudioManager::class.java))
     private fun access(granted: Boolean) = notifications.setNotificationListenerAccessGranted(listener, granted)
 
-    @Before fun clean() { ShadowMediaSessionManager.reset(); access(true); audio.setIsMusicActive(false); audio.clearDispatchedMediaKeyEvents() }
-    @After fun quiet() { audio.setIsMusicActive(false) }
+    @Before fun clean() { ShadowMediaSessionManager.reset(); access(true); sounds(); audio.clearDispatchedMediaKeyEvents() }
+    @After fun quiet() { sounds() }
+
+    /** What is playing on the unit now, by audio usage (a player's music is USAGE_MEDIA; Meg's voice USAGE_ASSISTANT). */
+    private fun sounds(vararg usage: Int) =
+        audio.setActivePlaybackConfigurationsFor(usage.map { android.media.AudioAttributes.Builder().setUsage(it).build() })
 
     private fun ytm(meta: MediaMetadata? = YtmFixtures.song(), state: PlaybackState? = YtmFixtures.state()) =
         FakePlayer.of(ctx, YtmFixtures.YTM, meta, state)
@@ -248,9 +252,17 @@ class MediaDailyTest {
         access(false)
         val m = source(ytm())
         assertTrue(m.needsAccess); assertNull(m.state.value)
-        audio.setIsMusicActive(true)
+        sounds(android.media.AudioAttributes.USAGE_MEDIA)
         assertTrue(say("pause", m)); assertTrue(say("next song", m))
         assertEquals(listOf(KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_NEXT), keys())
+    }
+
+    @Test fun `Meg's own voice is not music, so a pause to nobody is still not claimed`() = runTest {
+        access(false)
+        val m = source()
+        sounds(android.media.AudioAttributes.USAGE_ASSISTANT, android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+        assertFalse(say("pause", m))
+        assertTrue(keys().isEmpty())
     }
 
     @Test fun `access not given, nothing playing, play goes out as a media key, which resumes the app that played last`() = runTest {
@@ -266,7 +278,7 @@ class MediaDailyTest {
         assertTrue(say("pause", m))
         access(false); m.onForeground(); runCurrent()
         assertTrue(m.needsAccess); assertNull("the old player is not shown any more", m.state.value)
-        audio.setIsMusicActive(true)
+        sounds(android.media.AudioAttributes.USAGE_MEDIA)
         assertTrue(say("next song", m))
         assertEquals(listOf("pause"), p.transport)
         assertEquals(listOf(KeyEvent.KEYCODE_MEDIA_NEXT), keys())
@@ -356,6 +368,41 @@ class MediaDailyTest {
     @Test fun `nothing playing at all, in Hinglish`() = runTest {
         val m = source()
         assertEquals("Abhi kuch nahi chal raha.", asked("ye kaunsa gaana hai", m))
+    }
+
+    // ---- thumbs on screen (journeys 44-46) ----------------------------------------------------------------------------------
+
+    @Test fun `the thumbs show what YouTube Music says, and the thumbs up tapped again takes the like off`() = runTest {
+        val p = ytm()
+        val m = source(p)
+        assertTrue(m.state.value!!.canLike); assertFalse(m.state.value!!.liked)
+        assertTrue(m.like(true))
+        // YouTube Music answers: its toggle now reads "Undo like" (the controller first, then the callback, as on the phone)
+        val liked = YtmFixtures.state(custom = YtmFixtures.thumbs(liked = true))
+        shadowOf(p.controller).setPlaybackState(liked)
+        callbackOf(p).onPlaybackStateChanged(liked)
+        assertTrue("lit because the player says so", m.state.value!!.liked)
+        assertTrue(m.unlike())
+        val sent = p.sent("sendCustomAction").map { it.second.filterIsInstance<String>().first { s -> s.contains("thumb") } }
+        assertEquals("one like, then the same toggle to undo it", listOf("thumbs_up_action", "thumbs_up_action"), sent)
+    }
+
+    @Test fun `a liked rating in the metadata lights the thumb too`() = runTest {
+        val meta = android.media.MediaMetadata.Builder(YtmFixtures.song())
+            .putRating(android.media.MediaMetadata.METADATA_KEY_USER_RATING, android.media.Rating.newThumbRating(true)).build()
+        val m = source(ytm(meta = meta, state = YtmFixtures.state(custom = emptyList())))
+        assertTrue(m.state.value!!.liked)
+        assertTrue("YouTube Music takes thumb ratings", m.state.value!!.canLike)
+    }
+
+    @Test fun `Spotify without thumbs shows none`() = runTest {
+        val sp = FakePlayer.of(
+            ctx, YtmFixtures.SPOTIFY, YtmFixtures.spotifySong(), YtmFixtures.state(actions = YtmFixtures.SPOTIFY_ACTIONS, custom = emptyList()),
+            ratingType = android.media.Rating.RATING_NONE,
+        )
+        val m = source(sp)
+        assertFalse(m.state.value!!.canLike)
+        assertFalse(m.unlike())
     }
 
     private fun callbackOf(p: FakePlayer) = shadowOf(p.controller).callbacks.single()

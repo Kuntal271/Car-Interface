@@ -100,7 +100,7 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
         }
         TxtR("Tap to wake", 22, 26, p.text.copy(alpha = .9f), 1190, 68, 300)
         val hasCanbox by remember { derivedStateOf { canbox.value != null } }
-        if (hasCanbox) DemoMark(90, 556)          // outside temperature and doors come from the mock Canbox
+        if (hasCanbox) DemoMark(90, 66)          // outside temperature and doors come from the mock Canbox
 
         // the strip of four facts
         Box(Modifier.at(90, 600).size(1100.dp, 1.dp).background(p.hair))
@@ -232,6 +232,8 @@ fun BootScreen(onDone: () -> Unit) {
             val f = BootAnim.loadBar(t.longValue)
             if (f > 0f) drawRoundRect(p.cyan, size = Size(size.width * f, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(r))
         }
-        Txt("Starting vehicle services", 20, 24, p.dim, Modifier.at(0, 598).width(1280.dp), align = TextAlign.Center)
+        // Cockpit Lite reads nothing from the car: its splash promised vehicle services all the same
+        val starting = if (LocalSettings.current.carData) "Starting vehicle services" else "Starting up"
+        Txt(starting, 20, 24, p.dim, Modifier.at(0, 598).width(1280.dp), align = TextAlign.Center)
     }
 }

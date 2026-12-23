@@ -38,12 +38,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 @Composable
 internal fun MusicSide(media: MediaSource?, grantAccess: () -> Unit, openMusic: () -> Unit, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize()) {
     val p = LocalPalette.current
-    Row(Modifier.at(28, 26), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Ic.Music, 22, p.dim)
-        Txt("YouTube Music", 19, 23, p.dim, weight = FontWeight.SemiBold)
-    }
     val none = remember { MutableStateFlow<MediaState?>(null) }
     val st = (media?.state ?: none).collectAsStateWithLifecycle()
+    // headed by the app that really plays (Spotify is not "YouTube Music"); YouTube Music while nothing plays, since that is what
+    // the card's button opens
+    val source by remember { derivedStateOf { st.value?.takeIf { it.track != null }?.source ?: "YouTube Music" } }
+    Row(Modifier.at(28, 26), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Ic.Music, 22, p.dim)
+        Txt(source, 19, 23, p.dim, weight = FontWeight.SemiBold)
+    }
     val hasTrack by remember { derivedStateOf { st.value?.track != null } }
     val noAccess = remember { MutableStateFlow(false) }
     val access by (media?.accessNeeded ?: noAccess).collectAsStateWithLifecycle()
@@ -56,30 +59,51 @@ internal fun MusicSide(media: MediaSource?, grantAccess: () -> Unit, openMusic: 
         PillBtn(28, 390, 328, "Allow access", grantAccess, ic = Ic.Key, primary = true)
         return@Box
     }
+    // This build cannot see other players (the phone demo without the listener): music may well be playing, so it never says
+    // "Nothing playing"; the keys still reach the player that played last.
+    if (media != null && !hasTrack && media.sessionsUnavailable) {
+        Txt("Music controls", 40, 46, p.text, Modifier.at(28, 210).width(328.dp), CockpitFonts.Condensed, FontWeight.SemiBold)
+        Txt(
+            "This version can't show what plays. These reach the app that played last.", 19, 24, p.dim,
+            Modifier.at(28, 266).width(328.dp), maxLines = 2,
+        )
+        KeyTransport(media)
+        return@Box
+    }
     if (media == null || !hasTrack) {
         Txt("Nothing playing", 40, 46, p.text, Modifier.at(28, 220).width(328.dp), CockpitFonts.Condensed, FontWeight.SemiBold)
         Txt("Start a song in YouTube Music and it shows up here.", 19, 24, p.dim, Modifier.at(28, 276).width(328.dp), maxLines = 2)
         PillBtn(28, 352, 328, "Open YouTube Music", openMusic, ic = Ic.Music, primary = true)
         return@Box
     }
-    Track(st)
+    Track(media, st)
     Transport(media, st)
+    SplitThumbs(media, st)
     UpNext(st)
 }
 
 @Composable
-private fun Track(st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
+private fun Track(media: MediaSource, st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
-    Box(Modifier.at(28, 86).size(328.dp, 144.dp), contentAlignment = Alignment.BottomStart) {
+    // the cover sent with this song (the placeholder without one, never the last song's), the title beside it: three lines of the
+    // title end above the artist, and nothing reaches the buttons below
+    Cover(st, Modifier.at(28, 86).size(COVER.dp), corner = 14)
+    Box(Modifier.at(TITLE_X, 86).size(TITLE_W.dp, 144.dp), contentAlignment = Alignment.BottomStart) {
         val title by remember { derivedStateOf { st.value?.track?.title.orEmpty() } }
-        Txt(title, 44, 46, p.text, Modifier.width(328.dp), cond, FontWeight.SemiBold, maxLines = 3)
+        Txt(title, 32, 34, p.text, Modifier.width(TITLE_W.dp), cond, FontWeight.SemiBold, maxLines = 3)
     }
     LiveTxt({ st.value?.track?.artist.orEmpty() }, 24, 28, p.dim, Modifier.at(28, 236).width(328.dp), cond, FontWeight.SemiBold)
-    SegSlider(28, 292, 328, 10, 30, frac = { st.value?.progress?.toFloat() ?: 0f })
-    LiveTxt({ MediaFmt.clock(st.value?.positionSec ?: 0) }, 19, 23, p.dim, Modifier.at(28, 314), cond, tnum = true)
+    // a drag sends one seek once the finger rests; a live stream takes none (MediaParts.kt)
+    val bar = rememberSeekBar(media, st)
+    SegSlider(28, 292, 328, 10, 30, frac = bar.frac, onFrac = bar.onFrac)
+    // a live stream has no length: no "0:00 of 0:00", only "Live"
     LiveTxt(
-        { MediaFmt.clock(st.value?.track?.durationSec ?: 0) }, 19, 23, p.dim, Modifier.at(206, 314).width(150.dp), cond,
+        { st.value?.takeIf { (it.track?.durationSec ?: 0) > 0 }?.let { MediaFmt.clock(it.positionSec) }.orEmpty() }, 19, 23, p.dim,
+        Modifier.at(28, 314), cond, tnum = true,
+    )
+    LiveTxt(
+        { st.value?.track?.durationSec?.takeIf { it > 0 }?.let(MediaFmt::clock) ?: "Live" }, 19, 23, p.dim, Modifier.at(206, 314).width(150.dp), cond,
         align = TextAlign.End, tnum = true,
     )
 }
@@ -95,6 +119,30 @@ private fun Transport(media: MediaSource, st: State<MediaState?>) = Box(Modifier
     Box(Modifier.at(260, BTN_Y).size(BTN_W.dp, BTN_H.dp).roundBtn().tap { media.next() }) { Icon(Ic.Next, 32, p.text, Modifier.at(32, 28)) }
 }
 
+/** Thumbs up and down in the card's head, right of the player's name: only while the player takes them for this song. */
+@Composable
+private fun SplitThumbs(media: MediaSource, st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    val can by remember { derivedStateOf { st.value?.canLike == true } }
+    if (!can) return@Box
+    val liked by remember { derivedStateOf { st.value?.liked == true } }
+    Box(Modifier.at(244, 12).size(56.dp).tap { if (liked) media.unlike() else media.like(true) }, contentAlignment = Alignment.Center) {
+        Icon(Ic.ThumbUp, 26, if (liked) p.accent else p.dim)
+    }
+    Box(Modifier.at(300, 12).size(56.dp).tap { media.like(false) }, contentAlignment = Alignment.Center) { Icon(Ic.ThumbDown, 26, p.dim) }
+}
+
+/** Previous, play / pause and next as media keys, for when no session can be read: one play / pause key, the state is unknown. */
+@Composable
+private fun KeyTransport(media: MediaSource) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    Box(Modifier.at(28, BTN_Y).size(BTN_W.dp, BTN_H.dp).roundBtn().tap { media.prev() }) { Icon(Ic.Prev, 32, p.text, Modifier.at(32, 28)) }
+    Box(Modifier.at(144, BTN_Y).size(BTN_W.dp, BTN_H.dp).roundBtn(primary = true).tap { media.playPause() }) {
+        Icon(Ic.Play, 30, p.onAccent, Modifier.at(18, 29)); Icon(Ic.Pause, 30, p.onAccent, Modifier.at(48, 29))
+    }
+    Box(Modifier.at(260, BTN_Y).size(BTN_W.dp, BTN_H.dp).roundBtn().tap { media.next() }) { Icon(Ic.Next, 32, p.text, Modifier.at(32, 28)) }
+}
+
 @Composable
 private fun UpNext(st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
@@ -105,6 +153,9 @@ private fun UpNext(st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
     Txt(n.artist, 19, 23, p.dim, Modifier.at(28, 578).width(328.dp), maxLines = 1)
 }
 
+private const val COVER = 120
+private const val TITLE_X = 164
+private const val TITLE_W = 192
 private const val BTN_Y = 392
 private const val BTN_W = 96
 private const val BTN_H = 88

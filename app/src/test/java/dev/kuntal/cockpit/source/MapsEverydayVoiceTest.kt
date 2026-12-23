@@ -113,7 +113,8 @@ class MapsEverydayVoiceTest {
     }
 
     /** Lets the network answer everything asked so far. */
-    private fun network() { scheduler.advanceUntilIdle(); idle() }
+    // runCurrent, not advanceUntilIdle: that would also jump the map's own timers (a forgotten drive ends after 40 minutes)
+    private fun network() { scheduler.runCurrent(); idle() }
 
     // ---- Meg, with fake ears, voice and wake word ----
 
@@ -458,6 +459,65 @@ class MapsEverydayVoiceTest {
         assertEquals("Route to Kempegowda International Airport is ready",
             notices.single().extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString())
         assertNotClaimed(reply)
+    }
+
+    /** Meg closed while the map looked the place up (meg's cancel): the look-up stops and its late answer reaches nobody. */
+    @Test fun anAbandonedLookUpStopsAndItsAnswerReachesNobody() {
+        inBengaluru()
+        val answers = mutableListOf<Boolean>()
+        assertTrue(navigator.navigate("Indiranagar") { answers += it })
+        navigator.abandon()
+        network()                                            // the network answers after all
+        assertEquals("no answer, so no Google Maps and no line from her", emptyList<Boolean>(), answers)
+        assertEquals(NavState.Idle, state)
+        assertEquals("the GPS held for the look-up rests", false, gpsHeld.last())
+        // a drive already under way is not ended by abandoning a later look-up
+        say("navigate to Koramangala")
+        assertEquals("Koramangala", guidingTo())
+        navigator.navigate("Whitefield") { answers += it }
+        navigator.abandon()
+        network()
+        assertEquals("Koramangala", guidingTo())
+        assertTrue(answers.isEmpty())
+    }
+
+    // ---- item 1: "take me home" really goes home ----
+
+    private val flat = dev.kuntal.cockpit.data.Destination("Koramangala 5th Block", "Bengaluru", LatLon(12.9352, 77.6245))
+
+    @Test fun takeMeHomeWithHomeSavedDrivesThereWithNoSearch() {
+        inBengaluru()
+        nav.save(dev.kuntal.cockpit.data.SavedKind.Home, flat)
+        val reply = say("hey meg umm take me home please", byVoice = true)
+        assertEquals("Koramangala 5th Block", guidingTo())
+        assertEquals("Starting navigation to Home.", reply)
+        assertTrue("no search for the word home: $asked", asked.none { it.startsWith(OpenRoute.NOMINATIM) })
+    }
+
+    @Test fun officeChaloWithWorkSavedDrivesThere() {
+        inBengaluru()
+        nav.save(dev.kuntal.cockpit.data.SavedKind.Work, flat.copy(name = "Manyata Tech Park", at = LatLon(13.0450, 77.6200)))
+        say("office chalo")
+        assertEquals("Manyata Tech Park", guidingTo())
+        assertTrue(asked.toString(), asked.none { it.startsWith(OpenRoute.NOMINATIM) })
+    }
+
+    @Test fun gharChaloWithNoHomeSavedGoesToGoogleMapsAndSaysWhereToSaveIt() {
+        inBengaluru()
+        val reply = say("ghar chalo")
+        assertEquals(
+            "Ghar abhi humare map pe save nahi hai, isliye Google Maps le chalega. Save karne ke liye map ki search mein Set home dabaiye.",
+            reply,
+        )
+        assertTrue("nothing searched, nothing routed: $asked", asked.isEmpty())
+        assertEquals(NavState.Idle, state)
+    }
+
+    @Test fun navigateToHomeCentreIsStillAShopSearch() {
+        inBengaluru()
+        nav.save(dev.kuntal.cockpit.data.SavedKind.Home, flat)
+        say("navigate to Home Centre")
+        assertTrue(asked.toString(), asked.first().startsWith(OpenRoute.NOMINATIM))
     }
 
     @Test fun airplaneModeNavigateToIndiranagarNeverSaysStartingNavigation() {

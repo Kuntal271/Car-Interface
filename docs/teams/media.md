@@ -193,7 +193,107 @@ Gradle's unit-test task and lint cannot run here (Maven Central 429 on the Robol
 from me; the lead runs it. Every pure test was run with JUnit's own runner: 1,056 ran, 1,047 passed. The 9 failures are
 `PaletteContrastTest`, which needs Compose on that hand-made classpath and is not touched here.
 
+## Backlog item 12: music that remembers, and a cover beside the map
+
+- **Recent searches survive a restart.** `data/RecentSearches.kt` writes the last five searches to the app's private preferences
+  (`source/PrefsRecentStore`) on every change and reads them back cleaned: blank, repeated, control-character and overlong lines
+  go. A store that throws keeps them in memory. Each row has a cross (64 px) that removes it for good.
+- **Maps & music shows the cover.** The cover moved to `ui/screens/MediaParts.kt` (`Cover`), so Media and the split screen draw it
+  by the same rules: the cover sent with this track, else the placeholder, never the last song's. It is read through a derived
+  state, so a position tick does not redraw it. A 120 px cover sits beside a 192 px title (3 lines of 32 sp end above the artist;
+  the buttons start at y 392).
+- **The split screen's song bar seeks.** `SeekBar` (also used by Media now) sends one seek once the finger rests 150 ms. The knob
+  shows the finger meanwhile, a live stream takes none, and a track change drops a pending seek. A live stream reads "Live" there
+  too, not "0:00".
+- Tests: `data/RecentSearchesTest` (6) and `ui/screens/SeekBarTest` (3), both run here and passing.
+- Unverified here: how the split screen looks with a real cover and a three-line title (no screenshot, since Robolectric cannot run
+  in this container), and a finger drag on the device.
+
+## Backlog item 8: the music gets louder with the road
+
+- **Rules:** `data/LouderWithSpeed.kt`, pure, with the clock given in.
+  - Low adds up to 2 steps of a 15-step scale (from 50 and 90 km/h) and High up to 4 (50, 70, 90, 110 km/h), scaled to the unit's
+    range, with at least one level on a coarse scale. A band is left only 8 km/h below its edge, so a speed on the edge does not
+    pump the music.
+  - One level at a time, at most one every 1.5 s.
+  - Any other change (the knob, Meg's "volume 12", another app) is the new base at once, with no jump: the boost reached at that
+    speed is absorbed and only a faster speed adds again. At a standstill the volume is exactly the base.
+  - Mute stays mute. A call, Meg or a turn prompt speaking (the audio arbiter's `playing`), no speed, or the simulator freeze it.
+  - Switched off while raised, the music goes back to the base once.
+  - Start-up volume (`startLevel`): once per cold start, scaled from the 30-step choice, and it only lowers.
+- **Wiring:** `MusicVolumeByDriving` (`MusicVolume.kt`, one call in CockpitApp, off in snapshot mode).
+  - It ticks once a second with the car's speed from `SpeedFeed`: the adapter, else the GPS, never the simulator.
+  - It holds the GPS while the setting is on (without an adapter that is the only speed).
+  - Start-up volume runs at the first composition, before Meg can speak (`StartVolumeOnce`).
+- **The switch is real:** the Sound screen's switch is this same setting. "Speed-sensitive volume", which only stored a mock value,
+  is now "Louder with speed" and turns it on at Low (or keeps High). It is also on the real unit's Sound page, which has no demo
+  DSP, and it has no demo mark. Settings > Driving lists "Louder with speed" and "Start-up volume" (`Built.DRIVING`); the reminder
+  rows (item 7) stay hidden. The settings team's `nothingUnbuiltIsListed` now says exactly that.
+- **Lite:** the same loop. The speed is the GPS's, and the switch is on the Driving page (Lite has no Sound screen).
+- **Tests:** `data/LouderWithSpeedTest` (11, including a 5,000-step storm), run here and passing. `MusicVolumeTest` (Robolectric,
+  the real loop against AudioManager) is the lead's to run.
+
+Gate in this container for items 12 and 8:
+- Passed: the unit-test compile, detekt (app, vehicle), `:vehicle:test`, `assembleDebug`, `assembleDemo`, `assembleLite`.
+- Pure tests with JUnit directly: 1,110 ran, 1,101 passed. The 9 failures are `PaletteContrastTest`, which needs Compose UI on
+  that classpath.
+- Gradle's unit-test task, Robolectric and lint are blocked (Maven 429): no suite time from me.
+
+## Drive findings, "what's playing" end to end, like, and backlog 23
+
+- **Drive findings (team qa-drive):**
+  - The split card is named by the player that plays.
+  - A live stream shows no "0:00", on Split and Media alike.
+  - A build without the listener shows "Music controls" with keys, never "Nothing playing".
+  - "Open YouTube Music" uses the lead's fix.
+  - The Home tile is team home's.
+- **"What's playing" in the real app:** `daily/DailyWhatsPlayingTest` goes through MainActivity, Meg's text input, the host's
+  `playingFacts` (fixed by the lead) and recorded sessions.
+- **Like** (the weakest music row against YouTube Music in Android Auto, agreed with the lead):
+  - Thumbs on Media and in the split card's head, shown only when the player takes ratings.
+  - Up is lit from the session (the metadata's thumbs rating, or YouTube Music's own "Undo like" toggle). A second tap sends that
+    toggle back (`unlike`).
+  - Down is the player's dislike (YouTube Music skips).
+- **Backlog 23, press play once, hear music:**
+  - After Meg's "play", her "Playing." waits until music is heard: media audio only, polled every 250 ms (`PlayWait`, pure rule
+    `PlayWatch`), at most 5 s.
+  - With silence, YouTube Music opens if installed ("Nothing started, so I opened YouTube Music."), else "Nothing started playing.".
+  - YouTube Music opens only after silence, so two players never start together.
+  - Meg's files: `MegEffects.startingMusic` (flag) and two lines in `MegController.done()`, reusing MapWait's hold.
+- **Fixed in passing:** `soundPlaying()` counted Meg's own voice and the turn prompts (`isMusicActive`), so a "pause" with no
+  session could be claimed while she spoke. It now counts players' media audio only.
+
+Gate here:
+- Passed: compile, detekt, `:vehicle:test`, and the Debug, Demo and Lite assembles.
+- Pure tests with JUnit directly: 1,198 ran, 1,189 passed. The 9 failures are `PaletteContrastTest`, which needs Compose UI on that
+  classpath.
+- Not run: the Robolectric tests (DailyWhatsPlayingTest, DailyPressPlayTest, the MediaDailyTest additions) and lint, which are for
+  the lead's gate (Maven 429 here).
+
+## qa-monkey 14: louder with speed climbed over restarts
+
+The rule was made per composition, and a new one took the raised level for the driver's own. Three restarts on the motorway left
+the music at the top of the scale (12, 20, 28, 30).
+
+- The rule is now one per process (`LouderOnce`).
+- It keeps the driver's base and the level it last set in the app's preferences (`LouderWithSpeed.Memory`). A new process whose
+  unit level is still the one it set resumes from the kept base. Any other level means the driver changed it meanwhile, and that is
+  the base.
+- Switched off in a new process while still raised, the music goes back to the kept base.
+- A call holds everything: the boost neither moves during it nor takes the call's level for the driver's.
+- Tests:
+  - `data/LouderWithSpeedTest`: three restarts; a change made while Cockpit was gone; a call during the boost. Pure, run here,
+    passing.
+  - `monkey/LouderRestartTest`: QA's two motorway tests, taken with their helpers.
+
 ## Still weak
+
+- Press play: the 5 s limit is a guess for a warm YouTube Music; a cold start on the S24 may need longer (then she would open it
+  while it was already starting: never two players, but a needless screen).
+
+- Louder with speed, device-only: how one step sounds on the unit's amplifier, and the GPS speed's lag at a light (without an
+  adapter the music comes back a second or two after the car stops). The phone's own volume keys change the base at the next
+  tick (once a second), not on the instant.
 
 - Audio, device-only: how YouTube Music really ducks under our focus, the timing on real speakers, and the head unit's routing
   of the two usages. A sentence repeated after an urgent prompt starts from its beginning: on the phone's voice that is exact;

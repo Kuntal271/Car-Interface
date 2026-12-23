@@ -85,7 +85,7 @@ class CarDailyTest {
     private val trips = MemoryTripStore()
 
     /** The cockpit's host: screens and volume as the shell does them; the car half is the app's own [CarHost]. */
-    private inner class Host(private val car: CarHost) : MegHost {
+    private open inner class Host(private val car: CarHost) : MegHost {
         val did = mutableListOf<String>()
         override fun openScreen(screen: String) { did += screen }
         override val volumeMax = 30
@@ -99,6 +99,7 @@ class CarDailyTest {
         override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?) = car.logFuel(litres, rupees, odoKm)
         override fun service() = car.service()
         override fun markServiced(item: String) = car.markServiced(item)
+        override fun markServicedOn(item: String, epochDay: Long) = car.markServicedOn(item, epochDay)
         override fun clockSet() = car.clockSet()
         override fun drive() = car.drive()
     }
@@ -271,6 +272,43 @@ class CarDailyTest {
         assertTrue(r, r.isNotBlank())
         val due = say("what's due")
         assertFalse("oil was just done: \"$due\"", due.lowercase().contains("oil change is due") || due.lowercase().contains("oil is due"))
+    }
+
+    @Test fun `insurance renewed last month is stored on that day, her reply names it, and what's due follows it`() {
+        now = System.currentTimeMillis()                    // the planner dates "last month" by the phone's own clock, as the host does
+        device(demo = false)
+        val r = say("insurance renewed last month")
+        val day = java.time.Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().minusMonths(1)      // the planner's zone
+        val rec = service.all().single { it.item == ServiceItems.INSURANCE }
+        assertEquals(day, java.time.Instant.ofEpochMilli(rec.doneMs).atZone(zone).toLocalDate())
+        assertTrue(r, r.contains(day.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH))))
+        val due = say("what's due")
+        assertFalse("insurance is on record now: $due", due.contains("Insurance not recorded"))
+    }
+
+    @Test fun `a service date she cannot read stores nothing, not today`() {
+        device(demo = false)
+        val r = say("oil change done some time back")
+        assertTrue("nothing recorded: ${service.all()}", service.all().isEmpty())
+        assertTrue(r, r.contains("Service screen"))
+    }
+
+    // ---- where you parked (item 10) ----------------------------------------------------------------------------------------
+
+    @Test fun `where did I park after a trip ended, with no word said about parking, and forget it`() {
+        now = System.currentTimeMillis()                    // "25 minutes ago" is counted by the phone's own clock
+        device(demo = false)
+        val store = dev.kuntal.cockpit.data.MemoryParkedStore()
+        val spot = dev.kuntal.cockpit.data.LatLon(12.9716, 77.5946)
+        dev.kuntal.cockpit.data.Parking.tripEnded(store, spot, now - 25 * 60_000L)          // what the vehicle hub does when a trip is saved
+        val here = dev.kuntal.cockpit.data.LatLon(12.9740, 77.5946)                         // about 270 m north
+        val parking = dev.kuntal.cockpit.ParkingHost(store) { here }
+        meg.host = object : Host(CarHost(data, { live }, { canbox }, { now }, { zone })), dev.kuntal.cockpit.voice.core.ParkedHost by parking {}
+        val r = say("Hey Meg, where did I park?")
+        assertTrue(r, r.startsWith("You parked 25 minutes ago, 270 metres from here."))
+        say("forget where I parked")
+        assertNull(store.get())
+        assertTrue(say("where did I park").startsWith("You haven't told me where you parked"))
     }
 
     // ---- drives ---------------------------------------------------------------------------------------------------------

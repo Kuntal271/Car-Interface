@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.kuntal.cockpit.data.TwoTapDelete
 import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.DriveScore
 import dev.kuntal.cockpit.data.Fmt
@@ -42,6 +43,9 @@ import dev.kuntal.cockpit.data.PressureUnit
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.TripEventKind
 import dev.kuntal.cockpit.data.TripFmt
+import dev.kuntal.cockpit.ui.components.Para
+import dev.kuntal.cockpit.ui.components.BaselineRow
+import dev.kuntal.cockpit.data.TripTotals
 import dev.kuntal.cockpit.data.TripRecord
 import dev.kuntal.cockpit.data.TripResets
 import dev.kuntal.cockpit.data.StoreChanges
@@ -69,10 +73,86 @@ import dev.kuntal.cockpit.ui.theme.LocalSettings
 import dev.kuntal.cockpit.voice.core.DriveHabit
 import java.time.ZoneId
 
+private const val LIST_TOP = 298            // the list card starts at 286
+private const val TABS_H = 58
+private const val STRIP_H = 78
+private const val LIST_BOTTOM = 770
+
+/** The listed trips under the tabs, or what an empty period means. Tapping one selects it ([onPick] with its index). */
+@Composable
+private fun TripList(
+    shown: List<TripRecord>, cur: TripRecord?, listY: Int, filter: TripFilter, none: Boolean, nowMs: Long, zone: ZoneId, onPick: (Int) -> Unit,
+) {
+    val p = LocalPalette.current
+    val st = LocalSettings.current
+    val u = st.speedUnit
+    val cond = CockpitFonts.Condensed
+    if (shown.isEmpty()) {
+        // an empty period says so, and where the earlier drives are; with no drive at all, how they get recorded
+        EmptyList(
+            listY, if (none) "No trips yet" else if (filter == TripFilter.Week) NONE_THIS_WEEK else "No drives in 30 days",
+            if (none) (if (st.carData) NEEDS_ADAPTER else NEEDS_GPS) else "Tap All for your earlier drives.",
+        )
+        return
+    }
+    LazyColumn(Modifier.at(32, listY).size(454.dp, (LIST_BOTTOM - listY).dp)) {
+        itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
+            val on = t === cur
+            Box(
+                Modifier.size(454.dp, 80.dp).tap { onPick(i) }
+                    .then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else Modifier),
+            ) {
+                val fg = if (on) p.onAccent else p.text; val sub = if (on) p.onAccent else p.dim
+                Txt(TripFmt.title(t.startMs, nowMs, zone, st.clock), 22, 26, fg, Modifier.at(14, 15), weight = FontWeight.SemiBold)
+                Txt(TripFmt.sub(t, u), 18, 22, sub, Modifier.at(14, 41), weight = FontWeight.Normal)
+                TxtR(Fmt.distance(t.distanceKm, u), 34, 41, fg, 391, 19, 92, cond, FontWeight.SemiBold, tnum = true)
+                Txt(if (u == SpeedUnit.KMH) "km" else "mi", 23, 28, sub, Modifier.at(415, 25), family = cond)
+            }
+        }
+    }
+}
+
+/** What the listed period adds up to: distance, drives and time on the first line; the average score and the fuel spend under it. */
+@Composable
+private fun TotalsStrip(t: TripTotals, u: SpeedUnit) {
+    val p = LocalPalette.current
+    val y = LIST_TOP + TABS_H
+    val time = TripFmt.duration(t.seconds.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+    val second = listOfNotNull(
+        t.score?.let { "Score $it on average" }, t.rupees?.let { "${rupees(it)} of fuel" }, if (t.demo) "demo" else null,
+    ).joinToString("  \u00B7  ").ifEmpty { "No drive score and no priced fill-up yet" }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.at(40, y).size(438.dp, (STRIP_H - 10).dp).background(p.chip, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)))
+        BaselineRow(56, y + 32, gap = 6) {
+            Txt(Fmt.distance(t.km, u), 28, 30, p.text, family = CockpitFonts.Condensed, weight = FontWeight.Bold, tnum = true)
+            Txt(if (u == SpeedUnit.KMH) "km" else "mi", 19, 23, p.dim, family = CockpitFonts.Condensed)
+            Txt("\u00B7  ${t.drives} ${if (t.drives == 1) "drive" else "drives"}  \u00B7  $time", 19, 23, p.text)
+        }
+        Txt(second, 18, 22, p.dim, Modifier.at(56, y + 40).width(410.dp))
+    }
+}
+
+/** The list card's empty state, under the tabs (a WaitingCard would draw a second card over the list's own). */
+@Composable
+private fun EmptyList(top: Int, title: String, body: String) {
+    val p = LocalPalette.current
+    Box(Modifier.at(24, top).size(470.dp, (LIST_BOTTOM - top).dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Ic.Route, 48, p.sky)
+            androidx.compose.foundation.layout.Spacer(Modifier.size(14.dp))
+            Txt(title, 34, 38, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold)
+            androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+            Para(body, 19, 25, p.dim, 380, align = TextAlign.Center)
+        }
+    }
+}
+
 private const val NEEDS_ADAPTER = "Trips are recorded while the app is connected to the car's OBD adapter and the car moves."
 private const val NEEDS_GPS = "Drives are recorded by the GPS. Open Cockpit when you set off: it goes on behind Maps and your music."
+private const val NONE_THIS_WEEK = "No drives this week"
 
-private enum class TripFilter(val label: String) { All("All"), Week("Week") }
+/** The list's periods: everything, the last 7 days, the last 30 days (each period adds up what it lists, see [TotalsStrip]). */
+private enum class TripFilter(val label: String, val days: Long) { All("All", 0), Week("Week", TripFmt.WEEK_DAYS), Month("Month", TripFmt.MONTH_DAYS) }
 
 /**
  * Trips: Trip A / B counters, the history (real recorded trips, plus demo ones while Demo data is on) and the selected trip's
@@ -92,7 +172,8 @@ fun TripsScreen(
     var version by remember { mutableIntStateOf(0) }
     var filter by rememberSaveable { mutableStateOf(TripFilter.All) }
     var sel by rememberSaveable { mutableIntStateOf(0) }
-    var armed by remember { mutableStateOf(false) }
+    // the trip the first tap on Delete armed: Confirm deletes that one, never a trip saved in between (TwoTapDelete)
+    var armedId by remember { mutableStateOf<Long?>(null) }
     var fuelView by rememberSaveable { mutableStateOf(false) }
     var fuelVersion by remember { mutableIntStateOf(0) }
     // StoreChanges: a trip the recorder saved, or a fill-up Meg logged, while this screen is open shows at once
@@ -100,7 +181,8 @@ fun TripsScreen(
     val all = remember(data, version, stored) { data.trips.all() }
     val fills = remember(data, fuelVersion, stored) { data.fuel.all() }
     val fuel = remember(fills, all) { FuelStats.of(fills, all, clock(), zone) }
-    val shown = remember(all, filter) { if (filter == TripFilter.All) all else all.filter { TripFmt.isWeek(it, nowMs, zone) } }
+    val shown = remember(all, filter) { if (filter == TripFilter.All) all else all.filter { TripFmt.within(it.startMs, nowMs, zone, filter.days) } }
+    val totals = remember(shown, fills, filter) { if (filter == TripFilter.All) null else TripTotals.of(shown, fills, clock(), zone, filter.days) }
     val cur = shown.getOrNull(sel.coerceIn(0, (shown.size - 1).coerceAtLeast(0)))
 
     Box(Modifier.fillMaxSize()) {
@@ -116,33 +198,18 @@ fun TripsScreen(
             Box(Modifier.at(518, 357).size(626.dp, 193.dp).card())
             Box(Modifier.at(518, 562).size(626.dp, 138.dp).card())
         }
-        // disarms Delete too: the tab shows another trip, and an armed Delete deleted that one with a single tap (monkey)
-        TabPills(309, 78, TripFilter.entries, filter, { it.label }) { filter = it; sel = 0; armed = false }
+        // The period tabs head the list they filter (three no longer fit beside the title). They disarm Delete too: the tab shows
+        // another trip, and an armed Delete deleted that one with a single tap (monkey).
+        TabPills(40, LIST_TOP, TripFilter.entries, filter, { it.label }, h = 44) { filter = it; sel = 0; armedId = null }
+        totals?.let { TotalsStrip(it, u) }
+        val listY = if (totals != null) LIST_TOP + TABS_H + STRIP_H else LIST_TOP + TABS_H
         if (data.demo) DemoMark(110, 86)
 
         // Trip A (real: the OBD trip counters) and Trip B (the recorded trips since the last fill-up in the fuel log)
         TripA(state, u, onNotice)
-        SinceFillUp(fuel.kmSinceLast, u, fuelView) { fuelView = !fuelView; armed = false }
+        SinceFillUp(fuel.kmSinceLast, u, fuelView) { fuelView = !fuelView; armedId = null }
 
-        if (shown.isEmpty()) {
-            WaitingCard(24, 286, 470, 490, Ic.Route, "No trips yet", if (st.carData) NEEDS_ADAPTER else NEEDS_GPS)
-        } else {
-            LazyColumn(Modifier.at(32, 292).size(454.dp, 478.dp)) {
-                itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
-                    val on = t === cur
-                    Box(
-                        Modifier.size(454.dp, 80.dp).tap { sel = i; armed = false; fuelView = false }
-                            .then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else Modifier),
-                    ) {
-                        val fg = if (on) p.onAccent else p.text; val sub = if (on) p.onAccent else p.dim
-                        Txt(TripFmt.title(t.startMs, nowMs, zone), 22, 26, fg, Modifier.at(14, 15), weight = FontWeight.SemiBold)
-                        Txt(TripFmt.sub(t, u), 18, 22, sub, Modifier.at(14, 41), weight = FontWeight.Normal)
-                        TxtR(Fmt.distance(t.distanceKm, u), 34, 41, fg, 391, 19, 92, cond, FontWeight.SemiBold, tnum = true)
-                        Txt(if (u == SpeedUnit.KMH) "km" else "mi", 23, 28, sub, Modifier.at(415, 25), family = cond)
-                    }
-                }
-            }
-        }
+        TripList(shown, cur, listY, filter, all.isEmpty(), nowMs, zone) { i -> sel = i; armedId = null; fuelView = false }
 
         if (fuelView) {
             FuelPanel(fills, fuel, nowMs, zone, data.demo, onSave = { l, rs ->
@@ -152,18 +219,27 @@ fun TripsScreen(
                     fuelVersion++
                     onNotice(loggedNotice(l, rs))
                 } else onNotice("The unit's clock isn't set yet, so the fill-up can't be dated.")
-            }, onDeleteLatest = { fills.firstOrNull()?.let { data.fuel.delete(it.id); fuelVersion++; onNotice("Fill-up removed") } })
-        } else if (cur != null) Detail(cur, nowMs, zone, u, st.pressureUnit, armed, onExport = {
+            }, onDeleteLatest = { id -> data.fuel.delete(id); fuelVersion++; onNotice("Fill-up removed") })
+        } else if (cur != null) Detail(cur, nowMs, zone, u, st.pressureUnit, armedId == cur.id, onExport = {
             onNotice(onExport(listOf(cur)))
         }, onDelete = {
-            if (!armed) { armed = true; onNotice("Tap Delete again to remove this trip") }
-            else { data.trips.delete(cur.id); armed = false; sel = 0; version++ }
+            val tap = TwoTapDelete.tap(armedId, cur.id)
+            armedId = tap.armed
+            if (tap.delete == null) onNotice("Tap Delete again to remove this trip")
+            else { data.trips.delete(tap.delete); sel = 0; version++ }
         }, onExportAll = { onNotice(onExport(shown)) })
         else {
-            WaitingCard(518, 80, 626, 620, Ic.Route, "Nothing to show", "Pick a trip on the left once there is one.")
+            // the full height of the column, as the trip card it stands in for; it says what will be here, not "nothing"
+            NoDetail(never = all.isEmpty(), month = filter == TripFilter.Month)
         }
     }
 }
+
+@Composable
+private fun NoDetail(never: Boolean, month: Boolean) = WaitingCard(
+    518, 80, 626, 696, Ic.Gauge, if (never) "Your first drive" else if (month) "No drives in 30 days" else NONE_THIS_WEEK,
+    "Its distance, time, speeds and drive score show here when it ends.",
+)
 
 /** Trip A: the OBD trip counters, and its Reset (two taps, as Delete: one stray tap at a light wiped the trip with no way back). */
 @Composable
@@ -177,7 +253,7 @@ private fun TripA(state: State<VehicleUiState>, u: SpeedUnit, onNotice: (String)
             if (armed) { TripResets.a.set(true); armed = false; onNotice("Trip A reset") }
             else { armed = true; onNotice("Tap Reset again to zero Trip A") }
         })
-        Txt(if (armed) "Confirm" else "Reset", 19, 21, if (armed) p.warn else p.cyan, Modifier.at(160, 156).width(80.dp), align = TextAlign.End)
+        Txt(if (armed) "Confirm" else "Reset", 19, 21, if (armed) p.warn else p.cyan, Modifier.at(149, 156).width(80.dp), align = TextAlign.End)
         ValueUnit(
             48, 223,
             value = { LiveTxt({ Fmt.distance(state.value.trip.distanceKm, u) }, 38, 34, p.text, family = cond, weight = FontWeight.Bold, tnum = true) },
@@ -197,7 +273,7 @@ private fun SinceFillUp(km: Double?, u: SpeedUnit, fuelView: Boolean, onToggle: 
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     Box {
-        Box(Modifier.at(370, 138).size(124.dp, 56.dp).tap(onToggle))
+        Box(Modifier.at(370, 136).size(124.dp, 76.dp).tap(onToggle))      // 76 px to hit, like every link
         Txt(if (fuelView) "Trips" else "Fuel log", 19, 21, p.cyan, Modifier.at(406, 156))
         if (km != null) {
             ValueUnit(
@@ -221,7 +297,9 @@ private fun Detail(
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     // header
-    Txt(TripFmt.title(t.startMs, nowMs, zone).substringBefore(" \u00B7") + " \u00B7 " + TripFmt.range(t.startMs, t.endMs, zone), 26, 29, p.text, Modifier.at(542, 101), cond, FontWeight.SemiBold)
+    val cf = LocalSettings.current.clock
+    val heading = TripFmt.title(t.startMs, nowMs, zone, cf).substringBefore(" \u00B7") + " \u00B7 " + TripFmt.range(t.startMs, t.endMs, zone, cf)
+    Txt(heading, 26, 29, p.text, Modifier.at(542, 101), cond, FontWeight.SemiBold)
     val score = remember(t) { DriveScore.of(t) }
     var scoreView by rememberSaveable { mutableStateOf(true) }
     if (score == null) {
@@ -250,7 +328,7 @@ private fun Detail(
         val cy = 588.7f + 42.3f * i
         Icon(icons.getValue(e.kind), 24, p.cyan, Modifier.at(542, (cy - 12).toInt()))
         Txt(TripFmt.eventText(t, e, { Fmt.boost(it * 100.0, pu) + " " + Units.label(pu) }, { Fmt.speed(it, u) + " " + Units.label(u) }), 21, 25, p.text, Modifier.at(584, (cy - 12.5f).toInt()))
-        TxtR(TripFmt.clockAt(t, e.atSec, zone), 28, 34, p.text, 1120, (cy - 17).toInt(), 80, cond, FontWeight.Bold, tnum = true)
+        TxtR(TripFmt.clockAt(t, e.atSec, zone, LocalSettings.current.clock), 28, 34, p.text, 1120, (cy - 17).toInt(), 80, cond, FontWeight.Bold, tnum = true)
     }
     Buttons(armed, onExport, onDelete)
 }
@@ -277,8 +355,8 @@ private fun TimeRow(t: TripRecord, zone: ZoneId) = Box {
     val cond = CockpitFonts.Condensed
     val cells = listOf(
         Triple(560, "Driving time", TripFmt.duration(t.durationSec)),
-        Triple(781, "Started", TripFmt.clockAt(t, 0, zone)),
-        Triple(960, "Arrived", TripFmt.clockAt(t, t.durationSec, zone)),
+        Triple(781, "Started", TripFmt.clockAt(t, 0, zone, LocalSettings.current.clock)),
+        Triple(960, "Arrived", TripFmt.clockAt(t, t.durationSec, zone, LocalSettings.current.clock)),
     )
     for ((x, label, value) in cells) {
         Txt(label, 19, 21, p.dim, Modifier.at(x, 265))
@@ -422,13 +500,15 @@ private fun Chart(t: TripRecord, u: SpeedUnit, zone: ZoneId) {
             drawLine(p.dim.copy(alpha = .6f), Offset((CX0 + CW) * d, 511 * d), Offset((CX0 + CW) * d, 517 * d), 1.5f * d)
         }
     }
+    val cf = LocalSettings.current.clock
     if (t.points.size < 2) Txt("Too short to chart", 19, 23, p.dim, Modifier.at(CX0.toInt(), 455).width(CW.toInt().dp), align = TextAlign.Center)
     val durMin = t.durationSec / 60.0
     val step = (Math.ceil(durMin / 4.0 / 6.0) * 6).coerceAtLeast(6.0)
     var m = 0.0
     while (m < durMin - step / 3) {
         val x = CX0 + (m / durMin * CW).toFloat()
-        Txt(TripFmt.clockAt(t, (m * 60).toInt(), zone), 18, 22, p.text, Modifier.at((x - 25).toInt(), 517).width(50.dp), align = TextAlign.Center); m += step
+        Txt(TripFmt.clockAt(t, (m * 60).toInt(), zone, cf), 18, 22, p.text, Modifier.at((x - 25).toInt(), 517).width(50.dp), align = TextAlign.Center)
+        m += step
     }
-    Txt(TripFmt.clockAt(t, t.durationSec, zone), 18, 22, p.text, Modifier.at((CX0 + CW - 25).toInt(), 517).width(50.dp), align = TextAlign.Center)
+    Txt(TripFmt.clockAt(t, t.durationSec, zone, cf), 18, 22, p.text, Modifier.at((CX0 + CW - 25).toInt(), 517).width(50.dp), align = TextAlign.Center)
 }

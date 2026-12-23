@@ -9,6 +9,8 @@ import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.PlaceSearch
 import dev.kuntal.cockpit.data.RouteProgress
+import dev.kuntal.cockpit.data.SpeedRead
+import dev.kuntal.cockpit.data.SpeedSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,6 +37,58 @@ class SplitEverydayTest {
         noPermissionAsksAndLocationOffOpensSettings()
         googleMapsCardOpensGoogleMaps()
         endEndsTheDriveAndTheTopBarComesBack()
+        homeIsSetFromARecentDrivenToByOneTapAndRemoved()
+        theSpeedIsOnTheMapAndADashWhenUnknown()
+    }
+
+    /** Item 3: the speed, large, bottom left: the GPS's or the adapter's, never the simulator's, 0 for a standstill's jitter. */
+    private fun theSpeedIsOnTheMapAndADashWhenUnknown() {
+        val h = SplitHost(media = MockMediaSource())
+        h.fix.value = SplitHost.CAR
+        fun shows(r: SpeedRead): String {
+            h.speed = r
+            h.speedChanged()
+            h.idle(300)
+            return h.descriptions().single { it.startsWith("Speed") }
+        }
+        assertEquals("Speed 42 km/h", shows(SpeedRead(41.6, SpeedSource.GPS)))
+        assertEquals("Speed 35 km/h", shows(SpeedRead(35.0, SpeedSource.CAR)))
+        assertEquals("a simulator's speed on a real map would be false", "Speed unknown", shows(SpeedRead(60.0, SpeedSource.SIMULATED)))
+        assertEquals("Speed 0 km/h", shows(SpeedRead(2.2, SpeedSource.GPS)))
+        assertEquals("Speed unknown", shows(SpeedRead(null, SpeedSource.NONE)))
+        // an adapter's reading changes with no GPS fix: the once-a-second read still picks it up
+        h.speed = SpeedRead(50.0, SpeedSource.CAR)
+        // the read comes on a real-time second (kotlinx's own delay thread), so the test waits in real time too, at most 3 s
+        repeat(30) { if (h.descriptions().none { it == "Speed 50 km/h" }) { Thread.sleep(100); h.idle(100) } }
+        assertEquals("Speed 50 km/h", h.descriptions().single { it.startsWith("Speed") })
+        h.close()
+    }
+
+    /**
+     * Item 1, by touch: "Set home" the first time, a recent place tapped saves it (no drive), the Home button then drives there in one
+     * tap, and Edit > Remove takes it away again.
+     */
+    private fun homeIsSetFromARecentDrivenToByOneTapAndRemoved() {
+        val h = SplitHost(media = MockMediaSource())
+        h.fix.value = SplitHost.CAR.copy(speedMps = 0f)
+        val flat = Destination("Koramangala 5th Block", "Bengaluru", LatLon(12.9352, 77.6245))
+        h.nav.recents.value = listOf(flat)
+        h.tap(WHERE_X, WHERE_Y)
+        h.tap(SET_HOME_X, SAVED_Y)
+        h.idle(300)
+        h.tapUntil(ROW_X, FIRST_RECENT_Y) { h.nav.calls.any { it.startsWith("save:") } }
+        assertEquals(listOf("save:Home:Koramangala 5th Block"), h.nav.calls.filter { it.startsWith("save:") })
+        assertTrue("saving is not a drive: ${h.nav.calls}", h.nav.calls.none { it.startsWith("go:") })
+        h.idle(300)
+        h.tapUntil(HOME_PILL_X, SAVED_Y) { h.nav.calls.any { it.startsWith("go:") } }
+        assertEquals(listOf("go:Koramangala 5th Block"), h.nav.calls.filter { it.startsWith("go:") })
+        h.tap(WHERE_X, WHERE_Y)                                                    // the search again
+        h.idle(300)
+        h.tap(HOME_EDIT_X, SAVED_Y)
+        h.idle(300)
+        h.tapUntil(REMOVE_X, SAVED_Y) { h.nav.saved.value.home == null }
+        assertEquals("save:Home:null", h.nav.calls.last { it.startsWith("save:") })
+        h.close()
     }
 
     private fun SplitHost.type(text: String) {
@@ -134,7 +188,13 @@ class SplitEverydayTest {
         const val SEARCH_X = 24 + 16 + 20 + 580 - 4 - 56
         const val SEARCH_Y = 80 + 16 + 20 + 32
         const val ROW_X = 24 + 16 + 200
-        const val FIRST_ROW_Y = 80 + 16 + 172 + 36
+        const val FIRST_ROW_Y = 80 + 16 + 236 + 36
+        const val FIRST_RECENT_Y = FIRST_ROW_Y + 30                     // under the "Recent" heading
+        const val SAVED_Y = 80 + 16 + 96 + 28
+        const val SET_HOME_X = 24 + 16 + 20 + 159
+        const val HOME_PILL_X = 24 + 16 + 20 + 119
+        const val HOME_EDIT_X = 24 + 16 + 20 + 318 - 36
+        const val REMOVE_X = 24 + 16 + 688 - 20 - 132 - 12 - 66
         const val PLUS_X = 24 + 648 + 28
         const val MINUS_X = 24 + 580 + 28
         const val BTN_Y = 80 + 592 + 28

@@ -181,7 +181,8 @@ object Manoeuvres {
         val side = modifier?.substringAfterLast(' ')?.takeIf { it == "left" || it == "right" }
         return when (type) {
             "depart" -> if (road.isBlank()) "Head off along the route" else "Head along ${road.trim()}"
-            "arrive" -> if (side == null) "You have arrived" else "Your destination is on the $side"
+            // "You have arrived" is for the arrival itself, not the whole last stretch before it (drive finding 19)
+            "arrive" -> if (side == null) "Your destination is ahead" else "Your destination is on the $side"
             in ROUNDABOUTS -> if (exit != null && exit > 0) "At the roundabout, take the ${ordinal(exit)} exit$onto" else "Enter the roundabout$onto"
             "exit roundabout", "exit rotary" -> "Exit the roundabout$onto"
             "fork", "merge", "on ramp", "off ramp" -> joining(type, side, onto)
@@ -309,7 +310,7 @@ sealed interface NavState {
 data class PlaceSearch(val query: String = "", val busy: Boolean = false, val results: List<Destination> = emptyList(), val failed: NetFail? = null)
 
 /** The split screen's navigation as the screen sees it (OpenNav on the unit, a fake in tests). */
-interface Navigator {
+interface Navigator : PlaceBook {
     val state: kotlinx.coroutines.flow.StateFlow<NavState>
     val search: kotlinx.coroutines.flow.StateFlow<PlaceSearch>
     val recents: kotlinx.coroutines.flow.StateFlow<List<Destination>>
@@ -328,3 +329,14 @@ interface Navigator {
     fun stop()
     fun retry()
 }
+
+/** The driver's saved Home and Work ([SavedWords]: "take me home" drives to Home, with no search). */
+interface PlaceBook {
+    val saved: kotlinx.coroutines.flow.StateFlow<SavedPlaces> get() = NO_SAVED
+
+    /** Saves [place] as [kind], replacing the one there; null removes it. Kept across restarts. */
+    fun save(kind: SavedKind, place: Destination?) = Unit
+}
+
+/** No saved places: the default of a [Navigator] that keeps none. */
+private val NO_SAVED: kotlinx.coroutines.flow.StateFlow<SavedPlaces> = kotlinx.coroutines.flow.MutableStateFlow(SavedPlaces())

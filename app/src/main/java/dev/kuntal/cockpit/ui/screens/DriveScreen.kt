@@ -117,14 +117,7 @@ fun DriveScreen(s: State<VehicleUiState>) {
                 LiveTxt({ s.value.trip.peakBoostKpa?.let { Fmt.boost(it, pu) } ?: Fmt.DASH }, 18, 22, p.cyan, weight = FontWeight.SemiBold)
                 Txt(Units.label(pu), 18, 22, p.cyan, weight = FontWeight.SemiBold)
             }
-            ValueUnit(
-                676, 261,
-                value = {
-                    LiveTxt({ s.value.sample?.boostKpa?.let { Fmt.boost(it, pu) } ?: Fmt.DASH }, 120, 120, p.text, family = cond, weight = FontWeight.SemiBold,
-                        letterSpacing = 0.sp, tnum = true)
-                },
-                unit = { Txt(Units.label(pu), 23, 28, p.dim, family = cond) },
-            )
+            BoostValue(s, pu)
 
             // four vitals
             TileLive(652, 374, Units.label(tu), { Fmt.temp(s.value.sample?.coolantC, tu) }, hot = { coolantHot(s) }) {
@@ -138,10 +131,29 @@ fun DriveScreen(s: State<VehicleUiState>) {
             TripValue(46, if (u == SpeedUnit.KMH) "km" else "mi", { Fmt.distance(s.value.trip.distanceKm, u) })
             TripValue(270, Units.label(u), { Fmt.speed(s.value.trip.avgKmh, u) })
             TripValue(494, Units.label(u), { Fmt.speed(s.value.trip.topKmh, u) })
-            TripValue(719, "s", { s.value.trip.zeroTo100Best?.let { Fmt.dec(it, 1) } ?: Fmt.DASH }, accent = true)
+            val best by remember { derivedStateOf { s.value.trip.zeroTo100Best != null } }      // no run yet: a plain dash, no unit, no accent
+            TripValue(719, if (best) "s" else "", { s.value.trip.zeroTo100Best?.let { Fmt.dec(it, 1) } ?: Fmt.DASH }, accent = best)
             TripValue(943, "%", { Fmt.whole(s.value.sample?.loadPct) })
         }
     }
+}
+
+/** The big boost reading. No reading yet: a small dim dash and no unit, not a 120 sp white bar (flips once, so this recomposes once). */
+@Composable
+private fun BoostValue(s: State<VehicleUiState>, pu: PressureUnit) {
+    val p = LocalPalette.current
+    val cond = CockpitFonts.Condensed
+    val noBoost by remember { derivedStateOf { s.value.sample?.boostKpa == null } }
+    ValueUnit(
+        676, 261,
+        value = {
+            LiveTxt(
+                { s.value.sample?.boostKpa?.let { Fmt.boost(it, pu) } ?: Fmt.DASH }, if (noBoost) 56 else 120, if (noBoost) 56 else 120,
+                if (noBoost) p.dim else p.text, family = cond, weight = FontWeight.SemiBold, letterSpacing = 0.sp, tnum = true,
+            )
+        },
+        unit = { if (!noBoost) Txt(Units.label(pu), 23, 28, p.dim, family = cond) },
+    )
 }
 
 /**
@@ -152,9 +164,11 @@ fun DriveScreen(s: State<VehicleUiState>) {
 private fun SpeedNumerals(s: State<VehicleUiState>, u: SpeedUnit) {
     val p = LocalPalette.current
     val text by remember(u) { derivedStateOf { Fmt.speed(s.value.sample?.speedKmh, u) } }
-    val size = if (text.length >= 3) 176 else 236
+    // no reading yet: a quiet dim dash, not a 236 sp white block that reads as a redaction
+    val none = text == Fmt.DASH
+    val size = when { none -> 96; text.length >= 3 -> 176; else -> 236 }
     Txt(
-        text, size, size, p.text, Modifier.width(600.dp).baselineAt(24, 446),
+        text, size, size, if (none) p.dim else p.text, Modifier.width(600.dp).baselineAt(24, 446),
         CockpitFonts.Condensed, FontWeight.SemiBold, TextAlign.Center, letterSpacing = 0.sp, tnum = true,
     )
 }
