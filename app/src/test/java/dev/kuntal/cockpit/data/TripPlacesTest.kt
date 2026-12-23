@@ -42,6 +42,23 @@ class TripPlacesTest {
         assertNull(TripPlaces.name(trip(), null, at(work, start + 18 * 60_000L), places).ends)
     }
 
+    @Test fun `parked with the app on - a fix in the minutes the car stood after the end names it, one beyond its speeds does not`() {
+        // closed after three minutes standing: dated back to the stop, its speeds go on (at 0) to when it closed
+        val parked = trip().let { it.copy(points = it.points + List(36) { TripPoint(0.0, null) }) }
+        assertEquals(SavedKind.Work, TripPlaces.name(parked, null, at(work, start + 23 * 60_000L), places).ends?.to)
+        // closed when the adapter went: nothing says what the car did after, and a fix then names nothing
+        assertNull(TripPlaces.name(trip(), null, at(work, start + 23 * 60_000L), places).ends)
+    }
+
+    @Test fun `two parts joined over a restart get no end from a fix - the minutes between are not in their speeds`() {
+        val a = trip(10); val b = trip(10).copy(id = 2, startMs = start + 18 * 60_000L, endMs = start + 28 * 60_000L)
+        val joined = TripJoin.join(a, b)
+        assertTrue(TripPlaces.gapped(joined))
+        assertNull(TripPlaces.name(joined, null, at(work, start + 27 * 60_000L), places).ends)
+        assertEquals("named before the join, as the hub does", SavedKind.Work,
+            TripJoin.join(a, TripPlaces.name(b, null, at(work, start + 28 * 60_000L - 5_000), places)).ends?.to)
+    }
+
     @Test fun `a place farther than the radius, or no saved places, names nothing`() {
         assertNull(TripPlaces.name(trip(), at(off(home, 400.0), start), null, places).ends)
         assertNull(TripPlaces.name(trip(), at(home, start), null, SavedPlaces()).ends)
@@ -90,14 +107,15 @@ class TripPlacesTest {
         assertTrue(csv, csv.lines()[0].endsWith(",route") && csv.lines()[1].endsWith(",Home to Work"))
     }
 
-    @Test fun `the fixes - the first after it began, else the one just before, the last before it ended - and then forgotten`() {
+    @Test fun `the fixes - the first after it began, else the one just before, the last while open - forgotten once none is open`() {
         val f = TripFixes()
         f.fix(at(home, start - 30_000), tripOpen = false)
         f.fix(at(off(home, 300.0), start + 60_000), tripOpen = true)
         f.fix(at(work, start + 600_000), tripOpen = true)
         assertEquals(at(off(home, 300.0), start + 60_000) to at(work, start + 600_000), f.take())
-        assertEquals(null to null, f.take())
+        assertEquals("read again at every checkpoint", at(off(home, 300.0), start + 60_000) to at(work, start + 600_000), f.take())
         f.fix(at(home, start), tripOpen = false)
+        assertEquals("the trip's own are gone", null, f.take().second)
         assertEquals("standing before it moved", at(home, start), f.take().first)
     }
 }
