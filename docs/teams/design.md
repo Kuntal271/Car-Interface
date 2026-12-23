@@ -232,3 +232,6 @@ card. Still on the S24 list and not one-line: Settings > Home's hint (home's fil
 (two-line help that crosses the divider), the Maps location card's text over its button, Home's Climate "Needs the Canbox".
 Lite Home in the renders shows "Not installed" on four shortcut slots, because the test device has no apps; on a phone the slots show
 the apps; an empty slot reading "Not installed" is home's to word.
+- **Late additions (00:35).** Core's score card line under the tip sat on the card's bottom edge at 16 px; the four rows of the card
+  moved up a few px each and the line is 18 px, inside the card (the Lite wording measures 569 of its 578 px). Maps' saved Home / Work
+  pills show the place name at 18 px (was 14).
