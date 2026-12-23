@@ -296,6 +296,66 @@ word that fits two stops takes off neither. "Remove all the stops" and forgettin
 **Findings 1 to 78:** all green but 69 ("फोर्थ ब्लॉक" still becomes "phorth blok"). I corrected my own test of 75: the speed limit has fixed
 steps, and she says so ("I can warn you at 100 or 120; I've set 100").
 
+## Round 8: two levels of sure, at `b1c172c` (`VoiceBreakEightTest`)
+
+The fifth set (`control-phrases-fifth.tsv`, 50 commands and 50 lines of talk) was written before this change existed and scored once,
+before I read its rules. The way of counting was fixed beforehand. A route with four stops was running.
+
+**Done at once without being sure, and the route changes (4 sentences of 100):**
+
+| Said | What happens |
+|---|---|
+| "put shell petrol pump on the way" | A stop called "put shell petrol pump" |
+| "raste mein kahin chai pilwa do" | A stop called "kahin chai pilwa do" |
+| "भाई ज़रा हेब्बल ले चलो" | Navigates to "bhai zara hebbal" |
+| "i want to go to the toilet" (talk) | Navigates to "toilet" |
+
+The first three are commands with a wrong name in them; the last is talk. **No call, message or delete** happened without being sure.
+
+| 50 commands | Online | Offline |
+|---|---|---|
+| Right at once | 16 | 16 |
+| Asks first, the right thing | 0 (the chat gets it) | 2 |
+| Asks first, the wrong thing | 0 | 0 |
+| To the chat (offline: not understood) | 27 | 25 |
+| Wrong | 7 | 7 |
+
+| 50 lines of talk | Online | Offline |
+|---|---|---|
+| Ignored or to the chat | 46 | 45 |
+| Asks, though nobody spoke to her | 1 | 2 |
+| A pointless answer, nothing done | 2 | 2 |
+| Acts | 1 | 1 |
+
+- The two guesses: "sadak pe jam dikhao map mein" and "download this part of the map". The second asks only where the unit can draw the map.
+- The one line of talk she asks about offline only is "keep the map in the glovebox", also only with a map.
+- "Forget recent places" and "delete the trip", which ask in any case, both went to the chat, so no old question is counted as a new one.
+- Not measured: what the chat does with what it is given. It may act on talk too.
+- Findings 1 to 95: all green.
+
+| # | The driver | What happens |
+|---|---|---|
+| 96 | "I want to go to the toilet / bed / sleep" | "I want to" is dropped as politeness, and "go to sleep" is then a sure command |
+| 97, 98 | See the table above | |
+| 99 | "Teen ghante mein ek baar break ka bolna" (every three hours) | One reminder, in three hours: "ek baar break" |
+| 100 | "Forget the reminder about the gas" | Looks for a note of that name; the reminder stays |
+| 101 | "Ring up my wife" | "I couldn't find Up My Wife" |
+| 102 | "Paintaalis minute baad yaad dilana" (45) | "When?" |
+| 103 | "Remind me why we married", "call me when you get home", "forget it he's never going to change" | Answers "When?", "couldn't find Me When You Get", "no note about it he s never going to change" |
+| 104 | "Amit said we should cancel the route" | Offline she asks "End the navigation?". The rule for reported speech has the name **Rahul** in it, from my test 80; other names are missed |
+| 105 | "Turn the traffic layer on", "hide the traffic colours", "Route में एक stop add करो, Nandini milk parlour" | Only a guess, though each is plain and complete |
+| 106 | 13 plain commands, such as "take the next stop off", "awaaz aath pe rakho", "a bit softer please" | Left to the chat; offline, not understood |
+| 107 | "Let priya know i'm ten minutes out", offline | Asks: Send Priya a message: "i m ten minutes out"? The text that is sent is spelled properly |
+
+**Guess or act, pinned.** Tests 71 to 74, 77 and 78 now name one of the two for each phrase:
+
+- **Guess:** the four loose ways of adding a stop; the Silk Board and "ab wahan nahi rukna" removals; all five ways of saving the map;
+  "jam kahan hai map pe dikha"; "get me to", "pahunchna hai" and "ki taraf le lo"; "stop the directions" after a remark; the call to papa;
+  the message to Priya.
+- **Act:** "drop the coffee stop", "petrol pump wala stop hata do", "remove all the stops", "Whitefield जाना है, रास्ता दिखाओ", "kitni door reh
+  gaya", and the music, volume, note and fuel log lines.
+- **Act, but a guess today:** the four in 105.
+
 ## No test, for a decision
 
 - Resetting Home by voice throws away the driver's own layout with no question. The phrase files say "ask first".
