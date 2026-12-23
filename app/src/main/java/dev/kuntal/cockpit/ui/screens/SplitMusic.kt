@@ -86,14 +86,16 @@ internal fun MusicSide(media: MediaSource?, grantAccess: () -> Unit, openMusic: 
 private fun Track(media: MediaSource, st: State<MediaState?>) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
-    // the cover sent with this song (the placeholder without one, never the last song's), the title beside it: three lines of the
-    // title end above the artist, and nothing reaches the buttons below
+    // the cover sent with this song (the placeholder without one, never the last song's) and beside it the title with the artist
+    // right under it, as one block on the cover's bottom edge: the artist used to sit alone under the cover, apart from its title
     Cover(st, Modifier.at(28, 86).size(COVER.dp), corner = 14)
     Box(Modifier.at(TITLE_X, 86).size(TITLE_W.dp, 144.dp), contentAlignment = Alignment.BottomStart) {
         val title by remember { derivedStateOf { st.value?.track?.title.orEmpty() } }
-        Txt(title, 32, 34, p.text, Modifier.width(TITLE_W.dp), cond, FontWeight.SemiBold, maxLines = 3)
+        androidx.compose.foundation.layout.Column {
+            Txt(title, 32, 34, p.text, Modifier.width(TITLE_W.dp), cond, FontWeight.SemiBold, maxLines = 2)
+            LiveTxt({ st.value?.track?.artist.orEmpty() }, 24, 28, p.dim, Modifier.width(TITLE_W.dp), cond, FontWeight.SemiBold)
+        }
     }
-    LiveTxt({ st.value?.track?.artist.orEmpty() }, 24, 28, p.dim, Modifier.at(28, 236).width(328.dp), cond, FontWeight.SemiBold)
     // a drag sends one seek once the finger rests; a live stream takes none (MediaParts.kt)
     val bar = rememberSeekBar(media, st)
     SegSlider(28, 292, 328, 10, 30, frac = bar.frac, onFrac = bar.onFrac)

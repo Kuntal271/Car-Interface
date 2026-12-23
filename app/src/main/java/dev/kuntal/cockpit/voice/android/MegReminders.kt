@@ -46,11 +46,13 @@ class ReminderBook private constructor(private val file: File) {
         if (next == state.value) return@synchronized true
         val dir = file.parentFile
         if (dir != null && !dir.isDirectory && !dir.mkdirs()) return@synchronized false
+        val before = state.value
         state.value = next
         val text = next.joinToString("\n") { line(it) }
         val write = WRITER.submit<Boolean> { dev.kuntal.cockpit.data.TextFiles.write(file, text) }
-        // the driver's own change (set, cancel) is on disk before she says so; the looks' marks are not waited for
-        !wait || runCatching { write.get() }.getOrDefault(false)
+        // the driver's own change (set, cancel) is on disk before she says so, and undone when it could not be: the list must not hold
+        // a reminder she said she did not set. The looks' marks are not waited for.
+        (!wait || runCatching { write.get() }.getOrDefault(false)).also { if (!it) state.value = before }
     }
 
     private fun line(r: Reminder) = listOf(r.id, r.atMs, r.setMs, r.saidMs ?: "", if (r.missed) 1 else 0, r.lang.name,
