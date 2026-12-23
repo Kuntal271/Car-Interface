@@ -33,7 +33,7 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
     val gps = LocationFeed.of(app)
     val nav = OpenNav(OpenRoute(), prefs, gps.fix, gps = { on ->
         if (on) gps.hold(NAV) else gps.release(NAV)
-    }, lastKnown = gps::lastKnown)
+    }, lastKnown = gps::lastKnown, routeFile = java.io.File(app.filesDir, "nav-route.json"))
     val surface = MapLibreSurface(app).also { it.warm() }
 
     // Spoken turn-by-turn for our own navigation (Google Maps speaks for itself). It talks over Meg if both speak at once: both duck
@@ -75,7 +75,7 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
 
         /** The drive a restart cut short, without starting the map engine to find out. Reads the disk: not on the main thread. */
         fun unfinished(ctx: Context): dev.kuntal.cockpit.data.Destination? =
-            NavStore(ctx.applicationContext.getSharedPreferences("opennav", Context.MODE_PRIVATE), System::currentTimeMillis).resume()
+            NavStore(ctx.applicationContext.getSharedPreferences("opennav", Context.MODE_PRIVATE), wall = System::currentTimeMillis).resume()
 
         /** The same, speaking through [speaker] instead of the phone's TextToSpeech (tests). */
         internal fun of(ctx: Context, speaker: (Context) -> NavSpeaker): OpenMaps = synchronized(this) {

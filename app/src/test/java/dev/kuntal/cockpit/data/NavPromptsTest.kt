@@ -137,6 +137,7 @@ class NavPromptsTest {
                 guiding(again, before(again, 200, 130.0)),
                 guiding(again, before(again, 200, 130.0, off = 90.0), rerouting = true),
                 NavState.Guiding(again, before(again, 200, 130.0, off = 90.0), offline = true),     // no signal: the same route stays
+                NavState.Guiding(again, before(again, 200, 128.0, off = 95.0), offline = true),     // still off it: said once only
                 guiding(again, before(again, 200, 40.0)),
             ),
         )
@@ -145,6 +146,7 @@ class NavPromptsTest {
                 "Starting route to Toit, 23 minutes",
                 "In 500 metres, turn left onto MG Road, then turn right onto 100 Feet Road",
                 "New route. In 140 metres, turn left onto MG Road, then turn right onto 100 Feet Road",
+                "Off the route. A new route needs a signal",                // item 17: no wrong turn, but why no new one
                 "Turn left onto MG Road, then turn right onto 100 Feet Road",
             ),
             said,
