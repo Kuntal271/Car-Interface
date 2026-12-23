@@ -12,6 +12,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 
@@ -50,6 +51,15 @@ class GuardRemindersTest {
         ReminderBook.forget()
         assertEquals("call rahul now", book.all().single().text)
         assertTrue("written whole, nothing left beside it", app.filesDir.list().orEmpty().none { it.endsWith(".tmp") })
+    }
+
+    @Test fun aLockedScreenThatHidesThingsShowsNoReminderWords() {
+        dev.kuntal.cockpit.CarNotice.post(app, "Reminder", "You asked me to remind you: call rahul.")
+        val n = shadowOf(app.getSystemService(android.app.NotificationManager::class.java)).allNotifications.single()
+        assertEquals(android.app.Notification.VISIBILITY_PRIVATE, n.visibility)
+        val shown = n.publicVersion.extras
+        assertEquals("Reminder", shown.getCharSequence(android.app.Notification.EXTRA_TITLE).toString())
+        assertEquals(null, shown.getCharSequence(android.app.Notification.EXTRA_TEXT))
     }
 
     private companion object { const val OLD = 1_600_000_000_000L }

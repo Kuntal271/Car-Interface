@@ -113,8 +113,9 @@ is written to fail until the pinned policy in the test is changed with it.
     | MapLibre's map database | map tiles seen or kept, so roughly where the car has been; a kept area is named by its time only | no | Settings > Maps > Delete, for a kept area; its tiles may stay until MapLibre needs the room |
     | `exports/` (the app's folder on shared storage) | trips the driver exported | - | a file manager |
 
-  - Notifications: car alerts can show there when no Cockpit screen exists. A reminder's words never do: they are spoken, and
-    shown in Meg's panel.
+  - Notifications: car alerts, usual trips and due reminders show there, with their words, only when no Cockpit screen exists (else
+    Meg says them). A lock screen set to hide sensitive content shows the title alone ("Reminder"); one set to show everything
+    shows the words. The driver's own Android setting decides.
 * **targetSdk 30** is deliberate (Android 11 unit); it means fewer platform protections than a current target (no scoped
   `exported` enforcement, install-time Bluetooth permissions, implicit `PendingIntent` mutability). The manifest already sets
   `exported` explicitly, and every `PendingIntent` of ours is immutable. Raise it when the unit's Android version is known.

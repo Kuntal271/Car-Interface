@@ -1,6 +1,7 @@
 # Guard: offline maps, stops, traffic, drive times and reminders
 
-Read 23 December 2026: `1783a87`..`23a8789`, for privacy, security and speed. The numbers come from JVM tests. Nothing was tried on the
+Read 23 December 2026: `1783a87`..`23a8789`, for privacy, security and speed, and what the lead branch
+added up to `fe72c51`. The numbers come from JVM tests. Nothing was tried on the
 unit or a phone.
 
 ## Fixed in claude/team-guard, each with a test that failed before unless said
@@ -16,6 +17,7 @@ unit or a phone.
 | R-7 | MEDIUM | Settings > Maps said "0 drives kept", with no Forget, until the map had been opened since the start, while the file held them | read at the start, on its own thread |
 | R-8 | LOW | The chat model could cancel a reminder nobody spoke of (from a song title, say). Notes already asked | asked first, unless the driver spoke of a reminder |
 | R-9 | LOW | A carriage return in a reminder's words cut it short after a restart | kept as a space |
+| R-10 | LOW | Since `34fdb99` a reminder with no Cockpit screen is a notification, with its words. Usual trips there name a place | with sensitive content hidden, a lock screen shows only the title. If Android is set to show everything, it shows the words |
 
 ## Left for the teams, by harm
 
@@ -36,8 +38,7 @@ unit or a phone.
 - **Routes with stops:** one request, sent to the same server as before, now with the stops. They are kept only while the drive is on.
 - **Traffic:** the link goes to the Google Maps app only, never a browser. Its centre is the position Android already had; Cockpit sends
   nothing itself.
-- **Reminders on a lock screen:** no notification carries a reminder's words. They are spoken, and shown in her panel over other apps,
-  so passengers hear and see them.
+- **Reminders in the car:** they are spoken, and shown in her panel over other apps, so passengers hear and see them.
 - **Network callback:** one, registered only while an area downloads, waits or is paused, and let go after. An area paused for Wi-Fi
   holds it for as long as it waits; it costs a glance at the list per change.
 - **The 1 s tick:** the rule takes 0.02 us and the turn check 0.6 us on this machine. The unit is slower, but not enough to matter.
