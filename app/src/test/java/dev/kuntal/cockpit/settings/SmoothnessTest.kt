@@ -101,6 +101,26 @@ class SmoothnessTest {
         assertNull(Smoothness.read().limit())
     }
 
+    // ---- qa-monkey round 5, break 29 (their HostileFilesTest, as written) ---------------------------------------------------------
+
+    private fun report(vararg ms: Pair<Double, Int>): Smoothness.Report {
+        val s = dev.kuntal.cockpit.perf.FrameStats(6_000)
+        ms.forEach { (v, n) -> repeat(n) { s.record(v) } }
+        return Smoothness.Report.of(listOf(Smoothness.Window(s.histogram(Smoothness.BIN_MS, Smoothness.BINS), "Home", false)), true, 60f)
+    }
+
+    @Test fun frozenFramesAreNotReportedAsFiftyMilliseconds() {
+        val d = report(400.0 to 600).detail().orEmpty()
+        org.junit.Assert.assertFalse("every frame took 400 ms, About says: $d", Regex("median 50\\.0 ms, 99th percentile 50\\.0 ms").containsMatchIn(d) && "over" !in d && "more" !in d)
+        assertTrue(d, "median over 50 ms, 99th percentile over 50 ms" in d)
+    }
+
+    /** A timing that is no timing (negative, not a number) is not a fast frame. */
+    @Test fun impossibleTimingsAreNotCountedAsSmooth() {
+        for (bad in listOf(-1.0, Double.NaN, -1e12)) org.junit.Assert.assertFalse("600 frames of $bad ms: ${report(bad to 600).headline()}", report(bad to 600).headline().startsWith("Smooth"))
+        assertEquals("broken timings are not counted at all", 300, report(-1.0 to 300, 5.0 to 300).frames)
+    }
+
     /** About shows the minute before it opened: frames drawn while it is open (its own) do not change what it says. */
     @Test fun aboutReadsTheMinuteBeforeItOpened() {
         Smoothness.timings = true; Smoothness.refreshHz = 60f
