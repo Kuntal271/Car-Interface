@@ -46,6 +46,17 @@ class HinglishScriptTest {
         assertEquals("12", latin("१२"))
     }
 
+    /** Addresses above all: the map cannot find "phorth blok" (qa-voice v69). */
+    @Test fun englishWordsInHindiLettersComeBackAsEnglish() {
+        assertEquals("fourth block", latin("फोर्थ ब्लॉक"))
+        assertEquals("koramangala fourth block", latin("कोरा मंगला फोर्थ ब्लॉक"))
+        assertEquals("jayanagar third stage", latin("जयनगर थर्ड स्टेज"))
+        assertEquals("outer ring road", latin("आउटर रिंग रोड"))
+        assertEquals("daftar", latin("दफ्तर"))
+        assertEquals("fatima ko phone karo", latin("फातिमा को फोन करो"))
+        assertEquals("phir phool", latin("फिर फूल"))
+    }
+
     @Test fun otherTextIsLeftAlone() {
         val s = "Navigate to Indiranagar, please."
         assertSame(s, latin(s))

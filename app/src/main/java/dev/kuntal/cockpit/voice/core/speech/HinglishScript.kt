@@ -88,14 +88,15 @@ object HinglishScript {
     private val LIPS = setOf<Char?>('प', 'फ', 'ब', 'भ', 'म')
     private val WITHOUT_NUKTA = mapOf('\u0958' to 'क', '\u0959' to 'ख', '\u095A' to 'ग', '\u095B' to 'ज', '\u095C' to 'ड', '\u095D' to 'ढ', '\u095E' to 'फ')
 
+    // "फ" is f: recognisers leave its dot out, and it is one in every loanword and name (daftar, Farhan); the few true ph words are in the table.
     private val CONSONANTS = mapOf(
         'क' to "k", 'ख' to "kh", 'ग' to "g", 'घ' to "gh", 'ङ' to "n", 'च' to "ch", 'छ' to "chh", 'ज' to "j", 'झ' to "jh", 'ञ' to "n",
         'ट' to "t", 'ठ' to "th", 'ड' to "d", 'ढ' to "dh", 'ण' to "n", 'त' to "t", 'थ' to "th", 'द' to "d", 'ध' to "dh", 'न' to "n",
-        'प' to "p", 'फ' to "ph", 'ब' to "b", 'भ' to "bh", 'म' to "m", 'य' to "y", 'र' to "r", 'ल' to "l", 'ळ' to "l", 'व' to "v",
+        'प' to "p", 'फ' to "f", 'ब' to "b", 'भ' to "bh", 'म' to "m", 'य' to "y", 'र' to "r", 'ल' to "l", 'ळ' to "l", 'व' to "v",
         'श' to "sh", 'ष' to "sh", 'स' to "s", 'ह' to "h",
         '\u0958' to "q", '\u0959' to "kh", '\u095A' to "g", '\u095B' to "z", '\u095C' to "d", '\u095D' to "dh", '\u095E' to "f",
     )
-    private val NUKTA_SOUNDS = mapOf('ज' to "z", 'फ' to "f", 'क' to "q")
+    private val NUKTA_SOUNDS = mapOf('ज' to "z", 'क' to "q")
     private val VOWELS = mapOf(
         'अ' to "a", 'आ' to "aa", 'इ' to "i", 'ई' to "i", 'उ' to "u", 'ऊ' to "u", 'ऋ' to "ri", 'ए' to "e", 'ऐ' to "ai", 'ओ' to "o",
         'औ' to "au", 'ऑ' to "o", 'ऍ' to "e",
