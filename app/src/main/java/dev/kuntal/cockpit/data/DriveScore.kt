@@ -130,8 +130,11 @@ class HabitCounter {
     private var idleMs = 0L
     private var stopMs = 0L
     private var fastMs = 0L
+    private var sawRpm = false
 
-    fun reset() { refMs = -1L; braking = false; starting = false; brakes = 0; starts = 0; idleMs = 0L; stopMs = 0L; fastMs = 0L }
+    fun reset() {
+        refMs = -1L; braking = false; starting = false; brakes = 0; starts = 0; idleMs = 0L; stopMs = 0L; fastMs = 0L; sawRpm = false
+    }
 
     /**
      * One sample at [tMs] going [kmh], [dtMs] after the last. The engine counts as off only when [rpm] reads 0 (start-stop or engine
@@ -139,8 +142,7 @@ class HabitCounter {
      * the trip is not counted.
      */
     fun accept(tMs: Long, kmh: Double, dtMs: Long, rpm: Double?) {
-        val engineOn = rpm == null || rpm > 0
-        if (kmh < TripRecorder.MOVE_KMH) { if (engineOn) stopMs += dtMs } else { idleMs += stopMs; stopMs = 0L }
+        standing(kmh, dtMs, rpm)
         if (kmh > DriveScore.FAST_KMH) fastMs += dtMs
         if (refMs < 0 || tMs - refMs > GAP_MS) { refMs = tMs; refKmh = kmh; return }
         val span = tMs - refMs
@@ -161,7 +163,17 @@ class HabitCounter {
         }
     }
 
-    fun habits() = DriveHabits(brakes, starts, (idleMs / MS_PER_S).toInt(), (fastMs / MS_PER_S).toInt())
+    private fun standing(kmh: Double, dtMs: Long, rpm: Double?) {
+        if (rpm != null) sawRpm = true
+        val engineOn = rpm == null || rpm > 0
+        if (kmh < TripRecorder.MOVE_KMH) { if (engineOn) stopMs += dtMs } else { idleMs += stopMs; stopMs = 0L }
+    }
+
+    /**
+     * The counts so far. Idling needs the engine's rpm: a trip with none at all (Cockpit Lite, the GPS alone) cannot tell a running
+     * engine at a light from one switched off, and it lost up to 20 points for standing still. There it is not counted.
+     */
+    fun habits() = DriveHabits(brakes, starts, if (sawRpm) (idleMs / MS_PER_S).toInt() else 0, (fastMs / MS_PER_S).toInt())
 
     private companion object {
         const val WINDOW_MS = 1_000L
