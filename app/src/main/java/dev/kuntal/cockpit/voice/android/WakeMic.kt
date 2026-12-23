@@ -11,6 +11,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import dev.kuntal.cockpit.voice.core.AudioRing
 import dev.kuntal.cockpit.voice.core.WakeCheck
+import dev.kuntal.cockpit.voice.core.WakeContest
 import dev.kuntal.cockpit.voice.core.WakeOption
 import dev.kuntal.cockpit.voice.core.WakePhrase
 import dev.kuntal.cockpit.voice.core.speech.WakeSpan
@@ -22,12 +23,13 @@ import kotlin.math.abs
 /**
  * The pair of recognisers the loop uses: [quick] decodes only the wake phrases (cheap, runs on every buffer, but it forces ordinary speech
  * into "hey meg" far too often: 48 of 282 sentences in tests), [full] decodes free-form and only runs when [quick] fires, over the last
- * two seconds of audio, to confirm (0 of 282). Both are native objects kept between turns; [grammar] is what [quick] was built with, so
+ * three seconds of audio, to confirm (0 of 282). What it turns down goes to [contest] ([WakeContest]; null when no enabled phrase is
+ * decided that way). All are native objects kept between turns; [grammar] is what [quick] was built with, so
  * a loop for a different set of wake phrases builds a new one instead of reusing it.
  */
-class WakeRecognizers(val quick: Recognizer, val full: Recognizer, val grammar: String) {
-    fun reset() { quick.reset(); full.reset() }
-    fun close() { quick.close(); full.close() }
+class WakeRecognizers(val quick: Recognizer, val full: Recognizer, val contest: Recognizer?, val grammar: String) {
+    fun reset() { quick.reset(); full.reset(); contest?.reset() }
+    fun close() { quick.close(); full.close(); contest?.close() }
 }
 
 /**
@@ -141,15 +143,10 @@ class WakeMic(
     private class TwoStage(private val r: WakeRecognizers, private val phrases: List<WakeOption>, private val check: MutableStateFlow<WakeCheck>) {
         private val ring = AudioRing(RING_SAMPLES)
         private var confirmIn = -1           // buffers still to read before the full check runs; -1 = no candidate
-        private var buffers = 0L             // buffers read so far: the clock for [lastCandidate]
-        private var lastCandidate = -1L      // when the grammar pass last proposed the phrase
-        private var repeated = false         // this candidate came soon after another: the driver is saying it again
         private var saidFrom: Int? = null    // where in the ring the wake phrase began, when known
-        private var proposed: WakeOption? = null   // the phrase the grammar pass last proposed
 
         fun feed(buf: ShortArray, n: Int): Boolean {
             ring.add(buf, n)
-            buffers++
             return when {
                 confirmIn > 0 -> { confirmIn--; false }
                 confirmIn == 0 -> {
@@ -159,44 +156,39 @@ class WakeMic(
                 else -> {
                     val done = r.quick.acceptWaveForm(buf, n)
                     val json = if (done) r.quick.result else r.quick.partialResult
-                    WakePhrase.proposedBy(json, phrases)?.let(::candidate)
+                    if (WakePhrase.proposedBy(json, phrases) != null) confirmIn = CONFIRM_AFTER_BUFFERS
                     if (done) WakeCheck.textOf(json).takeIf { it.isNotEmpty() }?.let { w -> check.update { it.copy(heard = w, woke = null, by = null) } }
                     false
                 }
             }
         }
 
-        /**
-         * A proposal from the grammar pass. One that comes 0.8 to 4 s after the last is the driver saying "Hey Meg" again because she
-         * did not answer: that wakes her even when the free-form pass mishears it (repeated wake clips: 9 of 12 caught before, 11 now;
-         * 5 of 282 ordinary sentences also propose twice, and a voice wake answers only a command she understood). Only for a phrase
-         * measured that way ([WakeOption.trustRepeat]): the grammar forces talk into a lone "meg" or "girl" far more often.
-         */
-        private fun candidate(by: WakeOption) {
-            val since = buffers - lastCandidate
-            proposed = by
-            repeated = by.trustRepeat && lastCandidate >= 0 && since in REPEAT_MIN_BUFFERS..REPEAT_MAX_BUFFERS
-            if (lastCandidate < 0 || since >= REPEAT_MIN_BUFFERS) lastCandidate = buffers
-            confirmIn = CONFIRM_AFTER_BUFFERS
-        }
-
-        /**
-         * The wake phrase and what was said since, not the talk before it. Where the phrase began is known when the free-form pass
-         * heard it; a wake it did not hear (the phrase said twice, [candidate]) keeps the last 1.6 s: 0.8 s since the hit, 0.8 s for it.
-         */
+        /** What the phrase and the words after it sounded like: from its start, which whichever check confirmed it knows. */
         fun said(): ShortArray = ring.snapshot().let { it.copyOfRange((saidFrom ?: (it.size - SAID_SAMPLES)).coerceIn(0, it.size), it.size) }
 
-        /** The full recogniser's verdict on the last [RING_SAMPLES] of audio: did someone really say the wake phrase? */
+        /**
+         * Did someone really say the wake phrase, in the last [RING_SAMPLES] of audio? Yes when the free-form recogniser wrote it out,
+         * or when it wins against common words ([WakeContest]).
+         */
         private fun confirmed(): Boolean {
-            r.full.reset()
             val audio = ring.snapshot()
-            r.full.acceptWaveForm(audio, audio.size)
-            val json = r.full.finalResult
-            val words = WakeCheck.textOf(json)
-            saidFrom = WakeSpan.startMs(json, phrases)?.let { it * SAMPLES_PER_MS - MARGIN_SAMPLES }
-            val by = WakePhrase.confirmedBy(words, phrases) ?: proposed?.takeIf { repeated }
+            val free = decode(r.full, audio)
+            val words = WakeCheck.textOf(free)
+            var by = WakePhrase.confirmedBy(words, phrases)
+            var heardIn = free
+            if (by == null && r.contest != null) {
+                heardIn = decode(r.contest, audio)
+                by = WakeContest.wonBy(heardIn, phrases)
+            }
+            saidFrom = WakeSpan.startMs(heardIn, phrases)?.let { it * SAMPLES_PER_MS - MARGIN_SAMPLES }
             check.update { it.copy(heard = words.ifEmpty { "nothing clear" }, woke = by != null, by = by?.label) }
             return by != null
+        }
+
+        private fun decode(r: Recognizer, audio: ShortArray): String {
+            r.reset()
+            r.acceptWaveForm(audio, audio.size)
+            return r.finalResult
         }
     }
 
@@ -208,8 +200,6 @@ class WakeMic(
         private const val SAMPLES_PER_MS = SAMPLE_RATE / 1_000
         private const val MARGIN_SAMPLES = SAMPLE_RATE / 20    // 50 ms: the start is found that exactly
         private const val CONFIRM_AFTER_BUFFERS = 3            // 0.6 s more after the quick hit, so the name is not cut off
-        private const val REPEAT_MIN_BUFFERS = 4L              // 0.8 s: the same "Hey Meg" proposed twice is not a repeat
-        private const val REPEAT_MAX_BUFFERS = 20L             // 4 s
         private const val FULL_SCALE = 32_768                  // the loudest 16-bit sample
     }
 }

@@ -17,7 +17,7 @@ object WakePhrase {
         // Indian-English "Hey Meg" often comes out of the free-form model as "hey make", "a meg", "hi mac", sometimes with a word between.
         looseGreetings = GREETINGS + listOf("hai", "a", "hello", "high"),
         looseNames = MEG + listOf("make", "mac", "mack", "meck", "mig", "mug", "mega", "maggie", "mike", "mec", "mex"),
-        oneWordBetween = true, trustRepeat = true, onByDefault = true,
+        oneWordBetween = true, contested = true, onByDefault = true,
         note = "Rarely wakes her by mistake",
         falseWakes = "6 of 282 recorded clips; 5 of 140 hard sentences as text (its sound-alikes: \"hey make sure\", \"a mag light\")",
     )

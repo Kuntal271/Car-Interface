@@ -10,7 +10,7 @@ package dev.kuntal.cockpit.voice.core
  *   words the small model lacks, [WakeWords.NOT_IN_VOCAB]).
  * - [looseGreetings] and [looseNames] are the extra sound-alikes the confirming pass forgives; [oneWordBetween] lets one stray word
  *   sit between greeting and name ("hey there make").
- * - [trustRepeat]: the grammar proposing this phrase twice in a few seconds wakes her even if the confirming pass disagrees. Only
+ * - [contested]: when the confirming pass did not write the phrase out, a contest against common words decides ([WakeContest]). Only
  *   for a phrase measured that way on recorded speech.
  * - [note] is the one short line Settings > Meg > Wake phrases shows under the phrase; [falseWakes] is the measured detail behind it
  *   (docs/VOICE.md 3.2), how often ordinary talk wakes her with this phrase.
@@ -23,7 +23,7 @@ data class WakeOption(
     val looseGreetings: List<String> = greetings,
     val looseNames: List<String> = names,
     val oneWordBetween: Boolean = false,
-    val trustRepeat: Boolean = false,
+    val contested: Boolean = false,
     val onByDefault: Boolean = false,
     val note: String,
     val falseWakes: String,
