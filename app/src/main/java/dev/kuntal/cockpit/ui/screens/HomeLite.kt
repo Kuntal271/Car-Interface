@@ -98,6 +98,7 @@ internal fun LiteColumn(s: State<VehicleUiState>, gps: GpsWait) = Box(Modifier.f
 
 private fun hint(gps: GpsWait) = when (gps) {
     GpsWait.NotAllowed -> "Tap to allow location"
+    GpsWait.Approximate -> "Only approximate now. Tap for precise"
     GpsWait.SwitchedOff -> "Location is off. Tap to switch it on"
     GpsWait.Searching -> "It needs a clear view of the sky"
 }

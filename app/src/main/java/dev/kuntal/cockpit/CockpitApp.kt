@@ -526,7 +526,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         onConnect = {
                             if (settings.carData) { settingsPage = SettingsPage.Connections; screen = Dest.Settings }
                             else when (gpsWait(ctx)) {
-                                GpsWait.NotAllowed -> allowLocation()
+                                GpsWait.NotAllowed, GpsWait.Approximate -> allowLocation()
                                 GpsWait.SwitchedOff -> OpenMaps.locationSettings(ctx)
                                 GpsWait.Searching -> go(Dest.Trips)
                             }

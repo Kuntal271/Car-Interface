@@ -18,7 +18,12 @@ import dev.kuntal.cockpit.source.LocationFeed
 
 /** What keeps the GPS from giving a speed (Cockpit Lite). */
 internal fun gpsWait(ctx: Context): GpsWait = LocationFeed.of(ctx).let {
-    if (!it.allowed) GpsWait.NotAllowed else if (!it.enabled) GpsWait.SwitchedOff else GpsWait.Searching
+    when {
+        !it.allowed -> GpsWait.NotAllowed
+        !it.enabled -> GpsWait.SwitchedOff
+        !it.precise -> GpsWait.Approximate                   // no speed comes from that, however clear the sky
+        else -> GpsWait.Searching
+    }
 }
 
 /**

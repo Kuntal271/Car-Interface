@@ -55,4 +55,4 @@ class GpsSpeed(
 }
 
 /** What stands in the way of a GPS speed, for the Speed card in Cockpit Lite. */
-enum class GpsWait { NotAllowed, SwitchedOff, Searching }
+enum class GpsWait { NotAllowed, Approximate, SwitchedOff, Searching }

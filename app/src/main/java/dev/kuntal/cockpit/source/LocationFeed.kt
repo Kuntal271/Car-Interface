@@ -30,8 +30,11 @@ class LocationFeed(ctx: Context) {
     private var running = false
     private val holders = HashSet<String>()
 
+    /** The exact position, not only the area Android gives for "approximate". */
+    val precise: Boolean get() = app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
     val allowed: Boolean
-        get() = app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+        get() = precise ||
             app.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     /** False when the owner has switched location off for the whole unit (the map then says so, with a way to Settings). */

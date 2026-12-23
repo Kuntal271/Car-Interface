@@ -119,7 +119,7 @@ class DailyHomeTilesTest {
         meg.begin(byVoice = true); r.m.idle(DailyRig.SETTLE)
         val said = Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("umm 30 litre petrol dalwaya 3200 ka")) }
         Shadow.extract<ShadowSpeechRecognizer>(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerOnResults(said)
-        assertTrue("she logged it", r.until { r.data().fuel.all().size == fills + 1 })
+        assertTrue("she logged it: ${r.texts()}", r.until { r.data().fuel.all().size == fills + 1 })
         meg.cancel(); r.m.idle(DailyRig.SETTLE)
         assertTrue("the Mileage tile counts it while Home is on ($before before): ${r.texts()}",
             r.until { r.texts().any { it.startsWith("From ") && it.endsWith(" fill-ups") && it != before } })
