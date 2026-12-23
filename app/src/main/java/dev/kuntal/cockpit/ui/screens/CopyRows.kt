@@ -52,15 +52,17 @@ internal fun CopyRows(y: Int, io: CoroutineDispatcher = Dispatchers.IO) = Box(Mo
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch { state = withContext(io) { read(app, uri) } }
     }
-    SettingRow(X, y, "Save a copy", saved ?: "Anyone can read it. Not in it: reminders, learned drive times") {
+    // one line each, in the row's own height (its hairline is under it): the help is as wide as the button leaves room for
+    SettingRow(X, y, "Save a copy", saved ?: "Anyone can read it. No reminders or learned drive times", helpWidth = HELP_W) {
         PillBtn(0, 0, BTN_W, "Save", { if (!tryLaunch { save.launch("cockpit-copy.txt") }) saved = NO_PICKER }, size = BTN_TEXT)
     }
     val line = when (val s = state) {
-        CopyState.Idle -> "Settings, places, notes, fuel, service and trips from another Cockpit"
+        CopyState.Idle -> "Settings, places, notes, fuel, service and trips"
         is CopyState.Ready -> "This copy holds ${s.holds}"
         is CopyState.Said -> s.line
     }
-    SettingRow(X, y + ROW, "Bring a copy in", line, last = true) {
+    // the last row, with no hairline: a long "This copy holds ..." takes a second line above the next row's title
+    SettingRow(X, y + ROW, "Bring a copy in", line, last = true, helpWidth = HELP_W) {
         when (val s = state) {
             is CopyState.Ready -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PillBtn(0, 0, SMALL_W, "Cancel", { state = CopyState.Idle }, size = BTN_TEXT)
@@ -82,7 +84,7 @@ private fun tryLaunch(launch: () -> Unit): Boolean = try {
     false
 }
 
-private const val NO_PICKER = "This unit has no file picker: a copy can't be saved or opened here"
+private const val NO_PICKER = "No file picker on this unit: a copy can't be saved or opened"
 
 private fun save(app: Application, uri: Uri): String = try {
     val text = CockpitCopyIo.make(app)
@@ -113,5 +115,6 @@ internal fun why(w: CopyFormat.Why) = when (w) {
 private const val X = 412
 private const val ROW = 72
 private const val BTN_W = 200
+private const val HELP_W = 496              // 708 less the button and a gap
 private const val SMALL_W = 130
 private const val BTN_TEXT = 19

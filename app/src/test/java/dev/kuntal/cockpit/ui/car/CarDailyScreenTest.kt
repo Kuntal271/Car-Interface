@@ -21,6 +21,7 @@ import dev.kuntal.cockpit.testing.ComposeMain
 import dev.kuntal.cockpit.ui.screens.TripsScreen
 import dev.kuntal.cockpit.ui.theme.DesignCanvas
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,7 +70,7 @@ class CarDailyScreenTest {
         assertTrue(texts(root).toString(), "No fill-ups logged yet" in texts(root))
         assertTrue("No trips yet" in texts(root))
 
-        assertTrue(meg.logFuel(30.0, 3_200, null))                            // "filled 30 litres for 3200", Meg's host
+        assertEquals(dev.kuntal.cockpit.data.FuelLogged.Saved, meg.logFuel(30.0, 3_200, null))   // "filled 30 litres for 3200", Meg's host
         trips.add(TripRecord(1, now - 3_600_000, now - 1_800_000, 12.4, 25.0, 60.0, null, null, emptyList(), emptyList()))   // the recorder
         idle()
         val after = texts(root)

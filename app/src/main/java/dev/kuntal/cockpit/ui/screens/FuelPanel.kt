@@ -21,6 +21,10 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.data.TwoTapDelete
 import dev.kuntal.cockpit.data.FuelFill
 import dev.kuntal.cockpit.data.FuelStats
+import dev.kuntal.cockpit.data.OdoForm
+import dev.kuntal.cockpit.data.OdoRule
+import dev.kuntal.cockpit.data.OdoSave
+import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.TripFmt
 import dev.kuntal.cockpit.ui.components.Ic
@@ -49,6 +53,16 @@ private const val RUPEES_STEP = 50
 private const val RUPEES_MAX = 20_000
 private const val RUPEES_ROUND = 10
 private const val STEPPER_X = 814           // a stepper is 306 wide: right edge on the card's inner margin
+// the number pad: three keys of 96 x 64 a row, right-aligned on the card (x 816 to 1120), four rows from y 384 to 668
+private const val PAD_X = 816
+private const val PAD_Y = 384
+private const val PAD_KEY_W = 96
+private const val PAD_KEY_H = 64
+private const val PAD_GAP = 8
+private const val PAD_COLS = 3
+// the odometer stepper's figure, between its - and + (64 + 14 in, 170 wide)
+private const val ODO_VALUE_X = 78
+private const val ODO_VALUE_W = 170
 private const val PRICE_GUESS = 105.0          // ₹ a litre of petrol, only to pre-fill the form before the first logged price
 
 /**
@@ -58,7 +72,9 @@ private const val PRICE_GUESS = 105.0          // ₹ a litre of petrol, only to
 @Composable
 internal fun FuelPanel(
     fills: List<FuelFill>, stats: FuelStats, nowMs: Long, zone: ZoneId, demo: Boolean,
-    onSave: (litres: Int, rupees: Int) -> Unit, onDeleteLatest: (id: Long) -> Unit,
+    onSave: (litres: Int, rupees: Int, odoKm: Int?) -> Unit, onDeleteLatest: (id: Long) -> Unit,
+    /** The odometer to start the form's from: the Canbox's reading when there is one, else the last fill's. */
+    startOdoKm: Int? = null,
 ) {
     val price = stats.lastPerLitre ?: PRICE_GUESS
     var litres by remember { mutableIntStateOf(LITRES_DEFAULT) }
@@ -70,15 +86,38 @@ internal fun FuelPanel(
     // the fill-up the first tap armed: Confirm deletes that one, never a fill-up logged in between (Meg, another tap) (TwoTapDelete)
     var armedId by remember { mutableStateOf<Long?>(null) }
     val armed = armedId != null && armedId == fills.firstOrNull()?.id
+    // The odometer, optional (backlog: Lite records no drive with the app closed, so the trips alone make the mileage too low)
+    val u = LocalSettings.current.speedUnit
+    val last = OdoRule.last(fills)
+    val start = startOdoKm?.takeIf { it in OdoRule.MIN_KM..OdoRule.MAX_KM } ?: last
+    var odo by remember { mutableStateOf<Int?>(null) }
+    var said by remember { mutableStateOf<String?>(null) }            // why Save did not store, in words; nothing is lost
+    var asked by remember { mutableStateOf<Int?>(null) }              // a jump the driver was asked about
+    var typing by remember { mutableStateOf<String?>(null) }          // the number pad, open: the digits typed so far
+    val setOdo = { v: Int? -> odo = v; saved = false; said = null; asked = null }
     Box {
         FuelFigures(stats, demo)
-        FuelForm(litres, amount, onLitres = { l ->
-            litres = l; saved = false
-            if (!touchedAmount) amount = guess(l, price)
-        }, onAmount = { a -> amount = a; touchedAmount = true; saved = false })
-        LatestFills(fills, nowMs, zone)
+        val pad = typing
+        if (pad != null) {
+            // in place of the form and the latest fills: nothing covers the screen or Meg, and no system keyboard comes up
+            OdoPad(pad, u, said, onKey = { k -> typing = OdoForm.key(pad, k) }, onEnter = { setOdo(OdoForm.typedKm(pad, u)); typing = null },
+                onCancel = { typing = null }, onLeaveOut = { setOdo(null); typing = null })
+        } else {
+            FuelForm(litres, amount, onLitres = { l ->
+                litres = l; saved = false
+                if (!touchedAmount) amount = guess(l, price)
+            }, onAmount = { a -> amount = a; touchedAmount = true; saved = false })
+            OdoRow(odo, start, u, said, onOdo = setOdo, onType = { typing = OdoForm.digitsOf(odo ?: start, u) })
+            LatestFills(fills, nowMs, zone)
+        }
         PillBtn(518, 712, 461, "Save fill-up", {
-            if (!saved) { saved = true; onSave(litres, amount); touchedAmount = false; armedId = null }
+            // Save with the pad open takes what it shows
+            typing?.let { odo = OdoForm.typedKm(it, u); typing = null; asked = asked.takeIf { a -> a == odo } }
+            if (!saved) when (val r = OdoForm.save(odo, last, asked, u)) {
+                is OdoSave.Store -> { saved = true; onSave(litres, amount, r.odoKm); touchedAmount = false; armedId = null; odo = null; said = null }
+                is OdoSave.Refuse -> said = r.says
+                is OdoSave.Ask -> { said = r.says; asked = r.km }
+            }
         }, h = 64, ic = Ic.Check, primary = true, enabled = !saved)
         DeleteLatest(enabled = fills.isNotEmpty(), armed = armed) {
             val tap = TwoTapDelete.tap(armedId, fills.firstOrNull()?.id)
@@ -101,7 +140,8 @@ private fun FuelFigures(stats: FuelStats, demo: Boolean) {
             val count = if (demo) "Includes demo fills" else if (stats.fills == 1) "1 fill-up" else "${stats.fills} fill-ups"
             Txt(count, 18, 22, p.dim, weight = FontWeight.SemiBold)
         }
-        Label(560, 144, "Mileage"); Label(781, 144, "Cost"); Label(960, 144, "This month")
+        // which kilometres the mileage is from: the odometers given, the recorded trips, or some of each
+        Label(560, 144, stats.from?.let { "Mileage \u00B7 ${it.label}" } ?: "Mileage"); Label(781, 144, "Cost"); Label(960, 144, "This month")
         Stat(560, 235, stats.kmPerL?.let { Fmt.dec(it, 1) }, "km/L", big = true)
         Stat(781, 235, stats.rupeesPerKm?.let { "\u20B9" + Fmt.dec(it, 1) }, "/ km")
         Stat(960, 235, stats.monthRupees.takeIf { it > 0 }?.let(::rupees), "")
@@ -129,18 +169,77 @@ private fun FuelForm(litres: Int, amount: Int, onLitres: (Int) -> Unit, onAmount
         Box(Modifier.at(STEPPER_X, 452)) {
             Stepper(rupees(amount), "", { onAmount((amount - RUPEES_STEP).coerceAtLeast(0)) }) { onAmount((amount + RUPEES_STEP).coerceAtMost(RUPEES_MAX)) }
         }
-        Txt("Or say \u201CHey Meg, filled 30 litres for 3,200\u201D", 19, 23, p.dim, Modifier.at(542, 520))
     }
 }
+
+/**
+ * Card 2's third row: the odometer, optional. Left out it shows a dash, and the first tap takes it to [start] (the Canbox's or the
+ * last fill's reading); then 10 km (or 10 mi) a tap. [said]: why the last Save did not store, under the rows.
+ */
+@Composable
+private fun OdoRow(odo: Int?, start: Int?, u: SpeedUnit, said: String?, onOdo: (Int?) -> Unit, onType: () -> Unit) {
+    val p = LocalPalette.current
+    val step = OdoForm.stepKm(u)
+    Box {
+        Txt("Odometer", 23, 28, p.text, Modifier.at(542, 528), weight = FontWeight.SemiBold)
+        if (odo != null) Txt("Leave out", 19, 23, p.cyan, Modifier.at(670, 532).tap { onOdo(null) }, weight = FontWeight.SemiBold)
+        Box(Modifier.at(STEPPER_X, 512)) {
+            val known = odo ?: start
+            Stepper(
+                odo?.let { OdoForm.shown(it, u) } ?: Fmt.DASH, Fmt.distUnit(u),
+                { onOdo(if (odo == null) known else (odo - step).coerceAtLeast(OdoRule.MIN_KM)) },
+                { onOdo(if (odo == null) known else (odo + step).coerceAtMost(OdoRule.MAX_KM)) },
+                canMinus = known != null, canPlus = known != null,
+            )
+            // the figure itself opens the number pad: any reading in a few taps, the first one too
+            Box(Modifier.at(ODO_VALUE_X, 0).size(ODO_VALUE_W.dp, 56.dp).tap(enabled = true, label = "Type the odometer", onClick = onType))
+        }
+        val line = said ?: if (start == null && odo == null) "Tap the odometer to type it, or say it to Meg"
+            else "Or say \u201CHey Meg, filled 30 litres for 3,200\u201D"
+        Txt(line, 19, 23, if (said != null) p.warn else p.dim, Modifier.at(542, 572), weight = if (said != null) FontWeight.SemiBold else FontWeight.Normal)
+    }
+}
+
+/**
+ * The odometer's number pad, in place of the form inside the fuel panel: the figure being typed in the driver's unit on the left
+ * with Cancel and Leave out, large keys on the right (1 to 9, back, 0, done). At most 7 digits; [OdoRule] decides on Save.
+ */
+@Composable
+private fun OdoPad(
+    digits: String, u: SpeedUnit, said: String?, onKey: (Char) -> Unit, onEnter: () -> Unit, onCancel: () -> Unit, onLeaveOut: () -> Unit,
+) {
+    val p = LocalPalette.current
+    Box {
+        Label(542, 370, "Odometer")
+        val shown = OdoForm.typedShown(digits)
+        val fg = if (shown.isEmpty()) p.dim else p.text
+        Txt(shown.ifEmpty { Fmt.DASH }, 46, 52, fg, Modifier.at(542, 404), CockpitFonts.Condensed, FontWeight.Bold, tnum = true)
+        Txt(Fmt.distUnit(u), 23, 28, p.dim, Modifier.at(542, 460), family = CockpitFonts.Condensed)
+        PillBtn(542, 524, 230, "Cancel", onCancel, h = 64)
+        PillBtn(542, 600, 230, "Leave out", onLeaveOut, h = 64)
+        val keys = "123456789"
+        for (i in keys.indices) Key(i % PAD_COLS, i / PAD_COLS, keys[i].toString()) { onKey(keys[i]) }
+        PillBtn(PAD_X, padY(3), PAD_KEY_W, "", { onKey(OdoForm.BACK) }, h = PAD_KEY_H, ic = Ic.Backspace)
+        Key(1, 3, "0") { onKey('0') }
+        PillBtn(PAD_X + 2 * (PAD_KEY_W + PAD_GAP), padY(3), PAD_KEY_W, "", onEnter, h = PAD_KEY_H, ic = Ic.Check, primary = true)
+        if (said != null) Txt(said, 19, 23, p.warn, Modifier.at(542, 680), weight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun Key(col: Int, row: Int, label: String, onTap: () -> Unit) =
+    PillBtn(PAD_X + col * (PAD_KEY_W + PAD_GAP), padY(row), PAD_KEY_W, label, onTap, h = PAD_KEY_H, size = 30)
+
+private fun padY(row: Int) = PAD_Y + row * (PAD_KEY_H + PAD_GAP)
 
 /** Card 3: the two latest fills. */
 @Composable
 private fun LatestFills(fills: List<FuelFill>, nowMs: Long, zone: ZoneId) {
     val p = LocalPalette.current
     Box {
-        if (fills.isEmpty()) Txt("No fill-ups yet. Log one above at the pump.", 21, 25, p.dim, Modifier.at(542, 619))
+        if (fills.isEmpty()) Txt("No fill-ups yet. Log one above at the pump.", 21, 25, p.dim, Modifier.at(542, 625))
         fills.take(2).forEachIndexed { i, f ->
-            val y = 580 + i * 56
+            val y = 604 + i * 52            // under the form's third row (the odometer) and its line
             Icon(Ic.Fuel, 24, p.cyan, Modifier.at(542, y + 14))
             Txt(TripFmt.title(f.atMs, nowMs, zone, LocalSettings.current.clock), 21, 25, p.text, Modifier.at(584, y + 13), weight = FontWeight.SemiBold)
             TxtR(fillLine(f), 24, 30, p.text, 1120, y + 10, 330, CockpitFonts.Condensed, FontWeight.SemiBold, tnum = true)

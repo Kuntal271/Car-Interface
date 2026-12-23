@@ -20,7 +20,8 @@ data class Heard(val text: String, val lastWordMs: Int, val audioMs: Int)
  */
 class SentenceEnd(private val startMs: Int = 0) {
     sealed interface Next {
-        data class At(val audioMs: Int) : Next
+        /** [ifQuiet]: the sentence is complete then if nothing was said since its last word ([Hush]); no need to ask again. */
+        data class At(val audioMs: Int, val ifQuiet: Heard? = null) : Next
         data class Done(val text: String) : Next
         data object Nothing : Next
     }
@@ -38,11 +39,16 @@ class SentenceEnd(private val startMs: Int = 0) {
             h.audioMs - quietSince >= wait || h.audioMs - startMs >= LONGEST_MS -> Next.Done(h.text)
             // Once they are quiet the next answer that matters is the one that can end it; until then, often enough for live words, and
             // sooner for a sentence that may end sooner.
-            else -> {
-                val step = if (h.audioMs - quietSince >= PAUSE_MS) LONGEST_STEP_MS else STEP_MS
-                Next.At((quietSince + wait).coerceIn(h.audioMs + SHORTEST_STEP_MS, h.audioMs + step))
-            }
+            else -> later(h, quietSince, wait)
         }
+    }
+
+    private fun later(h: Heard, quietSince: Int, wait: Int): Next.At {
+        val end = quietSince + wait
+        val settled = h.audioMs - h.lastWordMs >= SETTLED_MS
+        val step = if (h.audioMs - quietSince >= PAUSE_MS) LONGEST_STEP_MS else STEP_MS
+        val at = end.coerceIn(h.audioMs + SHORTEST_STEP_MS, h.audioMs + step)
+        return Next.At(at, h.takeIf { settled && at >= end })
     }
 
     companion object {
@@ -110,6 +116,7 @@ class SentenceEnd(private val startMs: Int = 0) {
         const val LONGEST_MS = 25_000               // under TurnDeadline.LISTEN_CAP_MS, so a long dictation is used, not thrown away
         private const val SCRAP_WORDS = 2
         private const val PAUSE_MS = 300
+        private const val SETTLED_MS = 250          // sound after the last word: enough that the word was heard whole
         private const val SHORTEST_STEP_MS = 200
         private const val LONGEST_STEP_MS = 1_200   // still watching during a long wait: the words after it show without a delay
     }

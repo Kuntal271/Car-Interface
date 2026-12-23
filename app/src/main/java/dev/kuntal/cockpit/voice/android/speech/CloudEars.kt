@@ -63,7 +63,7 @@ class CloudEars(
         }
 
         /** The last word of this listen: the microphone closes first, so whoever listens next can have it. */
-        private fun finish(f: () -> Unit): Int? {
+        private fun finish(f: () -> Unit): SentenceEnd.Next.At? {
             mic?.close()
             post(Runnable { if (on) { on = false; MegLevel.quiet(); f() } })
             return null
@@ -77,38 +77,43 @@ class CloudEars(
             Thread({ record(open.mic, take) }, "meg-ears-mic").start()
             val beforeMs = open.before.size / SAMPLES_PER_MS
             val end = SentenceEnd(beforeMs)
-            var at: Int? = beforeMs + SentenceEnd.FIRST_MS
+            var next: SentenceEnd.Next.At? = SentenceEnd.Next.At(beforeMs + SentenceEnd.FIRST_MS)
             try {
                 // Asked while the microphone already records: a yes costs no time, and a no hands over before the driver has said much.
-                if (!scribe.reachable()) at = giveUp(CloudMiss.Network)
-                while (at != null && on) at = round(take, at, end, woken = beforeMs > 0)
+                if (!scribe.reachable()) next = giveUp(CloudMiss.Network)
+                while (next != null && on) next = round(take, next, end, woken = beforeMs > 0)
             } finally {
                 take.end()
                 open.mic.close()
             }
         }
 
-        /** Sends what there is once there are [at] ms of it. When to do so again; null: this listen is over, one way or another. */
-        private fun round(take: Take, at: Int, end: SentenceEnd, woken: Boolean): Int? {
-            val (wav, ms) = take.await(at)
-            if (!on) return null
+        /**
+         * Waits until [next], and sends what there is by then, unless the driver has plainly been quiet since a sentence that is
+         * complete: that needs no asking. When to do so again; null: this listen is over, one way or another.
+         */
+        private fun round(take: Take, next: SentenceEnd.Next.At, end: SentenceEnd, woken: Boolean): SentenceEnd.Next.At? {
+            take.waitFor(next.audioMs)
+            val whole = next.ifQuiet?.takeIf { take.quietSince(it.lastWordMs) }
+            if (!on || whole != null) return whole?.let { finish { calls.done(it.text) } }
+            val (wav, ms) = take.await(next.audioMs)
             if (ms == sentMs) return giveUp(CloudMiss.NoMic)          // no sound has come since: the microphone was lost
             sentMs = ms
             sent(ms)
-            val t = write(wav) ?: return if (failures > 0) ms + SentenceEnd.STEP_MS else null
+            val t = write(wav) ?: return if (failures > 0) SentenceEnd.Next.At(ms + SentenceEnd.STEP_MS) else null
             failures = 0
             return judge(t, ms, end, woken)
         }
 
         /** What an answer means: more to come (when to ask again), the sentence, nothing said, or a wake by mistake. */
-        private fun judge(t: Transcript, ms: Int, end: SentenceEnd, woken: Boolean): Int? {
+        private fun judge(t: Transcript, ms: Int, end: SentenceEnd, woken: Boolean): SentenceEnd.Next.At? {
             // The sound begins with the wake phrase, so the first answer must show it. If not, she was not called: not a word more goes out.
             if (woken && last == null && !WakeTrim.wasCalled(t.text)) return finish(calls.nothing)
             val said = HinglishScript.forMeg(if (woken) WakeTrim.strip(t.text) else t.text)
             val heard = Heard(said, t.lastWordMs, ms).also { last = it }
             show(heard.text)
             return when (val next = end.hear(heard)) {
-                is SentenceEnd.Next.At -> next.audioMs
+                is SentenceEnd.Next.At -> next
                 is SentenceEnd.Next.Done -> finish { calls.done(next.text) }
                 SentenceEnd.Next.Nothing -> finish(calls.nothing)
             }
@@ -134,7 +139,7 @@ class CloudEars(
         }
 
         /** The service or the microphone is gone. A sentence that was already complete is used; otherwise another recogniser asks again. */
-        private fun giveUp(why: CloudMiss): Int? {
+        private fun giveUp(why: CloudMiss): SentenceEnd.Next.At? {
             val said = last?.takeIf { SentenceEnd.usable(it) }
             return finish { if (said != null) calls.done(said.text) else calls.missed(why) }
         }

@@ -15,18 +15,35 @@ data class SavedPlaces(val home: Destination? = null, val work: Destination? = n
  * answer is [Saved].
  */
 sealed interface SaveHere {
-    /** Saved. [place] has a plain name ("Saved here, 23 Dec") until the network gives a real one, which replaces it by itself. */
+    /** Saved. [place] is named after a recent destination within 50 m, else plainly ("Saved here, 23 Dec"); nothing renames it. */
     data class Saved(val place: Destination) : SaveHere
     /** One is saved there already: ask the driver, then call again with replace = true. */
     data class Taken(val current: Destination) : SaveHere
     /** No position at all (location off, no fix since the start). */
     data object NoFix : SaveHere
-    /** The last fix is too old to be where the car stands (a tunnel, a basement). */
+    /** The last fix is too old. No longer answered: [PlaceBook.saveHere] waits for a fresh one. Kept so callers' whens still compile. */
     data object Stale : SaveHere
     /** The fix is too rough to save a place by: [accuracyM] metres either way. */
     data class Rough(val accuracyM: Float) : SaveHere
     /** This map keeps no saved places. */
     data object NotHere : SaveHere
+}
+
+/**
+ * A "set this as home" under way ([PlaceBook.saveHere]). [waiting]: the answer comes later (the GPS was woken for a fresh fix, up to
+ * about 10 s): say "One moment, finding where we are". [cancel]: nothing is saved, no answer comes, and the GPS rests again.
+ */
+interface SaveWait {
+    val waiting: Boolean
+    fun cancel()
+
+    companion object {
+        /** Answered already, before saveHere returned. */
+        val DONE: SaveWait = object : SaveWait {
+            override val waiting = false
+            override fun cancel() = Unit
+        }
+    }
 }
 
 /**

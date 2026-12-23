@@ -254,6 +254,25 @@ class CarDailyTest {
         assertEquals(48_213, fuel.all().single().odoKm)
     }
 
+    /** The fuel form's rule, by voice: an odometer said lower than the last fill's is refused, as the form refuses it. */
+    @Test fun `an odometer said lower than the last fill's is refused as the form refuses it`() {
+        device(demo = false)
+        fuel.add(FuelFill(1, now - DAY, 30.0, 3_000, odoKm = 52_840))
+        val r = say("filled 30 litres at 52000 km")
+        assertEquals("nothing stored: $r", 1, fuel.all().size)
+        assertEquals(dev.kuntal.cockpit.data.OdoSave.Refuse::class, dev.kuntal.cockpit.data.OdoForm.save(52_000, 52_840, null, SpeedUnit.KMH)::class)
+        say("filled 30 litres at 53100 km")
+        assertEquals("a reading that goes up is kept", 53_100, fuel.all().maxByOrNull { it.atMs }!!.odoKm)
+    }
+
+    @Test fun `a Canbox reading the rule refuses is left off, and the fill-up kept`() {
+        device(demo = false, box = CanboxState(odometerKm = 40_000))
+        fuel.add(FuelFill(1, now - DAY, 30.0, 3_000, odoKm = 52_840))
+        say("filled 30 litres for 3200")
+        assertEquals(2, fuel.all().size)
+        assertEquals(null, fuel.all().maxByOrNull { it.atMs }!!.odoKm)
+    }
+
     @Test fun `what's my mileage says the figure the fuel log shows`() {
         device(demo = false)
         fuel.add(FuelFill(1, now - 9 * DAY, 30.0, 3_000, odoKm = 10_000)); fuel.add(FuelFill(2, now - DAY, 30.0, 3_100, odoKm = 10_430))

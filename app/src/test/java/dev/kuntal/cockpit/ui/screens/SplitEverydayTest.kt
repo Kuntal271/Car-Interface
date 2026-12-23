@@ -41,6 +41,33 @@ class SplitEverydayTest {
         theSpeedIsOnTheMapAndADashWhenUnknown()
         theWholeRouteButtonShowsItAndFollowingComesBackBySelf()
         theStopsShowAboveTheTripBarAndATouchTakesOneOff()
+        theLanesShowUnderTheTurnWhereTheRouterKnowsThem()
+    }
+
+    /** Item 18: 300 m before a junction with a lane not for the route, the turn card grows a row: three bright, one faint. */
+    private fun theLanesShowUnderTheTurnWhereTheRouterKnowsThem() {
+        val h = SplitHost(media = MockMediaSource())
+        val body = requireNotNull(javaClass.classLoader!!.getResource("maps/blr/osrm_phoenix.json")).readText()
+        val rec = dev.kuntal.cockpit.source.OpenRoute.parseRoute(body, Destination("Phoenix Marketcity", "", LatLon(12.9976, 77.6966)))!!
+        // MADE UP from the recording: a left-turn lane the route cannot take, before the three that go its way (the router's own
+        // junctions there have every lane for the route, which shows nothing)
+        val spot = rec.lanes.first().let { it.copy(lanes = listOf(dev.kuntal.cockpit.data.RoadLane(listOf("left"), false)) + it.lanes) }
+        val r = dev.kuntal.cockpit.data.Route(rec.points, rec.steps, rec.distanceM, rec.durationS, rec.to, rec.stops, listOf(spot))
+        fun at(metres: Double) = r.points[r.along.indices.last { r.along[it] <= r.along[spot.pointIndex] - metres }]
+        val near = at(300.0)
+        h.fix.value = dev.kuntal.cockpit.data.GeoFix(near.lat, near.lon)
+        h.nav.state.value = NavState.Guiding(r, RouteProgress.of(r, near))
+        h.idle(500)
+        h.shot(SHOTS, "lanes")
+        val lanes = h.descriptions().filter { it.contains("Lane: ") }
+        assertEquals("${h.descriptions()}", listOf("Other lane: left", "Lane: straight", "Lane: straight", "Lane: straight or right"),
+            h.descriptions().filter { it.contains("ane: ") })
+        assertEquals(3, lanes.size)
+        val far = at(1_800.0)
+        h.nav.state.value = NavState.Guiding(r, RouteProgress.of(r, far))
+        h.idle(500)
+        assertTrue("${h.descriptions()}", h.descriptions().none { it.contains("Lane") })
+        h.close()
     }
 
     /** Item 14: the stops left, in order, above the trip bar; the cross on one takes that one off and the others stay. */
@@ -246,6 +273,7 @@ class SplitEverydayTest {
         const val CARD_Y = 80 + 16 + 64
         const val END_X = 24 + 16 + 480 - 4 - 56
         const val END_Y = 80 + 592 + 28
+        val SHOTS: String = System.getProperty("cockpit.shots").orEmpty()          // pictures only when asked for
         const val STOPS_BOTTOM = 80 + 696 - 48 - 56 - 4 - 16 - 96 - 8               // above the speed badge
         const val CROSS_X = 24 + 16 + 16 + 300 - 28
     }

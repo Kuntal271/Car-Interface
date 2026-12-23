@@ -110,7 +110,9 @@ class MegEffects(
             if (!h.clockSet()) r.clockNotSet() else if (h.markServiced(e.item)) null else r.failed("the service log")
         }
         is Effect.LogFuel -> withHost(r) { h ->
-            if (!h.clockSet()) r.clockNotSet() else if (h.logFuel(e.litres, e.rupees, e.odoKm)) null else r.failed("the fuel log")
+            // FuelLogged.OdoRefused says why an odometer was refused: words for it are team meg's to add (team car's report)
+            val saved = { h.logFuel(e.litres, e.rupees, e.odoKm) == dev.kuntal.cockpit.data.FuelLogged.Saved }
+            if (!h.clockSet()) r.clockNotSet() else if (saved()) null else r.failed("the fuel log")
         }
         is Effect.Remember -> { memos.add(e.text, System.currentTimeMillis()); null }
         is Effect.Forget -> { memos.delete(e.ids); null }

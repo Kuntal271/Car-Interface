@@ -25,6 +25,8 @@ class Route(
     val to: Destination,
     /** The stops on the way, in order, each pinned to the point of the line where it is reached (item 14). */
     val stops: List<Stop> = emptyList(),
+    /** The junctions where the router knows the lanes, in order along the line (item 18); most roads have none. */
+    val lanes: List<LaneSpot> = emptyList(),
 ) {
     /** Metres from the start to each point along the line. */
     val along: DoubleArray = DoubleArray(points.size).also { a ->
@@ -203,6 +205,32 @@ object RouteWords {
 
     private const val TENTHS = 10
 }
+
+/** One lane at a junction: the arrows painted on it ("straight", "slight right"...), and whether the route can take it. */
+data class RoadLane(val arrows: List<String>, val take: Boolean)
+
+/** The lanes at the junction at [pointIndex] of the line, left to right, as the router sends them (item 18). */
+data class LaneSpot(val pointIndex: Int, val lanes: List<RoadLane>)
+
+/**
+ * The lanes to show at [p] (item 18): those of the next junction ahead that has any, when it is within [LANES_AHEAD_M] and not past
+ * the next turn, the car is on the route, there are no more than [MAX_LANES], and at least one lane is NOT for the route: "every lane
+ * goes your way" is something to look at that says nothing. Otherwise none: never a guess. This shows seldom in Bengaluru: the router
+ * knows the lanes of few junctions there, and in our eight recorded routes none has a lane the route cannot take.
+ */
+fun Route.lanesAhead(p: RouteProgress): LaneSpot? {
+    if (p.offM > RouteProgress.OFF_ROUTE_M) return null
+    val turnAt = p.next?.pointIndex ?: return null
+    val spot = lanes.firstOrNull { along[it.pointIndex.coerceIn(0, along.size - 1)] > p.alongM } ?: return null
+    val ahead = along[spot.pointIndex.coerceIn(0, along.size - 1)] - p.alongM
+    return spot.takeIf { it.pointIndex <= turnAt && ahead <= LANES_AHEAD_M && it.lanes.size in 1..MAX_LANES && it.lanes.any { l -> !l.take } }
+}
+
+/** Lanes further ahead than this are not shown yet. */
+const val LANES_AHEAD_M = 1_000.0
+
+/** As many lanes as the turn card has room for; a wider road shows none rather than some. */
+const val MAX_LANES = 6
 
 /** Who an arrival [step] of this route arrives at: the stop pinned there (item 14), else the destination (drive finding 51). */
 fun Route.arrivalName(step: Step): String = (stops.firstOrNull { it.pointIndex == step.pointIndex }?.place ?: to).name.trim()
@@ -413,9 +441,14 @@ interface PlaceBook {
 
     /**
      * Saves where the car stands as [kind], from a fresh and close enough GPS fix only; else says why not ([SaveHere]). With a place
-     * there already it changes nothing and answers [SaveHere.Taken] unless [replace]. Main thread; answers at once.
+     * there already it changes nothing and answers [SaveHere.Taken] unless [replace]. With no fresh fix it wakes the GPS and waits up
+     * to about 10 s ([SaveWait.waiting]). [done] gets one answer on the main thread, before this returns when it is known at once,
+     * never after [SaveWait.cancel]. Nothing leaves the unit: no lookup names the place.
      */
-    fun saveHere(kind: SavedKind, replace: Boolean = false): SaveHere = SaveHere.NotHere
+    fun saveHere(kind: SavedKind, replace: Boolean = false, done: (SaveHere) -> Unit): SaveWait {
+        done(SaveHere.NotHere)
+        return SaveWait.DONE
+    }
 }
 
 /** No saved places: the default of a [Navigator] that keeps none. */

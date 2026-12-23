@@ -37,7 +37,8 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
     val gps = LocationFeed.of(app)
     val nav = OpenNav(OpenRoute(), prefs, gps.fix, gps = { on ->
         if (on) gps.hold(NAV) else gps.release(NAV)
-    }, lastKnown = gps::lastKnown, routeFile = java.io.File(app.filesDir, "nav-route.json"))
+    }, lastKnown = gps::lastKnown, routeFile = java.io.File(app.filesDir, "nav-route.json"),
+        hereGps = { on -> if (on) gps.hold(HERE) else gps.release(HERE) })
     val surface = MapLibreSurface(app).also { it.warm() }
 
     // Spoken turn-by-turn for our own navigation (Google Maps speaks for itself). It talks over Meg if both speak at once: both duck
@@ -72,6 +73,8 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
 
     companion object {
         private const val NAV = "nav"
+        /** "Set this as home" waiting for a fix: its own hold, so letting it go never stops a drive's GPS. */
+        private const val HERE = "save-here"
         const val SCREEN = "map"
         @Volatile private var one: OpenMaps? = null
 
@@ -175,20 +178,29 @@ class OpenMapsNavigator(
     private fun withStops(destination: String, stops: List<String>, answer: (Boolean) -> Unit): Boolean {
         val n = nav.value
         val book = n.stops ?: return false
+        // the stops one after the other, each answered before the next is asked for; then the answer
+        fun addEach(i: Int, done: () -> Unit) {
+            if (i >= stops.size) return done()
+            book.add(stops[i]) { note -> stopNote = note; addEach(i + 1, done) }
+        }
         if (n.state.value is NavState.Guiding) {
             book.add(stops.last()) { note -> stopNote = note; answer(true) }
             show()
             return true
         }
         return navigate(destination, emptyList()) { ok ->
-            if (ok) addEach(book, stops, 0) { answer(true) } else answer(false)
+            if (ok) addEach(0) { answer(true) } else answer(false)
         }
     }
 
-    private fun addEach(book: dev.kuntal.cockpit.data.StopBook, stops: List<String>, i: Int, done: () -> Unit) {
-        if (i >= stops.size) return done()
-        book.add(stops[i]) { note -> stopNote = note; addEach(book, stops, i + 1, done) }
-    }
+
+    /** "Set this as home" by voice: the map's own navigation saves where the car stands (built for it if need be: the GPS is its). */
+    override fun saveHere(
+        kind: dev.kuntal.cockpit.data.SavedKind, replace: Boolean, done: (dev.kuntal.cockpit.data.SaveHere) -> Unit,
+    ): dev.kuntal.cockpit.data.SaveWait = nav.value.saveHere(kind, replace, done)
+
+    /** What is saved as [kind], for Meg to ask before replacing it; null while the map is not built (nothing is built to answer). */
+    override fun saved(kind: dev.kuntal.cockpit.data.SavedKind): dev.kuntal.cockpit.data.Destination? = running?.saved?.value?.get(kind)
 
     /** Takes the next stop ([next]) or the last one added off the route, which then goes on through the rest; false when none. */
     override fun removeStop(next: Boolean): Boolean {

@@ -365,3 +365,39 @@ Touched outside my area: `CockpitApp.kt` (the one call).
 - **33** The copy keeps 5 recent places, as the map does, so "added" places are places on the map.
 - Their tests for these (`DriveWeekThreeTest`, on claude/team-qa-drive 614ed3e) pass here. I did not commit their files, which also
   hold other teams' red tests. 12 (GpsWaiting's words) is not done.
+
+## Backlog 19: smoothness you can read on the phone
+
+Settings > About, in every build (the demo and Lite included), now has a **Smoothness** block: "Smooth: 99 of 100 frames under
+8 ms" ("Uneven" below 99, and the share is never rounded up), then the last minute of use: the median, the 99th percentile, the
+slowest screen by name, and whether effects were reduced to keep up (the governor's Light mode).
+
+- **The minute before About opened**: the page reads `Smoothness.read()` once as it opens (`remember`). Frames drawn while it is
+  open never change what it says (`SmoothnessTest.aboutReadsTheMinuteBeforeItOpened`).
+- **A minute of use**: `FrameMeter` already makes a report every 5 s. Each report now also hands `Smoothness` a histogram of its
+  frames (0.1 ms steps up to 50 ms), and the last twelve reports that had frames are kept. A parked, still screen draws nothing and
+  sends nothing, so it does not push the minute out.
+- **No figure without frames**: with no timings it says "This device gives no frame timings"; with fewer than 300 frames it says
+  how many were measured and that more are needed. No median, no "of 100".
+- **The limit**: below 120 Hz it says "This screen shows 60 frames a second: it can't show one faster than 16.7 ms. 8 ms is what
+  120 Hz needs; here it is headroom" (the rate is the window's display rate, read when the meter starts).
+- **Cost while About is closed, measured** (`SmoothnessTest.theCostWhileClosedIsMeasured`): the meter's per-frame work is unchanged;
+  `FramePipeline.record` allocated under 1 kB over 100 000 frames, which is the measuring itself; one object per frame would be
+  1.6 MB. The only addition is the histogram per 5 s report: median 0.027 ms for a full 600-frame window on this machine.
+- The debug-only Developer group keeps the frame-time overlay switch, with the live p50 / p99 in its line; its "Build" and "Frame
+  time" rows went to make room.
+
+Not verified: on a real phone or the unit (Robolectric delivers no frame metrics; the figures in the tests are fed to the pipeline).
+The S24's refresh rate as Android reports it to a window that is letterboxed is not checked. "Save a copy"'s help line wraps onto
+the row under it; a test of another team (`DailyRecentPlacesTest`) pins its words, so I left it.
+
+### About: every line in its own row
+
+"Save a copy"'s help wrapped across the hairline into "Bring a copy in". It now reads "Anyone can read it. No reminders or learned
+drive times" (the same meaning: what is not in the copy), on one line, with the help as wide as the button leaves (496). "Bring a copy
+in" says "Settings, places, notes, fuel, service and trips" (the row's title says it comes from another Cockpit); a long "This copy
+holds ..." may take a second line there, which is the last copy row and has no hairline. The no-file-picker line is shorter too.
+`DailyRecentPlacesTest` checks the new words. `settings/AboutLayoutTest`: at 1280 x 800 and in the S24's shape, with the smoothness
+block at its longest (full detail, effects reduced, the longest screen name, a 60 Hz limit), no two texts on About overlap and the
+Save help ends above its hairline. Not covered by it: the Save row's other lines ("Saved. ...", "Not saved: ...", the no-picker
+line) and a long "This copy holds ...", which only appear after the file picker answers.

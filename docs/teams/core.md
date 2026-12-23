@@ -343,3 +343,21 @@ drive (OK, Continue, Allow in Android's own dialogs during a task); whether Phon
 - G-16: `docs/SECURITY.md` says what the app is now: permissions, services, `PendingIntent`s, network hosts, what leaves the unit,
   and the release check expects those permissions.
 - G-15 (the probe sees no frames): not done this round.
+
+## Trips with names (round 3)
+
+The Trips list says "Home to Work" (or "From Home", "To Work", "Home and back") for a trip whose ends were seen near the saved
+Home or Work, with its day, time and length under the name; the detail heading and the CSV export's last column ("route") carry it
+too. Any other trip shows what it showed before.
+- `data/TripPlaces.kt`: a fix within 250 m of a saved place names an end, but only if the car drove at most 250 m between that fix and
+  that end of the trip (worked out from the trip's own 5-second speeds). A cold start in a basement, whose first fix comes a kilometre
+  later, names nothing; nor does a GPS lost in a car park before the end. No network lookup, no guess.
+- Fixes: every fix the location feed delivers (map, Lite's GPS, the fix asked for when the car stops), plus one asked for when a
+  trip begins (`CockpitCore.starting`, the GPS held at most a minute). The car standing at Home just before it moved counts.
+- Stored: only the place kinds, as one new last cell ("Home>Work") in the trips file, and only when there is a name; no coordinates.
+  Older trips files and Cockpit copies read as before. If Home is moved later, old trips keep their names (they were from Home as it
+  was then; nothing is matched again).
+- A drive joined over a restart keeps where its first part began and where its last part ended.
+- Not built: naming a trip after the navigation destination it ended at (allowed, optional); "how was my last trip" saying the
+  name (team meg's phrase side).
+- Device-only: how often the start fix comes in time on the unit (cold GPS) and on the S24; the 250 m radius in real parking.

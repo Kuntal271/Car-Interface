@@ -14,7 +14,8 @@ class SentenceEndTest {
         val r = hear(Heard("Navigate", 760, 800), Heard("Navigate to", 1_280, 1_400), Heard(said, 1_820, 2_000), Heard(said, 1_820, 2_600), Heard(said, 1_820, 3_400))
         assertEquals(Next.At(1_400), r[0])
         assertEquals(Next.At(2_600), r[2])
-        assertEquals("asked again when it can end: 1.4 s after the last word", Next.At(3_220), r[3])
+        assertEquals("it can end 1.4 s after the last word, without asking if it stays quiet", Next.At(3_220, Heard(said, 1_820, 2_600)), r[3])
+        assertEquals("the last word may still be cut off: asked again", null, (r[2] as Next.At).ifQuiet)
         assertEquals(Next.Done(said), r[4])
     }
 

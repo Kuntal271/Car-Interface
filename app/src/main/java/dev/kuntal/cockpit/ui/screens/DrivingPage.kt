@@ -25,7 +25,7 @@ internal fun DrivingPage(s: Settings, set: ((Settings) -> Settings) -> Unit, row
         val last = i == shown.lastIndex
         when (row) {
             DrivingRow.SpeedReminder -> SettingRow(X, y, "Speed reminder", "Said once, above this", last) {
-                Chips(DrivingChoices.speedChoices(s.speedUnit), s.speedReminderKmh, { DrivingChoices.speedLabel(it, s.speedUnit) }) { v ->
+                Chips(DrivingChoices.speedChips(s.speedUnit, s.speedReminderKmh), s.speedReminderKmh, { DrivingChoices.speedLabel(it, s.speedUnit) }) { v ->
                     set { it.copy(speedReminderKmh = v) }
                 }
             }

@@ -1,6 +1,8 @@
 package dev.kuntal.cockpit.source
 
 import dev.kuntal.cockpit.data.Fetched
+import dev.kuntal.cockpit.data.RoadLane
+import dev.kuntal.cockpit.data.LaneSpot
 import dev.kuntal.cockpit.data.LatLon
 import dev.kuntal.cockpit.data.MapMath
 import dev.kuntal.cockpit.data.NetFail
@@ -154,19 +156,20 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
             val steps = ArrayList<Step>()
             val legs = r.optJSONArray("legs") ?: JSONArray()
             val legEnds = ArrayList<Int>()                 // the step count at the end of each leg: its last step is that leg's arrival
+            val lanes = ArrayList<LaneSpot>()
             var count = 0
             for (l in 0 until legs.length()) {
                 val ss = legs.optJSONObject(l)?.optJSONArray("steps") ?: JSONArray()
                 for (i in 0 until ss.length()) {
                     val st = ss.optJSONObject(i) ?: continue
-                    step(st, points, steps.lastOrNull()?.pointIndex ?: 0)?.let { steps += it; count++ }
+                    step(st, points, steps.lastOrNull()?.pointIndex ?: 0)?.let { steps += it; count++; lanes += lanesOf(st, points, it.pointIndex) }
                 }
                 legEnds += count
             }
             // a stop is where its leg arrives; a reply with fewer legs than stops pins none rather than the wrong ones
             val stops = if (legEnds.size == vias.size + 1) vias.mapIndexedNotNull { i, v -> steps.getOrNull(legEnds[i] - 1)?.let { Stop(v, it.pointIndex) } }
                 else emptyList()
-            return Route(points, steps, r.optDouble("distance", 0.0), r.optDouble("duration", 0.0), to, stops)
+            return Route(points, steps, r.optDouble("distance", 0.0), r.optDouble("duration", 0.0), to, stops, lanes)
         }
 
         /** One manoeuvre, pinned to the first point of the line at or after [from] where it happens; null when it has no place. */
@@ -180,6 +183,22 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
             val exit = m.optInt("exit", 0).takeIf { it > 0 }
             val road = st.optString("name").ifEmpty { st.optString("ref") }
             return Step(nearestIndex(points, at, from), Manoeuvres.turnOf(type, mod), Manoeuvres.instruction(type, mod, road, exit), exit)
+        }
+
+        /** The junctions of step [st] where OSRM sends lanes, pinned to the line from the step's own point on (item 18). */
+        private fun lanesOf(st: JSONObject, points: List<LatLon>, from: Int): List<LaneSpot> {
+            val xs = st.optJSONArray("intersections") ?: return emptyList()
+            return (0 until xs.length()).mapNotNull { i ->
+                val x = xs.optJSONObject(i) ?: return@mapNotNull null
+                val ls = x.optJSONArray("lanes")?.takeIf { it.length() > 0 } ?: return@mapNotNull null
+                val loc = x.optJSONArray("location") ?: return@mapNotNull null
+                val at = LatLon(loc.optDouble(1), loc.optDouble(0)).takeIf { it.valid } ?: return@mapNotNull null
+                val lanes = (0 until ls.length()).mapNotNull { j -> ls.optJSONObject(j) }.map { l ->
+                    val arrows = l.optJSONArray("indications")
+                    RoadLane((0 until (arrows?.length() ?: 0)).map { arrows!!.optString(it) }, l.optBoolean("valid"))
+                }
+                LaneSpot(nearestIndex(points, at, from), lanes)
+            }
         }
 
         /** The index of the route point at a manoeuvre: searched forward from the last one, since manoeuvres come in order. */

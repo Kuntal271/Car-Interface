@@ -103,8 +103,11 @@ private fun TripList(
                     .then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else Modifier),
             ) {
                 val fg = if (on) p.onAccent else p.text; val sub = if (on) p.onAccent else p.dim
-                Txt(TripFmt.title(t.startMs, nowMs, zone, st.clock), 22, 26, fg, Modifier.at(14, 15), weight = FontWeight.SemiBold)
-                Txt(TripFmt.sub(t, u), 18, 22, sub, Modifier.at(14, 41), weight = FontWeight.Normal)
+                // "Home to Work" when its ends were seen near saved places (data/TripPlaces.kt), with its day and time under it
+                val name = t.ends?.label()
+                Txt(name ?: TripFmt.title(t.startMs, nowMs, zone, st.clock), 22, 26, fg, Modifier.at(14, 15), weight = FontWeight.SemiBold, maxLines = 1)
+                Txt(if (name != null) TripFmt.title(t.startMs, nowMs, zone, st.clock) + " \u00B7 " + TripFmt.duration(t.durationSec) else TripFmt.sub(t, u),
+                    18, 22, sub, Modifier.at(14, 41), weight = FontWeight.Normal, maxLines = 1)
                 TxtR(Fmt.distance(t.distanceKm, u), 34, 41, fg, 391, 19, 92, cond, FontWeight.SemiBold, tnum = true)
                 Txt(if (u == SpeedUnit.KMH) "km" else "mi", 23, 28, sub, Modifier.at(415, 25), family = cond)
             }
@@ -164,6 +167,8 @@ fun TripsScreen(
     onExport: (List<TripRecord>) -> String, onNotice: (String) -> Unit,
     /** Today, for the fuel figures ([nowMs] is when the app started): "since the last fill", "this month". */
     clock: () -> Long = System::currentTimeMillis,
+    /** The Canbox's odometer, when it reads one: where the fuel form's starts. */
+    odoKm: () -> Int? = { null },
 ) {
     val p = LocalPalette.current
     val st = LocalSettings.current
@@ -212,10 +217,10 @@ fun TripsScreen(
         TripList(shown, cur, listY, filter, all.isEmpty(), nowMs, zone) { i -> sel = i; armedId = null; fuelView = false }
 
         if (fuelView) {
-            FuelPanel(fills, fuel, nowMs, zone, data.demo, onSave = { l, rs ->
+            FuelPanel(fills, fuel, nowMs, zone, data.demo, startOdoKm = odoKm(), onSave = { l, rs, odo ->
                 val now = System.currentTimeMillis()
                 if (WallClock.plausible(now)) {
-                    data.fuel.add(FuelFill(now, now, l.toDouble(), rs.takeIf { it > 0 }))
+                    data.fuel.add(FuelFill(now, now, l.toDouble(), rs.takeIf { it > 0 }, odo))
                     fuelVersion++
                     onNotice(loggedNotice(l, rs))
                 } else onNotice("The unit's clock isn't set yet, so the fill-up can't be dated.")
@@ -298,7 +303,8 @@ private fun Detail(
     val cond = CockpitFonts.Condensed
     // header
     val cf = LocalSettings.current.clock
-    val heading = TripFmt.title(t.startMs, nowMs, zone, cf).substringBefore(" \u00B7") + " \u00B7 " + TripFmt.range(t.startMs, t.endMs, zone, cf)
+    val heading = (t.ends?.label() ?: TripFmt.title(t.startMs, nowMs, zone, cf).substringBefore(" \u00B7")) + " \u00B7 " +
+        TripFmt.range(t.startMs, t.endMs, zone, cf)
     Txt(heading, 26, 29, p.text, Modifier.at(542, 101), cond, FontWeight.SemiBold)
     val score = remember(t) { DriveScore.of(t) }
     var scoreView by rememberSaveable { mutableStateOf(true) }
