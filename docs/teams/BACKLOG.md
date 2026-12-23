@@ -439,10 +439,10 @@ Not specified yet; each was seen missing in the code. They move up as round 1 la
 
 Not to be built before an answer.
 
-- **Make Best the default for hearing?** What you say after "Hey Meg" then goes to ElevenLabs, which may keep it under its terms. If she
-  wakes by mistake, usually about 2.4 seconds of talk in the car go too, passengers and radio included. If that talk happens to sound like a
-  command, up to 27. After a chat answer she also listens again by herself for a moment. It costs about $1.20 a month at 40 commands a day, capped at about $0.27 a day. The guard advises against making it
-  the default. Until you say yes it is a choice in Settings, off.
+- **Best as the default for hearing: answered, yes (23 December 2026).** What the microphone hears while she listens goes to ElevenLabs,
+  which may keep it under its terms. If she wakes by mistake, usually about 2.4 seconds of talk in the car go too, passengers and radio
+  included; if that talk happens to sound like a command, up to 27. After a chat answer she also listens again by herself for a moment. It
+  costs about $1.20 a month at 40 commands a day, capped at about $0.27 a day. Settings > Wake phrases > Hearing > Phone sends none.
 
 1. **Arrival time to a contact.** May Meg put your arrival time, or your live position, into a message you send yourself? The time
    alone says less than the position.

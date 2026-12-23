@@ -16,7 +16,8 @@ They stay on `claude/team-guard` until the fix lands, so merge this page alone.
 | G-12 | Fixed: notes and routes are written on a thread of their own |
 | G-13 | Fixed by maps: a drive ends after 40 minutes without moving. I added that a car whose fixes carry no speed counts as moving when its place changes by 200 m; it was ended under way |
 | G-14 | Fixed: Lite's GPS listener goes with the service's hold, and comes back with the screen |
-| G-11, G-15, G-16 | Open |
+| G-15 | Fixed: `ScreenWorkTest` counts real frames, composables and memory for each reading, on every screen, and fails over a limit. The old driving figures in `docs/PERF.md` are marked as wrong |
+| G-11, G-16 | Reported fixed by core; G-16's page is up to date. I have not checked G-11 |
 
 The model's archive is still not checked against a known checksum (G-08). The cloud ears have a page of their own: `guard-speech.md`.
 
