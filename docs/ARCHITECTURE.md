@@ -26,6 +26,9 @@ This file describes the code **as it is**. Parts marked **Target** are not built
 :app       (Android application, one module)
   dev.kuntal.cockpit                 composition root: MainActivity, CockpitApp (nav + wiring), CockpitViewModel,
                                      SettingsStore (SharedPreferences), DebugHooks (dev switches)
+                                     CockpitShell (ShellState: the screen and what is open over it, one owner; LiveShell: Meg's hands on it),
+                                     CockpitActs (what she does with them), CockpitHost (what she may change and read). These read state when
+                                     asked, never a value worked out in the composition: behind another app nothing recomposes
   dev.kuntal.cockpit.data            pure logic, JVM-tested, NO android.* imports (enforced by ArchitectureRulesTest)
                                      Settings, Units, Fmt, Smoother, TripTracker, GearEstimator, BoostBar, AppIndex,
                                      VehicleRepository (link state machine + backoff), HomeContent
