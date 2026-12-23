@@ -114,9 +114,11 @@ class SettingsReplies(private val lang: Lang) {
     fun noConnections() = t("Cockpit Lite doesn't connect to the car, so it has no Connections page. Bluetooth is in the phone's own settings.",
         "Cockpit Lite gaadi se connect nahi hota, isliye Connections page nahi hai. Bluetooth phone ki apni settings mein hai.")
     fun openingApp(label: String) = t("Opening $label.", "$label khol rahi hoon.")
-    fun noApp(name: String) = t("I couldn't find an app called $name on this unit.", "$name naam ka app is unit pe nahi mila.")
+    fun noApp(name: String) = t("There's no app called $name on this unit; Apps on Home shows every one there is.",
+        "$name naam ka app is unit pe nahi hai; Home pe Apps mein saare apps hain.")
     fun themeSet(name: String) = t("Switched to the $name theme.", "$name theme laga diya.")
-    fun noTheme(name: String, have: List<String>) = if (have.isEmpty()) t("I can't change the theme from here.", "Yahan se theme nahi badal sakti.") else
+    fun noTheme(name: String, have: List<String>) = if (have.isEmpty()) t("The theme changes once Cockpit is open; open it and ask again.",
+        "Cockpit khulne pe theme badlegi; kholke phir boliye.") else
         t("There's no theme called $name. I have ${have.joinToString(" and ")}.", "$name naam ki theme nahi hai. ${have.joinToString(" aur ")} hain.")
 
     private fun pageName(page: String) = when (page) {

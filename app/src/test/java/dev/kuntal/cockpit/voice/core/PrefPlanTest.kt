@@ -58,7 +58,7 @@ class PrefPlanTest {
             val asked = PrefPlan.ask(spec.key, lite, Lang.En)
             assertTrue("${spec.key}: $asked", asked is Outcome.Say && "Cockpit Lite" in asked.says)
         }
-        assertEquals(Outcome.Say("Cockpit Lite doesn't read the car, so redline isn't something I can change here."), plan("redline", "6500", lite))
+        assertEquals(Outcome.Say("Cockpit Lite doesn't read the car, so redline stays as it is; units, the clock and my voice are yours to change."), plan("redline", "6500", lite))
     }
 
     @Test fun bluetoothSourceNeedsAnAdapterChosen() {
@@ -108,10 +108,10 @@ class PrefPlanTest {
     }
 
     @Test fun unknownsAreSaidPlainly() {
-        assertEquals(Outcome.Say("I can't change that setting."), plan("nope", "on"))
-        assertEquals(Outcome.Say("I can't change that setting."), plan("clock", "H36"))
-        assertEquals(Outcome.Say("I can't change that setting."), PrefPlan.plan("clock", "H12", null, Lang.En))
-        assertEquals(Outcome.Say("I can't change that setting."), PrefPlan.ask("clock", null, Lang.En))
+        assertEquals(Outcome.Say("That one isn't a setting of mine; ask \"open settings\" and it's on the screen."), plan("nope", "on"))
+        assertEquals(Outcome.Say("That one isn't a setting of mine; ask \"open settings\" and it's on the screen."), plan("clock", "H36"))
+        assertEquals(Outcome.Say("That one isn't a setting of mine; ask \"open settings\" and it's on the screen."), PrefPlan.plan("clock", "H12", null, Lang.En))
+        assertEquals(Outcome.Say("That one isn't a setting of mine; ask \"open settings\" and it's on the screen."), PrefPlan.ask("clock", null, Lang.En))
     }
 
     @Test fun theChatIsToldEverySettingAndOnlyTheCarsWhenThereIsACar() {
@@ -134,6 +134,6 @@ class PrefPlanTest {
         val noWake = (plan("wake:hey_meg", "off", lang = h) as Outcome.Done).says
         assertTrue(noWake, noWake.endsWith("Ab koi wake phrase on nahi hai: steering ka button aur mic button ab bhi mujhe bulate hain."))
         assertEquals(Outcome.Say("Chat on hai."), PrefPlan.ask("chat", car, h))
-        assertEquals(Outcome.Say("Woh setting main nahi badal sakti."), plan("nope", "on", lang = h))
+        assertEquals(Outcome.Say("Woh setting mere paas nahi hai; \"settings kholo\" boliye, screen pe mil jayegi."), plan("nope", "on", lang = h))
     }
 }

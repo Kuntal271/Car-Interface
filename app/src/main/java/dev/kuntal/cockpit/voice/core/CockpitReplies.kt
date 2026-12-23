@@ -82,12 +82,15 @@ class CockpitReplies(private val lang: Lang) {
     }
 
     private fun notHere(act: CockpitAct): String = when (act) {
-        is CockpitAct.DriveView -> t("That view needs the car's data, which this version doesn't read.",
-            "Us view ko gaadi ka data chahiye, jo is version mein nahi hai.")
-        is CockpitAct.Camera -> t("I can't find a ${if (act.what == "dashcam") "dash cam" else "camera"} app on this unit.",
-            "Is unit pe ${if (act.what == "dashcam") "dash cam" else "camera"} app nahi mila.")
-        CockpitAct.SystemSettings, is CockpitAct.Radio -> t("This unit has no page for that.", "Is unit pe uska page nahi hai.")
-        else -> t("I can't do that on this unit.", "Is unit pe yeh nahi ho sakta.")
+        is CockpitAct.DriveView -> t("That view needs the car's data, which this version doesn't read; the map and music are on the split screen.",
+            "Us view ko gaadi ka data chahiye, jo is version mein nahi hai; map aur music split screen pe hain.")
+        is CockpitAct.Camera -> t("There's no ${if (act.what == "dashcam") "dash cam" else "camera"} app on this unit; " +
+            "say \"open\" and an app's name for any other.",
+            "Is unit pe ${if (act.what == "dashcam") "dash cam" else "camera"} app nahi hai; koi aur app naam se khulwa lijiye.")
+        CockpitAct.SystemSettings, is CockpitAct.Radio -> t("This unit has no page for that; Cockpit's own Settings are one \"open settings\" away.",
+            "Is unit pe uska page nahi hai; Cockpit ki Settings \"settings kholo\" se khulti hain.")
+        else -> t("That isn't on this unit; Cockpit's brightness, night colours, map and music are all yours by voice.",
+            "Yeh is unit pe nahi hai; brightness, night colours, map aur music sab bol ke chalte hain.")
     }
 
     private fun radio(act: CockpitAct.Radio) = if (act.on == true) t("Turning ${name(act.which)} on.", "${name(act.which)} chalu kar rahi hoon.")
