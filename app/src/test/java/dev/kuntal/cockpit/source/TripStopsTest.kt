@@ -202,6 +202,53 @@ class TripStopsTest {
         assertNull(prefs.getString("nav.stops", null))
     }
 
+    /** A stop taken off with no signal: the chip goes, the line still goes through it, and a new line comes by itself with the signal. */
+    @Test fun aStopTakenOffWithNoSignalLeavesTheLineUntilTheSignalIsBack() = runTest {
+        val n = underWay()
+        places = indiranagar
+        n.stops.add("Indiranagar")
+        val through = guiding(n).route
+        assertEquals(1, through.stops.size)
+        online = false
+        n.stops.remove(0)
+        assertTrue(n.stops.list.value.isEmpty())
+        assertEquals("the old line goes on, through it", through, guiding(n).route)
+        val on = through.points[through.points.size / 4]
+        asked.clear()
+        fixes.value = GeoFix(on.lat, on.lon, speedMps = 10f)
+        online = true
+        now += 25_000                                                        // the next try with no signal is due after 20 s
+        fixes.value = GeoFix(on.lat + 1e-6, on.lon, speedMps = 10f)
+        assertTrue("asked again without the stop: $asked", asked.any { it.contains("/driving/") && it.substringAfter("/driving/").substringBefore('?').count { c -> c == ';' } == 1 })
+        assertTrue(guiding(n).route.stops.isEmpty())
+    }
+
+    /** The same after a restart on the kept route: the stop taken off is not driven to, once a route can come. */
+    @Test fun aRestartOnAKeptLineThroughAStopTakenOffAsksAgain() = runTest {
+        val file = java.io.File(ApplicationProvider.getApplicationContext<Context>().filesDir, "stops-kept.json").also { it.delete() }
+        val d = UnconfinedTestDispatcher(testScheduler)
+        fun make() = OpenNav(OpenRoute(pause = {}) { url -> asked += url; answer(url) }, prefs, fixes,
+            kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + d), d, { now }, { wall }, routeFile = file)
+        val n = make()
+        fixes.value = start
+        n.go(to)
+        places = indiranagar
+        n.stops.add("Indiranagar")
+        online = false
+        n.stops.remove(0)
+        fixes.value = null
+        val again = make()
+        val kept = guiding(again).route
+        assertEquals("the kept line still goes through it", 1, kept.stops.size)
+        assertTrue(again.stops.list.value.isEmpty())
+        online = true
+        asked.clear()
+        val on = kept.points[2]
+        fixes.value = GeoFix(on.lat, on.lon, speedMps = 10f)
+        assertTrue(guiding(again).route.stops.isEmpty())
+        file.delete()
+    }
+
     /** The network lost at each step of a trip with a stop in turn: never a crash, never a stop without a route, always a true word. */
     @Test fun theNetworkLostAtEveryStep() = runTest {
         places = indiranagar
