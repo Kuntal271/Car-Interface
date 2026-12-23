@@ -142,7 +142,58 @@ display"), a word more at the end ("speed mile mein kar do"), and Devanagari ("�
 | 52 | (the model) "engine sound on" | `ActForms` tells the model it may send this, but her grammar does not know it, so nothing happens |
 | 53 | "Change tyre pressure to kPa", "home pe coolant ki jagah oil temperature dikhao" | Reads out the car instead of changing the setting or Home |
 
+## Round 5: at `11cbb6b` (`VoiceBreakFiveTest`)
+
+**First score on a third unseen set** (`control-phrases-unseen-3.tsv`: 100 controls, 50 traps; 102 lines Hinglish, 26 Hindi, 22 English;
+written before I merged or read this code). One run, no model, judged by what each line asks for: the right thing, app and direction.
+
+| | Lines | Right on the device | Wrong | Left to the chat |
+|---|---|---|---|---|
+| Close | 10 | 4 | 0 | 6 |
+| Back | 6 | 1 | 0 | 5 |
+| Brightness | 8 | 4 | 0 | 4 |
+| Night colours, screen off, quick panel | 11 | 3 | 1 | 7 |
+| Drive views, map, trips | 11 | 7 | 0 | 4 |
+| Wi-Fi, Bluetooth, hotspot | 4 | 2 | 1 | 1 |
+| **Cockpit controls** | **50** | **21** | **2** | **27** |
+| Settings | 36 | 11 | 3 | 22 |
+| Home | 14 | 6 | 4 | 4 |
+| **Settings and Home** | **50** | **17** | **7** | **26** |
+| **All controls** | **100** | **38** | **9** | **53** |
+
+- Traps: **0 of 50** became a control. One contact, "band master ko call karo", went to the chat instead of ringing.
+- Of the 9 wrong ones, 3 play a song, and 6 end in a refusal or a "not found", with nothing changed.
+- "Left to the chat" is not a failure when online, but this round used no model calls, so I cannot say how many it would get right.
+- The sets already seen score far higher, because the grammar was fixed against them. They show the fixes hold, not how she does on new
+  words: first set 99 of 106 right, 7 to the chat; second set 76 of 100 right, 2 wrong, 22 to the chat. The builders counted 84 on the
+  second set; most of the gap is likely phrases read as closing an app that does not exist ("it already", "bahar"), which go to the chat.
+- Fresh sets over the night: 30 of 106, 35 of 100, 38 of 100. The third set leans much more on Hinglish and Hindi, so they are not
+  strictly comparable.
+
+**Findings 1 to 53 again:** all green but two. 19 (ambulance) waits for the owner's decision. 45 has 1 line of 88 left ("don't wake up
+when i just say meg"). "Bandh aankhein sunao" closes nothing: it is read as closing an app called "aankhein sunao", none is found, and it
+goes to the chat, which can still play it.
+
+I rewrote the tests of 48 and 49. The code now takes another path, so the old 48 was green and the old 49 red for no good reason. Both are
+green against the real path.
+
+| # | The driver | What happens |
+|---|---|---|
+| 54 | "Close the split screen", "exit split screen" | Looked up as an app and left to the chat. **Worked at `f52e47a`** |
+| 55 | "Close whats app", "youtube se bahar niklo", "close you tube" | Not closed. **The first two worked at `f52e47a`** |
+| 56 | "Redline ko sadhe paanch hazaar karo" (5500) | Sets 5000, and says so as if it were right |
+| 57 | "Make the first tile Maps" when it is Maps | "Maps and Maps have changed places on Home." |
+| 58 | "होम पर ड्राइव स्कोर लगाओ" | The vowel signs are stripped from the name, and she reads out the letters left: "ड र इव स क र" |
+| 59 | "Simulator chala do", "raat wale rang laga do" | Plays a song by that name |
+| 60 | "Phone connect nahi ho raha, bluetooth settings kholo" | Looks for a contact called all of that |
+| 61 | "Radio kaam ka nahi, home se hatao"; "home pe battery ka reading lagao" | "Radio kaam ka nahi isn't on Home": a remark or small word is taken into the name |
+| 62 | "Ford wali theme laga do" | Looks for a theme called "ford wali" |
+
+`ControlPhrasesTest` stays green on 54 and 55 because it accepts any "close", even of an app that is not there.
+
 ## No test, for a decision
+
+- Resetting Home by voice throws away the driver's own layout with no question. The phrase files say "ask first".
 
 - "Forget everything" / "sab bhool jao" deletes every note at once with no question. VOICE.md asks for a confirmation before anything
   destructive, but `MegMemoryTest` expects today's behaviour, so I did not write a test against it.

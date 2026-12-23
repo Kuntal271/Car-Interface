@@ -4,14 +4,19 @@ import android.app.Application
 import android.os.Handler
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import dev.kuntal.cockpit.voice.core.CloseReplies
 import dev.kuntal.cockpit.voice.core.CloseWhat
+import dev.kuntal.cockpit.voice.core.CockpitAct
+import dev.kuntal.cockpit.voice.core.CockpitDid
 import dev.kuntal.cockpit.voice.core.Effect
 import dev.kuntal.cockpit.voice.core.Lang
+import dev.kuntal.cockpit.voice.core.LocalGrammar
 import dev.kuntal.cockpit.voice.core.MediaCtl
 import dev.kuntal.cockpit.voice.core.MediaOp
+import dev.kuntal.cockpit.voice.core.MegCommand
 import dev.kuntal.cockpit.voice.core.Replies
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,7 +26,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30])
 class MegBreakCloseTest {
-    private class Host(override val cockpitScreen: String?) : MegHost {
+    /** The cockpit with Drive on screen: a close of any other screen finds nothing to close, as CockpitActs answers. */
+    private class Host : MegHost {
         val did = mutableListOf<Any>()
         override fun openScreen(screen: String) { did += screen }
         override val volumeMax = 30
@@ -30,21 +36,17 @@ class MegBreakCloseTest {
         override fun mute(on: Boolean) = Unit
         override fun media(op: MediaOp): Boolean { did += op; return true }
         override fun control(ctl: MediaCtl) = true
+        override fun cockpit(act: CockpitAct): CockpitDid = CockpitDid.Nothing
     }
-
-    private fun close(h: Host, key: String) =
-        AppCloser(ApplicationProvider.getApplicationContext<Application>(), Handler(Looper.getMainLooper()), { true }, { h }) { true }
-            .close(Effect.Close(CloseWhat.Screen(key)), Replies(Lang.En))
 
     @Test fun v48_closeSettingsLeavesTheDriveScreenAlone() {
-        val h = Host("Drive")
-        close(h, "settings")
+        val h = Host()
+        val says = AppCloser(ApplicationProvider.getApplicationContext<Application>(), Handler(Looper.getMainLooper()), { true }, { h }) { true }
+            .close(Effect.Close(CloseWhat.Screen("settings")), Replies(Lang.En))
         assertEquals("Drive is on screen, Settings is not", emptyList<Any>(), h.did)
+        assertNotEquals("she must not say it was closed", CloseReplies(Lang.En).screenClosed(), says)
     }
 
-    @Test fun v49_radioBandKaroStopsTheRadio() {
-        val h = Host("Radio")
-        close(h, "radio")
-        assertTrue("did ${h.did}", MediaOp.Pause in h.did)
-    }
+    /** Understood as the player's before it is ever a screen to close. */
+    @Test fun v49_radioBandKaroStopsTheRadio() = assertEquals(MegCommand.Media(MediaOp.Pause), LocalGrammar.parse("radio band karo")?.command)
 }
