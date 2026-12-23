@@ -284,9 +284,10 @@ class OpenNav(
         }
         routing = scope.launch {
             val vias = stops.list.value
-            val r = withContext(io) {
-                source.route(from.at, vias, to, from.bearing.takeIf { from.moving }).also(store.route::keep)
-            }
+            val r = withContext(io) { source.route(from.at, vias, to, from.bearing.takeIf { from.moving }) }
+            // Kept here, on the main thread, only once this request is known to still be the drive's: one that comes back after End
+            // or a new destination (its job cancelled) never gets this far, so the file never outlives the drive.
+            store.route.keep(r)
             when (r) {
                 is Fetched.Ok -> {
                     log.routed(r.value, offNowM)

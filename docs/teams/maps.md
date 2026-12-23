@@ -669,3 +669,9 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
   TripStopsTest cases for 49.
 - **The gate**: I ran the targeted tests (134 across the maps suites and qa's week 4 and 5), detekt and lint (0 errors), as the lead
   asked. The lead runs the full gate.
+- **Guard's finding, by reading:** a route request still on its way when the drive ended wrote `nav-route.json` again when it came
+  back.
+  - Now the route is kept on the main thread, after the request is known to still be the drive's. A request cancelled by End or a
+    newer destination never gets there.
+  - Test: RouteKeptTest.aRouteThatComesBackAfterEndIsNotKept. It fails with the old placement.
+- **Merged meg's c013a62** (`OpenMapsNavigator.running`, `guide` through it, the new `trip`). I looked it over and it is fine.
