@@ -313,3 +313,21 @@ Still weak:
 - With the simulator and no screen, alerts and routines do not run (nothing is held, nothing is read). By design for the battery.
 - Alerts with no screen are notifications only: Meg could speak them with no screen if the voice were started from the process.
   Not done because the panel can't be shown then, and an unexplained voice from nowhere breaks "what she says matches what you see".
+
+## Guard's safety findings G-01 to G-07, G-09, G-10 (docs/teams/findings/guard.md on claude/team-guard)
+
+- G-01 to G-05 (`voice/core/ScreenGate.kt`, `ScreenYes.kt`; small edits in `FinalActs`, `ScreenStepper`): a tap by coordinates and
+  a long press are judged on the item they land on; a longer list of final words; a wordless button beside a written message asks;
+  one yes covers one act (the only carry-over: a typed message and its own Send button, once); an answer with "wait", "later",
+  "ruko", "baad", "rehne do"... is not a yes; a message is read out whole up to 160 characters, past that she says how many words more.
+- G-06, G-07 (`voice/core/ChatAsks.kt`; a `fromChat` field on four commands, one line each in `ActForms.parse` and `Planner.plan`,
+  `MegChat` passes the heard text): from the chat model, a call to a number the driver did not say, unblocking an app, screen
+  control on or on while moving, and any forget are asked about first. The driver's own words are as quick as before.
+- G-09 (`source/ScreenSides.kt`, two checks in `ScreenReader`): no picture while a blocked app shows in any part of the screen, and no
+  tap by coordinates inside it.
+- G-10 (`ScreenBlocking.looksLikeMoney`, `.later`; `ScreenAccess.SeenApps`): more money apps known by name (whole words, so "Navi"
+  is not "Navigation"); a money app installed after the first run is ticked at the next start; an untick of one seen before stays.
+
+Tests: guard's GuardScreenTest (8) and GuardReaderTest (2) green, with ScreenGateTest, ChatAsksTest, ScreenBlockingLaterTest and one
+more ScreenReaderTest. Not verified: the live model (GuardLiveTest is opt-in); how often the longer final-word list asks on a real
+drive (OK, Continue, Allow in Android's own dialogs during a task); whether PhonePe also forbids screenshots by itself.

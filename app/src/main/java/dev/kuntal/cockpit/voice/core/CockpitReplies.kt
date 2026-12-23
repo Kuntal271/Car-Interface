@@ -10,13 +10,15 @@ class CockpitReplies(private val lang: Lang) {
     fun ask(act: CockpitAct) = if (act == CockpitAct.DeleteLastTrip) t("Delete your last trip for good?", "Pichli trip hamesha ke liye delete kar doon?")
         else t("Delete the last fill-up from the fuel log?", "Fuel log se pichla fill-up delete kar doon?")
 
-    fun say(act: CockpitAct, did: CockpitDid): String = when (did) {
+    fun say(act: CockpitAct, did: CockpitDid): String = if (act is CockpitAct.DeleteRecord) RecordReplies(lang).say(act.fill, did) else when (did) {
         is CockpitDid.Done -> done(act, did.value)
         CockpitDid.Already -> already(act)
         CockpitDid.PageOpened -> page(act)
         CockpitDid.Nothing -> nothing(act)
         CockpitDid.NotHere -> notHere(act)
+        CockpitDid.InReverse -> inReverse(lang)
     }
+
 
     private fun done(act: CockpitAct, value: Int?): String = when (act) {
         is CockpitAct.Brightness -> t("Brightness $value percent.", "Brightness $value percent.")
@@ -89,10 +91,14 @@ class CockpitReplies(private val lang: Lang) {
 
 }
 
+/** Asked to take the rear view away while the car reverses. */
+internal fun inReverse(lang: Lang) =
+    if (lang == Lang.En) "You're in reverse, so the rear view stays." else "Gaadi reverse mein hai, isliye rear view rahega."
+
 private fun name(k: RadioKind) = when (k) { RadioKind.Wifi -> "Wi-Fi"; RadioKind.Bluetooth -> "Bluetooth"; RadioKind.Hotspot -> "the hotspot" }
 
 /** What she says about closing things. */
-class CloseReplies(private val lang: Lang) {
+class CloseReplies(val lang: Lang) {
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
 
     /** [label] is off the screen, its sound stopped when it was playing ([paused]). */
@@ -118,3 +124,15 @@ class CloseReplies(private val lang: Lang) {
 }
 
 private fun view(a: CockpitAct.DriveView) = if (a.view == CockpitAct.NEXT) "next" else a.view
+
+/** The trip or fill-up she asked about, deleted by its id once the driver said yes (team meg, [CockpitAct.DeleteRecord]). */
+internal class RecordReplies(private val lang: Lang) {
+    private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
+
+    fun say(fill: Boolean, did: CockpitDid): String = when {
+        did is CockpitDid.Done -> if (fill) t("Removed that fill-up.", "Woh fill-up hata diya.") else t("Deleted that trip.", "Woh trip delete kar di.")
+        // deleted by touch meanwhile: nothing else goes in its place
+        fill -> t("That fill-up is already gone.", "Woh fill-up pehle hi hat chuka hai.")
+        else -> t("That trip is already gone.", "Woh trip pehle hi delete ho chuki hai.")
+    }
+}

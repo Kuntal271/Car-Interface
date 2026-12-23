@@ -1,0 +1,33 @@
+package dev.kuntal.cockpit.voice.core
+
+/** Team meg: a command of the cockpit said with a remark around it. */
+internal object Remarks {
+    /**
+     * A control with a remark around it (qa-voice round 4): "it's glaring dim the display", "i pressed the wrong thing go back",
+     * "youtube bas karo ab". The words left after dropping some at the start, or the last one, are tried as a control of the cockpit
+     * alone (closing, back, brightness, a setting, Home): never a song, a place, a call or a message, which a remark could be part of.
+     */
+    fun command(s: String, controls: (String) -> MegCommand?): MegCommand? {
+        val w = s.split(' ')
+        // a question or a "don't" is no command with a remark: "how do I go back", "don't reset my home screen"
+        if (w.size < ASIDE_MIN || asks(w)) return null
+        val tails = (2..minOf(w.size - 2, ASIDE_MAX)).map { w.drop(it) }.filter { it.first() in ASIDE_VERBS } +
+            listOfNotNull(w.dropLast(1).takeIf { w.last() in ASIDE_LAST })
+        return tails.firstNotNullOfOrNull { t -> controls(t.joinToString(" "))?.takeIf { ActForms.of(it) in ASIDE_OK } }
+    }
+
+    private fun asks(w: List<String>) = w.first() in ASIDE_ASKS || w.last() == "kya" || w.any { it in ASIDE_NOT }
+
+    private const val ASIDE_MIN = 3
+    private const val ASIDE_MAX = 8
+    /** What a command after a remark starts with: "... dim the display", "... go back". */
+    private val ASIDE_VERBS = setOf("go", "dim", "brighten", "close", "shut", "turn", "switch", "set", "put", "make", "show", "open", "stop",
+        "hide", "reduce", "increase", "lower", "raise", "remove", "add", "change", "use")
+    /** A word said after the command: "youtube bas karo ab". */
+    private val ASIDE_LAST = setOf("ab", "now", "please", "yaar", "na", "bhai", "jaldi", "abhi", "plz")
+    private val ASIDE_ASKS = setOf("is", "are", "was", "were", "does", "did", "how", "why", "what", "when", "where", "which", "who", "kya", "kyun",
+        "kaise", "kab", "can", "could", "should")
+    private val ASIDE_NOT = setOf("don", "dont", "never", "not", "mat", "nahi", "nahin", "t")
+    private val ASIDE_OK = setOf("close", "back", "brightness", "night", "standby", "panel", "drive_view", "map", "camera", "dismiss",
+        "setting", "home_layout", "theme")
+}

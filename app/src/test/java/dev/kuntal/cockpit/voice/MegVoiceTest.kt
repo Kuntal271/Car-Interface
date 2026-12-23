@@ -45,7 +45,7 @@ class MegVoiceTest {
 
     @Test fun theVoiceRowSaysWhatSheReallySpeaksWith() {
         assertEquals("Speaking with the phone's own voice", VoiceStatus(CloudVoices.PHONE, hasKey = true).line())
-        VoiceStatus("saavi", hasKey = false).let { assertTrue(it.warn); assertEquals("Phone voice: this build has no ElevenLabs key (ELEVENLABS_API_KEY in .env)", it.line()) }
+        VoiceStatus("saavi", hasKey = false).let { assertTrue(it.warn); assertEquals("Phone voice: Meg's own voice isn't in this version", it.line()) }
         VoiceStatus("saavi", hasKey = true).let { assertFalse(it.warn); assertEquals("Speaking as Meg (ElevenLabs)", it.line()) }
         assertEquals("Last reply used the phone voice: no internet", VoiceStatus("saavi", true, "UnknownHostException").line())
         assertEquals("Last reply used the phone voice: ElevenLabs was too slow to answer", VoiceStatus("avani", true, "SocketTimeoutException").line())

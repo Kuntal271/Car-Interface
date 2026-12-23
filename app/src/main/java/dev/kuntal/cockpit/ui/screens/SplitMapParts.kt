@@ -177,7 +177,9 @@ fun SearchPanel(nav: Navigator, fix: GeoFix?, askDestination: () -> Unit, onClos
     // A search started elsewhere (Meg, a retry) takes over the field, so its results show: a half-typed word left there would hide
     // them (results only show for the words in the field). The driver's own search is already the field's words and changes nothing.
     LaunchedEffect(search.query) { if (search.query.isNotEmpty() && search.query != query.trim()) query = search.query }
-    val driving = (fix?.speedMps ?: 0f) > TYPING_MPS
+    // the speed of a fix from before the basement ramp is not the speed now: an old fix does not lock the keyboard (drive finding 8)
+    val now by rememberElapsed()
+    val driving = (fix?.takeUnless { it.stale(now) }?.speedMps ?: 0f) > TYPING_MPS
     val keyboard = LocalSoftwareKeyboardController.current
     fun close() { keyboard?.hide(); nav.clearSearch(); onClose() }
     fun pick(d: Destination) { keyboard?.hide(); nav.go(d); onClose() }

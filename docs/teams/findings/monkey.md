@@ -80,3 +80,27 @@ full app's settings; for Lite "both" is read from the code, which is shared.
 - The whole app was not run with the clock at 1970; only the trip store was.
 - The storm rarely reaches Settings > Vehicle, and the Wake, Screen control and Notes pages are tapped but not compared with the store.
 - Nothing ran on a device.
+
+## Round 2, first part (22 Dec): what Meg does to the cockpit itself, as of `f52e47a`
+
+3 breaks, 7 red tests, all in `monkey/MonkeyVoiceFindingsTest.kt`.
+
+### High
+
+11. **Meg takes the rear view away while the car is in reverse.** Full app only (Lite has no Parking screen). Owner: lead (shell).
+    Steps: Parking, the car in reverse, "go back", "close everything", "turn off the screen" or "open settings". The screen becomes Home,
+    the standby clock or Settings. BACK, HOME and the Exit button all refuse this in reverse (`home()`, `inReverse`).
+    Cause: `CockpitApp.kt:411-418` (`standby`, `open` of `CockpitShell`) and the host's `openScreen` change the screen without that check;
+    `CockpitActs.away()` goes through them. `FINDINGS.md` named `openScreen` on 14 Dec.
+    Tests: `goBack...`, `closeEverything...`, `turnOffTheScreen...`, `openAScreenKeepsTheRearViewInReverse`
+12. **"Delete my last trip", a drive is saved, "yes": the new drive is deleted, not the one she asked about.** The same with "delete the
+    last fill up" and a new fill-up. Both. Owner: meg.
+    Breaks 1 and 2 again, by voice. Cause: `CockpitActs.records()` looks for the newest at the yes; the question carries no id
+    (`CockpitPlan.act`).
+    Tests: `yesDeletesTheTripSheAskedAboutNotTheOneSavedMeanwhile`, `yesDeletesTheFillSheAskedAboutNotTheOneLoggedMeanwhile`
+
+### Medium
+
+13. **"Open quick panel" on the standby clock: she says "Here's the panel" and none is shown.** Both. Owner: lead (shell).
+    Cause: `CockpitApp.kt`, `CockpitShell.quick` sets the panel open without waking, and the panel is not drawn over Standby.
+    Test: `openQuickPanelOnTheStandbyClockShowsThePanel`

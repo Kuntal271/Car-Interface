@@ -378,6 +378,21 @@ class ScreenReaderTest {
         assertTrue(hands.touchedByDriver())
     }
 
+    @Test fun `side by side with an app that is not blocked, the picture and a tap in the other half work as before`() {
+        val maps = N(pkg = "com.google.android.apps.maps", text = "18 min", box = Box(0, 0, 640, 800))
+        val other = N(pkg = WA, text = "See you at 7?", box = Box(640, 0, 1280, 800))
+        driver.wins = listOf(UiWindow(WindowType.APP, maps, Box(0, 0, 640, 800)), UiWindow(WindowType.APP, other, Box(640, 0, 1280, 800)))
+        prefs = ScreenPrefs(blocked = setOf("com.phonepe.app"))
+        val look = must(hands.look())
+        assertNotNull(hands.picture())
+        assertNull(hands.act(ScreenAct.TapAt(900, 400), look))
+        // the same layout with a blocked app on the right: no picture, no tap there, a tap on the map still goes (guard G-09)
+        prefs = ScreenPrefs(blocked = setOf(WA))
+        assertNull(hands.picture())
+        assertEquals(ActFail.BLOCKED_APP, hands.act(ScreenAct.TapAt(900, 400), look))
+        assertNull(hands.act(ScreenAct.TapAt(300, 400), look))
+    }
+
     private companion object {
         const val WA = "com.whatsapp"
         const val OWN = "dev.kuntal.cockpit"

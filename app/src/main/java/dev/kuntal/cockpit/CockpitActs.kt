@@ -19,6 +19,8 @@ internal interface CockpitShell {
     var night: Boolean
     var quick: Boolean
     var standby: Boolean
+    /** The rear view shows and the car is in reverse: nothing may take it away. */
+    val reversing: Boolean
     val onHome: Boolean
     /** Whether the screen a driver calls [key] is the one showing. */
     fun showing(key: String): Boolean
@@ -41,21 +43,49 @@ internal class CockpitRecords(
     val trips: () -> List<TripRecord>, val deleteTrip: (Long) -> Unit,
     /** The newest fill-up's id, or null. */
     val lastFill: () -> Long?, val deleteFill: (Long) -> Unit,
-)
+    /** Every fill-up's id: a yes deletes the one she asked about only while it is still there. */
+    val fillIds: () -> List<Long> = { listOfNotNull(lastFill()) },
+) {
+    /** The newest fill-up's ([fill]) or trip's id: the one "delete the last ..." asks about. */
+    fun last(fill: Boolean): Long? = if (fill) lastFill() else trips().maxByOrNull { it.startMs }?.id
+
+    /** The record she asked about, by its id; gone meanwhile (deleted by touch), nothing else is deleted in its place. */
+    fun deleted(act: CockpitAct.DeleteRecord): CockpitDid {
+        val there = if (act.fill) act.id in fillIds() else trips().any { it.id == act.id }
+        if (!there) return CockpitDid.Nothing
+        if (act.fill) deleteFill(act.id) else deleteTrip(act.id)
+        return CockpitDid.Done()
+    }
+}
 
 /**
  * Carries out Meg's [CockpitAct]s with the same controls the driver's finger uses, and reports what really happened: "already", "no
  * such app", or that Android opened its own page instead.
  */
 internal class CockpitActs(private val shell: CockpitShell) {
-    fun run(act: CockpitAct): CockpitDid = when (act) {
+    /** See [CockpitRecords.last]. */
+    val lastRecord: (Boolean) -> Long? = { shell.records.last(it) }
+
+    fun run(act: CockpitAct): CockpitDid = if (shell.reversing && act.leavesScreen) reversing(act) else work(act)
+
+    /** BACK and "close everything" still close what is open over the rear view; the view itself stays. */
+    private fun reversing(act: CockpitAct): CockpitDid {
+        val card = shell.card
+        val over = shell.quick || card != null
+        if (!over || (act != CockpitAct.Back && act != CockpitAct.Clear)) return CockpitDid.InReverse
+        shell.quick = false
+        card?.let(shell::dismiss)
+        return CockpitDid.Done()
+    }
+
+    private fun work(act: CockpitAct): CockpitDid = when (act) {
         is CockpitAct.Brightness, CockpitAct.BrightnessAuto -> brightness(act)
         is CockpitAct.Night -> changed(shell.night, act.on) { shell.night = it }
         is CockpitAct.Standby -> changed(shell.standby, act.on) { shell.standby = it }
         is CockpitAct.QuickPanel -> changed(shell.quick, act.open) { shell.quick = it }
         is CockpitAct.DriveView -> driveView(act.view)
         is CockpitAct.MapZoom, CockpitAct.MapRecentre, is CockpitAct.MapVoice -> map(act)
-        is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill -> records(act)
+        is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill, is CockpitAct.DeleteRecord -> records(act)
         is CockpitAct.Camera -> if (shell.launch(act.what)) CockpitDid.Done() else CockpitDid.NotHere
         is CockpitAct.Radio -> radio(act)
         CockpitAct.SystemSettings -> if (shell.controls.openSystem()) CockpitDid.PageOpened else CockpitDid.NotHere
@@ -95,11 +125,8 @@ internal class CockpitActs(private val shell: CockpitShell) {
 
     private fun records(act: CockpitAct): CockpitDid {
         val r = shell.records
-        if (act == CockpitAct.DeleteLastFill) {
-            val id = r.lastFill() ?: return CockpitDid.Nothing
-            r.deleteFill(id)
-            return CockpitDid.Done()
-        }
+        if (act is CockpitAct.DeleteRecord) return r.deleted(act)
+        if (act == CockpitAct.DeleteLastFill) return r.lastFill()?.let { r.deleteFill(it); CockpitDid.Done() } ?: CockpitDid.Nothing
         val trips = r.trips()
         val last = trips.maxByOrNull { it.startMs } ?: return CockpitDid.Nothing
         if (act is CockpitAct.ExportTrips) shell.export(if (act.all) trips else listOf(last)) else r.deleteTrip(last.id)

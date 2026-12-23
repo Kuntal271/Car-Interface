@@ -169,3 +169,44 @@ Before and after, as the driver sees it:
 7. **Lite default shortcuts** duplicate the dock (Trips, Media, Phone, Settings); only Service is new (`data/HomeLayout.kt`).
 8. **Service in Lite** says "Service" twice and shows lone dashes; **Boost** on Drive is still a 120 sp white dash with no reading;
    Diagnostics' Mode lines are still outlined pills.
+
+## Company round 2 (22 December)
+
+- **Settings switches say their state.** Before: nine on / off settings (Display splash and video window, Meg chat, alerts, usual
+  trips, every wake phrase, Screen control, About overlay) were "On | Off" chip pairs; a selected "Off" is a solid accent pill, so a
+  page of settings that were off looked all on. After: `SettingToggle`, the state in a word ("On" in text colour, "Off" dim) beside a
+  switch, one 76 px touch area for both, announced as a switch with its title. "Demo data | Off" and "Allowed | Parked only" stay
+  chips: both of their options are real choices.
+- **No developer words on the car screen.** Meg's voice line said "ELEVENLABS_API_KEY in .env", a refused key said "Put a new one in
+  .env and rebuild", the microphone hint pointed to "the phone's app settings", chat help named OpenRouter and its key, the window
+  setting said "freeform windows are off". Now: "Meg's own voice isn't in this version", "ElevenLabs refused this version's key",
+  "Android Settings, Apps, Cockpit, Permissions", "needs internet" / "Commands only in this version", "this unit doesn't open app
+  windows". (Meg's own spoken replies about the OpenRouter key, in voice/core MegBrain, are Meg's team's.)
+- **Quiet empty values.** Drive's boost with no reading was a 120 sp white bar; now a small dim dash with no unit. Lite's Service card
+  said "Service" under the page title "Service" and showed six lone dashes; now it is "Last done and next due", the line under each
+  item says why there is no figure, and Done has a 76 px target. Diagnostics' command-guard lines are status tags, not button pills.
+- **Trips: the week and the month (PM item 11).** The period tabs (All, Week, new Month = the last 30 days) moved to the head of the
+  list they filter, since three did not fit beside the title. Week and Month show what the period adds up to above the list: distance,
+  drives, time at the wheel, the average drive score, the fuel bought (only fills with a price), and "demo" when demo trips are in it.
+  An empty period says so ("None this week", "Tap All for your earlier drives"). `TripTotals` is pure and tested (totals equal the
+  sum of the listed trips, unpriced fills ignored, damaged distances count as nothing, empty periods are zero). Trip and fuel-log
+  times now follow the chosen clock, with AM / PM in a trip's title and range ("Today · 7:05 PM", "7:05 – 7:35 PM"); chart ticks stay
+  short. Not done: Home's Last trip tile still uses 24-hour time (`HomeTiles.lastTrip` is called from CockpitApp, the lead's file:
+  pass `settings.clock` to `TripFmt.title`).
+- **Larger small text on the S24: tried and reverted.** Drawing text of 20 px and under 15 % larger on the phone window only (one
+  place, in `Txt` / `Para`) was a clear readability win but caused 11 new problems in renders of every screen: "Strong" running into
+  "48 dBµV" on Radio, new "…" in Home's Climate tile, Diagnostics' Protocol value and Settings > Home's shortcut chips, a hint running
+  past its card in Settings > Home, help lines crossing row dividers in Display (Motion) and Screen control, the Maps location card's
+  text on its button, and Sound's EQ axis labels clipped. It cannot be done in one place without clipping; it needs those 11 spots
+  widened first (each is a fixed-width one-line text), then the boost is one line.
+
+### Still weak, ranked
+
+1. The S24 text size (above): readable on the head unit, small on the phone until the 11 fixed-width spots are widened.
+2. Home's Last trip tile on the 24-hour clock in 12-hour mode (CockpitApp, one argument).
+3. Meg's spoken lines still name the OpenRouter key and "rebuild" (voice/core MegBrain, Meg's team).
+4. Drive's "Peak" boost pill is still an outlined pill (it holds a live value, so it is not a plain StatusTag yet).
+- **Drive finding 10: one tank, one entry.** Two quick taps on "Save fill-up" logged the fill-up twice. Now the button rests (disabled
+  look) after a save until litres or amount change, and a second tap that lands before the screen redraws is ignored too. Checked
+  with team qa-drive's `DriveWeekTest.aDoubleTapOnSaveLogsOneFillUp` (run here from their branch; it stays on their branch) and
+  their `tripTimesFollowTheTwelveHourClock`, both green.

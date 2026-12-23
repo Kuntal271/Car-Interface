@@ -96,7 +96,7 @@ class StreamHold {
         val r = MegBrain.reply(s)
         if (r == null) {
             // Only a tone tag ("[warmly]" on a line of its own): nothing to say, but it sets the reply's mood.
-            if (said.isEmpty() && mood == null) mood = MegBrain.reply("$s .")?.mood
+            if (said.isEmpty() && mood == null) mood = MegBrain.reply("$s x.")?.mood
             return BrainReply(mood ?: Mood.Calm, "")
         }
         if (said.isEmpty() && mood == null) mood = r.mood

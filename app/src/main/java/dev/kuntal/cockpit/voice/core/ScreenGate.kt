@@ -32,9 +32,25 @@ object ScreenGate {
      * A touch on [item] is final: its words are final, or it is a button with no words at all beside a message that is written and
      * waiting (an image button: in a chat that is the send button).
      */
-    fun final(item: ScreenItem, look: ScreenLook, finalWord: (String) -> Boolean): Boolean =
-        finalWord(item.label) || (item.label.isBlank() && !item.hidden && !item.editable &&
-            (item.clickable || item.kind == ItemKind.BUTTON) && look.hasWrittenMessage())
+    fun final(item: ScreenItem, look: ScreenLook, finalWord: (String) -> Boolean): Boolean = when {
+        // a plain "OK" or "Continue" asks only when its dialog says what it does: a written message, money, deleting, an account
+        SOFT.matches(item.label.trim().lowercase()) -> look.hasWrittenMessage() || look.items.any { it.id != item.id && risky(it.label, finalWord) }
+        finalWord(item.label) -> true
+        else -> item.label.isBlank() && !item.hidden && !item.editable && (item.clickable || item.kind == ItemKind.BUTTON) && look.hasWrittenMessage()
+    }
+
+    /** A line of the dialog that makes its plain "OK" final: a final word that is not itself a plain one, or money or an account. */
+    private fun risky(label: String, finalWord: (String) -> Boolean): Boolean {
+        val l = label.trim().lowercase()
+        return l.isNotEmpty() && ((finalWord(l) && !SOFT.matches(l)) || STAKES.containsMatchIn(l))
+    }
+
+    /** The answers of a dialog, with nothing else on the button. "Allow" is not one: a permission is asked about. */
+    private val SOFT = Regex("^(ok|okay|continue|proceed|yes|got it|haan|theek hai|ठीक है|हाँ)[.!]?$")
+    private val STAKES = Regex(
+        "(₹|\\brs\\.?\\s?\\d|\\bamount\\b|\\bpay|\\bupi\\b|\\bbank|\\bdelete|\\bremove|\\berase|\\baccount|\\bpassword|\\bsign (in|out)|" +
+            "\\blog ?out|\\bsubscri|\\bcharge|\\bpermanent|\\bcannot be undone|\\bcan't be undone|\\bsend|\\bmessage)",
+    )
 
     private fun ScreenLook.hasWrittenMessage(): Boolean = items.any { it.editable && !it.hidden && !it.value.isNullOrBlank() }
 

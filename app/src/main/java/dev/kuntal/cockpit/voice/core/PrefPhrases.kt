@@ -23,6 +23,16 @@ object PrefPhrases {
     private val NOT_ALONE = setOf("temperature", "pressure", "clock", "units", "unit", "source", "voice", "alerts", "tach", "tachometer", "redline")
     private val ASK_HI = Regex("^(.+?) (?:kya hai|kitna hai|on hai kya|chalu hai kya|band hai kya|kaisa hai)$")
 
+    /**
+     * "Hey girl wake word off": a wake phrase named first is cut by LocalGrammar.normalize as the wake word itself, so the sentence is
+     * read here first, whole, when it names a wake word or phrase (qa-monkey 21).
+     */
+    fun wakeFirst(text: String): MegCommand? {
+        val s = PrefWords.norm(text)
+        if (" wake word" !in s && " wake phrase" !in s) return null
+        return WakePhrase.ALL.firstOrNull { s.startsWith(PrefWords.norm(it.label) + " ") }?.let { parse(s) as? MegCommand.SetPref }
+    }
+
     fun parse(text: String): MegCommand? {
         val s = PrefWords.norm(text)
         if (s.isEmpty()) return null
@@ -35,7 +45,7 @@ object PrefPhrases {
         val name = strip(m.groupValues[1])
         val pinned = m.groupValues.getOrNull(2).orEmpty().isNotBlank() || name.endsWith(" format") || name.endsWith(" unit")
         if (name in NOT_ALONE && !pinned) return null
-        return PrefTable.ALL.firstOrNull { spec -> name in spec.names }?.let { MegCommand.AskPref(it.key) }
+        return PrefTable.ALL.firstOrNull { spec -> spec.shown() && name in spec.names }?.let { MegCommand.AskPref(it.key) }
     }
 
     private fun set(said: String): MegCommand? {
@@ -46,17 +56,22 @@ object PrefPhrases {
         if (implied != null) s = s.substringAfter(' ', "")
         s = strip(s)
         // "turn on chat", "switch off alerts": on or off right after the verb
+        // "never use night colours": never is the choice
+        if (implied == null && s.startsWith("never ")) { implied = "never"; s = strip(s.removePrefix("never ")) }
         if (implied == null) for (w in listOf("on", "off")) if (s.startsWith("$w ")) { implied = w; s = strip(s.removePrefix("$w ")) }
         return named(s, implied) ?: alone(s)
     }
 
     /** A setting named at the start or end, and exactly one of its choices for the rest. */
-    private fun named(s: String, implied: String?): MegCommand? = PrefTable.ALL.firstNotNullOfOrNull { spec ->
-        spec.names.sortedByDescending { it.length }.firstNotNullOfOrNull { name ->
+    private fun named(s: String, implied: String?): MegCommand? = PrefTable.ALL.filter { it.shown() }.firstNotNullOfOrNull { spec ->
+        NAMES.getValue(spec.key).firstNotNullOfOrNull { name ->
             restOf(s, name)?.let { rest -> joins(rest).ifEmpty { implied } }
                 ?.let { want -> spec.options.firstOrNull { want in it.words } }?.let { MegCommand.SetPref(spec.key, it.id) }
         }
     }
+
+    /** Every setting's names, the longest first. */
+    private val NAMES by lazy { PrefTable.ALL.associate { it.key to it.names.sortedByDescending(String::length) } }
 
     /** What is left of [s] when [name] starts or ends it; null when it does neither. */
     private fun restOf(s: String, name: String): String? = when {
@@ -69,7 +84,7 @@ object PrefPhrases {
     /** "Switch to miles", "fahrenheit please": a choice only one setting has, said without the setting. */
     private fun alone(s: String): MegCommand? {
         val want = joins(s).takeUnless { it in NOT_ALONE_WORDS } ?: return null
-        val hits = PrefTable.ALL.filter { it.alone }.flatMap { spec -> spec.options.filter { want in it.words }.map { spec to it } }
+        val hits = PrefTable.ALL.filter { it.alone && it.shown() }.flatMap { spec -> spec.options.filter { want in it.words }.map { spec to it } }
         return hits.singleOrNull()?.let { (spec, o) -> MegCommand.SetPref(spec.key, o.id) }
     }
 

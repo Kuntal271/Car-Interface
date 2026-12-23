@@ -140,6 +140,8 @@ class VehicleHub(
     private val checkpoints: TripCheckpointStore? = null,
     /** The wall clock, to tell a restart within minutes from the next morning. */
     private val wallNow: () -> Long = { 0L },
+    /** A finished trip was saved (not a checkpoint of one still open): where the car was left is noted then (data/Parking.kt). */
+    private val onTripSaved: (TripRecord) -> Unit = {},
 ) {
     private val lock = Mutex()
     // The trip that was open when the process was killed minutes ago: the drive goes on, and the next part of it joins this one.
@@ -236,6 +238,7 @@ class VehicleHub(
     private fun save(t: TripRecord) {
         trips.add(t)
         closed = t; closedAtMs = wallNow()
+        runCatching { onTripSaved(t) }                // a failure to note the spot must not stop the recording
     }
 
 

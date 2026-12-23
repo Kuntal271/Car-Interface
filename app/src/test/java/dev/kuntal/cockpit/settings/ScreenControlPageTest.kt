@@ -138,7 +138,7 @@ class ScreenControlPageTest {
     @Test fun bothSwitchesAreStoredAndSurviveARestart() {
         ScreenServiceFake.declare(app)
         open()
-        tap("Off", row = "Screen control")
+        tap("On", row = "Screen control")       // the switch says its state; tapping it turns it off
         tap("Parked only", row = "While driving")
         assertFalse(store.flow.value.screenControl)
         assertFalse(store.flow.value.screenWhileMoving)

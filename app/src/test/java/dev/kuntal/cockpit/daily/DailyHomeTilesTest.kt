@@ -104,6 +104,7 @@ class DailyHomeTilesTest {
     }
 
     @Test fun logFuelByVoiceWhileHomeShowsAndTheMileageMoves() {
+        dev.kuntal.cockpit.testing.FreshMeg.reset()               // her microphone belongs to this test's Application
         shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
         val c = ComponentName("com.google.android.googlequicksearchbox", "com.google.android.voicesearch.serviceapi.GoogleRecognitionService")
         shadowOf(app.packageManager).addServiceIfNotPresent(c)
