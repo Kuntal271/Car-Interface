@@ -130,6 +130,8 @@ interface MegNavigator {
     fun search(query: String): Boolean = false
     /** Ends the route. */
     fun stop()
+    /** Takes the next stop ([next]) or the last added off the route; false when the map cannot (team maps builds it). */
+    fun removeStop(next: Boolean): Boolean = false
     /** Drops a look-up or a route still being planned (Meg was closed meanwhile); a route being guided goes on. Team maps implements it. */
     fun abandon() = Unit
     /** Whether a route is running right now: true, false, or null when the map cannot tell. A false clears Meg's own idea of the trip. */

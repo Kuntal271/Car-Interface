@@ -68,6 +68,10 @@ object CockpitPhrases {
         WordRule(CockpitAct.MapZoom(1), "zoom", also = "$MAP in on closer bada"),
         WordRule(CockpitAct.MapZoom(1), MAP, "closer bada bigger larger nazdeek paas", also = "on"),
         WordRule(CockpitAct.MapRecentre, "recentre", also = "$MAP on car"),
+        // team meg for maps: traffic on the map, and an area kept for no signal
+        WordRule(CockpitAct.Traffic(false), "traffic", "hide off band hatao hata chhupao chhupa remove", also = "$MAP on the se"),
+        WordRule(CockpitAct.Traffic(true), "traffic", also = "$SHOW $ON $MAP on the lagao laga"),
+        WordRule(CockpitAct.KeepArea, "save download keep store", "area map maps", also = "this is ka offline the current yeh ye here region"),
         WordRule(CockpitAct.MapRecentre, MAP, "centre beech back car gaadi location position where kidhar kahan",
             also = "on bring lao le show find dikhao am i meri mera wapas main hoon"),
         WordRule(CockpitAct.MapRecentre, "follow show", "car location position", also = "on $MAP"),

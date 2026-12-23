@@ -25,6 +25,8 @@ sealed interface Effect {
     data object ResetTrip : Effect
     /** End the route in the cockpit's own map (Google Maps' cannot be ended from outside: then she says so instead). */
     data object EndNavigation : Effect
+    /** A stop off the cockpit's own route ([MegNavigator.removeStop]); her words say what came of it. */
+    data class RemoveStop(val next: Boolean) : Effect
     data class Call(val number: String) : Effect
     data class PlayFromSearch(val query: String, val pkg: String) : Effect
     /** Seek, restart, shuffle, repeat or like on the player that is playing now. */
@@ -181,6 +183,7 @@ object Planner {
                 Outcome.Done(listOf(navigateEffect(nav)), r.navigating(nav.label), nav = nav)
             }
             // A route Google Maps is guiding that she did not start is a trip all the same: "no trip running" would be false.
+            is MegCommand.RemoveStop -> if (ctx.nav == null) Outcome.Say(r.noTrip()) else Outcome.Done(listOf(Effect.RemoveStop(cmd.next)), r.stopRemoved())
             is MegCommand.AddStop -> ctx.nav?.let { addStop(it, cmd.query, r) }
                 ?: Outcome.Say(TripReplies(ctx.lang).notMine(ctx.maps()) ?: r.noTrip())
             MegCommand.AskDestination -> Outcome.Ask(r.whereTo(), r.hintWhereTo(), Question.Destination)
