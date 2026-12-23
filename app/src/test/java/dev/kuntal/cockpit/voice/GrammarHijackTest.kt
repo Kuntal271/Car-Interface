@@ -189,7 +189,7 @@ class GrammarHijackTest {
             "koi accha sa joke sunao driving pe", "that wasn't funny tell me a better one", "tell me a dirty joke",
             "I'm so tired I can barely keep my eyes open", "this traffic is driving me crazy", "bahut stress ho raha hai yaar",
             "that idiot just cut me off", "neend aa rahi hai", "bahut bhookh lagi hai", "it's too loud", "kuch romantic sa mood bana do",
-            "I'm running low on petrol", "remind me to pick up milk on the way home", "yaad rakhna ki car ki service next week hai",
+            "I'm running low on petrol", "yaad rakhna ki car ki service next week hai",
             "I can't hear anything", "I'm craving a good filter coffee", "gaana thoda badal do yaar ye boring hai",
             "I don't have any cash on me", "put on something to wake me up", "head home and put on some old Kishore songs",
             "airport jaana hai aur Arijit sunna hai", "music is too loud and I need a pharmacy",

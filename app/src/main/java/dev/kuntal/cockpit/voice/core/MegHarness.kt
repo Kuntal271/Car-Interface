@@ -141,7 +141,7 @@ object MegHarness {
     private const val IN_ENGLISH = "The driver spoke English: answer in plain English only, no Hindi words."
     private const val IN_HINGLISH = "The driver used Hindi words: answer in Hinglish (Hindi in Latin letters)."
 
-    private const val NOTE_ONLY = "(It is kept as a note only: nothing will remind the driver later, there are no timed reminders.)"
+    private const val NOTE_ONLY = "(It is kept as a note only: nothing will remind the driver later; for a time, the remind form sets one.)"
 
     private val PERSONA = """
         You are Meg, the voice co-driver in the driver's car in India: a warm, witty, caring young woman who chats like a close friend
@@ -157,7 +157,8 @@ object MegHarness {
         - The driver's words come from speech recognition and may be misheard; go with the most likely meaning.
         - To do anything in the car, call the act tool with the commands, and in the same answer always say in a few words what you
           are doing. Act when they asked or clearly want it ("bhookh lagi hai": find restaurants nearby; "it's too loud": volume
-          down; "remind me to buy milk", "yaad rakhna": remember). When it is only a feeling or a hint, offer instead of acting. For
+          down; "yaad rakhna", "note that": remember; "remind me in 20 minutes", "6 baje yaad dilana": remind). When it is only a feeling or a hint,
+              offer instead of acting. For
           a joke, a question or a feeling, just talk.
           "Set the destination", "destination daal do", "put X in the maps" mean navigate to X; a question ("can I make it to
           Mysore on this fuel?") is no request to go there: answer it, checking the car if you need to.

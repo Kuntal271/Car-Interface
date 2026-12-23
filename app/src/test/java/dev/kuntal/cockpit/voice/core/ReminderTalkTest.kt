@@ -1,0 +1,98 @@
+package dev.kuntal.cockpit.voice.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+/** Timed reminders by voice (backlog 9): the words, the times they name, and what she says. */
+class ReminderTalkTest {
+    private fun cmd(s: String) = LocalGrammar.parse(s)?.command
+    private val zone = "Asia/Kolkata"
+    /** 22 Dec, 14:10 in Bengaluru. */
+    private val now = ZonedDateTime.of(2026, 12, 22, 14, 10, 0, 0, ZoneId.of(zone)).toInstant().toEpochMilli()
+    private fun at(h: Int, m: Int, day: Int = 22) = ZonedDateTime.of(2026, 12, day, h, m, 0, 0, ZoneId.of(zone)).toInstant().toEpochMilli()
+    private fun ctx(lang: Lang = Lang.En, rs: List<Reminder> = emptyList()) = PlanContext(lang, nowMs = { now }, zone = zone, reminders = { rs })
+    private fun set(s: String, lang: Lang = Lang.En) = Planner.plan(cmd(s)!!, ctx(lang)) as Outcome.Done
+    private fun dueOf(s: String) = (set(s).effects.single() as Effect.Remind).atMs
+
+    @Test fun relativeTimesEnglishAndHinglish() {
+        assertEquals(MegCommand.SetReminder(ReminderWhen.In(20), "call rahul"), cmd("remind me in 20 minutes to call Rahul"))
+        assertEquals(MegCommand.SetReminder(ReminderWhen.In(20), "call rahul"), cmd("remind me to call Rahul in twenty minutes"))
+        assertEquals(MegCommand.SetReminder(ReminderWhen.In(20), null), cmd("remind me in 20 minutes"))
+        assertEquals(MegCommand.SetReminder(ReminderWhen.In(20), null), cmd("20 minute baad yaad dilana"))
+        assertEquals(MegCommand.SetReminder(ReminderWhen.In(30), null), cmd("remind me in half an hour"))
+        assertEquals(MegCommand.SetReminder(ReminderWhen.In(30), "chai"), cmd("aadhe ghante mein yaad dilana chai"))
+        assertEquals(MegCommand.SetReminder(ReminderWhen.In(75), null), cmd("sava ghante baad yaad dilana"))
+        assertEquals(MegCommand.SetReminder(ReminderWhen.In(90), null), cmd("remind me in an hour and a half"))
+        assertEquals(MegCommand.SetReminder(ReminderWhen.In(20), "rahul ko call karna hai"), cmd("20 minute baad yaad dilana ki rahul ko call karna hai"))
+    }
+
+    @Test fun clockTimesAreTheNextOne() {
+        assertEquals(at(18, 0), dueOf("remind me at 6 to pick up the cake"))        // 14:10 now: 6 is the evening
+        assertEquals(at(18, 30), dueOf("remind me at 6 30 pm to pick up the cake"))
+        assertEquals(at(8, 0, 23), dueOf("kal subah 8 baje yaad dilana gaadi service"))
+        assertEquals(at(17, 30), dueOf("saade 5 baje yaad dilana"))
+        assertEquals(at(9, 0, 23), dueOf("remind me at 9 am to call the bank"))   // 9 am is gone today: tomorrow
+        assertEquals(at(2, 0, 23), dueOf("remind me at 2 to sleep"))              // 2 pm is gone: 2 at night
+        val done = set("remind me at 6 to pick up the cake")
+        assertEquals("At 6:00 pm I'll remind you: pick up the cake.", done.says)
+    }
+
+    @Test fun herAnswerNamesTheTime() {
+        assertEquals("In 20 minutes, at 2:30 pm, I'll remind you: call rahul.", set("remind me in 20 minutes to call Rahul").says)
+        assertEquals("In 20 minutes, at 2:30 pm, I'll tell you it's time.", set("remind me in 20 minutes").says)
+        assertEquals("20 minute baad, 2:30 pm pe, main bata dungi ki time ho gaya.", set("20 minute baad yaad dilana", Lang.Hinglish).says)
+    }
+
+    @Test fun noTimeAsksWhenOnceAndNotesStayNotes() {
+        val asked = Planner.plan(cmd("remind me to call Rahul")!!, ctx()) as Outcome.Ask
+        assertEquals("When?", asked.says)
+        val done = Planner.answer(asked.question, "in 10 minutes", ctx()) as Outcome.Done
+        assertEquals(listOf(Effect.Remind(now + 600_000, "call rahul")), done.effects)
+        assertEquals(Outcome.Say("I didn't catch a time, so nothing is set."), Planner.answer(asked.question, "the blue one", ctx()))
+        assertFalse(cmd("remind me about the locker code") is MegCommand.SetReminder)
+        // it was left to the chat, which could only keep a note: now she asks when (GrammarHijackTest had it among the chat's)
+        assertEquals(MegCommand.SetReminder(null, "pick up milk on the way home"), cmd("remind me to pick up milk on the way home"))
+    }
+
+    @Test fun listCancelSnooze() {
+        val cake = Reminder(1, at(18, 0), "pick up the cake", now)
+        val rahul = Reminder(2, at(14, 30), "call rahul", now)
+        assertEquals(MegCommand.Reminders, cmd("what are my reminders"))
+        assertEquals(MegCommand.Reminders, cmd("reminders batao"))
+        assertEquals(Outcome.Say("Your reminders: 2:30 pm, call rahul. 6:00 pm, pick up the cake."),
+            Planner.plan(MegCommand.Reminders, ctx(rs = listOf(cake, rahul))))
+        assertEquals(MegCommand.CancelReminder("cake"), cmd("cancel the cake one"))
+        assertEquals(MegCommand.CancelReminder(null), cmd("cancel the reminder"))
+        val c = Planner.plan(cmd("cancel the cake one")!!, ctx(rs = listOf(cake, rahul))) as Outcome.Done
+        assertEquals(listOf(Effect.Unremind(listOf(1L))), c.effects)
+        assertTrue((Planner.plan(cmd("cancel the reminder")!!, ctx(rs = listOf(cake, rahul))) as Outcome.Say).says.startsWith("Which one?"))
+        assertEquals(MegCommand.SnoozeReminder(10), cmd("10 minute baad phir"))
+        assertEquals(MegCommand.SnoozeReminder(10), cmd("snooze"))
+        val said = rahul.copy(saidMs = now - 60_000)
+        val s = Planner.plan(MegCommand.SnoozeReminder(10), ctx(rs = listOf(said))) as Outcome.Done
+        assertEquals(listOf(Effect.Remind(now + 600_000, "call rahul")), s.effects)
+        assertEquals(Outcome.Say(ReminderReplies(Lang.En).ask.nothingToSnooze()), Planner.plan(MegCommand.SnoozeReminder(10), ctx()))
+    }
+
+    /** Past midnight: the day is said, and "at 6" late at night is the morning. Times are kept as instants, so a zone change moves none. */
+    @Test fun midnightAndTheNextDay() {
+        val late = at(23, 50)
+        val c = PlanContext(Lang.En, nowMs = { late }, zone = zone)
+        val inTwenty = Planner.plan(cmd("remind me in 20 minutes")!!, c) as Outcome.Done
+        assertEquals(listOf(Effect.Remind(at(0, 10, 23), null)), inTwenty.effects)
+        assertEquals("In 20 minutes, at 12:10 am tomorrow, I'll tell you it's time.", inTwenty.says)
+        assertEquals(at(6, 0, 23), ReminderPlan.due(ReminderWhen.At(6), late, zone))
+        assertEquals(at(6, 0, 23) , ReminderPlan.due(ReminderWhen.At(6, tomorrow = true), now, zone))
+    }
+
+    @Test fun otherCommandsStayTheirs() {
+        for (s in listOf("remember the locker code is 4417", "what time is it", "play kesariya", "navigate to the bar", "set volume to 6")) {
+            val c = cmd(s)
+            assertFalse("$s -> $c", c is MegCommand.SetReminder || c is MegCommand.CancelReminder || c is MegCommand.SnoozeReminder)
+        }
+    }
+}

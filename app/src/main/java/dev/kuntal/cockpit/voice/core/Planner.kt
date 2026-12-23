@@ -27,6 +27,9 @@ sealed interface Effect {
     data object EndNavigation : Effect
     /** A stop off the cockpit's own route ([MegNavigator.removeStop]); her words say what came of it. */
     data class RemoveStop(val next: Boolean) : Effect
+    /** A reminder kept by the app (MegReminders) and said at [atMs]. */
+    data class Remind(val atMs: Long, val text: String?, val lang: Lang = Lang.En) : Effect
+    data class Unremind(val ids: List<Long>) : Effect
     data class Call(val number: String) : Effect
     data class PlayFromSearch(val query: String, val pkg: String) : Effect
     /** Seek, restart, shuffle, repeat or like on the player that is playing now. */
@@ -82,6 +85,8 @@ sealed interface Question {
 
     /** "Where to?": the answer is a place to navigate to (the split screen's Set destination asks it). */
     data object Destination : Question
+    /** "Remind me to call Rahul" with no time: "When?", and the answer is the time. */
+    data class ReminderWhen(val text: String?) : Question
 
     /** Yes or no; yes carries out [then]. */
     data class Confirm(val then: MegCommand, val yes: String, val no: String) : Question {
@@ -158,6 +163,8 @@ data class PlanContext(
     val settings: () -> dev.kuntal.cockpit.data.Settings? = { null },
     /** The newest fill-up's ([fill]) or trip's id, or null: "delete my last trip" asks about this one (team meg). */
     val lastRecord: (fill: Boolean) -> Long? = { null },
+    /** The reminders kept now, said ones included (for "10 minute baad phir"). */
+    val reminders: () -> List<Reminder> = { emptyList() },
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -183,6 +190,10 @@ object Planner {
                 Outcome.Done(listOf(navigateEffect(nav)), r.navigating(nav.label), nav = nav)
             }
             // A route Google Maps is guiding that she did not start is a trip all the same: "no trip running" would be false.
+            is MegCommand.SetReminder -> ReminderPlan.set(cmd, ctx)
+            MegCommand.Reminders -> ReminderPlan.list(ctx)
+            is MegCommand.CancelReminder -> ReminderPlan.cancel(cmd, ctx)
+            is MegCommand.SnoozeReminder -> ReminderPlan.snooze(cmd, ctx)
             is MegCommand.RemoveStop -> if (ctx.nav == null) Outcome.Say(r.noTrip()) else Outcome.Done(listOf(Effect.RemoveStop(cmd.next)), r.stopRemoved())
             is MegCommand.AddStop -> ctx.nav?.let { addStop(it, cmd.query, r) }
                 ?: Outcome.Say(TripReplies(ctx.lang).notMine(ctx.maps()) ?: r.noTrip())
@@ -270,6 +281,7 @@ object Planner {
             is Question.PickContact -> pickContact(q, a, text, ctx, r)
             is Question.PickNumber -> pickNumber(q, a, text, ctx, r)
             Question.Destination -> Compound.destination(text, ctx, r)
+            is Question.ReminderWhen -> ReminderPlan.answer(q, text, ctx)
             is Question.WriteMessage -> Compound.text(q.contact, MessageText.body(text), r)
             // The run that asked takes the answer itself (MegScreen); planned, it is no command.
             is Question.ScreenAsk -> Outcome.Pass(r.notSure())
