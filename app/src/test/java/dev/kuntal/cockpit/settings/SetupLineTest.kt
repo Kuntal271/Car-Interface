@@ -79,6 +79,21 @@ class SetupLineTest {
         m!!.tapPx(c.x, c.y); m!!.idle(MonkeyHarness.SETTLE_MS)
     }
 
+    /**
+     * Why a tap did not change the screen, for the failure message (it still fails): the state of Compose's main dispatcher at that
+     * moment (a dispatcher asleep from an earlier test runs no recomposition), and whether the screen changes once it is woken. If it
+     * does, the tap reached the app and only the drawing was stuck; if not, the tap was lost or undone.
+     */
+    private fun whyNot(): String {
+        val t = Class.forName("androidx.compose.ui.platform.AndroidUiDispatcher")
+        val main = (t.getDeclaredField("Main\$delegate").apply { isAccessible = true }.get(null) as Lazy<*>).value as kotlin.coroutines.CoroutineContext
+        val d = main[kotlin.coroutines.ContinuationInterceptor]!!
+        fun f(n: String) = t.getDeclaredField(n).apply { isAccessible = true }.get(d)
+        val before = "dispatcher: trampoline=${f("scheduledTrampolineDispatch")} frame=${f("scheduledFrameDispatch")} queued=${f("toRunTrampolined")}"
+        ComposeMain.unstick(); m!!.idle(MonkeyHarness.SETTLE_MS)
+        return "$before; after waking it the page is ${if ("Microphone" in text) "open (the tap had reached the app)" else "still not open"}; on screen: $text"
+    }
+
     private fun shot(name: String) = m!!.shot(File("build/setup-shots/$name.png"))
 
     @Test fun homeSaysWhatIsLeftCoversNothingOpensTheListAndGoesOnceDone() {
@@ -114,6 +129,7 @@ class SetupLineTest {
             start(window, night)
             shot("home-$tag")
             tapNode(setupNode()?.first ?: error("$tag: no line: $text"))
+            if ("Microphone" !in text) error("$tag: the tap on the line did not open Ready to drive. " + whyNot())
             shot("ready-$tag")
             for (item in listOf(ReadyItem.Mic, ReadyItem.Location, ReadyItem.Contacts)) {
                 val before = shadowOf(m!!.activity).lastRequestedPermission
