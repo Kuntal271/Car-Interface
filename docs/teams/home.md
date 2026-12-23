@@ -338,6 +338,13 @@ engine), `data/HomeContent.kt` / `HomeLayout.kt` (mine), `ui/theme/Theme.kt` (De
 - Test hygiene: `OpenedApps` is process-wide. `AppCloserTest` resets it only after each test, so it failed after any test that had
   launched an app. My tests now reset it; `AppCloserTest` should reset it before each test too (its owner's file).
 
+## Night colours at the car's real sunset
+
+The Sunset look reckons the sun from the car's last known position (`LocationFeed.lastKnown()`: nothing started, nothing sent) when
+location is allowed, else from the time zone as before (`Place.of(known, zone, at)`). Bengaluru and Guwahati share a zone, but their
+sunsets are over an hour apart. Cockpit's check hands the position to `NightPlace`, so Meg's run overlay over other apps changes at the
+same sunset. Lights, Always and Never do not depend on the place (`NightPlaceTest`, `NightColoursPlaceTest`).
+
 ## What is still weak
 
 - Meg's panel over other apps and the run overlay are tested in Robolectric only: background mic, touch pass-through on the S24
