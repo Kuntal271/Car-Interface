@@ -187,7 +187,7 @@ class OpenNav(
         if (!f.at.valid) return
         fix = f
         fixAt = clock()
-        if (parked.armed && hasMoved(f)) { parked.arm(); parkedAt = f.at }              // armed only while a drive is on
+        if (parked.armed && hasMoved(f, parkedAt)) { parked.arm(); parkedAt = f.at }    // armed only while a drive is on
         when (val s = _state.value) {
             is NavState.Planning -> if (s.waitingForGps) route(s.to, rerouteOf = null)
             is NavState.Failed -> if (s.why == NetFail.Offline && clock() - routedAt > retryGap) route(s.to, rerouteOf = null)
@@ -196,13 +196,6 @@ class OpenNav(
             NavState.Idle -> Unit
         }
     }
-
-    /**
-     * The car drives: by its speed, or, as the network's fixes and some units' GPS carry none, by being somewhere else than before. Far
-     * enough that a parked car's wandering fixes are not it.
-     */
-    private fun hasMoved(f: GeoFix): Boolean = (f.speedMps ?: 0f) > MapMath.MOVING_MPS ||
-        (f.speedMps == null && parkedAt.let { it == null || MapMath.distanceM(it, f.at) > MOVED_M })
 
     private fun follow(s: NavState.Guiding, f: GeoFix) {
         val p = RouteProgress.of(s.route, f.at, segment) ?: return
@@ -274,10 +267,19 @@ class OpenNav(
         const val FIX_FRESH_MS = 60_000L
         /** Not moving this long with a drive on: it is over (a jam rarely stands still for 40 minutes; a parked car does). */
         const val PARKED_END_MS = 40 * 60_000L
-        const val MOVED_M = 200.0
         const val MAX_DOUBLINGS = 4                    // 20 s, 40 s, 80 s, 160 s, then 320 s between tries with no internet
     }
 }
+
+/** How far a fix without a speed must be from where the parked clock last started, to be a car that drives. */
+private const val MOVED_M = 200.0
+
+/**
+ * The car drives: by its speed, or, as the network's fixes and some units' GPS carry none, by being somewhere else than before. Far
+ * enough that a parked car's wandering fixes are not it.
+ */
+private fun hasMoved(f: GeoFix, parkedAt: LatLon?): Boolean = (f.speedMps ?: 0f) > MapMath.MOVING_MPS ||
+    (f.speedMps == null && (parkedAt == null || MapMath.distanceM(parkedAt, f.at) > MOVED_M))
 
 /** Driving against the line: a moving car facing more than [WRONG_WAY_DEG] away from the segment it is on. */
 private fun wrongWay(r: Route, seg: Int, f: GeoFix): Boolean {

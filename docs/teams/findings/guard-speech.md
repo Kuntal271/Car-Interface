@@ -1,10 +1,13 @@
 # Meg's cloud ears: guard's review
 
-Read at `4549f57` on `claude/team-speech` (`voice/android/speech/`, `voice/core/speech/`), 22 December 2026. Nothing was changed. No sound was
+Read at `4549f57` on `claude/team-speech` (`voice/android/speech/`, `voice/core/speech/`), 22 December 2026. The same code is in the lead branch at `11cbb6b`. Nothing was changed. No sound was
 sent for this review: the numbers come from running `SentenceEnd` and `SpeechBudget` as they are, on made-up answers.
 
 **My answer: ship it as an option that is off, as it is now, once S-1 to S-3 are fixed.** I would refuse making "Best" the default, and
 any way to switch it on by voice or by the chat model.
+
+Since then (`bc9561a` on `claude/team-speech`, not merged; I read the diff, I did not run it): false wakes should be rarer, and what was
+said before the wake phrase is cut off when its start is known (else 1.6 s goes along, as in the table). S-1 to S-3 are as they were.
 
 ## What leaves the unit, and when
 
@@ -25,7 +28,7 @@ A fixed list of places and singers goes along. No contacts, apps or places visit
 ### S-1 HIGH: a false wake during talk sends up to 27 s of it, not 6 s
 `SentenceEnd.NOTHING_MS` (6 s) counts only while no word is heard. With people talking and no pause over a second, the listen runs to
 `LONGEST_MS`: 27 s of the cabin in 42 requests. That is when a false wake is likeliest, as it is speech that sets it off. If her chat then
-answers, she listens again, up to twice, with the same limits. `docs/SPEECH.md` and the plan say "up to 6 s".
+answers, she listens again, up to twice, with the same limits. `docs/SPEECH.md` says "up to 6 s".
 
 Direction: the first answer already contains the wake phrase, and `WakeTrim` knows whether it is there. When a voice wake's first answers
 have no wake phrase in them, stop and send nothing more: about 2.4 s instead of 27. How often a real "Hey Meg" is written so badly that

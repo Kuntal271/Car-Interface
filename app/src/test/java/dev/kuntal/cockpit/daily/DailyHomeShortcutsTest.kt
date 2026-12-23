@@ -55,6 +55,7 @@ class DailyHomeShortcutsTest : DailyBase() {
         val d = drive("Home")
         assertTrue("${d.texts()}", d.waitFor { d.has("Call Aarav") })
         d.tap("Call Aarav")
+        d.waitFor { dialled.isNotEmpty() }                       // the number is looked up on the io thread
         assertEquals("rung at once", listOf("919876543210"), dialled)
         assertTrue("and says so: ${d.texts()}", d.waitFor { d.texts().any { "Calling Aarav Mehta" in it } })
     }
@@ -66,9 +67,14 @@ class DailyHomeShortcutsTest : DailyBase() {
         assertTrue("${d.texts()}", d.waitFor { d.has("Call Aarav") })
         generateSequence { shadowOf(app).nextStartedActivity }.count()
         d.tap("Call Aarav")
+        // The number is looked up on the io thread, so the dialer opens a moment after the tap.
+        val opened = mutableListOf<android.content.Intent>()
+        val dialer = d.waitFor {
+            opened += generateSequence { shadowOf(app).nextStartedActivity }
+            opened.any { it.action == android.content.Intent.ACTION_DIAL }
+        }
+        assertTrue("the dialer with the number: $opened", dialer)
         assertTrue("nothing rung by itself", dialled.isEmpty())
-        val opened = generateSequence { shadowOf(app).nextStartedActivity }.toList()
-        assertTrue("the dialer with the number: $opened", opened.any { it.action == android.content.Intent.ACTION_DIAL })
         assertTrue("why: ${d.texts()}", d.waitFor { d.texts().any { "Tap Call" in it } })
     }
 

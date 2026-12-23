@@ -7,6 +7,19 @@ Evidence is JVM and Robolectric tests, and live requests to the chat model exact
 Paths are under `app/src/main/java/dev/kuntal/cockpit/`. Tests named `Guard*` say what should hold; **a red one is an open finding**.
 They stay on `claude/team-guard` until the fix lands, so merge this page alone.
 
+## Where they stand (23 December 2026)
+
+| finding | state |
+|---|---|
+| G-01 to G-07, G-09, G-10 | Fixed by core; my tests for them pass unchanged. The model still tries to dial from a song title, and she asks first |
+| G-08 | Fixed: a costly failed download waits 10 minutes, then 1, 6 and 24 hours, also over restarts. Ten minutes of failures cost 1 download, not 13. Too little space is noticed first |
+| G-12 | Fixed: notes and routes are written on a thread of their own |
+| G-13 | Fixed by maps: a drive ends after 40 minutes without moving. I added that a car whose fixes carry no speed counts as moving when its place changes by 200 m; it was ended under way |
+| G-14 | Fixed: Lite's GPS listener goes with the service's hold, and comes back with the screen |
+| G-11, G-15, G-16 | Open |
+
+The model's archive is still not checked against a known checksum (G-08). The cloud ears have a page of their own: `guard-speech.md`.
+
 ## Fix first
 
 | id | harm | what |
