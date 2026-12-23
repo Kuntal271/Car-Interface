@@ -17,7 +17,15 @@ data class Step(val pointIndex: Int, val turn: Turn, val instruction: String, va
  * A driving route from the open router: its line, its manoeuvres in order (the first is the departure, the last the arrival), and
  * the router's own distance and time for the whole of it.
  */
-class Route(val points: List<LatLon>, val steps: List<Step>, val distanceM: Double, val durationS: Double, val to: Destination) {
+class Route(
+    val points: List<LatLon>,
+    val steps: List<Step>,
+    val distanceM: Double,
+    val durationS: Double,
+    val to: Destination,
+    /** The stops on the way, in order, each pinned to the point of the line where it is reached (item 14). */
+    val stops: List<Stop> = emptyList(),
+) {
     /** Metres from the start to each point along the line. */
     val along: DoubleArray = DoubleArray(points.size).also { a ->
         for (i in 1 until points.size) a[i] = a[i - 1] + MapMath.distanceM(points[i - 1], points[i])
@@ -30,6 +38,17 @@ class Route(val points: List<LatLon>, val steps: List<Step>, val distanceM: Doub
     private companion object {
         const val DEFAULT_S_PER_M = 0.12                    // ~30 km/h, a city average
     }
+}
+
+/** A stop on the way ([place]) and the point of the route's line where it is reached ([pointIndex]). */
+data class Stop(val place: Destination, val pointIndex: Int)
+
+/**
+ * Where routes come from: the open router (OSRM) today, and a live-traffic provider put in front of it later. From [from] (driving
+ * towards [heading] when known), through [vias] in order, to [to]: a route, or why there is none. Blocking: call it off the main thread.
+ */
+fun interface RouteSource {
+    fun route(from: LatLon, vias: List<Destination>, to: Destination, heading: Float?): Fetched<Route>
 }
 
 /** Where the car is on a route: how far along it, how far off it, the next manoeuvre and the distance and time to the end. */

@@ -14,6 +14,7 @@ import dev.kuntal.cockpit.data.PlaceBook
 import dev.kuntal.cockpit.data.PlaceSearch
 import dev.kuntal.cockpit.data.Route
 import dev.kuntal.cockpit.data.RouteProgress
+import dev.kuntal.cockpit.data.RouteSource
 import dev.kuntal.cockpit.data.SavedKind
 import dev.kuntal.cockpit.data.SavedPlaces
 import dev.kuntal.cockpit.data.SavedWords
@@ -53,6 +54,8 @@ class OpenNav(
     private val lastKnown: () -> LatLon? = { null },
 ) : Navigator, PlaceBook by SavedBook(NavStore(prefs, wall)) {
     private val store = NavStore(prefs, wall)
+    /** Where routes come from: a live-traffic provider put in front of the open router ([RouteSource]); null: the open router itself. */
+    var routes: RouteSource? = null
     private val _state = MutableStateFlow<NavState>(NavState.Idle)
     override val state: StateFlow<NavState> = _state
     private val finder by lazy { PlaceFinder(client, scope, io) }
@@ -237,7 +240,7 @@ class OpenNav(
             NavState.Planning(to)
         }
         routing = scope.launch {
-            val r = withContext(io) { client.route(from.at, to, from.bearing.takeIf { from.moving }) }
+            val r = withContext(io) { (routes ?: client).route(from.at, emptyList(), to, from.bearing.takeIf { from.moving }) }
             when (r) {
                 is Fetched.Ok -> {
                     segment = 0

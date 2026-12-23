@@ -8,6 +8,8 @@ import dev.kuntal.cockpit.data.PlaceQuery
 import dev.kuntal.cockpit.data.Destination
 import dev.kuntal.cockpit.data.Polyline
 import dev.kuntal.cockpit.data.Route
+import dev.kuntal.cockpit.data.RouteSource
+import dev.kuntal.cockpit.data.Stop
 import dev.kuntal.cockpit.data.Manoeuvres
 import dev.kuntal.cockpit.data.Step
 import org.json.JSONArray
@@ -24,7 +26,7 @@ import java.util.Locale
  * roads, the same data the map draws) and Nominatim for finding a place by name. [get] is the HTTP GET (swapped in tests); it
  * returns the body, or null when there is no connection, and throws [ServerError] on an HTTP error. Blocking: call off the main thread.
  */
-class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val get: (String) -> String? = ::httpGet) {
+class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val get: (String) -> String? = ::httpGet) : RouteSource {
 
     class ServerError(val code: Int) : IOException("HTTP $code")
 
@@ -79,11 +81,16 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
     }
 
     /** A driving route from [from] to [to]; [heading] (degrees, when moving) makes the router start the way the car points. */
-    fun route(from: LatLon, to: Destination, heading: Float? = null): Fetched<Route> {
-        if (!from.valid || !to.at.valid) return Fetched.Failed(NetFail.NotFound)
-        val bearings = heading?.takeIf { it.isFinite() }?.let { "&bearings=${Math.floorMod(it.toInt(), FULL)},$BEARING_SLACK;" }.orEmpty()
-        val url = "$OSRM/route/v1/driving/${coord(from)};${coord(to.at)}?overview=full&geometries=polyline6&steps=true$bearings"
-        return fetch(url) { body -> parseRoute(body, to) }
+    fun route(from: LatLon, to: Destination, heading: Float? = null): Fetched<Route> = route(from, emptyList(), to, heading)
+
+    /** One request for the whole trip, through [vias] in order (OSRM takes them as more coordinates; the car's heading only at the start). */
+    override fun route(from: LatLon, vias: List<Destination>, to: Destination, heading: Float?): Fetched<Route> {
+        if (!from.valid || !to.at.valid || vias.any { !it.at.valid }) return Fetched.Failed(NetFail.NotFound)
+        val rest = ";".repeat(vias.size + 1)
+        val bearings = heading?.takeIf { it.isFinite() }?.let { "&bearings=${Math.floorMod(it.toInt(), FULL)},$BEARING_SLACK$rest" }.orEmpty()
+        val coords = (listOf(from) + vias.map { it.at } + to.at).joinToString(";") { coord(it) }
+        val url = "$OSRM/route/v1/driving/$coords?overview=full&geometries=polyline6&steps=true$bearings"
+        return fetch(url) { body -> parseRoute(body, to, vias) }
     }
 
     private fun <T> fetch(url: String, parse: (String) -> T?): Fetched<T> = try {
@@ -138,7 +145,7 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
         }
 
         /** OSRM's JSON: the first route's line and its manoeuvres, each pinned to the point of the line where it happens. */
-        fun parseRoute(body: String, to: Destination): Route? {
+        fun parseRoute(body: String, to: Destination, vias: List<Destination> = emptyList()): Route? {
             val root = JSONObject(body)
             if (root.optString("code") != "Ok") return null
             val r = root.optJSONArray("routes")?.optJSONObject(0) ?: return null
@@ -146,12 +153,20 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
             if (points.size < 2) return null
             val steps = ArrayList<Step>()
             val legs = r.optJSONArray("legs") ?: JSONArray()
-            val all = (0 until legs.length()).flatMap { l ->
+            val legEnds = ArrayList<Int>()                 // the step count at the end of each leg: its last step is that leg's arrival
+            var count = 0
+            for (l in 0 until legs.length()) {
                 val ss = legs.optJSONObject(l)?.optJSONArray("steps") ?: JSONArray()
-                (0 until ss.length()).mapNotNull { ss.optJSONObject(it) }
+                for (i in 0 until ss.length()) {
+                    val st = ss.optJSONObject(i) ?: continue
+                    step(st, points, steps.lastOrNull()?.pointIndex ?: 0)?.let { steps += it; count++ }
+                }
+                legEnds += count
             }
-            for (st in all) step(st, points, steps.lastOrNull()?.pointIndex ?: 0)?.let { steps += it }
-            return Route(points, steps, r.optDouble("distance", 0.0), r.optDouble("duration", 0.0), to)
+            // a stop is where its leg arrives; a reply with fewer legs than stops pins none rather than the wrong ones
+            val stops = if (legEnds.size == vias.size + 1) vias.mapIndexedNotNull { i, v -> steps.getOrNull(legEnds[i] - 1)?.let { Stop(v, it.pointIndex) } }
+                else emptyList()
+            return Route(points, steps, r.optDouble("distance", 0.0), r.optDouble("duration", 0.0), to, stops)
         }
 
         /** One manoeuvre, pinned to the first point of the line at or after [from] where it happens; null when it has no place. */
