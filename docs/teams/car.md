@@ -190,6 +190,8 @@ not looked at on screen). The 2 s window was chosen, not measured on a forecourt
 | "Done on 5 March 2024" stored as 2026; "done in 2024" as today | the year said is kept; a year alone is asked about | `ServiceWordsFindingsTest`, `ServiceDateTalkTest` |
 | "Insurance renewed for one year" was asked about as a date | a length of cover is no date: noted today | `ServiceDateTalkTest` |
 | With an OBD adapter nothing held the GPS, so the spot was mostly missing | `StopFix`: a trip open and the car standing, the GPS is held up to 60 s for one fix (≤ 10 s old), kept until it moves | `StopFixTest` |
+| qa-drive 25: Lite on the phone, walked 440 m to the office: "where did I park" gave the office (walking keeps the trip going) | `DrivingFix`: the spot is the last position seen at driving speed (> 10 km/h) in the trip, then a fresh fix, then the stop fix | `ParkingDriveRulesTest` (qa-drive, wired to the app's rule) |
+| qa-drive 26: parked in a basement, the spot was deleted every time (the ramp fix is 3 min old at the save) | the same: the ramp is the last position seen driving | `ParkingDriveRulesTest` |
 | Lite lost up to 20 points for idling it cannot know about (no rpm) | a trip with no rpm at all counts no idling | `LiteIdleScoreTest` |
 
 Not verified: the stop fix on a unit (time to a fix in a car park, the hold's battery cost); the CockpitCore wiring of it is not under a test.
