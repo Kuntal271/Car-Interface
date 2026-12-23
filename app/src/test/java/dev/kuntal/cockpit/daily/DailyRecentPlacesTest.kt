@@ -62,7 +62,7 @@ class DailyRecentPlacesTest : DriveWeekRig() {
 
     @Test fun theCopyRowSaysWhatIsNotInIt() {
         val d = drive("Settings").also { it.m.start("Settings", mapOf("page" to "About")); it.settle(1_000) }
-        assertTrue("${d.texts()}", d.has("Anyone can read it. Not in it: reminders, learned drive times"))
+        assertTrue("${d.texts()}", d.has("Anyone can read it. No reminders or learned drive times"))
     }
 
     /** Taps the node described [label] (a button with no text of its own); false when there is none. */
