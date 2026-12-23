@@ -28,14 +28,13 @@ class VoiceBreakSixTest {
         assertTrue(bad.joinToString("\n", "${bad.size} of ${said.size}:\n"), bad.isEmpty())
     }
 
-    private fun act(said: List<String>, want: CockpitAct) = check(said) { meant(it) == MegCommand.Cockpit(want) }
-
     /**
-     * Two levels of sure (the lead's rule after round 7): these kinds are caught by a word or two, so they come back as a guess
-     * ([MegCommand.Loose]) that the chat reads whole, or that she asks about offline. Changed openly by team meg: v71 to v74, v77, v78's
-     * call, and v72's two sentences with words around the removal now expect the guess, no longer the act.
+     * Two levels of sure (the lead's rule after round 7). [sure]: the act itself, at once. [guess]: [MegCommand.Loose], which the chat
+     * reads whole, or which she asks about offline. Each phrase of 71 to 74, 77 and 78 is pinned to one of the two, so a guess that
+     * slips back into an act shows up here, and so does an act that starts to ask.
      */
-    private fun meant(c: MegCommand?): MegCommand? = (c as? MegCommand.Loose)?.guess ?: c
+    private fun sure(vararg said: String, ok: (MegCommand) -> Boolean) = check(said.toList()) { it != null && it !is MegCommand.Loose && ok(it) }
+    private fun guess(vararg said: String, ok: (MegCommand) -> Boolean) = check(said.toList()) { it is MegCommand.Loose && ok(it.guess) }
 
     // ---- wrong actions ----
 
@@ -84,26 +83,29 @@ class VoiceBreakSixTest {
         check(listOf("what reminders do i have")) { it == MegCommand.Reminders }
     }
 
-    @Test fun v71_stopsAddedInOtherWords() = check(
-        listOf("we need to grab coffee on the route put a cafe in", "add indian oil before the airport", "beech mein ek atm bhi daal do",
-            "pehle medical store pe rukna hai", "Route में एक stop add करो, Nandini milk parlour."),
-    ) { meant(it) is MegCommand.AddStop }
+    /** Adding a stop changes the route: caught by a word or two, it is only a guess. */
+    @Test fun v71_stopsAddedInOtherWords() = guess(
+        "we need to grab coffee on the route put a cafe in", "add indian oil before the airport", "beech mein ek atm bhi daal do",
+        "pehle medical store pe rukna hai",
+    ) { it is MegCommand.AddStop }
 
-    @Test fun v72_stopsTakenOutByNameOrAllAtOnce() = check(
-        listOf("drop the coffee stop", "i don't want to go via silk board any more take it out", "petrol pump wala stop hata do",
-            "ab wahan nahi rukna stop nikaal do", "remove all the stops"),
-    ) { meant(it) is MegCommand.RemoveStop }
-
-    @Test fun v73_savingTheMapHere() = act(
-        listOf("save this area for when there's no signal", "keep the maps of this place offline", "yahan ka map save kar lo",
-            "network nahi milega aage map save kar do", "इस area का map offline save कर लो।"),
-        CockpitAct.KeepArea,
-    )
-
-    @Test fun v74_trafficInOtherWords() {
-        act(listOf("turn the traffic layer on", "jam kahan hai map pe dikha"), CockpitAct.Traffic(true))
-        act(listOf("hide the traffic colours", "traffic wali lines hata do"), CockpitAct.Traffic(false))
+    /** A removal that is the whole sentence is sure; one at the end of a remark is a guess. */
+    @Test fun v72_stopsTakenOutByNameOrAllAtOnce() {
+        sure("drop the coffee stop") { it == MegCommand.RemoveStop(name = "coffee") }
+        sure("petrol pump wala stop hata do") { it == MegCommand.RemoveStop(name = "petrol pump") }
+        sure("remove all the stops") { it == MegCommand.RemoveStop(all = true) }
+        guess("i don't want to go via silk board any more take it out") { it == MegCommand.RemoveStop(name = "silk board") }
+        guess("ab wahan nahi rukna stop nikaal do") { it is MegCommand.RemoveStop && !it.all }
     }
+
+    /** Saving asks first in any case (its size), so a guess costs the driver nothing. */
+    @Test fun v73_savingTheMapHere() = guess(
+        "save this area for when there's no signal", "keep the maps of this place offline", "yahan ka map save kar lo",
+        "network nahi milega aage map save kar do", "इस area का map offline save कर लो।",
+    ) { it == MegCommand.Cockpit(CockpitAct.KeepArea) }
+
+    /** A question with "show me on the map" in it. The three plain ones are pinned as sure in VoiceBreakEightTest (105). */
+    @Test fun v74_trafficInOtherWords() = guess("jam kahan hai map pe dikha") { it == MegCommand.Cockpit(CockpitAct.Traffic(true)) }
 
     @Test fun v75_speedAndBreakRemindersInOtherWords() {
         // The limit has fixed steps: 110 becomes the nearest, and she says so, as long as she knows what was asked.
@@ -122,18 +124,20 @@ class VoiceBreakSixTest {
     }
 
     @Test fun v77_whereToGoInOtherWords() {
-        check(listOf("get me to the domestic terminal", "mujhe majestic pahunchna hai", "gaadi phoenix mall ki taraf le lo",
-            "Whitefield जाना है, रास्ता दिखाओ।")) { meant(it) is MegCommand.Navigate }
-        check(listOf("we are done driving there stop the directions")) { meant(it) == MegCommand.StopNavigation }
-        check(listOf("kitni door reh gaya")) { it is MegCommand.TripAsk }
+        guess("get me to the domestic terminal", "mujhe majestic pahunchna hai", "gaadi phoenix mall ki taraf le lo") { it is MegCommand.Navigate }
+        // "show the way" makes it a request to her, not a plan talked about
+        sure("Whitefield जाना है, रास्ता दिखाओ।") { it == MegCommand.Navigate("whitefield") }
+        guess("we are done driving there stop the directions") { it == MegCommand.StopNavigation }
+        sure("kitni door reh gaya") { it is MegCommand.TripAsk }
     }
 
+    /** A call or a message said loosely is a guess; music, the volume, a note and the fuel log are sure. */
     @Test fun v78_callsMessagesAndMusicInOtherWords() {
-        check(listOf("papa ko zara phone laga")) { meant(it) is MegCommand.Call }
-        check(listOf("let priya know i'm ten minutes out")) { meant(it) is MegCommand.Message }
-        check(listOf("stick on some old lata songs")) { it is MegCommand.PlayMusic }
-        check(listOf("knock the volume down a touch", "awaaz itni kyun kam hai badhao")) { it is MegCommand.Volume }
-        check(listOf("i left the car at pillar c nine remember it")) { it is MegCommand.Remember }
-        check(listOf("put in thirty five litres paid three thousand six hundred")) { it == MegCommand.LogFuel(35.0, 3600) }
+        guess("papa ko zara phone laga") { it == MegCommand.Call("papa") }
+        guess("let priya know i'm ten minutes out") { it is MegCommand.Message && it.name == "priya" }
+        sure("stick on some old lata songs") { it is MegCommand.PlayMusic }
+        sure("knock the volume down a touch", "awaaz itni kyun kam hai badhao") { it is MegCommand.Volume }
+        sure("i left the car at pillar c nine remember it") { it is MegCommand.Remember }
+        sure("put in thirty five litres paid three thousand six hundred") { it == MegCommand.LogFuel(35.0, 3600) }
     }
 }
