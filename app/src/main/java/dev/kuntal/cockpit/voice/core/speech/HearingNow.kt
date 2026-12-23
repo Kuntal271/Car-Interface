@@ -7,15 +7,19 @@ enum class HearingNow {
     /** The phone listens although the driver chose the online recogniser, and it will be back. */
     val standIn: Boolean get() = this == Refused || this == NoInternet || this == UsedUp || this == Unreachable
 
-    /** The line under Settings > Hearing. Each says who listens; the choice itself always names the company the sound goes to. */
+    /**
+     * While she listens, however she was called: "Hey Meg", a tap, the key, or her own question; and all the mic hears, passengers too.
+     *
+     * The line under Settings > Hearing. Each says who listens; the choice itself always names the company the sound goes to.
+     */
     val line: String get() = when (this) {
-        PhoneChosen -> "The phone listens. Best sends your voice to ElevenLabs"
+        PhoneChosen -> "The phone listens. On Best, ElevenLabs gets what the mic hears"
         NoKey -> "Best (online) isn't in this version: the phone hears her"
         Refused -> "ElevenLabs refused the key: the phone listens for now"
         NoInternet -> "No internet: the phone listens until it is back"
         UsedUp -> "Today's online listening is used up: back tomorrow"
         Unreachable -> "ElevenLabs isn't answering: the phone listens for now"
-        Online -> "Online: what the mic hears after Hey Meg goes to ElevenLabs"
+        Online -> "Online: ElevenLabs gets all the mic hears while she listens"
     }
 
     companion object {
