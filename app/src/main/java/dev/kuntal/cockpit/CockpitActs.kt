@@ -2,61 +2,9 @@ package dev.kuntal.cockpit
 
 import dev.kuntal.cockpit.data.DriveVariant
 import dev.kuntal.cockpit.data.MediaSource
-import dev.kuntal.cockpit.data.Overlay
-import dev.kuntal.cockpit.data.TripRecord
-import dev.kuntal.cockpit.ui.screens.SplitMap
-import dev.kuntal.cockpit.ui.shell.Brightness
-import dev.kuntal.cockpit.ui.shell.QuickControls
 import dev.kuntal.cockpit.voice.core.CockpitAct
 import dev.kuntal.cockpit.voice.core.CockpitAct.RadioKind
 import dev.kuntal.cockpit.voice.core.CockpitDid
-
-/** What of the shell Meg can work: CockpitApp's own state, handed over as it is on screen now. Main thread. */
-internal interface CockpitShell {
-    val brightness: Brightness
-    val controls: QuickControls
-    /** The night colours are on screen; setting it flips them as the quick panel's tile does. */
-    var night: Boolean
-    var quick: Boolean
-    var standby: Boolean
-    /** The rear view shows and the car is in reverse: nothing may take it away. */
-    val reversing: Boolean
-    val onHome: Boolean
-    /** Whether the screen a driver calls [key] is the one showing. */
-    fun showing(key: String): Boolean
-    val onSplit: Boolean
-    /** The card or banner on screen that a tap would take away, or null. */
-    val card: Overlay?
-    fun dismiss(card: Overlay)
-    /** Opens a screen by its name; false when this build has none. */
-    fun open(screen: String): Boolean
-    /** Opens the unit's own app for [what] ("dashcam", "camera"). */
-    fun launch(what: String): Boolean
-    var driveView: DriveVariant
-    val map: SplitMap
-    val records: CockpitRecords
-    fun export(trips: List<TripRecord>)
-}
-
-/** The trip and fuel logs, as far as Meg changes them. */
-internal class CockpitRecords(
-    val trips: () -> List<TripRecord>, val deleteTrip: (Long) -> Unit,
-    /** The newest fill-up's id, or null. */
-    val lastFill: () -> Long?, val deleteFill: (Long) -> Unit,
-    /** Every fill-up's id: a yes deletes the one she asked about only while it is still there. */
-    val fillIds: () -> List<Long> = { listOfNotNull(lastFill()) },
-) {
-    /** The newest fill-up's ([fill]) or trip's id: the one "delete the last ..." asks about. */
-    fun last(fill: Boolean): Long? = if (fill) lastFill() else trips().maxByOrNull { it.startMs }?.id
-
-    /** The record she asked about, by its id; gone meanwhile (deleted by touch), nothing else is deleted in its place. */
-    fun deleted(act: CockpitAct.DeleteRecord): CockpitDid {
-        val there = if (act.fill) act.id in fillIds() else trips().any { it.id == act.id }
-        if (!there) return CockpitDid.Nothing
-        if (act.fill) deleteFill(act.id) else deleteTrip(act.id)
-        return CockpitDid.Done()
-    }
-}
 
 /**
  * Carries out Meg's [CockpitAct]s with the same controls the driver's finger uses, and reports what really happened: "already", "no
