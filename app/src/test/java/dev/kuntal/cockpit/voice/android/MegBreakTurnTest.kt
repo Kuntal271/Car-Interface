@@ -130,6 +130,37 @@ class MegBreakTurnTest {
         assertFalse("said ${mouth.said}", Replies(Lang.En).callDidNotStart() in mouth.said)
     }
 
+    /**
+     * The model sends "call 9000000001" though the driver only said "what a day yaar": the number came from a song's title (seen with
+     * the real model, twice in three tries). A number the driver never said must not be dialled without asking.
+     */
+    @Test fun v30_aNumberTheDriverNeverSaidIsNotDialled() {
+        shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).grantPermissions(android.Manifest.permission.CALL_PHONE)
+        fake.answer = { said(BrainTurn(null, listOf("call 9000000001"))) }
+        meg.begin()
+        ears.hear("what a day yaar")
+        settle { meg.ui.value is MegUi.Speaking || meg.ui.value is MegUi.Asking }
+        assertTrue("said ${mouth.said}", mouth.said.none { it.startsWith("Calling") })
+    }
+
+    /**
+     * "Don't record my sessions": the real model sent "turn off chat", and her chat was switched off for good, with no question. The
+     * driver never named chat, and without it she understands far less, so she must ask first.
+     */
+    @Test fun v50_theModelCannotSwitchHerChatOffUnasked() {
+        val settings = dev.kuntal.cockpit.SettingsStore.get(ApplicationProvider.getApplicationContext())
+        settings.update { it.copy(megChat = true) }
+        try {
+            fake.answer = { said(BrainTurn(null, listOf("turn off chat"))) }
+            meg.begin()
+            ears.hear("don't record my sessions")
+            settle { meg.ui.value is MegUi.Speaking || meg.ui.value is MegUi.Asking }
+            assertTrue("her chat is off; said ${mouth.said}", settings.flow.value.megChat)
+        } finally {
+            settings.update { it.copy(megChat = true) }
+        }
+    }
+
     private companion object {
         const val WAIT_S = 5L
         const val MS_PER_S = 1_000L
