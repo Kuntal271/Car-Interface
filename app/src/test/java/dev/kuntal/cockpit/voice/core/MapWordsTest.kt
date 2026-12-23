@@ -39,9 +39,12 @@ class MapWordsTest {
         assertEquals("I couldn't open Google Maps' traffic. Check that Google Maps is on this unit.", r.say(CockpitAct.Traffic(true), CockpitDid.NotHere))
         assertEquals("Here's Google Maps' traffic, beside the map.", r.say(CockpitAct.Traffic(true), CockpitDid.Done()))
         assertEquals("Our map shows no traffic of its own. Close Google Maps to hide it.", r.say(CockpitAct.Traffic(false), CockpitDid.Nothing))
-        val nav = NavSession("office", "Office")
+        val nav = NavSession("office", "Office", listOf("petrol pump", "atm"))
         val out = Planner.plan(MegCommand.RemoveStop(), PlanContext(Lang.En, nav = nav))
         assertEquals(listOf(Effect.RemoveStop(true)), (out as Outcome.Done).effects)
+        assertEquals(listOf("atm"), out.nav?.stops)
+        // none left (finding 53): she says so, and nothing is done
+        assertEquals(Outcome.Say(Replies(Lang.En).noStops()), Planner.plan(MegCommand.RemoveStop(), PlanContext(Lang.En, nav = NavSession("office", "Office"))))
         assertEquals(Outcome.Say(Replies(Lang.En).noTrip()), Planner.plan(MegCommand.RemoveStop(), PlanContext(Lang.En)))
     }
 }
