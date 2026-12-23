@@ -85,6 +85,8 @@ private const val SCALE_STEP = 10
 private const val VOLUME_STEP = 10
 /** The source option "back to the adapter last used" ([Settings.lastObd]). */
 const val ADAPTER = "Adapter"
+/** "Turn on <setting>" said of a setting with levels: its [PrefSpec.onId] when it is off, else it is already on. */
+const val ANY_ON = "*on"
 
 private fun numbers(range: IntProgression, unit: String) = range.map { opt(it.toString(), "$it $unit".trim(), "$it", "$it $unit") }
 

@@ -47,7 +47,7 @@ internal object PrefRules {
         // "on" and "off" both: no telling which; nothing that names the setting: not this one
         val named = name.isNotEmpty() || pick != null && loose(e, pick.second, said)
         if (picks.isNotEmpty() && pick == null || !named) return null
-        val step = if (e.spec.step > 0 && pick == null) direction(said) else 0
+        val step = if (e.spec.step > 0 && pick == null) direction(rest) else 0            // "louder" in "louder with speed" is its name
         val cmd = command(e.spec, pick, step, said) ?: return null
         val used = name + pick?.second.orEmpty() + (if (step != 0) STEPS else emptySet())
         return Hit(cmd, used.size).takeIf { (said - used).all { w -> w in e.also || w in BESIDE } }
@@ -59,7 +59,8 @@ internal object PrefRules {
             step != 0 -> return MegCommand.StepPref(spec.key, step)
             pick != null -> return chosen(spec, pick.first.id, neg, pick.second)
             neg -> spec.offId
-            said.any { it in TURN_ON } -> spec.onId
+            // a bare "on" for a setting of several levels: its usual level only when it is off (PrefPlan, ANY_ON)
+            said.any { it in TURN_ON } -> spec.onId?.let { if (spec.onId == "on") it else ANY_ON }
             else -> null
         }
         return id?.let { MegCommand.SetPref(spec.key, it) }

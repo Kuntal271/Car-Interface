@@ -173,7 +173,12 @@ class HomeTalkTest {
         assertEquals(Outcome.Say("Home already has its original layout."), plan("reset Home"))
         assertEquals(Outcome.Say("Home already has its original layout."), plan("reset home", liteHome, car = false))
         val changed = carHome.withLink(4, "app:com.whatsapp")
-        assertEquals(Outcome.Done(listOf(Effect.SetHome(carHome)), "Home is back to its original layout."), plan("reset Home", changed))
+        // asked first: the driver's own layout goes (the lead's decision); the yes resets it
+        val asked = plan("reset Home", changed) as Outcome.Ask
+        assertEquals("Put Home back to its original layout? Your changes to it go.", asked.says)
+        val yes = (asked.question as Question.Confirm).then as MegCommand.EditHome
+        assertEquals(Outcome.Done(listOf(Effect.SetHome(carHome)), "Home is back to its original layout."),
+            HomePlan.plan(yes, changed, true, apps, Lang.En))
         assertEquals(Outcome.Say("Home's layout changes once Cockpit is open; open it and ask again."), HomePlan.plan(MegCommand.EditHome(HomeOp.Reset), null, true, apps, Lang.En))
     }
 
