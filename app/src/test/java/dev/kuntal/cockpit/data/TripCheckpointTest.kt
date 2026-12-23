@@ -320,7 +320,7 @@ class TripCheckpointTest {
         val hub = VehicleHub(
             life, MutableStateFlow(adapter), { s, a -> VehicleRepository(src, simulated = false, startTrip = a).states() }, trips,
             StandardTestDispatcher(testScheduler), recorder = TripRecorder(wallNow = { wall() }, nextId = { wall() }),
-            checkpoints = TripCheckpointStore(openFile) { bad += it }, wallNow = { wall() },
+            checkpoints = TripCheckpointStore(openFile, onBad = { bad += it }), wallNow = { wall() },
             onTripSaved = { told++; Parking.tripEnded(store, null, wall()) },          // no fresh fix: the old spot must go
         )
         life.launch { hub.states.collect { } }
