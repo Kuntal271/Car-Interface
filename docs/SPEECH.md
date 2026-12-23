@@ -100,10 +100,42 @@ answers and times recorded from the real service for 302 ordinary clips and 32 w
 (89 clips) 0.83 s in the middle, 1.39 s for 95 %; sentences with a name or free words (205) 1.77 s and 2.52 s. None was cut short. A first
 version was, by "Navigation", which is how the first second of "Navigate to Marathahalli" was heard: hence never after a single word.
 
-Where the wake phrase begins was checked on the unit's own recogniser (Vosk, run here) with 30 made voices saying "Hey Meg, ...". In quiet it
-wrote the phrase out for 17: its start within 0.04 s, its end 0.05 to 0.14 s late. **Under road noise and music at 10 dB it wrote it out
-for only 2 of 30, and at 3 dB for none.** That is one pass of the wake word on made voices, not a measurement of the whole, but it
-suggests that "Hey Meg" itself is what fails first in a loud car, before any of the above matters.
+Where the wake phrase begins was checked on the unit's own recogniser (Vosk, run here) with 30 made voices saying "Hey Meg, ...". Where it
+wrote the phrase out (17 of them, in quiet), it put the start within 0.04 s and the end 0.05 to 0.14 s late.
+
+## "Hey Meg" itself
+
+The owner had reported 2 answers in 10. The whole wake loop as shipped (first pass every 0.2 s, second pass, the phrase said twice, all
+resets) was rebuilt step by step around the same Vosk model (`tools/wake-bench`) and run on recordings: 30 clips of "Hey Meg" and a command (8 commands,
+4 made voices) in made road noise and music, and for false wakes 3.1 hours without the phrase: 2.5 hours of people reading aloud (Mini
+LibriSpeech, half of it with noise at 10 dB), the bench's commands, and noise and music alone.
+
+What was wrong: the first pass proposed the phrase in 30, 26 and 16 of 30 (quiet, 10 dB, 3 dB). The second pass then turned most down, as
+its model hardly knows the name and wrote "hey mate", "hey man" or "let's talk". And 53 of 54 false wakes came from one path, the phrase
+"said twice", which woke her with no check at all.
+
+Now what the second pass turns down goes to a third (`WakeContest`): the wake phrases against about 300 common words on the same audio, and the
+best match wins. The said-twice path is gone.
+
+| | said once: quiet | 10 dB | 3 dB | said twice: quiet | 10 dB | 3 dB | false wakes in 3.1 h |
+|---|---|---|---|---|---|---|---|
+| before | 17 of 30 | 4 | 0 | 30 | 20 | 6 | 54 |
+| **now** | **29** | **21** | **9** | 29 | 21 | 6 | **7** |
+
+Checked again on noise and speech not used while choosing, with the word list as it is in the app: 15 of 60 became 51 at 15 dB, 3 became 45 at 10 dB, 1
+became 22 at 5 dB; false wakes in 1.1 hours of new talk went from 28 to 9.
+
+Tried and not taken: a high-pass filter against road noise (18, 5 and 0 of 30: no better), the second pass's eight best guesses instead of one
+(20, 9 and 1), the second pass on the phrase alone (18, 7 and 0), and the first pass's own confidence (it tells nothing apart, and added 12 false wakes).
+
+Not known: the clips are the same few made voices as everywhere on this page, not the owner's, and all read the command right after the
+phrase. The false wakes are of reading aloud without a break; a cabin is quieter, and a radio may be worse. The loop was rebuilt in Python; the
+app's own runs the same steps, but has not run on a device. The third pass costs one more look at 3 s of audio, only when the first pass
+proposed and the second said no: about 0.3 s of one core here, longer on a head unit, during which the microphone's own 1 s buffer holds what is said.
+Not tried here, as they need a real microphone: Android's noise suppressor and echo canceller, and turning Cockpit's own music down.
+
+**Next:** record the owner saying "Hey Meg" 20 times in the car (kept on the phone), and count again. If it is still short, a wake model
+trained for this phrase (openWakeWord) is the real answer; the loud-car numbers above say this one will not get there.
 
 ## Against the product manager's bar (BACKLOG item 0)
 
