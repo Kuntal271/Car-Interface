@@ -121,4 +121,6 @@ private const val PAGE_X = 412
 private const val PAGE_W = 708
 private const val PAGE_Y = 210
 private const val ROW_H = 84
-private const val MAX_ROWS = 6
+private const val MAX_ROWS = 5
+/** Left free under the areas for team home's row (arrival times from the drives, with Forget): y of its top on this page. */
+internal const val FREE_ROW_Y = PAGE_Y + ROW_H * MAX_ROWS + 8
