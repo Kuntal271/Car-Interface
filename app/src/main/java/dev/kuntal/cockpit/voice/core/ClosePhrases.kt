@@ -12,7 +12,7 @@ object ClosePhrases {
     private val OUT = WordRule.words("bahar out rid")
     private val BESIDE = WordRule.words(
         "the my down up of from se ko get aao niklo nikalo nikal jao come rid out turn switch please karo kar kardo do de dena dijiye kijiye karna " +
-            "app application window thing now abhi thoda just anymore zara yaar na ab i m am with could can you s",
+            "app application window thing now abhi thoda just anymore zara yaar na ab i m am with could can s",
     )
 
     private val BACK: List<WordRule<Unit>> = listOf(
@@ -49,15 +49,19 @@ object ClosePhrases {
     fun whatsApp(s: String): MegCommand? = if (s.startsWith("whatsapp ")) parse(s)?.takeIf { it == MegCommand.Close(CloseWhat.App("whatsapp")) } else null
 
     fun parse(said: String): MegCommand? {
-        val w = WordRule.of(said) ?: return null
+        // an app's name the recogniser split in two; "could you ..." is asked, not "close you"
+        val glued = said.replace(SPLIT_NAMES, "$1$2").replace(COULD_YOU, "")
+        val w = WordRule.of(glued) ?: return null
         if (BACK.first(w) != null) return MegCommand.Close(CloseWhat.Back)
         val sure = w.any { it in CLOSE } || (w.any { it in OUT } && w.any { it in GOING })
         if (!sure && w.none { it in MAYBE }) return null
-        val what = w.filter { it !in CLOSE && it !in MAYBE && it !in BESIDE }
+        val what = w.filter { it !in CLOSE && it !in MAYBE && it !in BESIDE && it !in OUT }
         return if (what.isEmpty()) bare(w) else both(what, sure) ?: of(what, exact = !sure)
     }
 
     private val GOING = WordRule.words("get come aao niklo nikalo nikal jao")
+    private val SPLIT_NAMES = Regex("\\b(whats|you|face|insta|spot|net) (app|tube|book|gram|ify|flix)\\b")
+    private val COULD_YOU = Regex("^(?:could|can|would) you ")
     private val AND = WordRule.words("and aur")
 
     /** "YouTube aur Spotify dono band karo": two apps by name, each closed (team meg). */
@@ -92,7 +96,9 @@ object ClosePhrases {
     /** Whatever is in front, one of the cockpit's screens, or an app; "turn off" said of the first two is said of something else. */
     private fun named(what: List<String>, exact: Boolean): MegCommand? {
         val name = what.joinToString(" ")
-        val screen = Screens.find(name)
+        // "close the split screen": the screen's name without the word "screen" (qa-voice v54)
+        val bare = what.filter { it != "screen" && it != "page" }.takeIf { it.isNotEmpty() && it.size < what.size }
+        val screen = Screens.find(name) ?: bare?.let { Screens.find(it.joinToString(" ")) }
         val on = when {
             what.all { it in THIS } -> CloseWhat.This
             screen != null -> CloseWhat.Screen(screen)

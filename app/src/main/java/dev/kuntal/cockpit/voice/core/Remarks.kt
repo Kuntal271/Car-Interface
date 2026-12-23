@@ -16,6 +16,18 @@ internal object Remarks {
         return tails.firstNotNullOfOrNull { t -> controls(t.joinToString(" "))?.takeIf { ActForms.of(it) in ASIDE_OK } }
     }
 
+    /** A control said last, Hinglish style, after a remark ("... bluetooth settings kholo"): only where the whole read as a call. */
+    fun after(s: String, controls: (String) -> MegCommand?): MegCommand? {
+        val w = s.split(' ')
+        if (w.last() !in LAST_VERBS) return null
+        return (2..w.size - 2).map { w.drop(it) }.firstNotNullOfOrNull { t ->
+            controls(t.joinToString(" "))?.takeIf { ActForms.of(it) in ASIDE_OK || ActForms.of(it) in AFTER_OK }
+        }
+    }
+
+    private val AFTER_OK = setOf("radio", "settings_page")
+    private val LAST_VERBS = setOf("kholo", "karo", "hatao", "lagao", "dikhao", "kardo", "do")
+
     private fun asks(w: List<String>) = w.first() in ASIDE_ASKS || w.last() == "kya" || w.any { it in ASIDE_NOT }
 
     private const val ASIDE_MIN = 3

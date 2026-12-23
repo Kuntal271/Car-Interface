@@ -49,7 +49,8 @@ object SettingsPhrases {
     fun page(spoken: String): String? = PAGES.entries.firstOrNull { (_, words) -> spoken in words }?.key
 
     private fun theme(s: String): MegCommand? {
-        val name = RX_THEME.firstNotNullOfOrNull { it.matchEntire(s)?.groupValues?.get(1) }?.trim() ?: return null
+        val name = RX_THEME.firstNotNullOfOrNull { it.matchEntire(s)?.groupValues?.get(1) }?.trim()?.removeSuffix(" wali")?.removeSuffix(" wala")
+            ?.removeSuffix(" wale") ?: return null
         val words = name.split(' ')
         val noName = name.isEmpty() || name in NOT_A_THEME
         return if (noName || words.size > MAX_THEME_WORDS || words.first() in VERBS) null else MegCommand.SetTheme(name)

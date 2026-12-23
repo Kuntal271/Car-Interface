@@ -148,6 +148,7 @@ object HomePlan {
             else -> return Outcome.Say(r.notOn(cmd.what.orEmpty().takeUnless { it.startsWith(SLOT) } ?: "that"))
         }
         val new = names.find(newSaid) ?: return Outcome.Say(r.unknown(newSaid))
+        if (new == old) return Outcome.Say(r.already(new.name))                // "make the first tile Maps" when it is Maps (v57)
         val next = names.into(now, new, old)?.first?.takeIf { names.kind(old) == names.kind(new) }
         return if (next == null) Outcome.Say(r.otherKind(old.name, new.name, names.kind(new)))
             // both on Home already: they change places, and she says so (qa-monkey 21)
@@ -170,7 +171,14 @@ object HomePlan {
                 tile?.let { HomeItem(it.label, tile = it) }, link?.let { HomeItem(it.label(car), link = it.name) }, vital?.let { HomeItem(it.label,
                     vital = it) },
             )
-            return items.firstOrNull { now != null && on(it, now) } ?: items.firstOrNull() ?: app(w, now)
+            return items.firstOrNull { now != null && on(it, now) } ?: items.firstOrNull() ?: app(w, now) ?: inside(w, now)
+        }
+
+        /** "Radio kaam ka nahi", "battery ka reading": one of Home's own items named inside a few more words (qa-voice v61). */
+        private fun inside(w: String, now: HomeLayout?): HomeItem? {
+            val words = w.split(' ').filter { it !in AROUND }
+            return (words.size downTo 1).asSequence().flatMap { n -> words.windowed(n).asSequence() }.map { it.joinToString(" ") }
+                .firstNotNullOfOrNull { part -> part.takeIf { it != w && HomeNames.own(it) }?.let { find(it, now) } }
         }
 
         /** "tile:0": what the first tile is now. */
@@ -213,6 +221,8 @@ object HomePlan {
                 ?: (next.vitals - now.vitals.toSet()).map { it.label }.firstOrNull().orEmpty()
     }
 }
+
+private val AROUND = setOf("ka", "ki", "ke", "wala", "wali", "wale", "reading", "tile", "shortcut", "the", "a", "my")
 
 /** Her words about Home's layout. */
 class HomeReplies(private val lang: Lang) {

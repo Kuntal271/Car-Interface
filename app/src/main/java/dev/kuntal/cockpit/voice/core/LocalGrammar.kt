@@ -18,7 +18,10 @@ object LocalGrammar {
         asSaid(text)?.let { return Parsed(it, lang) }
         val s = normalize(text)
         if (s.isEmpty()) return null
-        return (rules(s) ?: Remarks.command(s, ::controls))?.let { Parsed(songWithNow(text, s, it), lang) }
+        val c = rules(s)
+        // "phone connect nahi ho raha, bluetooth settings kholo": a remark, then a control, is no call to someone of that name (v60)
+        val control = if (c is MegCommand.Call && c.name.split(' ').size > 2) Remarks.after(s, ::controls) else null
+        return (control ?: c ?: Remarks.command(s, ::controls))?.let { Parsed(songWithNow(text, s, it), lang) }
     }
 
     /**
