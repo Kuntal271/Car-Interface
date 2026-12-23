@@ -460,7 +460,8 @@ private val RX_STOP_NAV = Regex("^(stop|cancel|end|exit|close) (the )?(navigatio
 private val RX_STOP_NAV_HI = Regex("^(navigation|directions|route) (band|khatam|bandh|ruko|roko)( karo| kar do| kijiye)?$")
 private const val ON_THE_WAY = "(?:on the way|along the way|raste mein|raste me|raaste mein|raaste me)"
 private val RX_ADD_STOP = Regex("^(?:add (?:a )?stop (?:at|for)|stop at|on the way|along the way|raste mein|raste me|raaste mein|raaste me|रास्ते में) " +
-    "(?:a |an |koi |ek )?(.+?)(?: dhundo| dhoondo| chahiye| bhi| please| ढूंढो| add karo| add kar do| jodo| jod do| daalo| daal do)?$")
+    "(?:a |an |koi |ek )?(.+?)(?: dhundo| dhoondo| chahiye| bhi| please| ढूंढो| add karo| add kar do| jodo| jod do| daalo| daal do|" +
+    "(?: pe| par| पर| पे)? (?:rukna hai|rukna|rukenge|ruk jaana|ruk jana|रुकना है|रुकना|रुकेंगे))?$")
 /** "Add a petrol pump", "add an ATM stop", "add a stop": a stop by its kind (team meg, for maps). */
 private val RX_ADD_A = Regex("^add (?:a|an|one|ek) (?!note|reminder|song|songs|tile|shortcut|contact|playlist|fill|fuel|litre|liter|stop$)(.+?)(?: stop)?" +
     "(?: on the way| to the route| to my route)?$")

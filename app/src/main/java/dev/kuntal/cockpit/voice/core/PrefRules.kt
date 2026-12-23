@@ -48,17 +48,19 @@ internal object PrefRules {
         val named = name.isNotEmpty() || pick != null && loose(e, pick.second, said)
         if (picks.isNotEmpty() && pick == null || !named) return null
         val step = if (e.spec.step > 0 && pick == null) direction(rest) else 0            // "louder" in "louder with speed" is its name
-        val cmd = command(e.spec, pick, step, said) ?: return null
+        val cmd = command(e.spec, pick, step, said, name.size > 1) ?: return null
         val used = name + pick?.second.orEmpty() + (if (step != 0) STEPS else emptySet())
         return Hit(cmd, used.size).takeIf { (said - used).all { w -> w in e.also || w in BESIDE } }
     }
 
-    private fun command(spec: PrefSpec, pick: Pair<PrefOption, Set<String>>?, step: Int, said: Set<String>): MegCommand? {
+    /** [whole]: the setting's name was said in full (two words or more). */
+    private fun command(spec: PrefSpec, pick: Pair<PrefOption, Set<String>>?, step: Int, said: Set<String>, whole: Boolean): MegCommand? {
         val neg = said.any { it in NEG }
         val id = when {
             step != 0 -> return MegCommand.StepPref(spec.key, step)
             pick != null -> return chosen(spec, pick.first.id, neg, pick.second)
-            neg -> spec.offId
+            // "abhi break mat lagao" is "don't brake now": a "mat" or "don't" switches a setting off only by its whole name
+            neg -> spec.offId.takeIf { whole }
             // a bare "on" for a setting of several levels: its usual level only when it is off (PrefPlan, ANY_ON)
             said.any { it in TURN_ON } -> spec.onId?.let { if (spec.onId == "on") it else ANY_ON }
             else -> null

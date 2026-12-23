@@ -186,6 +186,8 @@ internal object SpokenNames {
     )
     private val NOT_SONGS = setOf(
         "alarm", "timer", "reminder", "gaadi", "gadi", "gear", "brake", "brakes", "handbrake", "clutch", "seatbelt", "belt", "अलार्म", "टाइमर", "गाड़ी",
+        // "speed limit 60 pe laga do", "daftar ka rasta laga do": a limit and a road are set, never played
+        "rasta", "raasta", "rastaa", "route", "limit", "रास्ता",
     )
     /** Another music app: playing it on YouTube Music, with the app's name in the search, is not what was asked. */
     private val ELSEWHERE = Regex(

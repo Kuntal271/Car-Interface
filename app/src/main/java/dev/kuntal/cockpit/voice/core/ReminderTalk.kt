@@ -26,7 +26,7 @@ sealed interface ReminderWhen {
 /** The words of a reminder. */
 object ReminderPhrases {
     fun parse(said: String): MegCommand? {
-        val s = ReminderWords.figures(said)
+        val s = SpokenClock.words(ReminderWords.figures(said))
         return DriveReminderPhrases.parse(s) ?: list(s) ?: cancel(s) ?: snooze(s) ?: set(s)
     }
 
@@ -42,6 +42,8 @@ object ReminderPhrases {
     private fun cancel(s: String): MegCommand? {
         val m = CANCEL.matchEntire(s) ?: return null
         val which = m.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.trim()?.removeSuffix(" wala")
+        // "cancel all my reminders", "saare reminder hata do": every one, never a reminder called "saare"
+        if (s.split(' ').any { it in ALL } || which in ALL) return MegCommand.CancelReminder("all")
         return MegCommand.CancelReminder(which?.takeUnless { it in ANY })
     }
 
@@ -55,15 +57,19 @@ object ReminderPhrases {
     /** "Remind me in 20 minutes to call Rahul", "remind me to call Rahul at 6", "20 minute baad yaad dilana ki ...". */
     private fun set(s: String): MegCommand? {
         val rest = EN.matchEntire(s)?.groupValues?.get(1) ?: HI.matchEntire(s)?.let { it.groupValues[1] + " " + it.groupValues[2] } ?: return null
-        val (time, text) = ReminderWords.split(rest.trim())
+        val (said, text) = ReminderWords.split(rest.trim())
         // "remind me about the locker code" with no time is a note read back (MemoryPhrases), not a reminder
-        if (time == null && (rest.trim().startsWith("about ") || s.startsWith("remind me about"))) return null
-        return MegCommand.SetReminder(time, ReminderWords.text(text))
+        if (said == null && (rest.trim().startsWith("about ") || s.startsWith("remind me about"))) return null
+        // a word of time left over ("saadhe", "quarter", "baje") is a time not fully understood: she asks "When?", never sets a guess
+        if (!SpokenClock.left(text)) return MegCommand.SetReminder(said, ReminderWords.text(text))
+        return MegCommand.SetReminder(null, ReminderWords.text(SpokenClock.without(text)))
     }
 
-    private val EN = Regex("^(?:please )?(?:remind me|set a reminder|set reminder|add a reminder|reminder)(?: (.*))?$")
+    private val EN = Regex("^(?:please )?(?:remind me|set a reminder|set reminder|add a reminder|reminder)" +
+        "(?: (?:lagao|laga do|lagana|set karo|set kar do))?(?: (.*))?$")
     private val HI = Regex("^(.*?) ?(?:yaad dilana|yaad dila dena|yaad dila do|yaad dilao|yaad dilaana|remind karna|remind kar dena) ?(.*)$")
-    private val ANY = setOf("", "the", "my", "that", "this", "all", "all my", "all the")
+    private val ANY = setOf("", "the", "my", "that", "this")
+    private val ALL = setOf("all", "saare", "sare", "saari", "sari", "sab", "sabhi", "sab ke sab", "every", "all my", "all the", "sab reminders")
     const val SNOOZE_MIN = 10
 }
 
@@ -74,7 +80,8 @@ object ReminderPhrases {
  */
 object DriveReminderPhrases {
     private const val UNIT = "(?: km h| kmph| km per hour| kilometres per hour| kilometers per hour| kmh)?"
-    private val SPEED = Regex("^(?:please )?(?:remind me|tell me|warn me|alert me|let me know|batana)(?: when| if| whenever| jab)(?: i| we)?" +
+    private val SPEED = Regex("^(?:please )?(?:remind me|tell me|tell me off|warn me|alert me|let me know|shout|beep|batana)" +
+        "(?: when| if| whenever| jab)(?: i| we)?" +
         "(?: go| drive| am going| am driving| cross| exceed| hit| reach| go above| go over| goes over| crosses)" +
         "(?: over| above| past| faster than)? (\\d{2,3})$UNIT$")
     private val SPEED_HI = Regex("^(?:jab )?(\\d{2,3})$UNIT (?:se )?(?:upar|zyada|paar|cross)(?: jaun| jaaun| jau| jaye| jaaye| ho| karun| karoon)?" +
@@ -82,8 +89,32 @@ object DriveReminderPhrases {
     private val BREAK = Regex("^(?:please )?(?:remind me|tell me)(?: to)? (?:take|have)(?: a)? breaks? every (\\d|an|a) hours?$|" +
         "^har (\\d) ghante(?: mein| me| pe)? break(?: lene)?(?: ke liye)? (?:yaad dilana|batana)$")
 
-    fun parse(s: String): MegCommand? {
-        (SPEED.matchEntire(s) ?: SPEED_HI.matchEntire(s))?.let { m -> return nearest("speedReminder", m.groupValues[1].toInt()) }
+    /** "Set my speed alert to 90", "make my speed alert ninety", "speed limit 60 pe laga do", "speed alert 100 pe set karo". */
+    private val SPEED_SET = Regex("^(?:please )?(?:(?:set|make|put|change|keep)(?: my| the)? speed (?:alert|limit|warning|reminder)(?: to| at| as| on)? " +
+        "(\\d{2,3})$UNIT|speed (?:alert|limit|warning|reminder)(?: ko)? (\\d{2,3})$UNIT(?: pe| par| on| at| to)?" +
+        "(?: set karo| set kar do| laga do| lagao| kar do| karo| rakho| rakh do| set)?)$")
+    /** "Stop nagging me about breaks", "no more break reminders", "break reminder band karo": the break reminder off. */
+    private val BREAK_OFF = Regex("^(?:please )?(?:stop (?:nagging|bugging|reminding|telling) me (?:about|to take) (?:the )?breaks?|" +
+        "no more break reminders?|(?:turn off|switch off|disable) (?:the )?break reminders?|break (?:reminders? )?(?:wala )?(?:alert )?" +
+        "(?:band karo|band kar do|bandh karo|mat yaad dilana))$")
+
+    /** Hindi figures a speed is said in, and "a hundred and ten" as one figure (the reminder words leave "100 and 10"). */
+    private fun speeds(said: String): String {
+        var s = " $said "
+        SPEED_WORDS.forEach { (w, n) -> s = s.replace(" $w ", " $n ") }
+        s = Regex(" (?:a |one )?100 and (\\d{1,2}) ").replace(s) { m -> " ${HUNDRED + m.groupValues[1].toInt()} " }
+        return s.replace(" a 100 ", " 100 ").trim()
+    }
+
+    private const val HUNDRED = 100
+    private val SPEED_WORDS = listOf("ek sau bees" to 120, "ek sau dus" to 110, "saath" to 60, "sattar" to 70, "assi" to 80, "nabbe" to 90,
+        "ek sau" to 100, "sau" to 100)
+
+    fun parse(said: String): MegCommand? {
+        val s = speeds(said)
+        if (BREAK_OFF.matches(s)) return MegCommand.SetPref("breakReminder", "0")
+        val speed = SPEED_SET.matchEntire(s) ?: SPEED.matchEntire(s) ?: SPEED_HI.matchEntire(s)
+        speed?.let { m -> return nearest("speedReminder", m.groupValues.drop(1).first { it.isNotEmpty() }.toInt()) }
         val h = BREAK.matchEntire(s)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() } ?: return null
         return nearest("breakReminder", if (h == "an" || h == "a") 1 else h.toInt())
     }
@@ -180,7 +211,7 @@ object ReminderWords {
 
     /** Just a time ("at 6", "in 20 minutes", "kal subah 8 baje"): the answer to "When?". */
     fun time(said: String): ReminderWhen? {
-        val s = figures(said)
+        val s = SpokenClock.words(figures(said))
         duration(s)?.let { return ReminderWhen.In(it) }
         val (t, left) = split(s.let { if (it.first().isDigit()) "at $it" else it })
         return t.takeIf { left.isBlank() || left.trim() in setOf("please", "karo", "kar do") }
@@ -247,9 +278,54 @@ object ReminderWords {
     fun text(left: String): String? {
         var t = left.trim().replace(Regex(" +"), " ")
         for (p in listOf("to ", "about ", "that ", "ki ", "ke ", "for ")) t = t.removePrefix(p)
-        for (p in listOf(" please", " ki", " ko", " mujhe", " na")) t = t.removeSuffix(p)
+        for (p in listOf(" please", " ki", " ko", " mujhe", " na", " ka", " ke")) t = t.removeSuffix(p)
         return t.trim().takeIf { it.isNotEmpty() && it !in setOf("me", "mujhe", "please") }
     }
+}
+
+/** Clock and length words as people say them, put in the one spelling [ReminderWords] reads; and what is left of a time not understood. */
+object SpokenClock {
+    /**
+     * Clock and length words in one spelling the rules read: "quarter past 6" is "6 15", "half past 4" "4 30", "quarter to 6" "5 45";
+     * "sadhe 4 baje" is "saade 4 baje", "dedh baje" 1:30, "dhaai baje" 2:30, "saadhe 3 ghante" three and a half hours.
+     */
+    fun words(said: String): String {
+        var s = " $said "
+        SPELLINGS.forEach { (rx, to) -> s = rx.replace(s, to) }
+        s = PAST.replace(s) { m -> " ${m.groupValues[2]} ${if (m.groupValues[1] == "quarter") QUARTER else HALF} " }
+        s = TO.replace(s) { m -> m.groupValues[1].toInt().let { h -> " ${if (h == 1) NOON else h - 1} ${HOUR - QUARTER} " } }
+        return s.trim()
+    }
+
+    /** True when [left] still holds a word of time: the time was not fully understood. */
+    fun left(left: String): Boolean = left.split(' ').any { it in TIME_WORDS } || HALF_SAID.containsMatchIn(left)
+
+    /** [left] without stray words of time, for the text kept when she asks "When?". */
+    fun without(left: String): String =
+        HALF_SAID.replace(left, " ").split(' ')
+            .filter { it.isNotEmpty() && it !in TIME_WORDS && it != "at" && it.toIntOrNull() == null && it !in CLOCK_FIGURES }
+            .joinToString(" ")
+
+    private val TIME_WORDS = setOf("saade", "sava", "paune", "dedh", "dhai", "baje", "bajke")
+    /** An hour said in words that the figures left as it was ("sadhe paanch" with no "baje"). */
+    private val CLOCK_FIGURES = WordRule.words("one two three four five six seven eight nine ten eleven twelve ek do teen char chaar paanch panch " +
+        "chhe che saat aath nau das gyarah barah baarah")
+    private val HALF_SAID = Regex("\\b(?:quarter|half) (?:past|to)\\b|\\bo clock\\b")
+    private val SPELLINGS = listOf(
+        Regex(" (?:sadhe|saadhe|sade|saade|saadhey|sadey) ") to " saade ", Regex(" (?:sawa|savaa|sawaa|sava) ") to " sava ",
+        Regex(" (?:pone|paune|pauney) ") to " paune ", Regex(" (?:dhaai|dhayi|dhaayi|dhai|adhai|addhai) ") to " dhai ",
+        Regex(" (?:derh|dedh) ") to " dedh ",
+        Regex(" (past|to) one ") to " $1 1 ", Regex(" dedh baje ") to " saade 1 baje ", Regex(" dhai baje ") to " saade 2 baje ",
+        Regex(" saade (\\d{1,2}) (ghante|ghanta|hours?) ") to " $1 and a half $2 ",
+        Regex(" sava (\\d{1,2}) (ghante|ghanta|hours?) ") to " $1 $2 15 minute ",
+    )
+    private val PAST = Regex(" (quarter|half) past (\\d{1,2}) ")
+    private val TO = Regex(" quarter to (\\d{1,2}) ")
+
+    private const val HOUR = 60
+    private const val HALF = 30
+    private const val QUARTER = 15
+    private const val NOON = 12
 }
 
 /** What a reminder asked for comes to, from the clock and zone as they are now. Pure: the change itself is an [Effect]. */
