@@ -474,14 +474,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     })
     val lastOpened = remember { booleanArrayOf(true) }               // what Meg's last "open ..." really did
     // where the car was left, beside the host (item 10): the spot the vehicle core notes when a trip ends, and where the unit is now
-    val parking = remember { ParkingHost(FileParkedStore(java.io.File(ctx.filesDir, Parking.FILE))) { LocationFeed.of(ctx).lastKnown() } }
+    val parking = remember { ParkingHost.of(FileParkedStore(java.io.File(ctx.filesDir, Parking.FILE)), LocationFeed.of(ctx)) }
     // the car half is one class (MegCar.kt), so the everyday tests run what the app runs
-<<<<<<< HEAD
-    val host = object : MegHost, MegCarHost by CarHost(data, { live.value }, { canbox.value }), dev.kuntal.cockpit.voice.core.ParkedHost by parking {
-=======
     val car = CarHost(data, { live.value }, { canbox.value })
     val host = object : MegHost, MegCarHost by car, dev.kuntal.cockpit.voice.core.ParkedHost by parking {
->>>>>>> origin/claude/intelligent-hamilton-yxm348
         override val navigator get() = megNavigator
         // Google Maps' route from its navigation notification (team maps), or why she cannot see it in this build
         override val mapsSight get() = dev.kuntal.cockpit.source.GoogleNavSight.of(ctx)

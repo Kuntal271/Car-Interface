@@ -121,6 +121,12 @@ class ParkingHost(
         dev.kuntal.cockpit.voice.core.ParkedFacts(s.at.lat, s.at.lon, s.atMs, m)
     }
     override fun forgetParked(): Boolean = store.get()?.let { store.clear(); true } ?: false
+
+    companion object {
+        /** Where the driver is now: a fix no older than two minutes. lastKnown() gave the spot itself, followed last ("0 metres"). */
+        fun of(store: dev.kuntal.cockpit.data.ParkedStore, feed: dev.kuntal.cockpit.source.LocationFeed) =
+            ParkingHost(store) { feed.fresh(dev.kuntal.cockpit.data.Parking.MAX_FIX_AGE_MS) }
+    }
 }
 
 /** The day the start-up service reminder was last given, so it comes at most once a day however often the app starts. */

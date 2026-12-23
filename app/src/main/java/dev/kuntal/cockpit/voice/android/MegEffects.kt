@@ -118,7 +118,8 @@ class MegEffects(
 
     /** Handed to another app: Maps, the phone, Messages. */
     private fun handOff(e: Effect, r: Replies): String? = when (e) {
-        ForgetParked -> { (host() as? ParkedHost)?.forgetParked(); null }          // where the car was left (item 10)
+        // where the car was left (item 10); with no screen hosting her nothing is forgotten, so she says the app is closed
+        ForgetParked -> withHost(r) { h -> (h as? ParkedHost)?.forgetParked(); null }
         is Effect.OpenUrl -> if (inApp(e)) null else {
             songs.cancel()
             said(launcher.openUrl(e.url, e.pkg, e.fallback), "Maps", r) {

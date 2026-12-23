@@ -19,6 +19,7 @@ import dev.kuntal.cockpit.data.MockMediaSource
 import dev.kuntal.cockpit.data.MusicLibrary
 import dev.kuntal.cockpit.data.Radar
 import dev.kuntal.cockpit.data.SessionRecorder
+import dev.kuntal.cockpit.data.StopFix
 import dev.kuntal.cockpit.data.TripCheckpointStore
 import dev.kuntal.cockpit.data.TripRecorder
 import dev.kuntal.cockpit.data.VehicleHub
@@ -43,7 +44,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -51,6 +54,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -70,6 +74,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     val service = FileServiceLog(File(app.filesDir, "service.tsv"), writer = writer)
     val media = dev.kuntal.cockpit.source.SessionMediaSource(app)
     private val parked = FileParkedStore(File(app.filesDir, Parking.FILE))
+    private val stopFix = StopFix()
     val hub = VehicleHub(
         scope, settings.flow, { s, a -> Sources.states(s, a, LocationFeed.of(app)) }, trips, io,
         // a tunnel is no reason to split a drive the GPS records
@@ -80,7 +85,11 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         checkpoints = TripCheckpointStore(File(app.filesDir, "trip-open.txt")) { android.util.Log.w("Cockpit", it) },
         wallNow = System::currentTimeMillis,
         // where the car was left: the position when a finished trip is saved, from a fix no older than two minutes (item 10)
-        onTripSaved = { Parking.tripEnded(parked, LocationFeed.of(app).fresh(Parking.MAX_FIX_AGE_MS), System.currentTimeMillis()) },
+        // or, when no app held the GPS by then, the fix asked for when the car stopped ([StopFix])
+        onTripSaved = { t ->
+            val fix = LocationFeed.of(app).fresh(Parking.MAX_FIX_AGE_MS) ?: stopFix.spot()
+            Parking.saved(parked, fix, t, System.currentTimeMillis())
+        },
     )
 
     // The data for the current "Demo data" value, built once per change and shared by the screens and the car watch (a second
@@ -116,13 +125,26 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     }
     private val watching = watch.start(scope)
 
-    /** The car-link hold and the car watch are running: true for the life of the core, false once it is closed. */
-    internal val running get() = holding.isActive && watching.isActive
+    // One fix when the car stops with a trip open: with an OBD adapter nothing else holds the GPS during a drive (item 10)
+    private val stopping = scope.launch {
+        val feed = LocationFeed.of(app)
+        stopFix.watch(combine(hub.states, hub.tripOpen, StopFix::standing)) {
+            if (!feed.hold(STOP_FIX)) null
+            else try {
+                withTimeoutOrNull(Parking.ASK_MS) { feed.fix.first { feed.fresh(Parking.ASKED_FIX_AGE_MS) != null }; feed.fresh(Parking.ASKED_FIX_AGE_MS) }
+            } finally { feed.release(STOP_FIX) }
+        }
+    }
+
+    /** The car-link hold, the car watch and the stop fix are running: true for the life of the core, false once it is closed. */
+    internal val running get() = holding.isActive && watching.isActive && stopping.isActive
 
     /** Ends what the core started: its coroutines (the source, the hold, the watch), the trips writer and the car-link service. */
     internal fun close() { scope.cancel(); writer.shutdown(); VehicleService.release(app) }
 
     companion object {
+        /** Who holds the GPS for the fix at a stop ([StopFix]). */
+        private const val STOP_FIX = "stop-fix"
         @Volatile private var instance: CockpitCore? = null
 
         /**

@@ -292,5 +292,30 @@ class TripCheckpointTest {
         assertNull(TripCheckpointStore.decode(TripCheckpointStore.encode(c).replace("12.5", "-1").lines()))
     }
 
+    // ---- the architect's review of parking (docs/teams/plans/review-car-guard.md on claude/team-arch) ----
+    /** The unit loses power with the ignition: the trip is closed at the next start, from its checkpoint. */
+    @Test fun aTripClosedAtTheNextStartDoesNotLeaveTheSpotOfTheTripBefore() = drive {
+        val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 60.0 }))
+        pass(12 * 60_000L)
+        first.kill()
+        jump = 11 * 3_600_000L                                       // the next morning
+        val yesterday = ParkedSpot(LatLon(12.9, 77.5), 1_000)        // where it was left before that drive
+        val store = MemoryParkedStore(yesterday)
+        val life = CoroutineScope(coroutineContext + Job().also { alive += it })
+        val trips = FileTripStore(tripsFile)
+        val src = FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 0.0 }, connectDelayMs = 2_000)
+        var told = 0
+        val hub = VehicleHub(
+            life, MutableStateFlow(adapter), { s, a -> VehicleRepository(src, simulated = false, startTrip = a).states() }, trips,
+            StandardTestDispatcher(testScheduler), recorder = TripRecorder(wallNow = { wall() }, nextId = { wall() }),
+            checkpoints = TripCheckpointStore(openFile) { bad += it }, wallNow = { wall() },
+            onTripSaved = { told++; Parking.tripEnded(store, null, wall()) },          // no fresh fix: the old spot must go
+        )
+        life.launch { hub.states.collect { } }
+        pass(60_000)
+        assertEquals("control: the drive is in the history", 1, history().size)
+        assertNull("the car has moved since: 12 km", store.get())
+    }
+
     private companion object { const val DAY = 1_765_800_000_000L }
 }

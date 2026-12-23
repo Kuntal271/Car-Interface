@@ -177,11 +177,7 @@ object HomeTiles {
 
     private fun fillUps(n: Int) = if (n == 1) "1 fill-up" else "$n fill-ups"
 
-<<<<<<< HEAD
-    fun lastTrip(t: TripRecord?, nowMs: Long, zone: java.time.ZoneId, u: SpeedUnit, f: ClockFormat = ClockFormat.H24): Shortcut =
-=======
     fun lastTrip(t: TripRecord?, nowMs: Long, zone: java.time.ZoneId, u: SpeedUnit, clock: ClockFormat = ClockFormat.H24): Shortcut =
->>>>>>> origin/claude/intelligent-hamilton-yxm348
         if (t == null) Shortcut(Fmt.DASH, if (u == SpeedUnit.KMH) "km" else "mi", "No trips yet", "Start driving")
         else Shortcut(
             Fmt.distance(t.distanceKm, u), if (u == SpeedUnit.KMH) "km" else "mi", TripFmt.title(t.startMs, nowMs, zone, clock),
