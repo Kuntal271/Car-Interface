@@ -107,7 +107,7 @@ interface CarFeed {
     fun breakSaid(ms: Long) = Unit
     /** Cockpit's own navigation is saying a direction now. */
     val navSpeaking: Boolean get() = false
-    /** Google Maps' next turn is close (its notification's distance): a turn is under way. */
+    /** A turn is close, on our own map or Google Maps' (source/TurnNear.kt), directions muted or not: a turn is under way. */
     val turnNear: Boolean get() = false
 }
 
@@ -178,7 +178,8 @@ class CarWatch(
             if (t - kmplAt > MILEAGE_EVERY_MS) { kmpl = MegCar.stats(feed.data).kmPerL; kmplAt = t }
             feed.settings.let { alerts.temp = it.tempUnit; alerts.dist = it.speedUnit }       // Settings > Units
             // nobody runs the source (the simulator with no screen): nothing to read, and the queue waits
-            feed.state?.let { s -> ticker.tick(s, t, kmpl, on) { voice.free }?.let { voice.alert(it.title, it.says) } }
+            // held over a turn, ours or Google Maps' (TurnNear), as the reminders are; said once it is done
+            feed.state?.let { s -> ticker.tick(s, t, kmpl, on) { voice.free && !feed.turnNear }?.let { voice.alert(it.title, it.says) } }
             delay(TICK_MS)
         }
     }

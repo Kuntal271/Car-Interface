@@ -130,7 +130,8 @@ class DriveWeekFourRulesTest {
         val first = DriveReminders()
         val says = (0..(130 * 60)).mapNotNull { first.tick(it * 1_000L, 60.0, 0, 2, false, SpeedUnit.KMH) }
         assertEquals(1, says.size)
-        val again = DriveReminders().apply { resume(130 * 60_000L) }
+        // the restart brings back the drive's time and, from the trip checkpoint, when the break was said in it (finding 44's fix)
+        val again = DriveReminders().apply { resume(130 * 60_000L, first.breakSaidAtMs) }
         val after = (0..600).mapNotNull { again.tick(it * 1_000L, 60.0, 0, 2, false, SpeedUnit.KMH) }
         assertEquals("told to rest ten minutes after the last time", emptyList<String>(), after.map { it.says })
     }
