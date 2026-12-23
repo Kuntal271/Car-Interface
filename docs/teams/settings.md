@@ -390,3 +390,14 @@ slowest screen by name, and whether effects were reduced to keep up (the governo
 Not verified: on a real phone or the unit (Robolectric delivers no frame metrics; the figures in the tests are fed to the pipeline).
 The S24's refresh rate as Android reports it to a window that is letterboxed is not checked. "Save a copy"'s help line wraps onto
 the row under it; a test of another team (`DailyRecentPlacesTest`) pins its words, so I left it.
+
+### About: every line in its own row
+
+"Save a copy"'s help wrapped across the hairline into "Bring a copy in". It now reads "Anyone can read it. No reminders or learned
+drive times" (the same meaning: what is not in the copy), on one line, with the help as wide as the button leaves (496). "Bring a copy
+in" says "Settings, places, notes, fuel, service and trips" (the row's title says it comes from another Cockpit); a long "This copy
+holds ..." may take a second line there, which is the last copy row and has no hairline. The no-file-picker line is shorter too.
+`DailyRecentPlacesTest` checks the new words. `settings/AboutLayoutTest`: at 1280 x 800 and in the S24's shape, with the smoothness
+block at its longest (full detail, effects reduced, the longest screen name, a 60 Hz limit), no two texts on About overlap and the
+Save help ends above its hairline. Not covered by it: the Save row's other lines ("Saved. ...", "Not saved: ...", the no-picker
+line) and a long "This copy holds ...", which only appear after the file picker answers.
