@@ -28,18 +28,20 @@ import kotlinx.coroutines.delay
 internal fun MusicVolumeByDriving(
     ctx: Context, volume: SystemVolume, live: State<VehicleUiState>, gps: LocationFeed, setting: SpeedVolume, start: Int, tickMs: Long = TICK_MS,
 ) {
+    val rule = remember(ctx) { LouderOnce.of(ctx) }
     LaunchedEffect(Unit) {
         if (!StartVolumeOnce.done) {
             StartVolumeOnce.done = true
             volume.refresh()
-            LouderWithSpeed.startLevel(volume.level.value, start, volume.max)?.let(volume::set)
+            // a restart on the motorway: the music is still raised by louder with speed, and its kept base is the driver's level
+            // (start-up volume would be taken for theirs); parked, the rule brings it back to that base (qa-monkey 24)
+            if (!rule.boostOnRecord(volume.level.value)) LouderWithSpeed.startLevel(volume.level.value, start, volume.max)?.let(volume::set)
         }
     }
     DisposableEffect(gps, setting) {
         if (setting != SpeedVolume.Off) gps.hold(HOLDER)
         onDispose { gps.release(HOLDER) }
     }
-    val rule = remember(ctx) { LouderOnce.of(ctx) }
     val am = remember(ctx) { ctx.getSystemService(AudioManager::class.java) }
     val audio = remember(ctx) { CockpitAudio.of(ctx) }
     LaunchedEffect(setting) {

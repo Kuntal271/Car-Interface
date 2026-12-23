@@ -48,6 +48,8 @@ class LouderWithSpeed(private val memory: Memory? = null) {
     /** The level to set now, or null to leave it. */
     fun tick(i: In): Int? = when {
         i.max <= 0 -> null
+        // muted: Android reads the stream as 0 (and Cockpit's own fallback mute sets 0), which is nobody's chosen level; hold all
+        i.muted -> null
         i.setting == SpeedVolume.Off -> off(i)
         else -> on(i, i.speedKmh?.takeIf { it.isFinite() && it >= 0 })
     }
@@ -64,7 +66,7 @@ class LouderWithSpeed(private val memory: Memory? = null) {
             keep()
             return null
         }
-        return if (i.muted || i.hold || speed == null) null else step(i, speed, b, a)
+        return if (i.hold || speed == null) null else step(i, speed, b, a)
     }
 
     /** One level towards the base plus the boost for [speed], at most one every [STEP_MS]. */
@@ -102,6 +104,14 @@ class LouderWithSpeed(private val memory: Memory? = null) {
         val raised = applied?.takeIf { it == i.level && it != b }
         base = null; applied = null; band = 0; absorbed = 0
         return if (b == null || raised == null || i.muted) null else b.coerceIn(0, i.max)
+    }
+
+    /** A boost is on record for [level]: the unit is still where this left it, above the driver's own. Start-up volume then waits. */
+    fun boostOnRecord(level: Int): Boolean {
+        val b = base; val a = applied
+        if (b != null && a != null) return a == level && a != b
+        val (kb, ka) = runCatching { memory?.read() }.getOrNull() ?: return false
+        return ka == level && ka != kb
     }
 
     companion object {
