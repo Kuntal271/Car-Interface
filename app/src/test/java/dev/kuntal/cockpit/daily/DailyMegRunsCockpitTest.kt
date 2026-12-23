@@ -18,7 +18,7 @@ import org.robolectric.annotation.LooperMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class DailyMegRunsCockpitTest : DailyBase() {
-    private fun HomeDriver.say(words: String) { Meg.get(app).inject(words); settle() }
+    private fun HomeDriver.say(words: String) = tellMeg(words)
 
     @Test fun brightnessGoesToTheFigureSheWasGiven() {
         val d = drive()
