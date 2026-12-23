@@ -18,12 +18,12 @@ import java.util.concurrent.TimeUnit
  */
 class CloudEarsTest {
     /** Audio without end (or [limitMs] of it, after which it is lost), until closed. */
-    private class FakeMic(private val limitMs: Int = Int.MAX_VALUE) : Mic {
+    private class FakeMic(private val limitMs: Int = Int.MAX_VALUE, private val frameMs: Long = 1) : Mic {
         @Volatile var closed = false
         private var given = 0
         override fun read(buf: ShortArray): Int {
             if (closed || given / 16 >= limitMs) return 0
-            Thread.sleep(1)                              // 80 ms of audio in 1 ms
+            Thread.sleep(frameMs)                        // 80 ms of audio, by default in 1 ms
             given += buf.size
             return if (closed) 0 else buf.size
         }
@@ -89,7 +89,7 @@ class CloudEarsTest {
     @Test fun aFalseWakeSendsOneShortPieceAndNoMore() {
         listOf("so I told him we would come on Sunday", "", "और फिर उसने कहा कि").forEach { talk ->
             ends.clear()
-            val mic = FakeMic()
+            val mic = FakeMic(frameMs = 80)              // as fast as a real one: how much goes out is what is asked here
             val scribe = FakeScribe(Transcript(talk, 1_500))
             listen(scribe, mic, before = 2_000)
             untilOver()

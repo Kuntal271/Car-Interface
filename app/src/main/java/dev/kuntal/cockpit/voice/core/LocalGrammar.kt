@@ -188,7 +188,8 @@ object LocalGrammar {
 
     private fun addStop(s: String): MegCommand? {
         if (RX_REMOVE_STOP.matches(s) || RX_REMOVE_STOP_HI.matches(s)) return MegCommand.RemoveStop(next = !RX_LAST_STOP.containsMatchIn(s))
-        val m = RX_ADD_STOP.matchEntire(s) ?: RX_STOP_ON_THE_WAY.matchEntire(s) ?: RX_ADD_A.matchEntire(s) ?: return null
+        // "add a petrol pump on the way" before "<X> on the way": the stop is the pump, not "add a petrol pump"
+        val m = RX_ADD_STOP.matchEntire(s) ?: RX_ADD_A.matchEntire(s) ?: RX_STOP_ON_THE_WAY.matchEntire(s) ?: return null
         return SpokenNames.stop(m.groupValues[1])?.let { LooseRoute.stopAt(it, s) }
     }
 

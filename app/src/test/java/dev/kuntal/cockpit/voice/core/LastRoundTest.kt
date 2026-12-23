@@ -25,6 +25,8 @@ class LastRoundTest {
         assertEquals(MegCommand.Loose(MegCommand.AddStop("chai")), cmd("raste mein kahin chai pilwa do"))
         assertEquals(MegCommand.AddStop("petrol pump"), cmd("raste mein kahin petrol pump"))
         assertEquals(MegCommand.AddStop("shell petrol pump"), cmd("shell petrol pump on the way"))
+        assertEquals("said whole, nothing left over", MegCommand.AddStop("petrol pump"), cmd("add a petrol pump on the way"))
+        assertEquals(MegCommand.AddStop("coffee shop"), cmd("add a coffee shop on the way"))
     }
 
     @Test fun forgettingAReminderTakesThatOneAndANoteIsStillANote() {
