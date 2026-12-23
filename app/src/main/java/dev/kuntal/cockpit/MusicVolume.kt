@@ -30,7 +30,7 @@ internal fun MusicVolumeByDriving(
 ) {
     val rule = remember(ctx) { LouderOnce.of(ctx) }
     LaunchedEffect(Unit) {
-        if (!StartVolumeOnce.done) {
+        if (!StartVolumeOnce.done && StartVolumeOnce.firstSinceBoot(ctx)) {
             StartVolumeOnce.done = true
             volume.refresh()
             // a restart on the motorway: the music is still raised by louder with speed, and its kept base is the driver's level
@@ -54,7 +54,7 @@ internal fun MusicVolumeByDriving(
                 setting, kmh, volume.level.value, volume.max, volume.muted, hold = call || audio.playing != null,
                 nowMs = android.os.SystemClock.elapsedRealtime(),
             )
-            rule.tick(tick)?.let(volume::set)
+            rule.tick(tick)?.let(volume::setQuietly)            // no volume card over the map for its own steps (qa-drive 32)
             if (setting == SpeedVolume.Off) break    // switched off: the one tick above put the music back to the base
             delay(tickMs)
         }
@@ -89,7 +89,26 @@ internal object LouderOnce {
 }
 
 /** Start-up volume is for a cold start only: the activity coming back (rotation, from behind Maps) must not lower it again. */
-internal object StartVolumeOnce { @Volatile var done = false }
+internal object StartVolumeOnce {
+    @Volatile var done = false
+
+    /**
+     * True only for the first start of Cockpit since the unit started (qa-drive 28): Android may end Cockpit mid-drive and start it
+     * again, and start-up volume then turned the music down on the road. The boot is told by the system's boot count, else by the
+     * boot time to the minute; kept in the app's preferences.
+     */
+    fun firstSinceBoot(ctx: Context): Boolean {
+        val boot = runCatching { android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT) }
+            .getOrNull()?.toLong() ?: ((System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()) / MINUTE_MS)
+        val prefs = ctx.getSharedPreferences("media", Context.MODE_PRIVATE)
+        if (runCatching { prefs.getLong(BOOT, Long.MIN_VALUE) }.getOrDefault(Long.MIN_VALUE) == boot) return false
+        prefs.edit().putLong(BOOT, boot).apply()
+        return true
+    }
+
+    private const val BOOT = "start_volume_boot"
+    private const val MINUTE_MS = 60_000L
+}
 
 private const val HOLDER = "louder-with-speed"
 private const val TICK_MS = 1_000L

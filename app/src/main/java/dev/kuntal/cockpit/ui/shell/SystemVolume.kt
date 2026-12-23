@@ -57,6 +57,11 @@ class SystemVolume(private val am: AudioManager?, private val frozen: Boolean) {
         remember()
         sync()                                        // the system's volume broadcast follows and re-reads the stream mute
     }
+    /** The level Cockpit itself last set with [setQuietly] (louder with speed): its change shows no volume card (team media). */
+    var quietLevel: Int? = null
+    /** Sets [v] as Cockpit's own change: the volume card stays away (a step of louder with speed must not cover the map). */
+    fun setQuietly(v: Int) { quietLevel = v.coerceIn(0, max); set(v) }
+
     private fun remember() { _level.intValue.takeIf { it > 0 }?.let { lastAudible = it } }
 
     /** Mute is the real stream mute where the unit allows it; otherwise volume 0 (and back to [restore]). */
