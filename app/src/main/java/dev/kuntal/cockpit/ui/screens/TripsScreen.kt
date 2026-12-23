@@ -410,12 +410,15 @@ private fun ScoreCard(score: DriveScore, u: SpeedUnit) {
             val lost = l.points > 0
             Txt(label, 18, 22, p.dim, Modifier.at(x, 574).width(140.dp), maxLines = 1)
             Row(Modifier.at(x, 596).width(140.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Txt(if (lost) "\u2212${l.points}" else "0", 30, 34, if (lost) p.warn else p.text, family = cond, weight = FontWeight.Bold, tnum = true)
-                Txt(amount(h, l.amount), 18, 22, p.dim, maxLines = 1)
+                // not measured (idling with no engine data): a dash, never a 0 it did not earn
+                Txt(if (!l.measured) "\u2013" else if (lost) "\u2212${l.points}" else "0", 30, 34, if (lost) p.warn else p.text, family = cond,
+                    weight = FontWeight.Bold, tnum = true)
+                Txt(if (l.measured) amount(h, l.amount) else "not read", 18, 22, p.dim, maxLines = 1)
             }
         }
         Box(Modifier.at(542, 640).size(578.dp, 1.dp).background(p.hairSoft))
         Txt(score.tip(u), 20, 24, p.text, Modifier.at(542, 654).width(578.dp), maxLines = 1)
+        Txt(score.basis, 16, 20, p.dim, Modifier.at(542, 684).width(578.dp), maxLines = 1)
     }
 }
 

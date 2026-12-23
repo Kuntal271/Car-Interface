@@ -10,23 +10,36 @@ import kotlin.math.roundToInt
 /**
  * What the recorder counted on one trip: hard stops and hard starts (a change of speed of more than [DriveScore.BRAKE_KMH_S] or
  * [DriveScore.START_KMH_S] km/h in a second), seconds standing with the engine running, and seconds above [DriveScore.FAST_KMH].
+ * [rpm]: the engine speed was read on the trip. Without it (Cockpit Lite: GPS only) a standstill may be with the engine off, so
+ * idling was not measured and costs nothing.
  */
-data class DriveHabits(val hardBrakes: Int = 0, val hardStarts: Int = 0, val idleSec: Int = 0, val fastSec: Int = 0) {
-    fun encode(): String = "$hardBrakes,$hardStarts,$idleSec,$fastSec"
+data class DriveHabits(val hardBrakes: Int = 0, val hardStarts: Int = 0, val idleSec: Int = 0, val fastSec: Int = 0, val rpm: Boolean = true) {
+    // a trip with the engine read is written as before; one without it carries a fifth field
+    fun encode(): String = "$hardBrakes,$hardStarts,$idleSec,$fastSec" + if (rpm) "" else ",$NO_RPM"
 
     companion object {
         /** Null for a trip saved before scores existed ("-" or no field) or a damaged field. */
         fun decode(s: String?): DriveHabits? {
-            val n = s?.split(',')?.takeIf { it.size == FIELDS }?.map { it.toIntOrNull()?.takeIf { v -> v >= 0 } ?: return null } ?: return null
-            return DriveHabits(n[0], n[1], n[2], n.last())
+            val parts = s?.split(',') ?: return null
+            val rpm = when {
+                parts.size == FIELDS -> true
+                parts.size == FIELDS + 1 && parts.last() == NO_RPM -> false
+                else -> return null
+            }
+            val n = parts.take(FIELDS).map { it.toIntOrNull()?.takeIf { v -> v >= 0 } ?: return null }
+            return DriveHabits(n[0], n[1], n[2], n.last(), rpm)
         }
 
         private const val FIELDS = 4
+        private const val NO_RPM = "gps"
     }
 }
 
-/** Points one habit cost, with how much of it there was: stops / starts, or minutes for idling and speed. */
-data class DriveLoss(val habit: DriveHabit, val points: Int, val amount: Int)
+/**
+ * Points one habit cost, with how much of it there was: stops / starts, or minutes for idling and speed. [measured] false: the trip
+ * had no reading for it (idling with no engine speed), so it cost nothing and is shown as not measured.
+ */
+data class DriveLoss(val habit: DriveHabit, val points: Int, val amount: Int, val measured: Boolean = true)
 
 /**
  * A trip's score out of 100: everyone starts at 100 and loses points for hard stops and starts (per 10 km, so a long drive is not
@@ -42,6 +55,10 @@ data class DriveScore(val total: Int, val losses: List<DriveLoss>) {
     val worst: DriveLoss? get() = losses.filter { it.points > 0 }.maxByOrNull { it.points }
 
     fun loss(h: DriveHabit): DriveLoss = losses.first { it.habit == h }
+
+    /** What the score is based on, for its card: every habit, or all but idling when the engine speed was not read. */
+    val basis: String get() = if (loss(DriveHabit.Idling).measured) "Based on braking, pull-aways, idling and speed."
+        else "Based on braking, pull-aways and speed. Idling needs the engine's data."
 
     /** One line of advice for [worst], or praise when nothing cost a point. */
     fun tip(u: SpeedUnit): String {
@@ -91,7 +108,8 @@ data class DriveScore(val total: Int, val losses: List<DriveLoss>) {
             val losses = listOf(
                 DriveLoss(DriveHabit.Braking, min(BRAKE_CAP, (h.hardBrakes * per10 * BRAKE_POINTS).roundToInt()), h.hardBrakes),
                 DriveLoss(DriveHabit.Starts, min(START_CAP, (h.hardStarts * per10 * START_POINTS).roundToInt()), h.hardStarts),
-                DriveLoss(DriveHabit.Idling, min(IDLE_CAP, (max(0.0, idleShare - IDLE_FREE) * SHARE_POINTS).roundToInt()), minutes(h.idleSec)),
+                if (h.rpm) DriveLoss(DriveHabit.Idling, min(IDLE_CAP, (max(0.0, idleShare - IDLE_FREE) * SHARE_POINTS).roundToInt()), minutes(h.idleSec))
+                else DriveLoss(DriveHabit.Idling, 0, 0, measured = false),
                 DriveLoss(DriveHabit.Speed, min(SPEED_CAP, (fastShare * SHARE_POINTS).roundToInt()), minutes(h.fastSec)),
             )
             return DriveScore((FULL - losses.sumOf { it.points }).coerceIn(0, FULL), losses)
@@ -130,8 +148,9 @@ class HabitCounter {
     private var idleMs = 0L
     private var stopMs = 0L
     private var fastMs = 0L
+    private var sawRpm = false
 
-    fun reset() { refMs = -1L; braking = false; starting = false; brakes = 0; starts = 0; idleMs = 0L; stopMs = 0L; fastMs = 0L }
+    fun reset() { refMs = -1L; braking = false; starting = false; brakes = 0; starts = 0; idleMs = 0L; stopMs = 0L; fastMs = 0L; sawRpm = false }
 
     /**
      * One sample at [tMs] going [kmh], [dtMs] after the last. The engine counts as off only when [rpm] reads 0 (start-stop or engine
@@ -139,8 +158,7 @@ class HabitCounter {
      * the trip is not counted.
      */
     fun accept(tMs: Long, kmh: Double, dtMs: Long, rpm: Double?) {
-        val engineOn = rpm == null || rpm > 0
-        if (kmh < TripRecorder.MOVE_KMH) { if (engineOn) stopMs += dtMs } else { idleMs += stopMs; stopMs = 0L }
+        standing(kmh, dtMs, rpm)
         if (kmh > DriveScore.FAST_KMH) fastMs += dtMs
         if (refMs < 0 || tMs - refMs > GAP_MS) { refMs = tMs; refKmh = kmh; return }
         val span = tMs - refMs
@@ -161,7 +179,14 @@ class HabitCounter {
         }
     }
 
-    fun habits() = DriveHabits(brakes, starts, (idleMs / MS_PER_S).toInt(), (fastMs / MS_PER_S).toInt())
+    /** Time stood still with the engine on, counted once the car moves again; and whether the engine speed is read at all. */
+    private fun standing(kmh: Double, dtMs: Long, rpm: Double?) {
+        val engineOn = rpm == null || rpm > 0
+        if (rpm != null) sawRpm = true
+        if (kmh < TripRecorder.MOVE_KMH) { if (engineOn) stopMs += dtMs } else { idleMs += stopMs; stopMs = 0L }
+    }
+
+    fun habits() = DriveHabits(brakes, starts, (idleMs / MS_PER_S).toInt(), (fastMs / MS_PER_S).toInt(), rpm = sawRpm)
 
     private companion object {
         const val WINDOW_MS = 1_000L
