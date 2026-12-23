@@ -148,6 +148,18 @@ open class DriveWeekFourTest : DriveWeekRig() {
         assertTrue("a time without its day: $row", Regex("tomorrow|days|Mon|Tue|Wed|Thu|Fri|Sat|Sun|Dec|Jan").containsMatchIn(row))
     }
 
+    /** Guard's review: the notes' "Forget all" is named for the notes, and the reminders have their own two-tap "Cancel all". */
+    @Test fun remindersHaveTheirOwnCancelAll() {
+        book.add(wall + 3_600_000L, "pick up the cake", Lang.En)
+        book.add(wall + 7_200_000L, "call Rahul", Lang.En)
+        val d = notesPage()
+        assertTrue("${d.texts()}", d.has("Cancel all reminders"))
+        d.tap("Cancel all reminders"); d.settle(300)
+        assertEquals(2, book.all().size)                         // one tap arms it
+        d.tap("Tap to confirm"); d.settle(300)
+        assertTrue("${book.all()}", book.all().isEmpty())
+    }
+
     private fun notesPage() = page("notes")
     private fun page(key: String) = drive("Settings").also { it.m.start("Settings", mapOf("page" to key)); it.settle(1_000) }
 

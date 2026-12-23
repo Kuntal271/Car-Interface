@@ -85,6 +85,15 @@ class MegRemindersTest {
         assertEquals(1, book.all().size)
     }
 
+    /** Storage full: "cancel" could not be written, so it is not said to be done and the reminder stays (guard's review). */
+    @Test fun aReminderThatCouldNotBeCancelledIsSaidSo() {
+        say("remind me in 20 minutes to call Rahul")
+        val inTheWay = java.io.File(app.filesDir, "reminders.tsv.tmp/x").apply { mkdirs() }
+        val s = try { say("cancel the reminder") } finally { inTheWay.parentFile!!.deleteRecursively() }
+        assertEquals("That reminder couldn't be cancelled on this unit; it's still set.", s)
+        assertEquals(listOf("call rahul"), book.all().map { it.text })
+    }
+
     @Test fun setThenSaidWhenDueThenSnoozed() {
         val s = say("remind me in 20 minutes to call Rahul")
         assertTrue(s, s.startsWith("In 20 minutes, at "))
