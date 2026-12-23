@@ -155,6 +155,8 @@ class VehicleHub(
     // Trip A as last checkpointed, for the adapter it belongs to: a new repository for that adapter goes on from it.
     @Volatile private var tripA: Pair<String, TripState>? = null
     private var lastCheckpointTs = Long.MIN_VALUE / 2
+    // when the trip being driven began (sample time), for how often it is written: -1 with none open
+    private var openSinceTs = -1L
     @Volatile private var last: VehicleUiState? = null
     // Before [restored]: that starts on another thread at once, and could set it before the constructor got here (a crash at start).
     private val opened = MutableStateFlow(false)
@@ -217,7 +219,9 @@ class VehicleHub(
             else -> recorder.checkpoint()?.let { trips.add(withCarry(it)) }
         }
         carryAfter()
-        if (smp.tsMs - lastCheckpointTs >= CHECKPOINT_MS || smp.tsMs < lastCheckpointTs) checkpoint(s)
+        openSinceTs = if (!recorder.open) -1L else if (openSinceTs < 0) smp.tsMs else openSinceTs
+        val openMs = (if (openSinceTs < 0) 0L else smp.tsMs - openSinceTs) + (carry?.durationSec ?: 0) * MS_PER_S
+        if (smp.tsMs - lastCheckpointTs >= checkpointEvery(openMs) || smp.tsMs < lastCheckpointTs) checkpoint(s)
     }
 
     /** The carried trip joins only the first part driven after the restart; a part too short to be a trip leaves it on its own. */
@@ -289,10 +293,16 @@ class VehicleHub(
         const val KEEP_MS = 5_000L
 
         /**
-         * How often the trip in progress is written while driving. A kill loses at most this much of it. Each write is a few kB
-         * (one line per 5 s point), synced: about 1 MB an hour of driving at its longest, nothing for flash rated in terabytes.
+         * How often the trip in progress is written in its first hour. A kill loses at most this much of it. Each write is the whole
+         * trip so far (one line per 5 s point, about 11 kB an hour of it), synced, so a longer trip is written less often
+         * ([checkpointEvery]): 1 to 2 MB an hour of driving however long the drive (guard G-11: it grew to 45 MB over six hours).
          */
         const val CHECKPOINT_MS = 15_000L
+
+        /** A trip open for [openMs]: written every [CHECKPOINT_MS] in its first hour, twice that in its second, and so on. */
+        fun checkpointEvery(openMs: Long): Long = CHECKPOINT_MS * (1 + openMs.coerceAtLeast(0L) / HOUR_MS)
+        private const val HOUR_MS = 3_600_000L
+        private const val MS_PER_S = 1_000L
 
         /** A restart within this of the last checkpoint is the same drive going on; later, the trip was over. */
         const val RESUME_MS = 10 * 60_000L

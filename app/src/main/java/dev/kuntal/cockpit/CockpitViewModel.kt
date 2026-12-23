@@ -77,7 +77,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         session = SessionRecorder(File(app.filesDir, SessionRecorder.DIR)),
         sessionName = { SessionRecorder.nameFor(System.currentTimeMillis()) },
         // the trip in progress and Trip A, through a kill (ADR-0008 part 4)
-        checkpoints = TripCheckpointStore(File(app.filesDir, "trip-open.txt")) { android.util.Log.w("Cockpit", it) },
+        checkpoints = TripCheckpointStore(File(app.filesDir, "trip-open.txt"), onBad = { android.util.Log.w("Cockpit", it) }),
         wallNow = System::currentTimeMillis,
         // where the car was left: the position when a finished trip is saved, from a fix no older than two minutes (item 10)
         onTripSaved = { Parking.tripEnded(parked, LocationFeed.of(app).fresh(Parking.MAX_FIX_AGE_MS), System.currentTimeMillis()) },
