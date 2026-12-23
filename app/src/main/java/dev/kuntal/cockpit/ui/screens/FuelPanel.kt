@@ -35,6 +35,7 @@ import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.TxtR
 import dev.kuntal.cockpit.ui.components.ValueUnit
 import dev.kuntal.cockpit.ui.components.at
+import dev.kuntal.cockpit.ui.components.card
 import dev.kuntal.cockpit.ui.components.pill
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
@@ -54,6 +55,10 @@ private const val RUPEES_MAX = 20_000
 private const val RUPEES_ROUND = 10
 private const val STEPPER_X = 814           // a stepper is 306 wide: right edge on the card's inner margin
 // the number pad: three keys of 96 x 64 a row, right-aligned on the card (x 816 to 1120), four rows from y 384 to 668
+private const val PAD_CARD_X = 518          // Trips' form card (y 357, 193 high) and fills card (y 562, 138 high), as one
+private const val PAD_CARD_Y = 357
+private const val PAD_CARD_W = 626
+private const val PAD_CARD_H = 343
 private const val PAD_X = 816
 private const val PAD_Y = 384
 private const val PAD_KEY_W = 96
@@ -72,7 +77,8 @@ private const val PRICE_GUESS = 105.0          // ₹ a litre of petrol, only to
 @Composable
 internal fun FuelPanel(
     fills: List<FuelFill>, stats: FuelStats, nowMs: Long, zone: ZoneId, demo: Boolean,
-    onSave: (litres: Int, rupees: Int, odoKm: Int?) -> Unit, onDeleteLatest: (id: Long) -> Unit,
+    /** True when the fill was stored; false (the clock not set) keeps everything in the form. */
+    onSave: (litres: Int, rupees: Int, odoKm: Int?) -> Boolean, onDeleteLatest: (id: Long) -> Unit,
     /** The odometer to start the form's from: the Canbox's reading when there is one, else the last fill's. */
     startOdoKm: Int? = null,
 ) {
@@ -94,27 +100,38 @@ internal fun FuelPanel(
     var said by remember { mutableStateOf<String?>(null) }            // why Save did not store, in words; nothing is lost
     var asked by remember { mutableStateOf<Int?>(null) }              // a jump the driver was asked about
     var typing by remember { mutableStateOf<String?>(null) }          // the number pad, open: the digits typed so far
+    var typedIn by remember { mutableStateOf(SpeedUnit.KMH) }          // ...in this unit: "switch to miles" with it open changes no figure
+    var fresh by remember { mutableStateOf(false) }                    // still the reading it opened with: a digit replaces it
     val setOdo = { v: Int? -> odo = v; saved = false; said = null; asked = null }
     Box {
         FuelFigures(stats, demo)
         val pad = typing
         if (pad != null) {
             // in place of the form and the latest fills: nothing covers the screen or Meg, and no system keyboard comes up
-            OdoPad(pad, u, said, onKey = { k -> typing = OdoForm.key(pad, k) }, onEnter = { setOdo(OdoForm.typedKm(pad, u)); typing = null },
-                onCancel = { typing = null }, onLeaveOut = { setOdo(null); typing = null })
+            OdoPad(
+                // to the digits as they are now, not as the last frame drew them: fast fingers within one frame lost all but the last
+                pad, typedIn, said, onKey = { k -> typing = OdoForm.key(typing.orEmpty(), k, fresh); fresh = false; saved = false },
+                onEnter = { setOdo(OdoForm.typedKm(typing.orEmpty(), typedIn)); typing = null },
+                onCancel = { typing = null }, onLeaveOut = { setOdo(null); typing = null },
+            )
         } else {
             FuelForm(litres, amount, onLitres = { l ->
                 litres = l; saved = false
                 if (!touchedAmount) amount = guess(l, price)
             }, onAmount = { a -> amount = a; touchedAmount = true; saved = false })
-            OdoRow(odo, start, u, said, onOdo = setOdo, onType = { typing = OdoForm.digitsOf(odo ?: start, u) })
+            val open = { typedIn = u; typing = OdoForm.digitsOf(odo ?: start, u).also { fresh = it.isNotEmpty() } }
+            OdoRow(odo, start, u, said, onOdo = setOdo, onType = open)
             LatestFills(fills, nowMs, zone)
         }
         PillBtn(518, 712, 461, "Save fill-up", {
             // Save with the pad open takes what it shows
-            typing?.let { odo = OdoForm.typedKm(it, u); typing = null; asked = asked.takeIf { a -> a == odo } }
-            if (!saved) when (val r = OdoForm.save(odo, last, asked, u)) {
-                is OdoSave.Store -> { saved = true; onSave(litres, amount, r.odoKm); touchedAmount = false; armedId = null; odo = null; said = null }
+            typing?.let { odo = OdoForm.typedKm(it, typedIn); typing = null; asked = asked.takeIf { a -> a == odo } }
+            // against the last reading and the fuel logged since, this fill's litres too (5,450 km on 30 L is asked about)
+            if (!saved) when (val r = OdoForm.save(odo, OdoRule.before(fills, litres.toDouble()), asked, u)) {
+                // stored: the form starts again; refused (the clock not set) it keeps all that was typed
+                is OdoSave.Store -> if (onSave(litres, amount, r.odoKm)) {
+                    saved = true; touchedAmount = false; armedId = null; odo = null; said = null
+                } else odo = r.odoKm
                 is OdoSave.Refuse -> said = r.says
                 is OdoSave.Ask -> { said = r.says; asked = r.km }
             }
@@ -210,6 +227,8 @@ private fun OdoPad(
 ) {
     val p = LocalPalette.current
     Box {
+        // one card over the form's and the fills' while the pad is open: the border between them ran through its keys
+        Box(Modifier.at(PAD_CARD_X, PAD_CARD_Y).size(PAD_CARD_W.dp, PAD_CARD_H.dp).card())
         Label(542, 370, "Odometer")
         val shown = OdoForm.typedShown(digits)
         val fg = if (shown.isEmpty()) p.dim else p.text
