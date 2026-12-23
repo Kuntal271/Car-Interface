@@ -55,8 +55,23 @@ class MonkeyRound3Test : DailyBase() {
     /** The same drive without the restart: the control, so the test above is red for the restart and nothing else. */
     @Test fun parkedTheMusicIsTheDriversLevelAfterTheMotorway() = motorwayAndBack { }
 
+    /**
+     * Start-up volume 12 of 30, the driver's music at 5 of 15, raised on the motorway above the start-up level, and Cockpit starts afresh
+     * there. "It only ever lowers: a quieter level is kept" (LouderWithSpeed.startLevel): parked, the driver's 5 must be back.
+     */
+    @Test fun parkedTheMusicIsTheDriversLevelAlsoWithAStartUpVolume() {
+        settings { it.copy(startVolume = 12) }
+        val once = Class.forName("dev.kuntal.cockpit.StartVolumeOnce")
+        motorwayAndBack { d ->
+            assertTrue("above the start-up level: $level", d.driveUntil(120f) { it > 6 })
+            once.getDeclaredField("done").apply { isAccessible = true }.setBoolean(null, false)       // a new process
+            Class.forName("dev.kuntal.cockpit.LouderOnce").getDeclaredField("rule").apply { isAccessible = true }.set(null, null)
+            d.m.processDeath()
+        }
+    }
+
     private fun motorwayAndBack(there: (HomeDriver) -> Unit) {
-        settings { Settings.fromMap(mapOf("alerts" to "false"), carData = false).copy(speedVolume = SpeedVolume.High) }
+        settings { Settings.fromMap(mapOf("alerts" to "false"), carData = false).copy(speedVolume = SpeedVolume.High, startVolume = it.startVolume) }
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         gps.setLocationEnabled(true); gps.setProviderEnabled(LocationManager.GPS_PROVIDER, true)
         am.setStreamVolume(AudioManager.STREAM_MUSIC, DRIVERS, 0)

@@ -160,3 +160,35 @@ full app's settings; for Lite "both" is read from the code, which is shared.
 
 - Damaged copy files, a copy brought in while a trip is being recorded, and calls during louder with speed.
 - The service date picker on screen, and locale or time zone changes under it.
+
+## Round 4 (23 Dec, 00:10 to 00:25 UTC): `11cbb6b`
+
+By number: 11, 12, 13, 14, 17, 18, 19, 20 and 21 are fixed, their tests are green. 15 and 16 are still red (with car); of 15 only "the oil
+change wasn't done last week" is left. 3 new breaks, 3 red tests, all in louder with speed. Owner: media. All of them leave the music louder
+than the driver set it.
+
+22. **High. Mute and unmute at 120 km/h, then park: the raised level stays (18 instead of 10 on a scale of 30).** Both.
+    Android 11 reports a muted stream's level as 0 (read in its own `AudioService.getStreamVolume`), and the app's fallback mute sets it to 0.
+    `LouderWithSpeed.on` takes that 0 for the driver's level, and at the unmute the raised level.
+    Cause: `data/LouderWithSpeed.kt`, `on`: the "someone else set the volume" branch comes before the look at `muted`.
+    Shown for the rule only: Robolectric's audio keeps the level while muted, so an app test is green there. Worth a check on the unit.
+    Test: `monkey/LouderStormTest.mutedAndUnmutedOnTheMotorwayTheDriversLevelIsKept`
+23. **Medium. Switched off while muted: unmuted later, the music is as loud as the motorway had made it.** Both.
+    Cause: `LouderWithSpeed.off` forgets the driver's level even when it does not put it back (`i.muted`), and a muted level of 0 is never
+    "still where this left it". Test: `monkey/LouderStormTest.switchedOffWhileMutedTheDriversLevelComesBack`
+24. **Medium. With a start-up volume set, a restart on the motorway makes that the driver's level.** Both. The driver's music at 5, raised, the
+    start-up volume at 6 (12 of 30): Cockpit starts afresh and lowers it to 6; parked it stays 6. The setting promises to lower only.
+    Cause: `MusicVolume.kt`: the start-up level is worked out from the raised level, not from the driver's kept one, and it hides the kept one.
+    Test: `monkey/MonkeyRound3Test.parkedTheMusicIsTheDriversLevelAlsoWithAStartUpVolume`
+
+### What held
+
+- Best (online) hearing: `EarsStormTest`, about 2,800 listens over three seeds with a fake service: refused key, unreachable service, dropped lines
+  in mid sentence, nonsense answers, a microphone taken away, barge-ins. Each ends once, says nothing after a stop, never holds the microphone
+  while the phone's recogniser starts, leaves no microphone or thread behind. No request left this machine.
+- The copy: 4,000 damaged ones all refused; 120 with nonsense under a good checksum changed nothing that was there; one brought in during a GPS
+  drive did not cut it. `CopyStormTest`.
+- Louder with speed without a mute: 8,000 random drives with calls, tunnels, restarts, Low and High. Parked it is always the driver's level.
+- The service date picker: what it shows is what is stored, also across the clock change in London. `ServiceDatePickerTest`.
+- Midnight, 31 December into 1 January: the full app in India time and Lite in UTC (500 and 600 steps), and the fuel and service forms. 1 January
+  1970: the Lite storm. No failure.
