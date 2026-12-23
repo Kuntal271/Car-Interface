@@ -2,7 +2,6 @@ package dev.kuntal.cockpit.voice.android
 
 import android.content.Context
 import android.os.Handler
-import dev.kuntal.cockpit.data.TextFiles
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Reminder
 import dev.kuntal.cockpit.voice.core.ReminderReplies
@@ -24,12 +23,12 @@ class ReminderBook private constructor(private val file: File) {
     fun all(): List<Reminder> = state.value
 
     /** False when it could not be written: she then says nothing is set. */
-    fun add(atMs: Long, text: String?, lang: Lang): Boolean = change(must = true) { l ->
+    fun add(atMs: Long, text: String?, lang: Lang): Boolean = change(wait = true) { l ->
         val id = maxOf(System.currentTimeMillis(), (l.maxOfOrNull { it.id } ?: 0L) + 1)
         l + Reminder(id, atMs, text, System.currentTimeMillis(), lang = lang)
     }
 
-    fun remove(ids: Collection<Long>) { change { l -> l.filter { it.id !in ids } } }
+    fun remove(ids: Collection<Long>) { change(wait = true) { l -> l.filter { it.id !in ids } } }
 
     fun mark(id: Long, saidMs: Long? = null, missed: Boolean = false) {
         change { l -> l.map { if (it.id == id) it.copy(saidMs = saidMs ?: it.saidMs, missed = missed || it.missed) else it } }
@@ -39,16 +38,21 @@ class ReminderBook private constructor(private val file: File) {
     fun tidy(nowMs: Long) { change { l -> l.filter { (it.saidMs == null && !it.missed) || nowMs - it.atMs < DAY_MS } } }
 
     /**
-     * Writes only what changed (a look comes every 15 s), whole through a temporary file: an engine cut leaves the old list or the new
-     * one. With [must] a list that could not be written is not taken; without, it holds for this run (said is said: else a full disk
-     * had her say the same reminder at every look).
+     * Only when the list changed, through a temporary file and a rename (TextFiles), off the main thread (qa-drive 37): a look every
+     * 15 s writes nothing, and an engine cut in a write leaves the old file or the new one. False when the folder cannot be written.
      */
-    private fun change(must: Boolean = false, f: (List<Reminder>) -> List<Reminder>): Boolean = synchronized(lock) {
+    private fun change(wait: Boolean = false, f: (List<Reminder>) -> List<Reminder>): Boolean = synchronized(lock) {
         val next = f(state.value)
-        if (next == state.value) return true
-        val ok = TextFiles.write(file, next.joinToString("\n") { line(it) })
-        if (ok || !must) state.value = next
-        ok
+        if (next == state.value) return@synchronized true
+        val dir = file.parentFile
+        if (dir != null && !dir.isDirectory && !dir.mkdirs()) return@synchronized false
+        val before = state.value
+        state.value = next
+        val text = next.joinToString("\n") { line(it) }
+        val write = WRITER.submit<Boolean> { dev.kuntal.cockpit.data.TextFiles.write(file, text) }
+        // the driver's own change (set, cancel) is on disk before she says so, and undone when it could not be: the list must not hold
+        // a reminder she said she did not set. The looks' marks are not waited for.
+        (!wait || runCatching { write.get() }.getOrDefault(false)).also { if (!it) state.value = before }
     }
 
     private fun line(r: Reminder) = listOf(r.id, r.atMs, r.setMs, r.saidMs ?: "", if (r.missed) 1 else 0, r.lang.name,
@@ -73,6 +77,8 @@ class ReminderBook private constructor(private val file: File) {
         private const val LANG = 5
         private const val TEXT = 6
         const val DAY_MS = 24 * 3_600_000L
+        /** One writer, in order: the file always ends as the last list. */
+        private val WRITER = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "reminders").apply { isDaemon = true } }
         @Volatile private var one: ReminderBook? = null
         /** The book of this app's files (a test's own app has its own files: it gets its own book). */
         fun get(ctx: Context): ReminderBook {

@@ -5,7 +5,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.CockpitData
-import dev.kuntal.cockpit.data.DriveReminders
 import dev.kuntal.cockpit.data.FileFuelLog
 import dev.kuntal.cockpit.data.FileParkedStore
 import dev.kuntal.cockpit.data.Parking
@@ -117,7 +116,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         override val resumedBreakSaidMs get() = hub.resumedBreakSaidMs
         override fun breakSaid(ms: Long) { hub.breakSaidMs = ms }
         override val navSpeaking get() = dev.kuntal.cockpit.source.CockpitAudio.of(app).playing == dev.kuntal.cockpit.data.Voice.Nav
-        override val turnNear get() = DriveReminders.nearTurn(dev.kuntal.cockpit.source.NavWatch.guide.value?.distance)
+        override val turnNear get() = dev.kuntal.cockpit.source.TurnNear.now(app)       // our map's turn or Google Maps', muted or not
     }, MegOrNotice(app, Meg::current))
 
     init { scope.launch(io) { trips.all() } }      // parse the history once, off the UI thread

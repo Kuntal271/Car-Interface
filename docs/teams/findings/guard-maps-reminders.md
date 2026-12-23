@@ -8,7 +8,7 @@ unit or a phone.
 
 | # | harm | what was wrong | now |
 |---|---|---|---|
-| R-1 | HIGH | `reminders.tsv` was rewritten on the main thread at every 15 s look (5,760 times a day), also with no reminder set, and not through a temporary file: an engine cut in the middle could lose every reminder | written only when something changed, whole or not at all |
+| R-1 | HIGH | `reminders.tsv` was rewritten on the main thread at every 15 s look (5,760 times a day), also with no reminder set, and not through a temporary file: an engine cut in the middle could lose every reminder | written only when something changed, whole or not at all. Team meg fixed this and R-3 at the same time; theirs is kept, as it also writes off the main thread |
 | R-2 | HIGH | Deleting an area while it downloads could crash Cockpit: MapLibre still delivers a status it had queued, and `area()` took the first of an empty list. Read in MapLibre's code; **no test**, as it needs the native library | a status for a deleted area is dropped |
 | R-3 | MEDIUM | With the storage full, a due reminder was said again every 15 s, without end | said once |
 | R-4 | MEDIUM | The new HTTP client asked for 5 map tiles at once where MapLibre's own asks for 20: the map being drawn was slowed too, not only downloads | 20 again |
@@ -29,8 +29,8 @@ unit or a phone.
    files could see roughly which area it was. To be checked on a device.
 4. **LOW: "save a copy" leaves out reminders and drive times.** Right for privacy. A driver moving to a new unit loses open reminders
    without being told: one line on that page would do.
-5. **LOW: setting a reminder waits for the disk on the main thread.** It must, to say truthfully whether it was kept. Rare: once a
-   reminder.
+5. **LOW: setting or cancelling a reminder waits for the disk** on the main thread. It must, to say truthfully whether it was kept.
+   With the storage full, a cancelled reminder comes back, and she has said "Cancelled".
 
 ## Looked at and fine
 

@@ -1,6 +1,6 @@
 # Everyday drive: what a week with the app turned up
 
-Rounds 1 and 2, 22 Dec, on the lead branch at `f52e47a`; round 3 at `11cbb6b`. Every numbered finding has a test that failed for that reason when it was written, run through the real
+Rounds 1 and 2, 22 Dec, on the lead branch at `f52e47a`; round 3 at `11cbb6b`; round 4 at `23a8789`. Every numbered finding has a test that failed for that reason when it was written, run through the real
 MainActivity unless it says otherwise. Round 3 says which are fixed since. Nothing here has run on the head unit, on the S24 or with a real adapter.
 
 - Round 1 findings: `daily/DriveWeekTest` (14) and `daily/DriveWeekMusicTest` (4), all 18 failing then.
@@ -135,6 +135,50 @@ clock, joined the way `CockpitCore` joins them). Ranked by how much they hurt.
 - By the code, while the "Hey Meg" model downloads, Home counts it as a thing to set up and Ready to drive does not.
 - **Hearing**: the row shows and says "Best needs an ElevenLabs key in the build", which is true of the test build. Best itself was not tried.
 
+## Round 4: reminders, stops, kept areas, traffic and learned times on one day
+
+23 Dec, on `23a8789`. The daily package and the round 3 rules ran first: 192 tests, none failing. So 12 and 24 to 33 are fixed as far
+as their tests show. The new tests are `source/DriveWeekFourRulesTest` (12: 9 failing, 3 controls) and `daily/DriveWeekFourTest` (12: 7
+failing, 5 controls), the second also at the S24's window (`DriveWeekFourPhoneTest`, the same 7 failing).
+
+### New findings, by how much they hurt
+
+| # | Team | Journey step | Expected | What happened | Cause | Test |
+|---|---|---|---|---|---|---|
+| 34 | maps, with media | A route on a unit with no text-to-speech engine, or one that fails to start. Both | The direction is not heard; everything else is | The first direction counts as "speaking" for ever. Meg's sentences wait behind it, the audio focus stays held (so the music stays lowered), and by the code the speed and break reminders stay quiet too. Not new, but now it takes the reminders with it | `source/NavVoice.kt:131`: when the engine fails, the waiting line is dropped and the arbiter is never told it is done | `aDirectionThatCannotBeSaidDoesNotSilenceMegAndTheMusic` |
+| 35 | meg | "Remind me to call Rahul" comes due about 100 m before a turn on our map. Both | It waits until the turn is done | Said over the turn | `voice/android/MegController.kt:218`: "free" is only no talk and no call; no turn, ours or Google's, is asked about | `aReminderWaitsForTheTurnOnOurMap`, `...InLite` |
+| 36 | car | Over the chosen speed, close to a turn on our map, directions muted. Seen in Lite, the same code in both | It waits, as it does near a Google Maps turn | "You're over 60." With the directions on, only the 10 s after a spoken one are quiet. By the code the break reminder does the same | `CockpitViewModel.kt:118`: `turnNear` reads Google Maps' notification only, never `OpenNav` | `overTheSpeedWaitsForTheTurnOnOurMap` |
+| 37 | meg | A reminder is set for later. Both | The file is written when the list changes | The whole file is written again every 15 s, on the main thread, and not through a temporary file. An engine cut in the middle of a write can leave it cut short; that loss was not reproduced | `voice/android/MegReminders.kt:105` tidies at every look and `:42` always writes. `TextFiles.write`, which drive times use, is the safe way | `aReminderForLaterIsNotWrittenAgainEveryFifteenSeconds` |
+| 38 | home, with maps | The evening commute: 40 min for the router's 20, twelve red lights of a minute each, no stop. Both | Learned from: this is the delay the feature is for | Thrown away. Over 10 min, or a quarter of the drive, standing still in all is taken for a tea stop, so mostly the easy evenings are learned and the time stays too hopeful | `source/TripLog.kt:42` adds up every standstill; `data/DriveTimes.kt:56` judges the sum. The longest single one would tell a stop from traffic. `DriveTimesTest` fixes the rule for one long stop, which can stay | `aDriveThroughRedLightsIsLearnedFrom` |
+| 39 | meg | The unit stood for a day; "what are my reminders?", then Meg's notes page. Both | "Missed", with its day | She says "8:10 pm in -1 days, call Rahul". The page says it is "said while Cockpit is open, or when it next starts", which will not happen | `voice/core/ReminderTalk.kt:313` has no past; `ui/screens/MegSettings.kt:290` never looks at `missed` | `aMissedReminderIsReadOutAsMissed`, `theNotesPageSaysAReminderWasMissed` |
+| 40 | maps | Engine off with a petrol stop on the way; the unit wakes with its clock not set, and starts once more with it right. Both | The drive and its stop | The drive is kept, on purpose. The stop is gone | `source/OpenNav.kt:107`: with nothing resumed, the empty list is written over the stored stops | `aStartWithTheClockNotSetKeepsTheStopsWithTheDestination` |
+| 41 | maps | A kept area "Paused: waiting for Wi-Fi", on mobile data, tap Resume. Both | The size and a yes first, as "Keep this area" does | It downloads at once on mobile data | `data/OfflineKeeper.kt:78` resumes whatever the connection | `resumeOnMobileDataAsksFirst` |
+| 42 | maps | "Add a petrol pump", then "coffee" before the first route is there. Both | Two answers | Both stops are on the list; the first is never answered, so whoever waits for it waits on. If the route then fails, by the code only the second comes off | `source/TripStops.kt:55`: one `pending`, written over | `twoStopsAskedForQuicklyAreBothAnswered` |
+| 43 | maps | A stop taken off while its route is still coming. Matters more with the touch part. Both | No word of it, or "removed" | "Added", for a stop that is not on the route | `source/TripStops.kt:61`: `remove` leaves `pending` | `aStopTakenOffBeforeItsRouteCameIsNotSaidToBeAdded` |
+| 44 | car | The break said at 2 h, a petrol stop with the unit off for a few minutes at 2 h 10. Both | The next at 4 h | "Two hours of driving" again as soon as the car moves | `data/DriveReminders.kt:84`: the time is carried over a restart, what was said is not | `theBreakSaidBeforeAPetrolStopIsNotSaidAgainAfterIt` |
+| 45 | maps | A download stopped by a full storage; room is made; Settings > Maps. Both | Resume | Only Delete. By the code a restart does pick it up | `ui/screens/OfflineMapsUi.kt:135`: Resume for Paused and Failed only | `anAreaStoppedByAFullStorageCanGoOn` |
+| 46 | maps | Six areas kept. Both | All can be seen and deleted, or "1 more" | The sixth is not shown and nothing says so | `ui/screens/OfflineMapsUi.kt:98` | `everyKeptAreaCanBeSeenAndDeleted` |
+| 47 | meg | A reminder for the day after tomorrow on the notes page. Both | Its day | Only "8:12 pm", as if today | `ui/screens/MegSettings.kt:290` | `theNotesPageSaysWhichDay` |
+
+"Both" is by the code unless the test's name says Lite: the rule tests know no build, and the pages were tested in the full app.
+
+### What passed
+
+- Engine off with a reminder, a petrol stop and a download pending, on again: the reminder is said with the time it was for, the stop is
+  still on the list and the download goes on. Full app and Lite, unit and S24. The three were put in their stores, with a fake map store.
+- A reminder due in a call waits and is said once after it. A reminder and "over your speed" far from a turn are said.
+- An area paused for Wi-Fi goes on by itself on Wi-Fi.
+
+### Seen or read, without a test
+
+- With a reminder and no note, the notes page still says "Nothing yet" under the reminder.
+- The traffic button is a bare globe; its words are only in the description for screen readers.
+- By the code, "in 20 minutes" said while the unit's clock still reads 1970 counts as missed, unsaid, once the clock is right.
+- By the code, "You have reached the stop" (`StopNote.Reached`) is set but nothing shows or says it yet. The touch part may bring it.
+- Pictures looked at: notes, Maps, Driving, the "Keep this area" question, guiding with "from your drives", day and night, unit and S24. No
+  text ran out of its box; a long reminder ends in dots. The pictures never caught the reminder card itself.
+- Not tried: Google's traffic beside a guided drive with a reminder due, a real download, a real speech engine, the stops' touch part.
+
 ## What was walked, and what was not
 
 - Pictures looked at: Home, the quick panel, the split screen (idle, guiding, in a tunnel), Trips, Media, Service / Diagnostics, Standby,
@@ -146,4 +190,4 @@ clock, joined the way `CockpitCore` joins them). Ranked by how much they hurt.
 - Read in the code only: the trip through a power cut (`TripCheckpointTest` has that).
 - Not walked: Android's own permission dialogs (a test only sees that they were asked for), a real Bluetooth link, the commute by voice in Lite.
 
-Next round: the fixes for 12 and 24 to 33.
+Next round: the fixes for 34 to 47, and the stops by touch.

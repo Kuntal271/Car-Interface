@@ -287,7 +287,11 @@ private fun ReminderRows(open: List<dev.kuntal.cockpit.voice.core.Reminder>, boo
         val y = NOTES_Y + 68 + ROW_H * i
         Box(Modifier.at(X, y).size(708.dp, 64.dp).background(p.s2, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)))
         Txt("Reminder: " + (rem.text ?: "it's time"), 19, 24, p.text, Modifier.at(X + 18, y + 9).width(560.dp), weight = FontWeight.SemiBold, maxLines = 1)
-        Txt("${r.clock(rem.atMs, zone)} · said while Cockpit is open, or when it next starts", 17, 20, p.dim, Modifier.at(X + 18, y + 36), maxLines = 1)
+        // a missed one is no promise (qa-drive 39); every row says its day (47)
+        val now = System.currentTimeMillis()
+        val sub = if (rem.missed) "Missed: it was for ${r.at(rem.atMs, now, zone)}"
+            else "${r.at(rem.atMs, now, zone)} · said while Cockpit is open, or when it next starts"
+        Txt(sub, 17, 20, p.dim, Modifier.at(X + 18, y + 36), maxLines = 1)
         Box(Modifier.at(X + 644, y).size(64.dp).tap { book.remove(listOf(rem.id)) }, contentAlignment = Alignment.Center) {
             Icon(Ic.Close, 22, p.dim)
         }
