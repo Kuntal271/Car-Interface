@@ -79,8 +79,9 @@ fun RadioDemoScreen(onOpenReal: () -> Unit, onNotice: (String) -> Unit) {
             StatusTag(if (radio.stereo) "Stereo" else "Mono")
             StatusTag("RDS")
         }
-        Icon(Ic.Signal, 24, p.cyan, Modifier.at(985, 92))
-        Txt(if (radio.signalDb >= 30) "Strong" else "Weak", 19, 21, p.text, Modifier.at(1018, 94))
+        // 20 px further left than the design put them: "Strong" ran into "48 dBµV" (right-aligned at 1144) when text runs larger
+        Icon(Ic.Signal, 24, p.cyan, Modifier.at(965, 92))
+        Txt(if (radio.signalDb >= 30) "Strong" else "Weak", 19, 21, p.text, Modifier.at(998, 94))
         BaselineRow(1144, 114, gap = 4, alignEnd = true) { Txt("${radio.signalDb}", 24, 29, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true); Txt("dB\u00B5V", 18, 22, p.dim, family = cond) }
 
         // 100 MHz and up has a fifth glyph: at 210 sp "104.0" was 443 px wide and ran under the station name at x 414

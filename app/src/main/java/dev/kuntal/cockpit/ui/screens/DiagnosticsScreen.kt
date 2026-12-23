@@ -174,8 +174,14 @@ fun DiagnosticsScreen(
         }
         val (typeT, protoT, srcT) = describe(st)
         Kv(0, typeT); Kv(1, protoT)
-        LiveTxt({ state.value.sample?.let { s -> listOf(s.rpm, s.speedKmh, s.coolantC, s.intakeC, s.ambientC, s.oilC, s.mapKpa, s.baroKpa, s.throttlePct, s.loadPct, s.fuelPct, s.batteryV).count { it != null }.toString() } ?: Fmt.DASH }, 20, 24, p.text, Modifier.at(176, 300).width(176.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
-        LiveTxt({ rate.text() }, 20, 24, p.text, Modifier.at(176, 350).width(176.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
+        val pids = {
+            state.value.sample?.let { s ->
+                listOf(s.rpm, s.speedKmh, s.coolantC, s.intakeC, s.ambientC, s.oilC, s.mapKpa, s.baroKpa, s.throttlePct, s.loadPct, s.fuelPct, s.batteryV)
+                    .count { it != null }.toString()
+            } ?: Fmt.DASH
+        }
+        LiveTxt(pids, 20, 24, p.text, Modifier.at(150, 300).width(202.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
+        LiveTxt({ rate.text() }, 20, 24, p.text, Modifier.at(150, 350).width(202.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
         Kv(4, srcT)
 
         // summary
@@ -213,7 +219,7 @@ private enum class DiagPanel { Live, Faults, Service }
 @Composable
 private fun Kv(i: Int, v: String) {
     val p = LocalPalette.current
-    Txt(v, 20, 24, p.text, Modifier.at(176, 200 + 50 * i + if (i == 4) 1 else 0).width(176.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
+    Txt(v, 20, 24, p.text, Modifier.at(150, 200 + 50 * i + if (i == 4) 1 else 0).width(202.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
 }
 
 private fun describe(s: Settings): Triple<String, String, String> = when (s.source) {
