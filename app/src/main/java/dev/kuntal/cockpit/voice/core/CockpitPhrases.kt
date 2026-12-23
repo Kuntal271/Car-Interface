@@ -22,10 +22,10 @@ object CockpitPhrases {
     private val DOWN = CockpitAct.Brightness(step = -STEP)
 
     private val BRIGHTNESS: List<WordRule<CockpitAct>> = listOf(
-        WordRule(CockpitAct.BrightnessAuto, "auto automatic adaptive", "brightness", also = "$ON $SCREEN"),
+        WordRule(CockpitAct.BrightnessAuto, "auto automatic adaptive", "brightness", also = "$ON $SCREEN let be"),
         WordRule(CockpitAct.Brightness(MAX), "max maximum full fully poori puri brightest", "$BR bright brightest", also = "up $SCREEN at"),
         WordRule(CockpitAct.Brightness(MAX), "sabse", "zyada tez", BR, also = SCREEN),
-        WordRule(CockpitAct.Brightness(MIN), "min minimum lowest sabse fully", BR, also = "kam down $SCREEN at"),
+        WordRule(CockpitAct.Brightness(MIN), "min minimum lowest sabse fully right dum", BR, also = "kam down $SCREEN at ek"),
         WordRule(CockpitAct.Brightness(HALF), "half aadhi aadha medium", BR, also = "$SCREEN at"),
         // what is wrong with it, instead of what to do: "screen zyada chamak rahi hai", "the screen is too dark"
         WordRule(UP, "cantsee", also = "$SCREEN $BR i is too dark dim bright brighter raha rahi hai badhao up kuch"),
@@ -35,7 +35,7 @@ object CockpitPhrases {
         WordRule(DOWN, "less kam dim dimmer decrease reduce lower ghatao ghata halka halki", "$SCREEN $BR bright", also = "karke"),
         WordRule(DOWN, "down", BR, also = SCREEN),
         WordRule(DOWN, "dim dimmer"),
-        WordRule(UP, "bright brighter brighten badhao badha increase raise zyada tez higher boost", "$SCREEN $BR", also = "up"),
+        WordRule(UP, "bright brighter brighten badhao badha increase raise zyada tez higher boost bump", "$SCREEN $BR", also = "up"),
         WordRule(UP, "up", BR, also = SCREEN),
         WordRule(UP, "brighter brighten"),
     )
@@ -115,7 +115,7 @@ object CockpitPhrases {
     }
 
     private val BESIDE_LEVEL = WordRule.words("$BR $SCREEN the my to at on level percent per cent set put make keep change turn " +
-        "ko ki pe par kar karo do kardo rakho kijiye")
+        "ko ki pe par kar karo do kardo rakho kijiye le jao")
 
     /** "40", "forty", "seventy five", "pachas": 0 to 100; null when it is no number. */
     private fun percent(w: List<String>): Int? {

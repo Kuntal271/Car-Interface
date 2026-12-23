@@ -5,19 +5,21 @@ package dev.kuntal.cockpit.voice.core
  * and what is left once the small words are gone says what: this, everything, a part of the cockpit, or an app's name.
  */
 object ClosePhrases {
-    private val CLOSE = WordRule.words("close exit quit shut kill hide minimise minimize dismiss leave end band bandh hatao hata uda")
+    private val CLOSE = WordRule.words("close exit quit shut kill hide minimise minimize dismiss leave end band bandh hatao hata uda bas finished")
     /** Said of lights, a fan or a setting as well as of an app: only an app of that very name. */
     private val MAYBE = WordRule.words("off stop")
     /** "Get out of YouTube", "is app se bahar aao". */
     private val OUT = WordRule.words("bahar out rid")
     private val BESIDE = WordRule.words(
         "the my down up of from se ko get aao niklo nikalo nikal jao come rid out turn switch please karo kar kardo do de dena dijiye kijiye karna " +
-            "app application window thing now abhi thoda just anymore zara yaar na",
+            "app application window thing now abhi thoda just anymore zara yaar na ab i m am with could can you s",
     )
 
     private val BACK: List<WordRule<Unit>> = listOf(
-        WordRule(Unit, "back peeche piche wapas vapas wapis", also = "take one step screen page button press hit chalo le"),
-        WordRule(Unit, "previous last pichli pichla pichle", "screen page", also = "return show dikhao one"),
+        WordRule(Unit, "back peeche piche wapas vapas wapis", also = "take one step screen page button press hit chalo le ek get me where i was " +
+            "jahan the tha wahin jao undo that"),
+        WordRule(Unit, "previous last pichli pichla pichle pehle pehli", "screen page", also = "return show dikhao one kholo khol open lao wali wala"),
+        WordRule(Unit, "return", also = "go screen"),
     )
 
     private val THIS = WordRule.words("it this that yeh ye is isko ise isse usko popup floating small mini player miniplayer picture pip video current open " +
@@ -37,7 +39,7 @@ object ClosePhrases {
     /** Another command, another sentence, or a part of one. */
     private val OTHER = WordRule.words(
         "play navigate find search text tell remember open who what want doesn't and then aur phir or while when at because baje shop bank mall road " +
-            "raasta friend me here kab hogi hoga dukaan phone to for lagao bajao chalo karke chat apps aid wake",
+            "raasta friend me here kab hogi hoga dukaan phone to for lagao bajao sunao chalo karke chat apps aid wake",
     )
     private const val MAX_NAME = 3
 
@@ -52,10 +54,24 @@ object ClosePhrases {
         val sure = w.any { it in CLOSE } || (w.any { it in OUT } && w.any { it in GOING })
         if (!sure && w.none { it in MAYBE }) return null
         val what = w.filter { it !in CLOSE && it !in MAYBE && it !in BESIDE }
-        return if (what.isEmpty()) bare(w) else of(what, exact = !sure)
+        return if (what.isEmpty()) bare(w) else both(what, sure) ?: of(what, exact = !sure)
     }
 
     private val GOING = WordRule.words("get come aao niklo nikalo nikal jao")
+    private val AND = WordRule.words("and aur")
+
+    /** "YouTube aur Spotify dono band karo": two apps by name, each closed (team meg). */
+    private fun both(what: List<String>, sure: Boolean): MegCommand? {
+        if (!sure || what.none { it in AND }) return null
+        val names = what.filter { it !in EVERY }.joinToString(" ").split(" and ", " aur ").map { it.trim() }
+        return if (names.size == 2 && names.all(::appName)) MegCommand.Multi(names.map { MegCommand.Close(CloseWhat.App(it)) }) else null
+    }
+
+    /** A plain name of an app: no part of the car, no other command, no "this". */
+    private fun appName(n: String): Boolean {
+        val w = n.split(' ').filter { it.isNotEmpty() }
+        return w.isNotEmpty() && w.none { it in OTHER || it in AND || it in CAR || it in THIS }
+    }
 
     /** "Close the app", "app band karo", "band karo": what is in front. "Turn off" alone is not enough, and "window" may be the car's. */
     private fun bare(w: List<String>): MegCommand? = if ("app" in w || "application" in w) MegCommand.Close(CloseWhat.This) else null
