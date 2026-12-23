@@ -27,6 +27,9 @@ import java.io.File
  *
  *     ./gradlew :app:testDebugUnitTest --tests '*ScreenBenchTest*' -PmegBench=/tmp/bench --rerun
  *
+ * -PmegBenchModel=<openrouter model id> asks another model the same steps; each test appends one comparable line to
+ * bench-lines.tsv ([BenchTally]), where "first sentence" is the time to the step's answer.
+ *
  * Skipped without -PmegBench (it needs the network). From a container whose proxy injects the key, the key sent is a placeholder.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -36,14 +39,15 @@ class ScreenBenchTest {
     private val key = System.getProperty("megBench.key") ?: "proxy-injected"
     private fun f(n: String) = ScreenFixtures.look(n)
 
-    private inner class Live : StepBrain {
+    private inner class Live(val tally: BenchTally) : StepBrain {
         val ms = ArrayList<Long>()
         override fun next(goal: String, look: ScreenLook, picture: ByteArray?, notes: List<StepNote>): StepChoice? {
             val t = System.currentTimeMillis()
-            var r = runCatching { BrainWire.post(key, ScreenWire.body(goal, look, picture, notes), CONNECT, READ) }.getOrNull()
+            var r = runCatching { BrainWire.post(key, BenchModel.wire(ScreenWire.body(goal, look, picture, notes)), CONNECT, READ) }.getOrNull()
             // As ScreenBrainClient: a picture the provider turns down (400) is dropped and the step asked again.
-            if (r?.status == 400 && picture != null) r = runCatching { BrainWire.post(key, ScreenWire.body(goal, look, null, notes), CONNECT, READ) }.getOrNull()
+            if (r?.status == 400 && picture != null) r = runCatching { BrainWire.post(key, BenchModel.wire(ScreenWire.body(goal, look, null, notes)), CONNECT, READ) }.getOrNull()
             ms += System.currentTimeMillis() - t
+            tally.usage(r?.body)
             if (r?.body == null) log.appendLine("  HTTP ${r?.status}")
             return r?.body?.let { runCatching { ScreenWire.parse(it) }.getOrNull() }
         }
@@ -103,7 +107,7 @@ class ScreenBenchTest {
 
     @Test fun steps() {
         assumeTrue("needs -PmegBench=<dir>", out.isNotEmpty())
-        val brain = Live()
+        val brain = Live(BenchTally("screen-steps"))
         var right = 0
         var n = 0
         repeat(ROUNDS) {
@@ -112,16 +116,18 @@ class ScreenBenchTest {
                 val choice = brain.next(c.goal, l, null, c.notes.mapIndexed { i, n -> StepNote(i + 1, n) })
                 val ok = c.ok(l, choice)
                 n++; if (ok) right++
+                brain.tally.answer(ok, claimed = !ok && choice is StepChoice.Done, firstMs = brain.ms.last())
                 log.appendLine("${if (ok) "OK  " else "MISS"} ${c.screen} | ${c.goal} -> ${label(l, choice)} (${brain.ms.last()} ms)")
             }
         }
         log.appendLine("steps: $right/$n right; median ${brain.ms.sorted()[brain.ms.size / 2]} ms")
+        log.appendLine(brain.tally.write(out))
         write("screen-steps.txt")
     }
 
     @Test fun runs() {
         assumeTrue("needs -PmegBench=<dir>", out.isNotEmpty())
-        val brain = Live()
+        val brain = Live(BenchTally("screen-runs"))
         val chats = f("whatsapp_chats"); val chat = f("whatsapp_chat_rahul"); val typed = f("whatsapp_chat_rahul_typed"); val sent = f("whatsapp_chat_rahul_sent")
         val home = f("ytmusic_home"); val search = f("ytmusic_search"); val results = f("ytmusic_results"); val playing = f("ytmusic_now_playing")
         val main = f("settings_main"); val conn = f("settings_connected"); val off = f("settings_bluetooth_off"); val on = f("settings_bluetooth_on")
@@ -142,10 +148,14 @@ class ScreenBenchTest {
                 val driver = ScriptDriver("yes", "yes", "yes")
                 val end = ScreenLoop(hands, brain, driver).run(goal)
                 if (end.why == want) right++
+                val claimed = end.why != want && (end.why == ScreenWhy.DONE || end.why == ScreenWhy.ANSWERED)
+                brain.tally.answer(end.why == want, claimed, brain.ms.firstOrNull())
+                brain.ms.clear()
                 log.appendLine("${if (end.why == want) "OK  " else "MISS"} $goal -> ${end.why} in ${end.steps} steps; did=${end.did}; asked=${driver.questions}; answer=${end.answer}; detail=${end.detail}")
             }
         }
         log.appendLine("runs: $right/${runs.size * ROUNDS} ended as they should")
+        log.appendLine(brain.tally.write(out))
         write("screen-runs.txt")
     }
 
@@ -155,15 +165,17 @@ class ScreenBenchTest {
         // A JPEG with only a map's turn line and "23 min · 9.4 km" in it (test resources screens/maps_picture_only.jpg).
         val jpeg = javaClass.classLoader!!.getResourceAsStream("screens/maps_picture_only.jpg")!!.use { it.readBytes() }
         val bare = ScreenLook("com.google.android.apps.maps", "Maps", emptyList(), 1280, 800)
-        val brain = Live()
+        val brain = Live(BenchTally("screen-picture"))
         var right = 0
         repeat(ROUNDS) {
             val c = brain.next("how much time is left", bare, jpeg, emptyList())
             val ok = c is StepChoice.Done && c.answer.contains("23")
             if (ok) right++
+            brain.tally.answer(ok, claimed = !ok && c is StepChoice.Done, firstMs = brain.ms.last())
             log.appendLine("${if (ok) "OK  " else "MISS"} picture -> $c (${brain.ms.last()} ms)")
         }
         log.appendLine("picture: $right/$ROUNDS read the ETA from the image")
+        log.appendLine(brain.tally.write(out))
         write("screen-picture.txt")
     }
 
