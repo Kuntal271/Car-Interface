@@ -172,6 +172,17 @@ class VehicleHub(
      */
     @Volatile var resumedDriveMs: Long? = null
         private set
+
+    /** With [resumedDriveMs]: the driving time at which the break reminder had last been said in it (0: not said). */
+    @Volatile var resumedBreakSaidMs: Long = 0L
+        private set
+
+    @Volatile private var breakKept = 0L
+
+    /** The break reminder was said at this driving time (ms) of the drive now open (0: not): kept in the checkpoint, written at once. */
+    var breakSaidMs: Long
+        get() = breakKept
+        set(ms) { breakKept = ms; checkpointNow() }
     // Before [restored]: that starts on another thread at once, and could set it before the constructor got here (a crash at start).
     private val opened = MutableStateFlow(false)
     private val restored: Deferred<Unit> = scope.async(io) { restore() }
@@ -283,7 +294,7 @@ class VehicleHub(
         // Only the carried part, nothing driven on: its time stays the time it was saved, so ten minutes means ten minutes however
         // often the app is started again.
         val at = if (live == null && open != null) carrySavedMs else now
-        store.write(TripCheckpoint(at, a?.first ?: settings.value.sourceKey, a?.second ?: TripState(), open, keep))
+        store.write(TripCheckpoint(at, a?.first ?: settings.value.sourceKey, a?.second ?: TripState(), open, keep, breakKept))
     }
 
     /**
@@ -303,6 +314,7 @@ class VehicleHub(
         if (recent) {
             carry = open; carrySavedMs = c.savedWallMs; carryJoined = false; opened.value = true
             resumedDriveMs = (open.endMs - open.startMs).coerceAtLeast(0L)
+            resumedBreakSaidMs = c.breakSaidMs; breakKept = c.breakSaidMs
         }
         else {
             trips.add(open); checkpoints.write(c.copy(open = null, closed = null))

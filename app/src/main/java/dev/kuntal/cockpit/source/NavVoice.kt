@@ -42,6 +42,10 @@ class NavVoice(
     private val _muted = MutableStateFlow(read())
     val muted: StateFlow<Boolean> = _muted
 
+    /** The navigator's [dev.kuntal.cockpit.data.ArrivalTime], so the time said matches the time shown. */
+    var arrival: dev.kuntal.cockpit.data.ArrivalTime = dev.kuntal.cockpit.data.ArrivalTime.ROUTER
+        set(v) { field = v; prompts.arrival = { s -> v.shown(s, System.currentTimeMillis()) } }
+
     fun on(state: NavState) {
         val line = prompts.on(state, speedMps(), miles()) ?: return
         val step = prompts.step

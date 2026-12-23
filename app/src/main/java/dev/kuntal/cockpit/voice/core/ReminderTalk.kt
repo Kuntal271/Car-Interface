@@ -373,7 +373,7 @@ class ReminderReplies(private val lang: Lang) {
     }
 
     fun list(open: List<Reminder>, nowMs: Long, zone: String): String = open.joinToString(" ", prefix = t("Your reminders: ", "Aapke reminders: ")) {
-        "${clock(it.atMs, zone)}${day(it.atMs, nowMs, zone)}${it.text?.let { s -> ", $s" } ?: ""}."
+        "${clock(it.atMs, zone)}${day(it.atMs, nowMs, zone)}${it.text?.let { s -> ", $s" }.orEmpty()}."
     }
 
     private companion object {

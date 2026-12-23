@@ -53,8 +53,8 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
             playing = { h?.playingFacts() },
             carData = s.carData,
             lastRecord = { fill -> h?.lastRecord?.invoke(fill) },
-            reminders = { ReminderBook.get(ctx).all() },
             keepArea = { h?.keepArea?.invoke() },
+            reminders = { ReminderBook.get(ctx).all() },
         )
     }
 

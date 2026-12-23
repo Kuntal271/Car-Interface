@@ -79,6 +79,32 @@ class DriveRemindersTest {
         assertEquals(listOf("Two hours of driving. A chai stop would do you good."), said)
     }
 
+    /** The lead's case: said at 2 h, the engine off 5 min at a petrol pump, on again: silent until 4 h, in one process or across a restart. */
+    @Test fun aPetrolStopDoesNotRepeatTheBreak() {
+        run(2 * 3600 + 30, 60.0)
+        assertEquals(1, said.size)
+        run(5 * 60, null)                                                           // engine off: the adapter is silent
+        run(2 * 3600 - 6 * 60, 60.0)
+        assertEquals("same process: silent until 4 h", 1, said.size)
+
+        val again = DriveReminders().apply { resume(2 * 3600_000L + 30_000, breakSaidAtMs = 2 * 3600_000L + 1_000) }
+        var t2 = 0L; val said2 = mutableListOf<String>()
+        fun drive(sec: Int) = repeat(sec) { t2 += 1_000; again.tick(t2, 60.0, 100, 2, false, SpeedUnit.KMH)?.let { said2 += it.says } }
+        drive(2 * 3600 - 60)
+        assertEquals("restarted at the pump: silent until 4 h", emptyList<String>(), said2)
+        drive(120)
+        assertEquals(listOf("Four hours of driving. A chai stop would do you good."), said2)
+    }
+
+    @Test fun afterARestartItIsNotTheGreeting() {
+        r.resume(2 * 3600_000L + 60_000)                                            // past two hours, not said before the restart
+        run(30, 0.0); run(50, 60.0)
+        assertEquals("not within the car's first minute of moving", emptyList<String>(), said)
+        run(15, 60.0)
+        assertEquals(listOf("Two hours of driving. A chai stop would do you good."), said)
+        assertTrue(r.breakSaidAtMs > 2 * 3600_000L)
+    }
+
     @Test fun breakOffSaysNothing() {
         run(5 * 3600, 60.0, breakH = DrivingChoices.OFF)
         assertEquals(emptyList<String>(), said)

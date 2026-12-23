@@ -4,16 +4,19 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import dev.kuntal.cockpit.SettingsStore
+import dev.kuntal.cockpit.data.ArrivalTime
+import dev.kuntal.cockpit.data.DriveTimeBook
+import dev.kuntal.cockpit.data.DriveTimes
 import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.RouteWords
 import dev.kuntal.cockpit.data.SavedWords
+import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.voice.android.MegNavigator
 import dev.kuntal.cockpit.voice.core.MapMiss
 import dev.kuntal.cockpit.voice.core.Planner
-import dev.kuntal.cockpit.SettingsStore
-import dev.kuntal.cockpit.data.SpeedUnit
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +24,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.io.File
+import java.time.ZoneId
 
 /**
  * The split screen's map, GPS and navigation, one of each for the whole process: a drive under way survives the activity being
@@ -47,7 +52,11 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
     val voiceMuted: StateFlow<Boolean> = voice.muted
 
     init {
-        scope.launch { nav.state.collect { voice.on(it) } }
+        // Arrival times from the driver's own drives (DriveTimes), kept on the unit: before the first route, whatever screen asked for it
+        DriveTimeBook.useFile(File(app.filesDir, "drive-times.tsv"))
+        nav.arrival = ArrivalTime { s, nowMs -> DriveTimes.shown(s, nowMs, ZoneId.systemDefault(), DriveTimeBook.log.all()).seconds }
+        scope.launch { nav.finished.collect(DriveTimeBook::finished) }
+        scope.launch { nav.state.collect { voice.arrival = nav.arrival; voice.on(it) } }
     }
 
     fun toggleVoice() = voice.toggle()
@@ -128,7 +137,8 @@ class OpenMapsNavigator(
     private val nav = lazy(nav)
 
     override fun navigate(destination: String, stops: List<String>, answer: (Boolean) -> Unit): Boolean {
-        if (stops.isNotEmpty() || destination.isBlank()) return false
+        if (destination.isBlank()) return false
+        if (stops.isNotEmpty()) return withStops(destination, stops, answer)
         val n = nav.value
         val before = n.state.value
         // "take me home" with no Home saved here: nothing is searched, and she says where to save it ([miss])
@@ -149,6 +159,42 @@ class OpenMapsNavigator(
         show()
         return true
     }
+
+    /**
+     * A trip with stops (item 14). On a drive already guided, the newest stop is added to it: the route stays whatever comes of it, so
+     * the answer is true and [stopNote] says what happened. A new trip goes to the destination first, then through each stop in turn;
+     * Google Maps takes it only when our map has no route at all.
+     */
+    private fun withStops(destination: String, stops: List<String>, answer: (Boolean) -> Unit): Boolean {
+        val n = nav.value
+        val book = n.stops ?: return false
+        if (n.state.value is NavState.Guiding) {
+            book.add(stops.last()) { note -> stopNote = note; answer(true) }
+            show()
+            return true
+        }
+        return navigate(destination, emptyList()) { ok ->
+            if (ok) addEach(book, stops, 0) { answer(true) } else answer(false)
+        }
+    }
+
+    private fun addEach(book: dev.kuntal.cockpit.data.StopBook, stops: List<String>, i: Int, done: () -> Unit) {
+        if (i >= stops.size) return done()
+        book.add(stops[i]) { note -> stopNote = note; addEach(book, stops, i + 1, done) }
+    }
+
+    /** Takes the next stop ([next]) or the last one added off the route, which then goes on through the rest; false when none. */
+    override fun removeStop(next: Boolean): Boolean {
+        val book = nav.value.stops ?: return false       // the map's own navigation: after a restart it holds the stops kept
+        val n = book.list.value.size
+        if (n == 0) return false
+        book.remove(if (next) 0 else n - 1)
+        return true
+    }
+
+    /** What came of the last stop asked for: added with its minutes, reached, or why not (Meg's reply). */
+    override var stopNote: dev.kuntal.cockpit.data.StopNote? = null
+        private set
 
     /**
      * Why the last route to [destination] was not taken, when it is more than found or not: the place found but no route, or a saved
@@ -184,17 +230,17 @@ class OpenMapsNavigator(
     override val active: Boolean? get() = if (nav.isInitialized()) nav.value.state.value != NavState.Idle else null
 
     /** The route it is guiding, as Meg is told it: the next turn and the time and distance left ("12 min · 4.5 km"). */
-    override val guide: NavGuide? get() = if (nav.isInitialized()) guideOf(nav.value.state.value) else null
+    override val guide: NavGuide? get() = if (nav.isInitialized()) guideOf(nav.value.state.value, nav.value.arrival) else null
 }
 
 /** A guided route as a [NavGuide] (the same shape as Google Maps' notification), or null when nothing is being guided. */
-internal fun guideOf(state: NavState): NavGuide? {
+internal fun guideOf(state: NavState, arrival: ArrivalTime = ArrivalTime.ROUTER, nowMs: Long = System.currentTimeMillis()): NavGuide? {
     val g = state as? NavState.Guiding ?: return null
     val p = g.progress
     val step = p?.next ?: g.route.steps.firstOrNull()
     val instruction = step?.instruction?.takeIf { it.isNotBlank() } ?: "Head to ${g.route.to.name}"
     val leftM = p?.leftM ?: g.route.lengthM
-    val leftS = p?.leftS ?: g.route.durationS
+    val leftS = arrival.shown(p?.leftS ?: g.route.durationS, nowMs)
     return NavGuide(
         instruction = instruction,
         distance = p?.let { RouteWords.distance(it.toNextM) },
