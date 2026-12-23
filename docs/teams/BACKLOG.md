@@ -258,7 +258,7 @@ First made on 22 December with sources, which are in this file's history; update
 |---|---|---|---|
 | Hearing | ElevenLabs Scribe v3, the phone's own without internet | A wait of about 1.8 s after a sentence with a name | 30 |
 | Wake phrase | Vosk with a contest against common words, on the unit | Loud car: 9 of 30 made calls | Question 1, then a model trained for it |
-| Chat model | `tencent/hy4-flash` | Unknown: nothing newer tried | 15 |
+| Chat model | `tencent/hy4-flash` | None found: best or level with seven newer ones on 23 Dec (docs/VOICE.md) | Measure again in some months |
 | Her voice | ElevenLabs v4 Turbo | She cannot be interrupted by voice | 35 |
 | Maps, routing | MapLibre, OSRM; stops, kept areas, times from own drives | No jams on our map, no other way round one | 33, question 7 |
 | Music | Any player's session, search, thumbs, louder with speed | Silence at every start | 37 |
