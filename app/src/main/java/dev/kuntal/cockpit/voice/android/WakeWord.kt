@@ -132,7 +132,8 @@ class WakeWord(
             arm = WakeArm(enabled, changed = { phrases() != ids }, onChanged = { main.post { if (g == generation) { drop(); if (wanted) listen(m) } } }),
             recognizers = {
                 val rate = WakeMic.SAMPLE_RATE.toFloat()
-                reuse(m, grammar) ?: WakeRecognizers(quick = Recognizer(m, rate, grammar), full = Recognizer(m, rate), grammar = grammar)
+                reuse(m, grammar) ?:
+                    WakeRecognizers(quick = Recognizer(m, rate, grammar), full = Recognizer(m, rate).apply { setWords(true) }, grammar = grammar)
             },
             // Whatever the turn did not take of the microphone is let go: she may not listen at all (a call), or with the phone's recogniser.
             onHit = {

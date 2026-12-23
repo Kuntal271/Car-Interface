@@ -59,11 +59,12 @@ Transcribe (live, several languages at once) both look worth a test, and both ne
   live text on screen, and the one that finds them quiet for long enough is the sentence. This is the measured model, not an untested
   live one, and a lost answer costs nothing, as the next holds all of it. The price is that about 2.5 times the audio is paid for: around
   10 s for a command, about $0.001.
-- **`SentenceEnd`** decides when the sentence is over, by the silence since the last word (the loudness never drops over music): 0.7 s after
-  something that can only be a whole command ("next song"), 1.4 s after one that may go on, 2.2 s after a word or two that mean nothing yet,
+- **`SentenceEnd`** decides when the sentence is over, by the silence since the last word (the loudness never drops over music): 0.5 s after
+  a sure command, one the grammar has all of and that holds no name or free words ("next song", "go back", "navigate home"), never after a
+  single word; 1.4 s after one that may go on, 2.2 s after a word or two that mean nothing yet,
   3 s when it clearly stops half-way ("set the destination to"). No word at all for 6 s: nobody is talking to her.
 - **The first word is kept.** On a wake the microphone is not closed and opened again: the wake word hands it over still recording
-  (`MicBaton`), with the last 1.6 s it holds in memory, which is "Hey Meg" itself. `WakeTrim` takes the phrase off the text again.
+  (`MicBaton`), with what it holds in memory from the start of "Hey Meg" on (`WakeSpan`). `WakeTrim` takes the phrase off the text again.
 - **`BestEars`** picks: the cloud when the driver chose it, the build has the key, there is internet and today's hour of audio is not
   used up (`SpeechBudget`, about $0.27 a day at most); else the phone's own. Whether the service can be reached at all is known within
   0.3 s, while the microphone already records; if not, the phone listens. No first answer (at most about 4 s), two lost answers in a row, a refused key or no microphone: the phone's recogniser takes over the same
@@ -73,8 +74,11 @@ Transcribe (live, several languages at once) both look worth a test, and both ne
 
 ### What leaves the unit
 
-With "Best": the sound from the wake phrase to the end of the sentence, to ElevenLabs. It starts 1.6 s before the wake was confirmed, so up
-to about half a second of what was said right before "Hey Meg" can be in it. After a key, a tap or her own question it starts when she
+With "Best": the sound from the wake phrase to the end of the sentence, to ElevenLabs. Nothing is sent
+before the wake is confirmed. The sound then sent starts where the wake phrase starts, by the timed words of the recogniser on the unit
+(at most 0.1 s earlier). It starts at the phrase and not after it because the end is found up to 0.14 s late, which would clip "volume" in
+"Hey Meg volume up". A wake that recogniser did not write out itself (the phrase said twice) sends the last 1.6 s, which can hold up to about
+half a second of talk from before. After a key, a tap or her own question it starts when she
 listens. A wake by mistake sends up to 6 s of the cabin. The fixed hint list (`SpeechHints`) goes along; no contacts, apps or places
 visited. Nothing is written to a file on the unit. ElevenLabs may keep the audio under the account's terms; not keeping it is an
 enterprise option there.
@@ -91,6 +95,16 @@ enterprise option there.
   not from a phone on a mobile network in India.
 - Noise alone: no words made up, in 12 clips.
 
+Those runs were before sure commands ended sooner. That change was checked without new paid calls: `SentenceEndReplayTest` replays the
+answers and times recorded from the real service for 302 ordinary clips and 32 with a pause. Final text after the last word: sure commands
+(89 clips) 0.83 s in the middle, 1.39 s for 95 %; sentences with a name or free words (205) 1.77 s and 2.52 s. None was cut short. A first
+version was, by "Navigation", which is how the first second of "Navigate to Marathahalli" was heard: hence never after a single word.
+
+Where the wake phrase begins was checked on the unit's own recogniser (Vosk, run here) with 30 made voices saying "Hey Meg, ...". In quiet it
+wrote the phrase out for 17: its start within 0.04 s, its end 0.05 to 0.14 s late. **Under road noise and music at 10 dB it wrote it out
+for only 2 of 30, and at 3 dB for none.** That is one pass of the wake word on made voices, not a measurement of the whole, but it
+suggests that "Hey Meg" itself is what fails first in a loud car, before any of the above matters.
+
 ## Against the product manager's bar (BACKLOG item 0)
 
 | Asked | Now |
@@ -99,7 +113,7 @@ enterprise option there.
 | Both vendors' streaming models | **Not met:** see the top of this page |
 | Right: 95 % clean, 90 % at 10 dB, 80 % at 5 dB | Met on both sets (98 to 100, 100, and 95 to 96 at 3 dB), made voices only |
 | No language more than 5 points under the average | Met but for new Hinglish commands at 3 dB (80 against 95; 20 clips) and at -3 dB |
-| 1.0 s from the end of speech to the final text, 1.8 s for 95 % | **Not met:** 1.7 s, and 1.9 s for 90 %. 1.4 s of it is the wait for a driver who pauses, which the owner asked for. Sure commands wait half as long since that run |
+| 1.0 s from the end of speech to the final text, 1.8 s for 95 % | **Not met:** 1.7 s, and 1.9 s for 90 %. 1.4 s of it is the wait for a driver who pauses, which the owner asked for. **Sure commands since then: 0.83 s, and 1.4 s for 95 %**, worked out from recorded answers, see below |
 | First live words within 1.0 s of the first word | Not measured on its own; the first request goes out after 0.8 s and is answered in about 0.3 s |
 | First word kept, no request on "Phone", no contacts, daily cap, one more try with the kept audio | Built and tested with fakes |
 
