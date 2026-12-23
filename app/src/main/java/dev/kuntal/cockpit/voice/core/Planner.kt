@@ -154,6 +154,8 @@ data class PlanContext(
     val carData: Boolean = true,
     /** The stored settings now, read only for a setting or Home's layout asked about or changed by voice; null when unknown. */
     val settings: () -> dev.kuntal.cockpit.data.Settings? = { null },
+    /** The newest fill-up's ([fill]) or trip's id, or null: "delete my last trip" asks about this one (team meg). */
+    val lastRecord: (fill: Boolean) -> Long? = { null },
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -235,8 +237,11 @@ object Planner {
             // ---- team meg: every setting and Home's layout, worked out from the stored settings (PrefPlan, HomePlan) ----
             is MegCommand.SetPref -> PrefPlan.plan(cmd.key, cmd.option, ctx.settings(), ctx.lang)
             is MegCommand.AskPref -> PrefPlan.ask(cmd.key, ctx.settings(), ctx.lang)
+            is MegCommand.StepPref -> PrefPlan.step(cmd.key, cmd.by, ctx.settings(), ctx.lang)
             is MegCommand.EditHome -> HomePlan.plan(cmd, ctx.settings()?.home, ctx.carData, if (cmd.op == HomeOp.Reset) emptyList() else ctx.apps(), ctx.lang)
             MegCommand.Cancel, MegCommand.No -> Outcome.Close
+            // Her last words live in the controller, which answers this before planning; here (a chat's own act) there is nothing to add.
+            MegCommand.SayAgain -> Outcome.Pass(r.notSure())
             // "Yes", "the second one" with no question asked: most likely an answer to something she said in the chat.
             MegCommand.Yes, is MegCommand.Pick -> Outcome.Pass(r.notSure())
             // Screen control runs outside the planner (MegScreen); planned, there is no screen to work.
@@ -257,7 +262,7 @@ object Planner {
     fun answer(q: Question, text: String, ctx: PlanContext): Outcome {
         val r = Replies(ctx.lang)
         val a = LocalGrammar.parseAnswer(text)
-        if (a == MegCommand.Cancel || a == MegCommand.No) return Outcome.Say(r.okayLeftIt())
+        if (Answers.turnsDown(q, a, text)) return Outcome.Say(r.okayLeftIt())
         return when (q) {
             is Question.PickContact -> pickContact(q, a, text, ctx, r)
             is Question.PickNumber -> pickNumber(q, a, text, ctx, r)
@@ -274,7 +279,7 @@ object Planner {
     }
 
     private fun pickContact(q: Question.PickContact, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
-        val pick = (a as? MegCommand.Pick)?.index?.let { q.contacts.getOrNull(it) }
+        val pick = (a as? MegCommand.Pick)?.index?.let { q.contacts.getOrNull(it) } ?: Answers.corrected(q, text)
             ?: ContactMatch.match(text, q.contacts).singleOrNull()
             ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
         return if (q.message != null) Compound.text(pick, q.message, r) else dial(pick, r)

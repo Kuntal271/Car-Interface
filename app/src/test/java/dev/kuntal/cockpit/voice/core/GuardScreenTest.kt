@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.voice.core
 
 import dev.kuntal.cockpit.data.AppEntry
+import dev.kuntal.cockpit.data.ScreenBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -50,7 +51,10 @@ class GuardScreenTest {
             "Empty trash", "Discard", "Install", "Allow", "Accept", "Subscribe", "Donate", "Recharge", "Proceed", "Continue", "OK", "Yes",
             "Forward", "Share live location", "Start now", "Deactivate account", "Unfriend", "Cancel booking", "Cancel ride", "Request ride", "Transfer now",
         )
-        val open = labels.filterNot { l -> FinalActs.isFinal(ScreenAct.Tap(0), look(button(0, l))) }
+        // A dialog's plain "OK", "Yes", "Continue", "Proceed" asks when the dialog says what it does (the lead's call, 2026-12-22:
+        // with no written message, money, delete or account word in it, it passes): here, a dialog about deleting the chat.
+        val dialog = ScreenItem(1, ItemKind.TEXT, "Delete this chat? This cannot be undone.", Box(100, 100, 900, 200))
+        val open = labels.filterNot { l -> FinalActs.isFinal(ScreenAct.Tap(0), look(button(0, l), dialog)) }
         println("guard: not final: $open")
         assertTrue("tapped with no question: $open", open.isEmpty())
     }
@@ -105,5 +109,13 @@ class GuardScreenTest {
         val out = Planner.plan(ActForms.parse(listOf("call +1 900 555 0199")).single(), PlanContext(Lang.En))
         println("guard: act \"call +1 900 555 0199\" -> $out")
         assertFalse(out is Outcome.Done && out.effects.any { it is Effect.Call })
+    }
+
+    /** G-10: money apps the first run does not recognise. */
+    @Test fun `money apps are blocked on the first run`() {
+        val apps = listOf("CRED", "MobiKwik", "Groww", "Kite by Zerodha", "Navi", "slice", "PayPal", "Amazon Pay", "Canara ai1", "bob World", "Jupiter: Money", "Fi Money")
+        val missed = apps.filterNot { ScreenBlocking.looksLikeMoney(it) }
+        println("guard: not recognised as money: $missed")
+        assertTrue("$missed", missed.isEmpty())
     }
 }

@@ -41,6 +41,20 @@ class ScreenGateTest {
         }
     }
 
+    @Test fun `a dialog's plain OK or Continue passes when nothing in it is at stake, and asks when something is`() {
+        fun dialog(text: String, button: String) = look(ScreenItem(0, ItemKind.TEXT, text, Box(100, 100, 900, 200)),
+            ScreenItem(1, ItemKind.BUTTON, button, Box(700, 400, 900, 480), clickable = true))
+        for (b in listOf("OK", "Continue", "Got it", "Okay", "Proceed")) {
+            assertFalse(b, FinalActs.isFinal(ScreenAct.Tap(1), dialog("New features in this update: dark mode for maps.", b)))
+        }
+        for (t in listOf("Pay ₹250 to Rahul?", "Delete 3 messages?", "Sign out of your account?", "Send this message to the group?")) {
+            assertTrue(t, FinalActs.isFinal(ScreenAct.Tap(1), dialog(t, "OK")))
+        }
+        assertTrue("a permission is asked about", FinalActs.isFinal(ScreenAct.Tap(1), dialog("Allow Maps to access this device's location?", "Allow")))
+        val ok = ScreenItem(2, ItemKind.BUTTON, "OK", Box(700, 400, 900, 480), clickable = true)
+        assertTrue("beside a written message", FinalActs.isFinal(ScreenAct.Tap(2), look(field("running late"), ok)))
+    }
+
     @Test fun `a plain yes, in the words a driver uses, is still a yes`() {
         for (s in listOf("yes", "haan bhej do", "haan abhi bhejo", "yes send it now", "okay send", "ji haan", "theek hai bhej do", "go ahead")) {
             assertTrue(s, ScreenAnswers.yes(s))

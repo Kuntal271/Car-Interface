@@ -95,6 +95,12 @@ object YtmFixtures {
             applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = pkg; nonLocalizedLabel = label }
         }
         shadowOf(ctx.packageManager).installPackage(info)
+        // with its launcher entry, or no app counts it as installed (getLaunchIntentForPackage)
+        val main = android.content.ComponentName(pkg, "$pkg.Main")
+        shadowOf(ctx.packageManager).addActivityIfNotPresent(main)
+        shadowOf(ctx.packageManager).addIntentFilterForActivity(
+            main, android.content.IntentFilter(android.content.Intent.ACTION_MAIN).apply { addCategory(android.content.Intent.CATEGORY_LAUNCHER) },
+        )
     }
 
     /** [doc] Signed out, as Android Automotive documents it: STATE_ERROR, ERROR_CODE_AUTHENTICATION_EXPIRED, a sign-in message. */

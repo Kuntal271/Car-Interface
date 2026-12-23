@@ -124,7 +124,8 @@ object MegBrain {
         val names = TAG.findAll(tags).map { it.groupValues[1].lowercase(Locale.US).trim() }.toList()
         val mood = names.firstNotNullOfOrNull { TAGS[it] }
         val text = clean(s.substring(tags.length), maxChars)
-        if (text.isEmpty()) return null
+        // A reply in Devanagari leaves only its "।" once the script is taken out: punctuation alone is silence, not an answer.
+        if (text.none(Char::isLetterOrDigit)) return null
         // "[asking]" now and then comes at the end ("...something soothing? [asking]"): it still means she waits for the answer.
         val askingLate = TAG.findAll(s.substring(tags.length)).any { it.groupValues[1].lowercase(Locale.US).trim() == ASKING }
         return BrainReply(mood ?: Mood.of(text), text, asks = ASKING in names || askingLate || text.endsWith("?"))

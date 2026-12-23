@@ -11,7 +11,7 @@ import dev.kuntal.cockpit.data.SourceKind
 object PrefPlan {
     fun plan(key: String, id: String, s: Settings?, lang: Lang): Outcome {
         val r = PrefReplies(lang)
-        val spec = PrefTable.of(key)
+        val spec = PrefTable.of(key)?.takeIf { it.shown() }
         if (spec == null || spec.option(id) == null || s == null) return Outcome.Say(r.unknown())
         val refused = refusal(spec, id, s, r)
         val after = spec.write(s, id).sanitized()
@@ -25,10 +25,29 @@ object PrefPlan {
         }
     }
 
+    /**
+     * "Raise the redline a bit", "engine sound thoda kam karo": [by] steps of the setting's own ([PrefSpec.step]) from where it is now,
+     * as far as its choices go; past the end it is "already" the end.
+     */
+    fun step(key: String, by: Int, s: Settings?, lang: Lang): Outcome {
+        val spec = PrefTable.of(key)?.takeIf { it.shown() && it.step > 0 }
+        if (spec == null || s == null) return Outcome.Say(PrefReplies(lang).unknown())
+        val i = spec.options.indexOfFirst { it.id == spec.read(s) }
+        val next = if (i < 0) nearest(spec, spec.read(s), by) else spec.options[(i + by * spec.step).coerceIn(0, spec.options.lastIndex)]
+        return plan(key, next?.id ?: spec.read(s), s, lang)
+    }
+
+    /** A value between the choices (set in another way): the next choice up or down from it. */
+    private fun nearest(spec: PrefSpec, now: String, by: Int): PrefOption? {
+        val v = now.toIntOrNull() ?: return null
+        return if (by > 0) spec.options.firstOrNull { (it.id.toIntOrNull() ?: Int.MIN_VALUE) > v }
+            else spec.options.lastOrNull { (it.id.toIntOrNull() ?: Int.MAX_VALUE) < v }
+    }
+
     /** "What is the clock set to": the value now. */
     fun ask(key: String, s: Settings?, lang: Lang): Outcome {
         val r = PrefReplies(lang)
-        val spec = PrefTable.of(key) ?: return Outcome.Say(r.unknown())
+        val spec = PrefTable.of(key)?.takeIf { it.shown() } ?: return Outcome.Say(r.unknown())
         if (s == null) return Outcome.Say(r.unknown())
         if (spec.carOnly && !s.carData) return Outcome.Say(r.carOnly(spec.say))
         return Outcome.Say(r.value(spec.say, spec.label(s)))
@@ -36,12 +55,13 @@ object PrefPlan {
 
     private fun refusal(spec: PrefSpec, id: String, s: Settings, r: PrefReplies): String? = when {
         spec.carOnly && !s.carData -> r.carOnly(spec.say)
-        spec.key == "source" && id == SourceKind.ObdBluetooth.name && s.btAddress.isBlank() -> r.noAdapter()
+        spec.key == "source" && s.btAddress.isBlank() &&
+            (id == SourceKind.ObdBluetooth.name || id == ADAPTER && s.lastObd == SourceKind.ObdBluetooth) -> r.noAdapter()
         else -> null
     }
 
     /** Every setting as the chat is told it: "clock 24-hour; motion full; ...", leaving out the car's in Cockpit Lite. */
-    fun facts(s: Settings): String = PrefTable.ALL.filter { s.carData || !it.carOnly }.joinToString("; ") { "${it.say} ${it.label(s)}" }
+    fun facts(s: Settings): String = PrefTable.ALL.filter { it.shown() && (s.carData || !it.carOnly) }.joinToString("; ") { "${it.say} ${it.label(s)}" }
 }
 
 /** Her words about settings. */
@@ -49,9 +69,9 @@ class PrefReplies(private val lang: Lang) {
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
     private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
 
-    fun now(what: String, label: String) = t("${cap(what)} is now $label.", "${cap(what)} ab $label hai.")
-    fun already(what: String, label: String) = t("${cap(what)} is already $label.", "${cap(what)} pehle se $label hai.")
-    fun value(what: String, label: String) = t("${cap(what)} is $label.", "${cap(what)} $label hai.")
+    fun now(what: String, label: String) = t("${cap(what)} ${be(what)} now $label.", "${cap(what)} ab $label ${hai(what)}.")
+    fun already(what: String, label: String) = t("${cap(what)} ${be(what)} already $label.", "${cap(what)} pehle se $label ${hai(what)}.")
+    fun value(what: String, label: String) = t("${cap(what)} ${be(what)} $label.", "${cap(what)} $label ${hai(what)}.")
     fun carOnly(what: String) = t("Cockpit Lite doesn't read the car, so ${what.removePrefix("the ")} isn't something I can change here.",
         "Cockpit Lite gaadi ka data nahi padhta, isliye ${what.removePrefix("the ")} yahan nahi badal sakti.")
     fun noAdapter() = t("No Bluetooth adapter has been chosen yet. Pick one in Settings, under Connections.",
@@ -60,4 +80,11 @@ class PrefReplies(private val lang: Lang) {
         "Ab koi wake phrase on nahi hai: steering ka button aur mic button ab bhi mujhe bulate hain.")
     fun unknown() = t("I can't change that setting.", "Woh setting main nahi badal sakti.")
     fun didNotStick() = t("That setting didn't change. Try it in Settings.", "Setting nahi badli. Settings mein try kariye.")
+
+    private companion object {
+        // "Spoken alerts are", "usual trips are": the settings named in the plural
+        val PLURAL = setOf("spoken alerts", "usual trips", "night colours")
+        fun be(what: String) = if (what in PLURAL) "are" else "is"
+        fun hai(what: String) = if (what in PLURAL) "hain" else "hai"
+    }
 }

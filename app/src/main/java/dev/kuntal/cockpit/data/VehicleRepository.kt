@@ -156,7 +156,11 @@ class VehicleHub(
     @Volatile private var tripA: Pair<String, TripState>? = null
     private var lastCheckpointTs = Long.MIN_VALUE / 2
     @Volatile private var last: VehicleUiState? = null
+<<<<<<< HEAD
     // before [restored]: restore() runs on the io thread at once and sets it; declared after, it could still be null then
+=======
+    // Before [restored]: that starts on another thread at once, and could set it before the constructor got here (a crash at start).
+>>>>>>> origin/claude/intelligent-hamilton-yxm348
     private val opened = MutableStateFlow(false)
     private val restored: Deferred<Unit> = scope.async(io) { restore() }
 

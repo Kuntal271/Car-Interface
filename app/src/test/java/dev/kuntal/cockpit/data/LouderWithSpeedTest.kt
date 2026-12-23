@@ -120,4 +120,55 @@ class LouderWithSpeedTest {
         assertEquals(6, LouderWithSpeed.startLevel(current = 15, setting = 12, max = 15))
         assertNull(LouderWithSpeed.startLevel(current = 25, setting = 12, max = 0))
     }
+
+    /** What the app keeps in its preferences between processes. */
+    private class Kept : LouderWithSpeed.Memory {
+        var v: Pair<Int, Int>? = null
+        override fun read() = v
+        override fun write(base: Int, applied: Int) { v = base to applied }
+        override fun clear() { v = null }
+    }
+
+    @Test fun `three restarts on the motorway do not climb the music, parked it is the driver's level (qa-monkey 14)`() {
+        val kept = Kept()
+        var level = 12
+        var t = 0L
+        fun drive(rule: LouderWithSpeed, kmh: Double, secs: Int) = repeat(secs) {
+            t += 1_000
+            rule.tick(LouderWithSpeed.In(SpeedVolume.High, kmh, level, 30, false, false, t))?.let { level = it }
+        }
+        var rule = LouderWithSpeed(kept)
+        drive(rule, 0.0, 1)
+        repeat(3) {
+            drive(rule, 120.0, 20)
+            assertEquals("raised on the motorway", 20, level)
+            rule = LouderWithSpeed(kept)                 // Android ended Cockpit there: a new process, a new rule
+        }
+        drive(rule, 0.0, 30)
+        assertEquals("parked: the driver's own level", 12, level)
+    }
+
+    @Test fun `a level the driver set while Cockpit was gone is the new base, not the kept one`() {
+        val kept = Kept()
+        var level = 12
+        val first = LouderWithSpeed(kept)
+        var t = 0L
+        repeat(20) { t += 1_000; first.tick(LouderWithSpeed.In(SpeedVolume.Low, if (it == 0) 0.0 else 95.0, level, 30, false, false, t))?.let { v -> level = v } }
+        level = 9                                        // the driver turned it down with the phone's own keys while Cockpit was dead
+        val second = LouderWithSpeed(kept)
+        repeat(30) { t += 1_000; second.tick(LouderWithSpeed.In(SpeedVolume.Low, 0.0, level, 30, false, false, t))?.let { v -> level = v } }
+        assertEquals(9, level)
+    }
+
+    @Test fun `a call during the boost neither changes it nor is changed by it`() {
+        val u = Unit(level = 12)
+        u.drive(0.0); u.drive(95.0, 20)
+        assertEquals(16, u.level)
+        u.hold = true                                    // the phone rings at 95, then the car stops at a light during the call
+        u.drive(95.0, 5); u.drive(0.0, 20)
+        assertEquals("nothing moves during the call", 16, u.level)
+        u.hold = false                                   // the call ends at the light
+        u.drive(0.0, 20)
+        assertEquals("then exactly the driver's level", 12, u.level)
+    }
 }

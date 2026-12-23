@@ -1,6 +1,5 @@
 package dev.kuntal.cockpit.ui.screens
 
-import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,7 +49,6 @@ private const val RUPEES_STEP = 50
 private const val RUPEES_MAX = 20_000
 private const val RUPEES_ROUND = 10
 private const val STEPPER_X = 814           // a stepper is 306 wide: right edge on the card's inner margin
-private const val SAVE_AGAIN_MS = 2_000L     // a second Save sooner than this is the same tap bouncing, not another tank
 private const val PRICE_GUESS = 105.0          // ₹ a litre of petrol, only to pre-fill the form before the first logged price
 
 /**
@@ -67,22 +64,22 @@ internal fun FuelPanel(
     var litres by remember { mutableIntStateOf(LITRES_DEFAULT) }
     var amount by remember(price) { mutableIntStateOf(guess(LITRES_DEFAULT, price)) }
     var touchedAmount by remember { mutableStateOf(false) }
+    // One tank, one entry: after a save the button rests until the form changes, so a double tap (or a tap while the first one is
+    // still landing) logs it once. A second fill-up of the very same amount is one change of a figure away (or say it to Meg).
+    var saved by remember { mutableStateOf(false) }
     // the fill-up the first tap armed: Confirm deletes that one, never a fill-up logged in between (Meg, another tap) (TwoTapDelete)
     var armedId by remember { mutableStateOf<Long?>(null) }
     val armed = armedId != null && armedId == fills.firstOrNull()?.id
-    var savedAt by remember { mutableLongStateOf(-SAVE_AGAIN_MS) }
     Box {
         FuelFigures(stats, demo)
         FuelForm(litres, amount, onLitres = { l ->
-            litres = l
+            litres = l; saved = false
             if (!touchedAmount) amount = guess(l, price)
-        }, onAmount = { a -> amount = a; touchedAmount = true })
+        }, onAmount = { a -> amount = a; touchedAmount = true; saved = false })
         LatestFills(fills, nowMs, zone)
         PillBtn(518, 712, 461, "Save fill-up", {
-            // a bump on the forecourt landed the finger twice and logged the tank twice: one save per tap burst
-            val at = SystemClock.uptimeMillis()
-            if (at - savedAt >= SAVE_AGAIN_MS) { savedAt = at; onSave(litres, amount); touchedAmount = false; armedId = null }
-        }, h = 64, ic = Ic.Check, primary = true)
+            if (!saved) { saved = true; onSave(litres, amount); touchedAmount = false; armedId = null }
+        }, h = 64, ic = Ic.Check, primary = true, enabled = !saved)
         DeleteLatest(enabled = fills.isNotEmpty(), armed = armed) {
             val tap = TwoTapDelete.tap(armedId, fills.firstOrNull()?.id)
             armedId = tap.armed

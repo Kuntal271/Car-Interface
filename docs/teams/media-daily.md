@@ -123,3 +123,30 @@ unit's audio routes USAGE_ASSISTANT and USAGE_ASSISTANCE_NAVIGATION_GUIDANCE the
 
 Device-only: how the steps sound on the unit's amplifier and on the S24, and the GPS speed's lag at a light (Lite, and the phone
 without an adapter).
+
+
+## Thumbs on screen (state of the art: "like", chosen as the weakest music row against YouTube Music in Android Auto)
+
+| # | What the driver does | Device state | Test |
+|---|---|---|---|
+| 44 | Taps the thumbs up on Media or Maps & music, then again | YouTube Music playing, its toggle "Like" / "Undo like" | `source/MediaDailyTest` "the thumbs show what YouTube Music says, and the thumbs up tapped again takes the like off" |
+| 45 | Looks at a song liked earlier | the metadata's thumbs rating says liked | `source/MediaDailyTest` "a liked rating in the metadata lights the thumb too" |
+| 46 | Spotify plays | no thumbs offered | `source/MediaDailyTest` "Spotify without thumbs shows none" |
+
+The rule behind them, pure: `data/MediaHardeningTest` "YouTube Music's like toggle". Device-only: whether YouTube Music on the S24
+updates its toggle's label at once after a tap (the thumb lights when it does, not before).
+
+
+## Press play once, hear music (backlog 23), and "what's playing" in the real app
+
+| # | What the driver does | Device state | Test |
+|---|---|---|---|
+| 47 | "What's playing", "ye kaunsa gaana hai" (paused), "which app is this", "who sings this" | the real app, YouTube Music / Spotify sessions | `daily/DailyWhatsPlayingTest` |
+| 48 | "What's playing" before notification access | access off, a song plays | `daily/DailyWhatsPlayingTest` "withoutAccessSheSaysWhyAndNamesNoSong" |
+| 49 | "Play music", YouTube Music paused | session there | `daily/DailyPressPlayTest` "playingIsSaidOnceTheMusicIsHeard" |
+| 50 | "Gaana chalao", no session, nothing wakes in 5 s | access off, YouTube Music installed | `daily/DailyPressPlayTest` "silenceForFiveSecondsOpensYouTubeMusicAndSheSaysSo" |
+| 51 | "Play", nothing wakes, no YouTube Music | access off | `daily/DailyPressPlayTest` "withoutYouTubeMusicSheSaysNothingStarted" |
+| 52 | "Pause" while only Meg's own voice is sounding | no session | `source/MediaDailyTest` "Meg's own voice is not music..." |
+
+The rule, pure: `data/PlayWatchTest`. Device-only: how fast YouTube Music on the S24 starts after a media key (the 5 s limit is
+generous for a warm app; a cold start of YouTube Music may need longer).

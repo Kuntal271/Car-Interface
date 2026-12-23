@@ -80,6 +80,8 @@ object ServicePhrases {
     private val NOT_DONE = setOf(
         "when", "due", "kab", "should", "need", "needs", "remind", "kya", "you", "puncture", "punctured", "flat", "find", "nearest",
         "shop", "where", "how", "what", "why",
+        // not done; done on another day is read with its date (ServiceDateTalk)
+        "nahi", "nahin", "not", "don", "didn",
     )
     /** First words of a question ("did I get the oil changed", "is the oil done"). "Had" stays a report: "had the brakes checked". */
     private val ASKING = setOf("did", "do", "does", "is", "are", "was", "were", "have", "has", "can", "could", "will", "would", "shall")

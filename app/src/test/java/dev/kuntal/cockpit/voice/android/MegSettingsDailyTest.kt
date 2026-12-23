@@ -93,6 +93,20 @@ class MegSettingsDailyTest {
         assertEquals("Standby ab off hai.", say("standby band karo"))
     }
 
+    /** P9: said the way people say it, not the way the table writes it (the word rules, PrefRules). */
+    @Test fun settingsSaidAnyWayAreUnderstood() {
+        assertEquals("Spoken alerts are now off.", say("stop telling me car warnings"))
+        assertFalse(store.flow.value.spokenAlerts)
+        assertEquals("Speed is now in miles.", say("show speed in miles"))
+        assertEquals("The redline is now 5500 rpm.", say("make redline five thousand five hundred"))
+        assertEquals("The redline is now 5600 rpm.", say("raise the redline a bit"))
+        assertEquals(5600, store.flow.value.redlineRpm)
+        assertEquals("The redline ab 5500 rpm hai.", say("redline thoda kam karo"))
+        assertEquals("Videos in a window is now on.", say("open videos in a window"))
+        assertEquals("Videos in a window is now off.", say("don't open videos in a window"))
+        assertNoChat()
+    }
+
     @Test fun herVoiceChangesAtOnce() {
         assertEquals("My voice is now the phone's voice.", say("use the phone voice"))
         assertEquals("phone", store.flow.value.megVoice)

@@ -48,6 +48,8 @@ import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.NetFail
+import dev.kuntal.cockpit.data.SpeedNow
+import dev.kuntal.cockpit.data.SpeedRead
 import dev.kuntal.cockpit.data.Route
 import dev.kuntal.cockpit.data.RouteProgress
 import dev.kuntal.cockpit.data.RouteWords
@@ -139,6 +141,10 @@ class SplitMap(
     val openMaps: () -> Unit,
     val voiceMuted: StateFlow<Boolean> = MutableStateFlow(false),
     val toggleVoice: () -> Unit = {},
+    /** The car's speed now (team maps' item 3): the shell's reading, adapter or GPS ([SpeedNow]); the map shows it, large. */
+    val speed: () -> SpeedRead = { SpeedNow.read() },
+    /** Moves on with every new GPS fix: the speed is read again at once. */
+    val speedChanges: StateFlow<Long> = SpeedNow.changes,
 ) {
     val camera = MapCamera()
 }
@@ -156,14 +162,20 @@ fun SplitScreen(
     night: Boolean = false,
     grantAccess: () -> Unit = {},
     askDestination: () -> Unit = {},
+    /** Open on the place search (Home's "Go home" with no Home saved yet). */
+    startSearching: Boolean = false,
+    /** False during a phone call: Meg cannot ask then, so "Set destination" opens the search to type in. */
+    canListen: () -> Boolean = { true },
     openMusic: () -> Unit,
 ) = Box(modifier.fillMaxSize()) {
-    Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(24.dp))) { MapSide(map, night, askDestination) }
+    Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(24.dp))) { MapSide(map, night, askDestination, startSearching, canListen) }
     Box(Modifier.at(MUSIC_X, TOP).size(MUSIC_W.dp, H.dp).card()) { MusicSide(media, grantAccess, openMusic) }
 }
 
 @Composable
-private fun MapSide(m: SplitMap, night: Boolean, askDestination: () -> Unit) = Box(Modifier.fillMaxSize()) {
+private fun MapSide(
+    m: SplitMap, night: Boolean, askDestination: () -> Unit, startSearching: Boolean, canListen: () -> Boolean,
+) = Box(Modifier.fillMaxSize()) {
     val loc = rememberLocation(m.location)
     LaunchedEffect(Unit) { m.camera.follow = true }          // a visit starts on the car, wherever the map was left
     val gps by m.fix.collectAsStateWithLifecycle()
@@ -172,7 +184,7 @@ private fun MapSide(m: SplitMap, night: Boolean, askDestination: () -> Unit) = B
     val fix = gps?.takeIf { it.at.valid }
     val nav by m.nav.state.collectAsStateWithLifecycle()
     val guide by m.guide.collectAsStateWithLifecycle()
-    var searching by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(startSearching) }
     SearchFollowsNav(m.nav, nav) { searching = it }
     val g = guide
     AutoRecentre(m.camera, nav is NavState.Guiding || g != null)
@@ -182,7 +194,7 @@ private fun MapSide(m: SplitMap, night: Boolean, askDestination: () -> Unit) = B
     m.surface.Map(scene, m.camera, Modifier.fillMaxSize())
     if (m.camera.status == MapStatus.Offline) SketchMap.Map(scene, m.camera, Modifier.fillMaxSize())
     if (searching) SearchPanel(m.nav, fix, askDestination, { searching = false })
-    else Chrome(m, nav, g, fix, loc, askDestination) { searching = true }
+    else Chrome(m, nav, g, fix, loc, { if (canListen()) askDestination() else searching = true }) { searching = true }
 }
 
 /** Whether location is allowed and switched on, checked again each time the screen resumes (the dialog and Settings return so). */
@@ -234,6 +246,7 @@ private fun Chrome(
             else -> 0
         }
         Notes(m, nav, g, fix, loc.allowed && loc.enabled, 16 + cardH + 8)
+        SpeedBadge(m)
         BottomBar(m, nav, fix, g)
         if (!loc.allowed) LocationAsk(m.location.ask) else if (!loc.enabled) LocationOff(m.location.openSettings)
     }
@@ -377,8 +390,12 @@ private fun Notes(m: SplitMap, nav: NavState, google: NavGuide?, fix: GeoFix?, l
     val p = LocalPalette.current
     val g = nav as? NavState.Guiding
     val then = g?.let { thenStep(it.route, it.progress) }
+    // a tunnel: no fix for a while, so the turn's distance is old; said, not shown as if live (drive finding 3)
+    val now by rememberElapsed()
+    val lost = g != null && fix?.stale(now) == true
     when {
         google != null && nav != NavState.Idle -> Note(y, "Your route is paused while Google Maps guides", p.dim, "End", m.nav::stop)
+        lost -> Note(y, "GPS signal lost: the distance shown is old", p.warn, warn = true)
         g?.rerouting == true -> Note(y, "Finding a new route…", p.cyan)
         g?.offline == true -> Note(y, "No signal: following the last route", p.warn, warn = true)
         then != null -> Note(y, "Then", p.text, turn = then.turn)
@@ -525,7 +542,17 @@ private fun GuideTurn(s: NavState.Guiding) = Box(Modifier.fillMaxSize()) {
     val step = s.progress?.next ?: s.route.steps.getOrNull(1)
     val color = if (s.rerouting) p.dim else p.text                // the old instruction may no longer be right
     TurnArrow(step?.turn ?: Turn.Straight, color, Modifier.at(24, 20).size(88.dp))
-    TurnText(s.progress?.let { RouteWords.distance(it.toNextM, miles) }, step?.instruction ?: "Follow the route", color)
+    TurnText(s.progress?.let { RouteWords.distance(it.toNextM, miles) }, step?.let { words(it, s.route.to.name) } ?: "Follow the route", color)
+}
+
+/**
+ * What the turn card says for [step]: the last one counts down to the destination by its name ("Toit Brewpub, on the left"), never
+ * "You have arrived" for the whole last stretch; that is the Arrived card's, on arrival (drive finding 19).
+ */
+private fun words(step: Step, to: String): String {
+    if (step.turn != Turn.Arrive) return step.instruction
+    val side = listOf("left", "right").firstOrNull { step.instruction.endsWith("on the $it") }
+    return to.trim().ifEmpty { "Your destination" } + side?.let { ", on the $it" }.orEmpty()
 }
 
 private fun failText(why: NetFail) = when (why) {
