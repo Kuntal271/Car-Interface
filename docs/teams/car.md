@@ -208,6 +208,9 @@ Not verified: the stop fix on a unit (time to a fix in a car park, the hold's ba
   "Car alerts" off silences both. A drive cut by a restart keeps its time (`VehicleHub.resumedDriveMs`, from the trip checkpoint).
   Speeds said in the driver's unit (round mph).
 - `Built.DRIVING` lists both rows (same commit), so their voice phrases are live.
+- A restart does not repeat the break: the driving time at which it was said goes into the trip checkpoint (an optional `break` row;
+  older files read as not said) and comes back with the drive (`VehicleHub.breakSaidMs`, `resumedBreakSaidMs`). After a restart
+  it waits until the car has moved a minute, so it is never the greeting. Said at 2 h, engine off 5 min, on again: silent until 4 h.
 - Tests: `DriveRemindersTest` (17, the storm included: spikes, tunnels, midnight, clock jumps, a random 20 000-tick storm),
   `CarWatchRemindersTest` (6: over the music, Lite in mph, never the simulator, alerts off, a spoken direction, a restart),
   `CarRemindersDailyTest` (the real shell: Lite told from GPS fixes; the full app's simulator never reminds), `DriveReminderWordsTest`.
@@ -216,4 +219,4 @@ Not verified: the stop fix on a unit (time to a fix in a car park, the hold's ba
 Not verified: on a unit or in a car. A spoken direction is seen by polling the arbiter once a second (a line under a second could be
 missed; the 10 s after it are then not held). Google Maps' distance is read from its notification text; formats other than
 "m/km/ft/mi" count as not near. With no screen hosting Meg the notification goes out even during a call (as other car alerts do).
-"Remind me when I go over 80" reaches nothing (sent to team meg); "speed reminder 100", "break reminder off" do.
+"Remind me when I go over 80" reaches nothing yet (team meg takes it); "speed reminder 100", "break reminder off" do.

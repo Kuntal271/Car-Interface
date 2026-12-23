@@ -33,11 +33,23 @@ class DriveReminders {
     // break
     private var driveFrom: Long? = null
     private var movedAt = Long.MIN_VALUE
-    private var breaksSaid = 0
+    private var breakSaidAt = 0L          // the driving time (ms) at which the break line was last said; 0: not this drive
     private var carried = 0L
+    private var carriedSaidAt = 0L
+    private var resumed = false           // a drive carried over a restart, and the car has not yet moved a minute since
+    private var movedSinceResume = 0L
 
-    /** A drive that ran before Cockpit restarted (the trip checkpoint): its time at the wheel counts. Before the first [tick]. */
-    fun resume(drivenMs: Long) { if (driveFrom == null && drivenMs > 0) carried = drivenMs }
+    /**
+     * A drive that ran before Cockpit restarted (the trip checkpoint): its time at the wheel counts, and a break line already said
+     * at [breakSaidAtMs] of it is not said again (a short petrol stop with the ignition off). Before the first [tick].
+     */
+    fun resume(drivenMs: Long, breakSaidAtMs: Long = 0L) {
+        if (driveFrom != null || drivenMs <= 0) return
+        carried = drivenMs; carriedSaidAt = breakSaidAtMs.coerceIn(0L, drivenMs); resumed = true
+    }
+
+    /** The driving time (ms) at which the break line was last said in this drive, for the trip checkpoint; 0 when it was not. */
+    val breakSaidAtMs: Long get() = breakSaidAt
 
     /**
      * One reading at [nowMs]: [kmh] from a real source (null: none now), the limit in km/h ([DrivingChoices.OFF] for none), the break
@@ -81,21 +93,30 @@ class DriveReminders {
         val moving = v != null && v >= TripRecorder.MOVE_KMH
         val resting = movedAt != Long.MIN_VALUE && nowMs - movedAt >= REST_MS
         if (moving && (driveFrom == null || resting)) {
-            driveFrom = nowMs - (if (driveFrom == null && breaksSaid == 0) carried else 0L)
-            carried = 0L; breaksSaid = 0
+            val fresh = driveFrom == null && carried > 0
+            driveFrom = nowMs - (if (fresh) carried else 0L)
+            breakSaidAt = if (fresh) carriedSaidAt else 0L
+            if (!fresh) resumed = false
+            carried = 0L; carriedSaidAt = 0L
         }
         // no reading (a tunnel, or the ignition off with the adapter) does not move the car: under REST_MS it ends nothing
-        if (moving) movedAt = nowMs
-        if (resting && !moving) { driveFrom = null; breaksSaid = 0 }
+        if (moving) {
+            if (nowMs - movedAt in 1..GAP_MS) movedSinceResume += nowMs - movedAt          // moving on from the last reading
+            movedAt = nowMs
+        }
+        if (resting && !moving) { driveFrom = null; breakSaidAt = 0L; resumed = false }
     }
 
     private fun rest(nowMs: Long, breakH: Int, quiet: Boolean): DriveReminder? {
         val from = driveFrom ?: return null
-        if (breakH <= 0 || quiet) return null
+        // after a restart, not the greeting: the car moves a minute first
+        if (resumed && movedSinceResume < RESUME_MOVE_MS) return null
+        resumed = false
         val every = breakH * HOUR_MS
-        val due = (nowMs - from) / every
-        if (due <= breaksSaid) return null
-        breaksSaid = due.toInt()
+        val driven = nowMs - from
+        val due = if (breakH <= 0 || quiet) 0L else driven / every
+        if (due == 0L || due <= breakSaidAt / every) return null
+        breakSaidAt = driven
         val h = max(1L, due * breakH).toInt()
         return DriveReminder.Break(h, "${hours(h)} of driving. A chai stop would do you good.")
     }
@@ -118,6 +139,7 @@ class DriveReminders {
         const val TURN_NEAR_M = 150.0
         private val THOUSANDS = Regex("\\d{1,3}(?:,\\d{3})+")           // "2,000 ft", not 2.0
         private val UNIT_M = mapOf("km" to 1_000.0, "mi" to 1_609.344, "ft" to 0.3048, "m" to 1.0)
+        const val RESUME_MOVE_MS = 60_000L
         const val OVER_MS = 5_000L
         const val UNDER_KMH = 5
         const val AGAIN_MS = 5 * 60_000L
