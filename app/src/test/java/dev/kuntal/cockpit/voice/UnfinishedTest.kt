@@ -7,6 +7,12 @@ import org.junit.Test
 
 /** The owner's report: a pause of a second or two in the middle of a sentence ended it, and Meg acted on half. */
 class UnfinishedTest {
+    /** A price said last ends a fill-up; without one the "ka" still waits for the rest. */
+    @Test fun aFillUpEndingInItsPriceIsFinished() {
+        listOf("umm 30 litre petrol dalwaya 3200 ka", "30 litre petrol dalwaya 3200 ka").forEach { assertFalse(it, Unfinished.isUnfinished(it)) }
+        assertTrue(Unfinished.isUnfinished("petrol dalwaya 30 litre ka"))
+    }
+
     @Test fun aSentenceStoppedToThinkIsUnfinished() {
         listOf(
             "set the destination", "Hey Meg, set the destination to", "navigate to", "take me to the", "call", "call Mom and",

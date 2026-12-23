@@ -16,6 +16,8 @@ object Unfinished {
         if (s.isEmpty()) return false
         val last = s.substringAfterLast(' ')
         val parsed = LocalGrammar.parse(text)?.command
+        // "30 litre petrol dalwaya 3200 ka": with the price said, the "ka" ends the sentence
+        if (last in OF && (parsed as? MegCommand.LogFuel)?.rupees != null) return false
         return last in HANGING || s in OPENINGS || parsed == MegCommand.AskDestination || (parsed == null && namesOnly(s))
     }
 
@@ -30,6 +32,8 @@ object Unfinished {
 
     private const val MAX_NAME_WORDS = 2
     private val MESSAGE_VERBS = setOf("tell", "message", "text", "msg", "sms", "whatsapp")
+
+    private val OF = setOf("ka", "ki", "ke")
 
     /** Words a sentence does not end on. */
     private val HANGING = setOf(
