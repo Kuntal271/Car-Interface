@@ -241,6 +241,61 @@ two scripts as the cloud recogniser writes them). I wrote them before opening th
 | 77 | Where to go, as people say it | "get me to the domestic terminal", "mujhe majestic pahunchna hai" |
 | 78 | Calls, messages, music and volume | "papa ko zara phone laga", "let priya know i'm ten minutes out", "knock the volume down a touch" |
 
+## Round 7: the looser wording, at `20b70b1` on `claude/team-meg` (`VoiceBreakSevenTest`)
+
+**Second score.** The 30 held-back phrases, one run, before I read the new code; they are published now (`control-phrases-unseen-4b.tsv`).
+
+| | To be done | Right | Left to the chat | Wrong action | Traps taken |
+|---|---|---|---|---|---|
+| Held back, before | 25 | 5 | 18 | 2 | 1 of 5 |
+| **Held back, now** | **25** | **8** | **13** | **4** | **1 of 5** |
+| The published 100, before | 85 | 21 | 57 | 7 | 1 of 15 |
+| The published 100, now | 85 | 72 | 11 | 2 | 0 of 15 |
+
+Both halves came from one shuffled list. On the half that was published she went from 25% to 85%; on the half she had not seen, from
+20% to 32%. Most of the gain is wording learned, and some carries over. With 25 phrases one phrase is 4 points, so read it as a direction.
+Two of the four wrong ones are new: "get me to rest every two hours" now starts navigation, and "आखिरी stop हटा दो" takes off the first stop.
+
+**Talk that is not for her** (`talk-not-for-her.tsv`: 60 lines by passengers, on the phone, on the radio and as answers in a chat, written
+from the list of new kinds before I read the rules): **8 of 60 cause an action**, 52 go to the chat or are ignored.
+
+| How bad on the road | Lines | |
+|---|---|---|
+| High: the route changes, unasked | 2 | "mujhe bhi goa jaana hai yaar" starts navigation to "bhi goa"; "add my name to the list before friday" adds a stop |
+| Low: words on screen or aloud, nothing sent | 4 | a message to Mummy is written and waits for Send; "couldn't find Him / Accounts / Her" |
+| Low: a small change | 2 | "turn up the volume it's friday night" (radio): louder; "remember to vote this saturday" (radio): a note |
+
+The lines only count when she is listening: after the wake word, or in the few seconds she keeps listening after a chat reply. The reply
+gate stopped none of the 8, as all are under its 16 words. What the chat would do with the other 52 is not measured.
+
+After reading the rules I tried about 45 more lines aimed at them. They are not a rate, only places where it breaks: 80, 81, 83, 84, 92, 93.
+
+| # | The driver or a passenger | What happens |
+|---|---|---|
+| 79 | "Aakhri stop hata do", "doosra stop hata do" | **The first stop is taken off**, and she says "that stop is off the route" without a name |
+| 80 | "He said cancel the route", "rahul told them to stop the navigation" | Navigation ends. New: the rule takes any sentence that ends that way |
+| 81 | "We're going to be late", "let's go to bed", "usko airport jaana hai", "mujhe kal delhi jaana hai" | Navigation starts to "be late", "bed", "usko airport"... "We're going to" and "head to" are new; "let's go to" and "jaana hai" are older |
+| 82 | "Get me to rest every two hours"; "aadhe ghante baad yaad karana bank jaana hai" | Navigation starts to that |
+| 83 | "Drop me at the coffee stop" | Takes the coffee stop off, when the driver wants to go there |
+| 84 | "Add sugar before the milk", "beech mein thoda namak daal do", "pehle do minute pe rukna" | Adds a stop called "sugar", "thoda namak", "do minute" |
+| 85 | "Drop the coffee board stop", with Cafe Coffee Day on the route | Takes off Cafe Coffee Day: one shared word is enough |
+| 86 | "Skip the ice stop", with Service Road Dhaba on the route | Takes it off: "ice" is inside "Serv**ice**" |
+| 87 | "Drop the coffee board stop", with Coffee and Coffee Board on the route | "Not sure which", though one name fits exactly |
+| 88 | "Nandini wala stop hata do", with "नंदिनी मिल्क पार्लर" on the route | Not found, though she reads the name out in the same breath |
+| 89 | "Remove the petrol pump stop", with two pumps | Neither is taken off, which is right. But she only lists the stops and does not wait for an answer |
+| 90 | "Reminder मत लगाना अभी" (do not set one) | "Kab?" (when?) |
+| 91 | "Set a reminder for eight tonight, pay the driver" | "When?" |
+| 92 | "Keep this area clean please" | Offers to save the map |
+| 93 | "The sound is up to the mark" | Louder |
+| 94 | "Let him know I'm not coming if he asks" | "I couldn't find Him in your contacts" |
+| 95 | 13 of the held-back phrases | Left to the chat |
+
+**What held:** the Yelahanka pump, the hotel, Big Bazaar, Shiv Sagar and "remove the station stop" each took off the right stop, and a
+word that fits two stops takes off neither. "Remove all the stops" and forgetting recent places work; the second asks first.
+
+**Findings 1 to 78:** all green but 69 ("फोर्थ ब्लॉक" still becomes "phorth blok"). I corrected my own test of 75: the speed limit has fixed
+steps, and she says so ("I can warn you at 100 or 120; I've set 100").
+
 ## No test, for a decision
 
 - Resetting Home by voice throws away the driver's own layout with no question. The phrase files say "ask first".
