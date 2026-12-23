@@ -148,3 +148,46 @@ object DriveTimeBook {
     /** Tests: back to an empty book in memory. */
     fun resetForTest() { log = MemoryDriveTimeLog() }
 }
+
+/**
+ * Times one guided drive for [DriveTimeBook], fed by the map's navigation (the seam team maps adds to OpenNav): [started] when the first
+ * route comes back, [fix] with each GPS fix, [rerouted] when a new route is asked for off the old one, [arrived] at the end. Anything
+ * else (stopped, a new destination) [forget]s it. Clocks come in: [nowMs] elapsed-realtime, [wallMs] the wall clock for the hour band.
+ */
+class DriveTiming {
+    private var startedMs = -1L
+    private var wallStartMs = 0L
+    private var routerS = 0.0
+    private var stoppedS = 0.0
+    private var lastFixMs = -1L
+    private var farM = 0.0
+
+    fun started(nowMs: Long, wallMs: Long, routerSeconds: Double) {
+        startedMs = nowMs; wallStartMs = wallMs; routerS = routerSeconds; stoppedS = 0.0; lastFixMs = nowMs; farM = 0.0
+    }
+
+    /** A fix at [speedMps] (null: unknown, not counted as standing): standing still adds the time since the last fix. */
+    fun fix(nowMs: Long, speedMps: Float?) {
+        if (startedMs < 0) return
+        if (speedMps != null && speedMps < STILL_MPS && lastFixMs >= 0) stoppedS += (nowMs - lastFixMs).coerceAtLeast(0) / MS_PER_S
+        lastFixMs = nowMs
+    }
+
+    /** Routed again [offM] metres from the route: the farthest one is kept ([DriveTimes.FAR_REROUTE_M] decides). */
+    fun rerouted(offM: Double) { if (startedMs >= 0) farM = maxOf(farM, offM) }
+
+    /** The drive as it went, or null when none was being timed; timing stops either way. */
+    fun arrived(nowMs: Long, simulated: Boolean): GuidedDrive? {
+        if (startedMs < 0) return null
+        val d = GuidedDrive(wallStartMs, routerS, (nowMs - startedMs) / MS_PER_S, stoppedS, farM, simulated)
+        forget()
+        return d
+    }
+
+    fun forget() { startedMs = -1L }
+
+    private companion object {
+        const val STILL_MPS = 1.0f
+        const val MS_PER_S = 1000.0
+    }
+}
