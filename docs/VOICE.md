@@ -735,8 +735,9 @@ voice/core and is tested on the JVM with recorded screens.
 - **Confirmation** before delete, reset, data-source change, and turning off demo data while the link is down.
 - **Prompt injection:** app names, track titles and notification text reach Claude as data inside a tagged block, never as
   instructions. Tool results are length-capped.
-- **Privacy:** wake word on the device. With Settings > Wake phrases > Hearing on "Best" the sound of each sentence said to her goes to ElevenLabs
-  (docs/SPEECH.md has exactly what); on "Phone", the default, to whatever Android's recogniser uses.
+- **Privacy:** wake word on the device. With Settings > Wake phrases > Hearing on "Best" (the default since 23 December 2026) what the microphone hears
+  while she listens goes to ElevenLabs, passengers and radio included (docs/SPEECH.md has exactly what); on "Phone", to whatever Android's
+  recogniser uses.
   Transcripts live in memory for the follow-up window, never on disk unless a debug switch is on.
 
 ## 6. Latency targets

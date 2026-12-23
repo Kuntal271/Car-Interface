@@ -16,6 +16,10 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** One utterance from the recogniser ([SpeechInput]). Main thread. Exactly one of onFinal or onError comes per listen, or none. */
 interface Ears {
+    companion object {
+        /** An error of [listen] beside SpeechRecognizer's own: the phone's recogniser has not got its language. */
+        const val NO_LANGUAGE = 100
+    }
     val available: Boolean
     fun listen(onPartial: (String) -> Unit, onFinal: (String) -> Unit, onError: (Int) -> Unit)
     fun stop()

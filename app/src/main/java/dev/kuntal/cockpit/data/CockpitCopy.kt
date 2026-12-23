@@ -132,13 +132,15 @@ object CopyMerge {
      * readings come from (simulator, demo data or the car's adapter, and its address), the recording switch, whether it reads the car
      * at all ([Settings.carData]) and whether its first-run blocked list was made. A copy from the phone's demo or Lite must never put
      * the head unit on the simulator. The blocked apps of screen control are joined, never replaced: an app either side kept Meg out
-     * of stays out.
+     * of stays out, and ears kept on the phone stay there.
      */
     fun settings(mine: Settings, incoming: Map<String, String>): Settings {
         val own = mine.toMap()
-        // a copy from before the ears were a choice says "Phone" for everyone: it must not change what is chosen here
+        // a copy from before the ears were a choice says "Phone" for everyone: it must not change what is chosen here. "Best" is what every
+        // install starts with, so in a copy it is nobody's choice: it never puts the ears of a driver who chose the phone's online.
         val old = (incoming["schema"]?.trim()?.toIntOrNull() ?: 0) < Settings.HEARING_CHOSEN
-        val taken = incoming - KEPT_KEYS - "schema" - (if (old) setOf("hearing") else emptySet())
+        val keepsEars = old || mine.hearing == Hearing.Phone
+        val taken = incoming - KEPT_KEYS - "schema" - (if (keepsEars) setOf("hearing") else emptySet())
         val merged = Settings.fromMap(own + taken, mine.carData)
         return merged.copy(carData = mine.carData, screenBlocked = mine.screenBlocked + merged.screenBlocked).sanitized()
     }

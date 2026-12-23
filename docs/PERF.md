@@ -162,7 +162,12 @@ Three code audits (findings MEG-01..09, MED-1..7, PERF-16..24), then fixes. Meas
 (`./gradlew :app:testDebugUnitTest --tests '*ScreenCostProbe*' -PperfProbe=1`): every screen for 10 s of virtual time under
 Robolectric, parked (`--ez freeze`) and driving (the recorded demo drive). JVM numbers, not the unit's; counts and ratios are what matter.
 
-Main-thread CPU per second, before -> after (parked / driving):
+**Corrected 23 December 2026 (guard G-15): the driving figures below prove nothing about smoothness.** Nothing is drawn in that test
+runtime by itself, and a view not drawn since it last asked for a frame does not ask again, so the probe saw no frame at all while
+driving. The drive also ran on real time, not the test's, so only a few readings arrived. The parked figures leave out drawing too. The
+probe is mended; what it finds now is under "What a screen does for each reading" at the end of this page.
+
+Main-thread CPU per second, before -> after (parked / driving, both without drawing; the driving half is not to be relied on):
 
 | screen | before | after |
 |--------|--------|-------|
@@ -172,7 +177,7 @@ Main-thread CPU per second, before -> after (parked / driving):
 | Media | 4.6 / 2.9 ms | 2.9 / 2.4 ms |
 | Phone, Maps, Apps, Settings, Trips, Parking, Sound, Diagnostics | 0.9-3.1 ms | 0.1-1.1 ms |
 
-Layout passes on an idle screen: 0.1/s -> 0.0/s on every screen. Meg, heard text to reply on screen: 0.2-5 ms for every command tested.
+Layout passes on an idle screen: 0.1/s -> 0.0/s on every screen (as counted then, so possibly more). Meg, heard text to reply on screen: 0.2-5 ms for every command tested.
 
 What was fixed, by cost on the unit (the probe cannot see the first four: they are binder calls and microphone work):
 
@@ -210,3 +215,26 @@ visit to a screen while code is still interpreted, and install size.
   phone demo is 13.4 MB (64-bit ARM only). Less to install, verify and map.
 - Not measured on a device: cold start before/after. On the unit: `tools/perf/coldstart.py` with a fresh install (no `cmd package
   compile`), once with the profile and once with `assets/dexopt` removed.
+
+
+## What a screen does for each reading (guard G-15, 23 December 2026)
+
+`ScreenWorkTest` runs with every test run and holds each screen to a limit, parked and driving. It opens the real app, gives it 60 readings
+in virtual time, 21 a second, and draws every frame the app asks for. It counts, for each reading, frames drawn, composables run and memory
+made on the main thread. Counts, not times: with 12 busy loops on 4 cores the frames and composables came out the same, and memory
+within 1 KB.
+
+| for each reading, driving | frames | composables run | memory | limit |
+|---|---|---|---|---|
+| Home | 1.0 | 6.2 | 47 KB | 3 frames, 12 composables, 130 KB |
+| Drive | 1.6 | 1.0 | 50 KB | 3 frames, 4 composables, 130 KB |
+| Diagnostics | 1.0 | 6.1 | 41 KB | 1.5 frames, 12 composables, 100 KB |
+| every other screen | 0 to 0.1 | 0 to 0.6 | 19 to 24 KB | 0.3 frames, 2 composables, 60 KB |
+| any screen, parked | 0 to 0.1 | 0 to 0.6 | 3 to 6 KB | 0.3 frames, 2 composables, 25 KB |
+
+- **It fails when it should.** Reading the revs where the Drive screen is composed, instead of where they are drawn, took Drive from 1.0
+  to 32.4 composables a reading, and the test failed naming them. Four small screens made slow on purpose stay in the test as a check.
+- **It cannot see** slow code that makes no garbage, the GPU, or the app's own thinning of readings (they are put in after it). Those need the
+  unit: `FrameMeter`, above.
+- Driving costs about 17 KB a reading (some 350 KB a second) on screens that show nothing of the drive. Not looked into.
+- `ScreenCostProbe` (opt-in) prints the same counts with this machine's CPU time beside them.
