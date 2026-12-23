@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.voice.core.speech
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WakeTrimTest {
@@ -26,6 +27,15 @@ class WakeTrimTest {
         assertEquals("gaana badlo.", HinglishScript.forMeg(WakeTrim.strip("हे मेग, गाना बदलो।")))
         assertEquals("volume thoda kam karo.", HinglishScript.forMeg(WakeTrim.strip("Handmaid, volume थोड़ा कम करो।")))
         assertEquals("ghar le chalo.", HinglishScript.forMeg(WakeTrim.strip("Hey मेघ, घर ले चलो।")))
+    }
+
+    /** Every way the service wrote a real call in the bench, quiet and in noise; and talk that is none. */
+    @Test fun whetherSheWasCalled() {
+        listOf("Hey Meg.", "Hey, Mac. Next song.", "Payback, Volume 12.", "Handmaid, Volume 12.", "Hey man, गाना बदलो।", "Hey मेघ, घर ले चलो।", "Meg, next song",
+            "Volume 12.", "Hey, mate, play", "Hey Meg, navi-").forEach { assertTrue(it, WakeTrim.wasCalled(it)) }
+        listOf("", "so I told him we would come on Sunday", "for a great change had taken place", "वो कल आएगा शायद", "you may get palmer").forEach {
+            assertTrue(it, !WakeTrim.wasCalled(it))
+        }
     }
 
     @Test fun nothingButThePhraseLeavesNothing() = assertEquals("", WakeTrim.strip("Hey Meg."))

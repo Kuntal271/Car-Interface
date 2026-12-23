@@ -100,6 +100,13 @@ class CloudEars(
             sent(ms)
             val t = write(wav) ?: return if (failures > 0) ms + SentenceEnd.STEP_MS else null
             failures = 0
+            return judge(t, ms, end, woken)
+        }
+
+        /** What an answer means: more to come (when to ask again), the sentence, nothing said, or a wake by mistake. */
+        private fun judge(t: Transcript, ms: Int, end: SentenceEnd, woken: Boolean): Int? {
+            // The sound begins with the wake phrase, so the first answer must show it. If not, she was not called: not a word more goes out.
+            if (woken && last == null && !WakeTrim.wasCalled(t.text)) return finish(calls.nothing)
             val said = HinglishScript.forMeg(if (woken) WakeTrim.strip(t.text) else t.text)
             val heard = Heard(said, t.lastWordMs, ms).also { last = it }
             show(heard.text)

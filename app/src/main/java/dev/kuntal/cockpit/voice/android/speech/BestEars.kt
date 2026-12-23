@@ -14,13 +14,15 @@ import dev.kuntal.cockpit.data.Hearing
 import dev.kuntal.cockpit.voice.android.BrainClient
 import dev.kuntal.cockpit.voice.android.Ears
 import dev.kuntal.cockpit.voice.android.SpeechInput
+import dev.kuntal.cockpit.voice.core.speech.HearingStatus
 import dev.kuntal.cockpit.voice.core.speech.HinglishScript
 import dev.kuntal.cockpit.voice.core.speech.SpeechHints
 
 /**
  * Meg's ears: the cloud recogniser when the driver chose it (Settings > Wake phrases > Hearing) and it can work now ([cloudReady]), else the
  * phone's own. When the cloud fails in the middle of a listen, the phone's recogniser goes on with the same listen, and it is given
- * the next ones too for a while ([rest]), so a bad connection costs one sentence and not every sentence. Main thread.
+ * the next ones too for a while ([rest]), so a bad connection costs one sentence and not every sentence. After a refused key
+ * nothing is sent any more ([HearingStatus]). Main thread.
  */
 class BestEars(
     private val phone: Ears,
@@ -30,7 +32,7 @@ class BestEars(
 ) : Ears {
     private var restUntil = Long.MIN_VALUE
 
-    private val useCloud: Boolean get() = now() >= restUntil && cloudReady()
+    private val useCloud: Boolean get() = now() >= restUntil && cloudReady() && !HearingStatus.refused.value
 
     override val available: Boolean get() = useCloud || phone.available
 
@@ -58,7 +60,7 @@ class BestEars(
 
     private fun rest(why: CloudMiss) {
         restUntil = now() + when (why) {
-            CloudMiss.KeyRefused -> REST_REFUSED_MS
+            CloudMiss.KeyRefused -> { HearingStatus.refuse(); 0 }
             CloudMiss.Network -> REST_NETWORK_MS
             CloudMiss.NoMic -> 0
         }
@@ -68,7 +70,6 @@ class BestEars(
 
     companion object {
         const val REST_NETWORK_MS = 60_000L
-        const val REST_REFUSED_MS = 600_000L
 
         /** The unit's own: the wake word's microphone when it hands one over ([MicBaton]), else a new one. */
         fun of(ctx: Context): Ears {

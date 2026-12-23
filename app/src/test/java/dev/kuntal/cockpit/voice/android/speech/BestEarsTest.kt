@@ -10,6 +10,7 @@ import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.Hearing
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.voice.android.Ears
+import dev.kuntal.cockpit.voice.core.speech.HearingStatus
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,7 +62,7 @@ class BestEarsTest {
         return heard.single()
     }
 
-    @After fun tearDown() { ears.stop(); MicBaton.drop() }
+    @After fun tearDown() { ears.stop(); MicBaton.drop(); HearingStatus.chosenAnew() }
 
     @Test fun theCloudListensWhenItCan() { assertEquals("next song", listen()); assertEquals(0, phone.listens) }
 
@@ -83,7 +84,10 @@ class BestEarsTest {
         meter.sent(10_000)
         assertFalse(meter.left())
         assertFalse("kept over a restart", SpeechMeter(app) { now }.left())
-        now += 86_400_000L
+        val used = now
+        now = 0
+        assertFalse("the clock lost its date: not a new day", meter.left())
+        now = used + 86_400_000L
         assertTrue("a new day", meter.left())
     }
 
@@ -97,12 +101,18 @@ class BestEarsTest {
         assertEquals("next song", listen())
     }
 
-    @Test fun aRefusedKeyRestsLonger() {
+    /** Nothing is sent with a key that was refused, however long ago, until the driver chooses again. */
+    @Test fun aRefusedKeyIsNotTriedAgain() {
         answer = { throw KeyRefused("http 401") }
         assertEquals("phone heard", listen())
-        clock = BestEars.REST_NETWORK_MS * 2
+        assertTrue("Settings can say so", HearingStatus.refused.value)
+        val sent = requests
+        clock = 86_400_000L * 30
         assertEquals("phone heard", listen())
-        assertEquals(2, phone.listens)
+        assertEquals(sent, requests)
+        HearingStatus.chosenAnew()
+        answer = { Transcript("next song", 100) }
+        assertEquals("next song", listen())
     }
 
     @Test fun noRecogniserOnThePhoneIsAnErrorNotSilence() {
@@ -124,6 +134,7 @@ class BestEarsTest {
         val handed = FakeMic()
         micWorks = false                                         // only the handed one can work
         MicBaton.offer(OpenMic(handed, ShortArray(1_600)))
+        answer = { Transcript("Hey Meg, next song", 100) }
         assertEquals("next song", listen())
         assertTrue(handed.closed)
         ready = false

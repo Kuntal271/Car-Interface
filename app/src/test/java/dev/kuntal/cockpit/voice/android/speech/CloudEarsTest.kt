@@ -85,6 +85,21 @@ class CloudEarsTest {
         assertEquals(listOf("done: volume 12."), ends)
     }
 
+    /** A wake by mistake while people talk: one request, the phrase is not in its answer, and nothing more is sent. */
+    @Test fun aFalseWakeSendsOneShortPieceAndNoMore() {
+        listOf("so I told him we would come on Sunday", "", "और फिर उसने कहा कि").forEach { talk ->
+            ends.clear()
+            val mic = FakeMic()
+            val scribe = FakeScribe(Transcript(talk, 1_500))
+            listen(scribe, mic, before = 2_000)
+            untilOver()
+            settle()
+            assertEquals(talk, listOf("nothing"), ends)
+            assertTrue("sent ${scribe.sizes}", scribe.sizes.size == 1 && scribe.sizes.single() <= 2_900)
+            assertTrue(mic.closed && partials.isEmpty())
+        }
+    }
+
     @Test fun nobodySpeakingEndsWithNothing() {
         listen(FakeScribe(Transcript("", 0)))
         untilOver()
