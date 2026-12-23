@@ -32,6 +32,11 @@ unit or a phone.
 5. **LOW: setting or cancelling a reminder waits for the disk** on the main thread. It must, to say truthfully whether it was kept.
    With the storage full, a cancelled reminder comes back, and she has said "Cancelled".
 
+6. **LOW, privacy: a finished drive's route can stay in `nav-route.json`** (new in `27a464dc`). Ending the drive deletes the file, but a
+   route request still on its way writes it again when it comes back: `OpenNav.route()` saves it before it looks whether the drive is
+   still on. It is never guided on by mistake, but the line from the car to the destination stays on the unit until the next drive. Found
+   by reading, not tested.
+
 ## Looked at and fine
 
 - **Map User-Agent:** the app's name and a fixed version. MapLibre's own would also have told the Android version and the processor.
