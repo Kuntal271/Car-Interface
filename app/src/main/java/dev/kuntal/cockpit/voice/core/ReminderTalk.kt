@@ -40,7 +40,11 @@ object ReminderPhrases {
 
     private fun list(s: String) = if (LIST.matches(s)) MegCommand.Reminders else null
 
+    /** "Forget the reminder about the gas": the reminder, not a note called that. */
+    private val CANCEL_ABOUT = Regex("^(?:cancel|delete|remove|clear|forget) (?:my |the |that )?reminder (?:about|for|to) (?:the |my )?(.+)$")
+
     private fun cancel(s: String): MegCommand? {
+        CANCEL_ABOUT.matchEntire(s)?.let { return MegCommand.CancelReminder(it.groupValues[1]) }
         val m = CANCEL.matchEntire(s) ?: return null
         val which = m.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.trim()?.removeSuffix(" wala")
         // "cancel all my reminders", "saare reminder hata do": every one, never a reminder called "saare"
@@ -62,7 +66,8 @@ object ReminderPhrases {
         val rest = asked?.takeIf { s.split(' ').none { w -> w in NOT_NOW } } ?: return null
         val (said, text) = ReminderWords.split(rest.trim())
         // "remind me about the locker code" with no time is a note read back (MemoryPhrases), not a reminder
-        if (said == null && (rest.trim().startsWith("about ") || s.startsWith("remind me about"))) return null
+        // and "remind me why we married" is talk: no time in it, and a question in place of a thing to do
+        if (said == null && rest.trim().substringBefore(' ') in NO_REMINDER) return null
         // a word of time left over ("saadhe", "quarter", "baje") is a time not fully understood: she asks "When?", never sets a guess
         if (!SpokenClock.left(text)) return MegCommand.SetReminder(said, ReminderWords.text(text))
         return MegCommand.SetReminder(null, ReminderWords.text(SpokenClock.without(text)))
@@ -71,6 +76,7 @@ object ReminderPhrases {
     private val EN = Regex("^(?:please )?(?:remind me|set a reminder|set reminder|add a reminder|reminder)" +
         "(?: (?:lagao|laga do|lagana|set karo|set kar do))?(?: (.*))?$")
     private val HI = Regex("^(.*?) ?(?:yaad dilana|yaad dila dena|yaad dila do|yaad dilao|yaad dilaana|remind karna|remind kar dena) ?(.*)$")
+    private val NO_REMINDER = setOf("about", "why", "how", "who", "what", "where", "which")
     private val ANY = setOf("", "the", "my", "that", "this")
     private val NOT_NOW = setOf("mat", "nahi", "nahin", "don", "dont", "मत", "नहीं")
     private val ALL = setOf("all", "saare", "sare", "saari", "sari", "sab", "sabhi", "sab ke sab", "every", "all my", "all the", "sab reminders")
@@ -91,12 +97,14 @@ object DriveReminderPhrases {
     private val SPEED_HI = Regex("^(?:jab )?(\\d{2,3})$UNIT (?:se )?(?:upar|zyada|paar|cross)(?: jaun| jaaun| jau| jaye| jaaye| ho| karun| karoon)?" +
         "(?: to| toh)? (?:batana|bata dena|bolna|bol dena|yaad dilana|warn karna|alert karna)$")
     private val BREAK = Regex("^(?:please )?(?:remind me|tell me)(?: to)? (?:take|have)(?: a)? breaks? every (\\d|an|a) hours?$|" +
-        "^har (\\d) ghante(?: mein| me| pe)? break(?: lene)?(?: ke liye)? (?:yaad dilana|batana)$")
+        "^har (\\d) ghante(?: mein| me| pe)? break(?: lene)?(?: ke liye)? (?:yaad dilana|batana)$|" +
+        "^(\\d) ghante (?:mein|me) ek baar break (?:ka |lene ka |ke liye |lene ko )?(?:bolna|bol dena|batana|bata dena|yaad dilana)$")
 
     /** "Set my speed alert to 90", "make my speed alert ninety", "speed limit 60 pe laga do", "speed alert 100 pe set karo". */
     private val SPEED_SET = Regex("^(?:please )?(?:(?:set|make|put|change|keep)(?: my| the)? speed (?:alert|limit|warning|reminder)(?: to| at| as| on)? " +
         "(\\d{2,3})$UNIT|speed (?:alert|limit|warning|reminder)(?: ko)? (\\d{2,3})$UNIT(?: pe| par| on| at| to)?" +
-        "(?: set karo| set kar do| laga do| lagao| kar do| karo| rakho| rakh do| set)?)$")
+        "(?: set karo| set kar do| laga do| lagao| kar do| karo| rakho| rakh do| set)?|" +
+        "(?:alert|warn) me (?:above|over|past) (\\d{2,3})$UNIT)$")
     /** "Stop nagging me about breaks", "no more break reminders", "break reminder band karo": the break reminder off. */
     private val BREAK_OFF = Regex("^(?:please )?(?:stop (?:nagging|bugging|reminding|telling) me (?:about|to take) (?:the )?breaks?|" +
         "no more break reminders?|(?:turn off|switch off|disable) (?:the )?break reminders?|break (?:reminders? )?(?:wala )?(?:alert )?" +
@@ -139,7 +147,8 @@ object ReminderWords {
         "ninety" to 90, "hundred" to 100)
     private val HI = mapOf("ek" to 1, "do" to 2, "teen" to 3, "char" to 4, "chaar" to 4, "paanch" to 5, "panch" to 5, "chhe" to 6, "che" to 6,
         "saat" to 7, "aath" to 8, "nau" to 9, "das" to 10, "gyarah" to 11, "barah" to 12, "baarah" to 12, "pandrah" to 15, "bees" to 20,
-        "pachchis" to 25, "tees" to 30, "chalis" to 40, "pachas" to 50)
+        "pachchis" to 25, "tees" to 30, "chalis" to 40, "pachas" to 50, "terah" to 13, "chaudah" to 14, "solah" to 16, "satrah" to 17, "atharah" to 18,
+        "unnis" to 19, "paintis" to 35, "paintees" to 35, "paintalis" to 45, "paintaalis" to 45, "pachpan" to 55)
     /** A Hindi figure only before what it counts or "baje": "do" and "ek" are everyday words too. */
     private val COUNTED = setOf("minute", "minutes", "min", "mins", "minat", "ghante", "ghanta", "baje", "bajke", "hour", "hours")
 
@@ -367,7 +376,9 @@ object ReminderPlan {
             which == null && open.size == 1 -> open
             which == null -> return Outcome.Say(r.ask.which(open, ctx.zone))
             which == "all" -> open
-            else -> open.filter { rem -> which.split(' ').any { w -> w.length > 2 && rem.text.orEmpty().contains(w) } }
+            // the one that shares most of the words: "call mom" is not also the reminder to call the bank
+            else -> open.groupBy { rem -> which.split(' ').count { w -> w.length > 2 && rem.text.orEmpty().contains(w) } }
+                .filterKeys { it > 0 }.maxByOrNull { it.key }?.value.orEmpty()
         }
         if (hit.isEmpty()) return Outcome.Say(r.ask.notFound(which.orEmpty()))
         return Outcome.Done(listOf(Effect.Unremind(hit.map { it.id })), r.ask.cancelled(hit, ctx.zone))

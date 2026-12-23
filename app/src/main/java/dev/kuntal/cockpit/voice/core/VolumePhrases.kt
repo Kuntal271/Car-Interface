@@ -24,7 +24,7 @@ internal object VolumePhrases {
     private const val STEP = 2
 
     private const val VOL_NOUN = "(?:volume|awaaz|aawaz|awaz|aavaz|sound|आवाज़|आवाज|वॉल्यूम)"
-    private const val VOL_LEVEL = "(\\w+|twenty \\w+)(?: kar do| karo| kijiye| pe| par| पर| कर दो| करो)?"
+    private const val VOL_LEVEL = "(\\w+|twenty \\w+)(?: kar do| karo| kijiye| pe rakho| par rakho| rakho| pe| par| पर| कर दो| करो)?"
     private const val VOL_BIT = "(?:ko )?(?:thoda |thodi |zara |a bit |a little )?(?:sa |si )?(?:aur )?"
     private val RX_VOL_LEVEL = Regex("^(?:set )?$VOL_NOUN (?:to |level |ko )?$VOL_LEVEL$")       // "volume ko 10 karo" too
     private val RX_VOL_UP = Regex("^$VOL_NOUN $VOL_BIT(up|badhao|badha do|tez karo|tez|zyada karo|increase|louder|बढ़ाओ)$")
@@ -41,7 +41,7 @@ internal object VolumePhrases {
     )
     private val QUIETER = setOf("quieter", "turn it down", "turn down the volume", "turn the volume down", "decrease the volume", "decrease volume",
         "lower the volume", "lower volume", "reduce the volume", "reduce volume", "play it quieter", "play quieter", "play softer",
-        "make it quieter", "make it softer", "softer", "a bit quieter", "a little quieter", "less volume")
+        "make it quieter", "make it softer", "softer", "a bit softer", "a little softer", "a bit quieter", "a little quieter", "less volume")
     /** "Half volume", "aadha volume": half the unit's own scale (the planner knows the scale). */
     private val HALF_VOLUME = setOf("half volume", "volume half", "volume to half", "volume at half", "set volume to half", "aadha volume",
         "volume aadha", "volume aadha karo", "volume aadhi karo", "awaaz aadhi karo", "half")
