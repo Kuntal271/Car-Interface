@@ -41,7 +41,8 @@ Other features:
 - **Chat:** anything that isn't a command goes to a small chat model through OpenRouter (`tencent/hy4-flash`). The model can act
   only through Meg's own commands, and a reply that claims something it didn't do is never spoken.
 - **Voice:** ElevenLabs (Saavi, presented as Meg), falling back to the phone's own voice when offline or without a key.
-- **Hearing:** ElevenLabs Scribe v3 by default, which gets the sound from "Hey Meg" to the end of the sentence. The phone's own
+- **Hearing:** ElevenLabs Scribe v3 by default, which gets what the microphone hears from "Hey Meg" (or a tap, or her question) to the end of the
+  sentence, passengers and radio included. The phone's own
   recogniser takes over without internet, or for good with Settings > Wake phrases > Hearing > Phone.
 - **Listening:** she listens through a pause of up to 1.5 s. If a sentence is clearly unfinished ("set the destination to …"),
   she keeps the microphone open for the rest.

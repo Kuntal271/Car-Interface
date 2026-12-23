@@ -5,6 +5,19 @@ sent for this review: the numbers come from running `SentenceEnd` and `SpeechBud
 
 **Since 23 December 2026 the owner has made "Best" the default.** S-1 to S-3 were fixed before that (docs/SPEECH.md).
 
+**How the change was made, checked on `3ce4d460`** (`GuardHearingTest`; the choice itself is the owner's and not reopened):
+- MEDIUM, fixed: a copy brought in put a driver who had chosen Phone back online. Every install now starts on "Best", so nearly every copy
+  says "Best". Phone chosen here now stays, whatever the copy says.
+- LOW, fixed: `VOICE.md` and `INSTALL.md` still said the phone's recogniser is the default, and `README.md` and `SPEECH.md` left out passengers,
+  taps or the second listen after a chat answer.
+- LOW, open: if the whole settings file is lost, or only its version number is, a chosen Phone reads as Best. The file then looks like a new
+  or an old install, and nothing in it tells them apart.
+- LOW, open: the line in Settings, "Best sends what the mic hears after Hey Meg to ElevenLabs", leaves out a tap, the key and her own questions.
+- Right: the move happens once, on the real settings file, and Phone chosen after it stays, although the file already said "Phone". A damaged
+  choice, or a version number that is no number, reads as Phone. The switch that keeps tests silent is a Java property only the build sets;
+  nothing in the app sets one, so no intent or setting can. The one test that does send sound (`SpeechLiveTest`) runs only when asked for with
+  recordings.
+
 **My answer: ship it as an option that is off, as it is now, once S-1 to S-3 are fixed.** I would refuse making "Best" the default, and
 any way to switch it on by voice or by the chat model.
 
