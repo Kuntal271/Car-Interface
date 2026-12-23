@@ -422,6 +422,9 @@ internal class HereFix(
     private val scope: CoroutineScope? = null,
     val precise: () -> Boolean = { true },
 ) {
+    /** Waits under way: the GPS is held while any is. Main thread. */
+    private var holding = 0
+
     /** Why [f] is no place to save, or null when it is fresh, close enough, and the car stands (or crawls). */
     fun whyNot(f: GeoFix?): SaveHere? = when {
         f == null || !f.at.valid -> SaveHere.NoFix
@@ -438,7 +441,7 @@ internal class HereFix(
     fun find(answer: (LatLon?, SaveHere) -> Unit): SaveWait {
         val flow = fixes ?: return SaveWait.DONE.also { answer(null, SaveHere.NotHere) }
         val s = scope ?: return SaveWait.DONE.also { answer(null, SaveHere.NotHere) }
-        hold(true)
+        if (holding++ == 0) hold(true)                     // waits overlap (the banner and Meg): the GPS goes on with the first
         var last: GeoFix? = null
         val job = s.launch {
             // a fresh fix of a moving car ends the wait at once: waiting would not park it
@@ -446,7 +449,7 @@ internal class HereFix(
             val why = whyNot(good ?: last)
             if (why == null) answer(good!!.at, SaveHere.NoFix) else answer(null, why.takeIf { it is SaveHere.Rough || it == SaveHere.Moving } ?: SaveHere.NoFix)
         }
-        job.invokeOnCompletion { hold(false) }
+        job.invokeOnCompletion { if (--holding == 0) hold(false) }       // and rests with the last (monkey finding 31)
         return object : SaveWait {
             override val waiting = true
             override fun cancel() = job.cancel()

@@ -162,7 +162,9 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
                 val ss = legs.optJSONObject(l)?.optJSONArray("steps") ?: JSONArray()
                 for (i in 0 until ss.length()) {
                     val st = ss.optJSONObject(i) ?: continue
-                    step(st, points, steps.lastOrNull()?.pointIndex ?: 0)?.let { steps += it; count++; lanes += lanesOf(st, points, it.pointIndex) }
+                    step(st, points, steps.lastOrNull()?.pointIndex ?: 0)?.let {
+                        steps += it; count++; lanes += lanesOf(st, points, it.pointIndex, MAX_SPOTS - lanes.size)
+                    }
                 }
                 legEnds += count
             }
@@ -185,21 +187,37 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
             return Step(nearestIndex(points, at, from), Manoeuvres.turnOf(type, mod), Manoeuvres.instruction(type, mod, road, exit), exit)
         }
 
-        /** The junctions of step [st] where OSRM sends lanes, pinned to the line from the step's own point on (item 18). */
-        private fun lanesOf(st: JSONObject, points: List<LatLon>, from: Int): List<LaneSpot> {
+        /**
+         * The junctions of step [st] where OSRM sends lanes, pinned to the line from the step's own point on (item 18). Only so much is
+         * looked at (monkey finding 30: a hostile 4 MB answer of junctions beside the line took 20 s): the first [MAX_JUNCTIONS] of a
+         * step, each searched for within [PIN_WINDOW] points ahead and kept only when on the line, [room] at most. The route itself is
+         * not touched by any of this.
+         */
+        private fun lanesOf(st: JSONObject, points: List<LatLon>, from: Int, room: Int): List<LaneSpot> {
             val xs = st.optJSONArray("intersections") ?: return emptyList()
-            return (0 until xs.length()).mapNotNull { i ->
-                val x = xs.optJSONObject(i) ?: return@mapNotNull null
-                val ls = x.optJSONArray("lanes")?.takeIf { it.length() > 0 } ?: return@mapNotNull null
-                val loc = x.optJSONArray("location") ?: return@mapNotNull null
-                val at = LatLon(loc.optDouble(1), loc.optDouble(0)).takeIf { it.valid } ?: return@mapNotNull null
-                val lanes = (0 until ls.length()).mapNotNull { j -> ls.optJSONObject(j) }.map { l ->
-                    val arrows = l.optJSONArray("indications")
-                    RoadLane((0 until (arrows?.length() ?: 0)).map { arrows!!.optString(it) }, l.optBoolean("valid"))
-                }
-                LaneSpot(nearestIndex(points, at, from), lanes)
-            }
+            var at = from
+            return (0 until minOf(xs.length(), MAX_JUNCTIONS)).asSequence()
+                .mapNotNull { xs.optJSONObject(it) }
+                .mapNotNull { x -> spot(x, points, at)?.also { at = it.pointIndex } }      // in order along the line
+                .take(room.coerceAtLeast(0)).toList()
         }
+
+        /** One junction's lanes, where it is on the line; null without lanes, or beside the line (not a junction it passes). */
+        private fun spot(x: JSONObject, points: List<LatLon>, from: Int): LaneSpot? {
+            val ls = x.optJSONArray("lanes")?.takeIf { it.length() > 0 } ?: return null
+            val loc = x.optJSONArray("location") ?: return null
+            // its point on the line within PIN_WINDOW points from [from], within ON_LINE_M; none: beside the line
+            fun onLine(at: LatLon): Int? {
+                val best = (from until minOf(points.size, from + PIN_WINDOW)).minByOrNull { MapMath.distanceM(points[it], at) } ?: return null
+                return best.takeIf { MapMath.distanceM(points[it], at) <= ON_LINE_M }
+            }
+            val index = LatLon(loc.optDouble(1), loc.optDouble(0)).takeIf { it.valid }?.let(::onLine) ?: return null
+            return LaneSpot(index, (0 until ls.length()).mapNotNull { j -> ls.optJSONObject(j) }.map { l ->
+                val arrows = l.optJSONArray("indications")
+                RoadLane((0 until (arrows?.length() ?: 0)).map { arrows!!.optString(it) }, l.optBoolean("valid"))
+            })
+        }
+
 
         /** The index of the route point at a manoeuvre: searched forward from the last one, since manoeuvres come in order. */
         private fun nearestIndex(points: List<LatLon>, at: LatLon, from: Int): Int {
@@ -216,6 +234,14 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
 
         private const val DETAIL_PARTS = 3
         private const val EXACT_M = 1.0
+        /** Junctions with lanes kept for a whole route; a real one has a few dozen junctions with any. */
+        private const val MAX_SPOTS = 200
+        /** Junctions looked at in one step; OSRM sends one per crossing road, rarely more than a hundred. */
+        private const val MAX_JUNCTIONS = 300
+        /** Points of the line searched ahead for a junction's place on it. */
+        private const val PIN_WINDOW = 400
+        /** A junction farther than this from the line is not one the route passes. */
+        private const val ON_LINE_M = 30.0
 
         /** A plain GET with timeouts and the identifying User-Agent the OpenStreetMap services ask for. */
         fun httpGet(url: String): String? {

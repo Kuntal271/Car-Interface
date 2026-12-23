@@ -735,3 +735,10 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
     wait ends at once on a moving fix.
   - Tests: SaveHereTest.withOnlyApproximateLocationItSaysSoAtOnce and whileDrivingNothingIsSaved. qa's
     DriveWeekSixTest.withApproximateLocationHereSaysWhatWouldHelp passes.
+- **qa-monkey round 5, findings 30 and 31** (the lead's message, 08:27):
+  - 31: waits for "set this as home" that overlap (the banner and Meg) share one GPS hold. The GPS goes on with the first and rests
+    with the last, so the first to end no longer turns it off for the other. qa's HereStormTest passes, both tests.
+  - 30: lanes are read from a capped amount of the answer. That is the first 300 junctions of a step, each searched for within 400
+    points of the line and kept only within 30 m of it, and 200 junctions with lanes at most for a whole route. The route itself is
+    untouched. The 4 MB hostile answer now reads in about 2.4 s here, most of it the line itself, against over 20 s before. qa's
+    HostileFilesTest.aFourMegabyteAnswerFullOfLanesIsReadInTime passes.
