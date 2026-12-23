@@ -68,6 +68,28 @@ class MegSettingsDailyTest {
         return s
     }
 
+    /** A turn that ends in her question: she then listens for the answer ([reply]). */
+    private fun ask(heard: String): String {
+        meg.begin()
+        val n = mouth.said.size
+        ears.hear(heard)
+        val end = System.currentTimeMillis() + WAIT_MS
+        while (mouth.said.size <= n && System.currentTimeMillis() < end) { Thread.sleep(POLL_MS); idle() }
+        mouth.finish(); idle()
+        return mouth.said.last()
+    }
+
+    private fun reply(heard: String): String {
+        val n = mouth.said.size
+        ears.hear(heard)
+        val end = System.currentTimeMillis() + WAIT_MS
+        while (mouth.said.size <= n && System.currentTimeMillis() < end) { Thread.sleep(POLL_MS); idle() }
+        assertTrue("no answer to \"$heard\"", mouth.said.size > n)
+        val s = mouth.said.last()
+        mouth.finish(); idle(MegController.LINGER_MS + 1)
+        return s
+    }
+
     private fun assertNoChat() = assertTrue("went to the chat: $chatted", chatted.isEmpty())
 
     @Test fun switchToMilesChangesTheUnitAndSaysWhatItNowIs() {
@@ -128,7 +150,9 @@ class MegSettingsDailyTest {
         assertFalse(HomeLink.Trips.name in store.flow.value.home.links)
         val put = say("put trips on home")
         assertTrue(put, put.startsWith("Trips is on Home now, in place of"))
-        assertEquals("Home is back to its original layout.", say("reset home"))
+        // the driver's own layout goes: she asks first, and the yes resets it
+        assertEquals("Put Home back to its original layout? Your changes to it go.", ask("reset home"))
+        assertEquals("Home is back to its original layout.", reply("yes"))
         assertEquals(HomeLayout.defaultFor(store.flow.value.carData), store.flow.value.home)
         assertEquals("Home pehle se original layout mein hai.", say("home screen reset karo"))
     }

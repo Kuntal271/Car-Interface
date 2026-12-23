@@ -47,7 +47,7 @@ internal object PrefRules {
         // "on" and "off" both: no telling which; nothing that names the setting: not this one
         val named = name.isNotEmpty() || pick != null && loose(e, pick.second, said)
         if (picks.isNotEmpty() && pick == null || !named) return null
-        val step = if (e.spec.step > 0 && pick == null) direction(said) else 0
+        val step = if (e.spec.step > 0 && pick == null) direction(rest) else 0            // "louder" in "louder with speed" is its name
         val cmd = command(e.spec, pick, step, said) ?: return null
         val used = name + pick?.second.orEmpty() + (if (step != 0) STEPS else emptySet())
         return Hit(cmd, used.size).takeIf { (said - used).all { w -> w in e.also || w in BESIDE } }
@@ -59,7 +59,8 @@ internal object PrefRules {
             step != 0 -> return MegCommand.StepPref(spec.key, step)
             pick != null -> return chosen(spec, pick.first.id, neg, pick.second)
             neg -> spec.offId
-            said.any { it in TURN_ON } -> spec.onId
+            // a bare "on" for a setting of several levels: its usual level only when it is off (PrefPlan, ANY_ON)
+            said.any { it in TURN_ON } -> spec.onId?.let { if (spec.onId == "on") it else ANY_ON }
             else -> null
         }
         return id?.let { MegCommand.SetPref(spec.key, it) }
@@ -93,9 +94,10 @@ internal object PrefRules {
 
     private val JOIN = WordRule.words("the a an in to at as of on for with over ko ka ki ke pe par mein me se")
     private val NOT_ALONE = WordRule.words("bar km mile c f sim demo")
-    private val NEG = WordRule.words("dont don never not mat nahi nahin no")
+    private val NEG = WordRule.words("chup dont don never not mat nahi nahin no")
     private val TURN_ON = WordRule.words(
-        "on chalu chaalu chala chalao start shuru enable show dikhao dikha open kholo use want chahiye record wake bring lagao laga daal daalo",
+        "dikhana lagana jala jalao bol batao on chalu chaalu chala chalao start shuru enable show dikhao dikha open kholo use want chahiye " +
+            "record wake bring lagao laga daal daalo",
     )
     private val UP = WordRule.words("raise increase up higher badhao badha zyada more upar louder")
     private val DOWN = WordRule.words("lower decrease reduce down kam ghatao ghata less quieter neeche")
@@ -105,6 +107,7 @@ internal object PrefRules {
     private val FILLER = WordRule.words(
         "the a an my our your this that it its please ko ka ki ke se pe par mein me main to of for in at on into as by with over na yaar " +
             "karo kar kardo do de dena dijiye kijiye karna rakho rakh wala wali wale waali i just now abhi bhi wapas back again can you could " +
+            "tak dikhana badlo badal lagana kara liye baad kabhi saare sirf hamesha " +
             "would be is it am set put make change switch turn keep get go apni apna mera meri mujhe bit thoda thodi little slightly zara " +
             "nice hai only",
     )
@@ -116,7 +119,7 @@ internal object PrefSaid {
     fun latin(said: String): List<String>? = if (said.length > LONGEST) null else PrefWords.norm(HindiWords.latin(said)).split(' ')
 
     /** Whether [word] is a figure or part of what [words] glues: the words of a setting that only show once it has read the sentence. */
-    fun reads(word: String): Boolean = word in GLUED || word in ONES || word in TENS || word == HALF || word in HUNDRED || word in THOUSAND ||
+    fun reads(word: String): Boolean = word in GLUED || word in ONES || word in TENS || word in HALF || word in HUNDRED || word in THOUSAND ||
         word.firstOrNull()?.isDigit() == true
 
     fun words(raw: List<String>): List<String>? {
@@ -138,7 +141,8 @@ internal object PrefSaid {
 
     private val ONES = listOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
         "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen").withIndex().associate { (i, w) -> w to i } +
-        mapOf("barah" to 12, "baarah" to 12, "bees" to 20, "pachas" to 50, "pachaas" to 50, "chaubis" to 24, "chaubees" to 24)
+        mapOf("barah" to 12, "baarah" to 12, "bees" to 20, "tees" to 30, "chalis" to 40, "chaalis" to 40, "pachas" to 50, "pachaas" to 50,
+            "saath" to 60, "sattar" to 70, "assi" to 80, "nabbe" to 90, "chaubis" to 24, "chaubees" to 24)
     private val TENS = listOf("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety").withIndex()
         .associate { (i, w) -> w to (i + 2) * 10 }
     /** Hindi figures only before a hundred or a thousand: "do" and "ek" are everyday words too. */
@@ -146,11 +150,13 @@ internal object PrefSaid {
         "aath" to 8, "nau" to 9)
     private val HUNDRED = WordRule.words("hundred sau")
     /** "Sadhe paanch hazaar": five and a half thousand. */
-    private const val HALF = "sadhe"
+    private val HALF = WordRule.words("sadhe saadhe sade")
     private val THOUSAND = WordRule.words("thousand hazaar hazar")
+    /** "Paanch minute", "do ghante": a Hindi figure before what it counts. */
+    private val COUNTED = WordRule.words("minute minutes min ghante ghanta hour hours")
 
     private fun value(w: String, next: String?): Int? =
-        w.toIntOrNull() ?: ONES[w] ?: TENS[w] ?: HI[w]?.takeIf { next in HUNDRED || next in THOUSAND }
+        w.toIntOrNull() ?: ONES[w] ?: TENS[w] ?: HI[w]?.takeIf { next in HUNDRED || next in THOUSAND || next in COUNTED }
 
     /** Runs of number words as one figure: "five thousand five hundred" is 5500, "twenty four" is 24. */
     private fun numbers(w: List<String>): List<String> {
@@ -159,7 +165,7 @@ internal object PrefSaid {
         w.forEachIndexed { i, x ->
             val v = value(x, w.getOrNull(i + 1))
             when {
-                x == HALF && value(w.getOrNull(i + 1).orEmpty(), w.getOrNull(i + 2)) != null -> { n.end(out); n.half = true }
+                x in HALF && value(w.getOrNull(i + 1).orEmpty(), w.getOrNull(i + 2)) != null -> { n.end(out); n.half = true }
                 v != null && n.takes(v) -> n.add(v)
                 v != null -> { n.end(out); n.add(v) }
                 n.open && x in HUNDRED -> n.times(HUNDRED_)

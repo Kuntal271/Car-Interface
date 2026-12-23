@@ -41,6 +41,7 @@ object HomePhrases {
     private val JAGAH = listOf(
         Regex("^home(?: screen)? (?:pe|par|mein) (.+?) (?:ki|ke) jagah (.+?)$KIND $HI_PUT$"),
         Regex("^(.+?) (?:ki|ke) jagah (.+?)$KIND (?:ko )?home(?: screen)? (?:pe|par|mein) $HI_PUT$"),
+        Regex("^(.+?) (?:ki|ke) jagah (.+?)$KIND $HI_PUT home(?: screen)? (?:pe|par|mein)$"),
     )
     /** "Change the first tile to Last trip", "make the second shortcut Phone": a slot by its place. */
     private val SLOT = Regex("^(?:change|make|set|replace|switch)(?: the)? $NTH (tile|shortcut)(?: on $HOME)?(?: to| with| into| as)? (.+)$")
@@ -49,7 +50,7 @@ object HomePhrases {
         "original home layout", "put home back", "home layout reset", "default home screen", "restore home", "restore the home screen",
     )
     private val RESET_RX = Regex("^(?:put |set |make )?$HOME (?:back )?(?:to )?(?:the |its )?(?:default|original|normal)(?: layout)?$|" +
-        "^$HOME (?:ko )?pehle jaisa (?:kar do|karo|kar dijiye)$|^(?:reset|restore) $HOME(?: layout)?(?: to default)?$|" +
+        "^$HOME (?:ko )?(?:wapas )?(?:pehle|original) jaisa (?:kar do|karo|kar dijiye)$|^(?:reset|restore) $HOME(?: layout)?(?: to default)?$|" +
         "^$HOME(?: layout)? reset (?:kar do|karo|kar dijiye)$|^(?:the )?(?:default|original) $HOME(?: layout)?(?: please)?$")
 
     fun parse(text: String): MegCommand? {
@@ -107,14 +108,21 @@ object HomePlan {
         val now = home?.normalised(car) ?: return Outcome.Say(r.cannot())
         val names = Names(apps, car)
         return when (cmd.op) {
-            HomeOp.Reset -> HomeLayout.defaultFor(car).let { d ->
-                if (now == d) Outcome.Say(r.alreadyOriginal()) else Outcome.Done(listOf(Effect.SetHome(d)), r.reset())
-            }
+            HomeOp.Reset -> reset(cmd, now, car, lang, r)
             // what Home shows first: Lite's "Service" shortcut is already there, not a Service tile to add
             HomeOp.Put -> put(names.find(cmd.what.orEmpty(), now), cmd.what.orEmpty(), now, names, r)
             HomeOp.Remove -> remove(names.find(cmd.what.orEmpty(), now), cmd.what.orEmpty(), now, car, names, r)
             HomeOp.Replace -> replace(cmd, now, names, r)
         }
+    }
+
+    // the driver's own layout goes: asked first, whoever said it (the lead's decision)
+    private fun reset(cmd: MegCommand.EditHome, now: HomeLayout, car: Boolean, lang: Lang, r: HomeReplies): Outcome {
+        val d = HomeLayout.defaultFor(car)
+        if (now == d) return Outcome.Say(r.alreadyOriginal())
+        if (cmd.confirmed) return Outcome.Done(listOf(Effect.SetHome(d)), r.reset())
+        val (q, yes, no) = homeResetAsk(lang)
+        return Outcome.Ask(q, Replies(lang).hintYesNo(), Question.Confirm(cmd.copy(confirmed = true), yes, no))
     }
 
     private fun put(item: HomeItem?, said: String, now: HomeLayout, names: Names, r: HomeReplies): Outcome {
@@ -240,4 +248,11 @@ class HomeReplies(private val lang: Lang) {
     fun reset() = t("Home is back to its original layout.", "Home wapas original layout pe hai.")
     fun alreadyOriginal() = t("Home already has its original layout.", "Home pehle se original layout mein hai.")
     fun cannot() = t("Home's layout changes once Cockpit is open; open it and ask again.", "Cockpit khulne pe Home badal jayega; kholke phir boliye.")
+}
+
+/** The question before Home goes back to its original layout, and its two answers. */
+internal fun homeResetAsk(lang: Lang): Triple<String, String, String> = if (lang == Lang.En) {
+    Triple("Put Home back to its original layout? Your changes to it go.", "Reset", "Keep it")
+} else {
+    Triple("Home ko original layout pe kar doon? Aapke badlaav hat jayenge.", "Haan", "Rehne do")
 }

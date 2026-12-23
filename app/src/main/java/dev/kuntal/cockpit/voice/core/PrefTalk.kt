@@ -85,6 +85,8 @@ private const val SCALE_STEP = 10
 private const val VOLUME_STEP = 10
 /** The source option "back to the adapter last used" ([Settings.lastObd]). */
 const val ADAPTER = "Adapter"
+/** "Turn on <setting>" said of a setting with levels: its [PrefSpec.onId] when it is off, else it is already on. */
+const val ANY_ON = "*on"
 
 private fun numbers(range: IntProgression, unit: String) = range.map { opt(it.toString(), "$it $unit".trim(), "$it", "$it $unit") }
 
@@ -101,7 +103,7 @@ object PrefTable {
             { it.clock.name }, { s, id -> s.copy(clock = ClockFormat.valueOf(id)) }, also = "time format ghadi ghanta", loose = setOf("railway", "ampm")),
         PrefSpec("motion", listOf("motion", "animations", "animation", "reduce motion"), "motion",
             listOf(opt("Full", "full", "on", "normal", "chalu"), opt("Reduced", "reduced", "off", "less", "minimal", "reduce", "band",
-                "stop", "hide", "hatao", "disable")),
+                "stop", "hide", "hatao", "disable", "kam")),
             { it.motion.name }, { s, id -> s.copy(motion = MotionMode.valueOf(id)) }, onId = "Full", offId = "Reduced"),
         PrefSpec("speed", listOf("speed unit", "speed units", "distance unit", "distance units", "units", "unit"), "speed",
             listOf(opt("KMH", "in km/h", "km/h", "kmh", "km h", "kilometres", "kilometers", "km", "metric", "kilometre", "kilometer",
@@ -118,33 +120,38 @@ object PrefTable {
             { it.tempUnit.name }, { s, id -> s.copy(tempUnit = TempUnit.valueOf(id)) }, alone = true, also = "temperature temp degrees",
             ruleNames = listOf("temperature")),
         switch("splash", "the start-up splash", listOf("start up splash", "startup splash", "splash", "splash screen", "boot splash", "start up screen",
-            "start splash"), also = "screen boot at", get = { it.bootSplash }, set = { s, v -> s.copy(bootSplash = v) }),
-        PrefSpec("standby", listOf("standby", "standby time", "screen standby", "standby timer", "clock screen", "clock after"), "standby",
+            "start splash", "logo", "start logo"), also = "screen boot at", ruleNames = listOf("shuru wala logo", "shuru logo"),
+                get = { it.bootSplash }, set = { s, v -> s.copy(bootSplash = v) }),
+        PrefSpec("standby", listOf("standby", "standby time", "screen standby", "standby timer", "clock screen", "clock after", "ghadi wali screen"), "standby",
             Standby.CHOICES.map { m -> if (m == 0) opt("0", "off", "off", "never", "band") else opt("$m", "$m minutes", "$m minutes", "$m minute",
                 "$m min", "$m") },
-            { it.standbyMin.toString() }, { s, id -> s.copy(standbyMin = id.toInt()) }, also = "after idle minutes", offId = "0"),
+            { it.standbyMin.toString() }, { s, id -> s.copy(standbyMin = id.toInt()) }, also = "after idle minutes minute baad", offId = "0"),
         switch("window", "videos in a window", listOf("videos in a window", "video in a window", "music in a window", "window mode", "video window",
-            "videos window"), get = { it.musicInWindow }, set = { s, v -> s.copy(musicInWindow = v) }),
+            "videos window"), also = "chhoti small", get = { it.musicInWindow }, set = { s, v -> s.copy(musicInWindow = v) }),
         PrefSpec("night", listOf("night colours", "night colors", "night look", "night theme", "night mode", "go dark"), "night colours",
-            listOf(opt("Sunset", "at sunset", "sunset", "auto", "automatic", "after sunset"), opt("Headlights", "with the headlights", "headlights",
+            listOf(opt("Sunset", "at sunset", "sunset", "auto", "automatic", "after sunset", "suraj dhalne",
+                "suraj dhalne pe"), opt("Headlights", "with the headlights", "headlights",
                 "lights", "with headlights", "with lights",
                 "when the headlights are on", "when headlights are on", "when the lights are on", "when i turn the lights on"),
                 opt("Always", "always", "always on", "hamesha"), opt("Never", "never", "kabhi nahi")),
             { it.nightLook.name }, { s, id -> s.copy(nightLook = NightLook.valueOf(id)) }, offId = "Never"),
-        switch("perf", "the performance overlay", listOf("performance overlay", "perf overlay", "fps overlay", "fps counter"),
+        switch("perf", "the performance overlay", listOf("performance overlay", "perf overlay", "fps overlay", "fps counter", "fps"),
             get = { it.perfOverlay }, set = { s, v -> s.copy(perfOverlay = v) }),
-        switch("record", "session recording", listOf("session recording", "recording sessions", "record sessions", "sessions", "obd sessions"),
+        switch("record", "session recording", listOf("session recording", "recording sessions", "record sessions", "sessions", "obd sessions",
+            "drive record", "drive recording"),
             carOnly = true, also = "recording record", get = { it.recordSessions }, set = { s, v -> s.copy(recordSessions = v) }),
     )
 
     private fun voice() = listOf(
-        switch("chat", "chat", listOf("chat", "meg chat", "your chat", "meg s chat"), also = "only quick commands", get = { it.megChat }, set = { s,
+        switch("chat", "chat", listOf("chat", "meg chat", "your chat", "meg s chat"), also = "only quick commands sirf suno",
+            ruleNames = listOf("bakbak"), get = { it.megChat }, set = { s,
             v -> s.copy(megChat = v) }),
         switch("alerts", "spoken alerts", listOf("spoken alerts", "car alerts", "voice alerts", "alerts", "alert", "warnings", "car warnings",
-            "spoken warnings", "warning"), also = "telling tell bolna bolo bola speak saying car spoken gaadi", get = { it.spokenAlerts }, set = { s,
+            "spoken warnings", "warning"), also = "telling tell bolna bolo bola bol batao speak saying car spoken gaadi", get = { it.spokenAlerts }, set = { s,
             v -> s.copy(spokenAlerts = v) }),
         switch("routines", "usual trips", listOf("usual trips", "usual trip", "trip suggestions", "routines", "routine trips", "route suggestions",
-            "suggesting where i am going", "suggestions"), also = "suggesting suggest offers where going", ruleNames = listOf("suggest routes",
+            "suggesting where i am going", "suggestions"), also = "suggesting suggest offers where going", ruleNames = listOf("raasta suggest",
+                "suggest", "suggest routes",
                 "suggest route", "suggest trips"), get = { it.megRoutines },
             set = { s, v -> s.copy(megRoutines = v) }),
         PrefSpec("voice", listOf("voice", "your voice", "meg s voice", "meg voice", "awaaz", "aawaz", "awaz"), "my voice",
@@ -156,7 +163,7 @@ object PrefTable {
     private fun car() = listOf(
         PrefSpec("engine", listOf("engine sound", "engine note", "engine sound style", "engine ki awaaz", "engine awaaz"), "the engine sound",
             EngineStyle.entries.map { e -> PrefOption(e.name, (listOf(e.label) + extraEngineWords(e)).map { PrefWords.norm(it) }.distinct(), e.label) },
-            { it.engineStyle.name }, { s, id -> s.copy(engineStyle = EngineStyle.valueOf(id)) }, carOnly = true, also = "fake synthetic",
+            { it.engineStyle.name }, { s, id -> s.copy(engineStyle = EngineStyle.valueOf(id)) }, carOnly = true, also = "fake synthetic nakli",
             onId = EngineStyle.entries.first { it != EngineStyle.Off }.name, offId = EngineStyle.Off.name),
         PrefSpec("engineVolume", listOf("engine sound volume", "engine volume", "engine note volume", "engine sound", "engine ki awaaz"),
             "the engine sound volume", numbers(0..EngineSoundLevel.MAX, "percent"), { it.engineVolume.toString() }, { s, id ->
@@ -183,7 +190,8 @@ object PrefTable {
             { it.shiftRpm.toString() }, { s, id -> s.copy(shiftRpm = id.toInt()) }, carOnly = true, also = "rpm maximum max top", step = 1),
         PrefSpec("speedScale", listOf("speed scale", "speedometer scale", "speedometer max", "speedo max"), "the speedometer's top",
             numbers(SCALE_MIN..SCALE_MAX step SCALE_STEP, "km/h"),
-            { it.speedScaleKmh.toString() }, { s, id -> s.copy(speedScaleKmh = id.toInt()) }, carOnly = true, also = "rpm maximum max top", step = 1),
+            { it.speedScaleKmh.toString() }, { s, id -> s.copy(speedScaleKmh = id.toInt()) }, carOnly = true, also = "rpm maximum max top", step = 1,
+            ruleNames = listOf("speedometer")),
     )
 
     /** Each wake phrase on its own ("Hey girl wake word off"). Turning the last one off is allowed: the key and the mic still call her. */

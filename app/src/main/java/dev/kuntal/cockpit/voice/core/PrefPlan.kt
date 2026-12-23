@@ -12,6 +12,11 @@ object PrefPlan {
     fun plan(key: String, id: String, s: Settings?, lang: Lang): Outcome {
         val r = PrefReplies(lang)
         val spec = PrefTable.of(key)?.takeIf { it.shown() }
+        // "louder with speed on" from Low: already on, not a level of her choosing (the lead's rule)
+        if (id == ANY_ON && spec != null && s != null) {
+            return if (spec.read(s) == spec.offId) plan(key, spec.onId ?: return Outcome.Say(r.unknown()), s, lang)
+                else Outcome.Say(r.already(spec.say, spec.label(s)))
+        }
         if (spec == null || spec.option(id) == null || s == null) return Outcome.Say(r.unknown())
         val refused = refusal(spec, id, s, r)
         val after = spec.write(s, id).sanitized()

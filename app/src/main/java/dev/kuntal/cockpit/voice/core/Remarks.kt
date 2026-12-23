@@ -11,7 +11,9 @@ internal object Remarks {
         val w = s.split(' ')
         // a question or a "don't" is no command with a remark: "how do I go back", "don't reset my home screen"
         if (w.size < ASIDE_MIN || asks(w)) return null
-        val tails = (2..minOf(w.size - 2, ASIDE_MAX)).map { w.drop(it) }.filter { it.first() in ASIDE_VERBS } +
+        // Hinglish puts the verb last: "dhoop aa rahi hai brightness badha do", after a remark that says what happened ("ho gaya")
+        val hinglish = w.last() in LAST_VERBS && w.any { it in HAPPENED }
+        val tails = (2..minOf(w.size - 2, ASIDE_MAX)).map { w.drop(it) }.filter { hinglish || it.first() in ASIDE_VERBS } +
             listOfNotNull(w.dropLast(1).takeIf { w.last() in ASIDE_LAST })
         return tails.firstNotNullOfOrNull { t -> controls(t.joinToString(" "))?.takeIf { ActForms.of(it) in ASIDE_OK } }
     }
@@ -26,7 +28,9 @@ internal object Remarks {
     }
 
     private val AFTER_OK = setOf("radio", "settings_page")
-    private val LAST_VERBS = setOf("kholo", "karo", "hatao", "lagao", "dikhao", "kardo", "do")
+    private val LAST_VERBS = setOf("kholo", "karo", "hatao", "lagao", "dikhao", "kardo", "do", "jao")
+    /** The words of a remark that tells what happened: "galat screen khul gayi", "andhera ho gaya", "dhoop aa rahi hai". */
+    private val HAPPENED = setOf("gaya", "gayi", "gaye", "hai", "hain", "rahi", "raha", "rahe", "diya", "di")
 
     private fun asks(w: List<String>) = w.first() in ASIDE_ASKS || w.last() == "kya" || w.any { it in ASIDE_NOT }
 

@@ -29,6 +29,11 @@ object PrefPhrases {
      */
     fun wakeFirst(text: String): MegCommand? {
         val s = PrefWords.norm(text)
+        // "don't wake up when I just say Meg": the wake phrase said last, which normalize cuts as a filler (qa-voice v45)
+        if (s.startsWith("wake ") || " wake " in s) {
+            val last = WakePhrase.ALL.firstOrNull { s.endsWith(" " + PrefWords.norm(it.label)) }
+            if (last != null) return (PrefRules.parse(s) as? MegCommand.SetPref)?.takeIf { it.key.startsWith("wake:") }
+        }
         if (" wake word" !in s && " wake phrase" !in s) return null
         return WakePhrase.ALL.firstOrNull { s.startsWith(PrefWords.norm(it.label) + " ") }?.let { parse(s) as? MegCommand.SetPref }
     }

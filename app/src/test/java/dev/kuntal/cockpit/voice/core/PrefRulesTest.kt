@@ -58,3 +58,18 @@ class PrefRulesTest {
         assertEquals(MegCommand.EditHome(HomeOp.Reset), cmd("put the home screen back to default"))
     }
 }
+
+/** A bare "on" for a setting of several levels (the lead's rule): its usual level only when it is off. */
+class PrefOnTest {
+    private fun plan(said: String, s: dev.kuntal.cockpit.data.Settings) =
+        Planner.plan(LocalGrammar.parse(said)!!.command, PlanContext(Lang.En, settings = { s }))
+
+    @Test fun onIsTheUsualLevelOnlyWhenOff() {
+        val off = dev.kuntal.cockpit.data.Settings(speedVolume = dev.kuntal.cockpit.data.SpeedVolume.Off)
+        val low = off.copy(speedVolume = dev.kuntal.cockpit.data.SpeedVolume.Low)
+        assertEquals(listOf(Effect.SetPref("speedVolume", "Low")), (plan("louder with speed on", off) as Outcome.Done).effects)
+        assertEquals(Outcome.Say("Louder with speed is already low."), plan("turn on louder with speed", low))
+        val sport = dev.kuntal.cockpit.data.Settings(engineStyle = dev.kuntal.cockpit.data.EngineStyle.V8)
+        assertEquals(Outcome.Say("The engine sound is already V8."), plan("turn on the engine sound", sport))
+    }
+}

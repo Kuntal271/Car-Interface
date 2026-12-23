@@ -104,7 +104,7 @@ sealed interface MegCommand {
     /** "What is the clock set to", "is chat on": the setting [key] as it is now. */
     data class AskPref(val key: String) : MegCommand
     /** Home's layout: put [what] on Home, take it off, put [with] in its place, or back to the original ([HomeOp]). */
-    data class EditHome(val op: HomeOp, val what: String? = null, val with: String? = null) : MegCommand
+    data class EditHome(val op: HomeOp, val what: String? = null, val with: String? = null, val confirmed: Boolean = false) : MegCommand
     /** An installed app by name; with [exact] only a label equal to it, else [otherwise] (the place "go to X" also means). */
     data class OpenApp(val name: String, val otherwise: MegCommand? = null, val exact: Boolean = false) : MegCommand
     data class Split(val left: String? = null, val right: String? = null) : MegCommand
