@@ -26,6 +26,17 @@ object WakeTrim {
 
     private fun isCommand(text: String) = LocalGrammar.parse(HinglishScript.forMeg(text)) != null
 
+    /**
+     * Whether what was heard after a wake shows that she was called: it begins with the phrase, however it was written, or is a command.
+     * Neither: the wake was a mistake, somebody is talking to somebody else, and no more of it is to be sent.
+     */
+    fun wasCalled(text: String): Boolean = strip(text) != text || namesHer(text) || isCommand(text)
+
+    /** A phrase that is a name alone ("Meg, next song"). */
+    private fun namesHer(text: String) = RX_WORD.findAll(text).take(2).any { w ->
+        HinglishScript.toLatin(w.value).lowercase().let { said -> WakePhrase.ALL.any { it.alone && said in it.looseNames } }
+    }
+
     private fun after(text: String, word: MatchResult) = text.substring(word.range.last + 1).trimStart { !it.isLetterOrDigit() }
 
     private fun isWake(greeting: String, name: String) =

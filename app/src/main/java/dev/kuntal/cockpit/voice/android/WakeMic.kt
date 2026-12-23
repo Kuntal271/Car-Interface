@@ -164,7 +164,10 @@ class WakeMic(
         }
 
         /** What the phrase and the words after it sounded like: from its start, which whichever check confirmed it knows. */
-        fun said(): ShortArray = ring.snapshot().let { it.copyOfRange((saidFrom ?: (it.size - SAID_SAMPLES)).coerceIn(0, it.size), it.size) }
+        fun said(): ShortArray = ring.snapshot().let { heard ->
+            val from = saidFrom ?: (heard.size - SAID_SAMPLES)
+            heard.copyOfRange(from.coerceIn(maxOf(0, heard.size - SAID_MOST), heard.size), heard.size)
+        }
 
         /**
          * Did someone really say the wake phrase, in the last [RING_SAMPLES] of audio? Yes when the free-form recogniser wrote it out,
@@ -197,6 +200,7 @@ class WakeMic(
         private const val BUFFER_SAMPLES = SAMPLE_RATE / 5     // 0.2 s per read, as SpeechService used
         private const val RING_SAMPLES = SAMPLE_RATE * 3       // 3 s: the phrase and a little before it
         private const val SAID_SAMPLES = SAMPLE_RATE * 8 / 5   // 1.6 s
+        private const val SAID_MOST = SAMPLE_RATE * 2          // 2 s: no wake phrase just heard began longer ago
         private const val SAMPLES_PER_MS = SAMPLE_RATE / 1_000
         private const val MARGIN_SAMPLES = SAMPLE_RATE / 20    // 50 ms: the start is found that exactly
         private const val CONFIRM_AFTER_BUFFERS = 3            // 0.6 s more after the quick hit, so the name is not cut off

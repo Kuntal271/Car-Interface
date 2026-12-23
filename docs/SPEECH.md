@@ -68,7 +68,8 @@ Transcribe (live, several languages at once) both look worth a test, and both ne
 - **`BestEars`** picks: the cloud when the driver chose it, the build has the key, there is internet and today's hour of audio is not
   used up (`SpeechBudget`, about $0.27 a day at most); else the phone's own. Whether the service can be reached at all is known within
   0.3 s, while the microphone already records; if not, the phone listens. No first answer (at most about 4 s), two lost answers in a row, a refused key or no microphone: the phone's recogniser takes over the same
-  listen, and the next ones for a minute (ten minutes for a refused key).
+  listen, and the next ones for a minute. After a refused key
+  nothing is sent until the app starts again or the driver chooses Best again, and the Hearing row says so (`HearingStatus`).
 - **Settings > Wake phrases > Hearing**: Phone or Best (online). **Phone is the default**, because Best sends the driver's voice to a
   company that did not get it before, and that is the owner's decision (docs/teams/COMPANY.md). To change it: `Settings.hearing`.
 
@@ -79,7 +80,17 @@ before the wake is confirmed. The sound then sent starts where the wake phrase s
 (at most 0.1 s earlier). It starts at the phrase and not after it because the end is found up to 0.14 s late, which would clip "volume" in
 "Hey Meg volume up". A wake that recogniser did not write out itself (the phrase said twice) sends the last 1.6 s, which can hold up to about
 half a second of talk from before. After a key, a tap or her own question it starts when she
-listens. A wake by mistake sends up to 6 s of the cabin. The fixed hint list (`SpeechHints`) goes along; no contacts, apps or places
+listens. 
+
+A wake by mistake sends **at most 2.9 s, usually about 2.4 s, in one piece**: the sound begins with the wake phrase, so when the first answer
+holds no wake phrase and no command, she was not called, and nothing more goes out. (Before 23 December it was up to 27 s with people
+talking; "up to 6 s" on this page was wrong.) The exception, and the true worst case, is talk that itself begins like the phrase ("hey man, ...") or like
+a command: then she listens as if called, until a pause of 1.4 s (up to 3 s after half a sentence), **27 s at most**. The same 25 s limit holds for a key, a tap
+or an answer to her question. What the microphone hears includes passengers and the radio.
+What this costs: of the bench's "Hey Meg" sentences as the service wrote them, none of 28 in quiet and 3 of 28 at 3 dB would now be dropped, all
+three also misheard as commands.
+
+The fixed hint list (`SpeechHints`) goes along; no contacts, apps or places
 visited. Nothing is written to a file on the unit. ElevenLabs may keep the audio under the account's terms; not keeping it is an
 enterprise option there.
 

@@ -48,6 +48,7 @@ import dev.kuntal.cockpit.voice.core.Memory
 import dev.kuntal.cockpit.voice.core.MemoryReplies
 import dev.kuntal.cockpit.voice.core.WakeCheck
 import dev.kuntal.cockpit.voice.core.WakePhrase
+import dev.kuntal.cockpit.voice.core.speech.HearingStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
@@ -92,10 +93,14 @@ internal fun WakePage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(
     // Meg's ears (backlog 0): listed only once team speech's recogniser choice is in the build (Built.HEARING), so it is never a
     // switch that does nothing. The phone's own is the default; Best sends her the audio of a turn over the network.
     if (Built.HEARING) {
-        val where = if (ApiKeys.has(ApiKey.ElevenLabs)) "Best sends the sound of what you say to her to ElevenLabs"
-        else "Best (online) isn't in this version: the phone hears her"      // no developer words on the car screen
+        val refused by HearingStatus.refused.collectAsState()
+        val where = when {
+            !ApiKeys.has(ApiKey.ElevenLabs) -> "Best (online) isn't in this version: the phone hears her"      // no developer words on the car screen
+            refused && s.hearing == Hearing.Best -> "ElevenLabs refused the key: the phone listens for now"
+            else -> "Best sends what the mic hears after Hey Meg to ElevenLabs"
+        }
         SettingRow(X, y + HEARING_GAP, "Hearing", where, last = true) {
-            Chips(Hearing.entries, s.hearing, { it.label }) { v -> set { it.copy(hearing = v) } }
+            Chips(Hearing.entries, s.hearing, { it.label }) { v -> HearingStatus.chosenAnew(); set { it.copy(hearing = v) } }
         }
     }
 }
