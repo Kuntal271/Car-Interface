@@ -120,6 +120,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
 
     init { scope.launch(io) { trips.all() } }      // parse the history once, off the UI thread
 
+    init { dev.kuntal.cockpit.source.OfflineMaps.install(app) }      // kept map areas can be listed before the map is shown
+
     private val locating = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     /** Cockpit came to the front, or left it: with the GPS as the source (Cockpit Lite) drives are recorded from there on. */

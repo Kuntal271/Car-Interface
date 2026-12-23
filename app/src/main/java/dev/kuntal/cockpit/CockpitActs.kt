@@ -14,6 +14,9 @@ internal class CockpitActs(private val shell: CockpitShell) {
     /** See [CockpitRecords.last]. */
     val lastRecord: (Boolean) -> Long? = { shell.records.last(it) }
 
+    /** "Keep this area": the map's area on screen, asked about; with no map on screen she says to open it (backlog 17). */
+    val keepArea: () -> dev.kuntal.cockpit.data.KeepAsk? = { OfflineVoice.ask(shell.onSplit) }
+
     fun run(act: CockpitAct): CockpitDid = if (shell.reversing && act.leavesScreen) reversing(act) else work(act)
 
     /** BACK and "close everything" still close what is open over the rear view; the view itself stays. */
@@ -34,9 +37,7 @@ internal class CockpitActs(private val shell: CockpitShell) {
         is CockpitAct.DriveView -> driveView(act.view)
         is CockpitAct.MapZoom, CockpitAct.MapRecentre, CockpitAct.MapWhole, is CockpitAct.MapVoice -> map(act)
         is CockpitAct.ExportTrips, CockpitAct.DeleteLastTrip, CockpitAct.DeleteLastFill, is CockpitAct.DeleteRecord -> records(act)
-        // team maps: traffic and an area kept are not built yet, so she says so rather than claim them (until merged)
-        is CockpitAct.Camera, CockpitAct.KeepArea -> shell.launched(act)
-        is CockpitAct.Traffic -> shell.traffic(act.on)          // Google Maps' own traffic layer, beside Cockpit (TrafficOpen.kt)
+        is CockpitAct.Camera, is CockpitAct.Traffic, CockpitAct.KeepArea -> shell.beyond(act)
         is CockpitAct.Radio -> radio(act)
         CockpitAct.SystemSettings -> if (shell.controls.openSystem()) CockpitDid.PageOpened else CockpitDid.NotHere
         else -> away(act)
@@ -117,5 +118,10 @@ internal class CockpitActs(private val shell: CockpitShell) {
 /** The package whose sound plays now, or null: what "close YouTube" also has to stop. */
 internal fun soundFrom(m: MediaSource?): String? = m?.current()?.takeIf { it.playing }?.pkg
 
-/** The unit's camera app; nothing yet for traffic or a kept area (team maps builds them). */
-private fun CockpitShell.launched(act: CockpitAct): CockpitDid = if (act is CockpitAct.Camera && launch(act.what)) CockpitDid.Done() else CockpitDid.NotHere
+/** What reaches past Cockpit's own screens: the unit's camera, Google Maps' traffic beside us, and a map area kept for no signal. */
+private fun CockpitShell.beyond(act: CockpitAct): CockpitDid = when (act) {
+    is CockpitAct.Traffic -> traffic(act.on)                    // TrafficOpen.kt
+    CockpitAct.KeepArea -> OfflineVoice.keep(onSplit)
+    is CockpitAct.Camera -> if (launch(act.what)) CockpitDid.Done() else CockpitDid.NotHere
+    else -> CockpitDid.NotHere
+}
