@@ -33,6 +33,8 @@ data class MediaState(
     val error: String? = null,                   // the player's own words when it stopped on an error ("No connection")
     val pkg: String? = null,                     // the player app's package, for a real session
     val ad: Boolean = false,                     // the player says an advertisement is playing
+    val canLike: Boolean = false,                // the player takes a thumbs up / down for this song
+    val liked: Boolean = false,                  // the player says this song is liked (its rating, or its own "Undo like" button)
 ) {
     val track: Track? get() = queue.getOrNull(index)
     /** Seeking needs a known length: a live stream (duration 0 / unknown) has nowhere to seek to, and the player does not offer it. */
@@ -85,6 +87,8 @@ interface MediaSource {
     fun playSearch(query: String): Boolean = false
     /** Thumbs up or down on the current song. False when the player offers neither (then nothing was sent). */
     fun like(up: Boolean): Boolean = false
+    /** Takes the like off the current song (the thumbs up tapped again). False when the player offers no way to. */
+    fun unlike(): Boolean = false
 
 
     /**
@@ -262,6 +266,12 @@ object PlayerActions {
     fun shuffleArg(on: Boolean) = if (on) SHUFFLE_ALL else SHUFFLE_NONE
     fun repeatArg(mode: RepeatMode) = when (mode) { RepeatMode.Off -> REPEAT_NONE; RepeatMode.One -> REPEAT_ONE; RepeatMode.All -> REPEAT_ALL }
 
+    /** The player's own "Undo like" / "Remove like" action among its custom actions: the song is liked, and this takes it off. */
+    fun unlikeAction(actions: List<Pair<String, String>>): String? = actions.firstOrNull { (id, label) ->
+        val text = "$id $label".lowercase()
+        "dislike" !in text && "thumbs_down" !in text && listOf("undo like", "remove like", "unlike", "liked").any { it in text }
+    }?.first
+
     /**
      * The player's own like ([up]) or dislike action among its custom actions, given as (action id, label) pairs; null when it offers
      * none. A "remove like" / "undo" action is never taken for a like.
@@ -296,6 +306,8 @@ data class SessionSnapshot(
     val error: String? = null,                               // the player is in its error state, with its message (or "")
     val queueStart: Int = 0,                                 // where [queue] starts in the player's whole queue
     val ad: Boolean = false,                                 // the metadata's advertisement flag
+    val canLike: Boolean = false,
+    val liked: Boolean = false,
 )
 
 /** A real player's session as the app's [MediaState]. Null when there is nothing to show (no title). */
@@ -332,6 +344,7 @@ object SessionMapping {
             kind = kindOf(s.pkg), format = null, queue = queue, index = if (useQueue) s.activeQueueIndex else 0,
             positionSec = pos, playing = s.playing, shuffle = s.shuffle, repeat = s.repeat, demo = false, seekable = s.seekable,
             app = s.app?.let(LibraryMapper::clean)?.takeIf { it.isNotEmpty() }, art = s.art, pkg = s.pkg.ifEmpty { null }, ad = s.ad,
+            canLike = s.canLike, liked = s.liked,
             error = s.error?.let { LibraryMapper.clean(it).ifEmpty { "The player stopped on an error" } },
         )
     }

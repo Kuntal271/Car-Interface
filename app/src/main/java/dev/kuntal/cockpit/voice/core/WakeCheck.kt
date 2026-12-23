@@ -24,7 +24,7 @@ data class WakeCheck(
         status == "paused" -> "Paused while Meg listens or talks"
         status == "loading" -> "Loading the voice model"
         status == "downloading" -> "Downloading the voice model (37 MB, once)"
-        status == "no-mic-permission" -> "Microphone not allowed: allow it in the phone's app settings"
+        status == "no-mic-permission" -> "Microphone not allowed: Android Settings, Apps, Cockpit, Permissions"
         status.startsWith("mic busy") -> "Another app is using the microphone: trying again"
         status.startsWith("mic silenced") -> "The microphone is silenced (another app or the privacy switch): trying again"
         status.endsWith("waiting") -> "Voice model download failed: trying again later. Try again starts it now"

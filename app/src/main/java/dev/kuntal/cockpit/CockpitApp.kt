@@ -72,6 +72,8 @@ import dev.kuntal.cockpit.data.PhoneDemo
 import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.ServiceDue
 import dev.kuntal.cockpit.data.ServiceDates
+import dev.kuntal.cockpit.data.FileParkedStore
+import dev.kuntal.cockpit.data.Parking
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.ShellNav
 import dev.kuntal.cockpit.data.Shortcut
@@ -115,6 +117,7 @@ import dev.kuntal.cockpit.ui.screens.ProjectionDemoScreen
 import dev.kuntal.cockpit.ui.screens.QuickPanel
 import dev.kuntal.cockpit.ui.screens.RadioDemoScreen
 import dev.kuntal.cockpit.ui.screens.SettingsPage
+import dev.kuntal.cockpit.ui.screens.SetupLine
 import dev.kuntal.cockpit.ui.screens.MegHooks
 import dev.kuntal.cockpit.ui.screens.SettingsScreen
 import dev.kuntal.cockpit.ui.screens.LocationAccess
@@ -151,6 +154,7 @@ import dev.kuntal.cockpit.ui.voice.MegLayer
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.MegCarHost
 import dev.kuntal.cockpit.voice.android.MegHost
+import dev.kuntal.cockpit.voice.android.askMicOnScreen
 import dev.kuntal.cockpit.voice.android.TaskLauncher
 import dev.kuntal.cockpit.voice.android.UiStarts
 import dev.kuntal.cockpit.ui.shell.FrontAccess
@@ -335,9 +339,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // BACK closes one thing at a time; the HOME key closes everything and goes Home in one press.
     var frontOffer by remember { mutableStateOf(false) }             // the "Display over other apps" card is up (below)
     fun dropFrontOffer() { frontOffer = false; UiStarts.blocked.value = false }        // unanswered: offered again after a new block
+    fun rearViewStays() = screen == Dest.Parking && reverse.value      // as the Exit button: the rear view stays while in reverse
     fun home(key: Boolean) {
         wake()
-        val inReverse = screen == Dest.Parking && reverse.value      // as the Exit button: the rear view stays while in reverse
+        val inReverse = rearViewStays()
         if (key) {
             quick = false
             if (frontOffer) dropFrontOffer()
@@ -389,6 +394,28 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     fun openShortcut(pkg: String) {
         if (InstalledApps.launch(ctx, AppEntry("", pkg, ""))) InstalledApps.remember(ctx, pkg) else notice = "That app isn't installed any more"
     }
+    // A "Call ..." shortcut on Home: the contact from this unit's phone book, through the same hand-off as Meg's call, with no question
+    // first. What she would say when it cannot go through (no SIM, blocked behind another app, no phone app) shows as a notice.
+    fun callContact(id: Long) = io.launch {
+        val allowed = dev.kuntal.cockpit.voice.android.ContactsReader.granted(ctx)
+        val who = if (!allowed) null else withContext(Dispatchers.IO) { dev.kuntal.cockpit.voice.android.ContactsReader.read(ctx) }.firstOrNull { it.id == id }
+        val number = who?.numbers?.let { n -> n.firstOrNull { it.type == dev.kuntal.cockpit.voice.core.NumberType.Mobile } ?: n.firstOrNull() }
+        if (who == null || number == null) {
+            notice = if (allowed) "That contact isn't on this unit any more" else "Allow Contacts for Cockpit to call from Home"
+            return@launch
+        }
+        val r = dev.kuntal.cockpit.voice.core.Replies(Lang.En)
+        val out = tasks.call(dev.kuntal.cockpit.voice.core.TaskSpecs.tel(number.number))
+        notice = dev.kuntal.cockpit.voice.android.said(out, "the phone", r, tap = r.dialerReady()) ?: "Calling ${who.name}"
+    }
+    // Home's "Go home" / "Go to work": the place saved on Cockpit's map, driven to at once; none saved yet opens the place search there
+    var searchOnMap by remember { mutableStateOf(false) }
+    fun driveToSaved(work: Boolean) {
+        val nav = openMaps.value.nav
+        val place = nav.saved.value[if (work) dev.kuntal.cockpit.data.SavedKind.Work else dev.kuntal.cockpit.data.SavedKind.Home]
+        if (place != null) nav.go(place) else searchOnMap = true
+        go(Dest.Split)
+    }
     // Home's side-by-side tile: the saved pair, run as Apps' "last pair" runs it, or Apps to choose one
     fun splitPair() = io.launch {
         // after a cold start the app list has not been read yet: read it off the main thread, as Apps does
@@ -420,7 +447,11 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             set(on) { if (on != night.now()) night.toggle() }
         override var quick: Boolean
             get() = quick
-            set(on) { quick = on }
+            set(on) {
+                if (on && screen == Dest.Standby) { wake(); screen = returnTo }       // the panel is not drawn over the clock
+                quick = on
+            }
+        override val reversing get() = rearViewStays()
         override var standby: Boolean
             get() = screen == Dest.Standby
             set(on) { if (on) sleep() else { wake(); screen = returnTo } }
@@ -437,12 +468,16 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override val map get() = splitMap.value
         override val records = CockpitRecords(
             { data.trips.all() }, { data.trips.delete(it) }, { data.fuel.all().maxByOrNull { it.atMs }?.id }, { data.fuel.delete(it) },
+            { data.fuel.all().map { it.id } },
         )
         override fun export(trips: List<dev.kuntal.cockpit.data.TripRecord>) { notice = exportTrips(trips) }
     })
     val lastOpened = remember { booleanArrayOf(true) }               // what Meg's last "open ..." really did
+    // where the car was left, beside the host (item 10): the spot the vehicle core notes when a trip ends, and where the unit is now
+    val parking = remember { ParkingHost(FileParkedStore(java.io.File(ctx.filesDir, Parking.FILE))) { LocationFeed.of(ctx).lastKnown() } }
     // the car half is one class (MegCar.kt), so the everyday tests run what the app runs
-    val host = object : MegHost, MegCarHost by CarHost(data, { live.value }, { canbox.value }) {
+    val car = CarHost(data, { live.value }, { canbox.value })
+    val host = object : MegHost, MegCarHost by car, dev.kuntal.cockpit.voice.core.ParkedHost by parking {
         override val navigator get() = megNavigator
         // Google Maps' route from its navigation notification (team maps), or why she cannot see it in this build
         override val mapsSight get() = dev.kuntal.cockpit.source.GoogleNavSight.of(ctx)
@@ -454,6 +489,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override fun openScreen(screen: String) {
             wake()
             quick = false
+            if (reversing && screen != "parking") { lastOpened[0] = false; return }
             // "change the theme", "wake phrases": Settings on that page (key() below rebuilds it on the new page)
             val page = if (screen.startsWith("settings/")) SettingsPage.byKey(screen.substringAfter('/')) else null
             page?.takeIf { it in SettingsPage.pages(settings.carData) }?.let { settingsPage = it; pageAsks++ }
@@ -476,8 +512,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         override val cockpitScreen get() = vm.settings.flow.value.let { st -> MegCockpit.screen(screen.name, live.value, data, st.speedUnit, st.tempUnit) }
         override val cockpitSettings get() = vm.settings.flow.value.let { MegCockpit.settings(it, ThemeChoices.resolve(it.theme).name) }
         override fun cockpit(act: dev.kuntal.cockpit.voice.core.CockpitAct) = acts.run(act)
+        override val lastRecord = acts.lastRecord
         override val soundFrom get() = soundFrom(data.media)
         override fun endMapsRoute() = NavWatch.endRoute()
+        override val reversing get() = rearViewStays()
+        // the microphone refused before: Android's question again while it still asks, else (false) she opens the app's page in Settings
+        override val askMicrophone = { askMicOnScreen(ctx as? Activity) }
         override val speedKmh get() = dev.kuntal.cockpit.source.SpeedFeed.read(live.value, speedGps).kmh
         override val speedSource get() = dev.kuntal.cockpit.source.SpeedFeed.read(live.value, speedGps).source
     }
@@ -549,7 +589,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             }) {
                 // Standby and back keeps the screen's own state (Settings' page, Apps' search): a tap wakes to the screen it left
                 screens.SaveableStateProvider(screen.name) { when (screen) {
-                    Dest.Home -> HomeRoute(
+                    Dest.Home -> { HomeRoute(
                         state, content, data.media, canbox, settings.tempUnit, settings.homeTiles,
                         extras = { homeExtras(ctx, data, settings, canbox.value?.odometerKm, clockNow(nowMs)) },
                         // no reading yet: the adapter's page, or in Cockpit Lite whatever keeps the GPS from giving a speed
@@ -570,7 +610,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             HomeAction.Split -> splitPair()
                             HomeAction.Edit -> { settingsPage = SettingsPage.Home; pageAsks++; screen = Dest.Settings }
                             HomeAction.AllowMedia -> grantMediaAccess()
+                            is HomeAction.Call -> callContact(a.contactId)
+                            is HomeAction.Drive -> driveToSaved(a.work)
                         }
+                    }
+                    // first days: "3 things to set up" while the microphone or location is missing (settings' SetupLine)
+                    if (!DebugHooks.snapshot) SetupLine(onOpen = { settingsPage = SettingsPage.Ready; pageAsks++; screen = Dest.Settings })
                     }
                     Dest.Drive -> DriveHost(state, driveView, { driveView = it }, driveExtras)
                     Dest.Car -> CarScreen(canbox) { screen = Dest.Parking }
@@ -669,13 +714,17 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
                     Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
                     Dest.Projection -> ProjectionDemoScreen({ launch("maps", "navigation") }) { notice = it }
-                    Dest.Split -> SplitScreen(
-                        splitMap.value, data.media, night = nightColours, grantAccess = grantMediaAccess,
-                        askDestination = { if (!meg.askDestination()) meg.begin() },
-                    ) {
-                        val got = tasks.isInstalled(TaskLauncher.YOUTUBE_MUSIC)
-                        val opened = if (got) tasks.showApp(TaskLauncher.YOUTUBE_MUSIC) else tasks.openStore(TaskLauncher.YOUTUBE_MUSIC)
-                        if (!opened) notice = "Couldn't open YouTube Music"
+                    Dest.Split -> {
+                        SplitScreen(
+                            splitMap.value, data.media, night = nightColours, grantAccess = grantMediaAccess,
+                            askDestination = { if (!meg.askDestination()) meg.begin() }, startSearching = searchOnMap,
+                            canListen = { !meg.inCall },
+                        ) {
+                            val got = tasks.isInstalled(TaskLauncher.YOUTUBE_MUSIC)
+                            val opened = if (got) tasks.showApp(TaskLauncher.YOUTUBE_MUSIC) else tasks.openStore(TaskLauncher.YOUTUBE_MUSIC)
+                            if (!opened) notice = "Couldn't open YouTube Music"
+                        }
+                        LaunchedEffect(Unit) { searchOnMap = false }          // asked once: the next visit opens on the map as usual
                     }
                     Dest.Boot -> BootScreen { leaveBoot(returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home) }
                     Dest.Standby -> StandbyScreen(state, canbox, lastTripKm(data)) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
@@ -850,7 +899,7 @@ private fun homeExtras(ctx: android.content.Context, data: CockpitData, s: Setti
         if (HomeTile.Service in tiles) put(HomeTile.Service, HomeTiles.service(MegCar.service(data, odoKm, nowMs)))
         if (HomeTile.Mileage in tiles) put(HomeTile.Mileage, HomeTiles.mileage(MegCar.stats(data, nowMs)))
         if (HomeTile.LastTrip in tiles) {
-            put(HomeTile.LastTrip, HomeTiles.lastTrip(data.trips.all().maxByOrNull { it.startMs }, nowMs, zone, s.speedUnit))
+            put(HomeTile.LastTrip, HomeTiles.lastTrip(data.trips.all().maxByOrNull { it.startMs }, nowMs, zone, s.speedUnit, s.clock))
         }
         if (HomeTile.DriveScore in tiles) put(HomeTile.DriveScore, HomeTiles.driveScore(data.trips.all(), nowMs, zone))
         if (HomeTile.SideBySide in tiles) {

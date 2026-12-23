@@ -8,14 +8,17 @@ import dev.kuntal.cockpit.data.PlaceQuery
  * cloud brain when there is one.
  */
 object LocalGrammar {
+    /** What is read before "hey", "please" and the like are cut: screen control's words, "home please" (go home), "hey girl wake word off". */
+    private fun asSaid(text: String): MegCommand? = ScreenPhrases.parse(text)
+        ?: (if (RX_HOME_WISH.matches(text.trim().lowercase())) MegCommand.Navigate("home") else null)
+        ?: PrefPhrases.wakeFirst(text)
 
     /** A command spoken at the top level of a turn, or null when the grammar does not know it. [lang]: pass it when already known. */
     fun parse(text: String, lang: Lang = detectLang(text)): Parsed? {
-        ScreenPhrases.parse(text)?.let { return Parsed(it, lang) }
-        if (RX_HOME_WISH.matches(text.trim().lowercase())) return Parsed(MegCommand.Navigate("home"), lang)
+        asSaid(text)?.let { return Parsed(it, lang) }
         val s = normalize(text)
         if (s.isEmpty()) return null
-        return rules(s)?.let { Parsed(songWithNow(text, s, it), lang) }
+        return (rules(s) ?: Remarks.command(s, ::controls))?.let { Parsed(songWithNow(text, s, it), lang) }
     }
 
     /**
@@ -89,9 +92,15 @@ object LocalGrammar {
 
     /** Commands about the car and the player, tried first: their phrases are fixed and must never become a search. */
     private fun controls(s: String): MegCommand? =
-        CANCEL(s) ?: PrefPhrases.parse(s) ?: HomePhrases.parse(s) ?:                // settings and Home's layout, exact matches only
+        CANCEL(s) ?: prefs(s) ?:
             spelled(s, ::stopNavigation) ?: addStop(s) ?: spelled(s, VolumePhrases::parse) ?: spelled(s, ::media) ?: control(s) ?:
-            showApp(s) ?: talk(s) ?: goHome(s) ?: openScreen(s) ?: cockpitCommand(s)
+            showApp(s) ?: talk(s) ?: goHome(s) ?: if (s.length > LONGEST_CONTROL) null else openScreen(s) ?: cockpitCommand(s)
+
+    /** A control is short: a whole story read out (or a passenger's chatter) is not searched for one. */
+    private const val LONGEST_CONTROL = 120
+
+    /** Team meg: a setting or Home's layout. */
+    private fun prefs(s: String): MegCommand? = if (s.length > LONGEST_CONTROL) null else PrefPhrases.parse(s) ?: HomePhrases.parse(s) ?: PrefRules.parse(s)
 
     /**
      * The phrase books of the car, the service log, driving, notes, messages and split view. Notes and messages come before the
@@ -99,7 +108,7 @@ object LocalGrammar {
      * to fill 20 litres" were logged instead of sent. A sentence that starts with tell / message / remember is never a log entry.
      */
     private fun talk(s: String): MegCommand? =
-        ClockPhrases.parse(s) ?: MemoryPhrases.parse(s) ?: ClosePhrases.whatsApp(s) ?:
+        SayAgainPhrases.parse(s) ?: ClockPhrases.parse(s) ?: ParkingPhrases.parse(s) ?: MemoryPhrases.parse(s) ?: ClosePhrases.whatsApp(s) ?:
             MessagePhrases.parse(s) ?: CarPhrases.parse(s) ?: ServicePhrases.parse(s) ?:
             DrivePhrases.parse(s) ?: SplitPhrases.parse(s) ?: IdentityPhrases.parse(s) ?: TripPhrases.parse(s) ?: MediaPhrases.parse(s)
 
@@ -474,7 +483,10 @@ private val PAUSE = setOf("pause", "pause music", "pause the music", "pause song
     "turn the music off", "turn off music", "switch off the music", "switch the music off", "music off", "stop playing", "close the music",
     "गाना रोको", "गाना बंद करो", "गाना बंद कर दो")
 private val PLAY = setOf("play", "resume", "play music", "resume music", "resume the music", "resume the song", "continue", "gaana chalao", "gana chalao",
-    "music chalao", "gaana lagao", "music lagao", "gaana bajao", "play some music", "गाना चलाओ")
+    "music chalao", "gaana lagao", "music lagao", "gaana bajao", "play some music", "गाना चलाओ",
+    // qa-drive round 2, item 23: "something" is any music, as "play some music" is (resume, else her usual)
+    "play something", "play anything", "play a song", "play some songs", "kuch gaana bajao", "kuch gaana lagao", "kuch gaana chalao",
+    "koi gaana bajao", "koi gaana lagao", "koi gaana chalao", "kuch music lagao", "kuch music chalao", "kuch bajao", "कुछ गाना बजाओ")
 
 private const val SEEK_AMOUNT = "(\\w+|twenty \\w+|thirty|forty|fifty|sixty) (seconds|second|secs|sec|minutes|minute|mins|min)"
 private val RX_SEEK_FWD = Regex("^(?:skip |go |jump |fast )?(?:forward|ahead|aage)(?: by)? $SEEK_AMOUNT$")

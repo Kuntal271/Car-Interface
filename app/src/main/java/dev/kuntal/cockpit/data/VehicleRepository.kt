@@ -147,6 +147,8 @@ class VehicleHub(
      * hub's own reading kept the GPS listener for as long as the process lived.
      */
     private val reading: Flow<Boolean> = flowOf(true),
+    /** A finished trip was saved (not a checkpoint of one still open): where the car was left is noted then (data/Parking.kt). */
+    private val onTripSaved: (TripRecord) -> Unit = {},
 ) {
     private val lock = Mutex()
     // The trip that was open when the process was killed minutes ago: the drive goes on, and the next part of it joins this one.
@@ -161,8 +163,9 @@ class VehicleHub(
     @Volatile private var tripA: Pair<String, TripState>? = null
     private var lastCheckpointTs = Long.MIN_VALUE / 2
     @Volatile private var last: VehicleUiState? = null
-    private val restored: Deferred<Unit> = scope.async(io) { restore() }
+    // Before [restored]: that starts on another thread at once, and could set it before the constructor got here (a crash at start).
     private val opened = MutableStateFlow(false)
+    private val restored: Deferred<Unit> = scope.async(io) { restore() }
 
     /**
      * A trip is open: one being driven now, or one carried over a restart that may still go on (ADR-0008 part 3 holds the process
@@ -249,6 +252,7 @@ class VehicleHub(
     private fun save(t: TripRecord) {
         trips.add(t)
         closed = t; closedAtMs = wallNow()
+        runCatching { onTripSaved(t) }                // a failure to note the spot must not stop the recording
     }
 
 

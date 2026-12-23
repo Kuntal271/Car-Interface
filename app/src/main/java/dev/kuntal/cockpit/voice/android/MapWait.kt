@@ -37,6 +37,7 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
     fun await(p: Pending) {
         pending = p
         late = null
+        dropped = null
         main.postDelayed({
             if (pending === p && p.t == turn.now) turn.holding(p.heard, Replies(p.lang).lookingUp(Planner.titleCase(p.place)), p.lang)
         }, HOLD_MS)
@@ -54,6 +55,7 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
 
     /** The map's answer about [place]: found or not, and whether it searched at all (no position: nothing was looked up). */
     fun answered(place: String, found: Boolean, searched: Boolean) {
+        if (place == dropped) { dropped = null; return }                // closed while looking: no Google Maps over what is in front
         late?.takeIf { it.place == place }?.let { l ->
             late = null
             val r = Replies(l.lang)
@@ -76,6 +78,19 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
     }
 
     fun cancel() { pending = null; effects.lookingUp = null }
+
+    /** A place whose look-up was closed ([abandon]); its answer, if one still comes, is dropped. */
+    private var dropped: String? = null
+
+    /**
+     * The turn was closed (BACK, HOME, a tap) while the map looked the place up: the look-up ends, a route being guided does not
+     * ([MegNavigator.abandon]), and a late answer neither starts a route nor hands the trip to Google Maps. After "still looking it
+     * up" nothing is pending, so that answer still comes ([late]).
+     */
+    fun abandon() {
+        pending?.let { p -> dropped = p.place; effects.hostNow?.navigator?.abandon() }
+        cancel()
+    }
 
     /**
      * Google Maps takes the trip to [destination], and what she says is true: "I couldn't find" only after a real search, "Google

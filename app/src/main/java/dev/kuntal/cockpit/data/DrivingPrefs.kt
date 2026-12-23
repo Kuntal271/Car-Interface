@@ -16,7 +16,7 @@ enum class DrivingRow { SpeedReminder, BreakReminder, LouderWithSpeed, StartVolu
  */
 object Built {
     val DRIVING: Set<DrivingRow> = setOf(DrivingRow.LouderWithSpeed, DrivingRow.StartVolume)       // backlog 8 (team media)
-    const val HEARING: Boolean = false
+    const val HEARING: Boolean = true
 }
 
 /** The choices of Settings > Driving and what a stored value may be. Speeds are stored in km/h whatever the screens show. */

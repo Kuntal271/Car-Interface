@@ -40,6 +40,14 @@ class MegMemoryStoreTest {
     private fun at(daysAgo: Long, h: Int, m: Int, base: ZonedDateTime) =
         base.minusDays(daysAgo).withHour(h).withMinute(m).toInstant().toEpochMilli()
 
+    /** A night shift: 23:55 is ten minutes before 00:05, not a day after it. */
+    @Test fun aRoutineBeforeMidnightIsOfferedJustAfterIt() {
+        val wed = ZonedDateTime.of(2026, 12, 16, 0, 5, 0, 0, zone)
+        val log = listOf(1L, 2L, 5L).map { NavStart(at(it, 23, 55, wed), "plant", "Plant") }
+        assertEquals(23 * 60 + 55, RoutineFinder.suggest(log, wed.toInstant().toEpochMilli(), zone)?.usualMin)
+        assertNull(RoutineFinder.suggest(log, wed.withHour(12).toInstant().toEpochMilli(), zone))
+    }
+
     @Test fun aRoutineIsOfferedNearTheUsualTime() {
         val wed = ZonedDateTime.of(2026, 12, 16, 9, 5, 0, 0, zone)          // a Wednesday, 9:05
         val log = listOf(1L, 2L, 5L, 6L).map { NavStart(at(it, 9, 10 + it.toInt(), wed), "the office", "The Office") } +

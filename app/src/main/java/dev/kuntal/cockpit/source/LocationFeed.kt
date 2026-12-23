@@ -25,6 +25,7 @@ class LocationFeed(ctx: Context) {
     val fix: StateFlow<GeoFix?> = _fix
     @Volatile private var gpsAt: Long? = null       // when the last GPS fix came; none yet: the network's is all there is
     @Volatile private var gpsMps: Float? = null     // that fix's speed, when it had one
+    @Volatile private var fixAt: Long? = null       // when the fix being followed came, elapsed-realtime nanoseconds
     private val listener = LocationListener { l -> onFix(l) }
     private var running = false
     private val holders = HashSet<String>()
@@ -54,6 +55,21 @@ class LocationFeed(ctx: Context) {
             !allowed || lm == null -> null
             else -> remembered(lm)
         }
+    }
+
+    /**
+     * A position no older than [maxAgeMs], for where the car was left: the fix being followed, else the newest one any provider
+     * remembers (read without starting anything). Null when location is off or not allowed, or every fix is older.
+     */
+    @Suppress("MissingPermission")                    // checked by [allowed] just before
+    fun fresh(maxAgeMs: Long, nowNs: Long = SystemClock.elapsedRealtimeNanos()): LatLon? {
+        if (!enabled) return null
+        val limit = maxAgeMs * NANOS_PER_MS
+        val held = _fix.value?.at?.takeIf { it.valid && fixAt?.let { t -> nowNs - t in 0..limit } == true }
+        if (held != null || !allowed || lm == null) return held
+        val l = runCatching { lm.allProviders }.getOrDefault(emptyList())
+            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.elapsedRealtimeNanos } ?: return null
+        return LatLon(l.latitude, l.longitude).takeIf { it.valid && nowNs - l.elapsedRealtimeNanos in 0..limit }
     }
 
     @Suppress("MissingPermission")                    // checked by [allowed] just before
@@ -112,7 +128,8 @@ class LocationFeed(ctx: Context) {
         } else if (lastGps != null && l.elapsedRealtimeNanos - lastGps < GPS_FRESH_NS) return   // GPS wins while fresh
         // A speed that is not a number would slip past the typing lock (NaN is never "faster than"): no speed is the honest answer.
         val speed = l.speed.takeIf { l.hasSpeed() && it.isFinite() && it >= 0f }
-        _fix.value = GeoFix(l.latitude, l.longitude, l.bearing.takeIf { l.hasBearing() && it.isFinite() }, speed)
+        fixAt = l.elapsedRealtimeNanos
+        _fix.value = GeoFix(l.latitude, l.longitude, l.bearing.takeIf { l.hasBearing() && it.isFinite() }, speed, l.elapsedRealtimeNanos / NANOS_PER_MS)
     }
 
     companion object {

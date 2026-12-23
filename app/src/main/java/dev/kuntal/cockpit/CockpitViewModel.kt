@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.FileFuelLog
+import dev.kuntal.cockpit.data.FileParkedStore
+import dev.kuntal.cockpit.data.Parking
 import dev.kuntal.cockpit.data.FileServiceLog
 import dev.kuntal.cockpit.data.FileTripStore
 import dev.kuntal.cockpit.data.GpsSpeed
@@ -68,6 +70,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     val service = FileServiceLog(File(app.filesDir, "service.tsv"), writer = writer)
     val media = dev.kuntal.cockpit.source.SessionMediaSource(app)
     private val reading = MutableStateFlow(true)
+    private val parked = FileParkedStore(File(app.filesDir, Parking.FILE))
     val hub = VehicleHub(
         scope, settings.flow, { s, a -> Sources.states(s, a, LocationFeed.of(app)) }, trips, io,
         // a tunnel is no reason to split a drive the GPS records
@@ -78,6 +81,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         checkpoints = TripCheckpointStore(File(app.filesDir, "trip-open.txt")) { android.util.Log.w("Cockpit", it) },
         wallNow = System::currentTimeMillis,
         reading = reading,
+        // where the car was left: the position when a finished trip is saved, from a fix no older than two minutes (item 10)
+        onTripSaved = { Parking.tripEnded(parked, LocationFeed.of(app).fresh(Parking.MAX_FIX_AGE_MS), System.currentTimeMillis()) },
     )
 
     // The data for the current "Demo data" value, built once per change and shared by the screens and the car watch (a second

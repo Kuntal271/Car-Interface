@@ -50,7 +50,7 @@ class MegPanelWindowTest {
     private val picked = mutableListOf<Int>()
 
     @Before fun setUp() {
-        dev.kuntal.cockpit.testing.ComposeMain.unstick()     // an earlier test may have left Compose's main dispatcher asleep
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()          // whatever Compose test ran before this one
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         MegPanelWindow.resetForTest()

@@ -41,35 +41,44 @@ object HomeParts {
     /** Without [car] data the Diagnostics shortcut is the service dates: the same icon as the Service tile. */
     fun linkIcon(l: HomeLink, car: Boolean): Ic = if (!car && l == HomeLink.Diagnose) Ic.Calendar else linkIcon(l)
 
-    fun linkIcon(l: HomeLink): Ic = when (l) {
-        HomeLink.Trips -> Ic.Route
-        HomeLink.Parking -> Ic.Park
-        HomeLink.Diagnose -> Ic.Pulse
-        HomeLink.Sound -> Ic.Eq
-        HomeLink.DashCam -> Ic.Camera
-        HomeLink.Car -> Ic.Car
-        HomeLink.Media -> Ic.Music
-        HomeLink.Drive -> Ic.Gauge
-        HomeLink.Apps -> Ic.Grid
-        HomeLink.Settings -> Ic.Sliders
-        HomeLink.SideBySide -> Ic.Split
-        HomeLink.Phone -> Ic.Phone
-    }
+    /** Every shortcut has its icon (a table: one line each; HomeShortcutIdsTest checks that none is missing). */
+    fun linkIcon(l: HomeLink): Ic = LINK_ICONS.getValue(l)
 
-    fun linkAction(l: HomeLink): HomeAction = when (l) {
-        HomeLink.Trips -> HomeAction.Go(Dest.Trips)
-        HomeLink.Parking -> HomeAction.Go(Dest.Parking)
-        HomeLink.Diagnose -> HomeAction.Go(Dest.Diagnostics)
-        HomeLink.Sound -> HomeAction.Go(Dest.Sound)
-        HomeLink.DashCam -> HomeAction.Launch("dashcam")
-        HomeLink.Car -> HomeAction.Go(Dest.Car)
-        HomeLink.Media -> HomeAction.Go(Dest.Media)
-        HomeLink.Drive -> HomeAction.Go(Dest.Drive)
-        HomeLink.Apps -> HomeAction.Go(Dest.Apps)
-        HomeLink.Settings -> HomeAction.Go(Dest.Settings)
-        HomeLink.SideBySide -> HomeAction.Go(Dest.Apps)
-        HomeLink.Phone -> HomeAction.Go(Dest.Phone)
-    }
+    private val LINK_ICONS = mapOf(
+        HomeLink.Trips to Ic.Route,
+        HomeLink.Parking to Ic.Park,
+        HomeLink.Diagnose to Ic.Pulse,
+        HomeLink.Sound to Ic.Eq,
+        HomeLink.DashCam to Ic.Camera,
+        HomeLink.Car to Ic.Car,
+        HomeLink.Media to Ic.Music,
+        HomeLink.Drive to Ic.Gauge,
+        HomeLink.Apps to Ic.Grid,
+        HomeLink.Settings to Ic.Sliders,
+        HomeLink.SideBySide to Ic.Split,
+        HomeLink.Phone to Ic.Phone,
+        HomeLink.GoHome to Ic.Home,
+        HomeLink.GoWork to Ic.Flag,
+    )
+
+    fun linkAction(l: HomeLink): HomeAction = LINK_ACTIONS.getValue(l)
+
+    private val LINK_ACTIONS = mapOf(
+        HomeLink.Trips to HomeAction.Go(Dest.Trips),
+        HomeLink.Parking to HomeAction.Go(Dest.Parking),
+        HomeLink.Diagnose to HomeAction.Go(Dest.Diagnostics),
+        HomeLink.Sound to HomeAction.Go(Dest.Sound),
+        HomeLink.DashCam to HomeAction.Launch("dashcam"),
+        HomeLink.Car to HomeAction.Go(Dest.Car),
+        HomeLink.Media to HomeAction.Go(Dest.Media),
+        HomeLink.Drive to HomeAction.Go(Dest.Drive),
+        HomeLink.Apps to HomeAction.Go(Dest.Apps),
+        HomeLink.Settings to HomeAction.Go(Dest.Settings),
+        HomeLink.SideBySide to HomeAction.Go(Dest.Apps),
+        HomeLink.Phone to HomeAction.Go(Dest.Phone),
+        HomeLink.GoHome to HomeAction.Drive(work = false),
+        HomeLink.GoWork to HomeAction.Drive(work = true),
+    )
 
     /** The saved side-by-side pair when both apps are installed ([apps]), else null: the caller then opens Apps to pick one. */
     fun splitPair(apps: List<AppEntry>, left: String, right: String): Pair<AppEntry, AppEntry>? {

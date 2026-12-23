@@ -57,9 +57,27 @@ object ScreenAccess {
      * The first run's blocked list: the defaults plus every installed app whose name looks like money, once. Later the list is the
      * driver's own (an untick stays). Off the main thread: [installed] asks the package manager.
      */
-    fun seed(store: SettingsStore, installed: () -> List<AppEntry>, own: String) {
-        if (store.flow.value.screenSeeded) return
-        val ticked = ScreenBlocking.firstRun(installed(), own)
+    fun seed(store: SettingsStore, installed: () -> List<AppEntry>, own: String, seen: SeenApps? = null) {
+        if (store.flow.value.screenSeeded) { seen?.tick(store, installed(), own); return }
+        val apps = installed()
+        val ticked = ScreenBlocking.firstRun(apps, own)
         store.update { s -> if (s.screenSeeded) s else s.copy(screenBlocked = s.screenBlocked + ticked, screenSeeded = true) }
+        seen?.save(apps.mapTo(HashSet()) { it.pkg })
+    }
+
+    /** The packages the blocked list has looked at, in the app's preferences. Null before the first save. */
+    class SeenApps(ctx: Context) {
+        private val prefs = ctx.applicationContext.getSharedPreferences("screen_access", Context.MODE_PRIVATE)
+        fun load(): Set<String>? = prefs.getString(KEY, null)?.split(',')?.filter { it.isNotEmpty() }?.toSet()
+        fun save(pkgs: Set<String>) { prefs.edit().putString(KEY, pkgs.sorted().joinToString(",")).apply() }
+
+        /** After the first run: a money app installed since is ticked too (guard G-10); an untick of one seen before stays. */
+        fun tick(store: SettingsStore, apps: List<AppEntry>, own: String) {
+            val before = load()
+            val fresh = ScreenBlocking.later(apps, own, before)
+            if (fresh.isNotEmpty()) store.update { s -> s.copy(screenBlocked = ScreenBlocking.clean(s.screenBlocked + fresh)) }
+            save(before.orEmpty() + apps.map { it.pkg })
+        }
+        private companion object { const val KEY = "seen" }
     }
 }

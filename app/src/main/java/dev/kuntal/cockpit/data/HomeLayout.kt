@@ -28,6 +28,8 @@ enum class HomeVital(val label: String) {
 enum class HomeLink(val label: String) {
     Trips("Trips"), Parking("Parking"), Diagnose("Diagnostics"), Sound("Sound"), DashCam("Dash cam"), Car("Car"), Media("Media"),
     Drive("Drive"), Apps("Apps"), Settings("Settings"), SideBySide("Side by side"), Phone("Phone"),
+    /** One tap drives to the place saved as Home / Work on Cockpit's map (the place search when none is saved). */
+    GoHome("Go home"), GoWork("Go to work"),
     ;
 
     /** Its words on Home: without [car] data (Cockpit Lite) the Diagnostics screen is the service dates alone. */
@@ -92,9 +94,18 @@ data class HomeLayout(
 
         private val PKG = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")
 
-        /** A shortcut id that Home can show: a [HomeLink] name, or [APP] + a well-formed package name. */
+        /**
+         * A shortcut id that Home can show: a [HomeLink] name, [APP] + a well-formed package name, or [CALL] + a contact's id on this
+         * unit (the id only: the name and number stay in the phone book, read when shown).
+         */
         fun validLink(id: String, car: Boolean = true): Boolean = HomeLink.choices(car).any { it.name == id } ||
-            (id.startsWith(APP) && id.length <= APP.length + MAX_PKG && PKG.matches(id.removePrefix(APP)))
+            (id.startsWith(APP) && id.length <= APP.length + MAX_PKG && PKG.matches(id.removePrefix(APP))) || callId(id) != null
+
+        const val CALL = "call:"
+        private val CONTACT_ID = Regex("[0-9]{1,18}")
+
+        /** The contact a "call:" shortcut rings, or null for any other id (or a damaged one). */
+        fun callId(id: String): Long? = id.takeIf { it.startsWith(CALL) }?.removePrefix(CALL)?.takeIf(CONTACT_ID::matches)?.toLongOrNull()
 
         fun parse(tiles: String?, links: String?, vitals: String?, car: Boolean = true): HomeLayout = HomeLayout(
             tiles = slots(tiles, defaultFor(car).tiles) { s -> HomeTile.choices(car).firstOrNull { it.name == s } },
@@ -166,10 +177,10 @@ object HomeTiles {
 
     private fun fillUps(n: Int) = if (n == 1) "1 fill-up" else "$n fill-ups"
 
-    fun lastTrip(t: TripRecord?, nowMs: Long, zone: java.time.ZoneId, u: SpeedUnit): Shortcut =
+    fun lastTrip(t: TripRecord?, nowMs: Long, zone: java.time.ZoneId, u: SpeedUnit, clock: ClockFormat = ClockFormat.H24): Shortcut =
         if (t == null) Shortcut(Fmt.DASH, if (u == SpeedUnit.KMH) "km" else "mi", "No trips yet", "Start driving")
         else Shortcut(
-            Fmt.distance(t.distanceKm, u), if (u == SpeedUnit.KMH) "km" else "mi", TripFmt.title(t.startMs, nowMs, zone),
+            Fmt.distance(t.distanceKm, u), if (u == SpeedUnit.KMH) "km" else "mi", TripFmt.title(t.startMs, nowMs, zone, clock),
             TripFmt.duration(t.durationSec) + " · " + Fmt.speed(t.avgKmh, u) + " " + Units.label(u),       // the average; "avg" did not fit the tile
         )
 

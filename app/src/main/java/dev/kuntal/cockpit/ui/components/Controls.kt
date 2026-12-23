@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -106,18 +108,29 @@ fun SettingRow(x: Int, y: Int, title: String, help: String? = null, last: Boolea
 }
 
 /**
- * An on / off setting: a [SettingRow] with a [ToggleSwitch] on the right. Use it instead of an "On | Off" pair of [Chips], where a
- * selected "Off" is a solid accent pill that reads as active.
+ * An on / off setting: a [SettingRow] with the state in words ("On" / "Off", dim) and a switch on the right, one 76 px touch area
+ * for both. It replaces an "On | Off" pair of [Chips], where a selected "Off" was a solid accent pill that read as on, so a page of
+ * settings that were off looked all on. TalkBack says the title, "switch" and the state.
  */
 @Composable
 fun SettingToggle(
     x: Int, y: Int, title: String, on: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, help: String? = null, last: Boolean = false,
 ) {
+    val p = LocalPalette.current
     Box(modifier) {
         SettingRow(x, y, title, help, last) {}
-        ToggleSwitch(x + 708 - 88, y + 14, on, label = title, onToggle = onToggle)    // the title is what TalkBack says for the switch
+        Row(
+            Modifier.at(x + 708 - TOGGLE_W, y + 8).size(TOGGLE_W.dp, 56.dp).minHit()
+                .tapToggle(on) { onToggle() }.semantics { contentDescription = title },
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Txt(if (on) "On" else "Off", 19, 23, if (on) p.text else p.dim, weight = FontWeight.SemiBold)
+            SwitchTrack(on)
+        }
     }
 }
+
+private const val TOGGLE_W = 150
 
 /** A small heading above a group of rows or cards: 18 SemiBold, dim, slightly tracked. Leave 24 above it and 8 below. */
 @Composable

@@ -32,16 +32,20 @@ object CockpitCopyIo {
     /** Home and Work saved on the map (team maps' SavedBook keeps them in the same preferences, one encoded place each). */
     private val SAVED = listOf("home" to "nav.saved.home", "work" to "nav.saved.work")
 
-    /** The file's text: the settings, then each store's lines as its own file holds them. */
+    /**
+     * The file's text: the settings, then each store's records in its own file's line format, read from the live stores (what the
+     * screens show), not from the files: a record still waiting to be written (a slow disk, one that refuses writes) is in the copy.
+     */
     fun make(app: Application): String {
-        val dir = app.filesDir
+        val core = CockpitCore.get(app)
+        val meg = Meg.get(app)
         val sections = linkedMapOf(
             "settings" to SettingsStore.get(app).flow.value.toMap().map { (k, v) -> "$k\t$v" },
-            "trips" to TextFiles.lines(File(dir, TRIPS)),
-            "fuel" to TextFiles.lines(File(dir, FUEL)),
-            "service" to TextFiles.lines(File(dir, SERVICE)),
-            "notes" to TextFiles.lines(File(dir, NOTES)),
-            "navigations" to TextFiles.lines(File(dir, NAVS)),
+            "trips" to core.trips.all().filter { !it.demo }.map(FileTripStore::encode),
+            "fuel" to core.fuel.all().filter { !it.demo }.map(FileFuelLog::encode),
+            "service" to core.service.all().filter { !it.demo }.map(FileServiceLog::encode),
+            "notes" to meg.memos.all().map { "${it.id}\t${it.atMs}\t${oneLine(it.text)}" },
+            "navigations" to meg.navLog.all().map { "${it.atMs}\t${oneLine(it.destination)}\t${oneLine(it.label)}" },
             "places" to recents(app),
             "saved places" to SAVED.mapNotNull { (kind, key) -> placesPrefs(app).getString(key, null)?.takeIf { it.isNotBlank() }?.let { "$kind\t$it" } },
         )
@@ -59,8 +63,8 @@ object CockpitCopyIo {
     fun bringIn(app: Application, ok: CopyFormat.Read.Ok): CopyCounts = withScratch(app, ok) { s ->
         val core = CockpitCore.get(app)
         val meg = Meg.get(app)
-        val trips = CopyMerge.trips(core.trips.all(), s.trips.all()).onEach { core.trips.add(it) }
-        val fills = CopyMerge.fuel(core.fuel.all(), s.fuel.all()).onEach { core.fuel.add(it) }
+        val trips = CopyMerge.trips(core.trips.all(), s.trips.all(), FileTripStore.MAX_TRIPS).onEach { core.trips.add(it) }
+        val fills = CopyMerge.fuel(core.fuel.all(), s.fuel.all(), FileFuelLog.MAX_FILLS).onEach { core.fuel.add(it) }
         val service = CopyMerge.service(core.service.all(), s.service.all()).onEach { core.service.put(it) }
         val notes = CopyMerge.notes(meg.memos.all().map { it.text to it.atMs }, s.notes.all().map { it.text to it.atMs })
             .onEach { (text, at) -> meg.memos.add(text, at) }
@@ -72,13 +76,16 @@ object CockpitCopyIo {
         CopyCounts(trips.size, fills.size, service.size, notes.size, navs.size, places)
     }
 
+    /** A note or a place as one cell: no tab or line break can split its line (the stores flatten them the same way). */
+    private fun oneLine(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
+
     private fun placesPrefs(ctx: Context) = ctx.getSharedPreferences(PLACES_PREFS, Context.MODE_PRIVATE)
 
     private fun recents(ctx: Context): List<String> = placesPrefs(ctx).getString(RECENTS, null).orEmpty().lines().filter { it.isNotBlank() }
 
     /**
      * Home and Work from the copy, only where this app has none saved: the car's own Home is never overwritten by the phone's. The
-     * map reads them when it starts (team maps' SavedBook), so a place brought in shows there after the next start.
+     * map watches its preferences (team maps' NavStore.watch), so a place brought in shows there at once.
      */
     private fun bringSaved(ctx: Context, incoming: List<String>): Int {
         val prefs = placesPrefs(ctx)

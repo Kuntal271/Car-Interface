@@ -88,15 +88,22 @@ object CopyFormat {
  * brought into an empty app gives the same data; brought in twice it adds nothing the second time.
  */
 object CopyMerge {
-    fun trips(have: List<TripRecord>, incoming: List<TripRecord>): List<TripRecord> {
+    /**
+     * The copy's trips this app has not got, newest first, at most the room left in a history of [cap]: the app's own trips are never
+     * pushed out by a copy, and what is said to be added is what stays (a full history takes none).
+     */
+    fun trips(have: List<TripRecord>, incoming: List<TripRecord>, cap: Int = Int.MAX_VALUE): List<TripRecord> {
         val ids = have.mapTo(HashSet()) { it.id }
-        return incoming.filter { !it.demo && it.id !in ids }.distinctBy { it.id }
+        return incoming.filter { !it.demo && it.id !in ids }.distinctBy { it.id }.sortedByDescending { it.startMs }.take(room(have.size, cap))
     }
 
-    fun fuel(have: List<FuelFill>, incoming: List<FuelFill>): List<FuelFill> {
+    /** The same for fill-ups, in a log of [cap]. */
+    fun fuel(have: List<FuelFill>, incoming: List<FuelFill>, cap: Int = Int.MAX_VALUE): List<FuelFill> {
         val ids = have.mapTo(HashSet()) { it.id }
-        return incoming.filter { !it.demo && it.id !in ids }.distinctBy { it.id }
+        return incoming.filter { !it.demo && it.id !in ids }.distinctBy { it.id }.sortedByDescending { it.atMs }.take(room(have.size, cap))
     }
+
+    private fun room(have: Int, cap: Int) = (cap - have).coerceAtLeast(0)
 
     /** The records to put: an item this app has not got, or one done later than the record it has. */
     fun service(have: List<ServiceRecord>, incoming: List<ServiceRecord>): List<ServiceRecord> {
@@ -121,16 +128,20 @@ object CopyMerge {
     fun recents(have: List<String>, incoming: List<String>, cap: Int): List<String> = (have + incoming).distinct().take(cap)
 
     /**
-     * The settings after a copy: the copy's, except that an app without car data (Cockpit Lite) keeps its own connection (no OBD
-     * address comes in) and the copy never decides whether this app reads the car at all ([Settings.carData] is not stored).
+     * The settings after a copy: the copy's, except what belongs to this install and never travels, in either direction: where its
+     * readings come from (simulator, demo data or the car's adapter, and its address), the recording switch, whether it reads the car
+     * at all ([Settings.carData]) and whether its first-run blocked list was made. A copy from the phone's demo or Lite must never put
+     * the head unit on the simulator. The blocked apps of screen control are joined, never replaced: an app either side kept Meg out
+     * of stays out.
      */
     fun settings(mine: Settings, incoming: Map<String, String>): Settings {
-        val taken = if (mine.carData) incoming else incoming - CAR_KEYS + mine.toMap().filterKeys { it in CAR_KEYS }
-        return Settings.fromMap(mine.toMap() + taken).copy(carData = mine.carData).sanitized()
+        val own = mine.toMap()
+        val merged = Settings.fromMap(own + (incoming - KEPT_KEYS), mine.carData)
+        return merged.copy(carData = mine.carData, screenBlocked = mine.screenBlocked + merged.screenBlocked).sanitized()
     }
 
-    /** The stored settings that name the car's adapter or its source. */
-    val CAR_KEYS = setOf("source", "lastObd", "tcpHost", "tcpPort", "bt", "btName", "record")
+    /** The stored settings that stay with this install: its source, demo data, the adapter, recording, the first-run seed. */
+    val KEPT_KEYS = setOf("source", "lastObd", "tcpHost", "tcpPort", "bt", "btName", "record", "demoData", "screenSeeded")
 
     private const val MINUTE_MS = 60_000L
 }
