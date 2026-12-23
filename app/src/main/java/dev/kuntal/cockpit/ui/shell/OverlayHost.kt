@@ -148,6 +148,8 @@ fun rememberOverlay(
 
     LaunchedEffect(Unit) {
         snapshotFlow { volume.level.value }.drop(1).collect { v ->
+            // a change Cockpit made itself (louder with speed) shows no card; the driver's own still does
+            if (volume.quietLevel == v) { volume.quietLevel = null; return@collect }
             if (screenNow != Dest.Sound && screenNow != Dest.Media && !quickNow.value) show(Overlay.Volume(v, volume.max, volume.muted))
         }
     }
