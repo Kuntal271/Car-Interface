@@ -203,10 +203,13 @@ object PrefTable {
             also = "up when just say bolun bolu jab word phrase", onId = "on", offId = "off", ruleNames = listOf("wake $n"))
     }
 
+    /** Off and every limit the driver may say (team car's one list, [DrivingChoices.speedLimits]), as stored km/h. */
+    private val SPEED_CHOICES = listOf(DrivingChoices.OFF) + DrivingChoices.speedLimits(dev.kuntal.cockpit.data.SpeedUnit.KMH)
+
     /** Settings > Driving (team settings): each row only while the build has its feature ([Built]). */
     private fun driving() = listOf(
         PrefSpec("speedReminder", listOf("speed reminder", "speed warning", "speed limit reminder", "overspeed warning", "speed alert"),
-            "the speed reminder", DrivingChoices.SPEED_KMH.map { if (it == DrivingChoices.OFF) opt("0", "off", "off", "band", "never") else
+            "the speed reminder", SPEED_CHOICES.map { if (it == DrivingChoices.OFF) opt("0", "off", "off", "band", "never") else
                 opt("$it", "$it km/h", "$it", "$it km h", "$it kmh") },
             { it.speedReminderKmh.toString() }, { s, id -> s.copy(speedReminderKmh = id.toInt()) }, also = "over above at remind me", offId = "0",
             step = 1, shown = { DrivingRow.SpeedReminder in Built.DRIVING }),

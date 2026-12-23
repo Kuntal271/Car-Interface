@@ -203,19 +203,12 @@ class OpenMapsNavigator(
     override fun saved(kind: dev.kuntal.cockpit.data.SavedKind): dev.kuntal.cockpit.data.Destination? = running?.saved?.value?.get(kind)
 
     /** Takes the next stop ([next]) or the last one added off the route, which then goes on through the rest; false when none. */
-    override fun removeStop(next: Boolean): Boolean {
+    override fun removeStop(next: Boolean, at: Int?): Boolean {
         val book = nav.value.stops ?: return false       // the map's own navigation: after a restart it holds the stops kept
         val n = book.list.value.size
-        if (n == 0) return false
-        book.remove(if (next) 0 else n - 1)
-        return true
-    }
-
-    /** Takes the stop at [index] off the route (Meg's "remove the coffee stop"); false when there is none there. */
-    override fun removeStopAt(index: Int): Boolean {
-        val book = nav.value.stops ?: return false
-        if (index !in book.list.value.indices) return false
-        book.remove(index)
+        val i = at ?: if (next) 0 else n - 1             // Meg's "remove the coffee stop" names its place
+        if (i !in 0 until n) return false
+        book.remove(i)
         return true
     }
 

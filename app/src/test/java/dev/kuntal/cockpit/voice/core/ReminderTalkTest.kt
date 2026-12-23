@@ -112,9 +112,11 @@ class DriveReminderWordsTest {
         val said = (Planner.plan(cmd("remind me when I go over 80")!!, PlanContext(Lang.En, settings = { dev.kuntal.cockpit.data.Settings() }))
             as Outcome.Done).says
         assertTrue(said, "80" in said)
-        // 90 is no choice: she says so (the lead's words)
-        val ninety = (Planner.plan(cmd("warn me if I go over 90")!!, PlanContext(Lang.En, settings = { dev.kuntal.cockpit.data.Settings() }))
+        // any 10 from 40 to 140 is a choice now (team car, DrivingChoices.speedLimits): 90 is taken as said ...
+        assertEquals(MegCommand.SetPref("speedReminder", "90", asked = 90), cmd("warn me if I go over 90"))
+        // ... and a figure between two is set to the nearest, which she says (the lead's words)
+        val between = (Planner.plan(cmd("warn me if I go over 85")!!, PlanContext(Lang.En, settings = { dev.kuntal.cockpit.data.Settings() }))
             as Outcome.Done).says
-        assertEquals("I can warn you at 80 or 100; I've set 80.", ninety)
+        assertEquals("I can warn you at 80 or 90; I've set 90.", between)
     }
 }

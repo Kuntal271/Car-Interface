@@ -132,10 +132,11 @@ interface MegNavigator {
     fun search(query: String): Boolean = false
     /** Ends the route. */
     fun stop()
-    /** Takes the next stop ([next]) or the last added off the route; false when the map cannot (team maps builds it). */
-    fun removeStop(next: Boolean): Boolean = false
-    /** Takes the stop at [index] (0: the next) off the route; false when there is none there or the map cannot (team maps). */
-    fun removeStopAt(index: Int): Boolean = false
+    /**
+     * Takes the next stop ([next]) or the last added off the route, or the one at [at] (0: the next) when given; false when there is
+     * none there or the map cannot (team maps builds it).
+     */
+    fun removeStop(next: Boolean, at: Int? = null): Boolean = false
     /** Drops a look-up or a route still being planned (Meg was closed meanwhile); a route being guided goes on. Team maps implements it. */
     fun abandon() = Unit
     /** What came of the last stop asked for on the way (item 14): added with its minutes, or why not; null before any. */
@@ -211,7 +212,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /** Arms "Hey Meg". Called when the app starts and after every turn. */
     fun arm() = life.arm()
     /** The service is going away (see [MegTurnLife.shutdown]). */
-    fun shutdown() { reminders.stop(); life.shutdown() }
+    fun shutdown() { reminders.stop(); effects.saver.cancel(); life.shutdown() }
     /** True when an alert can be spoken now: she is not in a turn and there is no phone call. */
     val canAnnounce: Boolean get() = life.canAnnounce
 
@@ -236,7 +237,9 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /** Her notes and the navigations she started (for routines). */
     val memos get() = knows.memos
     val navLog get() = knows.navLog
-    private val effects = MegEffects(ctx, life.main, memos, { host }) { RecentPlaces.forget(ctx, knows.navLog) }
+    private val effects = MegEffects(ctx, life.main, memos, { host }, { RecentPlaces.forget(ctx, knows.navLog) }) { s, l ->
+        if (host == null) dev.kuntal.cockpit.CarNotice.post(ctx, "Meg", s) else announce("Meg", s, Mood.Warm, l)
+    }
         .also { e -> e.mapAnswer = { place, found, searched -> maps.answered(place, found, searched) }; e.prefs.onVoice = { life.voices.refresh() } }
     /** A route the cockpit's own map is looking up: her reply waits for its answer. */
     private val maps: MapWait by lazy {
@@ -346,7 +349,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         life.voice.hush(); life.wake.pause(); life.speech.stop(); life.callWatch.start(); heard(text)
     }
 
-    fun cancel() = life.close()
+    fun cancel() { effects.saver.cancel(); life.close() }
 
     /** A song searched for on the Media screen, played as "play [song]" is. What to tell the driver when it could not be; else null. */
     fun play(song: String): String? = effects.run(Effect.PlayFromSearch(song, TaskSpecs.YOUTUBE_MUSIC), Replies(Lang.En))

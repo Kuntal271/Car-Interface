@@ -68,6 +68,9 @@ class SaveHereReplies(private val lang: Lang) {
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
     private fun name(k: SavedKind) = when (k) { SavedKind.Home -> t("Home", "Ghar"); SavedKind.Work -> t("Office", "Office") }
 
+    /** The GPS is finding where the car stands (up to about 10 s); what came of it is said after. */
+    fun finding() = t("One moment, finding where we are.", "Ek second, dekh rahi hoon hum kahan hain.")
+
     fun saved(k: SavedKind) = t("Done, this place is saved as ${name(k)}.", "Ho gaya, yeh jagah ${name(k)} ke roop mein save ho gayi.")
 
     fun replaceAsk(k: SavedKind, now: String): Triple<String, String, String> = Triple(

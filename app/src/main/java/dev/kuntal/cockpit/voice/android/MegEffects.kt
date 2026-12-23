@@ -34,7 +34,12 @@ class MegEffects(
     private val host: () -> MegHost?,
     /** Forgets the places driven to (Settings > Maps' "Forget recent places"). */
     private val forgetPlaces: () -> Unit = { RecentPlaces.forget(ctx) },
+    /** Says [String] later, in its language: what came of a place saved after waiting for a fix. */
+    private val later: (String, dev.kuntal.cockpit.voice.core.Lang) -> Unit = { _, _ -> },
 ) {
+    /** A place being saved while the GPS finds the car; cancelled when Meg is closed or shut down. */
+    val saver = PlaceSaver({ host()?.navigator }, later)
+
     private val launcher = TaskLauncher(ctx)
     /** Settings and Home's layout by voice (team meg). */
     val prefs = PrefEffects(ctx)
@@ -76,7 +81,7 @@ class MegEffects(
         if (e.leavesCockpit) songs.cancel()
         return when (e) {
             is Effect.OpenScreen, is Effect.SetVolume, is Effect.StepVolume, is Effect.Mute, is Effect.Media, is Effect.Control -> cockpit(e, r)
-            is Effect.RemoveStop, is Effect.SaveHere, Effect.ForgetRecents -> onMap(host()?.navigator, e, r, forgetPlaces)
+            is Effect.RemoveStop, Effect.ForgetRecents, is Effect.SaveHere -> onMap(host()?.navigator, e, r, forgetPlaces, saver)
             is Effect.MarkServiced, is MarkServicedAt, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> record(e, r)
             is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
             is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
@@ -282,13 +287,11 @@ private fun screenSetting(ctx: Context, e: Effect, s: ScreenReplies): String {
 }
 
 /** On the cockpit's own map ([n]): a stop off the route, or where the car stands saved as Home or Work; her words when not done. */
-private fun onMap(n: MegNavigator?, e: Effect, r: Replies, forget: () -> Unit): String? = when (e) {
+private fun onMap(n: MegNavigator?, e: Effect, r: Replies, forget: () -> Unit, saver: PlaceSaver): String? = when (e) {
+    is Effect.SaveHere -> saver.save(e, r.lang)
     Effect.ForgetRecents -> { forget(); null }
     // not taken off: our map is guiding with none left, or the route is Google Maps', which takes no change from outside
     is Effect.RemoveStop -> if (taken(n, e)) null else if (n?.trip != null) r.noStops() else r.stopNotRemoved()
-    // with no map, or no fix good enough, she says why and nothing is saved
-    is Effect.SaveHere -> dev.kuntal.cockpit.voice.core.SaveHereReplies(r.lang)
-        .say(n?.saveHere(e.kind, e.replace) ?: dev.kuntal.cockpit.data.SaveHere.NotHere, e.kind)
     else -> null
 }
 
@@ -296,9 +299,39 @@ private fun onMap(n: MegNavigator?, e: Effect, r: Replies, forget: () -> Unit): 
 private fun taken(n: MegNavigator?, e: Effect.RemoveStop): Boolean = when {
     n == null -> false
     e.all -> generateSequence { n.removeStop(true).takeIf { it } }.take(MAX_STOPS_OFF).count() > 0
-    e.index != null && e.index > 0 -> n.removeStopAt(e.index)
+    e.index != null -> n.removeStop(e.next, e.index)
     else -> n.removeStop(e.next)
 }
 
 /** More than a route can hold ([dev.kuntal.cockpit.voice.core.NavSession.MAX_STOPS]): "remove all" never loops for long. */
 private const val MAX_STOPS_OFF = 16
+
+/** Saving where the car stands while the GPS may still be finding it ([MegNavigator.saveHere]); one at a time. */
+class PlaceSaver(
+    private val navigator: () -> MegNavigator?,
+    private val later: (String, dev.kuntal.cockpit.voice.core.Lang) -> Unit,
+) {
+    private var saving: dev.kuntal.cockpit.data.SaveWait? = null
+
+    /** Meg was closed or shut down: a place still waiting for a fix is not saved, and the GPS rests. */
+    fun cancel() { saving?.cancel(); saving = null }
+
+    /**
+     * Where the car stands saved as Home or Work. Known at once (a fresh fix, a place there already, no map): her words now, null for
+     * the planned "Done". Else "One moment" now, and what came of it later ([later]): saved, or why not; never a GPS figure.
+     */
+    fun save(e: Effect.SaveHere, lang: dev.kuntal.cockpit.voice.core.Lang): String? {
+        val words = dev.kuntal.cockpit.voice.core.SaveHereReplies(lang)
+        val n = navigator() ?: return words.say(dev.kuntal.cockpit.data.SaveHere.NotHere, e.kind)
+        cancel()
+        var now: dev.kuntal.cockpit.data.SaveHere? = null
+        var asked = false
+        val wait = n.saveHere(e.kind, e.replace) { a ->
+            if (!asked) now = a else { saving = null; later(words.say(a, e.kind) ?: words.saved(e.kind), lang) }
+        }
+        asked = true
+        now?.let { return words.say(it, e.kind) }
+        if (wait.waiting) saving = wait
+        return words.finding()
+    }
+}

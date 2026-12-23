@@ -90,21 +90,34 @@ class MegDailyTest {
         val places = mutableMapOf<dev.kuntal.cockpit.data.SavedKind, dev.kuntal.cockpit.data.Destination>()
         var fix: dev.kuntal.cockpit.data.SaveHere? = null
         override fun saved(kind: dev.kuntal.cockpit.data.SavedKind) = places[kind]
-        override fun saveHere(kind: dev.kuntal.cockpit.data.SavedKind, replace: Boolean): dev.kuntal.cockpit.data.SaveHere {
+        /** A fix still being looked for: the answer comes when the test gives it ([answerSave]). */
+        var slowFix = false
+        var answerSave: ((dev.kuntal.cockpit.data.SaveHere) -> Unit)? = null
+        var saveCancelled = false
+        override fun saveHere(
+            kind: dev.kuntal.cockpit.data.SavedKind, replace: Boolean, done: (dev.kuntal.cockpit.data.SaveHere) -> Unit,
+        ): dev.kuntal.cockpit.data.SaveWait {
             did += "save $kind $replace"
-            fix?.let { return it }
-            places[kind]?.takeUnless { replace }?.let { return dev.kuntal.cockpit.data.SaveHere.Taken(it) }
+            val answer = fix ?: places[kind]?.takeUnless { replace }?.let { dev.kuntal.cockpit.data.SaveHere.Taken(it) }
+            if (answer != null || !slowFix) {
+                done(answer ?: saveNow(kind)); return dev.kuntal.cockpit.data.SaveWait.DONE
+            }
+            answerSave = { a -> answerSave = null; done(if (a is dev.kuntal.cockpit.data.SaveHere.Saved) saveNow(kind) else a) }
+            return object : dev.kuntal.cockpit.data.SaveWait {
+                override val waiting = true
+                override fun cancel() { saveCancelled = true; answerSave = null }
+            }
+        }
+        private fun saveNow(kind: dev.kuntal.cockpit.data.SavedKind): dev.kuntal.cockpit.data.SaveHere {
             val here = dev.kuntal.cockpit.data.Destination("Saved here, 23 Dec", "", dev.kuntal.cockpit.data.LatLon(12.97, 77.6))
             places[kind] = here
             return dev.kuntal.cockpit.data.SaveHere.Saved(here)
         }
-        override fun removeStop(next: Boolean): Boolean {
+        override fun removeStop(next: Boolean, at: Int?): Boolean {
             val g = guided?.takeIf { it.stops.isNotEmpty() } ?: return false
-            guided = g.copy(stops = if (next) g.stops.drop(1) else g.stops.dropLast(1)); did += "unstop $next"; return true
-        }
-        override fun removeStopAt(index: Int): Boolean {
-            val g = guided?.takeIf { index in it.stops.indices } ?: return false
-            guided = g.copy(stops = g.stops.filterIndexed { i, _ -> i != index }); did += "unstop at $index"; return true
+            val i = at ?: if (next) 0 else g.stops.lastIndex
+            if (i !in g.stops.indices) return false
+            guided = g.copy(stops = g.stops.filterIndexed { j, _ -> j != i }); did += if (at != null) "unstop at $at" else "unstop $next"; return true
         }
         override fun navigate(destination: String, stops: List<String>, answer: (Boolean) -> Unit): Boolean {
             if ((stops.isNotEmpty() && !takesStops) || destination.isBlank()) return false
@@ -699,6 +712,25 @@ class MegDailyTest {
         say("reset the trip meter"); done()
         assertEquals("Trip meter reset.", answer("haan"))
         assertTrue(dev.kuntal.cockpit.data.TripResets.a.getAndSet(false))
+    }
+
+    /** The GPS resting in a parked car: "One moment", and what came of it said when the fix comes; closing her saves nothing. */
+    @Test fun aPlaceSavedAfterWaitingForAFixIsSaidWhenItComes() {
+        val map = h.map!!.apply { slowFix = true }
+        assertEquals("One moment, finding where we are.", say("set this as home")); over()
+        assertEquals(null, map.places[dev.kuntal.cockpit.data.SavedKind.Home])
+        val here = dev.kuntal.cockpit.data.Destination("x", "", dev.kuntal.cockpit.data.LatLon(1.0, 1.0))
+        map.answerSave!!(dev.kuntal.cockpit.data.SaveHere.Saved(here)); idle()
+        settle { mouth.said.lastOrNull() == "Done, this place is saved as Home." }
+        over()
+        say("save this place as office"); over()
+        map.answerSave!!(dev.kuntal.cockpit.data.SaveHere.Rough(80f)); idle()
+        settle { mouth.said.last().startsWith("The location isn't precise enough yet to save Office") }
+        over()
+        say("save this place as office"); over()
+        meg.cancel(); idle()
+        assertTrue("closing her drops the wait", map.saveCancelled)
+        assertEquals(null, map.places[dev.kuntal.cockpit.data.SavedKind.Work])
     }
 
     /** qa-voice 72: a stop taken off by its name, or all of them; and 76: recent places forgotten after a yes. */
