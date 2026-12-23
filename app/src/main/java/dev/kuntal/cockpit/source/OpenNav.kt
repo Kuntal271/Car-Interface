@@ -2,8 +2,10 @@ package dev.kuntal.cockpit.source
 
 import android.content.SharedPreferences
 import android.os.SystemClock
+import dev.kuntal.cockpit.data.ArrivalTime
 import dev.kuntal.cockpit.data.Fetched
 import dev.kuntal.cockpit.data.GeoFix
+import dev.kuntal.cockpit.data.GuidedTrip
 import dev.kuntal.cockpit.data.LatLon
 import dev.kuntal.cockpit.data.MapMath
 import dev.kuntal.cockpit.data.NavState
@@ -25,7 +27,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -57,6 +62,17 @@ class OpenNav(
     /** Where routes come from: a live-traffic provider put in front of the open router ([RouteSource]); null: the open router itself. */
     var routes: RouteSource? = null
     private val source: RouteSource get() = routes ?: client
+
+    /** The stops on the way (item 14): every route is asked through the ones left. */
+    override val stops: TripStops = TripStops(scope, io, { _state.value }, { retry() }, { q, at -> client.search(q, at) }, { near })
+
+    /** Every arrival time shown or said ([ArrivalTime]): the router's own until team home puts learned times here. */
+    override var arrival: ArrivalTime = ArrivalTime.ROUTER
+
+    /** The guided trip just finished at its destination, for learning arrival times ([GuidedTrip]). */
+    private val _finished = MutableSharedFlow<GuidedTrip>(extraBufferCapacity = FINISHED_BUFFER)
+    override val finished: SharedFlow<GuidedTrip> = _finished.asSharedFlow()
+    private val log = TripLog(clock, wall)
     private val _state = MutableStateFlow<NavState>(NavState.Idle)
     override val state: StateFlow<NavState> = _state
     private val finder by lazy { PlaceFinder(client, scope, io) }
@@ -85,7 +101,8 @@ class OpenNav(
     private var savedAt = 0L
 
     init {
-        store.resume()?.let { _state.value = NavState.Planning(it, waitingForGps = true) }
+        store.resume()?.let { _state.value = NavState.Planning(it, waitingForGps = true); stops.restore(store.stops); log.resumed() }
+        scope.launch { stops.list.collect { store.stops = it } }       // a restart keeps the stops left
         // recents brought in from a copy show at once, and the next route keeps them (it never writes the old list back)
         store.watch(saved = false) { _recents.value = store.recents() }
         scope.launch { fixes.collect { f -> if (f != null) onFix(f) } }
@@ -149,6 +166,8 @@ class OpenNav(
     override fun go(place: Destination) {
         if (!place.at.valid) return
         clearSearch()
+        stops.clear()                                     // a new destination: the old trip's stops go with it
+        log.clear()
         _recents.value = store.remember(place, _recents.value)
         store.save(place)
         savedAt = clock()
@@ -162,6 +181,8 @@ class OpenNav(
     override fun stop() {
         if (finder.drives) clearSearch()                  // a place said a moment ago must not start the drive just ended
         onRouted = null
+        stops.clear()
+        log.clear()
         parked.cancel()
         arrivedEnd.cancel()
         routing?.cancel()
@@ -204,11 +225,14 @@ class OpenNav(
     private fun follow(s: NavState.Guiding, f: GeoFix) {
         val p = RouteProgress.of(s.route, f.at, segment) ?: return
         segment = p.segment
+        log.fix(f)
+        stops.passing(s.route, p)                         // a stop reached: on to the next one, or the destination
         val onRoute = p.offM <= RouteProgress.OFF_ROUTE_M
         if (p.arrived && onRoute) {                     // near the end of the line but on a parallel road is not there yet
             routing?.cancel()
             store.save(null)
             arrivedAt = clock()
+            log.arrived()?.let { _finished.tryEmit(it) }
             _state.value = NavState.Arrived(s.route.to)
             return
         }
@@ -241,22 +265,27 @@ class OpenNav(
             NavState.Planning(to)
         }
         routing = scope.launch {
-            val r = withContext(io) { source.route(from.at, emptyList(), to, from.bearing.takeIf { from.moving }) }
+            val r = withContext(io) { source.route(from.at, stops.list.value, to, from.bearing.takeIf { from.moving }) }
             when (r) {
                 is Fetched.Ok -> {
                     segment = 0
                     offCount = 0
                     offlineTries = 0
                     _state.value = NavState.Guiding(r.value, fix?.let { RouteProgress.of(r.value, it.at) })
+                    stops.routed(r.value)
+                    log.routed(r.value)
                 }
-                is Fetched.Failed -> _state.value = if (rerouteOf != null) {
-                    // Keep showing the old route: it is still the best idea of the way there, and the router is asked again later.
-                    (_state.value as? NavState.Guiding)?.copy(rerouting = false, offline = true) ?: NavState.Failed(to, r.why)
-                } else {
-                    NavState.Failed(to, r.why)
+                is Fetched.Failed -> {
+                    _state.value = if (rerouteOf != null) {
+                        // Keep showing the old route: it is still the best idea of the way there, and the router is asked again later.
+                        (_state.value as? NavState.Guiding)?.copy(rerouting = false, offline = true) ?: NavState.Failed(to, r.why)
+                    } else {
+                        NavState.Failed(to, r.why)
+                    }
+                    if (r.why == NetFail.Offline) offlineTries++
+                    stops.failed()                        // a stop asked for comes off; the old route goes on
                 }
             }
-            if ((r as? Fetched.Failed)?.why == NetFail.Offline) offlineTries++
             tell?.invoke(r is Fetched.Ok)                 // only once the state says what came of it
         }
     }
@@ -271,6 +300,7 @@ class OpenNav(
         const val FIX_FRESH_MS = 60_000L
         /** Not moving this long with a drive on: it is over (a jam rarely stands still for 40 minutes; a parked car does). */
         const val PARKED_END_MS = 40 * 60_000L
+        const val FINISHED_BUFFER = 4
         const val MAX_DOUBLINGS = 4                    // 20 s, 40 s, 80 s, 160 s, then 320 s between tries with no internet
     }
 }
@@ -382,9 +412,16 @@ internal class NavStore(private val prefs: SharedPreferences?, private val wall:
 
     fun save(to: Destination?) {
         val e = prefs?.edit() ?: return
-        if (to == null) e.remove(KEY_TO).remove(KEY_TO_AT) else e.putString(KEY_TO, encode(to)).putLong(KEY_TO_AT, wall())
+        if (to == null) e.remove(KEY_TO).remove(KEY_TO_AT).remove(KEY_STOPS) else e.putString(KEY_TO, encode(to)).putLong(KEY_TO_AT, wall())
         e.apply()
     }
+
+    /** The stops left of the drive under way, kept with it; a damaged line is dropped. */
+    var stops: List<Destination>
+        get() = read { prefs?.getString(KEY_STOPS, null) }.orEmpty().lines().mapNotNull { decode(it) }
+        set(v) {
+            prefs?.edit()?.apply { if (v.isEmpty()) remove(KEY_STOPS) else putString(KEY_STOPS, v.joinToString("\n") { encode(it) }) }?.apply()
+        }
 
     /** Home and Work as saved; a damaged line is dropped (that place reads as not saved). */
     fun saved(): SavedPlaces = SavedPlaces(
@@ -416,6 +453,7 @@ internal class NavStore(private val prefs: SharedPreferences?, private val wall:
         const val KEY_TO = "nav.to"
         const val KEY_TO_AT = "nav.to.at"
         const val KEY_RECENTS = "nav.recents"
+        const val KEY_STOPS = "nav.stops"
         const val KEY_HOME = "nav.saved.home"
         const val KEY_WORK = "nav.saved.work"
         const val RECENTS = 5
