@@ -15,6 +15,9 @@ import kotlin.math.max
  * "New route" once the router answers. Planning and failures stay silent, apart from one line when guiding starts.
  */
 class NavPrompts {
+    /** The time left that is said, from the router's seconds: the navigator's [ArrivalTime] at the time now (NavVoice sets it). */
+    var arrival: (Double) -> Double = { it }
+
     private enum class Band { None, Far, Near, Now }
 
     private var route: Route? = null
@@ -55,7 +58,7 @@ class NavPrompts {
     }
 
     private fun start(s: NavState.Guiding): String {
-        val left = spokenDuration(s.progress?.leftS ?: s.route.durationS)
+        val left = spokenDuration(arrival(s.progress?.leftS ?: s.route.durationS))
         return "Starting route to ${s.route.to.name.trim()}" + if (left.isEmpty()) "" else ", $left"
     }
 

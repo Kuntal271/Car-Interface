@@ -9,11 +9,11 @@ import java.time.ZoneId
  * A guided drive that finished on Cockpit's own map, as the learning sees it. [routerS]: what the router said the drive would take
  * (for an empty road); [drivenS]: what it really took, start to arrival; [stoppedS]: time standing still on the way (a stop for tea);
  * [rerouteFarM]: how far from the route the car went before it was routed again (0 when never); [simulated]: the drive came from the
- * simulator, not the road.
+ * simulator, not the road; [changed]: a stop was on the way or the unit restarted in the middle, so the two times are not of one road.
  */
 data class GuidedDrive(
     val startMs: Long, val routerS: Double, val drivenS: Double, val stoppedS: Double = 0.0, val rerouteFarM: Double = 0.0,
-    val simulated: Boolean = false,
+    val simulated: Boolean = false, val changed: Boolean = false,
 )
 
 /** One hour band of a weekday or of the weekend: the traffic in it is alike from one week to the next. */
@@ -30,8 +30,8 @@ data class ShownTime(val seconds: Double, val learned: Boolean)
  *
  * - A band says nothing before [MIN_DRIVES] drives in it; then the median (one jam-day must not move it), held to [MIN_FACTOR] ..
  *   [MAX_FACTOR].
- * - A drive does not count when it came from the simulator, stood still for long ([MAX_STOP_S], or [MAX_STOP_SHARE] of it), was routed
- *   again far from its route ([FAR_REROUTE_M]: another road, another trip), or was too short to tell ([MIN_ROUTER_S]).
+ * - A drive does not count when it came from the simulator, had a stop put on its way, stood still for long ([MAX_STOP_S],
+ *   or [MAX_STOP_SHARE] of it), was routed again far from its route ([FAR_REROUTE_M]: another road, another trip), or was too short to tell ([MIN_ROUTER_S]).
  */
 object DriveTimes {
     const val MIN_DRIVES = 5
@@ -52,7 +52,7 @@ object DriveTimes {
         return TimeBand(b, t.dayOfWeek == DayOfWeek.SATURDAY || t.dayOfWeek == DayOfWeek.SUNDAY)
     }
 
-    fun counts(d: GuidedDrive): Boolean = !d.simulated && d.routerS >= MIN_ROUTER_S && d.drivenS > 0 && d.drivenS.isFinite() &&
+    fun counts(d: GuidedDrive): Boolean = !d.simulated && !d.changed && d.routerS >= MIN_ROUTER_S && d.drivenS > 0 && d.drivenS.isFinite() &&
         d.stoppedS <= MAX_STOP_S && d.stoppedS <= d.drivenS * MAX_STOP_SHARE && d.rerouteFarM <= FAR_REROUTE_M
 
     /** The learned factor for a drive starting at [atMs], or null while the band has fewer than [MIN_DRIVES] drives that count. */
@@ -152,9 +152,11 @@ object DriveTimeBook {
     @Volatile var log: DriveTimeLog = MemoryDriveTimeLog()
         private set
 
-    /** The unit's file from now on (read on its own thread); [io] runs the file work (tests run it at once). */
+    /** The unit's file from now on (read on its own thread), with any drive kept before it; [io] runs the file work (tests run it at once). */
     fun useFile(file: File, io: ((() -> Unit) -> Unit)? = null) {
-        if (log !is FileDriveTimeLog) log = if (io == null) FileDriveTimeLog(file) else FileDriveTimeLog(file, io)
+        val before = log
+        if (before is FileDriveTimeLog) return
+        log = (if (io == null) FileDriveTimeLog(file) else FileDriveTimeLog(file, io)).also { before.all().forEach(it::add) }
     }
 
     /** A guided drive ended on arrival: remembered when it counts ([DriveTimes.counts]); the others are dropped here. */
@@ -164,47 +166,4 @@ object DriveTimeBook {
 
     /** Tests: back to an empty book in memory. */
     fun resetForTest() { log = MemoryDriveTimeLog() }
-}
-
-/**
- * Times one guided drive for [DriveTimeBook], fed by the map's navigation (the seam team maps adds to OpenNav): [started] when the first
- * route comes back, [fix] with each GPS fix, [rerouted] when a new route is asked for off the old one, [arrived] at the end. Anything
- * else (stopped, a new destination) [forget]s it. Clocks come in: [nowMs] elapsed-realtime, [wallMs] the wall clock for the hour band.
- */
-class DriveTiming {
-    private var startedMs = -1L
-    private var wallStartMs = 0L
-    private var routerS = 0.0
-    private var stoppedS = 0.0
-    private var lastFixMs = -1L
-    private var farM = 0.0
-
-    fun started(nowMs: Long, wallMs: Long, routerSeconds: Double) {
-        startedMs = nowMs; wallStartMs = wallMs; routerS = routerSeconds; stoppedS = 0.0; lastFixMs = nowMs; farM = 0.0
-    }
-
-    /** A fix at [speedMps] (null: unknown, not counted as standing): standing still adds the time since the last fix. */
-    fun fix(nowMs: Long, speedMps: Float?) {
-        if (startedMs < 0) return
-        if (speedMps != null && speedMps < STILL_MPS && lastFixMs >= 0) stoppedS += (nowMs - lastFixMs).coerceAtLeast(0) / MS_PER_S
-        lastFixMs = nowMs
-    }
-
-    /** Routed again [offM] metres from the route: the farthest one is kept ([DriveTimes.FAR_REROUTE_M] decides). */
-    fun rerouted(offM: Double) { if (startedMs >= 0) farM = maxOf(farM, offM) }
-
-    /** The drive as it went, or null when none was being timed; timing stops either way. */
-    fun arrived(nowMs: Long, simulated: Boolean): GuidedDrive? {
-        if (startedMs < 0) return null
-        val d = GuidedDrive(wallStartMs, routerS, (nowMs - startedMs) / MS_PER_S, stoppedS, farM, simulated)
-        forget()
-        return d
-    }
-
-    fun forget() { startedMs = -1L }
-
-    private companion object {
-        const val STILL_MPS = 1.0f
-        const val MS_PER_S = 1000.0
-    }
 }

@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.data
 
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -97,14 +98,16 @@ class DriveTimesTest {
         assertEquals(1, log.all().size)
     }
 
-    /** Maps forgets a drive with planned stops, or whose stops changed: it never reaches the book. */
-    @Test fun aForgottenDriveNeverReachesTheBook() {
-        val t = DriveTiming()
-        t.started(0, tuesday6pm, 1_200.0)
-        t.fix(60_000, 12f)
-        t.forget()                                                   // a stop was added on the way
-        t.arrived(1_800_000, simulated = false)?.let(DriveTimeBook::finished)
+    /** A stop on the way, or a restart in the middle: the router's time and the real one are not of the same road. */
+    @Test fun aChangedDriveNeverReachesTheBook() {
+        DriveTimeBook.finished(drive(1.5).copy(changed = true))
         assertEquals(0, DriveTimeBook.log.all().size)
+    }
+
+    @Test fun aDriveKeptBeforeTheFileIsThereGoesIntoIt() {
+        DriveTimeBook.finished(drive(1.5))
+        DriveTimeBook.useFile(File.createTempFile("drive-times", ".tsv").also { it.delete(); it.deleteOnExit() }) { it() }
+        assertEquals(1, DriveTimeBook.log.all().size)
     }
 
     @Test fun theWordsNeverSayTraffic() = assertFalse("traffic" in DriveTimes.WORDS.lowercase())

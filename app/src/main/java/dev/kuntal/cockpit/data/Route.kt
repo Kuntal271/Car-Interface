@@ -17,7 +17,15 @@ data class Step(val pointIndex: Int, val turn: Turn, val instruction: String, va
  * A driving route from the open router: its line, its manoeuvres in order (the first is the departure, the last the arrival), and
  * the router's own distance and time for the whole of it.
  */
-class Route(val points: List<LatLon>, val steps: List<Step>, val distanceM: Double, val durationS: Double, val to: Destination) {
+class Route(
+    val points: List<LatLon>,
+    val steps: List<Step>,
+    val distanceM: Double,
+    val durationS: Double,
+    val to: Destination,
+    /** The stops on the way, in order, each pinned to the point of the line where it is reached (item 14). */
+    val stops: List<Stop> = emptyList(),
+) {
     /** Metres from the start to each point along the line. */
     val along: DoubleArray = DoubleArray(points.size).also { a ->
         for (i in 1 until points.size) a[i] = a[i - 1] + MapMath.distanceM(points[i - 1], points[i])
@@ -30,6 +38,47 @@ class Route(val points: List<LatLon>, val steps: List<Step>, val distanceM: Doub
     private companion object {
         const val DEFAULT_S_PER_M = 0.12                    // ~30 km/h, a city average
     }
+}
+
+/** What came of a stop asked for on the way (item 14): added with the minutes it adds, or why not (the old route goes on). */
+sealed interface StopNote {
+    data class Added(val place: Destination, val addedMin: Int) : StopNote
+    /** Reached on the way: the drive carries on to the next stop or the destination. */
+    data class Reached(val place: Destination, val next: String) : StopNote
+    data class NotFound(val query: String) : StopNote
+    /** The search did not come back (no signal, or the server failed): nothing is known about what is there. */
+    data class NotSearched(val query: String) : StopNote
+    /** No route through it came back (no signal): the old route goes on. */
+    data class NoRoute(val place: Destination) : StopNote
+    data object TooMany : StopNote
+    /** No route is being guided on our map to add it to. */
+    data object NoTrip : StopNote
+}
+
+/** The stops of the drive on our own map: the ones left, in order, and adding or removing one (item 14). */
+interface StopBook {
+    val list: kotlinx.coroutines.flow.StateFlow<List<Destination>>
+    /** The last thing that happened to a stop, for Meg and the screen. */
+    val note: kotlinx.coroutines.flow.StateFlow<StopNote?>
+    /** Adds the place [query] names on the way; [done] says once what came of it. */
+    fun add(query: String, done: (StopNote) -> Unit = {})
+    /** Takes the [index]th stop left off the route. */
+    fun remove(index: Int)
+
+    companion object {
+        const val MAX = 3
+    }
+}
+
+/** A stop on the way ([place]) and the point of the route's line where it is reached ([pointIndex]). */
+data class Stop(val place: Destination, val pointIndex: Int)
+
+/**
+ * Where routes come from: the open router (OSRM) today, and a live-traffic provider put in front of it later. From [from] (driving
+ * towards [heading] when known), through [vias] in order, to [to]: a route, or why there is none. Blocking: call it off the main thread.
+ */
+fun interface RouteSource {
+    fun route(from: LatLon, vias: List<Destination>, to: Destination, heading: Float?): Fetched<Route>
 }
 
 /** Where the car is on a route: how far along it, how far off it, the next manoeuvre and the distance and time to the end. */
@@ -324,6 +373,15 @@ interface Navigator : PlaceBook {
      * "Starting navigation" on that, never on the place alone.
      */
     fun navigateTo(query: String, routed: (Boolean) -> Unit = {}, outcome: (Destination?) -> Unit = {})
+
+    /** The stops on the way, where this navigator keeps them; null where it does not. */
+    val stops: StopBook? get() = null
+
+    /** What every shown or spoken arrival time goes through ([ArrivalTime]); the router's own seconds unless the app sets another. */
+    val arrival: ArrivalTime get() = ArrivalTime.ROUTER
+
+    /** Each guided trip that reaches its destination, once ([GuidedDrive]); a drive ended by End or by itself sends nothing. */
+    val finished: kotlinx.coroutines.flow.Flow<GuidedDrive> get() = kotlinx.coroutines.flow.emptyFlow()
     fun clearSearch()
     fun go(place: Destination)
     fun stop()

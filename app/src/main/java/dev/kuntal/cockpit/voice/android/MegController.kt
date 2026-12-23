@@ -136,6 +136,8 @@ interface MegNavigator {
     fun removeStop(next: Boolean): Boolean = false
     /** Drops a look-up or a route still being planned (Meg was closed meanwhile); a route being guided goes on. Team maps implements it. */
     fun abandon() = Unit
+    /** What came of the last stop asked for on the way (item 14): added with its minutes, or why not; null before any. */
+    val stopNote: dev.kuntal.cockpit.data.StopNote? get() = null
     /** Whether a route is running right now: true, false, or null when the map cannot tell. A false clears Meg's own idea of the trip. */
     val active: Boolean? get() = null
     /** The route it is guiding now (next turn, time and distance left), or null when none is. */

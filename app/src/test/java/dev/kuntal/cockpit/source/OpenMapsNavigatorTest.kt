@@ -63,10 +63,22 @@ class OpenMapsNavigatorTest {
         maps.value.nav.close()
     }
 
+    @Test fun aStopIsTakenOffOurRouteOnlyWhenThereIsOne() {
+        val maps = lazy { OpenMaps.of(ctx) }
+        val n = OpenMapsNavigator(maps) { }
+        assertFalse("no stops on the trip", n.removeStop(next = false))
+        maps.value.nav.stops.restore(listOf(dev.kuntal.cockpit.data.Destination("A", "", dev.kuntal.cockpit.data.LatLon(12.97, 77.6)),
+            dev.kuntal.cockpit.data.Destination("B", "", dev.kuntal.cockpit.data.LatLon(12.96, 77.61))))
+        assertTrue(n.removeStop(next = false))
+        assertEquals(listOf("A"), maps.value.nav.stops.list.value.map { it.name })
+        assertTrue(n.removeStop(next = true))
+        assertTrue(maps.value.nav.stops.list.value.isEmpty())
+        maps.value.nav.close()
+    }
+
     @Test fun whatTheOpenMapCannotDoGoesBackToGoogleMaps() {
         val maps = lazy { OpenMaps.of(ctx) }
         val n = OpenMapsNavigator(maps) { }
-        assertFalse(n.navigate("Airport", stops = listOf("Petrol pump")))         // stops: not supported yet
         assertFalse(n.navigate("   "))
         assertFalse(n.search(""))
         assertFalse(maps.isInitialized())
