@@ -280,7 +280,10 @@ class VehicleHub(
         if (recent) c.closed?.let(trips::add)
         val open = c.open ?: return@withLock
         if (recent) { carry = open; carrySavedMs = c.savedWallMs; carryJoined = false; opened.value = true }
-        else { trips.add(open); checkpoints.write(c.copy(open = null, closed = null)) }
+        else {
+            trips.add(open); checkpoints.write(c.copy(open = null, closed = null))
+            runCatching { onTripSaved(open) }         // closed at this start: the spot of the drive before is no longer where the car is
+        }
     }
 
     /** The app is leaving the screen or the system is short of memory: write what is open now (off the main thread). */

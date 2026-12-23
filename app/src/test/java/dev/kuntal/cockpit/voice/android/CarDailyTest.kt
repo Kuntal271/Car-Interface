@@ -401,6 +401,66 @@ class CarDailyTest {
         for (sec in 0 until 120) assertNull(t.tick(stale, sec * 1_000L, null, on = true) { true })
     }
 
+    // ---- the architect's review of parking (docs/teams/plans/review-car-guard.md on claude/team-arch) ----
+    private val spot = dev.kuntal.cockpit.data.LatLon(12.9716, 77.5946)
+
+    /** Her notes: "remember I parked on level 3", said as the driver gets out; the trip is saved only after three minutes at rest. */
+    @Test fun theLevelSaidOnGettingOutIsStillTold() {
+        val core = dev.kuntal.cockpit.CockpitCore.get(app)
+        val f = java.io.File(app.filesDir, dev.kuntal.cockpit.data.Parking.FILE)
+        shadowOf(app).grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        val lm = app.getSystemService(android.location.LocationManager::class.java)
+        shadowOf(lm).setLocationEnabled(true)
+        shadowOf(lm).setLastKnownLocation("gps", loc(spot, 0))
+        val saved = System.currentTimeMillis(); val stopped = saved - 180_000L
+        @Suppress("UNCHECKED_CAST")
+        val hook = dev.kuntal.cockpit.data.VehicleHub::class.java.getDeclaredField("onTripSaved").apply { isAccessible = true }.get(core.hub) as (dev.kuntal.cockpit.data.TripRecord) -> Unit
+        hook(dev.kuntal.cockpit.data.TripRecord(1, stopped - 1_200_000, stopped, 9.0, 30.0, 60.0, null, null, emptyList(), emptyList()))
+        val got = dev.kuntal.cockpit.data.FileParkedStore(f).get()
+        val note = dev.kuntal.cockpit.voice.core.Memo(1, stopped + 20_000, "I parked on level 3")
+        fun told(atMs: Long) = dev.kuntal.cockpit.voice.core.Planner.plan(
+            dev.kuntal.cockpit.voice.core.MegCommand.Recall(dev.kuntal.cockpit.voice.core.MemoryPhrases.PARK),
+            dev.kuntal.cockpit.voice.core.PlanContext(dev.kuntal.cockpit.voice.core.Lang.En, parked = { dev.kuntal.cockpit.voice.core.ParkedFacts(spot.lat, spot.lon, atMs, 270) }, memos = { listOf(note) }, nowMs = { saved + 1_500_000 }),
+        ).toString()
+        assertTrue("control", "evel 3" in told(stopped))
+        assertTrue(told(got!!.atMs), "evel 3" in told(got!!.atMs))
+    }
+
+    private fun loc(p: dev.kuntal.cockpit.data.LatLon, ageMs: Long) = android.location.Location("gps").apply {
+        latitude = p.lat; longitude = p.lon; time = System.currentTimeMillis() - ageMs
+        elapsedRealtimeNanos = (android.os.SystemClock.elapsedRealtime() - ageMs) * 1_000_000
+    }
+
+    /** The driver walked off with the phone; the GPS had stopped at the car. */
+    @Test fun howFarIsFromWhereTheyAreNow() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        val lm = app.getSystemService(android.location.LocationManager::class.java)
+        shadowOf(lm).setLocationEnabled(true); shadowOf(lm).setProviderEnabled("gps", true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(60))
+        val feed = dev.kuntal.cockpit.source.LocationFeed(app)
+        feed.hold("nav"); shadowOf(lm).simulateLocation(loc(spot, 0)); idle()
+        assertEquals("control: the feed follows", spot.lat, feed.fix.value!!.lat, 1e-6)
+        feed.release("nav")
+        val store = dev.kuntal.cockpit.data.MemoryParkedStore(); dev.kuntal.cockpit.data.Parking.tripEnded(store, spot, System.currentTimeMillis())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(25))
+        shadowOf(lm).setLastKnownLocation("gps", loc(dev.kuntal.cockpit.data.LatLon(12.9740, 77.5946), 1_000))     // 270 m north
+        val asWired = dev.kuntal.cockpit.ParkingHost.of(store, feed).parked()!!.metres          // as CockpitApp wires it
+        val fresh = dev.kuntal.cockpit.ParkingHost(store) { feed.fresh(dev.kuntal.cockpit.data.Parking.MAX_FIX_AGE_MS) }.parked()!!.metres
+        assertEquals("control", 267.0, fresh!!.toDouble(), 5.0)
+        assertEquals(267.0, asWired!!.toDouble(), 5.0)
+    }
+
+    /** No screen hosts her (Android destroyed the activity): nothing can be forgotten, so she must not say it was. */
+    @Test fun forgottenIsOnlySaidWhenItIs() {
+        device(demo = false)
+        val store = dev.kuntal.cockpit.data.MemoryParkedStore(dev.kuntal.cockpit.data.ParkedSpot(spot, 1_000))
+        val parking = dev.kuntal.cockpit.ParkingHost(store) { null }
+        meg.host = object : Host(CarHost(data, { live }, { canbox }, { now }, { zone })), dev.kuntal.cockpit.voice.core.ParkedHost by parking {}
+        meg.host = null
+        val s = say("forget where I parked")
+        assertTrue(s, store.get() == null || "forgotten" !in s)
+    }
+
     private companion object {
         const val WAIT_MS = 5_000L
         const val POLL_MS = 10L

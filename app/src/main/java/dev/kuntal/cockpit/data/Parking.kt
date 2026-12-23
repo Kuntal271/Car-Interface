@@ -1,5 +1,8 @@
 package dev.kuntal.cockpit.data
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.io.File
 
 /*
@@ -44,6 +47,10 @@ class FileParkedStore(private val file: File) : ParkedStore {
 object Parking {
     /** A fix older than this at the end of a trip may be from the last turn but one: no spot rather than a wrong one. */
     const val MAX_FIX_AGE_MS = 2 * 60_000L
+    /** How long the GPS is held for one fix when the car stops with no other app holding it ([StopFix]). */
+    const val ASK_MS = 60_000L
+    /** A fix asked for at a stop must be this fresh: the position the GPS remembered from before is not where it stopped. */
+    const val ASKED_FIX_AGE_MS = 10_000L
     /** The file in the app's own files directory. */
     const val FILE = "parked.txt"
 
@@ -54,5 +61,47 @@ object Parking {
     fun tripEnded(store: ParkedStore, fix: LatLon?, endMs: Long) {
         val at = fix?.takeIf { it.valid }
         if (at == null) store.clear() else store.put(ParkedSpot(at, endMs))
+    }
+
+    /** A trip saved more than this after it ended was closed at a later start (a power cut): where the unit is now proves nothing. */
+    const val LATE_MS = 15 * 60_000L
+
+    /**
+     * [t] was saved at [nowMs]. The spot is stamped with the trip's own end, not the save some minutes later: "remember I parked on
+     * level 3", said on getting out, is then newer than the spot and still told. A trip closed long after it ended clears the spot.
+     */
+    fun saved(store: ParkedStore, fix: LatLon?, t: TripRecord, nowMs: Long) =
+        tripEnded(store, fix.takeIf { nowMs - t.endMs in 0..LATE_MS }, t.endMs)
+}
+
+/**
+ * The spot when no other app holds the GPS. With an OBD adapter nothing asks for a position during a drive unless the map is open,
+ * so the fix at the trip's end was often missing and the spot cleared. When the car stops with a trip open, one fix is asked for
+ * (the GPS held at most [Parking.ASK_MS]) and kept until the car moves again; the trip that ends at that stop is noted there.
+ */
+class StopFix {
+    @Volatile private var spot: LatLon? = null
+
+    /** The fix taken since the car last stopped, for the trip saved now; null when it moved since, or none came. */
+    fun spot(): LatLon? = spot
+
+    /**
+     * Runs for the life of the core. [stopped]: a trip is open and the car stands (or the adapter fell silent with the ignition).
+     * [ask] holds the GPS for one fresh fix and lets it go; it is cancelled if the car moves on first.
+     */
+    suspend fun watch(stopped: Flow<Boolean>, ask: suspend () -> LatLon?) {
+        stopped.distinctUntilChanged().collectLatest { standing ->
+            spot = null
+            if (standing) spot = ask()?.takeIf { it.valid }
+        }
+    }
+
+    companion object {
+        /** A trip is open and the car is not moving: link up and at walking pace, or the adapter gone quiet. Never the simulator. */
+        fun standing(s: VehicleUiState, tripOpen: Boolean): Boolean = tripOpen && when (s.link) {
+            Link.Connected -> (s.sample?.speedKmh ?: 0.0) <= TripRecorder.MOVE_KMH
+            Link.Lost, Link.Off, Link.Connecting -> true          // the adapter fell silent: the ignition, most likely; it retries
+            Link.Simulated -> false
+        }
     }
 }

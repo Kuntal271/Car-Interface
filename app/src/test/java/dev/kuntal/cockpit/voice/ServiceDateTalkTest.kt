@@ -67,4 +67,18 @@ class ServiceDateTalkTest {
     @Test fun `the chat's act form for a dated service is the serviced form`() {
         assertEquals("serviced", ActForms.of(MarkServicedOn(ServiceItems.OIL, SaidDate.DaysAgo(2))))
     }
+
+    /** PM: "renewed for one year" says how long it runs, not when it was done: noted today, not asked about. */
+    @Test fun `a length of cover is not a date`() {
+        for (s in listOf("insurance renewed for one year", "insurance renewed for 1 year", "PUC renewed for 6 months", "insurance ek saal ke liye renew karwaya")) {
+            assertTrue(s, cmd(s) is MegCommand.MarkServiced)
+        }
+        assertEquals(MarkServicedOn(ServiceItems.INSURANCE, SaidDate.MonthsAgo(1)), cmd("insurance renewed for one year last month"))
+    }
+
+    @Test fun `a year said is the year stored`() {
+        assertEquals(LocalDate.of(2024, 3, 5), ServiceDateTalk.resolve((cmd("oil change done on 5 march 2024") as MarkServicedOn).on, today))
+        assertEquals(LocalDate.of(2025, 3, 1), ServiceDateTalk.resolve((cmd("tyres rotated in march 2025") as MarkServicedOn).on, today))
+        assertEquals(MarkServicedOn(ServiceItems.OIL, SaidDate.Unreadable), cmd("oil change done in 2024"))
+    }
 }

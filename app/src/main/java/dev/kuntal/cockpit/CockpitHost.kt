@@ -96,4 +96,4 @@ internal class CockpitHost(
 
 /** Where the car was left (item 10): the spot the vehicle core notes when a trip ends, and where the unit is now. */
 internal fun parkingHost(ctx: Context) =
-    ParkingHost(FileParkedStore(File(ctx.filesDir, Parking.FILE))) { LocationFeed.of(ctx).lastKnown() }
+    ParkingHost.of(FileParkedStore(File(ctx.filesDir, Parking.FILE)), LocationFeed.of(ctx))

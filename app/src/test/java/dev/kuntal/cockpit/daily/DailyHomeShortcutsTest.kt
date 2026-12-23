@@ -7,6 +7,7 @@ import dev.kuntal.cockpit.data.HomeLayout
 import dev.kuntal.cockpit.monkey.MonkeyHarness
 import dev.kuntal.cockpit.settings.FakeContacts
 import dev.kuntal.cockpit.voice.android.ContactsReader
+import dev.kuntal.cockpit.testing.FreshMeg
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -37,6 +38,7 @@ class DailyHomeShortcutsTest : DailyBase() {
         FakeContacts.rows = FakeContacts.load()
         Robolectric.setupContentProvider(FakeContacts::class.java, ContactsContract.AUTHORITY)
         allow(calls = true)
+        FreshMeg.reset()                 // she keeps the Application of the test before, whose calls and contacts these are not
     }
 
     @After fun nothingLeftOpen() = dev.kuntal.cockpit.voice.android.OpenedApps.backInFront()     // process-wide: the next test starts clean

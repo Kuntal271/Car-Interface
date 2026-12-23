@@ -17,8 +17,8 @@ sealed interface SaidDate {
     data class DaysAgo(val days: Int) : SaidDate
     data class MonthsAgo(val months: Int) : SaidDate
     data class YearsAgo(val years: Int) : SaidDate
-    /** "in October", "on 5 October": the latest such day that is not ahead of today. */
-    data class OnDay(val month: Int, val day: Int?) : SaidDate
+    /** "in October", "on 5 October": the latest such day that is not ahead of today; "on 5 March 2024": in the [year] said. */
+    data class OnDay(val month: Int, val day: Int?, val year: Int? = null) : SaidDate
     /** A date was said but could not be read ("some time back", "on the twelfth of something"): asked for, never stored as today. */
     data object Unreadable : SaidDate
 }
@@ -40,8 +40,10 @@ object ServiceDateTalk {
 
     /** The date in a service sentence ([s] is normalised), or null when none was said ("oil change done" is today). */
     fun said(s: String): SaidDate? {
-        val w = NumberWords.collapse(s.split(' ')).map { ORDINAL.matchEntire(it)?.groupValues?.get(1) ?: it }       // "5th" is 5
-        return fixed(s) ?: ago(w) ?: onDay(w) ?: if (w.any { it in CUES }) SaidDate.Unreadable else null
+        val d = LENGTH.replace(s, " ").trim().replace(Regex(" +"), " ")       // "renewed for one year" is how long it runs, not when
+        val w = NumberWords.collapse(d.split(' ')).map { ORDINAL.matchEntire(it)?.groupValues?.get(1) ?: it }       // "5th" is 5
+        // a year alone ("done in 2024") is no day: she asks, rather than keep today
+        return fixed(d) ?: ago(w) ?: onDay(w) ?: if (w.any { it in CUES || year(it) != null }) SaidDate.Unreadable else null
     }
 
     /** The day [d] means, today being [today]; null when it cannot be (a day of month that does not exist, too far back). */
@@ -49,7 +51,8 @@ object ServiceDateTalk {
         is SaidDate.DaysAgo -> today.minusDays(d.days.toLong())
         is SaidDate.MonthsAgo -> today.minusMonths(d.months.toLong())
         is SaidDate.YearsAgo -> today.minusYears(d.years.toLong())
-        is SaidDate.OnDay -> latest(d.month, d.day ?: 1, today)
+        is SaidDate.OnDay -> if (d.year == null) latest(d.month, d.day ?: 1, today)
+            else runCatching { LocalDate.of(d.year, d.month, d.day ?: 1) }.getOrNull()
         SaidDate.Unreadable -> null
     }
 
@@ -107,9 +110,17 @@ object ServiceDateTalk {
     private fun onDay(w: List<String>): SaidDate? {
         val i = w.indices.firstOrNull { MONTH_NAMES[w[it]] != null } ?: return null
         val day = listOfNotNull(w.getOrNull(i - 1), w.getOrNull(i + 1)).firstNotNullOfOrNull { it.toIntOrNull()?.takeIf { d -> d in 1..MAX_DAY } }
-        return SaidDate.OnDay(MONTH_NAMES.getValue(w[i]), day)
+        // "5 March 2024", "March 5 2024", "March 2025": the year said is kept (it was dropped, and 2024 was stored as this year)
+        val year = listOfNotNull(w.getOrNull(i + 1), w.getOrNull(i + 2)).firstNotNullOfOrNull(::year)
+        return SaidDate.OnDay(MONTH_NAMES.getValue(w[i]), day, year)
     }
 
+
+    /** How long it was renewed for: "for one year", "for 6 months", "ek saal ke liye", "saal bhar ka". */
+    private val LENGTH = Regex(
+        "(?:^| )(?:for (?:a|an|one|two|three|\\d+|another|the next|1) (?:full )?(?:year|years|month|months)|" +
+            "(?:(?:ek|do|teen|\\d+) (?:saal|sal|mahine|mahina)|saal bhar) (?:ke liye|ka|ki))(?= |$)",
+    )
     private val ORDINAL = Regex("(\\d{1,2})(?:st|nd|rd|th)")
     private val FIXED = linkedMapOf(
         "day before yesterday" to SaidDate.DaysAgo(2), "parso" to SaidDate.DaysAgo(2), "yesterday" to SaidDate.DaysAgo(1),
@@ -129,3 +140,10 @@ object ServiceDateTalk {
         listOf("november", "nov"), listOf("december", "dec"),
     ).flatMapIndexed { i, names -> names.map { it to i + 1 } }.toMap()
 }
+
+private const val YEAR_DIGITS = 4
+private const val FIRST_YEAR = 1990
+private const val LAST_YEAR = 2099
+
+/** "2024" in a service sentence: a year, when it has four digits and is a plausible one. */
+private fun year(w: String): Int? = w.takeIf { it.length == YEAR_DIGITS }?.toIntOrNull()?.takeIf { it in FIRST_YEAR..LAST_YEAR }
