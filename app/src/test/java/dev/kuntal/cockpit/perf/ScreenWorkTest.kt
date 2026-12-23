@@ -56,14 +56,14 @@ class ScreenWorkTest {
         ).takeIf { it.isNotEmpty() }?.joinToString(" and ")
     }
 
-    private val parked = Limit(frames = 0.3, composables = 2.0, kb = 25.0)
+    private val parked = Limit(frames = 0.3, composables = 2.0, kb = 15.0)
     /** Screens that show nothing of the drive, or only something slow. */
-    private val still = Limit(frames = 0.3, composables = 2.0, kb = 60.0)
+    private val still = Limit(frames = 0.3, composables = 2.0, kb = 30.0)
     /** The ones that show it. Home's and Drive's bars and arc glide, so a frame at every vsync (3 a reading) is right there. */
     private val live = mapOf(
-        Dest.Home to Limit(frames = 3.0, composables = 12.0, kb = 130.0),
-        Dest.Drive to Limit(frames = 3.0, composables = 4.0, kb = 130.0),
-        Dest.Diagnostics to Limit(frames = 1.5, composables = 12.0, kb = 100.0),
+        Dest.Home to Limit(frames = 3.0, composables = 12.0, kb = 80.0),
+        Dest.Drive to Limit(frames = 3.0, composables = 4.0, kb = 80.0),
+        Dest.Diagnostics to Limit(frames = 1.5, composables = 12.0, kb = 65.0),
     )
 
     @After fun clock() = ShadowChoreographer.setPaused(false)
@@ -81,6 +81,15 @@ class ScreenWorkTest {
             if (driving && d in live && w.framesEach < SEEN) over += "$d driving: hardly a frame, so nothing is measured, $w"
         }
         assertEquals("", over.joinToString("\n"))
+    }
+
+    /** A fuel level that only drifts shows nothing, so it must cost next to nothing: the overlays redid their work at each reading of it. */
+    @Test fun aDriftingFuelLevelCostsNothing() {
+        ScreenMeter.screen("Phone", driving = true)                  // the classes loaded, for both alike
+        val still = ScreenMeter.screen("Phone", driving = true, readings = LONG) { it.copy(fuelPct = 50.0) }
+        val drifting = ScreenMeter.screen("Phone", driving = true, readings = LONG) { it.copy(fuelPct = 50.0 - it.speedKmh!! / 100) }
+        println("work: fuel still %.1f KB, drifting %.1f KB".format(still.kb, drifting.kb))
+        assertTrue("still ${still.kb} KB, drifting ${drifting.kb} KB a reading", drifting.kb - still.kb < DRIFT_KB)
     }
 
     // ---------------------------------------------------------------- the meter sees what it must: slow screens, made on purpose
@@ -127,6 +136,8 @@ class ScreenWorkTest {
 
     private companion object {
         const val SEEN = 0.5
+        const val LONG = 300
+        const val DRIFT_KB = 2.0
         const val SETTLE = 20
         const val BIG = 50_000              // 200 KB
     }

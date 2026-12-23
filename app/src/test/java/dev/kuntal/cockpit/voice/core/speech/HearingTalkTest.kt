@@ -28,7 +28,7 @@ class HearingTalkTest {
     }
 
     @Test fun everyStateHasALineThatFitsTheRow() {
-        HearingNow.entries.forEach { assertTrue("${it.line} (${it.line.length})", it.line.length in 20..60) }
-        listOf(HearingNow.Online, HearingNow.PhoneChosen).forEach { assertTrue("names who gets the sound", "ElevenLabs" in it.line) }
+        HearingNow.entries.forEach { assertTrue("${it.line} (${it.line.length})", it.line.length in 20..64) }
+        listOf(HearingNow.Online, HearingNow.PhoneChosen).forEach { assertTrue("who gets the sound, and not only after Hey Meg", "ElevenLabs" in it.line && "Hey Meg" !in it.line) }
     }
 }
