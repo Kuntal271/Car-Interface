@@ -254,3 +254,9 @@ day and night; and Settings > Maps, Driving and Meg's notes in both apps.
   bar on every side; Settings > Driving's four rows; Settings > Maps; Meg's notes. Not seen: the Google traffic button and "from
   your drives" (the render host has no traffic handler and no drive history), "Keep this area" and its progress (needs the map
   engine), the question card, reminders above the notes (none stored in the render).
+- **Traffic button and reminders (04:50).** The map's traffic button drew a globe, which does not say traffic: a new `Ic.Traffic`
+  (a traffic light: housing, three lamps, side visors, in the Ic line style) is used there; its spoken label is unchanged. Meg's
+  notes with three reminders (missed, later today, tomorrow): a missed one is now in amber, the second line is 18 px (was 17, under
+  the floor), and the cross that deletes one is in the text colour with a 76 px target and a spoken name ("Delete reminder").
+  Android's font scale (1.15) does not change these screens at all: the design canvas pins its own font scale to 1 on purpose, so
+  text is sized by the grid, never by the system setting.

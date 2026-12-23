@@ -35,6 +35,7 @@ import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.SettingRow
 import dev.kuntal.cockpit.ui.components.SettingToggle
 import dev.kuntal.cockpit.ui.components.Txt
+import dev.kuntal.cockpit.ui.components.minHit
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.shell.FrontAccess
@@ -299,10 +300,12 @@ private fun ReminderRows(open: List<dev.kuntal.cockpit.voice.core.Reminder>, boo
         val now = System.currentTimeMillis()
         val sub = if (rem.missed) "Missed: it was for ${r.at(rem.atMs, now, zone)}"
             else "${r.at(rem.atMs, now, zone)} · said while Cockpit is open, or when it next starts"
-        Txt(sub, 17, 20, p.dim, Modifier.at(X + 18, y + 36), maxLines = 1)
-        Box(Modifier.at(X + 644, y).size(64.dp).tap { book.remove(listOf(rem.id)) }, contentAlignment = Alignment.Center) {
-            Icon(Ic.Close, 22, p.dim)
-        }
+        // 18 px, the floor a driver reads at; a missed one in amber, the one thing on the page that asks for a look
+        Txt(sub, 18, 20, if (rem.missed) p.warn else p.dim, Modifier.at(X + 18, y + 38).width(600.dp), maxLines = 1)
+        Box(
+            Modifier.at(X + 644, y).size(64.dp).minHit().tap(true, label = "Delete reminder") { book.remove(listOf(rem.id)) },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Ic.Close, 22, p.text) }
     }
 }
 
