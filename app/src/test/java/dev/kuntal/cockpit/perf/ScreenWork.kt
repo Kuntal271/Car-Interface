@@ -20,6 +20,7 @@ import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.testing.ComposeMain
 import dev.kuntal.cockpit.testing.FreshViewModels
 import dev.kuntal.cockpit.vehicle.DriveCycle
+import dev.kuntal.cockpit.vehicle.VehicleSample
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.robolectric.Robolectric
@@ -104,9 +105,9 @@ object ScreenMeter {
     /**
      * The real app on [screen], settled, then watched for [readings] readings of the car: one each [PERIOD_MS] of virtual time, [driving]
      * (speed and revs new each time) or parked (all the same). They are put where the screens read them, the ViewModel's state: the
-     * app's own source waits in real time in this runtime, so how many came would depend on how busy the machine is.
+     * app's own source waits in real time in this runtime, so how many came would depend on how busy the machine is. [change] alters each.
      */
-    fun screen(screen: String, driving: Boolean, readings: Int = READINGS): ScreenWork {
+    fun screen(screen: String, driving: Boolean, readings: Int = READINGS, change: (VehicleSample) -> VehicleSample = { it }): ScreenWork {
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(FRAME_MS))
@@ -120,16 +121,16 @@ object ScreenMeter {
             val car = carOf(ViewModelProvider(controller.get())[CockpitViewModel::class.java])
             val root = controller.get().window.decorView
             val settle = (SETTLE_MS / PERIOD_MS).toInt()
-            watch(root, settle) { car.value = reading(if (driving) it else 0) }
-            return watch(root, readings) { car.value = reading(if (driving) settle + it else 0) }
+            watch(root, settle) { car.value = reading(if (driving) it else 0, change) }
+            return watch(root, readings) { car.value = reading(if (driving) settle + it else 0, change) }
         } finally {
             controller.pause().stop().destroy()
         }
     }
 
     /** What the car says [i] readings into the drive: pulling away from a stop, up through the gears. */
-    private fun reading(i: Int): VehicleUiState {
-        val s = DriveCycle.at(DRIVE_FROM_MS + i * PERIOD_MS)
+    private fun reading(i: Int, change: (VehicleSample) -> VehicleSample): VehicleUiState {
+        val s = change(DriveCycle.at(DRIVE_FROM_MS + i * PERIOD_MS))
         val still = DebugHooks.driveState
         val trip = still.trip.copy(distanceKm = still.trip.distanceKm + i * KM_A_READING, elapsedSec = still.trip.elapsedSec + i * PERIOD_MS / 1_000)
         return still.copy(sample = s, trip = trip, gear = GearEstimator.estimate(s.speedKmh, s.rpm))
