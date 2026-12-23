@@ -398,6 +398,23 @@ changed ("Volume 12"); Meg shows it as a caption toast too.
   Barge-in (the trigger, or the driver speaking) stops playback at once; echo cancellation keeps Meg from hearing herself.
 - **Captions always.** Every spoken reply is also shown, so a missed word can be read when parked.
 
+### 3.6b Sure, a guess, or not for her (built)
+
+A whole plain command is SURE and acts. One caught by a word or two is a guess (`MegCommand.Loose`): with the network the chat reads the
+whole sentence; without it she asks one short question and acts only on a yes. Talk about someone ("he said ...", "usko ...") is never a
+guess, and when the chat still asks for a change of the route after such talk, she asks first (`Reported.careful`).
+
+Measured on 23 December 2026, on qa-voice's fifth set (50 commands, 50 lines of talk, written unseen):
+
+| | Before the fixes it led to |
+|---|---|
+| Grammar alone, commands | 16 at once, 27 to the chat, 7 wrong |
+| Grammar alone, talk | 1 of 50 acts; no call, message or deletion |
+
+The set has been read since, so a later score on it says little. The chat, three runs on 67 lines of talk: 63 acts of 201 before the prompt
+told her that passengers and the radio are heard, 52 after; it still takes "mujhe office jaana hai abhi, baad mein baat karte hain" for a
+request. The 59 benchmark commands: 57 right in each of the last five runs.
+
 ### 3.7 Where the code lives
 
 Following ADR-0010 (no new Gradle modules, layering by package rules):

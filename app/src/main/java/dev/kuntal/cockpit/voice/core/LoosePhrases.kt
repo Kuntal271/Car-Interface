@@ -35,10 +35,13 @@ object LoosePhrases {
 
     private val TIME_FIRST = Regex("^(.+?) (?:tell|remind|ping|nudge) me (?:to |about )?(.+)$")
 
-    fun early(s: String): MegCommand? = if (Reported.talk(s)) null else LooseRoute.early(s)
+    /** A guess is made from a sentence, never from a paragraph (and a 2,000 letter "word" costs nothing). */
+    private const val MAX_CHARS = 200
+
+    fun early(s: String): MegCommand? = if (s.length > MAX_CHARS || Reported.talk(s)) null else LooseRoute.early(s)
 
     fun late(s: String): MegCommand? =
-        if (Reported.talk(s)) null else reminder(s) ?: LooseRoute.addStop(s) ?: stopNavigation(s) ?: goTo(s) ?: LooseEveryday.parse(s)
+        if (s.length > MAX_CHARS || Reported.talk(s)) null else reminder(s) ?: LooseRoute.addStop(s) ?: stopNavigation(s) ?: goTo(s) ?: LooseEveryday.parse(s)
 
     /** "Get me to the domestic terminal", "head to Indiranagar": a place said after a verb of going, in a sentence: LOOSE. */
     private val GO_TO = Regex("^(?:get me to|get us to|head to|drive me to|drive us to|take us to|let s go to|lets go to|let s head to|" +
