@@ -186,7 +186,8 @@ class HabitCounter {
         if (kmh < TripRecorder.MOVE_KMH) { if (engineOn) stopMs += dtMs } else { idleMs += stopMs; stopMs = 0L }
     }
 
-    fun habits() = DriveHabits(brakes, starts, (idleMs / MS_PER_S).toInt(), (fastMs / MS_PER_S).toInt(), rpm = sawRpm)
+    /** The counts so far. With no rpm at all (Lite, the GPS alone) a standstill may have the engine off: no idling is claimed. */
+    fun habits() = DriveHabits(brakes, starts, if (sawRpm) (idleMs / MS_PER_S).toInt() else 0, (fastMs / MS_PER_S).toInt(), rpm = sawRpm)
 
     private companion object {
         const val WINDOW_MS = 1_000L
