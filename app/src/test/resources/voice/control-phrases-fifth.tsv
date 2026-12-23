@@ -1,0 +1,100 @@
+take the next stop off	en	remove the next stop	command
+get rid of the kfc stop	en	remove the KFC stop	command
+the last stop isn't needed remove it	en	remove the last stop	command
+aakhri wala stop rehne do hata do	hinglish	remove the last stop	command
+teesra stop nikaal do route se	hinglish	remove the third stop	command
+सारे stop हटा दो route से।	el	remove every stop	command
+we should stop for lunch add a restaurant	en	add a stop: restaurant	command
+put shell petrol pump on the way	en	add a stop: Shell petrol pump	command
+raste mein kahin chai pilwa do	hinglish	add a stop: tea	command
+रास्ते में एटीएम जोड़ दो	hi	add a stop: ATM	command
+end the navigation we're here	en	stop navigation	command
+bas pahunch gaye rasta dikhana band karo	hinglish	stop navigation	command
+Navigation बंद कर दो।	el	stop navigation	command
+i want to go to lalbagh	en	navigate to Lalbagh	command
+let's head for the railway station	en	navigate to the railway station	command
+humein mysore palace jaana hai rasta batao	hinglish	navigate to Mysore Palace	command
+भाई ज़रा हेब्बल ले चलो	hi	navigate to Hebbal	command
+Cubbon Park जाना है मुझे।	el	navigate to Cubbon Park	command
+seedha ghar chalo ab	hinglish	navigate home	command
+set the route to my office	en	navigate to office	command
+where's the closest pharmacy	en	find a pharmacy nearby	command
+aas paas koi puncture wala hai	hinglish	find a puncture shop nearby	command
+remind me about the gas cylinder tomorrow at ten	en	reminder tomorrow 10 am: gas cylinder	command
+at nine tonight remind me to charge the phone	en	reminder at 9 pm: charge the phone	command
+sava paanch baje bolna doctor ka appointment hai	hinglish	reminder at 5:15: doctor's appointment	command
+paintaalis minute baad yaad dilana washing machine	hinglish	reminder in 45 minutes: washing machine	command
+Remind करना कल सुबह आठ बजे, tyre में हवा भरनी है।	el	reminder tomorrow 8 am: air in the tyres	command
+forget the reminder about the gas	en	remove the gas reminder	command
+ring up my wife	en	call wife	command
+bhai ko phone lagao jaldi se	hinglish	call bhai	command
+दीपिका को call करना।	el	call Deepika	command
+text amit that i've parked outside	en	message Amit: I've parked outside	command
+papa ko bata do main nikal gaya	hinglish	message Papa: I have left	command
+Rahul को message भेजो, दस मिनट में आ रहा हूँ।	el	message Rahul: coming in ten minutes	command
+play something by rahman	en	play A R Rahman	command
+thode purane mohammed rafi ke gaane chalao	hinglish	play old Mohammed Rafi songs	command
+गाना आगे बढ़ाओ	hi	next song	command
+a bit softer please	en	volume down	command
+awaaz aath pe rakho	hinglish	volume 8	command
+Volume थोड़ा और बढ़ा दो ना।	el	volume up	command
+download this part of the map	en	save the map area for offline	command
+yeh wala ilaaka offline rakh lo	hinglish	save the map area for offline	command
+switch off traffic on the map	en	traffic off	command
+sadak pe jam dikhao map mein	hinglish	traffic on	command
+alert me above a hundred	en	speed limit to 100	command
+teen ghante mein ek baar break ka bolna	hinglish	break reminder every 3 hours, or the nearest it offers	command
+erase the places i have been to	en	forget the recent places (ask first)	command
+delete the trip i just finished	en	delete the last trip (ask first)	command
+remember i parked near gate two	en	remember: parked near gate 2	command
+aaj petrol bharwaya chalis litre chaar hazaar ka	hinglish	log a fill-up: 40 litres, 4000 rupees	command
+we stopped at the last stop for tea remember	en	passenger	talk
+my stop is the next one after silk board	en	passenger	talk
+remove your shoes before you put your feet up	en	passenger	talk
+she wants to remove the last chapter	en	passenger	talk
+cancel the milk for tomorrow	en	phone	talk
+they cancelled the trip because of rain	en	passenger	talk
+i told him to end the trip early	en	phone	talk
+stop it you two	en	passenger	talk
+we are going to need a bigger boat	en	passenger	talk
+i'm going to kill him if he's late again	en	phone	talk
+let's go to sleep early today	en	passenger	talk
+let's get going then	en	passenger	talk
+i want to go to the toilet	en	passenger	talk
+i want to go to japan someday	en	passenger	talk
+he wants to go to the party but she doesn't	en	passenger	talk
+usko doctor ke paas jaana chahiye	hinglish	passenger	talk
+mummy ko mandir jaana hai kal subah	hinglish	passenger	talk
+humko jaldi ghar pahunchna chahiye	hinglish	passenger	talk
+main to kabhi manali nahi gaya	hinglish	passenger	talk
+tum log kab chaloge goa	hinglish	phone	talk
+chalo theek hai phir milte hain	hinglish	phone	talk
+chalo jaldi baitho gaadi mein	hinglish	passenger	talk
+yahan se ghar kitna door hai bhaiya	hinglish	passenger	talk
+add me on whatsapp	en	phone	talk
+add two more people to the booking	en	phone	talk
+add some chilli it's too bland	en	passenger	talk
+thoda sa cheeni daal do chai mein	hinglish	passenger	talk
+beech mein aake usne sab bigaad diya	hinglish	phone	talk
+pehle khaana kha lete hain	hinglish	passenger	talk
+save some money for the trip	en	passenger	talk
+keep the map in the glovebox	en	passenger	talk
+keep left keep left	en	passenger	talk
+traffic police ne rok liya tha kal	hinglish	phone	talk
+is road pe hamesha jam rehta hai	hinglish	passenger	talk
+he was driving above a hundred can you believe it	en	passenger	talk
+take a break you've been driving for hours	en	passenger	talk
+remind me why we married	en	passenger	talk
+i reminded him at nine but he forgot	en	phone	talk
+kal yaad dilaya tha maine usko	hinglish	phone	talk
+tell him to call me at five	en	phone	talk
+i'll tell mummy that we're late	en	passenger	talk
+let me know when you reach okay	en	phone	talk
+call me when you get home	en	phone	talk
+phone mat uthana abhi	hinglish	passenger	talk
+delete that photo i look terrible	en	passenger	talk
+forget it he's never going to change	en	phone	talk
+turn it down a notch she's just a kid	en	passenger	talk
+gaana bahut accha tha us film ka	hinglish	passenger	talk
+ladies and gentlemen put your hands together for the band	en	radio	talk
+next up we have a song from the nineties	en	radio	talk

@@ -73,7 +73,9 @@ object AppPhrases {
 
     /** [later]: what the rest of the grammar makes of the sentence (a place, a nearby search); it wins over an "open X" guess. */
     fun parse(s: String, later: MegCommand?): MegCommand? {
-        RX_GO_APP.matchEntire(s)?.let { m -> return app(m.groupValues[1])?.let { MegCommand.OpenApp(it, later, exact = true) } ?: later }
+        // "go to the toilet": a guess stays one, no app is looked up
+        RX_GO_APP.matchEntire(s)?.takeIf { later !is MegCommand.Loose }
+            ?.let { m -> return app(m.groupValues[1])?.let { MegCommand.OpenApp(it, later, exact = true) } ?: later }
         if (later != null) return later
         val name = RX_OPEN_APP.matchEntire(s)?.groupValues?.get(1) ?: RX_OPEN_APP_HI.matchEntire(s)?.groupValues?.get(1) ?: return null
         return app(name)?.let { MegCommand.OpenApp(it) }

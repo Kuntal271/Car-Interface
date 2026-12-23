@@ -21,14 +21,17 @@ object LoosePhrases {
     private val REWORDS: List<Pair<Regex, (String) -> String?>> = listOf(
         Regex("^(?:don t|dont|do not) let me forget (?:to |about )?(.+)$") to ::timed,
         Regex("^make sure i (?:don t|dont|do not) forget (?:to |about )?(.+)$") to ::timed,
-        Regex("^(?:in|after) (.+)$") to ::timeFirst,
+        Regex("^((?:in|after|at) .+)$") to ::timeFirst,
+        // the same plain command with its words the other way round
+        Regex("^(.+ (?:jaana|jana) hai) (?:mujhe|humein|hume)$") to { x -> x },
+        Regex("^(?:delete|remove) the (trip) i (?:just|ve just) (?:finished|made|did|took)$") to { x -> "delete the last $x" },
     )
 
     /** "Remind me [x]" when [x] says when; without a time it stays as said (the chat keeps it as a note). */
     private fun timed(x: String): String? = "remind me $x".takeIf { (ReminderPhrases.parse(it) as? MegCommand.SetReminder)?.time != null }
 
-    /** "In 20 minutes tell me to call the plumber": the time first, then who is to be told. */
-    private fun timeFirst(x: String): String? = TIME_FIRST.matchEntire(x)?.let { m -> timed("in ${m.groupValues[1]} to ${m.groupValues[2]}") }
+    /** "In 20 minutes tell me to call the plumber", "at nine tonight remind me to ...": the time first, then who is to be told. */
+    private fun timeFirst(x: String): String? = TIME_FIRST.matchEntire(x)?.let { m -> timed("${m.groupValues[1]} to ${m.groupValues[2]}") }
 
     private val TIME_FIRST = Regex("^(.+?) (?:tell|remind|ping|nudge) me (?:to |about )?(.+)$")
 
@@ -41,7 +44,7 @@ object LoosePhrases {
     private val GO_TO = Regex("^(?:get me to|get us to|head to|drive me to|drive us to|take us to|let s go to|lets go to|let s head to|" +
         "we re going to|i need to get to|i need to go to) (?:the )?(.+)$")
 
-    private fun goTo(s: String): MegCommand? = GO_TO.matchEntire(s)?.groupValues?.get(1)
+    private fun goTo(s: String): MegCommand? = GO_TO.matchEntire(s)?.groupValues?.get(1)?.let(Plausible::bare)
         ?.takeIf { Plausible.place(it) }?.let { MegCommand.Loose(MegCommand.Navigate(it)) }
 
     /** "We are done driving there, stop the directions": the end of a longer sentence: LOOSE; a question about it is not one. */
@@ -67,7 +70,7 @@ object LoosePhrases {
 object LooseEveryday {
     /** "Papa ko zara phone laga": a call said loosely (the plain "X ko call karo" is SURE in [LocalGrammar]). */
     private val CALL_HI = Regex("^(.+?) ko (?:zara |jara |ek |abhi |jaldi )?(?:phone|call|fone) (?:laga|lagao|laga do|laga de|milao|mila do|mila|" +
-        "kar|kar de)(?: na| zara| do)?$")
+        "kar|kar de|karna)(?: na| zara| do)?$")
     private val CALL_EN = Regex("^get (?:my )?(.+?) on the (?:phone|line)$")
     private val TELL = Regex("^let ([a-z]+) know (?:that )?(.+)$|^tell ([a-z]+) (?:that )?((?:i|we) .+)$")
     private val WRITE_HI = Regex("^(.+?) ko (?:likh do|likh de|message kar do|msg kar do) (.+)$")
@@ -158,6 +161,16 @@ object Plausible {
             "soon movies usko unko use usne my your his our their thoda zara time minute minutes hours list friday meeting word good joke song gaana music",
     )
     private const val MAX_PLACE_WORDS = 5
+    private val ADDRESS = WordRule.words("bhai bhaiya yaar zara jara please meg arre seedha seedhe भाई यार ज़रा जरा")
+
+    /** [raw] without the words said to somebody in front of it: "bhai zara hebbal" is Hebbal, on every path that names a place. */
+    fun bare(raw: String): String {
+        val w = raw.trim().split(' ')
+        return w.dropWhile { it in ADDRESS }.ifEmpty { w }.joinToString(" ")
+    }
+
+    /** No word of a plan, a feeling or a person in it. Any length and any figure: for a place said after a sure "go to". */
+    fun named(q: String): Boolean = q.removePrefix("my ").split(' ').none { it in NOT_A_PLACE }
 
     /** A kind of place to stop at ("a petrol pump", "the ATM", "mithai ki dukaan", "Indian Oil"), not a thing ("sugar", "a joke"). */
     fun kind(q: String): Boolean =

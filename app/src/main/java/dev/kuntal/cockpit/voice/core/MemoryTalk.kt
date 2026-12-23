@@ -55,7 +55,7 @@ object MemoryPhrases {
         "where s the car", "where is my car parked", "where is the car parked", "where i parked", "gaadi kahan park ki", "gaadi kahan hai",
         "gadi kahan park ki", "gadi kahan hai", "car kahan park ki", "maine gaadi kahan park ki",
     )
-    private val RX_FORGET = Regex("^(?:forget|delete the note|delete the note about|bhool jao) (.+)$")
+    private val RX_FORGET = Regex("^(?:forget|delete the note|delete the note about|bhool jao) (?!it )(.+)$")
     private val RX_RECALL = Regex(
         "^(?:what did i tell you about|what did i say about|do you remember|what do you remember about|remind me about|" +
             "what was the|what was my|what s the note about|tell me about my note on) (.+)$",

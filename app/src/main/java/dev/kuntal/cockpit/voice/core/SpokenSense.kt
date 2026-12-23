@@ -176,11 +176,11 @@ internal object SpokenNames {
     private val NOT_NEAR_FIRST = setOf("to", "you", "my", "your", "it", "him", "her", "them", "out", "this", "that")
     private val NOT_NEAR = setOf("help", "break", "a break", "rest", "sleep", "song", "songs", "music", "gaana", "time", "a minute", "minute")
     private val CALL_VERB_FIRST = Regex("^(?:karo|kar do|lagao|laga do|milao|mila do) (.+?)(?: ko| को)?$")
-    private val CALL_LEAD = Regex("^back ")
+    private val CALL_LEAD = Regex("^(?:back |up )?(?:my )?")
     private val CALL_TAIL = Regex(" (?:again|back|once more|one more time|phir se|dobara|on speaker(?: ?phone)?|on the speaker)$")
     private val NOT_A_PERSON = setOf(
         "road", "tone", "kaat", "kat", "kaato", "cut", "storage", "number", "battery", "charger", "settings", "case", "cover", "ka", "ki", "ke", "se",
-        "bluetooth", "log", "history", "band", "rakho", "rakh", "uthao",
+        "bluetooth", "log", "history", "band", "rakho", "rakh", "uthao", "me", "him", "her", "them", "us",
     )
     private val MANNER = setOf(
         "jaldi", "dheere", "dhire", "tez", "aage", "peeche", "seedha", "seedhe", "wahan", "yahan", "udhar", "idhar", "chalo", "chal", "thoda", "aur", "zara",

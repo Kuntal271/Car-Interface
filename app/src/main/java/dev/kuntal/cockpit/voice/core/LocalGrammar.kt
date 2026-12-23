@@ -346,10 +346,8 @@ object LocalGrammar {
         val m = RX_NAVIGATE.matchEntire(s) ?: RX_NAVIGATE_HI.matchEntire(s) ?: RX_DESTINATION.matchEntire(s) ?: return null
         // "go to the doctor tomorrow" is a plan, not a drive now
         val place = placeOrNull(m.groupValues[1])?.takeUnless { p -> p.split(' ').any { it in LATER } }
-        // "let's go to ...", "X jaana hai", "X ki taraf le lo": said to her or about a plan, so a guess at most (two levels of sure)
-        if (LooseRoute.planned(s)) return place?.let { LooseRoute.goingTo(it, s) }
         // "set the destination to" with the place cut off: she asks for it rather than leaving it to the model
-        return if (place != null) MegCommand.Navigate(place) else MegCommand.AskDestination.takeIf { RX_SET_DESTINATION.containsMatchIn(s) }
+        return if (place != null) LooseRoute.drive(place, s) else MegCommand.AskDestination.takeIf { RX_SET_DESTINATION.containsMatchIn(s) }
     }
 
     // ---- helpers ---------------------------------------------------------------------------------------------------------------
@@ -361,7 +359,7 @@ object LocalGrammar {
 
     /** A place, or null when it was cut off or names a screen. Home ("navigate home", "ghar chalo") is the place Maps has saved as Home. */
     private fun placeOrNull(raw: String): String? {
-        val q = raw.trim().removePrefix("the ").replaceFirst(BACK_TO, "").trim()
+        val q = Plausible.bare(raw).removePrefix("the ").replaceFirst(BACK_TO, "").trim()
         if (q == "home" || q == "ghar" || q == "घर") return "home"
         return q.takeIf { it.isNotEmpty() && it !in CUT_OFF && Screens.find(it) == null && !SpokenNames.manner(it) }
     }
@@ -378,7 +376,7 @@ object LocalGrammar {
     /** Only in front of more words: "okay" or "acha" on its own is an answer (yes), not a filler. */
     private val FILLERS = listOf("okay", "ok", "acha", "achha", "uhm", "arre", "arrey")
     private const val NOW = "now"
-    private val TRAILING = listOf("please", "plz", "na", "yaar", "jaldi", "now", "for me", "meg")
+    private val TRAILING = listOf("please", "plz", "na", "yaar", "jaldi", "jaldi se", "now", "ab", "for me", "meg")
     /** What is left when the place or song itself was cut off ("navigate to", "play the"): never a destination or a search. */
     private val CUT_OFF = setOf("to", "the", "a", "an", "there", "here", "it", "that", "this")
     /** First words of a command; "<command> on the way" is that command, not a stop. */
@@ -462,7 +460,8 @@ private val BACK_TO = Regex("^(?:wapas|wapis|vapas|vapis|वापस) ")
 private val RX_ON_THE_MAP = Regex("^(?:google )?maps? (?:pe|par|mein|me) (.+?) (?:lagao|laga do|daalo|daal do|dalo|set karo|set kar do)$")
 private val CANCEL_WORDS = setOf("cancel", "stop", "never mind", "nevermind", "forget it", "rehne do", "rahne do", "chhodo", "chodo", "kuch nahi",
     "ruko", "रहने दो", "छोड़ो", "कुछ नहीं", "रुको")
-private val RX_STOP_NAV = Regex("^(stop|cancel|end|exit|close) (the )?(navigation|navigating|directions|route|trip)$")
+private val RX_STOP_NAV = Regex("^(stop|cancel|end|exit|close) (the )?(navigation|navigating|directions|route|trip)" +
+    "(?: (?:we re|we are|i m) (?:here|there))?$")
 private val RX_STOP_NAV_HI = Regex("^(navigation|directions|route) (band|khatam|bandh|ruko|roko)( karo| kar do| kijiye)?$")
 private const val ON_THE_WAY = "(?:on the way|along the way|raste mein|raste me|raaste mein|raaste me)"
 private val RX_ADD_STOP = Regex("^(?:add (?:a )?stop (?:at|for)|stop at|on the way|along the way|raste mein|raste me|raaste mein|raaste me|रास्ते में) " +

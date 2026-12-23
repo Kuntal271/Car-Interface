@@ -27,8 +27,9 @@ class LoosePhrasesTest {
     @Test fun stopsAddedAreAGuessOrSureByKind() {
         mapOf("add hp petrol before the toll" to "hp petrol", "beech mein ek medical store bhi daal do" to "medical store",
             "pehle atm pe rukna hai" to "atm", "on the drive put a petrol pump in" to "petrol pump",
-            "route mein ek stop add karo cafe coffee day" to "cafe coffee day", "make a stop at decathlon first" to "decathlon",
+            "make a stop at decathlon first" to "decathlon",
         ).forEach { (s, q) -> assertEquals(s, MegCommand.AddStop(q), guess(s)) }
+        assertEquals("asked for as a stop, by name (qa-voice 105)", MegCommand.AddStop("cafe coffee day"), cmd("route mein ek stop add karo cafe coffee day"))
         assertEquals("a kind of place said as one stays sure", MegCommand.AddStop("petrol pump"), cmd("raste mein petrol pump"))
         listOf("put a song in", "add sugar before the milk", "beech mein thoda namak daal do", "raste mein ek joke add karo")
             .forEach { assertFalse(it, guess(it) is MegCommand.AddStop || cmd(it) is MegCommand.AddStop) }

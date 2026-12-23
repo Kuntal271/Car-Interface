@@ -24,11 +24,15 @@ class LooseAsk(private val lang: Lang) {
         is MegCommand.RemoveStop -> stopTaken(guess, before - planned.nav?.stops.orEmpty().toSet())
         MegCommand.StopNavigation -> t("End the navigation?", "Navigation band kar doon?")
         is MegCommand.Call -> named(guess.name).let { t("Call $it?", "$it ko call karoon?") }
-        is MegCommand.Message -> named(guess.name.orEmpty()).let { t("Send $it a message: \"${guess.text}\"?", "$it ko message bhejoon: \"${guess.text}\"?") }
+        is MegCommand.Message -> message(named(guess.name.orEmpty()), planned)
         is MegCommand.Cockpit -> cockpit(guess.act)
         is MegCommand.Media -> t("Next song?", "Agla gaana?")
         else -> null
     }
+
+    /** Read back as it will be sent ("I'm ten minutes out"), not as it was heard. */
+    private fun message(to: String, planned: Outcome.Done): String? = planned.effects.filterIsInstance<Effect.Message>().firstOrNull()?.body
+        ?.let { t("Send $to a message: \"$it\"?", "$to ko message bhejoon: \"$it\"?") }
 
     /** A place or a person as she says it: "majestic" is "Majestic". */
     private fun named(s: String) = s.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
