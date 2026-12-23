@@ -6,6 +6,7 @@ import dev.kuntal.cockpit.data.LatLon
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.PlaceQuery
 import dev.kuntal.cockpit.data.Route
+import dev.kuntal.cockpit.data.goesThrough
 import dev.kuntal.cockpit.data.RouteProgress
 import dev.kuntal.cockpit.data.StopBook
 import dev.kuntal.cockpit.data.StopNote
@@ -114,7 +115,7 @@ class TripStops(
      */
     fun passing(r: Route, p: RouteProgress): Boolean {
         fun ahead(at: Int) = r.along[at.coerceIn(0, r.along.size - 1)] - p.alongM > REACHED_M
-        val stale = r.stops.any { ahead(it.pointIndex) && it.place !in _list.value }
+        val stale = pending == null && !r.goesThrough(_list.value, p.alongM)     // a stop being added is not a stale route yet
         val next = _list.value.firstOrNull() ?: return stale
         val at = r.stops.firstOrNull { it.place == next }?.pointIndex ?: return stale
         if (ahead(at) || p.offM > RouteProgress.OFF_ROUTE_M) return stale
@@ -142,7 +143,7 @@ class TripStops(
 
     private companion object {
         const val SECONDS_PER_MIN = 60.0
-        const val REACHED_M = 40.0
+        const val REACHED_M = dev.kuntal.cockpit.data.STOP_REACHED_M
         /** A place this far behind the car along the route is behind it: never a stop to turn back for. */
         const val BEHIND_M = 50.0
 

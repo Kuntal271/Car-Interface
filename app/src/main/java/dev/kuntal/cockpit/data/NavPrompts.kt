@@ -80,8 +80,8 @@ class NavPrompts {
         if (band <= said) return null
         said = band
         lastWasNow = band == Band.Now
-        val what = if (band == Band.Now) say(step) else "In ${spokenDistance(p.toNextM, miles)}, ${lowerFirst(say(step))}"
-        return what + then(r, step)?.let { ", then ${lowerFirst(say(it))}" }.orEmpty()
+        val what = if (band == Band.Now) say(r, step) else "In ${spokenDistance(p.toNextM, miles)}, ${lowerFirst(say(r, step))}"
+        return what + then(r, step)?.let { ", then ${lowerFirst(say(r, it))}" }.orEmpty()
     }
 
     /** The band the car is in, [d] metres before [step], at [speedMps]. */
@@ -114,10 +114,11 @@ class NavPrompts {
     private fun alongAt(r: Route, s: Step) = r.along.getOrElse(s.pointIndex.coerceIn(0, r.along.size - 1)) { 0.0 }
 
     /** The instruction as a sentence of its own. An arrival says where the destination is, not "You have arrived" too early. */
-    private fun say(s: Step): String = when {
-        s.turn != Turn.Arrive -> s.instruction
-        s.instruction.startsWith(DESTINATION) -> s.instruction
-        else -> "$DESTINATION is ahead"
+    private fun say(r: Route, s: Step): String {
+        if (s.turn != Turn.Arrive) return s.instruction
+        // a stop on the way is named: "HP Petrol is ahead", never the destination 2 km early (drive finding 51)
+        if (r.stops.any { it.pointIndex == s.pointIndex }) return "${r.arrivalName(s)} is ahead"
+        return if (s.instruction.startsWith(DESTINATION)) s.instruction else "$DESTINATION is ahead"
     }
 
     companion object {

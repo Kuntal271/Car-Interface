@@ -2,6 +2,8 @@ package dev.kuntal.cockpit.ui.screens
 
 import java.time.ZoneId
 import dev.kuntal.cockpit.data.ShownTime
+import dev.kuntal.cockpit.data.arrivalName
+import dev.kuntal.cockpit.data.goesThrough
 import dev.kuntal.cockpit.data.DriveTimes
 import dev.kuntal.cockpit.data.DriveTimeBook
 import android.graphics.Bitmap
@@ -464,12 +466,20 @@ private fun Notes(m: SplitMap, nav: NavState, google: NavGuide?, fix: GeoFix?, l
         google != null && nav != NavState.Idle -> Note(y, "Your route is paused while Google Maps guides", p.dim, "End", m.nav::stop)
         lost -> Note(y, "GPS signal lost: the distance shown is old", p.warn, warn = true)
         g?.rerouting == true -> Note(y, "Finding a new route…", p.cyan)
-        g?.offline == true -> Note(y, "No signal: following the last route", p.warn, warn = true)
+        g?.offline == true -> Note(y, offlineNote(g, m.nav.stops?.list?.value), p.warn, warn = true)
         then != null -> Note(y, "Then", p.text, turn = then.turn)
         m.camera.status == MapStatus.Offline -> Note(y, "The map needs internet once to load. Routes still work.", p.dim)
         located && fix == null -> Note(y, "Finding your location…", p.dim)
     }
 }
+
+/**
+ * No signal while guided. The line drawn is not yet the stops shown (one taken off, or added just before the engine went off): it
+ * changes once there is signal (drive findings 49, 50). Else the last route is still right.
+ */
+internal fun offlineNote(g: NavState.Guiding, wanted: List<Destination>?): String =
+    if (wanted != null && !g.route.goesThrough(wanted, g.progress?.alongM ?: 0.0)) "No signal: the route changes for your stops once there is"
+    else "No signal: following the last route"
 
 /** The step after the next one, when it comes so soon after it (under 150 m) that the driver should know now. */
 private fun thenStep(route: Route, progress: RouteProgress?): Step? {
@@ -614,7 +624,7 @@ private fun GuideTurn(s: NavState.Guiding) = Box(Modifier.fillMaxSize()) {
     val step = s.progress?.next ?: s.route.steps.getOrNull(1)
     val color = if (s.rerouting) p.dim else p.text                // the old instruction may no longer be right
     TurnArrow(step?.turn ?: Turn.Straight, color, Modifier.at(24, 20).size(88.dp))
-    TurnText(s.progress?.let { RouteWords.distance(it.toNextM, miles) }, step?.let { words(it, s.route.to.name) } ?: "Follow the route", color)
+    TurnText(s.progress?.let { RouteWords.distance(it.toNextM, miles) }, step?.let { words(it, s.route.arrivalName(it)) } ?: "Follow the route", color)
 }
 
 /**
