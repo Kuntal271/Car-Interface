@@ -370,6 +370,8 @@ internal fun hereWhy(r: SaveHere): String = when (r) {
     is SaveHere.Taken -> "${r.current.name} is saved there"
     is SaveHere.Saved -> "Saved"
     SaveHere.NotHere -> "This map cannot save places"
+    SaveHere.Imprecise -> "Allow precise location for Cockpit in Android's settings"      // waiting would never help (drive 61)
+    SaveHere.Moving -> "Home and Work are saved parked, not while driving"
 }
 
 @Composable

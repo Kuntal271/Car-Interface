@@ -728,3 +728,10 @@ Indiranagar, but I couldn't get a route there right now, so Google Maps is takin
     out, none 1.8 km out.
 - **Not verified on a device**: how the 44 px lane tiles read on the unit and the S24, by day and night. A Robolectric picture was
   looked at.
+- **qa-drive round 6, finding 61, and parked only** (lead's message, 08:23):
+  - With only "approximate" location allowed, Here and Meg get `SaveHere.Imprecise` at once, and the GPS is not woken. The banner
+    says "Allow precise location for Cockpit in Android's settings". Before, it said "wait a moment", which never helped.
+  - Over about 10 km/h (2.8 m/s), `SaveHere.Moving`: "Home and Work are saved parked, not while driving". Nothing is saved, and a
+    wait ends at once on a moving fix.
+  - Tests: SaveHereTest.withOnlyApproximateLocationItSaysSoAtOnce and whileDrivingNothingIsSaved. qa's
+    DriveWeekSixTest.withApproximateLocationHereSaysWhatWouldHelp passes.
