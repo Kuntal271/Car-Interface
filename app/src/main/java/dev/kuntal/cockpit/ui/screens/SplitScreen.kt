@@ -341,7 +341,7 @@ private fun LocationAsk(ask: () -> Unit) {
     Box(Modifier.at(MAP_W / 2 - 250, H / 2 - 100).size(500.dp, 200.dp).card()) {
         Icon(Ic.Nav, 28, p.cyan, Modifier.at(24, 30))
         Txt("Show where you are", 26, 32, p.text, Modifier.at(64, 28), CockpitFonts.Condensed, FontWeight.SemiBold)
-        Txt("The map follows the car and guides you to places.", 19, 24, p.dim, Modifier.at(24, 72).width(452.dp), maxLines = 2)
+        Txt("The map follows the car and finds the way.", 19, 24, p.dim, Modifier.at(24, 72).width(452.dp), maxLines = 2)
         PillBtn(24, 120, 452, "Allow location", ask, primary = true)
     }
 }

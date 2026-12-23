@@ -179,7 +179,7 @@ private const val Y0 = 150
 private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     ThemeRow(s.theme) { t -> set { it.copy(theme = t) } }
     SettingRow(X, Y0 + THEME_H, "Clock") { Chips(ClockFormat.entries, s.clock, { it.label }) { v -> set { it.copy(clock = v) } } }
-    val motionHelp = if (s.carData) "Reduced: needles jump to a value instead of sweeping" else "Reduced: things snap into place instead of sliding"
+    val motionHelp = if (s.carData) "Reduced: needles jump instead of sweeping" else "Reduced: things snap into place instead of sliding"
     SettingRow(X, Y0 + THEME_H + 72, "Motion", motionHelp) {
         Chips(MotionMode.entries, s.motion, { it.label }) { v -> set { it.copy(motion = v) } }
     }

@@ -102,7 +102,7 @@ private fun Controls(s: Settings, set: ((Settings) -> Settings) -> Unit, a: Acce
     val ctx = LocalContext.current
     var y = Y0
     SettingRow(X, y, "Android's Accessibility switch",
-        if (a.on) "On: Meg can read and use the app in front" else "Off: switch Cockpit on there so Meg can use other apps") {
+        if (a.on) "On: Meg can read and use the app in front" else "Off: switch Cockpit on there for Meg") {
         PillBtn(0, 0, BTN_W, if (a.on) "Open" else "Switch on", { open(ctx, ScreenAccess.accessibilityPage()) }, size = BTN_TEXT)
     }
     y += ROW
