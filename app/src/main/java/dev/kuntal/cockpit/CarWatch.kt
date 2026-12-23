@@ -10,6 +10,7 @@ import dev.kuntal.cockpit.data.CarAlerts
 import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.DriveReminder
 import dev.kuntal.cockpit.data.DriveReminders
+import dev.kuntal.cockpit.data.TurnHold
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.NavStart
 import dev.kuntal.cockpit.data.RoutineFinder
@@ -111,8 +112,10 @@ interface CarFeed {
     fun breakSaid(ms: Long) = Unit
     /** Cockpit's own navigation is saying a direction now. */
     val navSpeaking: Boolean get() = false
-    /** A turn is close, on our own map or Google Maps' (source/TurnNear.kt), directions muted or not: a turn is under way. */
+    /** A turn is close by distance, on our own map or Google Maps' (source/TurnNear.kt), directions muted or not. */
     val turnNear: Boolean get() = false
+    /** The best speed now (the adapter's, else the GPS's), km/h; null when none is known: a turn holds only a moving car. */
+    val speedKmh: Double? get() = null
 }
 
 /**
@@ -131,6 +134,9 @@ class CarWatch(
     private val alerts = CarAlerts(PrefsSeenCodes(ctx))
     private val ticker = AlertTicker(alerts)
     private val on get() = feed.settings.spokenAlerts
+    // a turn the car is taking holds a line, at most a minute (qa-drive 52): one wait for the alerts, one for the reminders
+    private val alertHold = TurnHold()
+    private val turnHold = TurnHold()
 
     /** Runs until [scope] ends (CockpitCore's: the watch ends with the core). Main thread. */
     fun start(scope: CoroutineScope): Job = scope.launch {
@@ -155,7 +161,7 @@ class CarWatch(
             if (feed.navSpeaking) navAt = t
             val s = feed.settings
             val kmh = feed.state?.takeIf { it.link == Link.Connected }?.sample?.speedKmh
-            val quiet = !voice.free || t - navAt < NAV_QUIET_MS || feed.turnNear
+            val quiet = !voice.free || t - navAt < NAV_QUIET_MS || turnHold.holds(t, feed.turnNear, feed.speedKmh)
             rule.tick(t, kmh, s.speedReminderKmh, s.breakReminderH, quiet, s.speedUnit)
                 ?.takeIf { on }?.let { voice.alert(if (it is DriveReminder.Speed) SPEED_TITLE else BREAK_TITLE, it.says) }
             if (rule.breakSaidAtMs != kept) { kept = rule.breakSaidAtMs; feed.breakSaid(kept) }      // a restart does not say it again
@@ -183,7 +189,8 @@ class CarWatch(
             feed.settings.let { alerts.temp = it.tempUnit; alerts.dist = it.speedUnit }       // Settings > Units
             // nobody runs the source (the simulator with no screen): nothing to read, and the queue waits
             // held over a turn, ours or Google Maps' (TurnNear), as the reminders are; said once it is done
-            feed.state?.let { s -> ticker.tick(s, t, kmpl, on) { voice.free && !feed.turnNear }?.let { voice.alert(it.title, it.says) } }
+            val free = { voice.free && !alertHold.holds(t, feed.turnNear, feed.speedKmh) }
+            feed.state?.let { s -> ticker.tick(s, t, kmpl, on, free)?.let { voice.alert(it.title, it.says) } }
             delay(TICK_MS)
         }
     }

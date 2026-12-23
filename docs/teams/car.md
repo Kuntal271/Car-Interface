@@ -231,3 +231,11 @@ missed; the 10 s after it are then not held). Google Maps' distance is read from
 - **44:** gone with cd692d1 (the break said is kept with the trip checkpoint). Its test resumed without what was said, the old rule;
   it now passes `first.breakSaidAtMs` as the checkpoint does, and stays green.
 
+
+## qa-drive round 5: 52
+
+- A turn holds a line only while the car moves at 5 km/h or more, by the best speed there is (the adapter's, else the GPS's:
+  Lite and the Google Maps path alike), and at most 60 s whatever happens: with no speed known, or a safety line overdue behind a
+  queue of lights. `data/TurnHold.kt` (pure, one per caller: car alerts, speed and break reminders, Meg's timed reminders),
+  `TurnWatch.kt` (the distance from `source/TurnNear.kt` with `SpeedFeed`). Tests: `TurnHoldTest`, qa-drive's
+  `aReminderDueWhileStandingAtTheStopIsSaidThere` (unit and S24), round 4's turn tests still green.

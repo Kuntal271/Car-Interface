@@ -117,6 +117,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         override fun breakSaid(ms: Long) { hub.breakSaidMs = ms }
         override val navSpeaking get() = dev.kuntal.cockpit.source.CockpitAudio.of(app).playing == dev.kuntal.cockpit.data.Voice.Nav
         override val turnNear get() = dev.kuntal.cockpit.source.TurnNear.now(app)       // our map's turn or Google Maps', muted or not
+        override val speedKmh get() = TurnWatch.speedKmh(app)
     }, MegOrNotice(app, Meg::current))
 
     init { scope.launch(io) { trips.all() } }      // parse the history once, off the UI thread
