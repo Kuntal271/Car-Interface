@@ -21,11 +21,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.data.AreaState
 import dev.kuntal.cockpit.data.DriveTimeBook
+import dev.kuntal.cockpit.data.GeoFix
 import dev.kuntal.cockpit.data.KeepAsk
+import dev.kuntal.cockpit.data.NavGuide
+import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.OfflineArea
-import dev.kuntal.cockpit.data.OfflineWords
 import dev.kuntal.cockpit.data.OfflineHub
 import dev.kuntal.cockpit.data.OfflineKeeper
+import dev.kuntal.cockpit.data.OfflineWords
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.PillBtn
@@ -46,7 +49,8 @@ import java.util.Locale
  * under the top buttons, clear of the car and the speed, and goes as soon as it is answered; nothing stays over the map or Meg.
  */
 @Composable
-internal fun KeepAreaControl(show: Boolean) {
+internal fun KeepAreaControl(located: Boolean, fix: GeoFix?, nav: NavState, google: NavGuide?) {
+    val show = located && fix != null && nav == NavState.Idle && google == null
     val keeper = remember { OfflineHub.keeper() } ?: return
     val areas by keeper.areas.collectAsState()
     var asked by remember { mutableStateOf<KeepAsk?>(null) }
