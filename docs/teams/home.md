@@ -345,6 +345,21 @@ location is allowed, else from the time zone as before (`Place.of(known, zone, a
 sunsets are over an hour apart. Cockpit's check hands the position to `NightPlace`, so Meg's run overlay over other apps changes at the
 same sunset. Lights, Always and Never do not depend on the place (`NightPlaceTest`, `NightColoursPlaceTest`).
 
+## Traffic without a provider (the owner's round)
+
+- **Google's traffic, beside Cockpit**: the map's globe button ("Traffic in Google Maps") and Meg's "show traffic" open Google Maps
+  itself on its traffic layer. They use Google's documented Maps URL (https://developers.google.com/maps/documentation/urls/get-started:
+  `map_action=map`, `layer=traffic`, no key), centred on the last known position and with no centre without a fix. It goes through
+  TaskLauncher's window path: in the window when the owner wants it, else full screen, never a pop-up. Google Maps missing: "Google
+  Maps isn't on this unit: traffic comes from Google Maps". Our guidance goes on. Cockpit says nothing about the roads itself.
+  `CockpitShell.traffic(on)` is ready for Meg's `CockpitAct.Traffic`. Adding the act needs one line in CockpitActs:
+  `is CockpitAct.Traffic -> shell.traffic(act.on)`.
+- **Arrival times from your drives** (`data/DriveTimes.kt`, pure, clock given in): a factor of real time over router time, by hour
+  band, weekdays apart from weekends. It needs 5 drives in the band, takes the median, and is held to 0.8..3.0. Simulator drives,
+  long stops, far reroutes and very short drives do not count. Kept on the unit (`drive-times.tsv`). The map's trip bar shows the
+  stretched time with "from your drives" and the arrival, never "traffic". The seam for maps is `DriveTimeBook.finished(GuidedDrive)`.
+- Not done: there is no "learned data" wipe in Settings yet for this to join. `DriveTimeBook.wipe()` is there for it.
+
 ## What is still weak
 
 - Meg's panel over other apps and the run overlay are tested in Robolectric only: background mic, touch pass-through on the S24

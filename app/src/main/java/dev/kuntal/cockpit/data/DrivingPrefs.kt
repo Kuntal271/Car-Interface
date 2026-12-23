@@ -15,7 +15,10 @@ enum class DrivingRow { SpeedReminder, BreakReminder, LouderWithSpeed, StartVolu
  * lands: add its rows here, in the same commit as the feature.
  */
 object Built {
-    val DRIVING: Set<DrivingRow> = setOf(DrivingRow.LouderWithSpeed, DrivingRow.StartVolume)       // backlog 8 (team media)
+    val DRIVING: Set<DrivingRow> = setOf(
+        DrivingRow.SpeedReminder, DrivingRow.BreakReminder,             // backlog 7 (team car: data/DriveReminders.kt, CarWatch)
+        DrivingRow.LouderWithSpeed, DrivingRow.StartVolume,             // backlog 8 (team media)
+    )
     const val HEARING: Boolean = true
 }
 

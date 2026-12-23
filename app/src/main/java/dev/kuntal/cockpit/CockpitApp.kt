@@ -301,6 +301,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val splitMap = remember {
         lazy {
             val maps = openMaps.value
+            dev.kuntal.cockpit.data.DriveTimeBook.useFile(java.io.File(ctx.filesDir, "drive-times.tsv"))     // the driver's own drive times, on the unit
             SplitMap(
                 maps.gps.fix, NavWatch.guide, NavWatch.arrow, maps.surface,
                 LocationAccess(
@@ -312,6 +313,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 nav = maps.nav,
                 openMaps = { launch("maps", "navigation") },
                 voiceMuted = maps.voiceMuted, toggleVoice = maps::toggleVoice,
+                showTraffic = { openTraffic(ctx, maps.gps.lastKnown())?.let { notice = it } },      // Google's traffic, beside Cockpit
             )
         }
     }

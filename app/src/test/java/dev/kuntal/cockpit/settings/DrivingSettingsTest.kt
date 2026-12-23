@@ -81,8 +81,8 @@ class DrivingSettingsTest {
     }
 
     @Test fun nothingUnbuiltIsListed() {
-        // backlog 8 (team media) built louder with speed and start-up volume: their rows are listed, the reminders (7) are not yet
-        assertEquals(setOf(DrivingRow.LouderWithSpeed, DrivingRow.StartVolume), Built.DRIVING)
+        // backlog 8 (team media) built louder with speed and start-up volume, backlog 7 (team car) the speed and break reminders
+        assertEquals(DrivingRow.entries.toSet(), Built.DRIVING)
         assertTrue(SettingsPage.Driving in SettingsPage.pages(car = true))
         assertTrue("Lite has the same page", SettingsPage.Driving in SettingsPage.pages(car = false))
         assertTrue(Built.HEARING)

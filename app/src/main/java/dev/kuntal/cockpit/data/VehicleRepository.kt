@@ -165,6 +165,13 @@ class VehicleHub(
     // when the trip being driven began (sample time), for how often it is written: -1 with none open
     private var openSinceTs = -1L
     @Volatile private var last: VehicleUiState? = null
+
+    /**
+     * How long the drive a restart cut short had run (the trip checkpoint, carried on), for the break reminder; null when none was.
+     * Set once the checkpoint is read, before any state is shared.
+     */
+    @Volatile var resumedDriveMs: Long? = null
+        private set
     // Before [restored]: that starts on another thread at once, and could set it before the constructor got here (a crash at start).
     private val opened = MutableStateFlow(false)
     private val restored: Deferred<Unit> = scope.async(io) { restore() }
@@ -293,7 +300,10 @@ class VehicleHub(
         // a trip that had just ended, in case its history write was cut off (the history replaces it by id if it is there)
         if (recent) c.closed?.let(trips::add)
         val open = c.open ?: return@withLock
-        if (recent) { carry = open; carrySavedMs = c.savedWallMs; carryJoined = false; opened.value = true }
+        if (recent) {
+            carry = open; carrySavedMs = c.savedWallMs; carryJoined = false; opened.value = true
+            resumedDriveMs = (open.endMs - open.startMs).coerceAtLeast(0L)
+        }
         else {
             trips.add(open); checkpoints.write(c.copy(open = null, closed = null))
             runCatching { onTripSaved(open) }         // closed at this start: the spot of the drive before is no longer where the car is
