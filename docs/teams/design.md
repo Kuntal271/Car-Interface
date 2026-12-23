@@ -239,3 +239,18 @@ the apps; an empty slot reading "Not installed" is home's to word.
   Motion "Reduced: needles jump instead of sweeping"; Screen control "Off: switch Cockpit on there for Meg"; Maps location card "The
   map follows the car and finds the way."; Home Climate "No Canbox yet". Each now measures one line with room even at 15 % larger
   text (Barlow at the boosted size, against its box), so none can cross its divider or button, day or night, in either window.
+
+## Look review (23 December, 04:20): stops, the music card, Settings > Maps and Driving, Meg's notes
+
+Rendered the map with three long stops ("Bharat Petroleum, 100 Feet Road, Indiranagar", "Third Wave Coffee, 12th Main, HAL 2nd
+Stage", "Cubbon Park, Kasturba Road"), guidance, the speed badge, zoom buttons and the trip bar, on the head unit and the S24 window,
+day and night; and Settings > Maps, Driving and Meg's notes in both apps.
+
+- **Stop chips** cut every long name to "Bharat Petroleum, 10…". They now show the place itself, up to the first comma ("Bharat
+  Petroleum", "Third Wave Coffee", "Cubbon Park"); the full name stays the spoken label of the cross (`stopName`, tested).
+- **The music card beside the map** put the title beside the cover and the artist alone under it, on the left edge. Title and artist
+  are now one block beside the cover, on its bottom edge (title up to two lines).
+- Looked right as built: the speed badge, zoom buttons and trip bar clear of the stops; the End pill nested 4 px inside the trip
+  bar on every side; Settings > Driving's four rows; Settings > Maps; Meg's notes. Not seen: the Google traffic button and "from
+  your drives" (the render host has no traffic handler and no drive history), "Keep this area" and its progress (needs the map
+  engine), the question card, reminders above the notes (none stored in the render).
