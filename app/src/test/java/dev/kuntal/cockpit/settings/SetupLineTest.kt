@@ -90,8 +90,17 @@ class SetupLineTest {
         val d = main[kotlin.coroutines.ContinuationInterceptor]!!
         fun f(n: String) = t.getDeclaredField(n).apply { isAccessible = true }.get(d)
         val before = "dispatcher: trampoline=${f("scheduledTrampolineDispatch")} frame=${f("scheduledFrameDispatch")} queued=${f("toRunTrampolined")}"
+        // each step alone, in order: the first that opens the page names what was stuck
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); m!!.idle(MonkeyHarness.SETTLE_MS)
+        val afterApply = "Microphone" in text
         ComposeMain.unstick(); m!!.idle(MonkeyHarness.SETTLE_MS)
-        return "$before; after waking it the page is ${if ("Microphone" in text) "open (the tap had reached the app)" else "still not open"}; on screen: $text"
+        val afterWake = "Microphone" in text
+        val verdict = when {
+            afterApply -> "open after Snapshot.sendApplyNotifications(): the tap reached the app, its state write was never announced"
+            afterWake -> "open after waking the dispatcher: the tap reached the app, recomposition was asleep"
+            else -> "still not open after both: the tap was lost or undone"
+        }
+        return "$before; $verdict; on screen: $text"
     }
 
     private fun shot(name: String) = m!!.shot(File("build/setup-shots/$name.png"))
