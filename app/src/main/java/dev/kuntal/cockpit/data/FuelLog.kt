@@ -221,6 +221,16 @@ object OdoRule {
     }
 }
 
+/**
+ * What came of a fill-up logged by voice (MegCarHost.logFuel): saved, not saved (the clock, the store), or refused for its odometer,
+ * with [OdoRefused.check] saying why (lower than the last, a jump to ask about, not a reading), for Meg's words.
+ */
+sealed interface FuelLogged {
+    data object Saved : FuelLogged
+    data object NotSaved : FuelLogged
+    data class OdoRefused(val check: OdoCheck) : FuelLogged
+}
+
 /** What the fuel form does with a Save: store the fill, refuse it (the form keeps everything), or ask about a jump first. */
 sealed interface OdoSave {
     data class Store(val odoKm: Int?) : OdoSave
@@ -249,5 +259,28 @@ object OdoForm {
         }
     }
 
+    /** The number pad: [digits] typed so far (in the unit shown) after [key] ('0'..'9', or '<' to take one back); 7 digits at most. */
+    fun key(digits: String, key: Char): String = when {
+        key == BACK -> digits.dropLast(1)
+        !key.isDigit() || digits.length >= MAX_DIGITS -> digits
+        digits.isEmpty() && key == '0' -> digits                   // no leading zero
+        else -> digits + key
+    }
+
+    /** What the pad shows: "52,840", or empty. */
+    fun typedShown(digits: String): String = digits.toLongOrNull()?.let { String.format(java.util.Locale.US, "%,d", it) }.orEmpty()
+
+    /** [digits] in the unit shown, as km for the store; null when nothing was typed. The rule is applied on Save, as for the steps. */
+    fun typedKm(digits: String, u: SpeedUnit): Int? {
+        val n = digits.toLongOrNull() ?: return null
+        val km = if (u == SpeedUnit.MPH) Math.round(n * Units.KM_PER_MILE) else n
+        return km.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    /** A stored reading as the pad starts from: its figure in the unit shown, ungrouped. */
+    fun digitsOf(km: Int?, u: SpeedUnit): String = km?.let { Math.round(Units.distance(it.toDouble(), u)).toString() }.orEmpty()
+
+    const val BACK = '<'
+    const val MAX_DIGITS = 7
     private const val STEP = 10
 }
