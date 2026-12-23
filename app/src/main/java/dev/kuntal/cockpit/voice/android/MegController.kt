@@ -142,6 +142,8 @@ interface MegNavigator {
     val active: Boolean? get() = null
     /** The route it is guiding now (next turn, time and distance left), or null when none is. */
     val guide: NavGuide? get() = null
+    /** The trip it is guiding (where to, and the stops still ahead by name), however it was started: by touch, by Meg, kept over a restart. */
+    val trip: dev.kuntal.cockpit.voice.core.NavSession? get() = null
     /**
      * The route to [destination] is ready, but Android kept Cockpit behind another app: shows the driver a way to it (a notification
      * to tap). True when shown; false: nothing could be shown, and she says to open Cockpit.

@@ -43,7 +43,7 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
         if (ended(h, sight)) nav = null
         val s = settings.flow.value
         return PlanContext(
-            lang, contacts = { ContactsReader.read(ctx) }, apps = { InstalledApps.query(ctx) }, nav = nav, volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
+            lang, contacts = { ContactsReader.read(ctx) }, apps = { InstalledApps.query(ctx) }, nav = trip(h), volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
             car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() }, drive = { h?.drive() },
             parked = { (h as? dev.kuntal.cockpit.voice.core.ParkedHost)?.parked() },
             memos = { memos.all() }, nowMs = { System.currentTimeMillis() }, zone = TimeZone.getDefault().id,
@@ -62,7 +62,7 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
     fun facts(): BrainFacts {
         val h = host()
         val sight = sight(h)
-        val trip = nav.takeUnless { ended(h, sight) }            // over, though no turn has been planned since
+        val trip = h?.navigator?.trip ?: nav.takeUnless { ended(h, sight) }            // over, though no turn has been planned since
         val s = settings.flow.value
         return BrainFacts(
             time = MegHarness.now(System.currentTimeMillis(), TimeZone.getDefault().id),
@@ -95,6 +95,12 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
     @Volatile private var navAt = 0L
 
     /** The route being guided: the cockpit's own map's when it is guiding, else what Google Maps' navigation notification shows. */
+    /**
+     * The trip as it is: the one our map is guiding (picked by touch, kept over a restart, or hers), with the stops it really has
+     * left; else the one she started in Google Maps.
+     */
+    private fun trip(h: MegHost?): NavSession? = h?.navigator?.trip ?: nav
+
     private fun sight(h: MegHost?): MapsSight =
         h?.navigator?.guide?.let { MapsSight.Live(it, own = true) } ?: h?.mapsSight ?: MapsSight.NoListener
 

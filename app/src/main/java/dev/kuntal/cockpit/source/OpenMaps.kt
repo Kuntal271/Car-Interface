@@ -135,9 +135,13 @@ class OpenMapsNavigator(
         notice: (String) -> Boolean = { false },
         clearNotice: () -> Unit = {},
         show: () -> Unit,
-    ) : this({ maps.value.nav }, lost, notice, clearNotice, show)
+    ) : this({ maps.value.nav }, lost, notice, clearNotice, show) { built = { maps.isInitialized() } }
 
     private val nav = lazy(nav)
+    /** Whether the map is already built (a drive picked by touch, or one carried over a restart): Meg then reads its trip too. */
+    private var built: () -> Boolean = { false }
+    /** The map's navigation if it is running already; never built just to answer Meg. */
+    private val running: Navigator? get() = if (nav.isInitialized() || built()) nav.value else null
 
     override fun navigate(destination: String, stops: List<String>, answer: (Boolean) -> Unit): Boolean {
         if (destination.isBlank()) return false
@@ -230,10 +234,18 @@ class OpenMapsNavigator(
         if (n.state.value is NavState.Guiding) n.clearSearch() else n.stop()
     }
 
+    // only once Meg has used the map: an idle map built for the screen must not end a trip she started in Google Maps
     override val active: Boolean? get() = if (nav.isInitialized()) nav.value.state.value != NavState.Idle else null
 
     /** The route it is guiding, as Meg is told it: the next turn and the time and distance left ("12 min · 4.5 km"). */
-    override val guide: NavGuide? get() = if (nav.isInitialized()) guideOf(nav.value.state.value, nav.value.arrival) else null
+    override val guide: NavGuide? get() = running?.let { guideOf(it.state.value, it.arrival) }
+
+    /** The trip being guided, by touch or by Meg, also after a restart: its destination and the stops still ahead (Meg's finding 48). */
+    override val trip: dev.kuntal.cockpit.voice.core.NavSession? get() {
+        val n = running ?: return null
+        val to = (n.state.value as? NavState.Guiding)?.route?.to?.name ?: return null
+        return dev.kuntal.cockpit.voice.core.NavSession(to, to, n.stops?.list?.value?.map { it.name }.orEmpty())
+    }
 }
 
 /** A guided route as a [NavGuide] (the same shape as Google Maps' notification), or null when nothing is being guided. */
