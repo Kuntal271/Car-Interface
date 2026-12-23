@@ -555,13 +555,13 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         val zone = java.time.ZoneId.systemDefault()
                         val rows = { odo: Int? -> ServiceDue.rows(data.service.all(), odo, data.trips.all(), clockNow(nowMs), zone) }
                         val mark = { item: String ->
-                            notice = if (MegCar.markServiced(data, item, canbox.value?.odometerKm)) {
+                            notice = if (MegCar.markServiced(data, item, MegCar.realOdo(data, canbox.value?.odometerKm))) {
                                 ServiceItems.name(item) + " recorded as done today"
                             } else MegCar.CLOCK_NOT_SET
                         }
                         val dated = { item: String, d: java.time.LocalDate ->
                             val expiry = ServiceDates.byExpiry(item)
-                            notice = if (MegCar.markServicedOn(data, item, d, canbox.value?.odometerKm, clockNow(nowMs), zone, expiry)) {
+                            notice = if (MegCar.markServicedOn(data, item, d, MegCar.realOdo(data, canbox.value?.odometerKm), clockNow(nowMs), zone, expiry)) {
                                 ServiceItems.name(item) + if (expiry) " runs out ${ServiceDates.say(d)}" else " recorded as done ${ServiceDates.say(d)}"
                             } else MegCar.CLOCK_NOT_SET
                         }

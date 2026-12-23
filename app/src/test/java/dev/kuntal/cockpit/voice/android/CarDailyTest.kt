@@ -265,6 +265,14 @@ class CarDailyTest {
         assertEquals("a reading that goes up is kept", 53_100, fuel.all().maxByOrNull { it.atMs }!!.odoKm)
     }
 
+    /** qa-drive 58: the demo's Canbox is invented; nothing of it reaches the driver's own fuel or service log. */
+    @Test fun `the demo's odometer is never written to the driver's logs`() {
+        device(demo = true, box = CanboxState(odometerKm = 48_214))
+        say("filled 30 litres for 3200")
+        assertEquals(listOf<Int?>(null), fuel.all().filter { !it.demo }.map { it.odoKm })
+        assertEquals(null, dev.kuntal.cockpit.MegCar.realOdo(data, 48_214))
+    }
+
     @Test fun `a Canbox reading the rule refuses is left off, and the fill-up kept`() {
         device(demo = false, box = CanboxState(odometerKm = 40_000))
         fuel.add(FuelFill(1, now - DAY, 30.0, 3_000, odoKm = 52_840))
@@ -284,7 +292,7 @@ class CarDailyTest {
     // ---- service reminders ---------------------------------------------------------------------------------------------
 
     @Test fun `oil change done is recorded today at the Canbox odometer, and what's due then agrees`() {
-        device(demo = true, box = CanboxState(odometerKm = 48_213))
+        device(demo = false, box = CanboxState(odometerKm = 48_213))          // a real Canbox: the demo's reading is never stored (qa-drive 58)
         val r = say("oil change ho gaya")
         val rec = service.all().single { it.item == ServiceItems.OIL }
         assertEquals(now, rec.doneMs); assertEquals(48_213, rec.odoKm)

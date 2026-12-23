@@ -217,7 +217,7 @@ fun TripsScreen(
         TripList(shown, cur, listY, filter, all.isEmpty(), nowMs, zone) { i -> sel = i; armedId = null; fuelView = false }
 
         if (fuelView) {
-            FuelPanel(fills, fuel, nowMs, zone, data.demo, startOdoKm = odoKm(), onSave = { l, rs, odo ->
+            FuelPanel(fills, fuel, nowMs, zone, data.demo, startOdoKm = odoKm().takeIf { !data.demo }, onSave = { l, rs, odo ->
                 val now = System.currentTimeMillis()
                 if (WallClock.plausible(now)) {
                     data.fuel.add(FuelFill(now, now, l.toDouble(), rs.takeIf { it > 0 }, odo))

@@ -93,7 +93,7 @@ class FuelOdometerScreenTest {
         tapAt(root, plus.first, plus.second)
         tapAt(root, save.first, save.second)
         assertEquals("not stored", emptyList<Int?>(), saved)
-        assertTrue(texts(root).toString(), texts(root).any { "52,840 km" in it && "only goes up" in it })
+        assertTrue(texts(root).toString(), texts(root).any { "52,840 km" in it && "Delete last and log it again" in it })
         assertTrue("the form keeps its figures: ${texts(root)}", "52,000" in texts(root) && "30" in texts(root))
     }
 

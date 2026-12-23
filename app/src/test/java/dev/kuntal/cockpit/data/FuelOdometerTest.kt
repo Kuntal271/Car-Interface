@@ -76,4 +76,40 @@ class FuelOdometerTest {
         assertEquals(80_467, OdoForm.typedKm("50000", SpeedUnit.MPH))
         assertEquals("50000", OdoForm.digitsOf(80_467, SpeedUnit.MPH))
     }
+
+    // ---- qa-drive round 6: 59, 60 and the pad ---------------------------------------------------------------------------------
+
+    private fun f(day: Int, odo: Int?, litres: Double = 30.0, demo: Boolean = false) = FuelFill(day.toLong() + 1, day * day.toLong() + day * 86_400_000L, litres, 3_200, odo, demo = demo)
+
+    /** 59: 58,290 typed for 53,290 is 5,450 km on 30 L: asked, not kept in silence. */
+    @Test fun moreKmThanTheFuelSinceCouldDriveIsAskedAbout() {
+        val before = OdoRule.before(listOf(f(0, 52_840)), newLitres = 30.0)
+        assertTrue(OdoForm.save(58_290, before, null, SpeedUnit.KMH) is OdoSave.Ask)
+        assertEquals("450 km on 30 L is a car", OdoSave.Store(53_290), OdoForm.save(53_290, before, null, SpeedUnit.KMH))
+        assertEquals("a fill without a reading in between counts its litres", 60.0, OdoRule.before(listOf(f(0, 52_840), f(1, null)), 30.0).litresSince, 0.01)
+    }
+
+    /** 60: one wrong reading kept; the next right one is asked about, not refused, and the mileage comes back from the right pairs. */
+    @Test fun aRightReadingCanWinOverAMistypedOneKept() {
+        val fills = listOf(f(0, 52_840), f(7, 58_290))
+        val before = OdoRule.before(fills, 30.0)
+        assertTrue("the last reading looked wrong", before.doubtful)
+        val r = OdoForm.save(53_740, before, null, SpeedUnit.KMH)
+        assertTrue("$r", r is OdoSave.Ask)
+        assertEquals("Save again keeps it", OdoSave.Store(53_740), OdoForm.save(53_740, before, 53_740, SpeedUnit.KMH))
+        val right = OdoRule.before(listOf(f(0, 52_840), f(7, 53_290)), 30.0)
+        val low = OdoForm.save(53_000, right, null, SpeedUnit.KMH)
+        assertTrue("below a reading that looked right: refused, with the way out: $low", low is OdoSave.Refuse && "Delete last" in low.says)
+    }
+
+    @Test fun theDemosFillsAreNoReference() {
+        assertEquals(null, OdoRule.last(listOf(f(0, 48_214, demo = true))))
+        assertEquals(30.0, OdoRule.before(listOf(f(0, 52_840), f(1, null, demo = true)), 30.0).litresSince, 0.01)
+    }
+
+    @Test fun thePadsFirstDigitReplacesTheReadingItOpenedWith() {
+        assertEquals("5", OdoForm.key("52840", '5', fresh = true))
+        assertEquals("back edits it", "5284", OdoForm.key("52840", OdoForm.BACK, fresh = true))
+        assertEquals("then it types on", "528405", OdoForm.key("52840", '5', fresh = false))
+    }
 }

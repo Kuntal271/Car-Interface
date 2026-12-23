@@ -63,7 +63,7 @@ open class FuelOdometerLiteTest : DriveWeekRig() {
         d.openPad(); d.type("52840="); d.tap("Save fill-up"); d.settle(1_000)
         d.openPad(); d.type("<<<<<52000="); d.tap("Save fill-up"); d.settle(1_000)
         assertEquals("not stored", 1, fuel.all().size)
-        assertTrue("${d.texts()}", d.texts().any { "52,840 km" in it && "only goes up" in it })
+        assertTrue("${d.texts()}", d.texts().any { "52,840 km" in it && "Delete last and log it again" in it })
         assertTrue("the form keeps it: ${d.texts()}", d.has("52,000"))
         d.tap("Leave out"); d.tap("Save fill-up"); d.settle(1_000)
         assertEquals("saved without it", listOf<Int?>(null, 52_840), fuel.all().sortedByDescending { it.atMs }.map { it.odoKm })

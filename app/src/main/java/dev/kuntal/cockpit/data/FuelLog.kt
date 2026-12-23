@@ -130,7 +130,8 @@ data class FuelStats(
             val inMonth = f.filter { sameMonth(it.atMs, nowMs, zone) }
             // A pair with no known distance (no odometer, no trip recorded between) says nothing about mileage: its litres counted
             // against the other pairs' kilometres and the mileage came out far too low.
-            val pairs = f.zipWithNext().filter { (a, b) -> km(a, b, trips) > 0.0 }
+            // ...and a pair no tank could drive (one mistyped odometer) is left out on its own: it took the whole figure away for months
+            val pairs = f.zipWithNext().filter { (a, b) -> km(a, b, trips).let { it > 0.0 && it <= b.litres * MAX_KM_PER_L } }
             val totalKm = pairs.sumOf { (a, b) -> km(a, b, trips) }
             val burned = pairs.sumOf { it.second.litres }
             val from = from(pairs)
@@ -199,6 +200,8 @@ sealed interface OdoCheck {
     data class Jump(val byKm: Int) : OdoCheck
     /** Not an odometer reading at all. Refused. */
     data object OutOfRange : OdoCheck
+    /** Lower than [lastKm], which itself looked wrong (a mistyped reading kept): asked about, so the right one can win. */
+    data class BelowDoubtful(val lastKm: Int) : OdoCheck
 }
 
 /**
@@ -211,15 +214,46 @@ object OdoRule {
     const val MAX_JUMP_KM = 10_000              // a long road trip between two fills, and then some
 
     /** The newest fill's odometer, the reading a new one is compared with; null when no fill has one. */
-    fun last(fills: List<FuelFill>): Int? = fills.filter { it.odoKm != null }.maxByOrNull { it.atMs }?.odoKm
+    fun last(fills: List<FuelFill>): Int? = fills.filter { it.odoKm != null && !it.demo }.maxByOrNull { it.atMs }?.odoKm
 
-    fun check(km: Int, lastKm: Int?): OdoCheck = when {
-        km !in MIN_KM..MAX_KM -> OdoCheck.OutOfRange
-        lastKm != null && km < lastKm -> OdoCheck.Lower(lastKm)
-        lastKm != null && km - lastKm > MAX_JUMP_KM -> OdoCheck.Jump(km - lastKm)
-        else -> OdoCheck.Ok
+    fun check(km: Int, lastKm: Int?): OdoCheck = check(km, OdoBefore(lastKm, 0.0, doubtful = false))
+
+    /**
+     * [km] against what came [before]: lower than the last reading is refused, unless that reading itself looked wrong (then it is
+     * asked about, so a right reading can win over a mistyped one); more than [MAX_JUMP_KM] on, or more km than the fuel logged since
+     * could drive ([FuelStats.MAX_KM_PER_L]: 58,290 typed for 53,290 is 5,450 km on 30 L), is asked about.
+     */
+    fun check(km: Int, before: OdoBefore): OdoCheck {
+        val last = before.lastKm
+        return when {
+            km !in MIN_KM..MAX_KM -> OdoCheck.OutOfRange
+            last == null -> OdoCheck.Ok
+            km < last -> if (before.doubtful) OdoCheck.BelowDoubtful(last) else OdoCheck.Lower(last)
+            km - last > MAX_JUMP_KM || before.litresSince > 0 && (km - last) / before.litresSince > FuelStats.MAX_KM_PER_L ->
+                OdoCheck.Jump(km - last)
+            else -> OdoCheck.Ok
+        }
     }
+
+    /**
+     * What a new reading is compared with, the fills so far and [newLitres] (the fill being logged): the newest reading, the fuel
+     * logged since it (the new fill's included), and whether that reading itself looked wrong against the one before it.
+     */
+    fun before(fills: List<FuelFill>, newLitres: Double): OdoBefore {
+        val byTime = fills.filter { !it.demo }.sortedBy { it.atMs }          // the demo's invented fills are no reference
+        val read = byTime.withIndex().mapNotNull { (i, f) -> f.odoKm?.let { i to it } }
+        val (ni, nKm) = read.lastOrNull() ?: return OdoBefore(null, 0.0, doubtful = false)
+        val since = byTime.drop(ni + 1).sumOf { it.litres } + newLitres
+        val doubtful = read.getOrNull(read.size - 2)?.let { (pi, pKm) -> implausible(pKm, nKm, byTime.subList(pi + 1, ni + 1).sumOf { it.litres }) } == true
+        return OdoBefore(nKm, since, doubtful)
+    }
+
+    private fun implausible(from: Int, to: Int, litres: Double): Boolean =
+        to < from || to - from > MAX_JUMP_KM || litres > 0 && (to - from) / litres > FuelStats.MAX_KM_PER_L
 }
+
+/** See [OdoRule.before]. */
+data class OdoBefore(val lastKm: Int?, val litresSince: Double, val doubtful: Boolean)
 
 /**
  * What came of a fill-up logged by voice (MegCarHost.logFuel): saved, not saved (the clock, the store), or refused for its odometer,
@@ -246,18 +280,28 @@ object OdoForm {
     /** A reading as the form shows it: "52,840" (km), or in miles. */
     fun shown(km: Int, u: SpeedUnit): String = Fmt.grouped(Math.round(Units.distance(km.toDouble(), u)).toInt())
 
-    /** [km] null: left out. [confirmed]: the reading the driver already saw the jump question for, and saved again. */
-    fun save(km: Int?, lastKm: Int?, confirmed: Int?, u: SpeedUnit): OdoSave {
+    fun save(km: Int?, lastKm: Int?, confirmed: Int?, u: SpeedUnit): OdoSave = save(km, OdoBefore(lastKm, 0.0, false), confirmed, u)
+
+    /** [km] null: left out. [confirmed]: the reading the driver already saw the question for, and saved again. */
+    fun save(km: Int?, before: OdoBefore, confirmed: Int?, u: SpeedUnit): OdoSave {
         if (km == null) return OdoSave.Store(null)
         val unit = Fmt.distUnit(u)
-        return when (val c = OdoRule.check(km, lastKm)) {
+        val ask = { says: String -> if (confirmed == km) OdoSave.Store(km) else OdoSave.Ask(km, says) }
+        return when (val c = OdoRule.check(km, before)) {
             OdoCheck.Ok -> OdoSave.Store(km)
-            is OdoCheck.Lower -> OdoSave.Refuse("Below the last fill-up's ${shown(c.lastKm, u)} $unit: an odometer only goes up.")
+            // the way out in words: the wrong one is the newest fill, which Delete last takes away
+            is OdoCheck.Lower -> OdoSave.Refuse("Below the last ${shown(c.lastKm, u)} $unit. Wrong? Delete last and log it again.")
             OdoCheck.OutOfRange -> OdoSave.Refuse("Not an odometer reading: change it or leave it out.")
-            is OdoCheck.Jump -> if (confirmed == km) OdoSave.Store(km)
-                else OdoSave.Ask(km, "${shown(c.byKm, u)} $unit since the last fill-up? Tap Save again to keep it.")
+            is OdoCheck.BelowDoubtful -> ask("The last ${shown(c.lastKm, u)} $unit looked wrong. Tap Save again to keep this one.")
+            is OdoCheck.Jump -> ask("${shown(c.byKm, u)} $unit since the last fill-up? Tap Save again to keep it.")
         }
     }
+
+    /**
+     * The pad opens with the reading in it, [fresh]: the first digit typed replaces it (a new figure, not five taps on back), and
+     * back edits it instead. After that, as [key].
+     */
+    fun key(digits: String, key: Char, fresh: Boolean): String = if (fresh && key != BACK) key("", key) else key(digits, key)
 
     /** The number pad: [digits] typed so far (in the unit shown) after [key] ('0'..'9', or '<' to take one back); 7 digits at most. */
     fun key(digits: String, key: Char): String = when {
