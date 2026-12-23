@@ -302,7 +302,7 @@ object Planner {
         val digits = SpokenDigits.of(name)
         if (digits != null) return Outcome.Done(listOf(Effect.Call(digits)), r.callingNumber(PhoneFormat.pretty(digits)))
         // Without the permission the phone book reads empty: "I couldn't find Mom" would send the driver looking for a contact that is there.
-        if (!ctx.contactsAllowed) return Outcome.Say(r.noContactsAccess())
+        if (!ctx.contactsAllowed) return CallPlan.emergency(name, r) ?: Outcome.Say(r.noContactsAccess())
         val book = ctx.contacts()
         // "call Rahul mobile", "Rahul ko office pe": the kind of number said after the name, with the small words dropped. The whole
         // phrase is tried first, so a contact saved as "Ravi Office" is still found by its name.
@@ -311,7 +311,7 @@ object Planner {
         val found = typed?.let { ContactMatch.match(it.first, book) } ?: whole
         val asked = typed?.first ?: name
         return when {
-            found.isEmpty() -> Outcome.Say(r.noContact(titleCase(asked)))
+            found.isEmpty() -> CallPlan.emergency(asked, r) ?: Outcome.Say(r.noContact(titleCase(asked)))
             found.size > 1 -> Question.PickContact(found.take(MAX_CHOICES)).let {
                 Outcome.Ask(r.severalContacts(found.size.coerceAtMost(MAX_CHOICES), titleCase(asked)), r.hintPick(), it)
             }

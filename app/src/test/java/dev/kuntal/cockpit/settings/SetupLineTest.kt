@@ -75,6 +75,7 @@ class SetupLineTest {
         val node = all.filter { it.first == label }.minByOrNull { if (y == null) 0f else Math.abs(it.second.boundsInRoot.center.y - y - ROW_TO_BTN) }
             ?: error("no \"$label\": $text")
         val c = node.second.boundsInRoot.center
+        ComposeMain.unstick()             // under a full run's load Compose's dispatcher can sleep between two starts, and the tap with it
         m!!.tapPx(c.x, c.y); m!!.idle(MonkeyHarness.SETTLE_MS)
     }
 

@@ -141,6 +141,8 @@ class Replies(val lang: Lang) {
     fun hintPick() = t("Say “first” or “second”", "Boliye “pehla” ya “doosra”")
     fun whereTo() = t("Where to?", "Kahan chalein?")
     fun hintWhereTo() = t("Say a place, like “Indiranagar” or “the airport”", "Jagah boliye, jaise “Indiranagar” ya “airport”")
+    fun emergencyAsk(number: String) = t("Shall I call $number, the emergency number?", "$number, emergency number par call karoon?")
+    fun dontCall() = t("Don't call", "Mat karo")
     fun hintYesNo() = t("Say “yes” or “no”", "Boliye “haan” ya “nahi”")
     fun whatMessage() = t("What should the message say?", "Message mein kya likhun?")
     /** The message is open in the messaging app; the driver sends it with one tap. */

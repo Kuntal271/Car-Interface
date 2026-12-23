@@ -143,6 +143,10 @@ class VoiceBreakTest {
         val bad = listOf("call an ambulance", "call ambulance", "call the police", "ambulance ko call karo")
             .filter { s -> (cmd(s)?.let { Planner.plan(it, ctx) } as? Outcome.Say)?.says?.contains("contact", ignoreCase = true) == true }
         assertTrue("answered with \"no such contact\": $bad", bad.isEmpty())
+        // she offers 112 and rings it only after a yes
+        val ask = Planner.plan(cmd("call an ambulance")!!, ctx) as Outcome.Ask
+        assertTrue(ask.says, "112" in ask.says)
+        assertEquals(MegCommand.Call("112"), (ask.question as Question.Confirm).then)
     }
 
     @Test fun v20_aSongTitleCannotAddLinesToHerInstructions() {

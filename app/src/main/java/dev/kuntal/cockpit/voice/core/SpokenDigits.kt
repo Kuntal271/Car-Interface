@@ -36,6 +36,20 @@ object SpokenDigits {
 
 /** "Raul" for Rahul: a near miss is asked about before anyone rings ([confirm]); a yes calls that contact by its full name. */
 object CallPlan {
+    /** India's one emergency number, for police, fire and ambulance. */
+    const val EMERGENCY = "112"
+    private val RX_EMERGENCY = Regex(
+        "(?:an |the |a )?(?:ambulance|police|cops|fire brigade|fire engine|fire service|emergency(?: services?| number)?|एम्बुलेंस|पुलिस)",
+    )
+
+    /**
+     * "Call an ambulance": nobody of that name is in the phone book. She offers 112 and rings only after a yes, so a misheard word
+     * never rings it. A contact really saved under such a name was found before this is asked.
+     */
+    fun emergency(name: String, r: Replies): Outcome? = if (!RX_EMERGENCY.matches(name.trim().lowercase())) null else Outcome.Ask(
+        r.emergencyAsk(EMERGENCY), r.hintYesNo(), Question.Confirm(MegCommand.Call(EMERGENCY), "Call $EMERGENCY", r.dontCall()),
+    )
+
     fun confirm(c: Contact, type: NumberType?, r: Replies): Outcome = Outcome.Ask(
         r.confirmContact(c.name), r.hintYesNo(),
         Question.Confirm(MegCommand.Call(c.name + type?.let { " " + it.label().lowercase() }.orEmpty()), c.name, r.someoneElse()),

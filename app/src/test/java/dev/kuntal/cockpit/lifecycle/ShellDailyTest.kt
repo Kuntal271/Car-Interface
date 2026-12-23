@@ -203,7 +203,7 @@ class ShellDailyTest {
         val r = rig("Home")
         val said = r.say("open radio")
         assertEquals("no screen change", "Home", r.shown)
-        assertTrue("she says she couldn't: '$said'", said.contains("couldn't", ignoreCase = true))
+        assertTrue("she says she couldn't: '$said'", said.contains("didn't open", ignoreCase = true))
         assertFalse("never 'Opening Radio'", said.contains("opening", ignoreCase = true))
         assertTrue("Meg closes", r.megCloses())
         assertTrue("the notice is on screen after she closes (${r.texts()})", r.until { r.onScreen("No radio app found") })
