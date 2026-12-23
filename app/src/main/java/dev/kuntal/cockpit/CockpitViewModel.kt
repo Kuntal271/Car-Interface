@@ -73,6 +73,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     val fuel = FileFuelLog(File(app.filesDir, "fuel.tsv"), writer = writer)
     val service = FileServiceLog(File(app.filesDir, "service.tsv"), writer = writer)
     val media = dev.kuntal.cockpit.source.SessionMediaSource(app)
+    private val reading = MutableStateFlow(true)
     private val parked = FileParkedStore(File(app.filesDir, Parking.FILE))
     private val stopFix = StopFix()
     val hub = VehicleHub(
@@ -84,6 +85,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         // the trip in progress and Trip A, through a kill (ADR-0008 part 4)
         checkpoints = TripCheckpointStore(File(app.filesDir, "trip-open.txt"), onBad = { android.util.Log.w("Cockpit", it) }),
         wallNow = System::currentTimeMillis,
+        reading = reading,
         // where the car was left: the position when a finished trip is saved, from a fix no older than two minutes (item 10)
         // or, when no app held the GPS by then, the fix asked for when the car stopped ([StopFix])
         onTripSaved = { t ->
@@ -120,6 +122,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     // The process is held for the car while a real adapter is selected or a trip is open; never for the simulator.
     private val holding = scope.launch {
         HubHolds.of(settings.flow, hub.states, hub.tripOpen, inFront = locating).collect { h ->
+            reading.value = HubHolds.reads(settings.flow.value.source, h)
             if (h == HubHold.None) VehicleService.release(app) else VehicleService.hold(app, h)
         }
     }

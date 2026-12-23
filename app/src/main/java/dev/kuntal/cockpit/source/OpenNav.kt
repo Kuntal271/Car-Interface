@@ -66,6 +66,8 @@ class OpenNav(
      * once the car has not moved for [PARKED_END_MS], and with it the GPS it held (drive finding 4, guard G-13).
      */
     private val parked = Watchdog(scope, PARKED_END_MS) { stop() }
+    /** Where the car was when [parked] last started over. */
+    private var parkedAt: LatLon? = null
     /** "You have arrived" for a minute, then the drive is over and the GPS rests, whether or not a fix comes (finding 13). */
     private val arrivedEnd = Watchdog(scope, ARRIVED_SHOWN_MS) { if (_state.value is NavState.Arrived) _state.value = NavState.Idle }
     /** Routes asked for in a row with no internet: the next try waits longer each time ([retryGap]), up to five minutes. */
@@ -185,7 +187,7 @@ class OpenNav(
         if (!f.at.valid) return
         fix = f
         fixAt = clock()
-        if (parked.armed && (f.speedMps ?: 0f) > MapMath.MOVING_MPS) parked.arm()      // armed only while a drive is on
+        if (parked.armed && hasMoved(f, parkedAt)) { parked.arm(); parkedAt = f.at }    // armed only while a drive is on
         when (val s = _state.value) {
             is NavState.Planning -> if (s.waitingForGps) route(s.to, rerouteOf = null)
             is NavState.Failed -> if (s.why == NetFail.Offline && clock() - routedAt > retryGap) route(s.to, rerouteOf = null)
@@ -268,6 +270,16 @@ class OpenNav(
         const val MAX_DOUBLINGS = 4                    // 20 s, 40 s, 80 s, 160 s, then 320 s between tries with no internet
     }
 }
+
+/** How far a fix without a speed must be from where the parked clock last started, to be a car that drives. */
+private const val MOVED_M = 200.0
+
+/**
+ * The car drives: by its speed, or, as the network's fixes and some units' GPS carry none, by being somewhere else than before. Far
+ * enough that a parked car's wandering fixes are not it.
+ */
+private fun hasMoved(f: GeoFix, parkedAt: LatLon?): Boolean = (f.speedMps ?: 0f) > MapMath.MOVING_MPS ||
+    (f.speedMps == null && (parkedAt == null || MapMath.distanceM(parkedAt, f.at) > MOVED_M))
 
 /** Driving against the line: a moving car facing more than [WRONG_WAY_DEG] away from the segment it is on. */
 private fun wrongWay(r: Route, seg: Int, f: GeoFix): Boolean {

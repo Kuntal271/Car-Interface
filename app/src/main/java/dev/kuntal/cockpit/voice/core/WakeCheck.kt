@@ -27,6 +27,7 @@ data class WakeCheck(
         status == "no-mic-permission" -> "Microphone not allowed: Android Settings, Apps, Cockpit, Permissions"
         status.startsWith("mic busy") -> "Another app is using the microphone: trying again"
         status.startsWith("mic silenced") -> "The microphone is silenced (another app or the privacy switch): trying again"
+        status.endsWith("waiting") -> "Voice model download failed: trying again later. Try again starts it now"
         status.startsWith("unavailable") -> "Voice model failed (" + status.substringAfter(": ").take(MAX_REASON) + "): trying again"
         status.startsWith("error") -> "Microphone error: trying again"
         status == "off" -> "Not started yet"

@@ -28,8 +28,8 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
     var nav: NavSession? = null
         private set
     /** Her notes and the navigations she started (for routines): files of the app's own, on the unit. */
-    val memos = FileMemoStore(java.io.File(ctx.filesDir, "meg-notes.tsv"))
-    val navLog = FileNavLog(java.io.File(ctx.filesDir, "meg-navigations.tsv"))
+    val memos = FileMemoStore(java.io.File(ctx.filesDir, "meg-notes.tsv"), WRITER)
+    val navLog = FileNavLog(java.io.File(ctx.filesDir, "meg-navigations.tsv"), WRITER)
     /** Where the car is and the weather there, for her chat. */
     val world = MegWorld(ctx)
     private val sparks = Random()
@@ -102,4 +102,10 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
      */
     private fun ended(h: MegHost?, sight: MapsSight): Boolean =
         sight is MapsSight.Idle && (sight.endedAtMs ?: 0L) > navAt && h?.navigator?.active != true
+
+    internal companion object {
+        /** Notes and trips are written (and synced: tens of ms on a slow card) here, in order; what she knows changes at once in memory. */
+        internal val WRITER: java.util.concurrent.ExecutorService =
+            java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "meg-notes-io").apply { isDaemon = true } }
+    }
 }
