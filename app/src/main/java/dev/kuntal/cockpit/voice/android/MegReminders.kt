@@ -57,7 +57,7 @@ class ReminderBook private constructor(private val file: File) {
     }
 
     private fun line(r: Reminder) = listOf(r.id, r.atMs, r.setMs, r.saidMs ?: "", if (r.missed) 1 else 0, r.lang.name,
-        r.text.orEmpty().replace('\t', ' ').replace('\n', ' ')).joinToString("\t")
+        r.text.orEmpty().replace(BREAKS, " ")).joinToString("\t")
 
     private fun load(): List<Reminder> = runCatching { file.readLines() }.getOrDefault(emptyList()).mapNotNull { l ->
         runCatching {
@@ -69,6 +69,7 @@ class ReminderBook private constructor(private val file: File) {
     }
 
     companion object {
+        private val BREAKS = Regex("[\\t\\r\\n]")           // each would split the line it is kept in
         private const val ID = 0
         private const val AT = 1
         private const val SET = 2

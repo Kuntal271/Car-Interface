@@ -76,11 +76,15 @@ object CarNotice {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Car alerts", NotificationManager.IMPORTANCE_HIGH))
         val open = PendingIntent.getActivity(ctx, 1, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val n = android.app.Notification.Builder(ctx, CHANNEL)
+        fun titled() = android.app.Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setContentTitle(title)
+        // The words can be a reminder's or name a place: a lock screen told to hide such things shows the title alone.
+        val n = titled()
             .setContentText(says)
             .setStyle(android.app.Notification.BigTextStyle().bigText(says))
+            .setVisibility(android.app.Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(titled().build())
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

@@ -12,6 +12,7 @@ import dev.kuntal.cockpit.data.OfflineDevice
 import dev.kuntal.cockpit.data.OfflineHub
 import dev.kuntal.cockpit.data.OfflineKeeper
 import dev.kuntal.cockpit.data.OfflineStore
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import org.maplibre.android.MapLibre
 import org.maplibre.android.geometry.LatLngBounds
@@ -69,9 +70,7 @@ object OfflineMaps {
             false
         }
         if (!ok) return null
-        HttpRequestUtil.setOkHttpClient(OkHttpClient.Builder().addNetworkInterceptor { c ->
-            c.proceed(c.request().newBuilder().header("User-Agent", USER_AGENT).build())
-        }.build())
+        HttpRequestUtil.setOkHttpClient(mapClient())
         return OfflineKeeper(MapLibreStore(ctx), AndroidDevice(ctx), System::currentTimeMillis).also { k ->
             val watch = ConnectionWatch(ctx.getSystemService(ConnectivityManager::class.java), k)
             k.watch = watch::hold
@@ -79,6 +78,15 @@ object OfflineMaps {
         }
     }
 }
+
+/**
+ * The client for every map request: Cockpit's User-Agent, and as many requests at once to the map's server as MapLibre's own client
+ * makes. OkHttp's default is 5, which held back the map being drawn, not only a kept area.
+ */
+internal fun mapClient(): OkHttpClient = OkHttpClient.Builder()
+    .dispatcher(Dispatcher().apply { maxRequestsPerHost = MAPLIBRE_PER_HOST })
+    .addNetworkInterceptor { c -> c.proceed(c.request().newBuilder().header("User-Agent", OfflineMaps.USER_AGENT).build()) }
+    .build()
 
 /**
  * The connection, watched only while a kept area downloads or waits ([OfflineKeeper.watch]): every change tells the keeper, on the
@@ -211,7 +219,7 @@ private class MapLibreStore(app: Context) : OfflineStore {
                 // OpenFreeMap's 50 MB per download, held to whatever the estimate said
                 if (p.bytes > OfflineAreas.MAX_BYTES && !p.complete) { p.error = AreaState.TooBig; stop(p) }
                 if (p.complete) stop(p)
-                update(area(p.meta.areaId))
+                area(p.meta.areaId)?.let(update)
             }
             override fun onError(error: OfflineRegionError) {
                 // a lost connection is waited out (MapLibre retries by itself); a full disk or anything else stops it, said in words
@@ -221,9 +229,9 @@ private class MapLibreStore(app: Context) : OfflineStore {
                     else -> AreaState.Failed
                 }
                 if (p.error != AreaState.Waiting) stop(p)
-                update(area(p.meta.areaId))
+                area(p.meta.areaId)?.let(update)
             }
-            override fun mapboxTileCountLimitExceeded(limit: Long) { p.error = AreaState.TooBig; stop(p); update(area(p.meta.areaId)) }
+            override fun mapboxTileCountLimitExceeded(limit: Long) { p.error = AreaState.TooBig; stop(p); area(p.meta.areaId)?.let(update) }
         })
         p.region.setDownloadState(OfflineRegion.STATE_ACTIVE)
     }
@@ -234,12 +242,15 @@ private class MapLibreStore(app: Context) : OfflineStore {
         Part(r, m).also { parts.getOrPut(m.areaId) { HashMap() }[m.look] = it }
     }
 
-    private fun areas(): List<OfflineArea> = synchronized(parts) { parts.keys.toList() }.map(::area).sortedByDescending { it.savedMs }
+    private fun areas(): List<OfflineArea> = synchronized(parts) { parts.keys.toList() }.mapNotNull(::area).sortedByDescending { it.savedMs }
 
-    /** The area from its looks: sizes and counts added, the worst state of the two. */
-    private fun area(id: Long): OfflineArea {
+    /**
+     * The area from its looks: sizes and counts added, the worst state of the two. Null once it is deleted: MapLibre still delivers a
+     * status it had queued before.
+     */
+    private fun area(id: Long): OfflineArea? {
         val ps = synchronized(parts) { parts[id]?.values?.toList() }.orEmpty()
-        val m = ps.first().meta
+        val m = ps.firstOrNull()?.meta ?: return null
         val state = ps.firstNotNullOfOrNull { it.error }
             ?: when { ps.all { it.complete } -> AreaState.Done; ps.any { it.active } -> AreaState.Downloading; else -> AreaState.Paused }
         return OfflineArea(id, m.name, id, ps.sumOf { it.bytes }, ps.sumOf { it.done }, ps.sumOf { it.total }, state, m.mobileOk)
@@ -252,6 +263,9 @@ private class MapLibreStore(app: Context) : OfflineStore {
         const val NIGHT_LOOK = "night"
     }
 }
+
+/** MapLibre 13's own HttpRequestImpl: 20 requests at once to one host. */
+private const val MAPLIBRE_PER_HOST = 20
 
 /** An area that could not even be created: its name and why. */
 private fun fake(id: Long, name: String, mobileOk: Boolean, s: AreaState) = OfflineArea(id, name, id, 0, 0, 0, s, mobileOk)

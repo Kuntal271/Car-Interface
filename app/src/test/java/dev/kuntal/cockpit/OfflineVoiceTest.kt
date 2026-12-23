@@ -33,6 +33,24 @@ class OfflineVoiceTest {
         assertTrue(store.did.isEmpty())
     }
 
+    @Test fun `a yes given on Wi-Fi is no yes to mobile data`() {
+        val device = FakeOfflineDevice()
+        OfflineHub.set(OfflineKeeper(store, device) { 1L }); OfflineHub.shown = { OfflineAreas.square(12.97, 77.59, 20.0) }
+        assertTrue(!(OfflineVoice.ask(onMap = true) as KeepAsk.Confirm).mobile)
+        device.metered = true                                        // the Wi-Fi went between the question and the yes
+        assertEquals(CockpitDid.Nothing, OfflineVoice.keep(onMap = true))
+        assertTrue("${store.did}", store.did.isEmpty())
+        assertTrue((OfflineVoice.ask(onMap = true) as KeepAsk.Confirm).mobile)
+        assertEquals("asked about mobile data and said yes", CockpitDid.Done(), OfflineVoice.keep(onMap = true))
+    }
+
+    @Test fun `with no map on screen the map engine is not started by her question`() {
+        var started = 0                                              // she plans off the main thread, where MapLibre must not be started
+        OfflineHub.set(null); OfflineHub.open = { started++; null }
+        assertTrue(OfflineVoice.ask(onMap = false) is KeepAsk.Refused)
+        assertEquals(0, started)
+    }
+
     @Test fun `no map engine - not here`() {
         OfflineHub.set(null)
         assertEquals(null, OfflineVoice.ask(onMap = true))

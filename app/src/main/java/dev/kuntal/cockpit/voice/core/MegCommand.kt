@@ -140,7 +140,7 @@ sealed interface MegCommand {
     /** "What are my reminders?" */
     data object Reminders : MegCommand
     /** "Cancel the reminder", "cancel the cake one": [which] the driver's words for it, "all", or null. */
-    data class CancelReminder(val which: String?) : MegCommand
+    data class CancelReminder(val which: String?, val fromChat: Boolean = false) : MegCommand
     /** "10 minute baad phir", right after one was said. */
     data class SnoozeReminder(val minutes: Int) : MegCommand
     /** "Say that again", "phir se bolo": her last words again, word for word, without running anything twice (MegController). */

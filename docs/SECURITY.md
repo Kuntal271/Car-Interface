@@ -69,7 +69,7 @@ is written to fail until the pinned policy in the test is changed with it.
 * **`MainActivity` is exported** (it must be: it is the Home activity). Its dev hooks are gated at one entry point (`DevLaunch.parse`).
 * **`QUERY_ALL_PACKAGES` removed** in favour of a `<queries>` entry for launcher activities: the Apps grid lists the same apps,
   without being able to enumerate every package on the unit.
-* **What the app is now (updated 2026-12-22, guard G-16).** This section described the first build, with no service and no network
+* **What the app is now (updated 2026-12-23, guard).** This section described the first build, with no service and no network
   beyond the adapter. Today:
   - Permissions: Bluetooth (adapter), Internet and network state, Wi-Fi state, fine and coarse location (maps, Cockpit Lite's GPS
     trips), microphone (Meg), contacts and calls (Meg calls and texts by name), overlay (Meg over other apps), kill background
@@ -80,16 +80,46 @@ is written to fail until the pinned policy in the test is changed with it.
     Android's settings.
   - `PendingIntent`s: ours are the taps of the car link's, car alerts' and the route notice's notifications, all immutable, all
     opening Cockpit's own activity. `NavWatch` also fires Google Maps' own "exit navigation" action from its notification.
-  - Network, all HTTPS: the chat model (openrouter.ai), voice (api.elevenlabs.io; Deepgram where the build has its key), the
-    wake-word model download (alphacephei.com), maps (tiles.openfreemap.org, nominatim.openstreetmap.org,
-    router.project-osrm.org), weather (api.open-meteo.com), and links to Google, YouTube, YouTube Music and Play opened in their
-    apps. Keys are compiled in from a git-ignored `.env` (VOICE.md 3.8). No server, WebView, content provider or receiver.
+  - Network, all HTTPS. Keys are compiled in from a git-ignored `.env` (VOICE.md 3.8). No server, WebView, content provider or
+    receiver.
+
+    | Host | What it is sent |
+    | --- | --- |
+    | openrouter.ai (chat model) | see "What leaves the unit" below |
+    | api.elevenlabs.io (her voice, and her hearing on "Best") | each sentence she says in her cloud voice, so a reminder's words when it is said; with Hearing on "Best" (off by default) also the sound she listens to (`docs/teams/findings/guard-speech.md`) |
+    | tiles.openfreemap.org (map) | which tiles are asked for: the area on screen, or an area the driver keeps for use without signal. User-Agent `Cockpit-car-launcher/0.1 (Android)`: no owner, device or version of Android |
+    | router.project-osrm.org (routes) | the car's position, its heading when moving, the stops left and the destination; again at each new route |
+    | nominatim.openstreetmap.org (places) | the words searched for (a stop's too) and a box centred on the car. User-Agent `Cockpit car launcher`, and the unit's language |
+    | api.open-meteo.com (weather) | the position, rounded to about 100 m |
+    | alphacephei.com | nothing: the wake-word model is downloaded |
+
+    Links to Google Maps, YouTube, YouTube Music and Play open in their apps. "Traffic" hands Google Maps the car's last position as
+    the map's centre; Cockpit itself sends Google nothing and reads nothing back.
   - What leaves the unit: what the driver says to Meg's chat, with the facts it needs (what is playing, the screen's text when
     screen control is asked to act, a picture of the screen when needed, never of a blocked app); place searches; the position
     for routes and weather. Logs carry no hosts, addresses or keys.
+  - What is kept, in the app's private storage unless said (another app cannot read it; not encrypted by us):
+
+    | File | Holds | In "save a copy" | How to erase it |
+    | --- | --- | --- | --- |
+    | `trips.tsv`, `fuel.tsv`, `service.tsv` | drives, fill-ups, services | yes | in their screens |
+    | `meg-notes.tsv` | what the driver told Meg to remember | yes | Settings > Meg's notes, or "forget everything" |
+    | `meg-navigations.tsv` | places navigated to, with the time | yes | Settings > Maps > Recent places > Forget |
+    | `reminders.tsv` | each reminder's words and time; a said or missed one goes after a day | no | Settings > Meg's notes (one by one, or "Cancel all reminders"), or by voice |
+    | `drive-times.tsv` | the last 400 guided drives: start time, the router's time, the real time, time stood still. No places | no | Settings > Maps > Forget |
+    | `parked.txt` | where the car was last parked | no | replaced at the next stop |
+    | `trip-open.txt`, the recorded OBD sessions (newest 10), `last-crash.txt` | the drive under way, the adapter's readings, the last crash | no | replaced by newer ones |
+    | `opennav` preferences | Home, Work, 5 recent places, the destination under way and its stops (these two go when the drive ends) | Home, Work, recents | Home and Work on the map; recents in Settings > Maps > Recent places |
+    | `nav-route.json` | the whole route being driven: its line, turns, stops and destination, so a restart guides on without signal | no | goes when the drive ends; not used after 2 hours |
+    | MapLibre's map database | map tiles seen or kept, so roughly where the car has been; a kept area is named by its time only | no | Settings > Maps > Delete, for a kept area; its tiles may stay until MapLibre needs the room |
+    | `exports/` (the app's folder on shared storage) | trips the driver exported | - | a file manager |
+
+  - Notifications: car alerts, usual trips and due reminders show there, with their words, only when no Cockpit screen exists (else
+    Meg says them). A lock screen set to hide sensitive content shows the title alone ("Reminder"); one set to show everything
+    shows the words. The driver's own Android setting decides.
 * **targetSdk 30** is deliberate (Android 11 unit); it means fewer platform protections than a current target (no scoped
   `exported` enforcement, install-time Bluetooth permissions, implicit `PendingIntent` mutability). The manifest already sets
-  `exported` explicitly, and the code uses no `PendingIntent`. Raise it when the unit's Android version is known.
+  `exported` explicitly, and every `PendingIntent` of ours is immutable. Raise it when the unit's Android version is known.
 * **Signing.** A release is signed with a dedicated key kept outside the repository, passed through the environment
   (`tools/release.sh`, `tools/security/make-release-keystore.sh`). Without it the build falls back to the machine's *debug* key,
   which is shared with every debug-signed app built on this Mac; set `COCKPIT_REQUIRE_RELEASE_KEY=1` to refuse that.
