@@ -55,6 +55,8 @@ class CarWatchRemindersTest {
     private val data = CockpitData(false, MemoryTripStore())
     private var navSpeaking = false
     private var resumed: Long? = null
+    private var resumedSaid = 0L
+    private val kept = mutableListOf<Long>()
 
     private class Host : MegHost {
         override val inFront = false                       // YouTube Music in front
@@ -75,6 +77,8 @@ class CarWatchRemindersTest {
         override val datas = this@CarWatchRemindersTest.settings.map { data }
         override val odoKm: Int? = null
         override val resumedDriveMs get() = resumed
+        override val resumedBreakSaidMs get() = resumedSaid
+        override fun breakSaid(ms: Long) { kept += ms }
         override val navSpeaking get() = this@CarWatchRemindersTest.navSpeaking
     }
 
@@ -126,11 +130,21 @@ class CarWatchRemindersTest {
         assertEquals(1, over())
     }
 
+    @Test fun aBreakSaidBeforeARestartIsNotSaidAgainAndWhenSaidItIsKept() {
+        settings.value = settings.value.copy(speedReminderKmh = 0)
+        resumed = 2 * 3_600_000L + 5 * 60_000L; resumedSaid = 2 * 3_600_000L
+        start(); warm()
+        idle(30 * 60_000)
+        assertEquals("said at 2 h before the petrol stop", emptyList<String>(), mouth.said)
+        assertEquals("nothing new to keep", emptyList<Long>(), kept)
+    }
+
     @Test fun aDriveCutByARestartKeepsItsTimeForTheBreak() {
         settings.value = settings.value.copy(speedReminderKmh = 0)
         resumed = 115 * 60_000L
         start(); warm()
         idle(6 * 60_000)
         assertEquals(listOf("Two hours of driving. A chai stop would do you good."), mouth.said)
+        assertTrue("kept with the trip checkpoint: $kept", kept.single() >= 2 * 3_600_000L)
     }
 }

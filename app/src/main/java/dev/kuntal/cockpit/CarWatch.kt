@@ -101,6 +101,10 @@ interface CarFeed {
     val odoKm: Int?
     /** The drive a restart cut short ran this long (the trip checkpoint); null when none. */
     val resumedDriveMs: Long? get() = null
+    /** In that drive, the driving time at which the break line had been said (0: not). */
+    val resumedBreakSaidMs: Long get() = 0L
+    /** The break line was said at this driving time of the drive now (0: not, or a new drive): kept with the trip checkpoint. */
+    fun breakSaid(ms: Long) = Unit
     /** Cockpit's own navigation is saying a direction now. */
     val navSpeaking: Boolean get() = false
     /** Google Maps' next turn is close (its notification's distance): a turn is under way. */
@@ -139,7 +143,8 @@ class CarWatch(
      */
     private suspend fun reminders() {
         delay(MainActivity.MEG_START_DELAY_MS + FIRST_ALERT_AFTER_MS)
-        val rule = DriveReminders().apply { feed.resumedDriveMs?.let(::resume) }
+        val rule = DriveReminders().apply { feed.resumedDriveMs?.let { resume(it, feed.resumedBreakSaidMs) } }
+        var kept = feed.resumedBreakSaidMs           // what the checkpoint holds already
         var navAt = Long.MIN_VALUE / 2
         while (true) {
             val t = elapsed()
@@ -149,6 +154,7 @@ class CarWatch(
             val quiet = !voice.free || t - navAt < NAV_QUIET_MS || feed.turnNear
             rule.tick(t, kmh, s.speedReminderKmh, s.breakReminderH, quiet, s.speedUnit)
                 ?.takeIf { on }?.let { voice.alert(if (it is DriveReminder.Speed) SPEED_TITLE else BREAK_TITLE, it.says) }
+            if (rule.breakSaidAtMs != kept) { kept = rule.breakSaidAtMs; feed.breakSaid(kept) }      // a restart does not say it again
             delay(TICK_MS)
         }
     }

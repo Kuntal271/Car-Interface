@@ -304,6 +304,21 @@ class TripCheckpointTest {
         assertNull(TripCheckpointStore.decode(TripCheckpointStore.encode(c).replace("12.5", "-1").lines()))
     }
 
+    /** Backlog 7: the driving time at which the break line was said goes with the open drive through a restart. */
+    @Test fun theBreakSaidGoesWithTheDriveThroughARestart() = drive {
+        val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 60.0 }))
+        pass(12 * 60_000L)
+        first.hub.breakSaidMs = 7_200_000L; pass(1_000)
+        first.kill()
+        jump = 3 * 60_000L                                                     // a petrol stop
+        val second = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 60.0 }))
+        pass(5_000)
+        assertEquals(7_200_000L, second.hub.resumedBreakSaidMs)
+        assertTrue("and the drive's own time: ${second.hub.resumedDriveMs}", (second.hub.resumedDriveMs ?: 0) >= 11 * 60_000L)
+        assertEquals("an older file without the row reads as not said", 0L,
+            TripCheckpointStore.decode(TripCheckpointStore.encode(TripCheckpointStore(openFile).read()!!.copy(breakSaidMs = 0)).lines())!!.breakSaidMs)
+    }
+
     // ---- the architect's review of parking (docs/teams/plans/review-car-guard.md on claude/team-arch) ----
     /** The unit loses power with the ignition: the trip is closed at the next start, from its checkpoint. */
     @Test fun aTripClosedAtTheNextStartDoesNotLeaveTheSpotOfTheTripBefore() = drive {
