@@ -38,6 +38,17 @@ class WakeTrimTest {
         }
     }
 
+    /** All 28 real calls of the bench over loud noise (3 dB), as the service wrote them: how many would be taken for a mistake. */
+    @Test fun fewRealCallsInLoudNoiseAreDropped() {
+        val heard = """Hey Meg, Volume 12.|Payback, Volume 12.|Hay Mac, Volume 12.|Handmaid, Volume 12.|Hey Meg, navigate to Indira Nagar.
+            |Theme and narration to Indira Maru.|Hey Meg, गाना बदलो।|Hey, Meg. Come on, buddy.|Hey Meg, गाना बदलो।|Hey man, गाना बदलो।|Hey Meg, राहुल को call करो।
+            |Hey man, राहुल को बुलाओ।|Hey Meg, राहुल को call करो।|Okay, मैं राहुल को call करूँ।|Hey, Meg, next song.|Hey, Mac. Next song.|Hey, Meg, next song.
+            |Hey, Meg, next song.|Hey Mike, play Kesariya.|Hey, Mac, play G Sania.|Hey, mate, play Kesariya.|Hey, Mike, play Kiseria.|Hey Meg, घर ले चलो।
+            |Hey Mac, घर ले चलो।|Hey Mink, ghar le chalo.|कि मैं घर ले चलूँ।|Hey, Mac, stop navigation.|Hey Mac, stop navigation.""".split('|').map { it.trim() }
+        assertEquals(28, heard.size)
+        assertEquals(listOf("Theme and narration to Indira Maru.", "Okay, मैं राहुल को call करूँ।", "कि मैं घर ले चलूँ।"), heard.filterNot(WakeTrim::wasCalled))
+    }
+
     @Test fun nothingButThePhraseLeavesNothing() = assertEquals("", WakeTrim.strip("Hey Meg."))
 
     @Test fun aSentenceWithoutThePhraseIsLeftAlone() {

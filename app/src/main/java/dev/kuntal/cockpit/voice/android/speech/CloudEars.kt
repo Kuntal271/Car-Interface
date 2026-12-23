@@ -62,9 +62,6 @@ class CloudEars(
             scribe.cancel()
         }
 
-        /** Runs [f] on the main thread unless the listen was stopped meanwhile. */
-        private fun tell(f: () -> Unit) = post(Runnable { if (on) f() })
-
         /** The last word of this listen: the microphone closes first, so whoever listens next can have it. */
         private fun finish(f: () -> Unit): Int? {
             mic?.close()
@@ -145,7 +142,7 @@ class CloudEars(
         private fun show(text: String) {
             if (text.isBlank() || text == shown) return
             shown = text
-            tell { calls.partial(text) }
+            post(Runnable { if (on) calls.partial(text) })
         }
 
         private fun record(mic: Mic, take: Take) {
