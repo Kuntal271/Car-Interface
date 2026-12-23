@@ -72,6 +72,19 @@ class MegRemindersTest {
         book.add(System.currentTimeMillis() - agoMs, r.text, r.lang)
     }
 
+    /** A full or broken disk: she says nothing is set, so nothing may be in the list either, nor be said later. */
+    @Test fun aReminderThatCouldNotBeSavedIsNotKept() {
+        val inTheWay = java.io.File(app.filesDir, "reminders.tsv.tmp/x").apply { mkdirs() }
+        try {
+            assertFalse(book.add(System.currentTimeMillis() + 60_000, "call Rahul", Lang.En))
+            assertEquals(emptyList<String?>(), book.all().map { it.text })
+        } finally {
+            inTheWay.parentFile!!.deleteRecursively()
+        }
+        assertTrue(book.add(System.currentTimeMillis() + 60_000, "call Rahul", Lang.En))
+        assertEquals(1, book.all().size)
+    }
+
     @Test fun setThenSaidWhenDueThenSnoozed() {
         val s = say("remind me in 20 minutes to call Rahul")
         assertTrue(s, s.startsWith("In 20 minutes, at "))
