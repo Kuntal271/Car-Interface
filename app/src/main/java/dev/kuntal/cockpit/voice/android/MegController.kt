@@ -113,6 +113,8 @@ interface MegHost : MegCarHost {
     val reversing: Boolean get() = false
     /** The newest fill-up's (true) or trip's id in the cockpit's logs, or null: "delete my last trip" asks about that one. */
     val lastRecord: ((Boolean) -> Long?)? get() = null
+    /** "Keep this area" (backlog 17): the question for the map on screen, or why not; null where there is no map engine. */
+    val keepArea: (() -> dev.kuntal.cockpit.data.KeepAsk?)? get() = null
 }
 
 /**

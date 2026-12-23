@@ -45,10 +45,10 @@ class PrefRulesTest {
         assertFalse(cmd("don't switch to fahrenheit") is MegCommand.SetPref)
     }
 
-    @Test fun aHiddenSettingIsNotChanged() {
-        // Settings > Driving's speed and break reminders are not in this build yet (Built.DRIVING): no switch that does nothing
-        assertFalse(cmd("turn off the break reminder") is MegCommand.SetPref)
-        assertFalse(cmd("speed reminder at 80") is MegCommand.SetPref)
+    @Test fun aBuiltSettingIsChanged() {
+        // Settings > Driving's speed and break reminders are in the build since backlog 7 (Built.DRIVING): said, they are set
+        assertEquals(MegCommand.SetPref("breakReminder", "0"), cmd("turn off the break reminder"))
+        assertEquals(MegCommand.SetPref("speedReminder", "80"), cmd("speed reminder at 80"))
     }
 
     @Test fun homeSaidAnyWay() {

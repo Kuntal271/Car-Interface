@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.CockpitData
+import dev.kuntal.cockpit.data.DriveReminders
 import dev.kuntal.cockpit.data.FileFuelLog
 import dev.kuntal.cockpit.data.FileParkedStore
 import dev.kuntal.cockpit.data.Parking
@@ -112,9 +113,14 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         override val data get() = dataFor(settings.demoData)
         override val datas = this@CockpitCore.settings.flow.map { it.demoData }.distinctUntilChanged().map { dataFor(it) }
         override val odoKm get() = this@CockpitCore.odoKm
+        override val resumedDriveMs get() = hub.resumedDriveMs
+        override val navSpeaking get() = dev.kuntal.cockpit.source.CockpitAudio.of(app).playing == dev.kuntal.cockpit.data.Voice.Nav
+        override val turnNear get() = DriveReminders.nearTurn(dev.kuntal.cockpit.source.NavWatch.guide.value?.distance)
     }, MegOrNotice(app, Meg::current))
 
     init { scope.launch(io) { trips.all() } }      // parse the history once, off the UI thread
+
+    init { dev.kuntal.cockpit.source.OfflineMaps.install(app) }      // kept map areas can be listed before the map is shown
 
     private val locating = kotlinx.coroutines.flow.MutableStateFlow(false)
 

@@ -165,6 +165,8 @@ data class PlanContext(
     val lastRecord: (fill: Boolean) -> Long? = { null },
     /** The reminders kept now, said ones included (for "10 minute baad phir"). */
     val reminders: () -> List<Reminder> = { emptyList() },
+    /** "Keep this area": the question for the map's area on screen, or why not; null where there is no map engine (backlog 17). */
+    val keepArea: () -> dev.kuntal.cockpit.data.KeepAsk? = { null },
 )
 
 const val MAX_VOLUME_DEFAULT = 30

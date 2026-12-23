@@ -90,7 +90,7 @@ enum class SettingsPage(val label: String, val icon: Ic) {
     Ready("Ready to drive", Ic.Check),
     Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Wake("Wake phrases", Ic.Bell), Screen("Screen control", Ic.Grid),
     Notes("Meg's notes", Ic.Chat), Driving("Driving", Ic.Gauge),
-    Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car),
+    Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car), Maps("Offline maps", Ic.Storage),
     About("About", Ic.Flag),
     ;
 
@@ -106,7 +106,7 @@ enum class SettingsPage(val label: String, val icon: Ic) {
         /** The page Meg opens by its spoken key (voice/core SettingsPhrases: "display", "wake", "meg"...), or null. */
         fun byKey(key: String): SettingsPage? = when (key) {
             "ready" -> Ready; "display" -> Display; "home" -> Home; "meg" -> Meg; "wake" -> Wake; "screen" -> Screen; "notes" -> Notes; "driving" -> Driving
-            "connections" -> Connections; "vehicle" -> Vehicle; "about" -> About; else -> null
+            "connections" -> Connections; "vehicle" -> Vehicle; "maps" -> Maps; "about" -> About; else -> null
         }
     }
 }
@@ -155,6 +155,7 @@ private fun PageBody(page: SettingsPage, settings: Settings, link: Link, onChang
         SettingsPage.Driving -> DrivingPage(settings, onChange)
         SettingsPage.Connections -> ConnectionsPage(settings, link, onChange)
         SettingsPage.Vehicle -> VehiclePage(settings, onChange)
+        SettingsPage.Maps -> OfflineMapsPage()
         SettingsPage.About -> AboutPage(settings, onChange)
     }
 }

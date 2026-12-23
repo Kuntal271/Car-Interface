@@ -22,8 +22,9 @@ class PrefFormsTest {
         assertTrue(ActForms.ALL.first { it.key == "setting" }.note.contains("engine sound"))
     }
 
-    @Test fun hiddenRowsAreNotOffered() {
-        assertTrue(PrefForms.note, "break reminder" !in PrefForms.note && "speed reminder" !in PrefForms.note)
+    /** Backlog 7 built the speed and break reminders (Built.DRIVING): their rows are offered now, as every built row is. */
+    @Test fun builtRowsAreOffered() {
+        assertTrue(PrefForms.note, "break reminder" in PrefForms.note && "speed reminder" in PrefForms.note)
     }
 
     /** Every fixed choice of every form, split at "|", lands on its own form: what the model is told, she does. */

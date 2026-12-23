@@ -13,6 +13,7 @@ class CockpitReplies(private val lang: Lang) {
     fun say(act: CockpitAct, did: CockpitDid): String = when {
         act is CockpitAct.DeleteRecord -> RecordReplies(lang).say(act.fill, did)
         act is CockpitAct.Traffic -> TrafficReplies(lang).say(act.on, did)
+        act == CockpitAct.KeepArea -> OfflineReplies(lang).said(did)
         else -> when (did) {
             is CockpitDid.Done -> done(act, did.value)
             CockpitDid.Already -> already(act)
@@ -86,8 +87,6 @@ class CockpitReplies(private val lang: Lang) {
     }
 
     private fun notHere(act: CockpitAct): String = when (act) {
-        CockpitAct.KeepArea -> t("Saving a map area for no signal isn't ready yet; the map keeps the places you've driven through.",
-            "Map ka area save karna abhi taiyaar nahi hai; jahan se guzre ho woh map rakhta hai.")
         is CockpitAct.DriveView -> t("That view needs the car's data, which this version doesn't read; the map and music are on the split screen.",
             "Us view ko gaadi ka data chahiye, jo is version mein nahi hai; map aur music split screen pe hain.")
         is CockpitAct.Camera -> t("There's no ${if (act.what == "dashcam") "dash cam" else "camera"} app on this unit; " +
