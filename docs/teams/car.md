@@ -177,3 +177,19 @@ Touched outside my area: `CockpitApp.kt` (one line: Home's Last trip tile gets t
 
 Not verified: the 12 h times on a real unit's Trips screen (the chart's axis labels are 50 dp wide; "12:40" fits in the test,
 not looked at on screen). The 2 s window was chosen, not measured on a forecourt.
+
+## Parking review, service words, the stop fix, Lite's idling (b206add and after)
+
+| What was wrong | Fix | Test |
+|---|---|---|
+| "Remember I parked on level 3", said on getting out, lost to the spot (stamped at the save, minutes later) | the spot is stamped with the trip's end (`Parking.saved`) | `CarDailyTest.theLevelSaidOnGettingOutIsStillTold` (architect) |
+| "0 metres from here" after walking away: lastKnown() gave the spot itself | `ParkingHost.of` uses a fix no older than 2 min | `CarDailyTest.howFarIsFromWhereTheyAreNow` (architect, wired through `ParkingHost.of`) |
+| A trip closed at the next start (power cut) left the spot of the drive before | restore() calls `onTripSaved`; a save over 15 min after the end ignores the fix and clears the spot | `TripCheckpointTest.aTripClosedAtTheNextStartDoesNotLeaveTheSpotOfTheTripBefore` (architect) |
+| "Forget where I parked" with no screen said it was forgotten | through `withHost`: she says the app is closed | `CarDailyTest.forgottenIsOnlySaidWhenItIs` (architect) |
+| "The oil change wasn't done last week" recorded one | wasn/weren/isn/hasn/haven/hadn/never refuse it | `ServiceWordsFindingsTest` (qa-monkey) |
+| "Done on 5 March 2024" stored as 2026; "done in 2024" as today | the year said is kept; a year alone is asked about | `ServiceWordsFindingsTest`, `ServiceDateTalkTest` |
+| "Insurance renewed for one year" was asked about as a date | a length of cover is no date: noted today | `ServiceDateTalkTest` |
+| With an OBD adapter nothing held the GPS, so the spot was mostly missing | `StopFix`: a trip open and the car standing, the GPS is held up to 60 s for one fix (≤ 10 s old), kept until it moves | `StopFixTest` |
+| Lite lost up to 20 points for idling it cannot know about (no rpm) | a trip with no rpm at all counts no idling | `LiteIdleScoreTest` |
+
+Not verified: the stop fix on a unit (time to a fix in a car park, the hold's battery cost); the CockpitCore wiring of it is not under a test.
