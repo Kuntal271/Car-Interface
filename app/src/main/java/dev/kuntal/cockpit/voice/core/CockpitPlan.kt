@@ -5,7 +5,10 @@ internal object CockpitPlan {
     fun act(cmd: MegCommand.Cockpit, ctx: PlanContext): Outcome {
         val r = Replies(ctx.lang)
         if (!cmd.act.asksFirst || cmd.confirmed) return Outcome.Done(listOf(Effect.Cockpit(cmd.act)), "")
-        return Outcome.Ask(CockpitReplies(ctx.lang).ask(cmd.act), r.hintYesNo(), Question.Confirm(cmd.copy(confirmed = true), "Delete", "Keep it"))
+        // The yes deletes the record she asked about, by its id, not whatever is newest by then (team meg)
+        val fill = cmd.act == CockpitAct.DeleteLastFill
+        val yes = ctx.lastRecord(fill)?.let { cmd.copy(act = CockpitAct.DeleteRecord(fill, it), confirmed = true) } ?: cmd.copy(confirmed = true)
+        return Outcome.Ask(CockpitReplies(ctx.lang).ask(cmd.act), r.hintYesNo(), Question.Confirm(yes, "Delete", "Keep it"))
     }
 
     /**

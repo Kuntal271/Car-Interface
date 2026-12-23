@@ -106,7 +106,10 @@ internal object Compound {
 
     /** What an answered question leads to, followed by the rest of the request it was part of. */
     fun then(first: Outcome, after: List<MegCommand>, ctx: PlanContext): Outcome {
-        if (after.isEmpty() || first !is Outcome.Done) return first
+        if (after.isEmpty()) return first
+        // Asked again, or asked the next thing ("mobile or office?"): the rest of the request waits with the new question.
+        if (first is Outcome.Ask) return first.copy(after = first.after + after)
+        if (first !is Outcome.Done) return first
         val rest = multi(after, ctx.copy(nav = first.nav ?: ctx.nav))
         return when (rest) {
             is Outcome.Done -> Outcome.Done(

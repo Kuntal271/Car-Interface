@@ -59,7 +59,7 @@ data class VoiceStatus(val picked: String, val hasKey: Boolean, val failure: Str
         return when {
             name == null -> "Speaking with the phone's own voice"
             failure != null && keyRefused(failure) -> "Phone voice for now: ${why(failure)}"
-            !hasKey -> "Phone voice: this build has no ElevenLabs key (ELEVENLABS_API_KEY in .env)"
+            !hasKey -> "Phone voice: Meg's own voice isn't in this version"
             failure != null -> "Last reply used the phone voice: ${why(failure)}"
             else -> "Speaking as $name (ElevenLabs)"
         }
@@ -68,7 +68,7 @@ data class VoiceStatus(val picked: String, val hasKey: Boolean, val failure: Str
     companion object {
         /** A failure as CloudSpeech reports it ("http 401", "SocketTimeoutException"...), in words. */
         fun why(reason: String): String = when {
-            reason == "http 401" || reason == "http 403" -> "ElevenLabs refused the key. Put a new one in .env and rebuild"
+            reason == "http 401" || reason == "http 403" -> "ElevenLabs refused this version's key"
             reason == "http 402" || reason == "http 429" -> "ElevenLabs credits or rate limit used up"
             reason.startsWith("http") -> "ElevenLabs answered $reason"
             "Timeout" in reason -> "ElevenLabs was too slow to answer"

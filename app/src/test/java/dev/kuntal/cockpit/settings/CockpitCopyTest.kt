@@ -82,7 +82,53 @@ class CockpitCopyTest {
         assertEquals("", after.btAddress)
         assertEquals(ThemeId.Midnight, after.theme)
         val unit = CopyMerge.settings(Settings(), phone.toMap())
-        assertEquals("AA:BB:CC:DD:EE:FF", unit.btAddress)
+        assertEquals("the adapter belongs to the install it was paired on", "", unit.btAddress)
+    }
+
+    /** The head unit on its own adapter, before any copy: Bluetooth OBD, recording on, no demo data, one app blocked. */
+    private fun unitOnItsAdapter() = Settings(
+        source = SourceKind.ObdBluetooth, btAddress = "11:22:33:44:55:66", btName = "Vgate", tcpHost = "192.168.0.10", tcpPort = 35001,
+        recordSessions = true, demoData = false, screenBlocked = setOf("com.bank.unit"), screenSeeded = true,
+    ).sanitized()
+
+    private fun assertStillOnItsAdapter(what: String, after: Settings) {
+        val before = unitOnItsAdapter()
+        assertEquals("$what: source", SourceKind.ObdBluetooth, after.source)
+        assertEquals("$what: adapter", "11:22:33:44:55:66" to "Vgate", after.btAddress to after.btName)
+        assertEquals("$what: Wi-Fi adapter", before.tcpHost to before.tcpPort, after.tcpHost to after.tcpPort)
+        assertEquals("$what: last adapter", before.lastObd, after.lastObd)
+        assertEquals("$what: recording", true, after.recordSessions)
+        assertEquals("$what: demo data", false, after.demoData)
+        assertEquals("$what: car data", true, after.carData)
+    }
+
+    /** A copy from the S24's demo (simulator, demo data) and one from Lite, brought into the unit through the app's own stores. */
+    @Test fun aDemoCopyAndALiteCopyLeaveTheUnitOnItsOwnAdapterAndJoinTheBlockedApps() {
+        val demo = Settings(source = SourceKind.Simulator, demoData = true, recordSessions = false, theme = ThemeId.Midnight,
+            btAddress = "AA:AA:AA:AA:AA:AA", screenBlocked = setOf("com.bank.phone"), screenSeeded = false).sanitized()
+        val lite = Settings(carData = false, theme = ThemeId.Midnight, screenBlocked = setOf("com.wallet.lite")).sanitized()
+        for ((what, from) in listOf("demo" to demo, "lite" to lite)) {
+            SettingsStore.get(app).update { unitOnItsAdapter() }
+            // the demo's history is never in its file (a simulated drive is not recorded): it comes with demo data switched on
+            val text = CopyFormat.write("x", linkedMapOf("settings" to from.toMap().map { (k, v) -> "$k\t$v" }))
+            val added = CockpitCopyIo.bringIn(app, CopyFormat.read(text.length.toLong()) { text } as CopyFormat.Read.Ok)
+            val after = SettingsStore.get(app).flow.value
+            assertStillOnItsAdapter(what, after)
+            assertEquals("$what: no invented drives", 0, added.trips)
+            assertTrue("$what: no demo trip", CockpitCore.get(app).trips.all().none { it.demo })
+            assertEquals("$what: the copy's look comes in", ThemeId.Midnight, after.theme)
+            assertEquals("$what: blocked apps joined", unitOnItsAdapter().screenBlocked + from.screenBlocked, after.screenBlocked)
+            assertEquals("$what: first-run seed kept", true, after.screenSeeded)
+        }
+    }
+
+    @Test fun theUnitsCopyNeverPutsThePhoneOnItsAdapter() {
+        val phone = Settings(source = SourceKind.Simulator, demoData = true).sanitized()
+        val after = CopyMerge.settings(phone, unitOnItsAdapter().toMap())
+        assertEquals(SourceKind.Simulator, after.source)
+        assertEquals("", after.btAddress)
+        assertEquals(true, after.demoData)
+        assertEquals(false, after.recordSessions)
     }
 
     // ---- the whole way, through the app's own stores ---------------------------------------------------------------------------

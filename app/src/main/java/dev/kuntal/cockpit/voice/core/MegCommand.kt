@@ -34,6 +34,16 @@ sealed interface MegCommand {
             const val MAX = Int.MAX_VALUE
             /** Half the unit's own scale, worked out by the planner. */
             const val HALF = Int.MAX_VALUE - 1
+            private const val PERCENT = Int.MAX_VALUE - 1_000
+            private const val HUNDRED = 100
+            /** [p] percent of the unit's own scale, worked out by the planner as [HALF] is. */
+            fun percent(p: Int): Int = PERCENT + p.coerceIn(0, HUNDRED)
+            /** [level] on a scale that ends at [max]. */
+            fun onScale(level: Int, max: Int): Int = when (level) {
+                HALF -> max / 2
+                in PERCENT..PERCENT + HUNDRED -> max * (level - PERCENT) / HUNDRED
+                else -> level.coerceIn(0, max)
+            }
         }
     }
     /** Mute ([on]) or unmute: unmuting brings back the level from before the mute, not a guess. */
@@ -85,10 +95,12 @@ sealed interface MegCommand {
     /** "Brightness 40", "zoom in", "export my trips": the cockpit's own controls; [confirmed] once the driver said yes to one that needs it. */
     data class Cockpit(val act: CockpitAct, val confirmed: Boolean = false) : MegCommand
     /** "Close YouTube", "close this app", "go back". */
-    data class Close(val what: CloseWhat) : MegCommand
+    data class Close(val what: CloseWhat, val fromChat: Boolean = false) : MegCommand
     // ---- every setting and Home's layout by voice (team meg, PrefTalk.kt / HomeTalk.kt) ----
     /** A setting of [PrefTable] ([key]) set to its option [option] ("switch to miles", "chat band karo"). */
-    data class SetPref(val key: String, val option: String) : MegCommand
+    data class SetPref(val key: String, val option: String, val fromChat: Boolean = false) : MegCommand
+    /** "Raise the redline a bit", "engine sound thoda kam karo": the setting [key] [by] steps up (+) or down (-) from where it is. */
+    data class StepPref(val key: String, val by: Int) : MegCommand
     /** "What is the clock set to", "is chat on": the setting [key] as it is now. */
     data class AskPref(val key: String) : MegCommand
     /** Home's layout: put [what] on Home, take it off, put [with] in its place, or back to the original ([HomeOp]). */
@@ -120,6 +132,8 @@ sealed interface MegCommand {
     /** "What's your name?": she says she is Meg. */
     data object Identity : MegCommand
     data object Cancel : MegCommand
+    /** "Say that again", "phir se bolo": her last words again, word for word, without running anything twice (MegController). */
+    data object SayAgain : MegCommand
     data object Yes : MegCommand
     data object No : MegCommand
     /** An answer to a choice: [index] is 0-based. */

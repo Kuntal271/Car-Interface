@@ -19,8 +19,6 @@ class SongStart(
     /** Whether music is playing now, from any app. */
     private val sound: () -> Boolean = { musicOn(ctx) },
 ) {
-    private var run = 0                 // bumped by a new song and by [cancel]: the older one's watch ends
-
     /**
      * Starts [query] in [pkg], and calls [back] once it plays. Without the right to come back by itself (UiStarts.fromBehind) Cockpit
      * stays behind until the driver opens it; the shell then offers that access, once.
@@ -30,16 +28,16 @@ class SongStart(
         val before = sound()
         val h = launcher.playFromSearch(query, pkg)
         if (h != Handoff.Done) return h
-        if (UiStarts.fromBehind(ctx)) watch(SongWatch(before), SystemClock.uptimeMillis(), run, back) else UiStarts.blocked.value = true
+        if (UiStarts.fromBehind(ctx)) watch(SongWatch(before), SystemClock.uptimeMillis(), ComeBack.start(), back) else UiStarts.blocked.value = true
         return h
     }
 
     /** The driver asked for something else on the screen: Cockpit does not come back over it. */
-    fun cancel() { run++ }
+    fun cancel() = ComeBack.cancel()
 
-    private fun watch(song: SongWatch, start: Long, mine: Int, back: () -> Unit) {
+    private fun watch(song: SongWatch, start: Long, mine: () -> Boolean, back: () -> Unit) {
         main.postDelayed({
-            if (mine == run) when (song.at(SystemClock.uptimeMillis() - start, sound())) {
+            if (mine()) when (song.at(SystemClock.uptimeMillis() - start, sound())) {
                 SongWatch.Step.Wait -> watch(song, start, mine, back)
                 SongWatch.Step.ComeBack -> back()
                 SongWatch.Step.GiveUp -> Unit

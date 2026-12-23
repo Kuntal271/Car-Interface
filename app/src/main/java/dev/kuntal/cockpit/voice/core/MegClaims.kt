@@ -57,7 +57,8 @@ object MegClaims {
     private val SPARK = Regex("""about (.+?)\. Never use this""")
     private val JOKE_WORDS = Regex("""\b(joke|jokes|pun|one-liner|punchline)\b""")
 
-    private const val HI_DO = "(kar|daal|dal|laga|chala|chalu|set|band|bhej|dhoond|dhoondh|dhundh|baja|khol|rakh|shuru|hata|badal|badha|ghata)"
+    private const val HI_DO = "(delete kar|export kar|kar|daal|dal|laga|chala|chalu|set|band|bhej|dhoond|dhoondh|dhundh|baja|khol|rakh" +
+        "|shuru|hata|badal|badha|ghata)"
 
     /** First-person claims of an action, English and Hinglish ([claims]). */
     private val CLAIMS = listOf(
@@ -86,6 +87,8 @@ object MegClaims {
         Regex("""(?<!baat )\b$HI_DO\s?(rahi|raha|deti|deta|leti|leta|ti|ta|chuki|chuka)\s(hoon|hu|hun)\b""", RegexOption.IGNORE_CASE),
         Regex("""\b$HI_DO\s?(dungi|dunga|lungi|lunga|doongi|doonga)\b""", RegexOption.IGNORE_CASE),
         Regex("""(^|[.!?,]\s*)$HI_DO\s?(diya|di|dia|liya|li)\b|\bmaine\b[^.!?]{0,40}\b(diya|di|dia|liya|li)\b""", RegexOption.IGNORE_CASE),
+        // "Trip delete kar diya hai": with "hai" only for deeds of the cockpit's ("traffic ne pareshaan kar diya hai" is no claim).
+        Regex("""\b(delete|export|close|band|set|dim|zoom|hata)\s(kar\s)?(diya|di|dia)\shai\b""", RegexOption.IGNORE_CASE),
         // "Gaana laga diya!": given at the end of a sentence it is her deed ("liya", taken, is left out: "hostage kar liya").
         Regex("""\b$HI_DO\s?(diya|di|dia)\s*($|[!.])""", RegexOption.IGNORE_CASE),
     )

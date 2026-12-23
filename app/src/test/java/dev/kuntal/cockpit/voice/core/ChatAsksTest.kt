@@ -54,6 +54,13 @@ class ChatAsksTest {
         assertTrue("a contact by name is the driver's own phone book", !(ActForms.parse(listOf("call Rahul")).single() as MegCommand.Call).fromChat)
     }
 
+    @Test fun `closing every app is asked about from the chat, closing one stays quick`() {
+        val all = fromModel("close everything")
+        assertEquals("Close every app, Maps too?", (all as Outcome.Ask).says)
+        assertTrue(fromModel("close youtube") !is Outcome.Ask)
+        assertTrue("the driver's own words", fromDriver("sab band karo") !is Outcome.Ask)
+    }
+
     @Test fun `in a row of commands, the ones before go ahead and the call waits for the yes`() {
         val cmds = ActForms.parse(listOf("volume 12", "call +1 900 555 0199"))
         val out = Planner.plan(MegCommand.Multi(cmds), ctx)

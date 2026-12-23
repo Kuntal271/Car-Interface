@@ -43,6 +43,16 @@ object SpeedPick {
         return SpeedRead(null, SpeedSource.NONE)
     }
 
+    /** Under this the car stands: a parked GPS reads 1 to 3 km/h, which the map shows as 0. */
+    const val STILL_KMH = 3.0
+
+    /**
+     * The speed the map shows (team maps' item 3): the adapter's or the GPS's from [read], in km/h, never the simulator's (a made-up
+     * speed on a real map); a GPS standstill's jitter as 0. Null: a dash, never the last value (none fresh within [FRESH_MS]).
+     */
+    fun onMap(read: SpeedRead): Double? = read.kmh?.takeIf { read.source == SpeedSource.CAR || read.source == SpeedSource.GPS }
+        ?.let { if (it < STILL_KMH) 0.0 else it }
+
     private fun fresh(kmh: Double?, ageMs: Long?): Double? = sane(kmh)?.takeIf { ageMs != null && ageMs in 0..FRESH_MS }
 
     private fun sane(kmh: Double?): Double? = kmh?.takeIf { it.isFinite() && it >= 0.0 && it <= MAX_KMH }

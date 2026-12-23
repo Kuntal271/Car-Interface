@@ -40,13 +40,14 @@ import java.util.concurrent.TimeUnit
 class HomeCoverTest {
     private var ctl: ActivityController<ComponentActivity>? = null
     private val content = mutableStateOf(HomeContent.EMPTY)
+    private val vehicle = mutableStateOf(VehicleUiState())
 
     @Before fun setUp() {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         ComposeMain.unstick()
         ctl = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        ctl!!.get().setContent { DesignCanvas { HomeScreen(mutableStateOf(VehicleUiState()), content.value, {}) } }
+        ctl!!.get().setContent { DesignCanvas { HomeScreen(vehicle, content.value, {}) } }
         idle(500)
     }
 

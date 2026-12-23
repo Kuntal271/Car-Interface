@@ -223,9 +223,26 @@ private fun MediaScreen(
         val ytm by remember { derivedStateOf { st.value?.pkg == YTM } }
         if (music.installed && (ytm || demo)) OptionChip(46, 497, 140, "Video", Ic.Video, false, music.onShow, h = 36)
         else if (!music.installed && demo) OptionChip(46, 497, 290, "Get YouTube Music", Ic.Music, false, music.onGet, h = 36)
+        Thumbs(media, st)
         VolumeAndOptions(media, st, volume, eqPreset, onSound)
         // the demo plays invented tracks: a library row would start real music behind it
         RightPanel(media, st, music, demo, recent)
+    }
+}
+
+/**
+ * Thumbs up and down under the cover, beside Video, as Android Auto shows them: only while the player takes them for this song.
+ * Up is lit when the player says the song is liked, and a second tap takes the like off; down is the player's own dislike (YouTube
+ * Music then skips the song). What is lit is what the player reports, never a guess.
+ */
+@Composable
+private fun Thumbs(media: MediaSource, st: State<MediaState?>) {
+    val can by remember { derivedStateOf { st.value?.canLike == true } }
+    if (!can) return
+    val liked by remember { derivedStateOf { st.value?.liked == true } }
+    Box(Modifier.fillMaxSize()) {      // one node: both are placed absolutely on the canvas
+        OptionChip(196, 497, 64, "", Ic.ThumbUp, liked, { if (liked) media.unlike() else media.like(true) }, h = 36)
+        OptionChip(270, 497, 64, "", Ic.ThumbDown, false, { media.like(false) }, h = 36)
     }
 }
 
@@ -276,7 +293,11 @@ private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
         // a drag sends one seek once the finger rests, and a live stream takes none (MediaParts.kt)
         val bar = rememberSeekBar(media, st)
         SegSlider(360, 397, 292, 10, 40, frac = bar.frac, onFrac = bar.onFrac)
-        LiveTxt({ MediaFmt.clock(st.value?.positionSec ?: 0) }, 20, 24, p.text, Modifier.at(360, 413), cond, FontWeight.Medium, tnum = true)
+        // a live stream has no length: its "Live" on the right, and no "0:00" position on the left
+        LiveTxt(
+            { st.value?.takeIf { (it.track?.durationSec ?: 0) > 0 }?.let { MediaFmt.clock(it.positionSec) }.orEmpty() }, 20, 24, p.text,
+            Modifier.at(360, 413), cond, FontWeight.Medium, tnum = true,
+        )
         LiveTxt(       // elapsed / total, as on Home
             { st.value?.track?.durationSec?.takeIf { it > 0 }?.let(MediaFmt::clock) ?: "Live" }, 20, 24, p.text,
             Modifier.at(500, 413).width(152.dp), cond, FontWeight.Medium, TextAlign.End,

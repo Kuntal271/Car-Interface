@@ -85,7 +85,7 @@ class CarDailyTest {
     private val trips = MemoryTripStore()
 
     /** The cockpit's host: screens and volume as the shell does them; the car half is the app's own [CarHost]. */
-    private inner class Host(private val car: CarHost) : MegHost {
+    private open inner class Host(private val car: CarHost) : MegHost {
         val did = mutableListOf<String>()
         override fun openScreen(screen: String) { did += screen }
         override val volumeMax = 30
@@ -291,6 +291,24 @@ class CarDailyTest {
         val r = say("oil change done some time back")
         assertTrue("nothing recorded: ${service.all()}", service.all().isEmpty())
         assertTrue(r, r.contains("Service screen"))
+    }
+
+    // ---- where you parked (item 10) ----------------------------------------------------------------------------------------
+
+    @Test fun `where did I park after a trip ended, with no word said about parking, and forget it`() {
+        now = System.currentTimeMillis()                    // "25 minutes ago" is counted by the phone's own clock
+        device(demo = false)
+        val store = dev.kuntal.cockpit.data.MemoryParkedStore()
+        val spot = dev.kuntal.cockpit.data.LatLon(12.9716, 77.5946)
+        dev.kuntal.cockpit.data.Parking.tripEnded(store, spot, now - 25 * 60_000L)          // what the vehicle hub does when a trip is saved
+        val here = dev.kuntal.cockpit.data.LatLon(12.9740, 77.5946)                         // about 270 m north
+        val parking = dev.kuntal.cockpit.ParkingHost(store) { here }
+        meg.host = object : Host(CarHost(data, { live }, { canbox }, { now }, { zone })), dev.kuntal.cockpit.voice.core.ParkedHost by parking {}
+        val r = say("Hey Meg, where did I park?")
+        assertTrue(r, r.startsWith("You parked 25 minutes ago, 270 metres from here."))
+        say("forget where I parked")
+        assertNull(store.get())
+        assertTrue(say("where did I park").startsWith("You haven't told me where you parked"))
     }
 
     // ---- drives ---------------------------------------------------------------------------------------------------------

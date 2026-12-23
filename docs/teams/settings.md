@@ -284,3 +284,72 @@ there after the next start; a reload on maps' side would show it at once.
 
 Touched outside my area for this: `data/Trips.kt`, `data/FuelLog.kt`, `ui/screens/TripsScreen.kt`, `ui/screens/FuelPanel.kt` (the
 lead's assignment), new `data/StoreRules.kt`.
+
+## The copy keeps each install's own car, and item 20: Ready to drive
+
+**The copy (the PM's finding).** A copy from the S24's demo or from Lite put the head unit on "Simulator", with the demo's drives in
+its history. `CopyMerge.settings` now never takes, in either direction, what belongs to the install: `source`, `lastObd`, the
+adapter (`bt`, `btName`, `tcpHost`, `tcpPort`), `demoData`, `record` (sessions) and `screenSeeded` (`KEPT_KEYS`); `carData` was
+already the app's own. The demo's drives were never in its file (`VehicleRepository` writes no simulated drive): they came with
+`demoData=true`, which no longer travels. Screen control's blocked apps are joined (an app either side kept Meg out of stays out),
+never replaced. Tests (`settings/CockpitCopyTest`): `aDemoCopyAndALiteCopyLeaveTheUnitOnItsOwnAdapterAndJoinTheBlockedApps` (the
+whole way through `CockpitCopyIo.bringIn`), `theUnitsCopyNeverPutsThePhoneOnItsAdapter`; the Lite test now also checks that the unit
+takes no adapter from the phone.
+
+**Home, Work and recents at once.** The map's `NavStore` (source/OpenNav.kt, team maps' file, agreed with the lead) now watches its
+preferences: when a copy writes `nav.recents`, `nav.saved.home` or `nav.saved.work`, `OpenNav`'s recents and `SavedBook`'s Home and
+Work are read again on the spot (the listeners are held by the store: preferences hold them weakly). No restart, and a route started
+before (resumed after a restart) remembers into the fresh list, so it never writes the old recents back. Test:
+`settings/CopyPlacesNowTest`. The PM's `data/CopyFromPhoneTest` (docs/teams/findings/pm.md) is in as written, and green.
+
+**Ready to drive (backlog 20).** The first page in Settings' list. Settings still opens on Display: opening on this page broke a
+dozen tests of other teams that expect Display first (the daily shell, quick panel and notice tests), so that is the lead's call. One list
+(`data/ReadyToDrive.kt` for the words, `ReadyAccess.kt` for what Android says, `ui/screens/ReadyPage.kt`):
+
+| Row | OK when | Not OK says | The button |
+|---|---|---|---|
+| Microphone | RECORD_AUDIO | Meg can't hear you | Allow: Android's dialog |
+| Location (precise) | FINE | none: no position, routes or GPS speed; approximate only: the map can't follow the car | Allow / Make precise: the dialog |
+| Contacts and calls | READ_CONTACTS and CALL_PHONE | Meg can't call anyone by name | Allow: the dialog |
+| Music access | notification access | Meg can't see or control the players | Allow: Android's listener page |
+| Show over other apps | canDrawOverlays | a route Meg starts behind another app stays hidden | Allow: Android's overlay page |
+| "Hey Meg" model | the model is on the unit | can't wake her (37 MB, once); "downloading" while it is | Download: the wake word starts again |
+| Internet | a validated network | no chat, place search, routes or streaming | Wi-Fi: Android's page |
+
+A permission asked before (kept in the "ready" preferences) that Android would no longer explain is refused for good: the button
+says "App settings" and opens Cockpit's own page in Android's settings. A row this build cannot have (no notification listener in
+the plain demo; a permission the manifest does not declare) says so and has no button. Every row is read when the page opens and
+again each time the driver comes back to it; nothing is asked or opened by itself. Tests (`settings/ReadyPageTest`): the words and
+button of each state; the first row of the list, tapped, opens it, and with all 11 pages each row is still at least 56 high (62);
+opening asks nothing, Allow asks for the microphone, and the
+row reads OK after coming back with it allowed; approximate location is not OK and says why, then OK once precise; refused for good
+opens the app's own settings page and asks no dialog.
+
+System pages open through `AppStarts.start` (full screen), the first one the unit has.
+
+Touched outside my area: `source/OpenNav.kt` (the watch, 12 lines).
+
+### qa-monkey's round 3, breaks 17 and 18 (the copy)
+
+- **17, a copy into a full history (200 trips)** dropped one of the unit's own trips, counted 20 as added while nearly all went
+  again, and "added" 19 more the second time. `CopyMerge.trips` and `CopyMerge.fuel` now take only the room left (`MAX_TRIPS`
+  200, `MAX_FILLS` 500), newest first: a copy never pushes out the app's own records, and what is said to be added stays.
+- **18, a copy saved while a record is still being written lacked it.** `CockpitCopyIo.make` reads the live stores (what the
+  screens show) in each file's own line format, not the files.
+- Tests: their three, as written, in `settings/CopyFullHistoryTest` (their `MonkeyRound3Test` also holds media's two, so I took
+  only these). Also `HomeCoverTest.kt:49`: the lead's one-line lint fix (the state made outside `setContent`).
+
+### The first start: Home's setup line, and Ready to drive in both windows
+
+- **Home** shows one quiet line, "7 things to set up ›" with a small warning mark, in the free space of the Shortcuts line (after
+  its label, before "Edit Home ›" and its tap area) while the microphone or location is not OK. A tap opens Settings > Ready to
+  drive. It is read again each time Home comes to the front and is gone once both are allowed. `ui/screens/SetupLine.kt`; one call
+  in `CockpitApp` (Home's branch), left out of snapshots. The count is every row still to fix (`ReadyRows.open`).
+- **Ready to drive** now draws each row's mark next to its button, inside the card. It used to stick out past the card's right edge.
+  The lines were shortened so each one fits on one line.
+- Looked at in both windows, the head unit's 1280 x 800 and the S24's (w780dp-h360dp-land-xxhdpi, letterboxed), day and night, Home
+  and the page (`SetupLineTest` writes them to app/build/setup-shots). Tests (`settings/SetupLineTest`): the line in both windows
+  covers no other text and opens the page; it goes once both are allowed, also on coming back; in both windows, day and night, the
+  Allow of the microphone, location and contacts asks Android, and over other apps and Wi-Fi open their pages.
+
+Touched outside my area: `CockpitApp.kt` (the one call).

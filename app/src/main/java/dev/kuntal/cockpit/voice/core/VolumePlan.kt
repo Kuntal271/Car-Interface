@@ -10,7 +10,7 @@ import dev.kuntal.cockpit.data.ShellNav
 object VolumePlan {
     fun plan(cmd: MegCommand.Volume, ctx: PlanContext, r: Replies): Outcome {
         if (cmd.level != null) {
-            val v = if (cmd.level == MegCommand.Volume.HALF) ctx.volumeMax / 2 else cmd.level.coerceIn(0, ctx.volumeMax)
+            val v = MegCommand.Volume.onScale(cmd.level, ctx.volumeMax)
             return Outcome.Done(listOf(Effect.SetVolume(v)), if (v == 0) r.muted() else r.volume(v))
         }
         val now = ctx.volumeLevel ?: return Outcome.Done(listOf(Effect.StepVolume(cmd.step)), if (cmd.step > 0) r.louder() else r.quieter())

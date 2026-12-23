@@ -424,7 +424,8 @@ Settings pages and screen control stay in SettingsTalk.kt.
 - ActForms has `setting`, `setting_ask` and `home_layout`.
 
 **Settings pages:** "Meg's notes" opens the Notes page. In Cockpit Lite, "bluetooth settings" no longer opens a Connections page
-that is not there: she says so. The lead routes it to Android's own page (OpenSystem).
+that is not there: she says so. Android's Wi-Fi, Bluetooth and hotspot pages are the lead's (`CockpitAct.Radio`,
+`SystemSettings`); Meg has no OpenSystem of her own.
 
 **Lines in shared files:**
 - MegCommand: `SetPref`, `AskPref`, `EditHome`.
@@ -454,7 +455,17 @@ Left as they are, and pinned by tests:
   untested here.
 - Engine sound, standby and the performance overlay changing what the car or screen does follow from the stored setting, as from
   Settings' own controls.
-- `control-phrases.tsv` from qa-voice was not on its branch yet, so its "setting", "home" and trap lines were not run.
+- `control-phrases.tsv` (qa-voice) is merged. ControlPhrasesTest passes with it. "Night colours always / at sunset / when the
+  headlights are on / never", and "go dark when I turn the lights on", are now settings (`SetPref night`), so they are off
+  LEFT_TO_CHAT. "never X" picks a setting's Never choice.
+- The TSV's "setting" and "home" lines are not asserted by any test. Probed by hand: 26 of 69 "setting" lines and 10 of 19 "home"
+  lines land on a setting, screen control, the theme or Home. Misses go to the chat, and some go to the wrong command, for example:
+  - "show speed in miles" and "show temperature in fahrenheit";
+  - "turn on the simulator", "record the sessions", "open videos in a window";
+  - "wake up when I say hey girl";
+  - "remove the radio tile", "make the second shortcut phone";
+  - "home pe mileage tile lagao" became a song search;
+  - "turn off route suggestions" and "stop telling me car warnings" became Close.
 
 ## What is still weak
 
@@ -504,3 +515,44 @@ Left as they are, and pinned by tests:
   `ComposeMain.unstick()` in setUp instead; the ThreadLocal is not used on the main thread.
 - **Shell**: wire `MegHost.navigator` to the open map (`openMaps.value.nav`) when team maps lands.
 - **Lead**: re-measure the four new wake phrases on the 282 recorded clips before turning any on by default.
+
+## Company loop round 2: settings by meaning, "say that again", the health fixes
+
+**Settings and Home said any way** (`PrefRules.kt`, built from `PrefTable` as the lead's `WordRule` is):
+- A setting is named by all the words of one of its names, a choice by all the words of one of its phrases, and every other word must
+  be one that may stand beside them (verbs, "the", "ko", "karo", the setting's own `also`). A new setting gets its phrasings from its
+  table entry.
+- Numbers in words ("five thousand five hundred", "barah"), steps ("raise the redline a bit", "thoda kam": `StepPref`), "don't" and
+  "never" (off), a bare "turn on" (`onId`), and choices that name their setting alone only with a verb that sets ("use the simulator";
+  "show me miles" stays nothing).
+- New entries: session recording, the source's "back to the adapter" (Simulator off), and Settings > Driving's rows, each hidden
+  while `Built` hides its feature (now: louder with speed and start-up volume are shown; speed and break reminders and hearing are not).
+- Home: slots by place ("change the first tile to Last trip"), "swap A and B on Home", Hinglish with "home pe" first, "pehle jaisa".
+- `ControlPhrasesTest.moreAndMoreSettingsAreUnderstood`: 113 of the 114 setting and Home lines (seen and unseen) land; the count is
+  now held at 1. The one left: "don't wake up when I just say Meg" (the trailing "meg" is cut as a filler).
+- QA's pinned "Meg's chat off" / "Meg's voice Simran" / "Meg's voice phone kar do" now work; the asserts are flipped to QA's expected values.
+
+**"Say that again"** (PM item 4): `LastWords` remembers what her voice last said; repeated offline without running anything twice.
+
+**qa-monkey 12**: the confirm question carries the record's id (`CockpitAct.DeleteRecord`).
+
+**Health 2, 4, 5, 7 and qa-drive 20, 21, 23**: see the commits; the shell's halves (touch launches cancel `ComeBack`, the map's typed
+search during a call, the app asking for the microphone) are the lead's.
+
+### Round 4 of qa-voice (8dbec98)
+- On the second unseen set (`control-phrases-unseen-2.tsv`), by the grammar alone: 84 of 100 controls are right, up from 35. All
+  35 settings and 15 Home lines land. 1 trap of 50 is taken, and it is not hers ("bandh aankhein sunao" is closed by ClosePhrases).
+  The 15 left are back, brightness and close phrasings in the cockpit's phrase books.
+- `Remarks`: a cockpit control with a remark around it ("it's glaring dim the display", "i pressed the wrong thing go back"). After
+  two or more words of remark it must start with a command verb, it may end with one more word ("ab", "please"), and never in a
+  question or a "don't".
+- v50: `PrefAsks` (in ChatAsks): she asks first before the model changes her chat, voice, hearing, wake phrases or the data source.
+  The driver's own words for that setting need no question.
+- v51, v53: "midnight look laga do" sets the theme; Home takes "X ki jagah Y", "wala tile", "default home layout", "get X off my home
+  screen", and a verbless "drive score on home" (only for Home's own items).
+- v52: the model's "setting" form is written from the table (`PrefForms`); only phrases that parse back to the same choice are
+  listed, and `PrefFormsTest` checks every alternative of every form.
+
+### Still weak
+- "Spoken alerts is now off": her setting sentences use "is" for plural names.
+- Nothing of this has run on the unit.

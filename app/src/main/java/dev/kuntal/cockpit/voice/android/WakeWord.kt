@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import dev.kuntal.cockpit.SettingsStore
+import dev.kuntal.cockpit.voice.android.speech.MicBaton
 import dev.kuntal.cockpit.voice.core.WakeCheck
 import dev.kuntal.cockpit.voice.core.WakePhrase
 import dev.kuntal.cockpit.voice.core.WakeRetry
@@ -133,7 +134,13 @@ class WakeWord(
                 val rate = WakeMic.SAMPLE_RATE.toFloat()
                 reuse(m, grammar) ?: WakeRecognizers(quick = Recognizer(m, rate, grammar), full = Recognizer(m, rate), grammar = grammar)
             },
-            onHit = { main.post { if (g == generation) { pause(); onWake() } } },
+            // Whatever the turn did not take of the microphone is let go: she may not listen at all (a call), or with the phone's recogniser.
+            onHit = {
+                main.post {
+                    if (g == generation) { pause(); onWake() }
+                    MicBaton.drop()
+                }
+            },
             onHealthy = { main.post { if (g == generation) failures = 0 } },
             onError = { status -> main.post { if (g == generation) { onStatus(status); drop(); retryLater() } } },
             onExit = { r -> giveBack(m, r) },
