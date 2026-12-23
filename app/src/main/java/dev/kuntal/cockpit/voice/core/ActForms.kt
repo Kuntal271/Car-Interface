@@ -84,6 +84,8 @@ object ActForms {
         ActForm("mileage", "what is my mileage", "what is my mileage"),
         ActForm("service", "when is my next service", "when is my next service"),
         ActForm("drive", "how was my driving", "how was my driving"),
+        ActForm("last_drive", "how long was my last drive | how long was my drive to <home|work> | from <home|work>", "how long was my drive to work",
+            "the latest trip with that end, from the trip log"),
         ActForm("reset_trip", "reset the trip meter", "reset the trip meter", "asks the driver to confirm first"),
         ActForm("log_fuel", "log <litres> litres for <rupees> rupees", "log 30 litres for 3200 rupees"),
         ActForm("serviced", "<oil change|tyre rotation|...> done", "oil change done", "records a service item as done today"),
@@ -114,7 +116,7 @@ object ActForms {
         is MegCommand.ScreenTask, is MegCommand.SetPref, is MegCommand.AskPref, is MegCommand.EditHome,
         is MegCommand.StepPref -> apps(c)
         MegCommand.CarHealth, is MegCommand.CarQuery, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
-        is MegCommand.ResetTrip,
+        is MegCommand.ResetTrip, is MegCommand.LastDrive,
         is MegCommand.MarkServiced, is MarkServicedOn -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
         MegCommand.SayAgain, MegCommand.AskDestination, is MegCommand.TripAsk, is MegCommand.MediaQuery -> null
@@ -169,6 +171,7 @@ object ActForms {
         MegCommand.FuelReport -> "mileage"
         MegCommand.ServiceReport -> "service"
         MegCommand.DriveReport -> "drive"
+        is MegCommand.LastDrive -> "last_drive"
         is MegCommand.LogFuel -> "log_fuel"
         is MegCommand.ResetTrip -> "reset_trip"
         else -> "serviced"

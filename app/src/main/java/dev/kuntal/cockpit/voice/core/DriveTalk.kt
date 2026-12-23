@@ -22,7 +22,7 @@ data class DriveFacts(
 
 /** The phrases, tried by [LocalGrammar] before screen names (so "drive score" is not the Drive screen). Input is already normalised. */
 object DrivePhrases {
-    fun parse(s: String): MegCommand? = if (s in REPORT) MegCommand.DriveReport else null
+    fun parse(s: String): MegCommand? = if (s in REPORT) MegCommand.DriveReport else DriveTripPhrases.parse(s)
 
     private val REPORT = setOf(
         "how was my drive", "how was the drive", "how was my driving", "how did i drive", "how am i driving", "how is my driving",

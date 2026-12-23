@@ -10,6 +10,7 @@ import android.os.Handler
 import dev.kuntal.cockpit.MainActivity
 import dev.kuntal.cockpit.data.FileMemoStore
 import dev.kuntal.cockpit.voice.core.Effect
+import dev.kuntal.cockpit.voice.core.FuelReplies
 import dev.kuntal.cockpit.voice.core.MarkServicedAt
 import dev.kuntal.cockpit.voice.core.ForgetParked
 import dev.kuntal.cockpit.voice.core.ParkedHost
@@ -115,9 +116,7 @@ class MegEffects(
             if (!h.clockSet()) r.clockNotSet() else if (h.markServiced(e.item)) null else r.failed("the service log")
         }
         is Effect.LogFuel -> withHost(r) { h ->
-            // FuelLogged.OdoRefused says why an odometer was refused: words for it are team meg's to add (team car's report)
-            val saved = { h.logFuel(e.litres, e.rupees, e.odoKm) == dev.kuntal.cockpit.data.FuelLogged.Saved }
-            if (!h.clockSet()) r.clockNotSet() else if (saved()) null else r.failed("the fuel log")
+            if (!h.clockSet()) r.clockNotSet() else FuelReplies(r.lang).after(h.logFuel(e.litres, e.rupees, e.odoKm, e.jumpOk), e.odoKm, r)
         }
         is Effect.Remember -> { memos.add(e.text, System.currentTimeMillis()); null }
         is Effect.Forget -> { memos.delete(e.ids); null }

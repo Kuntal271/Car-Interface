@@ -25,6 +25,8 @@ import dev.kuntal.cockpit.voice.core.BrainAnswer
 import dev.kuntal.cockpit.voice.core.BrainFacts
 import dev.kuntal.cockpit.voice.core.BrainReply
 import dev.kuntal.cockpit.voice.core.BrainTurn
+import dev.kuntal.cockpit.voice.core.FuelReplies
+import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.LocalGrammar
 import dev.kuntal.cockpit.voice.core.MediaCtl
 import dev.kuntal.cockpit.voice.core.MediaOp
@@ -96,12 +98,13 @@ class CarDailyTest {
         override fun control(ctl: MediaCtl) = false
         override fun car() = car.car()
         override fun fuel() = car.fuel()
-        override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?) = car.logFuel(litres, rupees, odoKm)
+        override fun logFuel(litres: Double, rupees: Int?, odoKm: Int?, jumpOk: Boolean) = car.logFuel(litres, rupees, odoKm, jumpOk)
         override fun service() = car.service()
         override fun markServiced(item: String) = car.markServiced(item)
         override fun markServicedOn(item: String, epochDay: Long) = car.markServicedOn(item, epochDay)
         override fun clockSet() = car.clockSet()
         override fun drive() = car.drive()
+        override val lastDrive get() = car.lastDrive
     }
 
     private lateinit var host: Host
@@ -263,6 +266,34 @@ class CarDailyTest {
         assertEquals(dev.kuntal.cockpit.data.OdoSave.Refuse::class, dev.kuntal.cockpit.data.OdoForm.save(52_000, 52_840, null, SpeedUnit.KMH)::class)
         say("filled 30 litres at 53100 km")
         assertEquals("a reading that goes up is kept", 53_100, fuel.all().maxByOrNull { it.atMs }!!.odoKm)
+    }
+
+    /** Why, with the last reading; and a jump too big for a drive is asked about, as the form asks, and only a yes keeps it. */
+    @Test fun `she says why a reading is refused and asks about a jump`() {
+        device(demo = false)
+        fuel.add(FuelFill(1, now - DAY, 30.0, 3_000, odoKm = 52_840))
+        assertEquals("I haven't logged it: 52,000 km is lower than the last fill-up's 52,840 km, and an odometer only goes up.",
+            say("filled 30 litres at 52000 km"))
+        assertEquals("That's 12,160 km since the last fill-up. Log it at 65,000 km?", say("filled 30 litres at 65000 km"))
+        assertEquals("nothing kept before the yes", 1, fuel.all().size)
+        val before = mouth.said.size
+        ears.hear("yes")
+        val end = System.currentTimeMillis() + WAIT_MS
+        while (mouth.said.size == before && System.currentTimeMillis() < end) { Thread.sleep(POLL_MS); idle() }
+        assertTrue(mouth.said.last(), mouth.said.last().startsWith("Logged"))
+        assertEquals("a yes keeps it", 65_000, fuel.all().maxByOrNull { it.atMs }!!.odoKm)
+        assertEquals("I haven't logged it: 12 km isn't an odometer reading.", FuelReplies(Lang.En).refused(dev.kuntal.cockpit.data.OdoCheck.OutOfRange, 12))
+    }
+
+    /** Trips by their names (team car's TripEnds): the latest one to Work, and the latest of all, as the trip log has them. */
+    @Test fun `how long was my drive to work is the latest trip that ended at Work`() {
+        device(demo = false)
+        val work = dev.kuntal.cockpit.data.TripEnds(dev.kuntal.cockpit.data.SavedKind.Home, dev.kuntal.cockpit.data.SavedKind.Work)
+        trips.add(dev.kuntal.cockpit.data.TripRecord(1, now - 2 * DAY, now - 2 * DAY + 34 * 60_000, 12.0, 21.0, 60.0, null, null, emptyList(), emptyList(), ends = work))
+        trips.add(dev.kuntal.cockpit.data.TripRecord(2, now - DAY, now - DAY + 9 * 60_000, 3.0, 20.0, 40.0, null, null, emptyList(), emptyList()))
+        assertEquals("Your drive from Home to Work: 12 km in 34 minutes.", say("how long was my drive to work"))
+        assertEquals("Your last drive: 3 km in 9 minutes.", say("how long was my last drive"))
+        assertEquals("I have no drive to Home on record.", say("how long was my drive to home"))
     }
 
     @Test fun `a Canbox reading the rule refuses is left off, and the fill-up kept`() {

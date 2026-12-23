@@ -74,7 +74,7 @@ sealed interface MegCommand {
     /** Bring an app to the front ([pkg]); [video] = the driver asked for the video, which is YouTube Music's own Song/Video switch. */
     data class ShowApp(val pkg: String, val video: Boolean = false) : MegCommand
     /** A fill-up at the pump: [litres], what it cost ([rupees]) and the odometer ([odoKm]) when said. */
-    data class LogFuel(val litres: Double, val rupees: Int? = null, val odoKm: Int? = null) : MegCommand
+    data class LogFuel(val litres: Double, val rupees: Int? = null, val odoKm: Int? = null, val jumpOk: Boolean = false) : MegCommand
     /** "What's my mileage": the fuel log's figures. */
     data object FuelReport : MegCommand
     /** "How's the car": the live readings and fault codes in one sentence. */
@@ -85,6 +85,8 @@ sealed interface MegCommand {
     data object ServiceReport : MegCommand
     /** "How was my drive": the last scored drive and the week's average. */
     data object DriveReport : MegCommand
+    /** "How long was my drive to work": the latest trip ending at [to] (or starting at [from]); both null: the latest of all. */
+    data class LastDrive(val to: dev.kuntal.cockpit.data.SavedKind? = null, val from: dev.kuntal.cockpit.data.SavedKind? = null) : MegCommand
     /** "Oil change done": [item] (a [ServiceItems] key) was done today. */
     data class MarkServiced(val item: String) : MegCommand
     /** Two apps side by side; null names mean the last pair (Maps and YouTube Music until another is picked). */

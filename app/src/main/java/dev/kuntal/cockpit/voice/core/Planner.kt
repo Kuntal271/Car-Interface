@@ -40,7 +40,7 @@ sealed interface Effect {
     data class Control(val ctl: MediaCtl) : Effect
     data class YouTubeSearch(val query: String) : Effect
     data class ShowApp(val pkg: String) : Effect
-    data class LogFuel(val litres: Double, val rupees: Int?, val odoKm: Int?) : Effect
+    data class LogFuel(val litres: Double, val rupees: Int?, val odoKm: Int?, val jumpOk: Boolean = false) : Effect
     data class MarkServiced(val item: String) : Effect
     /** The launcher decides what she says (which apps, or why not), so the planned reply is empty. */
     data class Split(val left: String?, val right: String?) : Effect
@@ -173,6 +173,8 @@ data class PlanContext(
     val reminders: () -> List<Reminder> = { emptyList() },
     /** The name of the place the map has saved as a kind now, or null: "set this as home" asks before replacing it. */
     val saved: (dev.kuntal.cockpit.data.SavedKind) -> String? = { null },
+    /** The latest trip ending at the first kind (or starting at the second), both null: the latest of all; null when none. */
+    val lastDrive: (dev.kuntal.cockpit.data.SavedKind?, dev.kuntal.cockpit.data.SavedKind?) -> DriveTrip? = { _, _ -> null },
 )
 
 const val MAX_VOLUME_DEFAULT = 30
@@ -222,8 +224,7 @@ object Planner {
             is MegCommand.Control -> Outcome.Done(listOf(Effect.Control(cmd.ctl)), r.control(cmd.ctl))
             is MegCommand.PlayOnYouTube -> Outcome.Done(listOf(Effect.YouTubeSearch(cmd.query)), r.youTubeSearch(titleCase(cmd.query)))
             is MegCommand.ShowApp -> Outcome.Done(listOf(Effect.ShowApp(cmd.pkg)), r.showApp(cmd.pkg, cmd.video))
-            is MegCommand.LogFuel ->
-                Outcome.Done(listOf(Effect.LogFuel(cmd.litres, cmd.rupees, cmd.odoKm)), CarReplies(ctx.lang).logged(cmd.litres, cmd.rupees))
+            is MegCommand.LogFuel -> FuelReplies(ctx.lang).plan(cmd, ctx)
             MegCommand.FuelReport -> Outcome.Say(CarReplies(ctx.lang).fuelReport(ctx.fuel()))
             MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist, ctx.press, ctx.carData).health(ctx.car()))
             is MegCommand.CarQuery -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist, ctx.press, ctx.carData).topic(cmd.topic, ctx.car()))
@@ -234,6 +235,7 @@ object Planner {
             }
             MegCommand.ServiceReport -> Outcome.Say(ServiceReplies(ctx.lang).report(ctx.service()))
             MegCommand.DriveReport -> Outcome.Say(DriveReplies(ctx.lang, ctx.carData).report(ctx.drive()))
+            is MegCommand.LastDrive -> DriveTripReplies(ctx.lang, ctx.dist).plan(cmd, ctx)
             // Who she is is hers to say in her own words when the chat is there; the plain line is for when it is not.
             MegCommand.Identity -> Outcome.Pass(IdentityPhrases.reply(ctx.lang))
             is MegCommand.TripAsk -> TripPlan.plan(cmd.what, ctx)

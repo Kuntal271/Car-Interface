@@ -176,7 +176,8 @@ interface MegCarHost {
     fun clockSet(): Boolean = true
     /** Saves a fill-up; false when there is no fuel log. */
     /** What came of it; [dev.kuntal.cockpit.data.FuelLogged.OdoRefused] says why an odometer was refused (team car's OdoRule). */
-    fun logFuel(litres: Double, rupees: Int?, odoKm: Int?): dev.kuntal.cockpit.data.FuelLogged = dev.kuntal.cockpit.data.FuelLogged.NotSaved
+    fun logFuel(litres: Double, rupees: Int?, odoKm: Int?, jumpOk: Boolean = false): dev.kuntal.cockpit.data.FuelLogged =
+        dev.kuntal.cockpit.data.FuelLogged.NotSaved
     /** Service items as Meg talks about them, for "what's due". Called off the main thread. */
     fun service(): List<ServiceLine>? = null
     /** Records [item] as done today; false when there is no service log. */
@@ -185,6 +186,9 @@ interface MegCarHost {
     fun markServicedOn(item: String, epochDay: Long): Boolean = false
     /** The last scored drive, for "how was my drive". Called off the main thread; null when no drive has a score. */
     fun drive(): DriveFacts? = null
+    /** The latest trip ending at the first kind (or starting at the second); both null: the latest. Null when none. */
+    val lastDrive: (dev.kuntal.cockpit.data.SavedKind?, dev.kuntal.cockpit.data.SavedKind?) -> dev.kuntal.cockpit.voice.core.DriveTrip?
+        get() = { _, _ -> null }
     /** What the player is playing, for her chat ("Tum Hi Ho by Arijit Singh"). Called off the main thread; null when nothing. */
     fun playing(): String? = null
     /** The same as plain values, for "what's playing", "what's next", "how much is left". Called off the main thread. */
