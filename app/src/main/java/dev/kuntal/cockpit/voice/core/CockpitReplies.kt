@@ -82,6 +82,10 @@ class CockpitReplies(private val lang: Lang) {
     }
 
     private fun notHere(act: CockpitAct): String = when (act) {
+        is CockpitAct.Traffic -> t("Our map doesn't show traffic yet; Google Maps does, if you open it.",
+            "Humare map pe abhi traffic nahi dikhta; Google Maps mein dikhta hai.")
+        CockpitAct.KeepArea -> t("Saving a map area for no signal isn't ready yet; the map keeps the places you've driven through.",
+            "Map ka area save karna abhi taiyaar nahi hai; jahan se guzre ho woh map rakhta hai.")
         is CockpitAct.DriveView -> t("That view needs the car's data, which this version doesn't read; the map and music are on the split screen.",
             "Us view ko gaadi ka data chahiye, jo is version mein nahi hai; map aur music split screen pe hain.")
         is CockpitAct.Camera -> t("There's no ${if (act.what == "dashcam") "dash cam" else "camera"} app on this unit; " +

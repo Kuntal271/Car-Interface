@@ -40,7 +40,7 @@ internal class WordRule<T>(val means: T, vararg needs: String, also: String = ""
             return w.takeUnless { it.isEmpty() || it.any { x -> x in NOT } || (it.first() in ASKS && it.getOrNull(1) !in HINDI_THIS) || it.last() == "kya" }
         }
 
-        private val HINDI_THIS = words("app ko video screen page window")
+        private val HINDI_THIS = words("app ko video screen page window area map")
 
         /** What is one thing in several words, and one word in several spellings. */
         private val GLUE = listOf(
