@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.Settings
 import dev.kuntal.cockpit.data.ArrivalTime
 import dev.kuntal.cockpit.data.NavGuide
+import dev.kuntal.cockpit.data.NavPrompts
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.RouteWords
@@ -49,6 +50,8 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
 
     init {
         scope.launch { nav.state.collect { voice.arrival = nav.arrival; voice.on(it) } }
+        // a stop reached: she says so, and the drive goes on (item 14)
+        scope.launch { nav.stops.note.collect { n -> if (n is dev.kuntal.cockpit.data.StopNote.Reached) voice.tell(NavPrompts.reached(n)) } }
     }
 
     fun toggleVoice() = voice.toggle()

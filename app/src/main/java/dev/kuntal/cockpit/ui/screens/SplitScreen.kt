@@ -40,6 +40,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kuntal.cockpit.data.Fmt
+import dev.kuntal.cockpit.data.Destination
 import dev.kuntal.cockpit.data.GeoFix
 import dev.kuntal.cockpit.data.LatLon
 import dev.kuntal.cockpit.data.MapMath
@@ -132,6 +133,8 @@ data class MapScene(
     val route: List<LatLon> = emptyList(),
     val destination: LatLon? = null,
     val tilt: Boolean = false,
+    /** The stops left on the way, in order (item 14). */
+    val stops: List<LatLon> = emptyList(),
     val ink: MapInk,
 )
 
@@ -205,7 +208,8 @@ private fun MapSide(
     AutoRecentre(m.camera, nav is NavState.Guiding || g != null)
     LaunchedEffect(nav is NavState.Guiding) { if (nav is NavState.Guiding) m.camera.follow = true }
     // While Google Maps navigates its card is the one to follow: our line would only disagree with it.
-    val scene = scene(fix, if (g != null) NavState.Idle else nav, night)
+    val stops by (m.nav.stops?.list ?: NO_STOPS).collectAsStateWithLifecycle()
+    val scene = scene(fix, if (g != null) NavState.Idle else nav, night, stops)
     m.surface.Map(scene, m.camera, Modifier.fillMaxSize())
     if (m.camera.status == MapStatus.Offline) SketchMap.Map(scene, m.camera, Modifier.fillMaxSize())
     if (searching) SearchPanel(m.nav, fix, askDestination, { searching = false })
@@ -264,6 +268,10 @@ private fun Chrome(
         Notes(m, nav, g, fix, loc.allowed && loc.enabled, 16 + cardH + 8)
         SpeedBadge(m)
         BottomBar(m, nav, fix, g)
+        if (g == null && nav is NavState.Guiding) m.nav.stops?.let { book ->
+            val stops by book.list.collectAsStateWithLifecycle()
+            StopChips(stops, book::remove, SPEED_Y - 8)
+        }
         if (!loc.allowed) LocationAsk(m.location.ask) else if (!loc.enabled) LocationOff(m.location.openSettings)
     }
 
@@ -286,7 +294,7 @@ private fun goingTo(s: NavState) = when (s) {
 
 /** The scene for this fix and drive: the route is cut at the car, so only the road still ahead is drawn. */
 @Composable
-private fun scene(fix: GeoFix?, nav: NavState, night: Boolean): MapScene {
+private fun scene(fix: GeoFix?, nav: NavState, night: Boolean, stops: List<Destination>): MapScene {
     val p = LocalPalette.current
     val ink = remember(p, night) {
         MapInk(route = if (night) p.sky else p.blue, casing = p.bg, car = p.cyan, carEdge = p.bg, land = p.bg, street = p.s2)
@@ -300,7 +308,8 @@ private fun scene(fix: GeoFix?, nav: NavState, night: Boolean): MapScene {
         is NavState.Failed -> nav.to.at
         else -> null
     }
-    return MapScene(fix, night, ahead, dest, tilt = route != null, ink = ink)
+    val via = if (route != null) stops.map { it.at }.filter { it.valid } else emptyList()
+    return MapScene(fix, night, ahead, dest, tilt = route != null, stops = via, ink = ink)
 }
 
 private fun ahead(route: Route?, progress: RouteProgress?, fix: GeoFix?): List<LatLon> {
@@ -629,6 +638,7 @@ private const val TURN_H = 128
 private const val STATUS_H = 112
 private const val STATUS_BTN = 136
 internal const val BTN = 56
+private val NO_STOPS = kotlinx.coroutines.flow.MutableStateFlow(emptyList<Destination>())
 private const val BOTTOM_Y = H - 48 - BTN
 private const val RECENTRE_W = 176
 private const val TRIP_W = 480
