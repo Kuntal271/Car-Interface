@@ -37,47 +37,74 @@ class TripStops(
     private val _note = MutableStateFlow<StopNote?>(null)
     override val note: StateFlow<StopNote?> = _note
 
-    /** The stop just added, the time left before it, and who waits for the answer: told once the new route comes, or does not. */
-    private var pending: Triple<Destination, Double, (StopNote) -> Unit>? = null
+    /** A stop found, the time left before it was put on the route, and who waits for the answer. */
+    private data class Ask(val place: Destination, val done: (StopNote) -> Unit, val before: Double = 0.0)
+
+    /** The stop whose route is on its way: told once it comes, or does not, or the stop is taken off first (drive finding 43). */
+    private var pending: Ask? = null
+    /** Stops found while another's route was still coming: put on one at a time, so each is answered with its own minutes (finding 42). */
+    private val waiting = ArrayDeque<Ask>()
+    /** Searches on their way: they count towards [StopBook.MAX]. */
+    private var asking = 0
+    /** The drive the stops belong to: a search that comes back after End or a new destination is not added to the next one. */
+    private var trip = 0
 
     override fun add(query: String, done: (StopNote) -> Unit) {
         if (state() !is NavState.Guiding) return tell(StopNote.NoTrip, done)
-        if (_list.value.size >= StopBook.MAX) return tell(StopNote.TooMany, done)
+        if (_list.value.size + waiting.size + asking >= StopBook.MAX) return tell(StopNote.TooMany, done)
         val kind = PlaceQuery.of(query).kind
         val around = near()
+        val mine = trip
+        asking++
         scope.launch {
-            val got = withContext(io) { search(query, around) }
+            val got = try { withContext(io) { search(query, around) } } finally { if (mine == trip) asking-- }
+            val now = (state() as? NavState.Guiding)?.takeIf { mine == trip }
+                ?: run { tell(StopNote.NoTrip, done); return@launch }                      // the drive ended meanwhile
             // no signal, or the server failed: not the same as nothing there
             val found = (got as? Fetched.Ok)?.value ?: run { tell(StopNote.NotSearched(query), done); return@launch }
-            val now = state() as? NavState.Guiding ?: run { tell(StopNote.NoTrip, done); return@launch }     // the drive ended meanwhile
             val place = if (kind) leastDetour(found, now) else found.firstOrNull()
             if (place == null) { tell(StopNote.NotFound(query), done); return@launch }
-            pending = Triple(place, now.progress?.leftS ?: now.route.durationS, done)
-            _list.value = _list.value + place
-            reroute()
+            val ask = Ask(place, done)
+            if (pending != null) waiting.addLast(ask) else start(ask, now)
         }
     }
 
+    /** Puts [a] on the route and asks for the route through it. */
+    private fun start(a: Ask, now: NavState.Guiding) {
+        pending = a.copy(before = now.progress?.leftS ?: now.route.durationS)
+        _list.value = _list.value + a.place
+        reroute()
+    }
+
+    /** The next stop found while one was waiting for its route, if any; the drive gone, it is told so. */
+    private fun next() {
+        val a = waiting.removeFirstOrNull() ?: return
+        (state() as? NavState.Guiding)?.let { start(a, it) } ?: tell(StopNote.NoTrip, a.done)
+    }
+
     override fun remove(index: Int) {
-        if (index !in _list.value.indices) return
+        val place = _list.value.getOrNull(index) ?: return
         _list.value = _list.value.filterIndexed { i, _ -> i != index }
+        pending?.takeIf { it.place == place }?.let { pending = null; tell(StopNote.Removed(place), it.done) }
         if (state() is NavState.Guiding) reroute()
     }
 
     /** A new route came (through the stops left): a stop waiting for it is added, with the minutes it adds. */
     fun routed(r: Route) {
-        val (place, before, done) = pending ?: return
+        val a = pending ?: return next()
         pending = null
-        val added = ((r.durationS - before) / SECONDS_PER_MIN).roundToInt().coerceAtLeast(0)
-        tell(StopNote.Added(place, added), done)
+        val added = ((r.durationS - a.before) / SECONDS_PER_MIN).roundToInt().coerceAtLeast(0)
+        tell(StopNote.Added(a.place, added), a.done)
+        next()
     }
 
     /** No route came: a stop waiting for it comes off again, and the old route goes on. */
     fun failed() {
-        val (place, _, done) = pending ?: return
+        val a = pending ?: return
         pending = null
-        _list.value = _list.value - place
-        tell(StopNote.NoRoute(place), done)
+        _list.value = _list.value - a.place
+        tell(StopNote.NoRoute(a.place), a.done)
+        next()
     }
 
     /** The car at [p] on [r]: the next stop reached is done, and the drive carries on to the one after or the destination. */
@@ -90,7 +117,16 @@ class TripStops(
     }
 
     /** A new destination, or the drive ended: no stops. */
-    fun clear() { pending = null; _list.value = emptyList(); _note.value = null }
+    fun clear() {
+        trip++
+        asking = 0
+        val left = listOfNotNull(pending) + waiting
+        pending = null
+        waiting.clear()
+        _list.value = emptyList()
+        _note.value = null
+        left.forEach { it.done(StopNote.NoTrip) }       // whoever waits is answered: there is no drive to add it to now
+    }
 
     /** Keeps the stops left as they were (a restart), without asking for anything. */
     fun restore(stops: List<Destination>) { _list.value = stops.filter { it.at.valid }.take(StopBook.MAX) }

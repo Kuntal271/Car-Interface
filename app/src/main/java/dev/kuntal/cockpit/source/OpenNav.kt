@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,7 +114,10 @@ class OpenNav(
             stops.restore(store.stops)
             log.resumed()
         }
-        scope.launch { stops.list.collect { store.stops = it } }       // a restart keeps the stops left
+        // A restart keeps the stops left. Not the list as it starts: with the clock not set nothing resumed, but the drive and its
+        // stops are kept for the next start (drive finding 40); only a change is written.
+        val atStart = stops.list.value
+        scope.launch { stops.list.dropWhile { it == atStart }.collect { store.stops = it } }
         // recents brought in from a copy show at once, and the next route keeps them (it never writes the old list back)
         store.watch(saved = false) { _recents.value = store.recents() }
         scope.launch { fixes.collect { f -> if (f != null) onFix(f) } }
