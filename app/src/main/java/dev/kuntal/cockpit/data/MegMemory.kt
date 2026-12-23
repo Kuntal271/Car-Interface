@@ -111,6 +111,7 @@ object RoutineFinder {
     private const val MS_PER_MIN = 60_000L
     private const val MIN_PER_HOUR = 60
     private const val MIN_PER_DAY = 1_440L
+    private const val DAY_STARTS_H = 4L
 
     /**
      * The routine that fits [nowMs]: its usual start within [WINDOW_MIN] of now, not already driven to today and not in [skip]
@@ -118,14 +119,14 @@ object RoutineFinder {
      */
     fun suggest(log: List<NavStart>, nowMs: Long, zone: ZoneId, skip: Set<String> = emptySet()): Routine? {
         val now = Instant.ofEpochMilli(nowMs).atZone(zone)
-        val today = now.toLocalDate()
+        val today = day(nowMs, zone)
         val nowMin = now.hour * MIN_PER_HOUR + now.minute
         val recent = log.filter { it.atMs <= nowMs && it.atMs > nowMs - LOOKBACK_DAYS * MIN_PER_DAY * MS_PER_MIN }
         return recent.groupBy { key(it.destination) }.mapNotNull { (k, starts) ->
-            if (k in skip || starts.any { day(it, zone) == today }) return@mapNotNull null
-            val sameKind = starts.filter { weekend(day(it, zone)) == weekend(today) }
+            if (k in skip || starts.any { day(it.atMs, zone) == today }) return@mapNotNull null
+            val sameKind = starts.filter { weekend(day(it.atMs, zone)) == weekend(today) }
             val near = sameKind.filter { abs(offset(minuteOf(it, zone), nowMin)) <= WINDOW_MIN * 2 }
-            val days = near.map { day(it, zone) }.distinct().size
+            val days = near.map { day(it.atMs, zone) }.distinct().size
             if (days < MIN_DAYS) return@mapNotNull null
             val off = near.map { offset(minuteOf(it, zone), nowMin) }.sorted()[near.size / 2]
             if (abs(off) > WINDOW_MIN) return@mapNotNull null
@@ -142,7 +143,12 @@ object RoutineFinder {
     private fun offset(min: Int, nowMin: Int): Int =
         Math.floorMod(min - nowMin + MIN_PER_DAY.toInt() / 2, MIN_PER_DAY.toInt()) - MIN_PER_DAY.toInt() / 2
 
-    private fun day(n: NavStart, zone: ZoneId): LocalDate = Instant.ofEpochMilli(n.atMs).atZone(zone).toLocalDate()
+    /**
+     * The driver's day, which ends at [DAY_STARTS_H] and not at midnight: the way home at 00:10 belongs to the evening before, so a trip
+     * begun or turned down at 23:58 is not offered again at 00:01.
+     */
+    fun day(atMs: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(atMs).atZone(zone).minusHours(DAY_STARTS_H).toLocalDate()
+
     private fun minuteOf(n: NavStart, zone: ZoneId): Int = Instant.ofEpochMilli(n.atMs).atZone(zone).let { it.hour * MIN_PER_HOUR + it.minute }
-    private fun weekend(d: LocalDate) = d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY
+    fun weekend(d: LocalDate) = d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY
 }

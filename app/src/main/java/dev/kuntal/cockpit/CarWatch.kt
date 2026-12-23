@@ -31,7 +31,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -172,7 +171,7 @@ class CarWatch(
     /** Asks about the trip the [log] says is due now, if there is one not offered today. */
     private fun offer(offered: OfferedToday, log: List<NavStart>, now: Long) {
         val zone = ZoneId.systemDefault()
-        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val today = RoutineFinder.day(now, zone)
         val r = RoutineFinder.suggest(log, now, zone, offered.keys(today)) ?: return
         val q = Question.Confirm(MegCommand.Navigate(r.destination), "Start navigation", "Not now")
         val say = RoutineReplies(Lang.En)

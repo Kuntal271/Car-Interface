@@ -68,7 +68,7 @@ class SetupLineTest {
 
     private fun tapNode(label: String, row: String? = null) {
         val all = nodes
-        val y = row?.let { r -> all.first { it.first == r }.second.boundsInRoot.center.y }
+        val y = row?.let { r -> (all.firstOrNull { it.first == r } ?: error("no row \"$r\": $text")).second.boundsInRoot.center.y }
         val node = all.filter { it.first == label }.minByOrNull { if (y == null) 0f else Math.abs(it.second.boundsInRoot.center.y - y - ROW_TO_BTN) }
             ?: error("no \"$label\": $text")
         val c = node.second.boundsInRoot.center

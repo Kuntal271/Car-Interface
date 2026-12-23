@@ -9,10 +9,9 @@ import java.time.ZoneId
 
 /** Five earlier days of the same kind (working days, or weekends) with a trip to "Office" five minutes before now. */
 internal fun demoLog(nowMs: Long, zone: ZoneId): List<NavStart> {
-    val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone)
-    val now = today.minusMinutes(DEMO_EARLIER_MIN)
-    fun weekend(d: java.time.ZonedDateTime) = d.dayOfWeek == java.time.DayOfWeek.SATURDAY || d.dayOfWeek == java.time.DayOfWeek.SUNDAY
-    return (1L..DEMO_LOOKBACK_DAYS).map { now.minusDays(it) }.filter { weekend(it) == weekend(today) }.take(DEMO_DAYS)
+    val now = java.time.Instant.ofEpochMilli(nowMs).atZone(zone).minusMinutes(DEMO_EARLIER_MIN)
+    fun weekend(d: java.time.ZonedDateTime) = RoutineFinder.weekend(RoutineFinder.day(d.toInstant().toEpochMilli(), zone))
+    return (1L..DEMO_LOOKBACK_DAYS).map { now.minusDays(it) }.filter { weekend(it) == RoutineFinder.weekend(RoutineFinder.day(nowMs, zone)) }.take(DEMO_DAYS)
         .map { NavStart(it.toInstant().toEpochMilli(), "office", "Office") }
 }
 
