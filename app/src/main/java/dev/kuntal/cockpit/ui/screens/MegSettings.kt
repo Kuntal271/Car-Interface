@@ -35,6 +35,7 @@ import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.SettingRow
 import dev.kuntal.cockpit.ui.components.SettingToggle
 import dev.kuntal.cockpit.ui.components.Txt
+import dev.kuntal.cockpit.ui.components.minHit
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.shell.FrontAccess
@@ -230,7 +231,7 @@ private fun OverAppsRow(y: Int) = Box(Modifier.fillMaxSize()) {
     }
 }
 
-/** The notes Meg keeps, newest first, each with a delete button; "Forget all" asks for a second tap. */
+/** The notes Meg keeps, newest first, each with a delete button; "Forget all notes" asks for a second tap. */
 @Composable
 private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
@@ -242,13 +243,14 @@ private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
     val reminders by book.flow.collectAsState()
     val open = reminders.filter { it.saidMs == null }.sortedBy { it.atMs }.take(ROWS)
     ReminderRows(open, book)
-    val shift = if (open.isEmpty()) 0 else ROW_H * open.size + REMINDER_GAP
+    // more than one reminder: their own two-tap "Cancel all" under them, apart from the notes' "Forget all notes" (guard's review)
+    val shift = if (open.isEmpty()) 0 else ROW_H * open.size + if (open.size > 1) CANCEL_ALL_H else REMINDER_GAP
     // "Tap to confirm" stands down by itself: left armed, a tap minutes later wiped every note at once
     LaunchedEffect(armed) { if (armed) { delay(CONFIRM_MS); armed = false } }
     // the page title already says "Meg's notes": a second "Notes" heading under it only repeated it
     Txt("Kept on this unit only. Delete one here, or say \u201Cforget that\u201D", 18, 22, p.dim, Modifier.at(X, NOTES_Y + 14))
     if (list.isNotEmpty()) {
-        PillBtn(X + 512, NOTES_Y - 2, 196, if (armed) "Tap to confirm" else "Forget all", {
+        PillBtn(X + 472, NOTES_Y - 2, 236, if (armed) "Tap to confirm" else "Forget all notes", {
             if (armed) { notes?.delete(list.map { it.id }.toSet()); version++; armed = false } else armed = true
         }, h = 56, size = 19)
     }
@@ -281,6 +283,13 @@ private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
 private fun ReminderRows(open: List<dev.kuntal.cockpit.voice.core.Reminder>, book: ReminderBook) {
     if (open.isEmpty()) return
     val p = LocalPalette.current
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(armed) { if (armed) { delay(CONFIRM_MS); armed = false } }
+    if (open.size > 1) {
+        PillBtn(X + 472, NOTES_Y + 68 + ROW_H * open.size, 236, if (armed) "Tap to confirm" else "Cancel all reminders", {
+            if (armed) { book.remove(open.map { it.id }); armed = false } else armed = true
+        }, h = 52, size = 19)
+    }
     val r = dev.kuntal.cockpit.voice.core.ReminderReplies(Lang.En)
     val zone = java.util.TimeZone.getDefault().id
     open.forEachIndexed { i, rem ->
@@ -291,10 +300,12 @@ private fun ReminderRows(open: List<dev.kuntal.cockpit.voice.core.Reminder>, boo
         val now = System.currentTimeMillis()
         val sub = if (rem.missed) "Missed: it was for ${r.at(rem.atMs, now, zone)}"
             else "${r.at(rem.atMs, now, zone)} · said while Cockpit is open, or when it next starts"
-        Txt(sub, 17, 20, p.dim, Modifier.at(X + 18, y + 36), maxLines = 1)
-        Box(Modifier.at(X + 644, y).size(64.dp).tap { book.remove(listOf(rem.id)) }, contentAlignment = Alignment.Center) {
-            Icon(Ic.Close, 22, p.dim)
-        }
+        // 18 px, the floor a driver reads at; a missed one in amber, the one thing on the page that asks for a look
+        Txt(sub, 18, 20, if (rem.missed) p.warn else p.dim, Modifier.at(X + 18, y + 38).width(600.dp), maxLines = 1)
+        Box(
+            Modifier.at(X + 644, y).size(64.dp).minHit().tap(true, label = "Delete reminder") { book.remove(listOf(rem.id)) },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Ic.Close, 22, p.text) }
     }
 }
 
@@ -314,5 +325,6 @@ private const val MARK_X = 500
 private const val BAR_STEP = 14
 private const val ROWS = 6
 private const val REMINDER_GAP = 8
+private const val CANCEL_ALL_H = 64
 private const val CONFIRM_MS = 4_000L
 private const val ROW_H = 72

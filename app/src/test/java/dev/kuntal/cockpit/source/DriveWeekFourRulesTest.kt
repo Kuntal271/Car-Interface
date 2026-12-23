@@ -71,7 +71,7 @@ class DriveWeekFourRulesTest {
         prefs.edit().clear().commit()
         book.remove(book.all().map { it.id })
     }
-    @After fun end() = book.remove(book.all().map { it.id })
+    @After fun end() { book.remove(book.all().map { it.id }) }
 
     // ---- timed reminders -----------------------------------------------------------------------------------------------------------
 
