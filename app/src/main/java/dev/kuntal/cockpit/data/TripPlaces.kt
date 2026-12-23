@@ -52,18 +52,29 @@ object TripPlaces {
         .minByOrNull { it.second }?.first
 
     /**
-     * [t] with its ends named from [start] (the first fix seen once it began) and [end] (the last one before it ended). Each fix
+     * [t] with its ends named from [start] (the first fix seen once it began) and [end] (the last one seen while it was open). Each fix
      * counts only if the car had driven at most [NEAR_M] between it and that end of the trip (worked out from the trip's own speeds),
      * so a fix that came late (a basement start) or early (the GPS lost in a parking garage) names nothing.
+     *
+     * The end fix may come after the trip's end: a trip that closes after three minutes standing is dated back to when the car
+     * stopped, and its speeds go on to the moment it closed, so a fix in those minutes is measured on them like any other. A record
+     * whose speeds cover less time than its dates ([gapped]: two parts joined over a restart) cannot place a fix by the clock and
+     * gets no end from one; the hub names each part before joining them ([TripJoin] keeps the first's start and the last's end).
      */
     fun name(t: TripRecord, start: TimedFix?, end: TimedFix?, places: SavedPlaces): TripRecord {
         val from = t.ends?.from ?: start?.takeIf { it.at.valid && it.wallMs in t.startMs - FIX_SLACK_MS..t.endMs }
             ?.takeIf { metres(t, t.startMs, it.wallMs) <= NEAR_M }?.let { near(it.at, places) }
-        val to = t.ends?.to ?: end?.takeIf { it.at.valid && it.wallMs in t.startMs..t.endMs + FIX_SLACK_MS }
-            ?.takeIf { metres(t, it.wallMs, t.endMs) <= NEAR_M }?.let { near(it.at, places) }
+        val to = t.ends?.to ?: end?.takeIf { it.at.valid && !gapped(t) && it.wallMs in t.startMs..seenUntil(t) }
+            ?.takeIf { metres(t, minOf(it.wallMs, t.endMs), maxOf(it.wallMs, t.endMs)) <= NEAR_M }?.let { near(it.at, places) }
         val ends = TripEnds(from, to)
         return if (ends.none) t else t.copy(ends = ends)
     }
+
+    /** The trip's speeds cover less time than its dates by more than a GPS gap: parts joined over a restart, the time between unknown. */
+    fun gapped(t: TripRecord): Boolean = t.endMs - t.startMs - t.points.size * STEP_MS > GAP_MS
+
+    /** Until when the trip's speeds say what the car did: its last point, or its end. */
+    private fun seenUntil(t: TripRecord): Long = maxOf(t.endMs, t.startMs + (t.points.size + 1) * STEP_MS)
 
     /** Metres driven between [fromMs] and [toMs] (wall clock), from the trip's speed points (one every [TripRecord.STEP_SEC]). */
     fun metres(t: TripRecord, fromMs: Long, toMs: Long): Double {
@@ -81,12 +92,16 @@ object TripPlaces {
 
     private const val MS_PER_S = 1_000L
     private const val KMH_PER_MPS = 3.6
+    private const val STEP_MS = TripRecord.STEP_SEC * MS_PER_S
+    /** Speeds this much shorter than the dates are a join, not the GPS lost for a moment (which the recorder catches up on). */
+    private const val GAP_MS = 30_000L
 }
 
 /**
  * The fixes a trip is named from, as they come (from the map, Lite's GPS, the fix asked for when the car starts or stops): the
- * first one once the trip began, else the last one just before it (the car standing in the drive at Home), and the last one before
- * it ended. Taken, and forgotten, when the trip is saved. Thread-safe.
+ * first one once the trip began, else the last one just before it (the car standing in the drive at Home), and the last one while
+ * it was open. Read as often as the trip is checkpointed; forgotten at the first fix once no trip is open. One kept from an earlier
+ * trip (the GPS lost between the two) is older than the new trip's start, and [TripPlaces.name] does not take it. Thread-safe.
  */
 class TripFixes {
     private var before: TimedFix? = null
@@ -95,11 +110,11 @@ class TripFixes {
 
     @Synchronized fun fix(f: TimedFix, tripOpen: Boolean) {
         if (!f.at.valid) return
-        if (!tripOpen) { before = f; return }
+        if (!tripOpen) { before = f; first = null; last = null; return }
         if (first == null) first = f
         last = f
     }
 
-    /** (start, end) for the trip saved now; the next trip starts with none. */
-    @Synchronized fun take(): Pair<TimedFix?, TimedFix?> = ((first ?: before) to last).also { first = null; last = null; before = null }
+    /** (start, end) for the trip open now, or just saved. */
+    @Synchronized fun take(): Pair<TimedFix?, TimedFix?> = (first ?: before) to last
 }

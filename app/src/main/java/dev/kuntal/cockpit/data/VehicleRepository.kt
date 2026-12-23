@@ -149,7 +149,10 @@ class VehicleHub(
     private val reading: Flow<Boolean> = flowOf(true),
     /** A finished trip was saved (not a checkpoint of one still open): where the car was left is noted then (data/Parking.kt). */
     private val onTripSaved: (TripRecord) -> Unit = {},
-    /** A finished trip's saved places ("Home to Work", data/TripPlaces.kt), added just before it is saved; never stops the save. */
+    /**
+     * A trip's saved places ("Home to Work", data/TripPlaces.kt), given to every part of it as it is checkpointed or saved, before
+     * parts are joined: the checkpoint keeps them, so a trip ended by the unit losing power is named too. Never stops a save.
+     */
     private val nameTrip: (TripRecord) -> TripRecord = { it },
 ) {
     private val lock = Mutex()
@@ -273,15 +276,15 @@ class VehicleHub(
     }
 
     /** A finished trip into the history, and kept in the checkpoint for a minute in case the history write is cut off. */
-    private fun save(trip: TripRecord) {
-        val t = runCatching { nameTrip(trip) }.getOrDefault(trip)
+    private fun save(t: TripRecord) {
         trips.add(t)
         closed = t; closedAtMs = wallNow()
         runCatching { onTripSaved(t) }                // a failure to note the spot must not stop the recording
     }
 
 
-    private fun withCarry(r: TripRecord): TripRecord = carry?.let { TripJoin.join(it, r) } ?: r
+    /** [r] named, joined to the part carried over a restart (named when it was checkpointed: where the drive began is in it). */
+    private fun withCarry(r: TripRecord): TripRecord = runCatching { nameTrip(r) }.getOrDefault(r).let { n -> carry?.let { TripJoin.join(it, n) } ?: n }
 
     /** Writes the checkpoint: Trip A of a real adapter's state ([s]), and the trip open now (with the carried part). */
     private fun checkpoint(s: VehicleUiState) {
