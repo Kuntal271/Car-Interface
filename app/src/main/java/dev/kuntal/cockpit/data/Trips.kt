@@ -297,6 +297,7 @@ class TripRecorder(
     private var longestAt = 0
     private var unchecked = false             // lastKmh is a reading nothing has been checked against yet
     private val habits = HabitCounter()
+    private val fuel = TripFuel()
 
     /** Returns a finished trip when this sample closes one. */
     fun accept(s: VehicleSample): TripRecord? {
@@ -321,6 +322,7 @@ class TripRecorder(
         if (dt > 0) unchecked = false
         habits.accept(t, v, dt, s.rpm?.takeIf { it.isFinite() })
         km += (v + lastKmh) / 2.0 * dt / 3_600_000.0
+        fuel.accept(s, dt)
         stop(v, dt, t)
         // A speed counts for the top once a reading after it passes the rate check: a lone first reading cannot be it.
         if (dt > 0 && maxOf(v, lastKmh) > top) { top = maxOf(v, lastKmh); topAt = ((t - startMs) / 1000).toInt() }
@@ -383,14 +385,44 @@ class TripRecorder(
             add(TripEvent(TripEventKind.TopSpeed, "Top speed ${top.roundToInt()} km/h", topAt))
             if (longestStop >= 60) add(TripEvent(TripEventKind.LongestStop, "Longest stop \u00B7 ${(longestStop / 60).roundToInt()} min", longestAt))
         }
-        return TripRecord(tripId, wallStartMs, wallStartMs + (endMs - startMs).coerceAtLeast(0), km, km / durH, top, maxBoost, null, points.toList(), ev,
+        return TripRecord(
+            tripId, wallStartMs, wallStartMs + (endMs - startMs).coerceAtLeast(0), km, km / durH, top, maxBoost, fuel.litres(), points.toList(), ev,
             habits = habits.habits(),
         )
     }
 
     private fun reset() {
-        km = 0.0; top = 0.0; maxBoost = null; stopSec = 0.0; longestStop = 0.0; points.clear(); peakAt = 0; topAt = 0; habits.reset()
+        km = 0.0; top = 0.0; maxBoost = null; stopSec = 0.0; longestStop = 0.0; points.clear(); peakAt = 0; topAt = 0; habits.reset(); fuel.reset()
         stopAt = 0; longestAt = 0
+    }
+}
+
+/**
+ * The litres a trip used, by the speed-density estimate ([FuelEstimate.litresPerHour]) the Cruise face uses live, summed over the
+ * readings (night C11: every real trip showed a dash). An engine at rest (under 300 rpm) uses none; a figure only when at least
+ * [COVER] of the trip's time had the readings for it, so a car without manifold pressure or intake temperature shows none.
+ */
+class TripFuel {
+    private var litres = 0.0
+    private var coveredMs = 0L
+    private var timedMs = 0L
+
+    fun accept(s: VehicleSample, dt: Long) {
+        if (dt <= 0) return
+        timedMs += dt
+        val lph = FuelEstimate.litresPerHour(s.rpm, s.mapKpa, s.intakeC)?.takeIf { it.isFinite() }
+        if (lph != null) { litres += lph * dt / MS_PER_H; coveredMs += dt }
+        else if (s.rpm?.let { it.isFinite() && it < RESTING_RPM } == true) coveredMs += dt
+    }
+
+    fun litres(): Double? = litres.takeIf { timedMs > 0 && coveredMs >= COVER * timedMs }
+
+    fun reset() { litres = 0.0; coveredMs = 0L; timedMs = 0L }
+
+    private companion object {
+        const val COVER = 0.9
+        const val RESTING_RPM = 300.0
+        const val MS_PER_H = 3_600_000.0
     }
 }
 
