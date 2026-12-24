@@ -180,6 +180,43 @@ class MegScreenTurnTest {
         assertTrue("nothing was done after the stop", hands!!.acts.isEmpty())
     }
 
+    /** Night M48: a message or a title made her chat start a run nobody asked for. */
+    @Test fun aScreenTaskNobodyAskedForWaitsForAYesAndThenRuns() {
+        hands = whatsApp()
+        chatSends("in WhatsApp: reply to Rahul saying running late")
+        meg.inject("tell me something about this singer yaar")
+        settle("her question") { mouth.said.isNotEmpty() }
+        assertEquals("In WhatsApp: reply to Rahul saying running late? You didn't ask for that.", mouth.said[0])
+        assertTrue(hands!!.acts.isEmpty())
+        mouth.finish(); idle()
+        ears.hear("yes"); idle()
+        settle("on it") { mouth.said.size >= 2 }
+        assertTrue(mouth.said[1], mouth.said[1].contains("WhatsApp"))
+        mouth.finish()
+        settle("the run's own question") { hands!!.acts.size == 2 && mouth.said.size >= 3 }
+        assertEquals("Send 'running late' to Rahul?", mouth.said[2])
+    }
+
+    /** Night M31: the overlay's Stop only set a flag, and the run waited out the 20 s of her question. */
+    @Test fun theStopButtonDuringHerQuestionEndsItAtOnce() {
+        hands = whatsApp()
+        chatSends("in WhatsApp: reply to Rahul saying running late")
+        meg.inject("reply to Rahul on whatsapp saying running late")
+        settle("on it") { mouth.said.isNotEmpty() }
+        mouth.finish()
+        settle("her question") { mouth.said.size >= 2 }
+        mouth.finish(); idle()
+        assertTrue("she listens for the answer", ears.open)
+        val t0 = System.nanoTime()
+        ScreenRuns.stop()
+        settle("the run's last words") { mouth.said.size >= 3 }
+        assertTrue("within a second or two, not after the question's 20 s", (System.nanoTime() - t0) / 1_000_000_000 < 5)
+        assertTrue(mouth.said[2], mouth.said[2].startsWith("Okay, stopped."))
+        assertFalse("the question's microphone is closed", ears.open)
+        assertEquals("nothing sent", 2, hands!!.acts.size)
+        assertNull("nothing left to stop", ScreenRuns.onStop)
+    }
+
     @Test fun withNoAccessibilityServiceSheSaysScreenControlIsOff() {
         hands = null
         chatSends("on screen: play the next video")

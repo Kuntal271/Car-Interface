@@ -88,13 +88,24 @@ class MegScreen(private val main: Handler, private val parts: ScreenParts, priva
      */
     fun heard(q: Question?, text: String): Boolean = when {
         running && ScreenAnswers.stop(text) -> {
+            val w = waiting
+            waiting = null                                  // this turn answers: [halt] must not close it
             ScreenRuns.stop()
-            (parts.brain as? ScreenBrainClient)?.cancel()
+            w?.complete(null)
             turn.finish(text, ScreenTalk.stopping(LocalGrammar.detectLang(text)), LocalGrammar.detectLang(text))
             true
         }
         q is Question.ScreenAsk -> { waiting?.complete(text); turn.close(); true }
         else -> false
+    }
+
+    /** Stop, from her button or by voice: the model's request is dropped, a question on the way ends unanswered and its turn closes. */
+    private fun halt() {
+        (parts.brain as? ScreenBrainClient)?.cancel()
+        val w = waiting ?: return
+        waiting = null
+        w.complete(null)
+        main.post { turn.close() }
     }
 
     /** Her question was dropped (silence, a cancel, a call): the run takes it as no answer. */
@@ -129,6 +140,7 @@ class MegScreen(private val main: Handler, private val parts: ScreenParts, priva
         if (refused != null || hands == null || step == null) { turn.finish(heard, refused.orEmpty(), lang); return }
         running = true
         ScreenRuns.takeStop()                       // a stop from before this run is not for it
+        ScreenRuns.onStop = ::halt
         turn.finish(heard, ScreenTalk.starting(lang, cmd.app), lang)
         val runLang = if (lang == Lang.En) LocalGrammar.detectLang(cmd.task) else lang
         val loop = ScreenLoop(hands, step, Driver(runLang), parts.prefs, apps = parts.apps, appName = parts.appName)
@@ -151,6 +163,7 @@ class MegScreen(private val main: Handler, private val parts: ScreenParts, priva
     private fun finished(end: ScreenEnd, lang: Lang, talk: MegChat.Talk?) {
         val says = talk?.let { runCatching { brain().report(it.answer, ScreenTalk.happened(end)) }.getOrNull()?.text } ?: ScreenTalk.says(end, lang)
         running = false
+        ScreenRuns.onStop = null
         tell(says, SystemClock.uptimeMillis() + SAY_WITHIN_MS)
     }
 
@@ -170,7 +183,7 @@ class MegScreen(private val main: Handler, private val parts: ScreenParts, priva
             val until = SystemClock.uptimeMillis() + ScreenLoop.ANSWER_MS
             try {
                 while (!offered(question, q, f)) {
-                    if (SystemClock.uptimeMillis() > until) return null
+                    if (ScreenRuns.stopping || SystemClock.uptimeMillis() > until) return null
                     Thread.sleep(RETRY_MS)
                 }
                 return runCatching { f.get(ScreenLoop.ANSWER_MS, TimeUnit.MILLISECONDS) }.getOrNull()

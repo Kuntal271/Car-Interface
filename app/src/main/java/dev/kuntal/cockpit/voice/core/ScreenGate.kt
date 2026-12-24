@@ -5,6 +5,9 @@ package dev.kuntal.cockpit.voice.core
  * through the item they land on (guard G-01), so a model cannot get past the gate by choosing another way to touch the same button.
  */
 object ScreenGate {
+    /** An amount in rupees, its figures in the first group. */
+    const val MONEY = "(?:₹|\\brs\\.?|\\binr)\\s?(\\d[\\d,]*(?:\\.\\d{1,2})?)"
+
     /**
      * Words on a button the first list ([FinalActs]) did not know, which also cannot be undone (guard G-03): clearing or erasing,
      * blocking and reporting, leaving a group, installing or allowing, accepting, paying in other words, forwarding, sharing a live
@@ -27,6 +30,33 @@ object ScreenGate {
             .sortedWith(compareByDescending<ScreenItem> { it.clickable }.thenBy { area(it.box) }).firstOrNull()
         else -> null
     }
+
+    /**
+     * What a tap by id really presses when [item] takes no tap itself: the smallest thing around it that does ("₹486" inside
+     * "₹486 · Place order"). Null when the item is clickable, or nothing around it is.
+     */
+    fun around(act: ScreenAct, item: ScreenItem, look: ScreenLook): ScreenItem? {
+        val byId = act is ScreenAct.Tap || act is ScreenAct.LongPress
+        if (!byId || item.clickable || item.box.empty) return null
+        return look.items.filter { it.id != item.id && it.clickable && it.box.holds(item.box) }.minByOrNull { area(it.box) }
+    }
+
+    /**
+     * The words of [outer] that make pressing it final; null when none do. A chat's row joins all its words too ("Rahul · call me
+     * later"), so only a button is judged on any final word in it; else one of its parts must be nothing but one, with "now", "all" or
+     * an amount at most.
+     */
+    fun finalPart(outer: ScreenItem, finalWord: (String) -> String?): String? {
+        val parts = outer.label.split(" · ").map { it.trim() }.filter { it.isNotEmpty() && !SOFT.matches(it.lowercase()) }
+        return parts.firstOrNull { p ->
+            val w = finalWord(p) ?: return@firstOrNull false
+            val l = p.lowercase()
+            outer.kind == ItemKind.BUTTON || (l.startsWith(w) && ONLY.matches(l.removePrefix(w)))
+        }
+    }
+    private val ONLY = Regex("(\\s+(now|all|abhi|sab|${MONEY}))*[.!]?")
+
+    private fun Box.holds(b: Box) = left <= b.left && top <= b.top && right >= b.right && bottom >= b.bottom
 
     /**
      * A touch on [item] is final: its words are final, or it is a button with no words at all beside a message that is written and

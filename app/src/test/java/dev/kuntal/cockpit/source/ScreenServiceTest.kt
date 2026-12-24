@@ -226,6 +226,13 @@ class ScreenServiceTest {
         assertTrue(h.touchedByDriver())
     }
 
+    /** Her own Yes card or Stop button: an answer to her, not the driver taking the app over (night M31). */
+    @Test fun aTapOnCockpitsOwnWindowIsNotATouchOfTheApp() {
+        val s = connect()
+        s.onAccessibilityEvent(event(AccessibilityEvent.TYPE_VIEW_CLICKED).apply { packageName = ctx.packageName })
+        assertFalse(ScreenService.hands!!.touchedByDriver())
+    }
+
     @Test fun theClickOfHerOwnActIsNotATouch() {
         val s = connect()
         val h = ScreenService.hands!!

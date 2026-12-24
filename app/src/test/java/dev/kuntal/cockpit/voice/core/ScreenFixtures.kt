@@ -144,6 +144,8 @@ class FakeHands(start: ScreenLook?) : ScreenHands {
     var pictures = 0
     var settles = 0
     private var touched = false
+    /** The driver touches the app now. */
+    fun touch() { touched = true }
 
     private class Rule(val from: ScreenLook?, val match: (ScreenAct, ScreenLook) -> Boolean, val to: (ScreenLook) -> ScreenLook)
     private val rules = ArrayList<Rule>()
