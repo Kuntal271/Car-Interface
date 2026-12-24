@@ -263,7 +263,8 @@ class TripRecorder(
     private val awayMs: Long = AWAY_MS,
 ) {
     companion object {
-        const val AWAY_MS = 30_000L
+        /** As long as the hub waits for an adapter that went quiet with the car moving ([VehicleHub.BLIP_MS]): the drive goes on. */
+        const val AWAY_MS = 2 * 60_000L
         const val STOP_END_SEC = 180; const val MIN_KM = 0.3; const val MOVE_KMH = 3.0; private const val MAX_KMH = 400.0
         private const val MAX_KMH_PER_SEC = 60.0      // as TripTracker: about 1.7 g
         private const val MAX_GAP_MS = 5_000L
