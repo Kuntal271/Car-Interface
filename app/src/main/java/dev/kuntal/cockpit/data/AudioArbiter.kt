@@ -151,8 +151,10 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
 
     private fun pump() {
         if (now != null || paused) return
-        var n = takeNext()
-        while (n != null && !n.fresh()) { n.gone(); n = takeNext() }      // the turn went by while it waited: never late
+        dropWaiting { !it.fresh() }                                       // the turn went by while it waited: never late
+        if (now != null) return                                           // one that was dropped had the next one start
+        // Over her open microphone only an urgent prompt may play (or herself).
+        val n = waiting.firstOrNull { !listening || it.urgent || it.voice == Voice.Meg }?.also { waiting.remove(it) }
         if (n != null) {
             hold(n.voice)
             now = n
@@ -163,9 +165,6 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
             releasing = later.post(LINGER_MS) { releasing = null; if (now == null && waiting.isEmpty()) release() }
         }
     }
-
-    /** The next part that may play now: over her open microphone only an urgent prompt (or herself). */
-    private fun takeNext(): Part? = waiting.firstOrNull { !listening || it.urgent || it.voice == Voice.Meg }?.also { waiting.remove(it) }
 
     private fun hold(v: Voice) {
         releasing?.invoke(); releasing = null
