@@ -137,6 +137,7 @@ data class MapInk(val route: Color, val casing: Color, val car: Color, val carEd
 @Immutable
 data class MapScene(
     val fix: GeoFix?,
+    /** The map is drawn dark: at night, and by day in a dark look ([MapInks.darkMap]). */
     val night: Boolean,
     val route: List<LatLon> = emptyList(),
     val destination: LatLon? = null,
@@ -325,9 +326,8 @@ private fun goingTo(s: NavState) = when (s) {
 @Composable
 private fun scene(fix: GeoFix?, nav: NavState, night: Boolean, stops: List<Destination>): MapScene {
     val p = LocalPalette.current
-    val ink = remember(p, night) {
-        MapInk(route = if (night) p.sky else p.blue, casing = p.bg, car = p.cyan, carEdge = p.bg, land = p.bg, street = p.s2)
-    }
+    val dark = MapInks.darkMap(p, night)                 // a dark look keeps the dark map by day too (night review M8)
+    val ink = remember(p, dark) { MapInks.of(p, lightMap = !dark) }
     val route = (nav as? NavState.Guiding)?.route
     val progress = (nav as? NavState.Guiding)?.progress
     val ahead = remember(route, progress?.segment, fix?.lat, fix?.lon) { ahead(route, progress, fix) }
@@ -338,7 +338,7 @@ private fun scene(fix: GeoFix?, nav: NavState, night: Boolean, stops: List<Desti
         else -> null
     }
     val via = if (route != null) stops.map { it.at }.filter { it.valid } else emptyList()
-    return MapScene(fix, night, ahead, dest, tilt = route != null, stops = via, ink = ink)
+    return MapScene(fix, dark, ahead, dest, tilt = route != null, stops = via, ink = ink)
 }
 
 private fun ahead(route: Route?, progress: RouteProgress?, fix: GeoFix?): List<LatLon> {
