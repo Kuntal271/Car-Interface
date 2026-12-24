@@ -5,8 +5,11 @@ import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.geometry.Offset
@@ -63,9 +66,8 @@ fun Drawing(@DrawableRes id: Int, modifier: Modifier = Modifier, alpha: () -> Fl
 @Composable
 fun rememberDrawing(@DrawableRes id: Int, io: CoroutineDispatcher = Dispatchers.IO): ImageBitmap? {
     val ctx = LocalContext.current
-    val img by produceState(InkArt.of(id), id) {
-        value = InkArt.of(id) ?: withContext(io) { InkArt.load(ctx, id) }
-    }
+    var img by remember(id) { mutableStateOf(InkArt.of(id)) }
+    LaunchedEffect(id) { if (img == null) img = withContext(io) { InkArt.load(ctx, id) } }
     return img
 }
 
