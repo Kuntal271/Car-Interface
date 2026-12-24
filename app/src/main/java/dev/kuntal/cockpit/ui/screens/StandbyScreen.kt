@@ -56,6 +56,7 @@ import dev.kuntal.cockpit.ui.shell.DATE_FORMAT
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.Drawing
+import dev.kuntal.cockpit.ui.theme.rememberDrawing
 import dev.kuntal.cockpit.ui.components.PictureFrame
 import dev.kuntal.cockpit.ui.theme.PictureSlot
 import dev.kuntal.cockpit.ui.theme.ownPicture
@@ -223,9 +224,9 @@ fun BootScreen(onDone: () -> Unit) {
         }
         // a look with drawings: its closed thing arrives, then opens
         p.skin?.art?.boot?.let { boot ->
-            val sealed = { BootAnim.oval(t.longValue) * (1f - BootAnim.script(t.longValue)) }
-            Drawing(boot.before, Modifier.at(390, 60).size(500.dp, 350.dp), alpha = sealed)
-            Drawing(boot.after, Modifier.at(390, 40).size(500.dp, 370.dp), alpha = { BootAnim.script(t.longValue) })
+            BootPicture(boot.before, alpha = { BootAnim.closed(t.longValue) }, scale = { 1f })
+            // the open one eases in from 94 % of its size
+            BootPicture(boot.after, alpha = { BootAnim.opened(t.longValue) }, scale = { OPEN_FROM + (1f - OPEN_FROM) * BootAnim.opened(t.longValue) })
         }
         Box(Modifier.at(0, 421).width(1280.dp).graphicsLayer { val w = BootAnim.welcome(t.longValue); alpha = w; translationY = (1f - w) * 14.dp.toPx() }) {
             Txt("Welcome", 68, 68, p.text, Modifier.width(1280.dp), cond, FontWeight.SemiBold, TextAlign.Center)
@@ -240,5 +241,28 @@ fun BootScreen(onDone: () -> Unit) {
         Txt(starting, 20, 24, p.dim, Modifier.at(0, 598).width(1280.dp), align = TextAlign.Center)
     }
 }
+
+/**
+ * One of a look's start-up pictures, [BOOT_W] wide with its bottom edge on [BOOT_BOTTOM] and its own height from the picture's ratio:
+ * the closed and the open ones then stand on one line whatever their shapes (Night Post's letter and its open envelope differ).
+ * It grows from its bottom edge, as a thing that opens upwards.
+ */
+@Composable
+private fun BootPicture(id: Int, alpha: () -> Float, scale: () -> Float) {
+    val img = rememberDrawing(id) ?: return
+    val h = (BOOT_W * img.height / img.width.toFloat()).toInt().coerceIn(1, BOOT_BOTTOM)
+    Drawing(
+        id,
+        Modifier.at(BOOT_X, BOOT_BOTTOM - h).size(BOOT_W.dp, h.dp).graphicsLayer {
+            val k = scale(); scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f)
+        },
+        alpha = alpha,
+    )
+}
+
+private const val BOOT_W = 370
+private const val BOOT_X = (1280 - BOOT_W) / 2
+private const val BOOT_BOTTOM = 410
+private const val OPEN_FROM = .94f
 
 private const val ART_ALPHA = .8f
