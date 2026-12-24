@@ -266,10 +266,17 @@ class OverlayWatch(private val queue: OverlayQueue, saved: List<Boolean>? = null
         batteryOn = on
     }
 
-    /** True when it put the warning up; every other reading changes nothing on screen. */
-    fun fuel(pct: Double?, nowMs: Long): Boolean {
+    /**
+     * True when it put the warning up; every other reading changes nothing on screen. With the fuel log's mileage ([kmPerL]) the banner
+     * says about how far is left, rounded to 5 km as Meg says it (the same range as Home and Cruise); without it, no figure.
+     */
+    fun fuel(pct: Double?, nowMs: Long, kmPerL: Double? = null): Boolean {
         if (!fuel.step(pct) || pct == null) return false
-        queue.show(Overlay.LowFuel(pct.roundToInt(), null), nowMs)
+        val left = kmPerL?.takeIf { it.isFinite() && it > 0 }?.let { FuelEstimate.rangeKm(pct, LITRES_PER_100 / it) }
+        queue.show(Overlay.LowFuel(pct.roundToInt(), left?.let { (it / ROUND_KM).roundToInt() * ROUND_KM }), nowMs)
         return true
     }
 }
+
+private const val LITRES_PER_100 = 100.0
+private const val ROUND_KM = 5

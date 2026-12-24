@@ -72,6 +72,7 @@ import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.Standby
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.KeepAwake
+import dev.kuntal.cockpit.data.FuelEstimate
 import dev.kuntal.cockpit.data.TempUnit
 import dev.kuntal.cockpit.data.TripSelection
 import dev.kuntal.cockpit.data.VehicleUiState
@@ -202,7 +203,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val driveExtras = remember { if (DebugHooks.snapshot) SnapshotFixtures.driveExtras() else DriveExtras() }
     // the Cruise range by the fuel log's mileage, as Meg says it, read again whenever a fill-up is logged
     val stored by dev.kuntal.cockpit.data.StoreChanges.changes.collectAsStateWithLifecycle()
-    LaunchedEffect(data, stored) { driveExtras.logKmPerL = withContext(Dispatchers.IO) { MegCar.stats(data).kmPerL } }
+    LaunchedEffect(data, stored) {
+        driveExtras.logKmPerL = withContext(Dispatchers.IO) { MegCar.stats(data).kmPerL }
+        FuelEstimate.logKmPerL = driveExtras.logKmPerL           // the low-fuel banner's "about N km left", the same figure
+    }
     var demoCall by remember { mutableStateOf(if (DebugHooks.screen == "phone-call") DemoCall(PhoneDemo.RECENTS[1].contact) else null) }
     val quickState = rememberSaveable { mutableStateOf(DebugHooks.screen == "quick") }
     var quick by quickState
@@ -555,6 +559,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             }
                         },
                         known = homeKnown,
+                        fuelRange = { pct -> dev.kuntal.cockpit.data.FuelEstimate.range(pct, driveExtras.logKmPerL, driveExtras.avg)?.km },
                     ) { a ->
                         when (a) {
                             is HomeAction.Go -> go(a.dest)
@@ -801,7 +806,7 @@ private fun PerfOverlay() {
 private fun HomeRoute(
     state: State<VehicleUiState>, base: HomeContent, media: MediaSource?, canbox: State<CanboxState?>, tempUnit: TempUnit,
     tiles: List<HomeTile>, extras: () -> Map<HomeTile, Shortcut>, onConnect: () -> Unit, known: HomeExtras,
-    onAction: (HomeAction) -> Unit,
+    fuelRange: (Double?) -> Double?, onAction: (HomeAction) -> Unit,
 ) {
     // Service, mileage, last trip and the side-by-side pair read files and the app list, off the main thread: again whenever a
     // trip, fill-up or service record is written (StoreChanges), so a trip ending or fuel logged by voice shows while Home is on.
@@ -833,7 +838,7 @@ private fun HomeRoute(
     HomeScreen(
         state, content, onAction, onPrev = { media?.prev() }, onPlayPause = { media?.toggle() }, onNext = { media?.next() },
         elapsed = if (DebugHooks.snapshot) null else elapsed, onSplitPair = { onAction(HomeAction.Split) }, onConnect = onConnect,
-        gps = if (LocalSettings.current.carData) GpsWait.Searching else rememberGpsWait(state),
+        gps = if (LocalSettings.current.carData) GpsWait.Searching else rememberGpsWait(state), fuelRange = fuelRange,
     )
 }
 
