@@ -164,6 +164,8 @@ data class PlanContext(
     val press: PressureUnit = PressureUnit.BAR,
     /** The launchable apps, read only when an app is asked for by name ("open WhatsApp"). */
     val apps: () -> List<dev.kuntal.cockpit.data.AppEntry> = { emptyList() },
+    /** The themes on offer, by name; read only when a name asked for is no app. */
+    val themes: () -> List<String> = { emptyList() },
     /** The route a map is guiding right now (the cockpit's own, else Google Maps'), read only when the trip is asked about. */
     val maps: () -> MapsSight = { MapsSight.NoListener },
     /** What the player plays, read only when asked about ("what's playing", "what's next"); null = no player known. */
@@ -265,7 +267,7 @@ object Planner {
             is MegCommand.Message -> Compound.message(cmd, ctx, r)
             is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
             is MegCommand.OpenSettings, is MegCommand.SetTheme, is MegCommand.OpenApp, is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock,
-            MegCommand.ScreenBlockedList -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
+            MegCommand.ScreenBlockedList, is StepTheme, is FindPicture -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
             is MegCommand.Cockpit -> CockpitPlan.act(cmd, ctx)
             is MegCommand.Close -> CockpitPlan.close(cmd.what, ctx)
             // ---- team meg: every setting and Home's layout, worked out from the stored settings (PrefPlan, HomePlan) ----

@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,6 +93,7 @@ internal fun ThemesPage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Bo
     ThemeLine(edit, s, shown, trouble) { set { it.copy(themePlan = it.themePlan.copy(daily = !it.themePlan.daily)) } }
     val marked: (ThemeChoice) -> Boolean = { t -> ThemeDays.marked(edit, s, pool, t.id, today()) }
     val start = rememberLazyGridState(initialFirstVisibleItemIndex = (ThemeChoices.all.indexOf(shown) / COLUMNS * COLUMNS - COLUMNS).coerceAtLeast(0))
+    KeepInView(start, ThemeChoices.all.indexOfFirst { it.id == shown.id })
     LazyVerticalGrid(
         GridCells.Fixed(COLUMNS), Modifier.at(X, TOP).size(708.dp, (776 - TOP - 6).dp), state = start,
         horizontalArrangement = Arrangement.spacedBy(GAP.dp), verticalArrangement = Arrangement.spacedBy(GAP.dp),
@@ -139,6 +142,12 @@ internal object ThemeDays {
         ThemeEdit.Daily -> if (s.themePlan.daily) "On. Today: ${ThemeChoices.now(s, false, day).name}, another tomorrow. Tick the ones to pick from"
             else "Off. A new look each morning, from the ones ticked"
     }
+}
+
+/** A theme picked by voice ("next theme") may be off the page: its card, the one [at], comes into view. One tapped is there already. */
+@Composable
+private fun KeepInView(grid: LazyGridState, at: Int) = LaunchedEffect(at) {
+    if (grid.layoutInfo.visibleItemsInfo.let { on -> on.isNotEmpty() && on.none { it.index == at } }) grid.scrollToItem(at / COLUMNS * COLUMNS)
 }
 
 /** The look in use on the Display page: its picture, its name in its own lettering, and the way to the others. */

@@ -53,6 +53,7 @@ internal class CockpitHost(
     // Google Maps' route from its navigation notification (team maps), or why she cannot see it in this build
     override val mapsSight get() = GoogleNavSight.of(ctx)
     override val themeNames get() = ThemeChoices.all.map { it.name }
+    override val themeName get() = ThemeChoices.now(now, false, java.time.LocalDate.now()).name
     // true only once the store holds it: what she says follows what the screen will draw
     // [night]: the look after sunset (S26); by day a look chosen by name turns "each day" off, as on the Themes page
     override fun setTheme(name: String, night: Boolean) = ThemeChoices.all.firstOrNull { it.name == name }?.let { t ->

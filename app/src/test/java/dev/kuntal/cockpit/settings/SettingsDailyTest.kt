@@ -134,11 +134,40 @@ class SettingsDailyTest {
         assertEquals(ThemeId.Midnight, restarted().theme)
     }
 
-    @Test fun `a theme that does not exist changes nothing and says which there are`() {
+    @Test fun `a theme that does not exist changes nothing and never reads out the whole list`() {
         open("Home")
         val said = say("switch to purple theme")
         assertEquals(ThemeId.DEFAULT, store.flow.value.theme)
-        assertTrue(said, said.contains("no theme called Purple") && said.contains("Ford") && said.contains("Midnight"))
+        assertEquals("There's no theme called Purple. Say next theme, or see them all in Settings, Themes.", said)
+    }
+
+    @Test fun `next theme steps on from the one that is on, and she says which it is now`() {
+        open("Home")
+        store.update { it.copy(theme = ThemeId.Ford) }
+        assertEquals("Switched to the Midnight theme.", say("next theme"))
+        assertEquals(ThemeId.Midnight, store.flow.value.theme)
+        assertEquals("Ford theme laga diya.", say("pichla theme lagao"))
+        assertEquals(ThemeId.Ford, store.flow.value.theme)
+        assertEquals("This is the Ford theme.", say("which theme is on"))
+    }
+
+    @Test fun `a theme picked by voice on the Themes page comes into view`() {
+        open("Home")
+        store.update { it.copy(theme = ThemeId.DEFAULT) }
+        say("change the theme")
+        settle { "Night Post" in text }
+        assertTrue("Aurora is the last card: $text", "Aurora" !in text)
+        say("switch to aurora theme")
+        settle { "Aurora" in text }
+        assertTrue("$text", "Aurora" in text)
+    }
+
+    @Test fun `a wallpaper is looked for in the browser with the words alone`() {
+        open("Home")
+        val said = say("find me a red fort wallpaper")
+        val started = generateSequence { shadowOf(app).nextStartedActivity }.firstOrNull { it.action == Intent.ACTION_VIEW }
+        assertEquals("https://www.google.com/search?tbm=isch&q=red+fort+wallpaper", started?.dataString)
+        assertEquals("Looking for red fort pictures. Pick one, then tap Share and Cockpit.", said)
     }
 
     // ---- apps by voice ---------------------------------------------------------------------------------------------------------

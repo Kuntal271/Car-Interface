@@ -56,9 +56,11 @@ object ActForms {
         ActForm("split", "open maps and music", "open maps and music"),
         ActForm("settings_page", "open <display|wake phrases|meg settings|connections|units> settings", "open wake phrases",
             "the Settings page itself; nothing is changed"),
-        ActForm("theme", "switch to <theme name> theme", "switch to Midnight theme", "only a theme Settings offers; she says which exist"),
+        ActForm("theme", "switch to <theme name> theme", "switch to Midnight theme", "only a theme Settings offers; on a miss she names close ones"),
         ActForm("theme_night", "use <theme name> at night | raat ko <theme name> lagao", "use Midnight at night",
             "the look after sunset; by day the theme stays"),
+        ActForm("theme_step", "next theme | previous theme | random theme | which theme is on", "next theme"),
+        ActForm("find_picture", "find a <subject> wallpaper", "find a mountains wallpaper", "a picture search; the driver shares one to Cockpit"),
         ActForm("app", "open <installed app name>", "open WhatsApp", "any app on the unit by its name"),
         ActForm("close", "close <app or screen name> | close this app | close everything", "close YouTube",
             "takes it off the screen and stops its sound; not car windows or doors"),
@@ -118,7 +120,7 @@ object ActForms {
         is MegCommand.Close, is MegCommand.Cockpit -> cockpitForm(c)
         is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock, MegCommand.ScreenBlockedList, MegCommand.ReadScreen,
         is MegCommand.ScreenTask, is MegCommand.SetPref, is MegCommand.AskPref, is MegCommand.EditHome,
-        is MegCommand.StepPref -> apps(c)
+        is MegCommand.StepPref, is StepTheme, is FindPicture -> apps(c)
         MegCommand.CarHealth, is MegCommand.CarQuery, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
         is MegCommand.ResetTrip, is MegCommand.LastDrive,
         is MegCommand.MarkServiced, is MarkServicedOn -> car(c)
@@ -134,6 +136,8 @@ object ActForms {
         is MegCommand.SetPref, is MegCommand.StepPref -> "setting"
         is MegCommand.AskPref -> "setting_ask"
         is MegCommand.EditHome -> "home_layout"
+        is StepTheme -> "theme_step"
+        is FindPicture -> "find_picture"
         else -> "screen_block"
     }
 

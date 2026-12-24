@@ -347,7 +347,7 @@ object ReminderPlan {
     fun answer(q: Question.ReminderWhen, text: String, ctx: PlanContext): Outcome {
         val w = ReminderWords.time(LocalGrammar.normalize(text)) ?: return Outcome.Say(ReminderReplies(ctx.lang).ask.noTime())
         // "Tomorrow to call Rahul", "When?", "6 pm": the day was said already
-        val at = (w as? ReminderWhen.At)?.takeIf { it.day == null && q.day != null }?.let { ReminderDays.at(it.hour, it.minute, it.pm, q.day!!) }
+        val at = q.day?.let { day -> (w as? ReminderWhen.At)?.takeIf { it.day == null }?.let { ReminderDays.at(it.hour, it.minute, it.pm, day) } }
         return set(MegCommand.SetReminder(at ?: w, q.text), ctx)
     }
 
