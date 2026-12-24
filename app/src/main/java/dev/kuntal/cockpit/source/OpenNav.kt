@@ -242,7 +242,8 @@ class OpenNav(
         when (val s = _state.value) {
             is NavState.Planning -> if (s.waitingForGps) route(s.to, rerouteOf = null)
             is NavState.Failed -> if (s.why == NetFail.Offline && clock() - routedAt > retryGap) route(s.to, rerouteOf = null)
-            is NavState.Guiding -> follow(s, f)
+            // a rough fix (a cell tower's guess) neither moves the car along nor counts it off the route, reaches a stop or arrives
+            is NavState.Guiding -> if (!f.rough) follow(s, f)
             is NavState.Arrived -> if (clock() - arrivedAt > ARRIVED_SHOWN_MS) _state.value = NavState.Idle
             NavState.Idle -> Unit
         }

@@ -470,6 +470,7 @@ private fun Notes(m: SplitMap, nav: NavState, google: NavGuide?, fix: GeoFix?, l
     when {
         google != null && nav != NavState.Idle -> Note(y, "Your route is paused while Google Maps guides", p.dim, "End", m.nav::stop)
         lost -> Note(y, "GPS signal lost: the distance shown is old", p.warn, warn = true)
+        fix?.rough == true -> Note(y, weakGpsNote(fix), p.warn, warn = true)       // on the idle map too (night review M2)
         g?.rerouting == true -> Note(y, "Finding a new route…", p.cyan)
         g?.offline == true -> Note(y, offlineNote(g, wanted), p.warn, warn = true)
         then != null -> Note(y, "Then", p.text, turn = then.turn)
@@ -477,6 +478,9 @@ private fun Notes(m: SplitMap, nav: NavState, google: NavGuide?, fix: GeoFix?, l
         located && fix == null -> Note(y, "Finding your location…", p.dim)
     }
 }
+
+/** A position too rough to steer by, in words with its own size: "Weak GPS: position is only within 800 m". */
+internal fun weakGpsNote(f: GeoFix): String = "Weak GPS: position is only within ${RouteWords.distance(f.accuracyM?.toDouble() ?: 0.0)}"
 
 /**
  * No signal while guided. The line drawn is not yet the stops shown (one taken off, or added just before the engine went off): it
