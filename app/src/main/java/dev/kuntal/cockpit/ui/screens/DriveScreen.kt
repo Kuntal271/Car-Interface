@@ -88,8 +88,10 @@ fun DriveScreen(s: State<VehicleUiState>) {
         Layer {
             // shift-light bar (48 segments)
             val shiftLit = remember { derivedStateOf { Fmt.lit(((rpm.value - (st.shiftRpm - 2000)) / 2000f).toDouble().coerceIn(0.0, 1.0), 48) } }
-            SegBar(48, 6.dp, Modifier.at(48, 78).width(960.dp), litCount = { shiftLit.value })
-            TachArc(rpm, Modifier.at(24, 96).size(600.dp), maxRpm = st.tachMaxRpm.toFloat())
+            // the shift bar turns to the warning colour at the redline (it flips once, so this recomposes once)
+            val pastRed by remember { derivedStateOf { rpm.value >= st.redlineRpm } }
+            SegBar(48, 6.dp, Modifier.at(48, 78).width(960.dp), litCount = { shiftLit.value }, litColor = if (pastRed) p.warn else p.cyan)
+            TachArc(rpm, Modifier.at(24, 96).size(600.dp), maxRpm = st.tachMaxRpm.toFloat(), redRpm = st.redlineRpm.toFloat())
         }
 
         Layer {
@@ -207,7 +209,7 @@ private fun TileLive(x: Int, y: Int, unit: String, value: () -> String, hot: () 
         value = { LiveTxt(value, 64, 64, if (warn) p.warn else p.text, family = CockpitFonts.Condensed, weight = FontWeight.Medium, tnum = true) },
         unit = { Txt(unit, 23, 28, p.dim, family = CockpitFonts.Condensed) },
     )
-    SegBar(20, 8.dp, Modifier.at(x + 24, y + 116).width(192.dp), litCount = lit)
+    SegBar(20, 8.dp, Modifier.at(x + 24, y + 116).width(192.dp), litCount = lit, litColor = if (warn) p.warn else p.cyan)     // a hot coolant bar too
 }
 
 @Composable
