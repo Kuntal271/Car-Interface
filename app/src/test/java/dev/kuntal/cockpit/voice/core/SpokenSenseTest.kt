@@ -98,9 +98,9 @@ class SpokenSenseTest {
         assertEquals(MegCommand.MarkServiced(ServiceItems.OIL), cmd("oil change ho gaya"))
     }
 
-    /** v46: the model answered in Devanagari, which is taken out; the full stop left behind is not an answer. */
+    /** v46: a full stop on its own is not an answer (words in Devanagari are read out as Hinglish since night M7). */
     @Test fun `v46 punctuation alone is no reply`() {
-        for (s in listOf("।", "मैं पीछे जा रही हूँ।", "...", "[warmly] ।", "?!")) assertNull(s, MegBrain.reply(s))
+        for (s in listOf("।", "...", "[warmly] ।", "?!")) assertNull(s, MegBrain.reply(s))
         assertEquals("Theek hai.", MegBrain.reply("Theek hai.")?.text)
         assertEquals("42", MegBrain.reply("42")?.text)
     }
