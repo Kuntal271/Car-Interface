@@ -271,7 +271,7 @@ class SettingsDailyTest {
         const val WAKE_Y = 178f
         const val BACK_X = 426f            // the arrow before "Notes and reminders"
         const val BACK_Y = 116f
-        const val DEMO_OFF_X = 1080f       // Connections > Canbox and media: Off (simulator: the row at 492)
+        const val DEMO_OFF_X = 1080f       // Connections > Doors, climate and media: Off (simulator: the row at 492)
         const val DEMO_ROW_Y = 492f + 36
     }
 }

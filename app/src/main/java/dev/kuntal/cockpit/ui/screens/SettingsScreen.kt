@@ -334,7 +334,7 @@ private fun ConnectionsPage(s: Settings, link: Link, set: ((Settings) -> Setting
     // Canbox and media have no real source yet: a labelled mock stands in. Off = the screens say "Waiting for ..." instead.
     // The row follows whatever the chosen source shows above it, 16 px under it, instead of sitting at the bottom of the card.
     val canboxY = when (s.source) { SourceKind.ObdBluetooth -> BT_LIST_Y + BT_LIST_H + 16; SourceKind.ObdTcp -> 594; else -> 492 }
-    SettingRow(X, canboxY, "Canbox and media", "Made-up doors, climate, radar and media, not from the car", last = true) {
+    SettingRow(X, canboxY, "Doors, climate and media", "Made-up values for now, not from the car", last = true) {
         Chips(listOf(true, false), s.demoData, { if (it) "Demo data" else "Off" }) { v -> set { it.copy(demoData = v) } }
     }
 }
@@ -448,7 +448,7 @@ private fun AboutPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     SettingRow(X, Y0, "Version") { Txt(info, 21, 26, p.text, weight = FontWeight.SemiBold) }
     // a copy of everything, to take from the phone to the car (backlog 13)
     CopyRows(Y0 + 72)
-    val access = if (s.carData) "Read-only (OBD-II mode 01)" else "Not read. Speed comes from the GPS"
+    val access = if (s.carData) "Only reads the car, never changes it" else "Not read. Speed comes from the GPS"
     SettingRow(X, Y0 + 216, "Vehicle access", last = true) { Txt(access, 19, 24, p.dim) }
     // the font credit joins the trademark note: with the copy rows a row of its own pushed the developer rows off the card
     Para(

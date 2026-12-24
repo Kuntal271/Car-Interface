@@ -79,8 +79,8 @@ fun CarScreen(canbox: State<CanboxState?>, onParking: () -> Unit = {}) {
             IconLabelAt(850, 100, Ic.Thermo, "Outside")
             Box(Modifier.at(826, 216).size(318.dp, 560.dp).card())
             IconLabelAt(850, 239, Ic.Snow, "Climate")
-            Txt("Fan", 19, 21, p.dim, Modifier.at(850, 527))
-            Txt("Airflow", 19, 21, p.dim, Modifier.at(850, 671))
+            Txt("Fan", 21, 25, p.dim, Modifier.at(850, 404))
+            Txt("Airflow", 21, 25, p.dim, Modifier.at(850, 498))
             // centre title
             Txt("Vehicle \u00B7 top view", 28, 31, p.text, Modifier.at(366, 87), cond, FontWeight.SemiBold)
             DemoMark(560, 86)
@@ -169,7 +169,7 @@ private fun Climate(canbox: State<CanboxState?>, tu: TempUnit) {
     }
     LiveTxt({ canbox.value?.climate?.let { if (it.acOn) "A/C on" else "A/C off" } ?: "" }, 18, 22, if (cl.acOn) p.cyan else p.dim, Modifier.at(1020, 241).width(100.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
     ValueUnit(
-        850, 425,
+        850, 358,
         value = {
             LiveTxt(
                 { canbox.value?.climate?.setText(tu) ?: Fmt.DASH }, 72, 65, p.text, family = cond, weight = FontWeight.SemiBold,
@@ -179,17 +179,29 @@ private fun Climate(canbox: State<CanboxState?>, tu: TempUnit) {
         unit = { Txt(Units.label(tu), 28, 34, p.dim, family = cond) },
     )
     LiveTxt(
-        { canbox.value?.climate?.let { "${it.fan ?: Fmt.DASH} / ${it.fanMax}" }.orEmpty() }, 19, 21, p.text, Modifier.at(1020, 527).width(100.dp),
+        { canbox.value?.climate?.let { "${it.fan ?: Fmt.DASH} / ${it.fanMax}" }.orEmpty() }, 21, 25, p.text, Modifier.at(1020, 404).width(100.dp),
         align = TextAlign.End,
     )
-    SegBar(7, 20.dp, Modifier.at(850, 555).width(270.dp), litCount = { canbox.value?.climate?.let { dev.kuntal.cockpit.data.Climate.fanSegments(it, 7) } ?: 0 })
-    // airflow: view only indicators, lit = data colour
-    val vents = listOf(Ic.User to { x: CanboxState -> x.climate?.face == true }, Ic.Chevd to { x: CanboxState -> x.climate?.feet == true },
-        Ic.Defrost to { x: CanboxState -> x.climate?.defrost == true }, Ic.Recirc to { x: CanboxState -> x.climate?.recirc == true })
-    vents.forEachIndexed { i, (ic, on) ->
-        val cx = 850 + 29.25f + i * (58.5f + 12f)
-        val lit by remember { derivedStateOf { canbox.value?.let(on) == true } }
-        Icon(ic, 28, if (lit) p.cyan else p.dim, Modifier.at((cx - 14).toInt(), 712))
+    SegBar(7, 20.dp, Modifier.at(850, 440).width(270.dp), litCount = { canbox.value?.climate?.let { dev.kuntal.cockpit.data.Climate.fanSegments(it, 7) } ?: 0 })
+    VENTS.forEachIndexed { i, vent -> VentRow(vent, 540 + i * 57, canbox) }
+}
+
+private class Vent(val icon: Ic, val label: String, val on: (dev.kuntal.cockpit.data.Climate) -> Boolean?)
+
+private val VENTS = listOf(
+    Vent(Ic.User, "Face") { it.face }, Vent(Ic.Chevd, "Feet") { it.feet },
+    Vent(Ic.Defrost, "Windscreen") { it.defrost }, Vent(Ic.Recirc, "Recirculate") { it.recirc },
+)
+
+/** Where the air goes, to look at only: said in words too, so neither the icon nor its colour has to be learnt. */
+@Composable
+private fun VentRow(vent: Vent, y: Int, canbox: State<CanboxState?>) {
+    val p = LocalPalette.current
+    val lit by remember { derivedStateOf { canbox.value?.climate?.let(vent.on) == true } }
+    Box(Modifier.at(850, y).size(270.dp, 28.dp)) {
+        Icon(vent.icon, 28, if (lit) p.cyan else p.dim)
+        Txt(vent.label, 23, 28, if (lit) p.text else p.dim, Modifier.at(42, 0))
+        Txt(if (lit) "On" else "Off", 21, 28, if (lit) p.text else p.dim, Modifier.at(190, 0).width(80.dp), align = TextAlign.End)
     }
 }
 
