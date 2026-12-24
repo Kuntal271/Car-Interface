@@ -60,7 +60,8 @@ object ServicePhrases {
         if (s in REPORT) return MegCommand.ServiceReport
         val words = s.split(' ')
         if (words.first() in ASKING || words.none { it in DONE_WORDS } || words.any { it in NOT_DONE }) return null
-        val item = ITEM_WORDS.entries.firstOrNull { (_, names) -> names.any { n -> containsPhrase(s, n) } }?.key ?: return null
+        val named = ITEM_WORDS.entries.firstOrNull { (_, names) -> names.any { n -> containsPhrase(s, n) } }?.key
+        val item = named?.takeIf { words.none { it in TROUBLE } } ?: return null
         // with a date said ("last month", "in October") it is recorded on that day; ServiceDateTalk reads it
         return ServiceDateTalk.said(s)?.let { MarkServicedOn(item, it) } ?: MegCommand.MarkServiced(item)
     }
@@ -82,6 +83,11 @@ object ServicePhrases {
         "shop", "where", "how", "what", "why",
         // not done; done on another day is read with its date (ServiceDateTalk)
         "nahi", "nahin", "not", "don", "didn", "wasn", "weren", "isn", "hasn", "haven", "hadn", "never",
+    )
+    /** Something broke or ran out: "brake fail ho gaya" is no brake service, "insurance khatam ho gaya" no renewal (night M9). */
+    private val TROUBLE = setOf(
+        "fail", "failed", "failure", "kharab", "phat", "phata", "burst", "leak", "leaking", "leaked", "khatam", "expire", "expired", "jam", "jammed",
+        "toot", "tuta", "toota", "broken", "broke", "worn", "ghis", "ghisa", "smoke", "noise",
     )
     /** First words of a question ("did I get the oil changed", "is the oil done"). "Had" stays a report: "had the brakes checked". */
     private val ASKING = setOf("did", "do", "does", "is", "are", "was", "were", "have", "has", "can", "could", "will", "would", "shall")
