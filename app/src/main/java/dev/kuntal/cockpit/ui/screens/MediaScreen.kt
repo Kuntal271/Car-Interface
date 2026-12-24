@@ -86,7 +86,7 @@ import dev.kuntal.cockpit.ui.theme.LocalPalette
 @Composable
 fun MediaRoute(
     media: MediaSource?, volume: SystemVolume, eqPreset: String?,
-    onSound: () -> Unit, onRadio: () -> Unit, onOpenPlayer: () -> Unit, onGrantAccess: () -> Unit, music: MusicApp,
+    onSound: () -> Unit, onRadio: (() -> Unit)?, onOpenPlayer: () -> Unit, onGrantAccess: () -> Unit, music: MusicApp,
     modifier: Modifier = Modifier,
 ) {
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<dev.kuntal.cockpit.data.MediaState?>(null) }
@@ -192,7 +192,7 @@ private fun Waiting(
 @Composable
 private fun MediaScreen(
     media: MediaSource, volume: SystemVolume, eqPreset: String?,
-    onSound: () -> Unit, onRadio: () -> Unit, music: MusicApp, recent: RecentSearches,
+    onSound: () -> Unit, onRadio: (() -> Unit)?, music: MusicApp, recent: RecentSearches,
 ) {
     val st = media.state.collectAsStateWithLifecycle()
     val kind by remember { derivedStateOf { st.value?.kind ?: MediaKind.Bluetooth } }
@@ -209,7 +209,7 @@ private fun MediaScreen(
         // that could not change it. Radio is the unit's own tuner either way.
         if (demo) {
             DemoMark(545, 88)
-            TabPills(24, 80, MediaKind.entries, kind, { it.label }) { k -> if (k == MediaKind.Radio) onRadio() else media.setKind(k) }
+            TabPills(24, 80, MediaKind.entries, kind, { it.label }) { k -> if (k == MediaKind.Radio) onRadio?.invoke() else media.setKind(k) }
         } else SourceRow(st, onRadio)
         NowPlaying(media, st)
         // Under the art, inside the card: YouTube Music in front (its Song / Video switch) while it is the player, or its store page
@@ -240,9 +240,9 @@ private fun Thumbs(media: MediaSource, st: State<MediaState?>) {
     }
 }
 
-/** A real player: where the sound comes from, by name, and the way to the radio. */
+/** A real player: where the sound comes from, by name, and the way to the radio when something can open one (night M13, M16). */
 @Composable
-private fun SourceRow(st: State<MediaState?>, onRadio: () -> Unit) {
+private fun SourceRow(st: State<MediaState?>, onRadio: (() -> Unit)?) {
     val p = LocalPalette.current
     val source by remember { derivedStateOf { st.value?.source.orEmpty() } }
     Box(Modifier.fillMaxSize()) {      // one node: both are placed absolutely on the canvas
@@ -251,7 +251,7 @@ private fun SourceRow(st: State<MediaState?>, onRadio: () -> Unit) {
             Txt("Playing from ", 22, 26, p.dim, Modifier.padding(start = 12.dp))
             Txt(source, 22, 26, p.text, Modifier.width(320.dp), weight = FontWeight.SemiBold)
         }
-        OptionChip(530, 80, 144, "Radio", Ic.Radio, false, onRadio)
+        if (onRadio != null) OptionChip(530, 80, 144, "Radio", Ic.Radio, false, onRadio)
     }
 }
 
@@ -272,16 +272,13 @@ private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
         // title block: two-line slot, bottom aligned so the artist always sits right under it
         Box(Modifier.at(360, 194).size(292.dp, 122.dp), contentAlignment = Alignment.BottomStart) {
             val title by remember { derivedStateOf { st.value?.track?.title ?: "Nothing playing" } }
+            val size = rememberTitleSize(title)
             BasicText(
-                title, Modifier.width(292.dp),
-                style = TextStyle(
-                    color = p.text, fontSize = 64.sp, fontFamily = dev.kuntal.cockpit.ui.theme.displayFont(), fontWeight = FontWeight.SemiBold,
-                    lineHeight = 61.sp, letterSpacing = 0.em, platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-                ),
+                title, Modifier.width(MediaTitle.WIDTH.dp),
+                style = MediaTitle.style(size, dev.kuntal.cockpit.ui.theme.displayFont(), p.text),
                 // ellipsis: a long title must say it goes on; the descender of "y" in "City" passing the 61 sp line box is clipped by
                 // nothing (the box is not clipped)
-                softWrap = true, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                softWrap = true, maxLines = size.lines, overflow = TextOverflow.Ellipsis,
             )
         }
         // artist, then the album 2 px under it and 13 px clear of the seek bar; an album named like the artist is not repeated
@@ -329,9 +326,14 @@ private fun VolumeAndOptions(media: MediaSource, st: State<MediaState?>, volume:
         val repeat by remember { derivedStateOf { st.value?.repeat ?: RepeatMode.Off } }
         OptionChip(48, 712, 145, "Shuffle", Ic.Shuffle, shuffle, { media.setShuffle(!shuffle) })
         OptionChip(205, 712, 143, when (repeat) { RepeatMode.One -> "Repeat one"; RepeatMode.All -> "Repeat all"; else -> "Repeat" }, Ic.Repeat, repeat != RepeatMode.Off, { media.cycleRepeat() })
-        OptionChip(359, 712, 151, "EQ \u00B7 ${eqPreset ?: "Unit"}", Ic.Eq, false, onSound)
+        // the demo's preset only beside the demo's player: under the owner's real song the mock changes no sound (night M15)
+        val demo by remember { derivedStateOf { st.value?.demo == true } }
+        OptionChip(359, 712, 151, eqChipLabel(eqPreset, demo), Ic.Eq, false, onSound)
     }
 }
+
+/** "EQ · Punch" only for the demo player with its demo preset; anything else opens the real sound settings: "Sound". */
+internal fun eqChipLabel(preset: String?, demo: Boolean): String = if (demo && preset != null) "EQ \u00B7 $preset" else "Sound"
 
 private enum class Panel(val label: String) { Queue("Up next"), Library("Library"), Search("Search"), Controls("Controls") }
 

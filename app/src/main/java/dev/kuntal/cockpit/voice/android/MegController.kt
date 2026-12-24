@@ -65,6 +65,8 @@ interface MegHost : MegCarHost {
     val volumeMax: Int
     /** The volume now, on that scale: she says the new number after a change, and "already at full volume" at the top. */
     val volumeLevel: Int? get() = null
+    /** The music is muted now: "quieter" then changes nothing and she says so. */
+    val volumeMuted: Boolean get() = false
     fun setVolume(level: Int)
     fun stepVolume(step: Int)
     /** Mute, or unmute back to the level before. */

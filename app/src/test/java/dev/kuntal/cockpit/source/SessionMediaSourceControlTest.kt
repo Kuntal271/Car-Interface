@@ -183,6 +183,49 @@ class SessionMediaSourceControlTest {
         assertEquals("Kesariya", source.state.value?.track?.title)
     }
 
+    @Test fun `a second listed player that starts takes over the screen and the buttons`() = runTest {
+        val a = player("Kesariya", 268_000, actions, state = PlaybackState.STATE_PAUSED)
+        val b = player("Raabta", 200_000, actions, pkg = "com.other", state = PlaybackState.STATE_PAUSED)
+        val source = started(a, b)
+        assertEquals("Kesariya", source.state.value?.track?.title)
+        shadowOf(b.controller).setPlaybackState(state(PlaybackState.STATE_PLAYING))      // no list change: only its own callback
+        callbackOf(b.controller).onPlaybackStateChanged(b.controller.playbackState)
+        assertEquals("Raabta", source.state.value?.track?.title)
+        source.pause()
+        assertTrue("pause reached the playing app", b.sent("pause").isNotEmpty())
+        assertTrue("the paused one got nothing", a.sent("pause").isEmpty())
+    }
+
+    @Test fun `a player that starts a moment before the shown one pauses is taken once the shown one stops`() = runTest {
+        val a = player("Kesariya", 268_000, actions)
+        val b = player("Raabta", 200_000, actions, pkg = "com.other", state = PlaybackState.STATE_PAUSED)
+        val source = started(a, b)
+        shadowOf(b.controller).setPlaybackState(state(PlaybackState.STATE_PLAYING))
+        callbackOf(b.controller).onPlaybackStateChanged(b.controller.playbackState)
+        assertEquals("the shown one still plays, so it stays", "Kesariya", source.state.value?.track?.title)
+        shadowOf(a.controller).setPlaybackState(state(PlaybackState.STATE_PAUSED))
+        callbackOf(a.controller).onPlaybackStateChanged(a.controller.playbackState)
+        assertEquals("Raabta", source.state.value?.track?.title)
+    }
+
+    @Test fun `a second player that only pauses or stops changes nothing`() = runTest {
+        val a = player("Kesariya", 268_000, actions, state = PlaybackState.STATE_PAUSED)
+        val b = player("Raabta", 200_000, actions, pkg = "com.other", state = PlaybackState.STATE_NONE)
+        val source = started(a, b)
+        shadowOf(b.controller).setPlaybackState(state(PlaybackState.STATE_PAUSED))
+        callbackOf(b.controller).onPlaybackStateChanged(b.controller.playbackState)
+        assertEquals("Kesariya", source.state.value?.track?.title)
+    }
+
+    @Test fun `coming back to Cockpit shows the player that started while it was away`() = runTest {
+        val a = player("Kesariya", 268_000, actions, state = PlaybackState.STATE_PAUSED)
+        val b = player("Raabta", 200_000, actions, pkg = "com.other", state = PlaybackState.STATE_PAUSED)
+        val source = started(a, b)
+        shadowOf(b.controller).setPlaybackState(state(PlaybackState.STATE_PLAYING))      // no callback heard at all
+        source.onForeground(); runCurrent()
+        assertEquals("Raabta", source.state.value?.track?.title)
+    }
+
     @Test fun `access given with nothing playing leaves the access card at once`() = runTest {
         access(false)
         val source = started()

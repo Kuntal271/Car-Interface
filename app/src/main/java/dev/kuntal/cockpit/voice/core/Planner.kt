@@ -152,6 +152,8 @@ data class PlanContext(
     val contactsAllowed: Boolean = true,
     /** The unit's volume now, on its own scale; null when the host cannot tell. */
     val volumeLevel: Int? = null,
+    /** The music is muted: [volumeLevel] is then the level before the mute, and "quieter" leaves it muted. */
+    val volumeMuted: Boolean = false,
     /** The cockpit has its own map that routes in the app (the host's navigator): a stopped route really stops. */
     val inAppNav: Boolean = false,
     /** The units the screens show, for what she says about the car. */

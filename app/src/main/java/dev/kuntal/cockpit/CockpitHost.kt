@@ -8,7 +8,6 @@ import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.FileParkedStore
 import dev.kuntal.cockpit.data.MegMedia
 import dev.kuntal.cockpit.data.Parking
-import dev.kuntal.cockpit.data.ShellNav
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.source.GoogleNavSight
 import dev.kuntal.cockpit.source.LocationFeed
@@ -70,9 +69,10 @@ internal class CockpitHost(
     override val opened get() = shell.opened
     override val screen get() = ScreenService.hands
     override val volumeMax get() = volume.max
-    override val volumeLevel get() = volume.level.value
+    override val volumeLevel get() = volume.stepFrom
+    override val volumeMuted get() = volume.muted
     override fun setVolume(level: Int) = volume.set(level)          // Meg already speaks the unit's own scale (PlanContext.volumeMax)
-    override fun stepVolume(step: Int) = volume.set(ShellNav.stepped(volume.level.value, step, volume.max))
+    override fun stepVolume(step: Int) = volume.step(step)
     override fun mute(on: Boolean) = volume.setMuted(on)
     // only true when it reached a player: Meg must not say "Paused." to nobody (data/MegMedia.kt)
     override fun media(op: MediaOp): Boolean = MegMedia.media(data.media, op)
