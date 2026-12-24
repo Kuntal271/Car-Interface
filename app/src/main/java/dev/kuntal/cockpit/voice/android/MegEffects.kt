@@ -86,7 +86,7 @@ class MegEffects(
             is Effect.MarkServiced, is MarkServicedAt, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> record(e, r)
             is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
             is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
-            is Effect.SetTheme -> withHost(r) { theme(it, e.name, SettingsReplies(r.lang)) }
+            is Effect.SetTheme -> withHost(r) { theme(it, e.name, SettingsReplies(r.lang), e.night) }
             is Effect.ScreenSwitch, is Effect.ScreenBlock, Effect.ScreenBlockedList -> screenSetting(ctx, e, ScreenReplies(r.lang))
             is Effect.Cockpit, is Effect.Close -> closer.run(e, host(), r, ::bringAppToFront)
             else -> handOff(e, r)
@@ -232,12 +232,12 @@ internal fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done
 }
 
 /** "Switch to Midnight theme": the theme the cockpit has by that name, applied, and said only once it is. */
-private fun theme(h: MegHost, name: String, s: SettingsReplies): String {
+private fun theme(h: MegHost, name: String, s: SettingsReplies, night: Boolean = false): String {
     val names = h.themeNames
     val match = names.firstOrNull { it.equals(name, ignoreCase = true) } ?: names.firstOrNull { it.startsWith(name, ignoreCase = true) }
     return when {
         match == null -> s.noTheme(Planner.titleCase(name), names)
-        h.setTheme(match) -> s.themeSet(match)
+        h.setTheme(match, night) -> if (night) s.nightThemeSet(match) else s.themeSet(match)
         else -> s.noTheme(Planner.titleCase(name), names)
     }
 }

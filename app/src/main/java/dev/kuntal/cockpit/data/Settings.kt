@@ -38,6 +38,7 @@ enum class SourceKind { Simulator, ObdTcp, ObdBluetooth, Gps }
  */
 data class Settings(
     val theme: ThemeId = ThemeId.DEFAULT,
+    val themePlan: ThemePlan = ThemePlan(),         // a look for after sunset, and a new one each day (Settings > Themes)
     val clock: ClockFormat = ClockFormat.H24,
     val motion: MotionMode = MotionMode.Full,
     val speedUnit: SpeedUnit = SpeedUnit.KMH,
@@ -108,7 +109,7 @@ data class Settings(
         val red = redlineRpm.coerceIn(3000, tach)
         val shift = shiftRpm.coerceIn(2000, red)
         return copy(
-            theme = ThemeId.clean(theme.id),
+            theme = ThemeId.clean(theme.id), themePlan = themePlan.clean(),
             lastObd = source.takeIf { it.adapter } ?: lastObd.takeIf { it.adapter } ?: SourceKind.ObdTcp,
             tachMaxRpm = tach, redlineRpm = red, shiftRpm = shift,
             speedScaleKmh = speedScaleKmh.coerceIn(120, 300),
@@ -135,7 +136,8 @@ data class Settings(
     }
 
     fun toMap(): Map<String, String> = mapOf(
-        "theme" to theme.id, "clock" to clock.name, "motion" to motion.name,
+        "theme" to theme.id, "themeNight" to themePlan.night?.id.orEmpty(), "themeDaily" to themePlan.daily.toString(),
+        "themeDays" to themePlan.daysText(), "clock" to clock.name, "motion" to motion.name,
         "speed" to speedUnit.name, "pressure" to pressureUnit.name, "temp" to tempUnit.name,
         "source" to source.name, "lastObd" to lastObd.name, "tcpHost" to tcpHost, "tcpPort" to tcpPort.toString(), "bt" to btAddress, "btName" to btName,
         "redline" to redlineRpm.toString(), "tach" to tachMaxRpm.toString(), "shift" to shiftRpm.toString(), "speedScale" to speedScaleKmh.toString(),
@@ -226,7 +228,8 @@ data class Settings(
         fun fromMap(m: Map<String, String>, carData: Boolean = true): Settings {
             val d = Settings()
             return Settings(
-                theme = ThemeId.stored(m["theme"], m["schema"]), clock = m.enum("clock", d.clock), motion = m.enum("motion", d.motion),
+                theme = ThemeId.stored(m["theme"], m["schema"]), themePlan = ThemePlan.parse(m["themeNight"], m["themeDaily"], m["themeDays"]),
+                clock = m.enum("clock", d.clock), motion = m.enum("motion", d.motion),
                 speedUnit = m.enum("speed", d.speedUnit), pressureUnit = m.enum("pressure", d.pressureUnit), tempUnit = m.enum("temp", d.tempUnit),
                 source = m.enum("source", d.source),
                 // a file from before lastObd: a driver with an adapter chosen goes back to Bluetooth, not to the default Wi-Fi

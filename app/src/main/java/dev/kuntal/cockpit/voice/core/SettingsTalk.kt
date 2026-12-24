@@ -31,6 +31,13 @@ object SettingsPhrases {
 
     private val RX_PAGE = Regex("^(?:open|show|show me|go to|take me to|switch to|launch)? ?(?:the |my )?(.+?)(?: page| screen)?$")
     private val RX_PAGE_HI = Regex("^(.+?)(?: page)? (?:kholo|khol do|dikhao|dikha do|badlo|badal do|change karo)$")
+    /** "use Natsu at night", "Konkan after sunset", "raat ko Konkan lagao": the look after sunset (night round S26). */
+    private val RX_NIGHT_THEME = listOf(
+        Regex("^(?:use|switch to|set|put on|apply) (?:the )?(.+?)(?: theme| look)? (?:at night|after sunset|after dark|for the night|for night)$"),
+        Regex("^(?:at night|after sunset|after dark) (?:use|switch to|put on) (?:the )?(.+?)(?: theme| look)?$"),
+        Regex("^raat (?:ko|mein|me) (?:the )?(.+?)(?: theme| look)? (?:lagao|laga do|karo|kar do|rakho|chalao)$"),
+        Regex("^(?:suraj dhalne (?:ke baad|pe)) (.+?)(?: theme| look)? (?:lagao|laga do|karo|kar do|rakho)$"),
+    )
     private val RX_THEME = listOf(
         Regex("^(?:switch|change|go|set) (?:the )?theme to (.+)$"),
         Regex("^(?:switch to|use|change to|set|apply|put on|go to) (?:the )?(.+?) theme$"),
@@ -53,6 +60,8 @@ object SettingsPhrases {
     fun page(spoken: String): String? = PAGES.entries.firstOrNull { (_, words) -> spoken in words }?.key
 
     private fun theme(s: String): MegCommand? {
+        RX_NIGHT_THEME.firstNotNullOfOrNull { it.matchEntire(s)?.groupValues?.get(1) }?.trim()
+            ?.takeIf { it.isNotEmpty() && it !in NOT_A_THEME && it.split(' ').size <= MAX_THEME_WORDS }?.let { return MegCommand.SetTheme(it, night = true) }
         val name = RX_THEME.firstNotNullOfOrNull { it.matchEntire(s)?.groupValues?.get(1) }?.trim()?.removeSuffix(" wali")?.removeSuffix(" wala")
             ?.removeSuffix(" wale") ?: return null
         val words = name.split(' ')
@@ -124,6 +133,7 @@ class SettingsReplies(private val lang: Lang) {
     fun noApp(name: String) = t("There's no app called $name on this unit; Apps on Home shows every one there is.",
         "$name naam ka app is unit pe nahi hai; Home pe Apps mein saare apps hain.")
     fun themeSet(name: String) = t("Switched to the $name theme.", "$name theme laga diya.")
+    fun nightThemeSet(name: String) = t("After sunset it will be $name.", "Suraj dhalne ke baad $name lagega.")
     fun noTheme(name: String, have: List<String>) = if (have.isEmpty()) t("The theme changes once Cockpit is open; open it and ask again.",
         "Cockpit khulne pe theme badlegi; kholke phir boliye.") else
         t("There's no theme called $name. I have ${have.joinToString(" and ")}.", "$name naam ki theme nahi hai. ${have.joinToString(" aur ")} hain.")
@@ -144,7 +154,7 @@ internal object SettingsPlan {
             is MegCommand.OpenSettings -> if (cmd.page == "connections" && !ctx.carData) Outcome.Say(r.noConnections())
                 else Outcome.Done(listOf(Effect.OpenScreen("settings/${cmd.page}")), r.openedPage(cmd.page))
             // The cockpit applies the theme and says what happened (or which themes there are): nothing is claimed in advance.
-            is MegCommand.SetTheme -> Outcome.Done(listOf(Effect.SetTheme(cmd.name)), "")
+            is MegCommand.SetTheme -> Outcome.Done(listOf(Effect.SetTheme(cmd.name, cmd.night)), "")
             // screen control: the cockpit changes the setting and says what it now is (or that this build has none)
             is MegCommand.ScreenSwitch -> Outcome.Done(listOf(Effect.ScreenSwitch(cmd.on, cmd.whileMoving)), "")
             MegCommand.ScreenBlockedList -> Outcome.Done(listOf(Effect.ScreenBlockedList), "")
