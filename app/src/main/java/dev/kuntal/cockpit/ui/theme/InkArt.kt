@@ -64,7 +64,7 @@ fun Drawing(@DrawableRes id: Int, modifier: Modifier = Modifier, alpha: () -> Fl
 fun rememberDrawing(@DrawableRes id: Int, io: CoroutineDispatcher = Dispatchers.IO): ImageBitmap? {
     val ctx = LocalContext.current
     val img by produceState(InkArt.of(id), id) {
-        if (value == null || InkArt.of(id) !== value) value = withContext(io) { InkArt.load(ctx, id) }
+        value = InkArt.of(id) ?: withContext(io) { InkArt.load(ctx, id) }
     }
     return img
 }

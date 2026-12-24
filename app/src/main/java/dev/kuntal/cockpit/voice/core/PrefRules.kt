@@ -10,10 +10,10 @@ package dev.kuntal.cockpit.voice.core
  */
 internal object PrefRules {
     fun parse(said: String): MegCommand? {
-        val heard = heard(said)?.takeUnless { PrefPhrases.WAKE_PAGE.matches(PrefWords.norm(said)) } ?: return null
+        val heard = heard(said) ?: return null
         val hits = TABLE.filter { e -> heard.any { it in e.words } && e.spec.shown() }.mapNotNull { hit(it, heard) }
         val best = hits.maxByOrNull { it.score } ?: return null
-        return best.cmd.takeIf { hits.none { h -> h.score == best.score && h.cmd != best.cmd } }
+        return best.cmd.takeIf { hits.none { h -> h.score == best.score && h.cmd != best.cmd } && !PrefPhrases.WAKE_PAGE.matches(PrefWords.norm(said)) }
     }
 
     /** The words of [said] as the rules read them; null when none of them is anything a setting is called, as in most sentences. */
