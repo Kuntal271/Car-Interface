@@ -78,11 +78,19 @@ class ElevenScribeTest {
     }
 
     @Test fun aRefusedKeyIsToldFromABadMoment() {
-        listOf(401, 402, 403).forEach { answer(it, "{}"); assertThrows("$it", KeyRefused::class.java) { scribe.write(wav, emptyList(), true) } }
+        listOf(401, 403).forEach { answer(it, "{}"); assertThrows("$it", KeyRefused::class.java) { scribe.write(wav, emptyList(), true) } }
         listOf(429, 500, 503).forEach {
             answer(it, "{}")
             val e = assertThrows("$it", IOException::class.java) { scribe.write(wav, emptyList(), true) }
             assertTrue("$it", e !is KeyRefused)
+        }
+    }
+
+    /** As ElevenLabs answered on 24 December: a 401 like a bad key's, and only the body says that the credits are gone. */
+    @Test fun usedUpCreditsAreNoBadKey() {
+        listOf(401 to QUOTA, 402 to "").forEach { (code, text) ->
+            answer(code, text)
+            assertThrows("$code", OutOfCredit::class.java) { scribe.write(wav, emptyList(), true) }
         }
     }
 
@@ -119,5 +127,9 @@ class ElevenScribeTest {
         val t0 = System.nanoTime()
         assertThrows(IOException::class.java) { scribe.write(wav, emptyList(), first = false) }
         assertTrue((System.nanoTime() - t0) / 1_000_000 < 2_500)
+    }
+
+    companion object {
+        const val QUOTA = """{"detail":{"type":"invalid_request","code":"quota_exceeded","message":"You have 0 credits remaining","status":"quota_exceeded"}}"""
     }
 }

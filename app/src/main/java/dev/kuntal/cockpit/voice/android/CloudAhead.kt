@@ -6,28 +6,31 @@ import java.net.HttpURLConnection
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
+/** The cloud voice has no audio to give, and the [reason] as Settings > Meg explains it (VoiceStatus.why). */
+class CloudRefusal(val reason: String) : IOException(reason)
+
 /**
  * One sentence's cloud audio fetched ahead ([CloudSpeech.prefetch]) while the sentence before it plays: the chunks are kept as they
  * arrive and played from [stream] when its turn comes, so the next sentence starts without waiting for the network.
  */
 class CloudAhead(val text: String) {
+    @Volatile private var failure: String? = null
     private val chunks = LinkedBlockingQueue<ByteArray>()
 
     /** Fetches with [open] until the audio ends or it is no longer [stillWanted]. Blocking: its own thread. */
     fun fetch(stillWanted: () -> Boolean, open: () -> HttpURLConnection) {
         try {
             val c = open()
-            if (c.responseCode == HttpURLConnection.HTTP_OK) {
-                c.inputStream.use { copy(it, stillWanted) }
-                chunks.put(END)
-            } else {
-                c.disconnect()
-                chunks.put(FAIL)
-            }
-        } catch (_: IOException) {
-            chunks.put(FAIL)
+            val why = CloudSpeech.refusal(c)
+            if (why == null) c.inputStream.use { copy(it, stillWanted) }
+            end(why)
+        } catch (e: IOException) {
+            end(e.javaClass.simpleName)
         }
     }
+
+    /** [why] is set before the end is seen, so [stream] can say why it failed. */
+    private fun end(why: String?) { failure = why; chunks.put(if (why == null) END else FAIL) }
 
     private fun copy(input: InputStream, stillWanted: () -> Boolean) {
         val buf = ByteArray(CHUNK)
@@ -50,9 +53,9 @@ class CloudAhead(val text: String) {
 
         override fun read(b: ByteArray, off: Int, len: Int): Int {
             if (pos >= cur.size) {
-                val next = chunks.poll(WAIT_MS, TimeUnit.MILLISECONDS) ?: throw IOException("ahead: timeout")
+                val next = chunks.poll(WAIT_MS, TimeUnit.MILLISECONDS) ?: throw CloudRefusal("Timeout")
                 if (next === END) return -1
-                if (next === FAIL) throw IOException("ahead: failed")
+                if (next === FAIL) throw CloudRefusal(failure ?: "IOException")
                 cur = next
                 pos = 0
             }

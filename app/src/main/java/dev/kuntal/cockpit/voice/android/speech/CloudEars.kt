@@ -10,7 +10,7 @@ import kotlin.math.log10
 import kotlin.math.sqrt
 
 /** Why the cloud could not hear this sentence; the phone's own recogniser takes over. */
-enum class CloudMiss { NoMic, KeyRefused, Network }
+enum class CloudMiss { NoMic, KeyRefused, NoCredit, Network }
 
 /** What a listen tells its caller, on the main thread: any number of [partial], then one of the others. */
 class EarCalls(val partial: (String) -> Unit, val done: (String) -> Unit, val nothing: () -> Unit, val missed: (CloudMiss) -> Unit)
@@ -125,6 +125,8 @@ class CloudEars(
                 return scribe.write(wav, hints(), first = last == null)
             } catch (@Suppress("SwallowedException") e: KeyRefused) {
                 CloudMiss.KeyRefused
+            } catch (@Suppress("SwallowedException") e: OutOfCredit) {
+                CloudMiss.NoCredit
             } catch (@Suppress("SwallowedException") e: IOException) {
                 CloudMiss.Network
             } catch (@Suppress("TooGenericExceptionCaught", "SwallowedException") e: RuntimeException) {

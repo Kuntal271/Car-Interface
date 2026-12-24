@@ -375,6 +375,10 @@ changed ("Volume 12"); Meg shows it as a caption toast too.
 - **One `Tts` interface, two engines.** `ElevenTts` (Eleven v4 Turbo over a WebSocket straight from the unit) and `AndroidTts`
   (offline fallback, the unit's default engine). The cloud voice is used whenever the network is up. If it has not produced audio
   within 600 ms, or the stream breaks, the Android voice takes over from the next sentence, so Meg is never silent.
+- **When ElevenLabs will not speak** (built, `MegVoiceChoice`, `ElevenCredit`). It answers 401 both for a bad key and for used-up
+  credits; the body tells which. Either way the phone's voice takes over, she says why once, Settings > Meg > Voice says it too, and
+  her own voice is tried again every 10 minutes, or at once when a voice is tapped. Her online hearing uses the same credits: it
+  rests half an hour, or until her voice has spoken again. Tests cannot reach the internet, so they spend nothing.
 - **Emotion.** Claude picks a mood for each reply from a fixed set and may add a few audio tags inline. The set: `warm` (default),
   `cheerful`, `calm`, `concerned`, `apologetic`, `playful`. The prompt gives one rule per mood: warnings (overheating, low voltage,
   a new fault code) are always `calm` or `concerned`, never playful; above 80 km/h replies stay `calm`; a joke is fine when parked.

@@ -58,7 +58,7 @@ data class VoiceStatus(val picked: String, val hasKey: Boolean, val failure: Str
         val name = CloudVoices.of(picked)?.name
         return when {
             name == null -> "Speaking with the phone's own voice"
-            failure != null && keyRefused(failure) -> "Phone voice for now: ${why(failure)}"
+            failure != null && (keyRefused(failure) || failure == ElevenAnswer.NO_CREDIT) -> "Phone voice for now: ${why(failure)}"
             !hasKey -> "Phone voice: Meg's own voice isn't in this version"
             failure != null -> "Last reply used the phone voice: ${why(failure)}"
             else -> "Speaking as $name (ElevenLabs)"
@@ -69,15 +69,27 @@ data class VoiceStatus(val picked: String, val hasKey: Boolean, val failure: Str
         /** A failure as CloudSpeech reports it ("http 401", "SocketTimeoutException"...), in words. */
         fun why(reason: String): String = when {
             reason == "http 401" || reason == "http 403" -> "ElevenLabs refused this version's key"
-            reason == "http 402" || reason == "http 429" -> "ElevenLabs credits or rate limit used up"
+            reason == ElevenAnswer.NO_CREDIT -> "your ElevenLabs credits are used up"
+            reason == "http 429" -> "ElevenLabs was too busy"
             reason.startsWith("http") -> "ElevenLabs answered $reason"
             "Timeout" in reason -> "ElevenLabs was too slow to answer"
             "UnknownHost" in reason || "Connect" in reason -> "no internet"
-            else -> reason
+            else -> "ElevenLabs sent no sound"
         }
 
         /** Whether the failure means the key itself is bad: it stays refused until the app is built with a new one. */
         fun keyRefused(reason: String): Boolean = reason == "http 401" || reason == "http 403"
+
+        /** What she says once when her own voice is gone for longer than a moment; null for a failure that passes by itself. */
+        fun notice(reason: String, lang: Lang): String? = when {
+            reason == ElevenAnswer.NO_CREDIT ->
+                if (lang == Lang.En) "By the way, your ElevenLabs credits are used up, so I'm using the phone's voice for now."
+                else "Waise, aapke ElevenLabs credits khatam ho gaye hain, isliye abhi main phone ki awaaz mein bol rahi hoon."
+            keyRefused(reason) ->
+                if (lang == Lang.En) "By the way, ElevenLabs refused my key, so I'm using the phone's voice for now."
+                else "Waise, ElevenLabs ne meri key nahi maani, isliye abhi main phone ki awaaz mein bol rahi hoon."
+            else -> null
+        }
     }
 }
 

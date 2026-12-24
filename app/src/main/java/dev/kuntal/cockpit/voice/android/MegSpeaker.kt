@@ -4,7 +4,6 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import dev.kuntal.cockpit.voice.core.Lang
@@ -19,6 +18,7 @@ import java.util.Locale
  */
 class MegSpeaker(
     private val ctx: Context,
+    /** The key and voice to speak with now, or null for the phone's voice ([MegVoiceChoice.cloudVoice]). */
     private val cloudVoice: () -> Pair<String, String>? = { null },
     /** Main thread, after each reply the cloud voice was asked for: null when it spoke, else why not (the phone's voice said it). */
     private val onCloud: (String?) -> Unit = {},
@@ -37,7 +37,6 @@ class MegSpeaker(
     @Volatile private var pending: (() -> Unit)? = null
     /** The ElevenLabs voice, when Settings > Meg picked one and a key is stored; the phone's voice otherwise or when it fails. */
     private val cloud = CloudSpeech(attrs)
-    private var cloudAgainAt = 0L               // main thread: the cloud voice is skipped until then after it could not be reached
     private var cloudTurn: Any? = null           // main thread: the reply the cloud voice is saying, so a late callback of an old one is ignored
     private class Utterance(val text: String, val lang: Lang, val onDone: () -> Unit)
     // Speech asked for while the engine still starts (the first wake after boot) waited for nothing and was dropped: now it waits.
@@ -91,7 +90,7 @@ class MegSpeaker(
         prepare()
         if (text.isBlank()) { onDone(); return }
         val u = Utterance(SpokenForm.of(text), lang, onDone)
-        val (key, voiceId) = cloudVoice()?.takeIf { SystemClock.elapsedRealtime() >= cloudAgainAt } ?: return queue.request(u, ::speakNow)
+        val (key, voiceId) = cloudVoice() ?: return queue.request(u, ::speakNow)
         pending = onDone
         val tagged = (mood ?: Mood.of(text)).tagged(u.text)
         fun cloudSay() {
@@ -101,10 +100,7 @@ class MegSpeaker(
                 onDone = { main.post { onCloud(null); if (cloudTurn === turn) { cloudTurn = null; finish() } } },
                 onFail = { why ->
                     main.post {
-                        // No network: every reply would wait out the connect timeout in silence first, so the phone's voice speaks
-                        // for a minute before the cloud voice is tried again. A refused key ("http 401") is the controller's to handle.
-                        if (!why.startsWith("http")) cloudAgainAt = SystemClock.elapsedRealtime() + CLOUD_PAUSE_MS
-                        onCloud(why)
+                        onCloud(why)                        // decides how long the cloud voice rests (MegVoiceChoice.said)
                         // The phone's voice now owns the turn's onDone (it may finish it at once): clear ours, or a later stop() would
                         // call it a second time.
                         if (cloudTurn === turn) {
@@ -129,7 +125,7 @@ class MegSpeaker(
     /** The next sentence of a streamed reply: the cloud voice fetches its audio while this one plays. */
     override fun prefetch(text: String, lang: Lang, mood: Mood?) {
         if (text.isBlank()) return
-        val (key, voiceId) = cloudVoice()?.takeIf { SystemClock.elapsedRealtime() >= cloudAgainAt } ?: return
+        val (key, voiceId) = cloudVoice() ?: return
         cloud.prefetch(key, voiceId, (mood ?: Mood.of(text)).tagged(SpokenForm.of(text)))
     }
 
@@ -167,7 +163,6 @@ class MegSpeaker(
         const val PITCH = 1.02f                     // a touch brighter than the stock voice
         const val HINDI_RATE = 0.97f                // Hindi and Hinglish read slightly slower to stay clear
         const val INIT_TIMEOUT_MS = 8_000L
-        const val CLOUD_PAUSE_MS = 60_000L
         val HINDI = Locale("hi", "IN")
         val INDIAN_ENGLISH = Locale("en", "IN")
     }

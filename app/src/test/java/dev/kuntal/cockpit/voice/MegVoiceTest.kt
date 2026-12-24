@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.voice
 
+import dev.kuntal.cockpit.voice.core.ElevenAnswer
 import dev.kuntal.cockpit.voice.core.CloudVoices
 import dev.kuntal.cockpit.voice.core.IdentityPhrases
 import dev.kuntal.cockpit.voice.core.Lang
@@ -52,5 +53,14 @@ class MegVoiceTest {
         assertTrue("refused" in VoiceStatus("saavi", hasKey = false, failure = "http 401").line())
         assertTrue(VoiceStatus.keyRefused("http 401"))
         assertFalse(VoiceStatus.keyRefused("http 429"))
+        assertEquals("Phone voice for now: your ElevenLabs credits are used up", VoiceStatus("saavi", true, ElevenAnswer.NO_CREDIT).line())
+        assertEquals("Last reply used the phone voice: ElevenLabs sent no sound", VoiceStatus("saavi", true, "IOException").line())
+    }
+
+    @Test fun aBadKeyAndUsedUpCreditsAreToldApart() {
+        assertEquals("http 401", ElevenAnswer.reason(401, """{"detail":{"status":"invalid_api_key"}}"""))
+        assertEquals(ElevenAnswer.NO_CREDIT, ElevenAnswer.reason(401, """{"detail":{"status":"quota_exceeded"}}"""))
+        assertEquals(ElevenAnswer.NO_CREDIT, ElevenAnswer.reason(402, ""))
+        assertEquals("http 429", ElevenAnswer.reason(429, "too_many_concurrent_requests"))
     }
 }

@@ -98,11 +98,13 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
      */
     fun lingerThenClose(t: Int): Boolean = main.post {
         if (t != turn) return@post
-        val n = mapNotice
+        val lang = speaker.lang
+        val map = mapNotice
+        val n = map ?: voices.notice(lang)                  // why she sounds different, once: she is asked nothing, so it comes last
         if (n != null) {
             mapNotice = null
-            show(MegUi.Speaking("", n, alert = "Maps"))
-            speaker.speak(n, Lang.En, Mood.Warm) { lingerThenClose(t) }
+            show(MegUi.Speaking("", n, alert = if (map != null) "Maps" else "Meg's voice"))
+            speaker.speak(n, if (map != null) Lang.En else lang, Mood.Warm) { lingerThenClose(t) }
             return@post
         }
         deadline.cancel()

@@ -70,6 +70,8 @@ Transcribe (live, several languages at once) both look worth a test, and both ne
   0.3 s, while the microphone already records; if not, the phone listens. No first answer (at most about 4 s), two lost answers in a row, a refused key or no microphone: the phone's recogniser takes over the same
   listen, and the next ones for a minute. After a refused key
   nothing is sent until the app starts again or the driver chooses Best again, and the Hearing row says so (`HearingStatus`).
+  ElevenLabs answers used-up credits with the same 401; those are told apart by the answer's body and tried again by themselves, after
+  half an hour or as soon as her voice has spoken again (`ElevenCredit`, docs/VOICE.md 3.6a).
 - **Settings > Wake phrases > Hearing**: Best (online) or Phone. **Best is the default since 23 December 2026, by the owner's
   decision**; it sends the driver's voice to ElevenLabs. An install from before had "Phone" stored without being asked, and moves to Best
   once (`Settings.HEARING_CHOSEN`); a Phone chosen since stays, and a damaged setting reads as Phone. No unit test sends sound

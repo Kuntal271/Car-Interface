@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.voice.android.speech
 
+import dev.kuntal.cockpit.voice.core.ElevenAnswer
+import dev.kuntal.cockpit.voice.core.ElevenCredit
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -16,8 +18,11 @@ import java.util.concurrent.TimeUnit
 /** The words of a piece of speech, and where in it the last one ends. */
 data class Transcript(val text: String, val lastWordMs: Int)
 
-/** The service will not take this key (or its credit is used up): asking again does not help. */
+/** The service will not take this key: asking again does not help. */
 class KeyRefused(message: String) : IOException(message)
+
+/** The account's credits are used up: asking again helps once there are new ones ([ElevenCredit]). */
+class OutOfCredit : IOException(ElevenAnswer.NO_CREDIT)
 
 /** Speech in, words out. [write] blocks; [cancel] (any thread) makes it fail at once. */
 interface Scribe {
@@ -54,11 +59,10 @@ class ElevenScribe(private val key: String, private val url: String = URL_STT) :
             c.setRequestProperty("xi-api-key", key)
             c.setRequestProperty("Content-Type", "multipart/form-data; boundary=${body.boundary}")
             val bytes = body.bytes()
-            c.setFixedLengthStreamingMode(bytes.size)
+            // No setFixedLengthStreamingMode: with it Java closes a 401 unread, and its body tells a bad key from used-up credits.
             c.outputStream.use { it.write(bytes) }
             val code = c.responseCode
-            if (code in REFUSED) throw KeyRefused("http $code")
-            if (code != HttpURLConnection.HTTP_OK) throw IOException("http $code")
+            if (code != HttpURLConnection.HTTP_OK) throw refusal(code, c)
             // Read to the end and closed, not disconnected: the next request of this sentence then goes over the same connection.
             return parse(c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) })
         } catch (e: IOException) {
@@ -115,8 +119,18 @@ class ElevenScribe(private val key: String, private val url: String = URL_STT) :
         private const val CONNECT_MS = 2_500
         private const val READ_MS = 4_000
         private const val MS = 1_000
-        // Not allowed, out of credit, or forbidden here: the same answer would come next time.
-        private val REFUSED = setOf(HttpURLConnection.HTTP_UNAUTHORIZED, HttpURLConnection.HTTP_PAYMENT_REQUIRED, HttpURLConnection.HTTP_FORBIDDEN)
+        // Not allowed, or forbidden here: the same answer would come next time.
+        private val REFUSED = setOf(HttpURLConnection.HTTP_UNAUTHORIZED, HttpURLConnection.HTTP_FORBIDDEN)
+
+        private fun refusal(code: Int, c: HttpURLConnection): IOException {
+            val body = runCatching { c.errorStream?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull().orEmpty()
+            val why = ElevenAnswer.reason(code, body)
+            return when {
+                why == ElevenAnswer.NO_CREDIT -> OutOfCredit()
+                code in REFUSED -> KeyRefused(why)
+                else -> IOException(why)
+            }
+        }
 
         /** The service's answer. An answer that is not what was agreed (a proxy's error page with a 200) is a failed request. */
         fun parse(json: String): Transcript = try {

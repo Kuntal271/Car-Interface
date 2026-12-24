@@ -100,6 +100,19 @@ android {
             // Every Robolectric class runs in one test JVM; with all the teams' suites the default 512 MB heap ran out part way through.
             it.maxHeapSize = "2g"
             it.systemProperty("cockpit.noCloudEars", "1")      // Meg hears online by default: no test may send sound to the service (BestEars.NO_CLOUD)
+            // No test reaches the internet: on a machine with a real .env every reply spoken in a test was paid for from the owner's
+            // ElevenLabs credits. Only the live benches, asked for by name, may. Robolectric still fetches its Android jars.
+            if (listOf("megBench", "megRecord").none { p -> project.hasProperty(p) }) {
+                listOf("http", "https").forEach { s ->
+                    it.systemProperty("$s.proxyHost", "127.0.0.1")
+                    it.systemProperty("$s.proxyPort", "9")                       // nothing listens there: refused at once
+                }
+                it.systemProperty("http.nonProxyHosts", "localhost|127.*|[::1]|*.invalid|repo1.maven.org")     // .invalid never exists
+                System.getProperty("https.proxyHost")?.let { h ->
+                    it.systemProperty("robolectric.dependency.proxy.host", h)
+                    it.systemProperty("robolectric.dependency.proxy.port", System.getProperty("https.proxyPort") ?: "443")
+                }
+            }
             it.systemProperty("demoFilm", project.findProperty("demoFilm")?.toString().orEmpty())
             project.findProperty("demoFilmSeconds")?.let { s -> it.systemProperty("demoFilm.seconds", s.toString()) }
             project.findProperty("demoFilmTrace")?.let { _ -> it.systemProperty("demoFilm.trace", "1") }

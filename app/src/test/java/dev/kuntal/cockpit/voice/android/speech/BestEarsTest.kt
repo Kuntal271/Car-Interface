@@ -10,6 +10,7 @@ import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.Hearing
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.voice.android.Ears
+import dev.kuntal.cockpit.voice.core.ElevenCredit
 import dev.kuntal.cockpit.voice.core.speech.HearingNow
 import dev.kuntal.cockpit.voice.core.speech.HearingStatus
 import org.junit.After
@@ -145,6 +146,31 @@ class BestEarsTest {
         assertEquals("a bad moment online is no missing language", "error ${SpeechRecognizer.ERROR_NETWORK}", listen())
         phone.fails = 13
         assertEquals("error ${Ears.NO_LANGUAGE}", listen())
+    }
+
+    /** Used-up credits come back: she hears online again by herself, without a restart. */
+    @Test fun usedUpCreditsAreTriedAgainByThemselves() {
+        answer = { throw OutOfCredit() }
+        assertEquals("phone heard", listen())
+        HearingStatus.look()
+        assertEquals(HearingNow.NoCredit, HearingStatus.now.value)
+        assertFalse("not a bad key", HearingStatus.refused.value)
+        val sent = requests
+        answer = { Transcript("next song", 100) }
+        clock = ElevenCredit.EARS_REST_MS - 1
+        assertEquals("phone heard", listen())
+        assertEquals("nothing is sent meanwhile", sent, requests)
+        clock = ElevenCredit.EARS_REST_MS
+        assertEquals("next song", listen())
+    }
+
+    /** One account: her voice finds the credits gone, or back, and her hearing follows without losing a word to a failed try. */
+    @Test fun herVoiceTellsHerEars() {
+        ElevenCredit.out(clock)
+        assertEquals("phone heard", listen())
+        assertEquals(0, requests)
+        ElevenCredit.back()
+        assertEquals("next song", listen())
     }
 
     /** Nothing is sent with a key that was refused, however long ago, until the driver chooses again. */

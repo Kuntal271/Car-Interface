@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import dev.kuntal.cockpit.voice.core.CloudVoices
+import dev.kuntal.cockpit.voice.core.ElevenAnswer
 import org.json.JSONObject
 import java.io.IOException
 import java.io.InputStream
@@ -15,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Meg's cloud voice: ElevenLabs Eleven v4 Turbo, streamed as 24 kHz PCM and played as it arrives (first audio in about 0.25 s,
  * measured). One reply at a time; [stop] cuts it at once. Network and playback run on their own thread; the callbacks come from it.
  */
-class CloudSpeech(private val attrs: AudioAttributes) {
+class CloudSpeech(private val attrs: AudioAttributes, private val base: String = "https://api.elevenlabs.io") {
     private val generation = AtomicInteger()
     @Volatile private var track: AudioTrack? = null
 
@@ -61,6 +62,8 @@ class CloudSpeech(private val attrs: AudioAttributes) {
     private fun run(g: Int, key: String, voiceId: String, text: String, a: CloudAhead?, onDone: () -> Unit, onFail: (String) -> Unit) {
         val result = try {
             if (a != null) sound(g, a.stream()) else play(g, request(key, voiceId, text))
+        } catch (e: CloudRefusal) {
+            e.reason
         } catch (e: IOException) {
             e.javaClass.simpleName
         } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
@@ -74,10 +77,7 @@ class CloudSpeech(private val attrs: AudioAttributes) {
 
     /** Plays the answer as it arrives: null once it was heard (or stopped after it began), else why nothing was heard. */
     private fun play(g: Int, c: HttpURLConnection): String? {
-        if (c.responseCode != HttpURLConnection.HTTP_OK) {
-            c.disconnect()
-            return "http ${c.responseCode}"
-        }
+        refusal(c)?.let { return it }
         return c.inputStream.use { sound(g, it) }
     }
 
@@ -124,7 +124,7 @@ class CloudSpeech(private val attrs: AudioAttributes) {
     }
 
     private fun request(key: String, voiceId: String, text: String): HttpURLConnection {
-        val url = URL("https://api.elevenlabs.io/v1/text-to-speech/$voiceId/stream?output_format=pcm_$RATE")
+        val url = URL("$base/v1/text-to-speech/$voiceId/stream?output_format=pcm_$RATE")
         return (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = CONNECT_MS; readTimeout = READ_MS
@@ -147,7 +147,16 @@ class CloudSpeech(private val attrs: AudioAttributes) {
             .build().also { runCatching { it.setVolume(volume) } }
     }
 
-    private companion object {
+    companion object {
+        /** Null when [c] answers with audio, else why not ([ElevenAnswer.reason]), and it is closed. Blocking. */
+        internal fun refusal(c: HttpURLConnection): String? {
+            val status = c.responseCode
+            if (status == HttpURLConnection.HTTP_OK) return null
+            val body = runCatching { c.errorStream?.reader()?.use { r -> CharArray(ElevenAnswer.BODY_CHARS).let { String(it, 0, maxOf(r.read(it), 0)) } } }
+            c.disconnect()
+            return ElevenAnswer.reason(status, body.getOrNull().orEmpty())
+        }
+
         /** Joins an odd byte kept from the last read: returns the bytes to play, how many, and the new odd byte (or -1). */
         private fun whole(buf: ByteArray, n: Int, carry: Int): Triple<ByteArray, Int, Int> {
             val data = if (carry < 0) buf.copyOf(n) else byteArrayOf(carry.toByte()) + buf.copyOf(n)
@@ -155,14 +164,14 @@ class CloudSpeech(private val attrs: AudioAttributes) {
             return Triple(data, even, if (even < data.size) data.last().toInt() and BYTE else -1)
         }
 
-        const val RATE = 24_000
-        const val CHUNK = 4_096
-        const val BUFFER_CHUNKS = 4
-        const val BYTE = 0xFF
-        const val CONNECT_MS = 4_000
-        const val READ_MS = 4_000                     // no audio within this: the phone's voice says it instead
-        const val NANOS_PER_S = 1_000_000_000L
-        const val DRAIN_SLACK_NS = 500_000_000L
-        const val POLL_MS = 20L
+        private const val RATE = 24_000
+        private const val CHUNK = 4_096
+        private const val BUFFER_CHUNKS = 4
+        private const val BYTE = 0xFF
+        private const val CONNECT_MS = 4_000
+        private const val READ_MS = 4_000                     // no audio within this: the phone's voice says it instead
+        private const val NANOS_PER_S = 1_000_000_000L
+        private const val DRAIN_SLACK_NS = 500_000_000L
+        private const val POLL_MS = 20L
     }
 }
