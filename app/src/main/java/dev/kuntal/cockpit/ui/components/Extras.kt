@@ -82,11 +82,12 @@ fun StatusTag(text: String, modifier: Modifier = Modifier, dot: Color = LocalPal
     }
 }
 
-/** The honest empty state: shown instead of numbers when there is no source (and no demo data). */
+/** The honest empty state: shown instead of numbers when there is no source (and no demo data). [behind]: a look's own drawing, under the words. */
 @Composable
-fun WaitingCard(x: Int, y: Int, w: Int, h: Int, ic: Ic, title: String, body: String) {
+fun WaitingCard(x: Int, y: Int, w: Int, h: Int, ic: Ic, title: String, body: String, behind: @Composable () -> Unit = {}) {
     val p = LocalPalette.current
     Box(Modifier.at(x, y).size(w.dp, h.dp).card())
+    behind()
     Box(Modifier.at(x, y).size(w.dp, h.dp), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(ic, 56, p.sky)

@@ -150,11 +150,10 @@ private fun Waiting(
     Box(modifier.fillMaxSize()) {
         val w = if (browse) 650 else 1120
         val x = 24 + (w - 280) / 2
-        WaitingCard(24, 80, w, 696, ic, title, body)
-        // Night Post: Isha at full lamp, dim behind the words
-        if (LocalPalette.current.ink) {
+        WaitingCard(24, 80, w, 696, ic, title, body) {
+            // Night Post: Isha at full lamp, dim behind the words
             val isha = dev.kuntal.cockpit.R.drawable.np_isha_full_lamp
-            dev.kuntal.cockpit.ui.theme.Drawing(isha, Modifier.at(30, 86).size(588.dp, 684.dp), alpha = { ISHA_ALPHA })
+            if (LocalPalette.current.ink) dev.kuntal.cockpit.ui.theme.Drawing(isha, Modifier.at(30, 86).size(588.dp, 684.dp), alpha = { ISHA_ALPHA })
         }
         // low in the card: the narrower card's text runs to five lines and must never reach the buttons
         PillBtn(x, 636, 280, action, onAction, ic = ic, primary = true)
