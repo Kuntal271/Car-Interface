@@ -133,7 +133,7 @@ fun Modifier.card(fillAlpha: Float = 1f, radius: Dp = Radius.Card.dp, s2: Boolea
         val corner = p.skin.art?.scenery?.corner?.let { rememberDrawing(it) }
         return drawWithCache {
             val surface = with(shape) { card(if (s2) p.s2 else p.s1, p) }
-            onDrawBehind { surface(); corner?.let { corners(it, all = p.skin.art.scenery.allCorners) } }
+            onDrawBehind { surface(); corner?.let { corners(it, p.skin.art.scenery.at) } }
         }
     }
     return drawBehind { drawRoundRect((if (s2) p.s2 else p.s1).copy(alpha = fillAlpha), cornerRadius = CornerRadius(radius.toPx())) }

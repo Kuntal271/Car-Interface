@@ -45,14 +45,14 @@ fun Tach(rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRpm: 
     }
 }
 
-/** The tach's fixed furniture (track, redline, ticks, numerals, caption). Put it in a static layer: it never changes. */
+/** The tach's fixed furniture (track, redline, ticks, numerals, caption). Put it in a static layer: it never changes. [bare]: the band alone. */
 @Composable
-fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, redRpm: Float = 6000f) {
+fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, redRpm: Float = 6000f, bare: Boolean = false) {
     val p = LocalPalette.current
     val top = safeMax(maxRpm); val redLine = safeRed(redRpm, top)
     val measurer = rememberTextMeasurer()
     val face = displayFont()
-    val road = p.skin?.art?.gauge?.face?.let { rememberDrawing(it) }
+    val road = p.skin?.art?.gauge?.face?.takeIf { !bare }?.let { rememberDrawing(it) }
     Box(
         modifier.drawWithCache {
             val s = size.width / 700f
@@ -82,8 +82,11 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
             )
             onDrawBehind {
                 if (road != null) clipPath(openBelow(c), ClipOp.Difference) { fitted(road) }
-                else drawArc(p.unlit, 135f, redDeg, false, tl, sz, style = Stroke(sw))
+                else if (!bare) drawArc(p.unlit, 135f, redDeg, false, tl, sz, style = Stroke(sw))
+                if (bare) drawArc(p.bg.copy(alpha = .55f), 135f, 270f, false, tl, sz, style = Stroke(sw * 1.7f))
+                if (bare) drawArc(p.unlit, 135f, redDeg, false, tl, sz, style = Stroke(sw))
                 drawArc(p.warn, 135f + redDeg, 270f - redDeg, false, tl, sz, style = Stroke(sw))
+                if (bare) return@onDrawBehind
                 for (k in 0..steps) {
                     val a = -135f + k * 500f / top * 270f
                     val major = k % 2 == 0

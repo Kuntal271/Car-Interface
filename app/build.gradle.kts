@@ -120,6 +120,7 @@ android {
             project.findProperty("perfProbeScreens")?.let { p -> it.systemProperty("perfProbe.screens", p.toString()) }
             project.findProperty("perfProbeJfr")?.let { f -> it.jvmArgs("-XX:StartFlightRecording=filename=$f,settings=profile") }
             project.findProperty("phoneShot")?.let { d -> it.systemProperty("phoneShot", d.toString()) }
+            project.findProperty("phoneShotPic")?.let { d -> it.systemProperty("phoneShotPic", d.toString()) }
             project.findProperty("phoneShotScreens")?.let { d -> it.systemProperty("phoneShotScreens", d.toString()) }
             project.findProperty("phoneShotTheme")?.let { d -> it.systemProperty("phoneShotTheme", d.toString()) }
             project.findProperty("megBench")?.let { d -> it.systemProperty("megBench", d.toString()) }       // MegBenchTest: live chat benchmark

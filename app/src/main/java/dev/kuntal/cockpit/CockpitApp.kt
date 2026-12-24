@@ -136,6 +136,9 @@ import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.DesignCanvas
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
+import dev.kuntal.cockpit.ui.theme.OwnLook
+import dev.kuntal.cockpit.ui.theme.homeScene
+import dev.kuntal.cockpit.ui.theme.setupLine
 import dev.kuntal.cockpit.ui.theme.night
 import dev.kuntal.cockpit.ui.screens.ThemeChoices
 import dev.kuntal.cockpit.ui.voice.MegLayer
@@ -502,8 +505,11 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val homeKnown = remember { HomeExtras() }           // Home's record tiles as last read: shown at once when Home comes back
     val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()     // only Standby keeps what it covers: see below
     LaunchedEffect(screen) { if (screen != Dest.Standby) Dest.entries.filter { it != screen }.forEach { screens.removeState(it.name) } }
-    val palette = remember(settings.theme, nightColours) { ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it } }
-    DesignCanvas(palette) {
+    val ownColours by OwnLook.colours.collectAsStateWithLifecycle()          // the look made from the driver's picture changes with it
+    val palette = remember(settings.theme, nightColours, ownColours) { 
+        ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it }
+    }
+    DesignCanvas(palette, open = screen == Dest.Home) {
         CompositionLocalProvider(LocalSettings provides settings) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); touch[0] = SystemClock.elapsedRealtime() } }
@@ -536,7 +542,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         }
                     }
                     // first days: "3 things to set up" while the microphone or location is missing (settings' SetupLine)
-                    if (!DebugHooks.snapshot) SetupLine(onOpen = { settingsPage = SettingsPage.Ready; pageAsks++; screen = Dest.Settings })
+                    if (!DebugHooks.snapshot) SetupLine({ settingsPage = SettingsPage.Ready; pageAsks++; screen = Dest.Settings }, homeScene().setupLine())
                     }
                     Dest.Drive -> DriveHost(state, driveView, { driveView = it }, driveExtras)
                     Dest.Car -> CarScreen(canbox) { screen = Dest.Parking }
@@ -670,8 +676,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         else -> home(key = false)
                     }
                 }
-                if (chrome) StatusBar(state, volume.level, onMeg = { meg.begin() }, muted = { volume.muted }) { quick = !quick }
-                if (chrome && screen != Dest.Parking) Dock(screen) { quick = false; go(it) }      // the parking view uses the whole width (design: no dock)
+                val open = screen == Dest.Home && homeScene() != null          // a picture that fills Home goes on under the bars
+                if (chrome) StatusBar(state, volume.level, onMeg = { meg.begin() }, muted = { volume.muted }, open = open) { quick = !quick }
+                if (chrome && screen != Dest.Parking) Dock(screen, open) { quick = false; go(it) }   // the parking view uses the whole width (no dock)
                 VeilLayer(veil)
                 if (quick && chrome) QuickPanel(
                     brightness, volume, controls, nightColours,

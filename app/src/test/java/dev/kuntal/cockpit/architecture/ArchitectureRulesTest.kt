@@ -75,8 +75,8 @@ class ArchitectureRulesTest {
             addAll(violations("ui-not-debug-hooks", app.filter { it.layer() == "ui" }) { s -> s.imports.contains("dev.kuntal.cockpit.DebugHooks") })
             // Time and dispatchers are injected where logic is tested: no wall-clock reads in domain code.
             addAll(violations("no-wall-clock-in-logic", app.filter { it.layer() == "data" } + vehicle) { s -> WALL_CLOCK.containsMatchIn(s.text) })
-            // Colours come from the palette. FordMark carries the trademark colours of the logo itself.
-            addAll(violations("no-literal-colours", app.filter { it.rel != "ui/theme/Theme.kt" }) { s -> LITERAL_COLOUR.containsMatchIn(s.text) })
+            // Colours come from the palette: Theme.kt, and one file per world in ui/theme/worlds. FordMark carries the trademark colours of the logo itself.
+            addAll(violations("no-literal-colours", app.filter { it.rel != "ui/theme/Theme.kt" && !it.rel.startsWith("ui/theme/worlds/") }) { s -> LITERAL_COLOUR.containsMatchIn(s.text) })
             // No fire-and-forget scopes.
             addAll(violations("no-global-scope", app + vehicle) { s -> "GlobalScope" in s.text })
         }

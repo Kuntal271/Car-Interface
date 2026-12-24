@@ -93,6 +93,7 @@ import dev.kuntal.cockpit.ui.theme.PictureSlot
 import dev.kuntal.cockpit.ui.theme.ownPicture
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.displayFont
+import dev.kuntal.cockpit.ui.theme.homeScene
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 import kotlin.math.roundToInt
 import kotlinx.coroutines.withContext
@@ -132,16 +133,31 @@ fun HomeScreen(
     onPrev: (() -> Unit)? = null, onPlayPause: (() -> Unit)? = null, onNext: (() -> Unit)? = null, elapsed: (() -> Int)? = null,
     onSplitPair: (() -> Unit)? = null, onConnect: (() -> Unit)? = null, gps: GpsWait = GpsWait.Searching,
 ) {
-    val p = LocalPalette.current
+    val st = LocalSettings.current
+    // whatever list Settings holds (an in-memory change skips parse()), Home draws exactly its 3 / 5 / 2 slots, never a hole
+    val home = remember(st.home, st.carData) { st.home.normalised(st.carData) }
     val openMedia = { onAction(HomeAction.Go(Dest.Media)) }
     val pair = onSplitPair ?: { onAction(HomeAction.Go(Dest.Apps)) }
     val connect = onConnect ?: { onAction(HomeAction.Go(Dest.Settings)) }
+    val scene = homeScene()
+    if (scene == null) return PlainHome(s, content, home, onAction, onPrev, onPlayPause, onNext, elapsed, pair, connect, gps)
+    val does = SceneDoes(onAction, pair, connect, openMedia, onPrev ?: openMedia, onPlayPause ?: openMedia, onNext ?: openMedia)
+    HomeOnScene(scene, SceneHome(s, content, home, gps, elapsed ?: { content.media?.elapsedSec ?: 0 }, does))
+}
+
+/** Home as cards: every look without a picture that fills the screen. */
+@Composable
+private fun PlainHome(
+    s: State<VehicleUiState>, content: HomeContent, home: HomeLayout, onAction: (HomeAction) -> Unit,
+    onPrev: (() -> Unit)?, onPlayPause: (() -> Unit)?, onNext: (() -> Unit)?, elapsed: (() -> Int)?,
+    pair: () -> Unit, connect: () -> Unit, gps: GpsWait,
+) {
+    val p = LocalPalette.current
+    val openMedia = { onAction(HomeAction.Go(Dest.Media)) }
     val st = LocalSettings.current
     val u = st.speedUnit; val tu = st.tempUnit
     val cond = CockpitFonts.Condensed
     val m = content.media
-    // whatever list Settings holds (an in-memory change skips parse()), Home draws exactly its 3 / 5 / 2 slots, never a hole
-    val home = remember(st.home, st.carData) { st.home.normalised(st.carData) }
     Box(Modifier.fillMaxSize()) {
         // Static layer: cards, labels, icons, artwork, buttons. Cached as one render node; telemetry never re-records it.
         StaticLayer {
@@ -267,38 +283,51 @@ private val RULES = intArrayOf(330, 518, 662)
 internal fun Rule(x: Int, y: Int, w: Int) = Box(Modifier.at(x, y).size(w.dp, 1.dp).background(LocalPalette.current.hairSoft))
 
 private val TILE_X = intArrayOf(24, 255, 485)
-private val LINK_X = intArrayOf(24, 162, 301, 439, 578)
+private val LINK_SPOTS = listOf(24, 162, 301, 439, 578).map { Spot(it, 666) }
+
+/** Inside a shortcut: its picture in the middle, 45 above its name. */
+private val Spot.iconX get() = (w - 34) / 2
+private val Spot.iconY get() = (h - 68) / 2
 internal val VITAL_X = intArrayOf(728, 942)
 
 /** One of the two readings, by kind: its value and unit. */
 @Composable
 private fun Vital(x: Int, v: HomeVital, s: State<VehicleUiState>, tu: TempUnit, none: Boolean) {
-    val sample = { s.value.sample }
     // before the first reading: a dim dash and no unit, like the rest of the column
-    val unit: (String) -> String = { if (none) "" else it }
-    when (v) {
-        HomeVital.Coolant -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.coolantC, tu) }, hot = { coolantHot(s) })
-        HomeVital.EngineLoad -> VitalValue(x, unit("%"), { Fmt.whole(sample()?.loadPct) })
-        HomeVital.Battery -> VitalValue(x, unit("V"), { sample()?.batteryV?.let { Fmt.dec(it, 1) } ?: Fmt.DASH })
-        HomeVital.Oil -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.oilC, tu) })
-        HomeVital.Intake -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.intakeC, tu) })
-        HomeVital.Outside -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.ambientC, tu) })
-    }
+    VitalValue(x, if (none) "" else vitalUnit(v, tu), { vitalText(v, s.value, tu) }, hot = { v == HomeVital.Coolant && coolantHot(s.value) })
 }
+
+/** What a reading says now, and its unit: the plain Home and the one on a picture read alike. */
+internal fun vitalText(v: HomeVital, s: VehicleUiState, tu: TempUnit): String = when (v) {
+    HomeVital.Coolant -> Fmt.temp(s.sample?.coolantC, tu)
+    HomeVital.EngineLoad -> Fmt.whole(s.sample?.loadPct)
+    HomeVital.Battery -> s.sample?.batteryV?.let { Fmt.dec(it, 1) } ?: Fmt.DASH
+    HomeVital.Oil -> Fmt.temp(s.sample?.oilC, tu)
+    HomeVital.Intake -> Fmt.temp(s.sample?.intakeC, tu)
+    HomeVital.Outside -> Fmt.temp(s.sample?.ambientC, tu)
+}
+
+internal fun vitalUnit(v: HomeVital, tu: TempUnit): String = when (v) {
+    HomeVital.EngineLoad -> "%"
+    HomeVital.Battery -> "V"
+    else -> Units.label(tu)
+}
+
+private const val NARROW = 100
 
 /** The five shortcuts: a screen of the cockpit, or an installed app. */
 @Composable
-private fun Links(links: List<String>, onAction: (HomeAction) -> Unit, pair: () -> Unit) {
+internal fun Links(links: List<String>, onAction: (HomeAction) -> Unit, pair: () -> Unit, spots: List<Spot> = LINK_SPOTS) {
     val car = LocalSettings.current.carData
     Box(Modifier.fillMaxSize()) {
         links.forEachIndexed { i, id ->
-            val x = LINK_X.getOrNull(i) ?: return@forEachIndexed
+            val at = spots.getOrNull(i) ?: return@forEachIndexed
             val pkg = id.removePrefix(HomeLayout.APP).takeIf { id.startsWith(HomeLayout.APP) }
             val contact = HomeLayout.callId(id)
-            if (pkg != null) AppShortcut(x, pkg, { onAction(HomeAction.OpenApp(pkg)) }, { onAction(HomeAction.Edit) })
-            else if (contact != null) CallShortcut(x, contact, { onAction(HomeAction.Call(contact)) }, { onAction(HomeAction.Edit) })
+            if (pkg != null) AppShortcut(at, pkg, { onAction(HomeAction.OpenApp(pkg)) }, { onAction(HomeAction.Edit) })
+            else if (contact != null) CallShortcut(at, contact, { onAction(HomeAction.Call(contact)) }, { onAction(HomeAction.Edit) })
             else HomeLink.entries.firstOrNull { it.name == id }?.let { l ->
-                Recent(x, HomeParts.linkIcon(l, car), l.label(car)) { if (l == HomeLink.SideBySide) pair() else onAction(HomeParts.linkAction(l)) }
+                Recent(at, HomeParts.linkIcon(l, car), l.label(car)) { if (l == HomeLink.SideBySide) pair() else onAction(HomeParts.linkAction(l)) }
             }
         }
     }
@@ -309,17 +338,17 @@ private fun Links(links: List<String>, onAction: (HomeAction) -> Unit, pair: () 
  * longer allowed) shows "Missing", dimmed, and its tap opens Settings > Home ([onMissing]) to choose another.
  */
 @Composable
-private fun CallShortcut(x: Int, id: Long, onCall: () -> Unit, onMissing: () -> Unit) {
+private fun CallShortcut(at: Spot, id: Long, onCall: () -> Unit, onMissing: () -> Unit) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     var name by remember(id) { mutableStateOf<String?>(LOADING_NAME) }
     LaunchedEffect(id) { name = withContext(InstalledApps.iconDispatcher) { contactName(ctx, id) } }
     val missing = name == null
-    Box(Modifier.at(x, 666).size(126.dp, 110.dp).tap(if (missing) onMissing else onCall)) {
-        Icon(Ic.Phone, 34, if (missing) p.dim else p.sky, Modifier.at(46, 21))
+    Box(Modifier.at(at.x, at.y).size(at.w.dp, at.h.dp).tap(if (missing) onMissing else onCall)) {
+        Icon(Ic.Phone, 34, if (missing) p.dim else p.sky, Modifier.at(at.iconX, at.iconY))
         Txt(
             name?.let { "Call ${it.substringBefore(' ')}" } ?: "Missing", 19, 23, if (missing) p.dim else p.text,
-            Modifier.width(126.dp).at(0, 67).padding(horizontal = 6.dp), weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 1,
+            Modifier.width(at.w.dp).at(0, at.iconY + 46).padding(horizontal = 6.dp), weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 1,
         )
     }
 }
@@ -344,7 +373,7 @@ private class AppName(val label: String, val installed: Boolean)
  * Settings > Home ([onMissing]) to choose another.
  */
 @Composable
-private fun AppShortcut(x: Int, pkg: String, onOpen: () -> Unit, onMissing: () -> Unit) {
+private fun AppShortcut(at: Spot, pkg: String, onOpen: () -> Unit, onMissing: () -> Unit) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     var name by remember(pkg) { mutableStateOf(InstalledApps.lastQuery.firstOrNull { it.pkg == pkg }?.label?.let { AppName(it, true) }) }
@@ -358,15 +387,16 @@ private fun AppShortcut(x: Int, pkg: String, onOpen: () -> Unit, onMissing: () -
         }
     }
     val missing = name?.installed == false
-    Box(Modifier.at(x, 666).size(126.dp, 110.dp).tap { if (missing) onMissing() else onOpen() }) {
+    Box(Modifier.at(at.x, at.y).size(at.w.dp, at.h.dp).tap { if (missing) onMissing() else onOpen() }) {
         val img = icon
         when {
-            missing -> Icon(Ic.Grid, 34, p.dim.copy(alpha = .6f), Modifier.at(46, 21))
-            img != null -> Image(img, null, Modifier.at(46, 19).size(34.dp))
-            else -> Icon(Ic.Grid, 34, p.sky, Modifier.at(46, 21))
+            missing -> Icon(Ic.Grid, 34, p.dim.copy(alpha = .6f), Modifier.at(at.iconX, at.iconY))
+            img != null -> Image(img, null, Modifier.at(at.iconX, at.iconY - 2).size(34.dp))
+            else -> Icon(Ic.Grid, 34, p.sky, Modifier.at(at.iconX, at.iconY))
         }
         Txt(
-            name?.label ?: "\u2026", 19, 23, if (missing || name == null) p.dim else p.text, Modifier.width(126.dp).padding(horizontal = 6.dp).at(0, 67),
+            name?.label ?: "\u2026", 19, 23, if (missing || name == null) p.dim else p.text,
+            Modifier.width(at.w.dp).padding(horizontal = 6.dp).at(0, at.iconY + 46),
             weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 1,
         )
     }
@@ -404,7 +434,7 @@ internal fun SpeedReadout(s: State<VehicleUiState>, u: SpeedUnit, noneTitle: Str
  * recomposes this.
  */
 @Composable
-private fun rememberAdapterHint(s: State<VehicleUiState>): String {
+internal fun rememberAdapterHint(s: State<VehicleUiState>): String {
     val link by remember(s) { derivedStateOf { s.value.link } }
     var wasUp by remember { mutableStateOf(link == Link.Connected) }
     LaunchedEffect(link) { if (link == Link.Connected) wasUp = true }
@@ -413,7 +443,7 @@ private fun rememberAdapterHint(s: State<VehicleUiState>): String {
 
 /** A full-screen render node of its own: content inside is recorded once and replayed until something *inside* it changes. */
 @Composable
-private fun Layer(content: @Composable () -> Unit) {
+internal fun Layer(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().graphicsLayer()) { content() }
 }
 
@@ -432,7 +462,7 @@ private fun MediaCard(
 
 /** The cover the player sent with this track, as on the Media screen; the drawn placeholder without one (or one Android refuses). */
 @Composable
-private fun HomeCover(art: Artwork?, modifier: Modifier) {
+internal fun HomeCover(art: Artwork?, modifier: Modifier) {
     val image = remember(art) {
         art?.let { a ->
             runCatching { android.graphics.Bitmap.createBitmap(a.argb, a.width, a.height, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull()
@@ -561,7 +591,7 @@ private const val PICTURE_X = 430
 
 /** Whether a text in the condensed face, at a size and weight, fits a width (design px) on one line. Measurements are cached. */
 @Composable
-private fun rememberFit(): (String, Int, FontWeight, Int) -> Boolean {
+internal fun rememberFit(): (String, Int, FontWeight, Int) -> Boolean {
     val tm = rememberTextMeasurer()
     val d = LocalDensity.current
     val face = displayFont()
@@ -630,11 +660,14 @@ internal object HomeTileText {
 }
 
 @Composable
-private fun Recent(x: Int, ic: Ic, label: String, onClick: () -> Unit) {
+private fun Recent(at: Spot, ic: Ic, label: String, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Box(Modifier.at(x, 666).size(126.dp, 110.dp).tap(onClick)) {
-        Icon(ic, 34, p.sky, Modifier.at(46, 21))
-        Txt(label, 21, 25, p.text, Modifier.width(126.dp).at(0, 66), weight = FontWeight.Medium, align = TextAlign.Center)
+    Box(Modifier.at(at.x, at.y).size(at.w.dp, at.h.dp).tap(onClick)) {
+        Icon(ic, 34, p.sky, Modifier.at(at.iconX, at.iconY))
+        Txt(
+            label, if (at.w < NARROW) 19 else 21, 25, p.text, Modifier.width(at.w.dp).at(0, at.iconY + 45),
+            weight = FontWeight.Medium, align = TextAlign.Center,
+        )
     }
 }
 
@@ -658,8 +691,8 @@ private fun VitalValue(x: Int, unit: String, value: () -> String, hot: () -> Boo
 }
 
 /** Coolant at or over the warning limit: its readout stays amber after the alert is acknowledged. */
-private fun coolantHot(s: androidx.compose.runtime.State<dev.kuntal.cockpit.data.VehicleUiState>) =
-    (s.value.sample?.coolantC ?: 0.0) >= dev.kuntal.cockpit.data.OverlayRules.COOLANT_HIGH_C
+internal fun coolantHot(s: VehicleUiState) =
+    (s.sample?.coolantC ?: 0.0) >= dev.kuntal.cockpit.data.OverlayRules.COOLANT_HIGH_C
 
 /**
  * How often each big tile composed, for tests that check what a sample or a record costs (only the tile whose words changed may

@@ -82,7 +82,7 @@ internal fun LiteColumn(s: State<VehicleUiState>, gps: GpsWait) = Box(Modifier.f
     val p = LocalPalette.current
     val u = LocalSettings.current.speedUnit
     val cond = CockpitFonts.Condensed
-    SpeedReadout(s, u, if (gps == GpsWait.Searching) "Finding GPS" else "No GPS", hint(gps))
+    SpeedReadout(s, u, if (gps == GpsWait.Searching) "Finding GPS" else "No GPS", gpsHint(gps))
     ValueUnit(
         752, 431,
         value = { LiveTxt({ Fmt.distance(s.value.trip.distanceKm, u) }, 56, 56, p.text, family = cond, weight = FontWeight.Medium, tnum = true) },
@@ -96,7 +96,7 @@ internal fun LiteColumn(s: State<VehicleUiState>, gps: GpsWait) = Box(Modifier.f
     for ((x, read) in cells) LiveTxt(read, 24, 28, p.text, Modifier.at(x, 473), cond, FontWeight.Medium, tnum = true)
 }
 
-private fun hint(gps: GpsWait) = when (gps) {
+internal fun gpsHint(gps: GpsWait) = when (gps) {
     GpsWait.NotAllowed -> "Tap to allow location"
     GpsWait.Approximate -> "Only approximate now. Tap for precise"
     GpsWait.SwitchedOff -> "Location is off. Tap to switch it on"

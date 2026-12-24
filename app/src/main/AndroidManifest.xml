@@ -82,6 +82,20 @@
             </intent-filter>
         </activity>
 
+        <!-- "Share > Cockpit" on a picture in a browser or a gallery: it becomes the My picture theme, after a tap here. -->
+        <activity
+            android:name=".PictureShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="${appLabel}"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
         <!-- Only so the owner can grant notification access, which Android requires before it lists other apps' media sessions
              (the Media card and screen). The only notification it reads is Google Maps' navigation one, for the split screen's
              turn card. adb: cmd notification allow_listener

@@ -98,13 +98,12 @@ fun DrawScope.fitted(img: ImageBitmap, alpha: Float = 1f) {
         alpha = alpha.coerceAtMost(1f), filterQuality = FilterQuality.Medium)
 }
 
-/** [img], a card's top left ornament, on a card big enough to carry it; mirrored into the other three corners for [all]. */
-internal fun DrawScope.corners(img: ImageBitmap, all: Boolean) {
+/** [img], a card's top left ornament, on a card big enough to carry it; mirrored into the corners of [at]. */
+internal fun DrawScope.corners(img: ImageBitmap, at: SkinArt.Corners) {
     val side = CORNER.dp.toPx()
     if (size.width < CORNER_W.dp.toPx() || size.height < CORNER_H.dp.toPx()) return
     val to = IntSize(side.roundToInt(), side.roundToInt())
-    val sides = if (all) SIDES else TOP_LEFT
-    for (sx in sides) for (sy in sides) scale(sx, sy) { drawImage(img, dstSize = to, filterQuality = FilterQuality.Medium) }
+    for ((sx, sy) in at.sides) scale(sx, sy) { drawImage(img, dstSize = to, filterQuality = FilterQuality.Medium) }
 }
 
 /** The look's strip, repeated along [modifier]'s width at its height. */
@@ -170,5 +169,3 @@ private const val STREAK = 9f
 private const val CORNER = 64
 private const val CORNER_W = 420
 private const val CORNER_H = 240
-private val SIDES = floatArrayOf(1f, -1f)
-private val TOP_LEFT = floatArrayOf(1f)

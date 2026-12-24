@@ -41,17 +41,8 @@ import kotlinx.coroutines.withContext
 internal fun PicturesPage(io: CoroutineDispatcher = Dispatchers.IO) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     val ctx = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
-    // survives the picker: Android may put Cockpit away while it is open
-    var asking by rememberSaveable { mutableStateOf<PictureSlot?>(null) }
     var trouble by remember { mutableStateOf<String?>(null) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        val slot = asking
-        asking = null
-        if (uri != null && slot != null) scope.launch {
-            trouble = if (withContext(io) { OwnPictures.put(ctx, slot, uri) }) null else "That file could not be opened as a picture"
-        }
-    }
+    val pick = rememberOwnPick(io) { ok -> trouble = if (ok) null else NOT_A_PICTURE }
     Txt("They stay on this unit and show in every theme", 18, 22, p.dim, Modifier.at(X, 146))
     PictureSlot.entries.forEachIndexed { i, slot ->
         val y = TOP + i * PITCH
@@ -59,16 +50,30 @@ internal fun PicturesPage(io: CoroutineDispatcher = Dispatchers.IO) = Box(Modifi
         Box(Modifier.at(X, y).size(THUMB_W.dp, THUMB_H.dp).key(border = p.hair), contentAlignment = Alignment.Center) {
             if (picture == null) Icon(Ic.Camera, 40, p.dim) else PictureFrame(picture, Modifier.fillMaxSize())
         }
-        Txt(slot.label, 24, 28, p.text, Modifier.at(TEXT_X, y + 12), weight = FontWeight.SemiBold)
-        Txt(slot.where, 18, 22, p.dim, Modifier.at(TEXT_X, y + 44).width(480.dp))
-        PillBtn(TEXT_X, y + 82, 150, if (picture == null) "Choose" else "Change", {
-            asking = slot
-            trouble = if (opened { pick.launch("image/*") }) null else "No picture picker on this unit"
+        Txt(slot.label, 24, 28, p.text, Modifier.at(TEXT_X, y + 4), weight = FontWeight.SemiBold)
+        Txt(slot.where, 18, 22, p.dim, Modifier.at(TEXT_X, y + 34).width(480.dp))
+        PillBtn(TEXT_X, y + 64, 150, if (picture == null) "Choose" else "Change", {
+            trouble = if (pick(slot)) null else NO_CHOOSER
         }, size = 19)
-        if (picture != null) PillBtn(TEXT_X + 166, y + 82, 150, "Remove", { OwnPictures.clear(ctx, slot) }, size = 19)
-        if (i > 0) Box(Modifier.at(X, y - 20).size(708.dp, 1.dp).background(p.hairSoft))
+        if (picture != null) PillBtn(TEXT_X + 166, y + 64, 150, "Remove", { OwnPictures.clear(ctx, slot) }, size = 19)
+        if (i > 0) Box(Modifier.at(X, y - 11).size(708.dp, 1.dp).background(p.hairSoft))
     }
     trouble?.let { Txt(it, 19, 23, p.warn, Modifier.at(X, 742).width(708.dp)) }
+}
+
+/** Opens Android's picture picker for a slot (false: this unit has none) and keeps what was chosen; [done] hears whether that worked. */
+@Composable
+internal fun rememberOwnPick(io: CoroutineDispatcher = Dispatchers.IO, done: (Boolean) -> Unit): (PictureSlot) -> Boolean {
+    val ctx = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    // survives the picker: Android may put Cockpit away while it is open
+    var asking by rememberSaveable { mutableStateOf<PictureSlot?>(null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        val slot = asking
+        asking = null
+        if (uri != null && slot != null) scope.launch { done(withContext(io) { OwnPictures.put(ctx, slot, uri) }) }
+    }
+    return { slot -> asking = slot; opened { pick.launch("image/*") } }
 }
 
 private fun opened(launch: () -> Unit): Boolean = try {
@@ -77,9 +82,11 @@ private fun opened(launch: () -> Unit): Boolean = try {
     false
 }
 
+internal const val NOT_A_PICTURE = "That file could not be opened as a picture"
+internal const val NO_CHOOSER = "No picture picker on this unit"
 private const val X = 412
 private const val TOP = 186
-private const val PITCH = 186
-private const val THUMB_W = 200
-private const val THUMB_H = 146
-private const val TEXT_X = 640
+private const val PITCH = 146
+private const val THUMB_W = 172
+private const val THUMB_H = 124
+private const val TEXT_X = 608

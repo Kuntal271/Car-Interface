@@ -25,6 +25,19 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import dev.kuntal.cockpit.R
+import dev.kuntal.cockpit.ui.theme.worlds.ArcanaPalette
+import dev.kuntal.cockpit.ui.theme.worlds.FourColourPalette
+import dev.kuntal.cockpit.ui.theme.worlds.HighwayPalette
+import dev.kuntal.cockpit.ui.theme.worlds.JantarPalette
+import dev.kuntal.cockpit.ui.theme.worlds.KonkanPalette
+import dev.kuntal.cockpit.ui.theme.worlds.MonsoonPalette
+import dev.kuntal.cockpit.ui.theme.worlds.NatsuPalette
+import dev.kuntal.cockpit.ui.theme.worlds.NeonRainPalette
+import dev.kuntal.cockpit.ui.theme.worlds.NightPostPalette
+import dev.kuntal.cockpit.ui.theme.worlds.ShanShuiPalette
+import dev.kuntal.cockpit.ui.theme.worlds.StarlitePalette
+import dev.kuntal.cockpit.ui.theme.worlds.TimberlinePalette
+import dev.kuntal.cockpit.ui.theme.worlds.UkiyoPalette
 import kotlin.math.min
 
 /** One token set. Colours are never written into screens: they come from here (design spec v2). */
@@ -47,6 +60,11 @@ class Palette(
 ) {
     /** The off segments of every bar, slider and radar arc: as faint as it can be while the scale stays visible (night included). */
     val unlit: Color = sky.copy(alpha = alphaKeeping(sky, s1, UNLIT_ALPHA, UNLIT_FLOOR))
+
+    /** A look after dark: the pictures that fill Home are veiled with it. */
+    var after: Boolean = false
+        private set
+    internal fun afterDark() = apply { after = true }
 
     /** Fill of a secondary (not selected, not primary) pill or button. */
     val chip: Color = sky.copy(alpha = CHIP_ALPHA)
@@ -116,7 +134,7 @@ val DaylightPalette = Palette(
     accent = Color(0xFF1F5FD6), onAccent = Color(0xFFFFFFFF),
     warn = Color(0xFFA64B07), onWarn = Color(0xFFFFFFFF),
     hair = Color(0x29 shl 24 or 0x1B3A6B), hairSoft = Color(0x17 shl 24 or 0x1B3A6B),
-    skin = Skin("EcoSport", backdrop = Rays),
+    skin = Skin("EcoSport", backdrop = Rays, night = { DaylightNight }),
 )
 
 /** OLED: true black behind everything (black pixels are off on an OLED panel), no glows, mint data, cobalt selection. */
@@ -156,158 +174,6 @@ val AuroraPalette = Palette(
 )
 
 /**
- * Night Post: ink, waxed cloth and washi paper by lamplight. Jade is data, marigold is what is selected or pressed, ember only ever a
- * warning (marigold sits too near the usual amber).
- */
-val NightPostPalette = Palette(
-    bg = Color(0xFF0B0D0C), s1 = Color(0xFF151D1B), s2 = Color(0xFF1F2A27), s3 = Color(0xFF2F3D39),
-    text = Color(0xFFF3ECDA), dim = Color(0xFFB4B8A8),
-    blue = Color(0xFF3FB59A), sky = Color(0xFFB9C9BE), cyan = Color(0xFF5FD9B9),
-    accent = Color(0xFFF0A92B), onAccent = Color(0xFF1A1000),
-    warn = Color(0xFFFF7143), onWarn = Color(0xFF1D0700),
-    hair = Color(0x5C shl 24 or 0xEDE6D3), hairSoft = Color(0x24 shl 24 or 0xEDE6D3),
-    fordMark = false,
-    skin = Skin(
-        "Night Post", InkShape, font = CockpitFonts.Ink, icons = R.raw.ink_icons,
-        art = SkinArt(
-            R.drawable.np_emblem,
-            SkinArt.Figures(hero = R.drawable.np_isha_hero, wide = R.drawable.np_isha_full_lamp, standby = R.drawable.np_corvin_night),
-            SkinArt.Boot(R.drawable.np_letter, R.drawable.np_letter_open), SkinArt.Gauge(R.drawable.np_dial, R.drawable.np_needle),
-            SkinArt.Scenery(R.drawable.np_ridge, R.drawable.np_halftone),
-            // the stoker, the lamp-wright, the cook, the map-maker, the signaller, the lookout
-            badges = SkinArt.Badges(
-                R.drawable.np_tomas, R.drawable.np_wren, R.drawable.np_bao, R.drawable.np_ilse, R.drawable.np_dev, R.drawable.np_petra,
-            ),
-            companion = SkinArt.Companion(
-                R.drawable.np_pip_idle, R.drawable.np_pip_listen, R.drawable.np_pip_think, R.drawable.np_pip_talk, scale = 1.25f,
-            ),
-        ),
-    ),
-)
-
-/** Highway: the enamel painting of India's lorries, on oxblood. Chrome yellow is the one main colour, turquoise is data, vermilion warns. */
-val HighwayPalette = Palette(
-    bg = Color(0xFF180A0E), s1 = Color(0xFF28111A), s2 = Color(0xFF371A25), s3 = Color(0xFF4C2633),
-    text = Color(0xFFFFF3D9), dim = Color(0xFFD2B3A6),
-    blue = Color(0xFF2F8F93), sky = Color(0xFF8FDCCB), cyan = Color(0xFF42C4B4),
-    accent = Color(0xFFFFC629), onAccent = Color(0xFF2A1206),
-    warn = Color(0xFFFF6B4A), onWarn = Color(0xFF240806),
-    hair = Color(0x38 shl 24 or 0xFFF3D9), hairSoft = Color(0x1C shl 24 or 0xFFF3D9),
-    fordMark = false,
-    skin = Skin("Highway", EnamelShape, font = CockpitFonts.Yatra, wide = true, icons = R.raw.hw_icons, art = HighwayArt),
-)
-
-private val HighwayArt get() = SkinArt(
-    R.drawable.hw_emblem, SkinArt.Figures(R.drawable.hw_hero, R.drawable.hw_wide, R.drawable.hw_standby),
-    SkinArt.Boot(R.drawable.hw_boot_a, R.drawable.hw_boot_b),
-    SkinArt.Gauge(R.drawable.hw_dial, R.drawable.hw_needle, needleLen = 150f),
-    SkinArt.Scenery(R.drawable.hw_scene, R.drawable.hw_tone, R.drawable.hw_corner, R.drawable.hw_border, allCorners = true),
-    SkinArt.Badges(
-        R.drawable.hw_heat, R.drawable.hw_battery, R.drawable.hw_fuel,
-        R.drawable.hw_route, R.drawable.hw_phone, R.drawable.hw_camera,
-    ),
-    SkinArt.Companion(R.drawable.hw_meg_idle, R.drawable.hw_meg_listen, R.drawable.hw_meg_think, R.drawable.hw_meg_talk),
-)
-
-/** Jantar: an open-air observatory engraved in brass on night-blue enamel. Vermilion is the one thing to press, blued steel is data. */
-val JantarPalette = Palette(
-    bg = Color(0xFF070C1A), s1 = Color(0xFF0F1A33), s2 = Color(0xFF182748), s3 = Color(0xFF263B69),
-    text = Color(0xFFF7EFDA), dim = Color(0xFFA9B6D3),
-    blue = Color(0xFF5675BC), sky = Color(0xFFE3BC69), cyan = Color(0xFF86B9F2),
-    accent = Color(0xFFF2542D), onAccent = Color(0xFF160905),
-    warn = Color(0xFFFFE45C), onWarn = Color(0xFF1A1503),
-    hair = Color(0x6B shl 24 or 0xC99C4E), hairSoft = Color(0x33 shl 24 or 0xC99C4E),
-    fordMark = false,
-    skin = Skin("Jantar", EngravedShape, font = CockpitFonts.Philosopher, wide = true, icons = R.raw.jt_icons, art = JantarArt),
-)
-
-private val JantarArt get() = SkinArt(
-    R.drawable.jt_emblem, SkinArt.Figures(R.drawable.jt_hero, R.drawable.jt_wide, R.drawable.jt_standby),
-    SkinArt.Boot(R.drawable.jt_boot_a, R.drawable.jt_boot_b),
-    SkinArt.Gauge(R.drawable.jt_dial, R.drawable.jt_needle, needleLen = 170f),
-    SkinArt.Scenery(R.drawable.jt_scene, R.drawable.jt_tone, R.drawable.jt_corner, R.drawable.jt_border),
-    SkinArt.Badges(
-        R.drawable.jt_heat, R.drawable.jt_battery, R.drawable.jt_fuel,
-        R.drawable.jt_route, R.drawable.jt_phone, R.drawable.jt_camera,
-    ),
-    SkinArt.Companion(R.drawable.jt_meg_idle, R.drawable.jt_meg_listen, R.drawable.jt_meg_think, R.drawable.jt_meg_talk),
-)
-
-/** Monsoon: layered cut paper lit from behind, the Western Ghats in the rains. One warm yellow, the umbrella's; hibiscus only ever warns. */
-val MonsoonPalette = Palette(
-    bg = Color(0xFF0A1524), s1 = Color(0xFF12233A), s2 = Color(0xFF1A3049), s3 = Color(0xFF24506A),
-    text = Color(0xFFF0F4E8), dim = Color(0xFFA9C1C6),
-    blue = Color(0xFF4A93A8), sky = Color(0xFF8FD0CF), cyan = Color(0xFF4FCBB5),
-    accent = Color(0xFFF6C02E), onAccent = Color(0xFF1C1505),
-    warn = Color(0xFFFF7A59), onWarn = Color(0xFF210A04),
-    hair = Color(0x38 shl 24 or 0x8FD0CF), hairSoft = Color(0x1E shl 24 or 0x8FD0CF),
-    fordMark = false,
-    skin = Skin("Monsoon", PaperShape, font = CockpitFonts.Londrina, icons = R.raw.mo_icons, art = MonsoonArt),
-)
-
-private val MonsoonArt get() = SkinArt(
-    R.drawable.mo_emblem, SkinArt.Figures(R.drawable.mo_hero, R.drawable.mo_wide, R.drawable.mo_standby),
-    SkinArt.Boot(R.drawable.mo_boot_a, R.drawable.mo_boot_b),
-    SkinArt.Gauge(R.drawable.mo_dial, R.drawable.mo_needle, needleLen = 120f),
-    SkinArt.Scenery(R.drawable.mo_scene, R.drawable.mo_tone, R.drawable.mo_corner, R.drawable.mo_border),
-    SkinArt.Badges(
-        R.drawable.mo_heat, R.drawable.mo_battery, R.drawable.mo_fuel,
-        R.drawable.mo_route, R.drawable.mo_phone, R.drawable.mo_camera,
-    ),
-    SkinArt.Companion(R.drawable.mo_meg_idle, R.drawable.mo_meg_listen, R.drawable.mo_meg_think, R.drawable.mo_meg_talk),
-)
-
-/** Konkan: a coast road, screen-printed on unbleached paper. Laterite red is the one main colour; kokum purple is kept for warnings. */
-val KonkanPalette = Palette(
-    bg = Color(0xFFE3D3AE), s1 = Color(0xFFF0E2C2), s2 = Color(0xFFE6D4A9), s3 = Color(0xFFD9C28D),
-    text = Color(0xFF14202B), dim = Color(0xFF474334),
-    blue = Color(0xFF1D4A63), sky = Color(0xFF1F5A66), cyan = Color(0xFF1B665A),
-    accent = Color(0xFFA93419), onAccent = Color(0xFFFBF1DC),
-    warn = Color(0xFF96124F), onWarn = Color(0xFFFFF3E0),
-    hair = Color(0x38 shl 24 or 0x14202B), hairSoft = Color(0x1F shl 24 or 0x14202B),
-    fordMark = false,
-    skin = Skin("Konkan", PrintShape, font = CockpitFonts.Righteous, wide = true, icons = R.raw.kk_icons, art = KonkanArt),
-)
-
-private val KonkanArt get() = SkinArt(
-    R.drawable.kk_emblem, SkinArt.Figures(R.drawable.kk_hero, R.drawable.kk_wide, R.drawable.kk_standby, framed = true),
-    SkinArt.Boot(R.drawable.kk_boot_a, R.drawable.kk_boot_b),
-    SkinArt.Gauge(R.drawable.kk_dial, R.drawable.kk_needle, needleLen = 140f),
-    SkinArt.Scenery(R.drawable.kk_scene, R.drawable.kk_tone, R.drawable.kk_corner, R.drawable.kk_border),
-    SkinArt.Badges(
-        R.drawable.kk_heat, R.drawable.kk_battery, R.drawable.kk_fuel,
-        R.drawable.kk_route, R.drawable.kk_phone, R.drawable.kk_camera,
-    ),
-    SkinArt.Companion(R.drawable.kk_meg_idle, R.drawable.kk_meg_listen, R.drawable.kk_meg_think, R.drawable.kk_meg_talk),
-)
-
-/** The same coast after dark: ink-blue paper, cream words, lamp yellow for warnings. */
-private val KonkanNight: Palette by lazy {
-    Palette(
-        bg = Color(0xFF0C1D2E), s1 = Color(0xFF17334C), s2 = Color(0xFF1F4059), s3 = Color(0xFF284F69),
-        text = Color(0xFFE2D8C2), dim = Color(0xFFB0BFBC),
-        blue = Color(0xFF5E93AE), sky = Color(0xFF98C4B8), cyan = Color(0xFF62BCA3),
-        accent = Color(0xFFE5835F), onAccent = Color(0xFF1A0F0A),
-        warn = Color(0xFFFFCB45), onWarn = Color(0xFF1C1404),
-        hair = Color(0x33 shl 24 or 0xF1E3C3), hairSoft = Color(0x1C shl 24 or 0xF1E3C3),
-        fordMark = false,
-    skin = Skin("Konkan", PrintShape, font = CockpitFonts.Righteous, wide = true, icons = R.raw.kk_icons, art = KonkanNightArt),
-    )
-}
-
-private val KonkanNightArt get() = SkinArt(
-    R.drawable.kk_emblem, SkinArt.Figures(R.drawable.kk_hero, R.drawable.kk_wide, R.drawable.kk_standby, framed = true),
-    SkinArt.Boot(R.drawable.kk_boot_a, R.drawable.kk_boot_b),
-    SkinArt.Gauge(R.drawable.kk_dial_night, R.drawable.kk_needle, needleLen = 140f),
-    SkinArt.Scenery(R.drawable.kk_scene_night, R.drawable.kk_tone_night, R.drawable.kk_corner_night, R.drawable.kk_border_night),
-    SkinArt.Badges(
-        R.drawable.kk_heat, R.drawable.kk_battery, R.drawable.kk_fuel,
-        R.drawable.kk_route, R.drawable.kk_phone, R.drawable.kk_camera,
-    ),
-    SkinArt.Companion(R.drawable.kk_meg_idle, R.drawable.kk_meg_listen, R.drawable.kk_meg_think, R.drawable.kk_meg_talk),
-)
-
-/**
  * One look the driver can pick: a stable [id] (what Settings stores; never rename one), the [name] on the picker, a one-line
  * [description], the day [palette] (the night look comes from [night]), and [swatches] for a picker card: background, card,
  * selection, data, text. [light] is true for a light look (a picker may draw its card border differently).
@@ -325,10 +191,19 @@ class CockpitTheme(val id: String, val name: String, val description: String, va
  */
 object Themes {
     val Dial = CockpitTheme("Dial", "Dial", "Charcoal and cream, one orange needle", DialPalette)
-    val NightPost = CockpitTheme("NightPost", "Night Post", "Hand-inked couriers by lamplight; redraws everything", NightPostPalette)
+    val Own = CockpitTheme("Own", "My picture", "Any picture you like, on the whole of Home", OwnLook.colours.value)
+    val NightPost = CockpitTheme("NightPost", "Night Post", "Hand-inked couriers by lamplight", NightPostPalette)
     val Highway = CockpitTheme("Highway", "Highway", "Enamel, marigolds and the ghat road at night", HighwayPalette)
-    val Jantar = CockpitTheme("Jantar", "Jantar", "Engraved brass under a wheeling night sky", JantarPalette)
+    val Ukiyo = CockpitTheme("Ukiyo", "Ukiyo", "Woodblock snow on the lantern-lit post road", UkiyoPalette)
+    val NeonRain = CockpitTheme("NeonRain", "Neon Rain", "Lit signs and wet streets after the rain", NeonRainPalette)
+    val Arcana = CockpitTheme("Arcana", "Arcana", "A library that folds itself round the road", ArcanaPalette)
+    val ShanShui = CockpitTheme("ShanShui", "Shan Shui", "Blue-green mountains and one lantern's road", ShanShuiPalette)
+    val Natsu = CockpitTheme("Natsu", "Natsu", "Cloud towers, rice fields, one slow train", NatsuPalette, light = true)
+    val Starlite = CockpitTheme("Starlite", "Starlite", "Neon, chrome and the desert road at night", StarlitePalette)
+    val FourColour = CockpitTheme("FourColour", "Four Colour", "A night courier above an inked city", FourColourPalette)
+    val Timberline = CockpitTheme("Timberline", "Timberline", "Cut in lino: snow, spruce and a warm stove", TimberlinePalette)
     val Monsoon = CockpitTheme("Monsoon", "Monsoon", "Cut paper hills in the first rains", MonsoonPalette)
+    val Jantar = CockpitTheme("Jantar", "Jantar", "Engraved brass under a wheeling night sky", JantarPalette)
     val Konkan = CockpitTheme("Konkan", "Konkan", "Red cliffs, palms, a sea breeze; for bright sun", KonkanPalette, light = true)
     val Ford = CockpitTheme("Ford", "Ford", "Ford blue on navy, ice-cyan data", FordPalette)
     val Midnight = CockpitTheme("Midnight", "Midnight", "The original Cockpit: navy and lime", MidnightPalette)
@@ -337,7 +212,10 @@ object Themes {
     val Graphite = CockpitTheme("Graphite", "Graphite", "Neutral charcoal, teal accent", GraphitePalette)
     val Aurora = CockpitTheme("Aurora", "Aurora", "Deep indigo, violet and mint", AuroraPalette)
 
-    val all: List<CockpitTheme> = listOf(Dial, NightPost, Highway, Monsoon, Jantar, Konkan, Ford, Midnight, Daylight, Oled, Graphite, Aurora)
+    val all: List<CockpitTheme> = listOf(
+        Dial, Own, NightPost, Highway, Ukiyo, NeonRain, Arcana, ShanShui, Natsu, Starlite, FourColour, Timberline, Monsoon, Jantar,
+        Konkan, Ford, Midnight, Daylight, Oled, Graphite, Aurora,
+    )
 
     /** The theme with this id (case-insensitive), else the default. */
     fun byId(id: String?): CockpitTheme = all.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) } ?: all.first()
@@ -353,11 +231,7 @@ internal fun themeKey(raw: String): String = raw.substringAfter("id=").removeSuf
  * The night colours of [base]: text, data and structure about a quarter dimmer, so the screen
  * does not glare at night. Amber warnings dim less: they must still stand out.
  */
-fun Palette.night(): Palette = when (this) {
-    DaylightPalette -> DaylightNight
-    KonkanPalette -> KonkanNight
-    else -> dimmedForNight()
-}
+fun Palette.night(): Palette = (skin?.night?.invoke() ?: dimmedForNight()).afterDark()
 
 /** Daylight's night look: a light screen at night glares however much it is dimmed, so it becomes the dark Ford night look. */
 private val DaylightNight: Palette by lazy { FordPalette.dimmedForNight() }
@@ -447,6 +321,14 @@ object CockpitFonts {
     val Philosopher = lettering(R.font.philosopher_bold)
     val Londrina = lettering(R.font.londrinasolid_black)
     val Righteous = lettering(R.font.righteous_regular)
+    val Carter = lettering(R.font.carterone_regular)
+    val ZenMaru = lettering(R.font.zenmarugothic_black)
+    val Kaisei = lettering(R.font.kaiseitokumin_extrabold)
+    val Rounded = lettering(R.font.mplusrounded_extrabold)
+    val Paytone = lettering(R.font.paytoneone_regular)
+    val Overlock = lettering(R.font.overlock_black)
+    val Zilla = lettering(R.font.zillaslab_bold)
+    val Young = lettering(R.font.youngserif_regular)
 
     /** One weight, named for each that is asked for: Android would otherwise smear it into a false bold. */
     private fun lettering(id: Int) =
@@ -458,11 +340,11 @@ const val DESIGN_W = 1280
 const val DESIGN_H = 800
 
 @Composable
-fun DesignCanvas(palette: Palette = DialPalette, content: @Composable () -> Unit) {
+fun DesignCanvas(palette: Palette = DialPalette, open: Boolean = false, content: @Composable () -> Unit) {
     // One flat colour to the display's edges, so the letterbox bars of a wider screen (the S24) are the same surface as the canvas.
     BoxWithConstraints(Modifier.fillMaxSize().background(palette.bg)) {
         val scale = min(constraints.maxWidth / DESIGN_W.toFloat(), constraints.maxHeight / DESIGN_H.toFloat())
-        palette.skin?.let { SkinBackdrop(it, palette) }
+        palette.skin?.let { CompositionLocalProvider(LocalPalette provides palette) { SkinBackdrop(it, palette, if (open) DESIGN_W * scale else 0f) } }
         CompositionLocalProvider(
             LocalDensity provides Density(density = scale, fontScale = 1f),   // sp == dp == design px, whatever the unit's dpi or font scale
             LocalPalette provides palette,
@@ -472,11 +354,18 @@ fun DesignCanvas(palette: Palette = DialPalette, content: @Composable () -> Unit
     }
 }
 
-/** Behind every screen of a look with a skin: its own pattern, or its scenery along the bottom and a texture from the top right corner. */
+/**
+ * Behind every screen of a look with a skin. [canvas]: how wide the picture on Home stands (0 on the other screens), so that on a wider
+ * display it goes on, mirrored and fading, to both edges. Else its own pattern, or its scenery along the bottom and a texture from the top right corner.
+ */
 @Composable
-private fun SkinBackdrop(skin: Skin, palette: Palette) {
+private fun SkinBackdrop(skin: Skin, palette: Palette, canvas: Float) {
     remember(skin) { SkinArtCache.entered(skin) }
     skin.backdrop?.let { b -> Spacer(Modifier.fillMaxSize().drawWithCache { val draw = with(b) { behind(palette) }; onDrawBehind { draw() } }) }
+    val world = homeScene()?.back
+    if (world != null) return androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        if (canvas > 0) wings(world, canvas, palette.bg) else filling(world, SCENE_ALPHA)
+    }
     val art = skin.art ?: return
     val ridge = rememberDrawing(art.scenery.scene)
     val tone = rememberDrawing(art.scenery.tone)
@@ -494,6 +383,7 @@ private fun SkinBackdrop(skin: Skin, palette: Palette) {
     }
 }
 
+private const val SCENE_ALPHA = .2f
 private const val RIDGE_ALPHA = .4f
 private const val TONE_ALPHA = .16f
 

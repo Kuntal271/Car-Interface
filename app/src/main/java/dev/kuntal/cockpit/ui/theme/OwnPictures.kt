@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CoroutineDispatcher
@@ -23,6 +24,7 @@ import kotlin.math.max
 
 /** The places a picture of the driver's own can stand, whatever the look (Settings > Display > Your pictures). */
 enum class PictureSlot(val label: String, val where: String) {
+    Screen("Theme", "Fills Home; its colours make the My picture theme"),
     Home("Home", "On the music card while nothing plays"),
     Drive("Drive", "Faint, behind the gauges"),
     Standby("Standby", "Beside the clock"),
@@ -33,7 +35,7 @@ enum class PictureSlot(val label: String, val where: String) {
  * the unit: they are not in a saved copy of the settings, not in a report and not sent anywhere.
  */
 object OwnPictures {
-    private const val LONGEST = 1280
+    private const val LONGEST = 1600
     private const val QUALITY = 90
     private val held = MutableStateFlow<Map<PictureSlot, ImageBitmap>?>(null)
 
@@ -48,7 +50,7 @@ object OwnPictures {
         val found = PictureSlot.entries.mapNotNull { s ->
             file(ctx, s).takeIf(File::exists)?.let { f -> read(ImageDecoder.createSource(f)) }?.let { s to it.asImageBitmap() }
         }.toMap()
-        held.compareAndSet(null, found)
+        if (held.compareAndSet(null, found)) OwnLook.from(found[PictureSlot.Screen]?.asAndroidBitmap())
     }
 
     /** Copies the picture at [from] into [slot]; false when it is not a picture this unit can open, and the slot keeps what it had. */
@@ -63,13 +65,18 @@ object OwnPictures {
             false
         }
         if (kept) held.update { it.orEmpty() + (slot to b.asImageBitmap()) } else whole.delete()
+        if (kept && slot == PictureSlot.Screen) OwnLook.from(b)
         return kept
     }
 
     fun clear(ctx: Context, slot: PictureSlot) {
         file(ctx, slot).delete()
         held.update { it.orEmpty() - slot }
+        if (slot == PictureSlot.Screen) OwnLook.from(null)
     }
+
+    /** The picture at [from], to be looked at before it is kept; null when it cannot be opened. */
+    fun peek(ctx: Context, from: Uri): Bitmap? = read(ImageDecoder.createSource(ctx.contentResolver, from))
 
     private fun read(src: ImageDecoder.Source): Bitmap? = try {
         ImageDecoder.decodeBitmap(src) { d, info, _ ->

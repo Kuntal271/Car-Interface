@@ -2,6 +2,7 @@ package dev.kuntal.cockpit.ui.screens
 
 import androidx.compose.runtime.Immutable
 import dev.kuntal.cockpit.data.ThemeId
+import dev.kuntal.cockpit.ui.theme.OwnLook
 import dev.kuntal.cockpit.ui.theme.Palette
 import dev.kuntal.cockpit.ui.theme.Themes
 
@@ -18,5 +19,8 @@ object ThemeChoices {
     val all: List<ThemeChoice> = Themes.all.map { ThemeChoice(ThemeId(it.id), it.name, it.description, it.palette) }
 
     /** The theme for [id], or the first (the default look) when this version does not know it. */
-    fun resolve(id: ThemeId): ThemeChoice = all.firstOrNull { it.id == id } ?: all.first()
+    fun resolve(id: ThemeId): ThemeChoice {
+        val t = all.firstOrNull { it.id == id } ?: all.first()
+        return if (t.id.id == OwnLook.ID) t.copy(palette = OwnLook.colours.value) else t       // its colours follow the picture
+    }
 }

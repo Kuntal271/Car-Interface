@@ -27,6 +27,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,7 +44,7 @@ import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.components.key
-import dev.kuntal.cockpit.ui.components.baselineAt
+import dev.kuntal.cockpit.ui.components.BaselineRow
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
@@ -95,10 +96,14 @@ val DATE_FORMAT: java.time.format.DateTimeFormatter = java.time.format.DateTimeF
 
 /**
  * 1280 x 56 status bar. Positions are the measured design coordinates. [muted] is whether the music is muted: the volume readout then
- * says so (the quick panel's Mute kept the level, and the bar went on showing "7" beside a speaker while nothing played).
+ * says so (the quick panel's Mute kept the level, and the bar went on showing "7" beside a speaker while nothing played). [open]: no
+ * ground of its own, the picture that fills Home goes on under it.
  */
 @Composable
-fun StatusBar(state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Unit = {}, muted: () -> Boolean = { false }, onTap: () -> Unit = {}) {
+fun StatusBar(
+    state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Unit = {}, muted: () -> Boolean = { false }, open: Boolean = false,
+    onTap: () -> Unit = {},
+) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     // The face shows hours and minutes only, so `now` is truncated to the minute: an equal value writes nothing, invalidates nothing
@@ -119,16 +124,16 @@ fun StatusBar(state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Uni
     }
     val snap = DebugHooks.snapshot
     val st = LocalSettings.current
-    Box(Modifier.at(0, 0).width(1280.dp).height(56.dp).background(p.bg).clickable(remember { MutableInteractionSource() }, null, onClick = onTap)) {
+    Box(Modifier.at(0, 0).width(1280.dp).height(56.dp).background(if (open) Color.Transparent else p.bg).clickable(remember { MutableInteractionSource() }, null, onClick = onTap)) {
         val strip = p.skin?.art?.scenery?.border
-        if (strip == null) Box(Modifier.at(0, 55).width(1280.dp).height(1.dp).background(p.hairSoft))
+        if (open) Unit
+        else if (strip == null) Box(Modifier.at(0, 55).width(1280.dp).height(1.dp).background(p.hairSoft))
         else dev.kuntal.cockpit.ui.theme.BorderStrip(strip, Modifier.at(0, 48).size(1280.dp, 8.dp))
         val time = if (snap) DebugHooks.CLOCK else Fmt.clock(now.hour, now.minute, st.clock)
-        Txt(time, 36, 36, p.text, Modifier.baselineAt(28, 42), CockpitFonts.Condensed, FontWeight.Medium)
-        Txt(
-            if (snap) DebugHooks.DATE else DATE_FORMAT.format(now),
-            21, 25, p.dim, Modifier.at(122, 15),
-        )
+        BaselineRow(28, 42, gap = 14) {          // the date after the clock, however wide its lettering
+            Txt(time, 36, 36, p.text, family = CockpitFonts.Condensed, weight = FontWeight.Medium)
+            Txt(if (snap) DebugHooks.DATE else DATE_FORMAT.format(now), 21, 25, p.dim)
+        }
         LinkRow(state, snap)
         Readouts(state, volume, onMeg, muted, snap)
     }
@@ -210,13 +215,13 @@ private fun StatusReadout(ic: Ic, read: () -> String) {
 
 /** 112 px right-edge dock (right-hand-drive market). Tile and spacing are the measured design values. */
 @Composable
-fun Dock(current: Dest, onSelect: (Dest) -> Unit) {
+fun Dock(current: Dest, open: Boolean = false, onSelect: (Dest) -> Unit) {
     val p = LocalPalette.current
     val car = LocalSettings.current.carData
     // ShellFrame holds these numbers because the music window (data/AppWindow.kt) is sized to the area left of the dock and below the bar
     val frame = Modifier.at(ShellFrame.DOCK_X, ShellFrame.STATUS_BAR_H).width(ShellFrame.DOCK_W.dp).height((ShellFrame.H - ShellFrame.STATUS_BAR_H).dp)
-    Box(frame.background(p.bg)) {
-        Box(Modifier.width(1.dp).fillMaxSize().background(p.hairSoft))
+    Box(frame.background(if (open) Color.Transparent else p.bg)) {
+        if (!open) Box(Modifier.width(1.dp).fillMaxSize().background(p.hairSoft))
         Dest.dock(car).forEachIndexed { i, d ->
             val top = 8 + 91 * i
             val on = d == current.dockSlot(car)

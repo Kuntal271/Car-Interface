@@ -41,7 +41,7 @@ class PhoneShot {
             // "Settings:meg@NightPost+lite": the page, the look and Cockpit Lite (or +pic: own pictures), each optional
             val screen = shot.substringBefore('@')
             val look = shot.substringAfter('@', ThemeId.DEFAULT.id)
-            if (look.endsWith("+pic")) dev.kuntal.cockpit.ui.theme.PictureSlot.entries.forEach { OwnPictures.put(app, it, sunset(app)) }
+            if (look.endsWith("+pic")) dev.kuntal.cockpit.ui.theme.PictureSlot.entries.forEach { OwnPictures.put(app, it, System.getProperty("phoneShotPic")?.let { f -> android.net.Uri.fromFile(File(f)) } ?: sunset(app)) }
             val night = when { look.endsWith("+day") -> NightLook.Never; look.endsWith("+night") -> NightLook.Always; else -> NightLook.Sunset }
             SettingsStore.get(app).update {
                 it.copy(theme = ThemeId(look.substringBefore('+')), carData = !look.endsWith("+lite"), nightLook = night, spokenAlerts = false)

@@ -22,6 +22,7 @@ class Skin(
     val wide: Boolean = false,                           // its letters are wide: long titles beside a picture are set smaller
     @RawRes val icons: Int? = null,                      // its own icon family, filled shapes on a 24 grid
     val art: SkinArt? = null,                            // its drawings
+    val night: (() -> Palette)? = null,                  // the look after dark, for one that is light by day; null = its own colours, dimmed
 )
 
 /** A look's drawings, as resource ids. The sources are in art/<theme>; what each one is for is in docs/DESIGN.md. */
@@ -29,6 +30,7 @@ class Skin(
 class SkinArt(
     @DrawableRes val emblem: Int, val figures: Figures, val boot: Boot, val gauge: Gauge, val scenery: Scenery,
     val badges: Badges, val companion: Companion,
+    val home: SceneArt? = null,          // a picture that fills Home, in place of its cards
 ) {
     /** The main figure (Home), a second, wilder picture (Media) and a quiet one (standby); [framed]: standby has its own edge all round. */
     @Immutable class Figures(val hero: Int, val wide: Int, val standby: Int, val framed: Boolean = false)
@@ -38,9 +40,14 @@ class SkinArt(
     /** [needleLen]: how long the needle is on the 700 px face; a long one covers the numeral it passes. */
     @Immutable class Gauge(val face: Int, val needle: Int, val needleLen: Float = 170f)
 
-    /** Along the bottom of every screen, falling from its top right corner, in the corners of big cards ([allCorners], or the top left only), and
+    /** Which corners of a big card carry the ornament. It is drawn for the top left and mirrored into the others. */
+    enum class Corners(internal val sides: List<Pair<Float, Float>>) {
+        TopLeft(listOf(1f to 1f)), TopRight(listOf(-1f to 1f)), All(listOf(1f to 1f, -1f to 1f, 1f to -1f, -1f to -1f))
+    }
+
+    /** Along the bottom of every screen, falling from its top right corner, in the corners of big cards ([at]), and
      *  the repeating strip under the status bar. */
-    @Immutable class Scenery(val scene: Int, val tone: Int, val corner: Int? = null, val border: Int? = null, val allCorners: Boolean = false)
+    @Immutable class Scenery(val scene: Int, val tone: Int, val corner: Int? = null, val border: Int? = null, val at: Corners = Corners.TopLeft)
 
     /** The six things a label may show as a small picture instead of an icon. */
     @Immutable class Badges(val heat: Int, val battery: Int, val fuel: Int, val route: Int, val phone: Int, val camera: Int)

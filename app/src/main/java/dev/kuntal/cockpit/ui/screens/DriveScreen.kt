@@ -39,7 +39,7 @@ import dev.kuntal.cockpit.ui.components.baselineAt
 import dev.kuntal.cockpit.ui.components.card
 import dev.kuntal.cockpit.ui.components.smoothed
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
-import dev.kuntal.cockpit.ui.components.filling
+import dev.kuntal.cockpit.ui.theme.filling
 import dev.kuntal.cockpit.ui.theme.PictureSlot
 import dev.kuntal.cockpit.ui.theme.ownPicture
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -118,7 +118,7 @@ fun DriveScreen(s: State<VehicleUiState>) {
             BoostValue(s, pu)
 
             // four vitals
-            TileLive(652, 374, Units.label(tu), { Fmt.temp(s.value.sample?.coolantC, tu) }, hot = { coolantHot(s) }) {
+            TileLive(652, 374, Units.label(tu), { Fmt.temp(s.value.sample?.coolantC, tu) }, hot = { coolantHot(s.value) }) {
                 Fmt.lit(Fmt.fraction(s.value.sample?.coolantC, 40.0, 120.0), 20)
             }
             TileLive(904, 374, Units.label(tu), { Fmt.temp(s.value.sample?.intakeC, tu) }) { Fmt.lit(Fmt.fraction(s.value.sample?.intakeC, 0.0, 110.0), 20) }
@@ -171,12 +171,6 @@ private fun SpeedNumerals(s: State<VehicleUiState>, u: SpeedUnit) {
     )
 }
 
-/** A full-screen render node of its own: content inside is recorded once and replayed until something *inside* it changes. */
-@Composable
-private fun Layer(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().graphicsLayer()) { content() }
-}
-
 /** Dim label with its 22 px line icon in front (8 px gap), as every card label in the design. */
 @Composable
 private fun IconLabel(x: Int, y: Int, ic: Ic, text: String) {
@@ -225,9 +219,5 @@ private fun TripValue(x: Int, unit: String, value: () -> String, accent: Boolean
         unit = { Txt(unit, 23, 28, p.dim, family = CockpitFonts.Condensed) },
     )
 }
-
-/** Coolant at or over the warning limit: its readout stays amber after the alert is acknowledged. */
-private fun coolantHot(s: androidx.compose.runtime.State<dev.kuntal.cockpit.data.VehicleUiState>) =
-    (s.value.sample?.coolantC ?: 0.0) >= dev.kuntal.cockpit.data.OverlayRules.COOLANT_HIGH_C
 
 private const val OWN_ALPHA = .18f          // over a white photo the dim labels still keep 4.5:1

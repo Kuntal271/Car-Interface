@@ -16,6 +16,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
@@ -40,6 +44,10 @@ import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
+import dev.kuntal.cockpit.ui.theme.OwnLook
+import dev.kuntal.cockpit.ui.theme.PictureSlot
+import dev.kuntal.cockpit.ui.theme.filling
+import dev.kuntal.cockpit.ui.theme.ownPicture
 import dev.kuntal.cockpit.ui.theme.Palette
 import dev.kuntal.cockpit.ui.theme.rememberSmallDrawing
 import kotlin.math.max
@@ -54,13 +62,21 @@ import kotlin.math.roundToInt
 internal fun ThemesPage(current: ThemeId, onPick: (ThemeId) -> Unit) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     val shown = ThemeChoices.resolve(current)
-    Txt(shown.about, 18, 22, p.dim, Modifier.at(X, 146).width(708.dp))
+    val own = ownPicture(PictureSlot.Screen)
+    var trouble by remember { mutableStateOf<String?>(null) }
+    val pick = rememberOwnPick { ok -> trouble = if (ok) null else NOT_A_PICTURE; if (ok) onPick(ThemeId(OwnLook.ID)) }
+    fun picked(id: ThemeId) = when {
+        id.id != OwnLook.ID || (own != null && id != shown.id) -> onPick(id)
+        else -> trouble = if (pick(PictureSlot.Screen)) null else NO_CHOOSER          // none yet, or a second tap: choose one
+    }
+    val about = if (shown.id.id == OwnLook.ID) "Tap it again to choose another picture" else shown.about
+    Txt(trouble ?: about, 18, 22, if (trouble == null) p.dim else p.warn, Modifier.at(X, 146).width(708.dp))
     val start = rememberLazyGridState(initialFirstVisibleItemIndex = (ThemeChoices.all.indexOf(shown) / COLUMNS * COLUMNS - COLUMNS).coerceAtLeast(0))
     LazyVerticalGrid(
         GridCells.Fixed(COLUMNS), Modifier.at(X, TOP).size(708.dp, (776 - TOP - 6).dp), state = start,
         horizontalArrangement = Arrangement.spacedBy(GAP.dp), verticalArrangement = Arrangement.spacedBy(GAP.dp),
     ) {
-        items(ThemeChoices.all, key = { it.id.id }) { t -> ThemeCard(t, t.id == shown.id) { onPick(t.id) } }
+        items(ThemeChoices.all, key = { it.id.id }) { t -> ThemeCard(t, t.id == shown.id) { picked(t.id) } }
     }
 }
 
@@ -101,10 +117,12 @@ private fun ThemeThumb(t: ThemeChoice, modifier: Modifier = Modifier) {
     val art = c.skin?.art
     val img = art?.let { rememberSmallDrawing(it.figures.wide) }
     val behind = c.skin?.backdrop
+    val own = ownPicture(PictureSlot.Screen).takeIf { t.id.id == OwnLook.ID }
     Box(modifier.background(c.bg).clipToBounds()) {
         if (behind != null) Box(Modifier.fillMaxSize().drawWithCache { val draw = with(behind) { behind(c) }; onDrawBehind { draw() } })
         Canvas(Modifier.fillMaxSize()) {
-            if (art == null) miniDial(c)
+            if (own != null) filling(own)
+            else if (art == null) miniDial(c)
             else if (img != null) {
                 // fills the box; what is cut goes from the top and bottom alike
                 val k = max(size.width / img.width, size.height / img.height)
