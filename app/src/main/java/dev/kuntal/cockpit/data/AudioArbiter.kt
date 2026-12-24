@@ -35,6 +35,8 @@ fun interface Later { fun post(ms: Long, run: () -> Unit): () -> Unit }
  *    sentence again from its start. Safety call: a missed turn instruction at the junction can put the car wrong; a repeated
  *    sentence costs a second. Restarting the sentence rather than skipping it keeps her answer whole (a joke keeps its punchline).
  *  - A prompt whose turn has passed by the time it could play ([Part.fresh] false) is dropped, never said late.
+ *  - While Meg listens ([listen]) the focus is held as if she spoke, so the music is down when the driver answers, and a prompt
+ *    that is not urgent waits: her microphone would take it for the driver's words. An urgent one still plays at once.
  *  - Other apps: [OtherApp.Duck] makes the voices quieter ([onDuck]); [OtherApp.Pause] stops the part that plays and says it again
  *    on [OtherApp.Gain]; [OtherApp.Lost] stops everything, closes Meg's turn ([onLost]) and finishes every waiting part unsaid.
  * Pure and single-threaded (the app calls it on the main thread), so every case is a JVM test.
@@ -64,6 +66,8 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
     private var holding = false
     private var releasing: (() -> Unit)? = null
     private var paused = false
+    /** Meg's microphone is open ([listen]). */
+    private var listening = false
     /**
      * The audio was lost for good: Meg's sentences are finished unsaid until her speaker is next stopped ([drop]). In the app the
      * turn closes at once ([onLost] -> close -> her speaker's stop -> [drop]), which clears this straight away: what keeps her off
@@ -97,6 +101,13 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
         if (now === p) { now = null; pump() }
     }
 
+    /** Meg opens her microphone ([on]) or closes it. The music stays down from her question through the answer: one request, one return. */
+    fun listen(on: Boolean) {
+        if (listening == on) return
+        listening = on
+        if (on) hold(Voice.Meg) else pump()
+    }
+
     /** Silence for [voice] now ("Meg, stop", barge-in, mute): what plays of it is already stopped by the caller; what waits goes. */
     fun drop(voice: Voice) {
         if (voice == Voice.Meg) lostMeg = false                 // her turn closed: the next one may speak
@@ -106,21 +117,21 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
     }
 
     fun other(change: OtherApp) {
+        // A change that arrives after the focus was given back is about nothing of ours, and no Gain would ever follow it.
+        if (!holding && (change == OtherApp.Duck || change == OtherApp.Pause)) return
         when (change) {
-            OtherApp.Gain -> gained()
+            OtherApp.Gain -> {
+                if (ducked) { ducked = false; onDuck(false) }
+                if (paused) { paused = false; pump() }
+            }
             OtherApp.Duck -> if (!ducked) { ducked = true; onDuck(true) }
             OtherApp.Pause -> { paused = true; now?.let { now = null; it.cut(); waiting.addFirst(it) } }
             OtherApp.Lost -> lost()
         }
     }
 
-    private fun gained() {
-        if (ducked) { ducked = false; onDuck(false) }
-        if (paused) { paused = false; pump() }
-    }
-
     private fun lost() {
-        holding = false; paused = false; lostMeg = true
+        holding = false; paused = false; lostMeg = true; listening = false
         releasing?.invoke(); releasing = null
         if (ducked) { ducked = false; onDuck(false) }
         val cur = now
@@ -140,15 +151,19 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
 
     private fun pump() {
         if (now != null || paused) return
-        var n = waiting.removeFirstOrNull()
-        while (n != null && !n.fresh()) { n.gone(); n = waiting.removeFirstOrNull() }      // the turn went by while it waited: never late
+        dropWaiting { !it.fresh() }                                       // the turn went by while it waited: never late
+        if (now != null) return                                           // one that was dropped had the next one start
+        // Over her open microphone only an urgent prompt may play (or herself).
+        val n = waiting.firstOrNull { !listening || it.urgent || it.voice == Voice.Meg }?.also { waiting.remove(it) }
         if (n != null) {
             hold(n.voice)
             now = n
             n.play()
             return
         }
-        if (holding && releasing == null) releasing = later.post(LINGER_MS) { releasing = null; if (now == null && waiting.isEmpty()) release() }
+        if (holding && !listening && releasing == null) {
+            releasing = later.post(LINGER_MS) { releasing = null; if (now == null && waiting.isEmpty()) release() }
+        }
     }
 
     private fun hold(v: Voice) {
@@ -159,6 +174,7 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
     private fun release() {
         if (!holding) return
         holding = false
+        paused = false                                         // with the focus goes the Gain that would end the pause: it muted her for good
         focus.abandon()
         if (ducked) { ducked = false; onDuck(false) }
     }

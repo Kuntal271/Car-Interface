@@ -9,6 +9,7 @@ import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.config.ApiKey
 import dev.kuntal.cockpit.config.ApiKeys
 import dev.kuntal.cockpit.data.Hearing
+import dev.kuntal.cockpit.source.CockpitAudio
 import dev.kuntal.cockpit.voice.android.BrainClient
 import dev.kuntal.cockpit.voice.android.Ears
 import dev.kuntal.cockpit.voice.android.SpeechInput
@@ -31,6 +32,8 @@ class BestEars(
     private val state: (resting: Boolean) -> HearingNow,
     private val internet: () -> Boolean = { true },
     private val now: () -> Long = SystemClock::elapsedRealtime,
+    /** Her microphone is open (true) or closed: the music goes down for it. The phone's recogniser sees to its own. */
+    private val micOpen: (Boolean) -> Unit = {},
 ) : Ears {
     private var restUntil = Long.MIN_VALUE
 
@@ -61,18 +64,20 @@ class BestEars(
             byPhone()
             return
         }
+        micOpen(true)
         cloud.listen(EarCalls(
             partial = onPartial,
-            done = onFinal,
-            nothing = { onError(SpeechRecognizer.ERROR_NO_MATCH) },
+            done = { micOpen(false); onFinal(it) },
+            nothing = { micOpen(false); onError(SpeechRecognizer.ERROR_NO_MATCH) },
             missed = { why ->
+                micOpen(false)
                 rest(why)
                 if (phone.available) byPhone() else onError(errorFor(why))
             },
         ))
     }
 
-    override fun stop() { cloud.stop(); phone.stop() }
+    override fun stop() { cloud.stop(); phone.stop(); micOpen(false) }
 
     /**
      * Android 12 and later say so. Before that, and from recognisers that do not, a recogniser that wants the network when there is
@@ -113,7 +118,7 @@ class BestEars(
                 sent = meter::sent,
             )
             // Without the microphone's permission the phone's recogniser takes over by itself, and says that it is missing.
-            return BestEars(SpeechInput(ctx), cloud, internet = online, state = { resting ->
+            return BestEars(SpeechInput(ctx), cloud, internet = online, micOpen = { CockpitAudio.of(ctx).listen(it) }, state = { resting ->
                 HearingNow.of(
                     chosen = SettingsStore.get(ctx).flow.value.hearing == Hearing.Best,
                     key = System.getProperty(NO_CLOUD) == null && ApiKeys.has(ApiKey.OpenRouter),
