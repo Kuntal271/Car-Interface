@@ -148,9 +148,9 @@ fun HomeScreen(
             if (p.fordMark) {
                 FordMark(38, Modifier.at(24, 81))
                 Txt("EcoSport", 34, 34, p.text, Modifier.baselineAt(146, 113), cond, FontWeight.SemiBold)
-            } else if (p.ink) {
-                Drawing(R.drawable.np_emblem, Modifier.at(20, 74).size(58.dp))
-                Txt("Night Post", 38, 38, p.text, Modifier.baselineAt(88, 114), cond, FontWeight.SemiBold)
+            } else if (p.skin?.art != null) {
+                Drawing(p.skin.art.emblem, Modifier.at(20, 74).size(58.dp))
+                Txt(p.skin.name, 38, 38, p.text, Modifier.baselineAt(88, 114), cond, FontWeight.SemiBold)
             } else {
                 Canvas(Modifier.at(24, 88).size(24.dp)) { rotate(45f) { drawRect(p.cyan, topLeft = Offset(size.width * .18f, size.height * .18f), size = Size(size.width * .64f, size.height * .64f)) } }
                 Txt("Cockpit", 34, 34, p.text, Modifier.baselineAt(62, 113), cond, FontWeight.SemiBold)
@@ -471,12 +471,14 @@ private fun MediaPrompt(title: String, line: String, button: String, ic: Ic, onT
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     Box(Modifier.fillMaxSize()) {
-        // the empty card is hers: Isha on the high pass, lamp up
+        // the empty card belongs to the look's main figure
         val own = ownPicture(PictureSlot.Home)
         if (own != null) PictureFrame(own, Modifier.at(PICTURE_X, 148).size((TEXT_X + TEXT_W - PICTURE_X).dp, 278.dp))
-        else if (p.ink) Drawing(R.drawable.np_isha_hero, Modifier.at(424, 118).size(278.dp, 323.dp))
-        val room = if (own != null) PICTURE_X - 72 else 620
-        Txt(title, if (own != null) 54 else 64, 68, p.text, Modifier.width(room.dp).baselineAt(52, 218), cond)
+        else p.skin?.art?.let { Drawing(it.figures.hero, Modifier.at(424, 118).size(278.dp, 323.dp)) }
+        val drawn = p.skin?.art != null
+        val room = if (own != null || drawn) PICTURE_X - 72 else 620
+        val big = when { p.skin?.wide == true -> 45; own != null || drawn -> 54; else -> 64 }
+        Txt(title, big, 68, p.text, Modifier.width(room.dp).baselineAt(52, 218), cond)
         Txt(line, 26, 30, p.dim, Modifier.width(room.dp).at(52, 240), cond, maxLines = 2)
         Row(
             Modifier.at(52, 334).size(260.dp, 80.dp).roundBtn(primary = true).tap(onTap),

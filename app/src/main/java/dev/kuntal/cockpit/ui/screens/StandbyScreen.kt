@@ -77,6 +77,7 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
     var now by remember { mutableStateOf(if (DebugHooks.snapshot) LocalDateTime.of(2026, 10, 30, 21, 47) else LocalDateTime.now()) }
     LaunchedEffect(Unit) { while (!DebugHooks.snapshot) { now = LocalDateTime.now(); delay(60_000L - (System.currentTimeMillis() % 60_000L) + 50) } }
     val own = ownPicture(PictureSlot.Standby)
+    val art = p.skin?.art
     val (dx, dy) = if (DebugHooks.snapshot) 0 to 0 else Standby.driftPx(now.hour * 60 + now.minute)
 
     Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onWake)) {
@@ -85,15 +86,15 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
         LaunchedEffect(Unit) { while (!DebugHooks.snapshot) { delay(1_000); colon = !colon } }
 
         Box(Modifier.at(dx, dy).size(1280.dp, 800.dp)) {
-            if (own != null) PictureFrame(own, Modifier.at(760, 130).size(430.dp, 430.dp).graphicsLayer { alpha = CORVIN_ALPHA })
+            if (own != null) PictureFrame(own, Modifier.at(760, 130).size(430.dp, 430.dp).graphicsLayer { alpha = ART_ALPHA })
             else if (p.fordMark) Box(Modifier.at(534, 120)) { FordMark(76) }
-            else if (p.ink) Drawing(R.drawable.np_corvin_night, Modifier.at(700, 40).size(540.dp, 627.dp), alpha = { CORVIN_ALPHA })
+            else if (art != null) Drawing(art.figures.standby, Modifier.at(if (art.figures.framed) 740 else 810, 40).size(470.dp, 546.dp), alpha = { ART_ALPHA })
             else Canvas(Modifier.at(604, 124).size(72.dp)) { rotate(45f) { drawRect(p.cyan, Offset(size.width * .18f, size.height * .18f), Size(size.width * .64f, size.height * .64f)) } }
             // a picture keeps the right half, the time stands beside it
-            val beside = p.ink || own != null
-            val across = if (beside) 760 else 1280
+            val beside = art != null || own != null
+            val across = if (beside) 720 else 1280
             Txt(DATE_FORMAT.format(now), 19, 21, p.dim, Modifier.at(0, if (beside) 212 else 256).width(across.dp), align = TextAlign.Center)
-            val size = if (beside) 280 else 340
+            val size = when { !beside -> 340; p.skin?.wide == true -> 205; else -> 270 }
             val hh = Fmt.clock(now.hour, now.minute, st.clock)
             val (h, m) = hh.substringBefore(':') to hh.substringAfter(':')
             // 340 sp of full white is a lamp in a dark cabin: the dim text colour from 20:00 to 06:00, 85 % white by day. (The quick
@@ -106,7 +107,9 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
                 Txt(m, size, 279, face, family = cond, weight = FontWeight.Bold, letterSpacing = 4.08.sp)
             }
         }
-        TxtR("Tap to wake", 22, 26, p.text.copy(alpha = .9f), 1190, 68, 300)
+        // beside a picture the hint stands under the time: on the picture it could not be read
+        if (art != null || own != null) Txt("Tap to wake", 22, 26, p.dim, Modifier.at(0, 530).width(720.dp), align = TextAlign.Center)
+        else TxtR("Tap to wake", 22, 26, p.text.copy(alpha = .9f), 1190, 68, 300)
         val hasCanbox by remember { derivedStateOf { canbox.value != null } }
         if (hasCanbox) DemoMark(90, 66)          // outside temperature and doors come from the mock Canbox
 
@@ -191,7 +194,7 @@ fun BootScreen(onDone: () -> Unit) {
         Canvas(Modifier.at(360, 177).size(560.dp, 202.dp)) {
             val k = size.width / FordPaths.VB_W
             val tt = t.longValue
-            if (p.ink) return@Canvas
+            if (p.skin?.art != null) return@Canvas
             if (!p.fordMark) {
                 val c = Offset(size.width / 2, size.height / 2); val a = BootAnim.oval(tt)
                 rotate(45f, c) { drawRect(p.cyan.copy(alpha = a), Offset(c.x - 70 * a, c.y - 70 * a), Size(140 * a, 140 * a)) }
@@ -218,11 +221,11 @@ fun BootScreen(onDone: () -> Unit) {
                 }
             }
         }
-        // Night Post: the sealed letter arrives, then opens
-        if (p.ink) {
+        // a look with drawings: its closed thing arrives, then opens
+        p.skin?.art?.boot?.let { boot ->
             val sealed = { BootAnim.oval(t.longValue) * (1f - BootAnim.script(t.longValue)) }
-            Drawing(R.drawable.np_letter, Modifier.at(390, 60).size(500.dp, 350.dp), alpha = sealed)
-            Drawing(R.drawable.np_letter_open, Modifier.at(390, 40).size(500.dp, 370.dp), alpha = { BootAnim.script(t.longValue) })
+            Drawing(boot.before, Modifier.at(390, 60).size(500.dp, 350.dp), alpha = sealed)
+            Drawing(boot.after, Modifier.at(390, 40).size(500.dp, 370.dp), alpha = { BootAnim.script(t.longValue) })
         }
         Box(Modifier.at(0, 421).width(1280.dp).graphicsLayer { val w = BootAnim.welcome(t.longValue); alpha = w; translationY = (1f - w) * 14.dp.toPx() }) {
             Txt("Welcome", 68, 68, p.text, Modifier.width(1280.dp), cond, FontWeight.SemiBold, TextAlign.Center)
@@ -238,4 +241,4 @@ fun BootScreen(onDone: () -> Unit) {
     }
 }
 
-private const val CORVIN_ALPHA = .8f
+private const val ART_ALPHA = .8f

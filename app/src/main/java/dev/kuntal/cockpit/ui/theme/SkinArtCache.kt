@@ -3,6 +3,7 @@ package dev.kuntal.cockpit.ui.theme
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
+import androidx.annotation.RawRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,12 +21,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import dev.kuntal.cockpit.R
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -34,26 +35,35 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /*
- * The "Night Post" look (docs/DESIGN.md, Night Post): a hand-inked page by lamplight. It is a skin, not only a palette: with
- * [Palette.ink] on, the shared components draw panels, keys, bars, the dial, icons and titles in this hand, and the screens show its
- * own cast. All of it is original work made for Cockpit; the drawings' sources are in art/nightpost.
+ * The looks' drawings and the hand they are made in. A look with a [Skin] is more than a palette: the shared components draw its cards,
+ * keys, bars, dial, icons and titles, and the screens show its pictures. All of it is original work made for Cockpit; the sources are in art/.
  */
 
 /** The drawings, decoded once off the main thread and kept: a screen shows without its picture for a frame rather than wait for it. */
-internal object InkArt {
+internal object SkinArtCache {
     private val kept = ConcurrentHashMap<Int, ImageBitmap>()
     fun of(@DrawableRes id: Int): ImageBitmap? = kept[id]
     fun load(ctx: Context, @DrawableRes id: Int): ImageBitmap? =
         kept[id] ?: BitmapFactory.decodeResource(ctx.resources, id)?.asImageBitmap()?.also { kept[id] = it }
 
-    /** Every icon of the hand-drawn set by [name], filled shapes on a 24 grid (res/raw/ink_icons.txt); null for one it does not have. */
-    fun icon(ctx: Context, name: String): Path? = icons(ctx)[name]
-    private var parsed: Map<String, Path>? = null
-    private fun icons(ctx: Context): Map<String, Path> = parsed ?: ctx.resources.openRawResource(R.raw.ink_icons).bufferedReader().useLines { lines ->
+    /** A look was put on: the drawings of the one before are let go. A head unit has little memory, and one look's take about 40 MB. */
+    fun entered(skin: Skin?) { if (skin !== worn) { worn = skin; kept.clear() } }
+    @Volatile private var worn: Skin? = null
+
+    /** [id] at half its size, for the page of all looks; only the last few are kept. */
+    fun small(ctx: Context, @DrawableRes id: Int): ImageBitmap? = few[id]
+        ?: BitmapFactory.decodeResource(ctx.resources, id, BitmapFactory.Options().apply { inSampleSize = SMALL_SAMPLE })
+            ?.asImageBitmap()?.also { few.put(id, it) }
+    private val few = android.util.LruCache<Int, ImageBitmap>(FEW)
+
+    /** The icon called [name] in the hand-drawn family [set] (res/raw), a filled shape on a 24 grid; null for one it does not have. */
+    fun icon(ctx: Context, @RawRes set: Int, name: String): Path? = parsed.getOrPut(set) { icons(ctx, set) }[name]
+    private val parsed = ConcurrentHashMap<Int, Map<String, Path>>()
+    private fun icons(ctx: Context, set: Int): Map<String, Path> = ctx.resources.openRawResource(set).bufferedReader().useLines { lines ->
         lines.filter { '\t' in it }.associate { l ->
             l.substringBefore('\t') to PathParser().parsePathString(l.substringAfter('\t')).toPath().apply { fillType = PathFillType.EvenOdd }
         }
-    }.also { parsed = it }
+    }
 }
 
 /** One of the look's drawings, fitted whole into the box. [alpha] is read while drawing. Decorative: nothing is announced for it. */
@@ -66,8 +76,17 @@ fun Drawing(@DrawableRes id: Int, modifier: Modifier = Modifier, alpha: () -> Fl
 @Composable
 fun rememberDrawing(@DrawableRes id: Int, io: CoroutineDispatcher = Dispatchers.IO): ImageBitmap? {
     val ctx = LocalContext.current
-    var img by remember(id) { mutableStateOf(InkArt.of(id)) }
-    LaunchedEffect(id) { if (img == null) img = withContext(io) { InkArt.load(ctx, id) } }
+    var img by remember(id) { mutableStateOf(SkinArtCache.of(id)) }
+    LaunchedEffect(id) { if (img == null) img = withContext(io) { SkinArtCache.load(ctx, id) } }
+    return img
+}
+
+/** [rememberDrawing], small: for a page that shows many looks at once. */
+@Composable
+internal fun rememberSmallDrawing(@DrawableRes id: Int, io: CoroutineDispatcher = Dispatchers.IO): ImageBitmap? {
+    val ctx = LocalContext.current
+    var img by remember(id) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(id) { if (img == null) img = withContext(io) { SkinArtCache.small(ctx, id) } }
     return img
 }
 
@@ -79,8 +98,30 @@ fun DrawScope.fitted(img: ImageBitmap, alpha: Float = 1f) {
         alpha = alpha.coerceAtMost(1f), filterQuality = FilterQuality.Medium)
 }
 
+/** [img], a card's top left ornament, on a card big enough to carry it; mirrored into the other three corners for [all]. */
+internal fun DrawScope.corners(img: ImageBitmap, all: Boolean) {
+    val side = CORNER.dp.toPx()
+    if (size.width < CORNER_W.dp.toPx() || size.height < CORNER_H.dp.toPx()) return
+    val to = IntSize(side.roundToInt(), side.roundToInt())
+    val sides = if (all) SIDES else TOP_LEFT
+    for (sx in sides) for (sy in sides) scale(sx, sy) { drawImage(img, dstSize = to, filterQuality = FilterQuality.Medium) }
+}
+
+/** The look's strip, repeated along [modifier]'s width at its height. */
+@Composable
+fun BorderStrip(@DrawableRes id: Int, modifier: Modifier = Modifier) {
+    val img = rememberDrawing(id)
+    Canvas(modifier) {
+        val b = img ?: return@Canvas
+        val w = (size.height * b.width / b.height).roundToInt().coerceAtLeast(1)
+        val to = IntSize(w, size.height.roundToInt())
+        var x = 0
+        while (x < size.width) { drawImage(b, dstOffset = IntOffset(x, 0), dstSize = to, filterQuality = FilterQuality.Medium); x += w }
+    }
+}
+
 /** A four-sided shape cut by hand: each corner is [slack] px or less inside the box, always the same for the same size. */
-private fun CacheDrawScope.cut(slack: Float, salt: Int, inset: Float = 0f): Path {
+internal fun CacheDrawScope.cut(slack: Float, salt: Int, inset: Float = 0f): Path {
     val seed = size.width.roundToInt() * PRIME_W + size.height.roundToInt() * PRIME_H + salt
     fun j(i: Int) = inset + slack * (((seed * (i + PRIME_I)) xor (seed shr (i + 2))) and 0xFF) / BYTE
     val w = size.width; val h = size.height
@@ -116,6 +157,8 @@ internal fun DrawScope.stroke(path: Path, color: androidx.compose.ui.graphics.Co
     }
 }
 
+private const val SMALL_SAMPLE = 2
+private const val FEW = 12
 private const val PRIME_W = 31
 private const val PRIME_H = 17
 private const val PRIME_I = 7
@@ -124,3 +167,8 @@ private const val SMALL_PANEL = 90
 private const val LEAN = .16f
 private const val LEAN_MAX = 12
 private const val STREAK = 9f
+private const val CORNER = 64
+private const val CORNER_W = 420
+private const val CORNER_H = 240
+private val SIDES = floatArrayOf(1f, -1f)
+private val TOP_LEFT = floatArrayOf(1f)

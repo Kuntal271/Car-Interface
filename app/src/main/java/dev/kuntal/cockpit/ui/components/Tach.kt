@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.displayFont
 import dev.kuntal.cockpit.ui.theme.fitted
@@ -53,7 +52,7 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
     val top = safeMax(maxRpm); val redLine = safeRed(redRpm, top)
     val measurer = rememberTextMeasurer()
     val face = displayFont()
-    val road = if (p.ink) rememberDrawing(R.drawable.np_dial) else null
+    val road = p.skin?.art?.gauge?.face?.let { rememberDrawing(it) }
     Box(
         modifier.drawWithCache {
             val s = size.width / 700f
@@ -107,7 +106,8 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
 fun TachArc(rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f) {
     val p = LocalPalette.current
     val top = safeMax(maxRpm)
-    val staff = if (p.ink) rememberDrawing(R.drawable.np_needle) else null
+    val staffLen = p.skin?.art?.gauge?.needleLen ?: 0f
+    val staff = p.skin?.art?.gauge?.needle?.let { rememberDrawing(it) }
     Box(
         modifier.drawWithCache {
             val s = size.width / 700f
@@ -120,7 +120,7 @@ fun TachArc(rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRp
                 if (v > 0f) rotate(135f, c) { drawArc(p.cyan, 0f, v * 270f, false, tl, sz, style = Stroke(sw)) }
                 rotate(-135f + v * 270f, c) {
                     if (staff != null) {
-                        val h = STAFF_LEN * s; val w = h * staff.width / staff.height
+                        val h = staffLen * s; val w = h * staff.width / staff.height
                         val at = IntOffset((c.x - w / 2).toInt(), (c.y - (BAND_R + STAFF_OUT) * s).toInt())
                         drawImage(staff, dstOffset = at, dstSize = IntSize(w.toInt(), h.toInt()))
                     } else drawRect(p.accent, Offset(c.x - NEEDLE_W / 2 * s, c.y - (BAND_R + NEEDLE_OUT) * s), Size(NEEDLE_W * s, NEEDLE_LEN * s))
@@ -142,7 +142,6 @@ private const val BAND_W = 20f
 private const val NEEDLE_OUT = 18f
 private const val NEEDLE_LEN = 84f
 private const val NEEDLE_W = 9f
-private const val STAFF_LEN = 170f          // the Night Post needle: a lamp staff
 private const val STAFF_OUT = 34f
 
 /** The quarter under the dial, where the gear and the scale's unit stand: the drawn road stops short of it. */

@@ -118,11 +118,11 @@ class SettingsDailyTest {
         assertTrue(text.toString(), text.any { "“Hey girl”" in it })
     }
 
-    @Test fun `change the theme opens Display, where the theme is`() {
+    @Test fun `change the theme opens the page of all themes`() {
         open("Media")
         val said = say("change the theme")
-        settle { "Theme" in text }
-        assertEquals("Opening Settings, Display.", said)
+        settle { "Themes" in text }
+        assertEquals("Opening Settings, Themes.", said)
         assertTrue("Midnight" in text)
     }
 

@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import dev.kuntal.cockpit.data.NightLook
 import dev.kuntal.cockpit.MainActivity
 import dev.kuntal.cockpit.data.ThemeId
 import dev.kuntal.cockpit.SettingsStore
@@ -41,7 +42,10 @@ class PhoneShot {
             val screen = shot.substringBefore('@')
             val look = shot.substringAfter('@', ThemeId.DEFAULT.id)
             if (look.endsWith("+pic")) dev.kuntal.cockpit.ui.theme.PictureSlot.entries.forEach { OwnPictures.put(app, it, sunset(app)) }
-            SettingsStore.get(app).update { it.copy(theme = ThemeId(look.substringBefore('+')), carData = !look.endsWith("+lite")) }
+            val night = when { look.endsWith("+day") -> NightLook.Never; look.endsWith("+night") -> NightLook.Always; else -> NightLook.Sunset }
+            SettingsStore.get(app).update {
+                it.copy(theme = ThemeId(look.substringBefore('+')), carData = !look.endsWith("+lite"), nightLook = night, spokenAlerts = false)
+            }
             dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
             dev.kuntal.cockpit.testing.FreshViewModels.reset()   // and no ViewModel built on an earlier test's Application
             val c = Robolectric.buildActivity(MainActivity::class.java, Intent(app, MainActivity::class.java).putExtra("screen", screen.substringBefore(':')).putExtra("page", screen.substringAfter(':', ""))).setup()

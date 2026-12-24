@@ -13,7 +13,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import dev.kuntal.cockpit.ui.theme.LocalPalette
-import dev.kuntal.cockpit.ui.theme.stroke
 
 /**
  * A plain bar that moves in [n] steps. [litCount] and [litFrom] are read in the draw phase only, so a value
@@ -31,7 +30,7 @@ fun SegBar(
     vacuumColor: Color = LocalPalette.current.dim,
 ) {
     val unlit = LocalPalette.current.unlit
-    val ink = LocalPalette.current.ink
+    val shape = LocalPalette.current.skin?.shape
     val brush = remember { androidx.compose.ui.graphics.Path() }
     // The four readers are folded into ONE packed Int that the draw lambda reads: a telemetry sample that leaves every segment
     // unchanged (most of them, once the car is cruising) then invalidates nothing, instead of re-recording the canvas at 20 Hz.
@@ -44,7 +43,8 @@ fun SegBar(
         fun part(c: Color, from: Int, count: Int) {
             val a = from.coerceAtMost(n) * step
             val b = (from + count).coerceAtMost(n) * step
-            if (b > a && ink) stroke(brush, c, a, b, dry = c != unlit) else if (b > a) drawRect(c, Offset(a, 0f), Size(b - a, size.height))
+            if (b <= a) return
+            if (shape != null) with(shape) { bar(brush, c, a, b, lit = c != unlit) } else drawRect(c, Offset(a, 0f), Size(b - a, size.height))
         }
         part(unlit, 0, n)
         part(vacuumColor, (k shr 16) and 0xFF, (k shr 24) and 0xFF)

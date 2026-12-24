@@ -19,20 +19,22 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.Radius
-import dev.kuntal.cockpit.ui.theme.panel
 import kotlin.math.max
 
 /** One of the driver's own pictures, filling the box (cut evenly at the sides, never stretched) in the look's own frame. */
 @Composable
 fun PictureFrame(picture: ImageBitmap, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    if (p.ink) Box(
+    val shape = p.skin?.shape
+    if (shape == null) return Canvas(modifier.clip(RoundedCornerShape(Radius.Card.dp))) { filling(picture) }
+    Box(
         modifier.drawWithCache {
-            val (frame, page) = panel()
-            val line = Stroke(3.dp.toPx())
-            onDrawBehind { drawPath(frame, p.text); clipPath(page) { filling(picture) }; drawPath(page, p.bg, style = line) }
+            val frame = with(shape) { card(p.text, p) }
+            val page = with(shape) { page() }
+            val line = Stroke(5.dp.toPx())
+            onDrawBehind { frame(); clipPath(page) { filling(picture); drawPath(page, p.text, style = line) } }
         },
-    ) else Canvas(modifier.clip(RoundedCornerShape(Radius.Card.dp))) { filling(picture) }
+    )
 }
 
 /** [img] scaled to cover the whole area, its middle kept. */

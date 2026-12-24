@@ -131,7 +131,7 @@ private fun pathsOf(ic: Ic): IconPaths = parsed.getOrPut(ic) {
 /** A line icon at [size] design px. Decorative by default; give a [contentDescription] when the icon alone carries meaning. */
 @Composable
 fun Icon(ic: Ic, size: Int, color: Color, modifier: Modifier = Modifier, contentDescription: String? = null) {
-    val drawn = if (LocalPalette.current.ink) drawnIcon(ic) else null
+    val drawn = LocalPalette.current.skin?.icons?.let { drawnIcon(ic, it) }
     if (drawn != null) {
         val said = if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier
         val k = size / 24f
@@ -156,11 +156,11 @@ fun Icon(ic: Ic, size: Int, color: Color, modifier: Modifier = Modifier, content
     }
 }
 
-/** The Night Post look's own drawing of [ic], a filled shape on the same 24 grid; null when it has none. */
+/** The look's own drawing of [ic] from its family [set], a filled shape on the same 24 grid; null when it has none. */
 @Composable
-private fun drawnIcon(ic: Ic): Path? {
+private fun drawnIcon(ic: Ic, set: Int): Path? {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    return remember(ic) { dev.kuntal.cockpit.ui.theme.InkArt.icon(ctx, ic.name) }
+    return remember(ic, set) { dev.kuntal.cockpit.ui.theme.SkinArtCache.icon(ctx, set, ic.name) }
 }
 
 private const val STROKE = 1.8f

@@ -189,7 +189,8 @@ fun AlbumArt(modifier: Modifier) {
     val p = LocalPalette.current
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(dev.kuntal.cockpit.ui.theme.Radius.Card.dp)
     Box(modifier.background(p.s3, shape), contentAlignment = Alignment.Center) {
-        if (p.ink) dev.kuntal.cockpit.ui.theme.Drawing(dev.kuntal.cockpit.R.drawable.np_emblem, Modifier.at(0, 0).size(150.dp)) else Icon(Ic.Music, 72, p.dim)
+        val emblem = p.skin?.art?.emblem
+        if (emblem != null) dev.kuntal.cockpit.ui.theme.Drawing(emblem, Modifier.at(0, 0).size(150.dp)) else Icon(Ic.Music, 72, p.dim)
     }
 }
 

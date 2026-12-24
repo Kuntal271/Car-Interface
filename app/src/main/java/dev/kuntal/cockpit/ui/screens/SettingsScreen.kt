@@ -91,7 +91,7 @@ enum class SettingsPage(val label: String, val icon: Ic, private val inside: Str
     Ready("Ready to drive", Ic.Check),
     Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic),
     // opened from the page they belong to (and by voice), not listed beside it
-    Pictures("Your pictures", Ic.Camera, inside = "Display"),
+    Themes("Themes", Ic.Sun, inside = "Display"), Pictures("Your pictures", Ic.Camera, inside = "Display"),
     Screen("Screen control", Ic.Grid, inside = "Meg"), Notes("Notes and reminders", Ic.Chat, inside = "Meg"),
     Driving("Driving", Ic.Gauge),
     Connections("Connections", Ic.Bt), Vehicle("Units and gauges", Ic.Car), Maps("Maps", Ic.Nav),
@@ -115,8 +115,8 @@ enum class SettingsPage(val label: String, val icon: Ic, private val inside: Str
 
         /** The page Meg opens by its spoken key (voice/core SettingsPhrases: "display", "wake", "meg"...), or null. */
         fun byKey(key: String): SettingsPage? = when (key) {
-            "ready" -> Ready; "display" -> Display; "home" -> Home; "meg" -> Meg; "wake" -> Meg; "screen" -> Screen; "notes" -> Notes; "driving" -> Driving
-            "connections" -> Connections; "vehicle" -> Vehicle; "maps" -> Maps; "about" -> About; else -> null
+            "wake" -> Meg
+            else -> entries.firstOrNull { it.name.lowercase() == key }
         }
     }
 }
@@ -164,7 +164,8 @@ private fun PageBody(
 ) {
     when (page) {
         SettingsPage.Ready -> ReadyPage(meg)
-        SettingsPage.Display -> DisplayPage(settings, onChange) { go(SettingsPage.Pictures) }
+        SettingsPage.Display -> DisplayPage(settings, onChange, go)
+        SettingsPage.Themes -> ThemesPage(settings.theme) { t -> onChange { it.copy(theme = t) } }
         SettingsPage.Pictures -> PicturesPage()
         SettingsPage.Home -> HomePage(settings, onChange)
         SettingsPage.Meg -> MegPage(settings, onChange, meg, go)
@@ -198,9 +199,10 @@ private const val DEV_Y = 530
 private const val Y0 = 150
 
 @Composable
-private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit, pictures: () -> Unit) {
+private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit, go: (SettingsPage) -> Unit) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
-    ThemeRow(s.theme) { t -> set { it.copy(theme = t) } }
+    ThemeNow(s.theme, X, Y0) { go(SettingsPage.Themes) }
+    Box(Modifier.at(X, Y0 + THEME_H - 5).size(708.dp, 1.dp).background(p.hairSoft))
     SettingRow(X, Y0 + THEME_H, "Clock") { Chips(ClockFormat.entries, s.clock, { it.label }) { v -> set { it.copy(clock = v) } } }
     val motionHelp = if (s.carData) "Reduced: needles jump instead of sweeping" else "Reduced: things snap into place instead of sliding"
     SettingRow(X, Y0 + THEME_H + 72, "Motion", motionHelp) {
@@ -223,55 +225,12 @@ private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit, pict
     SettingRow(X, Y0 + THEME_H + if (freeform) 360 else 288, "Night colours", "When they come on", last = true) {
         Chips(NightLook.entries, s.nightLook, { it.label }) { v -> set { it.copy(nightLook = v) } }
     }
-    Box(Modifier.at(X + 500, 88).size(208.dp, 56.dp).tap(pictures), contentAlignment = Alignment.CenterEnd) {
+    Box(Modifier.at(X + 500, 88).size(208.dp, 56.dp).tap(onClick = { go(SettingsPage.Pictures) }), contentAlignment = Alignment.CenterEnd) {
         Txt("Your pictures \u203A", 21, 25, p.text, weight = FontWeight.SemiBold)
     }
 }
 
-/**
- * Theme: one card per look under its own heading, three to a row, each card in that look's own background, accent and data colours,
- * so the choice is seen before it is made; a tap applies it everywhere at once. Six looks fit in two rows; more scroll in the same
- * space. (A single sideways row showed three of six, cut the fourth's name off and hid the rest.) The card marked is the look
- * being drawn: an id this version does not know shows (and draws) the default.
- */
-@Composable
-private fun ThemeRow(current: ThemeId, onPick: (ThemeId) -> Unit) = Box(Modifier.fillMaxSize()) {
-    val p = LocalPalette.current
-    val shown = ThemeChoices.resolve(current).id
-    Txt("Theme", 21, 26, p.text, Modifier.at(X, Y0 + 4), weight = FontWeight.SemiBold)
-    LazyVerticalGrid(
-        GridCells.Fixed(THEME_COLUMNS), Modifier.at(X, Y0 + THEME_GRID_Y).size(708.dp, THEME_GRID_H.dp),
-        horizontalArrangement = Arrangement.spacedBy(THEME_GAP.dp), verticalArrangement = Arrangement.spacedBy(THEME_GAP.dp),
-    ) {
-        gridItems(ThemeChoices.all, key = { it.id.id }) { t -> ThemeCard(t, t.id == shown) { onPick(t.id) } }
-    }
-    Box(Modifier.at(X, Y0 + THEME_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
-}
-
-@Composable
-private fun ThemeCard(t: ThemeChoice, on: Boolean, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    val c = t.palette
-    Row(
-        Modifier.fillMaxWidth().height(THEME_CARD_H.dp).key(fill = c.s1, border = if (on) p.cyan else p.hair)
-            .then(if (on) Modifier.border(2.dp, p.cyan, RoundedCornerShape(Radius.Key.dp)) else Modifier).tap(onClick).padding(start = 14.dp, end = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        // the marked one shows its tick in place of the second swatch, so the longest name still fits
-        for (sw in if (on) listOf(c.accent) else listOf(c.accent, c.cyan))
-            Box(Modifier.size(16.dp).background(sw, CircleShape).border(1.dp, c.hair, CircleShape))
-        Box(Modifier.width(5.dp))
-        Txt(t.name, 19, 23, c.text, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
-        if (on) Icon(Ic.Check, 20, c.cyan)
-    }
-}
-
-private const val THEME_COLUMNS = 4
-private const val THEME_CARD_H = 56
-private const val THEME_GAP = 10
-private const val THEME_GRID_Y = 38
-private const val THEME_GRID_H = THEME_CARD_H * 2 + THEME_GAP     // two rows, eight looks, all in view
-private const val THEME_H = THEME_GRID_Y + THEME_GRID_H + 14      // the theme block, hairline included
+private const val THEME_H = NOW_H + 26      // the theme block, hairline included
 
 @Composable
 private fun VehiclePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {

@@ -151,9 +151,10 @@ private fun Waiting(
         val w = if (browse) 650 else 1120
         val x = 24 + (w - 280) / 2
         WaitingCard(24, 80, w, 696, ic, title, body) {
-            // Night Post: Isha at full lamp, dim behind the words
-            val isha = dev.kuntal.cockpit.R.drawable.np_isha_full_lamp
-            if (LocalPalette.current.ink) dev.kuntal.cockpit.ui.theme.Drawing(isha, Modifier.at(30, 86).size(588.dp, 684.dp), alpha = { ISHA_ALPHA })
+            // the look's second picture, dim behind the words
+            LocalPalette.current.skin?.art?.let {
+                dev.kuntal.cockpit.ui.theme.Drawing(it.figures.wide, Modifier.at(30, 86).size(588.dp, 684.dp), alpha = { WIDE_ALPHA })
+            }
         }
         // low in the card: the narrower card's text runs to five lines and must never reach the buttons
         PillBtn(x, 636, 280, action, onAction, ic = ic, primary = true)
@@ -498,4 +499,4 @@ private fun Queue(media: MediaSource, st: State<MediaState?>, counter: Boolean =
     }
 }
 
-private const val ISHA_ALPHA = .3f
+private const val WIDE_ALPHA = .3f

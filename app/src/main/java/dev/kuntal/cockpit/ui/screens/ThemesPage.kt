@@ -1,0 +1,135 @@
+package dev.kuntal.cockpit.ui.screens
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import dev.kuntal.cockpit.data.ThemeId
+import dev.kuntal.cockpit.ui.components.Ic
+import dev.kuntal.cockpit.ui.components.Icon
+import dev.kuntal.cockpit.ui.components.PillBtn
+import dev.kuntal.cockpit.ui.components.Txt
+import dev.kuntal.cockpit.ui.components.at
+import dev.kuntal.cockpit.ui.components.tap
+import dev.kuntal.cockpit.ui.theme.CockpitFonts
+import dev.kuntal.cockpit.ui.theme.LocalPalette
+import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.rememberSmallDrawing
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Settings > Display > Themes: every look as a small picture of itself, in its own colours and lettering, three to a row. A tap puts
+ * it on everywhere at once and the page stays open, so looks can be compared. The marked one is the look being drawn: an id this
+ * version does not know shows (and draws) the default.
+ */
+@Composable
+internal fun ThemesPage(current: ThemeId, onPick: (ThemeId) -> Unit) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    val shown = ThemeChoices.resolve(current)
+    Txt(shown.about, 18, 22, p.dim, Modifier.at(X, 146).width(708.dp))
+    val start = rememberLazyGridState(initialFirstVisibleItemIndex = (ThemeChoices.all.indexOf(shown) / COLUMNS * COLUMNS - COLUMNS).coerceAtLeast(0))
+    LazyVerticalGrid(
+        GridCells.Fixed(COLUMNS), Modifier.at(X, TOP).size(708.dp, (776 - TOP - 6).dp), state = start,
+        horizontalArrangement = Arrangement.spacedBy(GAP.dp), verticalArrangement = Arrangement.spacedBy(GAP.dp),
+    ) {
+        items(ThemeChoices.all, key = { it.id.id }) { t -> ThemeCard(t, t.id == shown.id) { onPick(t.id) } }
+    }
+}
+
+/** The look in use on the Display page: its picture, its name in its own lettering, and the way to the others. */
+@Composable
+internal fun ThemeNow(current: ThemeId, x: Int, y: Int, open: () -> Unit) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    val t = ThemeChoices.resolve(current)
+    Box(Modifier.at(x, y).size(204.dp, NOW_H.dp).tap(onClick = open)) { ThemeThumb(t, Modifier.fillMaxSize()) }
+    Txt("Theme", 18, 22, p.dim, Modifier.at(x + 224, y + 4))
+    Txt(t.name, 30, 36, p.text, Modifier.at(x + 224, y + 28).width(290.dp), t.palette.skin?.font ?: CockpitFonts.Condensed, FontWeight.SemiBold)
+    Txt(t.about, 17, 21, p.dim, Modifier.at(x + 224, y + 72).width(290.dp), maxLines = 2)
+    PillBtn(x + 538, y + 26, 170, "All ${ThemeChoices.all.size} themes", open, size = 20)
+}
+
+@Composable
+private fun ThemeCard(t: ThemeChoice, on: Boolean, onClick: () -> Unit) {
+    val c = t.palette
+    val mark = LocalPalette.current.cyan
+    Box(Modifier.tap(onClick).fillMaxWidth().height((PIC_H + NAME_H).dp).background(c.s1)) {
+        ThemeThumb(t, Modifier.fillMaxWidth().height(PIC_H.dp))
+        Txt(t.name, 23, 28, c.text, Modifier.offset(y = (PIC_H + 9).dp).padding(start = 12.dp).width(if (on) 170.dp else 200.dp),
+            c.skin?.font ?: CockpitFonts.Condensed, FontWeight.SemiBold, maxLines = 1)
+        if (on) {
+            Icon(Ic.Check, 24, c.cyan, Modifier.offset(x = 192.dp, y = (PIC_H + 11).dp))
+            Canvas(Modifier.fillMaxSize()) {
+                val w = 3.dp.toPx()
+                drawRoundRect(mark, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(2.dp.toPx()), style = Stroke(w))
+            }
+        }
+    }
+}
+
+/** A look in miniature: its own picture, or for a look drawn in code its backdrop with a small dial. */
+@Composable
+private fun ThemeThumb(t: ThemeChoice, modifier: Modifier = Modifier) {
+    val c = t.palette
+    val art = c.skin?.art
+    val img = art?.let { rememberSmallDrawing(it.figures.wide) }
+    val behind = c.skin?.backdrop
+    Box(modifier.background(c.bg).clipToBounds()) {
+        if (behind != null) Box(Modifier.fillMaxSize().drawWithCache { val draw = with(behind) { behind(c) }; onDrawBehind { draw() } })
+        Canvas(Modifier.fillMaxSize()) {
+            if (art == null) miniDial(c)
+            else if (img != null) {
+                // fills the box; what is cut goes from the top and bottom alike
+                val k = max(size.width / img.width, size.height / img.height)
+                val w = (img.width * k).roundToInt(); val h = (img.height * k).roundToInt()
+                val at = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt())
+                clipRect { drawImage(img, dstOffset = at, dstSize = IntSize(w, h)) }
+            }
+        }
+    }
+}
+
+private fun DrawScope.miniDial(c: Palette) {
+    val r = size.height * .36f; val mid = Offset(size.width * .5f, size.height * .56f); val band = Stroke(r * .16f, cap = StrokeCap.Butt)
+    val box = Size(r * 2, r * 2); val at = Offset(mid.x - r, mid.y - r)
+    drawArc(c.unlit, 140f, 260f, false, at, box, style = band)
+    drawArc(c.cyan, 140f, 150f, false, at, box, style = band)
+    drawArc(c.warn, 370f, 30f, false, at, box, style = band)
+    rotate(290f, mid) { drawLine(c.accent, mid + Offset(r * .35f, 0f), mid + Offset(r * 1.12f, 0f), r * .1f) }
+    drawRect(c.accent, Offset(size.width * .5f - r * .4f, mid.y + r * .55f), Size(r * .8f, r * .2f))
+}
+
+private const val X = 412
+private const val TOP = 182
+private const val COLUMNS = 3
+private const val GAP = 12
+private const val PIC_H = 136
+private const val NAME_H = 46
+internal const val NOW_H = 116

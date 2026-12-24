@@ -120,7 +120,9 @@ fun StatusBar(state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Uni
     val snap = DebugHooks.snapshot
     val st = LocalSettings.current
     Box(Modifier.at(0, 0).width(1280.dp).height(56.dp).background(p.bg).clickable(remember { MutableInteractionSource() }, null, onClick = onTap)) {
-        Box(Modifier.at(0, 55).width(1280.dp).height(1.dp).background(p.hairSoft))
+        val strip = p.skin?.art?.scenery?.border
+        if (strip == null) Box(Modifier.at(0, 55).width(1280.dp).height(1.dp).background(p.hairSoft))
+        else dev.kuntal.cockpit.ui.theme.BorderStrip(strip, Modifier.at(0, 48).size(1280.dp, 8.dp))
         val time = if (snap) DebugHooks.CLOCK else Fmt.clock(now.hour, now.minute, st.clock)
         Txt(time, 36, 36, p.text, Modifier.baselineAt(28, 42), CockpitFonts.Condensed, FontWeight.Medium)
         Txt(

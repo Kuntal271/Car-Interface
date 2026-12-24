@@ -51,8 +51,8 @@ import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.TypeRole
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.displayFont
-import dev.kuntal.cockpit.ui.theme.leaning
-import dev.kuntal.cockpit.ui.theme.panel
+import dev.kuntal.cockpit.ui.theme.corners
+import dev.kuntal.cockpit.ui.theme.rememberDrawing
 import dev.kuntal.cockpit.ui.theme.Radius
 
 /** Place a child at design coordinates (x, y) of its parent box. */
@@ -128,9 +128,13 @@ fun LiveTxt(
 @Composable
 fun Modifier.card(fillAlpha: Float = 1f, radius: Dp = Radius.Card.dp, s2: Boolean = false): Modifier {
     val p = LocalPalette.current
-    if (p.ink) return drawWithCache {
-        val (frame, page) = panel()
-        onDrawBehind { drawPath(frame, p.hair); drawPath(page, if (s2) p.s2 else p.s1) }
+    val shape = p.skin?.shape
+    if (shape != null) {
+        val corner = p.skin.art?.scenery?.corner?.let { rememberDrawing(it) }
+        return drawWithCache {
+            val surface = with(shape) { card(if (s2) p.s2 else p.s1, p) }
+            onDrawBehind { surface(); corner?.let { corners(it, all = p.skin.art.scenery.allCorners) } }
+        }
     }
     return drawBehind { drawRoundRect((if (s2) p.s2 else p.s1).copy(alpha = fillAlpha), cornerRadius = CornerRadius(radius.toPx())) }
 }
@@ -139,13 +143,11 @@ fun Modifier.card(fillAlpha: Float = 1f, radius: Dp = Radius.Card.dp, s2: Boolea
 @Composable
 fun Modifier.key(fill: Color = Color.Transparent, border: Color? = null): Modifier {
     val line = border ?: if (fill == Color.Transparent) LocalPalette.current.hair else Color.Transparent
-    if (LocalPalette.current.ink) return drawWithCache {
-        val shape = leaning()
-        val w = Stroke(2.dp.toPx())
-        onDrawBehind {
-            drawPath(shape, fill)
-            if (line != Color.Transparent) drawPath(shape, line, style = w)
-        }
+    val p = LocalPalette.current
+    val shape = p.skin?.shape
+    if (shape != null) return drawWithCache {
+        val surface = with(shape) { key(fill, line, p) }
+        onDrawBehind { surface() }
     }
     return drawBehind {
         val r = CornerRadius(Radius.Key.dp.toPx())

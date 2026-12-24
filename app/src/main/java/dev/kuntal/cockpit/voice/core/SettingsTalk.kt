@@ -12,8 +12,9 @@ import dev.kuntal.cockpit.data.ScreenBlocking
 object SettingsPhrases {
     /** Settings pages by what people call them; the key is the page Settings opens on (CockpitApp maps it). */
     private val PAGES: Map<String, List<String>> = linkedMapOf(
-        "display" to listOf("display", "display settings", "theme", "themes", "theme settings", "screen settings", "colours", "colors",
-            "change the theme", "change theme", "change the colours", "change the colors", "night colours", "night colors", "clock format"),
+        "themes" to listOf("theme", "themes", "theme settings", "all themes", "change the theme", "change theme"),
+        "display" to listOf("display", "display settings", "screen settings", "colours", "colors",
+            "change the colours", "change the colors", "night colours", "night colors", "clock format"),
         "wake" to listOf("wake phrases", "wake phrase", "wake words", "wake word", "wake word settings", "wake phrase settings",
             "change the wake word", "change the wake phrase", "change wake word"),
         "meg" to listOf("meg settings", "your settings", "voice settings", "change your voice", "change meg s voice", "change the voice",
@@ -129,7 +130,7 @@ class SettingsReplies(private val lang: Lang) {
 
     private fun pageName(page: String) = when (page) {
         "screen" -> "Screen control"
-        "display" -> "Display"; "wake" -> "Meg"; "meg" -> "Meg"; "connections" -> "Connections"; "vehicle" -> "Units and gauges"
+        "display" -> "Display"; "themes" -> "Themes"; "wake" -> "Meg"; "meg" -> "Meg"; "connections" -> "Connections"; "vehicle" -> "Units and gauges"
         "home" -> "Home"; "about" -> "About"; else -> page.replaceFirstChar { it.uppercase() }
     }
 }

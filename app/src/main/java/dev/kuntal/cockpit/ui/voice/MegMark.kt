@@ -17,8 +17,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.ui.theme.LocalPalette
-import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.fitted
 import dev.kuntal.cockpit.ui.theme.rememberDrawing
 import dev.kuntal.cockpit.voice.core.MegLook
@@ -53,7 +53,7 @@ fun MegMark(look: MegLook, modifier: Modifier = Modifier, level: (() -> Float)? 
 fun MegMark(motion: MegMotion, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val look = motion.look
-    if (p.ink) { PipMark(motion, modifier); return }
+    p.skin?.art?.companion?.let { CompanionMark(it, motion, modifier); return }
     val tone = toneOf(look, p)
     val ring = if (look == MegLook.Idle) p.sky else tone
     Spacer(
@@ -64,25 +64,24 @@ fun MegMark(motion: MegMotion, modifier: Modifier = Modifier) {
     )
 }
 
-/** Her mark in the Night Post look: Pip, the couriers' fox cub, who cocks her head, thinks or talks, and bobs a little with the voice. */
+/** Her mark in a look with a cast: the creature she is there, who listens, thinks or talks, and bobs a little with the voice. */
 @Composable
-private fun PipMark(motion: MegMotion, modifier: Modifier = Modifier) {
+private fun CompanionMark(who: SkinArt.Companion, motion: MegMotion, modifier: Modifier = Modifier) {
     val pose = rememberDrawing(
         when (motion.look) {
-            MegLook.Idle -> R.drawable.np_pip_idle
-            MegLook.Listening, MegLook.YourTurn -> R.drawable.np_pip_listen
-            MegLook.Thinking -> R.drawable.np_pip_think
-            MegLook.Speaking, MegLook.Alert -> R.drawable.np_pip_talk
+            MegLook.Idle -> who.idle
+            MegLook.Listening, MegLook.YourTurn -> who.listen
+            MegLook.Thinking -> who.think
+            MegLook.Speaking, MegLook.Alert -> who.talk
         },
     )
     androidx.compose.foundation.Canvas(modifier.graphicsLayer()) {
         val e = motion.energy.floatValue
-        translate(top = -size.height * PIP_BOB * e) { scale(PIP_SCALE + PIP_BOB * e) { pose?.let { fitted(it) } } }
+        translate(top = -size.height * BOB * e) { scale(who.scale + BOB * e) { pose?.let { fitted(it) } } }
     }
 }
 
-private const val PIP_SCALE = 1.25f           // the drawing keeps a margin for her lamp's light
-private const val PIP_BOB = .06f
+private const val BOB = .06f
 
 /**
  * The light line along the bottom of her layer: a [LINE_DP] line on the bottom edge less [LINE_INSET_DP].

@@ -12,6 +12,7 @@ import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.ThemeId
 import dev.kuntal.cockpit.monkey.MonkeyHarness
 import dev.kuntal.cockpit.voice.android.Meg
+import dev.kuntal.cockpit.ui.screens.ThemeChoices
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -321,20 +322,17 @@ class DailyShellTest {
         assertEquals("three different looks", 3, looks.values.distinct().size)
     }
 
-    /**
-     * Swipes the theme row sideways, as the driver does, until [name] is fully in view. The row used to show about three cards, with
-     * Daylight's name cut off (reported to settings); the themes are now a grid with all eight in view, so no swipe is needed.
-     */
+    /** Opens the page of all themes and swipes it, as the driver does, until [name] is fully in view. */
     private fun revealTheme(r: DailyRig, name: String) {
-        fun shown(n: String) = r.bounds(n)?.takeIf { it[2] > it[0] }
+        if (!r.shows("Themes")) r.tapText("All ${ThemeChoices.all.size} themes")
+        fun shown(n: String) = r.bounds(n)?.takeIf { it[3] > it[1] && it[1] > THEME_TOP && it[3] < THEME_BOTTOM }
+        val order = ThemeChoices.all.map { it.name }
         repeat(THEME_SWIPES) {
-            val b = shown(name)
-            if (b != null && b[0] >= THEME_ROW_LEFT && b[2] <= THEME_ROW_RIGHT) return
-            val seen = THEME_ORDER.filter { shown(it) != null }.map(THEME_ORDER::indexOf)
-            val later = if (b != null) b[2] > THEME_ROW_RIGHT else THEME_ORDER.indexOf(name) > (seen.maxOrNull() ?: -1)
-            // slowly, so the row follows the finger and does not fling past
-            val (from, to) = if (later) THEME_SWIPE_FROM to THEME_SWIPE_TO else THEME_SWIPE_TO to THEME_SWIPE_FROM
-            r.m.drag(from to THEME_ROW_Y, to to THEME_ROW_Y, THEME_DRAG_STEPS, THEME_DRAG_STEP_MS)
+            if (shown(name) != null) return
+            val seen = order.filter { shown(it) != null }.map(order::indexOf)
+            // slowly, so the page follows the finger and does not fling past
+            val (from, to) = if (order.indexOf(name) > (seen.maxOrNull() ?: -1)) THEME_LOW to THEME_HIGH else THEME_HIGH to THEME_LOW
+            r.m.drag(THEME_X to from, THEME_X to to, THEME_DRAG_STEPS, THEME_DRAG_STEP_MS)
             r.m.idle(DailyRig.SETTLE)
         }
         error("$name never came into view: ${r.texts()}")
@@ -496,15 +494,14 @@ class DailyShellTest {
         )
         const val STATUS_X = 600f
         const val STATUS_Y = 28f
-        const val THEME_SWIPES = 10
-        const val THEME_ROW_LEFT = 412f        // the themes are a grid from the card's content edge now (settings), all eight in view
-        const val THEME_ROW_RIGHT = 1120f
-        const val THEME_ROW_Y = 186f
-        const val THEME_SWIPE_FROM = 1080f
-        const val THEME_SWIPE_TO = 930f
+        const val THEME_SWIPES = 20
+        const val THEME_TOP = 190f             // the window the pictures scroll in
+        const val THEME_BOTTOM = 768f
+        const val THEME_X = 760f
+        const val THEME_LOW = 640f
+        const val THEME_HIGH = 460f
         const val THEME_DRAG_STEPS = 15
         const val THEME_DRAG_STEP_MS = 40L
-        val THEME_ORDER = listOf("Dial", "Night Post", "Ford", "Midnight", "Daylight", "OLED black", "Graphite", "Aurora")
         const val BG_X = 8
         const val BG_Y = 792
         const val SPLASH_REAL_MS = 6_000L

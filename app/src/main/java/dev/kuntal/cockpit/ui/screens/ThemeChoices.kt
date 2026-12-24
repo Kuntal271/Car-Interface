@@ -5,9 +5,9 @@ import dev.kuntal.cockpit.data.ThemeId
 import dev.kuntal.cockpit.ui.theme.Palette
 import dev.kuntal.cockpit.ui.theme.Themes
 
-/** One look the driver can pick in Settings > Display: its stored id, the name on the picker, and the palette it draws with. */
+/** One look the driver can pick in Settings > Display: its stored id, the name on the picker, a line about it, and the palette it draws with. */
 @Immutable
-data class ThemeChoice(val id: ThemeId, val name: String, val palette: Palette)
+data class ThemeChoice(val id: ThemeId, val name: String, val about: String, val palette: Palette)
 
 /**
  * The looks on offer (design's list in ui/theme/Theme.kt), and the one place an id becomes a palette: the picker and the app
@@ -15,7 +15,7 @@ data class ThemeChoice(val id: ThemeId, val name: String, val palette: Palette)
  * back to the first theme).
  */
 object ThemeChoices {
-    val all: List<ThemeChoice> = Themes.all.map { ThemeChoice(ThemeId(it.id), it.name, it.palette) }
+    val all: List<ThemeChoice> = Themes.all.map { ThemeChoice(ThemeId(it.id), it.name, it.description, it.palette) }
 
     /** The theme for [id], or the first (the default look) when this version does not know it. */
     fun resolve(id: ThemeId): ThemeChoice = all.firstOrNull { it.id == id } ?: all.first()
