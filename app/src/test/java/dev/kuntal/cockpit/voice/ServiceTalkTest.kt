@@ -65,7 +65,7 @@ class ServiceTalkTest {
 
     @Test fun startUpReminderOnlyWhenSomethingIsClose() {
         val said = ServiceReplies(Lang.En).reminder(demo)!!
-        assertTrue(said, said.startsWith("Service reminder: PUC certificate overdue by 30 days, oil change due in 286 km, and insurance due in 14 days."))
+        assertEquals("Service reminder: PUC certificate overdue by 30 days, oil change due in 286 km, and 1 more on the Service page.", said)
         assertNull(ServiceReplies(Lang.En).reminder(listOf(ServiceLine(ServiceItems.OIL, DueState.Ok, 4_000))))
     }
 }

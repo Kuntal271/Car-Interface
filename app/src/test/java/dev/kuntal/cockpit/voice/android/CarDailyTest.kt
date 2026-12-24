@@ -436,11 +436,14 @@ class CarDailyTest {
         assertNull("the same stored code is not news the next morning", day2.tick(sample(), 1_000, null, on = true) { true })
     }
 
-    @Test fun `the service reminder comes once a day however often the app starts`() {
-        val today = java.time.LocalDate.of(2025, 12, 15)
-        assertTrue(dev.kuntal.cockpit.ReminderDay(app).firstToday(today))
-        assertFalse(dev.kuntal.cockpit.ReminderDay(app).firstToday(today))      // started again at lunch
-        assertTrue(dev.kuntal.cockpit.ReminderDay(app).firstToday(today.plusDays(1)))
+    @Test fun `the service reminder is told once it is said, not when a call hides it`() {
+        val puc = mapOf(ServiceItems.PUC to dev.kuntal.cockpit.voice.core.ServiceStage(5, 0))
+        val t = dev.kuntal.cockpit.AlertTicker(dev.kuntal.cockpit.data.CarAlerts())
+        t.service("Service reminder: PUC certificate due today.", 0, on = true) { dev.kuntal.cockpit.ServiceTold(app).save(puc) }
+        assertNull("on a call", t.tick(sample(), 1_000, null, on = true) { false })
+        assertTrue("not said, so not told", dev.kuntal.cockpit.ServiceTold(app).load().isEmpty())
+        assertNotNull(t.tick(sample(), 2_000, null, on = true) { true })
+        assertEquals("the next start knows it", puc, dev.kuntal.cockpit.ServiceTold(app).load())
     }
 
     @Test fun `low fuel with a flaky fuel reading is said once in an hour of driving, not every quarter`() {

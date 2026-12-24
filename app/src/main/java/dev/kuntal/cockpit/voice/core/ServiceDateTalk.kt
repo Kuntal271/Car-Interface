@@ -31,9 +31,9 @@ data class MarkServicedAt(val item: String, val epochDay: Long) : Effect
 
 object ServiceDateTalk {
     private const val WEEK = 7
-    private const val MAX_BACK_DAYS = 5 * 366
-    private const val MAX_BACK_MONTHS = 60
-    private const val MAX_BACK_YEARS = 5
+    private const val MAX_BACK_DAYS = 12 * 366         // as far as any item goes back; each has its own limit in [plan]
+    private const val MAX_BACK_MONTHS = 144
+    private const val MAX_BACK_YEARS = 12
     private const val MONTHS = 12
     private const val MAX_DAY = 31
     private val DATE = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
@@ -61,7 +61,7 @@ object ServiceDateTalk {
         val zone = runCatching { ZoneId.of(ctx.zone) }.getOrDefault(ZoneId.of(ClockReplies.DEFAULT_ZONE))
         val today = Instant.ofEpochMilli(ctx.nowMs()).atZone(zone).toLocalDate()
         val what = ServiceItems.done(cmd.item)
-        val day = resolve(cmd.on, today)?.takeIf { !it.isAfter(today) && !it.isBefore(today.minusYears(MAX_BACK_YEARS.toLong())) }
+        val day = resolve(cmd.on, today)?.takeIf { !it.isAfter(today) && !it.isBefore(today.minusYears(ServiceItems.earliestYears(cmd.item))) }
             ?: return Outcome.Say(t(ctx.lang,
                 "When was the $what? Say it like \"$what done in October\", or set the date on the Service screen.",
                 "$what kab hua? Aise boliye: \"$what October mein hua\", ya Service screen pe date set kariye."))

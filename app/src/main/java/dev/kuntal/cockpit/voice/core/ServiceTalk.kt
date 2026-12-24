@@ -13,7 +13,11 @@ enum class DueState { Ok, Soon, Due, Unknown }
  * One item as Meg talks about it. [item] is the key ([ServiceItems]); [kmLeft] / [daysLeft] are what remains (negative = overdue),
  * null when that item has no such limit or it cannot be told (never recorded).
  */
-data class ServiceLine(val item: String, val state: DueState, val kmLeft: Int? = null, val daysLeft: Int? = null)
+data class ServiceLine(
+    val item: String, val state: DueState, val kmLeft: Int? = null, val daysLeft: Int? = null,
+    /** Never recorded, and the car is older than the item's interval: due by age unless it was changed before (no date is known). */
+    val byAge: Boolean = false,
+)
 
 /** The items, their keys and how they are named and said. The intervals live with the data (data/Service.kt). */
 object ServiceItems {
@@ -23,35 +27,63 @@ object ServiceItems {
     const val BRAKES = "brakes"
     const val INSURANCE = "insurance"
     const val PUC = "puc"
-    val ALL = listOf(OIL, TYRES, AIR_FILTER, BRAKES, INSURANCE, PUC)
+    const val COOLANT = "coolant"
+    const val TIMING_BELT = "timing_belt"
+    /** The two lists of the Service panel, four rows each. */
+    val ENGINE = listOf(OIL, AIR_FILTER, COOLANT, TIMING_BELT)
+    val PAPERS_AND_WHEELS = listOf(INSURANCE, PUC, TYRES, BRAKES)
+    val ALL = ENGINE + PAPERS_AND_WHEELS
+
+    /** The owner's car: only the year is known, so "due by age" is told in words, never as a date or a count of days. */
+    const val MODEL_YEAR = 2015
 
     fun name(item: String) = when (item) {
         OIL -> "Oil change"; TYRES -> "Tyre rotation"; AIR_FILTER -> "Air filter"; BRAKES -> "Brake check"
-        INSURANCE -> "Insurance"; PUC -> "PUC certificate"; else -> item
+        INSURANCE -> "Insurance"; PUC -> "PUC certificate"; COOLANT -> "Coolant change"; TIMING_BELT -> "Timing belt"; else -> item
     }
 
     /**
      * How often, by distance and by time (typical for a small turbo petrol in India; the owner's manual wins). Insurance and PUC go
-     * by date only: a year, and six months for a PUC on a car older than BS-VI's first year.
+     * by date only: a year, and six months for a PUC on a car older than BS-VI's first year. The timing belt and the coolant go by the
+     * long intervals usual for this engine, so their rows say to check the manual.
      */
     fun everyKm(item: String): Int? = when (item) {
-        OIL, TYRES -> OIL_KM; AIR_FILTER, BRAKES -> FILTER_KM; else -> null
+        OIL, TYRES -> OIL_KM; AIR_FILTER, BRAKES -> FILTER_KM; TIMING_BELT -> BELT_KM; else -> null
     }
 
     fun everyMonths(item: String): Int? = when (item) {
-        OIL, BRAKES, INSURANCE -> YEAR; AIR_FILTER -> 2 * YEAR; PUC -> HALF_YEAR; else -> null
+        OIL, BRAKES, INSURANCE -> YEAR; AIR_FILTER -> 2 * YEAR; PUC -> HALF_YEAR; TIMING_BELT, COOLANT -> TEN_YEARS; else -> null
     }
+
+    /** How far back a job can be dated, in years: a belt or coolant change can be as old as the car. */
+    fun earliestYears(item: String): Long = if (item == TIMING_BELT || item == COOLANT) OLDEST_YEARS else USUAL_YEARS
+
+    /** Never recorded on a car this old in [year]: a ten-year item is due by age, unless a workshop changed it before. */
+    fun dueByAge(item: String, year: Int): Boolean =
+        everyMonths(item).let { it != null && it >= TEN_YEARS && (year - MODEL_YEAR) * YEAR >= it }
 
     private const val OIL_KM = 10_000
     private const val FILTER_KM = 20_000
     private const val YEAR = 12
     private const val HALF_YEAR = 6
+    private const val BELT_KM = 240_000
+    private const val TEN_YEARS = 120
+    private const val OLDEST_YEARS = 12L
+    private const val USUAL_YEARS = 5L
 
     /** What doing it is called: "Oil change done", "Insurance renewed". */
     fun done(item: String) = when (item) {
         OIL -> "oil change"; TYRES -> "tyre rotation"; AIR_FILTER -> "air filter change"; BRAKES -> "brake check"
-        INSURANCE -> "insurance renewal"; PUC -> "PUC renewal"; else -> item
+        INSURANCE -> "insurance renewal"; PUC -> "PUC renewal"; COOLANT -> "coolant change"; TIMING_BELT -> "timing belt change"; else -> item
     }
+}
+
+/** What to say once [item] is done, as [ServicePhrases] understands it (docs/VOICE.md 4.3b). */
+fun ServiceItems.sayDone(item: String, lang: Lang): String = if (lang == Lang.En) when (item) {
+    TYRES -> "tyres rotated"; AIR_FILTER -> "air filter replaced"; BRAKES -> "brakes checked"; INSURANCE -> "insurance renewed"
+    PUC -> "got the PUC"; COOLANT -> "coolant changed"; TIMING_BELT -> "timing belt changed"; else -> "oil change done"
+} else when (item) {
+    INSURANCE -> "insurance renew ho gaya"; PUC -> "PUC ho gaya"; else -> done(item) + " ho gaya"
 }
 
 /** "oil change done", "got the tyres rotated", "insurance renew ho gaya"; "what's due", "service kab hai". Input is normalised. */
@@ -61,6 +93,7 @@ object ServicePhrases {
         val words = s.split(' ')
         if (words.first() in ASKING || words.none { it in DONE_WORDS } || words.any { it in NOT_DONE }) return null
         val named = ITEM_WORDS.entries.firstOrNull { (_, names) -> names.any { n -> containsPhrase(s, n) } }?.key
+            ?: ServiceItems.COOLANT.takeIf { it in words && words.any { w -> w in CHANGED } }        // topped up is not changed
         val item = named?.takeIf { words.none { it in TROUBLE } } ?: return null
         // with a date said ("last month", "in October") it is recorded on that day; ServiceDateTalk reads it
         return ServiceDateTalk.said(s)?.let { MarkServicedOn(item, it) } ?: MegCommand.MarkServiced(item)
@@ -91,12 +124,15 @@ object ServicePhrases {
     )
     /** First words of a question ("did I get the oil changed", "is the oil done"). "Had" stays a report: "had the brakes checked". */
     private val ASKING = setOf("did", "do", "does", "is", "are", "was", "were", "have", "has", "can", "could", "will", "would", "shall")
+    private val CHANGED = setOf("changed", "change", "replaced", "replace", "flushed", "flush", "badla", "badal", "badli")
     private val DONE_WORDS = setOf(
+        "flushed", "badla", "badli",
         "done", "did", "changed", "got", "had", "rotated", "replaced", "checked", "serviced", "renewed", "paid",
         "finished", "completed", "karwa", "karwaya", "karvaya", "liya", "lia", "gaya", "gayi", "ho",
     )
     private val ITEM_WORDS: Map<String, List<String>> = linkedMapOf(
         ServiceItems.AIR_FILTER to listOf("air filter"),
+        ServiceItems.TIMING_BELT to listOf("timing belt", "cam belt", "cambelt"),        // before "oil": the belt runs in it
         ServiceItems.OIL to listOf("oil", "engine oil"),
         ServiceItems.TYRES to listOf("tyres", "tires", "tyre", "tire", "tyre rotation", "tire rotation"),
         ServiceItems.BRAKES to listOf("brakes", "brake", "brake pads"),
@@ -120,25 +156,35 @@ class ServiceReplies(private val lang: Lang) {
     fun report(lines: List<ServiceLine>?): String {
         if (lines.isNullOrEmpty()) return t("I don't have any service records yet.", "Abhi koi service record nahi hai.")
         val urgent = urgent(lines)
+        val aged = aged(lines, lang)
         // one sentence per item (Meg's reply is shown as well as said; the UI uses no semicolons)
-        if (urgent.isNotEmpty()) return urgent.joinToString(". ", postfix = ".") { l -> phrase(l).replaceFirstChar { it.uppercase(Locale.US) } }
+        if (urgent.isNotEmpty()) return urgent.joinToString(". ", postfix = ".") { l -> phrase(l).replaceFirstChar { it.uppercase(Locale.US) } } +
+            aged?.let { " $it" }.orEmpty()
+        return aged?.let { "$it " }.orEmpty() + quiet(lines, nothing = aged == null)
+    }
+
+    /** Nothing with a date is due: what comes next. [nothing]: not even a belt or coolant that may be due by age. */
+    private fun quiet(lines: List<ServiceLine>, nothing: Boolean): String {
         val next = lines.filter { it.state == DueState.Ok }.minByOrNull { soonness(it) }
             ?: return t("No service records yet. Tell me when you do one, for example: oil change done.",
                 "Abhi koi record nahi. Service ke baad boliye: oil change ho gaya.")
-        return t("Nothing is due. Next: ", "Abhi kuch due nahi. Agla: ") + phrase(next) + "."
+        return (if (nothing) t("Nothing is due. Next: ", "Abhi kuch due nahi. Agla: ") else t("Next: ", "Agla: ")) + phrase(next) + "."
     }
 
-    /** The start-up reminder, or null when nothing is due or close. */
+    /**
+     * The start-up reminder for [lines] (the ones with something new to say: [ServiceStages]), or null when nothing is due or close.
+     * At most two are named. How to record it is said only when one is: with only the PUC due, "say oil change done" logged an oil change.
+     */
     fun reminder(lines: List<ServiceLine>): String? {
-        val urgent = urgent(lines).takeIf { it.isNotEmpty() } ?: return null
-        val list = urgent.map { phrase(it) }
-        val body = if (list.size == 1) list[0] else list.dropLast(1).joinToString(", ") + t(", and ", ", aur ") + list.last()
-        return t("Service reminder: ", "Service reminder: ") + body +
-            t(". Say \"oil change done\" when you've had it done.", ". Ho jaye toh boliye: oil change ho gaya.")
+        val urgent = urgent(lines)
+        val aged = aged(lines, lang)
+        if (urgent.isEmpty()) return aged?.let { "Service reminder: " + it.replaceFirstChar { c -> c.lowercase(Locale.US) } }
+        val more = (urgent.size - MAX_SAID).takeIf { it > 0 }?.let { t("$it more on the Service page", "$it aur Service page pe") }
+        val list = urgent.take(MAX_SAID).map { phrase(it) } + listOfNotNull(more)
+        val hint = urgent.singleOrNull()?.takeIf { aged == null }?.let { ServiceItems.sayDone(it.item, lang) }
+        return "Service reminder: " + sentence(list, t(" and ", " aur ")) + "." +
+            hint?.let { t(" Say \"$it\" when you've had it done.", " Ho jaye toh boliye: $it.") }.orEmpty() + aged?.let { " $it" }.orEmpty()
     }
-
-    private fun urgent(lines: List<ServiceLine>) =
-        lines.filter { it.state == DueState.Due }.sortedBy { soonness(it) } + lines.filter { it.state == DueState.Soon }.sortedBy { soonness(it) }
 
     /** "oil change due in 290 km", "PUC certificate overdue by 30 days". The km or the days, whichever comes first. */
     fun phrase(l: ServiceLine): String {
@@ -154,15 +200,16 @@ class ServiceReplies(private val lang: Lang) {
     }
 
     private fun byKm(name: String, km: Int) =
-        if (km < 0) t("$name overdue by ${grouped(-km)} km", "$name ${grouped(-km)} km se overdue")
+        if (km == 0) t("$name due now", "$name abhi due")
+        else if (km < 0) t("$name overdue by ${grouped(-km)} km", "$name ${grouped(-km)} km se overdue")
         else t("$name due in ${grouped(km)} km", "$name ${grouped(km)} km mein due")
 
     private fun byDays(name: String, days: Int) =
-        if (days < 0) t("$name overdue by ${span(-days)}", "$name ${span(-days)} se overdue")
+        if (days == 0) t("$name due today", "$name aaj due")
+        else if (days < 0) t("$name overdue by ${span(-days)}", "$name ${span(-days)} se overdue")
         else t("$name due in ${span(days)}", "$name ${span(days)} mein due")
 
     private fun span(days: Int) = when {
-        days == 0 -> t("0 days", "aaj")
         days == 1 -> t("1 day", "1 din")
         days < DAYS_IN_MONTH * 2 -> t("$days days", "$days din")
         else -> months(days / DAYS_IN_MONTH)
@@ -174,11 +221,21 @@ class ServiceReplies(private val lang: Lang) {
     } else t(if (m == 1) "1 month" else "$m months", "$m mahine")
 
     private companion object {
+        const val MAX_SAID = 2
         const val KM_PER_DAY = 40                 // to compare "in 300 km" with "in 20 days": about what this car does in a day
         const val DAYS_IN_MONTH = 30
         const val MONTHS_IN_YEAR = 12
         fun grouped(n: Int) = String.format(Locale.US, "%,d", n)
+        fun urgent(lines: List<ServiceLine>) =
+            lines.filter { it.state == DueState.Due }.sortedBy { soonness(it) } + lines.filter { it.state == DueState.Soon }.sortedBy { soonness(it) }
         /** Smaller is sooner: days, or km turned into days. */
         fun soonness(l: ServiceLine): Int = listOfNotNull(l.daysLeft, l.kmLeft?.let { it / KM_PER_DAY }).minOrNull() ?: Int.MAX_VALUE
     }
+}
+
+/** "The coolant and timing belt are due by age if never changed. Check the manual.", or null when none is. */
+private fun aged(lines: List<ServiceLine>, lang: Lang): String? {
+    val names = lines.filter { it.byAge }.map { ServiceItems.name(it.item).lowercase(Locale.US).removeSuffix(" change") }.ifEmpty { return null }
+    return if (lang == Lang.En) "The ${names.joinToString(" and ")} ${if (names.size == 1) "is" else "are"} due by age if never changed. Check the manual."
+    else "Agar ${names.joinToString(" aur ")} kabhi change nahi hua, toh umar ke hisaab se due hai. Manual dekh lijiye."
 }

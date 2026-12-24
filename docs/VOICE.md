@@ -579,7 +579,7 @@ when it starts, then not again until it has cleared (hysteresis) and 15 minutes 
 
 #### 4.3b Service reminders (built)
 
-Meg keeps track of six service items (`data/Service.kt`, phrases and replies in `voice/core/ServiceTalk.kt`). Each item is due at
+Meg keeps track of eight service items (`data/Service.kt`, phrases and replies in `voice/core/ServiceTalk.kt`). Each item is due at
 whichever limit it reaches first: a distance or a time since it was last done.
 
 | Item | Every | Say when done |
@@ -590,13 +590,18 @@ whichever limit it reaches first: a distance or a time since it was last done.
 | Brakes | 20,000 km or 1 year | "brakes checked" |
 | Insurance | 1 year | "insurance renewed", "paid the insurance" |
 | PUC certificate | 6 months | "got the PUC" |
+| Coolant | 10 years | "coolant changed", "coolant flushed" (a top-up is not a change) |
+| Timing belt | 240,000 km or 10 years | "timing belt changed", "cam belt replaced" |
 
 - "What's due?" / "when is my next service?" / "service kab hai" lists what is due or close (within 500 km or 14 days), most urgent
   first, or "Nothing is due" with the next item. A question ("when is the oil change due?") is never recorded as done.
 - Distance comes from the odometer when the car reports one (Canbox): the odometer at the record is kept. Otherwise the recorded
   trips since the record are added up. Time limits use calendar months.
-- Once a day, after Meg's start-up (and after any fault-code announcement), she says a reminder when something is due or close. It
-  follows Settings → Meg → "Car alerts".
+- After Meg's start-up (and any fault-code announcement) she names the items that entered a new stage since she last said one: 14, 7,
+  3 and 1 days before, on the day, then weekly; 500 and 100 km before, when due, then every 500 km. At most two, then "and 2 more on
+  the Service page". With one item she says how to record that one. It follows Settings → Meg → "Car alerts".
+- The belt and coolant intervals are the usual ones for this engine, not read from the manual. Never recorded on a car ten years past
+  its model year (2015), they read "Due by age if never changed. Check the manual."; she says that once. They can be dated 12 years back.
 - Diagnostics → the Service tile (in place of Engine load) opens the list: what each needs next, when it was last done, and a Done
   button (tap twice) that records it as done today at the current odometer. Stored in `service.tsv`; a real record replaces the
   demo one for that item.
