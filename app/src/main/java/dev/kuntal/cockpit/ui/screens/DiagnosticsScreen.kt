@@ -42,6 +42,7 @@ import dev.kuntal.cockpit.data.DiagNote
 import androidx.compose.runtime.collectAsState
 import dev.kuntal.cockpit.data.DiagSource
 import dev.kuntal.cockpit.data.Dtc
+import dev.kuntal.cockpit.data.DtcText
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.ServiceRow
@@ -291,7 +292,7 @@ private fun rateFor(pid: Pid, cycleHz: Double): String {
 private fun FaultList(diag: DiagSource, all: List<Dtc>, onClose: () -> Unit) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
-    val codes = all
+    val codes = remember(all) { DtcText.byUrgency(all) }           // most urgent first, as Meg names them
     // the selection is the code itself: an index moved the highlight to another code when the fault memory was read again
     var sel by remember { mutableStateOf<String?>(null) }
     val cur: Dtc? = codes.firstOrNull { it.code == sel } ?: codes.firstOrNull()
