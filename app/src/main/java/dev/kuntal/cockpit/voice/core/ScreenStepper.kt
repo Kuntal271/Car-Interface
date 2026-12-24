@@ -12,6 +12,8 @@ class ScreenStepper(
     private val apps: (String) -> String?,
     private val appName: (String) -> String,
 ) {
+    private val consent = ScreenConsent(hands, driver, r, appName)
+
     fun choose(c: StepChoice, look: ScreenLook): ScreenEnd? = when (c) {
         is StepChoice.Act -> act(c, look)
         StepChoice.Picture -> {
@@ -35,8 +37,11 @@ class ScreenStepper(
 
     private fun ask(question: String, look: ScreenLook): ScreenEnd? {
         r.show(look, question, asking = true)
-        val a = driver.ask(question, yesNo = false) ?: return r.end(ScreenWhy.NO_ANSWER, detail = question)
-        if (ScreenRuns.takeStop() || ScreenAnswers.stop(a)) return r.end(ScreenWhy.STOPPED)
+        val a = driver.ask(question, yesNo = false)
+        val stop = consent.interrupted()
+        if (stop != null) return stop
+        if (a == null) return r.end(ScreenWhy.NO_ANSWER, detail = question)
+        if (ScreenAnswers.stop(a)) return r.end(ScreenWhy.STOPPED)
         r.note("You asked the driver \"$question\"; they said \"$a\".")
         return null
     }
@@ -47,9 +52,13 @@ class ScreenStepper(
         val stop = stopper(a, look)
         if (stop != null || missing(a, look)) return stop
         r.show(look, c.doing.ifBlank { ScreenCheck.did(a, look, appName) }, ScreenCheck.target(a, look))
-        val asked = if (FinalActs.isFinal(a, look)) confirm(a, look) else null
+        val gate = consent.of(a, look)
         r.actedSince = true
-        return asked ?: carried(a, look, hands.act(a, look))
+        return when (gate) {
+            is ScreenConsent.Gate.Go -> carried(gate.act, gate.on, hands.act(gate.act, gate.on))
+            is ScreenConsent.Gate.End -> gate.end
+            ScreenConsent.Gate.Again -> null
+        }
     }
 
     /** What ends the run before [a] reaches the hands: an app on the blocked list, or typing into a password field. */
@@ -68,29 +77,13 @@ class ScreenStepper(
         return true
     }
 
-    /** She asks before a final act and waits: yes goes on, anything else ends the run with nothing done. */
-    private fun confirm(a: ScreenAct, look: ScreenLook): ScreenEnd? {
-        val q = FinalActs.question(a, look, r.typed.lastOrNull(), r.lang)
-        // One yes covers one act (guard G-02). The only carry-over: a message typed with the send key, then the Send button for the
-        // same message, the very next final act. Used once.
-        if (r.confirmed.remove(q)) return null
-        r.show(look, q, ScreenCheck.target(a, look), asking = true)
-        val said = driver.ask(q, yesNo = true)
-        return when {
-            ScreenRuns.takeStop() -> r.end(ScreenWhy.STOPPED)
-            said == null -> r.end(ScreenWhy.NO_ANSWER, detail = q)
-            ScreenAnswers.yes(said) -> { r.confirmed.clear(); r.confirmed += listOfNotNull(q.takeIf { a is ScreenAct.Type }); null }
-            ScreenAnswers.stop(said) -> r.end(ScreenWhy.STOPPED)
-            else -> r.end(ScreenWhy.DECLINED, detail = q)
-        }
-    }
-
     /** What [ScreenHands.act] answered: done (noted, then the screen settles), a stop, or a miss the brain is told about. */
     private fun carried(a: ScreenAct, look: ScreenLook, fail: ActFail?): ScreenEnd? {
         val what = ScreenCheck.did(a, look, appName)
         return when (fail) {
             null -> {
                 r.acted = true; r.did += what
+                r.apps += (a as? ScreenAct.Launch)?.pkg ?: look.pkg
                 if (a is ScreenAct.Type) r.typed += a.text
                 r.note("$what: done.")
                 hands.settle()
@@ -125,12 +118,21 @@ object ScreenAnswers {
     private val NO_WORDS = setOf("no", "nope", "nah", "nahi", "nahin", "mat", "don't", "dont", "not", "na", "cancel", "नहीं", "मत")
     private val STOP_WORDS = Regex("^(?:meg )?(?:stop|ruko|ruk jao|bas|bas karo|band karo|cancel|रुको|बस)(?: it| now| meg| karo)?$")
 
-    /** A yes: "haan bhej do", "yes send it", "okay". Any no word wins ("no don't send"), and so does a stop. */
-    fun yes(said: String): Boolean {
-        val words = said.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}']+")).filter { it.isNotEmpty() }
-        if (ScreenYes.notYes(words, NO_WORDS) || stop(said)) return false
+    /**
+     * A yes to [question] and nothing else: "haan bhej do", "yes send it", "okay". Any no word wins ("no don't send"), and so do a stop, a
+     * question back ("ok how much is it") and anything her question did not say ("send it to Priya").
+     */
+    fun yes(said: String, question: String = ""): Boolean {
+        val words = ScreenYes.split(said)
+        if (ScreenYes.notYes(words, NO_WORDS) || stop(said) || !ScreenYes.onlyYes(words, YES_WORDS, question)) return false
         val a = LocalGrammar.parseAnswer(said)
         return a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 || words.first() in YES_WORDS
+    }
+
+    /** Neither yes, no, "later" nor stop: a question back, or a correction. */
+    fun unclear(said: String, question: String): Boolean {
+        val words = ScreenYes.split(said)
+        return words.isNotEmpty() && !ScreenYes.notYes(words, NO_WORDS) && !stop(said) && !yes(said, question)
     }
 
     /** "Meg stop", "stop", "ruko", "bas": the run stops. */

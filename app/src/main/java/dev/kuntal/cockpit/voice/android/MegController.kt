@@ -368,7 +368,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private fun heard(text: String) {
         misses = 0
         // A run of screen control: "Meg, stop" stops it, and the answer to its question goes back to it.
-        if (screen.heard(question, text) || sayAgain(text, question)) return
+        if (screen.heard(question, text) || sayAgain(text, question) || screenAgreed(text)) return
         life.show(MegUi.Working(text))
         val q = question
         val lang: Lang
@@ -403,6 +403,14 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         }
     }
 
+    /** A yes to a screen task her chat came up with: the planner cannot run one, so it goes to screen control as if just said. */
+    private fun screenAgreed(text: String): Boolean {
+        val task = (question as? Question.Confirm)?.then as? MegCommand.ScreenTask ?: return false
+        if (LocalGrammar.parseAnswer(text).let { it != MegCommand.Yes && (it as? MegCommand.Pick)?.index != 0 }) return false
+        question = null
+        return screen.takes(task, text, questionLang, null)
+    }
+
     /**
      * What the chat takes though the grammar parsed it: "Home or the office?" "Home" (her chat's answer, not Cockpit's Home screen),
      * and a guess from a word or two ([MegCommand.Loose]), which the chat reads whole when it can; offline she asks first.
@@ -417,7 +425,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         override fun early(heard: String, part: BrainReply, lang: Lang) = life.voice.early(heard, part, lang)
         override fun finish(heard: String, says: String, lang: Lang, mood: Mood?, keep: Boolean) = life.finishWith(heard, says, lang, mood, keep)
         override fun plan(cmd: MegCommand, heard: String, lang: Lang, talk: MegChat.Talk) {
-            if (screen.takes(cmd, heard, lang, talk)) return
+            // a screen task nobody asked for is asked about first (ChatAsks, in the plan); the yes comes back to [screenAgreed]
+            if ((cmd as? MegCommand.ScreenTask)?.fromChat != true && screen.takes(cmd, heard, lang, talk)) return
             val t = life.turn
             val c = knows.plan(lang)
             offMain.run({ Planner.plan(cmd, c) }, stillWanted = { t == life.turn }) { p ->
