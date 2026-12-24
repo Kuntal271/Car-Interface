@@ -303,8 +303,6 @@ the music at the top of the scale (12, 20, 28, 30).
 
 - Shuffle and repeat cannot be read from a player through the platform API; a player that was already shuffling shows off until
   the chip is used. Reading the compat extra binder would fix it and needs the androidx media library.
-- If a paused player is on screen and another, already listed session starts playing without the list order changing, the
-  screen may keep the paused one until the next list change. Listening to every listed controller would close it.
 - Library rows give no "starting..." state, and a failed play after the library settled is silent.
 - A library row tap that YouTube Music refuses after the library loaded is still silent (a search has its fallback, a row has none).
 - Covers are scaled on the main thread inside the metadata callback (one cover per track change; a frame may drop on a slow unit).
