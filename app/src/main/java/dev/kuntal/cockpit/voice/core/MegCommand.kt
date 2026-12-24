@@ -23,7 +23,7 @@ sealed interface MediaCtl {
 
 /**
  * What the driver asked for, after the local grammar (or, later, Claude) understood it. Pure data, no Android types. `fromChat`
- * (Call, ScreenSwitch, ScreenBlock, Forget): sent by the chat model and not yet agreed by the driver ([ChatAsks]).
+ * (Call, Remember, ScreenTask, ScreenSwitch, ScreenBlock, Forget): sent by the chat model and not yet agreed by the driver ([ChatAsks]).
  */
 sealed interface MegCommand {
     /** [screen] is a [Screens] key: home, drive, car, media, phone, maps, apps, settings, trips, parking, diagnostics, sound, radio. */
@@ -122,7 +122,7 @@ sealed interface MegCommand {
     data class OpenApp(val name: String, val otherwise: MegCommand? = null, val exact: Boolean = false) : MegCommand
     data class Split(val left: String? = null, val right: String? = null) : MegCommand
     /** "Remember I parked on level 3": [text] as said, kept on the unit. */
-    data class Remember(val text: String) : MegCommand
+    data class Remember(val text: String, val fromChat: Boolean = false) : MegCommand
     /**
      * "Where did I park", "what's the locker code": the note about [query] (all of them when null). [loose]: a general question
      * ("what's the ...") that is only hers when a note matches.
@@ -163,7 +163,7 @@ sealed interface MegCommand {
     /** "Read the screen", "what's on the screen": one look at the app in front (ADR-0016), answered in her words. */
     data object ReadScreen : MegCommand
     /** "On screen: reply to Rahul saying running late", "in WhatsApp: ...": a screen-control run of [task], in [app] when named. */
-    data class ScreenTask(val task: String, val app: String? = null) : MegCommand
+    data class ScreenTask(val task: String, val app: String? = null, val fromChat: Boolean = false) : MegCommand
 }
 
 data class Parsed(val command: MegCommand, val lang: Lang)
