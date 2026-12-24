@@ -427,3 +427,6 @@ line) and a long "This copy holds ...", which only appear after the file picker 
   night colours. Voice: "use Natsu at night", "raat ko Konkan lagao", "after sunset use Ukiyo"; "a new theme every day on", "roz
   naya theme on karo". Stored as `themeNight`, `themeDaily`, `themeDays`. Tests: `ThemeScheduleTest` (the rule, a week of days, the
   restart, Meg's window, the page), `ThemeWordsTest`.
+- **M14** Only the notes a question is about go to her online chat (`MegChat.aboutThis`, `Memory.find`): "tell me a joke" no longer
+  carries a saved locker code. The Notes page says "Kept on this unit. One you ask about may go to her online chat and voice", and
+  SECURITY.md lists notes among what is sent. `NotesToChatTest`.
