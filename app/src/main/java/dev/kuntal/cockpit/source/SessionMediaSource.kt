@@ -100,11 +100,8 @@ class SessionMediaSource(context: Context) : MediaSource {
     override val sessionsUnavailable: Boolean get() = !watcher.declared
     // Media audio from a player only: isMusicActive also counts Meg's own voice and the turn prompts, so while she answered a
     // "pause" with no session to see, the pause was claimed done to nobody.
-    override fun soundPlaying(): Boolean = runCatching {
-        audio?.activePlaybackConfigurations.orEmpty().any {
-            it.audioAttributes.usage == android.media.AudioAttributes.USAGE_MEDIA || it.audioAttributes.usage == android.media.AudioAttributes.USAGE_UNKNOWN
-        }
-    }.getOrDefault(false)
+    // Cockpit's own engine sound (media + sonification) is not a player's music either (night M27)
+    override fun soundPlaying(): Boolean = dev.kuntal.cockpit.voice.android.songPlaying(audio)
 
     private val audio = context.getSystemService(AudioManager::class.java)
     /** A media key press (down and up), as a headset or steering-wheel button sends it. */
