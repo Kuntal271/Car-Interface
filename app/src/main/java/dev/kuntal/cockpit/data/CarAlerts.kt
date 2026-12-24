@@ -143,6 +143,9 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
         const val HOLD_MS = 30_000L
         const val COOLDOWN_MS = 15 * 60_000L
         const val DEMO_PREFIX = "demo:"
+
+        /** An alert about a made-up code, said as one: "In the demo data, the engine computer has ...". */
+        fun demoSaid(says: String): String = "In the demo data, " + lowerFirst(says)
         private const val LITRES_PER_100 = 100.0
         private const val MAX_RPM = 12_000.0
         private const val MAX_V = 32.0

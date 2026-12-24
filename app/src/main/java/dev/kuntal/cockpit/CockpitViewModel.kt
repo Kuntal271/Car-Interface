@@ -22,6 +22,7 @@ import dev.kuntal.cockpit.data.Radar
 import dev.kuntal.cockpit.data.SessionRecorder
 import dev.kuntal.cockpit.data.StopFix
 import dev.kuntal.cockpit.data.DrivingFix
+import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.TripCheckpointStore
 import dev.kuntal.cockpit.data.TripRecorder
 import dev.kuntal.cockpit.data.VehicleHub
@@ -107,8 +108,11 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     // The data for the current "Demo data" value, built once per change and shared by the screens and the car watch (a second
     // CockpitData meant a second demo player and Canbox for nothing). Main thread.
     private var current: CockpitData? = null
-    fun dataFor(demo: Boolean): CockpitData = current?.takeIf { it.demo == demo }
-        ?: CockpitData(demo, trips, realMedia = media, realFuel = fuel, realService = service).also { current = it }
+    fun dataFor(demo: Boolean, madeUpCar: Boolean = demo): CockpitData = current?.takeIf { it.demo == demo && it.madeUpCar == madeUpCar }
+        ?: CockpitData(demo, trips, realMedia = media, realFuel = fuel, realService = service, madeUpCar = madeUpCar).also { current = it }
+
+    /** The data for [s]: its "Demo data", and whether the car itself is made up (night C2: not with an adapter). */
+    fun dataFor(s: Settings): CockpitData = dataFor(s.demoData, s.madeUpCar)
 
     /** The odometer as the Canbox last read it (the screens' Canbox feed), for the start-up service reminder. */
     @Volatile var odoKm: Int? = null
@@ -117,8 +121,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     private val watch = CarWatch(app, object : CarFeed {
         override val state get() = hub.states.replayCache.lastOrNull()
         override val settings get() = this@CockpitCore.settings.flow.value
-        override val data get() = dataFor(settings.demoData)
-        override val datas = this@CockpitCore.settings.flow.map { it.demoData }.distinctUntilChanged().map { dataFor(it) }
+        override val data get() = dataFor(settings)
+        override val datas = this@CockpitCore.settings.flow.map { it.demoData to it.madeUpCar }.distinctUntilChanged().map { (d, m) -> dataFor(d, m) }
         override val odoKm get() = this@CockpitCore.odoKm
         override val resumedDriveMs get() = hub.resumedDriveMs
         override val resumedBreakSaidMs get() = hub.resumedBreakSaidMs
@@ -240,8 +244,8 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
     // flow's first emission carry the same choice and must be the same object.
     val data: StateFlow<CockpitData> =
         if (core == null) MutableStateFlow(SnapshotFixtures.data(MemoryTripStore()))
-        else settings.flow.map { it.demoData }.distinctUntilChanged().map { core.dataFor(it) }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, core.dataFor(settings.flow.value.demoData))
+        else settings.flow.map { it.demoData to it.madeUpCar }.distinctUntilChanged().map { (d, m) -> core.dataFor(d, m) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, core.dataFor(settings.flow.value))
 
     val canbox: StateFlow<CanboxState?> =
         if (core == null) MutableStateFlow(SnapshotFixtures.canboxFor(DebugHooks.screen))
