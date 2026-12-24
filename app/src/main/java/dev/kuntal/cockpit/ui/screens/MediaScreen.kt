@@ -264,16 +264,13 @@ private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
         // title block: two-line slot, bottom aligned so the artist always sits right under it
         Box(Modifier.at(360, 194).size(292.dp, 122.dp), contentAlignment = Alignment.BottomStart) {
             val title by remember { derivedStateOf { st.value?.track?.title ?: "Nothing playing" } }
+            val size = rememberTitleSize(title)
             BasicText(
-                title, Modifier.width(292.dp),
-                style = TextStyle(
-                    color = p.text, fontSize = 64.sp, fontFamily = dev.kuntal.cockpit.ui.theme.displayFont(), fontWeight = FontWeight.SemiBold,
-                    lineHeight = 61.sp, letterSpacing = 0.em, platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-                ),
+                title, Modifier.width(MediaTitle.WIDTH.dp),
+                style = MediaTitle.style(size, dev.kuntal.cockpit.ui.theme.displayFont(), p.text),
                 // ellipsis: a long title must say it goes on; the descender of "y" in "City" passing the 61 sp line box is clipped by
                 // nothing (the box is not clipped)
-                softWrap = true, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                softWrap = true, maxLines = size.lines, overflow = TextOverflow.Ellipsis,
             )
         }
         // artist, then the album 2 px under it and 13 px clear of the seek bar; an album named like the artist is not repeated
