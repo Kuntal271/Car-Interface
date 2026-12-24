@@ -128,6 +128,16 @@ class MainActivity : ComponentActivity() {
      * allowed later in system settings, and after Android stopped a service it would not let run from the background. The first
      * start waits for the first frames, as in [startMeg].
      */
+    /** The microphone at the last look: allowed in a dialog or Android's page, which only paused this screen, Meg starts on return. */
+    private var micAllowed: Boolean? = null
+
+    override fun onResume() {
+        super.onResume()
+        val now = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (micAllowed == false && now && !DebugHooks.snapshot) MegService.start(this)
+        micAllowed = now
+    }
+
     override fun onStart() {
         super.onStart(); meter?.start(); vm.onForeground()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED || DebugHooks.snapshot) return
