@@ -148,6 +148,51 @@ class AudioArbiterTest {
         assertEquals(listOf("play answer"), log)
     }
 
+    @Test fun `the music stays down from her question through the answer`() {
+        val q = part("Coffee or chai?")
+        a.say(q); a.done(q)
+        a.listen(true)
+        clock.advance(20_000)
+        assertTrue("down while the driver answers", a.holds)
+        a.listen(false)
+        val reply = part("Coffee it is")
+        a.say(reply); a.done(reply)
+        clock.advance(AudioArbiter.LINGER_MS)
+        assertFalse(a.holds)
+        assertEquals("one request, one return", 1 to 1, focus.requests to focus.abandons)
+    }
+
+    @Test fun `a listen that is stopped gives the music back`() {
+        a.listen(true); a.listen(false); a.listen(false)
+        clock.advance(AudioArbiter.LINGER_MS)
+        assertEquals(1 to 1, focus.requests to focus.abandons)
+    }
+
+    @Test fun `a prompt does not talk into her open microphone unless the turn is now`() {
+        a.listen(true)
+        a.say(part("in 300 m turn left", Voice.Nav))
+        assertTrue("it waits", log.isEmpty())
+        val now = part("turn left now", Voice.Nav, urgent = true)
+        a.say(now)
+        assertEquals(listOf("gone in 300 m turn left", "play turn left now"), log)
+        a.done(now)
+        a.say(part("in 500 m turn right", Voice.Nav))
+        a.listen(false)
+        a.say(part("Playing jazz"))
+        assertEquals("before her reply", "play in 500 m turn right", log.last())
+    }
+
+    @Test fun `a prompt gone stale while she listened is not said`() {
+        var ahead = true
+        a.listen(true)
+        a.say(part("in 300 m turn left", Voice.Nav, fresh = { ahead }))
+        ahead = false
+        a.listen(false)
+        assertEquals(listOf("gone in 300 m turn left"), log)
+        clock.advance(AudioArbiter.LINGER_MS)
+        assertFalse(a.holds)
+    }
+
     @Test fun `a phone call stops her, closes the turn, and nothing more is said over the call`() {
         var closed = false
         val s1 = part("half a sentence")
@@ -194,16 +239,18 @@ class AudioArbiterTest {
         val live = mutableListOf<AudioArbiter.Part>()
         a.onLost = { a.drop(Voice.Meg) }
         repeat(2_000) {
-            when (r.nextInt(7)) {
+            when (r.nextInt(8)) {
                 0, 1 -> part("m$it").also { live += it; a.say(it) }
                 2 -> part("n$it", Voice.Nav, urgent = r.nextBoolean(), fresh = { r.nextBoolean() }).also { live += it; a.say(it) }
                 3 -> live.randomOrNull(r)?.let { a.done(it) }
                 4 -> a.other(OtherApp.entries[r.nextInt(OtherApp.entries.size)])
                 5 -> a.drop(Voice.entries[r.nextInt(2)])
+                6 -> a.listen(r.nextBoolean())
                 else -> clock.advance(r.nextLong(1_000))
             }
         }
         // No Gain to help it along: another app that is done gives one only while the focus is held.
+        a.listen(false)
         if (a.holds) a.other(OtherApp.Gain)
         a.drop(Voice.Meg); a.drop(Voice.Nav)
         clock.advance(AudioArbiter.LINGER_MS)

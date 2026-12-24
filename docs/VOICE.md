@@ -326,8 +326,9 @@ What the layer shows is `MegUi` (`voice/core/MegUi.kt`), driven by `MegControlle
 
 ### 3.3 Audio
 
-- `AudioRecord` at 16 kHz mono, with `AcousticEchoCanceler` and `NoiseSuppressor` when the unit has them, so Meg hears the driver over the music.
-- Audio focus `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` while listening and speaking: the music ducks and is never paused.
+- `AudioRecord` at 16 kHz mono from Android's voice-recognition source. No echo canceller or noise suppressor of our own yet: neither was ever tried on a unit.
+- Audio focus `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` while listening and speaking, held once from her question through the answer: the music ducks and is never paused.
+  (With the phone's own recogniser, that one decides.) A turn prompt that is not urgent waits until she has stopped listening.
 - Silero VAD (ONNX) ends the utterance after 600 ms of silence, with a 8 s cap.
 
 ### 3.4 Understanding
