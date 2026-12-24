@@ -267,7 +267,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         (ctx as? Activity)?.window?.setBackgroundDrawable(null)
     }
 
-    fun launch(what: String, nice: String) { if (!AppLauncher.launch(ctx, what)) notice = "No $nice app found on this unit" }
+    fun launch(what: String, nice: String) { if (!AppLauncher.launch(ctx, what)) notice = AppLauncher.refused(what, nice) }
     val locationDenials = remember { intArrayOf(0) }        // after two refusals Android stops asking: Settings is the only way back
     val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
@@ -602,7 +602,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         MediaRoute(
                             data.media, volume, eq?.value?.preset,
                             onSound = { if (settings.carData) screen = Dest.Sound else launch("eq", "equalizer") },      // the unit's own, without ours
-                            onRadio = { open("radio") },
+                            onRadio = { open("radio"); Unit }.takeIf { data.demo },      // no radio app can be started yet: only the demo's radio
                             onOpenPlayer = { launch("media", "media") },
                             music = music,
                             onGrantAccess = grantMediaAccess,
