@@ -70,6 +70,8 @@ import dev.kuntal.cockpit.data.ShellNav
 import dev.kuntal.cockpit.data.Shortcut
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.Standby
+import dev.kuntal.cockpit.data.Link
+import dev.kuntal.cockpit.data.KeepAwake
 import dev.kuntal.cockpit.data.TempUnit
 import dev.kuntal.cockpit.data.TripSelection
 import dev.kuntal.cockpit.data.VehicleUiState
@@ -351,6 +353,25 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
     }
     LaunchedEffect(homePresses) { if (homePresses > 0) home(key = true) }
+    fun routedNow() = NavWatch.guide.value != null || (openMaps.isInitialized() && openMaps.value.nav.state.value != NavState.Idle)
+    // The screen stays on while driving (KeepAwake): checked every few seconds while Cockpit is on screen, never in snapshots
+    val awakeView = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(awakeView) {
+        if (DebugHooks.snapshot) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var movedAt: Long? = null
+            try {
+                while (true) {
+                    val now = SystemClock.elapsedRealtime()
+                    val sim = state.value.link == Link.Simulated
+                    val kmh = TurnWatch.speedKmh(ctx)
+                    if (KeepAwake.moving(kmh, sim)) movedAt = now
+                    awakeView.keepScreenOn = KeepAwake.wanted(screen == Dest.Standby, routedNow(), meg.ui.value.visible, kmh, sim, movedAt?.let { now - it })
+                    delay(KEEP_AWAKE_CHECK_MS)
+                }
+            } finally { awakeView.keepScreenOn = false }                // behind another app, or gone: the phone's timeout decides
+        }
+    }
     // A talk with Meg is use too: without this the screen went to standby seconds after she answered a parked driver.
     LaunchedEffect(meg) { androidx.compose.runtime.snapshotFlow { meg.ui.value.visible }.collect { if (it) wake() } }
     LaunchedEffect(settings.standbyMin) {
@@ -360,12 +381,17 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             wake()
             val speed = LastSpeed()
+            var byTimer = false                                        // the clock came from this timer, not the "Screen off" tile
             while (true) {
                 delay(10_000)
                 val kmh = speed.of(state.value.sample?.speedKmh, SystemClock.elapsedRealtime())
-                val routed = NavWatch.guide.value != null || (openMaps.isInitialized() && openMaps.value.nav.state.value != NavState.Idle)
+                val routed = routedNow()
+                if (screen != Dest.Standby) byTimer = false
+                // driving is use (a long untouched drive put the clock over Drive at the first red light), and moving off takes away
+                // a clock this timer put up
+                if (KeepAwake.moving(kmh, state.value.link == Link.Simulated)) { wake(); if (byTimer) { screen = returnTo; byTimer = false } }
                 val busy = screen == Dest.Standby || screen == Dest.Boot || meg.ui.value.visible || routed     // never over the next turn
-                if (!busy && Standby.shouldSleep(SystemClock.elapsedRealtime() - touch[0], settings.standbyMin, kmh)) sleep()
+                if (!busy && Standby.shouldSleep(SystemClock.elapsedRealtime() - touch[0], settings.standbyMin, kmh)) { sleep(); byTimer = true }
             }
         }
     }
@@ -886,3 +912,5 @@ private fun lastTripKm(data: CockpitData): Double? {
     val n by dev.kuntal.cockpit.data.StoreChanges.changes.collectAsStateWithLifecycle()
     return remember(data, n) { data.trips.all().firstOrNull()?.distanceKm }
 }
+
+private const val KEEP_AWAKE_CHECK_MS = 5_000L
