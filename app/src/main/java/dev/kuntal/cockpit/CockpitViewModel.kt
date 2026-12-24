@@ -88,7 +88,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     val hub = VehicleHub(
         scope, settings.flow, { s, a -> Sources.states(s, a, LocationFeed.of(app)) }, trips, io,
         // a tunnel is no reason to split a drive the GPS records
-        recorder = if (settings.flow.value.carData) TripRecorder() else TripRecorder(awayMs = GpsSpeed.LOST_MS),
+        // ... and a walk with the phone is no drive (night C14, S16)
+        recorder = if (settings.flow.value.carData) TripRecorder() else TripRecorder(awayMs = GpsSpeed.LOST_MS, minTopKmh = DrivingFix.DRIVE_KMH),
         session = SessionRecorder(File(app.filesDir, SessionRecorder.DIR)),
         sessionName = { SessionRecorder.nameFor(System.currentTimeMillis()) },
         // the trip in progress and Trip A, through a kill (ADR-0008 part 4)

@@ -261,6 +261,11 @@ class TripRecorder(
     private val nextId: () -> Long = { System.currentTimeMillis() },
     /** No readings for this long: the adapter was gone and the trip closes. Longer for the GPS, which is only in a tunnel. */
     private val awayMs: Long = AWAY_MS,
+    /**
+     * A trip that never went faster than this is no drive: with the GPS as the source (Lite) a walk of 300 m after parking was a
+     * trip, in the list and as the parked spot (night C14, S16). 0 with an adapter, whose speed is the car's own.
+     */
+    private val minTopKmh: Double = 0.0,
 ) {
     companion object {
         /** As long as the hub waits for an adapter that went quiet with the car moving ([VehicleHub.BLIP_MS]): the drive goes on. */
@@ -371,7 +376,7 @@ class TripRecorder(
     val soFar: TripRecord? get() = if (active) finish(lastMs) else null
 
     private fun finish(endMs: Long): TripRecord? {
-        if (km < MIN_KM) return null
+        if (km < MIN_KM || top <= minTopKmh) return null
         val durH = max(1L, endMs - startMs) / 3_600_000.0
         val ev = buildList {
             if (maxBoost != null) add(TripEvent(TripEventKind.PeakBoost, "Peak boost", peakAt))
