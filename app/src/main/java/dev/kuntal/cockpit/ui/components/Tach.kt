@@ -85,7 +85,8 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
                 else if (!bare) drawArc(p.unlit, 135f, redDeg, false, tl, sz, style = Stroke(sw))
                 if (bare) drawArc(p.bg.copy(alpha = .55f), 135f, 270f, false, tl, sz, style = Stroke(sw * 1.7f))
                 if (bare) drawArc(p.unlit, 135f, redDeg, false, tl, sz, style = Stroke(sw))
-                drawArc(p.warn, 135f + redDeg, 270f - redDeg, false, tl, sz, style = Stroke(sw))
+                // the red zone at 45 %: visible before the needle gets there, and the lit arc past the redline stands out on it
+                drawArc(p.warn.copy(alpha = RED_ZONE), 135f + redDeg, 270f - redDeg, false, tl, sz, style = Stroke(sw))
                 if (bare) return@onDrawBehind
                 for (k in 0..steps) {
                     val a = -135f + k * 500f / top * 270f
@@ -106,9 +107,10 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
 
 /** The lit arc and the needle; [rpm] is read in the draw phase, so a new value redraws only the layer this sits in. */
 @Composable
-fun TachArc(rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f) {
+fun TachArc(rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, redRpm: Float = Float.NaN) {
     val p = LocalPalette.current
     val top = safeMax(maxRpm)
+    val redFrac = if (redRpm.isNaN()) 1f else safeRed(redRpm, top) / top
     val staffLen = p.skin?.art?.gauge?.needleLen ?: 0f
     val staff = p.skin?.art?.gauge?.needle?.let { rememberDrawing(it) }
     Box(
@@ -120,7 +122,10 @@ fun TachArc(rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRp
             onDrawBehind {
                 val raw = rpm.value / top
                 val v = if (raw.isNaN()) 0f else raw.coerceIn(0f, 1f)       // a NaN reading parks the needle instead of a NaN transform
-                if (v > 0f) rotate(135f, c) { drawArc(p.cyan, 0f, v * 270f, false, tl, sz, style = Stroke(sw)) }
+                // cyan up to the redline, the warning colour past it: the lit arc used to stay calm in the red (night review L8)
+                val (calm, hot) = litSplit(v, redFrac)
+                if (calm > 0f) rotate(135f, c) { drawArc(p.cyan, 0f, calm * 270f, false, tl, sz, style = Stroke(sw)) }
+                if (hot > 0f) rotate(135f + calm * 270f, c) { drawArc(p.warn, 0f, hot * 270f, false, tl, sz, style = Stroke(sw)) }
                 rotate(-135f + v * 270f, c) {
                     if (staff != null) {
                         val h = staffLen * s; val w = h * staff.width / staff.height
@@ -132,6 +137,17 @@ fun TachArc(rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRp
         },
     )
 }
+
+/**
+ * How much of the lit arc is calm and how much is past the redline, both as fractions of the dial, for a needle at [v] (0..1) and
+ * a redline at [red] (0..1): (0.5, 0) below it, (0.8, 0.1) for 0.9 against a redline at 0.8.
+ */
+internal fun litSplit(v: Float, red: Float): Pair<Float, Float> {
+    val n = if (v.isNaN()) 0f else v.coerceIn(0f, 1f); val r = if (red.isNaN()) 1f else red.coerceIn(0f, 1f)
+    return minOf(n, r) to (n - r).coerceAtLeast(0f)
+}
+
+private const val RED_ZONE = .45f
 
 /** The scale the dial is drawn for: a broken setting (0, negative, NaN, absurdly high) falls back to a 1000..20000 rpm dial. */
 private fun safeMax(maxRpm: Float) = if (maxRpm.isNaN()) DEFAULT_MAX else maxRpm.coerceIn(MIN_SCALE, MAX_SCALE)

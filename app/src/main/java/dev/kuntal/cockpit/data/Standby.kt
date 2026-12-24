@@ -39,4 +39,13 @@ object BootAnim {
     fun welcome(t: Long) = span(t, 1_800, 2_500)
     fun loadBar(t: Long) = span(t, 800, TOTAL_MS)
     fun done(t: Long) = t >= TOTAL_MS
+
+    /**
+     * A drawn look's start-up picture: the closed thing arrives with the oval, stays solid while the open one comes in over it, and
+     * fades only once the open one is whole (the last 40 % of the opening), so one of the two is always solid: both used to be
+     * half see-through at once, a pale double picture (night review L1).
+     */
+    fun closed(t: Long) = oval(t) * (1f - clamp((script(t) - OPEN_SOLID) / (1f - OPEN_SOLID)))
+    fun opened(t: Long) = clamp(script(t) / OPEN_SOLID)
+    private const val OPEN_SOLID = .6f
 }
