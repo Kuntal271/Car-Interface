@@ -168,9 +168,9 @@ fun <T> TabPills(x: Int, y: Int, options: List<T>, selected: T, label: (T) -> St
             Box(hit.tapSelect(on) { onSelect(o) }, contentAlignment = Alignment.Center) {
                 Row(
                     Modifier.height(h.dp).widthIn(min = MIN_HIT.dp)
-                        .key(fill = if (on) p.accent else p.chip, border = if (on) Color.Transparent else p.hair).padding(horizontal = 26.dp),
+                        .key(fill = if (on) p.text else p.chip, border = Color.Transparent).padding(horizontal = 26.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-                ) { Txt(label(o), 19, 23, if (on) p.onAccent else p.text, weight = FontWeight.SemiBold) }
+                ) { Txt(label(o), 20, 24, if (on) p.bg else p.text, weight = FontWeight.SemiBold) }
             }
         }
     }
@@ -186,8 +186,9 @@ fun TxtR(text: String, size: Int, h: Int, color: Color, right: Int, y: Int, w: I
 @Composable
 fun AlbumArt(modifier: Modifier) {
     val p = LocalPalette.current
-    Box(modifier.background(p.s3, androidx.compose.foundation.shape.RoundedCornerShape(dev.kuntal.cockpit.ui.theme.Radius.Card.dp)), contentAlignment = Alignment.Center) {
-        Icon(Ic.Music, 72, p.dim)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(dev.kuntal.cockpit.ui.theme.Radius.Card.dp)
+    Box(modifier.background(p.s3, shape), contentAlignment = Alignment.Center) {
+        if (p.ink) dev.kuntal.cockpit.ui.theme.Drawing(dev.kuntal.cockpit.R.drawable.np_emblem, Modifier.at(0, 0).size(150.dp)) else Icon(Ic.Music, 72, p.dim)
     }
 }
 
@@ -229,7 +230,7 @@ fun SegSlider(x: Int, y: Int, w: Int, h: Int, n: Int, frac: () -> Float, knob: B
         if (knob) {
             // A slider narrower than the knob (it should not happen) gets a centred knob that still fits inside it.
             val c = androidx.compose.ui.geometry.Offset(if (track > 0f) i0 + f * track else size.width / 2, size.height / 2)
-            val halo = minOf(KNOB_HALO.dp.toPx(), size.width / 2); val r = minOf(KNOB_R.dp.toPx(), size.width / 2)
+            val r = minOf(KNOB_R.dp.toPx(), size.width / 2)
             drawCircle(p.knob, r, c)     // dims at night, white on a light look
         }
     }
@@ -247,8 +248,8 @@ private const val KNOB_R = 17
 @Composable
 fun OptionChip(x: Int, y: Int, w: Int, label: String, ic: Ic?, on: Boolean, onClick: () -> Unit, h: Int = 44, enabled: Boolean = true) {
     val p = LocalPalette.current
-    val fg = when { !enabled -> p.dim.copy(alpha = DISABLED_ALPHA); on -> p.onAccent; else -> p.text }
-    val fill = when { !enabled -> Color.Transparent; on -> p.accent; else -> p.chip }
+    val fg = when { !enabled -> p.dim.copy(alpha = DISABLED_ALPHA); on -> p.bg; else -> p.text }
+    val fill = when { !enabled -> Color.Transparent; on -> p.text; else -> p.chip }
     val border = when { !enabled -> p.hairSoft; on -> Color.Transparent; else -> p.hair }
     Box(
         Modifier.at(x, y - (56 - h) / 2).size(w.dp, 56.dp).minHit().tap(enabled, Role.Button) { onClick() }.semantics { if (on) selected = true },
@@ -291,12 +292,12 @@ internal fun SwitchTrack(on: Boolean, enabled: Boolean = true) {
     val t by animateFloatAsState(if (on) 1f else 0f, if (reduced) snap() else tween(SWITCH_MS), label = "switch")
     Canvas(Modifier.size(88.dp, 44.dp).graphicsLayer { alpha = if (enabled) 1f else DISABLED_ALPHA }) {
         val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
-        drawRoundRect(androidx.compose.ui.graphics.lerp(p.unlit, p.accent, t), cornerRadius = r)
+        drawRoundRect(androidx.compose.ui.graphics.lerp(p.unlit, p.text, t), cornerRadius = r)
         if (t < 1f) {
             val edge = p.hair.copy(alpha = p.hair.alpha * (1f - t))
             drawRoundRect(edge, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
         }
-        val knob = androidx.compose.ui.graphics.lerp(p.dim, p.onAccent, t)       // the label colour of a selected pill: legible on any accent
+        val knob = androidx.compose.ui.graphics.lerp(p.dim, p.bg, t)
         val cx = 22.dp.toPx() + (size.width - 44.dp.toPx()) * t
         drawCircle(knob, 16.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, size.height / 2))
     }

@@ -121,7 +121,8 @@ fun StatusBar(state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Uni
     val st = LocalSettings.current
     Box(Modifier.at(0, 0).width(1280.dp).height(56.dp).background(p.bg).clickable(remember { MutableInteractionSource() }, null, onClick = onTap)) {
         Box(Modifier.at(0, 55).width(1280.dp).height(1.dp).background(p.hairSoft))
-        Txt(if (snap) DebugHooks.CLOCK else Fmt.clock(now.hour, now.minute, st.clock), 36, 36, p.text, Modifier.baselineAt(28, 42), CockpitFonts.Condensed, FontWeight.Medium)
+        val time = if (snap) DebugHooks.CLOCK else Fmt.clock(now.hour, now.minute, st.clock)
+        Txt(time, 36, 36, p.text, Modifier.baselineAt(28, 42), CockpitFonts.Condensed, FontWeight.Medium)
         Txt(
             if (snap) DebugHooks.DATE else DATE_FORMAT.format(now),
             21, 25, p.dim, Modifier.at(122, 15),

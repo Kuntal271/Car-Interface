@@ -201,7 +201,9 @@ fun SplitScreen(
     canListen: () -> Boolean = { true },
     openMusic: () -> Unit,
 ) = Box(modifier.fillMaxSize()) {
-    Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(Radius.Card.dp))) { MapSide(map, night, askDestination, startSearching, canListen) }
+    Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(Radius.Card.dp))) {
+        MapSide(map, night, askDestination, startSearching, canListen)
+    }
     Box(Modifier.at(MUSIC_X, TOP).size(MUSIC_W.dp, H.dp).card()) { MusicSide(media, grantAccess, openMusic) }
 }
 

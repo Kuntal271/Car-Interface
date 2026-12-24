@@ -3,13 +3,23 @@
 December 2026. The owner found the speech recognition poor and asked whether it was the state of the art. It was not: she heard commands
 through Android's own recogniser only. This page has the measurement behind the change, what now runs, and what nobody has tested yet.
 
+## What runs now (24 December 2026)
+
+Her voice and her hearing moved from ElevenLabs to OpenRouter, by the owner's decision: one key and one bill for everything she does online.
+
+- **Hearing "Best"** is Microsoft's MAI-Transcribe 1.5 (`CloudScribe`), the runner-up below: 90 / 90 / 88 / 78 on the frozen new phrases
+  against Scribe's 98 / 100 / 93 / 78, so a little weaker in quiet and level in loud noise. It costs about $0.10 per hour of sound, less than half.
+- It may write a Hinglish sentence wholly in Devanagari ("वॉल्यूम थोड़ा कम करो।"); `HinglishScript` turns that into the grammar's letters.
+- Read "ElevenLabs" in the rest of this page as the service it was built and measured with. What is sent, and when, is unchanged; it now goes
+  through OpenRouter to Microsoft. Used-up credit is OpenRouter's 402 now, and rests her voice and hearing together (`CloudCredit`).
+
 ## What was not measured
 
 Read this first; the numbers below do not cover it.
 
 - **No live model.** The container this was done in cannot open WebSockets, so ElevenLabs Scribe v3 Live and Deepgram Flux
   Multilingual 1.5, the newest live models of the two vendors, were not run. Everything below is a one-shot model: audio in, text out.
-- **Nothing from Deepgram.** The key in the build is refused (401, "Invalid credentials").
+- **Nothing from Deepgram.** The key saved for this work was refused (401); the one in the owner's own `.env` has not been tried.
 - **No number for Android's recogniser**, which only runs on a phone. So nothing here says by how much the new ears are better.
 - **Synthetic speech and noise.** ElevenLabs voices, a made-up road and made-up music without singing. A real voice in a real car is
   harder. No real microphone has been used, and nothing has run on the head unit or the phone.
@@ -72,14 +82,14 @@ Transcribe (live, several languages at once) both look worth a test, and both ne
   nothing is sent until the app starts again or the driver chooses Best again, and the Hearing row says so (`HearingStatus`).
   ElevenLabs answers used-up credits with the same 401; those are told apart by the answer's body and tried again by themselves, after
   half an hour or as soon as her voice has spoken again (`ElevenCredit`, docs/VOICE.md 3.6a).
-- **Settings > Wake phrases > Hearing**: Best (online) or Phone. **Best is the default since 23 December 2026, by the owner's
-  decision**; it sends the driver's voice to ElevenLabs. An install from before had "Phone" stored without being asked, and moves to Best
+- **Settings > Meg > Hearing**: Best (online) or Phone. **Best is the default since 23 December 2026, by the owner's
+  decision**; it sends the driver's voice to the online service. An install from before had "Phone" stored without being asked, and moves to Best
   once (`Settings.HEARING_CHOSEN`); a Phone chosen since stays, and a damaged setting reads as Phone. No unit test sends sound
   (`BestEars.NO_CLOUD`).
 
 ### What leaves the unit
 
-With "Best": the sound from the wake phrase to the end of the sentence, to ElevenLabs. Nothing is sent
+With "Best": the sound from the wake phrase to the end of the sentence, through OpenRouter to Microsoft. Nothing is sent
 before the wake is confirmed. The sound then sent starts where the wake phrase starts, by the timed words of the recogniser on the unit
 (at most 0.1 s earlier). It starts at the phrase and not after it because the end is found up to 0.14 s late, which would clip "volume" in
 "Hey Meg volume up". When neither check on the unit can say where the phrase starts, the last 1.6 s go, which can hold up to about
@@ -95,8 +105,8 @@ What this costs: of the bench's "Hey Meg" sentences as the service wrote them, n
 three also misheard as commands.
 
 The fixed hint list (`SpeechHints`) goes along; no contacts, apps or places
-visited. Nothing is written to a file on the unit. ElevenLabs may keep the audio under the account's terms; not keeping it is an
-enterprise option there.
+visited. Nothing is written to a file on the unit. What Microsoft and OpenRouter keep follows the OpenRouter account's
+privacy settings.
 
 ## The ears against the real service
 
@@ -171,7 +181,7 @@ quiet car; in a test with 76 sentences that went on after 1 s, with noise 10, 15
 talk was never taken for quiet. **The bar of 1.0 s is not met for these sentences and will not be without cutting people off:** 1.4 s is
 the wait itself, and the owner complained when it was shorter. An earlier extra request for sure commands was tried and made them slower (0.92 s).
 
-**She says which ears she has.** Settings > Wake phrases > Hearing shows what is true now (`HearingNow`), looked at every 2 s while the page is
+**She says which ears she has.** Settings > Meg > Hearing shows what is true now (`HearingNow`), looked at every 2 s while the page is
 open: online, no internet, today's listening used up (until midnight where the car is; it was midnight in Greenwich), the service not answering, the key refused.
 She does not bring it up. After a miss on the phone's recogniser she adds one short reason, once each time the phone takes over.
 

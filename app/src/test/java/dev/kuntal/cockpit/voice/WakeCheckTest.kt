@@ -40,5 +40,5 @@ class WakeCheckTest {
     }
 
     @Test fun everyPhraseOffIsSaidPlainly() =
-        assertTrue(WakeCheck("no-phrases", phrases = emptyList()).state().startsWith("Every wake phrase is off"))
+        assertTrue(WakeCheck("no-phrases", phrases = emptyList()).state().startsWith("Switched off"))
 }

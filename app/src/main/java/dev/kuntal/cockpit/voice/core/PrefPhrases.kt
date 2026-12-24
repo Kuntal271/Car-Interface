@@ -21,6 +21,8 @@ object PrefPhrases {
     private val NOT_ALONE_WORDS = setOf("bar", "km", "mile", "c", "f")
     /** Names that alone ask about something else ("what's the temperature" is the engine or the weather, "what's the clock" the time). */
     private val NOT_ALONE = setOf("temperature", "pressure", "clock", "units", "unit", "source", "voice", "alerts", "tach", "tachometer", "redline")
+    /** "Open wake phrases" is Meg's page of Settings (SettingsTalk.kt), not the switch turned on. */
+    internal val WAKE_PAGE = Regex("^(?:open|show|show me|go to|change)(?: the| my| your)? wake (?:up )?(?:word|phrase)s?(?: settings)?$")
     private val ASK_HI = Regex("^(.+?) (?:kya hai|kitna hai|on hai kya|chalu hai kya|band hai kya|kaisa hai)$")
 
     /**
@@ -32,7 +34,7 @@ object PrefPhrases {
         // "don't wake up when I just say Meg": the wake phrase said last, which normalize cuts as a filler (qa-voice v45)
         if (s.startsWith("wake ") || " wake " in s) {
             val last = WakePhrase.ALL.firstOrNull { s.endsWith(" " + PrefWords.norm(it.label)) }
-            if (last != null) return (PrefRules.parse(s) as? MegCommand.SetPref)?.takeIf { it.key.startsWith("wake:") }
+            if (last != null) return (PrefRules.parse(s) as? MegCommand.SetPref)?.takeIf { it.key == "wake" }
         }
         if (" wake word" !in s && " wake phrase" !in s) return null
         return WakePhrase.ALL.firstOrNull { s.startsWith(PrefWords.norm(it.label) + " ") }?.let { parse(s) as? MegCommand.SetPref }
@@ -40,7 +42,7 @@ object PrefPhrases {
 
     fun parse(text: String): MegCommand? {
         val s = PrefWords.norm(text)
-        if (s.isEmpty()) return null
+        if (s.isEmpty() || WAKE_PAGE.matches(s)) return null
         return ask(s) ?: set(s)
     }
 

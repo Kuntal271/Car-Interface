@@ -100,16 +100,17 @@ private fun TripList(
             val on = t === cur
             Box(
                 Modifier.size(454.dp, 80.dp).tap { onPick(i) }
-                    .then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(Radius.Card.dp)) else Modifier),
+                    .then(if (on) Modifier.background(p.s3, androidx.compose.foundation.shape.RoundedCornerShape(Radius.Card.dp)) else Modifier),
             ) {
-                val fg = if (on) p.onAccent else p.text; val sub = if (on) p.onAccent else p.dim
+                val fg = p.text; val sub = if (on) p.text else p.dim
+                if (on) Box(Modifier.at(0, 12).size(5.dp, 56.dp).background(p.accent))
                 // "Home to Work" when its ends were seen near saved places (data/TripPlaces.kt), with its day and time under it
                 val name = t.ends?.label()
                 Txt(name ?: TripFmt.title(t.startMs, nowMs, zone, st.clock), 22, 26, fg, Modifier.at(14, 15), weight = FontWeight.SemiBold, maxLines = 1)
                 Txt(if (name != null) TripFmt.title(t.startMs, nowMs, zone, st.clock) + " \u00B7 " + TripFmt.duration(t.durationSec) else TripFmt.sub(t, u),
                     18, 22, sub, Modifier.at(14, 41), weight = FontWeight.Normal, maxLines = 1)
                 TxtR(Fmt.distance(t.distanceKm, u), 34, 41, fg, 391, 19, 92, cond, FontWeight.SemiBold, tnum = true)
-                Txt(if (u == SpeedUnit.KMH) "km" else "mi", 23, 28, sub, Modifier.at(415, 25), family = cond)
+                Txt(if (u == SpeedUnit.KMH) "km" else "mi", 23, 28, sub, Modifier.at(398, 25), family = cond)
             }
         }
     }
@@ -393,11 +394,10 @@ private fun Buttons(armed: Boolean, onExport: () -> Unit, onDelete: () -> Unit) 
 private fun ScorePill(score: DriveScore, on: Boolean, onTap: () -> Unit) {
     val p = LocalPalette.current
     Row(
-        Modifier.at(924, 96).height(40.dp).width(196.dp).key(fill = if (on) p.accent else Color.Transparent, border = if (on) Color.Transparent else p.hair)
-            .tap(onTap),
+        Modifier.at(924, 96).height(40.dp).width(196.dp).key(fill = if (on) p.text else p.chip).tap(onTap),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        Txt("Score ${score.total} \u00B7 ${score.grade}", 19, 23, if (on) p.onAccent else p.cyan, weight = FontWeight.SemiBold, maxLines = 1)
+        Txt("Score ${score.total} \u00B7 ${score.grade}", 19, 23, if (on) p.bg else p.text, weight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

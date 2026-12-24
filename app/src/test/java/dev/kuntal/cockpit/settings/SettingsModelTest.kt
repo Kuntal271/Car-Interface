@@ -5,6 +5,7 @@ import dev.kuntal.cockpit.data.AppIndex
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.SourceKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -123,16 +124,16 @@ class ThemeSettingTest {
     }
 }
 
-class WakePhraseSettingTest {
-    private val W = dev.kuntal.cockpit.data.WakePhrases
+/** Answering when called is one switch; a file from before listed the phrases one by one. */
+class WakeSwitchTest {
+    @Test fun onWhenTheFileHasNone() = assertTrue(Settings.fromMap(emptyMap()).wakeByVoice)
 
-    @Test fun defaultsWhenTheFileHasNone() = assertEquals(W.DEFAULT, Settings.fromMap(emptyMap()).wakePhrases)
-
-    @Test fun unknownIdsAreDroppedAndEveryPhraseOffIsKept() {
-        assertEquals(setOf(W.HEY_MEG), Settings.fromMap(mapOf("wake" to " hey_meg ,bogus,,${"x".repeat(5000)}")).wakePhrases)
+    @Test fun anOlderFilesPhrasesBecomeOnAndNoneStaysOff() {
+        assertTrue(Settings.fromMap(mapOf("wake" to "hey_meg")).wakeByVoice)
+        assertTrue(Settings.fromMap(mapOf("wake" to "girl,hey_ai")).wakeByVoice)
         val off = Settings.fromMap(mapOf("wake" to ""))
-        assertEquals("all off is a choice, not a reset", emptySet<String>(), off.wakePhrases)
+        assertFalse("off is a choice, not a reset", off.wakeByVoice)
         assertEquals(off, Settings.fromMap(off.toMap()))
-        assertEquals(emptySet<String>(), Settings(wakePhrases = setOf("nope")).sanitized().wakePhrases)
+        assertTrue(Settings.fromMap(Settings().toMap()).wakeByVoice)
     }
 }

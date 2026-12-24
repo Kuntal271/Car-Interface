@@ -21,7 +21,7 @@ object PrefPlan {
         val refused = refusal(spec, id, s, r)
         val after = spec.write(s, id).sanitized()
         val now = spec.label(after)
-        val note = if (key.startsWith("wake:") && after.wakePhrases.isEmpty()) " " + r.noWake() else ""
+        val note = if (key == "wake" && !after.wakeByVoice) " " + r.noWake() else ""
         return when {
             refused != null -> Outcome.Say(refused)
             // nothing changes: already so, or clamped back to what it was ("redline 8000" with the tach's top at 7000)
@@ -101,8 +101,7 @@ class PrefReplies(private val lang: Lang) {
         "awaaz badal sakte hain.")
     fun noAdapter() = t("No Bluetooth adapter has been chosen yet. Pick one in Settings, under Connections.",
         "Abhi koi Bluetooth adapter chuna nahi gaya. Settings mein Connections mein chuniye.")
-    fun noWake() = t("No wake phrase is on now: the steering key and the mic button still call me.",
-        "Ab koi wake phrase on nahi hai: steering ka button aur mic button ab bhi mujhe bulate hain.")
+    fun noWake() = t("The steering key and the mic button still call me.", "Steering ka button aur mic button ab bhi mujhe bulate hain.")
     fun unknown() = t("That one isn't a setting of mine; ask \"open settings\" and it's on the screen.", "Woh setting mere paas nahi hai; " +
         "\"settings kholo\" boliye, screen pe mil jayegi.")
     fun didNotStick() = t("That setting didn't change. Try it in Settings.", "Setting nahi badli. Settings mein try kariye.")

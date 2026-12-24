@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,12 +63,16 @@ private fun MegContent(ui: MegUi, alert: String?, onDismiss: () -> Unit, onPick:
         if (!ui.hers) Box(Modifier.at(0, 0).size(1168.dp, 800.dp).background(p.bg.copy(alpha = .6f)).pointerInput(Unit) { detectTapGestures { onDismiss() } })
         Choices(options, onPick)
     }
-    Box(
-        Modifier.at(0, BAND_Y).size(1168.dp, BAND_H.dp)
+    // as high as her words need, no more: a short line used to cover a third of the screen
+    Box(Modifier.at(0, 0).size(1168.dp, 800.dp), contentAlignment = Alignment.BottomStart) { Box(
+        Modifier.fillMaxWidth().heightIn(min = BAND_MIN.dp)
             .background(p.s1)          // solid: the screen under a see-through band showed through her words
             .pointerInput(Unit) { detectTapGestures { onDismiss() } },          // a tap on her caption closes her
     ) {
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 34.dp).width(1000.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.align(Alignment.BottomStart).padding(start = 32.dp, top = 22.dp, bottom = 34.dp).width(1000.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             if (alert != null) Row(
                 Modifier.clip(RoundedCornerShape(Radius.Tag.dp)).background(p.warn).padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -87,7 +93,7 @@ private fun MegContent(ui: MegUi, alert: String?, onDismiss: () -> Unit, onPick:
         val motion = rememberMegMotion(MegLook.of(ui), level = { MegLevel.value })
         MegMark(motion, Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 34.dp).size(80.dp))
         MegLine(motion, Modifier.align(Alignment.BottomStart).padding(start = 24.dp).size(1120.dp, 40.dp))
-    }
+    } }
 }
 
 @Composable
@@ -117,6 +123,5 @@ private fun Choices(options: List<Option>, onPick: (Int) -> Unit) {
     }
 }
 
-/** Her caption band: the only part of the screen she takes while she listens, works or speaks. */
-internal const val BAND_Y = 560
-internal const val BAND_H = 240
+/** The least height of her caption band, the only part of the screen she takes while she listens, works or speaks: her mark and its margins. */
+private const val BAND_MIN = 136

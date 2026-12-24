@@ -27,7 +27,7 @@ object Forms {
 
     // Settings (SettingsScreen.kt)
     // by page, not by number: pages added above Connections had left this monkey typing hosts into the Home page
-    private val pages = SettingsPage.pages(car = true)
+    private val pages = SettingsPage.listed(car = true)
     private fun category(i: Int) = SettingsList.pitch(pages.size).let { 194f to SettingsList.TOP + it * (i + .5f) }
     private val connections = category(pages.indexOf(SettingsPage.Connections))
     private val vehicle = category(pages.indexOf(SettingsPage.Vehicle))

@@ -127,7 +127,10 @@ private fun PhoneCallScreen(call: DemoCall, onEnd: () -> Unit, onNotice: (String
     Box(Modifier.fillMaxSize()) {
         StaticLayer {
             Box(Modifier.at(24, 80).size(560.dp, 696.dp).card())
-            Row(Modifier.at(48, 101).height(31.dp).key(border = p.cyan.copy(alpha = .5f)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Ic.Phone, 16, p.cyan); Txt("In call \u00B7 Pixel 8", 18, 22, p.cyan, weight = FontWeight.SemiBold) }
+            Row(
+                Modifier.at(48, 101).height(31.dp).key(border = p.cyan.copy(alpha = .5f)).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) { Icon(Ic.Phone, 16, p.cyan); Txt("In call \u00B7 Pixel 8", 18, 22, p.cyan, weight = FontWeight.SemiBold) }
             Icon(Ic.Signal, 22, p.dim, Modifier.at(456, 114)); Txt("HD voice", 19, 23, p.dim, Modifier.at(486, 116))
             Box(Modifier.at(48, 262).size(250.dp, 250.dp).background(p.s2, RoundedCornerShape(Radius.Card.dp)))
             Txt(call.contact.initials.ifEmpty { "?" }, 128, 128, p.text, Modifier.at(48, 262).size(250.dp, 250.dp), cond, FontWeight.ExtraBold, TextAlign.Center)

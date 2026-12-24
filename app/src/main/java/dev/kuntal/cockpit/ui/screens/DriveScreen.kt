@@ -26,7 +26,7 @@ import dev.kuntal.cockpit.data.Units
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.ui.components.BaselineRow
 import dev.kuntal.cockpit.ui.components.Ic
-import dev.kuntal.cockpit.ui.components.Icon
+import dev.kuntal.cockpit.ui.components.LabelIcon
 import dev.kuntal.cockpit.ui.components.LiveTxt
 import dev.kuntal.cockpit.ui.components.SegBar
 import dev.kuntal.cockpit.ui.components.StaticLayer
@@ -39,6 +39,9 @@ import dev.kuntal.cockpit.ui.components.baselineAt
 import dev.kuntal.cockpit.ui.components.card
 import dev.kuntal.cockpit.ui.components.smoothed
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
+import dev.kuntal.cockpit.ui.components.filling
+import dev.kuntal.cockpit.ui.theme.PictureSlot
+import dev.kuntal.cockpit.ui.theme.ownPicture
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 
@@ -60,8 +63,11 @@ fun DriveScreen(s: State<VehicleUiState>) {
     //   1. static furniture: recorded once and replayed;      2. rpm-driven, redrawn per frame while the rpm glides: tach arc + shift bar;
     //   3. boost bar, redrawn per frame while the boost glides; 4. everything that follows the 20 Hz sample: text, tile bars.
     // Stacking order is unchanged (furniture under values), so the pixels are identical.
+    val own = ownPicture(PictureSlot.Drive)
     Box(Modifier.fillMaxSize()) {
         StaticLayer {
+            // the driver's picture, so faint that every figure on it keeps its contrast
+            own?.let { androidx.compose.foundation.Canvas(Modifier.at(0, 0).size(1168.dp, 800.dp)) { filling(it, OWN_ALPHA) } }
             Txt("Shift ${Fmt.grouped(st.shiftRpm)}", 21, 25, p.dim, Modifier.at(1020, 68).width(100.dp), align = TextAlign.End)
             TachFace(Modifier.at(24, 96).size(600.dp), maxRpm = st.tachMaxRpm.toFloat(), redRpm = st.redlineRpm.toFloat())
             Txt(Units.label(u), 26, 30, p.dim, Modifier.at(24, 462).width(600.dp), cond, FontWeight.Medium, TextAlign.Center)
@@ -176,7 +182,7 @@ private fun Layer(content: @Composable () -> Unit) {
 private fun IconLabel(x: Int, y: Int, ic: Ic, text: String) {
     val p = LocalPalette.current
     Row(Modifier.at(x, y), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(ic, 24, p.dim)
+        LabelIcon(ic, 24, p.dim)
         Txt(text, 22, 26, p.dim)
     }
 }
@@ -223,3 +229,5 @@ private fun TripValue(x: Int, unit: String, value: () -> String, accent: Boolean
 /** Coolant at or over the warning limit: its readout stays amber after the alert is acknowledged. */
 private fun coolantHot(s: androidx.compose.runtime.State<dev.kuntal.cockpit.data.VehicleUiState>) =
     (s.value.sample?.coolantC ?: 0.0) >= dev.kuntal.cockpit.data.OverlayRules.COOLANT_HIGH_C
+
+private const val OWN_ALPHA = .18f          // over a white photo the dim labels still keep 4.5:1

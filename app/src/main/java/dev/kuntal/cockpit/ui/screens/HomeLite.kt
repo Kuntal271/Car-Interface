@@ -83,7 +83,6 @@ internal fun LiteColumn(s: State<VehicleUiState>, gps: GpsWait) = Box(Modifier.f
     val u = LocalSettings.current.speedUnit
     val cond = CockpitFonts.Condensed
     SpeedReadout(s, u, if (gps == GpsWait.Searching) "Finding GPS" else "No GPS", hint(gps))
-    SpeedBar(s)
     ValueUnit(
         752, 431,
         value = { LiveTxt({ Fmt.distance(s.value.trip.distanceKm, u) }, 56, 56, p.text, family = cond, weight = FontWeight.Medium, tnum = true) },

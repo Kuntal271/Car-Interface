@@ -10,7 +10,7 @@ import org.junit.Test
 /**
  * Every wake phrase as a day in the car delivers it: the grammar pass's JSON as Vosk writes it (a leading "[unk]" for other speech,
  * partial and final results) and the free-form transcript the confirming pass reads (lower case, no punctuation, sound-alikes like
- * "hey make", hesitations, the name said twice), each phrase turned on and off through the stored setting (Settings `wakePhrases`,
+ * "hey make", hesitations, the name said twice), each phrase turned on and off through the stored setting (Settings `wakeByVoice`,
  * read with [WakePhrase.options]). A lone name must wake only as the first thing said; mid-sentence it is talk about someone.
  */
 class WakeDailyTest {
@@ -94,7 +94,7 @@ class WakeDailyTest {
     @Test fun ordinaryTalkWakesNoPhraseThatIsOnByDefault() {
         val lines = javaClass.classLoader!!.getResource("meg/wake_nonwake.txt")!!.readText().lines()
             .filter { it.isNotBlank() && !it.startsWith("#") && !it.endsWith("#ambiguous") }
-        assertEquals(emptyList<String>(), lines.filter { l -> WakePhrase.confirmedBy(l, WakePhrase.DEFAULT) != null && l !in KNOWN_HEY_MEG })
+        assertEquals(emptyList<String>(), lines.filter { l -> WakePhrase.confirmedBy(l, listOf(WakePhrase.HEY_MEG)) != null && l !in KNOWN_HEY_MEG })
         // The lone names never wake on these lines, even with hesitations and repeats forgiven.
         assertEquals(emptyList<String>(), lines.filter { WakePhrase.confirmedBy(it, on("meg", "girl")) != null })
     }

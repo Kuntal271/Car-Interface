@@ -15,7 +15,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -27,7 +26,6 @@ import dev.kuntal.cockpit.config.ApiKeys
 import dev.kuntal.cockpit.data.Built
 import dev.kuntal.cockpit.data.Hearing
 import dev.kuntal.cockpit.data.MemoStore
-import dev.kuntal.cockpit.data.WakePhrases
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.ui.components.Chips
 import dev.kuntal.cockpit.ui.components.Ic
@@ -39,14 +37,11 @@ import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.minHit
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.tap
-import dev.kuntal.cockpit.ui.shell.FrontAccess
 import dev.kuntal.cockpit.ui.theme.LocalPalette
-import dev.kuntal.cockpit.ui.voice.MegMark
 import dev.kuntal.cockpit.voice.android.ReminderBook
 import dev.kuntal.cockpit.voice.core.CloudVoices
 import dev.kuntal.cockpit.voice.core.VoiceStatus
 import dev.kuntal.cockpit.voice.core.Lang
-import dev.kuntal.cockpit.voice.core.MegLook
 import dev.kuntal.cockpit.voice.core.Memory
 import dev.kuntal.cockpit.voice.core.MemoryReplies
 import dev.kuntal.cockpit.voice.core.WakeCheck
@@ -57,60 +52,33 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Settings > Meg: whether "Hey Meg" works, her voice (an online voice, or the phone's), and what she says by herself
- * (car alerts, usual trips). Her notes have their own page ([NotesPage]).
+ * Settings > Meg, everything about her on one page: answering when called, her voice, what hears the driver, and what she says by
+ * herself. Her notes and screen control open from the two buttons at the bottom.
  */
 @Composable
-internal fun MegPage(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?) = Box(Modifier.fillMaxSize()) {
-    WakeRow(hooks?.wake, hooks?.retryWake ?: {})
+internal fun MegPage(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?, go: (SettingsPage) -> Unit) = Box(Modifier.fillMaxSize()) {
+    WakeRow(s, set, hooks?.wake, hooks?.retryWake ?: {})
     VoiceRow(s, set, hooks)
+    // listed only once the recogniser choice is in the build, so it is never a switch that does nothing
+    if (Built.HEARING) HearingRow(s, set)
     MegRows(s, set, hooks)
-    Services()
+    PillBtn(X, MORE_Y, MORE_W, SettingsPage.Notes.label, { go(SettingsPage.Notes) }, h = 60, size = 20)
+    PillBtn(X + MORE_W + 12, MORE_Y, MORE_W, SettingsPage.Screen.label, { go(SettingsPage.Screen) }, h = 60, size = 20)
 }
 
-/**
- * Settings > Wake phrases: each phrase on or off, with how often it wakes her by mistake (a short everyday word like "girl" is heard
- * in passing far more often than "Hey Meg"). Hookup: team meg's phrase table replaces [WAKE_INFO]'s entries (label and false-wake
- * note per id) and [dev.kuntal.cockpit.data.WakePhrases]' ids; the page lists whatever ids are known.
- */
+/** What hears the driver. Best is the default (the owner's decision): it sends the sound of a turn over the network. */
 @Composable
-internal fun WakePage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(Modifier.fillMaxSize()) {
-    val p = LocalPalette.current
-    val known = WakePhrases.KNOWN
-    known.forEachIndexed { i, id ->
-        val (label, note) = WAKE_INFO[id] ?: (id.replace('_', ' ').replaceFirstChar { it.uppercase() } to "")
-        val on = id in s.wakePhrases
-        SettingToggle(
-            X, WAKE_LIST_Y + WAKE_ROW * i, "\u201C$label\u201D", on,
-            { set { st -> st.copy(wakePhrases = if (id !in st.wakePhrases) st.wakePhrases + id else st.wakePhrases - id) } },
-            help = note.ifEmpty { null }, last = i == known.lastIndex,
-        )
-    }
-    // every phrase off is allowed, and says what is left rather than leaving her silently deaf
-    val y = WAKE_LIST_Y + WAKE_ROW * known.size + 16
-    val help = if (s.wakePhrases.isEmpty()) {
-        if (s.carData) "No phrase wakes her now. The steering-wheel key and the mic button still call her."
-        else "No phrase wakes her now. The mic button still calls her."            // Lite has no steering-wheel keys
-    }
-    else "She listens for the phrases that are on. One that wakes her by mistake can be turned off here."
-    Txt(help, 18, 22, if (s.wakePhrases.isEmpty()) p.warn else p.dim, Modifier.at(X, y).width(708.dp), maxLines = 2)
-    // Meg's ears (backlog 0): listed only once team speech's recogniser choice is in the build (Built.HEARING), so it is never a
-    // switch that does nothing. Best is the default (the owner's decision): it sends the audio of a turn over the network.
-    if (Built.HEARING) {
-        // Looked at again while the page is open: the internet comes and goes, and the line says what is true now.
-        LaunchedEffect(s.hearing) { while (true) { HearingStatus.look(); delay(LOOK_MS) } }
-        val now by HearingStatus.now.collectAsState()
-        val where = if (ApiKeys.has(ApiKey.OpenRouter)) now.line else HearingNow.NoKey.line
-        SettingRow(X, y + HEARING_GAP, "Hearing", where, last = true) {
-            Chips(Hearing.entries, s.hearing, { it.label }) { v -> HearingStatus.chosenAnew(); set { it.copy(hearing = v) } }
-        }
+private fun HearingRow(s: Settings, set: ((Settings) -> Settings) -> Unit) {
+    // Looked at again while the page is open: the internet comes and goes, and the line says what is true now.
+    LaunchedEffect(s.hearing) { while (true) { HearingStatus.look(); delay(LOOK_MS) } }
+    val now by HearingStatus.now.collectAsState()
+    val where = if (ApiKeys.has(ApiKey.OpenRouter)) now.line else HearingNow.NoKey.line
+    SettingRow(X, HEARING_Y, "Hearing", where) {
+        Chips(Hearing.entries, s.hearing, { it.label }) { v -> HearingStatus.chosenAnew(); set { it.copy(hearing = v) } }
     }
 }
 
-/** Label and false-wake note per phrase id, from Meg's phrase table (voice/core WakePhrase.ALL). */
-private val WAKE_INFO = WakePhrase.ALL.associate { it.id to (it.label to it.note) }
-
-/** Settings > Meg's notes: the notes Meg keeps, each of which can be deleted here as well as by voice ("forget that"). */
+/** Settings > Meg > Notes and reminders: the notes Meg keeps, each of which can be deleted here as well as by voice ("forget that"). */
 @Composable
 internal fun NotesPage(hooks: MegHooks?) = NoteList(hooks?.notes)
 
@@ -131,102 +99,56 @@ private fun VoiceRow(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: 
             hooks?.voice?.invoke(v)
         }
     }
-    // two lines: a long reason was cut off at its end
-    Txt(status.line(), 18, 22, if (status.warn) p.warn else p.dim, Modifier.at(X, VOICE_Y + 74).width(708.dp), maxLines = 2)
+    Txt(status.line(), 18, 22, if (status.warn) p.warn else p.dim, Modifier.at(X, VOICE_Y + 72).width(708.dp), maxLines = 1)
     Box(Modifier.at(X, VOICE_Y + VOICE_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
 }
 
 /**
- * "Hey Meg": whether the listener runs and, if not, why (no model yet, mic held by another app...), a live mic level, and the words
- * it last made out. Saying "Hey Meg" here shows at once whether she heard the phrase and turned it down, or heard nothing.
+ * Answering when called: one switch for every way of calling her, and under it whether the listener runs or, if not, why (no model
+ * yet, mic held by another app...), with a live mic level. Saying "Hey Meg" here shows at once what she made of it.
  */
 @Composable
-private fun WakeRow(wake: StateFlow<WakeCheck>?, retry: () -> Unit) = Box(Modifier.fillMaxSize()) {
+private fun WakeRow(s: Settings, set: ((Settings) -> Settings) -> Unit, wake: StateFlow<WakeCheck>?, retry: () -> Unit) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     val c = wake?.collectAsState()?.value ?: WakeCheck()
-    Txt("Hey Meg", 21, 26, p.text, Modifier.at(X, WAKE_Y + 10), weight = FontWeight.SemiBold)
-    Txt(c.state(), 18, 22, if (c.listening) p.dim else p.warn, Modifier.at(X, WAKE_Y + 38).width(480.dp), maxLines = if (c.heardLine().isEmpty()) 2 else 1)
-    Txt(c.heardLine(), 18, 22, p.dim, Modifier.at(X, WAKE_Y + 62).width(480.dp), maxLines = 1)
-    if (c.listening) {
-        // Her mark, still but for its ring and core following the mic: the same mark that answers once the phrase is heard.
-        val level by rememberUpdatedState(c.level / WakeCheck.LEVELS.toFloat())
-        MegMark(MegLook.Idle, Modifier.at(X + MARK_X, WAKE_Y + 23).size(48.dp), level = { level })
+    val on = s.wakeByVoice
+    SettingToggle(X, WAKE_Y, "Answer when called", on, { set { it.copy(wakeByVoice = !it.wakeByVoice) } }, last = true, help = CALLS)
+    val y = WAKE_Y + 70
+    val line = if (on) c.heardLine().ifEmpty { c.state() } else offLine(s.carData)
+    val waiting = c.status == "paused" || c.status == "loading" || c.status == "downloading"
+    Txt(line, 18, 22, if (!on || c.listening) p.dim else p.warn, Modifier.at(X, y).width(500.dp), maxLines = 1)
+    if (on && c.listening) {
         repeat(WakeCheck.LEVELS) { i ->
-            val lit = i < c.level
-            Box(Modifier.at(X + METER_X + i * BAR_STEP, WAKE_Y + 30).size(10.dp, 34.dp)
-                .background(if (lit) p.accent else p.s2, androidx.compose.foundation.shape.RoundedCornerShape(3.dp)))
+            Box(Modifier.at(X + METER_X + i * BAR_STEP, y).size(10.dp, 22.dp).background(if (i < c.level) p.cyan else p.s3))
         }
-    } else if (c.status != "paused" && c.status != "loading" && c.status != "downloading") {
-        PillBtn(X + 512, WAKE_Y + 20, 196, "Try again", retry, h = 56, size = 19)
+    } else if (on && !waiting) {
+        Box(Modifier.at(X + 508, y - 17).size(200.dp, 56.dp).tap(retry), contentAlignment = Alignment.CenterEnd) {
+            Txt("Try again \u203A", 20, 24, p.text, weight = FontWeight.SemiBold, align = TextAlign.End)
+        }
     }
     Box(Modifier.at(X, WAKE_Y + WAKE_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
 }
+
+private fun offLine(car: Boolean) =
+    if (car) "Off: the steering-wheel key and the mic button still call her" else "Off: the mic button still calls her"
+
+/** Every way of calling her, as one line: "Hey Meg", "Meg", ... (voice/core WakePhrase.ALL). */
+private val CALLS = WakePhrase.ALL.joinToString(", ") { "\u201C${it.label}\u201D" }
 
 @Composable
 private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?) = Box(Modifier.fillMaxSize()) {
     // Chat on with no key in the build is quick commands only: the subtitle says so instead of a plain "On" that cannot work
     val chatHelp = if (ApiKeys.has(ApiKey.OpenRouter)) "Small talk and questions; needs internet" else "Commands only in this version"
-    SettingToggle(X, VOICE_Y + VOICE_H, "Chat", s.megChat, {
+    SettingToggle(X, ROWS_Y, "Chat", s.megChat, {
         val v = !s.megChat
         set { it.copy(megChat = v) }
         hooks?.chat?.invoke(v)
     }, help = chatHelp)
     // without car data (Cockpit Lite) the start-up service reminder is all there is to say
     val alerts = if (s.carData) "Car alerts" to "Engine hot, battery, low fuel and new fault codes" else "Service reminder" to "Says once a day what is due"
-    SettingToggle(X, VOICE_Y + VOICE_H + 72, alerts.first, s.spokenAlerts, { set { it.copy(spokenAlerts = !it.spokenAlerts) } }, help = alerts.second)
-    SettingToggle(X, VOICE_Y + VOICE_H + 144, "Usual trips", s.megRoutines, { set { it.copy(megRoutines = !it.megRoutines) } },
+    SettingToggle(X, ROWS_Y + 72, alerts.first, s.spokenAlerts, { set { it.copy(spokenAlerts = !it.spokenAlerts) } }, help = alerts.second)
+    SettingToggle(X, ROWS_Y + 144, "Usual trips", s.megRoutines, { set { it.copy(megRoutines = !it.megRoutines) } },
         help = "Offers the route when you usually leave for a place", last = true)
-}
-
-/**
- * Which cloud services this build has a key for (config/ApiKeys.kt, compiled in from .env). Read-only: keys never come from the
- * phone, and the key text is never shown, only whether there is one.
- */
-@Composable
-private fun Services() = Box(Modifier.fillMaxSize()) {
-    val p = LocalPalette.current
-    val rows = remember {
-        listOf(
-            Triple("OpenRouter", "Chat, her voice, and Hearing on Best", ApiKeys.has(ApiKey.OpenRouter)),
-        )
-    }
-    Txt("Services in this build", 18, 22, p.dim, Modifier.at(X, SERVICES_Y))
-    rows.forEachIndexed { i, (name, use, has) ->
-        val y = SERVICES_Y + 30 + SERVICE_ROW * i
-        Txt(name, 19, 24, p.text, Modifier.at(X, y), weight = FontWeight.SemiBold)
-        Txt(use, 18, 24, p.dim, Modifier.at(X + 162, y).width(348.dp), maxLines = 1)
-        Txt(if (has) "Key in the build" else "No key", 18, 24, if (has) p.cyan else p.warn, Modifier.at(X + 508, y).width(200.dp),
-            weight = FontWeight.SemiBold, align = TextAlign.End)
-    }
-    OverAppsRow(SERVICES_Y + 30 + SERVICE_ROW * rows.size)
-}
-
-/**
- * "Display over other apps": what lets her panel and her screen-control strip show while YouTube Music or Maps is in front. Says
- * whether it is allowed and opens Android's page for Cockpit; re-checked whenever this page comes back to the front.
- */
-@Composable
-private fun OverAppsRow(y: Int) = Box(Modifier.fillMaxSize()) {
-    val p = LocalPalette.current
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    var allowed by remember { mutableStateOf(FrontAccess.granted(ctx)) }
-    androidx.compose.runtime.DisposableEffect(owner) {
-        val check = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) allowed = FrontAccess.granted(ctx)
-        }
-        owner.lifecycle.addObserver(check)
-        onDispose { owner.lifecycle.removeObserver(check) }
-    }
-    Txt("Over other apps", 19, 24, p.text, Modifier.at(X, y), weight = FontWeight.SemiBold)
-    Txt("Shows her over YouTube Music, Maps", 18, 24, p.dim, Modifier.at(X + 162, y).width(348.dp), maxLines = 1)
-    if (allowed) {
-        Txt("Allowed", 18, 24, p.cyan, Modifier.at(X + 508, y).width(200.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
-    } else {
-        Box(Modifier.at(X + 508, y - 16).size(200.dp, 56.dp).tap { FrontAccess.openPage(ctx) }, contentAlignment = Alignment.CenterEnd) {
-            Txt("Allow \u203A", 18, 24, p.cyan, weight = FontWeight.SemiBold, align = TextAlign.End)
-        }
-    }
 }
 
 /** The notes Meg keeps, newest first, each with a delete button; "Forget all notes" asks for a second tap. */
@@ -308,19 +230,17 @@ private fun ReminderRows(open: List<dev.kuntal.cockpit.voice.core.Reminder>, boo
 }
 
 private const val X = 412
-private const val WAKE_Y = 150
-private const val WAKE_H = 96
+private const val WAKE_Y = 142
+private const val WAKE_H = 104
 private const val VOICE_Y = WAKE_Y + WAKE_H
-private const val VOICE_H = 128                 // the chips, and under them (up to two lines) the voice she really speaks with
+private const val VOICE_H = 108                 // the chips, and under them the voice she really speaks with
+private const val HEARING_Y = VOICE_Y + VOICE_H
+private val ROWS_Y = HEARING_Y + if (Built.HEARING) 72 else 0
+private val MORE_Y = ROWS_Y + 72 * 3 + 12
+private const val MORE_W = 348
 private const val NOTES_Y = 150
-private const val WAKE_LIST_Y = 150
-private const val WAKE_ROW = 72
-private const val HEARING_GAP = 60
 private const val LOOK_MS = 2_000L
-private const val SERVICES_Y = VOICE_Y + VOICE_H + 236
-private const val SERVICE_ROW = 34              // the services, then "Over other apps"
 private const val METER_X = 568
-private const val MARK_X = 500
 private const val BAR_STEP = 14
 private const val ROWS = 6
 private const val REMINDER_GAP = 8

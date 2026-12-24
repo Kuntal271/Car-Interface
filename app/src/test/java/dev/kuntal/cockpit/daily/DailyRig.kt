@@ -74,14 +74,14 @@ class DailyRig(val m: MonkeyHarness) {
     fun pixel(x: Int, y: Int): Int { val b = bitmap(); return b.getPixel(x, y).also { b.recycle() } }
 
     /**
-     * The lit dock slot: the tile whose fill (a point inside it, clear of its icon and label) stands out from the dock's own
-     * background just left of it. Null when none or more than one is lit (no dock, or nothing lit).
+     * The lit dock slot: the one with the coloured mark at the dock's left edge, which stands out from the dock's own background
+     * beside it. Null when none or more than one is lit (no dock, or nothing lit).
      */
     fun litSlot(): Int? {
         val b = bitmap()
         val lit = (0 until SLOTS).filter { i ->
             val y = DOCK_TILE_Y + DOCK_STEP * i + 42
-            distance(b.getPixel(DOCK_TILE_X + 8, y), b.getPixel(DOCK_GUTTER_X, y)) > LIT_DISTANCE
+            distance(b.getPixel(DOCK_MARK_X, y), b.getPixel(DOCK_GUTTER_X, y)) > LIT_DISTANCE
         }
         b.recycle()
         return lit.singleOrNull()
@@ -104,7 +104,8 @@ class DailyRig(val m: MonkeyHarness) {
         const val DOCK_TILE_X = 1168 + 11
         const val DOCK_TILE_Y = 56 + 8 + 3
         const val DOCK_STEP = 91
-        const val DOCK_GUTTER_X = 1168 + 5
+        const val DOCK_MARK_X = 1168 + 2
+        const val DOCK_GUTTER_X = 1168 + 8
         const val LIT_DISTANCE = 60
     }
 }

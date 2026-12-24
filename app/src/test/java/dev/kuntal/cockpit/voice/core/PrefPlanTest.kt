@@ -71,15 +71,11 @@ class PrefPlanTest {
         assertTrue(plan("source", SourceKind.ObdTcp.name) is Outcome.Done)
     }
 
-    @Test fun turningOffTheOnlyWakePhraseSaysWhatStillCallsHer() {
-        assertEquals(setOf("hey_meg"), car.wakePhrases)
-        val out = plan("wake:hey_meg", "off")
-        assertEquals(Outcome.Done(listOf(Effect.SetPref("wake:hey_meg", "off")),
-            "\"Hey Meg\" as a wake phrase is now off. No wake phrase is on now: the steering key and the mic button still call me."), out)
-        // with another phrase still on, no note
-        val two = car.copy(wakePhrases = setOf("hey_meg", "hey_girl"))
-        assertEquals("\"Hey Meg\" as a wake phrase is now off.", (plan("wake:hey_meg", "off", two) as Outcome.Done).says)
-        assertEquals("\"Hey girl\" as a wake phrase is now on.", (plan("wake:hey_girl", "on") as Outcome.Done).says)
+    @Test fun switchingOffAnsweringSaysWhatStillCallsHer() {
+        assertEquals(Outcome.Done(listOf(Effect.SetPref("wake", "off")),
+            "Answering when you call me is now off. The steering key and the mic button still call me."), plan("wake", "off"))
+        val off = car.copy(wakeByVoice = false)
+        assertEquals("Answering when you call me is now on.", (plan("wake", "on", off) as Outcome.Done).says)
     }
 
     @Test fun aRedlineAboveTheTachIsClampedAndSheSaysTheClampedValue() {
@@ -101,7 +97,7 @@ class PrefPlanTest {
     @Test fun askAnswersTheValueNow() {
         assertEquals(Outcome.Say("The clock is 24-hour."), PrefPlan.ask("clock", car, Lang.En))
         assertEquals(Outcome.Say("Chat is on."), PrefPlan.ask("chat", car, Lang.En))
-        assertEquals(Outcome.Say("My voice is Meg."), PrefPlan.ask("voice", car, Lang.En))
+        assertEquals(Outcome.Say("My voice is Priya."), PrefPlan.ask("voice", car, Lang.En))
         assertEquals(Outcome.Say("The redline is 6000 rpm."), PrefPlan.ask("redline", car, Lang.En))
         assertEquals(Outcome.Say("Standby is off."), PrefPlan.ask("standby", lite, Lang.En))
         assertEquals(Outcome.Say("The clock 24-hour hai."), PrefPlan.ask("clock", car, Lang.Hinglish))
@@ -131,8 +127,8 @@ class PrefPlanTest {
         assertTrue((plan("redline", "6500", lite, h) as Outcome.Say).says.startsWith("Cockpit Lite gaadi ka data nahi padhta"))
         assertEquals(Outcome.Say("Abhi koi Bluetooth adapter chuna nahi gaya. Settings mein Connections mein chuniye."),
             plan("source", "ObdBluetooth", lang = h))
-        val noWake = (plan("wake:hey_meg", "off", lang = h) as Outcome.Done).says
-        assertTrue(noWake, noWake.endsWith("Ab koi wake phrase on nahi hai: steering ka button aur mic button ab bhi mujhe bulate hain."))
+        val noWake = (plan("wake", "off", lang = h) as Outcome.Done).says
+        assertTrue(noWake, noWake.endsWith("Steering ka button aur mic button ab bhi mujhe bulate hain."))
         assertEquals(Outcome.Say("Chat on hai."), PrefPlan.ask("chat", car, h))
         assertEquals(Outcome.Say("Woh setting mere paas nahi hai; \"settings kholo\" boliye, screen pe mil jayegi."), plan("nope", "on", lang = h))
     }

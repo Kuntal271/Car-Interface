@@ -129,7 +129,7 @@ class SettingsReplies(private val lang: Lang) {
 
     private fun pageName(page: String) = when (page) {
         "screen" -> "Screen control"
-        "display" -> "Display"; "wake" -> "Wake phrases"; "meg" -> "Meg"; "connections" -> "Connections"; "vehicle" -> "Vehicle"
+        "display" -> "Display"; "wake" -> "Meg"; "meg" -> "Meg"; "connections" -> "Connections"; "vehicle" -> "Units and gauges"
         "home" -> "Home"; "about" -> "About"; else -> page.replaceFirstChar { it.uppercase() }
     }
 }

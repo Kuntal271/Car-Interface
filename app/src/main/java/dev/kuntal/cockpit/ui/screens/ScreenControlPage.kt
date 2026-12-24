@@ -222,9 +222,9 @@ private fun TickRow(label: String, on: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(
-            Modifier.size(28.dp).background(if (on) p.accent else p.s1, BOX_SHAPE).border(2.dp, if (on) p.accent else p.hair, BOX_SHAPE),
+            Modifier.size(28.dp).background(if (on) p.text else p.s1, BOX_SHAPE).border(2.dp, if (on) p.text else p.hair, BOX_SHAPE),
             contentAlignment = Alignment.Center,
-        ) { if (on) Icon(Ic.Check, 20, p.onAccent) }
+        ) { if (on) Icon(Ic.Check, 20, p.bg) }
         Txt(label, 20, 24, p.text, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
         if (on) Txt("Blocked", 17, 21, p.dim)
     }

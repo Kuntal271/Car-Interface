@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -40,6 +41,7 @@ class Palette(
     val hair: Color,
     val hairSoft: Color,
     val fordMark: Boolean = true,                           // Home header: Ford oval + model name, or the neutral Cockpit mark
+    val ink: Boolean = false,                               // drawn by hand: the Night Post skin (InkArt.kt) in every shared component
 ) {
     /** The off segments of every bar, slider and radar arc: as faint as it can be while the scale stays visible (night included). */
     val unlit: Color = sky.copy(alpha = alphaKeeping(sky, s1, UNLIT_ALPHA, UNLIT_FLOOR))
@@ -145,6 +147,20 @@ val AuroraPalette = Palette(
 )
 
 /**
+ * Night Post: ink, waxed cloth and washi paper by lamplight. Jade is data, marigold is what is selected or pressed, ember only ever a
+ * warning (marigold sits too near the usual amber).
+ */
+val NightPostPalette = Palette(
+    bg = Color(0xFF0B0D0C), s1 = Color(0xFF151D1B), s2 = Color(0xFF1F2A27), s3 = Color(0xFF2F3D39),
+    text = Color(0xFFF3ECDA), dim = Color(0xFFB4B8A8),
+    blue = Color(0xFF3FB59A), sky = Color(0xFFB9C9BE), cyan = Color(0xFF5FD9B9),
+    accent = Color(0xFFF0A92B), onAccent = Color(0xFF1A1000),
+    warn = Color(0xFFFF7143), onWarn = Color(0xFF1D0700),
+    hair = Color(0x5C shl 24 or 0xEDE6D3), hairSoft = Color(0x24 shl 24 or 0xEDE6D3),
+    fordMark = false, ink = true,
+)
+
+/**
  * One look the driver can pick: a stable [id] (what Settings stores; never rename one), the [name] on the picker, a one-line
  * [description], the day [palette] (the night look comes from [night]), and [swatches] for a picker card: background, card,
  * selection, data, text. [light] is true for a light look (a picker may draw its card border differently).
@@ -162,6 +178,7 @@ class CockpitTheme(val id: String, val name: String, val description: String, va
  */
 object Themes {
     val Dial = CockpitTheme("Dial", "Dial", "Charcoal and cream, one orange needle", DialPalette)
+    val NightPost = CockpitTheme("NightPost", "Night Post", "Hand-inked couriers by lamplight; redraws everything", NightPostPalette)
     val Ford = CockpitTheme("Ford", "Ford", "Ford blue on navy, ice-cyan data", FordPalette)
     val Midnight = CockpitTheme("Midnight", "Midnight", "The original Cockpit: navy and lime", MidnightPalette)
     val Daylight = CockpitTheme("Daylight", "Daylight", "Light, for bright sun; dark at night", DaylightPalette, light = true)
@@ -169,7 +186,7 @@ object Themes {
     val Graphite = CockpitTheme("Graphite", "Graphite", "Neutral charcoal, teal accent", GraphitePalette)
     val Aurora = CockpitTheme("Aurora", "Aurora", "Deep indigo, violet and mint", AuroraPalette)
 
-    val all: List<CockpitTheme> = listOf(Dial, Ford, Midnight, Daylight, Oled, Graphite, Aurora)
+    val all: List<CockpitTheme> = listOf(Dial, NightPost, Ford, Midnight, Daylight, Oled, Graphite, Aurora)
 
     /** The theme with this id (case-insensitive), else the default. */
     fun byId(id: String?): CockpitTheme = all.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) } ?: all.first()
@@ -206,7 +223,7 @@ private fun Palette.dimmedForNight(): Palette {
         accent = nightAccent(accent, s1n, onAccent), onAccent = onAccent,
         warn = warn.night(NIGHT_WARN, LABEL_FLOOR), onWarn = onWarn,
         hair = hair.fade(NIGHT_HAIR), hairSoft = hairSoft.fade(NIGHT_HAIR),     // row and card edges already sit near 1.2:1
-        fordMark = fordMark,
+        fordMark = fordMark, ink = ink,
     )
 }
 
@@ -245,7 +262,7 @@ private const val DIM_STEP = .02f
 
 private const val NIGHT_TEXT = .78f
 private const val NIGHT_DATA = .72f
-private const val NIGHT_SURFACE = .8f
+private const val NIGHT_SURFACE = .96f
 private const val NIGHT_WARN = .9f
 private const val NIGHT_HAIR = .9f
 
@@ -269,6 +286,11 @@ object CockpitFonts {
         Font(R.font.firasansextracondensed_medium, FontWeight.Medium),
         Font(R.font.firasansextracondensed_semibold, FontWeight.SemiBold),
     )
+    /** The Night Post look's lettering, in place of [Condensed] there: brush capitals. */
+    val Ink = FontFamily(
+        // one weight, named for each that is asked for: Android would otherwise smear it into a false bold
+        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { Font(R.font.bangers_regular, it) },
+    )
 }
 
 /** Design space: every screen is laid out on a 1280 x 800 grid where 1 dp = 1 design px, then scaled to fit the real display. */
@@ -280,6 +302,7 @@ fun DesignCanvas(palette: Palette = DialPalette, content: @Composable () -> Unit
     // One flat colour to the display's edges, so the letterbox bars of a wider screen (the S24) are the same surface as the canvas.
     BoxWithConstraints(Modifier.fillMaxSize().background(palette.bg)) {
         val scale = min(constraints.maxWidth / DESIGN_W.toFloat(), constraints.maxHeight / DESIGN_H.toFloat())
+        if (palette.ink) InkBackdrop()
         CompositionLocalProvider(
             LocalDensity provides Density(density = scale, fontScale = 1f),   // sp == dp == design px, whatever the unit's dpi or font scale
             LocalPalette provides palette,
@@ -288,6 +311,37 @@ fun DesignCanvas(palette: Palette = DialPalette, content: @Composable () -> Unit
         }
     }
 }
+
+/** Behind every Night Post screen: the mountains along the bottom and a screentone falling from the top right corner, both faint. */
+@Composable
+private fun InkBackdrop() {
+    val ridge = rememberDrawing(R.drawable.np_ridge)
+    val tone = rememberDrawing(R.drawable.np_halftone)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        ridge?.let {
+            val h = (size.width * it.height / it.width).toInt()
+            drawImage(it, dstOffset = androidx.compose.ui.unit.IntOffset(0, size.height.toInt() - h),
+                dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), h), alpha = RIDGE_ALPHA)
+        }
+        tone?.let {
+            val w = (size.width * .4f).toInt(); val h = w * it.height / it.width
+            val at = androidx.compose.ui.unit.IntOffset(0, size.height.toInt() - h)
+            scale(-1f, -1f) { drawImage(it, dstSize = androidx.compose.ui.unit.IntSize(w, h), dstOffset = at, alpha = TONE_ALPHA) }
+        }
+    }
+}
+
+private const val RIDGE_ALPHA = .5f
+private const val TONE_ALPHA = .16f
+
+/**
+ * The face numbers and titles of [size] are set in: [CockpitFonts.Condensed], or the look's own lettering. Brush capitals are for big
+ * words only: under [INK_MIN] a glance cannot read them, so units, bylines and captions keep the plain face.
+ */
+@Composable
+fun displayFont(size: Int = INK_MIN): FontFamily = if (LocalPalette.current.ink && size >= INK_MIN) CockpitFonts.Ink else CockpitFonts.Condensed
+
+private const val INK_MIN = 30
 
 /**
  * One step of the type scale: size and line box in design px, family and weight. The steps keep the sizes the screens already use

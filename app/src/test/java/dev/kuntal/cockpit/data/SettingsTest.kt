@@ -6,9 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsTest {
-    @Test fun defaultsAreFordMetricSimulator() {
+    @Test fun defaultsAreDialMetricSimulator() {
         val s = Settings()
-        assertEquals(ThemeId.Ford, s.theme); assertEquals(SpeedUnit.KMH, s.speedUnit); assertEquals(PressureUnit.BAR, s.pressureUnit)
+        assertEquals(ThemeId.Dial, s.theme); assertEquals(SpeedUnit.KMH, s.speedUnit); assertEquals(PressureUnit.BAR, s.pressureUnit)
         assertEquals(TempUnit.C, s.tempUnit); assertEquals(SourceKind.Simulator, s.source); assertEquals(ClockFormat.H24, s.clock)
         assertEquals(6000, s.redlineRpm); assertEquals(7000, s.tachMaxRpm); assertEquals(5200, s.shiftRpm); assertEquals(200, s.speedScaleKmh)
         assertEquals(false, s.perfOverlay)       // the diagnostic overlay is opt-in

@@ -164,12 +164,12 @@ private fun Chooser(slot: Slot, options: List<Choice>, current: String, onClose:
             items(options, key = { it.id }) { c ->
                 val on = c.id == current
                 Box(
-                    Modifier.fillMaxWidth().height(56.dp).key(fill = if (on) p.accent else p.s2, border = if (on) Color.Transparent else p.hair)
+                    Modifier.fillMaxWidth().height(56.dp).key(fill = if (on) p.text else p.s2, border = if (on) Color.Transparent else p.hair)
                         .tap { onPick(c.id) }.padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Txt(
-                        c.label, 18, 22, if (on) p.onAccent else p.text, Modifier.fillMaxWidth(), weight = FontWeight.SemiBold,
+                        c.label, 18, 22, if (on) p.bg else p.text, Modifier.fillMaxWidth(), weight = FontWeight.SemiBold,
                         align = TextAlign.Center, maxLines = 1,
                     )
                 }

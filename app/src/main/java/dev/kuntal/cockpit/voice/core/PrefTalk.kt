@@ -16,7 +16,6 @@ import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.Standby
 import dev.kuntal.cockpit.data.TempUnit
-import dev.kuntal.cockpit.data.WakePhrases
 
 /*
  * Every setting by voice (the owner: "she can do anything on the cockpit"): one table entry per setting, what it is called, its
@@ -194,14 +193,18 @@ object PrefTable {
             ruleNames = listOf("speedometer")),
     )
 
-    /** Each wake phrase on its own ("Hey girl wake word off"). Turning the last one off is allowed: the key and the mic still call her. */
-    private fun wake() = WakePhrase.ALL.map { w ->
-        val n = PrefWords.norm(w.label)
-        PrefSpec("wake:${w.id}", listOf("$n wake word", "$n wake phrase", "$n wake up word"), "\"${w.label}\" as a wake phrase",
-            listOf(ON, OFF), { s -> if (w.id in s.wakePhrases) "on" else "off" },
-            { s, id -> s.copy(wakePhrases = WakePhrases.clean(if (id == "on") s.wakePhrases + w.id else s.wakePhrases - w.id)) },
-            also = "up when just say bolun bolu jab word phrase", onId = "on", offId = "off", ruleNames = listOf("wake $n"))
+    /**
+     * Answering when called, one switch whichever phrase is named ("Hey girl wake word off", "wake word off"). Off is allowed: the key
+     * and the mic still call her.
+     */
+    private fun wake(): List<PrefSpec> {
+        val names = WakePhrase.ALL.map { PrefWords.norm(it.label) }
+        val said = names.flatMap { n -> listOf("$n wake word", "$n wake phrase", "$n wake up word") } + WAKE_NAMES
+        return listOf(PrefSpec("wake", said, "answering when you call me", listOf(ON, OFF), { s -> if (s.wakeByVoice) "on" else "off" },
+            { s, id -> s.copy(wakeByVoice = id == "on") }, also = "up when just say bolun bolu jab word phrase", onId = "on", offId = "off",
+            ruleNames = names.map { "wake $it" }))
     }
+    private val WAKE_NAMES = listOf("wake word", "wake words", "wake phrase", "wake phrases", "answer when called", "answering when called")
 
     /** Off and every limit the driver may say (team car's one list, [DrivingChoices.speedLimits]), as stored km/h. */
     private val SPEED_CHOICES = listOf(DrivingChoices.OFF) + DrivingChoices.speedLimits(dev.kuntal.cockpit.data.SpeedUnit.KMH)

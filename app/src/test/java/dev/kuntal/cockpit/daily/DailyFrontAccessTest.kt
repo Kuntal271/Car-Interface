@@ -65,7 +65,7 @@ class DailyFrontAccessTest {
     @Test fun noOfferUntilAStartWasReallyBlocked() {
         val r = rig()
         assertFalse("nothing was blocked yet: no card", r.offered())
-        assertTrue("Home works as usual", "Shortcuts" in r.texts())
+        assertTrue("Home works as usual", "Edit Home ›" in r.texts())
     }
 
     @Test fun notNowIsTheAnswerForGood() {
@@ -99,7 +99,7 @@ class DailyFrontAccessTest {
         assertTrue(r.offered())
         r.m.key(KeyEvent.KEYCODE_BACK); r.m.idle(DailyRig.SETTLE)
         assertFalse("BACK closes the card", r.offered())
-        assertTrue("on Home still", "Shortcuts" in r.texts())
+        assertTrue("on Home still", "Edit Home ›" in r.texts())
         assertTrue(FrontAccess.asked(app))
     }
 

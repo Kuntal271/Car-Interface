@@ -61,7 +61,7 @@ class CloudScribeTest {
     @Test fun readsTheServicesAnswers() {
         answer(200, recorded("two-scripts"))
         val t = scribe.write(wav, emptyList(), first = true)
-        assertEquals("Volume थोड़ा कम करो।", t.text)
+        assertEquals("वॉल्यूम थोड़ा कम करो।", t.text)
         assertTrue("the last word ends inside the clip: ${t.lastWordMs}", t.lastWordMs in 500..4_000)
         answer(200, recorded("no-words"))
         assertEquals(Transcript("", 0), scribe.write(wav, emptyList(), first = false))

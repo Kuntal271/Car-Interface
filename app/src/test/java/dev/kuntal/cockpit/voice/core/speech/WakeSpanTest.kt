@@ -12,9 +12,9 @@ class WakeSpanTest {
         }
 
     @Test fun findsWhereThePhraseBegan() {
-        assertEquals(1_020, WakeSpan.startMs(json("tomorrow" to .3, "hey" to 1.02, "meg" to 1.3, "volume" to 1.7), WakePhrase.DEFAULT))
-        assertEquals("a sound-alike, one word between", 500, WakeSpan.startMs(json("hey" to .5, "the" to .7, "mac" to .9), WakePhrase.DEFAULT))
-        assertEquals("said twice: the last", 1_500, WakeSpan.startMs(json("hey" to .2, "meg" to .5, "hey" to 1.5, "meg" to 1.8), WakePhrase.DEFAULT))
+        assertEquals(1_020, WakeSpan.startMs(json("tomorrow" to .3, "hey" to 1.02, "meg" to 1.3, "volume" to 1.7), listOf(WakePhrase.HEY_MEG)))
+        assertEquals("a sound-alike, one word between", 500, WakeSpan.startMs(json("hey" to .5, "the" to .7, "mac" to .9), listOf(WakePhrase.HEY_MEG)))
+        assertEquals("said twice: the last", 1_500, WakeSpan.startMs(json("hey" to .2, "meg" to .5, "hey" to 1.5, "meg" to 1.8), listOf(WakePhrase.HEY_MEG)))
     }
 
     @Test fun anotherPhraseThatIsOn() {
@@ -24,9 +24,9 @@ class WakeSpanTest {
     }
 
     @Test fun notHeardIsNull() {
-        assertNull(WakeSpan.startMs(json("make" to .2, "it" to .5), WakePhrase.DEFAULT))
-        assertNull(WakeSpan.startMs("{\"text\" : \"\"}", WakePhrase.DEFAULT))
-        assertNull(WakeSpan.startMs("{\"text\" : \"hey meg\"}", WakePhrase.DEFAULT))
-        assertNull(WakeSpan.startMs("", WakePhrase.DEFAULT))
+        assertNull(WakeSpan.startMs(json("make" to .2, "it" to .5), listOf(WakePhrase.HEY_MEG)))
+        assertNull(WakeSpan.startMs("{\"text\" : \"\"}", listOf(WakePhrase.HEY_MEG)))
+        assertNull(WakeSpan.startMs("{\"text\" : \"hey meg\"}", listOf(WakePhrase.HEY_MEG)))
+        assertNull(WakeSpan.startMs("", listOf(WakePhrase.HEY_MEG)))
     }
 }

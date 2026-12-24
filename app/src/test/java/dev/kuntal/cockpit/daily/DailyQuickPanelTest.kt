@@ -154,7 +154,8 @@ class DailyQuickPanelTest : DailyBase() {
     @Test fun nightOverSunsetFlipsTheColoursForNowLeavesTheSettingAndSaysUntilWhen() {
         val d = drive("Home")
         val day = ThemeChoices.resolve(stored.theme).palette
-        val nightNow = d.cardIs(day.night().s1, day.bg) && !d.cardIs(day.s1, day.bg)
+        // a card differs little by night, the text a lot
+        val nightNow = d.nightNow(day.text, day.night().text)
         d.openQuick()
         d.tap("Night")
         val words = if (nightNow) "Day colours until sunrise" else "Night colours until sunset"
@@ -210,7 +211,7 @@ class DailyQuickPanelTest : DailyBase() {
         val t = find(label) ?: error("no $label tile")
         val day = ThemeChoices.resolve(stored.theme).palette
         val fill = pixel(t.cx.toInt(), (t.y0 - TILE_ABOVE_LABEL).toInt())
-        return close(fill, day.accent.toArgb()) || close(fill, day.night().accent.toArgb())
+        return close(fill, day.text.toArgb()) || close(fill, day.night().text.toArgb())
     }
 
     private fun sliderX(f: Float) = SLIDER_X + KNOB + (SLIDER_W - 2 * KNOB) * f
@@ -225,13 +226,23 @@ class DailyQuickPanelTest : DailyBase() {
         check(!d.quickOpen()) { "the quick panel did not close" }
     }
 
+    /** Whether the clock (large text, top left) is drawn in the night's text colour rather than the day's: by its brightest pixel. */
+    private fun HomeDriver.nightNow(day: Color, night: Color): Boolean {
+        val v = m.activity.window.decorView
+        val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) }
+        val lit = (CLOCK_X0..CLOCK_X1).maxOf { x -> (CLOCK_Y0..CLOCK_Y1).maxOf { y -> b.getPixel(x, y) shr 8 and 0xFF } }
+        b.recycle()
+        fun g(c: Color) = c.toArgb() shr 8 and 0xFF
+        return abs(lit - g(night)) < abs(lit - g(day))
+    }
+
     private fun assertCard(d: HomeDriver, s1: Color, bg: Color, what: String, x: Int = CARD_X, y: Int = CARD_Y) =
         assertTrue("$what: card ${Integer.toHexString(d.pixel(x, y))}, expected ${Integer.toHexString(expected(s1, bg))}", d.cardIs(s1, bg, x, y))
 
     private fun HomeDriver.cardIs(s1: Color, bg: Color, x: Int = CARD_X, y: Int = CARD_Y): Boolean = close(pixel(x, y), expected(s1, bg))
 
-    /** A card's fill: s1 over the background, under the card's 1.6 % white sheen (Primitives.card). */
-    private fun expected(s1: Color, bg: Color) = Color.White.copy(alpha = SHEEN).compositeOver(s1.compositeOver(bg)).toArgb()
+    /** A card's fill: s1 over the background (Primitives.card). */
+    private fun expected(s1: Color, bg: Color) = s1.compositeOver(bg).toArgb()
 
     private fun close(a: Int, b: Int) = (0..2).all { k -> abs((a shr (8 * k) and 0xFF) - (b shr (8 * k) and 0xFF)) <= TOLERANCE }
 
@@ -243,11 +254,11 @@ class DailyQuickPanelTest : DailyBase() {
         const val VOLUME_Y = 265f
         const val CLOSE_X = 400f
         const val CLOSE_Y = 600f
-        const val CARD_X = 740                  // the Engine card's left margin on Home: card fill only
+        const val CLOCK_X0 = 28; const val CLOCK_X1 = 108; const val CLOCK_Y0 = 12; const val CLOCK_Y1 = 44
+        const val CARD_X = 600                  // the music card on Home, clear of its words and button: card fill only
         const val CARD_Y = 420
         const val SETTINGS_CARD_X = 400         // Settings' detail card, left margin
         const val SETTINGS_CARD_Y = 700
-        const val SHEEN = .016f
         const val TILE_ABOVE_LABEL = 55f
         const val TOLERANCE = 3
     }

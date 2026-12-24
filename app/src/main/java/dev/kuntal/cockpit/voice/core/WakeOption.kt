@@ -12,7 +12,7 @@ package dev.kuntal.cockpit.voice.core
  *   sit between greeting and name ("hey there make").
  * - [contested]: when the confirming pass did not write the phrase out, a contest against common words decides ([WakeContest]). Only
  *   for a phrase measured that way on recorded speech.
- * - [note] is the one short line Settings > Meg > Wake phrases shows under the phrase; [falseWakes] is the measured detail behind it
+ * - [note] says in one line how it does as a wake phrase; [falseWakes] is the measured detail behind it
  *   (docs/VOICE.md 3.2), how often ordinary talk wakes her with this phrase.
  */
 data class WakeOption(
@@ -24,7 +24,6 @@ data class WakeOption(
     val looseNames: List<String> = names,
     val oneWordBetween: Boolean = false,
     val contested: Boolean = false,
-    val onByDefault: Boolean = false,
     val note: String,
     val falseWakes: String,
 ) {

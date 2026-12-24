@@ -71,6 +71,29 @@ Motion (Ford only): screen enter 460 ms ease-out-expo with 38 ms card stagger; p
 
 Any new colour in a screen must be a token (`var(--lime)` etc., also inside inline SVG attributes, which accept `var()` in Chrome and Android WebView 120+). Hard-coded hex breaks the theme switch.
 
+## 3e. Dial, the default look (24 December 2026)
+
+The owner found the look machine-made: bold wide type, boxes round everything, glow and gradients. Dial answers each:
+
+- **Type:** Fira Sans Condensed for words, Extra Condensed for numbers and titles, medium weight. A humanist face: MIT's driving study found such
+  faces read in 12.2 % less glance time for men (no difference for women). Main text is 32 sp class, secondary 21 to 24, never bold for effect.
+- **Surface:** warm near-black, one orange, warm white. Orange marks where you are (dock, list) and the one main button; a selected chip or
+  switch is filled with the text colour. Amber stays for warnings.
+- **No boxes round readings:** on Home and Drive they lie on the background between hairlines. Cards are flat, corners 4 to 8.
+- **No glow, no gradient** (Meg's own light line aside). Meg's panel is as high as her words and covers no more.
+- **Settings:** nine pages, not twelve. Meg's notes and Screen control are inside Meg, Your pictures inside Display, with an arrow back.
+
+## 3f. Night Post, a skin
+
+`Palette.ink` switches more than colours (`ui/theme/InkArt.kt`): cards become hand-cut panels, keys lean, bars are brush strokes, every icon has a
+drawn twin, the tach is a mountain road with a lamp staff for a needle, and titles are set in Bangers. Nothing under 30 sp uses it: small brush
+capitals cannot be read at a glance. The world is its own: a guild of night couriers. Isha stands on the empty music card, Corvin keeps the
+standby clock, the sealed letter opens at start-up, Meg is Pip the fox cub, and Tomas, Bao, Wren, Ilse, Dev and Petra mark the readings they look
+after. Sources and the drawing rules are in `art/nightpost/` (`STYLE.md`). New drawings must stay original to this project.
+
+**Your pictures** (Settings > Display) puts the driver's own image on Home's empty music card, faintly behind Drive (18 %, so labels keep 4.5:1
+over a white photo) and beside the standby clock, in every theme. Files stay in the app's private storage (`ui/theme/OwnPictures.kt`).
+
 ## 3d. Review spec v2 (what the design critique loop checks)
 
 The numbered rules S1-S8 in `docs/design/critique/REVIEW-PROMPT.md` are the contract every screen is reviewed against; objective items (text >= 18 px, touch targets >= 56 px, gaps of 12 or 24 px, one logo, no overflow) are measured by `tools/design.sh probeall` and `qaall`, not judged by eye. Colour roles: white = measured values and titles; dim = labels and units; ice-cyan = data fills, chart lines, links, live/armed indicators and Peak/Best callouts; Ford blue = structure, inactive segments, primary buttons and selected controls; amber = warnings and limits only.

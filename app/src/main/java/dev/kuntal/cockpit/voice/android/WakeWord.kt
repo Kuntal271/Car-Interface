@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.update
  * steering key. Now it tries again after [WakeRetry.delayMs] (2 s, 5 s, 15 s, then every minute), and only while still [wanted]:
  * a retry never takes the mic while Meg is listening for a command.
  *
- * [phrases] gives the ids of the wake phrases turned on (Settings > Meg > Wake phrases). It is read when the loop is armed, and the
+ * [phrases] gives the ids of the wake phrases turned on (Settings > Meg > Answer when called). It is read when the loop is armed, and the
  * loop checks it on every read of the mic: a change ends the loop and a new one starts with the new grammar, so it applies at once.
  * With every phrase off the mic stays closed, and the setting is looked at again every [RECHECK_MS].
  */
@@ -37,7 +37,7 @@ class WakeWord(
     private val ctx: Context,
     private val onWake: () -> Unit,
     private val onStatus: (String) -> Unit = {},
-    private val phrases: () -> Set<String> = { SettingsStore.get(ctx).flow.value.wakePhrases },
+    private val phrases: () -> Set<String> = { if (SettingsStore.get(ctx).flow.value.wakeByVoice) WakePhrase.IDS else emptySet() },
 ) : WakeEar {
     private val fetch = ModelFetch.of(ctx, MODEL_NAME, MARKER, MODEL_URL)
     private var model: Model? = null

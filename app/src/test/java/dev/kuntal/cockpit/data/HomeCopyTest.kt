@@ -9,7 +9,7 @@ import org.junit.Test
 class HomeCopyTest {
     @Test fun mapsSaysWhatTheTapDoes() {
         val m = HomeContent.EMPTY.maps
-        assertEquals(listOf("Navigate", "Where to?", "Opens Maps"), listOf(m.value, m.title, m.subtitle))
+        assertEquals(listOf("Where to?", "Search or ask Meg", ""), listOf(m.value, m.title, m.subtitle))
         assertFalse(m.muted)
     }
 
@@ -24,7 +24,7 @@ class HomeCopyTest {
         val c = HomeContent.live(HomeContent.EMPTY, null, null).climate
         assertEquals("A/C", c.value)
         assertTrue(c.muted)
-        assertEquals("Not connected", c.title)
+        assertEquals("No Canbox yet", c.title)
         val on = HomeContent.live(HomeContent.EMPTY, null, CanboxState(climate = Climate(acOn = true, setC = 22.0, fan = 3))).climate
         assertFalse("live climate is not muted", on.muted)
     }

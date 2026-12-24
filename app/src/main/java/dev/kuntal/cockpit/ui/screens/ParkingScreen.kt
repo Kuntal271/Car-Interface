@@ -129,7 +129,9 @@ fun ParkingScreen(radar: State<Radar?>, reverse: State<Boolean>, onExit: () -> U
                 Canvas(Modifier.fillMaxSize()) {
                     drawRect(p.warn.copy(alpha = .12f)); drawRect(p.warn, style = Stroke(2.5f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 6.dp.toPx()))))
                 }
-                Row(Modifier.at(15, 14).size(100.dp, 34.dp).key(fill = p.warn, border = Color.Transparent), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { Txt("Object", 22, 27, p.onWarn, weight = FontWeight.SemiBold) }
+                Box(Modifier.at(15, 14).size(100.dp, 34.dp).key(fill = p.warn, border = Color.Transparent), contentAlignment = Alignment.Center) {
+                    Txt("Object", 22, 27, p.onWarn, weight = FontWeight.SemiBold)
+                }
             }
         }
 
@@ -142,7 +144,11 @@ fun ParkingScreen(radar: State<Radar?>, reverse: State<Boolean>, onExit: () -> U
 
         val near by remember { derivedStateOf { val r = radar.value; when (view) { ParkView.Rear -> r?.nearestRearM; ParkView.Front -> r?.nearestFrontM; ParkView.Around -> listOfNotNull(r?.nearestRearM, r?.nearestFrontM).minOrNull() } } }
         Txt(when (view) { ParkView.Rear -> "Rear sensors"; ParkView.Front -> "Front sensors"; ParkView.Around -> "All sensors" }, 19, 21, p.dim, Modifier.at(916, 227))
-        if ((near ?: 9.0) < 0.8) Row(Modifier.at(1165, 222).size(73.dp, 32.dp).background(p.warn, androidx.compose.foundation.shape.RoundedCornerShape(Radius.Key.dp)), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { Txt("Close", 18, 22, p.onWarn, weight = FontWeight.SemiBold) }
+        if ((near ?: 9.0) < 0.8) {
+            Box(Modifier.at(1165, 222).size(73.dp, 32.dp).key(fill = p.warn, border = Color.Transparent), contentAlignment = Alignment.Center) {
+                Txt("Close", 18, 22, p.onWarn, weight = FontWeight.SemiBold)
+            }
+        }
         Canvas(Modifier.at(0, 0).fillMaxSize()) {
             val u = 1.dp.toPx(); val r = radar.value ?: return@Canvas
             withTransform({ scale(u, u, Offset.Zero); translate(916f + 8.8f, 260f); scale(0.3788f, 0.3788f, Offset.Zero); translate(-30f, -32f) }) {

@@ -87,7 +87,7 @@ class DailyNoticeTest : DailyBase() {
         val d = HomeDriver(m)
         m.start(null)                                            // a plain start: the boot splash plays
         try {
-            assertFalse("the boot splash is showing", d.has("Shortcuts") || d.has("Settings"))
+            assertFalse("the boot splash is showing", d.has("Edit Home ›") || d.has("Settings"))
             assertFalse("no notice over the boot splash", d.has(CockpitViewModel.RESTARTED))
             d.tapAt(640f, 400f)                                  // a touch skips the splash
             assertEquals("Home", d.screen())
@@ -105,7 +105,7 @@ class DailyNoticeTest : DailyBase() {
     }
 
     private fun screenOf(t: Set<String>) = when {
-        "Shortcuts" in t -> "Home"
+        "Edit Home ›" in t -> "Home"
         "Night colours" in t -> "Settings"
         "Export CSV" in t -> "Trips"
         "Exit" in t -> "Parking"
@@ -122,7 +122,7 @@ class DailyNoticeTest : DailyBase() {
         const val BAND_TOP = 480f
         const val BAND_BOTTOM = 562f
         /** Words that tell the screens apart and never change by themselves. */
-        val STATIC_PROBES = setOf("Shortcuts", "Night colours", "Export CSV", "Exit", "Equaliser · 8 band", "Odometer", "Get YouTube Music")
+        val STATIC_PROBES = setOf("Edit Home ›", "Night colours", "Export CSV", "Exit", "Equaliser · 8 band", "Odometer", "Get YouTube Music")
         /** Texts that change with the live demo data. */
         val LIVE = emptySet<String>()
     }

@@ -162,7 +162,14 @@ fun DiagnosticsScreen(
             append(" setup, "); withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("Mode 01") }
             append(" live reads and fault reads are sent. Clearing codes and writes are blocked in code and tests.")
         }
-        BasicText(guard, Modifier.at(48, 514).width(304.dp), style = TextStyle(color = p.text, fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.Normal, fontFamily = CockpitFonts.Sans, letterSpacing = 0.em, platformStyle = PlatformTextStyle(includeFontPadding = false), lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)))
+        BasicText(
+            guard, Modifier.at(48, 514).width(304.dp),
+            style = TextStyle(
+                color = p.text, fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.Normal, fontFamily = CockpitFonts.Sans, letterSpacing = 0.em,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+            ),
+        )
 
         // adapter
         val link by remember { derivedStateOf { state.value.link } }

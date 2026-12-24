@@ -305,7 +305,7 @@ private fun Slot(o: Overlay, onDismiss: (Overlay) -> Unit, onAnswer: (Overlay) -
                     Modifier.at(295, 200).size(690.dp, 400.dp).background(p.warn, RoundedCornerShape(Radius.Card.dp)).padding(vertical = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(Ic.Thermo, 52, p.onWarn)
+                    dev.kuntal.cockpit.ui.components.LabelIcon(Ic.Thermo, 52, p.onWarn, badge = 96)
                     Txt("Coolant high", 50, 56, p.onWarn, family = cond, weight = FontWeight.SemiBold)
                     Row(verticalAlignment = Alignment.Bottom) {
                         Txt(Fmt.temp(o.tempC.toDouble(), tu), 110, 110, p.onWarn, Modifier.alignByBaseline(), cond, FontWeight.SemiBold, tnum = true)

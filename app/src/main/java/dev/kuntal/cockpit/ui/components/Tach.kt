@@ -18,7 +18,17 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.LocalPalette
+import dev.kuntal.cockpit.ui.theme.displayFont
+import dev.kuntal.cockpit.ui.theme.fitted
+import dev.kuntal.cockpit.ui.theme.rememberDrawing
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -42,6 +52,8 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
     val p = LocalPalette.current
     val top = safeMax(maxRpm); val redLine = safeRed(redRpm, top)
     val measurer = rememberTextMeasurer()
+    val face = displayFont()
+    val road = if (p.ink) rememberDrawing(R.drawable.np_dial) else null
     Box(
         modifier.drawWithCache {
             val s = size.width / 700f
@@ -53,7 +65,8 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
                 val a = Math.toRadians(aDeg.toDouble())
                 return Offset(c.x + r * sin(a).toFloat(), c.y - r * cos(a).toFloat())
             }
-            val numStyle = TextStyle(fontFamily = CockpitFonts.Condensed, fontWeight = FontWeight.SemiBold, fontSize = (40f * s).toSp(), platformStyle = PlatformTextStyle(includeFontPadding = false))
+            val noPad = PlatformTextStyle(includeFontPadding = false)
+            val numStyle = TextStyle(fontFamily = face, fontWeight = FontWeight.SemiBold, fontSize = (40f * s).toSp(), platformStyle = noPad)
             val steps = (top / 500f).roundToInt()
             val numerals = (0..steps step 2).map { k ->
                 val a = -135f + k * 500f / top * 270f
@@ -66,10 +79,11 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
             }
             val caption = measurer.measure(
                 "rpm \u00D7 1000",
-                TextStyle(fontFamily = CockpitFonts.Sans, fontWeight = FontWeight.Medium, fontSize = (24f * s).toSp(), color = p.dim, platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                TextStyle(fontFamily = CockpitFonts.Sans, fontWeight = FontWeight.Medium, fontSize = (24f * s).toSp(), color = p.dim, platformStyle = noPad),
             )
             onDrawBehind {
-                drawArc(p.unlit, 135f, redDeg, false, tl, sz, style = Stroke(sw))
+                if (road != null) clipPath(openBelow(c), ClipOp.Difference) { fitted(road) }
+                else drawArc(p.unlit, 135f, redDeg, false, tl, sz, style = Stroke(sw))
                 drawArc(p.warn, 135f + redDeg, 270f - redDeg, false, tl, sz, style = Stroke(sw))
                 for (k in 0..steps) {
                     val a = -135f + k * 500f / top * 270f
@@ -93,6 +107,7 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
 fun TachArc(rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f) {
     val p = LocalPalette.current
     val top = safeMax(maxRpm)
+    val staff = if (p.ink) rememberDrawing(R.drawable.np_needle) else null
     Box(
         modifier.drawWithCache {
             val s = size.width / 700f
@@ -104,7 +119,11 @@ fun TachArc(rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRp
                 val v = if (raw.isNaN()) 0f else raw.coerceIn(0f, 1f)       // a NaN reading parks the needle instead of a NaN transform
                 if (v > 0f) rotate(135f, c) { drawArc(p.cyan, 0f, v * 270f, false, tl, sz, style = Stroke(sw)) }
                 rotate(-135f + v * 270f, c) {
-                    drawRect(p.accent, Offset(c.x - NEEDLE_W / 2 * s, c.y - (BAND_R + NEEDLE_OUT) * s), Size(NEEDLE_W * s, NEEDLE_LEN * s))
+                    if (staff != null) {
+                        val h = STAFF_LEN * s; val w = h * staff.width / staff.height
+                        val at = IntOffset((c.x - w / 2).toInt(), (c.y - (BAND_R + STAFF_OUT) * s).toInt())
+                        drawImage(staff, dstOffset = at, dstSize = IntSize(w.toInt(), h.toInt()))
+                    } else drawRect(p.accent, Offset(c.x - NEEDLE_W / 2 * s, c.y - (BAND_R + NEEDLE_OUT) * s), Size(NEEDLE_W * s, NEEDLE_LEN * s))
                 }
             }
         },
@@ -123,3 +142,10 @@ private const val BAND_W = 20f
 private const val NEEDLE_OUT = 18f
 private const val NEEDLE_LEN = 84f
 private const val NEEDLE_W = 9f
+private const val STAFF_LEN = 170f          // the Night Post needle: a lamp staff
+private const val STAFF_OUT = 34f
+
+/** The quarter under the dial, where the gear and the scale's unit stand: the drawn road stops short of it. */
+private fun DrawScope.openBelow(c: Offset) = Path().apply {
+    moveTo(c.x, c.y); lineTo(c.x - size.height * .4f, size.height); lineTo(c.x + size.height * .4f, size.height); close()
+}

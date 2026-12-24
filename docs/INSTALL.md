@@ -224,12 +224,11 @@ or put the "Drive score" tile on Home. Trips recorded before this version have n
 
 ## Meg's memory
 
-- **Keys**: Meg's chat and her ElevenLabs voices use the keys in the git-ignored `.env` at the repository root (template:
-  `.env.example`), compiled into the build; nothing is typed or pasted on the phone. Settings → Meg shows which keys the build has.
-  Keys inside an APK can be extracted: set a spending limit on each and do not share an APK built with yours.
-- **Meg's voice**: Settings → Meg → Voice. "Meg" (the default, ElevenLabs' Saavi), Avani, Simran and Monika are ElevenLabs voices
-  that act out each reply's mood; "Phone" is the phone's own voice. With no ElevenLabs key, no network, or a key ElevenLabs turns
-  down, she speaks with the phone's voice. Ask "what's your name?" and she says she is Meg.
+- **Keys**: Meg's chat, voice and hearing use one OpenRouter key in the git-ignored `.env` at the repository root (template:
+  `.env.example`), compiled into the build; nothing is typed or pasted on the phone. Settings → Meg says when the build has none.
+  A key inside an APK can be extracted: set a spending limit on it and do not share an APK built with yours.
+- **Meg's voice**: Settings → Meg → Voice. Priya (the default), Kavya, English and Leda are online voices through
+  OpenRouter; "Phone" is the phone's own voice. With no key, no network, or a key OpenRouter turns down, she speaks with the phone's voice. Ask "what's your name?" and she says she is Meg.
 - **Chat with Meg**: on by default (Settings → Meg → Chat) when the build has an OpenRouter key. Anything that is not a command
   ("I'm bored in this traffic", "yaar bura din tha", "will I make it to Mysore?") is answered by a small model through OpenRouter
   (`tencent/hy4-flash`), with the car's readings, the trip and her notes in mind. The model acts only through Meg's own commands,
@@ -273,8 +272,8 @@ On the phone: open the APK, allow installs from that app when asked, install (Pl
 choose to install anyway). First start: allow the microphone, contacts and phone (Meg), and notifications (her mic notification).
 
 - **Meg**: tap **Meg** in the status bar and speak, or say "Hey Meg" once her wake-word model (about 40 MB) has downloaded on the
-  first start (needs internet once). What the microphone hears while she listens goes to ElevenLabs, passengers and radio included; Settings → Wake phrases → Hearing → Phone uses the phone's own recognition instead (docs/SPEECH.md).
-- **"Hey Meg" not waking her?** Settings → Meg → "Hey Meg" shows what the listener is doing (downloading the model, microphone
+  first start (needs internet once). What the microphone hears while she listens goes to Microsoft's MAI-Transcribe through OpenRouter, passengers and radio included; Settings → Meg → Hearing → Phone uses the phone's own recognition instead (docs/SPEECH.md).
+- **"Hey Meg" not waking her?** Settings → Meg → "Answer when called" shows what the listener is doing (downloading the model, microphone
   held by another app, listening), a live microphone level, and the words it last heard, with "Try again".
 - What she does on a phone is real: "call Aarav" calls from your contacts, "navigate to the airport" opens Google Maps, volume
   commands change the phone's media volume. Screens, music and car data are the demo's.
@@ -329,12 +328,10 @@ cp .env.example .env
 ```
 
 ```
-OPENROUTER_API_KEY=sk-or-v1-...     # Meg's chat and actions
-ELEVENLABS_API_KEY=sk_...           # Meg's voice
-DEEPGRAM_API_KEY=...                # speech to text, when used
+OPENROUTER_API_KEY=sk-or-v1-...     # Meg's chat and actions, her voice and her hearing
 ```
 
-Then build (`./gradlew :app:assembleDemo`). The build compiles the keys in and the app reads them through `config/ApiKeys.kt`, so
-nothing is pasted or copied on the phone. Environment variables of the same names override the file (handy in CI). A key that is
-missing builds as empty and the feature says so: Settings › Meg › Voice shows "this build has no ElevenLabs key", and Meg says
-she cannot chat. Anyone with the APK can pull the keys out of it, so set a spending limit on each key and do not share the APK.
+Then build (`./gradlew :app:assembleDemo`). The build compiles the key in and the app reads them through `config/ApiKeys.kt`, so
+nothing is pasted or copied on the phone. An environment variable of the same name overrides the file (handy in CI). A key that is
+missing builds as empty and the feature says so: Settings › Meg › Voice says so, and Meg says
+she cannot chat. Anyone with the APK can pull the key out of it, so set a spending limit on it and do not share the APK.

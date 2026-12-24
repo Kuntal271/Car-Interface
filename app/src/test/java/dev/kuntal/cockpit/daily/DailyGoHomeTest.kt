@@ -37,6 +37,7 @@ class DailyGoHomeTest : DriveWeekRig() {
         d.tap("Go home")
         val st = maps.nav.state.value
         val to = (st as? NavState.Planning)?.to ?: (st as? NavState.Guiding)?.route?.to
+            ?: (st as? NavState.Failed)?.to              // no internet in a test: asked for, and tried again on its own
         assertEquals("the route goes to the saved Home: $st", flat, to)
         assertTrue("on Cockpit's map: ${d.texts()}", d.has("to Home"))
     }

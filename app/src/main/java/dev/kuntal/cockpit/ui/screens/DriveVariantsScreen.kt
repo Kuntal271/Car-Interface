@@ -179,7 +179,9 @@ fun DriveBoostScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Driv
         StaticLayer {
             Box(Modifier.at(24, 136).size(660.dp, 372.dp).card())
             Box(Modifier.at(24, 520).size(660.dp, 256.dp).card())
-            Row(Modifier.at(451, 86).height(32.dp).key(border = p.hair).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Txt("Source \u00B7 OBD MAP \u2212 BARO", 18, 22, p.dim, weight = FontWeight.SemiBold) }
+            Row(Modifier.at(451, 86).height(32.dp).key(border = p.hair).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Txt("Source \u00B7 OBD MAP \u2212 BARO", 18, 22, p.dim, weight = FontWeight.SemiBold)
+            }
             Canvas(Modifier.fillMaxSize()) {
                 val d = 1.dp.toPx()
                 for (path in segPaths(d)) drawPath(path, unlit)

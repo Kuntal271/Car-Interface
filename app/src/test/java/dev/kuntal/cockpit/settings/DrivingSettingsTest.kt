@@ -51,7 +51,7 @@ class DrivingSettingsTest {
     @Test fun everyFieldSurvivesARestart() {
         val s = Settings(speedReminderKmh = 100, breakReminderH = 3, speedVolume = SpeedVolume.High, startVolume = 12, hearing = Hearing.Phone)
         assertEquals(s, Settings.fromMap(s.toMap()))
-        assertEquals("4", s.toMap()["schema"])
+        assertEquals("5", s.toMap()["schema"])
     }
 
     @Test fun aDamagedValueFallsBackToItsDefault() {

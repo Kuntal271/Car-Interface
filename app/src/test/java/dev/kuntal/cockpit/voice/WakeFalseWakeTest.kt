@@ -33,11 +33,11 @@ class WakeFalseWakeTest {
         assertEquals(table, PINNED, measured.mapValues { it.value.size })
     }
 
-    @Test fun onlyPhrasesWithinTheBudgetAreOnByDefault() {
-        // "Hey Meg" is the baseline, on since the first build and measured on recorded clips; its forgiving sound-alikes ("hey make",
+    @Test fun everyPhraseBesideHeyMegIsWithinTheBudget() {
+        // They are all behind one switch, on from the start. "Hey Meg" is the baseline, on since the first build and measured on recorded clips; its forgiving sound-alikes ("hey make",
         // "a mag", "okay mega") cost 5 of these deliberately hard sentences. Any other phrase is held to the budget.
         val allowed = (sentences.size * BUDGET).toInt()
-        WakePhrase.ALL.filter { it.onByDefault && it != WakePhrase.HEY_MEG }
+        WakePhrase.ALL.filter { it != WakePhrase.HEY_MEG }
             .forEach { assertTrue("${it.id}: ${falseWakes(it.id)}", falseWakes(it.id).size <= allowed) }
     }
 

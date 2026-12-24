@@ -242,7 +242,7 @@ class DailyShellTest {
         val r = rig()
         r.m.start("Home")
         r.dock(SETTINGS_SLOT)
-        r.tapText("Vehicle")                                   // a page deep in Settings
+        r.tapText("Units and gauges")                                   // a page deep in Settings
         assertTrue(r.shows(VEHICLE_MARK))
         r.openPanel()
         r.tapText("Screen off")
@@ -323,7 +323,7 @@ class DailyShellTest {
 
     /**
      * Swipes the theme row sideways, as the driver does, until [name] is fully in view. The row used to show about three cards, with
-     * Daylight's name cut off (reported to settings); the themes are now a grid with all six in view, so no swipe is needed.
+     * Daylight's name cut off (reported to settings); the themes are now a grid with all eight in view, so no swipe is needed.
      */
     private fun revealTheme(r: DailyRig, name: String) {
         fun shown(n: String) = r.bounds(n)?.takeIf { it[2] > it[0] }
@@ -344,7 +344,7 @@ class DailyShellTest {
     private fun colours(r: DailyRig): List<Int> {
         val lit = checkNotNull(r.litSlot()) { "no lit slot" }
         val y = DailyRig.DOCK_TILE_Y + DailyRig.DOCK_STEP * lit + 42
-        return listOf(r.pixel(DailyRig.DOCK_TILE_X + 8, y), r.pixel(DailyRig.DOCK_GUTTER_X, y), r.pixel(BG_X, BG_Y))
+        return listOf(r.pixel(DailyRig.DOCK_MARK_X, y), r.pixel(DailyRig.DOCK_GUTTER_X, y), r.pixel(BG_X, BG_Y))
     }
 
     // ------------------------------------------------------------------ 17. back from another app
@@ -356,7 +356,7 @@ class DailyShellTest {
         r.m.start("Settings")
         assertTrue("the start notice shows once", r.waitFor(NOTICE_REAL_MS) { r.shows(CockpitViewModel.RESTARTED) })
         assertTrue("and goes", r.waitFor(NOTICE_REAL_MS * 2) { !r.shows(CockpitViewModel.RESTARTED) })
-        r.tapText("Vehicle")
+        r.tapText("Units and gauges")
         // YouTube Music for ten minutes (past the standby minutes), then back
         r.m.away(AWAY_MS)
         assertTrue("the screen and page the driver left: ${r.texts()}", r.shows(VEHICLE_MARK))
@@ -384,7 +384,7 @@ class DailyShellTest {
         val r = rig()
         r.m.start("Home")
         r.dock(SETTINGS_SLOT)
-        r.tapText("Vehicle")
+        r.tapText("Units and gauges")
         r.openPanel()
         assertTrue(r.panelOpen())
         r.m.configChange(null, FONT_BIG)
@@ -497,14 +497,14 @@ class DailyShellTest {
         const val STATUS_X = 600f
         const val STATUS_Y = 28f
         const val THEME_SWIPES = 10
-        const val THEME_ROW_LEFT = 412f        // the themes are a grid from the card's content edge now (settings), all six in view
+        const val THEME_ROW_LEFT = 412f        // the themes are a grid from the card's content edge now (settings), all eight in view
         const val THEME_ROW_RIGHT = 1120f
         const val THEME_ROW_Y = 186f
         const val THEME_SWIPE_FROM = 1080f
         const val THEME_SWIPE_TO = 930f
         const val THEME_DRAG_STEPS = 15
         const val THEME_DRAG_STEP_MS = 40L
-        val THEME_ORDER = listOf("Ford", "Midnight", "Daylight", "OLED black", "Graphite", "Aurora")
+        val THEME_ORDER = listOf("Dial", "Night Post", "Ford", "Midnight", "Daylight", "OLED black", "Graphite", "Aurora")
         const val BG_X = 8
         const val BG_Y = 792
         const val SPLASH_REAL_MS = 6_000L

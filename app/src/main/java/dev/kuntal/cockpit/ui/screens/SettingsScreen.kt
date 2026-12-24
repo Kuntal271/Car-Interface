@@ -87,13 +87,19 @@ import dev.kuntal.cockpit.ui.theme.LocalPalette
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
 
-enum class SettingsPage(val label: String, val icon: Ic) {
+enum class SettingsPage(val label: String, val icon: Ic, private val inside: String? = null) {
     Ready("Ready to drive", Ic.Check),
-    Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic), Wake("Wake phrases", Ic.Bell), Screen("Screen control", Ic.Grid),
-    Notes("Meg's notes", Ic.Chat), Driving("Driving", Ic.Gauge),
-    Connections("Connections", Ic.Bt), Vehicle("Vehicle", Ic.Car), Maps("Maps", Ic.Storage),
+    Display("Display", Ic.Sun), Home("Home", Ic.Home), Meg("Meg", Ic.Mic),
+    // opened from the page they belong to (and by voice), not listed beside it
+    Pictures("Your pictures", Ic.Camera, inside = "Display"),
+    Screen("Screen control", Ic.Grid, inside = "Meg"), Notes("Notes and reminders", Ic.Chat, inside = "Meg"),
+    Driving("Driving", Ic.Gauge),
+    Connections("Connections", Ic.Bt), Vehicle("Units and gauges", Ic.Car), Maps("Maps", Ic.Nav),
     About("About", Ic.Flag),
     ;
+
+    /** The page it is opened from, or null for one in the list on the left. */
+    val parent: SettingsPage? get() = entries.firstOrNull { it.name == inside }
 
     /** Its name in the list: without [car] data the Vehicle page is the units alone. */
     fun label(car: Boolean): String = if (!car && this == Vehicle) "Units" else label
@@ -104,9 +110,12 @@ enum class SettingsPage(val label: String, val icon: Ic) {
             // Driving only once one of its rows is built (Built.DRIVING): a page of nothing, or of switches that do nothing, is not listed
             (if (car) entries else entries - Connections).filter { it != Driving || drivingListed() }
 
+        /** The rows of the list on the left. */
+        fun listed(car: Boolean): List<SettingsPage> = pages(car).filter { it.parent == null }
+
         /** The page Meg opens by its spoken key (voice/core SettingsPhrases: "display", "wake", "meg"...), or null. */
         fun byKey(key: String): SettingsPage? = when (key) {
-            "ready" -> Ready; "display" -> Display; "home" -> Home; "meg" -> Meg; "wake" -> Wake; "screen" -> Screen; "notes" -> Notes; "driving" -> Driving
+            "ready" -> Ready; "display" -> Display; "home" -> Home; "meg" -> Meg; "wake" -> Meg; "screen" -> Screen; "notes" -> Notes; "driving" -> Driving
             "connections" -> Connections; "vehicle" -> Vehicle; "maps" -> Maps; "about" -> About; else -> null
         }
     }
@@ -125,32 +134,40 @@ fun SettingsScreen(
         // category list: 340 wide, 76 high rows, selected = solid accent pill
         Box(Modifier.at(24, 80).size(340.dp, 696.dp).card())
         // the rows share the card's height, so any number of pages fits it (76 each up to nine, then closer)
-        val pitch = SettingsList.pitch(pages.size)
+        val list = SettingsPage.listed(settings.carData)
+        val pitch = SettingsList.pitch(list.size)
         val inset = (pitch - ICON) / 2
-        pages.forEachIndexed { i, c ->
-            val on = c == page
-            Box(Modifier.at(34, SettingsList.TOP + pitch * i).size(320.dp, pitch.dp).key(fill = if (on) p.accent else Color.Transparent, border = Color.Transparent).tap { page = c }) {
-                Icon(c.icon, ICON, if (on) p.onAccent else p.text, Modifier.at(20, inset))
-                Txt(c.label(settings.carData), 22, 28, if (on) p.onAccent else p.text, Modifier.at(62, inset), weight = FontWeight.SemiBold)
+        list.forEachIndexed { i, c ->
+            val on = c == (page.parent ?: page)
+            Box(Modifier.at(34, SettingsList.TOP + pitch * i).size(320.dp, pitch.dp).key(fill = if (on) p.s3 else Color.Transparent, border = Color.Transparent).tap { page = c }) {
+                if (on) Box(Modifier.at(0, 12).size(5.dp, (pitch - 24).dp).background(p.accent))
+                Icon(c.icon, ICON, if (on) p.text else p.dim, Modifier.at(20, inset))
+                Txt(c.label(settings.carData), 23, 28, p.text, Modifier.at(62, inset), weight = FontWeight.SemiBold)
             }
         }
         // detail card
         Box(Modifier.at(388, 80).size(756.dp, 696.dp).card())
-        Txt(page.label(settings.carData), 32, 36, p.text, Modifier.at(412, 98), CockpitFonts.Condensed, FontWeight.SemiBold)
-        PageBody(page, settings, link, onChange, meg)
+        val up = page.parent
+        Txt(page.label(settings.carData), 32, 36, p.text, Modifier.at(if (up == null) X else X + BACK_W, 98), CockpitFonts.Condensed, FontWeight.SemiBold)
+        if (up != null) Box(Modifier.at(X - 14, 88).size(56.dp).tap(true, label = "Back to ${up.label}") { page = up }, contentAlignment = Alignment.Center) {
+            Txt("\u2039", 40, 44, p.text)
+        }
+        PageBody(page, settings, link, onChange, meg) { page = it }
     }
 }
 
 
 /** The page on the right of the list. */
 @Composable
-private fun PageBody(page: SettingsPage, settings: Settings, link: Link, onChange: ((Settings) -> Settings) -> Unit, meg: MegHooks?) {
+private fun PageBody(
+    page: SettingsPage, settings: Settings, link: Link, onChange: ((Settings) -> Settings) -> Unit, meg: MegHooks?, go: (SettingsPage) -> Unit,
+) {
     when (page) {
         SettingsPage.Ready -> ReadyPage(meg)
-        SettingsPage.Display -> DisplayPage(settings, onChange)
+        SettingsPage.Display -> DisplayPage(settings, onChange) { go(SettingsPage.Pictures) }
+        SettingsPage.Pictures -> PicturesPage()
         SettingsPage.Home -> HomePage(settings, onChange)
-        SettingsPage.Meg -> MegPage(settings, onChange, meg)
-        SettingsPage.Wake -> WakePage(settings, onChange)
+        SettingsPage.Meg -> MegPage(settings, onChange, meg, go)
         SettingsPage.Screen -> ScreenControlPage(settings, onChange)
         SettingsPage.Notes -> NotesPage(meg)
         SettingsPage.Driving -> DrivingPage(settings, onChange)
@@ -162,6 +179,7 @@ private fun PageBody(page: SettingsPage, settings: Settings, link: Link, onChang
 }
 
 private const val X = 412
+private const val BACK_W = 40
 
 /** Where the rows of the list on the left are: shared with the tests that tap them, so a new page moves both. */
 /** The pitch of the list's rows with [pages] pages (for tests: with every page listed it must stay easy to hit). */
@@ -180,7 +198,8 @@ private const val DEV_Y = 530
 private const val Y0 = 150
 
 @Composable
-private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
+private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit, pictures: () -> Unit) {
+    val p = LocalPalette.current
     ThemeRow(s.theme) { t -> set { it.copy(theme = t) } }
     SettingRow(X, Y0 + THEME_H, "Clock") { Chips(ClockFormat.entries, s.clock, { it.label }) { v -> set { it.copy(clock = v) } } }
     val motionHelp = if (s.carData) "Reduced: needles jump instead of sweeping" else "Reduced: things snap into place instead of sliding"
@@ -195,13 +214,17 @@ private fun DisplayPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     // Needs freeform windows switched on once over adb (docs/INSTALL.md); without them the apps open full screen whatever this says.
     val ctx = LocalContext.current
     val freeform = remember { FreeformWindow(ctx).supported() }
-    // Without freeform windows (switched on once over adb, docs/INSTALL.md) the apps open full screen whatever the chips say: the
-    // subtitle used to promise a window regardless. It now says what will really happen on this unit.
+    // A unit without them is not shown a switch that could do nothing.
     // Songs are never in one: they play behind Cockpit's Media screen (SongStart).
-    val windowSub = if (freeform) "Over Cockpit, beside the dock. Songs stay behind" else "Full screen here: this unit doesn't open app windows"
-    SettingToggle(X, Y0 + THEME_H + 288, "Open videos in a window", s.musicInWindow, { set { it.copy(musicInWindow = !it.musicInWindow) } }, help = windowSub)
-    SettingRow(X, Y0 + THEME_H + 360, "Night colours", "When they come on", last = true) {
+    if (freeform) SettingToggle(
+        X, Y0 + THEME_H + 288, "Open videos in a window", s.musicInWindow, { set { it.copy(musicInWindow = !it.musicInWindow) } },
+        help = "Over Cockpit, beside the dock. Songs stay behind",
+    )
+    SettingRow(X, Y0 + THEME_H + if (freeform) 360 else 288, "Night colours", "When they come on", last = true) {
         Chips(NightLook.entries, s.nightLook, { it.label }) { v -> set { it.copy(nightLook = v) } }
+    }
+    Box(Modifier.at(X + 500, 88).size(208.dp, 56.dp).tap(pictures), contentAlignment = Alignment.CenterEnd) {
+        Txt("Your pictures \u203A", 21, 25, p.text, weight = FontWeight.SemiBold)
     }
 }
 
@@ -231,21 +254,23 @@ private fun ThemeCard(t: ThemeChoice, on: Boolean, onClick: () -> Unit) {
     val c = t.palette
     Row(
         Modifier.fillMaxWidth().height(THEME_CARD_H.dp).key(fill = c.s1, border = if (on) p.cyan else p.hair)
-            .then(if (on) Modifier.border(2.dp, p.cyan, RoundedCornerShape(Radius.Key.dp)) else Modifier).tap(onClick).padding(start = 14.dp, end = 14.dp),
+            .then(if (on) Modifier.border(2.dp, p.cyan, RoundedCornerShape(Radius.Key.dp)) else Modifier).tap(onClick).padding(start = 14.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        for (sw in listOf(c.bg, c.accent, c.cyan)) Box(Modifier.size(16.dp).background(sw, CircleShape).border(1.dp, c.hair, CircleShape))
+        // the marked one shows its tick in place of the second swatch, so the longest name still fits
+        for (sw in if (on) listOf(c.accent) else listOf(c.accent, c.cyan))
+            Box(Modifier.size(16.dp).background(sw, CircleShape).border(1.dp, c.hair, CircleShape))
         Box(Modifier.width(5.dp))
         Txt(t.name, 19, 23, c.text, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
         if (on) Icon(Ic.Check, 20, c.cyan)
     }
 }
 
-private const val THEME_COLUMNS = 3
+private const val THEME_COLUMNS = 4
 private const val THEME_CARD_H = 56
 private const val THEME_GAP = 10
 private const val THEME_GRID_Y = 38
-private const val THEME_GRID_H = THEME_CARD_H * 2 + THEME_GAP     // two rows in view; a seventh look scrolls
+private const val THEME_GRID_H = THEME_CARD_H * 2 + THEME_GAP     // two rows, eight looks, all in view
 private const val THEME_H = THEME_GRID_Y + THEME_GRID_H + 14      // the theme block, hairline included
 
 @Composable
@@ -352,14 +377,14 @@ private fun AdapterList(s: Settings, set: ((Settings) -> Settings) -> Unit, onPa
             val gone = paired.none { it.second == addr }
             Row(
                 Modifier.fillMaxWidth().height(BT_ROW.dp)
-                    .key(fill = if (on) p.accent else p.chip, border = if (on) Color.Transparent else p.hair)
+                    .key(fill = if (on) p.text else p.chip, border = Color.Transparent)
                     .tap { set { it.copy(btAddress = addr, btName = name) } }
                     .padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 val label = Settings.cleanName(name).ifBlank { addr }
-                Txt(label, 20, 24, if (on) p.onAccent else p.text, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
-                Txt(if (gone) "Not paired any more" else addr, 17, 21, if (on) p.onAccent else if (gone) p.warn else p.dim, maxLines = 1)
+                Txt(label, 20, 24, if (on) p.bg else p.text, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 1)
+                Txt(if (gone) "Not paired any more" else addr, 18, 22, if (on) p.bg else if (gone) p.warn else p.dim, maxLines = 1)
             }
         }
     }
@@ -374,8 +399,8 @@ private fun SourceRow(y: Int, ic: Ic, title: String, sub: String, selected: Bool
         Txt(sub, 18, 22, p.dim, Modifier.at(52, 48).width(490.dp), weight = FontWeight.Normal, maxLines = 1)
         // Bluetooth chosen but no adapter picked yet is not "In use" (the status above says no data source): it asks for the adapter
         val inUse = selected && !pending
-        Row(Modifier.at(558, 22).size(150.dp, 44.dp).key(fill = if (inUse) p.accent else p.chip, border = if (inUse) Color.Transparent else if (selected) p.warn else p.hair), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Txt(if (inUse) "In use" else if (selected) "Pick below" else "Use", 18, 22, if (inUse) p.onAccent else p.text, weight = FontWeight.SemiBold)
+        Row(Modifier.at(558, 22).size(150.dp, 44.dp).key(fill = if (inUse) p.text else p.chip, border = if (selected && !inUse) p.warn else Color.Transparent), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Txt(if (inUse) "In use" else if (selected) "Pick below" else "Use", 18, 22, if (inUse) p.bg else p.text, weight = FontWeight.SemiBold)
         }
         if (!last) Box(Modifier.at(0, 87).size(708.dp, 1.dp).background(p.hairSoft))
     }

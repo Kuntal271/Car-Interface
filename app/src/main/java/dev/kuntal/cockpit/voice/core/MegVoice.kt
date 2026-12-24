@@ -98,7 +98,8 @@ data class VoiceStatus(val picked: String, val hasKey: Boolean, val failure: Str
 data class CloudVoice(val key: String, val name: String, val model: String, val id: String, val directed: Boolean = false) {
     /** How to say it, for a voice that takes direction. */
     fun direction(mood: Mood): String? =
-        if (directed) "A warm young Indian woman, a relaxed co-driver and not an announcer, natural Indian English and Hinglish. Tone: ${mood.direction}." else null
+        if (directed) "A warm young Indian woman, a relaxed co-driver and not an announcer, natural Indian English and Hinglish. " +
+            "Tone: ${mood.direction}." else null
 }
 
 /**

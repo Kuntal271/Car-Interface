@@ -54,7 +54,7 @@ data class HomeContent(
         /** Real app, before any source is connected: honest placeholders, no invented values. */
         val EMPTY = HomeContent(
             media = null,
-            maps = Shortcut("Where to?", null, "Search, or ask Meg", ""),
+            maps = Shortcut("Where to?", null, "Search or ask Meg", ""),
             // the launcher knows no radio package yet (AppLauncher), so the tile says so before it is tapped
             // its tap opens Settings > Home, to put something else in the slot
             radio = Shortcut("FM", null, "No radio app", "Tap to replace", muted = true),

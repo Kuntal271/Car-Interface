@@ -155,7 +155,7 @@ class HomeDriver(val m: MonkeyHarness) {
         /** The words each screen shows and no other does (checked in order: the more specific first). */
         val SCREENS: List<Pair<String, List<String>>> = listOf(
             "Settings > Home" to listOf("Big tiles", "Original layout"),
-            "Home" to listOf("Shortcuts", "Edit Home ›"),
+            "Home" to listOf("Edit Home ›"),
         )
     }
 }

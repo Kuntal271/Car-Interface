@@ -7,7 +7,7 @@ import org.junit.Test
 
 class WakeContestTest {
     @Test fun thePhrasesCompeteWithCommonWords() {
-        val g = WakeContest.grammar(WakePhrase.DEFAULT)!!
+        val g = WakeContest.grammar(listOf(WakePhrase.HEY_MEG))!!
         assertTrue("\"hey meg\"" in g && "\"mate\"" in g && "\"[unk]\"" in g)
         assertTrue("a list of quoted words", Regex("\\[\"[^\"]+\"(, \"[^\"]+\")*]").matches(g))
         assertTrue("none of the rivals is the name itself", Regex("\"(meg|mag|megan|meghan)\"") !in g)
@@ -21,7 +21,7 @@ class WakeContestTest {
     }
 
     @Test fun whoWon() {
-        assertEquals("hey_meg", WakeContest.wonBy("{\"text\" : \"the hey meg next song\"}", WakePhrase.DEFAULT)?.id)
-        listOf("hey mate next song", "a make", "", "message mega").forEach { assertNull(it, WakeContest.wonBy("{\"text\" : \"$it\"}", WakePhrase.DEFAULT)) }
+        assertEquals("hey_meg", WakeContest.wonBy("{\"text\" : \"the hey meg next song\"}", listOf(WakePhrase.HEY_MEG))?.id)
+        listOf("hey mate next song", "a make", "", "message mega").forEach { assertNull(it, WakeContest.wonBy("{\"text\" : \"$it\"}", listOf(WakePhrase.HEY_MEG))) }
     }
 }

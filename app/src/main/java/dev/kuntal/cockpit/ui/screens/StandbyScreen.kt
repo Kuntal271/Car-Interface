@@ -54,6 +54,11 @@ import dev.kuntal.cockpit.ui.components.TxtR
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.shell.DATE_FORMAT
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
+import dev.kuntal.cockpit.R
+import dev.kuntal.cockpit.ui.theme.Drawing
+import dev.kuntal.cockpit.ui.components.PictureFrame
+import dev.kuntal.cockpit.ui.theme.PictureSlot
+import dev.kuntal.cockpit.ui.theme.ownPicture
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 import kotlinx.coroutines.delay
@@ -71,6 +76,7 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
     val cond = CockpitFonts.Condensed
     var now by remember { mutableStateOf(if (DebugHooks.snapshot) LocalDateTime.of(2026, 10, 30, 21, 47) else LocalDateTime.now()) }
     LaunchedEffect(Unit) { while (!DebugHooks.snapshot) { now = LocalDateTime.now(); delay(60_000L - (System.currentTimeMillis() % 60_000L) + 50) } }
+    val own = ownPicture(PictureSlot.Standby)
     val (dx, dy) = if (DebugHooks.snapshot) 0 to 0 else Standby.driftPx(now.hour * 60 + now.minute)
 
     Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onWake)) {
@@ -79,19 +85,25 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
         LaunchedEffect(Unit) { while (!DebugHooks.snapshot) { delay(1_000); colon = !colon } }
 
         Box(Modifier.at(dx, dy).size(1280.dp, 800.dp)) {
-            if (p.fordMark) Box(Modifier.at(534, 120)) { FordMark(76) }
+            if (own != null) PictureFrame(own, Modifier.at(760, 130).size(430.dp, 430.dp).graphicsLayer { alpha = CORVIN_ALPHA })
+            else if (p.fordMark) Box(Modifier.at(534, 120)) { FordMark(76) }
+            else if (p.ink) Drawing(R.drawable.np_corvin_night, Modifier.at(700, 40).size(540.dp, 627.dp), alpha = { CORVIN_ALPHA })
             else Canvas(Modifier.at(604, 124).size(72.dp)) { rotate(45f) { drawRect(p.cyan, Offset(size.width * .18f, size.height * .18f), Size(size.width * .64f, size.height * .64f)) } }
-            Txt(DATE_FORMAT.format(now), 19, 21, p.dim, Modifier.at(0, 256).width(1280.dp), align = TextAlign.Center)
+            // a picture keeps the right half, the time stands beside it
+            val beside = p.ink || own != null
+            val across = if (beside) 760 else 1280
+            Txt(DATE_FORMAT.format(now), 19, 21, p.dim, Modifier.at(0, if (beside) 212 else 256).width(across.dp), align = TextAlign.Center)
+            val size = if (beside) 280 else 340
             val hh = Fmt.clock(now.hour, now.minute, st.clock)
             val (h, m) = hh.substringBefore(':') to hh.substringAfter(':')
             // 340 sp of full white is a lamp in a dark cabin: the dim text colour from 20:00 to 06:00, 85 % white by day. (The quick
             // panel's Night switch dims every screen, this one included, on top of that.)
             val face = if (!DebugHooks.snapshot && Standby.isNight(now.hour)) p.dim else p.text.copy(alpha = .85f)
             val colonFace = face.copy(alpha = face.alpha * if (colon) 1f else .25f)
-            Row(Modifier.at(0, 238).width(1280.dp), horizontalArrangement = Arrangement.Center) {
-                Txt(h, 340, 279, face, family = cond, weight = FontWeight.Bold, letterSpacing = 4.08.sp)
-                Txt(":", 340, 279, colonFace, Modifier.padding(horizontal = 6.dp).offset(y = (-37).dp), cond, FontWeight.Bold, letterSpacing = 4.08.sp)
-                Txt(m, 340, 279, face, family = cond, weight = FontWeight.Bold, letterSpacing = 4.08.sp)
+            Row(Modifier.at(0, 238).width(across.dp), horizontalArrangement = Arrangement.Center) {
+                Txt(h, size, 279, face, family = cond, weight = FontWeight.Bold, letterSpacing = 4.08.sp)
+                Txt(":", size, 279, colonFace, Modifier.padding(horizontal = 6.dp).offset(y = (-37).dp), cond, FontWeight.Bold, letterSpacing = 4.08.sp)
+                Txt(m, size, 279, face, family = cond, weight = FontWeight.Bold, letterSpacing = 4.08.sp)
             }
         }
         TxtR("Tap to wake", 22, 26, p.text.copy(alpha = .9f), 1190, 68, 300)
@@ -179,6 +191,7 @@ fun BootScreen(onDone: () -> Unit) {
         Canvas(Modifier.at(360, 177).size(560.dp, 202.dp)) {
             val k = size.width / FordPaths.VB_W
             val tt = t.longValue
+            if (p.ink) return@Canvas
             if (!p.fordMark) {
                 val c = Offset(size.width / 2, size.height / 2); val a = BootAnim.oval(tt)
                 rotate(45f, c) { drawRect(p.cyan.copy(alpha = a), Offset(c.x - 70 * a, c.y - 70 * a), Size(140 * a, 140 * a)) }
@@ -205,6 +218,12 @@ fun BootScreen(onDone: () -> Unit) {
                 }
             }
         }
+        // Night Post: the sealed letter arrives, then opens
+        if (p.ink) {
+            val sealed = { BootAnim.oval(t.longValue) * (1f - BootAnim.script(t.longValue)) }
+            Drawing(R.drawable.np_letter, Modifier.at(390, 60).size(500.dp, 350.dp), alpha = sealed)
+            Drawing(R.drawable.np_letter_open, Modifier.at(390, 40).size(500.dp, 370.dp), alpha = { BootAnim.script(t.longValue) })
+        }
         Box(Modifier.at(0, 421).width(1280.dp).graphicsLayer { val w = BootAnim.welcome(t.longValue); alpha = w; translationY = (1f - w) * 14.dp.toPx() }) {
             Txt("Welcome", 68, 68, p.text, Modifier.width(1280.dp), cond, FontWeight.SemiBold, TextAlign.Center)
             Txt("EcoSport \u00B7 1.0 EcoBoost", 24, 29, p.text.copy(alpha = .8f), Modifier.at(0, 80).width(1280.dp), align = TextAlign.Center)
@@ -218,3 +237,5 @@ fun BootScreen(onDone: () -> Unit) {
         Txt(starting, 20, 24, p.dim, Modifier.at(0, 598).width(1280.dp), align = TextAlign.Center)
     }
 }
+
+private const val CORVIN_ALPHA = .8f

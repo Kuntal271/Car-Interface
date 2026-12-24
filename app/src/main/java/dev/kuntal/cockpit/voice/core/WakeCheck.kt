@@ -20,14 +20,14 @@ data class WakeCheck(
     /** The status in a few words. */
     fun state(): String = when {
         status == "listening" -> "Listening for " + listeningFor()
-        status == "no-phrases" -> "Every wake phrase is off: the steering key and the mic button still call her"
+        status == "no-phrases" -> "Switched off: the steering key and the mic button still call her"
         status == "paused" -> "Paused while Meg listens or talks"
         status == "loading" -> "Loading the voice model"
         status == "downloading" -> "Downloading the voice model (37 MB, once)"
-        status == "no-mic-permission" -> "Microphone not allowed: Android Settings, Apps, Cockpit, Permissions"
+        status == "no-mic-permission" -> "Microphone not allowed: switch it on in Android's app settings"
         status.startsWith("mic busy") -> "Another app is using the microphone: trying again"
-        status.startsWith("mic silenced") -> "The microphone is silenced (another app or the privacy switch): trying again"
-        status.endsWith("waiting") -> "Voice model download failed: trying again later. Try again starts it now"
+        status.startsWith("mic silenced") -> "Microphone silenced by an app or the privacy switch: trying again"
+        status.endsWith("waiting") -> "The voice model did not download: trying again later"
         status.startsWith("unavailable") -> "Voice model failed (" + status.substringAfter(": ").take(MAX_REASON) + "): trying again"
         status.startsWith("error") -> "Microphone error: trying again"
         status == "off" -> "Not started yet"

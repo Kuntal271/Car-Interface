@@ -186,7 +186,7 @@ tools/rebaseline.sh                                                    regenerat
 1. Read-only toward the car: only `AT` setup commands and mode 01 reads (`CommandGuard`, tested).
 2. Simulated or demo data is always labelled; the app never falls back silently to the simulator when a real source fails.
 3. Frame cost p99 <= 10 ms on the unit, zero missed vsyncs; telemetry is read at the leaves.
-4. Design rules: palette tokens only, no red, text >= 18 px, touch targets >= 56, Barlow / Barlow Condensed, one Ford oval per screen.
+4. Design rules: palette tokens only, no red, text >= 18 px, touch targets >= 56, Fira Sans Condensed / Extra Condensed, one Ford oval per screen.
 
 ## 11. Decision records
 

@@ -151,6 +151,11 @@ private fun Waiting(
         val w = if (browse) 650 else 1120
         val x = 24 + (w - 280) / 2
         WaitingCard(24, 80, w, 696, ic, title, body)
+        // Night Post: Isha at full lamp, dim behind the words
+        if (LocalPalette.current.ink) {
+            val isha = dev.kuntal.cockpit.R.drawable.np_isha_full_lamp
+            dev.kuntal.cockpit.ui.theme.Drawing(isha, Modifier.at(30, 86).size(588.dp, 684.dp), alpha = { ISHA_ALPHA })
+        }
         // low in the card: the narrower card's text runs to five lines and must never reach the buttons
         PillBtn(x, 636, 280, action, onAction, ic = ic, primary = true)
         if (!music.installed) PillBtn(x, 704, 280, "Get YouTube Music", music.onGet, ic = Ic.Music, size = 19)
@@ -250,14 +255,22 @@ private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
         // format badge
         // the format badge, or "Ad" while the player says an advertisement plays (skips and seeks may be refused then)
         val fmt by remember { derivedStateOf { if (st.value?.ad == true) "Ad" else st.value?.format } }
-        fmt?.let { f -> Row(Modifier.at(360, 162).height(32.dp).key(border = p.hair).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Txt(f, 18, 22, p.text, weight = FontWeight.SemiBold) } }
+        fmt?.let { f ->
+            Row(Modifier.at(360, 162).height(32.dp).key(border = p.hair).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Txt(f, 18, 22, p.text, weight = FontWeight.SemiBold)
+            }
+        }
 
         // title block: two-line slot, bottom aligned so the artist always sits right under it
         Box(Modifier.at(360, 194).size(292.dp, 122.dp), contentAlignment = Alignment.BottomStart) {
             val title by remember { derivedStateOf { st.value?.track?.title ?: "Nothing playing" } }
             BasicText(
                 title, Modifier.width(292.dp),
-                style = TextStyle(color = p.text, fontSize = 64.sp, fontFamily = cond, fontWeight = FontWeight.SemiBold, lineHeight = 61.sp, letterSpacing = 0.em, platformStyle = PlatformTextStyle(includeFontPadding = false), lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)),
+                style = TextStyle(
+                    color = p.text, fontSize = 64.sp, fontFamily = dev.kuntal.cockpit.ui.theme.displayFont(), fontWeight = FontWeight.SemiBold,
+                    lineHeight = 61.sp, letterSpacing = 0.em, platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+                ),
                 // ellipsis: a long title must say it goes on; the descender of "y" in "City" passing the 61 sp line box is clipped by
                 // nothing (the box is not clipped)
                 softWrap = true, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -485,3 +498,5 @@ private fun Queue(media: MediaSource, st: State<MediaState?>, counter: Boolean =
         }
     }
 }
+
+private const val ISHA_ALPHA = .3f

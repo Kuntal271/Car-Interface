@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.kuntal.cockpit.ui.theme.LocalPalette
 
 /** The design system's 24-unit line icons (1.8 stroke, round caps). Paths are the same strings the design site draws. */
 enum class Ic(val d: String, val dots: List<Triple<Float, Float, Float>> = emptyList(), val fill: String = "") {
@@ -130,6 +131,13 @@ private fun pathsOf(ic: Ic): IconPaths = parsed.getOrPut(ic) {
 /** A line icon at [size] design px. Decorative by default; give a [contentDescription] when the icon alone carries meaning. */
 @Composable
 fun Icon(ic: Ic, size: Int, color: Color, modifier: Modifier = Modifier, contentDescription: String? = null) {
+    val drawn = if (LocalPalette.current.ink) drawnIcon(ic) else null
+    if (drawn != null) {
+        val said = if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier
+        val k = size / 24f
+        Canvas(modifier.size(size.dp).then(said)) { scale(k * density, k * density, pivot = Offset.Zero) { drawPath(drawn, color) } }
+        return
+    }
     val paths = remember(ic) { pathsOf(ic) }
     val path = paths.stroke
     val filled = paths.fill
@@ -146,6 +154,13 @@ fun Icon(ic: Ic, size: Int, color: Color, modifier: Modifier = Modifier, content
             for ((cx, cy, r) in ic.dots) drawCircle(color, r, Offset(cx, cy), style = st)
         }
     }
+}
+
+/** The Night Post look's own drawing of [ic], a filled shape on the same 24 grid; null when it has none. */
+@Composable
+private fun drawnIcon(ic: Ic): Path? {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    return remember(ic) { dev.kuntal.cockpit.ui.theme.InkArt.icon(ctx, ic.name) }
 }
 
 private const val STROKE = 1.8f

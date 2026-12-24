@@ -122,7 +122,7 @@ class ReadyPageTest {
     @Test fun itIsTheFirstPageInTheListAndTheListIsStillEasyToHit() {
         assertEquals(SettingsPage.Ready, SettingsPage.pages(car = true).first())
         assertEquals(SettingsPage.Ready, SettingsPage.pages(car = false).first())
-        assertTrue("every page's row is at least a finger high", dev.kuntal.cockpit.ui.screens.SettingsPage.entries.size.let { n ->
+        assertTrue("every page's row is at least a finger high", dev.kuntal.cockpit.ui.screens.SettingsPage.listed(car = true).size.let { n ->
             dev.kuntal.cockpit.ui.screens.settingsListPitch(n) >= MIN_ROW })
         open(page = null)
         // the first row of the list, tapped where the driver would: the page opens with every row

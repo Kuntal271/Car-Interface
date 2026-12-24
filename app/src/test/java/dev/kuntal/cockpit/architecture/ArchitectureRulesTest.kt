@@ -107,7 +107,6 @@ class ArchitectureRulesTest {
             "ui-not-debug-hooks: ui/shell/QuickControls.kt" to "ARCH-02  reads DebugHooks (snapshot fixtures / benchmark switches) in production UI; moves to src/debug in refactor step S2",
             "ui-not-debug-hooks: ui/shell/SystemVolume.kt" to "ARCH-02  reads DebugHooks (snapshot fixtures / benchmark switches) in production UI; moves to src/debug in refactor step S2",
             "ui-not-debug-hooks: ui/screens/StandbyScreen.kt" to "ARCH-02  reads DebugHooks (snapshot fixtures / benchmark switches) in production UI; moves to src/debug in refactor step S2",
-            "ui-not-debug-hooks: ui/screens/RadioScreen.kt" to "ARCH-02  reads DebugHooks (snapshot fixtures / benchmark switches) in production UI; moves to src/debug in refactor step S2",
             "ui-not-debug-hooks: ui/screens/ParkingScreen.kt" to "ARCH-02  reads DebugHooks (snapshot fixtures / benchmark switches) in production UI; moves to src/debug in refactor step S2",
             "ui-not-debug-hooks: ui/screens/PhoneScreens.kt" to "ARCH-02  reads DebugHooks (snapshot fixtures / benchmark switches) in production UI; moves to src/debug in refactor step S2",
             "ui-not-debug-hooks: ui/screens/ProjectionScreen.kt" to "ARCH-02  reads DebugHooks (snapshot fixtures / benchmark switches) in production UI; moves to src/debug in refactor step S2",

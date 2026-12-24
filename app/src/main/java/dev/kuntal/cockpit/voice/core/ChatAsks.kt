@@ -99,7 +99,7 @@ class ChatAskReplies(private val lang: Lang) {
  * for the same setting need no question.
  */
 internal object PrefAsks {
-    fun risky(key: String) = key == "chat" || key == "voice" || key == "source" || key == "hearing" || key.startsWith("wake:")
+    fun risky(key: String) = key == "chat" || key == "voice" || key == "source" || key == "hearing" || key == "wake"
 
     fun said(c: MegCommand.SetPref, heard: String): Boolean = (LocalGrammar.parse(heard)?.command as? MegCommand.SetPref)?.key == c.key
 

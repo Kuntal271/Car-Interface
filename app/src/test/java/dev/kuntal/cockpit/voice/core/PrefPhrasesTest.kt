@@ -36,7 +36,7 @@ class PrefPhrasesTest {
      * Nothing else is skipped: words shared by two settings ("off", "never", "12") are only ever matched with a setting's name.
      */
     private fun skipped(spec: PrefSpec, name: String, word: String, form: String): Boolean =
-        (spec.key.startsWith("wake:") && form.startsWith(name)) || (name.startsWith("meg s ") && form.startsWith(name)) ||
+        (spec.key == "wake" && form.startsWith(name)) || (name.startsWith("meg s ") && form.startsWith(name)) ||
             (spec.key == "voice" && word == "meg")
 
     @Test fun everyChoiceOfEverySettingIsReachableByItsNames() {
@@ -70,7 +70,8 @@ class PrefPhrasesTest {
             "routines", "voice", "engine", "engineVolume", "source", "demo", "redline", "tach", "shift", "speedScale")) {
             assertTrue(key, PrefTable.of(key) != null)
         }
-        WakePhrase.ALL.forEach { assertTrue(it.id, PrefTable.of("wake:${it.id}") != null) }
+        // one switch, reached by every phrase's own name
+        WakePhrase.ALL.forEach { assertEquals(it.id, MegCommand.SetPref("wake", "off"), cmd("turn off ${it.label} wake word")) }
     }
 
     @Test fun realisticPhrasingsAsSpeechRecognitionWritesThem() {
@@ -112,8 +113,8 @@ class PrefPhrasesTest {
             "speed scale 240" to ("speedScale" to "240"),
             "shift light 5000" to ("shift" to "5000"),
             "voice leda" to ("voice" to "leda"),
-            "turn on hey girl wake word" to ("wake:hey_girl" to "on"),
-            "set hey meg wake word to off" to ("wake:hey_meg" to "off"),
+            "turn on hey girl wake word" to ("wake" to "on"),
+            "set hey meg wake word to off" to ("wake" to "off"),
             "Meg chat off" to ("chat" to "off"),
             "Hey Meg, turn off chat" to ("chat" to "off"),
             "please turn on spoken alerts" to ("alerts" to "on"),
@@ -146,14 +147,14 @@ class PrefPhrasesTest {
 
     @Test fun wakePhraseNamedFirstIsLost() {
         // Fixed (QA's report, qa-monkey 21): a wake phrase named first is read whole before LocalGrammar.normalize cuts it as the wake word
-        val want = mapOf("hey girl wake word on" to MegCommand.SetPref("wake:hey_girl", "on"), "hey meg wake word off" to
-            MegCommand.SetPref("wake:hey_meg", "off"), "girl wake word on" to MegCommand.SetPref("wake:girl", "on"), "hey ai wake word on" to
-            MegCommand.SetPref("wake:hey_ai", "on"), "meg wake phrase off" to MegCommand.SetPref("wake:meg", "off"),
-            "hey girl wake word chalu karo" to MegCommand.SetPref("wake:hey_girl", "on"))
+        val want = mapOf("hey girl wake word on" to MegCommand.SetPref("wake", "on"), "hey meg wake word off" to
+            MegCommand.SetPref("wake", "off"), "girl wake word on" to MegCommand.SetPref("wake", "on"), "hey ai wake word on" to
+            MegCommand.SetPref("wake", "on"), "meg wake phrase off" to MegCommand.SetPref("wake", "off"),
+            "hey girl wake word chalu karo" to MegCommand.SetPref("wake", "on"))
         assertEquals(want, want.mapValues { cmd(it.key) })
         // the same setting with the verb first is fine
-        assertEquals(MegCommand.SetPref("wake:girl", "on"), cmd("turn on girl wake word"))
-        assertEquals(MegCommand.SetPref("wake:hey_ai", "off"), cmd("disable hey ai wake word"))
+        assertEquals(MegCommand.SetPref("wake", "on"), cmd("turn on girl wake word"))
+        assertEquals(MegCommand.SetPref("wake", "off"), cmd("disable hey ai wake word"))
     }
 
     @Test fun aVoiceByName() {

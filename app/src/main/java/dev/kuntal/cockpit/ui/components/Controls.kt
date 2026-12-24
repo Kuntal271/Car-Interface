@@ -37,7 +37,8 @@ const val MIN_HIT = 76
 /** How much a disabled control's content fades (on top of the dim colour): visibly off, still readable. */
 const val DISABLED_ALPHA = .55f
 
-/** One-of-N pills. The pill is 46 dp; the touch target is 76 high (it overflows the 56 dp layout box, see [minHit]). The selected one is solid accent. */
+/** One-of-N pills. The pill is 46 dp; the touch target is 76 high (it overflows the 56 dp layout box, see [minHit]). The selected one is solid in
+ * the text colour: a page of settings has many, and the accent is kept for the one thing to press. */
 @Composable
 fun <T> Chips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     val p = LocalPalette.current
@@ -46,10 +47,10 @@ fun <T> Chips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T)
             val on = o == selected
             Box(Modifier.height(56.dp).minHit().tapSelect(on, Role.RadioButton) { onSelect(o) }, contentAlignment = Alignment.Center) {
                 Row(
-                    Modifier.height(46.dp).key(fill = if (on) p.accent else p.chip, border = if (on) Color.Transparent else p.hair)
+                    Modifier.height(46.dp).key(fill = if (on) p.text else p.chip, border = Color.Transparent)
                         .padding(horizontal = 26.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                ) { Txt(label(o), 19, 23, if (on) p.onAccent else p.text, weight = FontWeight.SemiBold) }
+                ) { Txt(label(o), 20, 24, if (on) p.bg else p.text, weight = FontWeight.SemiBold) }
             }
         }
     }

@@ -110,12 +110,12 @@ class SettingsDailyTest {
         assertTrue("Settings shows: $text", "Theme" in text && "Clock" in text)
     }
 
-    @Test fun `wake phrases, said from Home, opens that page, not a route`() {
+    @Test fun `wake phrases, said from Home, opens Meg's page, not a route`() {
         open("Home")
         val said = say("go to wake phrases")
-        settle { "“Hey Meg”" in text }
-        assertEquals("Opening Settings, Wake phrases.", said)
-        assertTrue(text.toString(), "“Hey girl”" in text)
+        settle { "Answer when called" in text }
+        assertEquals("Opening Settings, Meg.", said)
+        assertTrue(text.toString(), text.any { "“Hey girl”" in it })
     }
 
     @Test fun `change the theme opens Display, where the theme is`() {
@@ -137,7 +137,7 @@ class SettingsDailyTest {
     @Test fun `a theme that does not exist changes nothing and says which there are`() {
         open("Home")
         val said = say("switch to purple theme")
-        assertEquals(ThemeId.Ford, store.flow.value.theme)
+        assertEquals(ThemeId.DEFAULT, store.flow.value.theme)
         assertTrue(said, said.contains("no theme called Purple") && said.contains("Ford") && said.contains("Midnight"))
     }
 
@@ -189,24 +189,30 @@ class SettingsDailyTest {
         assertEquals(SpeedUnit.MPH, restarted().speedUnit)
     }
 
-    @Test fun `a wake phrase switched on in Settings is stored and survives a restart`() {
-        open("Settings", mapOf("page" to "Wake"))
-        assertFalse("girl" in store.flow.value.wakePhrases)
-        m!!.tapDesign(ON_X, WAKE_GIRL_Y); m!!.idle(MonkeyHarness.SETTLE_MS)
-        assertTrue("girl" in store.flow.value.wakePhrases)
-        assertTrue("girl" in restarted().wakePhrases)
+    @Test fun `answering when called, switched off in Settings, survives a restart`() {
+        open("Settings", mapOf("page" to "Meg"))
+        assertTrue(store.flow.value.wakeByVoice)
+        m!!.tapDesign(SWITCH_X, WAKE_Y); m!!.idle(MonkeyHarness.SETTLE_MS)
+        assertFalse(store.flow.value.wakeByVoice)
+        assertFalse(restarted().wakeByVoice)
     }
 
-    @Test fun `demo data off takes the sim tags off Canbox, BT and Android Auto`() {
+    @Test fun `Meg's page opens her notes, and the arrow goes back`() {
+        open("Settings", mapOf("page" to "Notes"))
+        assertTrue(text.toString(), "Notes and reminders" in text)
+        m!!.tapDesign(BACK_X, BACK_Y); m!!.idle(MonkeyHarness.SETTLE_MS)
+        settle { "Answer when called" in text }
+        assertTrue(text.toString(), "Answer when called" in text)
+    }
+
+    @Test fun `demo data off is stored, and the bar says so only while the readings are still made up`() {
         open("Settings", mapOf("page" to "Connections"))
-        // the status bar reads "Canbox sim": a label followed by its tag
-        fun tagged(label: String) = text.let { t -> t.indexOf(label).let { i -> i >= 0 && t.getOrNull(i + 1) == "sim" } }
-        val demo = listOf("Canbox", "BT", "Android Auto")
-        assertTrue(text.toString(), demo.all { tagged(it) })
+        assertTrue(text.toString(), "Demo data" in text)
         m!!.tapDesign(DEMO_OFF_X, DEMO_ROW_Y); m!!.idle(MonkeyHarness.SETTLE_MS)
         assertFalse(store.flow.value.demoData)
-        settle { demo.none { tagged(it) } }
-        assertTrue("still tagged sim: $text", demo.none { tagged(it) })
+        store.update { it.copy(source = dev.kuntal.cockpit.data.SourceKind.ObdTcp) }      // the simulator was the other made-up source
+        settle { "OBD" in text }
+        assertTrue("the bar names the adapter: $text", "OBD" in text)
         assertFalse(restarted().demoData)
     }
 
@@ -234,14 +240,14 @@ class SettingsDailyTest {
     /** Asked for the page again after a tap on another one (architect, health 6). */
     @Test fun samePageTwice() {
         open("Home")
-        say("open wake phrases"); settle { "“Hey girl”" in text }
-        assertTrue("first time", "“Hey girl”" in text)
+        say("open wake phrases"); settle { "Answer when called" in text }
+        assertTrue("first time", "Answer when called" in text)
         Meg.get(app).cancel(); m!!.idle(400)
         m!!.tapDesign(200f, 120f); m!!.idle(400)                       // Display
-        assertFalse("on Display now", "“Hey girl”" in text)
+        assertFalse("on Display now", "Answer when called" in text)
         val s = say("open wake phrases")
-        settle { "“Hey girl”" in text }
-        assertTrue("she said '$s'", "“Hey girl”" in text)
+        settle { "Answer when called" in text }
+        assertTrue("she said '$s'", "Answer when called" in text)
     }
 
     /** "What's playing?" needs the player's facts from the app's own host (architect, health 1). */
@@ -261,8 +267,10 @@ class SettingsDailyTest {
         const val STEP_MS = 50L
         const val MPH_X = 1080f            // Vehicle > Speed and distance: the second chip, right-aligned at 1120
         const val SPEED_ROW_Y = 204f
-        const val ON_X = 989f              // Wake phrases: the On chip of a row
-        const val WAKE_GIRL_Y = 150f + 72 * 3 + 36
+        const val SWITCH_X = 1070f         // Meg: the switch of a row
+        const val WAKE_Y = 178f
+        const val BACK_X = 426f            // the arrow before "Notes and reminders"
+        const val BACK_Y = 116f
         const val DEMO_OFF_X = 1080f       // Connections > Canbox and media: Off (simulator: the row at 492)
         const val DEMO_ROW_Y = 492f + 36
     }

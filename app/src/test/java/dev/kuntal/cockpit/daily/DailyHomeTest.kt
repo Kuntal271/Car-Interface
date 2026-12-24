@@ -89,7 +89,7 @@ class DailyHomeTest : DailyBase() {
         val d = drive("Home")
         assertTrue(d.waitFor { d.has("Kesariya") })
         d.tap("Media ›")
-        assertTrue("Media opened: ${d.texts()}", d.waitFor { !d.has("Shortcuts") && d.has("Kesariya") })
+        assertTrue("Media opened: ${d.texts()}", d.waitFor { !d.has("Edit Home ›") && d.has("Kesariya") })
     }
 
     // ------------------------------------------------------------------ 14: Meg's button

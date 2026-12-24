@@ -35,15 +35,15 @@ Other features:
 
 **Meg, the voice assistant** ([docs/VOICE.md](docs/VOICE.md), [docs/teams/meg-daily.md](docs/teams/meg-daily.md))
 
-- **Waking her:** say "Hey Meg". In Settings you can also switch on "just Meg", "hey girl", "girl" and "hey AI".
+- **Waking her:** say "Hey Meg", "Meg", "Hey girl", "Girl" or "Hey AI". One switch covers them all: Settings > Meg > Answer when called.
 - **Commands:** a local grammar in English, Hindi and Hinglish handles screens, volume, music, navigation, calls, messages, notes,
   the car's readings, the fuel log and settings. These work offline and answer at once.
 - **Chat:** anything that isn't a command goes to a small chat model through OpenRouter (`tencent/hy4-flash`). The model can act
   only through Meg's own commands, and a reply that claims something it didn't do is never spoken.
-- **Voice:** ElevenLabs (Saavi, presented as Meg), falling back to the phone's own voice when offline or without a key.
-- **Hearing:** ElevenLabs Scribe v3 by default, which gets what the microphone hears from "Hey Meg" (or a tap, or her question) to the end of the
+- **Voice:** Priya by default (Microsoft MAI voices through OpenRouter; Kavya, English and Leda in Settings), falling back to the phone's own voice when offline or without a key.
+- **Hearing:** Microsoft MAI-Transcribe through OpenRouter by default, which gets what the microphone hears from "Hey Meg" (or a tap, or her question) to the end of the
   sentence, passengers and radio included. The phone's own
-  recogniser takes over without internet, or for good with Settings > Wake phrases > Hearing > Phone.
+  recogniser takes over without internet, or for good with Settings > Meg > Hearing > Phone.
 - **Listening:** she listens through a pause of up to 1.5 s. If a sentence is clearly unfinished ("set the destination to …"),
   she keeps the microphone open for the rest.
 - **Honest replies:** she says only what really happened:
@@ -84,16 +84,14 @@ safety-certified, so don't operate the screen while driving.
 
 ## API keys
 
-Meg's chat and her ElevenLabs voice need keys. Keys are never typed or pasted on the phone; they come from a git-ignored `.env`
+Meg's chat, her online voice and her online hearing need one key. Keys are never typed or pasted on the phone; they come from a git-ignored `.env`
 file at the repository root, which the build compiles into the app:
 
-    cp .env.example .env      # then fill in the values
-    # OPENROUTER_API_KEY=   Meg's chat (OpenRouter)
-    # ELEVENLABS_API_KEY=   Meg's voice, and her ears on "Best" (ElevenLabs)
-    # DEEPGRAM_API_KEY=     not used
+    cp .env.example .env      # then fill in the value
+    # OPENROUTER_API_KEY=   Meg's chat, voice and hearing (OpenRouter)
 
 An environment variable of the same name overrides the file, which suits CI. A missing key isn't an error: commands still work,
-chat stays off, and she speaks with the phone's voice. Settings > Meg shows which keys the build has.
+chat stays off, and she speaks and hears with the phone's own. Settings > Meg says so.
 
 **Keys compiled into an APK can be extracted from it.** Set a spending limit on each key, and don't share an APK built with your
 keys. `.env` must never be committed; the repository's `.gitignore` covers it.

@@ -85,7 +85,14 @@ import dev.kuntal.cockpit.ui.components.tile
 import dev.kuntal.cockpit.ui.shell.Dest
 import dev.kuntal.cockpit.ui.shell.InstalledApps
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
+import dev.kuntal.cockpit.R
+import dev.kuntal.cockpit.ui.components.LabelIcon
+import dev.kuntal.cockpit.ui.theme.Drawing
+import dev.kuntal.cockpit.ui.components.PictureFrame
+import dev.kuntal.cockpit.ui.theme.PictureSlot
+import dev.kuntal.cockpit.ui.theme.ownPicture
 import dev.kuntal.cockpit.ui.theme.LocalPalette
+import dev.kuntal.cockpit.ui.theme.displayFont
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 import kotlin.math.roundToInt
 import kotlinx.coroutines.withContext
@@ -141,6 +148,9 @@ fun HomeScreen(
             if (p.fordMark) {
                 FordMark(38, Modifier.at(24, 81))
                 Txt("EcoSport", 34, 34, p.text, Modifier.baselineAt(146, 113), cond, FontWeight.SemiBold)
+            } else if (p.ink) {
+                Drawing(R.drawable.np_emblem, Modifier.at(20, 74).size(58.dp))
+                Txt("Night Post", 38, 38, p.text, Modifier.baselineAt(88, 114), cond, FontWeight.SemiBold)
             } else {
                 Canvas(Modifier.at(24, 88).size(24.dp)) { rotate(45f) { drawRect(p.cyan, topLeft = Offset(size.width * .18f, size.height * .18f), size = Size(size.width * .64f, size.height * .64f)) } }
                 Txt("Cockpit", 34, 34, p.text, Modifier.baselineAt(62, 113), cond, FontWeight.SemiBold)
@@ -207,7 +217,6 @@ private fun EngineColumn(s: State<VehicleUiState>) {
             }
         }
         SpeedReadout(s, u, "No data", rememberAdapterHint(s))
-        SpeedBar(s)
 
         BaselineRow(1120, 396, gap = 11, alignEnd = true) {
             LiveTxt({ rpmText(s.value.sample?.rpm) }, 40, 40, ink, family = cond, weight = FontWeight.Medium, tnum = true)
@@ -226,14 +235,14 @@ private fun EngineColumn(s: State<VehicleUiState>) {
         )
 
         ValueUnit(
-            752, 627,
+            752, 622,
             value = { LiveTxt({ Fmt.whole(s.value.sample?.fuelPct) }, 56, 56, ink, family = cond, weight = FontWeight.Medium, tnum = true) },
             unit = { if (!none) Txt("%", 23, 28, p.dim, family = cond) },
         )
-        SegBar(34, 8.dp, Modifier.at(752, 636).width(368.dp), litCount = { Fmt.lit(Fmt.fraction(s.value.sample?.fuelPct, 0.0, 100.0), 34) })
+        SegBar(34, 8.dp, Modifier.at(752, 637).width(368.dp), litCount = { Fmt.lit(Fmt.fraction(s.value.sample?.fuelPct, 0.0, 100.0), 34) })
         val range = { Range.km(s.value.sample?.fuelPct)?.let { Fmt.whole(Units.distance(it.toDouble(), u)) + if (u == SpeedUnit.KMH) " km" else " mi" } }
         // in the distance unit that goes with the speed unit, as Trip A above it
-        LiveTxt({ range()?.let { "\u2248 $it range" } ?: "Range ${Fmt.DASH}" }, 22, 26, p.dim, Modifier.at(920, 604).width(200.dp), align = TextAlign.End)
+        LiveTxt({ range()?.let { "\u2248 $it range" } ?: "Range ${Fmt.DASH}" }, 22, 26, p.dim, Modifier.at(920, 602).width(200.dp), align = TextAlign.End)
     }
 }
 
@@ -251,7 +260,7 @@ private fun EngineFrames(vitals: List<HomeVital>) {
 }
 
 /** The hairlines that part the right column's groups; it has no cards: the readings lie straight on the background. */
-private val RULES = intArrayOf(342, 518, 662)
+private val RULES = intArrayOf(330, 518, 662)
 
 /** A hairline of the right column. */
 @Composable
@@ -261,30 +270,19 @@ private val TILE_X = intArrayOf(24, 255, 485)
 private val LINK_X = intArrayOf(24, 162, 301, 439, 578)
 internal val VITAL_X = intArrayOf(728, 942)
 
-/** One of the two reading cards, by kind: its value, unit and 6-segment bar over a range that suits it. */
+/** One of the two readings, by kind: its value and unit. */
 @Composable
 private fun Vital(x: Int, v: HomeVital, s: State<VehicleUiState>, tu: TempUnit, none: Boolean) {
     val sample = { s.value.sample }
     // before the first reading: a dim dash and no unit, like the rest of the column
     val unit: (String) -> String = { if (none) "" else it }
     when (v) {
-        HomeVital.Coolant -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.coolantC, tu) }, x + 114, hot = { coolantHot(s) }) {
-            Fmt.lit(Fmt.fraction(sample()?.coolantC, 60.0, 120.0), 6)
-        }
-        HomeVital.EngineLoad -> VitalValue(x, unit("%"), { Fmt.whole(sample()?.loadPct) }, x + 114) {
-            Fmt.lit(Fmt.fraction(sample()?.loadPct, 0.0, 100.0), 6)
-        }
-        // "14.2 V" fills the card: no bar beside it
-        HomeVital.Battery -> VitalValue(x, unit("V"), { sample()?.batteryV?.let { Fmt.dec(it, 1) } ?: Fmt.DASH }, barX = null) { 0 }
-        HomeVital.Oil -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.oilC, tu) }, x + 114) {
-            Fmt.lit(Fmt.fraction(sample()?.oilC, 60.0, 140.0), 6)
-        }
-        HomeVital.Intake -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.intakeC, tu) }, x + 114) {
-            Fmt.lit(Fmt.fraction(sample()?.intakeC, -10.0, 70.0), 6)
-        }
-        HomeVital.Outside -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.ambientC, tu) }, x + 114) {
-            Fmt.lit(Fmt.fraction(sample()?.ambientC, -10.0, 50.0), 6)
-        }
+        HomeVital.Coolant -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.coolantC, tu) }, hot = { coolantHot(s) })
+        HomeVital.EngineLoad -> VitalValue(x, unit("%"), { Fmt.whole(sample()?.loadPct) })
+        HomeVital.Battery -> VitalValue(x, unit("V"), { sample()?.batteryV?.let { Fmt.dec(it, 1) } ?: Fmt.DASH })
+        HomeVital.Oil -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.oilC, tu) })
+        HomeVital.Intake -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.intakeC, tu) })
+        HomeVital.Outside -> VitalValue(x, unit(Units.label(tu)), { Fmt.temp(sample()?.ambientC, tu) })
     }
 }
 
@@ -372,12 +370,6 @@ private fun AppShortcut(x: Int, pkg: String, onOpen: () -> Unit, onMissing: () -
             weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 1,
         )
     }
-}
-
-@Composable
-internal fun SpeedBar(s: State<VehicleUiState>) {
-    val scale = LocalSettings.current.speedScaleKmh.toDouble()
-    SegBar(40, 10.dp, Modifier.at(752, 300).width(368.dp), litCount = { Fmt.lit(Fmt.fraction(s.value.sample?.speedKmh, 0.0, scale), 40) })
 }
 
 /** The speed, or plainly [noneTitle] and what to do ([hint]) while there is no reading: a lone 190 px dash reads as broken, not as "not connected". */
@@ -479,8 +471,13 @@ private fun MediaPrompt(title: String, line: String, button: String, ic: Ic, onT
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     Box(Modifier.fillMaxSize()) {
-        Txt(title, 64, 68, p.text, Modifier.width(620.dp).baselineAt(52, 218), cond)
-        Txt(line, 26, 30, p.dim, Modifier.width(620.dp).baselineAt(52, 262), cond)
+        // the empty card is hers: Isha on the high pass, lamp up
+        val own = ownPicture(PictureSlot.Home)
+        if (own != null) PictureFrame(own, Modifier.at(PICTURE_X, 148).size((TEXT_X + TEXT_W - PICTURE_X).dp, 278.dp))
+        else if (p.ink) Drawing(R.drawable.np_isha_hero, Modifier.at(424, 118).size(278.dp, 323.dp))
+        val room = if (own != null) PICTURE_X - 72 else 620
+        Txt(title, if (own != null) 54 else 64, 68, p.text, Modifier.width(room.dp).baselineAt(52, 218), cond)
+        Txt(line, 26, 30, p.dim, Modifier.width(room.dp).at(52, 240), cond, maxLines = 2)
         Row(
             Modifier.at(52, 334).size(260.dp, 80.dp).roundBtn(primary = true).tap(onTap),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
@@ -558,15 +555,17 @@ private fun MediaTransport(playing: Boolean, onPrev: () -> Unit, onPlayPause: ()
 private const val TEXT_X = 362
 private const val TEXT_W = 318
 private const val KEY_W = 98
+private const val PICTURE_X = 430
 
 /** Whether a text in the condensed face, at a size and weight, fits a width (design px) on one line. Measurements are cached. */
 @Composable
 private fun rememberFit(): (String, Int, FontWeight, Int) -> Boolean {
     val tm = rememberTextMeasurer()
     val d = LocalDensity.current
-    return remember(tm, d) {
+    val face = displayFont()
+    return remember(tm, d, face) {
         { text, size, weight, width ->
-            val style = TextStyle(fontSize = size.sp, fontFamily = CockpitFonts.Condensed, fontWeight = weight, letterSpacing = 0.em)
+            val style = TextStyle(fontSize = size.sp, fontFamily = if (size >= 30) face else CockpitFonts.Condensed, fontWeight = weight, letterSpacing = 0.em)
             tm.measure(text, style, softWrap = false, maxLines = 1, density = d).size.width <= with(d) { width.dp.roundToPx() }
         }
     }
@@ -588,7 +587,7 @@ private fun clock(sec: Int): String {
 internal fun CardLabel(x: Int, y: Int, ic: Ic, text: String) {
     val p = LocalPalette.current
     Row(Modifier.at(x, y), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(ic, 24, p.dim)
+        LabelIcon(ic, 24, p.dim)
         Txt(text, 22, 26, p.dim)
     }
 }
@@ -643,7 +642,7 @@ private fun VitalFrame(x: Int, label: String, ic: Ic) {
 }
 
 @Composable
-private fun VitalValue(x: Int, unit: String, value: () -> String, barX: Int?, hot: () -> Boolean = { false }, lit: () -> Int) {
+private fun VitalValue(x: Int, unit: String, value: () -> String, hot: () -> Boolean = { false }) {
     val p = LocalPalette.current
     val warn by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf(hot) }   // stays amber after the alert is acknowledged
     ValueUnit(
@@ -654,10 +653,6 @@ private fun VitalValue(x: Int, unit: String, value: () -> String, barX: Int?, ho
         },
         unit = { if (unit.isNotEmpty()) Txt(unit, 23, 28, p.dim, family = CockpitFonts.Condensed) },
     )
-    // a three-digit value ("113 °F", "100 %") reaches the bar's place: the bar steps aside rather than run under it.
-    // Derived, so only a change between two and three digits recomposes this, not every sample.
-    val roomy by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { value().length <= 2 } }
-    if (barX != null && roomy) SegBar(6, 10.dp, Modifier.at(barX, 733).width(64.dp), litCount = lit)
 }
 
 /** Coolant at or over the warning limit: its readout stays amber after the alert is acknowledged. */

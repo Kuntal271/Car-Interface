@@ -1,6 +1,5 @@
 package dev.kuntal.cockpit.voice
 
-import dev.kuntal.cockpit.data.WakePhrases
 import dev.kuntal.cockpit.voice.core.WakePhrase
 import dev.kuntal.cockpit.voice.core.WakeWords
 import org.junit.Assert.assertEquals
@@ -19,13 +18,12 @@ class WakeOptionsTest {
         // Pinned word for word: the grammar recogniser is built from this string, and "hey meg" must behave exactly as before.
         val old = listOf("hey", "hi", "okay", "ok", "hay", "he").flatMap { g -> listOf("meg", "mag", "megan", "meghan").map { "\"$g $it\"" } }
         assertEquals((old + "\"[unk]\"").joinToString(", ", "[", "]"), WakePhrase.GRAMMAR)
-        assertEquals(WakePhrase.GRAMMAR, WakePhrase.grammar(WakePhrase.DEFAULT))
+        assertEquals(WakePhrase.GRAMMAR, WakePhrase.grammar(listOf(WakePhrase.HEY_MEG)))
     }
 
     @Test fun idsAreUniqueAndHeyMegIsOnByDefault() {
         assertEquals(all.size, all.map { it.id }.toSet().size)
-        assertTrue(opt("hey_meg").onByDefault)
-        assertEquals(all.filter { it.onByDefault }.map { it.id }.toSet(), WakePhrase.DEFAULT_IDS)
+        assertEquals(all.map { it.id }.toSet(), WakePhrase.IDS)
         all.forEach { assertTrue(it.id, it.label.isNotBlank() && it.falseWakes.isNotBlank()) }
     }
 
@@ -67,11 +65,11 @@ class WakeOptionsTest {
         assertEquals("meg", WakePhrase.proposedBy("{ \"partial\" : \"meg [unk]\" }", meg)?.id)
         assertNull(WakePhrase.proposedBy(json("[unk] meg"), meg))                 // speech before the name: talk about Meg
         assertNull(WakePhrase.proposedBy(json("[unk]"), meg))
-        assertEquals("hey_meg", WakePhrase.proposedBy(json("[unk] hey meg"), WakePhrase.DEFAULT)?.id)
+        assertEquals("hey_meg", WakePhrase.proposedBy(json("[unk] hey meg"), all)?.id)
     }
 
     @Test fun onlyEnabledPhrasesWake() {
-        assertNull(WakePhrase.confirmedBy("hey girl", WakePhrase.DEFAULT.filter { it.id != "hey_girl" }))
+        assertNull(WakePhrase.confirmedBy("hey girl", all.filter { it.id != "hey_girl" }))
         assertNull(WakePhrase.proposedBy(json("hey girl"), listOf(opt("hey_meg"))))
         assertEquals("hey_girl", WakePhrase.proposedBy(json("hey girl"), listOf(opt("hey_meg"), opt("hey_girl")))?.id)
         assertEquals("hey_girl", WakePhrase.confirmedBy("hey girl", listOf(opt("hey_meg"), opt("hey_girl")))?.id)
@@ -88,13 +86,6 @@ class WakeOptionsTest {
         // measured that way, and a lone name in the grammar is proposed far more often.
         assertTrue(opt("hey_meg").contested)
         all.filter { it.id != "hey_meg" }.forEach { assertFalse(it.id, it.contested) }
-    }
-
-    @Test fun theStoredSettingKnowsExactlyThisTable() {
-        // data/ cannot import voice/core, so Settings keeps the ids itself; they must stay the table's.
-        assertEquals(all.map { it.id }, WakePhrases.KNOWN)
-        assertEquals(WakePhrase.DEFAULT_IDS, WakePhrases.DEFAULT)
-        assertEquals(WakePhrases.HEY_MEG, WakePhrase.HEY_MEG.id)
     }
 
     @Test fun everyPhraseOffMeansNoneAndUnknownIdsAreSkipped() {

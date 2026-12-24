@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
+import dev.kuntal.cockpit.voice.android.FreeformWindow
 import dev.kuntal.cockpit.CockpitCore
 import dev.kuntal.cockpit.DebugHooks
 import dev.kuntal.cockpit.MainActivity
@@ -300,8 +301,9 @@ class InvariantStormTest {
             n.config.getOrNull(SemanticsProperties.ToggleableState)?.let { onOff(it == ToggleableState.On) } ?: texts(n).firstOrNull().orEmpty()
         }
         val want = when (page) {
-            "Display" -> listOf(st.clock.label, st.motion.label, onOff(st.bootSplash), Standby.label(st.standbyMin), onOff(st.musicInWindow), st.nightLook.label)
-            "Vehicle", "Units" -> listOfNotNull(
+            "Display" -> listOf(st.clock.label, st.motion.label, onOff(st.bootSplash), Standby.label(st.standbyMin)) +
+                listOfNotNull(onOff(st.musicInWindow).takeIf { FreeformWindow(m.activity).supported() }, st.nightLook.label)
+            "Units and gauges", "Units" -> listOfNotNull(
                 if (st.speedUnit == SpeedUnit.KMH) "km/h" else "mph",
                 (if (st.pressureUnit == PressureUnit.KPA) "kPa" else st.pressureUnit.name.lowercase()).takeIf { car },
                 if (st.tempUnit == TempUnit.C) "°C" else "°F",

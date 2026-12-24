@@ -58,7 +58,7 @@ class SettingsStoreTest {
         val s = reopen().flow.value
         assertEquals(s, fileSettings())
         assertEquals(35001, s.tcpPort)
-        assertEquals("a stray value is drawn as the default look", ThemeId.Ford, dev.kuntal.cockpit.ui.screens.ThemeChoices.resolve(s.theme).id)
+        assertEquals("a stray value is drawn as the default look", ThemeId.DEFAULT, dev.kuntal.cockpit.ui.screens.ThemeChoices.resolve(s.theme).id)
         assertEquals(SourceKind.ObdTcp, s.source)
         assertEquals(Settings().redlineRpm, s.redlineRpm)
         assertEquals(5, s.standbyMin)

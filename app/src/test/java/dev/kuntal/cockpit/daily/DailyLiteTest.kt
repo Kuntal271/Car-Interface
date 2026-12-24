@@ -65,7 +65,7 @@ class DailyLiteTest : DailyBase() {
         val d = drive("Home")
         d.settle(1_000)
         d.assertNothingFromTheCar("Home")
-        assertTrue("${d.texts()}", listOf("Speed", "Mileage", "Service", "Drive score", "GPS").all { d.has(it) })
+        assertTrue("${d.texts()}", listOf("Trip A", "Mileage", "Service", "Drive score", "GPS").all { d.has(it) })
         d.openQuick()
         d.assertNothingFromTheCar("the quick panel")
         assertFalse("${d.texts()}", d.has("Simulator") || d.has("Dash cam"))

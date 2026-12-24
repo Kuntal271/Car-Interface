@@ -76,10 +76,10 @@ class HomeScreenTest {
         idle()
     }
 
-    @Test fun withNothingPlayingTheTransportOpensMedia() {
+    @Test fun withNothingPlayingTheOneButtonOpensMedia() {
         host(HomeContent.EMPTY)
-        tap(391f, 382f); tap(510f, 382f); tap(630f, 382f)
-        assertEquals("no transport tap is a no-op", List(3) { HomeAction.Go(Dest.Media) }, actions)
+        tap(180f, 374f)
+        assertEquals("no transport to press: one button, to Media", listOf<HomeAction>(HomeAction.Go(Dest.Media)), actions)
         assertEquals(emptyList<String>(), calls)
     }
 

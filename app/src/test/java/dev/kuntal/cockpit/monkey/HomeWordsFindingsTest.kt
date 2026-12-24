@@ -48,7 +48,7 @@ class HomeWordsFindingsTest {
 
     /** The table's own example (PrefTalk.kt): "Hey girl wake word off". */
     @Test fun theWakePhrasesAreSwitchedByTheirOwnName() {
-        val said = mapOf("hey girl wake word off" to MegCommand.SetPref("wake:hey_girl", "off"), "hey ai wake word on" to MegCommand.SetPref("wake:hey_ai", "on"))
+        val said = mapOf("hey girl wake word off" to MegCommand.SetPref("wake", "off"), "hey ai wake word on" to MegCommand.SetPref("wake", "on"))
         assertEquals(said, said.mapValues { LocalGrammar.parse(it.key)?.command })
     }
 }

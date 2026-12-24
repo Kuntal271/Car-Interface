@@ -14,6 +14,12 @@ The logo file is the flat vector `Ford_logo_flat.svg` from Wikimedia Commons; it
 
 Barlow, Barlow Condensed, Big Shoulders Display, JetBrains Mono and Space Grotesk are bundled in `docs/design/site/assets/fonts/`, each with its licence text (`OFL-*.txt`). Ford's own typeface (FordAntenna) is proprietary and is not included; Barlow stands in for it.
 
+The app itself is set in Fira Sans Condensed and Fira Sans Extra Condensed, and the Night Post theme's large lettering in Bangers. Their files are in `app/src/main/res/font/` and their licences in `app/src/main/assets/licenses/`.
+
+## Night Post drawings
+
+The characters, emblem, icons and scenery of the Night Post theme (`art/nightpost/`, `app/src/main/res/drawable-nodpi/np_*.webp`, `app/src/main/res/raw/ink_icons.txt`) are original work made for this project and are covered by its licence. Pictures a driver chooses for "Your pictures" stay on their unit and are no part of it.
+
 ## Third-party tools
 
 The ELM327 emulator used for the integration test (`tools/elm-emu.sh`) is the open-source `ELM327-emulator` Python package, installed on demand into `tools/.venv` and not committed.

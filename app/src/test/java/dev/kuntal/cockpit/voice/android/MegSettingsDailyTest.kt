@@ -134,14 +134,15 @@ class MegSettingsDailyTest {
         assertEquals("phone", store.flow.value.megVoice)
     }
 
-    @Test fun turningOffTheOnlyWakePhraseIsAllowedAndSaidPlainly() {
+    @Test fun answeringWhenCalledIsOneSwitchWhicheverPhraseIsNamed() {
         // "Hey girl ..." at the start of a sentence is the wake phrase itself (cut off as such): drivers name it mid-sentence
-        val s = say("turn on the hey girl wake word")
-        assertTrue(s, s.startsWith("\"Hey girl\" as a wake phrase is now on."))
-        say("turn off the hey girl wake word")
-        val last = say("turn off the meg wake word")              // already off: nothing changes
-        assertTrue(last, last.contains("already off"))
-        assertEquals(setOf("hey_meg"), store.flow.value.wakePhrases)
+        val s = say("turn off the hey girl wake word")
+        assertTrue(s, s.startsWith("Answering when you call me is now off."))
+        assertFalse(store.flow.value.wakeByVoice)
+        val again = say("turn off the meg wake word")
+        assertTrue(again, again.contains("already off"))
+        say("turn on the wake word")
+        assertTrue(store.flow.value.wakeByVoice)
     }
 
     @Test fun homeLayoutByVoiceSaysWhatItReplaced() {

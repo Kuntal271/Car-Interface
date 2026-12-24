@@ -121,6 +121,7 @@ android {
             project.findProperty("perfProbeJfr")?.let { f -> it.jvmArgs("-XX:StartFlightRecording=filename=$f,settings=profile") }
             project.findProperty("phoneShot")?.let { d -> it.systemProperty("phoneShot", d.toString()) }
             project.findProperty("phoneShotScreens")?.let { d -> it.systemProperty("phoneShotScreens", d.toString()) }
+            project.findProperty("phoneShotTheme")?.let { d -> it.systemProperty("phoneShotTheme", d.toString()) }
             project.findProperty("megBench")?.let { d -> it.systemProperty("megBench", d.toString()) }       // MegBenchTest: live chat benchmark
             project.findProperty("megBenchEffort")?.let { e -> it.systemProperty("megBench.effort", e.toString()) }
             project.findProperty("megBenchModel")?.let { m -> it.systemProperty("megBench.model", m.toString()) }  // the benches only: another model (backlog 15)

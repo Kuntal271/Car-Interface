@@ -1,8 +1,9 @@
 package dev.kuntal.cockpit.voice.core
 
 /**
- * Decides whether a transcript from the on-device recogniser holds a wake phrase. [ALL] is the table of phrases the owner can turn
- * on (Settings > Meg > Wake phrases, stored as `Settings.wakePhrases`); the Vosk grammar and both matchers are generated from it.
+ * Decides whether a transcript from the on-device recogniser holds a wake phrase. [ALL] is the table of phrases she
+ * answers to, all of them behind one switch (Settings > Meg > Answer when called, `Settings.wakeByVoice`); the Vosk
+ * grammar and both matchers are generated from it.
  * "Hey Meg" is the original: the small Indian-English model writes "Meg" in a few ways, and requiring a greeting right before it
  * keeps ordinary speech ("message", "mega", a song lyric with "Meg" alone) from waking her. Measured in docs/VOICE.md 3.2 and WakeFalseWakeTest.
  */
@@ -17,12 +18,12 @@ object WakePhrase {
         // Indian-English "Hey Meg" often comes out of the free-form model as "hey make", "a meg", "hi mac", sometimes with a word between.
         looseGreetings = GREETINGS + listOf("hai", "a", "hello", "high"),
         looseNames = MEG + listOf("make", "mac", "mack", "meck", "mig", "mug", "mega", "maggie", "mike", "mec", "mex"),
-        oneWordBetween = true, contested = true, onByDefault = true,
+        oneWordBetween = true, contested = true,
         note = "Rarely wakes her by mistake",
         falseWakes = "6 of 282 recorded clips; 5 of 140 hard sentences as text (its sound-alikes: \"hey make sure\", \"a mag light\")",
     )
 
-    /** Every phrase the owner can choose, in the order Settings lists them. */
+    /** Every way of calling her, in the order Settings names them. */
     val ALL: List<WakeOption> = listOf(
         HEY_MEG,
         WakeOption(
@@ -49,12 +50,11 @@ object WakePhrase {
         ),
     )
 
-    val DEFAULT: List<WakeOption> = ALL.filter { it.onByDefault }
-    val DEFAULT_IDS: Set<String> = DEFAULT.map { it.id }.toSet()
+    val IDS: Set<String> = ALL.map { it.id }.toSet()
 
     /**
-     * The phrases for the stored choice (Settings `wakePhrases`), in table order; unknown ids are skipped. Empty is a real choice:
-     * every phrase off, and the steering key and the mic button still call her.
+     * The phrases of [ids], in table order; unknown ids are skipped. None is a real choice (answering when called is off): the steering
+     * key and the mic button still call her.
      */
     fun options(ids: Set<String>): List<WakeOption> = ALL.filter { it.id in ids }
 

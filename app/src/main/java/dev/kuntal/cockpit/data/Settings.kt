@@ -19,30 +19,18 @@ value class ThemeId(val id: String) {
 
         /** A well-formed id (letters, digits, - and _, at most [MAX]), else [DEFAULT]. */
         fun clean(raw: String?): ThemeId = raw?.trim()?.takeIf { ID.matches(it) }?.let(::ThemeId) ?: DEFAULT
+
+        /** The look in a stored file: a "Ford" from before [Settings.LOOK_CHOSEN] was only the default of the time, so today's applies. */
+        fun stored(raw: String?, schema: String?): ThemeId {
+            val old = (schema?.trim()?.toIntOrNull() ?: Settings.SCHEMA) < Settings.LOOK_CHOSEN
+            return clean(raw).takeUnless { old && it == Ford } ?: DEFAULT
+        }
     }
 }
 enum class ClockFormat(val label: String) { H24("24 h"), H12("12 h") }
 enum class MotionMode(val label: String) { Full("Full"), Reduced("Reduced") }
 /** Where the car's readings come from. [Gps]: the speed alone, in the build with no car data ([Settings.carData] off). */
 enum class SourceKind { Simulator, ObdTcp, ObdBluetooth, Gps }
-
-/**
- * The phrases that wake Meg, by id, as Settings stores them: the ids and on-by-default set of voice/core's WakePhrase table (only
- * "Hey Meg" is on by default; see docs/VOICE.md 3.2 for why the others are opt-in). An id not in [KNOWN] (a phrase removed in an
- * update) is dropped when read.
- */
-object WakePhrases {
-    const val HEY_MEG = "hey_meg"
-    /** The ids of voice/core's WakePhrase.ALL, in its order (data/ cannot import it; WakeOptionsTest keeps the two the same). */
-    val KNOWN: List<String> = listOf(HEY_MEG, "meg", "hey_girl", "girl", "hey_ai")
-    val DEFAULT: Set<String> = setOf(HEY_MEG)
-
-    /** Only known ids; an empty set is kept (every phrase off: the steering key and the mic button still call her). */
-    fun clean(ids: Set<String>): Set<String> = ids.filterTo(LinkedHashSet()) { it in KNOWN }
-
-    fun parse(raw: String?): Set<String> = if (raw == null) DEFAULT else clean(raw.split(',').map { it.trim() }.toSet())
-    fun text(ids: Set<String>): String = KNOWN.filter { it in ids }.joinToString(",")
-}
 
 /**
  * Everything the owner can change. Pure data, no Android types: the stored form is a string map ([toMap] / [fromMap]), so the
@@ -73,7 +61,7 @@ data class Settings(
     val musicInWindow: Boolean = false,        // videos and "show YouTube Music" open in a window over the content area, when the system allows it
     val megChat: Boolean = true,               // anything that is not a command goes to Meg's chat (OpenRouter), not "quick commands only"
     val megRoutines: Boolean = true,           // Meg offers the route when the driver usually leaves for a place
-    val wakePhrases: Set<String> = WakePhrases.DEFAULT,  // which phrases wake her (Settings > Wake phrases)
+    val wakeByVoice: Boolean = true,           // she answers when called, whichever way (voice/core WakePhrase.ALL); one switch since schema 5
     val megVoice: String = CloudVoices.DEFAULT, // her voice: an online voice (needs a key) or "phone"
     val spokenAlerts: Boolean = true,          // Meg says engine hot, battery not charging, fuel low and new fault codes out loud
     val splitLeft: String = SPLIT_LEFT,        // the last "side by side" pair (Apps > Side by side, or "Hey Meg, split screen"): packages
@@ -132,7 +120,6 @@ data class Settings(
             btName = cleanName(btName),
             engineVolume = engineVolume.coerceIn(0, EngineSoundLevel.MAX),
             megVoice = megVoice.takeIf { it == CloudVoices.PHONE || CloudVoices.of(it) != null } ?: CloudVoices.DEFAULT,
-            wakePhrases = WakePhrases.clean(wakePhrases),
             screenBlocked = ScreenBlocking.clean(screenBlocked),
             speedReminderKmh = DrivingChoices.cleanSpeed(speedReminderKmh), breakReminderH = DrivingChoices.cleanBreak(breakReminderH),
             startVolume = DrivingChoices.cleanStart(startVolume),
@@ -155,7 +142,7 @@ data class Settings(
         "perfOverlay" to perfOverlay.toString(),
         "demoData" to demoData.toString(), "bootSplash" to bootSplash.toString(), "standbyMin" to standbyMin.toString(),
         "record" to recordSessions.toString(), "videoWindow" to musicInWindow.toString(), "alerts" to spokenAlerts.toString(),
-        "routines" to megRoutines.toString(), "voice" to megVoice, "wake" to WakePhrases.text(wakePhrases), "chat" to megChat.toString(),
+        "routines" to megRoutines.toString(), "voice" to megVoice, "wake" to if (wakeByVoice) "on" else "", "chat" to megChat.toString(),
         "splitL" to splitLeft, "splitR" to splitRight, "nightLook" to nightLook.name,
         "homeTiles" to home.tilesText(), "homeLinks" to home.linksText(), "homeVitals" to home.vitalsText(),
         "engineStyle" to engineStyle.name, "engineVol" to engineVolume.toString(),
@@ -235,17 +222,11 @@ data class Settings(
             return Hearing.entries.firstOrNull { it.name == stored } ?: Hearing.Phone
         }
 
-        private fun lookOf(m: Map<String, String>): ThemeId {
-            val stored = ThemeId.clean(m["theme"])
-            val version = m["schema"]?.trim()?.toIntOrNull() ?: SCHEMA
-            return if (stored == ThemeId.Ford && version < LOOK_CHOSEN) ThemeId.DEFAULT else stored
-        }
-
         /** [carData]: what the build is ([Settings.carData]), not what the file says. */
         fun fromMap(m: Map<String, String>, carData: Boolean = true): Settings {
             val d = Settings()
             return Settings(
-                theme = lookOf(m), clock = m.enum("clock", d.clock), motion = m.enum("motion", d.motion),
+                theme = ThemeId.stored(m["theme"], m["schema"]), clock = m.enum("clock", d.clock), motion = m.enum("motion", d.motion),
                 speedUnit = m.enum("speed", d.speedUnit), pressureUnit = m.enum("pressure", d.pressureUnit), tempUnit = m.enum("temp", d.tempUnit),
                 source = m.enum("source", d.source),
                 // a file from before lastObd: a driver with an adapter chosen goes back to Bluetooth, not to the default Wi-Fi
@@ -265,7 +246,7 @@ data class Settings(
                 megRoutines = m.bool("routines", d.megRoutines),
                 megChat = m.bool("chat", d.megChat),
                 megVoice = m.text("voice", d.megVoice),
-                wakePhrases = WakePhrases.parse(m["wake"]),
+                wakeByVoice = m["wake"] != "",             // older files list the phrases; none was "off", any is now all
                 splitLeft = m["splitL"]?.takeIf { it.isNotBlank() } ?: d.splitLeft,
                 splitRight = m["splitR"]?.takeIf { it.isNotBlank() } ?: d.splitRight,
                 nightLook = NightLook.entries.firstOrNull { it.name == m["nightLook"] } ?: d.nightLook,

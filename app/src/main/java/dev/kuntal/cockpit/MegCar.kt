@@ -17,7 +17,6 @@ import dev.kuntal.cockpit.data.WallClock
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.voice.core.CarFacts
 import dev.kuntal.cockpit.voice.core.FuelFacts
-import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.ServiceLine
 import java.time.LocalDate
 import java.time.ZoneId
@@ -222,7 +221,7 @@ object MegCockpit {
 
     /** Theme, units, wake words, voice and chat, as Settings shows them. */
     fun settings(st: dev.kuntal.cockpit.data.Settings, theme: String): String {
-        val wake = dev.kuntal.cockpit.voice.core.WakePhrase.ALL.filter { it.id in st.wakePhrases }.joinToString(", ") { it.label }.ifEmpty { "none" }
+        val wake = if (st.wakeByVoice) dev.kuntal.cockpit.voice.core.WakePhrase.ALL.joinToString(", ") { it.label } else "off"
         val voice = dev.kuntal.cockpit.voice.core.CloudVoices.of(st.megVoice)?.name ?: "the phone's own voice"
         return "theme $theme; speed in ${dev.kuntal.cockpit.data.Units.label(st.speedUnit)}, temperature in " +
             "${dev.kuntal.cockpit.data.Units.label(st.tempUnit)}, pressure in ${dev.kuntal.cockpit.data.Units.label(st.pressureUnit)}; " +

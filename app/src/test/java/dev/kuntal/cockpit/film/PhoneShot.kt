@@ -7,6 +7,10 @@ import android.graphics.Canvas
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.kuntal.cockpit.MainActivity
+import dev.kuntal.cockpit.data.ThemeId
+import dev.kuntal.cockpit.SettingsStore
+import dev.kuntal.cockpit.ui.screens.ThemeChoices
+import dev.kuntal.cockpit.ui.theme.OwnPictures
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,16 +36,22 @@ class PhoneShot {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
-        for (screen in System.getProperty("phoneShotScreens")?.split(",") ?: listOf("Home", "Drive", "Media")) {
+        for (shot in System.getProperty("phoneShotScreens")?.split(",") ?: listOf("Home", "Drive", "Media")) {
+            // "Settings:meg@NightPost+lite": the page, the look and Cockpit Lite (or +pic: own pictures), each optional
+            val screen = shot.substringBefore('@')
+            val look = shot.substringAfter('@', ThemeId.DEFAULT.id)
+            if (look.endsWith("+pic")) dev.kuntal.cockpit.ui.theme.PictureSlot.entries.forEach { OwnPictures.put(app, it, sunset(app)) }
+            SettingsStore.get(app).update { it.copy(theme = ThemeId(look.substringBefore('+')), carData = !look.endsWith("+lite")) }
             dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
             dev.kuntal.cockpit.testing.FreshViewModels.reset()   // and no ViewModel built on an earlier test's Application
             val c = Robolectric.buildActivity(MainActivity::class.java, Intent(app, MainActivity::class.java).putExtra("screen", screen.substringBefore(':')).putExtra("page", screen.substringAfter(':', ""))).setup()
-            shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS)
+            shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+            repeat(4) { Thread.sleep(200); shadowOf(Looper.getMainLooper()).idleFor(250, TimeUnit.MILLISECONDS) }   // drawings are decoded on a real thread
             val v = c.get().window.decorView
             val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
             v.draw(Canvas(b))
             File(dir).mkdirs()
-            File(dir, "${screen.replace(':', '-')}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(dir, "${shot.replace(':', '-')}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
             println("shot: $screen ${v.width}x${v.height}")
             c.pause().stop().destroy()
         }
@@ -56,16 +66,28 @@ class PhoneShot {
         val c = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup()
         val car = androidx.compose.runtime.mutableStateOf(dev.kuntal.cockpit.data.VehicleUiState())
         c.get().setContent {
-            dev.kuntal.cockpit.ui.theme.DesignCanvas {
+            dev.kuntal.cockpit.ui.theme.DesignCanvas(ThemeChoices.resolve(ThemeId(System.getProperty("phoneShotTheme") ?: ThemeId.DEFAULT.id)).palette) {
                 dev.kuntal.cockpit.ui.screens.HomeScreen(car, dev.kuntal.cockpit.data.HomeContent.DEMO, {})
             }
         }
-        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+        repeat(4) { Thread.sleep(200); shadowOf(Looper.getMainLooper()).idleFor(250, TimeUnit.MILLISECONDS) }
         val v = c.get().window.decorView
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(b))
         File(dir).mkdirs()
         File(dir, "Playing.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         c.pause().stop().destroy()
+    }
+
+    /** A made-up picture for the own-picture slots. */
+    private fun sunset(app: android.app.Application): android.net.Uri {
+        val b = Bitmap.createBitmap(1600, 900, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val paint = android.graphics.Paint()
+        paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, 900f, 0xFF27408B.toInt(), 0xFFFF8C42.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        c.drawPaint(paint)
+        paint.shader = null; paint.color = 0xFFFFE08A.toInt()
+        c.drawCircle(800f, 520f, 160f, paint)
+        return File(app.cacheDir, "sunset.png").also { f -> f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }.let(android.net.Uri::fromFile)
     }
 }
