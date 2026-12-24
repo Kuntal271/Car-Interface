@@ -106,6 +106,8 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
     }
 
     fun other(change: OtherApp) {
+        // A change that arrives after the focus was given back is about nothing of ours, and no Gain would ever follow it.
+        if (!holding && (change == OtherApp.Duck || change == OtherApp.Pause)) return
         when (change) {
             OtherApp.Gain -> gained()
             OtherApp.Duck -> if (!ducked) { ducked = true; onDuck(true) }
@@ -159,6 +161,7 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
     private fun release() {
         if (!holding) return
         holding = false
+        paused = false                                         // with the focus goes the Gain that would end the pause: it muted her for good
         focus.abandon()
         if (ducked) { ducked = false; onDuck(false) }
     }

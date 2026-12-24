@@ -126,6 +126,28 @@ class AudioArbiterTest {
         assertEquals("play answer", log.last())
     }
 
+    /** It silenced her, and every turn prompt, until the app was started again. */
+    @Test fun `an interruption just after she stopped talking does not silence the next words`() {
+        val s1 = part("answer")
+        a.say(s1); a.done(s1)
+        a.other(OtherApp.Pause)                            // in the moment the focus is still held
+        clock.advance(AudioArbiter.LINGER_MS)
+        assertFalse(a.holds)
+        val next = part("next answer")
+        a.say(next)
+        assertEquals("play next answer", log.last())
+        a.done(next)
+        a.say(part("turn left now", Voice.Nav, urgent = true))
+        assertEquals("play turn left now", log.last())
+    }
+
+    @Test fun `an interruption after the focus was given back blocks nothing`() {
+        a.other(OtherApp.Pause); a.other(OtherApp.Duck)
+        assertFalse(a.ducked)
+        a.say(part("answer"))
+        assertEquals(listOf("play answer"), log)
+    }
+
     @Test fun `a phone call stops her, closes the turn, and nothing more is said over the call`() {
         var closed = false
         val s1 = part("half a sentence")
@@ -181,9 +203,17 @@ class AudioArbiterTest {
                 else -> clock.advance(r.nextLong(1_000))
             }
         }
-        a.other(OtherApp.Gain); a.drop(Voice.Meg); a.drop(Voice.Nav)
+        // No Gain to help it along: another app that is done gives one only while the focus is held.
+        if (a.holds) a.other(OtherApp.Gain)
+        a.drop(Voice.Meg); a.drop(Voice.Nav)
         clock.advance(AudioArbiter.LINGER_MS)
         assertNull(a.playing)
+        listOf(part("fresh words"), part("fresh prompt", Voice.Nav)).forEach {
+            a.say(it)
+            assertTrue(log.last(), log.last().startsWith("play fresh"))
+            a.done(it)
+        }
+        clock.advance(AudioArbiter.LINGER_MS)
         assertFalse("focus is given back when both are quiet", a.holds)
     }
 }
