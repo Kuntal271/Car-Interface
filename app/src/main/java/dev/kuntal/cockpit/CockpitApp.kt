@@ -509,7 +509,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val palette = remember(settings.theme, nightColours, ownColours) { 
         ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it }
     }
-    DesignCanvas(palette, open = screen == Dest.Home) {
+    DesignCanvas(palette, open = screen == Dest.Home || screen == Dest.Standby) {
         CompositionLocalProvider(LocalSettings provides settings) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); touch[0] = SystemClock.elapsedRealtime() } }

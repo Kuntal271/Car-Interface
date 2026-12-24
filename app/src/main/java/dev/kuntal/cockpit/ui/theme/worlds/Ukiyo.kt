@@ -31,7 +31,7 @@ internal val UkiyoPalette = Palette(
     warn = Color(0xFFF4C534), onWarn = Color(0xFF1C1403),
     hair = Color(0x59 shl 24 or 0x5585B5), hairSoft = Color(0x2E shl 24 or 0x5585B5),
     fordMark = false,
-    skin = Skin("Ukiyo", BlockShape, font = CockpitFonts.Kaisei, wide = true, icons = R.raw.uk_icons, art = UkiyoArt),
+    skin = Skin("Ukiyo", BlockShape, font = CockpitFonts.Kaisei, wide = true, icons = R.raw.uk_icons, art = UkiyoArt, scene = UkiyoScene),
 )
 
 private val UkiyoArt get() = SkinArt(
@@ -46,8 +46,9 @@ private val UkiyoArt get() = SkinArt(
         R.drawable.uk_route, R.drawable.uk_phone, R.drawable.uk_camera,
     ),
     SkinArt.Companion(R.drawable.uk_meg_idle, R.drawable.uk_meg_listen, R.drawable.uk_meg_think, R.drawable.uk_meg_talk),
-    home = SceneArt(SceneLayout.Vista, R.drawable.uk_back, R.drawable.uk_fore),
 )
+
+private val UkiyoScene get() = SceneArt(SceneLayout.Vista, R.drawable.uk_back, R.drawable.uk_fore)
 
 /** Ukiyo: printed from cut blocks. The key block sits a little out of register, tone comes in flat steps, and snow lies on the one main key. */
 internal object BlockShape : SkinShape {

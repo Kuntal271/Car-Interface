@@ -115,20 +115,25 @@ private fun ThemeCard(t: ThemeChoice, on: Boolean, onClick: () -> Unit) {
 private fun ThemeThumb(t: ThemeChoice, modifier: Modifier = Modifier) {
     val c = t.palette
     val art = c.skin?.art
-    val img = art?.let { rememberSmallDrawing(it.figures.wide) }
+    val scene = c.skin?.scene
+    val img = (scene?.back ?: art?.figures?.wide)?.let { rememberSmallDrawing(it) }
+    val hero = scene?.fore?.let { rememberSmallDrawing(it) }
     val behind = c.skin?.backdrop
     val own = ownPicture(PictureSlot.Screen).takeIf { t.id.id == OwnLook.ID }
     Box(modifier.background(c.bg).clipToBounds()) {
         if (behind != null) Box(Modifier.fillMaxSize().drawWithCache { val draw = with(behind) { behind(c) }; onDrawBehind { draw() } })
         Canvas(Modifier.fillMaxSize()) {
             if (own != null) filling(own)
-            else if (art == null) miniDial(c)
+            else if (art == null && scene == null) miniDial(c)
             else if (img != null) {
                 // fills the box; what is cut goes from the top and bottom alike
                 val k = max(size.width / img.width, size.height / img.height)
                 val w = (img.width * k).roundToInt(); val h = (img.height * k).roundToInt()
                 val at = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt())
-                clipRect { drawImage(img, dstOffset = at, dstSize = IntSize(w, h)) }
+                clipRect {
+                    drawImage(img, dstOffset = at, dstSize = IntSize(w, h))
+                    hero?.let { drawImage(it, dstOffset = at, dstSize = IntSize(w, h)) }
+                }
             }
         }
     }

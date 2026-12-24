@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.SceneArt
+import dev.kuntal.cockpit.ui.theme.SceneLayout
 import dev.kuntal.cockpit.ui.theme.Skin
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.SkinShape
@@ -30,7 +32,7 @@ internal val ArcanaPalette = Palette(
     warn = Color(0xFFFFF13A), onWarn = Color(0xFF1C1204),
     hair = Color(0x80 shl 24 or 0xD9AC52), hairSoft = Color(0x42 shl 24 or 0xD9AC52),
     fordMark = false,
-    skin = Skin("Arcana", LibraryShape, font = CockpitFonts.Young, wide = true, icons = R.raw.ar_icons, art = ArcanaArt),
+    skin = Skin("Arcana", LibraryShape, font = CockpitFonts.Young, wide = true, icons = R.raw.ar_icons, art = ArcanaArt, scene = ArcanaScene),
 )
 
 private val ArcanaArt get() = SkinArt(
@@ -46,6 +48,8 @@ private val ArcanaArt get() = SkinArt(
     ),
     SkinArt.Companion(R.drawable.ar_meg_idle, R.drawable.ar_meg_listen, R.drawable.ar_meg_think, R.drawable.ar_meg_talk),
 )
+
+private val ArcanaScene get() = SceneArt(SceneLayout.Halo, R.drawable.ar_back, R.drawable.ar_fore)
 
 /** Arcana: cards are playing cards with a second gilt line inside, keys are books lying with the spine to us, bars are shelves that fill up. */
 internal object LibraryShape : SkinShape {

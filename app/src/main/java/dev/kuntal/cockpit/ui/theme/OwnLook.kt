@@ -20,7 +20,7 @@ import kotlin.math.abs
  */
 object OwnLook {
     const val ID = "Own"
-    internal val skin = Skin("My picture")
+    internal val skin = Skin("My picture", dev.kuntal.cockpit.ui.theme.worlds.Plate)
     private val made = MutableStateFlow(palette(DEFAULT_HUE, SECOND_HUE))
 
     /** The colours of the picture in use; a calm blue until there is one. */

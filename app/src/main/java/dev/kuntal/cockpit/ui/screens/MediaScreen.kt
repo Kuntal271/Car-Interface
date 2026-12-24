@@ -66,6 +66,7 @@ import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.SegSlider
 import dev.kuntal.cockpit.ui.components.StaticLayer
 import dev.kuntal.cockpit.ui.components.TabPills
+import dev.kuntal.cockpit.ui.components.SceneCrop
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.WaitingCard
 import dev.kuntal.cockpit.ui.components.at
@@ -75,6 +76,7 @@ import dev.kuntal.cockpit.ui.components.roundBtn
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.shell.SystemVolume
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
+import dev.kuntal.cockpit.ui.theme.Drawing
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 
 /**
@@ -125,6 +127,14 @@ fun MediaRoute(
     }
 }
 
+/** The look behind an empty card [w] wide: the hero of its full-screen picture, or its second drawing. */
+@Composable
+private fun LookPicture(w: Int) {
+    val skin = LocalPalette.current.skin ?: return
+    if (skin.scene != null) SceneCrop(WIDE_ALPHA, Modifier.at(24, 80).size(w.dp, 696.dp))
+    else skin.art?.let { Drawing(it.figures.wide, Modifier.at(30, 86).size(588.dp, 684.dp), alpha = { WIDE_ALPHA }) }
+}
+
 /** YouTube Music, known by its package (its label differs by language and version). */
 private const val YTM = TaskSpecs.YOUTUBE_MUSIC
 
@@ -152,9 +162,7 @@ private fun Waiting(
         val x = 24 + (w - 280) / 2
         WaitingCard(24, 80, w, 696, ic, title, body) {
             // the look's second picture, dim behind the words
-            LocalPalette.current.skin?.art?.let {
-                dev.kuntal.cockpit.ui.theme.Drawing(it.figures.wide, Modifier.at(30, 86).size(588.dp, 684.dp), alpha = { WIDE_ALPHA })
-            }
+            LookPicture(w)
         }
         // low in the card: the narrower card's text runs to five lines and must never reach the buttons
         PillBtn(x, 636, 280, action, onAction, ic = ic, primary = true)
