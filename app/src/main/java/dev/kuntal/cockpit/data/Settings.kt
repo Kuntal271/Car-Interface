@@ -127,6 +127,13 @@ data class Settings(
         ).forBuild()
     }
 
+    /**
+     * The car itself is made up: the drive replayed, its fault codes, trips, fill-ups and service records. Only with the simulator:
+     * with an adapter chosen the car is real whatever "Demo data" says (it then covers the Canbox, sound and media stand-ins alone).
+     * Derived, never stored: back to the simulator, the demo is as the owner left it.
+     */
+    val madeUpCar: Boolean get() = demoData && source == SourceKind.Simulator
+
     /** What this build can have: without car data the speed is the GPS's and nothing is simulated or made up; with it, never the GPS. */
     private fun forBuild(): Settings = when {
         !carData -> copy(source = SourceKind.Gps, demoData = false, engineStyle = EngineStyle.Off, recordSessions = false)
