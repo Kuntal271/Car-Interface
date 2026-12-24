@@ -201,7 +201,7 @@ object LocalGrammar {
         RX_ON_THE_WAY.matchEntire(s)?.groupValues?.get(1)
             ?.takeIf { it.substringBefore(' ') in VERBS }
 
-    private fun media(s: String): MegCommand? = when {
+    private fun media(s: String): MegCommand? = MorePhrases.parse(s) ?: when {
         s in NEXT -> MegCommand.Media(MediaOp.Next)
         s in PREV -> MegCommand.Media(MediaOp.Prev)
         s in PAUSE -> MegCommand.Media(MediaOp.Pause)

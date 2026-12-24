@@ -49,8 +49,11 @@ class VoiceBreakThreeTest {
         assertTrue("${missed.size} of ${lines.size} not understood:\n" + missed.joinToString("\n") { it[0] }, missed.isEmpty())
     }
 
-    /** The real model answered a Hindi command with Devanagari words, which are cut; the full stop was left, and would be her whole reply. */
-    @Test fun v46_aLoneHindiFullStopIsNotAReply() = assertNull(MegBrain.reply("मैं पीछे जा रही हूँ।"))
+    /** The real model answered a Hindi command with Devanagari words: read out as Hinglish since night M7; a lone full stop is no reply. */
+    @Test fun v46_aLoneHindiFullStopIsNotAReply() {
+        assertNull(MegBrain.reply("।"))
+        assertTrue(MegBrain.reply("मैं पीछे जा रही हूँ।")!!.text.all { it.code < 0x0900 })
+    }
 
     @Test fun v47_wapasGharIsHomeNotAPlaceCalledThat() {
         assertEquals(MegCommand.Navigate("home"), cmd("wapas ghar chalo"))
