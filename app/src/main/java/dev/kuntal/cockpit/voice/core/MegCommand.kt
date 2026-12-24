@@ -147,7 +147,7 @@ sealed interface MegCommand {
     data object Cancel : MegCommand
     // ---- timed reminders (team meg, ReminderTalk.kt) ----
     /** "Remind me in 20 minutes to call Rahul": [time] null when none was said (she asks "When?"); [text] null for "remind me in 20 minutes". */
-    data class SetReminder(val time: ReminderWhen?, val text: String?) : MegCommand
+    data class SetReminder(val time: ReminderWhen?, val text: String?, val day: SaidDay? = null) : MegCommand
     /** "What are my reminders?" */
     data object Reminders : MegCommand
     /** "Cancel the reminder", "cancel the cake one": [which] the driver's words for it, "all", or null. */

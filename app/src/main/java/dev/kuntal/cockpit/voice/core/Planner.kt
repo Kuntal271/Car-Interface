@@ -90,7 +90,7 @@ sealed interface Question {
     /** "Where to?": the answer is a place to navigate to (the split screen's Set destination asks it). */
     data object Destination : Question
     /** "Remind me to call Rahul" with no time: "When?", and the answer is the time. */
-    data class ReminderWhen(val text: String?) : Question
+    data class ReminderWhen(val text: String?, val day: SaidDay? = null) : Question
 
     /** Which of the stops [stops] (place in the row, name) "remove the petrol pump stop" meant ([StopPick]). */
     data class PickStop(val stops: List<Pair<Int, String>>) : Question {

@@ -86,7 +86,7 @@ class ReminderTalkTest {
         assertEquals(listOf(Effect.Remind(at(0, 10, 23), null)), inTwenty.effects)
         assertEquals("In 20 minutes, at 12:10 am tomorrow, I'll tell you it's time.", inTwenty.says)
         assertEquals(at(6, 0, 23), ReminderPlan.due(ReminderWhen.At(6), late, zone))
-        assertEquals(at(6, 0, 23) , ReminderPlan.due(ReminderWhen.At(6, tomorrow = true), now, zone))
+        assertEquals(at(6, 0, 23) , ReminderPlan.due(ReminderWhen.At(6, day = ReminderDay(1)), now, zone))
     }
 
     @Test fun otherCommandsStayTheirs() {
