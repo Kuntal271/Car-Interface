@@ -1,13 +1,8 @@
 package dev.kuntal.cockpit.ui.screens
 
-import androidx.compose.foundation.Image
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,29 +22,18 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -60,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.kuntal.cockpit.data.Artwork
 import dev.kuntal.cockpit.data.MediaFmt
 import dev.kuntal.cockpit.data.MediaSearch
 import dev.kuntal.cockpit.data.RecentSearches
@@ -70,10 +53,8 @@ import dev.kuntal.cockpit.data.LibRow
 import dev.kuntal.cockpit.data.LibraryState
 import dev.kuntal.cockpit.data.MediaSource
 import dev.kuntal.cockpit.data.MediaState
-import dev.kuntal.cockpit.data.MusicLibrary
 import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.toggle
-import dev.kuntal.cockpit.ui.components.AlbumArt
 import dev.kuntal.cockpit.ui.components.BaselineRow
 import dev.kuntal.cockpit.ui.components.DemoMark
 import dev.kuntal.cockpit.ui.components.Ic
@@ -89,7 +70,7 @@ import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.WaitingCard
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.roundBtn
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.shell.SystemVolume
@@ -269,14 +250,14 @@ private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
         // format badge
         // the format badge, or "Ad" while the player says an advertisement plays (skips and seeks may be refused then)
         val fmt by remember { derivedStateOf { if (st.value?.ad == true) "Ad" else st.value?.format } }
-        fmt?.let { f -> Row(Modifier.at(360, 162).height(32.dp).pill(border = p.hair).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Txt(f, 18, 22, p.text, weight = FontWeight.SemiBold) } }
+        fmt?.let { f -> Row(Modifier.at(360, 162).height(32.dp).key(border = p.hair).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { Txt(f, 18, 22, p.text, weight = FontWeight.SemiBold) } }
 
         // title block: two-line slot, bottom aligned so the artist always sits right under it
         Box(Modifier.at(360, 194).size(292.dp, 122.dp), contentAlignment = Alignment.BottomStart) {
             val title by remember { derivedStateOf { st.value?.track?.title ?: "Nothing playing" } }
             BasicText(
                 title, Modifier.width(292.dp),
-                style = TextStyle(color = p.text, fontSize = 64.sp, fontFamily = cond, fontWeight = FontWeight.SemiBold, lineHeight = 61.sp, letterSpacing = 0.012.em, platformStyle = PlatformTextStyle(includeFontPadding = false), lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)),
+                style = TextStyle(color = p.text, fontSize = 64.sp, fontFamily = cond, fontWeight = FontWeight.SemiBold, lineHeight = 61.sp, letterSpacing = 0.em, platformStyle = PlatformTextStyle(includeFontPadding = false), lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)),
                 // ellipsis: a long title must say it goes on; the descender of "y" in "City" passing the 61 sp line box is clipped by
                 // nothing (the box is not clipped)
                 softWrap = true, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -410,7 +391,7 @@ private fun SearchPane(history: RecentSearches, onSearch: (String) -> Unit) {
     }
     Box(Modifier.fillMaxSize()) {      // one node: everything below is placed absolutely on the canvas
         Row(
-            Modifier.at(718, 146).size(406.dp, 56.dp).pill(border = p.hair).padding(start = 16.dp),
+            Modifier.at(718, 146).size(406.dp, 56.dp).key(border = p.hair).padding(start = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Ic.Search, 24, p.dim)
@@ -418,7 +399,7 @@ private fun SearchPane(history: RecentSearches, onSearch: (String) -> Unit) {
                 if (query.isEmpty()) Txt("Song, artist or playlist", 21, 26, p.dim)
                 BasicTextField(
                     value = query, onValueChange = { query = it.take(MediaSearch.MAX) }, singleLine = true,
-                    textStyle = TextStyle(color = p.text, fontSize = 21.sp, fontFamily = CockpitFonts.Barlow, fontWeight = FontWeight.Medium),
+                    textStyle = TextStyle(color = p.text, fontSize = 21.sp, fontFamily = CockpitFonts.Sans, fontWeight = FontWeight.Medium),
                     cursorBrush = SolidColor(p.cyan), modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { go(query) }),
@@ -487,8 +468,8 @@ private fun Queue(media: MediaSource, st: State<MediaState?>, counter: Boolean =
             Box(
                 Modifier.size(426.dp, 76.dp).tap { media.select(i) }.then(
                     if (on) Modifier.drawBehind {
-                        drawRoundRect(Brush.horizontalGradient(listOf(p.cyan.copy(alpha = .12f), Color.Transparent)), cornerRadius = CornerRadius(14.dp.toPx()))
-                        drawRoundRect(p.accent, Offset.Zero, Size(4.dp.toPx(), size.height), CornerRadius(2.dp.toPx()))
+                        drawRect(p.s2)
+                        drawRect(p.accent, Offset.Zero, Size(4.dp.toPx(), size.height))
                     } else Modifier,
                 ),
             ) {

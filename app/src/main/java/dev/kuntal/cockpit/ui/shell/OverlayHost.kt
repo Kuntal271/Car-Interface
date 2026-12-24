@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.ui.shell
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.animateFloat
@@ -9,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
@@ -19,22 +20,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.Lane
@@ -53,7 +52,7 @@ import dev.kuntal.cockpit.ui.components.SegSlider
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -62,7 +61,6 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
@@ -298,13 +296,13 @@ private fun Slot(o: Overlay, onDismiss: (Overlay) -> Unit, onAnswer: (Overlay) -
                 Txt(left, 22, 26, p.onWarn, weight = FontWeight.SemiBold)
             }
             // A hint, not a warning: a compact chip under the tach (over its "rpm × 1000" caption), clear of the needle and readouts.
-            is Overlay.ShiftUp -> Box(Modifier.at(144, 620).size(360.dp, 60.dp).background(p.accent, RoundedCornerShape(30.dp)), contentAlignment = Alignment.Center) {
+            is Overlay.ShiftUp -> Box(Modifier.at(144, 620).size(360.dp, 60.dp).background(p.accent, RoundedCornerShape(Radius.Card.dp)), contentAlignment = Alignment.Center) {
                 Txt("Shift up \u00B7 gear ${o.gear}", 34, 40, p.onAccent, family = cond, weight = FontWeight.SemiBold)
             }
             is Overlay.CoolantHigh -> {
                 Dimmer(.5f)
                 Column(
-                    Modifier.at(295, 200).size(690.dp, 400.dp).background(p.warn, RoundedCornerShape(26.dp)).padding(vertical = 28.dp),
+                    Modifier.at(295, 200).size(690.dp, 400.dp).background(p.warn, RoundedCornerShape(Radius.Card.dp)).padding(vertical = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(Ic.Thermo, 52, p.onWarn)
@@ -317,7 +315,7 @@ private fun Slot(o: Overlay, onDismiss: (Overlay) -> Unit, onAnswer: (Overlay) -
                 }
                 // Acknowledge, don't dismiss: the warning becomes a banner until the temperature is back to normal.
                 Box(
-                    Modifier.at(500, 620).size(280.dp, 80.dp).background(p.onWarn, RoundedCornerShape(40.dp)).tap { onDismiss(o) },
+                    Modifier.at(500, 620).size(280.dp, 80.dp).background(p.onWarn, RoundedCornerShape(Radius.Card.dp)).tap { onDismiss(o) },
                     contentAlignment = Alignment.Center,
                 ) { Txt("OK", 32, 38, p.warn, family = cond, weight = FontWeight.Bold) }
             }
@@ -339,7 +337,7 @@ private fun Slot(o: Overlay, onDismiss: (Overlay) -> Unit, onAnswer: (Overlay) -
                     Modifier.at(360, 340).size(560.dp, 108.dp).card(s2 = true).padding(horizontal = 22.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    Box(Modifier.size(65.dp, 60.dp).background(p.accent, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(65.dp, 60.dp).background(p.accent, RoundedCornerShape(Radius.Key.dp)), contentAlignment = Alignment.Center) {
                         Txt("R", 40, 48, p.onAccent, weight = FontWeight.SemiBold)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -365,10 +363,10 @@ private fun Slot(o: Overlay, onDismiss: (Overlay) -> Unit, onAnswer: (Overlay) -
 private fun NoticePill(text: String, onDismiss: () -> Unit) {
     val p = LocalPalette.current
     Box(Modifier.at(24, NOTICE_Y).width(1120.dp), contentAlignment = Alignment.TopCenter) {
-        Box(Modifier.pill(fill = p.bg, border = p.bg).padding(4.dp)) {
+        Box(Modifier.key(fill = p.bg, border = p.bg).padding(4.dp)) {
             Row(
                 Modifier.heightIn(min = (NOTICE_H - 8).dp).widthIn(min = 360.dp, max = NOTICE_MAX_W.dp)
-                    .pill(fill = p.s3, border = p.sky.copy(alpha = .55f)).tap(onDismiss).padding(horizontal = 28.dp, vertical = 8.dp),
+                    .key(fill = p.s3, border = p.sky.copy(alpha = .55f)).tap(onDismiss).padding(horizontal = 28.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) { Txt(text, 20, 24, p.text, weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 2) }
         }
@@ -412,7 +410,7 @@ private fun SafetyBanner(ic: Ic, title: String, detail: String, pulse: Boolean) 
     // 76 high, ending at y 140: clear of the Speed card's digits and gear, the one number a driver needs while a door is open.
     // It has no action, so a tap on it does nothing (it used to fall through to whatever was underneath).
     Row(
-        Modifier.at(24, 64).size(1120.dp, 76.dp).background(p.warn, RoundedCornerShape(22.dp)).tap {}.padding(horizontal = 22.dp),
+        Modifier.at(24, 64).size(1120.dp, 76.dp).background(p.warn, RoundedCornerShape(Radius.Card.dp)).tap {}.padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Box(Modifier.graphicsLayer { alpha = a?.value ?: 1f }) { Icon(ic, 40, p.onWarn) }      // the banner stays solid; only the icon blinks
@@ -424,7 +422,7 @@ private fun SafetyBanner(ic: Ic, title: String, detail: String, pulse: Boolean) 
 @Composable
 private fun Banner(y: Int, h: Int, ic: Ic, onTap: () -> Unit, content: @Composable () -> Unit) {
     val p = LocalPalette.current
-    Box(Modifier.at(24, y).size(1120.dp, h.dp).background(p.warn, RoundedCornerShape(24.dp)).tap(onTap))
+    Box(Modifier.at(24, y).size(1120.dp, h.dp).background(p.warn, RoundedCornerShape(Radius.Card.dp)).tap(onTap))
     Icon(ic, 36, p.onWarn, Modifier.at(46, y + 16))
     dev.kuntal.cockpit.ui.components.BaselineRow(102, y + 48) { content() }
 }

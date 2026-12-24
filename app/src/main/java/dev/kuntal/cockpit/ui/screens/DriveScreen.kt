@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +24,7 @@ import dev.kuntal.cockpit.data.PressureUnit
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.Units
 import dev.kuntal.cockpit.data.VehicleUiState
+import dev.kuntal.cockpit.ui.components.BaselineRow
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.LiveTxt
@@ -36,7 +37,6 @@ import dev.kuntal.cockpit.ui.components.ValueUnit
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.baselineAt
 import dev.kuntal.cockpit.ui.components.card
-import dev.kuntal.cockpit.ui.components.pill
 import dev.kuntal.cockpit.ui.components.smoothed
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -62,35 +62,34 @@ fun DriveScreen(s: State<VehicleUiState>) {
     // Stacking order is unchanged (furniture under values), so the pixels are identical.
     Box(Modifier.fillMaxSize()) {
         StaticLayer {
-            Txt("Shift ${Fmt.grouped(st.shiftRpm)} rpm", 19, 21, p.dim, Modifier.at(1013, 70))
+            Txt("Shift ${Fmt.grouped(st.shiftRpm)}", 21, 25, p.dim, Modifier.at(1020, 68).width(100.dp), align = TextAlign.End)
             TachFace(Modifier.at(24, 96).size(600.dp), maxRpm = st.tachMaxRpm.toFloat(), redRpm = st.redlineRpm.toFloat())
-            Txt(Units.label(u), 22, 26, p.dim, Modifier.at(30, 460).width(594.dp), cond, FontWeight.Medium, TextAlign.Center)
-            Box(Modifier.at(652, 100).size(492.dp, 262.dp).card())
+            Txt(Units.label(u), 26, 30, p.dim, Modifier.at(24, 462).width(600.dp), cond, FontWeight.Medium, TextAlign.Center)
+            Rule(676, 352, 444); Rule(676, 518, 444); Rule(48, 696, 1072)      // hairlines, no cards: the readings lie on the background
             IconLabel(676, 121, Ic.Bolt, "Boost")
             BoostScale(pu)
             TileFrame(652, 374, Ic.Thermo, "Coolant")
             TileFrame(904, 374, Ic.Fan, "Intake air")
             TileFrame(652, 536, Ic.Gauge, "Throttle")
             TileFrame(904, 536, Ic.Fuel, "Fuel")
-            Box(Modifier.at(24, 698).size(1120.dp, 78.dp).card(fillAlpha = .55f, flat = true))
-            Txt("Trip A", 19, 21, p.dim, Modifier.at(46, 704))
-            Txt("Average", 19, 21, p.dim, Modifier.at(270, 704))
-            Txt("Top speed", 19, 21, p.dim, Modifier.at(494, 704))
-            Txt("0\u2013100 km/h best", 19, 21, p.dim, Modifier.at(719, 704))
-            Txt("Engine load", 19, 21, p.dim, Modifier.at(943, 704))
+            Txt("Trip A", 21, 25, p.dim, Modifier.at(48, 704))
+            Txt("Average", 21, 25, p.dim, Modifier.at(270, 704))
+            Txt("Top speed", 21, 25, p.dim, Modifier.at(494, 704))
+            Txt("0\u2013100 km/h best", 21, 25, p.dim, Modifier.at(719, 704))
+            Txt("Engine load", 21, 25, p.dim, Modifier.at(943, 704))
         }
 
         Layer {
             // shift-light bar (48 segments)
             val shiftLit = remember { derivedStateOf { Fmt.lit(((rpm.value - (st.shiftRpm - 2000)) / 2000f).toDouble().coerceIn(0.0, 1.0), 48) } }
-            SegBar(48, 10.dp, Modifier.at(24, 75).width(977.dp), litCount = { shiftLit.value })
-            TachArc(rpm, Modifier.at(24, 96).size(600.dp), maxRpm = st.tachMaxRpm.toFloat(), redRpm = st.redlineRpm.toFloat())
+            SegBar(48, 6.dp, Modifier.at(48, 78).width(960.dp), litCount = { shiftLit.value })
+            TachArc(rpm, Modifier.at(24, 96).size(600.dp), maxRpm = st.tachMaxRpm.toFloat())
         }
 
         Layer {
             val segs = remember { derivedStateOf { BoostBar.segments(boostBar.value.toDouble()) } }       // one evaluation per read, equal segments = no redraw
             SegBar(
-                BoostBar.N, 28.dp, Modifier.at(676, 276).width(444.dp),
+                BoostBar.N, 16.dp, Modifier.at(676, 282).width(444.dp),
                 litFrom = { segs.value.litFrom }, litCount = { segs.value.litCount },
                 vacuumFrom = { segs.value.vacFrom }, vacuumCount = { segs.value.vacCount },
             )
@@ -98,24 +97,17 @@ fun DriveScreen(s: State<VehicleUiState>) {
 
         Layer {
             SpeedNumerals(s, u)
-            Row(
-                Modifier.at(248, 566).size(151.dp, 40.dp).pill(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Txt("Gear", 20, 24, p.text, weight = FontWeight.SemiBold)
-                LiveTxt({ Fmt.gear(s.value.gear) }, 26, 31, p.text, weight = FontWeight.SemiBold)
-                // "est." qualifies a gear; with no gear (stopped, clutch in) the pill reads just "Gear –"
+            BaselineRow(324, 594, gap = 10, center = true) {
+                Txt("Gear", 24, 28, p.dim)
+                // "est." qualifies a gear; with no gear (stopped, clutch in) it reads just "Gear –"
+                LiveTxt({ Fmt.gear(s.value.gear) }, 48, 48, p.text, family = cond, weight = FontWeight.Medium)
                 val known by remember { derivedStateOf { s.value.gear != null } }
-                if (known) Txt("\u00B7 est.", 20, 24, p.text, weight = FontWeight.SemiBold)
+                if (known) Txt("est.", 21, 25, p.dim)
             }
-
-            Row(
-                Modifier.at(968, 120).size(152.dp, 32.dp).pill(border = p.cyan.copy(alpha = .5f)),
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Txt("Peak", 18, 22, p.cyan, weight = FontWeight.SemiBold)
-                LiveTxt({ s.value.trip.peakBoostKpa?.let { Fmt.boost(it, pu) } ?: Fmt.DASH }, 18, 22, p.cyan, weight = FontWeight.SemiBold)
-                Txt(Units.label(pu), 18, 22, p.cyan, weight = FontWeight.SemiBold)
+            BaselineRow(1120, 140, gap = 6, alignEnd = true) {
+                Txt("Peak", 22, 26, p.dim)
+                LiveTxt({ s.value.trip.peakBoostKpa?.let { Fmt.boost(it, pu) } ?: Fmt.DASH }, 24, 28, p.text, family = cond)
+                Txt(Units.label(pu), 22, 26, p.dim, family = cond)
             }
             BoostValue(s, pu)
 
@@ -128,7 +120,7 @@ fun DriveScreen(s: State<VehicleUiState>) {
             TileLive(904, 536, "%", { Fmt.whole(s.value.sample?.fuelPct) }) { Fmt.lit(Fmt.fraction(s.value.sample?.fuelPct, 0.0, 100.0), 20) }
 
             // trip strip
-            TripValue(46, if (u == SpeedUnit.KMH) "km" else "mi", { Fmt.distance(s.value.trip.distanceKm, u) })
+            TripValue(48, if (u == SpeedUnit.KMH) "km" else "mi", { Fmt.distance(s.value.trip.distanceKm, u) })
             TripValue(270, Units.label(u), { Fmt.speed(s.value.trip.avgKmh, u) })
             TripValue(494, Units.label(u), { Fmt.speed(s.value.trip.topKmh, u) })
             val best by remember { derivedStateOf { s.value.trip.zeroTo100Best != null } }      // no run yet: a plain dash, no unit, no accent
@@ -145,11 +137,11 @@ private fun BoostValue(s: State<VehicleUiState>, pu: PressureUnit) {
     val cond = CockpitFonts.Condensed
     val noBoost by remember { derivedStateOf { s.value.sample?.boostKpa == null } }
     ValueUnit(
-        676, 261,
+        676, 262,
         value = {
             LiveTxt(
                 { s.value.sample?.boostKpa?.let { Fmt.boost(it, pu) } ?: Fmt.DASH }, if (noBoost) 56 else 120, if (noBoost) 56 else 120,
-                if (noBoost) p.dim else p.text, family = cond, weight = FontWeight.SemiBold, letterSpacing = 0.sp, tnum = true,
+                if (noBoost) p.dim else p.text, family = cond, weight = FontWeight.Medium, letterSpacing = 0.sp, tnum = true,
             )
         },
         unit = { if (!noBoost) Txt(Units.label(pu), 23, 28, p.dim, family = cond) },
@@ -169,7 +161,7 @@ private fun SpeedNumerals(s: State<VehicleUiState>, u: SpeedUnit) {
     val size = when { none -> 96; text.length >= 3 -> 176; else -> 236 }
     Txt(
         text, size, size, if (none) p.dim else p.text, Modifier.width(600.dp).baselineAt(24, 446),
-        CockpitFonts.Condensed, FontWeight.SemiBold, TextAlign.Center, letterSpacing = 0.sp, tnum = true,
+        CockpitFonts.Condensed, FontWeight.Medium, TextAlign.Center, letterSpacing = 0.sp, tnum = true,
     )
 }
 
@@ -184,8 +176,8 @@ private fun Layer(content: @Composable () -> Unit) {
 private fun IconLabel(x: Int, y: Int, ic: Ic, text: String) {
     val p = LocalPalette.current
     Row(Modifier.at(x, y), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(ic, 22, p.dim)
-        Txt(text, 19, 26, p.dim)
+        Icon(ic, 24, p.dim)
+        Txt(text, 22, 26, p.dim)
     }
 }
 
@@ -195,16 +187,15 @@ private fun BoostScale(pu: PressureUnit) {
     val w = 444; val x0 = 676
     fun cx(bar: Double) = x0 + ((bar - BoostBar.MIN_BAR) / (BoostBar.MAX_BAR - BoostBar.MIN_BAR) * w).toInt()
     fun tick(bar: Double) = Fmt.boostTick(bar * 100.0, pu)            // labels follow the chosen pressure unit, positions stay on the bar scale
-    Txt(tick(-1.0), 18, 22, p.dim, Modifier.at(x0, 310))
-    Txt(tick(0.0), 18, 22, p.dim, Modifier.at(cx(0.0) - 5, 310))
-    for (b in listOf(0.5, 1.0)) Txt(tick(b), 18, 22, p.dim, Modifier.at(cx(b) - 16, 310))
-    Txt(tick(1.5), 18, 22, p.dim, Modifier.width(60.dp).at(x0 + w - 60, 310), align = TextAlign.End)
+    Txt(tick(-1.0), 20, 24, p.dim, Modifier.at(x0, 306))
+    Txt(tick(0.0), 20, 24, p.dim, Modifier.at(cx(0.0) - 5, 306))
+    for (b in listOf(0.5, 1.0)) Txt(tick(b), 20, 24, p.dim, Modifier.at(cx(b) - 16, 306))
+    Txt(tick(1.5), 20, 24, p.dim, Modifier.width(60.dp).at(x0 + w - 60, 306), align = TextAlign.End)
 }
 
 @Composable
 private fun TileFrame(x: Int, y: Int, ic: Ic, label: String) {
-    Box(Modifier.at(x, y).size(240.dp, 150.dp).card())
-    IconLabel(x + 24, y + 18, ic, label)
+    IconLabel(x + 24, y + 6, ic, label)
 }
 
 @Composable
@@ -212,11 +203,11 @@ private fun TileLive(x: Int, y: Int, unit: String, value: () -> String, hot: () 
     val p = LocalPalette.current
     val warn by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf(hot) }   // stays amber after the alert is acknowledged
     ValueUnit(
-        x + 24, y + 105,
-        value = { LiveTxt(value, 64, 64, if (warn) p.warn else p.text, family = CockpitFonts.Condensed, weight = FontWeight.Bold, tnum = true) },
+        x + 24, y + 98,
+        value = { LiveTxt(value, 64, 64, if (warn) p.warn else p.text, family = CockpitFonts.Condensed, weight = FontWeight.Medium, tnum = true) },
         unit = { Txt(unit, 23, 28, p.dim, family = CockpitFonts.Condensed) },
     )
-    SegBar(20, 14.dp, Modifier.at(x + 24, y + 116).width(192.dp), litCount = lit)
+    SegBar(20, 8.dp, Modifier.at(x + 24, y + 116).width(192.dp), litCount = lit)
 }
 
 @Composable
@@ -224,7 +215,7 @@ private fun TripValue(x: Int, unit: String, value: () -> String, accent: Boolean
     val p = LocalPalette.current
     ValueUnit(
         x, 765,
-        value = { LiveTxt(value, 40, 40, if (accent) p.cyan else p.text, family = CockpitFonts.Condensed, weight = FontWeight.Bold, tnum = true) },
+        value = { LiveTxt(value, 40, 40, if (accent) p.cyan else p.text, family = CockpitFonts.Condensed, weight = FontWeight.Medium, tnum = true) },
         unit = { Txt(unit, 23, 28, p.dim, family = CockpitFonts.Condensed) },
     )
 }

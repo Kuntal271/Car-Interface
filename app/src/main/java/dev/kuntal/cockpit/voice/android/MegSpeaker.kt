@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import dev.kuntal.cockpit.voice.core.CloudVoice
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Mood
 import dev.kuntal.cockpit.voice.core.SpeakQueue
@@ -13,13 +14,13 @@ import dev.kuntal.cockpit.voice.core.SpokenForm
 import java.util.Locale
 
 /**
- * Meg's V0 voice: the unit's own TextToSpeech (the offline fallback of docs/VOICE.md 3.6a; V1 puts Eleven v4 Turbo in front of it).
+ * Meg's V0 voice: the unit's own TextToSpeech (the offline fallback of docs/VOICE.md 3.6a), with a cloud voice in front of it ([CloudSpeech]).
  * Music ducks under her and comes back after. [onDone] runs on a binder thread: hop to the main thread before touching UI state.
  */
 class MegSpeaker(
     private val ctx: Context,
     /** The key and voice to speak with now, or null for the phone's voice ([MegVoiceChoice.cloudVoice]). */
-    private val cloudVoice: () -> Pair<String, String>? = { null },
+    private val cloudVoice: () -> Pair<String, CloudVoice>? = { null },
     /** Main thread, after each reply the cloud voice was asked for: null when it spoke, else why not (the phone's voice said it). */
     private val onCloud: (String?) -> Unit = {},
 ) : Mouth {
@@ -35,7 +36,7 @@ class MegSpeaker(
     private var part: dev.kuntal.cockpit.data.AudioArbiter.Part? = null     // main thread: the sentence the arbiter plays for her
     private var duck = false
     @Volatile private var pending: (() -> Unit)? = null
-    /** The ElevenLabs voice, when Settings > Meg picked one and a key is stored; the phone's voice otherwise or when it fails. */
+    /** The online voice, when Settings > Meg picked one and the build has the key; the phone's voice otherwise or when it fails. */
     private val cloud = CloudSpeech(attrs)
     private var cloudTurn: Any? = null           // main thread: the reply the cloud voice is saying, so a late callback of an old one is ignored
     private class Utterance(val text: String, val lang: Lang, val onDone: () -> Unit)
@@ -90,13 +91,13 @@ class MegSpeaker(
         prepare()
         if (text.isBlank()) { onDone(); return }
         val u = Utterance(SpokenForm.of(text), lang, onDone)
-        val (key, voiceId) = cloudVoice() ?: return queue.request(u, ::speakNow)
+        val (key, voice) = cloudVoice() ?: return queue.request(u, ::speakNow)
         pending = onDone
-        val tagged = (mood ?: Mood.of(text)).tagged(u.text)
+        val say = CloudSpeech.Say(u.text, voice, mood ?: Mood.of(text))
         fun cloudSay() {
             val turn = Any().also { cloudTurn = it }
             cloud.speak(
-                key, voiceId, tagged,
+                key, say,
                 onDone = { main.post { onCloud(null); if (cloudTurn === turn) { cloudTurn = null; finish() } } },
                 onFail = { why ->
                     main.post {
@@ -125,8 +126,8 @@ class MegSpeaker(
     /** The next sentence of a streamed reply: the cloud voice fetches its audio while this one plays. */
     override fun prefetch(text: String, lang: Lang, mood: Mood?) {
         if (text.isBlank()) return
-        val (key, voiceId) = cloudVoice() ?: return
-        cloud.prefetch(key, voiceId, (mood ?: Mood.of(text)).tagged(SpokenForm.of(text)))
+        val (key, voice) = cloudVoice() ?: return
+        cloud.prefetch(key, CloudSpeech.Say(SpokenForm.of(text), voice, mood ?: Mood.of(text)))
     }
 
     private fun speakNow(u: Utterance) {

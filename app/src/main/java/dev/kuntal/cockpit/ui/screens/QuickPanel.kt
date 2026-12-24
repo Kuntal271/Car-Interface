@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,15 +14,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.data.ShellFrame
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.ui.components.BaselineRow
@@ -111,7 +112,7 @@ fun QuickPanel(
             val (label, ic, state) = t
             val on = state == true
             val x = 542f + step * (i % perRow); val y = 92 + dy + 144 * (i / perRow)
-            val shape = RoundedCornerShape(22.dp)
+            val shape = RoundedCornerShape(Radius.Card.dp)
             // null = no known state (a link to the system page): an outline, so it reads neither as on nor as off
             val look = if (state == null) Modifier.border(2.dp, p.hair, shape) else Modifier.background(if (on) p.accent else p.chip)
             Box(

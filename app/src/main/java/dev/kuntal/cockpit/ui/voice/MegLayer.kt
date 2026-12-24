@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.voice
 
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -7,23 +8,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.ui.components.Para
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
@@ -36,7 +33,7 @@ import dev.kuntal.cockpit.voice.core.Option
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Meg on screen (docs/VOICE.md 3.7a, canvas "Meg voice UX"): no button, only what she heard and what she says. A glow line along the
+ * Meg on screen (docs/VOICE.md 3.7a, canvas "Meg voice UX"): no button, only what she heard and what she says. A light line along the
  * bottom edge, captions above it, her mark on the right (both drawn by MegMark.kt), and numbered cards when she asks "which one?". A tap on her caption
  * closes her; only while she offers cards is the screen above dimmed (a tap beside them closes her too).
  * Drawn over the left 1168 px (the dock stays usable). Nothing shows while she is idle.
@@ -66,12 +63,12 @@ private fun MegContent(ui: MegUi, alert: String?, onDismiss: () -> Unit, onPick:
     }
     Box(
         Modifier.at(0, BAND_Y).size(1168.dp, BAND_H.dp)
-            .background(Brush.verticalGradient(0f to p.bg.copy(alpha = 0f), .2f to p.bg.copy(alpha = .94f), 1f to p.bg.copy(alpha = .98f)))
+            .background(p.s1)          // solid: the screen under a see-through band showed through her words
             .pointerInput(Unit) { detectTapGestures { onDismiss() } },          // a tap on her caption closes her
     ) {
         Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, bottom = 34.dp).width(1000.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (alert != null) Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(p.warn).padding(horizontal = 14.dp, vertical = 6.dp),
+                Modifier.clip(RoundedCornerShape(Radius.Tag.dp)).background(p.warn).padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) { Txt(alert, 20, 24, p.onWarn, weight = FontWeight.SemiBold) }
             when (ui) {
@@ -85,8 +82,8 @@ private fun MegContent(ui: MegUi, alert: String?, onDismiss: () -> Unit, onPick:
                 MegUi.Idle -> Unit
             }
         }
-        // The orb and the line are one mark (MegMark.kt): one clock, one level, so they move together. The line's box is taller
-        // than the 4 px line for its glow; the line itself stays 12 px above the bottom edge.
+        // The orb and the line are one mark (MegMark.kt): one clock, one level, so they move together. The line stays
+        // 12 px above the bottom edge.
         val motion = rememberMegMotion(MegLook.of(ui), level = { MegLevel.value })
         MegMark(motion, Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 34.dp).size(80.dp))
         MegLine(motion, Modifier.align(Alignment.BottomStart).padding(start = 24.dp).size(1120.dp, 40.dp))
@@ -104,11 +101,11 @@ private fun Choices(options: List<Option>, onPick: (Int) -> Unit) {
         options.forEachIndexed { i, o ->
             Row(
                 // A tap on a card answers with it, as saying "the second one" does; it no longer falls through and closes her.
-                Modifier.weight(1f).clip(RoundedCornerShape(28.dp)).background(p.s1).border(1.dp, p.hair, RoundedCornerShape(28.dp))
+                Modifier.weight(1f).clip(RoundedCornerShape(Radius.Card.dp)).background(p.s1)
                     .pointerInput(i) { detectTapGestures { onPick(i) } }.padding(28.dp),
                 horizontalArrangement = Arrangement.spacedBy(22.dp),
             ) {
-                Box(Modifier.size(64.dp).clip(CircleShape).background(p.blue), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(64.dp).clip(RoundedCornerShape(Radius.Key.dp)).background(p.s3), contentAlignment = Alignment.Center) {
                     Txt("${i + 1}", 38, 44, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

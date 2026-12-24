@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.components
 
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.interaction.PressInteraction
@@ -19,7 +20,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -27,10 +27,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -51,6 +49,7 @@ import androidx.compose.foundation.layout.absoluteOffset
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.TypeRole
 import dev.kuntal.cockpit.ui.theme.LocalPalette
+import dev.kuntal.cockpit.ui.theme.Radius
 
 /** Place a child at design coordinates (x, y) of its parent box. */
 fun Modifier.at(x: Int, y: Int): Modifier = absoluteOffset(x.dp, y.dp)
@@ -60,10 +59,10 @@ fun Modifier.at(x: Int, y: Int): Modifier = absoluteOffset(x.dp, y.dp)
 fun Txt(
     text: String, size: Int, h: Int, color: Color,
     modifier: Modifier = Modifier,
-    family: FontFamily = CockpitFonts.Barlow,
+    family: FontFamily = CockpitFonts.Sans,
     weight: FontWeight = FontWeight.Medium,
     align: TextAlign = TextAlign.Start,
-    letterSpacing: TextUnit = 0.012.em,       // Ford sets .012em on all text; numerals pass 0
+    letterSpacing: TextUnit = 0.em,
     tnum: Boolean = false,                     // tabular figures for live values (digits keep one width, so numbers do not jitter)
     maxLines: Int = 1,                         // 2 for labels that may wrap (app names); a line that still does not fit ends in "…"
 ) {
@@ -97,8 +96,8 @@ fun Para(
         text = text,
         modifier = modifier.width(width.dp),
         style = TextStyle(
-            color = color, fontSize = size.sp, fontFamily = CockpitFonts.Barlow, fontWeight = weight, lineHeight = h.sp,
-            textAlign = align, letterSpacing = 0.012.em, platformStyle = PlatformTextStyle(includeFontPadding = false),
+            color = color, fontSize = size.sp, fontFamily = CockpitFonts.Sans, fontWeight = weight, lineHeight = h.sp,
+            textAlign = align, letterSpacing = 0.em, platformStyle = PlatformTextStyle(includeFontPadding = false),
             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
         ),
     )
@@ -109,10 +108,10 @@ fun Para(
 fun LiveTxt(
     read: () -> String, size: Int, h: Int, color: Color,
     modifier: Modifier = Modifier,
-    family: FontFamily = CockpitFonts.Barlow,
+    family: FontFamily = CockpitFonts.Sans,
     weight: FontWeight = FontWeight.Medium,
     align: TextAlign = TextAlign.Start,
-    letterSpacing: TextUnit = 0.012.em,
+    letterSpacing: TextUnit = 0.em,
     tnum: Boolean = false,
 ) {
     val r by rememberUpdatedState(read)
@@ -120,40 +119,24 @@ fun LiveTxt(
     Txt(s, size, h, color, modifier, family, weight, align, letterSpacing, tnum)
 }
 
-/** Glass card: Ford-surface fill, soft top sheen, 1 px hairline and a 1 px top highlight. Radius 24. */
+/** A card: one flat surface. No outline, sheen or shadow: the step from the background to it is the edge. */
 @Composable
-fun Modifier.card(fillAlpha: Float = 1f, radius: Dp = 24.dp, flat: Boolean = false, s2: Boolean = false): Modifier {
+fun Modifier.card(fillAlpha: Float = 1f, radius: Dp = Radius.Card.dp, s2: Boolean = false): Modifier {
     val p = LocalPalette.current
-    return drawBehind {
-        val r = CornerRadius(radius.toPx())
-        drawRoundRect((if (s2) p.s2 else p.s1).copy(alpha = fillAlpha), cornerRadius = r)
-        if (!flat) drawRoundRect(
-            Brush.verticalGradient(0f to Color.White.copy(alpha = .06f), .45f to Color.White.copy(alpha = .016f)),
-            cornerRadius = r,
-        )
-        val hw = 1.dp.toPx()
-        drawRoundRect(
-            p.hair, topLeft = Offset(hw / 2, hw / 2), size = Size(size.width - hw, size.height - hw),
-            cornerRadius = CornerRadius(r.x - hw / 2), style = Stroke(hw),
-        )
-        clipRect(top = 0f, bottom = 26.dp.toPx()) {
-            drawRoundRect(
-                Color.White.copy(alpha = .08f), topLeft = Offset(0f, hw), size = Size(size.width, size.height),
-                cornerRadius = r, style = Stroke(hw),
-            )
-        }
-    }
+    return drawBehind { drawRoundRect((if (s2) p.s2 else p.s1).copy(alpha = fillAlpha), cornerRadius = CornerRadius(radius.toPx())) }
 }
 
-/** Fully round glass chip. */
+/** The surface of a key or button: [fill], and an outline only where there is no fill to show its edge (or a [border] is asked for). */
 @Composable
-fun Modifier.pill(fill: Color = Color.Transparent, border: Color? = null): Modifier {
-    val p = LocalPalette.current
+fun Modifier.key(fill: Color = Color.Transparent, border: Color? = null): Modifier {
+    val line = border ?: if (fill == Color.Transparent) LocalPalette.current.hair else Color.Transparent
     return drawBehind {
-        val r = CornerRadius(size.height / 2)
+        val r = CornerRadius(Radius.Key.dp.toPx())
         drawRoundRect(fill, cornerRadius = r)
         val hw = 1.dp.toPx()
-        drawRoundRect(border ?: p.hair, topLeft = Offset(hw / 2, hw / 2), size = Size(size.width - hw, size.height - hw), cornerRadius = CornerRadius(r.x - hw / 2), style = Stroke(hw))
+        if (line != Color.Transparent) {
+            drawRoundRect(line, Offset(hw / 2, hw / 2), Size(size.width - hw, size.height - hw), CornerRadius(r.x - hw / 2), style = Stroke(hw))
+        }
     }
 }
 
@@ -184,37 +167,28 @@ fun ValueUnit(x: Int, baseline: Int, value: @Composable () -> Unit, unit: @Compo
     }
 }
 
-/** Recents / app tile surface: s1 with a soft sheen and a soft hairline, radius 22. */
+/** Recents / app tile surface: the same flat card. */
 @Composable
-fun Modifier.tile(): Modifier {
-    val p = LocalPalette.current
-    return drawBehind {
-        val r = CornerRadius(22.dp.toPx())
-        drawRoundRect(p.s1, cornerRadius = r)
-        drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = .06f), Color.White.copy(alpha = .02f))), cornerRadius = r)
-        val hw = 1.dp.toPx()
-        drawRoundRect(p.hairSoft, topLeft = Offset(hw / 2, hw / 2), size = Size(size.width - hw, size.height - hw), cornerRadius = CornerRadius(r.x - hw / 2), style = Stroke(hw))
-    }
-}
+fun Modifier.tile(): Modifier = card()
 
-/** Transport / action button: round, chip tint with a hairline; the primary one is solid Ford blue. */
+/** Transport / action button: chip tint; the primary one is solid accent. */
 @Composable
 fun Modifier.roundBtn(primary: Boolean = false): Modifier {
     val p = LocalPalette.current
-    return if (primary) pill(fill = p.accent, border = Color.Transparent) else pill(fill = p.chip)
+    return if (primary) key(fill = p.accent) else key(fill = p.chip)
 }
 
 /**
  * Children laid out left to right on one shared baseline at design y = [baseline]. Anchored by their left edge at [x],
- * or by their right edge when [alignEnd] (x is then the right edge). [gap] design px between children.
+ * by their right edge when [alignEnd] (x is then the right edge), or by their middle when [center]. [gap] design px between children.
  */
 @Composable
-fun BaselineRow(x: Int, baseline: Int, gap: Int = 6, alignEnd: Boolean = false, content: @Composable () -> Unit) {
+fun BaselineRow(x: Int, baseline: Int, gap: Int = 6, alignEnd: Boolean = false, center: Boolean = false, content: @Composable () -> Unit) {
     Layout(content, Modifier) { ms, _ ->
         val ps = ms.map { it.measure(Constraints()) }
         val gp = gap.dp.roundToPx()
         val total = ps.sumOf { it.width } + gp * (ps.size - 1)
-        val x0 = if (alignEnd) x.dp.roundToPx() - total else x.dp.roundToPx()
+        val x0 = x.dp.roundToPx() - when { center -> total / 2; alignEnd -> total; else -> 0 }
         layout(total, 0) {
             var cx = x0
             for (pl in ps) { pl.place(cx, baseline.dp.roundToPx() - pl[FirstBaseline]); cx += pl.width + gp }

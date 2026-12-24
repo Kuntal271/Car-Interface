@@ -54,7 +54,7 @@ class SpeechLiveTest {
         var how = "never ended"
         val calls = EarCalls({ partials += it }, { how = "done\t$it"; over.countDown() }, { how = "nothing\t"; over.countDown() }, { how = "missed\t$it"; over.countDown() })
         val t0 = System.nanoTime()
-        CloudEars(ElevenScribe("proxy-injected"), { null }, { OpenMic(PacedMic(file)) }, { it.run() }, { SpeechHints.ALL }).listen(calls)
+        CloudEars(CloudScribe("proxy-injected"), { null }, { OpenMic(PacedMic(file)) }, { it.run() }, { SpeechHints.ALL }).listen(calls)
         over.await(60, TimeUnit.SECONDS)
         val waited = (System.nanoTime() - t0) / 1_000_000 - endMs
         return "${file.path}\t$waited\t$how\t${partials.joinToString(" > ")}"

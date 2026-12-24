@@ -8,17 +8,15 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 
 /**
- * Segmented bar: [n] rounded segments with a 3 dp gap. [litCount] and [litFrom] are read in the draw phase only, so a value
- * change repaints this one canvas and does not recompose anything. Unlit segments are the palette's [dev.kuntal.cockpit.ui.theme.Palette.unlit].
+ * A plain bar that moves in [n] steps. [litCount] and [litFrom] are read in the draw phase only, so a value
+ * change repaints this one canvas and does not recompose anything. The rest of the track is the palette's [dev.kuntal.cockpit.ui.theme.Palette.unlit].
  * For a bar with a zero point (boost), [litFrom] is the first lit index and [vacuumTo] the last vacuum index.
  */
 @Composable
@@ -29,7 +27,7 @@ fun SegBar(
     vacuumFrom: () -> Int = { 0 },
     vacuumCount: () -> Int = { 0 },
     litColor: Color = LocalPalette.current.cyan,
-    vacuumColor: Color = LocalPalette.current.sky,
+    vacuumColor: Color = LocalPalette.current.dim,
 ) {
     val unlit = LocalPalette.current.unlit
     // The four readers are folded into ONE packed Int that the draw lambda reads: a telemetry sample that leaves every segment
@@ -38,20 +36,16 @@ fun SegBar(
     val vf = rememberUpdatedState(vacuumFrom); val vc = rememberUpdatedState(vacuumCount)
     val packed = remember { derivedStateOf { pack(lf.value(), lc.value(), vf.value(), vc.value()) } }
     Canvas(modifier.fillMaxWidth().height(height)) {
-        val gap = 3.dp.toPx()
-        val sw = (size.width - gap * (n - 1)) / n
-        val radius = CornerRadius(3.dp.toPx())
         val k = packed.value
-        val from = k and 0xFF; val lit = (k shr 8) and 0xFF
-        val vFrom = (k shr 16) and 0xFF; val vCount = (k shr 24) and 0xFF
-        for (i in 0 until n) {
-            val c = when {
-                i >= from && i < from + lit -> litColor
-                vCount > 0 && i >= vFrom && i < vFrom + vCount -> vacuumColor
-                else -> unlit
-            }
-            drawRoundRect(c, Offset(i * (sw + gap), 0f), Size(sw, size.height), radius)
+        val step = size.width / n
+        fun part(c: Color, from: Int, count: Int) {
+            val a = from.coerceAtMost(n) * step
+            val b = (from + count).coerceAtMost(n) * step
+            if (b > a) drawRect(c, Offset(a, 0f), Size(b - a, size.height))
         }
+        part(unlit, 0, n)
+        part(vacuumColor, (k shr 16) and 0xFF, (k shr 24) and 0xFF)
+        part(litColor, k and 0xFF, (k shr 8) and 0xFF)
     }
 }
 

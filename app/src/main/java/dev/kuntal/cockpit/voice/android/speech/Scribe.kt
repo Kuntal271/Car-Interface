@@ -1,7 +1,7 @@
 package dev.kuntal.cockpit.voice.android.speech
 
-import dev.kuntal.cockpit.voice.core.ElevenAnswer
-import dev.kuntal.cockpit.voice.core.ElevenCredit
+import dev.kuntal.cockpit.voice.core.CloudAnswer
+import dev.kuntal.cockpit.voice.core.CloudCredit
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -21,8 +21,8 @@ data class Transcript(val text: String, val lastWordMs: Int)
 /** The service will not take this key: asking again does not help. */
 class KeyRefused(message: String) : IOException(message)
 
-/** The account's credits are used up: asking again helps once there are new ones ([ElevenCredit]). */
-class OutOfCredit : IOException(ElevenAnswer.NO_CREDIT)
+/** The account's credits are used up: asking again helps once there are new ones ([CloudCredit]). */
+class OutOfCredit : IOException(CloudAnswer.NO_CREDIT)
 
 /** Speech in, words out. [write] blocks; [cancel] (any thread) makes it fail at once. */
 interface Scribe {
@@ -37,10 +37,10 @@ interface Scribe {
 }
 
 /**
- * ElevenLabs Scribe v3, one request per piece of speech (docs/SPEECH.md has what was measured and why this one). Told that the speech is
- * English with Hindi in it, which is how it writes the English words of a Hinglish sentence in Latin letters.
+ * Microsoft MAI-Transcribe 2.5 through OpenRouter, one request per piece of speech (docs/SPEECH.md has what was measured). It is not
+ * told a language: it writes each one in its own script, and HinglishScript spells the Hindi for the grammar.
  */
-class ElevenScribe(private val key: String, private val url: String = URL_STT) : Scribe {
+class CloudScribe(private val key: String, private val url: String = URL_STT) : Scribe {
     @Volatile private var open: HttpURLConnection? = null
 
     override fun write(wav: ByteArray, hints: List<String>, first: Boolean): Transcript {
@@ -49,14 +49,14 @@ class ElevenScribe(private val key: String, private val url: String = URL_STT) :
         try {
             val body = Form().apply {
                 FIELDS.forEach { (k, v) -> field(k, v) }
-                hints.forEach { field("keyterms", it) }
+                hints.forEach { field("keyterms[]", it) }
                 file(wav)
             }
             c.requestMethod = "POST"
             c.connectTimeout = if (first) FIRST_CONNECT_MS else CONNECT_MS
             c.readTimeout = if (first) FIRST_READ_MS else READ_MS
             c.doOutput = true
-            c.setRequestProperty("xi-api-key", key)
+            c.setRequestProperty("Authorization", "Bearer $key")
             c.setRequestProperty("Content-Type", "multipart/form-data; boundary=${body.boundary}")
             val bytes = body.bytes()
             // No setFixedLengthStreamingMode: with it Java closes a 401 unread, and its body tells a bad key from used-up credits.
@@ -109,10 +109,9 @@ class ElevenScribe(private val key: String, private val url: String = URL_STT) :
     }
 
     companion object {
-        const val URL_STT = "https://api.elevenlabs.io/v1/speech-to-text"
+        const val URL_STT = "https://openrouter.ai/api/v1/audio/transcriptions"
         private val FIELDS = listOf(
-            "model_id" to "scribe_v3", "language_code" to "en", "secondary_language_codes" to "hi",
-            "timestamps_granularity" to "word", "tag_audio_events" to "false",
+            "model" to "microsoft/mai-transcribe-2.5", "response_format" to "verbose_json", "timestamp_granularities[]" to "word",
         )
         private const val FIRST_CONNECT_MS = 1_500
         private const val FIRST_READ_MS = 2_500
@@ -124,9 +123,9 @@ class ElevenScribe(private val key: String, private val url: String = URL_STT) :
 
         private fun refusal(code: Int, c: HttpURLConnection): IOException {
             val body = runCatching { c.errorStream?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull().orEmpty()
-            val why = ElevenAnswer.reason(code, body)
+            val why = CloudAnswer.reason(code, body)
             return when {
-                why == ElevenAnswer.NO_CREDIT -> OutOfCredit()
+                why == CloudAnswer.NO_CREDIT -> OutOfCredit()
                 code in REFUSED -> KeyRefused(why)
                 else -> IOException(why)
             }
@@ -136,7 +135,7 @@ class ElevenScribe(private val key: String, private val url: String = URL_STT) :
         fun parse(json: String): Transcript = try {
             val o = JSONObject(json)
             val words = o.optJSONArray("words")
-            val last = (0 until (words?.length() ?: 0)).mapNotNull { words?.optJSONObject(it) }.lastOrNull { it.optString("type") == "word" }
+            val last = (0 until (words?.length() ?: 0)).mapNotNull { words?.optJSONObject(it) }.lastOrNull()
             Transcript(o.getString("text").trim(), ((last?.optDouble("end", 0.0) ?: 0.0) * MS).toInt())
         } catch (e: JSONException) {
             throw IOException("not a transcript", e)

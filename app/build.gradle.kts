@@ -7,7 +7,7 @@ plugins {
 // Every API key the app uses, from the git-ignored .env at the repository root (template: .env.example) or the environment, compiled
 // in as BuildConfig fields and read through config/ApiKeys.kt. Never committed. A missing key builds as "" and its feature says so.
 // Anyone holding the APK can extract a built-in key: give each key a spending limit (docs/SECURITY.md).
-val apiKeyNames = listOf("OPENROUTER_API_KEY", "ELEVENLABS_API_KEY", "DEEPGRAM_API_KEY")
+val apiKeyNames = listOf("OPENROUTER_API_KEY")
 val dotEnv: Map<String, String> = rootProject.file(".env").takeIf { it.isFile }?.readLines().orEmpty()
     .map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") && "=" in it }
     .associate { it.substringBefore("=").trim() to it.substringAfter("=").trim().removeSurrounding("\"") }
@@ -101,7 +101,7 @@ android {
             it.maxHeapSize = "2g"
             it.systemProperty("cockpit.noCloudEars", "1")      // Meg hears online by default: no test may send sound to the service (BestEars.NO_CLOUD)
             // No test reaches the internet: on a machine with a real .env every reply spoken in a test was paid for from the owner's
-            // ElevenLabs credits. Only the live benches, asked for by name, may. Robolectric still fetches its Android jars.
+            // credits. Only the live benches, asked for by name, may. Robolectric still fetches its Android jars.
             if (listOf("megBench", "megRecord").none { p -> project.hasProperty(p) }) {
                 listOf("http", "https").forEach { s ->
                     it.systemProperty("$s.proxyHost", "127.0.0.1")
@@ -120,6 +120,7 @@ android {
             project.findProperty("perfProbeScreens")?.let { p -> it.systemProperty("perfProbe.screens", p.toString()) }
             project.findProperty("perfProbeJfr")?.let { f -> it.jvmArgs("-XX:StartFlightRecording=filename=$f,settings=profile") }
             project.findProperty("phoneShot")?.let { d -> it.systemProperty("phoneShot", d.toString()) }
+            project.findProperty("phoneShotScreens")?.let { d -> it.systemProperty("phoneShotScreens", d.toString()) }
             project.findProperty("megBench")?.let { d -> it.systemProperty("megBench", d.toString()) }       // MegBenchTest: live chat benchmark
             project.findProperty("megBenchEffort")?.let { e -> it.systemProperty("megBench.effort", e.toString()) }
             project.findProperty("megBenchModel")?.let { m -> it.systemProperty("megBench.model", m.toString()) }  // the benches only: another model (backlog 15)

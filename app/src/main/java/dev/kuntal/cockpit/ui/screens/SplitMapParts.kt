@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.infiniteRepeatable
@@ -10,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,12 +21,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -71,7 +70,7 @@ import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -213,7 +212,7 @@ private fun SearchField(query: String, driving: Boolean, edit: (String) -> Unit,
         if (driving) { keyboard?.hide(); focusManager.clearFocus() } else runCatching { focus.requestFocus() }
     }
     Row(
-        Modifier.at(20, 20).size((CARD_W - 40 - BTN - 12).dp, 64.dp).pill(fill = if (driving) p.s1 else p.s2, border = p.hair)
+        Modifier.at(20, 20).size((CARD_W - 40 - BTN - 12).dp, 64.dp).key(fill = if (driving) p.s1 else p.s2, border = p.hair)
             .padding(start = 20.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -222,7 +221,7 @@ private fun SearchField(query: String, driving: Boolean, edit: (String) -> Unit,
             if (query.isEmpty()) Txt(if (driving) "Pull over to type" else "Search a place or address", 22, 28, p.dim, maxLines = 1)
             BasicTextField(
                 value = query, onValueChange = { edit(it.take(MAX_QUERY)) }, singleLine = true, readOnly = driving,
-                textStyle = TextStyle(color = p.text, fontSize = 22.sp, fontFamily = CockpitFonts.Barlow, fontWeight = FontWeight.Medium),
+                textStyle = TextStyle(color = p.text, fontSize = 22.sp, fontFamily = CockpitFonts.Sans, fontWeight = FontWeight.Medium),
                 cursorBrush = SolidColor(p.cyan), modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { go() }),
@@ -230,7 +229,7 @@ private fun SearchField(query: String, driving: Boolean, edit: (String) -> Unit,
         }
         if (query.isNotEmpty() && !driving) {
             Box(Modifier.size(48.dp).tap(clear), contentAlignment = Alignment.Center) { Icon(Ic.Close, 20, p.dim) }
-            Box(Modifier.size(112.dp, BTN.dp).pill(fill = p.accent).tap(::go), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(112.dp, BTN.dp).key(fill = p.accent).tap(::go), contentAlignment = Alignment.Center) {
                 Txt("Search", 20, 24, p.onAccent, weight = FontWeight.SemiBold)
             }
         }
@@ -241,7 +240,7 @@ private fun SearchField(query: String, driving: Boolean, edit: (String) -> Unit,
 private fun RoundClose(label: String, onTap: () -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     Box(
-        modifier.size(BTN.dp).pill(fill = p.sky.copy(alpha = .14f), border = p.hair).tap(onTap).semantics { contentDescription = label },
+        modifier.size(BTN.dp).key(fill = p.sky.copy(alpha = .14f), border = p.hair).tap(onTap).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Icon(Ic.Close, 24, p.text) }
 }
@@ -251,7 +250,7 @@ private fun RoundClose(label: String, onTap: () -> Unit, modifier: Modifier = Mo
 private fun AskMegRow(askDestination: () -> Unit) {
     val p = LocalPalette.current
     Row(
-        Modifier.at(20, MEG_Y).size((CARD_W - 40).dp, BTN.dp).pill(fill = p.accent.copy(alpha = .16f), border = p.accent.copy(alpha = .4f))
+        Modifier.at(20, MEG_Y).size((CARD_W - 40).dp, BTN.dp).key(fill = p.accent.copy(alpha = .16f), border = p.accent.copy(alpha = .4f))
             .tap(askDestination).padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -279,7 +278,7 @@ private fun SavedRow(saved: SavedPlaces, go: (Destination) -> Unit, set: (SavedK
 private fun SavedPill(kind: SavedKind, place: Destination, x: Int, onTap: () -> Unit) {
     val p = LocalPalette.current
     Row(
-        Modifier.at(x, SAVED_Y).size((HALF_W - EDIT_W - 8).dp, BTN.dp).pill(fill = p.s2, border = p.hair)
+        Modifier.at(x, SAVED_Y).size((HALF_W - EDIT_W - 8).dp, BTN.dp).key(fill = p.s2, border = p.hair)
             .tap(enabled = true, label = "Drive to ${kind.label}", onClick = onTap).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -332,7 +331,7 @@ fun LaneRow(spot: LaneSpot, y: Int, modifier: Modifier = Modifier) {
         spot.lanes.forEach { lane ->
             val ink = if (lane.take) p.text else p.dim.copy(alpha = .45f)
             Box(
-                Modifier.size(LANE_W.dp, LANE_W.dp).pill(fill = if (lane.take) p.s3 else p.s1, border = p.hair)
+                Modifier.size(LANE_W.dp, LANE_W.dp).key(fill = if (lane.take) p.s3 else p.s1, border = p.hair)
                     .semantics { contentDescription = (if (lane.take) "Lane: " else "Other lane: ") + lane.arrows.joinToString(" or ") },
                 contentAlignment = Alignment.Center,
             ) {
@@ -414,7 +413,7 @@ private fun PlaceList(places: List<Destination>, fix: GeoFix?, y: Int, ic: Ic, p
     val miles = LocalSettings.current.speedUnit == SpeedUnit.MPH
     val rowW = CARD_W - 40
     places.take(MAX_ROWS).forEachIndexed { i, d ->
-        Box(Modifier.at(20, y + i * ROW_PITCH).size(rowW.dp, ROW_H.dp).card(radius = 16.dp, s2 = true).tap { pick(d) }) {
+        Box(Modifier.at(20, y + i * ROW_PITCH).size(rowW.dp, ROW_H.dp).card(radius = 6.dp, s2 = true).tap { pick(d) }) {
             Icon(ic, 24, p.cyan, Modifier.at(20, 24))
             val textW = rowW - 64 - 120
             Txt(d.name, 21, 26, p.text, Modifier.at(64, 12).width(textW.dp), weight = FontWeight.SemiBold, maxLines = 1)
@@ -441,10 +440,10 @@ fun StopChips(stops: List<Destination>, remove: (Int) -> Unit, bottom: Int, modi
     stops.forEachIndexed { i, d ->
         val y = bottom - BTN - (stops.size - 1 - i) * (BTN + STOP_GAP)
         Row(
-            modifier.at(16, y).size(STOP_W.dp, BTN.dp).pill(fill = p.s1, border = p.hair).padding(start = 12.dp),
+            modifier.at(16, y).size(STOP_W.dp, BTN.dp).key(fill = p.s1, border = p.hair).padding(start = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(28.dp).pill(fill = p.sky.copy(alpha = .22f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(28.dp).key(fill = p.sky.copy(alpha = .22f)), contentAlignment = Alignment.Center) {
                 Txt("${i + 1}", 17, 20, p.text, weight = FontWeight.SemiBold)
             }
             // the place's own name, not its address: "Bharat Petroleum, 100 Feet Road, Indiranagar" was cut to "Bharat Petroleum, 10…"

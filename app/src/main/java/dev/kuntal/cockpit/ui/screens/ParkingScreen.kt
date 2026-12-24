@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -13,27 +15,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.DebugHooks
 import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.Fmt
@@ -42,7 +41,6 @@ import dev.kuntal.cockpit.ui.components.BaselineRow
 import dev.kuntal.cockpit.ui.components.DemoMark
 import dev.kuntal.cockpit.ui.components.OptionChip
 import dev.kuntal.cockpit.ui.components.Ic
-import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.StaticLayer
 import dev.kuntal.cockpit.ui.components.TabPills
@@ -54,7 +52,7 @@ import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.baselineAt
 import dev.kuntal.cockpit.ui.components.card
 import dev.kuntal.cockpit.ui.components.drawCarTop
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.rememberCarArt
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -88,10 +86,10 @@ fun ParkingScreen(radar: State<Radar?>, reverse: State<Boolean>, onExit: () -> U
         StaticLayer {
             Box(Modifier.at(24, 80).size(850.dp, 696.dp).card())
             Canvas(Modifier.at(25, 81).size(848.dp, 694.dp)) {
-                val r = 24.dp.toPx()
+                val r = Radius.Card.dp.toPx()
                 val clip = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, CornerRadius(r))) }
                 clipPath(clip) {
-                    drawRect(Brush.verticalGradient(0f to p.bgTop, .6f to p.bg, 1f to p.s1))
+                    drawRect(p.bg)
                     val d = 1.dp.toPx(); val step = 22f * d * 1.4142f
                     var x = -size.height
                     while (x < size.width) { drawLine(p.blue.copy(alpha = .10f), Offset(x, 0f), Offset(x + size.height, size.height), 2.8f * d); x += step }
@@ -108,7 +106,7 @@ fun ParkingScreen(radar: State<Radar?>, reverse: State<Boolean>, onExit: () -> U
         Guidelines(guides)
         OptionChip(704, 146, 150, "Guidelines", null, guides, { guides = !guides })
         // live badge (the stand-in says so: this is not a camera image)
-        Row(Modifier.at(44, 98).height(32.dp).pill(fill = p.bg.copy(alpha = .62f), border = p.cyan).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.at(44, 98).height(32.dp).key(fill = p.bg.copy(alpha = .62f), border = p.cyan).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Canvas(Modifier.size(10.dp)) { drawCircle(p.cyan) }
             Txt(if (DebugHooks.snapshot) "Rear camera \u00B7 live" else "Camera view", 18, 22, p.cyan, weight = FontWeight.SemiBold)
         }
@@ -131,20 +129,20 @@ fun ParkingScreen(radar: State<Radar?>, reverse: State<Boolean>, onExit: () -> U
                 Canvas(Modifier.fillMaxSize()) {
                     drawRect(p.warn.copy(alpha = .12f)); drawRect(p.warn, style = Stroke(2.5f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 6.dp.toPx()))))
                 }
-                Row(Modifier.at(15, 14).size(100.dp, 34.dp).pill(fill = p.warn, border = Color.Transparent), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { Txt("Object", 22, 27, p.onWarn, weight = FontWeight.SemiBold) }
+                Row(Modifier.at(15, 14).size(100.dp, 34.dp).key(fill = p.warn, border = Color.Transparent), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { Txt("Object", 22, 27, p.onWarn, weight = FontWeight.SemiBold) }
             }
         }
 
         // right panel
         val rev by remember { derivedStateOf { reverse.value } }
-        Box(Modifier.at(1212, 90).size(44.dp, 44.dp).pill(fill = if (rev) p.accent else Color.Transparent, border = if (rev) Color.Transparent else p.hair), contentAlignment = Alignment.Center) {
+        Box(Modifier.at(1212, 90).size(44.dp, 44.dp).key(fill = if (rev) p.accent else Color.Transparent, border = if (rev) Color.Transparent else p.hair), contentAlignment = Alignment.Center) {
             Txt("R", 26, 30, if (rev) p.onAccent else p.dim, weight = FontWeight.SemiBold)
         }
         TabPills(898, 148, ParkView.entries, view, { it.label }) { view = it }
 
         val near by remember { derivedStateOf { val r = radar.value; when (view) { ParkView.Rear -> r?.nearestRearM; ParkView.Front -> r?.nearestFrontM; ParkView.Around -> listOfNotNull(r?.nearestRearM, r?.nearestFrontM).minOrNull() } } }
         Txt(when (view) { ParkView.Rear -> "Rear sensors"; ParkView.Front -> "Front sensors"; ParkView.Around -> "All sensors" }, 19, 21, p.dim, Modifier.at(916, 227))
-        if ((near ?: 9.0) < 0.8) Row(Modifier.at(1165, 222).size(73.dp, 32.dp).background(p.warn, androidx.compose.foundation.shape.RoundedCornerShape(50)), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { Txt("Close", 18, 22, p.onWarn, weight = FontWeight.SemiBold) }
+        if ((near ?: 9.0) < 0.8) Row(Modifier.at(1165, 222).size(73.dp, 32.dp).background(p.warn, androidx.compose.foundation.shape.RoundedCornerShape(Radius.Key.dp)), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { Txt("Close", 18, 22, p.onWarn, weight = FontWeight.SemiBold) }
         Canvas(Modifier.at(0, 0).fillMaxSize()) {
             val u = 1.dp.toPx(); val r = radar.value ?: return@Canvas
             withTransform({ scale(u, u, Offset.Zero); translate(916f + 8.8f, 260f); scale(0.3788f, 0.3788f, Offset.Zero); translate(-30f, -32f) }) {
@@ -209,7 +207,7 @@ private fun Guidelines(show: Boolean) {
     val cond = CockpitFonts.Condensed
     val cx = 425f
     // clipped to the card: the guides used to poke out of its rounded corners
-    Canvas(Modifier.at(24, 80).size(850.dp, 696.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))) {
+    Canvas(Modifier.at(24, 80).size(850.dp, 696.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(Radius.Card.dp))) {
         val d = 1.dp.toPx()
         fun path(build: Path.() -> Unit) = Path().apply(build)
         // corridor edges (dashed) and the predicted path (solid, mirror symmetric)

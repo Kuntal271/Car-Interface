@@ -88,7 +88,7 @@ private fun Track(media: MediaSource, st: State<MediaState?>) = Box(Modifier.fil
     val cond = CockpitFonts.Condensed
     // the cover sent with this song (the placeholder without one, never the last song's) and beside it the title with the artist
     // right under it, as one block on the cover's bottom edge: the artist used to sit alone under the cover, apart from its title
-    Cover(st, Modifier.at(28, 86).size(COVER.dp), corner = 14)
+    Cover(st, Modifier.at(28, 86).size(COVER.dp), corner = 8)
     Box(Modifier.at(TITLE_X, 86).size(TITLE_W.dp, 144.dp), contentAlignment = Alignment.BottomStart) {
         val title by remember { derivedStateOf { st.value?.track?.title.orEmpty() } }
         androidx.compose.foundation.layout.Column {

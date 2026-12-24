@@ -1,6 +1,6 @@
 package dev.kuntal.cockpit.voice
 
-import dev.kuntal.cockpit.voice.core.ElevenAnswer
+import dev.kuntal.cockpit.voice.core.CloudAnswer
 import dev.kuntal.cockpit.voice.core.CloudVoices
 import dev.kuntal.cockpit.voice.core.IdentityPhrases
 import dev.kuntal.cockpit.voice.core.Lang
@@ -27,12 +27,9 @@ class MegVoiceTest {
         assertEquals(Mood.Warm, Mood.of("Which Rahul? Rahul Sharma or Rahul Mehta?"))
     }
 
-    @Test fun theMoodIsATagTheCloudVoiceActsOut() {
-        assertEquals("[concerned] Pull over.", Mood.Concerned.tagged("Pull over."))
-    }
-
     @Test fun voices() {
-        assertEquals("Meg", CloudVoices.of(CloudVoices.DEFAULT)?.name)
+        assertEquals("Priya", CloudVoices.of(CloudVoices.DEFAULT)?.name)
+        assertNull("a voice of an older version", CloudVoices.of("saavi"))
         assertNull(CloudVoices.of(CloudVoices.PHONE))
     }
 
@@ -46,21 +43,21 @@ class MegVoiceTest {
 
     @Test fun theVoiceRowSaysWhatSheReallySpeaksWith() {
         assertEquals("Speaking with the phone's own voice", VoiceStatus(CloudVoices.PHONE, hasKey = true).line())
-        VoiceStatus("saavi", hasKey = false).let { assertTrue(it.warn); assertEquals("Phone voice: Meg's own voice isn't in this version", it.line()) }
-        VoiceStatus("saavi", hasKey = true).let { assertFalse(it.warn); assertEquals("Speaking as Meg (ElevenLabs)", it.line()) }
-        assertEquals("Last reply used the phone voice: no internet", VoiceStatus("saavi", true, "UnknownHostException").line())
-        assertEquals("Last reply used the phone voice: ElevenLabs was too slow to answer", VoiceStatus("avani", true, "SocketTimeoutException").line())
-        assertTrue("refused" in VoiceStatus("saavi", hasKey = false, failure = "http 401").line())
+        VoiceStatus("priya", hasKey = false).let { assertTrue(it.warn); assertEquals("Phone voice: Meg's own voice isn't in this version", it.line()) }
+        VoiceStatus("priya", hasKey = true).let { assertFalse(it.warn); assertEquals("Speaking as Priya (online)", it.line()) }
+        assertEquals("Last reply used the phone voice: no internet", VoiceStatus("priya", true, "UnknownHostException").line())
+        assertEquals("Last reply used the phone voice: OpenRouter was too slow to answer", VoiceStatus("kavya", true, "SocketTimeoutException").line())
+        assertTrue("refused" in VoiceStatus("priya", hasKey = false, failure = "http 401").line())
         assertTrue(VoiceStatus.keyRefused("http 401"))
         assertFalse(VoiceStatus.keyRefused("http 429"))
-        assertEquals("Phone voice for now: your ElevenLabs credits are used up", VoiceStatus("saavi", true, ElevenAnswer.NO_CREDIT).line())
-        assertEquals("Last reply used the phone voice: ElevenLabs sent no sound", VoiceStatus("saavi", true, "IOException").line())
+        assertEquals("Phone voice for now: your OpenRouter credit is used up", VoiceStatus("priya", true, CloudAnswer.NO_CREDIT).line())
+        assertEquals("Last reply used the phone voice: OpenRouter sent no sound", VoiceStatus("priya", true, "IOException").line())
     }
 
     @Test fun aBadKeyAndUsedUpCreditsAreToldApart() {
-        assertEquals("http 401", ElevenAnswer.reason(401, """{"detail":{"status":"invalid_api_key"}}"""))
-        assertEquals(ElevenAnswer.NO_CREDIT, ElevenAnswer.reason(401, """{"detail":{"status":"quota_exceeded"}}"""))
-        assertEquals(ElevenAnswer.NO_CREDIT, ElevenAnswer.reason(402, ""))
-        assertEquals("http 429", ElevenAnswer.reason(429, "too_many_concurrent_requests"))
+        assertEquals("http 401", CloudAnswer.reason(401, """{"detail":{"status":"invalid_api_key"}}"""))
+        assertEquals(CloudAnswer.NO_CREDIT, CloudAnswer.reason(403, "Key limit exceeded"))
+        assertEquals(CloudAnswer.NO_CREDIT, CloudAnswer.reason(402, ""))
+        assertEquals("http 429", CloudAnswer.reason(429, "too_many_concurrent_requests"))
     }
 }

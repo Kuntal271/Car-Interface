@@ -10,9 +10,10 @@ import dev.kuntal.cockpit.voice.core.CloudVoices
 @JvmInline
 value class ThemeId(val id: String) {
     companion object {
+        val Dial = ThemeId("Dial")
         val Ford = ThemeId("Ford")
         val Midnight = ThemeId("Midnight")
-        val DEFAULT = Ford
+        val DEFAULT = Dial
         const val MAX = 32
         private val ID = Regex("^[A-Za-z0-9_-]{1,$MAX}$")
 
@@ -73,7 +74,7 @@ data class Settings(
     val megChat: Boolean = true,               // anything that is not a command goes to Meg's chat (OpenRouter), not "quick commands only"
     val megRoutines: Boolean = true,           // Meg offers the route when the driver usually leaves for a place
     val wakePhrases: Set<String> = WakePhrases.DEFAULT,  // which phrases wake her (Settings > Wake phrases)
-    val megVoice: String = CloudVoices.DEFAULT, // her voice: an ElevenLabs voice (needs a key) or "phone"
+    val megVoice: String = CloudVoices.DEFAULT, // her voice: an online voice (needs a key) or "phone"
     val spokenAlerts: Boolean = true,          // Meg says engine hot, battery not charging, fuel low and new fault codes out loud
     val splitLeft: String = SPLIT_LEFT,        // the last "side by side" pair (Apps > Side by side, or "Hey Meg, split screen"): packages
     val splitRight: String = SPLIT_RIGHT,
@@ -172,9 +173,11 @@ data class Settings(
          * so an older file reads as before with the new settings at their defaults; the number is there for a change a default
          * cannot cover (a key renamed or a meaning changed).
          */
-        const val SCHEMA = 4
+        const val SCHEMA = 5
         /** From this version on, a stored "Phone" is the driver's own choice. */
         const val HEARING_CHOSEN = 4
+        /** From here on a stored "Ford" look was picked; before, every save wrote it as the default of the time. */
+        const val LOOK_CHOSEN = 5
         const val GPS_KEY = "gps"             // [sourceKey] of the GPS
         const val SPLIT_LEFT = "com.google.android.apps.maps"            // the first pair, before the owner picks one
         const val SPLIT_RIGHT = "com.google.android.apps.youtube.music"
@@ -232,11 +235,17 @@ data class Settings(
             return Hearing.entries.firstOrNull { it.name == stored } ?: Hearing.Phone
         }
 
+        private fun lookOf(m: Map<String, String>): ThemeId {
+            val stored = ThemeId.clean(m["theme"])
+            val version = m["schema"]?.trim()?.toIntOrNull() ?: SCHEMA
+            return if (stored == ThemeId.Ford && version < LOOK_CHOSEN) ThemeId.DEFAULT else stored
+        }
+
         /** [carData]: what the build is ([Settings.carData]), not what the file says. */
         fun fromMap(m: Map<String, String>, carData: Boolean = true): Settings {
             val d = Settings()
             return Settings(
-                theme = ThemeId.clean(m["theme"]), clock = m.enum("clock", d.clock), motion = m.enum("motion", d.motion),
+                theme = lookOf(m), clock = m.enum("clock", d.clock), motion = m.enum("motion", d.motion),
                 speedUnit = m.enum("speed", d.speedUnit), pressureUnit = m.enum("pressure", d.pressureUnit), tempUnit = m.enum("temp", d.tempUnit),
                 source = m.enum("source", d.source),
                 // a file from before lastObd: a driver with an adapter chosen goes back to Bluetooth, not to the default Wi-Fi

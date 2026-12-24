@@ -23,8 +23,8 @@ class HearingTalk {
                 "Aaj ki online listening khatam ho gayi hai, isliye thoda kam samajh paa rahi hoon.",
             )
             HearingNow.NoCredit -> t(
-                lang, "I hear less well: your ElevenLabs credits are used up.",
-                "Aapke ElevenLabs credits khatam ho gaye hain, isliye thoda kam samajh paa rahi hoon.",
+                lang, "I hear less well: your OpenRouter credit is used up.",
+                "Aapka OpenRouter credit khatam ho gaya hai, isliye thoda kam samajh paa rahi hoon.",
             )
             else -> t(
                 lang, "I hear less well: my online listening isn't working.",

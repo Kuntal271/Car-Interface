@@ -12,11 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -29,7 +26,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -40,7 +36,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -67,9 +62,7 @@ import dev.kuntal.cockpit.data.KeyPress
 import dev.kuntal.cockpit.data.MotionMode
 import dev.kuntal.cockpit.data.MediaSource
 import dev.kuntal.cockpit.data.MediaState
-import dev.kuntal.cockpit.data.NightLook
 import dev.kuntal.cockpit.data.PhoneDemo
-import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.ServiceDue
 import dev.kuntal.cockpit.data.ServiceDates
 import dev.kuntal.cockpit.data.Settings
@@ -81,7 +74,6 @@ import dev.kuntal.cockpit.data.TempUnit
 import dev.kuntal.cockpit.data.TripSelection
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.data.WallClock
-import dev.kuntal.cockpit.data.seekBy
 import dev.kuntal.cockpit.data.toggle
 import dev.kuntal.cockpit.perf.Perf
 import dev.kuntal.cockpit.ui.SnapshotFixtures
@@ -90,7 +82,7 @@ import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.screens.AppsScreen
 import dev.kuntal.cockpit.ui.screens.rememberInstalledApps
@@ -101,7 +93,6 @@ import dev.kuntal.cockpit.ui.screens.DiagnosticsScreen
 import dev.kuntal.cockpit.ui.screens.ServiceScreen
 import dev.kuntal.cockpit.ui.screens.DriveExtras
 import dev.kuntal.cockpit.ui.screens.DriveHost
-import dev.kuntal.cockpit.ui.screens.DriveScreen
 import dev.kuntal.cockpit.ui.screens.EngineSoundUi
 import dev.kuntal.cockpit.ui.screens.HomeAction
 import dev.kuntal.cockpit.ui.screens.HomeParts
@@ -154,7 +145,6 @@ import dev.kuntal.cockpit.voice.android.UiStarts
 import dev.kuntal.cockpit.ui.shell.FrontAccess
 import dev.kuntal.cockpit.ui.shell.FrontAccessCard
 import dev.kuntal.cockpit.voice.core.Lang
-import dev.kuntal.cockpit.voice.core.Loop
 import dev.kuntal.cockpit.voice.core.ServiceItems
 import dev.kuntal.cockpit.voice.core.SplitOutcome
 import dev.kuntal.cockpit.voice.core.SplitReplies

@@ -68,7 +68,7 @@ class PaletteContrastTest {
     @Test fun themeIdsAreUniqueStableAndResolve() {
         val ids = Themes.all.map { it.id }
         assertEquals(ids.size, ids.map { it.lowercase() }.toSet().size)
-        assertEquals(listOf("Ford", "Midnight"), ids.take(2))            // stored by earlier versions: never rename these
+        assertTrue(ids.containsAll(listOf("Ford", "Midnight")))            // stored by earlier versions: never rename these
         for (t in Themes.all) assertTrue(Themes.byId(t.id) === t && Themes.byId(t.id.uppercase()) === t)
         assertTrue(Themes.byId("no-such-theme") === Themes.all.first())
         assertTrue(Themes.byId(null) === Themes.all.first())

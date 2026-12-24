@@ -13,14 +13,14 @@ enum class HearingNow {
      * The line under Settings > Hearing. Each says who listens; the choice itself always names the company the sound goes to.
      */
     val line: String get() = when (this) {
-        PhoneChosen -> "The phone listens. On Best, ElevenLabs gets what the mic hears"
+        PhoneChosen -> "The phone listens. On Best, Microsoft gets what the mic hears"
         NoKey -> "Best (online) isn't in this version: the phone hears her"
-        Refused -> "ElevenLabs refused the key: the phone listens for now"
+        Refused -> "OpenRouter refused the key: the phone listens for now"
         NoInternet -> "No internet: the phone listens until it is back"
         UsedUp -> "Today's online listening is used up: back tomorrow"
-        NoCredit -> "ElevenLabs credits are used up: the phone listens"
-        Unreachable -> "ElevenLabs isn't answering: the phone listens for now"
-        Online -> "Online: ElevenLabs gets all the mic hears while she listens"
+        NoCredit -> "OpenRouter credit is used up: the phone listens"
+        Unreachable -> "OpenRouter isn't answering: the phone listens for now"
+        Online -> "While she listens, Microsoft gets the sound, via OpenRouter"
     }
 
     companion object {

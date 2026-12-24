@@ -12,20 +12,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -50,8 +39,6 @@ class Palette(
     val onWarn: Color,
     val hair: Color,
     val hairSoft: Color,
-    val bgTop: Color,       // top of the frame gradient
-    val glowA: Color, val glowB: Color, val glowC: Color,   // the three soft glows behind the content
     val fordMark: Boolean = true,                           // Home header: Ford oval + model name, or the neutral Cockpit mark
 ) {
     /** The off segments of every bar, slider and radar arc: as faint as it can be while the scale stays visible (night included). */
@@ -75,6 +62,19 @@ fun contrast(a: Color, b: Color): Float {
     return (maxOf(la, lb) + .05f) / (minOf(la, lb) + .05f)
 }
 
+/**
+ * Dial: the colours of a car's own instruments. Charcoal, cream markings, and one orange, kept for the needle and for what is
+ * selected. Amber is only ever a warning.
+ */
+val DialPalette = Palette(
+    bg = Color(0xFF0F0F0E), s1 = Color(0xFF1B1B19), s2 = Color(0xFF262623), s3 = Color(0xFF32322E),
+    text = Color(0xFFF5F2E9), dim = Color(0xFFADA99E),
+    blue = Color(0xFF9C988C), sky = Color(0xFFC9C5B8), cyan = Color(0xFFEDE7D6),
+    accent = Color(0xFFF2602E), onAccent = Color(0xFF140600),
+    warn = Color(0xFFFFC21A), onWarn = Color(0xFF1A1200),
+    hair = Color(0x26 shl 24 or 0xF5F2E9), hairSoft = Color(0x14 shl 24 or 0xF5F2E9),
+)
+
 val FordPalette = Palette(
     bg = Color(0xFF050A14), s1 = Color(0xFF0C1628), s2 = Color(0xFF13213C), s3 = Color(0xFF1A2C50),
     text = Color(0xFFF4F8FF), dim = Color(0xFF93A7CE),
@@ -82,8 +82,6 @@ val FordPalette = Palette(
     accent = Color(0xFF1F63F0), onAccent = Color(0xFFFFFFFF),
     warn = Color(0xFFFFB81C), onWarn = Color(0xFF1A1200),
     hair = Color(0x33 shl 24 or 0x96B4FF), hairSoft = Color(0x1A shl 24 or 0x96B4FF),
-    bgTop = Color(0xFF071122),
-    glowA = Color(0x57 shl 24 or 0x1F63F0), glowB = Color(0x75 shl 24 or 0x003478), glowC = Color(0x24 shl 24 or 0x2B72FF),
 )
 
 /**
@@ -97,8 +95,6 @@ val MidnightPalette = Palette(
     accent = Color(0xFFC8FF00), onAccent = Color(0xFF05070D),
     warn = Color(0xFFFFB81C), onWarn = Color(0xFF1A1200),
     hair = Color(0x57 shl 24 or 0x2457FF), hairSoft = Color(0x29 shl 24 or 0x2457FF),
-    bgTop = Color(0xFF0A1226),
-    glowA = Color(0x38 shl 24 or 0x2457FF), glowB = Color(0x66 shl 24 or 0x101E5A), glowC = Color(0x1F shl 24 or 0x2457FF),
     fordMark = false,
 )
 
@@ -113,8 +109,6 @@ val DaylightPalette = Palette(
     accent = Color(0xFF1F5FD6), onAccent = Color(0xFFFFFFFF),
     warn = Color(0xFFA64B07), onWarn = Color(0xFFFFFFFF),
     hair = Color(0x29 shl 24 or 0x1B3A6B), hairSoft = Color(0x17 shl 24 or 0x1B3A6B),
-    bgTop = Color(0xFFF4F7FB),
-    glowA = Color(0x1F shl 24 or 0x3A6FD8), glowB = Color(0x14 shl 24 or 0x7FA6E6), glowC = Color(0x0F shl 24 or 0x3A6FD8),
 )
 
 /** OLED: true black behind everything (black pixels are off on an OLED panel), no glows, mint data, cobalt selection. */
@@ -125,8 +119,6 @@ val OledPalette = Palette(
     accent = Color(0xFF2860EC), onAccent = Color(0xFFFFFFFF),
     warn = Color(0xFFFFB81C), onWarn = Color(0xFF1A1200),
     hair = Color(0x24 shl 24 or 0xFFFFFF), hairSoft = Color(0x12 shl 24 or 0xFFFFFF),
-    bgTop = Color(0xFF000000),
-    glowA = Color(0x00000000), glowB = Color(0x00000000), glowC = Color(0x00000000),
     fordMark = false,
 )
 
@@ -138,8 +130,6 @@ val GraphitePalette = Palette(
     accent = Color(0xFF00A0B0), onAccent = Color(0xFF00171A),
     warn = Color(0xFFFFB81C), onWarn = Color(0xFF1A1200),
     hair = Color(0x2E shl 24 or 0xC8D2DC), hairSoft = Color(0x17 shl 24 or 0xC8D2DC),
-    bgTop = Color(0xFF111316),
-    glowA = Color(0x1F shl 24 or 0x3F8FB0), glowB = Color(0x29 shl 24 or 0x1D2A33), glowC = Color(0x12 shl 24 or 0x3FD3E2),
     fordMark = false,
 )
 
@@ -151,8 +141,6 @@ val AuroraPalette = Palette(
     accent = Color(0xFF7353FF), onAccent = Color(0xFFFFFFFF),
     warn = Color(0xFFFFB81C), onWarn = Color(0xFF1A1200),
     hair = Color(0x38 shl 24 or 0x9C88FF), hairSoft = Color(0x1C shl 24 or 0x9C88FF),
-    bgTop = Color(0xFF0D0926),
-    glowA = Color(0x4D shl 24 or 0x5B3DF0), glowB = Color(0x5C shl 24 or 0x221066), glowC = Color(0x1F shl 24 or 0x8A5CFF),
     fordMark = false,
 )
 
@@ -173,6 +161,7 @@ class CockpitTheme(val id: String, val name: String, val description: String, va
  * first, so a downgrade never leaves the screen without colours.
  */
 object Themes {
+    val Dial = CockpitTheme("Dial", "Dial", "Charcoal and cream, one orange needle", DialPalette)
     val Ford = CockpitTheme("Ford", "Ford", "Ford blue on navy, ice-cyan data", FordPalette)
     val Midnight = CockpitTheme("Midnight", "Midnight", "The original Cockpit: navy and lime", MidnightPalette)
     val Daylight = CockpitTheme("Daylight", "Daylight", "Light, for bright sun; dark at night", DaylightPalette, light = true)
@@ -180,7 +169,7 @@ object Themes {
     val Graphite = CockpitTheme("Graphite", "Graphite", "Neutral charcoal, teal accent", GraphitePalette)
     val Aurora = CockpitTheme("Aurora", "Aurora", "Deep indigo, violet and mint", AuroraPalette)
 
-    val all: List<CockpitTheme> = listOf(Ford, Midnight, Daylight, Oled, Graphite, Aurora)
+    val all: List<CockpitTheme> = listOf(Dial, Ford, Midnight, Daylight, Oled, Graphite, Aurora)
 
     /** The theme with this id (case-insensitive), else the default. */
     fun byId(id: String?): CockpitTheme = all.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) } ?: all.first()
@@ -193,7 +182,7 @@ fun paletteFor(t: dev.kuntal.cockpit.data.ThemeId): Palette = Themes.byId(themeK
 internal fun themeKey(raw: String): String = raw.substringAfter("id=").removeSuffix(")")
 
 /**
- * The night colours of [base]: text, data and structure about a quarter dimmer and the background glows mostly off, so the screen
+ * The night colours of [base]: text, data and structure about a quarter dimmer, so the screen
  * does not glare at night. Amber warnings dim less: they must still stand out.
  */
 fun Palette.night(): Palette = if (this === DaylightPalette) DaylightNight else dimmedForNight()
@@ -217,7 +206,6 @@ private fun Palette.dimmedForNight(): Palette {
         accent = nightAccent(accent, s1n, onAccent), onAccent = onAccent,
         warn = warn.night(NIGHT_WARN, LABEL_FLOOR), onWarn = onWarn,
         hair = hair.fade(NIGHT_HAIR), hairSoft = hairSoft.fade(NIGHT_HAIR),     // row and card edges already sit near 1.2:1
-        bgTop = bg, glowA = glowA.fade(NIGHT_GLOW), glowB = glowB.fade(NIGHT_GLOW), glowC = glowC.fade(NIGHT_GLOW),
         fordMark = fordMark,
     )
 }
@@ -259,24 +247,27 @@ private const val NIGHT_TEXT = .78f
 private const val NIGHT_DATA = .72f
 private const val NIGHT_SURFACE = .8f
 private const val NIGHT_WARN = .9f
-private const val NIGHT_GLOW = .35f
 private const val NIGHT_HAIR = .9f
 
-val LocalPalette = staticCompositionLocalOf { FordPalette }
+val LocalPalette = staticCompositionLocalOf { DialPalette }
 
 /** The owner's settings, available to every screen. A change recomposes the tree (rare), telemetry never does. */
 val LocalSettings = staticCompositionLocalOf { dev.kuntal.cockpit.data.Settings() }
 
+/**
+ * One typeface in two widths: Fira Sans Condensed for words, Extra Condensed for numbers and titles. A humanist face with open shapes,
+ * the kind drivers read fastest at a glance (docs/DESIGN.md 5). The heaviest cut is SemiBold: bold numerals close up at speed.
+ */
 object CockpitFonts {
-    val Barlow = FontFamily(
-        Font(R.font.barlow_regular, FontWeight.Normal),
-        Font(R.font.barlow_medium, FontWeight.Medium),
-        Font(R.font.barlow_semibold, FontWeight.SemiBold),
+    val Sans = FontFamily(
+        Font(R.font.firasanscondensed_regular, FontWeight.Normal),
+        Font(R.font.firasanscondensed_medium, FontWeight.Medium),
+        Font(R.font.firasanscondensed_semibold, FontWeight.SemiBold),
     )
     val Condensed = FontFamily(
-        Font(R.font.barlowcondensed_medium, FontWeight.Medium),
-        Font(R.font.barlowcondensed_semibold, FontWeight.SemiBold),
-        Font(R.font.barlowcondensed_bold, FontWeight.Bold),
+        Font(R.font.firasansextracondensed_regular, FontWeight.Normal),
+        Font(R.font.firasansextracondensed_medium, FontWeight.Medium),
+        Font(R.font.firasansextracondensed_semibold, FontWeight.SemiBold),
     )
 }
 
@@ -285,73 +276,17 @@ const val DESIGN_W = 1280
 const val DESIGN_H = 800
 
 @Composable
-fun DesignCanvas(palette: Palette = FordPalette, content: @Composable () -> Unit) {
-    // The letterbox bars (a display that is not 16:10, the S24) carry the canvas's own background on past its edge: the same gradient
-    // and glows, so there is no seam where the canvas stops (they used to be flat bg against the glow). On a 16:10 display nothing is
-    // drawn here: the canvas paints every pixel itself.
-    BoxWithConstraints(Modifier.fillMaxSize().drawWithCache {
-        val s = min(size.width / DESIGN_W, size.height / DESIGN_H)
-        val bx = (size.width - DESIGN_W * s) / 2f; val by = (size.height - DESIGN_H * s) / 2f
-        val paint = FramePaint(palette, DESIGN_W * s, DESIGN_H * s)
-        val w = size.width; val h = size.height       // not `size` inside buildList: that is the list's
-        val bars = buildList {
-            if (bx > .5f) { add(Rect(0f, 0f, bx + 1f, h)); add(Rect(w - bx - 1f, 0f, w, h)) }
-            if (by > .5f) { add(Rect(0f, 0f, w, by + 1f)); add(Rect(0f, h - by - 1f, w, h)) }
-        }
-        onDrawBehind {
-            bars.forEach { r ->
-                clipRect(r.left, r.top, r.right, r.bottom) { translate(bx, by) { with(paint) { fill(Offset(-bx, -by), size) } } }
-            }
-        }
-    }) {
+fun DesignCanvas(palette: Palette = DialPalette, content: @Composable () -> Unit) {
+    // One flat colour to the display's edges, so the letterbox bars of a wider screen (the S24) are the same surface as the canvas.
+    BoxWithConstraints(Modifier.fillMaxSize().background(palette.bg)) {
         val scale = min(constraints.maxWidth / DESIGN_W.toFloat(), constraints.maxHeight / DESIGN_H.toFloat())
         CompositionLocalProvider(
             LocalDensity provides Density(density = scale, fontScale = 1f),   // sp == dp == design px, whatever the unit's dpi or font scale
             LocalPalette provides palette,
         ) {
-            Box(Modifier.align(Alignment.Center).requiredSize(DESIGN_W.dp, DESIGN_H.dp).clipToBounds()) { FrameBackground(); content() }
+            Box(Modifier.align(Alignment.Center).requiredSize(DESIGN_W.dp, DESIGN_H.dp).clipToBounds()) { content() }
         }
     }
-}
-
-/**
- * The frame's paint for a canvas of [w] x [h] px: a vertical gradient with three soft elliptical glows (the design's frame + ::before +
- * ::after). The canvas draws it over itself; the letterbox bars draw it past the canvas's edge, where it simply carries on.
- */
-private class FramePaint(p: Palette, w: Float, h: Float) {
-    private val base = Brush.verticalGradient(0f to p.bgTop, .7f to p.bg, 1f to p.bg, startY = 0f, endY = h)
-    // The gradient is fully transparent beyond `stop` of the radius, so the circle is drawn only that far (same colours, same
-    // interpolation, a smaller area to shade and blend: less fill on a weak GPU).
-    private fun glow(c: Color, cx: Float, cy: Float, rx: Float, ry: Float, stop: Float) = Triple(
-        Brush.radialGradient(0f to c, 1f to c.copy(alpha = 0f), center = Offset(cx, cy), radius = rx * stop),
-        Offset(cx, cy), ry / rx,
-    )
-    private val glows = listOf(
-        glow(p.glowA, .10f * w, 1.12f * h, 1000f * w / DESIGN_W, 560f * w / DESIGN_W, .70f),
-        glow(p.glowB, 1.04f * w, -.10f * h, 900f * w / DESIGN_W, 520f * w / DESIGN_W, .72f),
-        glow(p.glowC, (-.10f + .35f) * w, (.30f + .35f) * h, .35f * w, .35f * h, 1f),
-    )
-    private val radii = floatArrayOf(1000f * w / DESIGN_W * .70f, 900f * w / DESIGN_W * .72f, .35f * w)      // x the stops given above (.70, .72, 1)
-
-    /** Paints [size] at [topLeft], in the canvas's coordinates. */
-    fun DrawScope.fill(topLeft: Offset, size: Size) {
-        drawRect(base, topLeft, size)
-        glows.forEachIndexed { i, (brush, center, squash) ->
-            withTransform({ scale(1f, squash, pivot = center) }) { drawCircle(brush, radii[i], center) }
-        }
-    }
-}
-
-/** The frame behind every screen. Drawn once into a display list; nothing here changes after the first frame. */
-@Composable
-private fun FrameBackground() {
-    val p = LocalPalette.current
-    Box(
-        Modifier.fillMaxSize().graphicsLayer(compositingStrategy = if (dev.kuntal.cockpit.DebugHooks.flatten) CompositingStrategy.Offscreen else CompositingStrategy.Auto).drawWithCache {
-            val paint = FramePaint(p, size.width, size.height)
-            onDrawBehind { with(paint) { fill(Offset.Zero, size) } }
-        },
-    )
 }
 
 /**
@@ -363,10 +298,10 @@ private fun FrameBackground() {
 class TypeRole(val size: Int, val lh: Int, val family: FontFamily, val weight: FontWeight)
 
 object Type {
-    val Caption = TypeRole(18, 22, CockpitFonts.Barlow, FontWeight.Medium)         // help lines, units in rows, attributions (the floor)
-    val Control = TypeRole(19, 23, CockpitFonts.Barlow, FontWeight.SemiBold)       // chip, tab and small button labels
-    val Body = TypeRole(20, 24, CockpitFonts.Barlow, FontWeight.Medium)            // list rows, card labels
-    val Title = TypeRole(21, 26, CockpitFonts.Barlow, FontWeight.SemiBold)         // row titles, PillBtn, Label
+    val Caption = TypeRole(18, 22, CockpitFonts.Sans, FontWeight.Medium)         // help lines, units in rows, attributions (the floor)
+    val Control = TypeRole(19, 23, CockpitFonts.Sans, FontWeight.SemiBold)       // chip, tab and small button labels
+    val Body = TypeRole(20, 24, CockpitFonts.Sans, FontWeight.Medium)            // list rows, card labels
+    val Title = TypeRole(21, 26, CockpitFonts.Sans, FontWeight.SemiBold)         // row titles, PillBtn, Label
     val ValueS = TypeRole(23, 28, CockpitFonts.Condensed, FontWeight.Medium)       // small values and units beside big ones
     val ValueM = TypeRole(28, 32, CockpitFonts.Condensed, FontWeight.SemiBold)     // section and card titles
     val ValueL = TypeRole(34, 38, CockpitFonts.Condensed, FontWeight.Bold)         // stepper and tile values
@@ -388,13 +323,11 @@ object Space {
     const val ContentTop = 80
 }
 
-/** Corner radii: a key or small tag, a tile, a card, a large panel. Pills are fully round and take no token. */
+/** Corner radii: a small tag, a key or button, and every card, tile and panel. Nothing is a pill. */
 object Radius {
-    const val Tag = 8
-    const val Key = 14
-    const val Tile = 22
-    const val Card = 24
-    const val Panel = 26
+    const val Tag = 4
+    const val Key = 6
+    const val Card = 8
 }
 
 /** Icon sizes: label, inline, button, dock / transport, tile, hero (empty states). */

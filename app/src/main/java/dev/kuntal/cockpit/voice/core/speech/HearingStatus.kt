@@ -1,6 +1,6 @@
 package dev.kuntal.cockpit.voice.core.speech
 
-import dev.kuntal.cockpit.voice.core.ElevenCredit
+import dev.kuntal.cockpit.voice.core.CloudCredit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 object HearingStatus {
     private val refusal = MutableStateFlow(false)
     /**
-     * ElevenLabs refused the build's key (used-up credits are [ElevenCredit]'s). Until the app starts again or the driver makes the choice
+     * OpenRouter refused the build's key (used-up credits are [CloudCredit]'s). Until the app starts again or the driver makes the choice
      * anew, nothing more is sent.
      */
     val refused: StateFlow<Boolean> = refusal
@@ -31,5 +31,5 @@ object HearingStatus {
     }
 
     fun refuse() { refusal.value = true }
-    fun chosenAnew() { refusal.value = false; ElevenCredit.back() }
+    fun chosenAnew() { refusal.value = false; CloudCredit.back() }
 }

@@ -12,7 +12,7 @@ import dev.kuntal.cockpit.data.Hearing
 import dev.kuntal.cockpit.voice.android.BrainClient
 import dev.kuntal.cockpit.voice.android.Ears
 import dev.kuntal.cockpit.voice.android.SpeechInput
-import dev.kuntal.cockpit.voice.core.ElevenCredit
+import dev.kuntal.cockpit.voice.core.CloudCredit
 import dev.kuntal.cockpit.voice.core.speech.HearingNow
 import dev.kuntal.cockpit.voice.core.speech.HearingStatus
 import dev.kuntal.cockpit.voice.core.speech.HinglishScript
@@ -22,7 +22,7 @@ import dev.kuntal.cockpit.voice.core.speech.SpeechHints
  * Meg's ears: the cloud recogniser unless the driver chose the phone's (Settings > Wake phrases > Hearing), when it can work now ([state]), else the
  * phone's own. When the cloud fails in the middle of a listen, the phone's recogniser goes on with the same listen, and it is given
  * the next ones too for a while ([rest]), so a bad connection costs one sentence and not every sentence. After a refused key
- * nothing is sent any more ([HearingStatus]); with the credits used up, not for half an hour ([ElevenCredit]). Main thread.
+ * nothing is sent any more ([HearingStatus]); with the credits used up, not for half an hour ([CloudCredit]). Main thread.
  */
 class BestEars(
     private val phone: Ears,
@@ -38,7 +38,7 @@ class BestEars(
 
     private fun hearing(): HearingNow {
         val h = state(now() < restUntil)
-        return if (h == HearingNow.Online && ElevenCredit.resting(now(), ElevenCredit.EARS_REST_MS)) HearingNow.NoCredit else h
+        return if (h == HearingNow.Online && CloudCredit.resting(now(), CloudCredit.EARS_REST_MS)) HearingNow.NoCredit else h
     }
     private val useCloud: Boolean get() = hearing() == HearingNow.Online
 
@@ -83,7 +83,7 @@ class BestEars(
     private fun rest(why: CloudMiss) {
         restUntil = now() + when (why) {
             CloudMiss.KeyRefused -> { HearingStatus.refuse(); 0 }
-            CloudMiss.NoCredit -> { ElevenCredit.out(now()); 0 }           // and her voice is spared the try ([ElevenCredit])
+            CloudMiss.NoCredit -> { CloudCredit.out(now()); 0 }           // and her voice is spared the try ([CloudCredit])
             CloudMiss.Network -> REST_NETWORK_MS
             CloudMiss.NoMic -> 0
         }
@@ -105,7 +105,7 @@ class BestEars(
             val meter = SpeechMeter(ctx)
             val online = BrainClient.online(ctx)
             val cloud = CloudEars(
-                scribe = ElevenScribe(ApiKeys.get(ApiKey.ElevenLabs).orEmpty()),
+                scribe = CloudScribe(ApiKeys.get(ApiKey.OpenRouter).orEmpty()),
                 handedOver = MicBaton::take,
                 openMic = { RecordMic.open()?.let { OpenMic(it) } },
                 post = { main.post(it) },
@@ -116,7 +116,7 @@ class BestEars(
             return BestEars(SpeechInput(ctx), cloud, internet = online, state = { resting ->
                 HearingNow.of(
                     chosen = SettingsStore.get(ctx).flow.value.hearing == Hearing.Best,
-                    key = System.getProperty(NO_CLOUD) == null && ApiKeys.has(ApiKey.ElevenLabs),
+                    key = System.getProperty(NO_CLOUD) == null && ApiKeys.has(ApiKey.OpenRouter),
                     refused = HearingStatus.refused.value, internet = online(), left = meter.left(), resting = resting,
                 )
             })

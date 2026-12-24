@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -14,13 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,10 +40,8 @@ import dev.kuntal.cockpit.data.DriveVariant
 import dev.kuntal.cockpit.data.FuelEstimate
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.History
-import dev.kuntal.cockpit.data.PressureUnit
 import dev.kuntal.cockpit.data.Run
 import dev.kuntal.cockpit.data.Smoothness
-import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.Units
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.data.ZeroTo100
@@ -63,7 +60,7 @@ import dev.kuntal.cockpit.ui.components.ValueUnit
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.baselineAt
 import dev.kuntal.cockpit.ui.components.card
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -182,7 +179,7 @@ fun DriveBoostScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Driv
         StaticLayer {
             Box(Modifier.at(24, 136).size(660.dp, 372.dp).card())
             Box(Modifier.at(24, 520).size(660.dp, 256.dp).card())
-            Row(Modifier.at(451, 86).height(32.dp).pill(border = p.hair).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Txt("Source \u00B7 OBD MAP \u2212 BARO", 18, 22, p.dim, weight = FontWeight.SemiBold) }
+            Row(Modifier.at(451, 86).height(32.dp).key(border = p.hair).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Txt("Source \u00B7 OBD MAP \u2212 BARO", 18, 22, p.dim, weight = FontWeight.SemiBold) }
             Canvas(Modifier.fillMaxSize()) {
                 val d = 1.dp.toPx()
                 for (path in segPaths(d)) drawPath(path, unlit)
@@ -280,7 +277,7 @@ fun DriveBoostScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Driv
         // 0-100 card
         val armed = x.phase != ZeroTo100.Phase.Waiting
         Box(Modifier.at(820, 388).width(300.dp).height(32.dp), contentAlignment = Alignment.CenterEnd) {      // right edge at the card padding whatever the label
-            Row(Modifier.height(32.dp).pill(border = p.cyan.copy(alpha = if (armed) .5f else 0f)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.height(32.dp).key(border = p.cyan.copy(alpha = if (armed) .5f else 0f)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 LiveTxt(
                     { when (x.phase) { ZeroTo100.Phase.Armed -> "Armed"; ZeroTo100.Phase.Running -> "Running"; ZeroTo100.Phase.Waiting -> "Stop to arm" } },
                     18, 22, if (armed) p.cyan else p.dim, weight = FontWeight.SemiBold,
@@ -386,7 +383,7 @@ fun DriveCruiseScreen(state: State<VehicleUiState>, x: DriveExtras, onView: (Dri
         // shift hint
         val hint by remember { androidx.compose.runtime.derivedStateOf { val s = state.value; if ((s.sample?.rpm ?: 0.0) >= st.shiftRpm - 400 && (s.gear ?: 9) in 1..5) s.gear!! + 1 else null } }
         hint?.let { g ->
-            Row(Modifier.at(452, 671).size(263.dp, 56.dp).pill(border = p.cyan), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.at(452, 671).size(263.dp, 56.dp).key(border = p.cyan), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ic.Chevu, 26, p.cyan); Txt("Shift up \u2192 gear $g", 26, 31, p.cyan, family = cond, weight = FontWeight.SemiBold)
             }
         }

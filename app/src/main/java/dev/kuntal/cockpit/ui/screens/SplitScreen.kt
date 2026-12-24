@@ -1,6 +1,9 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import java.time.ZoneId
+import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.data.ShownTime
 import dev.kuntal.cockpit.data.LaneSpot
 import dev.kuntal.cockpit.data.arrivalName
@@ -24,14 +27,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +43,6 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -71,7 +71,7 @@ import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -201,7 +201,7 @@ fun SplitScreen(
     canListen: () -> Boolean = { true },
     openMusic: () -> Unit,
 ) = Box(modifier.fillMaxSize()) {
-    Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(24.dp))) { MapSide(map, night, askDestination, startSearching, canListen) }
+    Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(Radius.Card.dp))) { MapSide(map, night, askDestination, startSearching, canListen) }
     Box(Modifier.at(MUSIC_X, TOP).size(MUSIC_W.dp, H.dp).card()) { MusicSide(media, grantAccess, openMusic) }
 }
 
@@ -371,7 +371,7 @@ private fun MapButtons(camera: MapCamera, hasFix: Boolean, route: Boolean) = Box
     val x = MAP_W - 16 - BTN
     if (!camera.follow && hasFix) {
         Row(
-            Modifier.at(MAP_W - 16 - RECENTRE_W, BOTTOM_Y - BTN - 12).size(RECENTRE_W.dp, BTN.dp).pill(fill = p.accent).tap { camera.follow = true },
+            Modifier.at(MAP_W - 16 - RECENTRE_W, BOTTOM_Y - BTN - 12).size(RECENTRE_W.dp, BTN.dp).key(fill = p.accent).tap { camera.follow = true },
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Ic.Nav, 24, p.onAccent)
@@ -391,7 +391,7 @@ private fun MapButtons(camera: MapCamera, hasFix: Boolean, route: Boolean) = Box
 private fun MapBtn(x: Int, ic: Ic, label: String, y: Int = BOTTOM_Y, onTap: () -> Unit) {
     val p = LocalPalette.current
     Box(
-        Modifier.at(x, y).size(BTN.dp).pill(fill = p.s2, border = p.hair).tap(onTap).semantics { contentDescription = label },
+        Modifier.at(x, y).size(BTN.dp).key(fill = p.s2, border = p.hair).tap(onTap).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Icon(ic, 26, p.text) }
 }
@@ -402,7 +402,7 @@ private fun Attribution(status: MapStatus) {
     val p = LocalPalette.current
     val text = if (status == MapStatus.Offline) "© OpenStreetMap contributors" else "© OpenFreeMap  © OpenMapTiles  © OpenStreetMap contributors"
     Box(Modifier.at(0, H - 32).width(MAP_W.dp), contentAlignment = Alignment.Center) {
-        Txt(text, 12, 16, p.dim, Modifier.pill(fill = p.bg.copy(alpha = .7f)).padding(horizontal = 10.dp, vertical = 2.dp), maxLines = 1)
+        Txt(text, 12, 16, p.dim, Modifier.key(fill = p.bg.copy(alpha = .7f)).padding(horizontal = 10.dp, vertical = 2.dp), maxLines = 1)
     }
 }
 
@@ -436,7 +436,7 @@ private fun LocationOff(open: () -> Unit) {
 private fun WhereTo(askDestination: () -> Unit, onTap: () -> Unit) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     Row(
-        Modifier.at(16, 16).size(SET_W.dp, WHERE_H.dp).pill(fill = p.accent).tap(askDestination).padding(horizontal = 22.dp)
+        Modifier.at(16, 16).size(SET_W.dp, WHERE_H.dp).key(fill = p.accent).tap(askDestination).padding(horizontal = 22.dp)
             .semantics { contentDescription = "Set destination with Meg" },
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -444,7 +444,7 @@ private fun WhereTo(askDestination: () -> Unit, onTap: () -> Unit) = Box(Modifie
         Txt("Set destination", 22, 26, p.onAccent, weight = FontWeight.SemiBold, maxLines = 1)
     }
     Row(
-        Modifier.at(16 + SET_W + 12, 16).size(WHERE_W.dp, WHERE_H.dp).pill(fill = p.s2, border = p.hair).tap(onTap).padding(horizontal = 22.dp),
+        Modifier.at(16 + SET_W + 12, 16).size(WHERE_W.dp, WHERE_H.dp).key(fill = p.s2, border = p.hair).tap(onTap).padding(horizontal = 22.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Ic.Search, 24, p.cyan)
@@ -499,14 +499,14 @@ private fun Note(y: Int, text: String, color: Color, action: String? = null, onA
     val p = LocalPalette.current
     Row(
         Modifier.at(16, y).height(if (action != null) (BTN + 8).dp else NOTE_H.dp)
-            .pill(fill = if (warn) p.warn.copy(alpha = .16f) else p.s2, border = if (warn) p.warn.copy(alpha = .4f) else p.hair)
+            .key(fill = if (warn) p.warn.copy(alpha = .16f) else p.s2, border = if (warn) p.warn.copy(alpha = .4f) else p.hair)
             .padding(start = 18.dp, end = if (action != null) 4.dp else 18.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Txt(text, 18, 22, color, weight = FontWeight.SemiBold, maxLines = 1)
         if (turn != null) TurnArrow(turn, p.text, Modifier.size(28.dp))
         if (action != null) {
-            Box(Modifier.size(112.dp, BTN.dp).pill(fill = p.s3, border = p.hair).tap(onAction), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(112.dp, BTN.dp).key(fill = p.s3, border = p.hair).tap(onAction), contentAlignment = Alignment.Center) {
                 Txt(action, 20, 24, p.text, weight = FontWeight.SemiBold)
             }
         }
@@ -551,7 +551,7 @@ private fun nowMinute() = java.time.LocalTime.now().let { it.hour * 60 + it.minu
 private fun TripBar(lead: String?, where: String, sub: String?, action: String, onAction: () -> Unit) {
     val p = LocalPalette.current
     Row(
-        Modifier.at(16, BOTTOM_Y - 4).size(TRIP_W.dp, TRIP_H.dp).pill(fill = p.s1, border = p.hair).padding(start = 24.dp, end = 4.dp),
+        Modifier.at(16, BOTTOM_Y - 4).size(TRIP_W.dp, TRIP_H.dp).key(fill = p.s1, border = p.hair).padding(start = 24.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (lead != null) Txt(lead, 30, 34, p.cyan, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, maxLines = 1)
@@ -560,7 +560,7 @@ private fun TripBar(lead: String?, where: String, sub: String?, action: String, 
             if (sub != null) Txt(sub, 18, 22, p.text.copy(alpha = .8f), maxLines = 1)
         }
         val w = if (action.length > SHORT_LABEL) 136 else 112
-        Box(Modifier.size(w.dp, BTN.dp).pill(fill = p.s3, border = p.hair).tap(onAction), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(w.dp, BTN.dp).key(fill = p.s3, border = p.hair).tap(onAction), contentAlignment = Alignment.Center) {
             Txt(action, 20, 24, p.text, weight = FontWeight.SemiBold)
         }
     }
@@ -620,7 +620,7 @@ private fun VoiceButton(m: SplitMap) {
     val p = LocalPalette.current
     val muted by m.voiceMuted.collectAsStateWithLifecycle()
     Box(
-        Modifier.at(CARD_W - 24 - BTN, (TURN_H - BTN) / 2).size(BTN.dp).pill(fill = p.s2, border = p.hair).tap(m.toggleVoice)
+        Modifier.at(CARD_W - 24 - BTN, (TURN_H - BTN) / 2).size(BTN.dp).key(fill = p.s2, border = p.hair).tap(m.toggleVoice)
             .semantics { contentDescription = if (muted) "Turn directions voice on" else "Mute directions voice" },
         contentAlignment = Alignment.Center,
     ) { Icon(if (muted) Ic.Mute else Ic.Vol, 26, if (muted) p.warn else p.text) }

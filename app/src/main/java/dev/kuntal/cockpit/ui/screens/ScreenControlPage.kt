@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -20,12 +22,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -53,7 +53,7 @@ import dev.kuntal.cockpit.ui.components.SettingRow
 import dev.kuntal.cockpit.ui.components.SettingToggle
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -202,13 +202,13 @@ private fun BlockedList(blocked: Set<String>, onTick: (String, Boolean) -> Unit,
 @Composable
 private fun SearchBox(query: String, onQuery: (String) -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.at(X + DONE_W + 12, Y0 - 4).size(SEARCH_W.dp, 56.dp).pill(fill = p.s1), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.at(X + DONE_W + 12, Y0 - 4).size(SEARCH_W.dp, 56.dp).key(fill = p.s1), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(18.dp)); Icon(Ic.Search, 22, p.dim); Box(Modifier.width(10.dp))
         Box(Modifier.width((SEARCH_W - 70).dp)) {
             if (query.isEmpty()) Txt("Search apps", 19, 24, p.dim)
             BasicTextField(
                 value = query, onValueChange = onQuery, singleLine = true, cursorBrush = SolidColor(p.cyan), modifier = Modifier.fillMaxWidth(),
-                textStyle = TextStyle(color = p.text, fontSize = 19.sp, fontFamily = CockpitFonts.Barlow, fontWeight = FontWeight.Medium),
+                textStyle = TextStyle(color = p.text, fontSize = 19.sp, fontFamily = CockpitFonts.Sans, fontWeight = FontWeight.Medium),
             )
         }
     }
@@ -218,7 +218,7 @@ private fun SearchBox(query: String, onQuery: (String) -> Unit) {
 private fun TickRow(label: String, on: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
     Row(
-        Modifier.fillMaxWidth().height(TICK_ROW.dp).pill(fill = p.sky.copy(alpha = .08f)).tap(onClick).padding(horizontal = 20.dp),
+        Modifier.fillMaxWidth().height(TICK_ROW.dp).key(fill = p.sky.copy(alpha = .08f)).tap(onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(

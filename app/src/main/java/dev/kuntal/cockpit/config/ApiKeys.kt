@@ -5,8 +5,6 @@ import dev.kuntal.cockpit.BuildConfig
 /** The cloud services the app talks to, each with the .env name its key is given under. */
 enum class ApiKey(val envName: String) {
     OpenRouter("OPENROUTER_API_KEY"),
-    ElevenLabs("ELEVENLABS_API_KEY"),
-    Deepgram("DEEPGRAM_API_KEY"),
 }
 
 /**
@@ -21,7 +19,5 @@ object ApiKeys {
 
     private fun built(k: ApiKey): String = when (k) {
         ApiKey.OpenRouter -> BuildConfig.OPENROUTER_API_KEY
-        ApiKey.ElevenLabs -> BuildConfig.ELEVENLABS_API_KEY
-        ApiKey.Deepgram -> BuildConfig.DEEPGRAM_API_KEY
     }
 }

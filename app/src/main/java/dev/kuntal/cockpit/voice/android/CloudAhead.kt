@@ -13,7 +13,7 @@ class CloudRefusal(val reason: String) : IOException(reason)
  * One sentence's cloud audio fetched ahead ([CloudSpeech.prefetch]) while the sentence before it plays: the chunks are kept as they
  * arrive and played from [stream] when its turn comes, so the next sentence starts without waiting for the network.
  */
-class CloudAhead(val text: String) {
+class CloudAhead(val say: CloudSpeech.Say) {
     @Volatile private var failure: String? = null
     private val chunks = LinkedBlockingQueue<ByteArray>()
 

@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,11 +10,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,7 +36,7 @@ import dev.kuntal.cockpit.ui.components.TxtR
 import dev.kuntal.cockpit.ui.components.ValueUnit
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -151,7 +151,7 @@ private fun FuelFigures(stats: FuelStats, demo: Boolean) {
     Box {
         Txt("Fuel log", 26, 29, p.text, Modifier.at(542, 101), CockpitFonts.Condensed, FontWeight.SemiBold)
         Row(
-            Modifier.at(924, 100).height(32.dp).width(196.dp).pill(border = p.hair),
+            Modifier.at(924, 100).height(32.dp).width(196.dp).key(border = p.hair),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
             val count = if (demo) "Includes demo fills" else if (stats.fills == 1) "1 fill-up" else "${stats.fills} fill-ups"
@@ -272,7 +272,7 @@ private fun DeleteLatest(enabled: Boolean, armed: Boolean, onTap: () -> Unit) {
     val p = LocalPalette.current
     val fg = when { armed -> p.onWarn; enabled -> p.text; else -> p.dim }
     Row(
-        Modifier.at(991, 712).size(153.dp, 64.dp).pill(fill = if (armed) p.warn else Color.Transparent, border = if (armed) Color.Transparent else p.hair)
+        Modifier.at(991, 712).size(153.dp, 64.dp).key(fill = if (armed) p.warn else Color.Transparent, border = if (armed) Color.Transparent else p.hair)
             .then(if (enabled) Modifier.tap(onTap) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {

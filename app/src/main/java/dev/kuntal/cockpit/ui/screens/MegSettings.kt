@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,17 +12,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
+import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.config.ApiKey
 import dev.kuntal.cockpit.config.ApiKeys
 import dev.kuntal.cockpit.data.Built
@@ -56,7 +57,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Settings > Meg: whether "Hey Meg" works, her voice (an ElevenLabs voice with its key, or the phone's), and what she says by herself
+ * Settings > Meg: whether "Hey Meg" works, her voice (an online voice, or the phone's), and what she says by herself
  * (car alerts, usual trips). Her notes have their own page ([NotesPage]).
  */
 @Composable
@@ -99,7 +100,7 @@ internal fun WakePage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Box(
         // Looked at again while the page is open: the internet comes and goes, and the line says what is true now.
         LaunchedEffect(s.hearing) { while (true) { HearingStatus.look(); delay(LOOK_MS) } }
         val now by HearingStatus.now.collectAsState()
-        val where = if (ApiKeys.has(ApiKey.ElevenLabs)) now.line else HearingNow.NoKey.line
+        val where = if (ApiKeys.has(ApiKey.OpenRouter)) now.line else HearingNow.NoKey.line
         SettingRow(X, y + HEARING_GAP, "Hearing", where, last = true) {
             Chips(Hearing.entries, s.hearing, { it.label }) { v -> HearingStatus.chosenAnew(); set { it.copy(hearing = v) } }
         }
@@ -114,7 +115,7 @@ private val WAKE_INFO = WakePhrase.ALL.associate { it.id to (it.label to it.note
 internal fun NotesPage(hooks: MegHooks?) = NoteList(hooks?.notes)
 
 /**
- * Her voice: the phone's own, or an ElevenLabs voice that acts out each reply's mood. Picking one says a line in it. The ElevenLabs key
+ * Her voice: the phone's own, or an online one. Picking one says a line in it. The OpenRouter key
  * comes with the build (config/ApiKeys.kt); the line under the chips says which voice she really speaks with.
  */
 @Composable
@@ -130,7 +131,7 @@ private fun VoiceRow(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: 
             hooks?.voice?.invoke(v)
         }
     }
-    // two lines: "ElevenLabs refused the key. Copy a new one and tap the voice again" was cut off at its instruction
+    // two lines: a long reason was cut off at its end
     Txt(status.line(), 18, 22, if (status.warn) p.warn else p.dim, Modifier.at(X, VOICE_Y + 74).width(708.dp), maxLines = 2)
     Box(Modifier.at(X, VOICE_Y + VOICE_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
 }
@@ -186,9 +187,7 @@ private fun Services() = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     val rows = remember {
         listOf(
-            Triple("OpenRouter", "Chat", ApiKeys.has(ApiKey.OpenRouter)),
-            Triple("ElevenLabs", "Her voice, and Hearing on Best", ApiKeys.has(ApiKey.ElevenLabs)),
-            Triple("Deepgram", "Not used", ApiKeys.has(ApiKey.Deepgram)),
+            Triple("OpenRouter", "Chat, her voice, and Hearing on Best", ApiKeys.has(ApiKey.OpenRouter)),
         )
     }
     Txt("Services in this build", 18, 22, p.dim, Modifier.at(X, SERVICES_Y))
@@ -262,7 +261,7 @@ private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
     val replies = MemoryReplies(Lang.En)
     list.take(ROWS - open.size).forEachIndexed { i, m ->
         val y = NOTES_Y + 68 + shift + ROW_H * i
-        Box(Modifier.at(X, y).size(708.dp, 64.dp).background(p.s2, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)))
+        Box(Modifier.at(X, y).size(708.dp, 64.dp).background(p.s2, androidx.compose.foundation.shape.RoundedCornerShape(Radius.Card.dp)))
         Txt(Memory.toYou(m.text, Lang.En).replaceFirstChar { it.uppercase() }, 19, 24, p.text, Modifier.at(X + 18, y + 9).width(560.dp),
             weight = FontWeight.SemiBold, maxLines = 1)
         Txt(replies.ago(now - m.atMs).replaceFirstChar { it.uppercase() }, 17, 20, p.dim, Modifier.at(X + 18, y + 36))
@@ -293,7 +292,7 @@ private fun ReminderRows(open: List<dev.kuntal.cockpit.voice.core.Reminder>, boo
     val zone = java.util.TimeZone.getDefault().id
     open.forEachIndexed { i, rem ->
         val y = NOTES_Y + 68 + ROW_H * i
-        Box(Modifier.at(X, y).size(708.dp, 64.dp).background(p.s2, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)))
+        Box(Modifier.at(X, y).size(708.dp, 64.dp).background(p.s2, androidx.compose.foundation.shape.RoundedCornerShape(Radius.Card.dp)))
         Txt("Reminder: " + (rem.text ?: "it's time"), 19, 24, p.text, Modifier.at(X + 18, y + 9).width(560.dp), weight = FontWeight.SemiBold, maxLines = 1)
         // a missed one is no promise (qa-drive 39); every row says its day (47)
         val now = System.currentTimeMillis()
@@ -319,7 +318,7 @@ private const val WAKE_ROW = 72
 private const val HEARING_GAP = 60
 private const val LOOK_MS = 2_000L
 private const val SERVICES_Y = VOICE_Y + VOICE_H + 236
-private const val SERVICE_ROW = 34              // four rows: the three services and "Over other apps"
+private const val SERVICE_ROW = 34              // the services, then "Over other apps"
 private const val METER_X = 568
 private const val MARK_X = 500
 private const val BAR_STEP = 14

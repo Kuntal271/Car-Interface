@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.voice
 
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -21,7 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
+import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.data.MotionMode
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -71,8 +73,8 @@ fun ScreenRunInfo(
         Row(
             Modifier.offset { IntOffset(pill.left - originX, pill.top - originY) }
                 .size(dp(pill.right - pill.left), dp(pill.bottom - pill.top))
-                .background(p.s2, RoundedCornerShape(50))
-                .border(dp(px(layout, if (run.asking) RING_ASKING else RING)), ring, RoundedCornerShape(50))
+                .background(p.s2, RoundedCornerShape(Radius.Key.dp))
+                .border(dp(px(layout, if (run.asking) RING_ASKING else RING)), ring, RoundedCornerShape(Radius.Key.dp))
                 .padding(start = dp(px(layout, PAD)), end = dp(layout.stop.right - layout.stop.left + px(layout, PAD + ScreenRunLayout.STOP_INSET))),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(dp(px(layout, GAP))),
@@ -99,7 +101,7 @@ fun ScreenRunStop(layout: ScreenRunLayout, onStop: () -> Unit, modifier: Modifie
     val d = LocalDensity.current
     Box(
         modifier.fillMaxSize()
-            .background(if (stopping) p.s3 else p.warn, RoundedCornerShape(50))
+            .background(if (stopping) p.s3 else p.warn, RoundedCornerShape(Radius.Key.dp))
             .semantics { contentDescription = "Stop Meg" }
             .clickable(enabled = !stopping, role = Role.Button, onClick = onStop),
         contentAlignment = Alignment.Center,

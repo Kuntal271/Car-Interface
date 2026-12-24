@@ -3,8 +3,9 @@ package dev.kuntal.cockpit.voice.android
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import dev.kuntal.cockpit.voice.core.CloudVoices
-import dev.kuntal.cockpit.voice.core.ElevenAnswer
+import dev.kuntal.cockpit.voice.core.CloudAnswer
+import dev.kuntal.cockpit.voice.core.CloudVoice
+import dev.kuntal.cockpit.voice.core.Mood
 import org.json.JSONObject
 import java.io.IOException
 import java.io.InputStream
@@ -13,34 +14,34 @@ import java.net.URL
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Meg's cloud voice: ElevenLabs Eleven v4 Turbo, streamed as 24 kHz PCM and played as it arrives (first audio in about 0.25 s,
- * measured). One reply at a time; [stop] cuts it at once. Network and playback run on their own thread; the callbacks come from it.
+ * Meg's cloud voice: a speech model on OpenRouter, streamed as 24 kHz PCM and played as it arrives (first audio in about half a
+ * second, measured). One reply at a time; [stop] cuts it at once. Network and playback run on their own thread; the callbacks come from it.
  */
-class CloudSpeech(private val attrs: AudioAttributes, private val base: String = "https://api.elevenlabs.io") {
+class CloudSpeech(private val attrs: AudioAttributes, private val base: String = "https://openrouter.ai/api/v1") {
     private val generation = AtomicInteger()
     @Volatile private var track: AudioTrack? = null
 
     /**
-     * Speaks [text] (already carrying its mood tag) with [voiceId]. [onFail] when no audio came at all (no network, a rejected key,
+     * Speaks [say] with its voice. [onFail] when no audio came at all (no network, a rejected key,
      * a slow answer), so the caller can say it with the phone's voice instead; otherwise [onDone] once it has been heard, or stopped.
      */
-    fun speak(key: String, voiceId: String, text: String, onDone: () -> Unit, onFail: (String) -> Unit) {
+    fun speak(key: String, say: Say, onDone: () -> Unit, onFail: (String) -> Unit) {
         val g = generation.incrementAndGet()
         // Fetched ahead while the sentence before it played ([prefetch]): it plays from what has already arrived.
         // Only the audio it plays is used up: the next sentence's, fetched while this one was cut and is said again, is kept.
-        val a = ahead?.takeIf { it.text == text }
+        val a = ahead?.takeIf { it.say == say }
         if (a != null) ahead = null
-        Thread({ run(g, key, voiceId, text, a, onDone, onFail) }, "meg-cloud-voice").start()
+        Thread({ run(g, key, say, a, onDone, onFail) }, "meg-cloud-voice").start()
     }
 
     /**
-     * Starts fetching [text]'s audio now, to be played by the [speak] of the same text that follows (the next sentence of a
+     * Starts fetching [say]'s audio now, to be played by the [speak] of the same text that follows (the next sentence of a
      * streamed reply, while this one plays). One at a time; a [speak] of other text or a [stop] drops it.
      */
-    fun prefetch(key: String, voiceId: String, text: String) {
-        val a = CloudAhead(text)
+    fun prefetch(key: String, say: Say) {
+        val a = CloudAhead(say)
         ahead = a
-        Thread({ a.fetch(stillWanted = { ahead === a }) { request(key, voiceId, text) } }, "meg-cloud-ahead").start()
+        Thread({ a.fetch(stillWanted = { ahead === a }) { request(key, say) } }, "meg-cloud-ahead").start()
     }
 
     /**
@@ -59,9 +60,9 @@ class CloudSpeech(private val attrs: AudioAttributes, private val base: String =
     @Volatile var volume = 1f
         set(v) { field = v; track?.let { runCatching { it.setVolume(v) } } }
 
-    private fun run(g: Int, key: String, voiceId: String, text: String, a: CloudAhead?, onDone: () -> Unit, onFail: (String) -> Unit) {
+    private fun run(g: Int, key: String, say: Say, a: CloudAhead?, onDone: () -> Unit, onFail: (String) -> Unit) {
         val result = try {
-            if (a != null) sound(g, a.stream()) else play(g, request(key, voiceId, text))
+            if (a != null) sound(g, a.stream()) else play(g, request(key, say))
         } catch (e: CloudRefusal) {
             e.reason
         } catch (e: IOException) {
@@ -123,15 +124,15 @@ class CloudSpeech(private val attrs: AudioAttributes, private val base: String =
         while (g == generation.get() && t.playbackHeadPosition < frames && System.nanoTime() < deadline) Thread.sleep(POLL_MS)
     }
 
-    private fun request(key: String, voiceId: String, text: String): HttpURLConnection {
-        val url = URL("$base/v1/text-to-speech/$voiceId/stream?output_format=pcm_$RATE")
+    private fun request(key: String, say: Say): HttpURLConnection {
+        val url = URL("$base/audio/speech")
         return (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = CONNECT_MS; readTimeout = READ_MS
             doOutput = true
-            setRequestProperty("xi-api-key", key)
+            setRequestProperty("Authorization", "Bearer $key")
             setRequestProperty("Content-Type", "application/json")
-            outputStream.use { it.write(JSONObject().put("text", text).put("model_id", CloudVoices.MODEL).toString().toByteArray()) }
+            outputStream.use { it.write(body(say).toByteArray()) }
         }
     }
 
@@ -147,14 +148,21 @@ class CloudSpeech(private val attrs: AudioAttributes, private val base: String =
             .build().also { runCatching { it.setVolume(volume) } }
     }
 
+    /** One sentence for the cloud voice: the words, the voice, and how it is meant. */
+    data class Say(val text: String, val voice: CloudVoice, val mood: Mood)
+
     companion object {
-        /** Null when [c] answers with audio, else why not ([ElevenAnswer.reason]), and it is closed. Blocking. */
+        /** The request for [say]. "pcm" is 24 kHz, 16 bit, mono from every model offered ([RATE]). */
+        internal fun body(say: Say): String = JSONObject().put("model", say.voice.model).put("voice", say.voice.id).put("input", say.text)
+            .put("response_format", "pcm").putOpt("instructions", say.voice.direction(say.mood)).toString()
+
+        /** Null when [c] answers with audio, else why not ([CloudAnswer.reason]), and it is closed. Blocking. */
         internal fun refusal(c: HttpURLConnection): String? {
             val status = c.responseCode
             if (status == HttpURLConnection.HTTP_OK) return null
-            val body = runCatching { c.errorStream?.reader()?.use { r -> CharArray(ElevenAnswer.BODY_CHARS).let { String(it, 0, maxOf(r.read(it), 0)) } } }
+            val body = runCatching { c.errorStream?.reader()?.use { r -> CharArray(CloudAnswer.BODY_CHARS).let { String(it, 0, maxOf(r.read(it), 0)) } } }
             c.disconnect()
-            return ElevenAnswer.reason(status, body.getOrNull().orEmpty())
+            return CloudAnswer.reason(status, body.getOrNull().orEmpty())
         }
 
         /** Joins an odd byte kept from the last read: returns the bytes to play, how many, and the new odd byte (or -1). */

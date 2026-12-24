@@ -18,12 +18,12 @@ import kotlin.concurrent.thread
 /** The request as it goes out and the service's answers as they came, recorded, through a real connection to a server in the test. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [33])
-class ElevenScribeTest {
+class CloudScribeTest {
     @Volatile private var handler: (Socket) -> Unit = {}
     @Volatile private var head = ""
     @Volatile private var body = ""
     private val server = ServerSocket(0)
-    private val scribe = ElevenScribe("test-key", "http://127.0.0.1:${server.localPort}/v1/speech-to-text")
+    private val scribe = CloudScribe("test-key", "http://127.0.0.1:${server.localPort}/api/v1/audio/transcriptions")
     private val wav = SpeechWav.of(ShortArray(1_600))
 
     init {
@@ -70,9 +70,9 @@ class ElevenScribeTest {
     @Test fun sendsTheSpeechTheHintsAndTheKeyAsAHeaderOnly() {
         answer(200, recorded("english"))
         scribe.write(wav, listOf("Silk Board", "Kesariya"), first = true)
-        assertTrue(head, "xi-api-key: test-key" in head)
-        assertTrue("name=\"model_id\"\r\n\r\nscribe_v3\r\n" in body)
-        assertEquals(2, Regex("name=\"keyterms\"").findAll(body).count())
+        assertTrue(head, "Authorization: Bearer test-key" in head)
+        assertTrue("name=\"model\"\r\n\r\nmicrosoft/mai-transcribe-2.5\r\n" in body)
+        assertEquals(2, Regex("name=\"keyterms\\[\\]\"").findAll(body).count())
         assertTrue("Silk Board" in body && "RIFF" in body && "WAVEfmt" in body)
         assertTrue("test-key" !in body)
     }
@@ -86,9 +86,9 @@ class ElevenScribeTest {
         }
     }
 
-    /** As ElevenLabs answered on 24 December: a 401 like a bad key's, and only the body says that the credits are gone. */
+    /** No credit left, and a key over the spending limit set for it. */
     @Test fun usedUpCreditsAreNoBadKey() {
-        listOf(401 to QUOTA, 402 to "").forEach { (code, text) ->
+        listOf(403 to LIMIT, 402 to "").forEach { (code, text) ->
             answer(code, text)
             assertThrows("$code", OutOfCredit::class.java) { scribe.write(wav, emptyList(), true) }
         }
@@ -116,8 +116,8 @@ class ElevenScribeTest {
     @Test fun saysWithinAMomentWhetherTheServiceIsThere() {
         assertTrue(scribe.reachable())
         val t0 = System.nanoTime()
-        assertTrue(!ElevenScribe("k", "http://127.0.0.1:1/").reachable())                // nothing listens there
-        assertTrue(!ElevenScribe("k", "http://no-such-host.invalid/").reachable())
+        assertTrue(!CloudScribe("k", "http://127.0.0.1:1/").reachable())                // nothing listens there
+        assertTrue(!CloudScribe("k", "http://no-such-host.invalid/").reachable())
         assertTrue((System.nanoTime() - t0) / 1_000_000 < 2 * Scribe.REACH_MS + 400)
     }
 
@@ -130,6 +130,6 @@ class ElevenScribeTest {
     }
 
     companion object {
-        const val QUOTA = """{"detail":{"type":"invalid_request","code":"quota_exceeded","message":"You have 0 credits remaining","status":"quota_exceeded"}}"""
+        const val LIMIT = """{"error":{"message":"Key limit exceeded (total limit)","code":403}}"""
     }
 }

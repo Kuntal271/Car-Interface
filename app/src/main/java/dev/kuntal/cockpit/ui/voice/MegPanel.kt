@@ -184,8 +184,8 @@ fun MegPanelChoice(index: Int, option: Option, layout: MegPanelLayout, onPick: (
     }
 }
 
-private const val RADIUS = 24
-private const val CARD_R = 18
+private const val RADIUS = 8
+private const val CARD_R = 6
 private const val GAP = 14
 private const val LINE_GAP = 2
 private const val SMALL = 18

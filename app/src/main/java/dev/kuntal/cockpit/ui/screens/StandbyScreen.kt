@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,25 +18,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -55,7 +52,6 @@ import dev.kuntal.cockpit.ui.components.FordPaths
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.TxtR
 import dev.kuntal.cockpit.ui.components.at
-import dev.kuntal.cockpit.ui.components.baselineAt
 import dev.kuntal.cockpit.ui.shell.DATE_FORMAT
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -179,13 +175,6 @@ fun BootScreen(onDone: () -> Unit) {
     }
     val paths = remember { listOf(FordPaths.OVAL, FordPaths.RING, FordPaths.SCRIPT).map { PathParser().parsePathString(it).toPath() } }
     Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = { if (!frozen) onDone() })) {
-        // halo behind the mark
-        Canvas(Modifier.at(190, 42).size(900.dp, 620.dp)) {
-            val d = 1.dp.toPx(); val a = BootAnim.oval(t.longValue)
-            scale(1f, 310f / 450f, Offset(450 * d, 310 * d)) {
-                drawCircle(Brush.radialGradient(0f to p.blue.copy(alpha = .42f * a), .55f to p.glowB.copy(alpha = .3f * a), 1f to Color.Transparent, center = Offset(450 * d, 310 * d), radius = 450 * d), 450 * d, Offset(450 * d, 310 * d))
-            }
-        }
         // the mark: 560 x 201.6 at (360, 177.7)
         Canvas(Modifier.at(360, 177).size(560.dp, 202.dp)) {
             val k = size.width / FordPaths.VB_W
@@ -213,12 +202,6 @@ fun BootScreen(onDone: () -> Unit) {
                     }
                     val sc = BootAnim.script(tt)
                     if (sc > 0f) clipRect(0f, 0f, FordPaths.VB_W * sc, FordPaths.VB_H) { drawPath(paths[2], Color.White) }
-                    // sheen: a soft diagonal band crossing the oval once the script is in
-                    val sh = (tt - 1_900L) / 800f
-                    if (sh in 0f..1f) clipPath(paths[0]) {
-                        val x = -40f + sh * (FordPaths.VB_W + 80f)
-                        drawRect(Brush.horizontalGradient(0f to Color.Transparent, .5f to Color.White.copy(alpha = .28f), 1f to Color.Transparent, startX = x - 30f, endX = x + 30f), Offset(x - 30f, 0f), Size(60f, FordPaths.VB_H))
-                    }
                 }
             }
         }
@@ -227,10 +210,8 @@ fun BootScreen(onDone: () -> Unit) {
             Txt("EcoSport \u00B7 1.0 EcoBoost", 24, 29, p.text.copy(alpha = .8f), Modifier.at(0, 80).width(1280.dp), align = TextAlign.Center)
         }
         Canvas(Modifier.at(430, 578).size(420.dp, 6.dp)) {
-            val r = 3.dp.toPx()
-            drawRoundRect(p.sky.copy(alpha = .38f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(r))
-            val f = BootAnim.loadBar(t.longValue)
-            if (f > 0f) drawRoundRect(p.cyan, size = Size(size.width * f, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(r))
+            drawRect(p.unlit)
+            drawRect(p.cyan, size = Size(size.width * BootAnim.loadBar(t.longValue), size.height))
         }
         // Cockpit Lite reads nothing from the car: its splash promised vehicle services all the same
         val starting = if (LocalSettings.current.carData) "Starting vehicle services" else "Starting up"

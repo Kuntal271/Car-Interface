@@ -24,7 +24,7 @@ import org.robolectric.annotation.GraphicsMode
 class MapsPageTest {
     private val tm = TextMeasurer(createFontFamilyResolver(ApplicationProvider.getApplicationContext()), Density(1f, 1f), LayoutDirection.Ltr)
     private fun width(text: String, size: Int, weight: FontWeight) =
-        tm.measure(text, TextStyle(fontFamily = CockpitFonts.Barlow, fontSize = (size * LARGER).sp, fontWeight = weight), softWrap = false, maxLines = 1).size.width
+        tm.measure(text, TextStyle(fontFamily = CockpitFonts.Sans, fontSize = (size * LARGER).sp, fontWeight = weight), softWrap = false, maxLines = 1).size.width
 
     @Test fun theNameIsMaps() = assertEquals("Maps", SettingsPage.Maps.label)
 

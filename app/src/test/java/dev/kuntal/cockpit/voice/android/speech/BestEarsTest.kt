@@ -10,7 +10,7 @@ import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.Hearing
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.voice.android.Ears
-import dev.kuntal.cockpit.voice.core.ElevenCredit
+import dev.kuntal.cockpit.voice.core.CloudCredit
 import dev.kuntal.cockpit.voice.core.speech.HearingNow
 import dev.kuntal.cockpit.voice.core.speech.HearingStatus
 import org.junit.After
@@ -157,19 +157,19 @@ class BestEarsTest {
         assertFalse("not a bad key", HearingStatus.refused.value)
         val sent = requests
         answer = { Transcript("next song", 100) }
-        clock = ElevenCredit.EARS_REST_MS - 1
+        clock = CloudCredit.EARS_REST_MS - 1
         assertEquals("phone heard", listen())
         assertEquals("nothing is sent meanwhile", sent, requests)
-        clock = ElevenCredit.EARS_REST_MS
+        clock = CloudCredit.EARS_REST_MS
         assertEquals("next song", listen())
     }
 
     /** One account: her voice finds the credits gone, or back, and her hearing follows without losing a word to a failed try. */
     @Test fun herVoiceTellsHerEars() {
-        ElevenCredit.out(clock)
+        CloudCredit.out(clock)
         assertEquals("phone heard", listen())
         assertEquals(0, requests)
-        ElevenCredit.back()
+        CloudCredit.back()
         assertEquals("next song", listen())
     }
 

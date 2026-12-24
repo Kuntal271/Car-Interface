@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -11,11 +13,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,7 +37,7 @@ import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.TxtR
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -187,14 +187,14 @@ private fun ServiceRowView(r: ServiceRow, y: Int, zone: ZoneId, armed: Boolean, 
         Box(Modifier.at(984, y + 6).size(136.dp, 56.dp).minHit().tap(onMark), contentAlignment = Alignment.Center) {
             Row(
                 Modifier.size(136.dp, 56.dp)
-                    .pill(fill = if (armed) p.accent else Color.Transparent, border = if (armed) Color.Transparent else p.hair).padding(horizontal = 12.dp),
+                    .key(fill = if (armed) p.accent else Color.Transparent, border = if (armed) Color.Transparent else p.hair).padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Ic.Check, 20, if (armed) p.onAccent else p.text)
                 Txt(if (armed) "Confirm" else "Done", 19, 23, if (armed) p.onAccent else p.text, weight = FontWeight.SemiBold)
             }
         }
-        if (y + ROW_H < ROW_Y + ROW_H * ServiceItems.ALL.size) Box(Modifier.at(424, y + ROW_H - 4).size(696.dp, 1.dp).height(1.dp).pill(fill = p.hairSoft))
+        if (y + ROW_H < ROW_Y + ROW_H * ServiceItems.ALL.size) Box(Modifier.at(424, y + ROW_H - 4).size(696.dp, 1.dp).height(1.dp).key(fill = p.hairSoft))
     }
 }
 

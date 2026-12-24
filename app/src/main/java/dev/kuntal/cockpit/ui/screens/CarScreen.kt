@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -11,31 +12,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.data.CanboxState
-import dev.kuntal.cockpit.data.Door
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.Tyres
 import dev.kuntal.cockpit.data.PressureUnit
-import dev.kuntal.cockpit.data.Radar
 import dev.kuntal.cockpit.data.TempUnit
 import dev.kuntal.cockpit.data.Units
 import dev.kuntal.cockpit.ui.components.DemoMark
@@ -53,15 +43,12 @@ import dev.kuntal.cockpit.ui.components.TxtR
 import dev.kuntal.cockpit.ui.components.ValueUnit
 import dev.kuntal.cockpit.ui.components.WaitingCard
 import dev.kuntal.cockpit.ui.components.at
-import dev.kuntal.cockpit.ui.components.baselineAt
 import dev.kuntal.cockpit.ui.components.card
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * Car: doors, lights, climate, tyres and parking radar from the Canbox (a labelled mock until the real source exists).
@@ -119,10 +106,10 @@ fun CarScreen(canbox: State<CanboxState?>, onParking: () -> Unit = {}) {
         // open-door chip and banner
         val summary by remember { derivedStateOf { canbox.value?.let { c -> c.doorSummary?.let { it to c.doorsOpen.size } } } }
         summary?.let { (text, n) ->              // the count read in the body redrew the whole screen at every Canbox frame
-            Row(Modifier.at(723, 86).size(79.dp, 32.dp).background(p.warn, androidx.compose.foundation.shape.RoundedCornerShape(50)), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.at(723, 86).size(79.dp, 32.dp).background(p.warn, androidx.compose.foundation.shape.RoundedCornerShape(Radius.Key.dp)), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Txt("$n open", 18, 22, p.onWarn, weight = FontWeight.SemiBold)
             }
-            Row(Modifier.at(366, 720).size(436.dp, 56.dp).background(p.warn, androidx.compose.foundation.shape.RoundedCornerShape(24.dp)), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.at(366, 720).size(436.dp, 56.dp).background(p.warn, androidx.compose.foundation.shape.RoundedCornerShape(Radius.Card.dp)), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ic.Warn, 30, p.onWarn)
                 Txt(text, 26, 31, p.onWarn, family = cond, weight = FontWeight.Bold)
             }

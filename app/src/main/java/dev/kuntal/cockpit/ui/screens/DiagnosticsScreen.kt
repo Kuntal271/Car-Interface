@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
@@ -17,18 +18,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -40,6 +37,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.data.DiagNote
 import androidx.compose.runtime.collectAsState
 import dev.kuntal.cockpit.data.DiagSource
@@ -65,7 +63,7 @@ import dev.kuntal.cockpit.ui.components.TxtR
 import dev.kuntal.cockpit.ui.components.ValueUnit
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -164,7 +162,7 @@ fun DiagnosticsScreen(
             append(" setup, "); withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("Mode 01") }
             append(" live reads and fault reads are sent. Clearing codes and writes are blocked in code and tests.")
         }
-        BasicText(guard, Modifier.at(48, 514).width(304.dp), style = TextStyle(color = p.text, fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.Normal, fontFamily = CockpitFonts.Barlow, letterSpacing = 0.012.em, platformStyle = PlatformTextStyle(includeFontPadding = false), lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)))
+        BasicText(guard, Modifier.at(48, 514).width(304.dp), style = TextStyle(color = p.text, fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.Normal, fontFamily = CockpitFonts.Sans, letterSpacing = 0.em, platformStyle = PlatformTextStyle(includeFontPadding = false), lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)))
 
         // adapter
         val link by remember { derivedStateOf { state.value.link } }
@@ -301,7 +299,7 @@ private fun FaultList(diag: DiagSource, all: List<Dtc>, onClose: () -> Unit) {
     LazyColumn(Modifier.at(414, 342).size(716.dp, (66 * MAX_ROWS - 6).dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(codes, key = { it.code }) { c ->
             val on = c === cur
-            Box(Modifier.size(716.dp, 60.dp).then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else Modifier).tap { sel = c.code }) {
+            Box(Modifier.size(716.dp, 60.dp).then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(Radius.Card.dp)) else Modifier).tap { sel = c.code }) {
                 Txt(c.code, 26, 30, if (on) p.onAccent else p.text, Modifier.at(18, 15), cond, FontWeight.Bold)
                 Txt(c.title, 21, 26, if (on) p.onAccent else p.text, Modifier.at(120, 17).width(430.dp), weight = FontWeight.SemiBold)
                 Txt(c.status.label, 18, 22, if (on) p.onAccent else p.dim, Modifier.at(560, 19).width(138.dp), align = TextAlign.End)

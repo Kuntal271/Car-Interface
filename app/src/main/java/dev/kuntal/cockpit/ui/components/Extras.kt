@@ -1,12 +1,12 @@
 package dev.kuntal.cockpit.ui.components
 
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeightIn
@@ -19,8 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -28,7 +26,6 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -60,7 +57,7 @@ fun DemoMark(x: Int, y: Int, text: String = "Demo data") {
     if (DebugHooks.snapshot) return
     val p = LocalPalette.current
     Row(
-        Modifier.at(x, y).height(32.dp).pill(border = p.hair).padding(horizontal = 14.dp),
+        Modifier.at(x, y).height(32.dp).key(border = p.hair).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Canvas(Modifier.size(8.dp)) { drawCircle(p.sky) }
@@ -117,7 +114,7 @@ fun PillBtn(
     // The press feedback wraps the pill (fill included); it used to squeeze only the label inside a fill that stayed put.
     Box(Modifier.at(x, y).size(w.dp, h.dp).minHit().tap(enabled) { onClick() }, contentAlignment = Alignment.Center) {
         Row(
-            Modifier.size(w.dp, h.dp).pill(fill = fill, border = border),
+            Modifier.size(w.dp, h.dp).key(fill = fill, border = border),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
             if (ic != null) Icon(ic, 26, fg)
@@ -136,7 +133,7 @@ fun IconBtn(ic: Ic, label: String, onClick: () -> Unit, modifier: Modifier = Mod
     val p = LocalPalette.current
     val fg = when { !enabled -> p.dim.copy(alpha = DISABLED_ALPHA); primary -> p.onAccent; else -> p.text }
     Box(modifier.size(size.dp).minHit().tap(enabled, label = label) { onClick() }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(size.dp).then(if (enabled) Modifier.roundBtn(primary) else Modifier.pill(border = p.hairSoft)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size.dp).then(if (enabled) Modifier.roundBtn(primary) else Modifier.key(border = p.hairSoft)), contentAlignment = Alignment.Center) {
             Icon(ic, iconFor(size), fg)
         }
     }
@@ -171,7 +168,7 @@ fun <T> TabPills(x: Int, y: Int, options: List<T>, selected: T, label: (T) -> St
             Box(hit.tapSelect(on) { onSelect(o) }, contentAlignment = Alignment.Center) {
                 Row(
                     Modifier.height(h.dp).widthIn(min = MIN_HIT.dp)
-                        .pill(fill = if (on) p.accent else p.chip, border = if (on) Color.Transparent else p.hair).padding(horizontal = 26.dp),
+                        .key(fill = if (on) p.accent else p.chip, border = if (on) Color.Transparent else p.hair).padding(horizontal = 26.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                 ) { Txt(label(o), 19, 23, if (on) p.onAccent else p.text, weight = FontWeight.SemiBold) }
             }
@@ -181,37 +178,18 @@ fun <T> TabPills(x: Int, y: Int, options: List<T>, selected: T, label: (T) -> St
 
 /** Text right-aligned so its right edge is at design x = [right] and its line box top at [y]. */
 @Composable
-fun TxtR(text: String, size: Int, h: Int, color: Color, right: Int, y: Int, w: Int = 300, family: androidx.compose.ui.text.font.FontFamily = CockpitFonts.Barlow, weight: FontWeight = FontWeight.Medium, tnum: Boolean = false) {
+fun TxtR(text: String, size: Int, h: Int, color: Color, right: Int, y: Int, w: Int = 300, family: androidx.compose.ui.text.font.FontFamily = CockpitFonts.Sans, weight: FontWeight = FontWeight.Medium, tnum: Boolean = false) {
     Txt(text, size, h, color, Modifier.at(right - w, y).width(w.dp), family, weight, TextAlign.End, tnum = tnum)
 }
 
-/**
- * Album-art placeholder: four hairline rings and a round data-colour disc on s2, clipped to a 22 px tile (no artwork source yet).
- * The clip path, stroke and colours are built once per size in the draw cache: Home re-records its static layer on a track change,
- * and a Path allocated per draw was garbage on every one of those.
- */
+/** Stands in for a cover the player did not send: a plain square with a note, no invented artwork. */
 @Composable
 fun AlbumArt(modifier: Modifier) {
     val p = LocalPalette.current
-    Spacer(modifier.drawWithCache {
-        val tile = androidx.compose.ui.graphics.Path().apply {
-            addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(22.dp.toPx())))
-        }
-        val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
-        val corner = size.width * 0.70710677f                 // farthest-corner distance the design's radial gradient is sized to
-        val ring = p.blue.copy(alpha = .25f)
-        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(.01f * corner)
-        onDrawBehind {
-            clipPath(tile) {
-                drawRect(p.s2)
-                for (f in ART_RINGS) drawCircle(ring, (f + .005f) * corner, c, style = stroke)
-                drawCircle(p.cyan, size.width * .13f, c)
-            }
-        }
-    })
+    Box(modifier.background(p.s3, androidx.compose.foundation.shape.RoundedCornerShape(dev.kuntal.cockpit.ui.theme.Radius.Card.dp)), contentAlignment = Alignment.Center) {
+        Icon(Ic.Music, 72, p.dim)
+    }
 }
-
-private val ART_RINGS = floatArrayOf(.22f, .36f, .52f, .70f)
 
 /**
  * Segmented slider: [n] segments lit up to [frac] (read in the draw phase only), an optional round knob, and a touch strip at
@@ -241,20 +219,18 @@ fun SegSlider(x: Int, y: Int, w: Int, h: Int, n: Int, frac: () -> Float, knob: B
         }
     }
     Canvas(m) {
-        // The segments run over the same inset track as the knob, so the knob always marks the end of the lit run.
+        // The bar runs over the same inset track as the knob, so the knob always marks the end of the lit part.
         val i0 = inset.dp.toPx(); val track = (size.width - 2 * i0).coerceAtLeast(0f)
-        val gap = 3.dp.toPx(); val sw = (track - gap * (n - 1)) / n; val hh = h.dp.toPx(); val top = (size.height - hh) / 2
-        val raw = frac(); val f = if (raw.isNaN()) 0f else raw.coerceIn(0f, 1f); val lit = Math.round(f * n)
-        val corner = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
-        for (i in 0 until n) {
-            val at = androidx.compose.ui.geometry.Offset(i0 + i * (sw + gap), top)
-            drawRoundRect(if (i < lit) p.cyan else unlit, at, androidx.compose.ui.geometry.Size(sw, hh), corner)
-        }
+        val hh = h.dp.toPx(); val top = (size.height - hh) / 2
+        val raw = frac(); val f = if (raw.isNaN()) 0f else raw.coerceIn(0f, 1f); val lit = track * Math.round(f * n) / n
+        val at = androidx.compose.ui.geometry.Offset(i0, top)
+        drawRect(unlit, at, androidx.compose.ui.geometry.Size(track, hh))
+        drawRect(p.cyan, at, androidx.compose.ui.geometry.Size(lit, hh))
         if (knob) {
             // A slider narrower than the knob (it should not happen) gets a centred knob that still fits inside it.
             val c = androidx.compose.ui.geometry.Offset(if (track > 0f) i0 + f * track else size.width / 2, size.height / 2)
             val halo = minOf(KNOB_HALO.dp.toPx(), size.width / 2); val r = minOf(KNOB_R.dp.toPx(), size.width / 2)
-            drawCircle(p.cyan.copy(alpha = .22f), halo, c); drawCircle(p.knob, r, c)     // dims at night, white on a light look
+            drawCircle(p.knob, r, c)     // dims at night, white on a light look
         }
     }
 }
@@ -279,7 +255,7 @@ fun OptionChip(x: Int, y: Int, w: Int, label: String, ic: Ic?, on: Boolean, onCl
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.size(w.dp, h.dp).pill(fill = fill, border = border),
+            Modifier.size(w.dp, h.dp).key(fill = fill, border = border),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
             if (ic != null) Icon(ic, 20, fg)

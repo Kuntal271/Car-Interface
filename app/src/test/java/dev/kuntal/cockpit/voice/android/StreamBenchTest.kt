@@ -8,7 +8,6 @@ import dev.kuntal.cockpit.voice.core.MegBrain
 import dev.kuntal.cockpit.voice.core.MegHarness
 import dev.kuntal.cockpit.voice.core.Mood
 import dev.kuntal.cockpit.voice.core.SpokenForm
-import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,7 +22,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Time to first audio, live, before and after streaming: the same questions asked whole (today's path: the whole reply, then the
  * cloud voice for all of it) and streamed (the first sentence StreamHold clears goes to the cloud voice at once). First audio is the
- * first PCM bytes from ElevenLabs. Each streamed run also checks that what she would say (the sentences said early, then the rest)
+ * first PCM bytes of her voice. Each streamed run also checks that what she would say (the sentences said early, then the rest)
  * is the full reply's text. Results go to the directory given.
  *
  *     ./gradlew :app:testDebugUnitTest --tests '*StreamBenchTest*' -PmegBench=/tmp/bench --rerun
@@ -103,14 +102,13 @@ class StreamBenchTest {
 
     private fun norm(s: String) = s.replace(Regex("\\s+"), " ").trim()
 
-    /** The wall-clock time the first audio bytes of [text] arrived from ElevenLabs; null when none came. */
+    /** The wall-clock time the first audio bytes of [text] arrived; null when none came. */
     private fun firstAudio(text: String, mood: Mood): Long? = runCatching {
-        val v = CloudVoices.ALL[0].id
-        val c = (URL("https://api.elevenlabs.io/v1/text-to-speech/$v/stream?output_format=pcm_24000").openConnection() as HttpURLConnection).apply {
+        val c = (URL("https://openrouter.ai/api/v1/audio/speech").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"; doOutput = true; connectTimeout = CONNECT; readTimeout = READ
-            setRequestProperty("xi-api-key", key); setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Authorization", "Bearer $key"); setRequestProperty("Content-Type", "application/json")
         }
-        c.outputStream.use { it.write(JSONObject().put("text", mood.tagged(SpokenForm.of(text))).put("model_id", CloudVoices.MODEL).toString().toByteArray()) }
+        c.outputStream.use { it.write(CloudSpeech.body(CloudSpeech.Say(SpokenForm.of(text), CloudVoices.ALL[0], mood)).toByteArray()) }
         if (c.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
         c.inputStream.use { s -> if (s.read(ByteArray(FIRST_BYTES)) > 0) System.currentTimeMillis() else null }.also { c.disconnect() }
     }.getOrNull()

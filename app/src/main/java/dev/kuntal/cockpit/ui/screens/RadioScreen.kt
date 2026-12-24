@@ -1,34 +1,29 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.kuntal.cockpit.DebugHooks
+import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.data.*
 import dev.kuntal.cockpit.ui.components.*
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
@@ -55,7 +50,7 @@ fun RadioDemoScreen(onOpenReal: () -> Unit, onNotice: (String) -> Unit) {
         StaticLayer {
             Box(Modifier.at(24, 140).size(1120.dp, 307.dp).card())
             Txt("FM \u00B7 MHz", 19, 21, p.dim, Modifier.at(46, 154))
-            Box(Modifier.at(414, 277).size(707.dp, 78.dp).background(p.sky.copy(alpha = .08f), RoundedCornerShape(18.dp)))
+            Box(Modifier.at(414, 277).size(707.dp, 78.dp).background(p.sky.copy(alpha = .08f), RoundedCornerShape(Radius.Card.dp)))
             Txt("RDS", 19, 23, p.dim, Modifier.at(430, 290))
             for (m in 88..108 step 2) Txt(m.toString(), 20, 24, p.text, Modifier.at((scaleX(m.toDouble()) - 20).toInt(), 362).width(40.dp), align = TextAlign.Center)
             Canvas(Modifier.fillMaxSize()) {
@@ -100,12 +95,12 @@ fun RadioDemoScreen(onOpenReal: () -> Unit, onNotice: (String) -> Unit) {
 
         PillBtn(24, 460, 195, "Seek", { radio = radio.seek(false) }, h = 96, ic = Ic.Prev)
         for ((x, ic, dl) in listOf(Triple(232, Ic.Minus, -1), Triple(439, Ic.Plus, 1))) {
-            Row(Modifier.at(x, 460).size(195.dp, 96.dp).pill(fill = p.chip, border = p.hair).tap { radio = radio.tune(dl) }, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.at(x, 460).size(195.dp, 96.dp).key(fill = p.chip, border = p.hair).tap { radio = radio.tune(dl) }, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 Icon(ic, 26, p.text); Txt("0.1", 26, 31, p.text, family = cond, weight = FontWeight.SemiBold); Txt("MHz", 19, 23, p.dim, family = cond)
             }
         }
         Row(
-            Modifier.at(646, 460).size(195.dp, 96.dp).pill(fill = p.chip, border = p.hair).tap { radio = radio.seek(true) },
+            Modifier.at(646, 460).size(195.dp, 96.dp).key(fill = p.chip, border = p.hair).tap { radio = radio.seek(true) },
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) { Txt("Seek", 21, 26, p.text, weight = FontWeight.SemiBold); Icon(Ic.Next, 26, p.text) }
         // never a button that silently does nothing: it says why it cannot save (already saved, or every slot taken)
@@ -119,7 +114,7 @@ fun RadioDemoScreen(onOpenReal: () -> Unit, onNotice: (String) -> Unit) {
             val cx = 24 + 188.65f * (i % 6); val cy = if (i < 6) 568 else 678
             val on = i == idx
             val st = pr?.let { t -> RadioDemo.STATIONS.firstOrNull { Math.round(it.mhz * 10).toInt() == t } }
-            val tile = Modifier.at(cx.toInt(), cy).size(177.dp, 97.dp).background(if (on) p.accent else p.chip, RoundedCornerShape(22.dp))
+            val tile = Modifier.at(cx.toInt(), cy).size(177.dp, 97.dp).background(if (on) p.accent else p.chip, RoundedCornerShape(Radius.Card.dp))
             Box(tile.tap { radio = if (pr != null) radio.select(i) else radio.saveAt(i) }) {     // an empty tile saves the station there
                 Txt("P${i + 1}", 18, 18, if (on) p.onAccent else p.dim, Modifier.at(16, 8), weight = FontWeight.Bold)
                 if (pr != null) BaselineRow(16, 62, gap = 6) { Txt(RadioDemo.mhzText(pr), 44, 39, if (on) p.onAccent else p.text, family = cond, weight = FontWeight.Bold, tnum = true); Txt("MHz", 18, 22, if (on) p.onAccent else p.dim, family = cond) }

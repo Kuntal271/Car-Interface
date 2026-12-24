@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,11 +13,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,7 +36,7 @@ import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.shell.InstalledApps
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
@@ -144,7 +144,7 @@ private fun pick(home: HomeLayout, slot: Slot, id: String): HomeLayout = when (s
 @Composable
 private fun SlotPill(x: Int, y: Int, w: Int, label: String, warn: Boolean = false, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val pill = if (warn) Modifier.pill(fill = p.s2, border = p.warn.copy(alpha = .6f)) else Modifier.pill(fill = p.s2)
+    val pill = if (warn) Modifier.key(fill = p.s2, border = p.warn.copy(alpha = .6f)) else Modifier.key(fill = p.s2)
     Box(Modifier.at(x, y).size(w.dp, 56.dp).then(pill).tap(onClick).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
         Txt(label, 19, 23, if (warn) p.warn else p.text, Modifier.fillMaxWidth(), weight = FontWeight.SemiBold, align = TextAlign.Center, maxLines = 1)
     }
@@ -164,7 +164,7 @@ private fun Chooser(slot: Slot, options: List<Choice>, current: String, onClose:
             items(options, key = { it.id }) { c ->
                 val on = c.id == current
                 Box(
-                    Modifier.fillMaxWidth().height(56.dp).pill(fill = if (on) p.accent else p.s2, border = if (on) Color.Transparent else p.hair)
+                    Modifier.fillMaxWidth().height(56.dp).key(fill = if (on) p.accent else p.s2, border = if (on) Color.Transparent else p.hair)
                         .tap { onPick(c.id) }.padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {

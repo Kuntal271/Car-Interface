@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.ui.shell
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -17,26 +19,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import dev.kuntal.cockpit.DebugHooks
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.Link
@@ -48,7 +42,7 @@ import dev.kuntal.cockpit.ui.components.LiveTxt
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.tap
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.baselineAt
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -125,12 +119,12 @@ fun StatusBar(state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Uni
     }
     val snap = DebugHooks.snapshot
     val st = LocalSettings.current
-    Box(Modifier.at(0, 0).width(1280.dp).height(56.dp).background(Brush.verticalGradient(listOf(p.bg.copy(alpha = .94f), p.bg.copy(alpha = .5f)))).clickable(remember { MutableInteractionSource() }, null, onClick = onTap)) {
+    Box(Modifier.at(0, 0).width(1280.dp).height(56.dp).background(p.bg).clickable(remember { MutableInteractionSource() }, null, onClick = onTap)) {
         Box(Modifier.at(0, 55).width(1280.dp).height(1.dp).background(p.hairSoft))
-        Txt(if (snap) DebugHooks.CLOCK else Fmt.clock(now.hour, now.minute, st.clock), 36, 36, p.text, Modifier.baselineAt(28, 42), CockpitFonts.Condensed, FontWeight.SemiBold, letterSpacing = 0.03.em)
+        Txt(if (snap) DebugHooks.CLOCK else Fmt.clock(now.hour, now.minute, st.clock), 36, 36, p.text, Modifier.baselineAt(28, 42), CockpitFonts.Condensed, FontWeight.Medium)
         Txt(
             if (snap) DebugHooks.DATE else DATE_FORMAT.format(now),
-            19, 23, p.dim, Modifier.at(118, 16), letterSpacing = 0.02.em,
+            21, 25, p.dim, Modifier.at(122, 15),
         )
         LinkRow(state, snap)
         Readouts(state, volume, onMeg, muted, snap)
@@ -138,8 +132,8 @@ fun StatusBar(state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Uni
 }
 
 /**
- * The connection indicators, centred on the bar: dot + label. Only OBD has a live source so far. Canbox, BT and Android Auto follow
- * Demo data, the same switch that makes the Phone and Maps screens show their simulated "connected" link, tagged "sim" like OBD.
+ * The connection indicator, centred on the bar: dot + label. Only the OBD adapter has a live source, so it is the only link named;
+ * with made-up data the bar says "Demo data" instead.
  */
 @Composable
 private fun LinkRow(state: State<VehicleUiState>, snap: Boolean) {
@@ -150,12 +144,10 @@ private fun LinkRow(state: State<VehicleUiState>, snap: Boolean) {
         Row(Modifier.at(0, 17).width(1280.dp), horizontalArrangement = Arrangement.Center) { LinkItem("GPS", null, on = obdOn, warn = link == Link.Lost) }
         return
     }
-    val sim = if (st.demoData && !snap) "sim" else null
-    Row(Modifier.at(0, 17).width(1280.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally)) {
-        LinkItem("OBD", if (link == Link.Simulated && !snap) "sim" else null, on = obdOn, warn = link == Link.Lost)
-        LinkItem("Canbox", sim, on = snap || st.demoData)
-        LinkItem("BT", sim, on = snap || st.demoData)
-        LinkItem("Android Auto", sim, on = snap || st.demoData)
+    // one word for the whole bar while the data is made up, not "sim" four times
+    val demo = !snap && (link == Link.Simulated || st.demoData)
+    Row(Modifier.at(0, 16).width(1280.dp), horizontalArrangement = Arrangement.Center) {
+        if (demo) LinkItem("Demo data", null, on = true) else LinkItem("OBD", null, on = obdOn, warn = link == Link.Lost)
     }
 }
 
@@ -184,21 +176,21 @@ private fun LinkItem(label: String, tag: String?, on: Boolean, warn: Boolean = f
     val dot = when { warn -> p.warn; on -> p.cyan; else -> p.dim.copy(alpha = .45f) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Canvas(Modifier.size(12.dp)) { drawCircle(dot) }
-        Txt(label, 18, 22, if (on) p.text else p.dim, weight = FontWeight.SemiBold)
+        Txt(label, 20, 24, if (on) p.text else p.dim)
         if (tag != null) Txt(tag, 18, 22, p.dim, weight = FontWeight.SemiBold)
     }
 }
 
 /**
- * Tap to talk to Meg: the wake word's twin for a unit without a steering-wheel key, a phone, or a noisy cabin. Her mark in a pill, no label:
+ * Tap to talk to Meg: the wake word's twin for a unit without a steering-wheel key, a phone, or a noisy cabin. Her mark on a key, no label:
  * with "Meg" written out it ran into the link indicators on a real device's font.
  */
 @Composable
 private fun MegButton(onClick: () -> Unit) {
     val p = LocalPalette.current
-    // the pill is 58x38 to look at; the target is 76x56 around it (it is used while driving)
+    // the key is 58x38 to look at; the target is 76x56 around it (it is used while driving)
     Box(Modifier.offset(y = (-16).dp).size(76.dp, 56.dp).tap(onClick), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(58.dp, 38.dp).pill(fill = p.sky.copy(alpha = .16f), border = p.hair), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(58.dp, 38.dp).key(fill = p.chip), contentAlignment = Alignment.Center) {
             MegMark(MegLook.Idle, Modifier.size(30.dp))         // her own mark, still (no frames), the same one her layer animates
         }
     }
@@ -208,8 +200,8 @@ private fun MegButton(onClick: () -> Unit) {
 private fun StatusReadout(ic: Ic, read: () -> String) {
     val p = LocalPalette.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(ic, 22, p.sky)
-        LiveTxt(read, 20, 24, p.text, weight = FontWeight.SemiBold)
+        Icon(ic, 22, p.dim)
+        LiveTxt(read, 21, 24, p.text)
     }
 }
 
@@ -220,21 +212,21 @@ fun Dock(current: Dest, onSelect: (Dest) -> Unit) {
     val car = LocalSettings.current.carData
     // ShellFrame holds these numbers because the music window (data/AppWindow.kt) is sized to the area left of the dock and below the bar
     val frame = Modifier.at(ShellFrame.DOCK_X, ShellFrame.STATUS_BAR_H).width(ShellFrame.DOCK_W.dp).height((ShellFrame.H - ShellFrame.STATUS_BAR_H).dp)
-    Box(frame.background(p.s1.copy(alpha = .72f))) {
+    Box(frame.background(p.bg)) {
         Box(Modifier.width(1.dp).fillMaxSize().background(p.hairSoft))
         Dest.dock(car).forEachIndexed { i, d ->
             val top = 8 + 91 * i
             val on = d == current.dockSlot(car)
             Box(
                 Modifier.at(11, top + 3).size(91.dp, 85.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .then(if (on) Modifier.background(p.accent) else Modifier)
                     .tap { onSelect(d) },
             ) {
-                Icon(d.icon, 32, if (on) p.onAccent else p.sky, Modifier.at(29, 12))
+                // where you are: a mark on the rail and full-strength lettering, not a filled button
+                if (on) Box(Modifier.at(-11, 0).size(5.dp, 85.dp).background(p.accent))
+                Icon(d.icon, 32, if (on) p.text else p.dim, Modifier.at(29, 12))
                 Txt(
-                    d.label, 18, 22, if (on) p.onAccent else p.dim,
-                    Modifier.width(91.dp).at(0, 50), weight = FontWeight.SemiBold, align = TextAlign.Center,
+                    d.label, 20, 24, if (on) p.text else p.dim,
+                    Modifier.width(91.dp).at(0, 49), weight = FontWeight.Medium, align = TextAlign.Center,
                 )
             }
         }

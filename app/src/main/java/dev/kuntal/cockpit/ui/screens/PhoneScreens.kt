@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,22 +16,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.drawBehind
+import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.DebugHooks
 import dev.kuntal.cockpit.data.*
 import dev.kuntal.cockpit.ui.components.*
@@ -72,14 +69,14 @@ fun PhoneDemoScreen(call: DemoCall?, onCall: (DemoContact) -> Unit, onEnd: () ->
             Modifier.at(414, 196).size(62.dp, 56.dp).minHit().tap(true, label = "Delete digit") { dialed = PhoneDemo.key(dialed, '<') },
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(62.dp, 56.dp).background(p.chip, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(62.dp, 56.dp).background(p.chip, RoundedCornerShape(Radius.Card.dp)), contentAlignment = Alignment.Center) {
                 Icon(Ic.Backspace, 26, p.text)
             }
         }
         val keys = listOf("1" to "", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "*" to "", "0" to "+", "#" to "")
         keys.forEachIndexed { i, (d, l) ->
             val x = 40 + 149.5f * (i % 3); val y = 275 + 97 * (i / 3)
-            Box(Modifier.at(x.toInt(), y).size(139.dp, 84.dp).background(p.chip, RoundedCornerShape(22.dp)).tap { dialed = PhoneDemo.key(dialed, d[0]) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.at(x.toInt(), y).size(139.dp, 84.dp).background(p.chip, RoundedCornerShape(Radius.Card.dp)).tap { dialed = PhoneDemo.key(dialed, d[0]) }, contentAlignment = Alignment.Center) {
                 Txt(d, 44, 44, p.text, Modifier.at(0, -14), cond, FontWeight.Bold, align = TextAlign.Center)
                 if (l.isNotEmpty()) Txt(l, 18, 22, p.dim, Modifier.at(0, 24), align = TextAlign.Center)
             }
@@ -96,7 +93,7 @@ fun PhoneDemoScreen(call: DemoCall?, onCall: (DemoContact) -> Unit, onEnd: () ->
         rows.take(7).forEachIndexed { i, e ->
             val y = 146 + 80 * i
             val ini = e.contact.initials
-            Box(Modifier.at(538, y + 14).size(52.dp, 52.dp).background(p.s2, CircleShape).pill(border = p.blue), contentAlignment = Alignment.Center) {
+            Box(Modifier.at(538, y + 14).size(52.dp, 52.dp).background(p.s2, CircleShape).key(border = p.blue), contentAlignment = Alignment.Center) {
                 if (ini.isEmpty()) Icon(Ic.User, 26, p.dim) else Txt(ini, 24, 28, p.text, family = cond, weight = FontWeight.ExtraBold)
             }
             Row(Modifier.at(608, y + 14), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -108,7 +105,7 @@ fun PhoneDemoScreen(call: DemoCall?, onCall: (DemoContact) -> Unit, onEnd: () ->
             if (e.time.isNotEmpty()) TxtR(e.time, 18, 22, p.dim, 1050, y + 28, 120)
             // 56 px to look at, 76 px to touch (rows are 80 apart, so neighbouring buttons do not overlap)
             Box(Modifier.at(1068, y + 12).size(56.dp, 56.dp).minHit().tap { onCall(e.contact) }, contentAlignment = Alignment.Center) {
-                Box(Modifier.size(56.dp).background(p.s2, CircleShape).pill(border = p.blue), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(56.dp).background(p.s2, CircleShape).key(border = p.blue), contentAlignment = Alignment.Center) {
                     Icon(Ic.Phone, 26, p.blue)
                 }
             }
@@ -130,9 +127,9 @@ private fun PhoneCallScreen(call: DemoCall, onEnd: () -> Unit, onNotice: (String
     Box(Modifier.fillMaxSize()) {
         StaticLayer {
             Box(Modifier.at(24, 80).size(560.dp, 696.dp).card())
-            Row(Modifier.at(48, 101).height(31.dp).pill(border = p.cyan.copy(alpha = .5f)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Ic.Phone, 16, p.cyan); Txt("In call \u00B7 Pixel 8", 18, 22, p.cyan, weight = FontWeight.SemiBold) }
+            Row(Modifier.at(48, 101).height(31.dp).key(border = p.cyan.copy(alpha = .5f)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Ic.Phone, 16, p.cyan); Txt("In call \u00B7 Pixel 8", 18, 22, p.cyan, weight = FontWeight.SemiBold) }
             Icon(Ic.Signal, 22, p.dim, Modifier.at(456, 114)); Txt("HD voice", 19, 23, p.dim, Modifier.at(486, 116))
-            Box(Modifier.at(48, 262).size(250.dp, 250.dp).background(p.s2, RoundedCornerShape(36.dp)))
+            Box(Modifier.at(48, 262).size(250.dp, 250.dp).background(p.s2, RoundedCornerShape(Radius.Card.dp)))
             Txt(call.contact.initials.ifEmpty { "?" }, 128, 128, p.text, Modifier.at(48, 262).size(250.dp, 250.dp), cond, FontWeight.ExtraBold, TextAlign.Center)
             Txt("Mobile", 19, 21, p.dim, Modifier.at(322, 275))
             Txt("Audio \u00B7 car speakers", 20, 29, p.dim, Modifier.at(48, 727))
@@ -159,13 +156,13 @@ private fun PhoneCallScreen(call: DemoCall, onEnd: () -> Unit, onNotice: (String
         )
         tiles.forEachIndexed { i, (t, act) ->
             val (label, ic, on) = t
-            Box(Modifier.at(608 + 274 * (i % 2), 80 + 164 * (i / 2)).size(262.dp, 152.dp).background(if (on) p.accent else p.chip, RoundedCornerShape(26.dp)).tap(act), contentAlignment = Alignment.Center) {
+            Box(Modifier.at(608 + 274 * (i % 2), 80 + 164 * (i / 2)).size(262.dp, 152.dp).background(if (on) p.accent else p.chip, RoundedCornerShape(Radius.Card.dp)).tap(act), contentAlignment = Alignment.Center) {
                 Column2 { Icon(ic, 40, if (on) p.onAccent else p.text); Txt(label, 20, 24, if (on) p.onAccent else p.text, weight = FontWeight.SemiBold) }
             }
         }
         SegSlider(678, 609, 342, 22, 24, frac = { vol }, knob = true) { vol = it }
         BaselineRow(1120, 637, gap = 4, alignEnd = true) { Txt("${Math.round(vol * 30)}", 40, 39, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true); Txt("/ 30", 23, 28, p.dim, family = cond) }
-        Row(Modifier.at(608, 680).size(536.dp, 96.dp).background(p.warn, RoundedCornerShape(50)).tap(onEnd), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.at(608, 680).size(536.dp, 96.dp).background(p.warn, RoundedCornerShape(Radius.Key.dp)).tap(onEnd), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             Icon(Ic.Phone, 30, p.onWarn, Modifier.rotate(135f)); Txt("End call", 21, 26, p.onWarn, weight = FontWeight.SemiBold)
         }
     }

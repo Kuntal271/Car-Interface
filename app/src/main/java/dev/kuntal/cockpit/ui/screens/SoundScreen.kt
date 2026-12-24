@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,7 +29,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kuntal.cockpit.data.AudioPresets
 import dev.kuntal.cockpit.data.AudioSettings
 import dev.kuntal.cockpit.data.AudioState
-import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.SpeedVolume
 import dev.kuntal.cockpit.ui.components.BaselineRow
 import dev.kuntal.cockpit.ui.components.DemoMark
@@ -45,7 +44,7 @@ import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.WaitingCard
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.shell.SystemVolume
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -108,7 +107,7 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, engine: EngineSound
         // the selected tab already names the preset; the badge only says when the bands were changed after choosing it
         val edited by remember { derivedStateOf { st.value.edited } }
         if (edited) Row(
-            Modifier.at(578, 156).height(32.dp).pill(border = p.cyan.copy(alpha = .5f)).padding(horizontal = 18.dp),
+            Modifier.at(578, 156).height(32.dp).key(border = p.cyan.copy(alpha = .5f)).padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Txt("Edited", 18, 22, p.cyan, weight = FontWeight.SemiBold)

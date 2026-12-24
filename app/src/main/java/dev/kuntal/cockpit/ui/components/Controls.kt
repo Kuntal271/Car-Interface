@@ -46,7 +46,7 @@ fun <T> Chips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T)
             val on = o == selected
             Box(Modifier.height(56.dp).minHit().tapSelect(on, Role.RadioButton) { onSelect(o) }, contentAlignment = Alignment.Center) {
                 Row(
-                    Modifier.height(46.dp).pill(fill = if (on) p.accent else p.chip, border = if (on) Color.Transparent else p.hair)
+                    Modifier.height(46.dp).key(fill = if (on) p.accent else p.chip, border = if (on) Color.Transparent else p.hair)
                         .padding(horizontal = 26.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) { Txt(label(o), 19, 23, if (on) p.onAccent else p.text, weight = FontWeight.SemiBold) }
@@ -88,7 +88,7 @@ private fun StepButton(ic: Ic, label: String, enabled: Boolean, onClick: () -> U
     val p = LocalPalette.current
     Box(Modifier.size(64.dp, 56.dp).minHit().tap(enabled, label = label, onClick = onClick), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(64.dp, 56.dp).pill(fill = if (enabled) p.chip else Color.Transparent, border = if (enabled) null else p.hairSoft),
+            Modifier.size(64.dp, 56.dp).key(fill = if (enabled) p.chip else Color.Transparent, border = if (enabled) null else p.hairSoft),
             contentAlignment = Alignment.Center,
         ) { Icon(ic, 22, if (enabled) p.text else p.dim.copy(alpha = DISABLED_ALPHA)) }
     }

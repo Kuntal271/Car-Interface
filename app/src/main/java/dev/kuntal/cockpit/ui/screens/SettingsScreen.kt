@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings as AndroidSettings
@@ -22,6 +24,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.ui.components.PillBtn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,12 +35,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +49,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.kuntal.cockpit.BuildConfig
@@ -80,7 +80,7 @@ import dev.kuntal.cockpit.ui.components.Stepper
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -129,7 +129,7 @@ fun SettingsScreen(
         val inset = (pitch - ICON) / 2
         pages.forEachIndexed { i, c ->
             val on = c == page
-            Box(Modifier.at(34, SettingsList.TOP + pitch * i).size(320.dp, pitch.dp).pill(fill = if (on) p.accent else Color.Transparent, border = Color.Transparent).tap { page = c }) {
+            Box(Modifier.at(34, SettingsList.TOP + pitch * i).size(320.dp, pitch.dp).key(fill = if (on) p.accent else Color.Transparent, border = Color.Transparent).tap { page = c }) {
                 Icon(c.icon, ICON, if (on) p.onAccent else p.text, Modifier.at(20, inset))
                 Txt(c.label(settings.carData), 22, 28, if (on) p.onAccent else p.text, Modifier.at(62, inset), weight = FontWeight.SemiBold)
             }
@@ -230,8 +230,8 @@ private fun ThemeCard(t: ThemeChoice, on: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
     val c = t.palette
     Row(
-        Modifier.fillMaxWidth().height(THEME_CARD_H.dp).pill(fill = c.s1, border = if (on) p.cyan else p.hair)
-            .then(if (on) Modifier.border(2.dp, p.cyan, RoundedCornerShape(50)) else Modifier).tap(onClick).padding(start = 14.dp, end = 14.dp),
+        Modifier.fillMaxWidth().height(THEME_CARD_H.dp).key(fill = c.s1, border = if (on) p.cyan else p.hair)
+            .then(if (on) Modifier.border(2.dp, p.cyan, RoundedCornerShape(Radius.Key.dp)) else Modifier).tap(onClick).padding(start = 14.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         for (sw in listOf(c.bg, c.accent, c.cyan)) Box(Modifier.size(16.dp).background(sw, CircleShape).border(1.dp, c.hair, CircleShape))
@@ -352,7 +352,7 @@ private fun AdapterList(s: Settings, set: ((Settings) -> Settings) -> Unit, onPa
             val gone = paired.none { it.second == addr }
             Row(
                 Modifier.fillMaxWidth().height(BT_ROW.dp)
-                    .pill(fill = if (on) p.accent else p.chip, border = if (on) Color.Transparent else p.hair)
+                    .key(fill = if (on) p.accent else p.chip, border = if (on) Color.Transparent else p.hair)
                     .tap { set { it.copy(btAddress = addr, btName = name) } }
                     .padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -374,7 +374,7 @@ private fun SourceRow(y: Int, ic: Ic, title: String, sub: String, selected: Bool
         Txt(sub, 18, 22, p.dim, Modifier.at(52, 48).width(490.dp), weight = FontWeight.Normal, maxLines = 1)
         // Bluetooth chosen but no adapter picked yet is not "In use" (the status above says no data source): it asks for the adapter
         val inUse = selected && !pending
-        Row(Modifier.at(558, 22).size(150.dp, 44.dp).pill(fill = if (inUse) p.accent else p.chip, border = if (inUse) Color.Transparent else if (selected) p.warn else p.hair), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.at(558, 22).size(150.dp, 44.dp).key(fill = if (inUse) p.accent else p.chip, border = if (inUse) Color.Transparent else if (selected) p.warn else p.hair), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Txt(if (inUse) "In use" else if (selected) "Pick below" else "Use", 18, 22, if (inUse) p.onAccent else p.text, weight = FontWeight.SemiBold)
         }
         if (!last) Box(Modifier.at(0, 87).size(708.dp, 1.dp).background(p.hairSoft))
@@ -401,12 +401,12 @@ private fun TextBox(x: Int, y: Int, w: Int, value: String, hint: String, number:
         if (text.isNotBlank() && text != stored) text = stored
     }
     DisposableEffect(Unit) { onDispose { commit() } }
-    Box(Modifier.at(x, y).size(w.dp, 56.dp).pill(fill = p.s1), contentAlignment = Alignment.CenterStart) {
+    Box(Modifier.at(x, y).size(w.dp, 56.dp).key(fill = p.s1), contentAlignment = Alignment.CenterStart) {
         if (text.isEmpty()) Txt(hint, 20, 26, p.dim, Modifier.padding(start = 22.dp))
         BasicTextField(
             // an empty box is mid-edit, not a new setting: only non-blank text is stored
             value = text, onValueChange = { v -> text = v.take(maxLen) }, singleLine = true,       // the field itself is capped too: laying out a pasted megabyte on every keystroke froze the UI
-            textStyle = TextStyle(color = p.text, fontSize = 20.sp, fontFamily = CockpitFonts.Barlow, fontWeight = FontWeight.Medium),
+            textStyle = TextStyle(color = p.text, fontSize = 20.sp, fontFamily = CockpitFonts.Sans, fontWeight = FontWeight.Medium),
             cursorBrush = SolidColor(p.cyan),
             keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else KeyboardType.Uri, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { commit() }),
@@ -427,7 +427,7 @@ private fun AboutPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     SettingRow(X, Y0 + 216, "Vehicle access", last = true) { Txt(access, 19, 24, p.dim) }
     // the font credit joins the trademark note: with the copy rows a row of its own pushed the developer rows off the card
     Para(
-        "Fonts: Barlow, SIL Open Font License 1.1. Ford and the Blue Oval are trademarks of Ford Motor Company. This is an " +
+        "Font: Fira Sans, SIL Open Font License 1.1. Ford and the Blue Oval are trademarks of Ford Motor Company. This is an " +
             "independent, non-commercial personal project, not affiliated with or endorsed by Ford.",
         18, 26, p.dim, 708, Modifier.at(X, Y0 + 300),
     )

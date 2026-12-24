@@ -84,7 +84,7 @@ class PrefPhrasesTest {
             "chat band karo" to ("chat" to "off"),
             "turn off spoken alerts" to ("alerts" to "off"),
             "use the phone voice" to ("voice" to CloudVoices.PHONE),
-            "simran voice" to ("voice" to "simran"),
+            "kavya voice" to ("voice" to "kavya"),
             "night colours always" to ("night" to "Always"),
             "night colours with headlights" to ("night" to "Headlights"),
             "videos in a window on" to ("window" to "on"),
@@ -111,7 +111,7 @@ class PrefPhrasesTest {
             "tach max 8000" to ("tach" to "8000"),
             "speed scale 240" to ("speedScale" to "240"),
             "shift light 5000" to ("shift" to "5000"),
-            "voice monika" to ("voice" to "monika"),
+            "voice leda" to ("voice" to "leda"),
             "turn on hey girl wake word" to ("wake:hey_girl" to "on"),
             "set hey meg wake word to off" to ("wake:hey_meg" to "off"),
             "Meg chat off" to ("chat" to "off"),
@@ -156,19 +156,15 @@ class PrefPhrasesTest {
         assertEquals(MegCommand.SetPref("wake:hey_ai", "off"), cmd("disable hey ai wake word"))
     }
 
-    @Test fun theVoiceCalledMegByName() {
-        // BUG (reported): expected SetPref("voice", "saavi") (her default voice is labelled "Meg"); a trailing "meg" is dropped as a
-        // filler by LocalGrammar.normalize, so "set voice to meg" is "set voice to" and nothing.
-        assertNull(cmd("set voice to meg"))
-        assertNull(cmd("voice meg"))
-        // its other word works
-        assertEquals(MegCommand.SetPref("voice", "saavi"), cmd("set voice to saavi"))
+    @Test fun aVoiceByName() {
+        assertNull("no voice is called Meg: that is her", cmd("set voice to meg"))
+        assertEquals(MegCommand.SetPref("voice", "priya"), cmd("set voice to priya"))
     }
 
     @Test fun megsChatAndVoiceWithTheApostrophe() {
         // Fixed (QA's report): the word rules read "s chat off" as chat off, whatever the wake word left of "Meg's"
         assertEquals(MegCommand.SetPref("chat", "off"), cmd("Meg's chat off"))
-        assertEquals(MegCommand.SetPref("voice", "simran"), cmd("Meg's voice Simran"))
+        assertEquals(MegCommand.SetPref("voice", "kavya"), cmd("Meg's voice Kavya"))
         assertEquals(MegCommand.SetPref("voice", "phone"), cmd("Meg's voice phone kar do"))
     }
 
@@ -214,7 +210,7 @@ class PrefPhrasesTest {
     }
 
     @Test fun nameOrChoiceAloneDoesNothing() {
-        for (said in listOf("clock", "standby", "chat", "voice", "monika", "simran", "sport", "always", "never", "sunset", "headlights", "24", "12",
+        for (said in listOf("clock", "standby", "chat", "voice", "priya", "kavya", "sport", "always", "never", "sunset", "headlights", "24", "12",
             "10 minutes", "use bluetooth", "enable", "disable", "night mode")) {
             // "use simulator" and "turn on engine sound" are understood now: the voice tester's phrases ask for them
             // (control-phrases.tsv: "turn on the simulator", "turn on the engine sound")

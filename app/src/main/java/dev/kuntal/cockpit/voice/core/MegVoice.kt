@@ -3,20 +3,18 @@ package dev.kuntal.cockpit.voice.core
 import java.util.Locale
 
 /**
- * How Meg sounds saying a reply. The cloud voice (ElevenLabs Eleven v4 Turbo) acts it out from an audio tag written before the text
- * ("[concerned] Heads up, the engine is running hot."); the phone's own voice cannot, and ignores it.
+ * How Meg sounds saying a reply. A cloud voice that takes direction ([CloudVoice.directed]) is told it in words; the others, and the
+ * phone's own voice, read it from the sentence.
  */
-enum class Mood(val tag: String) {
-    Warm("[warmly]"),
-    Cheerful("[cheerfully]"),
-    Concerned("[concerned]"),
-    Sorry("[apologetic]"),
-    Playful("[playfully]"),
-    Calm("[gently]"),
+enum class Mood(val direction: String) {
+    Warm("warm"),
+    Cheerful("cheerful"),
+    Concerned("calm but concerned"),
+    Sorry("apologetic"),
+    Playful("playful"),
+    Calm("gentle"),
     ;
 
-    /** [text] with this mood's tag in front, as the cloud voice reads it. */
-    fun tagged(text: String): String = "$tag $text"
 
     companion object {
         /**
@@ -58,23 +56,23 @@ data class VoiceStatus(val picked: String, val hasKey: Boolean, val failure: Str
         val name = CloudVoices.of(picked)?.name
         return when {
             name == null -> "Speaking with the phone's own voice"
-            failure != null && (keyRefused(failure) || failure == ElevenAnswer.NO_CREDIT) -> "Phone voice for now: ${why(failure)}"
+            failure != null && (keyRefused(failure) || failure == CloudAnswer.NO_CREDIT) -> "Phone voice for now: ${why(failure)}"
             !hasKey -> "Phone voice: Meg's own voice isn't in this version"
             failure != null -> "Last reply used the phone voice: ${why(failure)}"
-            else -> "Speaking as $name (ElevenLabs)"
+            else -> "Speaking as $name (online)"
         }
     }
 
     companion object {
         /** A failure as CloudSpeech reports it ("http 401", "SocketTimeoutException"...), in words. */
         fun why(reason: String): String = when {
-            reason == "http 401" || reason == "http 403" -> "ElevenLabs refused this version's key"
-            reason == ElevenAnswer.NO_CREDIT -> "your ElevenLabs credits are used up"
-            reason == "http 429" -> "ElevenLabs was too busy"
-            reason.startsWith("http") -> "ElevenLabs answered $reason"
-            "Timeout" in reason -> "ElevenLabs was too slow to answer"
+            reason == "http 401" || reason == "http 403" -> "OpenRouter refused this version's key"
+            reason == CloudAnswer.NO_CREDIT -> "your OpenRouter credit is used up"
+            reason == "http 429" -> "OpenRouter was too busy"
+            reason.startsWith("http") -> "OpenRouter answered $reason"
+            "Timeout" in reason -> "OpenRouter was too slow to answer"
             "UnknownHost" in reason || "Connect" in reason -> "no internet"
-            else -> "ElevenLabs sent no sound"
+            else -> "OpenRouter sent no sound"
         }
 
         /** Whether the failure means the key itself is bad: it stays refused until the app is built with a new one. */
@@ -82,35 +80,42 @@ data class VoiceStatus(val picked: String, val hasKey: Boolean, val failure: Str
 
         /** What she says once when her own voice is gone for longer than a moment; null for a failure that passes by itself. */
         fun notice(reason: String, lang: Lang): String? = when {
-            reason == ElevenAnswer.NO_CREDIT ->
-                if (lang == Lang.En) "By the way, your ElevenLabs credits are used up, so I'm using the phone's voice for now."
-                else "Waise, aapke ElevenLabs credits khatam ho gaye hain, isliye abhi main phone ki awaaz mein bol rahi hoon."
+            reason == CloudAnswer.NO_CREDIT ->
+                if (lang == Lang.En) "By the way, your OpenRouter credit is used up, so I'm using the phone's voice for now."
+                else "Waise, aapka OpenRouter credit khatam ho gaya hai, isliye abhi main phone ki awaaz mein bol rahi hoon."
             keyRefused(reason) ->
-                if (lang == Lang.En) "By the way, ElevenLabs refused my key, so I'm using the phone's voice for now."
-                else "Waise, ElevenLabs ne meri key nahi maani, isliye abhi main phone ki awaaz mein bol rahi hoon."
+                if (lang == Lang.En) "By the way, OpenRouter refused my key, so I'm using the phone's voice for now."
+                else "Waise, OpenRouter ne meri key nahi maani, isliye abhi main phone ki awaaz mein bol rahi hoon."
             else -> null
         }
     }
 }
 
-/** A cloud voice Meg can speak with: [key] as stored in Settings, the ElevenLabs voice [id]. */
-data class CloudVoice(val key: String, val name: String, val id: String)
+/**
+ * A cloud voice Meg can speak with: [key] as stored in Settings, the voice [id] of [model] on OpenRouter. [directed]: the model takes
+ * words on how to say it; the others would refuse them or read them out.
+ */
+data class CloudVoice(val key: String, val name: String, val model: String, val id: String, val directed: Boolean = false) {
+    /** How to say it, for a voice that takes direction. */
+    fun direction(mood: Mood): String? =
+        if (directed) "A warm young Indian woman, a relaxed co-driver and not an announcer, natural Indian English and Hinglish. Tone: ${mood.direction}." else null
+}
 
 /**
- * The voices offered in Settings > Meg, the four best of a blind listening test (docs/VOICE.md 2.3a). The first, ElevenLabs' Saavi,
- * is the driver's pick and is shown as Meg.
+ * The voices offered in Settings > Meg, all through OpenRouter (docs/VOICE.md 3.6a). The Hindi voices say English and Hinglish as
+ * well; the Indian English one reads Hinglish as English words.
  */
 object CloudVoices {
     const val PHONE = "phone"
-    const val MODEL = "eleven_v4_turbo"
     const val SAMPLE = "Hi, I'm Meg. This is how I'll sound in the car."
-    const val NEED_KEY = "I can't use this voice yet: this version of the app was built without an ElevenLabs key."
+    const val NEED_KEY = "I can't use this voice yet: this version of the app was built without an OpenRouter key."
+    private const val MAI = "microsoft/mai-voice-2.1-flash"
 
     val ALL = listOf(
-        CloudVoice("saavi", "Meg", "H8bdWZHK2OgZwTN7ponr"),            // ElevenLabs' "Saavi", shown as Meg: her own voice
-        CloudVoice("avani", "Avani", "WTnybLRChAQj0OBHYZg4"),
-        CloudVoice("simran", "Simran", "1ea3IFhmSWgw8sJkSvfJ"),
-        CloudVoice("monika", "Monika", "EaBs7G1VibMrNAuz2Na7"),
+        CloudVoice("priya", "Priya", MAI, "hi-IN-Priya:MAI-Voice-2.1-Flash"),
+        CloudVoice("kavya", "Kavya", MAI, "hi-IN-Kavya:MAI-Voice-2.1-Flash"),
+        CloudVoice("english", "English", MAI, "en-IN-Priya:MAI-Voice-2.1-Flash"),
+        CloudVoice("leda", "Leda", "google/gemini-3.8-flash-lite-tts", "Leda", directed = true),
     )
     val DEFAULT = ALL[0].key
 

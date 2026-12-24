@@ -26,7 +26,7 @@ import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 
 /**
- * Home's one quiet line on the first days (backlog 20): "3 things to set up", in the empty space of the Shortcuts line, while the microphone
+ * Home's one quiet line on the first days (backlog 20): "3 things to set up", above the shortcuts, while the microphone
  * or location is not OK. A tap opens Settings > Ready to drive ([onOpen]). Read again each time Home comes to the front; gone once
  * both are allowed. It covers nothing and asks for nothing.
  */
@@ -48,14 +48,14 @@ fun SetupLine(onOpen: () -> Unit, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Ic.Warn, LINE_ICON, p.warn)
-        Txt("$line \u203A", 19, 22, p.dim)
+        Txt("$line \u203A", 21, 25, p.text)
     }
 }
 
-// the free space on the "Shortcuts" line: after its label (ends near 110), before "Edit Home ›" and its tap area (504..704); the
+// the free line above the shortcuts, before "Edit Home ›" and its tap area (504..704); the
 // header's right side is taken by the trip line ("Engine on · Trip A"), whose width changes
-private const val LINE_X = 150
+private const val LINE_X = 24
 private const val LINE_Y = 624
-private const val LINE_W = 344
+private const val LINE_W = 470
 private const val LINE_H = 42
 private const val LINE_ICON = 20

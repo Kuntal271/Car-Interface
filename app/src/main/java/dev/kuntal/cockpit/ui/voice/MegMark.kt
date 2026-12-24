@@ -61,8 +61,7 @@ fun MegMark(motion: MegMotion, modifier: Modifier = Modifier) {
 }
 
 /**
- * The light line along the bottom of her layer: a [LINE_DP] line on the bottom edge less [LINE_INSET_DP], its glow rising above it.
- * Give it room for the glow (about 40 px of height).
+ * The light line along the bottom of her layer: a [LINE_DP] line on the bottom edge less [LINE_INSET_DP].
  */
 @Composable
 fun MegLine(motion: MegMotion, modifier: Modifier = Modifier) {
@@ -100,7 +99,6 @@ private class Glyph(size: Size, tone: Color, density: Float) {
     val thin = Stroke(strokeW * THIN_K)
     // A round cap reaches half the stroke past each end, so the arc is cut that much shorter to keep the gap the eye sees.
     val sweep = (step * (1f - GAP_K) - Math.toDegrees((strokeW / ringR).toDouble()).toFloat()).coerceAtLeast(1f)
-    val glow = Brush.radialGradient(0f to tone.copy(alpha = .55f), .5f to tone.copy(alpha = .16f), 1f to Color.Transparent, center = c, radius = r)
 }
 
 private fun DrawScope.drawGlyph(look: MegLook, t: Float, e: Float, g: Glyph, tone: Color, ring: Color) {
@@ -111,7 +109,6 @@ private fun DrawScope.drawGlyph(look: MegLook, t: Float, e: Float, g: Glyph, ton
         }
         MegLook.Listening, MegLook.YourTurn -> {
             val breath = .5f + .5f * sin(TAU * t / BREATH_S)
-            glowAt(g, GLOW_LISTEN + GLOW_BREATH * breath + GLOW_VOICE * e, GLOW_MIN + (1f - GLOW_MIN) * e)
             segments(g, tone, RING_LISTEN + (1f - RING_LISTEN) * e, 1f + RING_SWELL * e)
             drawCircle(tone, g.r * (CORE_LISTEN + CORE_LIVE * e), g.c)
             if (look == MegLook.YourTurn) {
@@ -121,7 +118,6 @@ private fun DrawScope.drawGlyph(look: MegLook, t: Float, e: Float, g: Glyph, ton
             }
         }
         MegLook.Thinking -> {
-            glowAt(g, GLOW_THINK, GLOW_MIN)
             val head = (t * SPIN_DEG_S) % FULL_DEG
             for (i in 0 until g.n) {
                 val behind = ((head - i * g.step) % FULL_DEG + FULL_DEG) % FULL_DEG       // degrees this segment trails the head by
@@ -131,7 +127,6 @@ private fun DrawScope.drawGlyph(look: MegLook, t: Float, e: Float, g: Glyph, ton
             drawCircle(tone, g.r * CORE_THINK, g.c, alpha = THINK_CORE_ALPHA)
         }
         MegLook.Speaking, MegLook.Alert -> {
-            glowAt(g, GLOW_SPEAK + GLOW_VOICE * e, GLOW_SPEAK_SCALE + (1f - GLOW_SPEAK_SCALE) * e)
             segments(g, tone, RING_SPEAK + RING_SPEAK_VOICE * e, 1f)
             drawCircle(tone, g.r * (CORE_SPEAK + CORE_SPEAK_VOICE * e), g.c)
             // A ring leaving the segments outward: the opposite of "your turn".
@@ -142,9 +137,6 @@ private fun DrawScope.drawGlyph(look: MegLook, t: Float, e: Float, g: Glyph, ton
         }
     }
 }
-
-private fun DrawScope.glowAt(g: Glyph, alpha: Float, k: Float) =
-    scale(k, k, g.c) { drawCircle(g.glow, g.r, g.c, alpha = alpha.coerceIn(0f, 1f)) }
 
 /** The ring of segments, [k] times its size. The arc box is worked out here: Offset and Size are plain values, nothing is allocated. */
 private fun DrawScope.segments(g: Glyph, color: Color, alpha: Float, k: Float) { for (i in 0 until g.n) arc(g, i, color, alpha, k) }
@@ -163,7 +155,6 @@ private class Line(size: Size, lineH: Float, inset: Float, tone: Color) {
     val c = Offset(w / 2f, top + lineH / 2f)
     val lineH = lineH
     val corner = CornerRadius(lineH / 2f, lineH / 2f)
-    val glowH = (top - 1f).coerceAtLeast(lineH)
     val packetW = w * PACKET_K
     // The lit part fades to nothing at its ends, so scaling it about the centre never shows a hard end. One hue only: a blend from
     // cobalt into Midnight's lime would pass through green (docs/DESIGN.md, rule 2).
@@ -171,7 +162,6 @@ private class Line(size: Size, lineH: Float, inset: Float, tone: Color) {
         0f to tone.copy(alpha = 0f), .2f to tone.copy(alpha = SPAN_EDGE), .5f to tone, .8f to tone.copy(alpha = SPAN_EDGE), 1f to tone.copy(alpha = 0f),
         startX = 0f, endX = w,
     )
-    val glow = Brush.radialGradient(0f to tone.copy(alpha = .8f), .5f to tone.copy(alpha = .2f), 1f to Color.Transparent, center = c, radius = w / 2f)
     val packet = Brush.horizontalGradient(0f to Color.Transparent, .5f to tone, 1f to Color.Transparent, startX = -packetW / 2f, endX = packetW / 2f)
 }
 
@@ -182,7 +172,6 @@ private fun DrawScope.drawMegLine(look: MegLook, t: Float, e: Float, l: Line, to
         MegLook.Listening, MegLook.YourTurn -> {
             val breath = .5f + .5f * sin(TAU * t / BREATH_S)
             val k = SPAN_LISTEN + SPAN_BREATH * breath + (1f - SPAN_LISTEN - SPAN_BREATH) * e
-            lineGlow(l, k, GLOW_H_MIN + (1f - GLOW_H_MIN) * e, LINE_GLOW + LINE_GLOW_VOICE * e)
             span(l, k)
             if (look == MegLook.YourTurn) {
                 // Light running in from both ends to the middle: "over to you".
@@ -196,7 +185,6 @@ private fun DrawScope.drawMegLine(look: MegLook, t: Float, e: Float, l: Line, to
         }
         MegLook.Speaking, MegLook.Alert -> {
             val k = SPAN_SPEAK + (1f - SPAN_SPEAK) * e
-            lineGlow(l, k, SPEAK_GLOW_H + (1f - SPEAK_GLOW_H) * e, LINE_GLOW + LINE_GLOW_VOICE * e)
             span(l, k)
             // Light running out from the middle to both ends: the opposite of "your turn".
             val ph = cycle(t, if (look == MegLook.Alert) RIPPLE_ALERT_S else RIPPLE_S)
@@ -208,10 +196,6 @@ private fun DrawScope.drawMegLine(look: MegLook, t: Float, e: Float, l: Line, to
 private fun DrawScope.span(l: Line, k: Float) =
     scale(k.coerceIn(0f, 1f), 1f, l.c) { drawRoundRect(l.span, Offset(0f, l.top), Size(l.w, l.lineH), l.corner) }
 
-/** The glow above the line: the cached circle squashed into a flat ellipse [k] of the width and [h] of the room above. */
-private fun DrawScope.lineGlow(l: Line, k: Float, h: Float, alpha: Float) =
-    scale(k.coerceIn(0f, 1f), l.glowH * h.coerceIn(0f, 1f) / (l.w / 2f), l.c) { drawCircle(l.glow, l.w / 2f, l.c, alpha = alpha.coerceIn(0f, 1f)) }
-
 /** Two bright packets [d] from the middle, mirrored. */
 private fun DrawScope.packets(l: Line, d: Float, alpha: Float) {
     val a = alpha.coerceIn(0f, 1f)
@@ -219,9 +203,8 @@ private fun DrawScope.packets(l: Line, d: Float, alpha: Float) {
     packet(l, l.c.x + d, a)
 }
 
-/** A bright packet centred on [x], with its own glow. The packet brush is made around 0, so it is moved there, not redrawn. */
+/** A bright packet centred on [x]. The packet brush is made around 0, so it is moved there, not redrawn. */
 private fun DrawScope.packet(l: Line, x: Float, alpha: Float) = translate(left = x) {
-    translate(left = -l.c.x) { lineGlow(l, PACKET_GLOW_K, GLOW_H_MIN, LINE_GLOW * alpha) }
     drawRect(l.packet, Offset(-l.packetW / 2f, l.top), Size(l.packetW, l.lineH), alpha)
 }
 
@@ -244,10 +227,6 @@ private const val IDLE_RING = .8f
 private const val CORE_IDLE = .2f
 private const val CORE_LIVE = .1f
 private const val BREATH_S = 2.4f
-private const val GLOW_LISTEN = .14f
-private const val GLOW_BREATH = .08f
-private const val GLOW_VOICE = .45f
-private const val GLOW_MIN = .7f
 private const val RING_LISTEN = .6f
 private const val RING_SWELL = .1f
 private const val CORE_LISTEN = .15f
@@ -258,12 +237,9 @@ private const val GATHER_ALPHA = .85f
 private const val SPIN_DEG_S = 300f             // a turn in 1.2 s: clearly moving, never a blur
 private const val TAIL_DEG = 160f
 private const val THINK_FLOOR = .22f
-private const val GLOW_THINK = .12f
 private const val CORE_THINK = .13f
 private const val THINK_CORE_ALPHA = .8f
 
-private const val GLOW_SPEAK = .32f
-private const val GLOW_SPEAK_SCALE = .8f
 private const val RING_SPEAK = .4f
 private const val RING_SPEAK_VOICE = .35f
 private const val CORE_SPEAK = .3f
@@ -280,14 +256,9 @@ private const val LINE_INSET_DP = 12
 private const val TRACK = .16f
 private const val TRACK_TURN = .26f
 private const val PACKET_K = .14f
-private const val PACKET_GLOW_K = .25f
 private const val SPAN_LISTEN = .22f
 private const val SPAN_BREATH = .06f
 private const val SPAN_SPEAK = .55f
 private const val SPAN_EDGE = .45f
-private const val GLOW_H_MIN = .35f
-private const val SPEAK_GLOW_H = .5f
-private const val LINE_GLOW = .45f
-private const val LINE_GLOW_VOICE = .5f
 private const val SWEEP_S = 1.6f
 private const val SWEEP_FROM = .08f

@@ -31,24 +31,25 @@ import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 
 // Home's right column in Cockpit Lite (Settings.carData off, ADR-0017): the speed and the trip from the GPS where the full app has the
-// engine, then mileage, service and drive score from the owner's own records. The same cards, sizes and type as the full app's.
+// engine, then mileage, service and drive score from the owner's own records. The same lines, sizes and type as the full app's.
 
-/** The still part: the cards, their labels, and the figures that change only when a record does. */
+/** The still part: the lines, the labels, and the figures that change only when a record does. */
 @Composable
 internal fun LiteFrames(content: HomeContent, onAction: (HomeAction) -> Unit) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
-    Box(Modifier.at(728, 342).size(416.dp, 170.dp).card().tap { onAction(HomeAction.Go(Dest.Trips)) })
+    Box(Modifier.at(728, 342).size(416.dp, 170.dp).tap { onAction(HomeAction.Go(Dest.Trips)) })
+    for (y in listOf(342, 518, 662)) Rule(752, y, 368)
     CardLabel(752, 356, Ic.Route, "Trip A")
-    Txt("Driving", 19, 21, p.dim, Modifier.at(752, 447))
-    Txt("Average", 19, 21, p.dim, Modifier.at(890, 447))
-    Txt("Top", 19, 21, p.dim, Modifier.at(1028, 447))
+    Txt("Driving", 21, 25, p.dim, Modifier.at(752, 447))
+    Txt("Average", 21, 25, p.dim, Modifier.at(890, 447))
+    Txt("Top", 21, 25, p.dim, Modifier.at(1028, 447))
 
     val fuel = content.tile(HomeTile.Mileage)
-    Box(Modifier.at(728, 524).size(416.dp, 130.dp).card().tap { onAction(HomeAction.Go(Dest.Trips)) })
-    CardLabel(752, 544, Ic.Fuel, "Mileage")
+    Box(Modifier.at(728, 524).size(416.dp, 130.dp).tap { onAction(HomeAction.Go(Dest.Trips)) })
+    CardLabel(752, 538, Ic.Fuel, "Mileage")
     Figure(752, 627, fuel)
     Txt(fuel.title, 23, 26, p.text, Modifier.at(930, 574).width(190.dp), CockpitFonts.Condensed, FontWeight.SemiBold, TextAlign.End, maxLines = 1)
-    Txt(fuel.subtitle, 19, 21, p.dim, Modifier.at(930, 603).width(190.dp), align = TextAlign.End, maxLines = 1)
+    Txt(fuel.subtitle, 21, 25, p.dim, Modifier.at(930, 603).width(190.dp), align = TextAlign.End, maxLines = 1)
 
     SmallCard(VITAL_X[0], Ic.Calendar, "Service", content.tile(HomeTile.Service)) { onAction(HomeAction.Go(Dest.Diagnostics)) }
     SmallCard(VITAL_X[1], Ic.Gauge, "Drive score", content.tile(HomeTile.DriveScore)) { onAction(HomeAction.Go(Dest.Trips)) }
@@ -56,7 +57,7 @@ internal fun LiteFrames(content: HomeContent, onAction: (HomeAction) -> Unit) = 
 
 @Composable
 private fun SmallCard(x: Int, ic: Ic, label: String, t: Shortcut, onTap: () -> Unit) = Box(Modifier.fillMaxSize()) {
-    Box(Modifier.at(x, 666).size(202.dp, 110.dp).card().tap(onTap))
+    Box(Modifier.at(x, 666).size(202.dp, 110.dp).tap(onTap))
     CardLabel(x + 24, 684, ic, label)
     Figure(x + 24, 759, t)
 }
@@ -70,7 +71,7 @@ private fun Figure(x: Int, baseline: Int, t: Shortcut) {
     val ink = when { t.warn -> p.warn; t.value == Fmt.DASH || t.value.length > FIGURE_CHARS -> p.dim; else -> p.text }
     ValueUnit(
         x, baseline,
-        value = { Txt(shown, size, size, ink, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, tnum = true) },
+        value = { Txt(shown, size, size, ink, family = CockpitFonts.Condensed, weight = FontWeight.Medium, tnum = true) },
         unit = { t.unit?.takeIf { t.value != Fmt.DASH }?.let { Txt(it, 23, 28, p.dim, family = CockpitFonts.Condensed) } },
     )
 }
@@ -85,7 +86,7 @@ internal fun LiteColumn(s: State<VehicleUiState>, gps: GpsWait) = Box(Modifier.f
     SpeedBar(s)
     ValueUnit(
         752, 431,
-        value = { LiveTxt({ Fmt.distance(s.value.trip.distanceKm, u) }, 56, 56, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true) },
+        value = { LiveTxt({ Fmt.distance(s.value.trip.distanceKm, u) }, 56, 56, p.text, family = cond, weight = FontWeight.Medium, tnum = true) },
         unit = { Txt(Fmt.distUnit(u), 23, 28, p.dim, family = cond) },
     )
     val cells = listOf<Pair<Int, () -> String>>(
@@ -93,7 +94,7 @@ internal fun LiteColumn(s: State<VehicleUiState>, gps: GpsWait) = Box(Modifier.f
         890 to { Fmt.speed(s.value.trip.avgKmh, u) + " " + Units.label(u) },
         1028 to { Fmt.speed(s.value.trip.topKmh, u) + " " + Units.label(u) },
     )
-    for ((x, read) in cells) LiveTxt(read, 24, 28, p.text, Modifier.at(x, 469), cond, FontWeight.SemiBold, tnum = true)
+    for ((x, read) in cells) LiveTxt(read, 24, 28, p.text, Modifier.at(x, 473), cond, FontWeight.Medium, tnum = true)
 }
 
 private fun hint(gps: GpsWait) = when (gps) {

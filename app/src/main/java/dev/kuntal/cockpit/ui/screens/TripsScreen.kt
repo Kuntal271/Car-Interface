@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,7 +20,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -32,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.data.TwoTapDelete
 import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.DriveScore
@@ -65,7 +65,7 @@ import dev.kuntal.cockpit.ui.components.ValueUnit
 import dev.kuntal.cockpit.ui.components.WaitingCard
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
-import dev.kuntal.cockpit.ui.components.pill
+import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -100,7 +100,7 @@ private fun TripList(
             val on = t === cur
             Box(
                 Modifier.size(454.dp, 80.dp).tap { onPick(i) }
-                    .then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) else Modifier),
+                    .then(if (on) Modifier.background(p.accent, androidx.compose.foundation.shape.RoundedCornerShape(Radius.Card.dp)) else Modifier),
             ) {
                 val fg = if (on) p.onAccent else p.text; val sub = if (on) p.onAccent else p.dim
                 // "Home to Work" when its ends were seen near saved places (data/TripPlaces.kt), with its day and time under it
@@ -125,7 +125,7 @@ private fun TotalsStrip(t: TripTotals, u: SpeedUnit) {
         t.score?.let { "Score $it on average" }, t.rupees?.let { "${rupees(it)} of fuel" }, if (t.demo) "demo" else null,
     ).joinToString("  \u00B7  ").ifEmpty { "No drive score and no priced fill-up yet" }
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.at(40, y).size(438.dp, (STRIP_H - 10).dp).background(p.chip, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)))
+        Box(Modifier.at(40, y).size(438.dp, (STRIP_H - 10).dp).background(p.chip, androidx.compose.foundation.shape.RoundedCornerShape(Radius.Card.dp)))
         BaselineRow(56, y + 32, gap = 6) {
             Txt(Fmt.distance(t.km, u), 28, 30, p.text, family = CockpitFonts.Condensed, weight = FontWeight.Bold, tnum = true)
             Txt(if (u == SpeedUnit.KMH) "km" else "mi", 19, 23, p.dim, family = CockpitFonts.Condensed)
@@ -311,7 +311,7 @@ private fun Detail(
     var scoreView by rememberSaveable { mutableStateOf(true) }
     if (score == null) {
         Row(
-            Modifier.at(924, 100).height(32.dp).width(196.dp).pill(border = p.hair),
+            Modifier.at(924, 100).height(32.dp).width(196.dp).key(border = p.hair),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
             Txt(if (t.demo) "Demo trip" else "Recorded by Cockpit", 18, 22, p.dim, weight = FontWeight.SemiBold)
@@ -379,7 +379,7 @@ private fun Buttons(armed: Boolean, onExport: () -> Unit, onDelete: () -> Unit) 
         PillBtn(518, 712, 461, "Export CSV", onExport, h = 64, ic = Ic.Export)
         Row(
             Modifier.at(991, 712).size(153.dp, 64.dp)
-                .pill(fill = if (armed) p.warn else Color.Transparent, border = if (armed) Color.Transparent else p.hair).tap(onDelete),
+                .key(fill = if (armed) p.warn else Color.Transparent, border = if (armed) Color.Transparent else p.hair).tap(onDelete),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Ic.Trash, 24, if (armed) p.onWarn else p.text)
@@ -393,7 +393,7 @@ private fun Buttons(armed: Boolean, onExport: () -> Unit, onDelete: () -> Unit) 
 private fun ScorePill(score: DriveScore, on: Boolean, onTap: () -> Unit) {
     val p = LocalPalette.current
     Row(
-        Modifier.at(924, 96).height(40.dp).width(196.dp).pill(fill = if (on) p.accent else Color.Transparent, border = if (on) Color.Transparent else p.hair)
+        Modifier.at(924, 96).height(40.dp).width(196.dp).key(fill = if (on) p.accent else Color.Transparent, border = if (on) Color.Transparent else p.hair)
             .tap(onTap),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
