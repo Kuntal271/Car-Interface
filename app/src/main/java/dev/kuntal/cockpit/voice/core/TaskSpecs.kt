@@ -30,6 +30,9 @@ object TaskSpecs {
     /** The same search as a geo: URI, for a Maps build (or another map app) that does not take the https form. */
     fun geoSearch(query: String): String = "geo:0,0?q=${enc(query)}"
 
+    /** A picture search for [query], the words only, in whatever browser the unit has. */
+    fun pictureSearch(query: String): String = "https://www.google.com/search?tbm=isch&q=${enc("$query wallpaper")}"
+
     /** The older navigation URI, kept as a fallback for Maps builds that ignore `dir_action`. */
     fun googleNavigation(destination: String): String = "google.navigation:q=${enc(destination)}&mode=d"
 

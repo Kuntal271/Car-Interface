@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,12 +74,19 @@ internal fun ThemesPage(current: ThemeId, onPick: (ThemeId) -> Unit) = Box(Modif
     val about = if (shown.id.id == OwnLook.ID) "Tap it again to choose another picture" else shown.about
     Txt(trouble ?: about, 18, 22, if (trouble == null) p.dim else p.warn, Modifier.at(X, 146).width(708.dp))
     val start = rememberLazyGridState(initialFirstVisibleItemIndex = (ThemeChoices.all.indexOf(shown) / COLUMNS * COLUMNS - COLUMNS).coerceAtLeast(0))
+    KeepInView(start, ThemeChoices.all.indexOfFirst { it.id == shown.id })
     LazyVerticalGrid(
         GridCells.Fixed(COLUMNS), Modifier.at(X, TOP).size(708.dp, (776 - TOP - 6).dp), state = start,
         horizontalArrangement = Arrangement.spacedBy(GAP.dp), verticalArrangement = Arrangement.spacedBy(GAP.dp),
     ) {
         items(ThemeChoices.all, key = { it.id.id }) { t -> ThemeCard(t, t.id == shown.id) { picked(t.id) } }
     }
+}
+
+/** A theme picked by voice ("next theme") may be off the page: its card, the one [at], comes into view. One tapped is there already. */
+@Composable
+private fun KeepInView(grid: LazyGridState, at: Int) = LaunchedEffect(at) {
+    if (grid.layoutInfo.visibleItemsInfo.let { on -> on.isNotEmpty() && on.none { it.index == at } }) grid.scrollToItem(at / COLUMNS * COLUMNS)
 }
 
 /** The look in use on the Display page: its picture, its name in its own lettering, and the way to the others. */

@@ -84,6 +84,8 @@ interface MegHost : MegCarHost {
     /** The themes Settings > Display offers, by name, and the switch to one ("switch to Midnight theme"). False: not switched. */
     val themeNames: List<String> get() = emptyList()
     fun setTheme(name: String): Boolean = false
+    /** The theme on now, by name; null when the host cannot tell. */
+    val themeName: String? get() = null
     /** Google Maps' route as its navigation notification shows it, or why it cannot be seen; null when the host cannot tell. */
     val mapsSight: MapsSight? get() = null
     /** The driver's screen-control choices (Settings > Screen control), read at each use (ADR-0016). */

@@ -54,6 +54,7 @@ internal class CockpitHost(
     // Google Maps' route from its navigation notification (team maps), or why she cannot see it in this build
     override val mapsSight get() = GoogleNavSight.of(ctx)
     override val themeNames get() = ThemeChoices.all.map { it.name }
+    override val themeName get() = ThemeChoices.resolve(now.theme).name
     // true only once the store holds it: what she says follows what the screen will draw
     override fun setTheme(name: String) = ThemeChoices.all.firstOrNull { it.name == name }
         ?.let { t -> settings.update { it.copy(theme = t.id) }; now.theme == t.id } ?: false
