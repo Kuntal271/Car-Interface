@@ -289,9 +289,13 @@ class MapLibreSurface(private val app: Context) : MapSurface {
     /** The car: the navigation arrow always (the compass would show the phone's heading, not the car's), in the palette's colour. */
     private fun puck(m: MapLibreMap, s: Style, scene: MapScene, density: Float) {
         val lc = m.locationComponent
+        // our own drawn car on this style (night review M1, M4): every location layer shows it, or nothing; never a stale stock marker
+        s.addImage(CarMarker.IMAGE, CarMarker.bitmap(scene.ink.car.toArgb(), scene.ink.carEdge.toArgb(), density))
+        s.addImage(CarMarker.NONE, CarMarker.none())
         val opts = LocationComponentOptions.builder(app)
-            .foregroundTintColor(scene.ink.car.toArgb())
-            .bearingTintColor(scene.ink.car.toArgb())
+            .gpsName(CarMarker.IMAGE).foregroundName(CarMarker.IMAGE).foregroundStaleName(CarMarker.IMAGE)
+            .backgroundName(CarMarker.NONE).backgroundStaleName(CarMarker.NONE).bearingName(CarMarker.NONE)
+            .enableStaleState(false)
             .accuracyAlpha(0f)
             .pulseEnabled(false)
             .elevation(0f)
@@ -327,6 +331,8 @@ class MapLibreSurface(private val app: Context) : MapSurface {
     }
 
     private fun drawRoute(s: Style, scene: MapScene) {
+        // the car takes a new look's colours too, not only a new style's (the image replaces the one of that name)
+        s.addImage(CarMarker.IMAGE, CarMarker.bitmap(scene.ink.car.toArgb(), scene.ink.carEdge.toArgb(), app.resources.displayMetrics.density))
         s.getLayer(ROUTE_EDGE)?.setProperties(PropertyFactory.lineColor(scene.ink.casing.toArgb()))
         s.getLayer(ROUTE_LINE)?.setProperties(PropertyFactory.lineColor(scene.ink.route.toArgb()))
         val isStop = Expression.has(STOP)
