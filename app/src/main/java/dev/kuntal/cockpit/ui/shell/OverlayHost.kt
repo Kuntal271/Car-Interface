@@ -37,6 +37,7 @@ import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.Lane
+import dev.kuntal.cockpit.data.FuelEstimate
 import dev.kuntal.cockpit.data.Overlay
 import dev.kuntal.cockpit.data.OverlayQueue
 import dev.kuntal.cockpit.data.OverlayRules
@@ -174,7 +175,7 @@ fun rememberOverlay(
             .distinctUntilChanged().collect { r -> watch.battery(r?.first, if (r?.second == true) running else 0.0, now()); changed() }
     }
     // only the reading that raises the warning: a level that drifts re-armed the timer and listed the lanes at every reading, on every screen
-    LaunchedEffect(Unit) { snapshotFlow { state.value.sample?.fuelPct }.collect { if (watch.fuel(it, now())) changed() } }
+    LaunchedEffect(Unit) { snapshotFlow { state.value.sample?.fuelPct }.collect { if (watch.fuel(it, now(), FuelEstimate.logKmPerL)) changed() } }
     return OverlayCtl(shown, top, banner, quickNow) { o -> queue.dismiss(o, now()); changed() }
 }
 

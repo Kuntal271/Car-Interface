@@ -28,6 +28,26 @@ object Standby {
     }
 }
 
+/**
+ * Whether Cockpit keeps the screen on (night findings S2, S3, S5): the phone's own timeout went dark in a mount while the map guided.
+ * On while a route runs (ours or Google's turn card), while Meg is up, while the car moves (a real speed: the adapter's or the GPS's,
+ * never the simulator's, or the demo would keep a phone on a desk lit for ever) and for [AFTER_MOVING_MS] after it last moved (a red
+ * light, a jam). Off on Standby, and when parked and idle: the phone's timeout decides then. Pure.
+ */
+object KeepAwake {
+    const val AFTER_MOVING_MS = 5 * 60_000L
+
+    fun wanted(onStandby: Boolean, routed: Boolean, megUp: Boolean, kmh: Double?, simulated: Boolean, msSinceMoved: Long?): Boolean {
+        if (onStandby) return false
+        if (routed || megUp) return true
+        if (simulated) return false
+        return (kmh ?: 0.0) >= Standby.MOVING_KMH || (msSinceMoved != null && msSinceMoved < AFTER_MOVING_MS)
+    }
+
+    /** A real speed of a moving car (the simulator's does not count). */
+    fun moving(kmh: Double?, simulated: Boolean): Boolean = !simulated && (kmh ?: 0.0) >= Standby.MOVING_KMH
+}
+
 /** The boot splash timeline (design: boot.html, about 3.6 s). Every value is a 0..1 function of time; the screen only draws it. */
 object BootAnim {
     const val TOTAL_MS = 3_600L
