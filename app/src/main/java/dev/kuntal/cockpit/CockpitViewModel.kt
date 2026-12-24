@@ -157,6 +157,18 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         }
     }
 
+    // How far the car drove since the driving fix, from its own speed: a fix from the start of a long drive is no spot (night C1)
+    private val moving = scope.launch {
+        var lastTs: Long? = null
+        hub.states.collect { s ->
+            val smp = s.sample?.takeIf { s.link == dev.kuntal.cockpit.data.Link.Connected }
+            val dt = smp?.let { p -> lastTs?.let { p.tsMs - it } }
+            lastTs = smp?.tsMs
+            // a gap in the readings at driving speed counts too: the car went on, and the fix is the older for it
+            if (dt != null) drivingFix.moved(smp.speedKmh, dt)
+        }
+    }
+
     // One fix when the car stops with a trip open: with an OBD adapter nothing else holds the GPS during a drive (item 10)
     private val stopping = scope.launch {
         val feed = LocationFeed.of(app)
@@ -181,7 +193,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     }
 
     /** The car-link hold, the car watch and the parking fixes are running: true for the life of the core, false once it is closed. */
-    internal val running get() = holding.isActive && watching.isActive && stopping.isActive && driving.isActive && starting.isActive
+    internal val running get() = holding.isActive && watching.isActive && stopping.isActive && driving.isActive && starting.isActive &&
+        moving.isActive
 
     /** Ends what the core started: its coroutines (the source, the hold, the watch), the trips writer and the car-link service. */
     internal fun close() { scope.cancel(); writer.shutdown(); VehicleService.release(app) }
