@@ -52,7 +52,7 @@ sealed interface Effect {
     /** An installed app, in front (in its window when it is a music app and the owner wants one). */
     data class OpenApp(val pkg: String, val label: String) : Effect
     /** The theme called [name]; the cockpit says whether there is one. */
-    data class SetTheme(val name: String) : Effect
+    data class SetTheme(val name: String, val night: Boolean = false) : Effect
     // ---- team meg: a setting and Home's layout, applied to the stored settings and read back (voice/android/PrefEffects.kt) ----
     data class SetPref(val key: String, val option: String) : Effect
     data class SetHome(val layout: dev.kuntal.cockpit.data.HomeLayout) : Effect

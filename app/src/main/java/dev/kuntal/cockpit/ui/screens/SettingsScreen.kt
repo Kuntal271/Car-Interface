@@ -165,7 +165,7 @@ private fun PageBody(
     when (page) {
         SettingsPage.Ready -> ReadyPage(meg)
         SettingsPage.Display -> DisplayPage(settings, onChange, go)
-        SettingsPage.Themes -> ThemesPage(settings.theme) { t -> onChange { it.copy(theme = t) } }
+        SettingsPage.Themes -> ThemesPage(settings, onChange)
         SettingsPage.Pictures -> PicturesPage()
         SettingsPage.Home -> HomePage(settings, onChange)
         SettingsPage.Meg -> MegPage(settings, onChange, meg, go)

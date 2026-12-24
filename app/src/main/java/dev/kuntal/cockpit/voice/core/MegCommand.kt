@@ -104,7 +104,7 @@ sealed interface MegCommand {
     /** "Which apps are blocked". */
     data object ScreenBlockedList : MegCommand
     /** "Switch to Midnight theme": the cockpit checks the name against its themes. */
-    data class SetTheme(val name: String) : MegCommand
+    data class SetTheme(val name: String, val night: Boolean = false) : MegCommand      // [night]: the look after sunset
     /** "Brightness 40", "zoom in", "export my trips": the cockpit's own controls; [confirmed] once the driver said yes to one that needs it. */
     data class Cockpit(val act: CockpitAct, val confirmed: Boolean = false) : MegCommand
     /** "Close YouTube", "close this app", "go back". */

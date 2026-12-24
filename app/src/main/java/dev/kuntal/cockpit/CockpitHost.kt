@@ -54,8 +54,11 @@ internal class CockpitHost(
     override val mapsSight get() = GoogleNavSight.of(ctx)
     override val themeNames get() = ThemeChoices.all.map { it.name }
     // true only once the store holds it: what she says follows what the screen will draw
-    override fun setTheme(name: String) = ThemeChoices.all.firstOrNull { it.name == name }
-        ?.let { t -> settings.update { it.copy(theme = t.id) }; now.theme == t.id } ?: false
+    // [night]: the look after sunset (S26); by day a look chosen by name turns "each day" off, as on the Themes page
+    override fun setTheme(name: String, night: Boolean) = ThemeChoices.all.firstOrNull { it.name == name }?.let { t ->
+        if (night) { settings.update { it.copy(themePlan = it.themePlan.copy(night = t.id)) }; now.themePlan.night == t.id }
+        else { settings.update { it.copy(theme = t.id, themePlan = it.themePlan.copy(daily = false)) }; now.theme == t.id }
+    } ?: false
     override val screenPrefs get() = now.screenPrefs()
     override fun openScreen(screen: String) {
         shell.wake()

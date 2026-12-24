@@ -537,8 +537,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()     // only Standby keeps what it covers: see below
     LaunchedEffect(screen) { if (screen != Dest.Standby) Dest.entries.filter { it != screen }.forEach { screens.removeState(it.name) } }
     val ownColours by OwnLook.colours.collectAsStateWithLifecycle()          // the look made from the driver's picture changes with it
-    val palette = remember(settings.theme, nightColours, ownColours) { 
-        ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it }
+    // the day's look is worked out again whenever the screen changes (a wake from standby on a new day, too), never mid-screen
+    val today = remember(nowMs) { java.time.Instant.ofEpochMilli(nowMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+    val palette = remember(settings.theme, settings.themePlan, today, nightColours, ownColours) {
+        ThemeChoices.now(settings, nightColours, today).palette.let { if (nightColours) it.night() else it }
     }
     DesignCanvas(palette, open = screen == Dest.Home || screen == Dest.Standby) {
         CompositionLocalProvider(LocalSettings provides settings) {
