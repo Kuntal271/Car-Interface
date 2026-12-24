@@ -72,7 +72,7 @@ fun DriveScreen(s: State<VehicleUiState>) {
             TachFace(Modifier.at(24, 96).size(600.dp), maxRpm = st.tachMaxRpm.toFloat(), redRpm = st.redlineRpm.toFloat())
             Txt(Units.label(u), 26, 30, p.dim, Modifier.at(24, 462).width(600.dp), cond, FontWeight.Medium, TextAlign.Center)
             Rule(676, 352, 444); Rule(676, 518, 444); Rule(48, 696, 1072)      // hairlines, no cards: the readings lie on the background
-            IconLabel(676, 121, Ic.Bolt, "Boost")
+            IconLabel(676, 121, Ic.Turbo, "Boost")
             BoostScale(pu)
             TileFrame(652, 374, Ic.Thermo, "Coolant")
             TileFrame(904, 374, Ic.Fan, "Intake air")
