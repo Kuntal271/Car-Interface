@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.screens
 
+import dev.kuntal.cockpit.data.SavedKind
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import java.time.ZoneId
@@ -197,19 +198,21 @@ fun SplitScreen(
     askDestination: () -> Unit = {},
     /** Open on the place search (Home's "Go home" with no Home saved yet). */
     startSearching: Boolean = false,
+    /** Open on the search choosing this saved place ("Go home" with no Home saved): a tapped place is saved, not driven to. */
+    startSetting: SavedKind? = null,
     /** False during a phone call: Meg cannot ask then, so "Set destination" opens the search to type in. */
     canListen: () -> Boolean = { true },
     openMusic: () -> Unit,
 ) = Box(modifier.fillMaxSize()) {
     Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(Radius.Card.dp))) {
-        MapSide(map, night, askDestination, startSearching, canListen)
+        MapSide(map, night, askDestination, startSearching || startSetting != null, canListen, startSetting)
     }
     Box(Modifier.at(MUSIC_X, TOP).size(MUSIC_W.dp, H.dp).card()) { MusicSide(media, grantAccess, openMusic) }
 }
 
 @Composable
 private fun MapSide(
-    m: SplitMap, night: Boolean, askDestination: () -> Unit, startSearching: Boolean, canListen: () -> Boolean,
+    m: SplitMap, night: Boolean, askDestination: () -> Unit, startSearching: Boolean, canListen: () -> Boolean, startSetting: SavedKind? = null,
 ) = Box(Modifier.fillMaxSize()) {
     val loc = rememberLocation(m.location)
     LaunchedEffect(Unit) { m.camera.follow = true }          // a visit starts on the car, wherever the map was left
@@ -229,7 +232,7 @@ private fun MapSide(
     val scene = scene(fix, if (g != null) NavState.Idle else nav, night, stops)
     m.surface.Map(scene, m.camera, Modifier.fillMaxSize())
     if (m.camera.status == MapStatus.Offline) SketchMap.Map(scene, m.camera, Modifier.fillMaxSize())
-    if (searching) SearchPanel(m.nav, fix, askDestination, { searching = false })
+    if (searching) SearchPanel(m.nav, fix, askDestination, { searching = false }, startSetting = startSetting)
     else Chrome(m, nav, g, fix, loc, { if (canListen()) askDestination() else searching = true }) { searching = true }
 }
 

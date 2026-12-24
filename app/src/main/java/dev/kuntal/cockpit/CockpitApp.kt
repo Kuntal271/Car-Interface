@@ -433,11 +433,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         notice = dev.kuntal.cockpit.voice.android.said(out, "the phone", r, tap = r.dialerReady()) ?: "Calling ${who.name}"
     }
     // Home's "Go home" / "Go to work": the place saved on Cockpit's map, driven to at once; none saved yet opens the place search there
-    var searchOnMap by remember { mutableStateOf(false) }
+    var searchOnMap by remember { mutableStateOf<dev.kuntal.cockpit.data.SavedKind?>(null) }
     fun driveToSaved(work: Boolean) {
         val nav = openMaps.value.nav
-        val place = nav.saved.value[if (work) dev.kuntal.cockpit.data.SavedKind.Work else dev.kuntal.cockpit.data.SavedKind.Home]
-        if (place != null) nav.go(place) else searchOnMap = true
+        val kind = if (work) dev.kuntal.cockpit.data.SavedKind.Work else dev.kuntal.cockpit.data.SavedKind.Home
+        val place = nav.saved.value[kind]
+        if (place != null) nav.go(place) else searchOnMap = kind              // the search, choosing the place to save (S21)
         go(Dest.Split)
     }
     // Home's side-by-side tile: the saved pair, run as Apps' "last pair" runs it, or Apps to choose one
@@ -675,14 +676,14 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Split -> {
                         SplitScreen(
                             splitMap.value, data.media, night = nightColours, grantAccess = grantMediaAccess,
-                            askDestination = { if (!meg.askDestination()) meg.begin() }, startSearching = searchOnMap,
+                            askDestination = { if (!meg.askDestination()) meg.begin() }, startSetting = searchOnMap,
                             canListen = { !meg.inCall },
                         ) {
                             val got = tasks.isInstalled(TaskLauncher.YOUTUBE_MUSIC)
                             val opened = if (got) tasks.showApp(TaskLauncher.YOUTUBE_MUSIC) else tasks.openStore(TaskLauncher.YOUTUBE_MUSIC)
                             if (!opened) notice = "Couldn't open YouTube Music"
                         }
-                        LaunchedEffect(Unit) { searchOnMap = false }          // asked once: the next visit opens on the map as usual
+                        LaunchedEffect(Unit) { searchOnMap = null }          // asked once: the next visit opens on the map as usual
                     }
                     Dest.Boot -> BootScreen { leaveBoot(returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home) }
                     Dest.Standby -> StandbyScreen(state, canbox, lastTripKm(data)) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
