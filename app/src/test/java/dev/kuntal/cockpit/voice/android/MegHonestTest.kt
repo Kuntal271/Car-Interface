@@ -101,4 +101,27 @@ class MegHonestTest {
         assertTrue(say("call 98450 12345").startsWith("Calling"))
         assertEquals(1, calls.size)
     }
+
+    // ---- M6: what worked is not a problem ----------------------------------------------------------------------------------------
+
+    @Test fun nightModeAndASongAreBothReported() {
+        val says = say("turn on night mode and play kesariya")
+        assertTrue(says, "Night" in says)
+        assertTrue(says, "Kesariya" in says || "YouTube Music" in says)
+    }
+
+    @Test fun nightModeAndNoPlayerSaysBoth() {
+        host.player = false
+        val says = say("night mode on and next song")
+        assertTrue(says, "Night" in says)
+        assertTrue(says, "player" in says || "playing" in says)
+    }
+
+    @Test fun herChatIsToldThatItWorked() {
+        fake.answer = { BrainAnswer.Said(BrainTurn(BrainReply(Mood.Warm, "Dimming it."), listOf("night mode on")), listOf(BrainMessage("user", "x"))) }
+        meg.begin(); ears.hear("my eyes hurt yaar")
+        settle { told.isNotEmpty() }
+        assertFalse(told.single(), "went to plan" in told.single())
+        assertTrue(told.single(), told.single().startsWith("Done. "))
+    }
 }

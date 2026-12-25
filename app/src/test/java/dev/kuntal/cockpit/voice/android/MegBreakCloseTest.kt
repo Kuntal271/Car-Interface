@@ -42,7 +42,7 @@ class MegBreakCloseTest {
     @Test fun v48_closeSettingsLeavesTheDriveScreenAlone() {
         val h = Host()
         val says = AppCloser(ApplicationProvider.getApplicationContext<Application>(), Handler(Looper.getMainLooper()), { true }, { h }) { true }
-            .close(Effect.Close(CloseWhat.Screen("settings")), Replies(Lang.En))
+            .close(Effect.Close(CloseWhat.Screen("settings")), Replies(Lang.En)).line!!
         assertEquals("Drive is on screen, Settings is not", emptyList<Any>(), h.did)
         assertNotEquals("she must not say it was closed", CloseReplies(Lang.En).screenClosed(), says)
     }

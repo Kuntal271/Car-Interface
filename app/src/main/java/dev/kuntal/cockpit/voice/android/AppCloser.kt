@@ -44,7 +44,7 @@ class AppCloser(
     /** Brings Cockpit to the front; false when Android does not let it. */
     private val front: () -> Boolean,
 ) {
-    fun close(e: Effect.Close, r: Replies): String {
+    fun close(e: Effect.Close, r: Replies): Did {
         val say = CloseReplies(r.lang)
         val h = host()
         return when (val what = e.what) {
@@ -57,20 +57,20 @@ class AppCloser(
     }
 
     /** Whatever is over the cockpit; with nothing over it, the cockpit's own panel or screen. */
-    private fun current(h: MegHost?, say: CloseReplies): String {
+    private fun current(h: MegHost?, say: CloseReplies): Did {
         val pkg = OpenedApps.last
         if (pkg != null) return app(h, pkg, label(pkg), say)
-        if (h == null || !h.inFront) return if (comeForward(wait = false)) say.closed(null, paused = false) else say.cannot(null)
-        return if (h.cockpit(CockpitAct.Back) is CockpitDid.Done) say.screenClosed() else say.nothingOpen()
+        if (h == null || !h.inFront) return if (comeForward(wait = false)) Did.Saying(say.closed(null, paused = false)) else Did.Failed(say.cannot(null))
+        return if (h.cockpit(CockpitAct.Back) is CockpitDid.Done) Did.Saying(say.screenClosed()) else Did.Failed(say.nothingOpen())
     }
 
-    private fun app(h: MegHost?, pkg: String, label: String?, say: CloseReplies): String {
+    private fun app(h: MegHost?, pkg: String, label: String?, say: CloseReplies): Did {
         val sounding = h != null && h.soundFrom == pkg && h.media(MediaOp.Pause)
         val guiding = pkg == TaskSpecs.GOOGLE_MAPS && googleGuides(h) && h?.endMapsRoute() != true
         val inFront = h?.inFront == true
-        if (onTop(pkg, inFront) && !comeForward(wait = sounding) && !inFront) return say.cannot(label)
+        if (onTop(pkg, inFront) && !comeForward(wait = sounding) && !inFront) return Did.Failed(say.cannot(label))
         if (!guiding) endBehind(pkg)
-        return if (guiding) say.stillGuiding(label ?: "Maps") else say.closed(label, sounding)
+        return if (guiding) Did.Instead(say.stillGuiding(label ?: "Maps")) else Did.Saying(say.closed(label, sounding))
     }
 
     /**
@@ -79,22 +79,23 @@ class AppCloser(
      */
     private fun onTop(pkg: String, inFront: Boolean): Boolean = OpenedApps.last.let { last -> last == pkg || (last == null && !inFront) }
 
-    private fun everything(h: MegHost?, say: CloseReplies): String {
+    private fun everything(h: MegHost?, say: CloseReplies): Did {
         val last = OpenedApps.last
         h?.cockpit(CockpitAct.Clear)
         val away = (h?.inFront == true && last == null) || comeForward(wait = false) || h?.inFront == true
-        if (!away) return say.cannot(last?.let(::label))
+        if (!away) return Did.Failed(say.cannot(last?.let(::label)))
         last?.let(::endBehind)
-        return say.everything()
+        return Did.Saying(say.everything())
     }
 
     /** The BACK key: in Cockpit its own, over another app the app's (screen control's hands), else Cockpit comes back. */
-    private fun back(h: MegHost?, r: Replies): String {
+    private fun back(h: MegHost?, r: Replies): Did {
         val say = CockpitReplies(r.lang)
-        if (h != null && h.inFront && OpenedApps.last == null) return say.say(CockpitAct.Back, h.cockpit(CockpitAct.Back))
+        if (h != null && h.inFront && OpenedApps.last == null) return say.did(CockpitAct.Back, h.cockpit(CockpitAct.Back))
         val hands = h?.screen?.takeIf { it.ready }
-        if (hands != null) { press(hands); return say.say(CockpitAct.Back, CockpitDid.Done()) }
-        return if (comeForward(wait = false)) say.say(CockpitAct.Back, CockpitDid.Done()) else CloseReplies(r.lang).cannot(OpenedApps.last?.let(::label))
+        if (hands != null) { press(hands); return say.did(CockpitAct.Back, CockpitDid.Done()) }
+        return if (comeForward(wait = false)) say.did(CockpitAct.Back, CockpitDid.Done())
+            else Did.Failed(CloseReplies(r.lang).cannot(OpenedApps.last?.let(::label)))
     }
 
     /** A look at a screen blocks, and this is the main thread. */
@@ -129,26 +130,32 @@ class AppCloser(
     }
 }
 
-private fun closeScreen(h: MegHost, key: String, say: CloseReplies) = when (h.cockpit(CockpitAct.CloseScreen(key))) {
-    is CockpitDid.Done -> say.screenClosed()
-    CockpitDid.InReverse -> inReverse(say.lang)
-    else -> say.notShowing()
+private fun closeScreen(h: MegHost, key: String, say: CloseReplies): Did = when (h.cockpit(CockpitAct.CloseScreen(key))) {
+    is CockpitDid.Done -> Did.Saying(say.screenClosed())
+    CockpitDid.InReverse -> Did.Failed(inReverse(say.lang))
+    else -> Did.Failed(say.notShowing())
 }
 
 /** Google Maps is guiding a route now, as its navigation notification says. */
 internal fun googleGuides(h: MegHost?): Boolean = (h?.mapsSight as? MapsSight.Live)?.own == false
 
 /** Closes something ([Effect.Close]) or works one of the cockpit's controls ([Effect.Cockpit]); what she says about it. */
-internal fun AppCloser.run(e: Effect, h: MegHost?, r: Replies, front: (String?) -> Boolean): String? = when (e) {
+internal fun AppCloser.run(e: Effect, h: MegHost?, r: Replies, front: (String?) -> Boolean): Did = when (e) {
     is Effect.Close -> close(e, r)
     is Effect.Cockpit -> cockpitAct(h, e.act, r, front)
-    else -> null
+    else -> Did.Done
 }
 
 /** One of the cockpit's own controls ([Effect.Cockpit]); what it shows comes to the front with Cockpit when that is behind another app. */
-internal fun cockpitAct(h: MegHost?, act: CockpitAct, r: Replies, front: (String?) -> Boolean): String {
-    if (h == null) return r.appClosed()
+internal fun cockpitAct(h: MegHost?, act: CockpitAct, r: Replies, front: (String?) -> Boolean): Did {
+    if (h == null) return Did.Failed(r.appClosed())
     val did = h.cockpit(act)
     val hidden = act.shows && did is CockpitDid.Done && !h.inFront && !front(null)
-    return if (hidden) r.appBehind() else CockpitReplies(r.lang).say(act, did)
+    return if (hidden) Did.Saying(r.appBehind()) else CockpitReplies(r.lang).did(act, did)
+}
+
+/** One of the cockpit's controls worked: done, so already, or its page is open. The rest did not. */
+private fun CockpitReplies.did(act: CockpitAct, did: CockpitDid): Did = when (did) {
+    is CockpitDid.Done, CockpitDid.Already, CockpitDid.PageOpened -> Did.Saying(say(act, did))
+    CockpitDid.Nothing, CockpitDid.NotHere, CockpitDid.InReverse -> Did.Failed(say(act, did))
 }

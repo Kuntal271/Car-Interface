@@ -583,7 +583,7 @@ class MegDailyTest {
 
     @Test fun aSongSheHandsOverJoinsMediasRecentSearches() {      // night M7
         h.takesSearch = true
-        say("play kesariya")
+        askSong("play kesariya")                    // nothing is spoken until it plays (SongWait)
         assertTrue("${h.songs.items.value}", h.songs.items.value.any { "kesariya" in it.lowercase() })
     }
 

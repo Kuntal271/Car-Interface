@@ -31,7 +31,11 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
     }
 
     /** The turn's reply, held until the map answers about [place]. */
-    class Pending(val t: Int, val place: String, val out: Outcome.Done, val heard: String, val lang: Lang, val talk: MegChat.Talk?)
+    class Pending(
+        val t: Int, val place: String, val out: Outcome.Done, val heard: String, val lang: Lang, val talk: MegChat.Talk?,
+        /** What else of the same request worked ("Night colours on."): said first, however the wait ends (night M6). */
+        val also: String = "",
+    )
 
     private var pending: Pending? = null
     /** The turn waits for the map's answer now. */
@@ -53,7 +57,7 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
     private fun stillLooking(p: Pending) {
         cancel()
         late = p
-        turn.missed(p.heard, Replies(p.lang).stillLookingUp(Planner.titleCase(p.place)), p.lang)
+        turn.missed(p.heard, p.also.then(Replies(p.lang).stillLookingUp(Planner.titleCase(p.place))), p.lang)
     }
 
     /** The map's answer about [place]: found or not, and whether it searched at all (no position: nothing was looked up). */
@@ -75,9 +79,9 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
         val shown = if (found) stopSays(p) ?: effects.shown(place, Replies(p.lang)) else null
         when {
             // talk = null: a chat-started turn would say the model's own words ("Taking you to the airport!") instead of the notice
-            shown != null -> turn.found(Pending(p.t, p.place, p.out.copy(says = shown), p.heard, p.lang, talk = null))
+            shown != null -> turn.found(Pending(p.t, p.place, p.out.copy(says = shown), p.heard, p.lang, talk = null, also = p.also))
             found -> turn.found(p)
-            else -> turn.missed(p.heard, says(place, p.lang, searched), p.lang)
+            else -> turn.missed(p.heard, p.also.then(says(place, p.lang, searched)), p.lang)
         }
     }
 

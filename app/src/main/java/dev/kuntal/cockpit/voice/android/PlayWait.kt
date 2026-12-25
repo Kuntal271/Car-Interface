@@ -40,7 +40,7 @@ class PlayWait(
         main.postDelayed({
             if (mine == run && p.t == turnNow()) when (PlayWatch.at(SystemClock.uptimeMillis() - start, sound(), loading())) {
                 PlayWatch.Step.Heard -> found(p)
-                PlayWatch.Step.Silent -> missed(p.heard, silent(p.lang), p.lang)
+                PlayWatch.Step.Silent -> missed(p.heard, p.also.then(silent(p.lang)), p.lang)
                 PlayWatch.Step.Wait -> check(p, mine, start, PlayWatch.TICK_MS)
             }
         }, delayMs)
