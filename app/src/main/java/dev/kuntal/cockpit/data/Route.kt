@@ -295,10 +295,16 @@ object Manoeuvres {
             in ROUNDABOUTS -> if (exit != null && exit > 0) "At the roundabout, take the ${ordinal(exit)} exit$onto" else "Enter the roundabout$onto"
             "exit roundabout", "exit rotary" -> "Exit the roundabout$onto"
             "fork", "merge", "on ramp", "off ramp" -> joining(type, side, onto)
-            "new name", "continue" -> continuing(modifier, onto)
+            "new name" -> if (structure(road)) "Take the ${road.trim()}" else continuing(modifier, onto)
+            "continue" -> continuing(modifier, onto)
             else -> turning(modifier, onto)
         }
     }
+
+    /** A road the driver must take on purpose, though it goes straight on: a flyover, an underpass, a tunnel or a bridge. */
+    fun structure(road: String): Boolean = STRUCTURES.containsMatchIn(road)
+
+    private val STRUCTURES = Regex("\\b(flyover|underpass|tunnel|bridge|skyway|elevated)\\b", RegexOption.IGNORE_CASE)
 
     /** Forks, merges and ramps: where the road splits or joins, said with the side when the router knows it. */
     private fun joining(type: String, side: String?, onto: String): String {

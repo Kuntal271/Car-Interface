@@ -27,9 +27,9 @@ class OpenRouteTest {
         val route = (r as Fetched.Ok).value
         assertTrue(route.points.size > 20)
         assertEquals(4724.9, route.distanceM, 0.1)
-        assertEquals(listOf(Turn.Depart, Turn.Straight, Turn.SlightRight, Turn.Right, Turn.Arrive), route.steps.map { it.turn })
-        assertEquals("Turn right onto 100 Feet Road", route.steps[3].instruction)
-        assertEquals("Continue onto Swamy Vivekananda Road", route.steps[1].instruction)
+        // "Continue onto Swamy Vivekananda Road" (a name change, straight on) is no turn: dropped since night review M19
+        assertEquals(listOf(Turn.Depart, Turn.SlightRight, Turn.Right, Turn.Arrive), route.steps.map { it.turn })
+        assertEquals("Turn right onto 100 Feet Road", route.steps[2].instruction)
         // every manoeuvre is pinned to a point of the line, in order, the last at its end
         val idx = route.steps.map { it.pointIndex }
         assertEquals(idx.sorted(), idx)

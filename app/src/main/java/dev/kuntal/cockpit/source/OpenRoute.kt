@@ -163,9 +163,10 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
                 val ss = legs.optJSONObject(l)?.optJSONArray("steps") ?: JSONArray()
                 for (i in 0 until ss.length()) {
                     val st = ss.optJSONObject(i) ?: continue
-                    step(st, points, steps.lastOrNull()?.pointIndex ?: 0)?.let {
-                        steps += it; count++; lanes += lanesOf(st, points, it.pointIndex, MAX_SPOTS - lanes.size)
-                    }
+                    val from = steps.lastOrNull()?.pointIndex ?: 0
+                    // a road that only changes its name is no turn: it would hide the real next one (night review M19)
+                    val kept = if (nameOnly(st)) null else step(st, points, from)?.also { steps += it; count++ }
+                    lanes += lanesOf(st, points, kept?.pointIndex ?: from, MAX_SPOTS - lanes.size)
                 }
                 legEnds += count
             }
@@ -186,6 +187,16 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
             val exit = m.optInt("exit", 0).takeIf { it > 0 }
             val road = st.optString("name").ifEmpty { st.optString("ref") }
             return Step(nearestIndex(points, at, from), Manoeuvres.turnOf(type, mod), Manoeuvres.instruction(type, mod, road, exit), exit)
+        }
+
+        /**
+         * OSRM's "new name" straight on (or with no side): the same road under another name. Kept when the new name is a flyover, an
+         * underpass, a tunnel or a bridge, which the driver must take ("Take the Domlur Flyover").
+         */
+        private fun nameOnly(st: JSONObject): Boolean {
+            val m = st.optJSONObject("maneuver") ?: return false
+            val straight = m.optString("modifier").let { it.isEmpty() || it == "straight" }
+            return m.optString("type") == "new name" && straight && !Manoeuvres.structure(st.optString("name"))
         }
 
         /**
