@@ -86,6 +86,8 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
     var started = 0
     var stopped = 0
     val night = mutableStateOf(false)
+    val voiceMuted = MutableStateFlow(false)
+    val voiceFailed = MutableStateFlow(false)
     /** The speed the shell reads (team maps' item 3); [speedChanged] tells the map a new one came, as a GPS fix does. */
     @Volatile var speed = dev.kuntal.cockpit.data.SpeedRead(null, dev.kuntal.cockpit.data.SpeedSource.NONE)
     private val speedTicks = MutableStateFlow(0L)
@@ -94,6 +96,7 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
         fix, guide, MutableStateFlow(null), SketchMap,
         LocationAccess({ this.allowed }, { asked++ }, { started++; true }, { stopped++ }, { enabled }, { settingsOpened++ }),
         nav, openMaps = { opened++ }, speed = { speed }, speedChanges = speedTicks,
+        voiceMuted = voiceMuted, voiceFailed = voiceFailed,
     )
     private val controller = run {
         // Compose caches its main-thread dispatcher, and with it the Choreographer of the first test that drew, in a ThreadLocal;
@@ -152,21 +155,27 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
         try { activity.window.decorView.dispatchTouchEvent(e) } finally { e.recycle() }
     }
 
+    /** The words on screen now. */
+    fun texts(): List<String> = nodes(androidx.compose.ui.semantics.SemanticsProperties.Text).flatten().map { it.text }
+
     /**
      * Taps ([x], [y]) until [done] or a few tries are used: under a loaded JVM Robolectric's frames can lag a state change by more than
      * any fixed wait, and a driver would tap again too. The caller still asserts the outcome.
      */
     /** What the screen says to a screen reader: the content descriptions on screen now. */
-    fun descriptions(): List<String> {
+    fun descriptions(): List<String> = nodes(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).flatten()
+
+    /** The value of [key] at every node on screen that has one. */
+    private fun <T> nodes(key: androidx.compose.ui.semantics.SemanticsPropertyKey<T>): List<T> {
         fun find(v: android.view.View): android.view.View? {
             if (v.javaClass.name.endsWith("AndroidComposeView")) return v
             if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
             return null
         }
         val root = find(activity.window.decorView) as androidx.compose.ui.node.RootForTest
-        val out = mutableListOf<String>()
+        val out = mutableListOf<T>()
         fun walk(n: androidx.compose.ui.semantics.SemanticsNode) {
-            n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.let { d -> out += d }
+            n.config.getOrNull(key)?.let { d -> out += d }
             n.children.forEach(::walk)
         }
         walk(root.semanticsOwner.unmergedRootSemanticsNode)

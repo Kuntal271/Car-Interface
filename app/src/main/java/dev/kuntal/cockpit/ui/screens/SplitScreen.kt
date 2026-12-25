@@ -180,6 +180,8 @@ class SplitMap(
     val shownTime: (Double) -> ShownTime = { s -> DriveTimes.shown(s, System.currentTimeMillis(), ZoneId.systemDefault(), DriveTimeBook.log.all()) },
     /** Google Maps on its traffic layer, beside Cockpit (the map's "Traffic" button); null: no button. Our guidance goes on. */
     val showTraffic: (() -> Unit)? = null,
+    /** The directions cannot be spoken (no speech engine on the unit): said under the turn while guided, unless muted. */
+    val voiceFailed: StateFlow<Boolean> = MutableStateFlow(false),
 ) {
     val camera = MapCamera()
 }
@@ -473,7 +475,8 @@ private fun Notes(m: SplitMap, nav: NavState, google: NavGuide?, fix: GeoFix?, l
     val wanted by (m.nav.stops?.list ?: NO_STOPS).collectAsStateWithLifecycle()
     // a tunnel: no fix for a while, so the turn's distance is old; said, not shown as if live (drive finding 3)
     val now by rememberElapsed()
-    val lost = g != null && fix?.stale(now) == true
+    val lost = signalLost(g, fix, now)
+    val unspoken = directionsUnspoken(m, g)
     when {
         google != null && nav != NavState.Idle -> Note(y, "Your route is paused while Google Maps guides", p.dim, "End", m.nav::stop)
         lost -> Note(y, "GPS signal lost: the distance shown is old", p.warn, warn = true)
@@ -481,9 +484,20 @@ private fun Notes(m: SplitMap, nav: NavState, google: NavGuide?, fix: GeoFix?, l
         g?.rerouting == true -> Note(y, "Finding a new route…", p.cyan)
         g?.offline == true -> Note(y, offlineNote(g, wanted), p.warn, warn = true)
         then != null -> Note(y, "Then", p.text, turn = then.turn)
+        unspoken -> Note(y, "Directions can't be spoken now. Follow the turns here.", p.warn, warn = true)
         m.camera.status == MapStatus.Offline -> Note(y, "The map needs internet once to load. Routes still work.", p.dim)
         located && fix == null -> Note(y, "Finding your location…", p.dim)
     }
+}
+
+private fun signalLost(g: NavState.Guiding?, fix: GeoFix?, nowMs: Long): Boolean = g != null && fix?.stale(nowMs) == true
+
+/** Guided with the spoken directions on, and the unit cannot say them. */
+@Composable
+private fun directionsUnspoken(m: SplitMap, g: NavState.Guiding?): Boolean {
+    val failed by m.voiceFailed.collectAsStateWithLifecycle()
+    val muted by m.voiceMuted.collectAsStateWithLifecycle()
+    return g != null && failed && !muted
 }
 
 /** A position too rough to steer by, in words with its own size: "Weak GPS: position is only within 800 m". */

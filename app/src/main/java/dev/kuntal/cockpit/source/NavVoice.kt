@@ -12,6 +12,7 @@ import dev.kuntal.cockpit.data.NavPrompts
 import dev.kuntal.cockpit.data.NavState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Something that reads a line out loud: the phone's TextToSpeech on the unit, a list in tests. Main thread. */
@@ -24,11 +25,15 @@ interface NavSpeaker {
     fun say(text: String, urgent: Boolean, fresh: () -> Boolean) = say(text)
     /** Whether a Hindi voice is on the unit to say Hinglish directions with; false until known. */
     val hindi: Boolean get() = false
+    /** True while lines cannot be spoken: no speech engine on the unit, or one that does not answer. */
+    val failed: StateFlow<Boolean> get() = NEVER_FAILED
     /** The lines from now on are Hinglish ([hinglish]) or English: the voice to say them with. */
     fun lang(hinglish: Boolean) = Unit
     fun stop()
     fun shutdown()
 }
+
+private val NEVER_FAILED: StateFlow<Boolean> = MutableStateFlow(false)
 
 /**
  * The open navigation's voice: every navigation state goes through [NavPrompts], and what it says is read out unless the driver
@@ -51,6 +56,8 @@ class NavVoice(
     private var lines = 0
     private val _muted = MutableStateFlow(read())
     val muted: StateFlow<Boolean> = _muted
+    /** The directions cannot be spoken now ([NavSpeaker.failed]): the map says so. */
+    val failed: StateFlow<Boolean> get() = speaker.failed
 
     /** The navigator's [dev.kuntal.cockpit.data.ArrivalTime], so the time said matches the time shown. */
     var arrival: dev.kuntal.cockpit.data.ArrivalTime = dev.kuntal.cockpit.data.ArrivalTime.ROUTER
@@ -102,11 +109,18 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
     // Focus is the shared arbiter's (team media, data/AudioArbiter.kt): one hold with Meg, a prompt waits for her sentence or cuts
     // in when the turn is now, a stale one is dropped, and Google Maps' voice makes it quieter.
     private val audio = CockpitAudio.of(ctx)
-    private var part: dev.kuntal.cockpit.data.AudioArbiter.Part? = null
+    /** One line to say. [retried]: the engine would not take it, and it waits for the new one built in its place. */
+    private class Line(val text: String, val fresh: () -> Boolean) {
+        var part: dev.kuntal.cockpit.data.AudioArbiter.Part? = null
+        var retried = false
+    }
     private var tts: TextToSpeech? = null
     private var ready = false
     private var engine = 0                          // bumps with every engine, so a late start callback of a shut one is ignored
-    private var waiting: String? = null             // the line asked for while the engine still starts
+    private var waiting: Line? = null               // the line asked for while the engine still starts
+    private var spoken: Locale? = null              // what the engine is set to: setting it again is several calls into its process
+    private val _failed = MutableStateFlow(false)
+    override val failed: StateFlow<Boolean> = _failed
     // The id of the line being said. The focus is given back only when the latest line ends, not when a newer one cut an old one off.
     private val latest = AtomicInteger()
 
@@ -114,21 +128,26 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
 
     override fun say(text: String, urgent: Boolean, fresh: () -> Boolean) {
         if (am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION) return
+        val line = Line(text, fresh)
         val p = dev.kuntal.cockpit.data.AudioArbiter.Part(
-            dev.kuntal.cockpit.data.Voice.Nav, urgent, fresh, play = { sayNow(text) }, cut = { tts?.stop() },
+            dev.kuntal.cockpit.data.Voice.Nav, urgent, fresh, play = { sayNow(line) }, cut = { waiting = null; tts?.stop() },
         )
-        part = p
+        line.part = p
         audio.say(p)
     }
 
-    private fun sayNow(text: String) {
+    private fun sayNow(line: Line) {
         val e = tts ?: create().also { tts = it }
-        if (!ready) { waiting = text; return }
-        speak(e, text)
+        if (!ready) { waiting = line; return }
+        speak(e, line)
     }
 
     private fun create(): TextToSpeech {
         val gen = ++engine
+        spoken = null
+        // One that never reports back (its app is being updated, or hangs as it starts) has failed: the line waiting for it held the
+        // audio, so Meg was silent and the music low for the rest of the route.
+        main.postDelayed({ if (gen == engine && !ready) started(gen, TextToSpeech.ERROR) }, START_MS)
         return TextToSpeech(ctx.applicationContext) { status -> main.post { started(gen, status) } }.apply {
             setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String?) = Unit
@@ -142,19 +161,21 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
     private fun started(gen: Int, status: Int) {
         val e = tts?.takeIf { gen == engine } ?: return      // shut down before it was ready
         ready = status == TextToSpeech.SUCCESS
+        val line = waiting
+        waiting = null
         if (ready) {
             e.setAudioAttributes(attrs)
-            e.language = ctx.resources.configuration.locales[0]
             // a Hindi voice for Hinglish directions, when the engine has one installed; else they stay English
             hindiOk = runCatching { e.isLanguageAvailable(HINDI) >= TextToSpeech.LANG_AVAILABLE }.getOrDefault(false)
-            waiting?.let { speak(e, it) }
+            // a start takes seconds: a turn that went by meanwhile is not said late
+            if (line != null) { if (line.fresh()) speak(e, line) else line.part?.let(audio::done) }
         } else {
-            e.shutdown()                                     // no engine (none installed, or it crashed): the next line tries again
+            runCatching { e.shutdown() }                     // no engine (none installed, or it crashed): the next line tries again
             tts = null
+            _failed.value = true
             // The line that waited for it cannot be said: it is over, so Meg and the music are not held behind it (drive finding 34).
-            if (waiting != null) part?.let(audio::done)
+            line?.part?.let(audio::done)
         }
-        waiting = null
     }
 
     @Volatile private var hindiOk = false
@@ -162,15 +183,29 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
     override val hindi: Boolean get() = hindiOk
     override fun lang(hinglish: Boolean) { inHindi = hinglish }
 
-    private fun speak(e: TextToSpeech, text: String) {
-        runCatching { e.language = if (inHindi && hindiOk) HINDI else ctx.resources.configuration.locales[0] }
+    private fun speak(e: TextToSpeech, line: Line) {
+        val want = if (inHindi && hindiOk) HINDI else ctx.resources.configuration.locales[0]
+        // remembered only when the engine took it: a voice installed later is picked up by the next line
+        if (want != spoken) spoken = want.takeIf { l -> runCatching { e.setLanguage(l) >= TextToSpeech.LANG_AVAILABLE }.getOrDefault(false) }
         val id = latest.incrementAndGet().toString()
-        speaking = id to part
+        speaking = id to line.part
         val vol = android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, if (audio.ducked) DUCKED else 1f) }
-        if (e.speak(text, TextToSpeech.QUEUE_FLUSH, vol, id) != TextToSpeech.SUCCESS) ended(id)
+        val taken = e.speak(line.text, TextToSpeech.QUEUE_FLUSH, vol, id) == TextToSpeech.SUCCESS
+        _failed.value = !taken && line.retried
+        if (!taken && !line.retried) {
+            // Its app was updated or stopped: Android does not bind it again, and it refuses every line from now on. A new engine
+            // says this line, still the arbiter's playing part, once; if that one refuses too, the line is over.
+            line.retried = true
+            runCatching { e.shutdown() }
+            ready = false
+            waiting = line
+            tts = create()
+            return
+        }
+        if (!taken) ended(id)
         // An engine that dies mid-line calls nothing back: the line is over by this time whatever happened (finding 34).
         guard?.let(main::removeCallbacks)
-        guard = Runnable { ended(id) }.also { main.postDelayed(it, LINE_MS + text.length * PER_CHAR_MS) }
+        guard = Runnable { ended(id) }.also { main.postDelayed(it, LINE_MS + line.text.length * PER_CHAR_MS) }
     }
 
     /** Ends the line being said if the engine never says it did ([speak]); taken down with the next line, [stop] and [shutdown]. */
@@ -190,13 +225,13 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
         guard = null
         waiting = null
         tts?.stop()
-        part = null
         audio.drop(dev.kuntal.cockpit.data.Voice.Nav)
     }
 
     private companion object {
         const val DUCKED = 0.35f
-        val HINDI: java.util.Locale = java.util.Locale("hi", "IN")
+        val HINDI: Locale = Locale("hi", "IN")
+        const val START_MS = 8_000L                    // as Meg's engine gets (MegSpeaker)
         const val LINE_MS = 8_000L                     // the longest a direction takes, with room: about 2.5 words a second
         const val PER_CHAR_MS = 120L
     }
