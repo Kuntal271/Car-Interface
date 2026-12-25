@@ -2,6 +2,7 @@ package dev.kuntal.cockpit
 
 import android.app.Application
 import dev.kuntal.cockpit.data.WallClock
+import dev.kuntal.cockpit.source.NavWatch
 import dev.kuntal.cockpit.source.OpenMaps
 import dev.kuntal.cockpit.source.RouteNotice
 import kotlinx.coroutines.CoroutineDispatcher
@@ -16,7 +17,8 @@ import kotlinx.coroutines.withContext
 internal suspend fun carryOnRoute(app: Application, io: CoroutineDispatcher, inFront: () -> Boolean) {
     awaitClock()
     delay(SCREEN_FIRST_MS)
-    if (inFront()) return
+    // Google Maps guides: a route begun there since, or one ours could not end; either way the driver has one, and two would speak
+    if (inFront() || NavWatch.route.value != 0) return
     val to = withContext(io) { OpenMaps.unfinished(app) } ?: return
     if (OpenMaps.of(app).carryOn() && !inFront()) RouteNotice.show(app, to.name, again = true)
 }

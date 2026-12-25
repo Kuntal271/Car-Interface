@@ -146,6 +146,43 @@ class VehicleServiceTest {
         }
     }
 
+    /** Android gives a position behind another app only to a hold taken with Cockpit on screen: opening it takes the hold again. */
+    @Test fun openingCockpitRenewsTheHoldOfARouteTakenUpBehindAnotherApp() {
+        source(SourceKind.ObdTcp)
+        keptRoute()
+        val controller = Robolectric.buildService(VehicleService::class.java, Intent(app, VehicleService::class.java)).create()
+        val c = CockpitCore.current()!!.also { core = it }
+        try {
+            waitFor("held for the route") { started()?.getBooleanExtra("route", false) == true }
+            idle(1_000)
+            generateSequence { shadow.nextStartedService }.count()
+            c.front(true)
+            waitFor("held again from the screen") { started()?.getBooleanExtra("route", false) == true }
+            c.front(true)
+            c.front(false)
+            idle(1_000)
+            assertNull("not taken from the background again", started())
+        } finally {
+            OpenMaps.running(app)?.nav?.stop()
+            controller.destroy()
+        }
+    }
+
+    /** Google Maps guides by the time the service is back: one route is enough. */
+    @Test fun theRouteIsNotTakenUpOverGoogles() {
+        keptRoute()
+        val n = android.app.Notification.Builder(app, "x").setContentTitle("250 m").setContentText("Turn left onto MG Road").setOngoing(true)
+            .setCategory(android.app.Notification.CATEGORY_NAVIGATION).build()
+        val maps = dev.kuntal.cockpit.data.NavGuide.MAPS
+        try {
+            NavWatch.posted(android.service.notification.StatusBarNotification(maps, maps, 1, null, android.os.Process.myUid(), 0, 0, n,
+                android.os.Process.myUserHandle(), 0L), app)
+            core = CockpitCore.get(app)
+            repeat(20) { idle(1_000); Thread.sleep(5) }
+            assertNull(OpenMaps.running(app))
+        } finally { NavWatch.reset() }
+    }
+
     @Test fun withNoRouteKeptTheMapIsNotBuilt() {
         navPrefs.edit().clear().commit()
         core = CockpitCore.get(app)

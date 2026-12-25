@@ -24,6 +24,14 @@ object NavWatch {
     private val _arrow = MutableStateFlow<Bitmap?>(null)
     val arrow: StateFlow<Bitmap?> = _arrow
 
+    /**
+     * The route Maps is navigating, by number, or 0 while none is: only from a notification Maps marked as navigation, never its location
+     * share or trip summary. The number stays through a listener that loses access and gets it back; the next route has another.
+     */
+    private val _route = MutableStateFlow(0)
+    val route: StateFlow<Int> = _route
+    private var number = 1                                // guarded by [live]
+
     /** The clock the times below are read from (tests set their own). */
     @Volatile var clock: () -> Long = System::currentTimeMillis
     /** When the route now shown began to show (0 while none does). */
@@ -66,8 +74,10 @@ object NavWatch {
     }
 
     fun removed(sbn: StatusBarNotification) {
-        val had = synchronized(live) { live.remove(sbn.key) != null }
-        if (had) show(ending = true)
+        val gone = synchronized(live) {
+            live.remove(sbn.key)?.also { g -> if (g.navigation && live.values.none { it.navigation }) number++ }
+        }
+        if (gone != null) show(ending = true)
     }
 
     fun clear() { synchronized(live) { live.clear() }; show() }
@@ -76,20 +86,22 @@ object NavWatch {
     fun reset() { clear(); since = 0L; endedAt = null }
 
     private fun show(ending: Boolean = false) {
-        val now = synchronized(live) { live.values.lastOrNull { it.navigation } ?: live.values.lastOrNull() }
+        val (now, nr) = synchronized(live) { (live.values.lastOrNull { it.navigation } ?: live.values.lastOrNull()) to number }
         val was = _guide.value
         if (was == null && now != null) since = clock()
         if (was != null && now == null) { since = 0L; if (ending) endedAt = clock() }
         _arrow.value = now?.arrow
         _guide.value = now?.guide
+        _route.value = if (now?.navigation == true) nr else 0
     }
 
     /**
      * Ends Maps' route with the notification's own Exit button, as a tap on it does: no other app can end it. False when Maps is not
-     * navigating or its notification has no such button.
+     * navigating or its notification has no such button. With [marked], only a notification Maps marked as navigation counts: what
+     * nobody asked to end by name must not press a location share's Stop.
      */
-    fun endRoute(): Boolean {
-        val exit = synchronized(live) { live.values.lastOrNull { it.exit != null }?.exit } ?: return false
+    fun endRoute(marked: Boolean = false): Boolean {
+        val exit = synchronized(live) { live.values.lastOrNull { it.exit != null && (it.navigation || !marked) }?.exit } ?: return false
         return try { exit.send(); true } catch (_: PendingIntent.CanceledException) { false }
     }
 

@@ -109,6 +109,56 @@ class NavRecoveryTest {
         assertTrue("$asked", asked.isEmpty() && !searchGps)
     }
 
+    /** "Take me home" 60 km into a drive: nothing is searched, so the route itself waits for where the car is now. */
+    @Test fun aRouteToASavedPlaceWaitsForAFreshFixToo() = runTest {
+        fixes.value = start.copy(atMs = now - 60 * 60_000L)
+        known = start.at
+        val n = nav()
+        n.save(dev.kuntal.cockpit.data.SavedKind.Home, to)
+        val routed = mutableListOf<Boolean>()
+        n.navigateTo("home", routed = { routed += it })
+        assertTrue("asked from where the drive began: $asked", asked.isEmpty())
+        assertEquals(NavState.Planning(to, waitingForGps = true), n.state.value)
+        fixes.value = start.copy(lat = 12.9757, atMs = now - 30 * 60_000L)          // the GPS starts with an older one it remembers
+        assertTrue("that is no better: $asked", asked.isEmpty())
+        now += 2_000
+        fixes.value = GeoFix(13.20, 77.70, 0f, 20f, atMs = now)
+        assertTrue("from where the car is now: $asked", asked.single().contains("/77.700000,13.200000;"))
+        assertEquals(listOf(true), routed)
+        testScheduler.advanceTimeBy(FreshFix.WAIT_MS * 2)
+        assertEquals("asked once", 1, drives())
+    }
+
+    @Test fun withNoFreshFixTheRouteStartsFromTheOldPlaceAfterTheWait() = runTest {
+        fixes.value = start.copy(atMs = now - 60 * 60_000L)
+        known = start.at
+        val n = nav()
+        n.go(to)
+        assertTrue(asked.isEmpty())
+        testScheduler.advanceTimeBy(FreshFix.WAIT_MS + 1)
+        assertTrue(n.state.value is NavState.Guiding)
+    }
+
+    @Test fun aNewerPlaceKnownToThePhoneIsRoutedFromAtOnce() = runTest {
+        fixes.value = start.copy(atMs = now - 60 * 60_000L)
+        known = LatLon(12.98, 77.61)
+        val n = nav()
+        n.go(to)
+        assertTrue("$asked", asked.single().contains("/77.610000,12.980000;"))
+    }
+
+    @Test fun endWhileTheRouteWaitsForTheFixAsksNothing() = runTest {
+        fixes.value = start.copy(atMs = now - 60 * 60_000L)
+        known = start.at
+        val n = nav()
+        n.go(to)
+        n.stop()
+        testScheduler.advanceTimeBy(10_000)
+        fixes.value = start.copy(atMs = now)
+        assertEquals(NavState.Idle, n.state.value)
+        assertTrue("$asked", asked.isEmpty())
+    }
+
     @Test fun aNewerSearchKeepsTheGpsTheFirstOneWoke() = runTest {
         fixes.value = start.copy(atMs = now - 40 * 60_000L)
         known = start.at

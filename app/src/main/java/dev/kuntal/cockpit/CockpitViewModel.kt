@@ -151,8 +151,17 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     private val locating = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     /** Cockpit came to the front, or left it: with the GPS as the source (Cockpit Lite) drives are recorded from there on. */
-    fun front(on: Boolean) { inFront = on; locating.value = on && LocationFeed.of(app).allowed }
+    fun front(on: Boolean) {
+        if (on && !inFront && dev.kuntal.cockpit.data.RouteRunning.on.value) renewed.value++
+        inFront = on
+        locating.value = on && LocationFeed.of(app).allowed
+    }
     @Volatile private var inFront = false
+    /**
+     * Counts Cockpit coming to the front with a route under way: the hold is taken again then. One taken up behind another app
+     * ([carryOnRoute]) may have no position, and Android gives it only to a hold taken while Cockpit is on screen.
+     */
+    private val renewed = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     // A route under way when Android stopped Cockpit behind another app goes on when it brings the service, and so this core, back
     init { scope.launch { carryOnRoute(app, io) { inFront } } }
@@ -161,8 +170,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     private val holding = scope.launch {
         // our own map's route is held too, with the location type, so its guidance keeps the GPS behind another app (night C25)
         val routed = dev.kuntal.cockpit.data.RouteRunning.on
-        combine(HubHolds.of(settings.flow, hub.states, hub.tripOpen, inFront = locating, routed = routed), routed) { h, r -> h to r }
-            .distinctUntilChanged().collect { (h, r) ->
+        combine(HubHolds.of(settings.flow, hub.states, hub.tripOpen, inFront = locating, routed = routed), routed, renewed, ::Triple)
+            .distinctUntilChanged().collect { (h, r, _) ->
                 reading.value = HubHolds.reads(settings.flow.value.source, h)
                 if (h == HubHold.None) VehicleService.release(app) else VehicleService.hold(app, h, route = r)
             }
