@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.SceneArt
+import dev.kuntal.cockpit.ui.theme.SceneLayout
 import dev.kuntal.cockpit.ui.theme.Skin
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.SkinShape
@@ -28,7 +30,7 @@ internal val MonsoonPalette = Palette(
     warn = Color(0xFFFF7A59), onWarn = Color(0xFF210A04),
     hair = Color(0x38 shl 24 or 0x8FD0CF), hairSoft = Color(0x1D shl 24 or 0x8FD0CF),
     fordMark = false,
-    skin = Skin("Monsoon", PaperShape, font = CockpitFonts.Londrina, icons = R.raw.mo_icons, art = MonsoonArt),
+    skin = Skin("Monsoon", PaperShape, font = CockpitFonts.Londrina, icons = R.raw.mo_icons, art = MonsoonArt, scene = MonsoonScene),
 )
 
 private val MonsoonArt get() = SkinArt(
@@ -44,6 +46,8 @@ private val MonsoonArt get() = SkinArt(
     ),
     SkinArt.Companion(R.drawable.mo_meg_idle, R.drawable.mo_meg_listen, R.drawable.mo_meg_think, R.drawable.mo_meg_talk),
 )
+
+private val MonsoonScene get() = SceneArt(SceneLayout.Leap, R.drawable.mo_back, R.drawable.mo_fore)
 
 /** Monsoon: cut paper. Snipped corners, no two alike; a backing sheet shows at the right and bottom; the top and left edges catch the light. */
 internal object PaperShape : SkinShape {

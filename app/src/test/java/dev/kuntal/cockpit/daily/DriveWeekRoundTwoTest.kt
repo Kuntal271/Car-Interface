@@ -171,7 +171,8 @@ class DriveWeekRoundTwoTest : DriveWeekRig() {
         assertNotNull("asked once at the start", ask)
         while (shadowOf(app).nextStartedActivity != null) Unit
         Meg.get(app).begin(); d.settle(500)
-        shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerOnError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+        // she may know before opening the recogniser; if she opened it, it says so
+        ShadowSpeechRecognizer.getLatestSpeechRecognizer()?.let { shadowOf(it).triggerOnError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) }
         d.settle(500)
         val says = (Meg.get(app).ui.value as? MegUi.Speaking)?.says.orEmpty()
         assertTrue("she names the microphone: $says", "microphone" in says)

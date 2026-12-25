@@ -477,6 +477,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val host = CockpitHost(
         ctx, vm.settings, shell, acts, HostParts(
             megNavigator, volume, { data }, live, speedGps, lifecycle, goTo = ::open, recent = vm.recentSearches,
+            night = { nightColours },
         ), car, parking,
     )
     meg.host = host

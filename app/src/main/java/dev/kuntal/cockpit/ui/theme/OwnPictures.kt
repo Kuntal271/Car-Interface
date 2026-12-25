@@ -70,6 +70,9 @@ object OwnPictures {
         return kept
     }
 
+    /** A picture was chosen for [slot], whether or not it has been read yet. */
+    fun has(ctx: Context, slot: PictureSlot): Boolean = file(ctx, slot).exists()
+
     fun clear(ctx: Context, slot: PictureSlot) {
         file(ctx, slot).delete()
         held.update { it.orEmpty() - slot }

@@ -15,9 +15,13 @@ import dev.kuntal.cockpit.source.NavWatch
 import dev.kuntal.cockpit.source.ScreenService
 import dev.kuntal.cockpit.source.SpeedFeed
 import dev.kuntal.cockpit.ui.screens.SettingsPage
+import dev.kuntal.cockpit.data.ThemeId
 import dev.kuntal.cockpit.ui.screens.ThemeChoices
 import dev.kuntal.cockpit.ui.shell.Dest
 import dev.kuntal.cockpit.ui.shell.SystemVolume
+import dev.kuntal.cockpit.ui.theme.OwnLook
+import dev.kuntal.cockpit.ui.theme.OwnPictures
+import dev.kuntal.cockpit.ui.theme.PictureSlot
 import dev.kuntal.cockpit.voice.android.MegCarHost
 import dev.kuntal.cockpit.voice.android.MegHost
 import dev.kuntal.cockpit.voice.android.MegNavigator
@@ -33,6 +37,8 @@ internal class HostParts(
     val navigator: MegNavigator, val volume: SystemVolume, val data: () -> CockpitData, val live: State<VehicleUiState>,
     val speedGps: LocationFeed, val lifecycle: Lifecycle, val goTo: (String) -> Boolean,
     val recent: dev.kuntal.cockpit.data.RecentSearches? = null,
+    /** The night colours are on now: the look on screen may be the one for after sunset. */
+    val night: () -> Boolean = { false },
 )
 
 /**
@@ -54,12 +60,20 @@ internal class CockpitHost(
     // Google Maps' route from its navigation notification (team maps), or why she cannot see it in this build
     override val mapsSight get() = GoogleNavSight.of(ctx)
     override val themeNames get() = ThemeChoices.all.map { it.name }
-    override val themeName get() = ThemeChoices.now(now, false, java.time.LocalDate.now()).name
+    // the one on screen, which after sunset may not be the day's
+    override val themeName get() = ThemeChoices.now(now, parts.night(), java.time.LocalDate.now()).name
+    // "next theme" passes by "My picture" while no picture was chosen: it would look like a plain blue one
+    override val themeRound: List<String> get() {
+        val own = ThemeChoices.resolve(ThemeId(OwnLook.ID)).name
+        return themeNames.filter { it != own || OwnPictures.has(ctx, PictureSlot.Screen) }
+    }
     // true only once the store holds it: what she says follows what the screen will draw
-    // [night]: the look after sunset (S26); by day a look chosen by name turns "each day" off, as on the Themes page
+    // [night]: the look after sunset (S26); by day a look chosen by name turns "each day" off, as on the Themes page.
+    // After sunset with a look of its own, "switch to Starlite" means what is on screen: changing the day's look showed nothing until morning
     override fun setTheme(name: String, night: Boolean) = ThemeChoices.all.firstOrNull { it.name == name }?.let { t ->
-        if (night) { settings.update { it.copy(themePlan = it.themePlan.copy(night = t.id)) }; now.themePlan.night == t.id }
-        else { settings.update { it.copy(theme = t.id, themePlan = it.themePlan.copy(daily = false)) }; now.theme == t.id }
+        if (night || (parts.night() && now.themePlan.night != null)) {
+            settings.update { it.copy(themePlan = it.themePlan.copy(night = t.id)) }; now.themePlan.night == t.id
+        } else { settings.update { it.copy(theme = t.id, themePlan = it.themePlan.copy(daily = false)) }; now.theme == t.id }
     } ?: false
     override val screenPrefs get() = now.screenPrefs()
     override fun openScreen(screen: String) {

@@ -260,7 +260,7 @@ private fun theme(h: MegHost, name: String, lang: Lang, night: Boolean): String 
 
 /** "Next theme", "surprise me with a theme", "which theme is this": from the one on now, in the order of the Themes page. */
 private fun stepTheme(h: MegHost, step: ThemeStep, lang: Lang): String {
-    val to = ThemeMatch.step(step, h.themeName, h.themeNames, System.nanoTime().toInt())
+    val to = ThemeMatch.step(step, h.themeName, h.themeRound, System.nanoTime().toInt())
     return when {
         to == null -> ThemeReplies(lang).closed()
         step == ThemeStep.Which -> ThemeReplies(lang).which(to)
