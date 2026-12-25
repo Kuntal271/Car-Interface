@@ -60,4 +60,53 @@ class AnswerTalkTest {
             assertEquals(s, listOf("Indian Oil"), (Planner.answer(stops, s, ctx.copy(nav = nav)) as Outcome.Done).nav?.stops)
         }
     }
+
+    private val kumar = Contact("Rahul Kumar", listOf(num("11"), num("12", NumberType.Work)))
+    private val shah = Contact("Rahul Shah", listOf(num("13")))
+    private val mehta = Contact("Rahul Mehta", listOf(num("14")))
+    private val four = ctx.copy(contacts = { listOf(kumar, shah, verma, mehta) })
+
+    @Test fun `with four Rahuls the fourth can be named, and only the cards are counted off`() {
+        for (said in listOf("call rahul", "text rahul")) {
+            val ask = Planner.plan(LocalGrammar.parse(said)!!.command, four) as Outcome.Ask
+            assertTrue(ask.says, "4" in ask.says && "full name" in ask.says)
+            assertEquals(3, ask.question.options.size)
+        }
+        val q = (Planner.plan(MegCommand.Call("rahul"), four) as Outcome.Ask).question
+        listOf("Mehta", "Rahul Mehta", "no, Mehta").forEach { assertEquals(it, "14", dialled(Planner.answer(q, it, four))) }
+        assertEquals("the last card", "4", dialled(Planner.answer(q, "the last one", four)))
+        assertEquals("no fourth card", q, (Planner.answer(q, "the fourth one", four) as Outcome.Ask).question)
+    }
+
+    @Test fun `the kind of number said with the name is kept while she asks which`() {
+        val q = (Planner.plan(MegCommand.Call("rahul office"), four) as Outcome.Ask).question
+        assertEquals("12", dialled(Planner.answer(q, "first", four)))
+        assertEquals("he has only a mobile", "13", dialled(Planner.answer(q, "second", four)))
+    }
+
+    /** "दो" comes as "do", which only means "two" when there is something to choose. */
+    @Test fun `do, yahi and wahi in Hindi letters are answers`() {
+        fun heard(s: String) = dev.kuntal.cockpit.voice.core.speech.HinglishScript.forMeg(s)
+        assertEquals("4", dialled(answer(Question.PickContact(listOf(sharma, verma)), heard("दो"))))
+        listOf("यही", "वही").forEach { assertEquals(it, "1", dialled(answer(sure, heard(it)))) }
+        assertTrue("no choice between two things", answer(sure, "do") !is Outcome.Say)
+    }
+
+    @Test fun `the office and the doctor are found with and without their the`() {
+        val office = Contact("Office", listOf(num("20")))
+        val doctor = Contact("Doctor", listOf(num("21")))
+        val dentist = Contact("The Dentist", listOf(num("22")))
+        val book = ctx.copy(contacts = { listOf(dentist, office, doctor, mom) })
+        fun call(s: String, c: PlanContext = book) = Planner.plan(LocalGrammar.parse(s)!!.command, c)
+        mapOf("call the office" to "20", "call office" to "20", "call the doctor" to "21", "call the dentist" to "22").forEach { (s, n) ->
+            assertEquals(s, n, dialled(call(s)))
+        }
+        val none = ctx.copy(contacts = { listOf(dentist) })
+        assertEquals("nobody else is rung", "I couldn't find Office in your contacts.", (call("call the office", none) as Outcome.Say).says)
+        assertTrue("112", (call("call the police") as Outcome.Ask).question is Question.Confirm)
+        val note = call("message the doctor I am late") as Outcome.Done
+        assertEquals("21", (note.effects.single() as Effect.Message).number)
+        assertEquals(Question.WriteMessage(doctor), (call("text the doctor") as Outcome.Ask).question)
+        assertEquals("22", ((call("message the dentist I am late") as Outcome.Done).effects.single() as Effect.Message).number)
+    }
 }

@@ -70,8 +70,13 @@ sealed interface Effect {
 /** A choice or yes/no Meg asks about, answered by voice. */
 sealed interface Question {
     val options: List<Option> get() = emptyList()
-    /** Which contact: to call, or to send [message] to when it is not null. */
-    data class PickContact(val contacts: List<Contact>, val message: String? = null, val whatsApp: Boolean = false) : Question {
+    /**
+     * Which contact: to call (the number of [type] when one was said), or to send [message] to when it is not null. All that match: the
+     * cards show the first three, and any of them can be named.
+     */
+    data class PickContact(
+        val contacts: List<Contact>, val message: String? = null, val whatsApp: Boolean = false, val type: NumberType? = null,
+    ) : Question {
         // Two contacts with the same name ("Rahul", "Rahul") are told apart by their number, not only "Mobile" twice.
         override val options get() = contacts.take(3).let { shown ->
             shown.map { c ->
@@ -346,12 +351,14 @@ object Planner {
     }
 
     private fun pickContact(q: Question.PickContact, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
-        val pick = (a as? MegCommand.Pick)?.index?.let { q.contacts.getOrNull(it) } 
-            ?: Answers.choice(q.contacts.size, text) { s -> ContactMatch.match(s, q.contacts).singleOrNull()?.let(q.contacts::indexOf) }
+        // "the third", "the last one" point at a card; a name may be anyone's who matched, shown or not
+        val shown = q.contacts.take(MAX_CHOICES)
+        val pick = (a as? MegCommand.Pick)?.index?.let { shown.getOrNull(it) }
+            ?: Answers.choice(shown.size, text) { s -> ContactMatch.match(s, q.contacts).singleOrNull()?.let(q.contacts::indexOf) }
                 ?.let { q.contacts[it] }
             ?: ContactMatch.match(text, q.contacts).singleOrNull()
             ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
-        return if (q.message != null) Compound.text(pick, q.message, ctx, q.whatsApp) else dial(pick, r)
+        return if (q.message != null) Compound.text(pick, q.message, ctx, q.whatsApp) else dial(pick, r, q.type)
     }
 
     private fun pickNumber(q: Question.PickNumber, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
@@ -379,15 +386,13 @@ object Planner {
         val book = ctx.contacts()
         // "call Rahul mobile", "Rahul ko office pe": the kind of number said after the name, with the small words dropped. The whole
         // phrase is tried first, so a contact saved as "Ravi Office" is still found by its name.
-        val whole = ContactMatch.match(name, book)
-        val typed = if (whole.isEmpty()) SpokenNumberType.after(name) else null
+        val (said, whole) = CallPlan.lookUp(name, book)
+        val typed = if (whole.isEmpty()) SpokenNumberType.after(said) else null
         val found = typed?.let { ContactMatch.match(it.first, book) } ?: whole
-        val asked = typed?.first ?: name
+        val asked = typed?.first ?: said
         return when {
             found.isEmpty() -> CallPlan.emergency(asked, r) ?: Outcome.Say(r.noContact(titleCase(asked)))
-            found.size > 1 -> Question.PickContact(found.take(MAX_CHOICES)).let {
-                Outcome.Ask(r.severalContacts(found.size.coerceAtMost(MAX_CHOICES), titleCase(asked)), r.hintPick(), it)
-            }
+            found.size > 1 -> CallPlan.which(Question.PickContact(found, type = typed?.second), asked, r)
             // A near miss ("Raul" for Rahul, "Amit" for Ankit) rang the wrong person: she asks first, and a yes calls that contact.
             !ContactMatch.sure(asked, found[0]) -> CallPlan.confirm(found[0], typed?.second, r)
             else -> dial(found[0], r, typed?.second)
@@ -430,9 +435,11 @@ object SpokenNumberType {
         val type = WORDS.entries.firstOrNull { (_, names) -> w.last() in names }?.key ?: return null
         w.removeAt(w.lastIndex)
         while (w.isNotEmpty() && w.last() in LINK) w.removeAt(w.lastIndex)
-        return w.joinToString(" ").takeIf { it.isNotEmpty() }?.let { it to type }
+        // "the office", "a mobile": an article is nobody's name
+        return w.joinToString(" ").takeIf { it.isNotEmpty() && it !in ARTICLES }?.let { it to type }
     }
 
+    private val ARTICLES = setOf("the", "a", "an")
     private val TAIL = setOf("pe", "par", "number", "wala", "phone", "पे", "पर")
     private val LINK = setOf("on", "at", "his", "her", "their", "s", "ko", "ke", "ka", "ki", "को", "के", "का")
 

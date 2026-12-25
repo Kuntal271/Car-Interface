@@ -37,7 +37,7 @@ object MessagePhrases {
             }
         }
         // "text mom": only a name, so she asks what to write. ("tell Rahul" alone stays out: it is as often the start of chat.)
-        if (texting && onlyAName(r)) return MegCommand.Message("", name = r)
+        if (texting && onlyAName(r.removePrefix("the "))) return MegCommand.Message("", name = r)
         return r.takeIf { it.split(' ').size >= 2 }?.let { MegCommand.Message(it) }
     }
 
@@ -74,7 +74,8 @@ object MessageText {
      */
     fun split(words: String, contacts: List<Contact>): Pair<List<Contact>, String>? {
         val w = words.split(' ').filter { it.isNotEmpty() }
-        for (k in minOf(MAX_NAME_WORDS, w.size - 1) downTo 1) {
+        val least = if (w.firstOrNull() == "the") 2 else 1            // "the" alone names nobody, though "The Dentist" starts with it
+        for (k in minOf(MAX_NAME_WORDS, w.size - 1) downTo least) {
             val found = ContactMatch.match(w.take(k).joinToString(" "), contacts)
             if (found.isNotEmpty()) return found to body(w.drop(k).joinToString(" "))
         }

@@ -16,9 +16,17 @@ object HinglishScript {
      * Hindi phrases of its own, and one of them must not be lost to an unusual spelling here.
      */
     fun forMeg(text: String): String {
-        val latin = toLatin(text)
+        val latin = toLatin(if (ENOUGH.matches(text)) text.replace("बस", "bas") else text)
         return if (latin != text && LocalGrammar.parse(latin) == null && LocalGrammar.parse(text) != null) text else latin
     }
+
+    /**
+     * "बस", "मेग, बस करो": enough. Only as the whole of what was said: in a longer sentence it is the bus ("बस स्टैंड ले चलो"), and "bas ..."
+     * there would read as something to close.
+     */
+    private val ENOUGH = Regex(
+        "^\\s*(?:(?:(?:hey|hi|ok|okay|हे|हाय|ओके)[\\s,]+)?(?:meg|मेग)[\\s,]+)?बस(?:\\s+(?:करो|कर दो|अब))?[\\s.!,।]*$", RegexOption.IGNORE_CASE,
+    )
 
     /** The settled spelling of one Hindi word, or null when the table has none: a name, or not Hindi. */
     fun known(word: String): String? = WORDS[bare(word)]

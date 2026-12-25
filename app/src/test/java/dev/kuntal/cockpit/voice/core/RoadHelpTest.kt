@@ -36,7 +36,7 @@ class RoadHelpTest {
     @Test fun aBreakdownOffersAMechanic() {
         for (s in listOf("gaadi kharab ho gayi", "gaadi kharab ho gayi hai", "my car broke down", "गाड़ी खराब हो गई", "gaadi start nahi ho rahi", "the car won't start")) {
             val ask = plan(s) as? Outcome.Ask ?: throw AssertionError("$s: ${plan(s)}")
-            assertEquals(s, MegCommand.FindNearby("mechanic"), (ask.question as Question.Confirm).then)
+            assertEquals(s, RoadHelpAsked(RoadHelp.Mechanic), (ask.question as Question.Confirm).then)
         }
         val yes = Planner.answer((plan("gaadi kharab ho gayi") as Outcome.Ask).question, "haan", PlanContext(Lang.Hinglish)) as Outcome.Done
         assertEquals("mechanic", (yes.effects.single() as Effect.OpenUrl).nearby)
@@ -52,5 +52,24 @@ class RoadHelpTest {
         fun says(here: HereFacts, lang: Lang) = (Planner.plan(RoadHelpAsked(RoadHelp.WhereAmI), PlanContext(lang, here = { here })) as Outcome.Say).says
         assertEquals("You're in Indiranagar, Bengaluru. Position 12.9716, 77.5946.", says(at.copy(area = "Indiranagar, Bengaluru"), Lang.En))
         assertEquals("Is jagah ka naam nahi pata. Position 12.9716, 77.5946 hai.", says(at, Lang.Hinglish))
+    }
+
+    /** A cloud recogniser writes Hindi in Devanagari: "pulis" and "briged" were nobody's name in the phone book. */
+    @Test fun thePoliceInHindiLettersIsTheSameOffer() {
+        for (s in listOf("पुलिस को कॉल करो", "call पुलिस", "पुलिस को फोन लगाओ", "पुलिस को बुलाओ", "पुलिस बुलाओ", "फायर ब्रिगेड को कॉल करो",
+            "फायर ब्रिगेड को बुलाओ", "fire brigade bulao", "अम्बुलेंस बुलाओ", "ऐम्बुलेंस को कॉल करो", "ऐक्सिडेंट हो गया", "call the police")) {
+            val ask = plan(s) as? Outcome.Ask ?: throw AssertionError("$s: ${plan(s)}")
+            assertEquals(s, MegCommand.Call("112"), (ask.question as Question.Confirm).then)
+        }
+    }
+
+    /** With a trip running it added "mechanic" as a stop on the way: the car cannot move, and there was nobody to phone. */
+    @Test fun onATripTheMechanicIsStillLookedForNearby() {
+        val trip = PlanContext(Lang.En, nav = NavSession("mysore", "Mysore"))
+        val yes = Planner.answer((plan("my car broke down", trip) as Outcome.Ask).question, "yes", trip) as Outcome.Done
+        val url = yes.effects.single() as Effect.OpenUrl
+        assertEquals("mechanic", url.nearby)
+        assertEquals(null, url.nav)
+        assertTrue("the trip is kept", yes.nav == null && !yes.clearNav)
     }
 }

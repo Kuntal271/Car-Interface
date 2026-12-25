@@ -64,14 +64,13 @@ internal object Compound {
         val cmd = (said as? WhatsAppSay)?.message ?: said as MegCommand.Message
         if (!ctx.contactsAllowed) return Outcome.Say(r.noContactsAccess())
         val contacts = ctx.contacts()
-        val (found, body) = if (cmd.name != null) ContactMatch.match(cmd.name, contacts) to MessageText.body(cmd.text)
-            else MessageText.split(cmd.text, contacts) ?: (emptyList<Contact>() to "")
-        val name = cmd.name ?: cmd.text.substringBefore(' ')
+        val rest = cmd.text.removePrefix("the ")                      // "the doctor I'm late": Doctor, unless "The Doctor" is saved so
+        val (found, body) = if (cmd.name != null) CallPlan.lookUp(cmd.name, contacts).second to MessageText.body(cmd.text)
+            else MessageText.split(cmd.text, contacts) ?: MessageText.split(rest, contacts) ?: (emptyList<Contact>() to "")
+        val name = cmd.name?.removePrefix("the ") ?: rest.substringBefore(' ')
         return when {
             found.isEmpty() -> Outcome.Say(r.noContact(Planner.titleCase(name)))
-            found.size > 1 -> Question.PickContact(found.take(Planner.MAX_CHOICES), message = body, whatsApp = whatsApp).let {
-                Outcome.Ask(r.severalContacts(found.size.coerceAtMost(Planner.MAX_CHOICES), Planner.titleCase(name)), r.hintPick(), it)
-            }
+            found.size > 1 -> CallPlan.which(Question.PickContact(found, message = body, whatsApp = whatsApp), name, r)
             else -> text(found[0], body, ctx, whatsApp)
         }
     }

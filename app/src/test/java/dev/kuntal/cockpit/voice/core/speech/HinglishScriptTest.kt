@@ -3,6 +3,7 @@ package dev.kuntal.cockpit.voice.core.speech
 import dev.kuntal.cockpit.voice.core.LocalGrammar
 import dev.kuntal.cockpit.voice.core.MediaOp
 import dev.kuntal.cockpit.voice.core.MegCommand
+import dev.kuntal.cockpit.voice.core.ScreenAnswers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -104,5 +105,12 @@ class HinglishScriptTest {
         listOf("ा", "ं", "्", "़", "ः", "क़्", "\u200Dक\u200D", "।।", "ॐ", "ऱॠ", "ि ी ु").forEach { latin(it) }
         val rnd = java.util.Random(7)
         repeat(5_000) { latin(String(CharArray(rnd.nextInt(12)) { (0x0900 + rnd.nextInt(0x80)).toChar() })) }
+    }
+
+    /** "बस" is "enough" by itself and the bus in a sentence: a run of screen control did not stop for it. */
+    @Test fun basAloneIsEnoughAndNotTheBus() {
+        for (s in listOf("बस", "बस।", "बस करो", "मेग, बस", "Hey Meg, बस करो।")) assertTrue(s, ScreenAnswers.stop(HinglishScript.forMeg(s)))
+        assertEquals("bus stand le chalo", HinglishScript.forMeg("बस स्टैंड ले चलो"))
+        listOf("बस ठीक है", "बस कहाँ मिलेगी").forEach { s -> assertTrue(s, LocalGrammar.parse(HinglishScript.forMeg(s))?.command !is MegCommand.Close) }
     }
 }
