@@ -32,6 +32,8 @@ data class TripRecord(
     val habits: DriveHabits? = null,
     /** The saved places it began and ended at ("Home to Work", data/TripPlaces.kt); null when neither was seen. */
     val ends: TripEnds? = null,
+    /** The look ([ThemeId.id]) it was driven in, for its emblem in the history (night C48); null for older trips. Unknown: shown as none. */
+    val look: String? = null,
 ) {
     val durationSec: Int get() = ((endMs - startMs) / 1000).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()      // a damaged span wrapped Int
     val avgLPer100: Double? get() = if (fuelL != null && distanceKm > 0.5) fuelL / distanceKm * 100.0 else null
@@ -198,6 +200,7 @@ class FileTripStore(
         const val MAX_TRIPS = 200
         private const val HABITS_FIELD = 10          // added later: older lines have ten fields and no score
         private const val ENDS_FIELD = 11            // added later still: older lines have no saved places
+        private const val LOOK_FIELD = 12            // and the look: written only when known, after the places ("-" with none)
         private fun d(v: Double?) = v?.toString() ?: "-"
         private fun clean(s: String) = s.replace('\t', ' ').replace(';', ' ').replace(',', ' ').replace('\n', ' ')
         fun encode(t: TripRecord): String = listOf(
@@ -205,7 +208,11 @@ class FileTripStore(
             t.points.joinToString(";") { "${it.speedKmh},${d(it.boostBar)},${it.rpm ?: "-"}" },
             t.events.joinToString(";") { "${it.kind.name},${it.atSec},${clean(it.text)}" },
             t.habits?.encode() ?: "-",
-        ).let { cells -> if (t.ends == null) cells else cells + t.ends.encode() }.joinToString("\t")
+        ).let { cells -> if (t.ends == null && t.look == null) cells else cells + (t.ends?.encode() ?: "-") }
+            .let { cells -> t.look?.let { cells + lookCell(it) } ?: cells }.joinToString("\t")
+
+        /** A look's name as one cell: no separator of the line, nothing empty. */
+        private fun lookCell(id: String) = clean(id).trim().ifEmpty { "-" }
 
         /** "NaN" and "-5.0" parse as doubles and showed as "NaN km" or a negative average; an end before the start, a negative time. */
         private fun sane(t: TripRecord) = t.endMs >= t.startMs && listOf(t.distanceKm, t.avgKmh, t.topKmh).all { it.isFinite() && it >= 0 }
@@ -237,6 +244,7 @@ class FileTripStore(
                 demo = false,
                 habits = DriveHabits.decode(f.getOrNull(HABITS_FIELD)),
                 ends = TripEnds.decode(f.getOrNull(ENDS_FIELD)),
+                look = f.getOrNull(LOOK_FIELD)?.trim()?.takeIf { it.isNotEmpty() && it != "-" },
             )
         } catch (_: Exception) { null }
     }

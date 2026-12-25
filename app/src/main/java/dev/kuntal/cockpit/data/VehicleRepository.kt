@@ -154,6 +154,8 @@ class VehicleHub(
      * parts are joined: the checkpoint keeps them, so a trip ended by the unit losing power is named too. Never stops a save.
      */
     private val nameTrip: (TripRecord) -> TripRecord = { it },
+    /** The look ([ThemeId.id]) on screen, kept with each trip saved (night C48); null: none kept. */
+    private val look: () -> String? = { null },
 ) {
     private val lock = Mutex()
     // The trip that was open when the process was killed minutes ago: the drive goes on, and the next part of it joins this one.
@@ -284,7 +286,8 @@ class VehicleHub(
     }
 
     /** A finished trip into the history, and kept in the checkpoint for a minute in case the history write is cut off. */
-    private fun save(t: TripRecord) {
+    private fun save(trip: TripRecord) {
+        val t = trip.look?.let { trip } ?: trip.copy(look = runCatching { look() }.getOrNull())
         trips.add(t)
         closed = t; closedAtMs = wallNow()
         runCatching { onTripSaved(t) }                // a failure to note the spot must not stop the recording
