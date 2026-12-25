@@ -3,14 +3,15 @@ package dev.kuntal.cockpit.voice.core
 /**
  * What the chat model may not do without the driver's yes (guard G-06, G-07). The model reads other apps' words (a song title, a
  * message on screen), so a command it sends may come from them: a call to a number the driver did not say, letting screen control
- * into a blocked app, switching screen control on or on while moving, erasing notes, and closing every app. Those are marked when
+ * into a blocked app, switching screen control on or on while moving, erasing notes, and closing every app; and a call to a contact, a
+ * note or a screen task that nothing in the driver's words asked for ([HeardFor]). Those are marked when
  * they come from the model ([mark], used by [ActForms.parse]) and asked about before they are planned ([ask], first thing in
  * [Planner.plan]). What the driver says directly never goes through here, and stays as quick as it is.
  */
 object ChatAsks {
     /** [c] as the chat model sent it, marked when it needs a yes. [heard]: what the driver said, whose own words need none. */
     fun mark(c: MegCommand, heard: String): MegCommand = when (c) {
-        is MegCommand.Call -> SpokenDigits.of(c.name)?.takeIf { !said(it, heard) }?.let { c.copy(fromChat = true) } ?: c
+        is MegCommand.Call, is MegCommand.Remember, is MegCommand.ScreenTask -> madeUp(c, heard)
         is MegCommand.Forget -> c.copy(fromChat = true)
         is MegCommand.CancelReminder -> if (REMINDER.containsMatchIn(heard)) c else c.copy(fromChat = true)
         // every app closed at once, the route in Maps with them; deleting a trip or a fill-up asks anyone already (CockpitPlan),
@@ -19,6 +20,14 @@ object ChatAsks {
         // her chat, her ears, her voice and the car's data: never changed on the model's word alone (qa-voice v50, team meg)
         is MegCommand.SetPref -> if (PrefAsks.risky(c.key) && !PrefAsks.said(c, heard)) c.copy(fromChat = true) else c
         else -> screen(c)
+    }
+
+    /** A call, a note or a screen task: marked when nothing in the driver's words asked for it. */
+    private fun madeUp(c: MegCommand, heard: String): MegCommand = when (c) {
+        is MegCommand.Call -> c.copy(fromChat = !(SpokenDigits.of(c.name)?.let { said(it, heard) } ?: HeardFor.call(c.name, heard)))
+        is MegCommand.Remember -> c.copy(fromChat = !HeardFor.note(heard))
+        is MegCommand.ScreenTask -> c.copy(fromChat = !HeardFor.task(c, heard))
+        else -> c
     }
 
     /** Letting screen control into an app again, or switching it on or on while moving. */
@@ -36,12 +45,11 @@ object ChatAsks {
     }
 
     private fun question(c: MegCommand, t: ChatAskReplies, lang: Lang): Pair<String, MegCommand>? = when {
-        c is MegCommand.Call && c.fromChat -> t.call(PhoneFormat.pretty(SpokenDigits.of(c.name) ?: c.name)) to c.copy(fromChat = false)
         c is MegCommand.CancelReminder && c.fromChat -> t.cancelReminder(c.which) to c.copy(fromChat = false)
         c is MegCommand.Forget && c.fromChat -> t.forget(c.query, c.all) to c.copy(fromChat = false)
         c is MegCommand.Close && c.fromChat -> t.closeAll() to c.copy(fromChat = false)
         c is MegCommand.SetPref && c.fromChat -> PrefAsks.ask(c, lang) to c.copy(fromChat = false)
-        else -> screenQuestion(c, t)
+        else -> screenQuestion(c, t) ?: MadeUpReplies(lang).question(c)
     }
 
     private fun screenQuestion(c: MegCommand, t: ChatAskReplies): Pair<String, MegCommand>? = when {
@@ -74,7 +82,6 @@ object ChatAsks {
 class ChatAskReplies(private val lang: Lang) {
     private fun t(en: String, hi: String) = if (lang == Lang.En) en else hi
 
-    fun call(number: String) = t("Call $number? You didn't say that number.", "$number pe call karun? Yeh number aapne nahi bola.")
     fun unblock(app: String) = t("Let screen control use $app again?", "Screen control ko $app phir se use karne doon?")
     fun screen(whileMoving: Boolean) = if (whileMoving) t("Let me use apps while the car is moving?", "Gaadi chalte hue apps chalaun?")
         else t("Turn screen control on?", "Screen control on karun?")

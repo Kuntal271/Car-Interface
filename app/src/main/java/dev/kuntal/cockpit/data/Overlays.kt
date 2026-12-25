@@ -177,6 +177,19 @@ private fun MutableList<QueueEntry>.settle(nowMs: Long, held: Set<Lane>) {
 object OverlayRules {
     const val COOLANT_HIGH_C = 105
     const val COOLANT_CLEAR_C = 100
+    /**
+     * The second step: stop and switch off. Cleared under [COOLANT_STOP_CLEAR_C]. To be checked against a recorded drive in hot
+     * traffic (night review C5).
+     */
+    const val COOLANT_STOP_C = 115
+    const val COOLANT_STOP_CLEAR_C = 108
+
+    /** What the engine-hot card and banner say, the same as Meg (CarAlerts): ease off at the first step, stop at the second. */
+    fun coolantAdvice(tempC: Int): String =
+        if (tempC >= COOLANT_STOP_C) "Stop now. Switch the engine off." else "Turn the AC off, ease off, and stop when it's safe."
+
+    /** The banner pulses, like the door's, at the second step. */
+    fun coolantUrgent(tempC: Int): Boolean = tempC >= COOLANT_STOP_C
     const val BATTERY_LOW_V = 11.8
     const val FUEL_LOW_PCT = 12
     const val MOVING_KMH = 5
@@ -266,10 +279,17 @@ class OverlayWatch(private val queue: OverlayQueue, saved: List<Boolean>? = null
         batteryOn = on
     }
 
-    /** True when it put the warning up; every other reading changes nothing on screen. */
-    fun fuel(pct: Double?, nowMs: Long): Boolean {
+    /**
+     * True when it put the warning up; every other reading changes nothing on screen. With the fuel log's mileage ([kmPerL]) the banner
+     * says about how far is left, rounded to 5 km as Meg says it (the same range as Home and Cruise); without it, no figure.
+     */
+    fun fuel(pct: Double?, nowMs: Long, kmPerL: Double? = null): Boolean {
         if (!fuel.step(pct) || pct == null) return false
-        queue.show(Overlay.LowFuel(pct.roundToInt(), null), nowMs)
+        val left = kmPerL?.takeIf { it.isFinite() && it > 0 }?.let { FuelEstimate.rangeKm(pct, LITRES_PER_100 / it) }
+        queue.show(Overlay.LowFuel(pct.roundToInt(), left?.let { (it / ROUND_KM).roundToInt() * ROUND_KM }), nowMs)
         return true
     }
 }
+
+private const val LITRES_PER_100 = 100.0
+private const val ROUND_KM = 5

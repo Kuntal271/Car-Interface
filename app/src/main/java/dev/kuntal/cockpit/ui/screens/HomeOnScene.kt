@@ -25,7 +25,7 @@ import dev.kuntal.cockpit.ui.theme.SceneLayout
 /** Home on a picture that fills the screen: no cards, the readings stand in the picture where [HomeScene.layout] left them room. */
 @Composable
 internal fun HomeOnScene(scene: HomeScene, h: SceneHome) = Box(Modifier.fillMaxSize()) {
-    ScenePicture(scene)
+    ScenePicture(scene, between = { if (scene.layout == SceneLayout.Halo) Layer { SceneRing(h, 586, 400, RING) } })
     when (scene.layout) {
         SceneLayout.Leap -> LeapHome(h)
         SceneLayout.Halo -> HaloHome(h)
@@ -50,22 +50,24 @@ private fun LeapHome(h: SceneHome) = Box(Modifier.fillMaxSize()) {
     }
 }
 
+/** Three and two; the third is the widest, for "Diagnostics". */
+private val ROUND_THE_FOOT = listOf(884 to 78, 962 to 78, 1040 to 108, 926 to 88, 1018 to 88).mapIndexed { i, (x, w) -> Spot(x, 584 + i / 3 * 100, w, 92) }
+
 /** The ring round the hero; speed and music on its left, everything else on its right. */
 @Composable
 private fun HaloHome(h: SceneHome) = Box(Modifier.fillMaxSize()) {
     val readings = rememberReadings(h)
     StaticLayer {
-        h.home.tiles.forEachIndexed { i, t -> SceneTile(h, t, Spot(890, 84 + i * 80, 256, 68)) }
+        h.home.tiles.forEachIndexed { i, t -> SceneTile(h, t, Spot(900, 84 + i * 80, 246, 68)) }
         SceneMusic(h, 24, 556, 300)
-        Links(h.home.links, h.does.act, h.does.pair, List(LINKS) { Spot(884 + it % 3 * 90 + it / 3 * 45, 584 + it / 3 * 100, 86, 92) })
+        Links(h.home.links, h.does.act, h.does.pair, ROUND_THE_FOOT)
     }
     Layer {
-        SceneRing(h, 586, 400, RING)
         SceneSpeed(h, 24, 232, 170, unitBelow = true)
         SceneTrip(h, 28, 318)
         SceneProgress(h, 24, 660, 300)
-        SceneReading(h, readings[0], 890, 336, 256)
-        for (i in 1..2) SceneReading(h, readings[i], 890, 366 + i * 58, 256)
+        SceneReading(h, readings[0], 900, 336, 246)
+        for (i in 1..2) SceneReading(h, readings[i], 900, 366 + i * 58, 246)
     }
 }
 

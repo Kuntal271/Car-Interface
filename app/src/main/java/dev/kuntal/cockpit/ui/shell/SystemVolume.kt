@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
@@ -16,9 +17,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.kuntal.cockpit.DebugHooks
+import dev.kuntal.cockpit.data.ShellNav
+import dev.kuntal.cockpit.data.VolumeMemory
 
 /** The unit's real music volume (no permission needed to change it). Snapshot mode freezes it on the design's 18 of 30. */
-class SystemVolume(private val am: AudioManager?, private val frozen: Boolean) {
+class SystemVolume(private val am: AudioManager?, private val frozen: Boolean, private val clock: () -> Long = SystemClock::elapsedRealtime) {
     val max: Int = if (frozen) 30 else (am?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15).coerceAtLeast(1)
     private val _level = mutableIntStateOf(if (frozen) DebugHooks.VOLUME else am?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0)
     val level: State<Int> get() = _level
@@ -33,8 +36,23 @@ class SystemVolume(private val am: AudioManager?, private val frozen: Boolean) {
      */
     val muted: Boolean get() = _muted.value
 
-    /** The last level above 0: what unmuting brings back when the unit had no real mute and went to 0 instead. */
-    private var lastAudible = _level.intValue.takeIf { it > 0 }
+    /** What unmuting brings back: the level that stood before, not the last step a slide or the knob passed on its way to 0. */
+    private val memory = VolumeMemory(_level.intValue)
+
+    /**
+     * The level Meg's "louder" and "quieter" start from (night M8): while muted the level reads 0 (Android 11 reports a muted stream
+     * as 0, and the fallback mute sets 0), and "louder" came back at 2 of 30; it starts from the level before the mute.
+     */
+    val stepFrom: Int get() = if (muted) memory.restore(clock()) ?: 0 else _level.intValue
+
+    /** Meg's step: louder while muted unmutes from the level before; quieter while muted leaves it muted. */
+    fun step(step: Int) {
+        if (frozen || (muted && step < 0)) return
+        val wasMuted = muted
+        if (wasMuted) runCatching { am?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0) }
+        set(ShellNav.stepped(stepFrom, step, max))
+        if (wasMuted) refresh()
+    }
 
     init { sync() }
 
@@ -54,15 +72,22 @@ class SystemVolume(private val am: AudioManager?, private val frozen: Boolean) {
         if (n == _level.intValue) return              // a slider drag reports every pixel: no binder call for an unchanged level (PERF-21)
         if (!frozen) runCatching { am?.setStreamVolume(AudioManager.STREAM_MUSIC, n, 0) }
         _level.intValue = n
+        streamMute = readStreamMute()                 // a level set on a muted stream can unmute it: the card must not show both
         remember()
-        sync()                                        // the system's volume broadcast follows and re-reads the stream mute
+        sync()
     }
+    /** How many volume sliders are on screen ([ShowsVolumeSlider]). */
+    internal var sliders = 0
+
+    /** A volume slider is on screen: it shows the level itself, so the volume card stays away (night M6). */
+    val sliderShown: Boolean get() = sliders > 0
+
     /** The level Cockpit itself last set with [setQuietly] (louder with speed): its change shows no volume card (team media). */
     var quietLevel: Int? = null
     /** Sets [v] as Cockpit's own change: the volume card stays away (a step of louder with speed must not cover the map). */
     fun setQuietly(v: Int) { quietLevel = v.coerceIn(0, max); set(v) }
 
-    private fun remember() { _level.intValue.takeIf { it > 0 }?.let { lastAudible = it } }
+    private fun remember() = memory.changed(_level.intValue, clock())
 
     /** Mute is the real stream mute where the unit allows it; otherwise volume 0 (and back to [restore]). */
     fun toggleMute(restore: Int) = setMuted(!muted, restore)
@@ -70,7 +95,8 @@ class SystemVolume(private val am: AudioManager?, private val frozen: Boolean) {
     /** Mutes, or unmutes back to the level before the mute ([restore] only when there never was one). Already in that state: no change. */
     fun setMuted(on: Boolean, restore: Int = max / 2) {
         if (frozen || on == muted) return
-        val back = (lastAudible ?: restore).coerceAtLeast(1)
+        if (on) memory.muting()
+        val back = (memory.restore(clock()) ?: restore).coerceAtLeast(1)
         val a = am
         if (a == null) { set(if (on) 0 else back); return }          // no audio service to ask: the volume-0 mute is all there is
         if (on) {
@@ -83,6 +109,12 @@ class SystemVolume(private val am: AudioManager?, private val frozen: Boolean) {
             refresh()
         }
     }
+}
+
+/** Marks a volume slider as on screen while this is composed: the volume card is shown wherever none is. */
+@Composable
+fun ShowsVolumeSlider(volume: SystemVolume) {
+    DisposableEffect(volume) { volume.sliders++; onDispose { volume.sliders-- } }
 }
 
 /**

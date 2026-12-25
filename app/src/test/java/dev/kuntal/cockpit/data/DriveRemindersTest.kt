@@ -32,6 +32,22 @@ class DriveRemindersTest {
         assertEquals("under again, but only 20 s since", 2, said.size)
     }
 
+    /** Night round S50: a limit chosen mid-drive is its own; the old one's "said" does not keep the new one silent. */
+    @Test fun aLimitLoweredWhileOverIsSaidForTheNewLimit() {
+        run(10, 110.0, limit = 100)
+        assertEquals(listOf("You're over 100."), said)
+        run(10, 110.0, limit = 80)
+        assertEquals(listOf("You're over 100.", "You're over 80."), said)
+    }
+
+    @Test fun aLimitRaisedWhileStillOverIsSaidForTheNewLimit() {
+        run(10, 130.0, limit = 100)
+        run(10, 130.0, limit = 120)
+        assertEquals(listOf("You're over 100.", "You're over 120."), said)
+        run(10, 110.0, limit = 120)
+        assertEquals("under the new one: nothing more", 2, said.size)
+    }
+
     @Test fun offByDefaultAndOffSaysNothing() {
         assertEquals(DrivingChoices.OFF, Settings().speedReminderKmh)
         run(60, 150.0, limit = DrivingChoices.OFF)

@@ -30,6 +30,7 @@ object ActForms {
         ActForm("stop_nav", "stop navigation", "stop navigation"),
         ActForm("find_nearby", "find <thing> nearby", "find petrol pump nearby", "petrol, ATM, food, chai, coffee, pharmacy, parking..."),
         ActForm("play", "play <song, artist, album, genre or mood>", "play old Kishore Kumar songs"),
+        ActForm("play_like", "play more like this | play more by this artist | play this album", "play more like this", "from what plays now"),
         ActForm("youtube", "play <video> on youtube", "play cricket highlights on youtube"),
         ActForm("pause", "pause", "pause"),
         ActForm("resume", "resume", "resume"),
@@ -54,9 +55,13 @@ object ActForms {
         ActForm("forget", "forget <thing> | forget that", "forget the locker code"),
         ActForm("open", "open <" + Screens.SYNONYMS.keys.filter { it != "split" }.joinToString("|") + ">", "open trips"),
         ActForm("split", "open maps and music", "open maps and music"),
-        ActForm("settings_page", "open <display|wake phrases|meg settings|connections|units> settings", "open wake phrases",
+        ActForm("settings_page", "open <" + SettingsPhrases.PAGES.values.joinToString("|") { it.first() } + ">", "open wake phrases",
             "the Settings page itself; nothing is changed"),
-        ActForm("theme", "switch to <theme name> theme", "switch to Midnight theme", "only a theme Settings offers; she says which exist"),
+        ActForm("theme", "switch to <theme name> theme", "switch to Midnight theme", "only a theme Settings offers; on a miss she names close ones"),
+        ActForm("theme_night", "use <theme name> at night | raat ko <theme name> lagao", "use Midnight at night",
+            "the look after sunset; by day the theme stays"),
+        ActForm("theme_step", "next theme | previous theme | random theme | which theme is on", "next theme"),
+        ActForm("find_picture", "find a <subject> wallpaper", "find a mountains wallpaper", "a picture search; the driver shares one to Cockpit"),
         ActForm("app", "open <installed app name>", "open WhatsApp", "any app on the unit by its name"),
         ActForm("close", "close <app or screen name> | close this app | close everything", "close YouTube",
             "takes it off the screen and stops its sound; not car windows or doors"),
@@ -105,23 +110,23 @@ object ActForms {
         is MegCommand.Navigate, is MegCommand.AddStop, MegCommand.StopNavigation, is MegCommand.FindNearby, is MegCommand.RemoveStop,
         is MegCommand.SaveHere, is MegCommand.ForgetRecents -> route(c)
         is MegCommand.PlayMusic, is MegCommand.PlayOnYouTube, is MegCommand.Media, is MegCommand.Control, is MegCommand.Volume,
-        is MegCommand.Mute -> music(c)
+        is MegCommand.Mute, is MusicAsk -> music(c)
         is MegCommand.Call, is MegCommand.Message -> if (c is MegCommand.Call) "call" else "message"
         is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget, WalkToCar, is MegCommand.SetReminder, MegCommand.Reminders,
         is MegCommand.CancelReminder, is MegCommand.SnoozeReminder -> notes(c)
         is MegCommand.OpenScreen, is MegCommand.Split, is MegCommand.ShowApp -> screen(c)
         is MegCommand.OpenSettings -> "settings_page"
-        is MegCommand.SetTheme -> "theme"
+        is MegCommand.SetTheme -> themeForm(c)
         is MegCommand.OpenApp -> "app"
         is MegCommand.Close, is MegCommand.Cockpit -> cockpitForm(c)
         is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock, MegCommand.ScreenBlockedList, MegCommand.ReadScreen,
         is MegCommand.ScreenTask, is MegCommand.SetPref, is MegCommand.AskPref, is MegCommand.EditHome,
-        is MegCommand.StepPref -> apps(c)
+        is MegCommand.StepPref, is StepTheme, is FindPicture -> apps(c)
         MegCommand.CarHealth, is MegCommand.CarQuery, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
         is MegCommand.ResetTrip, is MegCommand.LastDrive,
         is MegCommand.MarkServiced, is MarkServicedOn -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
-        MegCommand.SayAgain, MegCommand.AskDestination, is MegCommand.TripAsk, is MegCommand.MediaQuery, is MegCommand.Loose -> null
+        MegCommand.SayAgain, MegCommand.AskDestination, is HelpAsked, is MegCommand.TripAsk, is MegCommand.MediaQuery, is MegCommand.Loose -> null
     }
 
     /** Other apps: screen control's settings (team settings) and Meg reading or working the app in front (team meg). */
@@ -132,6 +137,8 @@ object ActForms {
         is MegCommand.SetPref, is MegCommand.StepPref -> "setting"
         is MegCommand.AskPref -> "setting_ask"
         is MegCommand.EditHome -> "home_layout"
+        is StepTheme -> "theme_step"
+        is FindPicture -> "find_picture"
         else -> "screen_block"
     }
 
@@ -146,7 +153,8 @@ object ActForms {
     }
 
     private fun music(c: MegCommand) = when (c) {
-        is MegCommand.PlayMusic -> "play"
+        is MegCommand.PlayMusic, is PlayWith -> "play"
+        is PlayLike -> "play_like"
         is MegCommand.PlayOnYouTube -> "youtube"
         is MegCommand.Media -> media(c.op)
         is MegCommand.Control -> control(c.ctl)
@@ -217,3 +225,5 @@ private fun form(a: CockpitAct) = when (a) {
     is CockpitAct.Radio, CockpitAct.SystemSettings -> "radio"
     CockpitAct.Dismiss, CockpitAct.Back, CockpitAct.Clear, is CockpitAct.CloseScreen -> "dismiss"
 }
+
+private fun themeForm(c: MegCommand.SetTheme) = if (c.night) "theme_night" else "theme"

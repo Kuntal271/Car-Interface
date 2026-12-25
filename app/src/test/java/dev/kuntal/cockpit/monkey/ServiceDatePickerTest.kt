@@ -51,7 +51,8 @@ class ServiceDatePickerTest : DailyBase() {
         d.tapAt(866f, 140f)
         ServiceItems.ALL.forEach { item ->
             val name = ServiceItems.name(item)
-            if (!d.has(name)) d.tapAt(866f, 140f)
+            if (!d.has("Under the bonnet")) d.tapAt(866f, 140f)
+            d.tap(if (item in ServiceItems.ENGINE) "Under the bonnet" else "Papers and wheels")
             repeat(2) {
                 assertTrue("the notice of the last save is gone", d.waitReal(NOTICE_MS) { dev.kuntal.cockpit.DebugHooks.notice == null })      // it lies over a row
                 d.tap(name)

@@ -24,7 +24,7 @@ data class WakeCheck(
         status == "paused" -> "Paused while Meg listens or talks"
         status == "loading" -> "Loading the voice model"
         status == "downloading" -> "Downloading the voice model (37 MB, once)"
-        status == "no-mic-permission" -> "Microphone not allowed: switch it on in Android's app settings"
+        status == NO_MIC -> "Microphone not allowed"
         status.startsWith("mic busy") -> "Another app is using the microphone: trying again"
         status.startsWith("mic silenced") -> "Microphone silenced by an app or the privacy switch: trying again"
         status.endsWith("waiting") -> "The voice model did not download: trying again later"
@@ -55,7 +55,11 @@ data class WakeCheck(
         else -> "Last heard “$heard”"
     }
 
+    /** The microphone is not allowed: Settings > Meg offers "Allow" in place of a "Try again" that would only repeat it (S47). */
+    val noMic: Boolean get() = status == NO_MIC
+
     companion object {
+        const val NO_MIC = "no-mic-permission"
         const val LEVELS = 10
         private const val UNK = "[unk]"
         private const val MAX_REASON = 40

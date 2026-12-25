@@ -1,5 +1,8 @@
 package dev.kuntal.cockpit.ui.shell
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import android.content.BroadcastReceiver
@@ -103,6 +106,8 @@ val DATE_FORMAT: java.time.format.DateTimeFormatter = java.time.format.DateTimeF
 fun StatusBar(
     state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Unit = {}, muted: () -> Boolean = { false }, open: Boolean = false,
     onTap: () -> Unit = {},
+    /** The next turn while a route runs (null otherwise, and on Maps itself): shown in the middle, its tap opens Maps ([onTurn]). */
+    turn: State<dev.kuntal.cockpit.data.TurnLine?> = NO_TURN, onTurn: () -> Unit = {},
 ) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
@@ -124,7 +129,7 @@ fun StatusBar(
     }
     val snap = DebugHooks.snapshot
     val st = LocalSettings.current
-    Box(Modifier.at(0, 0).width(1280.dp).height(56.dp).background(if (open) Color.Transparent else p.bg).clickable(remember { MutableInteractionSource() }, null, onClick = onTap)) {
+    Box(Modifier.at(0, 0).width(1280.dp).height(56.dp).background(if (open || p.skin?.behind == true) Color.Transparent else p.bg).clickable(remember { MutableInteractionSource() }, null, onClick = onTap)) {
         val strip = p.skin?.art?.scenery?.border
         if (open) Unit
         else if (strip == null) Box(Modifier.at(0, 55).width(1280.dp).height(1.dp).background(p.hairSoft))
@@ -134,10 +139,35 @@ fun StatusBar(
             Txt(time, 36, 36, p.text, family = CockpitFonts.Condensed, weight = FontWeight.Medium)
             Txt(if (snap) DebugHooks.DATE else DATE_FORMAT.format(now), 21, 25, p.dim)
         }
-        LinkRow(state, snap)
+        val line = turn.value
+        if (line == null) LinkRow(state, snap) else TurnChip(line, onTurn)
         Readouts(state, volume, onMeg, muted, snap)
     }
 }
+
+private val NO_TURN: State<dev.kuntal.cockpit.data.TurnLine?> = androidx.compose.runtime.mutableStateOf(null)
+
+/**
+ * The next turn in the middle of the bar (x 420 to 860): its arrow, how far, and the words, cut to one line. A tap opens Maps; the
+ * touch area is the full 56 px bar height and takes the tap before the bar's own (the quick panel).
+ */
+@Composable
+private fun TurnChip(line: dev.kuntal.cockpit.data.TurnLine, onTurn: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.at(TURN_X, 0).size(TURN_W.dp, 56.dp).clickable(remember { MutableInteractionSource() }, null, onClick = onTurn)
+            .semantics { contentDescription = "Next turn: open Maps" },
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        line.turn?.let { dev.kuntal.cockpit.ui.screens.TurnArrow(it, p.cyan, Modifier.size(32.dp)) }
+        line.distance?.let { Txt(it, 24, 28, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, maxLines = 1) }
+        Txt(line.words, 21, 25, p.dim, Modifier.widthIn(max = TURN_WORDS_W.dp), maxLines = 1)
+    }
+}
+
+private const val TURN_X = 420
+private const val TURN_W = 440
+private const val TURN_WORDS_W = 300
 
 /**
  * The connection indicator, centred on the bar: dot + label. Only the OBD adapter has a live source, so it is the only link named;
@@ -153,7 +183,7 @@ private fun LinkRow(state: State<VehicleUiState>, snap: Boolean) {
         return
     }
     // one word for the whole bar while the data is made up, not "sim" four times
-    val demo = !snap && (link == Link.Simulated || st.demoData)
+    val demo = !snap && (link == Link.Simulated || st.madeUpCar)       // an adapter's own state, lost included, whatever "Demo data" says
     Row(Modifier.at(0, 16).width(1280.dp), horizontalArrangement = Arrangement.Center) {
         if (demo) LinkItem("Demo data", null, on = true) else LinkItem("OBD", null, on = obdOn, warn = link == Link.Lost)
     }
@@ -163,11 +193,14 @@ private fun LinkRow(state: State<VehicleUiState>, snap: Boolean) {
 @Composable
 private fun Readouts(state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Unit, muted: () -> Boolean, snap: Boolean) {
     val st = LocalSettings.current
+    val batteryHold = remember { dev.kuntal.cockpit.data.BatteryHold() }
     Row(Modifier.at(0, 16).width(1252.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.End)) {
         MegButton(onMeg)
         if (st.carData) {
             StatusReadout(Ic.Sun) { state.value.sample?.ambientC?.let { Fmt.temp(it, st.tempUnit) + "\u00B0" } ?: Fmt.DASH }
-            StatusReadout(Ic.Batt) { state.value.sample?.batteryV?.let { Fmt.dec(it, 1) + " V" } ?: Fmt.DASH }
+            StatusReadout(Ic.Batt, warn = { batteryHold.of(state.value.sample).warn }) {
+                state.value.sample?.batteryV?.let { Fmt.dec(it, 1) + " V" } ?: Fmt.DASH
+            }
         }
         // read here, not in the readout's lambda: the icon changes with it (rarely: a mute or unmute, never per volume step)
         val off = !snap && muted()
@@ -205,11 +238,12 @@ private fun MegButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun StatusReadout(ic: Ic, read: () -> String) {
+private fun StatusReadout(ic: Ic, warn: () -> Boolean = { false }, read: () -> String) {
     val p = LocalPalette.current
+    val amber by remember { derivedStateOf(warn) }                   // a dead alternator while driving (night review C21)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(ic, 22, p.dim)
-        LiveTxt(read, 21, 24, p.text)
+        Icon(ic, 22, if (amber) p.warn else p.dim)
+        LiveTxt(read, 21, 24, if (amber) p.warn else p.text)
     }
 }
 
@@ -220,7 +254,7 @@ fun Dock(current: Dest, open: Boolean = false, onSelect: (Dest) -> Unit) {
     val car = LocalSettings.current.carData
     // ShellFrame holds these numbers because the music window (data/AppWindow.kt) is sized to the area left of the dock and below the bar
     val frame = Modifier.at(ShellFrame.DOCK_X, ShellFrame.STATUS_BAR_H).width(ShellFrame.DOCK_W.dp).height((ShellFrame.H - ShellFrame.STATUS_BAR_H).dp)
-    Box(frame.background(if (open) Color.Transparent else p.bg)) {
+    Box(frame.background(if (open || p.skin?.behind == true) Color.Transparent else p.bg)) {
         if (!open) Box(Modifier.width(1.dp).fillMaxSize().background(p.hairSoft))
         Dest.dock(car).forEachIndexed { i, d ->
             val top = 8 + 91 * i

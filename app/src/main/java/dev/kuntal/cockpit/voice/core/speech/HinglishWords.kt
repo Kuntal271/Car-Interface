@@ -64,5 +64,10 @@ internal object HinglishWords {
 सोनू=sonu निगम=nigam आतिफ=atif असलम=aslam कोल्डप्ले=coldplay केसरिया=kesariya दीपक=deepak दीपिका=deepika वेंकटेश=venkatesh मूर्ति=murthy अनन्या=ananya
 घड़ी=ghadi चौबीस=chaubis अलर्ट=alert अलर्ट्स=alerts बोलना=bolna टाइल=tile शॉर्टकट=shortcut मील=miles एनिमेशन=animation चमक=chamak पचास=pachas ड्राइव=drive स्कोर=score सिम्युलेटर=simulator तापमान=temperature सेल्सियस=celsius प्रतिशत=percent थीम=theme मिडनाइट=midnight नेटफ्लिक्स=netflix
 सौ=sau स्पोटिफाई=spotify चालीस=chalis साठ=saath सत्तर=sattar अस्सी=assi नब्बे=nabbe हजार=hazaar डिफॉल्ट=default किलोमीटर=kilometres
+थीम्स=themes डायल=dial नियॉन=neon रेन=rain मानसून=monsoon मॉनसून=monsoon डेलाइट=daylight ग्रेफाइट=graphite ऑरोरा=aurora अरोरा=aurora
+कोंकण=konkan जंतर=jantar मंतर=mantar उकियो=ukiyo नात्सु=natsu नात्सू=natsu स्टारलाइट=starlite फोर्ड=ford पोस्ट=post ब्लैक=black कलर=colour
+वॉलपेपर=wallpaper सरप्राइज़=surprise आर्काना=arcana टिम्बरलाइन=timberline ओलेड=oled पिक्चर=picture
+सन=sun क्रेस्ट=crest ड्रैगन=dragon टाइड=tide आयरन=iron कॉस्मिक=cosmic क्लिफ्स=cliffs टाइगर=tiger माउंटेन=mountain लावा=lava पर्ल=pearl व्हीट=wheat वीट=wheat स्टॉर्म=storm
+रेड=red वाइल्ड=wild स्टैलियन=stallion घोस्ट=ghost सी=sea फायर=fire वॉच=watch हेजरो=hedgerow विट्राइल=vitrail विट्रेल=vitrail वित्राय=vitrail
 """
 }

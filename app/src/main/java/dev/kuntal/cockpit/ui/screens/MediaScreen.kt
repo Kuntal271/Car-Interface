@@ -66,6 +66,7 @@ import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.SegSlider
 import dev.kuntal.cockpit.ui.components.StaticLayer
 import dev.kuntal.cockpit.ui.components.TabPills
+import dev.kuntal.cockpit.ui.components.SceneCrop
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.WaitingCard
 import dev.kuntal.cockpit.ui.components.at
@@ -73,8 +74,10 @@ import dev.kuntal.cockpit.ui.components.card
 import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.roundBtn
 import dev.kuntal.cockpit.ui.components.tap
+import dev.kuntal.cockpit.ui.shell.ShowsVolumeSlider
 import dev.kuntal.cockpit.ui.shell.SystemVolume
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
+import dev.kuntal.cockpit.ui.theme.Drawing
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 
 /**
@@ -84,7 +87,7 @@ import dev.kuntal.cockpit.ui.theme.LocalPalette
 @Composable
 fun MediaRoute(
     media: MediaSource?, volume: SystemVolume, eqPreset: String?,
-    onSound: () -> Unit, onRadio: () -> Unit, onOpenPlayer: () -> Unit, onGrantAccess: () -> Unit, music: MusicApp,
+    onSound: () -> Unit, onRadio: (() -> Unit)?, onOpenPlayer: () -> Unit, onGrantAccess: () -> Unit, music: MusicApp,
     modifier: Modifier = Modifier,
 ) {
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<dev.kuntal.cockpit.data.MediaState?>(null) }
@@ -100,7 +103,7 @@ fun MediaRoute(
             music, Ic.Key, "Allow media access",
             "Android shows other players' sessions only to apps with notification access. Allow it for Cockpit once; it reads " +
                 "only Google Maps' navigation card, nothing else. If the switch is greyed out: App info, \u22EE, Allow restricted settings.",
-            "Allow access", onGrantAccess, recent, modifier, keys = media,
+            "Allow access", onGrantAccess, recent, modifier, keys = media, volume = volume,
         )
         // the phone demo without the listener: there is no access to ask for, but the keys still reach the player
         media != null && empty && media.sessionsUnavailable -> Waiting(
@@ -108,21 +111,29 @@ fun MediaRoute(
             "This build cannot show what other apps play (the phone demo leaves out notification access). The controls still " +
                 "reach the app that played last, and so do Meg's play, pause and skip.",
             if (music.installed) "Open YouTube Music" else "Open the music player", if (music.installed) music.onShow else onOpenPlayer,
-            recent, modifier, keys = media,
+            recent, modifier, keys = media, volume = volume,
         )
         media != null && !empty -> MediaScreen(media, volume, eqPreset, onSound, onRadio, music, recent)
         // YouTube Music when it is there (the generic music player is often another app), else the unit's own player
         music.installed -> Waiting(
             music, Ic.Music, "Nothing playing",
             "Start a song in YouTube Music or any music app and it shows up here.",
-            "Open YouTube Music", music.onShow, recent, modifier, keys = media,
+            "Open YouTube Music", music.onShow, recent, modifier, keys = media, volume = volume,
         )
         else -> Waiting(
             music, Ic.Music, "Nothing playing",
             "Start a song in your music app and it shows up here.",
-            "Open the music player", onOpenPlayer, recent, modifier, keys = media,
+            "Open the music player", onOpenPlayer, recent, modifier, keys = media, volume = volume,
         )
     }
+}
+
+/** The look behind an empty card [w] wide: the hero of its full-screen picture, or its second drawing. */
+@Composable
+private fun LookPicture(w: Int) {
+    val skin = LocalPalette.current.skin ?: return
+    if (skin.scene != null) SceneCrop(WIDE_ALPHA, Modifier.at(24, 80).size(w.dp, 696.dp))
+    else skin.art?.let { Drawing(it.figures.wide, Modifier.at(30, 86).size(588.dp, 684.dp), alpha = { WIDE_ALPHA }) }
 }
 
 /** YouTube Music, known by its package (its label differs by language and version). */
@@ -137,7 +148,7 @@ private val noAccess = kotlinx.coroutines.flow.MutableStateFlow(false)
 @Composable
 private fun Waiting(
     music: MusicApp, ic: Ic, title: String, body: String, action: String, onAction: () -> Unit, recent: RecentSearches,
-    modifier: Modifier = Modifier, keys: MediaSource? = null,
+    modifier: Modifier = Modifier, keys: MediaSource? = null, volume: SystemVolume? = null,
 ) {
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<LibraryState>(LibraryState.Unavailable) }
     val lib by (music.library?.state ?: none).collectAsStateWithLifecycle()
@@ -152,9 +163,7 @@ private fun Waiting(
         val x = 24 + (w - 280) / 2
         WaitingCard(24, 80, w, 696, ic, title, body) {
             // the look's second picture, dim behind the words
-            LocalPalette.current.skin?.art?.let {
-                dev.kuntal.cockpit.ui.theme.Drawing(it.figures.wide, Modifier.at(30, 86).size(588.dp, 684.dp), alpha = { WIDE_ALPHA })
-            }
+            LookPicture(w)
         }
         // low in the card: the narrower card's text runs to five lines and must never reach the buttons
         PillBtn(x, 636, 280, action, onAction, ic = ic, primary = true)
@@ -170,7 +179,9 @@ private fun Waiting(
             else Txt(panel.label, 26, 29, LocalPalette.current.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
             when (panel) {
                 Panel.Library -> LibraryList(ready?.rows.orEmpty()) { id -> music.library?.play(id) }
-                Panel.Controls -> keys?.let { KeyControls(it) }
+                Panel.Controls -> keys?.let { k ->
+                    KeyControls(k, volume, recent.takeIf { music.installed }) { q -> recent.add(q); searchYtm(q, music, ready != null) }
+                }
                 else -> SearchPane(recent) { q -> searchYtm(q, music, ready != null) }
             }
         }
@@ -184,7 +195,7 @@ private fun Waiting(
 @Composable
 private fun MediaScreen(
     media: MediaSource, volume: SystemVolume, eqPreset: String?,
-    onSound: () -> Unit, onRadio: () -> Unit, music: MusicApp, recent: RecentSearches,
+    onSound: () -> Unit, onRadio: (() -> Unit)?, music: MusicApp, recent: RecentSearches,
 ) {
     val st = media.state.collectAsStateWithLifecycle()
     val kind by remember { derivedStateOf { st.value?.kind ?: MediaKind.Bluetooth } }
@@ -201,7 +212,7 @@ private fun MediaScreen(
         // that could not change it. Radio is the unit's own tuner either way.
         if (demo) {
             DemoMark(545, 88)
-            TabPills(24, 80, MediaKind.entries, kind, { it.label }) { k -> if (k == MediaKind.Radio) onRadio() else media.setKind(k) }
+            TabPills(24, 80, MediaKind.entries, kind, { it.label }) { k -> if (k == MediaKind.Radio) onRadio?.invoke() else media.setKind(k) }
         } else SourceRow(st, onRadio)
         NowPlaying(media, st)
         // Under the art, inside the card: YouTube Music in front (its Song / Video switch) while it is the player, or its store page
@@ -232,9 +243,9 @@ private fun Thumbs(media: MediaSource, st: State<MediaState?>) {
     }
 }
 
-/** A real player: where the sound comes from, by name, and the way to the radio. */
+/** A real player: where the sound comes from, by name, and the way to the radio when something can open one (night M13, M16). */
 @Composable
-private fun SourceRow(st: State<MediaState?>, onRadio: () -> Unit) {
+private fun SourceRow(st: State<MediaState?>, onRadio: (() -> Unit)?) {
     val p = LocalPalette.current
     val source by remember { derivedStateOf { st.value?.source.orEmpty() } }
     Box(Modifier.fillMaxSize()) {      // one node: both are placed absolutely on the canvas
@@ -243,7 +254,7 @@ private fun SourceRow(st: State<MediaState?>, onRadio: () -> Unit) {
             Txt("Playing from ", 22, 26, p.dim, Modifier.padding(start = 12.dp))
             Txt(source, 22, 26, p.text, Modifier.width(320.dp), weight = FontWeight.SemiBold)
         }
-        OptionChip(530, 80, 144, "Radio", Ic.Radio, false, onRadio)
+        if (onRadio != null) OptionChip(530, 80, 144, "Radio", Ic.Radio, false, onRadio)
     }
 }
 
@@ -264,16 +275,13 @@ private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
         // title block: two-line slot, bottom aligned so the artist always sits right under it
         Box(Modifier.at(360, 194).size(292.dp, 122.dp), contentAlignment = Alignment.BottomStart) {
             val title by remember { derivedStateOf { st.value?.track?.title ?: "Nothing playing" } }
+            val size = rememberTitleSize(title)
             BasicText(
-                title, Modifier.width(292.dp),
-                style = TextStyle(
-                    color = p.text, fontSize = 64.sp, fontFamily = dev.kuntal.cockpit.ui.theme.displayFont(), fontWeight = FontWeight.SemiBold,
-                    lineHeight = 61.sp, letterSpacing = 0.em, platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-                ),
+                title, Modifier.width(MediaTitle.WIDTH.dp),
+                style = MediaTitle.style(size, dev.kuntal.cockpit.ui.theme.displayFont(), p.text),
                 // ellipsis: a long title must say it goes on; the descender of "y" in "City" passing the 61 sp line box is clipped by
                 // nothing (the box is not clipped)
-                softWrap = true, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                softWrap = true, maxLines = size.lines, overflow = TextOverflow.Ellipsis,
             )
         }
         // artist, then the album 2 px under it and 13 px clear of the seek bar; an album named like the artist is not repeated
@@ -289,7 +297,7 @@ private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
         SegSlider(360, 397, 292, 10, 40, frac = bar.frac, onFrac = bar.onFrac)
         // a live stream has no length: its "Live" on the right, and no "0:00" position on the left
         LiveTxt(
-            { st.value?.takeIf { (it.track?.durationSec ?: 0) > 0 }?.let { MediaFmt.clock(it.positionSec) }.orEmpty() }, 20, 24, p.text,
+            { st.value?.takeIf { (it.track?.durationSec ?: 0) > 0 }?.let { MediaFmt.clock(bar.sec()) }.orEmpty() }, 20, 24, p.text,
             Modifier.at(360, 413), cond, FontWeight.Medium, tnum = true,
         )
         LiveTxt(       // elapsed / total, as on Home
@@ -316,12 +324,43 @@ private fun VolumeAndOptions(media: MediaSource, st: State<MediaState?>, volume:
             LiveTxt({ volume.level.value.toString() }, 40, 36, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
             Txt("/ ${volume.max}", 23, 28, p.dim, family = cond)
         }
+        ShowsVolumeSlider(volume)
         SegSlider(48, 650, 602, 22, 36, frac = { volume.level.value / volume.max.toFloat() }, knob = true) { f -> volume.set(Math.round(f * volume.max)) }
         val shuffle by remember { derivedStateOf { st.value?.shuffle == true } }
         val repeat by remember { derivedStateOf { st.value?.repeat ?: RepeatMode.Off } }
         OptionChip(48, 712, 145, "Shuffle", Ic.Shuffle, shuffle, { media.setShuffle(!shuffle) })
         OptionChip(205, 712, 143, when (repeat) { RepeatMode.One -> "Repeat one"; RepeatMode.All -> "Repeat all"; else -> "Repeat" }, Ic.Repeat, repeat != RepeatMode.Off, { media.cycleRepeat() })
-        OptionChip(359, 712, 151, "EQ \u00B7 ${eqPreset ?: "Unit"}", Ic.Eq, false, onSound)
+        // the demo's preset only beside the demo's player: under the owner's real song the mock changes no sound (night M15)
+        val demo by remember { derivedStateOf { st.value?.demo == true } }
+        OptionChip(359, 712, 151, eqChipLabel(eqPreset, demo), Ic.Eq, false, onSound)
+    }
+}
+
+/** "EQ · Punch" only for the demo player with its demo preset; anything else opens the real sound settings: "Sound". */
+internal fun eqChipLabel(preset: String?, demo: Boolean): String = if (demo && preset != null) "EQ \u00B7 $preset" else "Sound"
+
+/**
+ * The recent searches under a [title] from [top]: a tap plays one, its cross takes it off the list for good (kept across restarts).
+ * The search box and, with nothing playing, the Controls tab share it (night M7).
+ */
+@Composable
+private fun RecentRows(title: String, recent: List<String>, top: Int, max: Int, onPlay: (String) -> Unit, onRemove: (String) -> Unit) {
+    val p = LocalPalette.current
+    val rows = recent.take(max)
+    Box(Modifier.fillMaxSize()) {      // one node: placed absolutely on the canvas
+        if (rows.isNotEmpty()) Txt(title, 18, 22, p.dim, Modifier.at(728, top), weight = FontWeight.SemiBold)
+        rows.forEachIndexed { i, q ->
+            Box(Modifier.at(708, top + 30 + i * 64).size(426.dp, 64.dp)) {
+                Box(Modifier.size(362.dp, 64.dp).tap { onPlay(q) }) {
+                    Icon(Ic.Play, 22, p.sky, Modifier.at(12, 21))
+                    Txt(q, 22, 26, p.text, Modifier.at(54, 19).width(300.dp), weight = FontWeight.SemiBold)
+                }
+                Box(Modifier.at(362, 0).size(64.dp, 64.dp).tap { onRemove(q) }, contentAlignment = Alignment.Center) {
+                    Icon(Ic.Close, 20, p.dim)
+                }
+                if (i < rows.size - 1) Box(Modifier.at(0, 63).size(426.dp, 1.dp).background(p.hairSoft))
+            }
+        }
     }
 }
 
@@ -332,7 +371,7 @@ private enum class Panel(val label: String) { Queue("Up next"), Library("Library
  * last (the way a steering-wheel button works). Nothing here can know whether it plays, so there is one play / pause key.
  */
 @Composable
-private fun KeyControls(media: MediaSource) {
+private fun KeyControls(media: MediaSource, volume: SystemVolume?, history: RecentSearches?, onPlay: (String) -> Unit) {
     val p = LocalPalette.current
     Box(Modifier.fillMaxSize()) {      // one node: everything below is placed absolutely on the canvas
         Box(Modifier.at(718, 156).size(122.dp, 96.dp).roundBtn().tap { media.prev() }) { Icon(Ic.Prev, 34, p.text, Modifier.at(44, 31)) }
@@ -340,10 +379,20 @@ private fun KeyControls(media: MediaSource) {
             Icon(Ic.Play, 30, p.onAccent, Modifier.at(30, 33)); Icon(Ic.Pause, 30, p.onAccent, Modifier.at(62, 33))
         }
         Box(Modifier.at(1002, 156).size(122.dp, 96.dp).roundBtn().tap { media.next() }) { Icon(Ic.Next, 34, p.text, Modifier.at(44, 31)) }
+        // "cannot see" only where it is true: no access, or a build without the listener (night M7)
+        val needsAccess by media.accessNeeded.collectAsStateWithLifecycle()
         Txt(
-            "These reach the app that played last, like a steering-wheel button. Cockpit cannot see what it plays.",
-            19, 26, p.dim, Modifier.at(718, 272).width(406.dp), weight = FontWeight.Normal, maxLines = 3,
+            if (needsAccess || media.sessionsUnavailable) "These reach the app that played last. Cockpit cannot see what it plays."
+            else "Play resumes the app that played last.",
+            19, 26, p.dim, Modifier.at(718, 272).width(406.dp), weight = FontWeight.Normal, maxLines = 2,
         )
+        // the volume, so nothing playing is not a card with no way to turn it down (night M6)
+        volume?.let { VolumeRow(it, 718, 340, 406) }
+        // what was searched or asked of Meg before, four at most (4 x 64 ends at 740, inside the card)
+        history?.let { h ->
+            val recent by h.items.collectAsStateWithLifecycle()
+            RecentRows("Play again", recent, 420, 4, onPlay, h::remove)
+        }
     }
 }
 
@@ -359,24 +408,43 @@ private fun RightPanel(media: MediaSource, st: State<MediaState?>, music: MusicA
     val library = music.library.takeIf { !demo }
     val lib by (library?.state ?: none).collectAsStateWithLifecycle()
     val ready = lib as? LibraryState.Ready
-    val tabs = listOfNotNull(Panel.Queue, Panel.Library.takeIf { ready != null }, Panel.Search.takeIf { music.installed && !demo })
-    var chosen by rememberSaveable { mutableStateOf(Panel.Queue) }
-    val panel = chosen.takeIf { it in tabs } ?: Panel.Queue
-    if (tabs.size == 1) Txt("Up next", 26, 29, p.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
-    else TabPills(718, 92, tabs, panel, { it.label }, h = 40) { chosen = it }
-    // after a choice the player starts it: show it arriving in Up next rather than leave the driver on a list that did nothing
-    when (panel) {
-        Panel.Queue, Panel.Controls -> Queue(media, st, counter = tabs.size < 3)        // three tabs leave no room for "1-8 of 50"
-        Panel.Library -> LibraryList(ready?.rows.orEmpty()) { id -> library?.play(id); chosen = Panel.Queue }
-        Panel.Search -> SearchPane(recent) { q ->
-            // YouTube Music already playing takes the search quietly; else through its library connection when it accepted us;
-            // else its own search screen, which comes to the front
-            val sent = st.value?.pkg == YTM && media.playSearch(q)
-            if (!sent) searchYtm(q, music, ready != null)
-            chosen = Panel.Queue
+    // a queue of one is the song already on the left: no Up next then (night M14), Library or Search instead
+    val hasQueue by remember { derivedStateOf { (st.value?.queue?.size ?: 0) > 1 } }
+    val tabs = listOfNotNull(
+        Panel.Queue.takeIf { hasQueue }, Panel.Library.takeIf { ready != null }, Panel.Search.takeIf { music.installed && !demo },
+    )
+    // null until the driver picks a tab: the first tab then, so a queue that arrives is shown
+    var chosen by rememberSaveable { mutableStateOf<Panel?>(null) }
+    val panel = chosen.takeIf { it in tabs } ?: tabs.firstOrNull()
+    // after a choice the player starts it: show it arriving in Up next, when there is one, rather than a list that did nothing
+    fun started() { chosen = if (hasQueue) Panel.Queue else chosen }
+    Box(Modifier.fillMaxSize()) {      // one node: placed absolutely on the canvas
+        PanelHeader(tabs, panel) { chosen = it }
+        when (panel) {
+            null -> Txt(noQueueLine(st.value?.app), 21, 26, p.dim, Modifier.at(718, 150).width(406.dp), weight = FontWeight.Normal, maxLines = 2)
+            Panel.Queue, Panel.Controls -> Queue(media, st, counter = tabs.size < 3)        // three tabs leave no room for "1-8 of 50"
+            Panel.Library -> LibraryList(ready?.rows.orEmpty()) { id -> library?.play(id); started() }
+            Panel.Search -> SearchPane(recent) { q ->
+                // YouTube Music already playing takes the search quietly; else through its library connection when it accepted us;
+                // else its own search screen, which comes to the front
+                val sent = st.value?.pkg == YTM && media.playSearch(q)
+                if (!sent) searchYtm(q, music, ready != null)
+                started()
+            }
         }
     }
 }
+
+/** The right card's tabs, or its one heading when there is a single panel or none. */
+@Composable
+private fun PanelHeader(tabs: List<Panel>, panel: Panel?, onPick: (Panel) -> Unit) {
+    val p = LocalPalette.current
+    if (tabs.size > 1) TabPills(718, 92, tabs, panel ?: tabs[0], { it.label }, h = 40, onSelect = onPick)
+    else Txt(tabs.firstOrNull()?.label ?: "Up next", 26, 29, p.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
+}
+
+/** What the right card says when the player shares no queue and there is no library or search to show instead (night M14). */
+internal fun noQueueLine(app: String?): String = "${app ?: "This player"} doesn't share what's next"
 
 /**
  * A search for YouTube Music that is not playing: through the library connection when it accepted us (a refusal hands it on),
@@ -422,20 +490,7 @@ private fun SearchPane(history: RecentSearches, onSearch: (String) -> Unit) {
         }
         PillBtn(718, 214, 406, "Play in YouTube Music", { go(query) }, ic = Ic.Play, primary = true, enabled = query.isNotBlank())
         Txt("While driving, say \u201CHey Meg, play \u2026\u201D", 18, 22, p.dim, Modifier.at(718, 284).width(406.dp), weight = FontWeight.Normal)
-        if (recent.isNotEmpty()) Txt("Recent", 18, 22, p.dim, Modifier.at(728, 330), weight = FontWeight.SemiBold)
-        recent.forEachIndexed { i, q ->
-            Box(Modifier.at(708, 360 + i * 64).size(426.dp, 64.dp)) {
-                Box(Modifier.size(362.dp, 64.dp).tap { go(q) }) {
-                    Icon(Ic.Play, 22, p.sky, Modifier.at(12, 21))
-                    Txt(q, 22, 26, p.text, Modifier.at(54, 19).width(300.dp), weight = FontWeight.SemiBold)
-                }
-                // the cross takes this one off the list, for good (it is kept across restarts)
-                Box(Modifier.at(362, 0).size(64.dp, 64.dp).tap { history.remove(q) }, contentAlignment = Alignment.Center) {
-                    Icon(Ic.Close, 20, p.dim)
-                }
-                if (i < recent.size - 1) Box(Modifier.at(0, 63).size(426.dp, 1.dp).background(p.hairSoft))
-            }
-        }
+        RecentRows("Recent", recent, 330, recent.size, ::go, history::remove)
     }
 }
 

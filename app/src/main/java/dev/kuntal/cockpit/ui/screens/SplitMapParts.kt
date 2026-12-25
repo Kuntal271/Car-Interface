@@ -172,12 +172,15 @@ private const val SPIN_SWEEP = 270f
  * moves (a driver must not type): the keyboard goes away, recent places stay one tap away, and Meg can be asked instead ([askDestination]).
  */
 @Composable
-fun SearchPanel(nav: Navigator, fix: GeoFix?, askDestination: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun SearchPanel(
+    nav: Navigator, fix: GeoFix?, askDestination: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, startSetting: SavedKind? = null,
+) {
     val search by nav.search.collectAsStateWithLifecycle()
     val recents by nav.recents.collectAsStateWithLifecycle()
     val saved by nav.saved.collectAsStateWithLifecycle()
     // Choosing a place for Home or Work: a row then saves it instead of driving to it
-    var setting by rememberSaveable { mutableStateOf<SavedKind?>(null) }
+    // [startSetting]: opened by Home's "Go home" with no Home saved, so a tapped place is saved as Home (it used to start a drive)
+    var setting by rememberSaveable { mutableStateOf(startSetting) }
     var query by rememberSaveable { mutableStateOf(search.query) }
     // A search started elsewhere (Meg, a retry) takes over the field, so its results show: a half-typed word left there would hide
     // them (results only show for the words in the field). The driver's own search is already the field's words and changes nothing.
@@ -310,7 +313,7 @@ private fun SettingBanner(kind: SavedKind, has: Boolean, remove: () -> Unit, her
     val buttons = if (has) 3 else 2
     val textW = CARD_W - 40 - buttons * (BANNER_BTN_W + 12)
     Txt(
-        why ?: "Tap a place below, or Here", 19, 24, if (why != null) p.warn else p.text,
+        why ?: if (has) "Tap a place below, or Here" else "${kind.label} isn't saved yet: tap a place, or Here", 19, 24, if (why != null) p.warn else p.text,
         Modifier.at(28, SAVED_Y + 4).width(textW.dp), weight = FontWeight.SemiBold, maxLines = 2,
     )
     var x = CARD_W - 20 - BANNER_BTN_W

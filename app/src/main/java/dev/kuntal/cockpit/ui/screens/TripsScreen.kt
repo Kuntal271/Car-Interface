@@ -209,7 +209,7 @@ fun TripsScreen(
         TabPills(40, LIST_TOP, TripFilter.entries, filter, { it.label }, h = 44) { filter = it; sel = 0; armedId = null }
         totals?.let { TotalsStrip(it, u) }
         val listY = if (totals != null) LIST_TOP + TABS_H + STRIP_H else LIST_TOP + TABS_H
-        if (data.demo) DemoMark(110, 86)
+        if (data.demo) DemoMark(130, 86)
 
         // Trip A (real: the OBD trip counters) and Trip B (the recorded trips since the last fill-up in the fuel log)
         TripA(state, u, onNotice)

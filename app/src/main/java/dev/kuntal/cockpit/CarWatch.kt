@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import dev.kuntal.cockpit.data.AlertKind
 import dev.kuntal.cockpit.data.CarAlerts
 import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.DriveReminder
@@ -22,6 +23,7 @@ import dev.kuntal.cockpit.voice.core.MegCommand
 import dev.kuntal.cockpit.voice.core.Question
 import dev.kuntal.cockpit.voice.core.RoutineReplies
 import dev.kuntal.cockpit.voice.core.ServiceReplies
+import dev.kuntal.cockpit.voice.core.ServiceStages
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +36,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -178,9 +179,10 @@ class CarWatch(
 
     private suspend fun alerts() {
         delay(MainActivity.MEG_START_DELAY_MS + FIRST_ALERT_AFTER_MS)
-        if (on && ReminderDay(ctx).firstToday(LocalDate.now())) {
-            ticker.service(ServiceReplies(Lang.En).reminder(MegCar.service(feed.data, feed.odoKm)), elapsed(), on)
-        }
+        val told = ServiceTold(ctx)
+        val service = ServiceStages.next(MegCar.service(feed.data, feed.odoKm), told.load())
+        if (service.news.isEmpty()) told.save(service.told)            // forget what a new record settled
+        ticker.service(ServiceReplies(Lang.En).reminder(service.news), elapsed(), on) { told.save(service.told) }
         var kmpl: Double? = null
         var kmplAt = Long.MIN_VALUE / 2
         while (true) {
@@ -189,7 +191,8 @@ class CarWatch(
             feed.settings.let { alerts.temp = it.tempUnit; alerts.dist = it.speedUnit }       // Settings > Units
             // nobody runs the source (the simulator with no screen): nothing to read, and the queue waits
             // held over a turn, ours or Google Maps' (TurnNear), as the reminders are; said once it is done
-            val free = { voice.free && !alertHold.holds(t, feed.turnNear, feed.speedKmh) }
+            // "stop now" waits for a call and for Meg, never for a turn (night review C5)
+            val free = { k: AlertKind -> voice.free && (k == AlertKind.EngineStop || !alertHold.holds(t, feed.turnNear, feed.speedKmh)) }
             feed.state?.let { s -> ticker.tick(s, t, kmpl, on, free)?.let { voice.alert(it.title, it.says) } }
             delay(TICK_MS)
         }
@@ -206,7 +209,7 @@ class CarWatch(
             val justStarted = running && now - runningSince < START_WINDOW_MS
             if (feed.settings.megRoutines && justStarted && voice.free) {
                 val log = withContext(io) { voice.navLog() }
-                if (log != null) offer(offered, if (feed.settings.demoData) log + demoLog(now, ZoneId.systemDefault()) else log, now)
+                if (log != null) offer(offered, if (feed.settings.madeUpCar) log + demoLog(now, ZoneId.systemDefault()) else log, now)
             }
             delay(CHECK_MS)
         }

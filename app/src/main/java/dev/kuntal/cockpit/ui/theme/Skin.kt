@@ -22,15 +22,23 @@ class Skin(
     val wide: Boolean = false,                           // its letters are wide: long titles beside a picture are set smaller
     @RawRes val icons: Int? = null,                      // its own icon family, filled shapes on a 24 grid
     val art: SkinArt? = null,                            // its drawings
+    val scene: SceneArt? = null,                         // a picture that fills Home, in place of its cards
     val night: (() -> Palette)? = null,                  // the look after dark, for one that is light by day; null = its own colours, dimmed
-)
+    val scenery: Float = if (scene != null) .2f else .4f,          // how strong its picture stands behind the other screens; labels lie on it
+) {
+    /** Something is drawn behind every screen, out to the display's edges: the status bar and the dock lie on it and have no ground of their own. */
+    val behind: Boolean get() = backdrop != null || art != null || scene != null
+
+    /** The drawings that fill the screen the moment the look is put on: they are ready before its colours change. */
+    internal val first: List<Int> get() = scene?.let { listOfNotNull(it.back, it.fore, art?.scenery?.border) }
+        ?: art?.let { listOfNotNull(it.scenery.scene, it.scenery.tone, it.scenery.border) }.orEmpty()
+}
 
 /** A look's drawings, as resource ids. The sources are in art/<theme>; what each one is for is in docs/DESIGN.md. */
 @Immutable
 class SkinArt(
     @DrawableRes val emblem: Int, val figures: Figures, val boot: Boot, val gauge: Gauge, val scenery: Scenery,
     val badges: Badges, val companion: Companion,
-    val home: SceneArt? = null,          // a picture that fills Home, in place of its cards
 ) {
     /** The main figure (Home), a second, wilder picture (Media) and a quiet one (standby); [framed]: standby has its own edge all round. */
     @Immutable class Figures(val hero: Int, val wide: Int, val standby: Int, val framed: Boolean = false)

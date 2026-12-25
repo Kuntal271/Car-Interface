@@ -19,9 +19,9 @@ object ContactMatch {
         match(spoken, contacts) { it }.ifEmpty { match(spoken, contacts, HinglishScript::toLatin) }
 
     private fun match(spoken: String, contacts: List<Contact>, written: (String) -> String): List<Contact> {
-        val q = tokens(written(spoken))
+        val q = words(written(spoken))
         if (q.isEmpty()) return emptyList()
-        val scored = contacts.filter { it.numbers.isNotEmpty() }.map { it to score(q, tokens(written(it.name))) }.filter { it.second > 0 }
+        val scored = contacts.filter { it.numbers.isNotEmpty() }.map { it to rate(q, words(written(it.name))) }.filter { it.second > 0 }
         val best = scored.maxOfOrNull { it.second } ?: return emptyList()
         // Only true duplicates collapse (the same entry synced twice: same name, same numbers). Two Rahuls with different numbers were
         // merged into one, so Meg called whichever came first instead of asking which.
@@ -32,9 +32,18 @@ object ContactMatch {
 
     /** Whether [spoken] names [c] for sure (the full name, its first name, or its words): a near miss of a letter is not sure. */
     fun sure(spoken: String, c: Contact): Boolean =
-        score(tokens(spoken), tokens(c.name)) >= SURE || score(tokens(HinglishScript.toLatin(spoken)), tokens(HinglishScript.toLatin(c.name))) >= SURE
+        rate(words(spoken), words(c.name)) >= SURE || rate(words(HinglishScript.toLatin(spoken)), words(HinglishScript.toLatin(c.name))) >= SURE
 
     private const val SURE = 70
+
+    /**
+     * Honorifics count for nothing beside a name ("Sharma ji"), but someone saved as just "Bhai" or "Uncle" has no other name: words
+     * that are all honorifics are looked for in the names as they are written.
+     */
+    private fun rate(said: List<String>, saved: List<String>): Int {
+        val q = said.filter { it !in FILLER }
+        return if (q.isEmpty()) score(said, saved) else score(q, saved.filter { it !in FILLER })
+    }
 
     private fun score(q: List<String>, name: List<String>): Int {
         if (name.isEmpty()) return 0
@@ -53,8 +62,10 @@ object ContactMatch {
 
     private fun vowels(s: String) = s.replace("aa", "a").replace("ee", "i").replace("oo", "u")
 
-    private fun tokens(s: String) =
-        s.lowercase().replace(NOT_WORD, " ").split(' ').filter { it.isNotBlank() && it !in FILLER }.map { RELATIONS[it] ?: it }
+    private fun words(s: String) =
+        s.lowercase().replace(EMOJI_JOINTS, "").replace(NOT_WORD, " ").split(' ').filter { it.isNotBlank() }.map { RELATIONS[it] ?: it }
+    /** What stays of a heart once its picture is gone: a mark, so it stood in the name as a word ("❤️ Mummy" lost to "Mummy Office"). */
+    private val EMOJI_JOINTS = Regex("[\\uFE0E\\uFE0F\\u200D\\u20E3]")
     private const val MIN_FUZZY = 4                                    // shorter names differ by one letter too often (Ravi/Rani)
     private val NOT_WORD = Regex("[^\\p{L}\\p{M}\\p{N} ]")         // p{M}: Devanagari vowel signs stay inside the word
     /** Honorifics, and the "wala" of an answer ("Shah wala" for Aarav Shah). */

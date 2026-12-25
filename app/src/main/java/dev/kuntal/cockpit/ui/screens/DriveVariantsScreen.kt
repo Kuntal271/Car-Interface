@@ -1,5 +1,9 @@
 package dev.kuntal.cockpit.ui.screens
 
+import dev.kuntal.cockpit.ui.components.PillBtn
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
@@ -127,7 +131,16 @@ fun DriveHost(state: State<VehicleUiState>, view: DriveVariant, onView: (DriveVa
         }) { _, d -> dx += d }
     }) {
         when (view) {
-            DriveVariant.Cluster -> { DriveScreen(state); Box(Modifier.at(652, 100).size(492.dp, 262.dp).tap { onView(DriveVariant.Boost) }) }
+            DriveVariant.Cluster -> {
+                DriveScreen(state)
+                // the ways to the other faces, seen (C29): the Boost card says it opens, and a Cruise key in the tach's free corner
+                Box(
+                    Modifier.at(652, 100).size(492.dp, 262.dp).tap { onView(DriveVariant.Boost) }
+                        .semantics { role = androidx.compose.ui.semantics.Role.Button; contentDescription = "Open Boost" },
+                )
+                Txt("Boost \u203A", 21, 25, LocalPalette.current.cyan, Modifier.at(BOOST_OPEN_X, 121).width(120.dp), align = TextAlign.End)
+                PillBtn(48, 632, 150, "Cruise", { onView(DriveVariant.Cruise) }, h = 56, ic = Ic.Gauge, size = 19)
+            }
             DriveVariant.Boost -> DriveBoostScreen(state, extras, onView)
             DriveVariant.Cruise -> DriveCruiseScreen(state, extras, onView)
         }
@@ -135,6 +148,7 @@ fun DriveHost(state: State<VehicleUiState>, view: DriveVariant, onView: (DriveVa
 }
 
 private const val PAUSE_MS = 3_000L
+private const val BOOST_OPEN_X = 1144 - 24 - 120     // the Boost card's top right
 
 @Composable
 private fun Tabs(view: DriveVariant, onView: (DriveVariant) -> Unit) = TabPills(24, 78, DriveVariant.entries, view, { it.label }) { onView(it) }

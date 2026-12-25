@@ -152,6 +152,7 @@ class MegDailyTest {
         /** YouTube Music is the player and takes a search through its session. */
         var takesSearch = false
         override fun playSearch(query: String, pkg: String): Boolean { if (takesSearch) did += "search $query"; return takesSearch }
+        override val songs = dev.kuntal.cockpit.data.RecentSearches()
         override val onSplit get() = shown == "split"
         override val navigator: MegNavigator? get() = map
         /** The car's readings; null: no OBD adapter connected. */
@@ -501,6 +502,12 @@ class MegDailyTest {
         assertEquals("Playing Kesariya on YouTube Music.", say("play kesariya"))
         assertTrue(started.isEmpty())
         assertEquals("media", h.shown)
+    }
+
+    @Test fun aSongSheHandsOverJoinsMediasRecentSearches() {      // night M7
+        h.takesSearch = true
+        say("play kesariya")
+        assertTrue("${h.songs.items.value}", h.songs.items.value.any { "kesariya" in it.lowercase() })
     }
 
     @Test fun behindAnotherAppAQuietSongLeavesThatAppInFront() {

@@ -97,6 +97,23 @@ class ScreenControlPageTest {
         assertFalse("no Android 13 note on Android 11", "Greyed out?" in text)
     }
 
+    /** Night round M15, M37: the page says what goes online, in its own space, overlapping nothing; the chat names the model's maker. */
+    @Test fun thePageSaysWhatIsSentAndOverlapsNothing() {
+        ScreenServiceFake.declare(app); ScreenServiceFake.switchOn(app)
+        open()
+        assertTrue(text.toString(), dev.kuntal.cockpit.ui.screens.SCREEN_ON in text)
+        assertTrue(text.toString(), text.any { it.startsWith("She sends the words on that screen") })
+        val nodes = textNodes(m!!.activity.window.decorView).distinctBy { it.first }
+        val sent = nodes.first { it.first.startsWith("She sends") }.second.boundsInRoot
+        val clash = nodes.filter { it.first != dev.kuntal.cockpit.ui.screens.SENT && it.second.boundsInRoot.overlaps(sent) }.map { it.first }
+        assertEquals("overlapping the sent line", emptyList<String>(), clash)
+        assertTrue("the page's card holds it", sent.bottom <= m!!.activity.window.decorView.height)
+        store.update { it.copy(screenControl = false) }; m!!.idle(MonkeyHarness.SETTLE_MS)
+        assertTrue(text.toString(), dev.kuntal.cockpit.ui.screens.SCREEN_OFF in text)
+        assertTrue("the maker matches the model", dev.kuntal.cockpit.voice.core.MegBrain.MODEL.startsWith(
+            dev.kuntal.cockpit.voice.core.MegBrain.MODEL_MAKER.lowercase() + "/"))
+    }
+
     @Test fun serviceOnSaysSo() {
         ScreenServiceFake.declare(app); ScreenServiceFake.switchOn(app)
         open()

@@ -59,8 +59,8 @@ internal object Correction {
         val m = rx.findAll(s).lastOrNull() ?: return null
         val before = s.substring(0, m.range.first)
         val after = s.substring(m.range.last + 1).trim()
-        // "house no 5": a number, not a change of mind
-        if (!sure && (before.substringAfterLast(' ') in NUMBERED || after.first().isDigit())) return null
+        // "house no 5", "block no c": a number, not a change of mind; "outer ring road no hosur road" and "MG road sorry ..." are one
+        if (!sure && m.value.trim() == "no" && numbered(before, after)) return null
         val first = parse(before)?.takeIf { it is MegCommand.Navigate || it is MegCommand.Call || it is MegCommand.PlayMusic } ?: return null
         val name = after.removePrefix("to ").removePrefix("the ").trim()
         return when {
@@ -73,6 +73,11 @@ internal object Correction {
         }
     }
 
+    private fun numbered(before: String, after: String): Boolean =
+        after.first().isDigit() || before.substringAfterLast(' ') in NUMBERED && NUMBER_NEXT.containsMatchIn(after)
+
+    private val NUMBER_NEXT = Regex("^(?:[a-z]|[a-z]?\\d\\w*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|" +
+        "ek|do|teen|char|chaar|paanch)(?: |$)")
     private val LEAD = Regex("^(?:nahi nahi|no no|no wait|wait no|nahi|nahin|no|नहीं) (.+)$")
     private val STRONG = Regex(" (?:oh )?(?:no wait|wait no|no no|nahi nahi|i mean|i meant|actually no)(?= )")
     private val WEAK = Regex(" (?:sorry|no|nahi|nahin|actually)(?= )")
@@ -96,20 +101,32 @@ internal object Answers {
     fun turnsDown(q: Question, a: MegCommand?, text: String): Boolean =
         a == MegCommand.Cancel || a == MegCommand.No || (q !is Question.WriteMessage && no(LocalGrammar.normalize(text)))
 
-    /** "No, the second one", "I said Rahul Verma"; "not the first one" when that leaves only one. */
-    fun corrected(q: Question.PickContact, text: String): Contact? {
+    /**
+     * Which of [n] options was meant, said another way than its place or its name: "no, the second one", "I said Rahul Verma", "the last
+     * one"; "the other one" and "not Sharma" when that leaves only one. [find] looks a name up among the options.
+     */
+    fun choice(n: Int, text: String, find: (String) -> Int?): Int? {
         val s = LocalGrammar.normalize(text)
-        fun index(of: String?) = of?.let { (LocalGrammar.parseAnswer(it) as? MegCommand.Pick)?.index }
-        index(notThis(s))?.let { i -> return q.contacts.filterIndexed { n, _ -> n != i }.singleOrNull() }
-        val said = insteadOf(s)?.takeIf { it != s } ?: return null
-        return index(said)?.let { q.contacts.getOrNull(it) } ?: ContactMatch.match(said, q.contacts).singleOrNull()
+        val said = insteadOf(s) ?: s
+        fun index(of: String) = (LocalGrammar.parseAnswer(of) as? MegCommand.Pick)?.index?.takeIf { it < n } ?: find(of)
+        val not = notThis(said)
+        return when {
+            said in OTHER -> 1.takeIf { n == 2 }
+            said in LAST -> n - 1
+            not != null -> index(not)?.let { i -> (0 until n).singleOrNull { it != i } }
+            said != s -> index(said)
+            else -> null
+        }
     }
 
+    /** [text] without the "actually", "neither" or "no" in front of a command of its own ("actually call Mom"); null when none is. */
+    fun afterLead(text: String): String? = LocalGrammar.normalize(text).let { s -> s.replace(LEAD_IN, "").takeIf { it != s && it.isNotEmpty() } }
+
     /** "Yes do it", "haan kar do na": a yes, and nothing after it that takes it back ("yes stop", "okay wait"). */
-    fun yes(s: String): Boolean = s.split(' ').let { w -> w.first() in YES_FIRST && w.all { it in YES_REST } }
+    fun yes(s: String): Boolean = s in YES || s.split(' ').let { w -> w.first() in YES_FIRST && w.all { it in YES_REST } }
 
     /** "No, the second one", "I said Rahul Verma": the part that answers; null when nothing stands in front of it. */
-    private fun insteadOf(s: String): String? = INSTEAD.matchEntire(s)?.groupValues?.get(1)
+    fun insteadOf(s: String): String? = INSTEAD.matchEntire(s)?.groupValues?.get(1)
 
     /** "Not the first one": which one it is not. */
     private fun notThis(s: String): String? = NOT_THIS.matchEntire(s)?.groupValues?.get(1)
@@ -125,16 +142,24 @@ internal object Answers {
         "not", "not now", "not today", "not really", "never", "later", "maybe later", "baad mein", "abhi nahi", "nahi chahiye", "kahin nahi",
         "kisi ko nahi", "bas",
         "sorry", "nothing", "nowhere", "no one", "nobody", "none", "none of them", "neither", "koi nahi", "don t do it", "dont do it", "mat karna",
+        "wrong", "that s wrong", "wrong one", "wrong person",
+        "galat", "galat hai", "not him", "not her", "not that one", "woh nahi", "wo nahi",
     )
     private val NO_FIRST = setOf("no", "nope", "nah", "nahi", "nahin", "नहीं")
     private val NO_REST = NO_FIRST + setOf(
         "thanks", "thank", "you", "don", "t", "dont", "do", "not", "it", "that", "mat", "karo", "karna", "chahiye", "need", "leave", "now", "bas", "way",
         "please", "ji", "मत", "करो",
     )
-    private val YES_FIRST = setOf("yes", "yeah", "yep", "yup", "sure", "haan", "han", "haa", "haanji", "ji", "हाँ", "हां", "जी")
+    private val YES_FIRST = setOf("yes", "yeah", "yep", "yup", "sure", "haan", "han", "haa", "haanji", "ji", "correct", "right", "exactly",
+        "wahi", "हाँ", "हां", "जी")
     private val YES_REST = YES_FIRST + setOf(
-        "do", "it", "that", "karo", "kar", "please", "go", "ahead", "bilkul", "theek", "thik", "hai", "ok", "okay", "right", "correct", "करो", "कर", "दो",
+        "do", "it", "that", "karo", "kar", "please", "go", "ahead", "bilkul", "theek", "thik", "hai", "ok", "okay", "right", "correct",
+        "call", "him", "her", "wala", "wali", "करो", "कर", "दो",
     )
+    private val YES = setOf("that s right", "that s correct", "that s him", "that s her", "that s the one", "sahi hai", "sahi", "यही", "वही")
+    private val OTHER = setOf("the other one", "other one", "the other", "other", "the other guy", "doosra wala", "dusra wala", "doosre wala")
+    private val LAST = setOf("the last one", "last one", "the last", "last", "aakhri", "aakhri wala", "aakhri wali", "akhri wala", "last wala")
+    private val LEAD_IN = Regex("^(?:(?:no|nahi|nahin|neither|actually|arre|instead) )+")
     private val INSTEAD = Regex("^(?:(?:no|nahi|nahin|not that)(?: no| nahi)? )?(?:(?:i said|i meant|i mean|maine kaha|mera matlab) )?(.+)$")
     private val NOT_THIS = Regex("^not (?:the )?(.+?)(?: one)?$")
 }
@@ -161,7 +186,7 @@ internal object SpokenNames {
     fun manner(place: String): Boolean = place.split(' ').all { it in MANNER }
 
     /** Things people set or drive with a verb that also plays a song: "alarm lagao", "gaadi dheere chalao". She has no alarms: the chat says so. */
-    fun notASong(q: String): Boolean = q.split(' ').any { it in NOT_SONGS } || elsewhere(q)
+    fun notASong(q: String): Boolean = q.split(' ').any { it in NOT_SONGS } || elsewhere(q) || MorePhrases.another(q)
 
     /** "Play Arijit on Spotify": another music app, which she cannot search. */
     fun elsewhere(s: String): Boolean = ELSEWHERE.containsMatchIn(s)

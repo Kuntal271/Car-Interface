@@ -55,11 +55,13 @@ object ClosePhrases {
         val w = WordRule.of(glued) ?: return null
         if (BACK.first(w) != null) return MegCommand.Close(CloseWhat.Back)
         val sure = w.any { it in CLOSE } || (w.any { it in OUT } && w.any { it in GOING })
-        if (!sure && w.none { it in MAYBE }) return null
+        // "shape off you chalao" (a recogniser's "of"): a song played, not an app closed
+        if (!sure && (w.none { it in MAYBE } || PLAYED.containsMatchIn(glued))) return null
         val what = w.filter { it !in CLOSE && it !in MAYBE && it !in BESIDE && it !in OUT }
         return if (what.isEmpty()) bare(w) else both(what, sure) ?: of(what, exact = !sure)
     }
 
+    private val PLAYED = Regex(" (?:chalao|chala do|bajao|baja do|lagao|laga do|sunao|suna do)$")
     private val GOING = WordRule.words("get come aao niklo nikalo nikal jao")
     private val SPLIT_NAMES = Regex("\\b(whats|you|face|insta|spot|net) (app|tube|book|gram|ify|flix)\\b")
     private val COULD_YOU = Regex("^(?:could|can|would) you ")

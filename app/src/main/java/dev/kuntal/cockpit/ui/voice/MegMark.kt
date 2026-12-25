@@ -18,11 +18,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.Palette
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.fitted
+import dev.kuntal.cockpit.ui.theme.pictureLight
 import dev.kuntal.cockpit.ui.theme.rememberDrawing
 import dev.kuntal.cockpit.voice.core.MegLook
 import kotlin.math.PI
@@ -70,6 +72,8 @@ fun MegMark(motion: MegMotion, modifier: Modifier = Modifier) {
 /** Her mark in a look with a cast: the creature she is there, who listens, thinks or talks, and bobs a little with the voice. */
 @Composable
 private fun CompanionMark(who: SkinArt.Companion, motion: MegMotion, modifier: Modifier = Modifier) {
+    var px by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val light = pictureLight()
     val pose = rememberDrawing(
         when (motion.look) {
             MegLook.Idle -> who.idle
@@ -77,17 +81,18 @@ private fun CompanionMark(who: SkinArt.Companion, motion: MegMotion, modifier: M
             MegLook.Thinking -> who.think
             MegLook.Speaking, MegLook.Alert -> who.talk
         },
+        (px * who.scale).toInt(),
     )
     // the last pose stays until the next one is decoded: she used to blink out at every change of pose (night review L9, L15, L27)
     var held by androidx.compose.runtime.remember(who) { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     androidx.compose.runtime.SideEffect { if (pose != null) held = pose }
     val still = dev.kuntal.cockpit.ui.theme.LocalSettings.current.motion == dev.kuntal.cockpit.data.MotionMode.Reduced
-    androidx.compose.foundation.Canvas(modifier.graphicsLayer()) {
+    androidx.compose.foundation.Canvas(modifier.onSizeChanged { px = maxOf(it.width, it.height) }.graphicsLayer()) {
         val e = if (still) 0f else motion.energy.floatValue
         val (rock, swell) = companionMove(motion.look, motion.time.floatValue, still)
         val shown = pose ?: held
         translate(top = -size.height * BOB * e) {
-            rotate(rock, Offset(size.width / 2, size.height)) { scale(who.scale + BOB * e + swell) { shown?.let { fitted(it) } } }
+            rotate(rock, Offset(size.width / 2, size.height)) { scale(who.scale + BOB * e + swell) { shown?.let { fitted(it, light = light) } } }
         }
     }
 }

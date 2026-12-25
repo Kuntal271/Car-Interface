@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,6 +33,7 @@ import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.minHit
 import dev.kuntal.cockpit.ui.components.Para
 import dev.kuntal.cockpit.ui.components.Txt
+import dev.kuntal.cockpit.ui.components.TabPills
 import dev.kuntal.cockpit.ui.components.TxtR
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
@@ -51,7 +51,8 @@ import java.util.Locale
 
 private val DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
 private const val ROW_Y = 286
-private const val ROW_H = 72
+private const val ROW_H = 88
+private const val PAD = 8          // a row's words and button below its top
 
 /** Diagnostics' Service tile: how many items are due or close, and the first of them. A button, like the Faults tile. */
 @Composable
@@ -93,21 +94,37 @@ internal fun ServicePanel(
     val p = LocalPalette.current
     var armed by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<String?>(null) }
+    var tab by remember { mutableStateOf(firstTab(rows)) }
     Box {
         Txt(heading, 26, 29, p.text, Modifier.at(424, 232), CockpitFonts.Condensed, FontWeight.SemiBold)
-        if (rows.any { it.demo }) DemoMark(540, 230, "Demo records")
+        if (rows.any { it.demo }) DemoMark(424, 666, "Demo records")          // under the rows: Lite's longer heading ran into it
         val open = rows.firstOrNull { it.line.item == editing }
         if (open != null) {
             DateEditor(open, zone, today, onSave = { d -> onDate(open.line.item, d); editing = null }, onCancel = { editing = null })
             return@Box
         }
-        rows.forEachIndexed { i, r ->
+        TabPills(706, 224, ServiceTab.entries, tab, { it.label }) { tab = it; armed = null }
+        val shown = rows.filter { it.line.item in tab.items }
+        shown.forEachIndexed { i, r ->
+            if (i > 0) Box(Modifier.at(424, ROW_Y + ROW_H * i - 2).size(696.dp, 1.dp).key(fill = p.hairSoft))
             ServiceRowView(r, ROW_Y + ROW_H * i, zone, armed == r.line.item, onEdit = { editing = r.line.item; armed = null }) {
                 if (armed == r.line.item) { onMark(r.line.item); armed = null } else armed = r.line.item
             }
         }
         Txt("Tap an item to set its date · or say “oil change done in October”", 19, 23, p.dim, Modifier.at(424, 727))
     }
+}
+
+/** The items on two pages of four rows: eight did not fit the card. */
+private enum class ServiceTab(val label: String, val items: List<String>) {
+    Bonnet("Under the bonnet", ServiceItems.ENGINE), Papers("Papers and wheels", ServiceItems.PAPERS_AND_WHEELS)
+}
+
+/** The page with the most urgent item: the tile that opened the panel names it. */
+private fun firstTab(rows: List<ServiceRow>): ServiceTab {
+    val lines = rows.map { it.line }
+    val first = lines.firstOrNull { it.state == DueState.Due } ?: lines.firstOrNull { it.state == DueState.Soon }
+    return ServiceTab.entries.firstOrNull { first?.item in it.items } ?: ServiceTab.Bonnet
 }
 
 /**
@@ -177,14 +194,14 @@ private fun ServiceRowView(r: ServiceRow, y: Int, zone: ZoneId, armed: Boolean, 
     val tone = when (l.state) { DueState.Due -> p.warn; DueState.Soon -> p.cyan; else -> p.text }
     Box {
         Box(Modifier.at(414, y).size(556.dp, (ROW_H - 4).dp).tap(onEdit))           // the name, the dates and the value: set its date
-        Txt(ServiceItems.name(l.item), 22, 26, p.text, Modifier.at(424, y + 6), weight = FontWeight.SemiBold)
+        Txt(ServiceItems.name(l.item), 22, 26, p.text, Modifier.at(424, y + PAD + 6), weight = FontWeight.SemiBold)
         val value = left(l)
         val subW = if (value == Fmt.DASH) 500 else 330      // clear of the value on the right; a dash leaves room for the whole line
-        Txt(sub(r, zone), 18, 22, p.dim, Modifier.at(424, y + 36).width(subW.dp), weight = FontWeight.Normal)
+        Txt(sub(r, zone), 18, 22, if (l.byAge) p.warn else p.dim, Modifier.at(424, y + PAD + 36).width(subW.dp), weight = FontWeight.Normal)
         // no lone dash on the right: the line under the name already says why there is no figure
-        if (value != Fmt.DASH) TxtR(value, 30, 34, tone, 960, y + 14, 260, CockpitFonts.Condensed, FontWeight.Bold, tnum = true)
+        if (value != Fmt.DASH) TxtR(value, 30, 34, tone, 960, y + PAD + 14, 260, CockpitFonts.Condensed, FontWeight.Bold, tnum = true)
         // 56 to see, 76 to hit (tapped at a light): the hit box overflows evenly around the pill, which keeps its place
-        Box(Modifier.at(984, y + 6).size(136.dp, 56.dp).minHit().tap(onMark), contentAlignment = Alignment.Center) {
+        Box(Modifier.at(984, y + PAD + 6).size(136.dp, 56.dp).minHit().tap(onMark), contentAlignment = Alignment.Center) {
             Row(
                 Modifier.size(136.dp, 56.dp)
                     .key(fill = if (armed) p.accent else Color.Transparent, border = if (armed) Color.Transparent else p.hair).padding(horizontal = 12.dp),
@@ -194,14 +211,15 @@ private fun ServiceRowView(r: ServiceRow, y: Int, zone: ZoneId, armed: Boolean, 
                 Txt(if (armed) "Confirm" else "Done", 19, 23, if (armed) p.onAccent else p.text, weight = FontWeight.SemiBold)
             }
         }
-        if (y + ROW_H < ROW_Y + ROW_H * ServiceItems.ALL.size) Box(Modifier.at(424, y + ROW_H - 4).size(696.dp, 1.dp).height(1.dp).key(fill = p.hairSoft))
     }
 }
 
 /** "Done 14 Feb 2026 · every 10,000 km or 12 months": the date first, as it is the part that ends in "…" when the line is long. */
 private fun sub(r: ServiceRow, zone: ZoneId): String {
     val item = r.line.item
-    val every = listOfNotNull(ServiceItems.everyKm(item)?.let { "${Fmt.grouped(it)} km" }, ServiceItems.everyMonths(item)?.let { "$it months" })
+    if (r.line.byAge) return "Due by age if never changed. Check the manual."
+    val time = ServiceItems.everyMonths(item)?.let { if (it >= TEN_YEARS) "${it / YEAR} years" else "$it months" }
+    val every = listOfNotNull(ServiceItems.everyKm(item)?.let { "${Fmt.grouped(it)} km" }, time)
         .joinToString(" or ", prefix = "every ")
     // a paper set by the day it runs out says that day: the date the driver typed in, not one worked back from it
     r.untilMs?.let { return "Runs out " + DAY.format(Instant.ofEpochMilli(it).atZone(zone)) + " · renewed $every" }
@@ -223,3 +241,5 @@ private fun left(l: ServiceLine): String {
 }
 
 private const val KM_PER_DAY = 40
+private const val YEAR = 12
+private const val TEN_YEARS = 120

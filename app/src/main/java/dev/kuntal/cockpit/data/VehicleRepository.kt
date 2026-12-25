@@ -170,6 +170,8 @@ class VehicleHub(
     // when the trip being driven began (sample time), for how often it is written: -1 with none open
     private var openSinceTs = -1L
     @Volatile private var last: VehicleUiState? = null
+    // The adapter gone quiet while the car moved: a blip, not the end of the drive (night C3, C10)
+    private val blips = AdapterBlip()
 
     /**
      * How long the drive a restart cut short had run (the trip checkpoint, carried on), for the break reminder; null when none was.
@@ -229,15 +231,21 @@ class VehicleHub(
         val smp = s.sample
         if (s.link != Link.Off && s.resets(tripA)) checkpoint(s)       // the owner's reset survives a kill straight after it
         if (s.link == Link.Connected && smp != null) {
+            blips.answered(smp.speedKmh)
             driving(s, smp)
             // only when the owner asked for it (Settings key "record")
             if (settings.value.recordSessions) session?.accept(smp, sessionName) else session?.stop()
+        } else if (blips.holds(settings.value.source, s.link, recorder.open || carry != null, wallNow())) {
+            // The adapter went quiet with the car moving: one drive goes on when it answers again. What is open is written now.
+            if (s.link == Link.Lost) checkpoint(s)
+            session?.stop()
         } else {
+            blips.over()
             // The engine went off (the adapter stopped answering) or the source was switched: the drive is over. A carried part ends
             // with it only once this process drove on from it, or on a switch: right after a restart the first attempt to reach the
             // adapter often fails (it still holds the dead process's connection), and that is no reason to split the drive.
-            val over = s.link == Link.Lost || s.link == Link.Off
-            val carryEnds = s.link == Link.Off || (s.link == Link.Lost && carryJoined)
+            val over = s.link.gone()
+            val carryEnds = carryEnds(s.link, carryJoined)
             val ended = recorder.flush()?.let(::withCarry) ?: carry?.takeIf { carryEnds }
             ended?.let(::save)
             if (ended != null) { carry = null; carryJoined = false } else expireCarry()
@@ -356,3 +364,42 @@ class VehicleHub(
         const val CLOSED_KEEP_MS = 60_000L
     }
 }
+
+/**
+ * An adapter that stops answering while the car moves (its last speed at least [TripRecorder.MOVE_KMH]) is a blip for [BLIP_MS]:
+ * nothing is closed or saved, the parked spot is not moved, and the recorder goes on with the same trip when it answers again
+ * ([TripRecorder.AWAY_MS]). At a standstill the engine was switched off: the trip closes at once, as the unit may lose power
+ * seconds later. Link.Off (the source switched) and the GPS (it has its own tunnel allowance) close at once too, as does an unset
+ * clock, which cannot time the wait. Night C3, C10. Used under the hub's lock.
+ */
+class AdapterBlip {
+    private var movingKmh = 0.0
+    private var lostSinceMs = -1L
+
+    /** The adapter answered with [kmh]. */
+    fun answered(kmh: Double?) { movingKmh = kmh ?: 0.0; lostSinceMs = -1L }
+
+    /** The drive was closed: the next silence is judged afresh. */
+    fun over() { movingKmh = 0.0; lostSinceMs = -1L }
+
+    /** The adapter is silent ([link]) with a trip [open] at [now]: whether to wait for it rather than close the drive. */
+    fun holds(source: SourceKind, link: Link, open: Boolean, now: Long): Boolean {
+        val moving = open && movingKmh >= TripRecorder.MOVE_KMH && link != Link.Off
+        if (!adapter(source) || !moving || !WallClock.plausible(now)) return false
+        if (lostSinceMs < 0) lostSinceMs = now
+        return now - lostSinceMs < BLIP_MS
+    }
+
+    private fun adapter(source: SourceKind) = source == SourceKind.ObdTcp || source == SourceKind.ObdBluetooth
+
+    companion object {
+        /** How long an adapter gone quiet while the car moved is waited for before the drive is closed. */
+        const val BLIP_MS = TripRecorder.AWAY_MS
+    }
+}
+
+/** The adapter stopped answering, or the source was switched. */
+private fun Link.gone() = this == Link.Lost || this == Link.Off
+
+/** A carried part ends with a switch, or with the adapter lost once this process drove on from it ([joined]). */
+private fun carryEnds(link: Link, joined: Boolean) = link == Link.Off || (link == Link.Lost && joined)

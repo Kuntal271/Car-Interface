@@ -11,6 +11,7 @@ import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.monkey.MonkeyHarness
 import dev.kuntal.cockpit.source.VehicleService
+import dev.kuntal.cockpit.voice.core.ServiceItems
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -56,7 +57,8 @@ class DailyLiteTest : DailyBase() {
 
     /** No word on screen that only the car, the adapter or the simulator could be behind. */
     private fun HomeDriver.assertNothingFromTheCar(where: String) {
-        val bad = texts().filter { t -> CAR_WORDS.any { it.containsMatchIn(t) } }
+        // "Coolant change" is a job on the Service page, recorded by hand, not a reading
+        val bad = (texts() - ServiceItems.name(ServiceItems.COOLANT)).filter { t -> CAR_WORDS.any { it.containsMatchIn(t) } }
         assertEquals("$where names what this build does not have", emptyList<String>(), bad)
     }
 

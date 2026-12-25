@@ -99,7 +99,8 @@ class FileFuelLog(
 
 /** The owner's fills plus, with Demo data on, the invented ones. */
 class CompositeFuelLog(private val real: FuelLog, private val demo: FuelLog?) : FuelLog {
-    override fun all() = (real.all() + demo?.all().orEmpty()).sortedByDescending { it.atMs }
+    // the demo's two invented fills only while the owner has none: averaged with his own they were quoted as his (night C16)
+    override fun all() = real.all().ifEmpty { demo?.all().orEmpty() }.sortedByDescending { it.atMs }
     override fun add(f: FuelFill) = real.add(f)
     override fun delete(id: Long) { real.delete(id); demo?.delete(id) }
 }
@@ -119,14 +120,18 @@ data class FuelStats(
     val fills: Int,
     /** Where [kmPerL]'s kilometres came from: the odometers given with the fills, the recorded trips, or some of each. */
     val from: MileageFrom? = null,
+    /** Every figure here is from the demo's invented fills: said and shown as such. */
+    val demo: Boolean = false,
 ) {
     companion object {
         private const val MIN_KM = 20.0                // fewer and the figure is mostly rounding of the litres
         /** No petrol car does better: above it an odometer typo ("528,000" for "52,800") is behind the figure, not the car. */
         const val MAX_KM_PER_L = 100.0
 
-        fun of(fills: List<FuelFill>, trips: List<TripRecord>, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): FuelStats {
+        fun of(fills: List<FuelFill>, allTrips: List<TripRecord>, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): FuelStats {
             val f = fills.filter { it.litres.isFinite() && it.litres > 0 }.sortedBy { it.atMs }      // a 0 l fill made Infinity km/l
+            val demo = f.isNotEmpty() && f.all { it.demo }
+            val trips = drives(allTrips, demo)
             val inMonth = f.filter { sameMonth(it.atMs, nowMs, zone) }
             // A pair with no known distance (no odometer, no trip recorded between) says nothing about mileage: its litres counted
             // against the other pairs' kilometres and the mileage came out far too low.
@@ -150,6 +155,7 @@ data class FuelStats(
                 kmSinceLast = last?.let { l -> trips.filter { it.startMs >= l.atMs && it.startMs <= nowMs }.sumOf { it.distanceKm } },
                 fills = f.size,
                 from = from,
+                demo = demo,
             )
         }
 
@@ -161,6 +167,9 @@ data class FuelStats(
             odo(a, b)?.let { return it }
             return trips.filter { it.startMs >= a.atMs && it.startMs < b.atMs }.sumOf { it.distanceKm }
         }
+
+        /** The owner's own fills go with his own drives only, never the demo's invented trips; the demo's fills with the demo's. */
+        private fun drives(trips: List<TripRecord>, demo: Boolean) = if (demo) trips else trips.filter { !it.demo }
 
         /** Which kilometres the mileage pairs used: each pair's odometers when both fills have one, else its recorded trips. */
         private fun from(pairs: List<Pair<FuelFill, FuelFill>>): MileageFrom? {

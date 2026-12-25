@@ -128,7 +128,9 @@ class LocationFeed(ctx: Context) {
         if (gps) {
             gpsAt = l.elapsedRealtimeNanos
             gpsMps = l.speed.takeIf { l.hasSpeed() && it.isFinite() && it >= 0f }
-        } else if (lastGps != null && l.elapsedRealtimeNanos - lastGps < GPS_FRESH_NS) return   // GPS wins while fresh
+        } else if (lastGps != null && networkWaits(l.elapsedRealtimeNanos - lastGps, l.accuracy.takeIf { l.hasAccuracy() })) {
+            return
+        }
         // A speed that is not a number would slip past the typing lock (NaN is never "faster than"): no speed is the honest answer.
         val speed = l.speed.takeIf { l.hasSpeed() && it.isFinite() && it >= 0f }
         fixAt = l.elapsedRealtimeNanos
@@ -143,7 +145,17 @@ class LocationFeed(ctx: Context) {
 
     companion object {
         private const val INTERVAL_MS = 1_000L
+        /**
+         * Whether a network fix [sinceGpsNs] after the last GPS fix is dropped: always while the GPS is fresh, and a rough one (a cell
+         * tower's guess, over [GeoFix.ROUGH_M]) until the GPS has been silent [GPS_GONE_NS] (night review M2). One without an
+         * accuracy passes: nothing says it is rough.
+         */
+        internal fun networkWaits(sinceGpsNs: Long, accuracyM: Float?): Boolean =
+            sinceGpsNs < GPS_FRESH_NS || ((accuracyM ?: 0f) > GeoFix.ROUGH_M && sinceGpsNs < GPS_GONE_NS)
+
         private const val GPS_FRESH_NS = 10_000_000_000L
+        /** Silent this long, the GPS is gone (a basement, a dead receiver): then even a rough network fix is better than none. */
+        private const val GPS_GONE_NS = 120_000_000_000L
         private const val NANOS_PER_MS = 1_000_000L
         @Volatile private var shared: LocationFeed? = null
 

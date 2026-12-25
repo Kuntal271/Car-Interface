@@ -12,6 +12,8 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.SceneArt
+import dev.kuntal.cockpit.ui.theme.SceneLayout
 import dev.kuntal.cockpit.ui.theme.Skin
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.SkinShape
@@ -28,7 +30,7 @@ internal val FourColourPalette = Palette(
     warn = Color(0xFFFFD21F), onWarn = Color(0xFF1E1600),
     hair = Color(0x57 shl 24 or 0xFFF3D6), hairSoft = Color(0x2D shl 24 or 0xFFF3D6),
     fordMark = false,
-    skin = Skin("Four Colour", PanelShape, font = CockpitFonts.Paytone, wide = true, icons = R.raw.fc_icons, art = FourColourArt),
+    skin = Skin("Four Colour", PanelShape, font = CockpitFonts.Paytone, wide = true, icons = R.raw.fc_icons, art = FourColourArt, scene = FourColourScene),
 )
 
 private val FourColourArt get() = SkinArt(
@@ -44,6 +46,8 @@ private val FourColourArt get() = SkinArt(
     ),
     SkinArt.Companion(R.drawable.fc_meg_idle, R.drawable.fc_meg_listen, R.drawable.fc_meg_think, R.drawable.fc_meg_talk),
 )
+
+private val FourColourScene get() = SceneArt(SceneLayout.Leap, R.drawable.fc_back, R.drawable.fc_fore)
 
 /** Four Colour: comic panels cut a little out of square over solid black shadow, keys that lean into the page, bars of halftone dots that swell. */
 internal object PanelShape : SkinShape {
