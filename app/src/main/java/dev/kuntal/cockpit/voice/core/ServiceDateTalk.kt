@@ -64,7 +64,7 @@ object ServiceDateTalk {
         val day = resolve(cmd.on, today)?.takeIf { !it.isAfter(today) && !it.isBefore(today.minusYears(ServiceItems.earliestYears(cmd.item))) }
             ?: return Outcome.Say(t(ctx.lang,
                 "When was the $what? Say it like \"$what done in October\", or set the date on the Service screen.",
-                "$what kab hua? Aise boliye: \"$what October mein hua\", ya Service screen pe date set kariye."))
+                "$what kab hua? Aise boliye: \"$what October mein ho gaya\", ya Service screen pe date set kariye."))
         val next = ServiceItems.everyMonths(cmd.item)?.let { day.plusMonths(it.toLong()) }
         val km = ServiceItems.everyKm(cmd.item)?.let { String.format(Locale.US, "%,d", it) }
         val due = next?.let { n -> t(ctx.lang, " The next one is due by ${DATE.format(n)}", " Agla ${DATE.format(n)} tak") +
@@ -109,12 +109,12 @@ object ServiceDateTalk {
     /** "in October", "October mein", "on 5 October", "October 5", "5th October". */
     private fun onDay(w: List<String>): SaidDate? {
         val i = w.indices.firstOrNull { MONTH_NAMES[w[it]] != null } ?: return null
+        if (runsTill(w, i)) return SaidDate.Unreadable
         val day = listOfNotNull(w.getOrNull(i - 1), w.getOrNull(i + 1)).firstNotNullOfOrNull { it.toIntOrNull()?.takeIf { d -> d in 1..MAX_DAY } }
         // "5 March 2024", "March 5 2024", "March 2025": the year said is kept (it was dropped, and 2024 was stored as this year)
         val year = listOfNotNull(w.getOrNull(i + 1), w.getOrNull(i + 2)).firstNotNullOfOrNull(::year)
         return SaidDate.OnDay(MONTH_NAMES.getValue(w[i]), day, year)
     }
-
 
     /** How long it was renewed for: "for one year", "for 6 months", "ek saal ke liye", "saal bhar ka". */
     private val LENGTH = Regex(
@@ -133,7 +133,10 @@ object ServiceDateTalk {
     private val LAST = setOf("last", "pichhle", "pichle", "previous")
     private val AGO = setOf("ago", "back", "pehle", "pahle", "before", "earlier")
     /** Words that say a date was given, though it could not be read: then she asks, rather than store today. */
-    private val CUES = setOf("ago", "back", "pehle", "pahle", "last", "pichhle", "pichle", "on", "date", "earlier", "month", "week", "year")
+    private val CUES = setOf("ago", "back", "pehle", "pahle", "last", "pichhle", "pichle", "on", "date", "earlier", "month", "week", "year") +
+        // "Sunday ko karwaya": which Sunday is asked, never kept as today
+        listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday") +
+        listOf("som", "mangal", "budh", "guru", "shukra", "shani", "ravi", "it").flatMap { d -> listOf("var", "vaar", "war", "waar").map { d + it } }
     private val MONTH_NAMES: Map<String, Int> = listOf(
         listOf("january", "jan"), listOf("february", "feb"), listOf("march", "mar"), listOf("april", "apr"), listOf("may"),
         listOf("june", "jun"), listOf("july", "jul"), listOf("august", "aug"), listOf("september", "sep", "sept"), listOf("october", "oct"),
@@ -147,3 +150,12 @@ private const val LAST_YEAR = 2099
 
 /** "2024" in a service sentence: a year, when it has four digits and is a plausible one. */
 private fun year(w: String): Int? = w.takeIf { it.length == YEAR_DIGITS }?.toIntOrNull()?.takeIf { it in FIRST_YEAR..LAST_YEAR }
+
+private val TILL = setOf("till", "until", "upto", "valid")
+
+/** "Renewed till June", "valid up to 5 March", "June tak": the month at [i] is when it runs out, not when it was done. */
+private fun runsTill(w: List<String>, i: Int): Boolean {
+    val lead = w.take(i).dropLastWhile { it == "the" || it == "of" || it == "end" || it.toIntOrNull() != null }
+    val then = w.drop(i + 1).dropWhile { it.toIntOrNull() != null }
+    return lead.lastOrNull() in TILL || lead.takeLast(2) == listOf("up", "to") || then.firstOrNull() == "tak"
+}

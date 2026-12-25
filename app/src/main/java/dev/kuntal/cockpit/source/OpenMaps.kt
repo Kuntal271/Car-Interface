@@ -12,6 +12,7 @@ import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavPrompts
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Navigator
+import dev.kuntal.cockpit.data.RouteProgress
 import dev.kuntal.cockpit.data.RouteWords
 import dev.kuntal.cockpit.data.RouteRunning
 import dev.kuntal.cockpit.data.SavedWords
@@ -335,12 +336,14 @@ internal fun guideOf(state: NavState, arrival: ArrivalTime = ArrivalTime.ROUTER,
     val g = state as? NavState.Guiding ?: return null
     val p = g.progress
     val step = p?.next ?: g.route.steps.firstOrNull()
-    val instruction = step?.instruction?.takeIf { it.isNotBlank() } ?: "Head to ${g.route.to.name}"
+    // off the route the old turn no longer holds, for minutes when there is no signal: it is told as Google Maps tells it
+    val lost = g.rerouting || p != null && p.offM > RouteProgress.OFF_ROUTE_M
+    val instruction = if (lost) "Rerouting" else step?.instruction?.takeIf { it.isNotBlank() } ?: "Head to ${g.route.to.name}"
     val leftM = p?.leftM ?: g.route.lengthM
     val leftS = arrival.shown(p?.leftS ?: g.route.durationS, nowMs)
     return NavGuide(
         instruction = instruction,
-        distance = p?.let { RouteWords.distance(it.toNextM) },
+        distance = p?.takeIf { !lost }?.let { RouteWords.distance(it.toNextM) },
         eta = listOf(RouteWords.duration(leftS), RouteWords.distance(leftM)).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { null },
     )
 }

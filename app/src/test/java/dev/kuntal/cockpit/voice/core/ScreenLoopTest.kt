@@ -487,6 +487,34 @@ class ScreenLoopTest {
         assertTrue(ScreenTalk.happened(ScreenEnd(ScreenWhy.NO_KEY, "x")).contains("Nothing was done"))
     }
 
+    /** The driver heard nothing of the message already sent, and asked for it again. */
+    @Test
+    fun `a run broken off after a send says the message went`() {
+        fun ended(speed: () -> Double, last: StepChoice?): ScreenEnd {
+            val hands = whatsApp().on(sent, chats) { a, _ -> a == ScreenAct.Back }
+            val yes = ScriptDriver("yes")
+            val driver = object : ScreenDriver by yes { override fun speedKmh() = if (hands.acts.size >= 4) speed() else 0.0 }
+            val brain = ScriptBrain { c ->
+                when {
+                    hands.acts.size >= 4 -> last
+                    c.look == sent -> StepChoice.Act(ScreenAct.Back)
+                    else -> replyBrain().next(c.goal, c.look, c.picture, c.notes)
+                }
+            }
+            return loop(hands, brain, driver, ScreenPrefs(whileMoving = false)).run("reply to Rahul saying running late, then open Mom's chat")
+        }
+        val lost = ended({ 0.0 }, null)
+        val moving = ended({ 40.0 }, null)
+        assertEquals(listOf(ScreenWhy.UNREACHABLE, ScreenWhy.MOVING), listOf(lost.why, moving.why))
+        val others = listOf(ScreenWhy.OFF, ScreenWhy.NO_SPEED, ScreenWhy.BLOCKED).map { moving.copy(why = it) }
+        for (e in listOf(lost, moving) + others) {
+            assertEquals("went back", e.did.last())
+            for (line in listOf(ScreenTalk.happened(e), ScreenTalk.says(e, Lang.En), ScreenTalk.says(e, Lang.Hinglish))) assertTrue("${e.why}: $line", "tapped Send" in line)
+            assertFalse("Nothing was done" in ScreenTalk.happened(e))
+        }
+        assertTrue("Nothing was done" in ScreenTalk.happened(ScreenEnd(ScreenWhy.MOVING, "x")))
+    }
+
     @Test
     fun `parked only and moving ends MOVING before any look`() {
         val hands = FakeHands(chats)

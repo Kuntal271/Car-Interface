@@ -24,6 +24,19 @@ class SpokenTimesTest {
         ).forEach { (s, want) -> assertEquals(s, want, at(s)) }
     }
 
+    @Test fun minutesPastAndToAndTimesWithADot() {
+        mapOf(
+            "remind me at ten past six to call mom" to (6 to 10), "remind me at twenty to seven" to (6 to 40), "remind me at ten to five" to (4 to 50),
+            "remind me at twenty five to one" to (12 to 35), "remind me at 5 minutes to 6" to (5 to 55), "remind me at five past nine" to (9 to 5),
+            "paune ek baje yaad dilana" to (12 to 45), "remind me at 6.30 to call mom" to (6 to 30), "6.30 baje yaad dilana" to (6 to 30),
+            "6:30 baje yaad dilana" to (6 to 30), "remind me at 6.30 pm" to (6 to 30), "saade 5 baje yaad dilana" to (5 to 30),
+        ).forEach { (s, want) -> assertEquals(s, want, at(s)) }
+        assertEquals("call mom", (cmd("remind me at ten past six to call mom") as MegCommand.SetReminder).text)
+        assertEquals("call mom", (cmd("remind me at 6.30 to call mom") as MegCommand.SetReminder).text)
+        assertEquals("fill 20.50 litres", (cmd("remind me at 6 to fill 20.50 litres") as MegCommand.SetReminder).text)
+        assertEquals("a range is no clock time", 10, mins("5 to 10 minute baad yaad dilana"))
+    }
+
     @Test fun lengthsInEverySpelling() {
         mapOf(
             "dedh ghante baad yaad dilana" to 90, "dhai ghante baad yaad dilana" to 150, "dhaai ghante baad yaad dilana" to 150,

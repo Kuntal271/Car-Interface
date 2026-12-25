@@ -162,6 +162,15 @@ class GuardScreenTest {
         assertEquals("named", emptyList<String>(), go("open the place Rahul sent in maps", "com.google.maps", "no").first)
     }
 
+    /** The app named was in front already, so nothing had been done yet when the screen's words sent her elsewhere. */
+    @Test fun `a second app as the very first act is asked about too`() {
+        val hands = FakeHands(chat("Rahul").copy(pkg = "com.whatsapp", app = "WhatsApp"))
+        val driver = ScriptDriver("no")
+        inApps("read Rahul's last message", driver, hands) { StepChoice.Act(ScreenAct.Launch("com.android.chrome")) }
+        assertEquals(listOf("Open Chrome too? You only asked for WhatsApp."), driver.questions.map { it.first })
+        assertTrue(hands.acts.isEmpty())
+    }
+
     @Test fun `the first app of a run is not asked about, whatever was in front`() {
         val hands = FakeHands(look(button(0, "Play")))
         val driver = ScriptDriver()

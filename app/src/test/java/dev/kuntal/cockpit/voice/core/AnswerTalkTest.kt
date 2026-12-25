@@ -109,4 +109,22 @@ class AnswerTalkTest {
         assertEquals(Question.WriteMessage(doctor), (call("text the doctor") as Outcome.Ask).question)
         assertEquals("22", ((call("message the dentist I am late") as Outcome.Done).effects.single() as Effect.Message).number)
     }
+
+    /** The car reached a stop while she asked, so the ones asked about moved up a place. */
+    @Test fun `the stop named comes off, wherever it stands by then`() {
+        val q = Question.PickStop(listOf(1 to "Cafe Noir", 2 to "Cafe Max"))
+        val now = ctx.copy(nav = NavSession("Pune", "Pune", stops = listOf("Cafe Noir", "Cafe Max")))
+        listOf("Cafe Noir", "the first one").forEach { assertEquals(it, listOf("Cafe Max"), (Planner.answer(q, it, now) as Outcome.Done).nav?.stops) }
+        listOf("Cafe Max", "the second one").forEach { assertEquals(it, listOf("Cafe Noir"), (Planner.answer(q, it, now) as Outcome.Done).nav?.stops) }
+        val gone = Planner.answer(q, "Cafe Noir", ctx.copy(nav = NavSession("Pune", "Pune", stops = listOf("Cafe Max"))))
+        assertEquals(Outcome.Say("Cafe Noir is no longer on the route."), gone)
+        val twins = ctx.copy(nav = NavSession("Pune", "Pune", stops = listOf("Shell", "Cafe", "Shell")))
+        val second = Planner.answer(Question.PickStop(listOf(0 to "Shell", 2 to "Shell")), "the second one", twins) as Outcome.Done
+        assertEquals(listOf<Effect>(Effect.RemoveStop(false, index = 2)), second.effects)
+    }
+
+    @Test fun `an accent in a stop's name is no matter`() {
+        listOf("cafe", "coffee", "third wave cafe", "café").forEach { assertEquals(it, listOf(0), StopPick.hits(it, listOf("Third Wave Café", "Shell"))) }
+        assertEquals(listOf(0), StopPick.hits("nandini", listOf("नंदिनी मिल्क पार्लर")))
+    }
 }

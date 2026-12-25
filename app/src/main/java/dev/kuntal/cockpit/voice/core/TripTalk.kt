@@ -102,7 +102,7 @@ class TripReplies(private val lang: Lang) {
      * work out an arrival time from the minutes left when Maps gives no clock time.
      */
     fun answer(q: TripQuestion, sight: MapsSight, inAppNav: Boolean, nav: NavSession?, nowMs: Long, zone: String): String = when (sight) {
-        is MapsSight.Live -> live(q, sight.guide, nowMs, zone)
+        is MapsSight.Live -> live(q, sight, nowMs, zone)
         is MapsSight.Idle -> if (inAppNav) t("No route is running right now.", "Abhi koi route nahi chal raha.")
             else t("Google Maps isn't navigating right now.", "Google Maps abhi navigate nahi kar raha.")
         MapsSight.NoListener -> t(
@@ -131,14 +131,15 @@ class TripReplies(private val lang: Lang) {
     private fun sent(nav: NavSession?) =
         nav?.let { t(" I only know I sent you to ${it.label}.", " Bas itna pata hai ki maine ${it.label} ka route diya tha.") }.orEmpty()
 
-    private fun live(asked: TripQuestion, g: NavGuide, nowMs: Long, zone: String): String {
+    private fun live(asked: TripQuestion, sight: MapsSight.Live, nowMs: Long, zone: String): String {
+        val g = sight.guide
         val q = if (asked == TripQuestion.Left) TripQuestion.TimeLeft else asked
         val time = g.timeLeft
         val arrive = g.arrival ?: g.minutesLeft?.let { clock(nowMs + it * MS_PER_MIN, zone) }
         // The last step: Maps counts down to "0 min" as the car reaches the door.
         if (q != TripQuestion.NextTurn && g.minutesLeft == null && time != null) return t("You're about there.", "Bas pahunch gaye.")
         return when (q) {
-            TripQuestion.NextTurn -> next(g)
+            TripQuestion.NextTurn -> next(g, sight.own)
             TripQuestion.TimeLeft, TripQuestion.Left -> timeLeft(time, arrive)
             TripQuestion.Arrival -> arrival(time, arrive)
             TripQuestion.DistanceLeft -> distanceLeft(g.distanceLeft, time, arrive)
@@ -166,8 +167,9 @@ class TripReplies(private val lang: Lang) {
         else -> unknown()
     }
 
-    private fun next(g: NavGuide): String {
-        if (g.rerouting) return t("Google Maps is finding a new route.", "Google Maps naya route dhoondh raha hai.")
+    private fun next(g: NavGuide, own: Boolean): String {
+        if (g.rerouting) return if (own) t("No turn right now, I'm finding a new route.", "Abhi koi turn nahi, naya route dhoondh rahi hoon.")
+            else t("Google Maps is finding a new route.", "Google Maps naya route dhoondh raha hai.")
         if (g.starting) return t("Google Maps is just starting the route.", "Google Maps abhi route shuru kar raha hai.")
         val what = g.instruction.trim().trimEnd('.', '…')
         val d = g.distance ?: return t("Next: $what.", "Agla: $what.")
@@ -203,7 +205,8 @@ object TripFacts {
         is MapsSight.Live -> {
             val g = sight.guide
             val who = if (sight.own) "The cockpit's map is navigating" else "Google Maps is navigating"
-            val turn = g.instruction.trim().trimEnd('.', '…') + g.distance?.let { " in $it" }.orEmpty()
+            val turn = if (sight.own && g.rerouting) "no turn yet, a new route is being worked out"
+                else g.instruction.trim().trimEnd('.', '…') + g.distance?.let { " in $it" }.orEmpty()
             val left = listOfNotNull(g.timeLeft, g.distanceLeft?.let { "$it left" }, g.arrival?.let { "arriving $it" }).joinToString(", ")
             "$who: next, $turn" + (if (left.isNotEmpty()) "; $left" else "") + "."
         }

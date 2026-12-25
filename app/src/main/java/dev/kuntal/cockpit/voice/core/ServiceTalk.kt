@@ -91,12 +91,24 @@ object ServicePhrases {
     fun parse(s: String): MegCommand? {
         if (s in REPORT) return MegCommand.ServiceReport
         val words = s.split(' ')
-        if (words.first() in ASKING || words.none { it in DONE_WORDS } || words.any { it in NOT_DONE }) return null
+        if (words.first() in ASKING || !saidDone(s, words) || words.any { it in NOT_DONE }) return null
         val named = ITEM_WORDS.entries.firstOrNull { (_, names) -> names.any { n -> containsPhrase(s, n) } }?.key
             ?: ServiceItems.COOLANT.takeIf { it in words && words.any { w -> w in CHANGED } }        // topped up is not changed
-        val item = named?.takeIf { words.none { w -> w in TROUBLE } } ?: return null
+        val item = named?.takeIf { words.none { w -> w in TROUBLE } && !planned(s, words) } ?: return null
         // with a date said ("last month", "in October") it is recorded on that day; ServiceDateTalk reads it
         return ServiceDateTalk.said(s)?.let { MarkServicedOn(item, it) } ?: MegCommand.MarkServiced(item)
+    }
+
+    private fun saidDone(s: String, words: List<String>) = words.any { it in DONE_WORDS } || DONE_HI.any { containsPhrase(s, it) }
+
+    /**
+     * Still to be done, so no record: "I need to get the oil changed" (which comes here as "get the oil changed": the wish is cut from the
+     * front of every command), "I have to ...", "... tomorrow", "karwa lena hai", "ho jayega". "I had to get it changed" is a report.
+     * So is any "get" with the job after it ("time to get the oil changed"), unless it tells what was done ([GOT_IT]).
+     */
+    private fun planned(s: String, words: List<String>): Boolean {
+        val toGet = GET.split(GOT_IT.replace(s, " "), 2).drop(1).any { after -> after.split(' ').any { it in DONE_WORDS } }
+        return toGet || words.any { it in TO_COME } || TO_DO.any { containsPhrase(s, it) } || PLANNING.containsMatchIn(s)
     }
 
     private fun containsPhrase(s: String, p: String) = " $s ".contains(" $p ")
@@ -128,8 +140,19 @@ object ServicePhrases {
     private val DONE_WORDS = setOf(
         "flushed", "badla", "badli",
         "done", "did", "changed", "got", "had", "rotated", "replaced", "checked", "serviced", "renewed", "paid",
-        "finished", "completed", "karwa", "karwaya", "karvaya", "liya", "lia", "gaya", "gayi", "ho",
+        "finished", "completed", "karwaya", "karvaya", "liya", "lia", "gaya", "gayi", "ho",
     )
+    /** "Karwa" alone is as often a wish ("karwa do", "karwa lena hai"). Insurance is "karwa li", brakes are "karwa diye". */
+    private val DONE_HI = listOf("diya", "di", "dee", "diye", "liya", "li", "lee", "liye", "chuka", "chuki", "chuke", "aaya", "aayi", "aaye",
+        "ke aaya", "ke aayi", "ke aaye").map { "karwa $it" }
+    private val TO_COME = WordRule.words("must tomorrow book will shall ll gonna going jayega jayegi jayenge jaye jaaye jaega hoga hogi dena lena lo " +
+        "karwana karwani karwane karvana karana karani karwaunga karwaungi karwaenge karaunga chahiye padega")
+    private val TO_DO = listOf("have to", "has to", "want to", "wants to", "need to", "needs to", "got to get", "got to have", "let s")
+    private val PLANNING = Regex("\\b(?:(?:plan|planning|thinking|hope|hoping) (?:to|of|on|about)|(?:going to|about to|time to|let me|maybe) (?:have|be))\\b")
+    private val GET = Regex("\\bget\\b|(?:^|\\b(?:i m|am|are|re|be|of|about|on) )getting\\b")
+    /** "I had to get ...", "went to the workshop to get ...", "paid 3000 to get ...": it was done. */
+    private val GOT_IT = Regex("\\b(?:(?:had|found|got) (?:the )?time to|had to|managed to|(?:was|were) able to|remembered to|did|" +
+        "(?:went|paid|spent|took|drove)(?: \\w+){0,6} to) get\\b")
     private val ITEM_WORDS: Map<String, List<String>> = linkedMapOf(
         ServiceItems.AIR_FILTER to listOf("air filter"),
         ServiceItems.TIMING_BELT to listOf("timing belt", "cam belt", "cambelt"),        // before "oil": the belt runs in it

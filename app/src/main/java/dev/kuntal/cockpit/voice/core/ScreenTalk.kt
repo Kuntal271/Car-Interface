@@ -26,8 +26,11 @@ object ScreenTalk {
 
     private val ScreenEnd.done: String get() = if (did.isEmpty()) "Nothing was done on screen." else "Carried out on screen in $app: ${did.joinToString("; ")}."
     private val ScreenEnd.left: String get() = "The task \"$goal\" is not finished."
-    private val ScreenEnd.sofar: String get() = if (did.isEmpty()) "" else " I got as far as: ${did.last()}."
-    private val ScreenEnd.itna: String get() = if (did.isEmpty()) "" else " Itna hua: ${did.last()}."
+    /** The last thing done, and before it whatever cannot be taken back: a message sent is always named, or it is asked for twice. */
+    private val ScreenEnd.last: String get() = (finals.takeLast(LAST_FINAL) + did.takeLast(1)).distinct().joinToString(", ")
+    private val ScreenEnd.sofar: String get() = if (did.isEmpty()) "" else " I got as far as: $last."
+    private val ScreenEnd.itna: String get() = if (did.isEmpty()) "" else " Itna hua: $last."
+    private const val LAST_FINAL = 3
     private val ScreenEnd.why2: String get() = detail.orEmpty()
 
     private val HAPPENED: Map<ScreenWhy, (ScreenEnd) -> String> = mapOf(
@@ -35,9 +38,9 @@ object ScreenTalk {
         ScreenWhy.ANSWERED to { e -> "Read from ${e.app}'s screen: ${e.answer.orEmpty()}" },
         ScreenWhy.STOPPED to { e -> "Stopped because the driver said stop. ${e.done} ${e.left}" },
         ScreenWhy.TOUCHED to { e -> "Stopped because the driver touched the screen, so the driver has it now. ${e.done} ${e.left}" },
-        ScreenWhy.OFF to { _ ->
+        ScreenWhy.OFF to { e ->
             "Screen control is off: Cockpit's switch in Android Settings > Accessibility is not on, or screen control is off in " +
-                "Meg's settings. Nothing was done."
+                "Meg's settings. ${e.done} ${e.left}"
         },
         ScreenWhy.BLOCKED to { e -> "${e.app.ifEmpty { "That app" }} is on the list of apps Meg stays out of. ${e.done} ${e.left}" },
         ScreenWhy.PASSWORD to { e ->
@@ -52,10 +55,10 @@ object ScreenTalk {
         ScreenWhy.NOT_DONE to { e -> "It is NOT done, whatever the step model said: ${e.why2} ${e.done} ${e.left}" },
         ScreenWhy.UNREACHABLE to { e -> "The chat could not be reached (no internet, or too slow), so the screen cannot be worked now. ${e.done}" },
         ScreenWhy.NO_KEY to { _ -> "This version of the app has no chat key, so it cannot work other apps' screens. Nothing was done." },
-        ScreenWhy.MOVING to { _ -> "Screen control is set to work only while the car is parked, and the car is moving. Nothing was done." },
-        ScreenWhy.NO_SPEED to { _ ->
-            "Screen control is set to work only while parked, and the car's speed is unknown (no GPS speed and no car adapter): " +
-                "nothing was done. Allowing location, or allowing it while moving in Settings, fixes it."
+        ScreenWhy.MOVING to { e -> "Screen control is set to work only while the car is parked, and the car is moving. ${e.done} ${e.left}" },
+        ScreenWhy.NO_SPEED to { e ->
+            "Screen control is set to work only while parked, and the car's speed is unknown (no GPS speed and no car adapter). " +
+                "${e.done} ${e.left} Allowing location, or allowing it while moving in Settings, fixes it."
         },
     )
 
@@ -64,8 +67,8 @@ object ScreenTalk {
         ScreenWhy.ANSWERED to { e -> e.answer?.takeIf { it.isNotBlank() } ?: "I couldn't read that off the screen." },
         ScreenWhy.STOPPED to { e -> "Okay, stopped.${e.sofar}" },
         ScreenWhy.TOUCHED to { e -> "You've got the screen, so I stopped.${e.sofar}" },
-        ScreenWhy.OFF to { _ -> "Screen control is off. Switch Cockpit on in Android's Accessibility settings first." },
-        ScreenWhy.BLOCKED to { e -> "I stay out of ${e.app.ifEmpty { "that app" }}, it's on your blocked list." },
+        ScreenWhy.OFF to { e -> "Screen control is off. Switch Cockpit on in Android's Accessibility settings first.${e.sofar}" },
+        ScreenWhy.BLOCKED to { e -> "I stay out of ${e.app.ifEmpty { "that app" }}, it's on your blocked list.${e.sofar}" },
         ScreenWhy.PASSWORD to { _ -> "That needs a password, and I never touch password fields. You'll have to do that bit." },
         ScreenWhy.STEP_CAP to { e -> "That's taking too many steps, so I stopped.${e.sofar}" },
         ScreenWhy.TIME_CAP to { e -> "That's taking too long, so I stopped.${e.sofar}" },
@@ -74,12 +77,12 @@ object ScreenTalk {
         ScreenWhy.DECLINED to { _ -> "Okay, I didn't." },
         ScreenWhy.NO_ANSWER to { e -> "I didn't hear a yes, so I left it.${e.sofar}" },
         ScreenWhy.NOT_DONE to { e -> "I couldn't finish that: ${e.why2}" },
-        ScreenWhy.UNREACHABLE to { _ -> "I can't work the screen right now, I'm not getting through to my chat." },
+        ScreenWhy.UNREACHABLE to { e -> "I can't work the screen right now, I'm not getting through to my chat.${e.sofar}" },
         ScreenWhy.NO_KEY to { _ -> "I can't work other apps in this version: it was built without a chat key." },
-        ScreenWhy.MOVING to { _ -> "I only work the screen when we're parked. You can change that in my settings." },
-        ScreenWhy.NO_SPEED to { _ ->
+        ScreenWhy.MOVING to { e -> "I only work the screen when we're parked. You can change that in my settings.${e.sofar}" },
+        ScreenWhy.NO_SPEED to { e ->
             "I can't tell our speed, and you've set me to work the screen only when parked. " +
-                "Allow location, or turn on 'while moving' in my settings."
+                "Allow location, or turn on 'while moving' in my settings.${e.sofar}"
         },
     )
 
@@ -88,8 +91,8 @@ object ScreenTalk {
         ScreenWhy.ANSWERED to { e -> e.answer?.takeIf { it.isNotBlank() } ?: "Screen se padh nahi payi." },
         ScreenWhy.STOPPED to { e -> "Theek hai, ruk gayi.${e.itna}" },
         ScreenWhy.TOUCHED to { e -> "Aapne screen chhui, toh main ruk gayi.${e.itna}" },
-        ScreenWhy.OFF to { _ -> "Screen control band hai. Pehle Android ki Accessibility settings mein Cockpit on karo." },
-        ScreenWhy.BLOCKED to { e -> "${e.app.ifEmpty { "Us app" }} mein main nahi jaati, woh blocked list mein hai." },
+        ScreenWhy.OFF to { e -> "Screen control band hai. Pehle Android ki Accessibility settings mein Cockpit on karo.${e.itna}" },
+        ScreenWhy.BLOCKED to { e -> "${e.app.ifEmpty { "Us app" }} mein main nahi jaati, woh blocked list mein hai.${e.itna}" },
         ScreenWhy.PASSWORD to { _ -> "Usme password lagta hai, aur password field main kabhi nahi chhooti. Woh aapko karna hoga." },
         ScreenWhy.STEP_CAP to { e -> "Bahut steps lag rahe the, toh ruk gayi.${e.itna}" },
         ScreenWhy.TIME_CAP to { e -> "Bahut time lag raha tha, toh ruk gayi.${e.itna}" },
@@ -98,12 +101,12 @@ object ScreenTalk {
         ScreenWhy.DECLINED to { _ -> "Theek hai, nahi kiya." },
         ScreenWhy.NO_ANSWER to { e -> "Haan nahi suna, toh chhod diya.${e.itna}" },
         ScreenWhy.NOT_DONE to { e -> "Yeh poora nahi hua: ${e.why2}" },
-        ScreenWhy.UNREACHABLE to { _ -> "Abhi screen nahi chala sakti, chat se connect nahi ho raha." },
+        ScreenWhy.UNREACHABLE to { e -> "Abhi screen nahi chala sakti, chat se connect nahi ho raha.${e.itna}" },
         ScreenWhy.NO_KEY to { _ -> "Is version mein dusre apps nahi chala sakti: chat key ke bina bana hai." },
-        ScreenWhy.MOVING to { _ -> "Main screen sirf gaadi rukne par chalati hoon. Settings mein badal sakte ho." },
-        ScreenWhy.NO_SPEED to { _ ->
+        ScreenWhy.MOVING to { e -> "Main screen sirf gaadi rukne par chalati hoon. Settings mein badal sakte ho.${e.itna}" },
+        ScreenWhy.NO_SPEED to { e ->
             "Gaadi ki speed pata nahi chal rahi, aur aapne screen sirf rukne par chalane ko kaha hai. " +
-                "Location allow karo, ya settings mein 'while moving' on karo."
+                "Location allow karo, ya settings mein 'while moving' on karo.${e.itna}"
         },
     )
 }

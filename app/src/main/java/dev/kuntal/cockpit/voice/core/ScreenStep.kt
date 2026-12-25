@@ -90,4 +90,6 @@ data class ScreenEnd(
     val did: List<String> = emptyList(),
     val answer: String? = null,
     val detail: String? = null,
+    /** Those of [did] that cannot be taken back: a message sent, an order placed. */
+    val finals: List<String> = emptyList(),
 )

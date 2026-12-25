@@ -10,7 +10,7 @@ internal object ScreenStray {
         val name = appName(pkg)
         val first = r.apps.firstOrNull()?.let(appName)
         val known = pkg in r.apps || named(name, r.goal)
-        if (!r.acted || first == null || known) return null
+        if (first == null || known) return null
         return if (r.lang == Lang.En) "Open $name too? You only asked for $first." else "$name bhi kholun? Aapne sirf $first ke liye kaha tha."
     }
 

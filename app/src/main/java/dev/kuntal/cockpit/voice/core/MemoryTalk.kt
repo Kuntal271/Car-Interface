@@ -78,8 +78,23 @@ object Memory {
     fun find(memos: List<Memo>, query: String?): List<Memo> {
         if (query == null) return memos.sortedByDescending { it.atMs }
         val q = keywords(query)
-        return memos.filterNot { own(query) && ofAnother(it.text, q) }.map { it to (keywords(it.text) intersect q).size }.filter { it.second > 0 }
-            .sortedWith(compareByDescending<Pair<Memo, Int>> { it.second }.thenByDescending { it.first.atMs }).map { it.first }
+        // "the gym code" is not the locker code: one of the words that say what it is about must be shared. "The code again" says none
+        val about = q - ASKED_BY - ASKING
+        val telling = (about - ANY_NOTE).ifEmpty { about }.ifEmpty { q }
+        return memos.filterNot { own(query) && ofAnother(it.text, q) }.filter { query != MemoryPhrases.PARK || spot(it.text) }
+            .map { it to keywords(it.text) }.filter { (_, k) -> telling.any { it in k } }.map { (m, k) -> m to (k intersect q).size }
+            .sortedWith(compareByDescending<Pair<Memo, Int>> { it.first.text == query }.thenByDescending { it.second }.thenByDescending { it.first.atMs })
+            .map { it.first }
+    }
+
+    /** Words of [query] that [note] does not have: it may be about something else, so she asks before it is forgotten. */
+    fun unsure(note: Memo, query: String): Boolean = (keywords(query) - keywords(note.text) - ASKED_BY).isNotEmpty()
+
+    /** Where the car stands ("I parked on level 3", "my parking spot is B12"), not a note about the parking ("the parking pass code is 4521"). */
+    fun spot(text: String): Boolean {
+        val t = text.lowercase(Locale.US)
+        val k = keywords(text)
+        return PARKED.containsMatchIn(t) || PARK_STEM in k && (NUMBERED.containsMatchIn(t) || k.none { it in OF_THE_PARKING })
     }
 
     private fun own(query: String) = query.substringBefore(' ') in setOf("my", "mera", "meri", "mere")
@@ -92,13 +107,13 @@ object Memory {
 
     /**
      * The older notes a new one replaces: the same subject said again ("I parked on level 3" after "I parked at B2", "the locker
-     * code is 57" after "... is 42"). Parking always replaces parking; otherwise most of the shorter note's words must be shared.
+     * code is 57" after "... is 42"). A parking spot always replaces the last one ([spot]); otherwise most of the shorter note's words must be shared.
      */
     fun replaced(memos: List<Memo>, text: String): List<Memo> {
         val k = keywords(text)
         return memos.filter { m ->
             val o = keywords(m.text)
-            (PARK_STEM in k && PARK_STEM in o) || (o.size >= 2 && k.size >= 2 && (o intersect k).size * 2 > minOf(o.size, k.size))
+            (spot(text) && spot(m.text)) || (o.size >= 2 && k.size >= 2 && (o intersect k).size * 2 > minOf(o.size, k.size))
         }
     }
 
@@ -122,6 +137,20 @@ object Memory {
     }
 
     private const val PARK_STEM = "park"
+    private val PARKED = Regex("\\b(?:parked|park (?:ki|kiya|kari|hai|hui))\\b")
+    private val OF_THE_PARKING = setOf("code", "pass", "card", "ticket", "sticker", "fee", "charge", "rent", "permit", "number", "pin", "key")
+    /**
+     * The place by its number, said before anything else of the parking's: "my parking spot number is 45", "parking is on level 3 near the
+     * ticket counter". Not "parking pass for level 3", "the parking level 3 pass" or a phone number.
+     */
+    private val NUMBERED = Regex("^(?!.*\\d{5})(?:(?!\\b(?:code|pass|card|ticket|sticker|fee|charge|rent|permit|pin|key)s?\\b).)*?" +
+        "\\b(?:park(?:ing)?|spot|slot|bay|level|basement|floor|pillar)(?: number)?(?: is| hai)? [a-z]{0,2} ?\\d{1,4}\\b(?! (?:code|pass|card|fee|rent)\\b)")
+    /** What many notes are about: no word to tell one from another. */
+    private val ANY_NOTE = setOf("code", "number", "password", "pin", "card", "pass")
+    /** Of how she is asked, not of the note: "forget the note I told you about the locker". */
+    private val ASKED_BY = setOf("note", "told", "said", "thing", "remember", "again", "gave", "give", "please")
+    /** More of the asking. In "forget the old code" they may tell one note from another, so there she asks first ([unsure]). */
+    private val ASKING = setOf("old", "yesterday", "can", "could", "tell", "know", "ask", "sav")
     private const val MIN_STEM = 3
     private val ENDINGS = listOf("ing", "ed", "s")
     private val STOP = setOf(
@@ -168,7 +197,11 @@ class MemoryReplies(private val lang: Lang) {
     fun empty() = t("I'm not remembering anything yet. Say: remember the locker code is 42.",
         "Abhi kuch yaad nahi hai. Boliye: yaad rakhna locker code 42 hai.")
 
-    fun forgot(m: Memo) = t("Forgotten: ${Memory.toYou(m.text, lang)}.", "Bhool gayi: ${Memory.toYou(m.text, lang)}.")
+    /** [ask]: before it goes, when it may not be the note meant. */
+    fun forgot(m: Memo, ask: Boolean = false): String {
+        val n = Memory.toYou(m.text, lang)
+        return if (ask) t("Forget this one: $n?", "Yeh bhool jaun: $n?") else t("Forgotten: $n.", "Bhool gayi: $n.")
+    }
     fun forgotAll(n: Int, parked: Boolean = false) = when {
         n == 0 && parked -> t("Done. I've forgotten where you parked.", "Theek hai, park wali jagah bhool gayi.")
         n == 0 -> empty()

@@ -83,6 +83,7 @@ class ScreenStepper(
         return when (fail) {
             null -> {
                 r.acted = true; r.did += what
+                if (FinalActs.isFinal(a, look)) r.finals += what
                 r.apps += (a as? ScreenAct.Launch)?.pkg ?: look.pkg
                 if (a is ScreenAct.Type) r.typed += a.text
                 r.note("$what: done.")
@@ -123,15 +124,18 @@ object ScreenAnswers {
      * question back ("ok how much is it") and anything her question did not say ("send it to Priya").
      */
     fun yes(said: String, question: String = ""): Boolean {
-        val words = ScreenYes.split(said)
+        val words = words(said)
         if (ScreenYes.notYes(words, NO_WORDS) || stop(said) || !ScreenYes.onlyYes(words, YES_WORDS, question)) return false
         val a = LocalGrammar.parseAnswer(said)
         return a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 || words.first() in YES_WORDS
     }
 
+    /** The words of [said] without the "na" that only softens the end ("haan bhej do na"); "na" and "na na" stay a no. */
+    private fun words(said: String): List<String> = ScreenYes.split(said).let { if (it.size > 1 && it.last() == "na") it.dropLast(1) else it }
+
     /** Neither yes, no, "later" nor stop: a question back, or a correction. */
     fun unclear(said: String, question: String): Boolean {
-        val words = ScreenYes.split(said)
+        val words = words(said)
         return words.isNotEmpty() && !ScreenYes.notYes(words, NO_WORDS) && !stop(said) && !yes(said, question)
     }
 

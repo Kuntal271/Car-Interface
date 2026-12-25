@@ -4,10 +4,12 @@ import dev.kuntal.cockpit.voice.core.DueState
 import dev.kuntal.cockpit.voice.core.Effect
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.LocalGrammar
+import dev.kuntal.cockpit.voice.core.MarkServicedOn
 import dev.kuntal.cockpit.voice.core.MegCommand
 import dev.kuntal.cockpit.voice.core.Outcome
 import dev.kuntal.cockpit.voice.core.PlanContext
 import dev.kuntal.cockpit.voice.core.Planner
+import dev.kuntal.cockpit.voice.core.SaidDate
 import dev.kuntal.cockpit.voice.core.ServiceItems
 import dev.kuntal.cockpit.voice.core.ServiceLine
 import dev.kuntal.cockpit.voice.core.ServiceReplies
@@ -33,6 +35,38 @@ class ServiceTalkTest {
         assertEquals(MegCommand.MarkServiced(ServiceItems.OIL), cmd("changed the oil"))
         assertEquals(MegCommand.MarkServiced(ServiceItems.PUC), cmd("got the PUC"))
         assertEquals(MegCommand.MarkServiced(ServiceItems.INSURANCE), cmd("paid the insurance"))
+    }
+
+    /** Still to be done: recorded as done today, it silenced the reminder for a year. */
+    @Test fun plansAreNotRecords() {
+        val plans = listOf("I need to get the oil changed", "I want to get the insurance renewed", "I have to get the oil changed", "get the oil changed tomorrow",
+            "insurance renew karwa do", "mujhe oil change karwa lena hai", "kal oil change karwa dena", "we have to get the brakes checked", "I must get the oil changed",
+            "can you get the oil changed", "oil change ho jayega kal", "I'll get the tyres rotated", "I've got to get the PUC done")
+        val kept = plans.filter { s -> cmd(s).let { it is MegCommand.MarkServiced || it is MarkServicedOn } }
+        assertEquals(emptyList<String>(), kept)
+        assertEquals(MegCommand.MarkServiced(ServiceItems.PUC), cmd("PUC karwa diya"))
+        assertEquals("a duty done", MegCommand.MarkServiced(ServiceItems.OIL), cmd("I had to get the oil changed"))
+    }
+
+    /** "Get" and the words of a plan, wherever they stand; a report that has "get" in it is still kept. */
+    @Test fun aPlanInOtherWordsIsNotARecordEither() {
+        for (s in listOf("I am planning to get the oil changed", "let me get the oil changed", "time to get the oil changed", "I was thinking to get the oil changed",
+            "maybe get the oil changed this weekend", "I plan to have the oil changed", "I'm thinking of getting the oil changed", "it's time to have the brakes checked",
+            "I forgot to get the oil changed", "I'm getting the tyres rotated")) assertNull(s, cmd(s))
+        for (s in listOf("I managed to get the oil changed", "I went to the workshop to get the oil changed", "I paid 3000 to get the oil changed",
+            "I finally had time to get the oil changed", "oil change done, get well soon")) assertEquals(s, MegCommand.MarkServiced(ServiceItems.OIL), cmd(s))
+        assertEquals(MarkServicedOn(ServiceItems.OIL, SaidDate.DaysAgo(14)), cmd("got the oil changed maybe two weeks ago"))
+    }
+
+    /** Insurance is "karwa li", brakes are "karwa diye": as done as "karwa liya". */
+    @Test fun doneInEveryHindiForm() {
+        val done = mapOf("insurance karwa li" to ServiceItems.INSURANCE, "insurance renew karwa li" to ServiceItems.INSURANCE, "PUC karwa li hai" to ServiceItems.PUC,
+            "brakes check karwa diye" to ServiceItems.BRAKES, "tyres rotate karwa diye" to ServiceItems.TYRES, "oil change karwa ke aaye" to ServiceItems.OIL,
+            "oil change karwa chuke hain" to ServiceItems.OIL)
+        for ((s, item) in done) assertEquals(s, MegCommand.MarkServiced(item), cmd(s))
+        assertEquals(MarkServicedOn(ServiceItems.INSURANCE, SaidDate.DaysAgo(1)), cmd("kal insurance karwa li thi"))
+        assertEquals(MarkServicedOn(ServiceItems.INSURANCE, SaidDate.MonthsAgo(1)), cmd("pichhle mahine insurance karwa li"))
+        for (s in listOf("insurance karwa lena", "insurance karwa li jaye", "brakes check karwa dijiye")) assertTrue(s, cmd(s) !is MegCommand.MarkServiced)
     }
 
     @Test fun questionsAreNotRecords() {

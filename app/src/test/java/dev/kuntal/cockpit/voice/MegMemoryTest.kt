@@ -77,6 +77,59 @@ class MegMemoryTest {
         assertEquals(listOf(Effect.Forget(setOf(1L, 2L))), (plan("forget everything") as Outcome.Done).effects)
     }
 
+    /** "Forget the last one" was taken for a reminder called "last"; "the cake one" still is a reminder. */
+    @Test fun theLastOneIsANoteTheCakeOneAReminder() {
+        assertEquals(MegCommand.Forget(null), cmd("forget the last one"))
+        assertEquals(MegCommand.CancelReminder("cake"), cmd("forget the cake one"))
+    }
+
+    /** One word shared with another note is not enough to delete it or read it out. */
+    @Test fun aNoteAboutSomethingElseIsLeftAlone() {
+        val locker = ctx.copy(memos = { listOf(Memo(2, now - 22 * 24 * hour, "the locker code is 42")) })
+        assertTrue("${plan("forget the gym code", locker)}", plan("forget the gym code", locker) is Outcome.Say)
+        assertTrue(plan("what's the wifi code", locker) is Outcome.Pass)
+        assertTrue((plan("what is the locker number", locker) as Outcome.Say).says.contains("42"))
+        assertTrue((plan("what's the code", locker) as Outcome.Say).says.contains("42"))
+        val ask = plan("forget the gym locker code", locker) as Outcome.Ask
+        assertEquals("Forget this one: the locker code is 42?", ask.says)
+        assertEquals(listOf(Effect.Forget(setOf(2L))), (Planner.answer(ask.question, "yes", locker) as Outcome.Done).effects)
+        assertEquals(listOf(Effect.Forget(setOf(2L))), (plan("forget the note about the locker", locker) as Outcome.Done).effects)
+    }
+
+    /** "Again" and "I told you" are how she is asked, not what the note is about. */
+    @Test fun theCodeAgainIsTheCode() {
+        val locker = ctx.copy(memos = { listOf(Memo(2, now - 22 * 24 * hour, "the locker code is 42")) })
+        for (s in listOf("what's the code again", "what was the code again", "what's that code i told you", "do you remember the code i told you", "what was the code i gave you",
+            "what was the locker code i told you yesterday")) assertTrue(s, (plan(s, locker) as Outcome.Say).says.contains("42"))
+        assertEquals(listOf(Effect.Forget(setOf(2L))), (plan("forget the code i told you", locker) as Outcome.Done).effects)
+        assertTrue("which one is not sure", plan("forget the old code", locker) is Outcome.Ask)
+        assertTrue(plan("what was the gym code i told you", locker) is Outcome.Say && !(plan("what was the gym code i told you", locker) as Outcome.Say).says.contains("42"))
+        assertEquals("the chat gets it too", 1, Memory.find(locker.memos(), "can you tell me the code please").size)
+        val two = listOf(Memo(4, now, "call the bank again"), Memo(2, now - hour, "the locker code is 42"))
+        assertEquals(listOf(2L), Memory.find(two, "code again").map { it.id })
+    }
+
+    @Test fun aParkingSpotSaidByItsNumberIsASpot() {
+        for (n in listOf("my parking spot number is 45", "my parking number is 45", "parking is on level 3 near the ticket counter", "my parking bay is b 12")) {
+            val c = ctx.copy(memos = { listOf(Memo(5, now, n)) })
+            assertEquals(n, "You told me just now: ${Memory.toYou(n, Lang.En)}.", (plan("where did I park", c) as Outcome.Say).says)
+            assertTrue(n, Effect.Forget(setOf(5L)) in (plan("forget where I parked", c) as Outcome.Done).effects)
+            assertEquals(n, listOf(5L), Memory.replaced(c.memos(), "i parked on level 9").map { it.id })
+        }
+        for (n in listOf("the parking pass number is 4521", "the parking spot rent is 2000", "parking pass for level 3 is 4521", "the parking level 3 pass is 4521",
+            "the parking attendant's number is 98450 11111", "parking number is 9845011111")) assertTrue(n, !Memory.spot(n))
+    }
+
+    @Test fun aParkingSpotReplacesOnlyAParkingSpot() {
+        val pass = Memo(3, now - hour, "the parking pass code is 4521")
+        assertEquals(listOf(1L), Memory.replaced(memos + pass, "i parked on level 5").map { it.id })
+        assertEquals(listOf(1L), Memory.replaced(memos + pass, "my parking spot is b12").map { it.id })
+        assertEquals("near a ticket counter is a spot too", listOf(1L), Memory.replaced(memos + pass, "i parked by the ticket counter").map { it.id })
+        assertTrue((plan("where did I park", ctx.copy(memos = { memos + pass })) as Outcome.Say).says.contains("level 3"))
+        assertTrue((plan("where did I park", ctx.copy(memos = { listOf(pass) })) as Outcome.Say).says.startsWith("You haven't told me"))
+        assertEquals(listOf(Effect.Forget(setOf(3L))), (plan("forget the parking pass code", ctx.copy(memos = { memos + pass })) as Outcome.Done).effects)
+    }
+
     @Test fun messages() {
         val o = plan("Tell Mom we'll be late") as Outcome.Done
         assertEquals(listOf(Effect.Message("+91 98450 22222", "We'll be late.")), o.effects)       // the mobile, not the home line
