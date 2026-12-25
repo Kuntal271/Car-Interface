@@ -11,6 +11,7 @@ import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.MegService
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import dev.kuntal.cockpit.ui.shell.VolumeKeys
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -49,6 +50,8 @@ class MainActivity : ComponentActivity() {
         // only real screen names (below).
         DebugHooks.screen = if (debuggable) nav.screen.orEmpty() else ""
         meter = FrameMeter(window, log = DebugHooks.perf)
+        // the volume keys change the music with Cockpit's own card, never Android's panel over the screen (S23); in a call, Android's
+        window.callback = VolumeKeys.wrap(window.callback, getSystemService(android.media.AudioManager::class.java))
         applyDevSettings(dev)
         // Screen control's first run: the installed payment and banking apps join the blocked list, once (off the main thread)
         Thread({ ScreenAccess.seed(SettingsStore.get(this), { InstalledApps.query(this) }, packageName, ScreenAccess.SeenApps(this)) }, "screen-seed").start()
