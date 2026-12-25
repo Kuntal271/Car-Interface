@@ -126,6 +126,8 @@ class ScreenRunState(val goal: String, val lang: Lang, val startMs: Long = 0L) {
     var step = 0
     val notes = ArrayList<StepNote>()
     val did = ArrayList<String>()
+    /** Those of [did] that cannot be taken back (a message sent): said however the run ends. */
+    val finals = ArrayList<String>()
     val typed = ArrayList<String>()
     /** Her questions the driver said yes to. */
     val confirmed = HashSet<String>()
@@ -161,7 +163,7 @@ class ScreenRunState(val goal: String, val lang: Lang, val startMs: Long = 0L) {
     fun show(look: ScreenLook, doing: String, target: Box? = null, asking: Boolean = false) =
         ScreenRuns.show(ScreenRun(look.app, step, ScreenLoop.MAX_STEPS, doing, target, asking))
 
-    fun end(why: ScreenWhy, detail: String? = null, answer: String? = null) = ScreenEnd(why, goal, app, step, did.toList(), answer, detail)
+    fun end(why: ScreenWhy, detail: String? = null, answer: String? = null) = ScreenEnd(why, goal, app, step, did.toList(), answer, detail, finals.toList())
 
     private companion object { const val MAX_NOTES = 12 }
 }

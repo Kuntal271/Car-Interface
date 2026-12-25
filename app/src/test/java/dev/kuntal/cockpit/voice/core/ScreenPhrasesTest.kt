@@ -57,6 +57,17 @@ class ScreenPhrasesTest {
         for (s in listOf("no", "nahi", "no don't send", "mat bhejo", "haan nahi", "", "wait what", "cancel")) assertFalse(s, ScreenAnswers.yes(s))
     }
 
+    /** "Do na" only softens it: the message was not sent and the whole run was lost. */
+    @Test
+    fun `a softening na after a yes is no no`() {
+        val q = "Send 'running late' to Rahul?"
+        for (s in listOf("haan bhej do na", "bhej do na", "kar do na", "haan na")) assertTrue(s, ScreenAnswers.yes(s, q))
+        for (s in listOf("na", "na na", "mat bhejo na", "nahi na", "rehne do na")) {
+            assertFalse(s, ScreenAnswers.yes(s, q))
+            assertFalse("$s is a no, not a question", ScreenAnswers.unclear(s, q))
+        }
+    }
+
     @Test
     fun `questions and actions are told apart`() {
         for (g in listOf("how much time is left", "what does Rahul's message say", "kitna time bacha hai", "is bluetooth on?", "read the screen")) {
