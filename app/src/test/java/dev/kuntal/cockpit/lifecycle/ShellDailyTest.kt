@@ -195,6 +195,39 @@ class ShellDailyTest {
         assertEquals("still Drive after the splash time: she said '$said'", "Drive", back.shown)
     }
 
+    // ================================================================ 4b. a friend's place, sent while Cockpit runs
+
+    /** Tapped in WhatsApp: the route started, and Cockpit came back on whatever it had shown last, with nothing about it. */
+    @Test fun goOnASharedPlaceShowsTheMapWhateverWasOpenBefore() {
+        val r = rig("Media")
+        for (before in listOf("Media", "Home")) {
+            assertEquals(before, r.shown)
+            r.toBackground(); r.idle(BACKGROUND_MS)
+            shadowOf(app).clearNextStartedActivities()
+            val share = org.robolectric.Robolectric.buildActivity(
+                dev.kuntal.cockpit.LocationShareActivity::class.java,
+                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=12.9800,77.6300(Asha's place)")),
+            ).setup().get()
+            val pin = dev.kuntal.cockpit.data.SharedPin.Read.Pin(dev.kuntal.cockpit.data.LatLon(12.98, 77.63), "Asha's place")
+            share.javaClass.getDeclaredMethod("go", pin.javaClass).apply { isAccessible = true }.invoke(share, pin)
+            val front = generateSequence { shadowOf(app).nextStartedActivity }.last { it.component?.className == MainActivity::class.java.name }
+            r.toFront(front)
+            assertTrue("the map, not $before: ${r.shown}", r.until { r.shown == "Split" })
+            r.homeKey()                                        // the next one comes while Home is up
+        }
+        dev.kuntal.cockpit.source.OpenMaps.of(app).nav.stop()
+    }
+
+    /** Any app may send this intent: it opens the map, and nothing else. */
+    @Test fun noOtherScreenIsOpenedByAnIntentWhileCockpitRuns() {
+        val r = rig("Drive")
+        for (name in listOf("Standby", "Settings", "Home", "nonsense")) {
+            r.toBackground(); r.idle(BACKGROUND_MS)
+            r.toFront(android.content.Intent(app, MainActivity::class.java).putExtra("screen", name))
+            assertEquals("\"$name\"", "Drive", r.shown)
+        }
+    }
+
     // ================================================================ 5. a screen the unit does not have
 
     @Test fun openRadioWithNoRadioAppAndNoDemoDataSaysSoAndChangesNothing() {

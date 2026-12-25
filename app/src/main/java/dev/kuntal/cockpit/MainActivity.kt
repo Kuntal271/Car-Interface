@@ -28,6 +28,8 @@ import dev.kuntal.cockpit.perf.PerfMode
 import dev.kuntal.cockpit.data.SessionRecorder
 import dev.kuntal.cockpit.ui.screens.SettingsPage
 import dev.kuntal.cockpit.ui.shell.Dest
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 
 class MainActivity : ComponentActivity() {
     private var meter: FrameMeter? = null
@@ -119,10 +121,15 @@ class MainActivity : ComponentActivity() {
         const val MEG_SAY = "dev.kuntal.cockpit.MEG_SAY"
     }
 
-    /** A launcher answers the HOME key with its home screen. Before this, HOME on Drive/Apps/Settings did nothing (the intent was dropped). */
+    /**
+     * A launcher answers the HOME key with its home screen. Before this, HOME on Drive/Apps/Settings did nothing (the intent was dropped).
+     * The map is the one other screen taken here (a shared place's Go showed whatever was up last): any app can send this intent.
+     */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME) && Nav.of(intent).screen == null) homePresses.intValue++
+        val screen = Nav.of(intent).screen
+        if (screen.equals(Dest.Split.name, ignoreCase = true)) MapAsks.ask()
+        else if (screen == null && intent.hasCategory(Intent.CATEGORY_HOME)) homePresses.intValue++
     }
 
     // The same ViewModel CockpitApp gets from viewModel(). Media access and YouTube Music are re-checked when the app comes back
@@ -179,6 +186,16 @@ class MainActivity : ComponentActivity() {
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         c.hide(WindowInsetsCompat.Type.systemBars())
     }
+}
+
+/**
+ * A place shared to Cockpit ([LocationShareActivity]) started a route while the shell was already up: the shell shows the map. Heard
+ * only by a shell that is there now; a later one opens on its own start screen.
+ */
+internal object MapAsks {
+    private val _asks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val asks: SharedFlow<Unit> = _asks
+    fun ask() { _asks.tryEmit(Unit) }
 }
 
 /**

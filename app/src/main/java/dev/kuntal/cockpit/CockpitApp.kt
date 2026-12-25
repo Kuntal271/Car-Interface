@@ -415,6 +415,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         ShellNav.Route.Unknown -> false
     }
     fun go(d: Dest) { open(d.name) }
+    // A shared place's Go while Cockpit runs: its route is on the map, so the map is shown (the rear view stays in reverse)
+    LaunchedEffect(Unit) { MapAsks.asks.collect { wake(); quick = false; if (!rearViewStays()) go(Dest.Split) } }
 
     // Meg (docs/VOICE.md): she changes screens, volume and music in here; Maps, calls and YouTube Music she hands to their apps.
     // A launcher is never "finished" by BACK: from a sub-screen it goes Home, on Home it does nothing. Finishing the activity cleared the

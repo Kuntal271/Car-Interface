@@ -128,6 +128,26 @@ class TripStopsTest {
         assertEquals("no search, no route asked", before, asked.size)
     }
 
+    /** A place a friend sent while on the way: a stop, with no search; the drive keeps its destination. */
+    @Test fun aSentPlaceIsAddedAsItIsAndAFourthIsRefused() = runTest {
+        val pin = Destination("Asha's place", "", LatLon(12.9780, 77.6400))
+        var told: StopNote? = null
+        nav().stops.add(pin) { told = it }
+        assertEquals("no drive to add it to", StopNote.NoTrip, told)
+        val n = underWay()
+        val before = asked.size
+        n.stops.add(pin) { told = it }
+        assertEquals(pin, (told as StopNote.Added).place)
+        assertTrue("no search: ${asked.drop(before)}", asked.drop(before).none { "nominatim" in it } && asked.last().contains(";${coord(pin.at)};"))
+        assertEquals(to, guiding(n).route.to)
+        repeat(2) { i -> n.stops.add(pin.copy(name = "Stop $i")) {} }
+        val three = n.stops.list.value
+        n.stops.add(pin.copy(name = "One more")) { told = it }
+        assertEquals(StopNote.TooMany, told)
+        assertEquals(3, three.size)
+        assertEquals(three, n.stops.list.value)
+    }
+
     @Test fun nothingFoundIsSaidAndTheRouteStaysAsItWas() = runTest {
         val n = underWay()
         val route = guiding(n).route
