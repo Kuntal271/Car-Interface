@@ -68,7 +68,7 @@ class DriveExtrasKeptTest {
             live.value = VehicleUiState(VehicleSample(tsMs = ts, speedKmh = 150.0, rpm = 2_500.0, mapKpa = 80.0, intakeC = 30.0), Link.Simulated)
             Thread.sleep(50); idle(50)
         }
-        extras.runs.add(Run(9.1))
+        extras.runs.add(Run(9.1, 1, java.time.LocalDate.now()))
         assertNotNull("control: the simulator's average", extras.avg)
 
         live.value = VehicleUiState(link = Link.Connecting)
