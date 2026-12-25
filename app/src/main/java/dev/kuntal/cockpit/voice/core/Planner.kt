@@ -399,7 +399,7 @@ object Planner {
 
     fun titleCase(s: String) = s.trim().split(' ').filter { it.isNotEmpty() }
         .joinToString(" ") { w -> if (w in ACRONYMS) w.uppercase() else w.replaceFirstChar { it.uppercase() } }
-    private val ACRONYMS = setOf("atm", "hp", "mg", "itc", "ub", "hsr", "btm", "jp", "iit", "iim")
+    private val ACRONYMS = setOf("atm", "hp", "mg", "itc", "ub", "hsr", "btm", "jp", "iit", "iim", "hdfc", "icici", "sbi")
 }
 
 /**

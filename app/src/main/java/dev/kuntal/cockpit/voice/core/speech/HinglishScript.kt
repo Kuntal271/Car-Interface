@@ -25,9 +25,9 @@ object HinglishScript {
 
     fun toLatin(text: String): String {
         if (text.none { it in DEVANAGARI }) return text
-        val clean = text.replace(JOINERS, "").replace("।", ".").replace(OF, "of")
+        val clean = text.replace(JOINERS, "").replace("।", ".").replace(OF, "of").replace("ज्ञ", "ग्य").let(HindiInitials::joined)
         val said = PHRASES.fold(clean) { s, (hindi, latin) -> s.replace(hindi, latin) }
-        return RX_WORD.replace(said) { WORDS[bare(it.value)] ?: letters(it.value) }
+        return RX_WORD.replace(said) { m -> bare(m.value).let { WORDS[it] ?: HindiInitials.of(it) } ?: letters(m.value) }
     }
 
     /**
