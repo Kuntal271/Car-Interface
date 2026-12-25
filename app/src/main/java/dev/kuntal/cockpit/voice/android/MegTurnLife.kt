@@ -77,6 +77,9 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
         if (state.value != MegUi.Idle) { if (hooks.waitsForMap() && !inCall()) voice.hush() else cutOff() }
     } }
 
+    // The grammar made ready ([MegParts.warm]) on a thread of its own: neither the screens nor a first command's plan wait behind it.
+    init { main.postDelayed({ Thread(parts.warm, "meg-warm").apply { isDaemon = true }.start() }, WARM_AFTER_MS) }
+
     /** Arms "Hey Meg". Called when the app starts and after every turn. */
     fun arm() { if (state.value == MegUi.Idle) armWake() }
 
@@ -164,6 +167,8 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
 
     companion object {
         const val LINGER_MS = 2_500L
+        /** After the start's own work, and before most drivers speak. */
+        const val WARM_AFTER_MS = 3_000L
     }
 }
 

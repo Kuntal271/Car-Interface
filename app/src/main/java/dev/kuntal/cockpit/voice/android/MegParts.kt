@@ -3,6 +3,7 @@ package dev.kuntal.cockpit.voice.android
 import dev.kuntal.cockpit.voice.core.BrainAnswer
 import dev.kuntal.cockpit.voice.core.BrainFacts
 import dev.kuntal.cockpit.voice.core.BrainReply
+import dev.kuntal.cockpit.voice.core.GrammarWarm
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Mood
 import dev.kuntal.cockpit.voice.core.WakeCheck
@@ -78,5 +79,7 @@ class MegParts(
     val screen: ScreenParts? = null,
     /** Whether the unit has internet (for what she says when the map could not look a place up). Before [inCall], which tests pass last. */
     val online: (() -> Boolean)? = null,
+    /** Work done once soon after the start, off the main thread, so the first command does not wait for it. */
+    val warm: () -> Unit = GrammarWarm::run,
     val inCall: (() -> Boolean)? = null,
 )

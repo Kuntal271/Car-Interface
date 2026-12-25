@@ -13,7 +13,8 @@ object PhoneFormat {
         val national = when {
             raw.trim().startsWith("+91") && d.length == NATIONAL_LEN + 2 -> d.drop(2)
             d.length == NATIONAL_LEN + 1 && d.startsWith("0") -> d.drop(1)
-            d.length == NATIONAL_LEN -> d
+            // "+65 9123 4567" has ten digits too, and is no Indian number
+            d.length == NATIONAL_LEN && !raw.trim().startsWith("+") -> d
             else -> return raw.trim()
         }
         val pattern = when {

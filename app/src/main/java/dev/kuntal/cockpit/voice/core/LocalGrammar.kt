@@ -482,6 +482,9 @@ private val PAUSE = setOf("pause", "pause music", "pause the music", "pause song
     "गाना रोको", "गाना बंद करो", "गाना बंद कर दो")
 private val PLAY = setOf("play", "resume", "play music", "resume music", "resume the music", "resume the song", "continue", "gaana chalao", "gana chalao",
     "music chalao", "gaana lagao", "music lagao", "gaana bajao", "play some music", "गाना चलाओ",
+    "start the music", "start music", "start playing music", "start playing the music", "start playing", "music start karo", "music start kar do",
+    "play the music", "turn on the music", "turn the music on", "turn on music", "switch on the music", "switch the music on", "music on",
+    "music on karo", "music chalu karo", "music chalu kar do", "gaana chalu karo", "gaana start karo",
     // qa-drive round 2, item 23: "something" is any music, as "play some music" is (resume, else her usual)
     "play something", "play anything", "play a song", "play some songs", "kuch gaana bajao", "kuch gaana lagao", "kuch gaana chalao",
     "koi gaana bajao", "koi gaana lagao", "koi gaana chalao", "kuch music lagao", "kuch music chalao", "kuch bajao", "कुछ गाना बजाओ")

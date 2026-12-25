@@ -48,4 +48,20 @@ class PlaceQueryTest {
         assertEquals("Cafe", PlaceQuery.label("cafe"))                       // a kind since night review M6
         assertEquals(null, PlaceQuery.label("bakery"))
     }
+
+    /** "US Pizza" was searched as "Pizza", and the drive went to whichever came first. */
+    @Test fun aSmallWordInsideANameStays() {
+        for (s in listOf("US Pizza", "Any Time Fitness", "US Consulate", "A 2 B", "A to Z Stores", "Coffee To Go")) assertEquals(s, PlaceQuery.of(s).text)
+        for (s in listOf("any petrol pump", "a petrol pump for us", "me to some petrol pump")) assertEquals(s, "fuel", PlaceQuery.of(s).osmType)
+        assertEquals("restaurant", PlaceQuery.of("some food").osmType)
+        for (s in listOf("me to Toit", "us to Toit", "to Toit please", "a Toit", "Toit for us")) assertEquals(s, "Toit", PlaceQuery.of(s).text)
+        assertEquals("", PlaceQuery.of("any for me").text)
+    }
+
+    /** "Find any Starbucks" looked for a place called "any Starbucks", and there is none. */
+    @Test fun anyOrSomeBeforeANameIsTheRequests() {
+        for (s in listOf("any Starbucks", "nearest any Starbucks", "some Starbucks near me", "me to any Starbucks")) assertEquals(s, "Starbucks", PlaceQuery.of(s).text)
+        for (s in listOf("any HP petrol pump", "an HP petrol pump")) assertEquals(s, "HP petrol pump", PlaceQuery.of(s).text)
+        assertEquals("Any Time Fitness", PlaceQuery.of("nearest Any Time Fitness").text)
+    }
 }

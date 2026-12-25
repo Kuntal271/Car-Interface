@@ -38,4 +38,14 @@ class SharedPinTest {
         val evil = pin("geo:0,0?q=12.97,77.59(" + "\u0007\u202Eevil\n".repeat(30) + ")")
         assertTrue("no control or direction characters, short: ${evil.name}", evil.name!!.length <= 60 && evil.name!!.none { it.isISOControl() || it == '\u202E' })
     }
+
+    /** The "@" in a link is the middle of the sender's map, not the place. */
+    @Test fun aLinkCopiedFromABrowserIsThePlaceNotTheMapsMiddle() {
+        val p = pin("https://www.google.com/maps/place/Toit/@12.9790,77.6380,17z/data=!3m1!4b1!4m6!3m5!1s0x3bae:0x1!8m2!3d12.9792!4d77.6407!16s")
+        assertEquals(LatLon(12.9792, 77.6407), p.at)
+        assertEquals("Toit", p.name)
+        val way = "https://www.google.com/maps/dir/12.9000,77.5000/12.9700,77.5900/@12.9300,77.5500,13z"
+        assertEquals("neither the middle nor the start of the route", SharedPin.Read.None, SharedPin.parse(way))
+        assertEquals(LatLon(12.97, 77.59), pin("https://www.google.com/maps/dir/?api=1&destination=12.97,77.59").at)
+    }
 }

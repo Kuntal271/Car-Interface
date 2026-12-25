@@ -30,7 +30,8 @@ class SentenceEnd(private val startMs: Int = 0) {
     private var sameSinceMs = 0
 
     fun hear(h: Heard): Next {
-        val now = LocalGrammar.normalize(h.text)
+        // "Can you", "Please", "Umm" normalise to nothing: as they were said, or a sentence just begun would look like the silence before it
+        val now = LocalGrammar.normalize(h.text).ifEmpty { h.text.trim().lowercase() }
         if (now != words) { words = now; sameSinceMs = h.audioMs }
         if (h.text.isBlank()) return if (h.audioMs - startMs >= NOTHING_MS) Next.Nothing else Next.At(h.audioMs + STEP_MS)
         val quietSince = minOf(h.lastWordMs, sameSinceMs)

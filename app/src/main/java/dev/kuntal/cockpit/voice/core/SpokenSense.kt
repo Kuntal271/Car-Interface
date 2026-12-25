@@ -113,6 +113,7 @@ internal object Answers {
         return when {
             said in OTHER -> 1.takeIf { n == 2 }
             said in LAST -> n - 1
+            said in TWO -> 1.takeIf { n >= 2 }
             not != null -> index(not)?.let { i -> (0 until n).singleOrNull { it != i } }
             said != s -> index(said)
             else -> null
@@ -151,7 +152,7 @@ internal object Answers {
         "please", "ji", "मत", "करो",
     )
     private val YES_FIRST = setOf("yes", "yeah", "yep", "yup", "sure", "haan", "han", "haa", "haanji", "ji", "correct", "right", "exactly",
-        "wahi", "हाँ", "हां", "जी")
+        "wahi", "yahi", "हाँ", "हां", "जी")
     private val YES_REST = YES_FIRST + setOf(
         "do", "it", "that", "karo", "kar", "please", "go", "ahead", "bilkul", "theek", "thik", "hai", "ok", "okay", "right", "correct",
         "call", "him", "her", "wala", "wali", "करो", "कर", "दो",
@@ -159,6 +160,8 @@ internal object Answers {
     private val YES = setOf("that s right", "that s correct", "that s him", "that s her", "that s the one", "sahi hai", "sahi", "यही", "वही")
     private val OTHER = setOf("the other one", "other one", "the other", "other", "the other guy", "doosra wala", "dusra wala", "doosre wala")
     private val LAST = setOf("the last one", "last one", "the last", "last", "aakhri", "aakhri wala", "aakhri wali", "akhri wala", "last wala")
+    /** "दो" as she reads it. Only here: in an answer to a yes or no, "do" is part of a yes. */
+    private val TWO = setOf("do", "do wala", "do wali", "number do", "do number")
     private val LEAD_IN = Regex("^(?:(?:no|nahi|nahin|neither|actually|arre|instead) )+")
     private val INSTEAD = Regex("^(?:(?:no|nahi|nahin|not that)(?: no| nahi)? )?(?:(?:i said|i meant|i mean|maine kaha|mera matlab) )?(.+)$")
     private val NOT_THIS = Regex("^not (?:the )?(.+?)(?: one)?$")

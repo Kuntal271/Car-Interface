@@ -670,9 +670,9 @@ class MegDailyTest {
         assertEquals(listOf("volume 12"), h.did)
     }
 
-    @Test fun aVolumeAboveTheScaleIsSetAndSaidAsTheTop() {
-        assertEquals("Volume 30.", say("volume 45"))
-        assertEquals(30, h.level)
+    @Test fun aVolumeAboveTheScaleIsSetAndSaidAsPercentOfIt() {
+        assertEquals("Volume 13.", say("volume 45"))
+        assertEquals(13, h.level)
     }
 
     @Test fun volumeWorksWhileTheAppIsBehindAnotherApp() {

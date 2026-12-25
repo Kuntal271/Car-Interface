@@ -54,6 +54,24 @@ object CallPlan {
         r.emergencyAsk(EMERGENCY), r.hintYesNo(), Question.Confirm(MegCommand.Call(EMERGENCY), "Call $EMERGENCY", r.dontCall()),
     )
 
+    /**
+     * Who [name] is in [book], and the name it was found by: as it was said first ("The Dentist" may be saved so), then without a "the"
+     * ("call the doctor" is Doctor).
+     */
+    fun lookUp(name: String, book: List<Contact>): Pair<String, List<Contact>> {
+        val whole = ContactMatch.match(name, book)
+        val bare = name.removePrefix("the ")
+        return if (whole.isNotEmpty() || bare == name) name to whole else bare to ContactMatch.match(bare, book)
+    }
+
+    /** More than one contact of that name: which? With more than the cards show, the full name is asked for. */
+    fun which(q: Question.PickContact, name: String, r: Replies): Outcome {
+        val n = q.contacts.size
+        val title = Planner.titleCase(name)
+        return if (n > Planner.MAX_CHOICES) Outcome.Ask(r.manyContacts(n, title), r.hintFullName(), q)
+        else Outcome.Ask(r.severalContacts(n, title), r.hintPick(), q)
+    }
+
     fun confirm(c: Contact, type: NumberType?, r: Replies): Outcome = Outcome.Ask(
         r.confirmContact(c.name), r.hintYesNo(),
         Question.Confirm(MegCommand.Call(c.name + type?.let { " " + it.label().lowercase() }.orEmpty()), c.name, r.someoneElse()),

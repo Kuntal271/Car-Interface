@@ -84,8 +84,9 @@ class PlannerTest {
         assertEquals("YouTube Music pe Arijit dhoond rahi hoon.", out.says)
     }
 
-    @Test fun volumeIsClamped() {
-        assertEquals(Effect.SetVolume(30), (Planner.plan(MegCommand.Volume(level = 45), ctx()) as Outcome.Done).effects.single())
+    @Test fun volumeAboveTheScaleIsPercentAndNeverPastTheTop() {
+        assertEquals(Effect.SetVolume(30), (Planner.plan(MegCommand.Volume(level = 999), ctx()) as Outcome.Done).effects.single())
+        assertEquals(Effect.SetVolume(13), (Planner.plan(MegCommand.Volume(level = 45), ctx()) as Outcome.Done).effects.single())
     }
 
     @Test fun contactMatchingToleratesOneLetter() {

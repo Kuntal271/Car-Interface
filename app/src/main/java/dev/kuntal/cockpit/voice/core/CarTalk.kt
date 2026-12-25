@@ -69,7 +69,7 @@ object CarPhrases {
         if (w.size > MAX_QUERY_WORDS || w.any { it in PLACE }) return null        // "petrol pump kitni door hai" is a place
         // Only the bare question is hers: "enough fuel to reach Pune?", "when should I fill up?" need a judgement, the model's (it
         // has the same readings in its facts), and offline they still get the reading itself ([OfflineAnswers]).
-        if (w.any { it in FOLLOW_UP }) return null
+        if (w.any { it in FOLLOW_UP } || w.first() in NAMED_AFTER || w.last() in NAMED_BEFORE) return null
         if (ServicePhrases.parse(s) != null) return null                          // "tyres rotated" is a service done, not a question
         return QUESTIONS.firstOrNull { (_, asks) -> asks(s, w) }?.let { MegCommand.CarQuery(it.first) }
     }
@@ -79,11 +79,11 @@ object CarPhrases {
     /** Most specific first: "tyre pressure" before "pressure", the range before the fuel level it is worked out from. */
     private val QUESTIONS: List<Pair<CarTopic, (String, List<String>) -> Boolean>> = listOf(
         CarTopic.Tyres to { s, w -> w.has(TYRE) && (w.has(PRESSURE) || s in BARE_TYRES) },
-        CarTopic.Range to { s, _ -> RANGE.any { s.contains(it) } },
+        CarTopic.Range to { s, _ -> RANGE.containsMatchIn(s) },
         CarTopic.Fuel to { _, w -> w.has(FUEL) && (w.has(ASK) || w.has(LEVEL)) },
         CarTopic.Battery to { _, w -> w.has(BATTERY) && (w.has(ASK) || w.has(BATTERY_ASK) || w.size <= 2) },
-        CarTopic.Engine to { s, _ -> ENGINE.any { s.contains(it) } },
-        CarTopic.Faults to { s, _ -> FAULTS.any { s.contains(it) } },
+        CarTopic.Engine to { s, _ -> ENGINE.containsMatchIn(s) },
+        CarTopic.Faults to { s, _ -> FAULTS.containsMatchIn(s) },
     )
 
     /**
@@ -163,14 +163,19 @@ object CarPhrases {
     private val ASK = setOf("how", "much", "kitna", "kitni", "kitne", "kya", "what", "whats", "left", "bacha", "bachi", "remaining",
         "enough", "check", "status")
     private val LEVEL = setOf("level", "gauge", "percent", "percentage")
-    private val RANGE = listOf("range", "how far can i go", "how far can we go", "how far will it go", "how far can the car go",
+    /** What follows or stands before these is a song, a person or a place, whatever words are in it: "play check engine", "range hills chalo". */
+    private val NAMED_AFTER = setOf("play", "call", "dial", "take")
+    private val NAMED_BEFORE = setOf("bajao", "lagao", "chalao", "sunao", "chalo")
+    /** Any of [phrases] as whole words: "orange", "strange" and "arrange" hold no "range". */
+    private fun saysAny(vararg phrases: String) = Regex("\\b(?:${phrases.joinToString("|")})\\b")
+    private val RANGE = saysAny("range(?! hills?\\b| rover\\b)", "how far can i go", "how far can we go", "how far will it go", "how far can the car go",
         "km left", "kilometres left", "kilometers left", "miles left", "kitna chalegi", "kitna chalega", "kitne km", "kitne kilometre",
         "distance to empty", "how far on this tank")
     private val BATTERY = setOf("battery", "batteri")
     private val BATTERY_ASK = setOf("voltage", "volts", "volt", "charge", "charging", "theek", "ok", "okay")
-    private val ENGINE = listOf("engine temperature", "engine temp", "coolant", "is the engine hot", "engine hot", "engine overheating",
+    private val ENGINE = saysAny("engine temperature", "engine temp", "coolant", "is the engine hot", "engine hot", "engine overheating",
         "is the engine overheating", "engine garam", "engine ka temperature", "how hot is the engine", "engine kitna garam")
-    private val FAULTS = listOf("fault code", "fault codes", "error code", "error codes", "check engine", "engine light", "any faults",
+    private val FAULTS = saysAny("fault code", "fault codes", "error code", "error codes", "check engine", "engine light", "any faults",
         "any fault", "trouble code", "trouble codes", "dtc")
     private val HEALTH = setOf(
         "how is the car", "how s the car", "how is my car", "how s my car", "how is the car doing", "how s the car doing",

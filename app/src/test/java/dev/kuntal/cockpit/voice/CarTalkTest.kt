@@ -2,6 +2,7 @@ package dev.kuntal.cockpit.voice
 
 import dev.kuntal.cockpit.voice.core.CarFacts
 import dev.kuntal.cockpit.voice.core.CarReplies
+import dev.kuntal.cockpit.voice.core.CarTopic
 import dev.kuntal.cockpit.voice.core.FuelFacts
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.LocalGrammar
@@ -28,6 +29,18 @@ class CarTalkTest {
         assertEquals(MegCommand.LogFuel(20.0), cmd("filled twenty litres"))
         assertEquals(MegCommand.LogFuel(30.0, 3_200), cmd("petrol 30l 3200"))
         assertEquals(MegCommand.LogFuel(40.0, 4_100), cmd("I filled 40 liters of petrol and paid 4100"))
+    }
+
+    /** The letters "range" are in orange, strange and arrange; and a song, a person or a place may hold any of the words. */
+    @Test fun aNameWithTheWordInItIsNoReading() {
+        for (s in listOf("play strange fruit", "play channel orange", "orange bajao", "play stranger things on youtube", "call orange",
+            "take me to orange county resort", "take me to range hills", "range hills chalo", "range hills", "i have to arrange a meeting tomorrow",
+            "i feel strange", "play check engine", "play engine hot")) assertTrue("$s: ${cmd(s)}", cmd(s) !is MegCommand.CarQuery)
+        for (s in listOf("range", "what's my range", "how much range is left", "show me the range", "tell me the range", "range check karo",
+            "gaadi kitna chalegi", "how many km left")) assertEquals(s, MegCommand.CarQuery(CarTopic.Range), cmd(s))
+        assertEquals(MegCommand.CarQuery(CarTopic.Faults), cmd("check engine light"))
+        assertEquals(MegCommand.CarQuery(CarTopic.Faults), cmd("any fault codes"))
+        assertEquals(MegCommand.CarQuery(CarTopic.Engine), cmd("engine kitna garam hai"))
     }
 
     @Test fun petrolWithoutLitresIsNotAFillUp() {

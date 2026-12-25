@@ -142,6 +142,8 @@ class Replies(val lang: Lang) {
         "Contacts dekhne ki permission nahi hai. Phone ki settings mein Cockpit ko Contacts allow kar dijiye.",
     )
     fun severalContacts(n: Int, name: String) = t("I found $n people called $name. Which one?", "$n $name hain. Kaunse wale?")
+    fun manyContacts(n: Int, name: String) = t("I found $n people called $name. Say the full name.", "$n $name hain. Poora naam boliye.")
+    fun hintFullName() = t("Say the full name, or “first”", "Poora naam boliye, ya “pehla”")
     fun whichOne() = t("Which one?", "Kaunsa?")
     fun whichNumber(c: Contact) = c.byType().take(2).map { it.type.label().lowercase() }.let { t("${it[0].replaceFirstChar(Char::uppercase)} or ${it[1]}?", "${it[0].replaceFirstChar(Char::uppercase)} ya ${it[1]}?") }
     fun hintPick() = t("Say “first” or “second”", "Boliye “pehla” ya “doosra”")
