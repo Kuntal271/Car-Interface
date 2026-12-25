@@ -11,7 +11,12 @@ import dev.kuntal.cockpit.data.ScreenBlocking
  */
 object SettingsPhrases {
     /** Settings pages by what people call them; the key is the page Settings opens on (CockpitApp maps it). */
-    private val PAGES: Map<String, List<String>> = linkedMapOf(
+    internal val PAGES: Map<String, List<String>> = linkedMapOf(
+        "ready" to listOf("ready to drive", "permissions", "app permissions", "what s left to set up", "what is left to set up", "what s missing",
+            "what is missing", "is everything set up", "kya set up karna baaki hai", "kya baaki hai setup mein"),
+        "driving" to listOf("driving settings", "driving page", "speed reminder settings", "break reminder settings", "driving ki settings"),
+        "pictures" to listOf("pictures", "my pictures", "your pictures", "photos", "my photos", "meri photos", "meri photo", "meri pictures", "meri tasveerein",
+            "wallpapers", "my wallpapers", "picture settings"),
         "themes" to listOf("theme", "themes", "theme settings", "all themes", "change the theme", "change theme"),
         "display" to listOf("display", "display settings", "screen settings", "colours", "colors",
             "change the colours", "change the colors", "night colours", "night colors", "clock format"),
@@ -52,7 +57,8 @@ object SettingsPhrases {
     fun parse(s: String): MegCommand? {
         (ScreenControlPhrases.parse(s) ?: ThemePhrases.parse(s))?.let { return it }
         val said = RX_PAGE_HI.matchEntire(s)?.groupValues?.get(1) ?: RX_PAGE.matchEntire(s)?.groupValues?.get(1)
-        val page = said?.let { page(it) ?: page(it.removeSuffix(" settings")) }
+        // "driving" alone names no page: it is one with the word "page" beside it
+        val page = page(s) ?: said?.let { page(it) ?: page(it.removeSuffix(" settings")) ?: page("$it page").takeIf { " page" in s } }
         return page?.let { MegCommand.OpenSettings(it) } ?: theme(s)
     }
 
@@ -138,7 +144,8 @@ class SettingsReplies(private val lang: Lang) {
     private fun pageName(page: String) = when (page) {
         "screen" -> "Screen control"
         "display" -> "Display"; "themes" -> "Themes"; "wake" -> "Meg"; "meg" -> "Meg"; "connections" -> "Connections"; "vehicle" -> "Units and gauges"
-        "home" -> "Home"; "about" -> "About"; else -> page.replaceFirstChar { it.uppercase() }
+        "home" -> "Home"; "about" -> "About"; "ready" -> "Ready to drive"; "pictures" -> "Your pictures"; "notes" -> "Notes and reminders"
+        else -> page.replaceFirstChar { it.uppercase() }
     }
 }
 

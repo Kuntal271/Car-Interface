@@ -55,7 +55,7 @@ object ActForms {
         ActForm("forget", "forget <thing> | forget that", "forget the locker code"),
         ActForm("open", "open <" + Screens.SYNONYMS.keys.filter { it != "split" }.joinToString("|") + ">", "open trips"),
         ActForm("split", "open maps and music", "open maps and music"),
-        ActForm("settings_page", "open <display|wake phrases|meg settings|connections|units> settings", "open wake phrases",
+        ActForm("settings_page", "open <" + SettingsPhrases.PAGES.values.joinToString("|") { it.first() } + ">", "open wake phrases",
             "the Settings page itself; nothing is changed"),
         ActForm("theme", "switch to <theme name> theme", "switch to Midnight theme", "only a theme Settings offers; on a miss she names close ones"),
         ActForm("theme_night", "use <theme name> at night | raat ko <theme name> lagao", "use Midnight at night",
