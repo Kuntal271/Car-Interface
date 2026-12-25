@@ -151,7 +151,7 @@ class SettingsReplies(private val lang: Lang) {
     fun showing(c: MegCommand.ShowApp, r: Replies) = if (c.pkg == TaskSpecs.GOOGLE_MAPS) openingApp("Google Maps") else r.showApp(c.pkg, c.video)
     fun noApp(name: String) = t("There's no app called $name on this unit; Apps on Home shows every one there is.",
         "$name naam ka app is unit pe nahi hai; Home pe Apps mein saare apps hain.")
-    fun themeSet(name: String) = t("Switched to the $name theme.", "$name theme laga diya.")
+    fun themeSet(name: String) = ThemeWords.line(name, lang) ?: t("Switched to the $name theme.", "$name theme laga diya.")
     fun nightThemeSet(name: String) = t("After sunset it will be $name.", "Suraj dhalne ke baad $name lagega.")
 
     private fun pageName(page: String) = when (page) {
