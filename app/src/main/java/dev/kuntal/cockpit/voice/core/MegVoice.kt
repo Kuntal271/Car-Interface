@@ -113,12 +113,14 @@ object CloudVoices {
     private const val MAI = "microsoft/mai-voice-2.1-flash"
 
     val ALL = listOf(
+        CloudVoice("leda", "Leda", "google/gemini-3.8-flash-lite-tts", "Leda", directed = true),
         CloudVoice("priya", "Priya", MAI, "hi-IN-Priya:MAI-Voice-2.1-Flash"),
         CloudVoice("kavya", "Kavya", MAI, "hi-IN-Kavya:MAI-Voice-2.1-Flash"),
         CloudVoice("english", "English", MAI, "en-IN-Priya:MAI-Voice-2.1-Flash"),
-        CloudVoice("leda", "Leda", "google/gemini-3.8-flash-lite-tts", "Leda", directed = true),
     )
-    val DEFAULT = ALL[0].key
+    val DEFAULT = ALL[0].key                 // the owner's pick, December 2026
+    /** The default before it: every save wrote it, picked or not ([dev.kuntal.cockpit.data.Settings.VOICE_CHOSEN]). */
+    const val OLD_DEFAULT = "priya"
 
     /** The cloud voice for a Settings value; null for the phone's voice or an unknown value. */
     fun of(key: String): CloudVoice? = ALL.firstOrNull { it.key == key }

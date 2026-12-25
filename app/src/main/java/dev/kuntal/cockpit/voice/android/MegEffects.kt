@@ -192,11 +192,22 @@ class MegEffects(
         return taken
     }
 
-    /** A route started from the split screen: Maps keeps guiding behind it, and the split screen comes back. Nothing to say. */
+    /**
+     * A route handed to Google Maps: it keeps guiding behind, and the split screen comes back over it. Nothing to say. Started from
+     * another screen only when Cockpit can read Maps' notification and so shows its turns: else the driver needs Maps itself.
+     */
     private fun backToSplit(url: String) {
-        if (host()?.onSplit == true && TaskSpecs.startsNavigation(url)) {
+        val h = host() ?: return
+        val turns = h.mapsSight is MapsSight.Idle || h.mapsSight is MapsSight.Live
+        if ((h.onSplit || turns) && TaskSpecs.startsNavigation(url)) {
             val still = ComeBack.start()                                // anything opened since, by voice or touch, keeps its screen
-            main.postDelayed({ if (still()) bringAppToFront(null) }, BACK_TO_SPLIT_MS)
+            main.postDelayed({
+                when {
+                    !still() -> Unit
+                    host()?.onSplit == true -> bringAppToFront(null)
+                    host()?.inFront != true -> openScreen(host(), "split", Replies(Lang.En), ::bringAppToFront)      // else back by hand already
+                }
+            }, BACK_TO_SPLIT_MS)
         }
     }
 
@@ -209,9 +220,7 @@ class MegEffects(
     private fun bringAppToFront(screen: String?): Boolean {
         if (screen != null) pendingScreen = screen
         if (!launcher.mayStartUi) return false
-        val i = Intent(ctx, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        return runCatching { ctx.startActivity(i) }.isSuccess
+        return cockpitToFront(ctx)
     }
 
     companion object {

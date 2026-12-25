@@ -156,6 +156,9 @@ class MegDailyTest {
         var playingNow: dev.kuntal.cockpit.voice.core.PlayingFacts? = null
         override fun playingFacts() = playingNow
         override val onSplit get() = shown == "split"
+        /** What Cockpit can see of Google Maps: nothing without Notification access. */
+        var sight: dev.kuntal.cockpit.voice.core.MapsSight? = null
+        override val mapsSight get() = sight
         override val navigator: MegNavigator? get() = map
         /** The car's readings; null: no OBD adapter connected. */
         var carFacts: CarFacts? = CarFacts(coolantC = 90.0, batteryV = 14.1, running = true, fuelPct = 23.0, rangeKm = 140.0, faults = emptyList())
@@ -728,6 +731,22 @@ class MegDailyTest {
         assertEquals(TaskSpecs.GOOGLE_MAPS, i.`package`)
         assertTrue(i.dataString!!, TaskSpecs.startsNavigation(i.dataString!!))
         assertEquals("Starting navigation to Indiranagar.", s)
+    }
+
+    /** Google Maps took the route: it keeps guiding behind, and Cockpit comes back over it where it can show Maps' turns itself. */
+    @Test fun aRouteInGoogleMapsDoesNotKeepTheScreenWhereCockpitShowsItsTurns() {
+        fun after(sight: dev.kuntal.cockpit.voice.core.MapsSight?, byHand: Boolean = false): Pair<List<String?>, String> {
+            host = Host(map = null, shown = "home").also { it.sight = sight }; meg.host = host
+            seen.clear()
+            say("navigate to Indiranagar")
+            h.inFront = byHand                                                              // Maps covers Cockpit
+            idle(MegEffects.BACK_TO_SPLIT_MS + 500)
+            return (started.map { it.component?.className } to h.shown).also { over() }
+        }
+        val cockpit = MainActivity::class.java.name
+        assertEquals("turns can be shown here (newest first)", listOf(cockpit, null) to "split", after(dev.kuntal.cockpit.voice.core.MapsSight.Idle()))
+        assertEquals("no access: only Maps shows the way", listOf(null) to "home", after(dev.kuntal.cockpit.voice.core.MapsSight.NoAccess))
+        assertEquals("back by hand: the screen is left alone", listOf(null) to "home", after(dev.kuntal.cockpit.voice.core.MapsSight.Idle(), byHand = true))
     }
 
     @Test fun withTheAppGoneNavigationThatCannotOpenIsSaidSo() {

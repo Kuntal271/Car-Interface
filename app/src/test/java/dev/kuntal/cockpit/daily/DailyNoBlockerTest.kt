@@ -5,6 +5,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import dev.kuntal.cockpit.voice.android.Away
+import dev.kuntal.cockpit.ui.shell.BackWindow
+import dev.kuntal.cockpit.MainActivity
+import android.view.MotionEvent
+import android.os.SystemClock
 import android.os.Bundle
 import android.provider.Settings as AndroidSettings
 import android.view.View
@@ -64,7 +69,7 @@ class DailyNoBlockerTest {
         SettingsStore.get(app).update { Settings(spokenAlerts = false) }
         meg.cancel()
         ScreenRuns.show(null); ScreenRuns.hide(false)
-        MegPanelWindow.resetForTest()
+        MegPanelWindow.resetForTest(); Away.back()
         app.getSharedPreferences("shell", Context.MODE_PRIVATE).edit().clear().commit()
         ShadowSettings.setCanDrawOverlays(false)
         UiStarts.blocked.value = false
@@ -80,7 +85,7 @@ class DailyNoBlockerTest {
         dev.kuntal.cockpit.voice.android.OpenedApps.backInFront()      // a launch records the app opened, process-wide
         meg.cancel()
         harnesses.forEach { runCatching { it.finish() } }
-        MegPanelWindow.resetForTest()
+        MegPanelWindow.resetForTest(); BackWindow.stop(); Away.back()
         FrontAccess.offerMs = OFFER_MS
         UiStarts.blocked.value = false
         ShadowSettings.setCanDrawOverlays(false)
@@ -203,6 +208,81 @@ class DailyNoBlockerTest {
         r.pumpRealTime(SHORT_OFFER_MS * 2)
         controller(r).restart().start().resume(); r.m.idle(DailyRig.SETTLE)
         assertTrue("back in Cockpit the offer is still there", OFFER in r.texts())
+    }
+
+    private fun wayBack(): List<View> = Shadow.extract<ShadowWindowManagerImpl>(app.getSystemService(WindowManager::class.java)).views
+        .filter { (it.layoutParams as WindowManager.LayoutParams).title == BackWindow.TITLE }
+
+    /** A tap on the way back's window at [part] of its width. */
+    private fun tapWayBack(r: DailyRig, part: Float) {
+        val v = wayBack().single()
+        val lp = v.layoutParams
+        v.measure(View.MeasureSpec.makeMeasureSpec(lp.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(lp.height, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, lp.width, lp.height)
+        r.m.idle(DailyRig.SETTLE)
+        val t = SystemClock.uptimeMillis()
+        for ((at, what) in listOf(t to MotionEvent.ACTION_DOWN, t + 50 to MotionEvent.ACTION_UP)) {
+            MotionEvent.obtain(t, at, what, lp.width * part, lp.height / 2f, 0).let { v.dispatchTouchEvent(it); it.recycle() }
+        }
+        r.m.idle(DailyRig.SETTLE)
+    }
+
+    /** Opens Android's Wi-Fi page from the quick panel; it covers Cockpit. */
+    private fun coveredByWiFi(): DailyRig {
+        val r = rig()
+        HomeDriver(r.m).openQuick()
+        r.tapText("Wi-Fi")
+        controller(r).pause().stop(); r.m.idle(DailyRig.SETTLE)
+        drainStarts()
+        return r
+    }
+
+    @Test fun overAnAppOpenedFromCockpitASmallButtonLeadsBack() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val r = coveredByWiFi()
+        assertTrue("the way back is there", r.waitFor(WAIT_MS) { wayBack().size == 1 })
+        val lp = wayBack().single().layoutParams as WindowManager.LayoutParams
+        assertTrue("a finger's size and no more: ${lp.width} x ${lp.height}", lp.height in 72..80 && lp.width in 150..260)
+        assertTrue("the app under it keeps the keyboard and the other touches",
+            lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0 && lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL != 0)
+        tapWayBack(r, part = .3f)
+        assertEquals("Cockpit asked to the front", MainActivity::class.java.name, shadowOf(app).nextStartedActivity?.component?.className)
+        controller(r).restart().start().resume()
+        assertTrue("back in Cockpit it is gone", r.waitFor(WAIT_MS) { wayBack().isEmpty() })
+    }
+
+    @Test fun theWayBackGoesWithItsCrossAndWithTheHomeKey() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val r = coveredByWiFi()
+        assertTrue(r.waitFor(WAIT_MS) { wayBack().size == 1 })
+        val before = generateSequence { shadowOf(app).nextStartedActivityForResult }.map { "${it.intent.action}" }.toList()
+        assertEquals("Wi-Fi opened once", emptyList<String>(), before)
+        tapWayBack(r, part = .9f)
+        assertTrue("the cross took it off", r.waitFor(WAIT_MS) { wayBack().isEmpty() })
+        val more = generateSequence { shadowOf(app).nextStartedActivityForResult }.map { "${it.intent.action} ${it.intent.component}" }.toList()
+        assertEquals("and opened nothing; before the tap $before", emptyList<String>(), more)
+        AppStarts.start(app, Intent(AndroidSettings.ACTION_BLUETOOTH_SETTINGS))          // Meg opens a page while Cockpit is behind
+        assertTrue("again over the next one", r.waitFor(WAIT_MS) { wayBack().size == 1 })
+        app.sendBroadcast(Intent("android.intent.action.CLOSE_SYSTEM_DIALOGS").putExtra("reason", "homekey"))
+        assertTrue("the driver went to the phone's home screen", r.waitFor(WAIT_MS) { wayBack().isEmpty() })
+    }
+
+    @Test fun noWayBackWhereTheDriverLeftOnPurposeOrOverAnEmergencyCall() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val r = rig()
+        controller(r).pause().stop(); r.pumpRealTime(SHORT_OFFER_MS)
+        assertTrue("left with the phone's own Home key", wayBack().isEmpty())
+        TaskLauncher(app, canStartUi = { true }).call("tel:112"); r.pumpRealTime(SHORT_OFFER_MS)
+        assertEquals("control: the dialer opened", Intent.ACTION_DIAL, shadowOf(app).nextStartedActivity?.action)
+        assertTrue("nothing over an emergency number", wayBack().isEmpty())
+    }
+
+    @Test fun withoutTheAccessForItCockpitOffersItOnceTheDriverIsBack() {
+        val r = coveredByWiFi()
+        r.pumpRealTime(SHORT_OFFER_MS)
+        assertTrue(wayBack().isEmpty())
+        controller(r).restart().start().resume()
+        assertTrue("offered", r.waitFor(WAIT_MS) { OFFER in r.texts() })
     }
 
     @Test fun aWeekWithNoDrivesIsNotTheFirstDrive() {

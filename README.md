@@ -40,7 +40,7 @@ Other features:
   the car's readings, the fuel log and settings. These work offline and answer at once.
 - **Chat:** anything that isn't a command goes to a small chat model through OpenRouter (`tencent/hy4-flash`). The model can act
   only through Meg's own commands, and a reply that claims something it didn't do is never spoken.
-- **Voice:** Priya by default (Microsoft MAI voices through OpenRouter; Kavya, English and Leda in Settings), falling back to the phone's own voice when offline or without a key.
+- **Voice:** Leda by default (Gemini, through OpenRouter; the Microsoft MAI voices Priya, Kavya and English in Settings), falling back to the phone's own voice when offline or without a key.
 - **Hearing:** Microsoft MAI-Transcribe through OpenRouter by default, which gets what the microphone hears from "Hey Meg" (or a tap, or her question) to the end of the
   sentence, passengers and radio included. The phone's own
   recogniser takes over without internet, or for good with Settings > Meg > Hearing > Phone.

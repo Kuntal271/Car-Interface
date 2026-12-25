@@ -28,7 +28,7 @@ class MegVoiceTest {
     }
 
     @Test fun voices() {
-        assertEquals("Priya", CloudVoices.of(CloudVoices.DEFAULT)?.name)
+        assertEquals("Leda", CloudVoices.of(CloudVoices.DEFAULT)?.name)
         assertNull("a voice of an older version", CloudVoices.of("saavi"))
         assertNull(CloudVoices.of(CloudVoices.PHONE))
     }

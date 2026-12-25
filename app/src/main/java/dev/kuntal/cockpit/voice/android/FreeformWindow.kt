@@ -89,6 +89,7 @@ object AppStarts {
     fun start(ctx: Context, i: Intent): Boolean {
         ComeBack.cancel()                              // the driver opened something: no timer brings Cockpit back over it
         return start(ctx, i) { intent, opts -> if (opts == null) ctx.startActivity(intent) else ctx.startActivity(intent, opts) }
+            .also { if (it) Away.opened() }
     }
 
     /** [start] with [starter] (Context.startActivity) replaceable in tests. */

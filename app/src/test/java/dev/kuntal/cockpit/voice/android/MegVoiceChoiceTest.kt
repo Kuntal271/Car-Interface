@@ -45,7 +45,7 @@ class MegVoiceChoiceTest {
         clock += CloudCredit.VOICE_REST_MS
         assertEquals(CloudVoices.ALL[0], choice.cloudVoice()?.second)
         choice.said(null)
-        assertEquals("Speaking as Priya (online)", choice.status.value.line())
+        assertEquals("Speaking as Leda (online)", choice.status.value.line())
     }
 
     @Test fun sheSaysWhyOncePerTime() {

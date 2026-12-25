@@ -293,6 +293,12 @@ The owner: "check all problems, no blocker on the screen". What changed:
   Incoming-call and reverse cards are not posted by anything yet (snapshots only).
 - **docs/INSTALL.md**: how to switch off picture-in-picture for YouTube and Maps (the app's setting, Android's special access, adb).
 
+- **The way back** (25 December, `ui/shell/BackWindow.kt`, `voice/android/Away.kt`): over any app or settings page Cockpit opened, a small
+  "Cockpit" button at the left edge brings it back; its cross takes the button off, and so does the phone's Home or Recents key. Not where
+  Cockpit is the home app, not while Meg works the screen, never over an emergency number. Needs "Display over other apps", offered once.
+- **Routes in Google Maps** give the screen back after 6 s from any Cockpit screen, where Notification access lets Cockpit show the turns.
+- **Calls**: Cockpit comes back over the phone's calling screen (`voice/android/CallDesk.kt`), with End in the status bar.
+
 Not verified, only on a device: that Samsung honours the full-screen request for an app last used in a pop-up, and that a pop-up really
 takes the window focus from Cockpit (the S24's multi-resume). Not changed, outside my files: `source/OpenMaps.kt` (location settings,
 Maps), `source/ScreenService.kt`, `ui/screens/SettingsScreen.kt` (Bluetooth), `ui/screens/ScreenControlPage.kt` and `MegEffects.kt` still

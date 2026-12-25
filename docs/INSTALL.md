@@ -229,7 +229,7 @@ or put the "Drive score" tile on Home. Trips recorded before this version have n
 - **Keys**: Meg's chat, voice and hearing use one OpenRouter key in the git-ignored `.env` at the repository root (template:
   `.env.example`), compiled into the build; nothing is typed or pasted on the phone. Settings → Meg says when the build has none.
   A key inside an APK can be extracted: set a spending limit on it and do not share an APK built with yours.
-- **Meg's voice**: Settings → Meg → Voice. Priya (the default), Kavya, English and Leda are online voices through
+- **Meg's voice**: Settings → Meg → Voice. Leda (the default), Priya, Kavya and English are online voices through
   OpenRouter; "Phone" is the phone's own voice. With no key, no network, or a key OpenRouter turns down, she speaks with the phone's voice. Ask "what's your name?" and she says she is Meg.
 - **Chat with Meg**: on by default (Settings → Meg → Chat) when the build has an OpenRouter key. Anything that is not a command
   ("I'm bored in this traffic", "yaar bura din tha", "will I make it to Mysore?") is answered by a small model through OpenRouter

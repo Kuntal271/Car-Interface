@@ -2,6 +2,8 @@ package dev.kuntal.cockpit.film
 
 import androidx.activity.compose.setContent
 import android.content.Intent
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -77,7 +79,7 @@ class PhoneShot {
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun playing() {
         assumeTrue(System.getProperty("phoneShot").orEmpty().isNotEmpty())
-        for (look in (System.getProperty("phoneShotTheme") ?: ThemeId.DEFAULT.id).split(",")) { playing(look); postcard(look) }
+        for (look in (System.getProperty("phoneShotTheme") ?: ThemeId.DEFAULT.id).split(",")) { playing(look); postcard(look); wayBack(look) }
     }
 
     private fun playing(look: String) = one(look, "Playing") { car ->
@@ -91,6 +93,15 @@ class PhoneShot {
         val trip = dev.kuntal.cockpit.data.CockpitData(demo = true, realTrips = dev.kuntal.cockpit.data.MemoryTripStore(), nowMs = now, zone = zone).trips.all().first()
             .copy(ends = dev.kuntal.cockpit.data.TripEnds(dev.kuntal.cockpit.data.SavedKind.Home, dev.kuntal.cockpit.data.SavedKind.Work), look = null)
         dev.kuntal.cockpit.ui.screens.TripPostcard(trip, now, zone)
+    }
+
+    /** The button that lies over an app Cockpit opened, at a car screen's size and a phone's. */
+    private fun wayBack(look: String) = one(look, "WayBack") {
+        androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(40.dp)) {
+            for (tall in listOf(72, 144)) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.size((tall * 2.8f).dp, tall.dp)) {
+                dev.kuntal.cockpit.ui.shell.BackButton(tall, {}, {})
+            }
+        }
     }
 
     private fun one(look: String, name: String, show: @androidx.compose.runtime.Composable (androidx.compose.runtime.State<dev.kuntal.cockpit.data.VehicleUiState>) -> Unit) {

@@ -199,7 +199,7 @@ object MegPanelWindow {
 
     /** The driver's theme, day or night, as the run overlay draws it. */
     @Composable
-    private fun Themed(content: @Composable () -> Unit) {
+    internal fun Themed(content: @Composable () -> Unit) {
         val settings by SettingsStore.get(LocalView.current.context).flow.collectAsState()
         CompositionLocalProvider(LocalPalette provides ScreenRunWindow.paletteOf(settings), LocalSettings provides settings) { content() }
     }
@@ -208,7 +208,7 @@ object MegPanelWindow {
 }
 
 /** A lifecycle and saved state for Compose in windows that belong to no activity. */
-private class PanelOwner : LifecycleOwner, SavedStateRegistryOwner {
+internal class PanelOwner : LifecycleOwner, SavedStateRegistryOwner {
     private val registry = LifecycleRegistry(this)
     private val saved = SavedStateRegistryController.create(this).also { it.performRestore(null) }
     override val lifecycle: Lifecycle get() = registry

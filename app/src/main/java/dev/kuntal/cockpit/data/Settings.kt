@@ -173,11 +173,13 @@ data class Settings(
          * so an older file reads as before with the new settings at their defaults; the number is there for a change a default
          * cannot cover (a key renamed or a meaning changed).
          */
-        const val SCHEMA = 5
+        const val SCHEMA = 6
         /** From this version on, a stored "Phone" is the driver's own choice. */
         const val HEARING_CHOSEN = 4
         /** From here on a stored "Ford" look was picked; before, every save wrote it as the default of the time. */
         const val LOOK_CHOSEN = 5
+        /** From here on a stored Priya was picked; before, every save wrote her as the default of the time. */
+        const val VOICE_CHOSEN = 6
         const val GPS_KEY = "gps"             // [sourceKey] of the GPS
         const val SPLIT_LEFT = "com.google.android.apps.maps"            // the first pair, before the owner picks one
         const val SPLIT_RIGHT = "com.google.android.apps.youtube.music"
@@ -261,7 +263,7 @@ data class Settings(
                 carryOnMusic = m.bool("carryOn", d.carryOnMusic),
                 megRoutines = m.bool("routines", d.megRoutines),
                 megChat = m.bool("chat", d.megChat),
-                megVoice = m.text("voice", d.megVoice),
+                megVoice = voiceOf(m, d.megVoice),
                 wakeByVoice = m["wake"] != "",             // older files list the phrases; none was "off", any is now all
                 splitLeft = m["splitL"]?.takeIf { it.isNotBlank() } ?: d.splitLeft,
                 splitRight = m["splitR"]?.takeIf { it.isNotBlank() } ?: d.splitRight,
@@ -283,6 +285,13 @@ data class Settings(
             ).sanitized()
         }
     }
+}
+
+/** Meg's voice in a stored file: the old default, from before [Settings.VOICE_CHOSEN], is nobody's choice, so the new one applies. */
+private fun voiceOf(m: Map<String, String>, default: String): String {
+    val stored = m["voice"] ?: return default
+    val version = m["schema"]?.trim()?.toIntOrNull() ?: 0
+    return if (stored == CloudVoices.OLD_DEFAULT && version < Settings.VOICE_CHOSEN) default else stored
 }
 
 /** An OBD adapter, over Wi-Fi or Bluetooth. */

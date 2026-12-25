@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.ui.shell
 
 import dev.kuntal.cockpit.voice.android.AppStarts
+import dev.kuntal.cockpit.voice.android.Away
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -58,7 +59,10 @@ object AppLauncher {
             .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
             .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, ctx.packageName)
         val act = generateSequence(ctx) { (it as? ContextWrapper)?.baseContext }.firstOrNull { it is Activity } as? Activity
-        if (act != null && runCatching { act.startActivityForResult(panel, EQ_REQUEST) }.isSuccess) return true
+        if (act != null && runCatching { act.startActivityForResult(panel, EQ_REQUEST) }.isSuccess) {
+            Away.opened()
+            return true
+        }
         return AppStarts.start(ctx, Intent(Settings.ACTION_SOUND_SETTINGS))
     }
 }

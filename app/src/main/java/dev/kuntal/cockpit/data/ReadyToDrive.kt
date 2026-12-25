@@ -121,7 +121,7 @@ object ReadyRows {
         ReadyItem.Location to "No position on the map, no routes, no GPS speed",
         ReadyItem.Contacts to "Meg can't call anyone by name",
         ReadyItem.Music to "Meg can't see or control YouTube Music and other players",
-        ReadyItem.Overlay to "Behind another app, a route Meg starts stays hidden",
+        ReadyItem.Overlay to "Calls and other apps cover Cockpit, with no button back",
         ReadyItem.WakeModel to "\u201cHey Meg\u201d can't wake her; the mic button still can",
         ReadyItem.Internet to "No chat, place search, routes or streaming",
     )

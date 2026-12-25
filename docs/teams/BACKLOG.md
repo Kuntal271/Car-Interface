@@ -255,7 +255,7 @@ First made on 22 December with sources, which are in this file's history; update
 | Hearing | Microsoft MAI Transcribe through OpenRouter, the phone's own without internet | A wait of about 1.8 s after a sentence with a name | 30 |
 | Wake phrase | Vosk with a contest against common words, on the unit | Loud car: 9 of 30 made calls | Question 1, then a model trained for it |
 | Chat model | `tencent/hy4-flash` | None found: best or level with seven newer ones on 23 Dec (docs/VOICE.md) | Measure again in some months |
-| Her voice | a Microsoft Hindi voice (Priya) through OpenRouter | She cannot be interrupted by voice | 35 |
+| Her voice | Gemini's Leda through OpenRouter | She cannot be interrupted by voice | 35 |
 | Maps, routing | MapLibre, OSRM; stops, kept areas, times from own drives | No jams on our map, no other way round one | 33, question 7 |
 | Music | Any player's session, search, thumbs, louder with speed | None at the start with "Carry on with the music" on | Done |
 | Car data | Standard OBD, read only | No tyre pressure or doors; nothing on fuel in Lite | 38; adapter and Canbox |

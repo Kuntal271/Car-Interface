@@ -147,7 +147,9 @@ class TaskLauncher(
 
     private fun launch(i: Intent, opts: Bundle?): Outcome = try {
         ComeBack.cancel()                              // whatever opens keeps the screen: 112 in the dialer above all
-        starter(Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), opts); OpenedApps.opened(i.`package` ?: i.component?.packageName); Outcome.Started
+        starter(Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), opts); OpenedApps.opened(i.`package` ?: i.component?.packageName)
+        Away.opened()
+        Outcome.Started
     } catch (_: ActivityNotFoundException) {
         Outcome.Missing
     } catch (_: SecurityException) {
@@ -203,7 +205,7 @@ private fun TaskLauncher.dialer(ctx: Context, telUri: String): Handoff = when {
     mayStartUi -> if (start(Intent(Intent.ACTION_DIAL, Uri.parse(telUri)))) Handoff.NeedsTap else Handoff.NoApp
     placeCall(ctx, telUri) -> Handoff.NeedsTap
     else -> Handoff.Blocked
-}
+}.also { Away.none() }                  // not even the way back lies over an emergency call
 
 /** A call through the phone's own call API: no screen of ours opens, so it works from the background too. */
 private fun placeCall(ctx: Context, telUri: String): Boolean = try {
@@ -255,10 +257,13 @@ object UiStarts {
 
     /** Whether Cockpit can come back to the front by itself once another app covers it: the home app, or "Display over other apps". */
     fun fromBehind(ctx: Context): Boolean = runCatching {
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-            ctx.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true ||
-            Settings.canDrawOverlays(ctx)
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || home(ctx) || Settings.canDrawOverlays(ctx)
     }.getOrDefault(true)
+
+    /** Cockpit is the device's home app: its Home key leads back. */
+    fun home(ctx: Context): Boolean = runCatching {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ctx.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true
+    }.getOrDefault(false)
 }
 
 /** [uri] in another app, or null when only Cockpit takes it: it opens geo: links itself (LocationShareActivity) and would answer its own. */

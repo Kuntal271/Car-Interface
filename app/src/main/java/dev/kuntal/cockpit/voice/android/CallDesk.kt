@@ -2,7 +2,6 @@ package dev.kuntal.cockpit.voice.android
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -10,7 +9,6 @@ import android.os.Build
 import android.os.SystemClock
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
-import dev.kuntal.cockpit.MainActivity
 import dev.kuntal.cockpit.data.CallLine
 import dev.kuntal.cockpit.data.CallPhase
 import dev.kuntal.cockpit.data.CallTrack
@@ -71,8 +69,7 @@ object CallDesk {
     private fun comeBack(ctx: Context) {
         // tried either way: some Android versions allow it for a few seconds after Cockpit was in front
         if (!UiStarts.fromBehind(ctx)) UiStarts.blocked.value = true
-        val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        runCatching { ctx.applicationContext.startActivity(i) }
+        cockpitToFront(ctx)
     }
 
     fun mayControl(ctx: Context): Boolean = ctx.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED

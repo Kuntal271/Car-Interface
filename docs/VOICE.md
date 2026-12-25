@@ -1,7 +1,7 @@
 # Meg: the cockpit voice assistant
 
 Status: built and in daily use on the phone demo. This document began as the design; where it differs, section 2.5 (her harness), the phrasing table in
-section 4.3 and the code say what she does now: chat runs through OpenRouter (`tencent/hy4-flash`) acting only through her own grammar, her voice (Priya by default) and hearing are
+section 4.3 and the code say what she does now: chat runs through OpenRouter (`tencent/hy4-flash`) acting only through her own grammar, her voice (Leda by default) and hearing are
 Microsoft MAI models through OpenRouter with the phone's voice as fallback, and the keys come from the build's `.env` (README, "API keys"), not from
 the unit. The everyday journeys and their tests are in [teams/meg-daily.md](teams/meg-daily.md). The decision record is
 [ADR-0015](adr/0015-meg-voice-assistant.md).
@@ -140,8 +140,8 @@ dozen Elo points near the top are effectively ties.
 | Google Gemini 3.1 Flash TTS | top of the board in May 2026 | yes (one of 24 languages rated high quality) | 200+ audio tags and plain-language style ("say it warmly"), which steer Devanagari text too | streaming only on the preview model | Runner-up for Hindi expressiveness |
 | Sarvam Bulbul v3 | not on the arena | yes, built for Indian languages and code-mixing | no explicit emotion switch; prosody inferred from the text; pace 0.5–2.0 | streaming mode; < 250 ms claimed for the newer V4 Flash | Runner-up for the most natural Indian accent |
 
-**Since 24 December 2026** she speaks through OpenRouter: Microsoft MAI voices Priya (default), Kavya and Priya in Indian English, and
-Gemini's Leda. First audio came in 0.40 to 0.65 s; $15 per million characters. The decision below is the one before it.
+**Since 24 December 2026** she speaks through OpenRouter: Gemini's Leda (the default, the owner's pick of 25 December), and
+Microsoft MAI voices Priya, Kavya and Priya in Indian English. First audio came in 0.40 to 0.65 s; $15 per million characters. The decision below is the one before it.
 
 Decision:
 - **Primary: ElevenLabs Eleven v4 Turbo.** It is the highest-ranked model that confirms Hindi, its audio tags give Meg real emotion,

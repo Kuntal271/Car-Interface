@@ -55,6 +55,14 @@ class SettingsModelTest {
         assertEquals(Settings().megVoice, s.megVoice)
     }
 
+    @Test fun theOldDefaultVoiceGivesWayToLedaAndAPickedOneStays() {
+        fun read(voice: String, schema: String) = Settings.fromMap(Settings().toMap() + mapOf("voice" to voice, "schema" to schema)).megVoice
+        assertEquals("written by every save before, picked or not", "leda", read("priya", "5"))
+        for (v in listOf("kavya", "english", "phone", "leda")) assertEquals(v, read(v, "5"))
+        assertEquals("picked since", "priya", read("priya", Settings.SCHEMA.toString()))
+        assertEquals("and kept from then on", "priya", Settings.fromMap(Settings(megVoice = "priya").toMap()).megVoice)
+    }
+
     @Test fun theSameActivityListedTwiceIsOneTile() {
         val a = AppEntry("Maps", "com.google.android.apps.maps", "Main")
         val list = AppIndex.visible(listOf(a, a.copy(label = "Maps "), AppEntry("Phone", "com.x", "Dial"), AppEntry("Contacts", "com.x", "People")), own = "me")

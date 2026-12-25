@@ -97,7 +97,7 @@ class PrefPlanTest {
     @Test fun askAnswersTheValueNow() {
         assertEquals(Outcome.Say("The clock is 24-hour."), PrefPlan.ask("clock", car, Lang.En))
         assertEquals(Outcome.Say("Chat is on."), PrefPlan.ask("chat", car, Lang.En))
-        assertEquals(Outcome.Say("My voice is Priya."), PrefPlan.ask("voice", car, Lang.En))
+        assertEquals(Outcome.Say("My voice is Leda."), PrefPlan.ask("voice", car, Lang.En))
         assertEquals(Outcome.Say("The redline is 6000 rpm."), PrefPlan.ask("redline", car, Lang.En))
         assertEquals(Outcome.Say("Standby is off."), PrefPlan.ask("standby", lite, Lang.En))
         assertEquals(Outcome.Say("The clock 24-hour hai."), PrefPlan.ask("clock", car, Lang.Hinglish))

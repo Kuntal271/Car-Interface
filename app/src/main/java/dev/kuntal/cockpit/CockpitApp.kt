@@ -528,13 +528,24 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         dev.kuntal.cockpit.ui.shell.MegPanelWindow.start(ctx, meg.ui, close = { meg.cancel() }, pick = meg::pick)
         onDispose { dev.kuntal.cockpit.ui.shell.MegPanelWindow.stop() }
     }
+    // The way back from an app or settings page opened from here
+    DisposableEffect(Unit) {
+        dev.kuntal.cockpit.ui.shell.BackWindow.start(ctx)
+        onDispose { dev.kuntal.cockpit.ui.shell.BackWindow.stop() }
+    }
     DisposableEffect(lifecycle) {
         val front = androidx.lifecycle.LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_START) {
                 dev.kuntal.cockpit.ui.shell.MegPanelWindow.setFront(true)
                 dev.kuntal.cockpit.voice.android.OpenedApps.backInFront()      // the app that covered the whole screen is behind now
+                dev.kuntal.cockpit.voice.android.Away.back()
             }
-            if (e == Lifecycle.Event.ON_STOP) dev.kuntal.cockpit.ui.shell.MegPanelWindow.setFront(false)
+            if (e == Lifecycle.Event.ON_STOP) {
+                dev.kuntal.cockpit.ui.shell.MegPanelWindow.setFront(false)
+                dev.kuntal.cockpit.voice.android.Away.left()
+                // the button back needs "Display over other apps": offered once, when the driver has come back by hand
+                if (dev.kuntal.cockpit.voice.android.Away.over.value && !UiStarts.fromBehind(ctx)) UiStarts.blocked.value = true
+            }
         }
         lifecycle.addObserver(front)
         onDispose { lifecycle.removeObserver(front) }      // the follower stops with the composition (above): nothing to show
