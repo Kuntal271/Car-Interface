@@ -341,6 +341,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
     fun sleep() = shell.sleep()
     val meg = remember { Meg.get(ctx) }
+    // The split screen she opened for a trip was left: shown again, it is the driver's own choice (the standby clock only covers it)
+    LaunchedEffect(screen) { if (screen != Dest.Split && screen != Dest.Standby) meg.effects.openedSplit = false }
     // HOME and BACK close what is open over the screen first. HOME used to change only the screen under an open quick panel or Meg,
     // and took the rear view away in reverse, which BACK deliberately does not.
     // BACK closes one thing at a time; the HOME key closes everything and goes Home in one press.
@@ -416,7 +418,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
     fun go(d: Dest) { open(d.name) }
     // A shared place's Go while Cockpit runs: its route is on the map, so the map is shown (the rear view stays in reverse)
-    LaunchedEffect(Unit) { MapAsks.asks.collect { wake(); quick = false; if (!rearViewStays()) go(Dest.Split) } }
+    LaunchedEffect(Unit) { MapAsks.each { wake(); quick = false; if (!rearViewStays()) go(Dest.Split) } }
 
     // Meg (docs/VOICE.md): she changes screens, volume and music in here; Maps, calls and YouTube Music she hands to their apps.
     // A launcher is never "finished" by BACK: from a sub-screen it goes Home, on Home it does nothing. Finishing the activity cleared the

@@ -28,8 +28,7 @@ import dev.kuntal.cockpit.perf.PerfMode
 import dev.kuntal.cockpit.data.SessionRecorder
 import dev.kuntal.cockpit.ui.screens.SettingsPage
 import dev.kuntal.cockpit.ui.shell.Dest
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
     private var meter: FrameMeter? = null
@@ -195,13 +194,14 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * A place shared to Cockpit ([LocationShareActivity]) started a route while the shell was already up: the shell shows the map. Heard
- * only by a shell that is there now; a later one opens on its own start screen.
+ * A place shared to Cockpit ([LocationShareActivity]) started a route while the shell was already up: the shell shows the map. Kept
+ * until a shell takes it, once: an activity Android had destroyed behind the other app gets the intent before its first composition.
  */
 internal object MapAsks {
-    private val _asks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val asks: SharedFlow<Unit> = _asks
-    fun ask() { _asks.tryEmit(Unit) }
+    private val pending = MutableStateFlow(false)
+    fun ask() { pending.value = true }
+    /** Runs [show] for each ask, one already waiting included. */
+    suspend fun each(show: () -> Unit) { pending.collect { if (pending.compareAndSet(true, false)) show() } }
 }
 
 /**

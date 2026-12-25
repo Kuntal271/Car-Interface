@@ -218,6 +218,27 @@ class ShellDailyTest {
         }
     }
 
+    /** Android had destroyed the activity behind WhatsApp: the ask came before anything was composed, and was lost. */
+    @Test fun goOnASharedPlaceShowsTheMapAlsoWhenAndroidHadDestroyedTheActivity() {
+        val r = rig("Media")
+        r.destroyAndRestore(android.content.Intent(app, MainActivity::class.java).putExtra("screen", "Split"))
+        assertTrue("the map: ${r.shown}", r.until { r.shown == "Split" })
+        r.homeKey()
+        r.destroyAndRestore()
+        assertEquals("asked once: a later start keeps its own screen", "Home", r.shown)
+    }
+
+    /** The split screen Meg opened for a trip is the driver's own once it was left (MegEffects.openedSplit); the clock only covers it. */
+    @Test fun leavingTheSplitScreenEndsMegsClaimToIt() {
+        val r = rig("Split")
+        val effects = r.meg.effects
+        effects.openedSplit = true
+        r.idle(ShellRig.SETTLE_MS)
+        assertTrue("still on it", effects.openedSplit)
+        r.homeKey()
+        assertTrue("Home", r.until { r.shown == "Home" && !effects.openedSplit })
+    }
+
     /** Any app may send this intent: it opens the map, and nothing else. */
     @Test fun noOtherScreenIsOpenedByAnIntentWhileCockpitRuns() {
         val r = rig("Drive")

@@ -1376,6 +1376,56 @@ class MegDailyTest {
         assertEquals(1, after(dev.kuntal.cockpit.voice.core.MapsSight.Idle()))
     }
 
+    /**
+     * The split screen behind Google Maps is still the one she opened: the next trip our map gives up on, asked for over Google Maps, does
+     * not bring it forward either. Once the driver chose the screen, by touch or by voice, it comes back as before.
+     */
+    @Test fun aSecondTripOurMapGivesUpDoesNotCoverGoogleMapsEither() {
+        mayComeBack(true)
+        h.sight = dev.kuntal.cockpit.voice.core.MapsSight.NoAccess; h.map!!.finds = false
+        fun after(place: String): Int {
+            started; seen.clear()
+            say("navigate to $place"); over()
+            assertEquals("control: Google Maps has it", 1 to "split", toGoogle.size to h.shown)
+            h.inFront = false; idle(MegEffects.BACK_TO_SPLIT_MS + 1_000)
+            return toCockpit.size
+        }
+        assertEquals("the first", 0, after("nandi hills"))
+        assertEquals("the second, over Google Maps", 0, after("skandagiri"))
+        assertEquals("the third", 0, after("nandi hills"))
+        meg.effects.openedSplit = false                                                // Home, then the split screen by touch
+        assertEquals("chosen by touch", 1, after("skandagiri"))
+        h.shown = "home"; h.inFront = true
+        assertEquals("hers again", 0, after("nandi hills"))
+        say("open maps"); over(); h.shown = "split"                         // the shell's screen for "maps"
+        assertEquals("chosen by voice", 1, after("skandagiri"))
+    }
+
+    // ---- a call while Google Maps may be guiding ----------------------------------------------------------------------------------
+
+    /** The morning's route was handed over and its end never seen; in the evening a call leaves the phone's call screen, with End. */
+    @Test fun aRouteHandedOverLongAgoDoesNotPutGoogleMapsOverTheCallScreen() {
+        fun mapOverTheCall(sight: dev.kuntal.cockpit.voice.core.MapsSight): Boolean {
+            CallDesk.resetForTest()
+            host = Host(map = null, shown = "home").also { it.sight = sight }; meg.host = host
+            say("navigate to Indiranagar"); over()
+            h.inFront = false; mayComeBack(true)
+            idle(10 * 60 * 60_000L)
+            say("open youtube"); over()
+            val before = calls.size
+            say("call mom"); over()
+            assertEquals("control: it rang", before + 1, calls.size)
+            val now = android.os.SystemClock.elapsedRealtime()
+            val up = dev.kuntal.cockpit.data.CallPhase.Active
+            CallDesk.map.due(now, up, front = false)
+            return CallDesk.map.due(now + dev.kuntal.cockpit.data.CallTrack.SETTLE_MS, up, front = false).also { CallDesk.resetForTest() }
+        }
+        assertFalse("its notification cannot be read", mapOverTheCall(dev.kuntal.cockpit.voice.core.MapsSight.NoAccess))
+        assertFalse("nothing guides", mapOverTheCall(dev.kuntal.cockpit.voice.core.MapsSight.Idle()))
+        val live = dev.kuntal.cockpit.voice.core.MapsSight.Live(dev.kuntal.cockpit.data.NavGuide("Turn left"))
+        assertTrue("control: it guides now", mapOverTheCall(live))
+    }
+
     private class Sighted(val base: Host) : MegHost by base {
         var sight: dev.kuntal.cockpit.voice.core.MapsSight = dev.kuntal.cockpit.voice.core.MapsSight.Idle()
         override val mapsSight get() = sight

@@ -80,8 +80,11 @@ class MegEffects(
     /** A route the cockpit's map is taking while Android keeps Cockpit behind another app; null when it is on screen. */
     var behind: String? = null
 
-    /** She opened the split screen for the trip she just gave our map: not the driver's own choice of it, should Google Maps take over. */
-    private var openedSplit = false
+    /**
+     * She opened the split screen for a trip or a search, and it is still the one on show, also behind Google Maps: not the driver's own
+     * choice of it, should Google Maps take this trip or a later one. Over once it is left, or the driver asks for a screen.
+     */
+    var openedSplit = false
 
     /** The host now, for the route's notice ([shown], team maps). */
     internal val hostNow: MegHost? get() = host()
@@ -107,7 +110,7 @@ class MegEffects(
 
     /** In the cockpit itself, through its host. */
     private fun cockpit(e: Effect, r: Replies): String? = when (e) {
-        is Effect.OpenScreen -> openScreen(host(), e.screen, r, ::bringAppToFront)
+        is Effect.OpenScreen -> { openedSplit = false; openScreen(host(), e.screen, r, ::bringAppToFront) }
         // No host: the cockpit is not composed, nothing would change, so she must not say "Volume 12."
         // (Not `host()?.let { …; null } ?: closed`: the let's null would fall through to the elvis after every success.)
         is Effect.SetVolume -> withHost(r) { it.setVolume(e.level); null }
@@ -155,7 +158,7 @@ class MegEffects(
                 mapsHandedAt = null; cockpit(Effect.OpenScreen("home"), r); Did.Instead(r.navStopped())
             } else Did.Done
         }
-        is Effect.Call -> launcher.ring(ctx, host(), e.number, r, mapsGuides)
+        is Effect.Call -> launcher.ring(ctx, host(), e.number, r)
         is Effect.Message -> handed(launcher.message(e.number, e.body), "Messages", r)
         is WhatsAppChat -> launcher.whatsApp(ctx, e, r)
         is Effect.SetPref, is Effect.SetHome, is Effect.Remind, is Effect.Unremind -> Did.orWhy(prefs.run(e, r))      // team meg
@@ -191,9 +194,10 @@ class MegEffects(
                 main.post { mapAnswer(trip.destination, found, searched) }
             }.also { calling = false; if (!it) lookingUp = null }
         } ?: e.nearby?.let { n.search(it) } ?: false
-        val opensSplit = taken && !h.onSplit
-        if (e.nav != null) openedSplit = opensSplit
-        if (opensSplit) cockpit(Effect.OpenScreen("split"), Replies(Lang.En))
+        if (!h.onSplit) {
+            if (taken) cockpit(Effect.OpenScreen("split"), Replies(Lang.En))
+            openedSplit = taken && h.onSplit                             // on it already, it stays whose it was
+        }
         // Android kept Cockpit behind the app in front (no "Display over other apps"): the route must still be shown ([shown])
         behind = e.nav?.destination?.takeIf { taken && !h.inFront && !launcher.mayStartUi }
         return taken
@@ -207,7 +211,6 @@ class MegEffects(
         val h = host() ?: return
         val turns = h.mapsSight is MapsSight.Idle || h.mapsSight is MapsSight.Live
         val chosen = h.onSplit && !openedSplit
-        openedSplit = false
         if ((chosen || turns) && TaskSpecs.startsNavigation(url)) {
             val still = ComeBack.start()                                // anything opened since, by voice or touch, keeps its screen
             main.postDelayed({

@@ -84,12 +84,13 @@ private fun askedToCall(ctx: Context, host: MegHost?, number: String, r: Replies
 }
 
 /**
- * [number] rung for her, or Android's question for it first. Asked for while Google Maps guides in front ([handedToMaps], or its own
- * notification says so), the phone's call screen must not stay over the next turn ([MapUnderCall]).
+ * [number] rung for her, or Android's question for it first. Asked for while Google Maps guides in front, the phone's call screen must
+ * not stay over the next turn ([MapUnderCall]). Only its own notification counts: a route handed to it may be long over, unseen, and
+ * Google Maps would then open over End and Mute for nothing.
  */
-internal fun TaskLauncher.ring(ctx: Context, host: MegHost?, number: String, r: Replies, handedToMaps: Boolean): Did {
+internal fun TaskLauncher.ring(ctx: Context, host: MegHost?, number: String, r: Replies): Did {
     val did = askedToCall(ctx, host, number, r) ?: called(ctx, number, call(TaskSpecs.tel(number)), r)
-    val overMaps = host?.inFront != true && (handedToMaps || googleGuides(host))
+    val overMaps = host?.inFront != true && googleGuides(host)
     if (did == Did.Done && overMaps) CallDesk.map.asked()
     return did
 }
