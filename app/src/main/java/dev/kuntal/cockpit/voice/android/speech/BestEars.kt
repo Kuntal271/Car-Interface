@@ -1,6 +1,8 @@
 package dev.kuntal.cockpit.voice.android.speech
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -34,6 +36,8 @@ class BestEars(
     private val now: () -> Long = SystemClock::elapsedRealtime,
     /** Her microphone is open (true) or closed: the music goes down for it. The phone's recogniser sees to its own. */
     private val micOpen: (Boolean) -> Unit = {},
+    /** The app may use the microphone. */
+    private val micAllowed: () -> Boolean = { true },
 ) : Ears {
     private var restUntil = Long.MIN_VALUE
 
@@ -49,6 +53,8 @@ class BestEars(
 
     override fun listen(onPartial: (String) -> Unit, onFinal: (String) -> Unit, onError: (Int) -> Unit) {
         stop()
+        // Asked first, whoever would listen: a unit with no recogniser of its own only saw a microphone that would not open.
+        if (!micAllowed()) { onError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS); return }
         // The phone's recogniser writes Hindi in its own letters at times too. [lost]: the cloud gave up in this very listen, so a
         // silence now is not the driver's.
         val byPhone = { lost: Boolean ->
@@ -119,8 +125,9 @@ class BestEars(
                 hints = { SpeechHints.ALL },
                 sent = meter::sent,
             )
-            // Without the microphone's permission the phone's recogniser takes over by itself, and says that it is missing.
-            return BestEars(SpeechInput(ctx), cloud, internet = online, micOpen = { CockpitAudio.of(ctx).listen(it) }, state = { resting ->
+            val allowed = { ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
+            val music = { open: Boolean -> CockpitAudio.of(ctx).listen(open) }
+            return BestEars(SpeechInput(ctx), cloud, internet = online, micOpen = music, micAllowed = allowed, state = { resting ->
                 HearingNow.of(
                     chosen = SettingsStore.get(ctx).flow.value.hearing == Hearing.Best,
                     key = System.getProperty(NO_CLOUD) == null && ApiKeys.has(ApiKey.OpenRouter),
