@@ -108,7 +108,7 @@ private fun VistaQuiet(h: SceneHome) {
     val blind = h.content.mediaAccess
     Box(Modifier.at(24, 600).size(520.dp, 84.dp).tap { if (blind) h.does.act(HomeAction.AllowMedia) else h.does.openMedia() }) {
         Txt(if (blind) "Allow music access" else "Nothing playing", 38, 44, p.text, Modifier.width(520.dp), CockpitFonts.Condensed, FontWeight.Medium)
-        Txt((if (blind) "To show and control what plays" else "Open Media, or ask Meg for a song") + " \u203A", 22, 27, p.dim, Modifier.at(0, 48).width(520.dp))
+        Txt((if (blind) "To show and control what plays" else "Open Media, or ask Meg for a song") + " \u203A", 22, 27, p.dim, Modifier.at(0, 55).width(520.dp))
     }
 }
 

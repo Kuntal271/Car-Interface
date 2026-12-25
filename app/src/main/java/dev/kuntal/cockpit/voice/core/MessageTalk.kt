@@ -10,6 +10,9 @@ private const val NOT_THAT_IS = "(?! (?:is|s|was|will|would|sounds|works|one) )"
 
 /** The phrases. Input is already normalised. */
 object MessagePhrases {
+    /** WhatsApp first, when the driver named it: otherwise the text messages. */
+    fun any(s: String): MegCommand? = WhatsAppPhrases.parse(s) ?: parse(s)
+
     fun parse(s: String): MegCommand.Message? {
         RX_EN.matchEntire(s)?.let { m -> return english(m.groupValues[2], texting = m.groupValues[1] != "tell") }
         val hi = RX_HI.matchEntire(s) ?: RX_HI_MSG.matchEntire(s) ?: return null
@@ -22,7 +25,7 @@ object MessagePhrases {
      * Without one ("Rahul I'll be late") the words stay together and the phone book finds where the name ends when it is planned.
      * "My" goes: "my wife" is saved as "Wife", and "my" alone was taken as a contact called "My".
      */
-    private fun english(rest: String, texting: Boolean): MegCommand.Message? {
+    internal fun english(rest: String, texting: Boolean): MegCommand.Message? {
         val r = rest.removePrefix("my ")
         RX_JOINER.find(r)?.let { j ->
             val name = r.substring(0, j.range.first).trim()
@@ -43,7 +46,7 @@ object MessagePhrases {
 
     /** "Tell me a joke", "tell us a story", "tell a joke": talk for Meg, nobody to message. */
     private val RX_EN = Regex(
-        "^(tell|message|text|msg|sms|whatsapp|send a message to|send a text to|send a text message to) (?!me |us |a |an |something |anything )(.+)$",
+        "^(tell|message|text|msg|sms|send a message to|send a text to|send a text message to) (?!me |us |a |an |something |anything )(.+)$",
     )
     private val RX_JOINER = Regex(" (?:saying|that$NOT_THAT_IS|to say|and say|ki|ke) ")
     /** "WhatsApp kholo", "WhatsApp open karo": the app opened, not a message to someone called "kholo". */

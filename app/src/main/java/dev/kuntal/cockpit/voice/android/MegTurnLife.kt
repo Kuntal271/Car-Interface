@@ -11,6 +11,7 @@ import dev.kuntal.cockpit.voice.core.MegUi
 import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.Mood
 import dev.kuntal.cockpit.voice.core.TurnDeadline
+import dev.kuntal.cockpit.voice.core.WhatsAppReplies
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -133,7 +134,7 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
     }
 
     fun remember(heard: String, says: String) {
-        if (heard.isNotBlank() && says.isNotBlank()) brain.remember(heard, says, System.currentTimeMillis())
+        if (heard.isNotBlank() && says.isNotBlank() && !WhatsAppReplies.ends(says)) brain.remember(heard, says, System.currentTimeMillis())
     }
 
     fun close() {

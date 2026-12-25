@@ -18,7 +18,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.kuntal.cockpit.data.AppWindow
 import dev.kuntal.cockpit.voice.android.Handoff
 import dev.kuntal.cockpit.voice.android.TaskLauncher
+import dev.kuntal.cockpit.voice.android.Did
 import dev.kuntal.cockpit.voice.android.message
+import dev.kuntal.cockpit.voice.android.whatsApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -220,5 +222,28 @@ class TaskLauncherTest {
         org.junit.Assert.assertEquals(Handoff.Blocked, background.playFromSearch("arijit", TaskLauncher.YOUTUBE_MUSIC))
         org.junit.Assert.assertEquals(Handoff.Blocked, background.message("9845012345", "on my way"))
         org.junit.Assert.assertTrue("nothing was started", attempts.isEmpty())
+    }
+
+    /** WhatsApp's own link with its package named: no browser ever sees the number, also when WhatsApp cannot open. */
+    @Test fun whatsAppOpensTheChatInItsOwnAppOrNotAtAll() {
+        val say = dev.kuntal.cockpit.voice.core.Replies(dev.kuntal.cockpit.voice.core.Lang.En)
+        val chat = dev.kuntal.cockpit.voice.core.WhatsAppChat("98450 11111", "I'm late & sorry.", "com.whatsapp")
+        installs(Intent(Intent.ACTION_VIEW, Uri.parse("whatsapp://send")), "org.browser")
+        assertTrue(launcher.whatsApp(app, chat, say) is Did.Failed)
+        assertTrue("only WhatsApp was asked", attempts.isNotEmpty() && attempts.all { it.first.`package` == "com.whatsapp" })
+        assertNull(shadowOf(app).nextStartedActivity)
+
+        val link = "whatsapp://send?phone=919845011111&text=I'm%20late%20%26%20sorry."
+        installs(Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage("com.whatsapp"), "com.whatsapp")
+        assertEquals(Did.Done, launcher.whatsApp(app, chat, say))
+        shadowOf(app).nextStartedActivity.let { assertEquals("com.whatsapp", it.`package`); assertEquals(link, it.dataString) }
+
+        shadowOf(app.getSystemService(android.telephony.TelephonyManager::class.java)).setSimCountryIso("gb")
+        attempts.clear()
+        launcher.whatsApp(app, chat.copy(number = "07400 123456"), say)
+        assertEquals("447400123456", attempts.first().first.dataString!!.substringAfter("phone=").substringBefore('&'))
+        attempts.clear()
+        assertTrue("a service number has no chat", launcher.whatsApp(app, chat.copy(number = "139"), say) is Did.Failed)
+        assertTrue(attempts.isEmpty())
     }
 }

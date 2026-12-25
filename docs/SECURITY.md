@@ -105,6 +105,10 @@ is written to fail until the pinned policy in the test is changed with it.
 
     Links to Google Maps, YouTube, YouTube Music and Play open in their apps. "Traffic" hands Google Maps the car's last position as
     the map's centre; Cockpit itself sends Google nothing and reads nothing back.
+    "WhatsApp Rahul I'm late" opens that chat in WhatsApp (or WhatsApp Business) on the unit with the words typed; the driver taps Send.
+    The number and the words go in WhatsApp's own `whatsapp://` link with its package named, so no browser can open it. The finished turn
+    is kept out of the online chat's history. When the driver's words are heard by "Best" hearing, or it is the online chat that sends the
+    command, they have been there already, as with a text message.
   - What leaves the unit: what the driver says to Meg's chat, with the facts it needs (what is playing, the notes the question is
     about, never the others (night round M14), the screen's text when
     screen control is asked to act, a picture of the screen when needed, never of a blocked app); place searches; the position

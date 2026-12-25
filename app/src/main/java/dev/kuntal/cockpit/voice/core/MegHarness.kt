@@ -58,7 +58,7 @@ object MegHarness {
             is Outcome.Done -> when {
                 problem != null -> Telling.Retell(notDone + failed(problem), problem)
                 // A text message is only written, not sent: the planner's line says to tap Send, the model's words would not.
-                words != null && sent == 1 && dropped.isEmpty() && out.effects.none { it is Effect.Message } -> Telling.Words(words)
+                words != null && sent == 1 && dropped.isEmpty() && out.effects.none(::leftToSend) -> Telling.Words(words)
                 // A note is only kept: told just "Got it: buy milk", the model promised "I'll remind you when the time is right".
                 out.effects.any { it is Effect.Remember } -> Telling.Retell("${notDone}Done. ${out.says} $NOTE_ONLY".trim(), out.says)
                 else -> Telling.Retell("${notDone}Done. ${out.says}".trim(), out.says)
