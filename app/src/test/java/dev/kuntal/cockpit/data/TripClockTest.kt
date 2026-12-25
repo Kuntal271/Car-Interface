@@ -67,4 +67,24 @@ class TripClockTest {
         val places = SavedPlaces(home = Destination("Home", "", home))
         assertEquals(SavedKind.Home, TripPlaces.name(t, start, end, places).ends?.from)
     }
+
+    /** Both ways, by less than the hour that redates the trip: the first fix stays with the start it was taken at. */
+    @Test fun `a clock moved by minutes during the drive keeps the name of the start`() {
+        val home = LatLon(12.97, 77.59)
+        val places = SavedPlaces(home = Destination("Home", "", home))
+        for (moved in listOf(40 * 60_000L, -40 * 60_000L)) {
+            ahead = real
+            val r = recorder()
+            val fixes = TripFixes()
+            r.drive(3)
+            fixes.fix(TimedFix(home, boot), tripOpen = true)
+            r.drive(60)
+            ahead = real + moved
+            r.drive(540)
+            for (t in listOf(r.soFar!!, r.flush()!!)) {              // a checkpoint, and the save
+                val (start, end) = fixes.take(ahead = r.aheadMs)
+                assertEquals("moved by $moved", SavedKind.Home, TripPlaces.name(t, start, end, places).ends?.from)
+            }
+        }
+    }
 }

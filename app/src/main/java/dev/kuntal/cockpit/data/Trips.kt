@@ -297,6 +297,9 @@ class TripClock(private val wallNow: () -> Long, private val bootNow: (() -> Lon
         private set
     private var bootMs = 0L
 
+    /** What the trip's dates are ahead of the time since the unit started: not the clock's own lead once that was put right by minutes. */
+    val aheadMs: Long get() = wallMs - bootMs
+
     /** The trip begins with the sample at [t]. */
     fun start(t: Long) { wallMs = wallNow(); bootMs = bootNow?.invoke() ?: t }
 
@@ -338,6 +341,9 @@ class TripRecorder(
     }
 
     private val began = TripClock(wallNow, bootNow)
+
+    /** Added to a time since the unit started: that moment on the clock of the trip open now, or the last one ([TripFixes.take]). */
+    val aheadMs: Long get() = began.aheadMs
 
     private var startMs = 0L
     private var lastMs = 0L

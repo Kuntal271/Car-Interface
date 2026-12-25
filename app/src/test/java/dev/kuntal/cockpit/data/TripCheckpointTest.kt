@@ -529,4 +529,38 @@ class TripCheckpointTest {
         assertEquals("the finished drive", 60.0, history().single().distanceKm, 0.3)
         assertTrue("$writes writes", writes <= 3)
     }
+
+    /** Part A, a stand, part C, a kill, a creep too short to be a trip, a stand, part D within ten minutes of A's end. */
+    @Test fun `a part carried over a restart in a long jam is not lost when the car drives on`() = drive {
+        for (killedAgain in listOf(false, true)) {                   // and killed once more, straight after the carried part was saved
+            tripsFile.writeText(""); openFile.delete()
+            val clock = virtualClock()
+            val t0 = clock()
+            var creep = false
+            val src = {
+                FakeVehicleSource(clock, periodMs = 1_000, speedKmh = {
+                    when (clock() - t0) {
+                        in 0 until 300_000L, in 500_000L until 590_000L, in 840_000L until 1_140_000L -> 40.0
+                        else -> if (creep) 5.0 else 0.0
+                    }
+                })
+            }
+            val first = start(src())
+            pass(590_000L)
+            first.kill()
+            pass(10_000)
+            creep = true
+            var p = start(src())
+            pass(30_000)
+            creep = false
+            while (clock() - t0 < 830_000L && history().sumOf { it.distanceKm } < 4.0) pass(1_000)
+            assertEquals("A and C, one line: ${history()}", 4.33, history().single().distanceKm, 0.3)
+            if (killedAgain) { p.kill(); p = start(src()) }
+            pass(1_140_000L + (TripRecorder.STOP_END_SEC + 10) * 1_000L - (clock() - t0))
+            val trips = history()
+            assertEquals("killed again $killedAgain, one drive: $trips", 1, trips.size)
+            assertEquals("A, C and D", 7.67, trips.single().distanceKm, 0.3)
+            p.kill()
+        }
+    }
 }

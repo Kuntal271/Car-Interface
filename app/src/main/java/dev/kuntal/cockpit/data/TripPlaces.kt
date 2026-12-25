@@ -124,7 +124,8 @@ class TripFixes {
 
     /**
      * (start, end) for the trip open now, or just saved. [ahead]: added to their times. The app stamps them with the time since the
-     * unit started and adds the wall clock's lead when they are read: stamped with a clock not set yet they matched no trip.
+     * unit started and adds the trip's own lead ([TripRecorder.aheadMs]) when they are read: a clock set or moved during the drive
+     * then never parts them from the trip.
      */
     @Synchronized fun take(ahead: Long = 0L): Pair<TimedFix?, TimedFix?> = (first ?: before)?.later(ahead) to last?.later(ahead)
 

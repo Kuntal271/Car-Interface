@@ -250,7 +250,7 @@ class VehicleHub(
             val carryEnds = carryEnds(s.link, carryJoined)
             val ended = recorder.flush()?.let(::withCarry) ?: carry?.takeIf { carryEnds }
             ended?.let(::save)
-            if (ended != null) { carry = null; carryJoined = false; stood = null } else expireCarry()
+            if (ended != null) { carry = null; carryJoined = false; stood = null } else endCarry(overdue(wallNow(), carrySavedMs))
             if (over || ended != null) checkpoint(s)
             session?.stop()
         }
@@ -258,31 +258,31 @@ class VehicleHub(
     }
 
     private fun driving(s: VehicleUiState, smp: dev.kuntal.cockpit.vehicle.VehicleSample) {
-        expireCarry()
+        endCarry(overdue(wallNow(), carrySavedMs))
         val done = recorder.accept(smp)
         when {
             done != null -> { stood = save(withCarry(done)); carry = null; carryJoined = false; checkpoint(s) }
             // the trip so far in the history too, every few minutes (car team): a lost checkpoint file still leaves most of it
             else -> recorder.checkpoint()?.let { soFar.note(withCarry(it)) }
         }
-        carryAfter()
+        // the carried trip joins only the first part driven after the restart
+        if (carry != null && recorder.open) carryJoined = true
+        endCarry(carryJoined)
         openSinceTs = if (!recorder.open) -1L else if (openSinceTs < 0) smp.tsMs else openSinceTs
         val openMs = (if (openSinceTs < 0) 0L else smp.tsMs - openSinceTs) + (carry?.durationSec ?: 0) * MS_PER_S
         if (smp.tsMs - lastCheckpointTs >= checkpointEvery(openMs) || smp.tsMs < lastCheckpointTs) checkpoint(s)
     }
 
-    /** The carried trip joins only the first part driven after the restart; a part too short to be a trip leaves it on its own. */
-    private fun carryAfter() {
+    /**
+     * The carried trip goes into the history as it is, once [over]: a part too short to be a trip was all that followed the restart, or
+     * nothing for [RESUME_MS] ([overdue]). The next part joins it as saved, not the part before it alone: that replaced the line and
+     * lost the carried kilometres. Written at once: read back as still open, it would be a second line.
+     */
+    private fun endCarry(over: Boolean) {
         val c = carry ?: return
-        if (recorder.open) { carryJoined = true; return }
-        if (carryJoined) { save(c); carry = null; carryJoined = false }
-    }
-
-    /** Not driving on within [RESUME_MS] of the checkpoint: the carried trip was over, and goes into the history as it was. */
-    private fun expireCarry() {
-        val c = carry ?: return
-        val now = wallNow()
-        if (!recorder.open && WallClock.plausible(now) && now - carrySavedMs > RESUME_MS) { save(c); carry = null }
+        if (recorder.open || !over) return
+        stood = save(c); carry = null; carryJoined = false
+        last?.let(::checkpoint)
     }
 
     /**
@@ -433,6 +433,9 @@ private fun TripRecord.wearing(look: () -> String?) = if (this.look != null) thi
 
 /** The adapter stopped answering, or the source was switched. */
 private fun Link.gone() = this == Link.Lost || this == Link.Off
+
+/** Not driven on within [VehicleHub.RESUME_MS] of the checkpoint [savedMs]: the carried trip was over. */
+private fun overdue(now: Long, savedMs: Long) = WallClock.plausible(now) && now - savedMs > VehicleHub.RESUME_MS
 
 /** A carried part ends with a switch, or with the adapter lost once this process drove on from it ([joined]). */
 private fun carryEnds(link: Link, joined: Boolean) = link == Link.Off || (link == Link.Lost && joined)

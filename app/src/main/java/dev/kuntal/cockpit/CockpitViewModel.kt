@@ -89,12 +89,13 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     private val savedPlaces = {
         dev.kuntal.cockpit.source.NavStore(app.getSharedPreferences("opennav", Context.MODE_PRIVATE), wall = System::currentTimeMillis).saved()
     }
+    // a tunnel is no reason to split a drive the GPS records
+    // ... and a walk with the phone is no drive (night C14, S16)
+    private val recorder = if (settings.flow.value.carData) TripRecorder(bootNow = SystemClock::elapsedRealtime)
+        else TripRecorder(awayMs = GpsSpeed.LOST_MS, minTopKmh = DrivingFix.DRIVE_KMH, bootNow = SystemClock::elapsedRealtime)
     val hub = VehicleHub(
         scope, settings.flow, { s, a -> Sources.states(s, a, LocationFeed.of(app)) }, trips, io,
-        // a tunnel is no reason to split a drive the GPS records
-        // ... and a walk with the phone is no drive (night C14, S16)
-        recorder = if (settings.flow.value.carData) TripRecorder(bootNow = SystemClock::elapsedRealtime)
-            else TripRecorder(awayMs = GpsSpeed.LOST_MS, minTopKmh = DrivingFix.DRIVE_KMH, bootNow = SystemClock::elapsedRealtime),
+        recorder = recorder,
         session = SessionRecorder(File(app.filesDir, SessionRecorder.DIR)),
         sessionName = { SessionRecorder.nameFor(System.currentTimeMillis()) },
         // the trip in progress and Trip A, through a kill (ADR-0008 part 4)
@@ -114,7 +115,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
             settings.flow.value.let { ThemeChoices.now(it, ThemeChoices.dark(it, at), at.toLocalDate()).id.id }
         },
         nameTrip = { t ->
-            val (start, end) = tripFixes.take(ahead = System.currentTimeMillis() - SystemClock.elapsedRealtime())
+            val (start, end) = tripFixes.take(ahead = recorder.aheadMs)
             dev.kuntal.cockpit.data.TripPlaces.name(t, start, end, savedPlaces())
         },
     )
