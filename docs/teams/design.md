@@ -260,3 +260,16 @@ day and night; and Settings > Maps, Driving and Meg's notes in both apps.
   the floor), and the cross that deletes one is in the text colour with a 76 px target and a spoken name ("Delete reminder").
   Android's font scale (1.15) does not change these screens at all: the design canvas pins its own font scale to 1 on purpose, so
   text is sized by the grid, never by the system setting.
+
+## Night round (look.md)
+
+Done, one commit each, with a test that fails without it: L1 (start-up picture opens instead of ghosting), L7 (Boost wears a
+turbo wheel), L8 (past the redline the arc and shift bar turn hot), L9 + L27 (Meg's creature rocks, swells and keeps her pose),
+L17 + L20 (the splash waits for its pictures, greets the day in the world's lettering, says EcoSport only in the Ford look),
+L16 (the splash reads Home's first pictures ahead: `SkinArtCache.warm`), L5 (`Tabular`: one cell per digit in the seven world
+fonts without tabular figures, no kerning in live figures; the speed holds its size from 95 to 100 and shrinks only if "188"
+would reach the dial), L24 (the numeral under the needle is drawn again on top, ringed), L19 (one needle sweep per process
+when Drive opens, car still or simulated; touch or Reduced motion ends it).
+
+Seen and not ours: on Drive "Boost ›" (DriveVariantsScreen, C29) is drawn on the same baseline as "Peak +0.30 bar" in every world.
+Left: L2 (ui/theme), L4 (Lite Drive, size L), L10 (needs a Skin value), L12 (crosses CockpitApp), L14 (crosses HomeScreen), L25.
