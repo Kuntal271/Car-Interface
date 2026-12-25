@@ -387,11 +387,12 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         } else {
             val spoken = LocalGrammar.detectLang(text)              // once: it normalises the whole text
             val canChat = chat && life.brain.hasKey
-            val parsed = LocalGrammar.parse(text, spoken).takeUnless { forChat(it?.command, text, answeringChat, canChat) }
+            val read = LocalGrammar.parse(text, spoken)
+            val parsed = read.takeUnless { forChat(it?.command, text, answeringChat, canChat) }
             // A wake by voice that led to talk she cannot act on (or chat about) was most likely not for her: she closes silently.
             // Not a command: the brain answers (and acts, through the same grammar). With chat off she says only quick commands work.
             if (!ReplyGate.replies(byVoice, answering = answeringChat, text, parsed?.command, canChat)) { life.close(); return }
-            if (parsed == null) { if (chat) chats.talk(text, spoken) else chats.quick(text, spoken); return }
+            if (parsed == null) { if (chat) chats.talk(text, spoken, read?.command.takeUnless { answeringChat }) else chats.quick(text, spoken); return }
             // Cancel closes; "read the screen" and a screen task are screen control's (MegScreen).
             if (parsed.command == MegCommand.Cancel || screen.takes(parsed.command, text, parsed.lang, null)) {
                 if (parsed.command == MegCommand.Cancel) life.close()

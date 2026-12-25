@@ -59,15 +59,18 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
     /** What the planner said once the effects ran: said when the second round never answers (the turn's deadline). Main thread. */
     var afterEffects: String? = null
 
-    /** Not a command and her chat is on: asks the brain. */
-    fun talk(text: String, lang: Lang) {
+    /**
+     * Not a command and her chat is on: asks the brain. [guess]: what the grammar made of a word or two of it ([MegCommand.Loose]),
+     * asked about as it is offline when the chat turns out not to answer.
+     */
+    fun talk(text: String, lang: Lang, guess: MegCommand? = null) {
         if (!brain.hasKey) { turn.finish(text, MegBrain.NEEDS_KEY, lang, Mood.Sorry, keep = false); return }
         val t = turn.now
         val spoke = AtomicBoolean(false)
         // The reply streams: each sentence she may say early is said at once, and the rest follows when the answer is complete.
         val early = { part: BrainReply -> spoke.set(true); turn.post { if (t == turn.now) turn.early(text, part, lang) } }
         thinking.run({ brain.ask(aboutThis(facts(), text), text, System.currentTimeMillis(), early) }, stillWanted = { t == turn.now }) { r ->
-            replied(r.getOrNull() ?: BrainAnswer.Unreachable, text, lang, spoke.get())
+            replied(r.getOrNull() ?: BrainAnswer.Unreachable, text, lang, guess, spoke.get())
         }
     }
 
@@ -80,17 +83,21 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
     }
 
     /** What the brain's answer [a] to [text] comes to. [spoke]: she already began saying the reply as it streamed. */
-    private fun replied(a: BrainAnswer, text: String, lang: Lang, spoke: Boolean) {
+    private fun replied(a: BrainAnswer, text: String, lang: Lang, guess: MegCommand?, spoke: Boolean) {
         when (a) {
             // Cut off after she began: she says she lost the line rather than stopping mid-thought in silence.
             BrainAnswer.Unreachable -> if (spoke) turn.finish(text, MegBrain.lostLine(lang), lang, Mood.Sorry, keep = false)
-            // With no chat, a question about the car is still answered from its readings ([OfflineAnswers]).
-            else OfflineAnswers.carQuestion(text)?.let { turn.planOwn(it, text, lang) }
-                ?: turn.finish(text, MegBrain.offline(lang), lang, Mood.Sorry, keep = false)
-            BrainAnswer.KeyRefused -> turn.finish(text, MegBrain.keyRefused(lang), lang, Mood.Sorry, keep = false)
-            BrainAnswer.Empty -> turn.finish(text, Replies(lang).notSure(), lang, keep = false)
+            else without(text, lang, guess, MegBrain.offline(lang))
+            BrainAnswer.KeyRefused -> without(text, lang, guess, MegBrain.keyRefused(lang))
+            BrainAnswer.Empty -> without(text, lang, guess, Replies(lang).notSure(), mood = null)
             is BrainAnswer.Said -> answered(a, text, lang)
         }
+    }
+
+    /** No chat for [text]: a question about the car is still answered from its readings ([OfflineAnswers]), a [guess] asked, else [says]. */
+    private fun without(text: String, lang: Lang, guess: MegCommand?, says: String, mood: Mood? = Mood.Sorry) {
+        val own = OfflineAnswers.carQuestion(text) ?: guess
+        if (own != null) turn.planOwn(own, text, lang) else turn.finish(text, says, lang, mood, keep = false)
     }
 
     /**
