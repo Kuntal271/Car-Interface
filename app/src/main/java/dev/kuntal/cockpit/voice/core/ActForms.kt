@@ -62,7 +62,7 @@ object ActForms {
             "the look after sunset; by day the theme stays"),
         ActForm("theme_step", "next theme | previous theme | random theme | which theme is on", "next theme"),
         ActForm("find_picture", "find a <subject> wallpaper", "find a mountains wallpaper", "a picture search; the driver shares one to Cockpit"),
-        ActForm("app", "open <installed app name>", "open WhatsApp", "any app on the unit by its name"),
+        ActForm("app", "open <installed app name>", "open WhatsApp", "any app on the unit by its name, Google Maps too"),
         ActForm("close", "close <app or screen name> | close this app | close everything", "close YouTube",
             "takes it off the screen and stops its sound; not car windows or doors"),
         ActForm("back", "go back", "go back", "one step back, in Cockpit or in the app in front"),

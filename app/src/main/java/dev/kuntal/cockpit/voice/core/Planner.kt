@@ -247,7 +247,7 @@ object Planner {
             is MegCommand.PlayMusic -> Outcome.Done(listOf(Effect.PlayFromSearch(cmd.query, ctx.musicApp)), r.findingSong(titleCase(cmd.query)))
             is MegCommand.Control -> Outcome.Done(listOf(Effect.Control(cmd.ctl)), r.control(cmd.ctl))
             is MegCommand.PlayOnYouTube -> Outcome.Done(listOf(Effect.YouTubeSearch(cmd.query)), r.youTubeSearch(titleCase(cmd.query)))
-            is MegCommand.ShowApp -> Outcome.Done(listOf(Effect.ShowApp(cmd.pkg)), r.showApp(cmd.pkg, cmd.video))
+            is MegCommand.ShowApp -> Outcome.Done(listOf(Effect.ShowApp(cmd.pkg)), SettingsReplies(ctx.lang).showing(cmd, r))
             is MegCommand.LogFuel -> FuelReplies(ctx.lang).plan(cmd, ctx)
             MegCommand.FuelReport -> Outcome.Say(CarReplies(ctx.lang).fuelReport(ctx.fuel()))
             MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist, ctx.press, ctx.carData).health(ctx.car()))

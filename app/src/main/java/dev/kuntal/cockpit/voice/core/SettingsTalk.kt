@@ -84,11 +84,18 @@ object AppPhrases {
     private val RX_OPEN_APP = Regex("^(?:open|launch|open up) (?:the |my )?(.+?)(?: app)?$")
     // not "chalao": "Arijit ke gaane chalao" is a song; the apps of [KNOWN] are opened by it too
     private val RX_OPEN_APP_HI = Regex("^(.+?)(?: app)? (?:kholo|khol do|kholiye|open karo|open kar do|start karo|start kar do|खोलो)$")
-    private val KNOWN = Regex("^(spotify|netflix|hotstar|jio ?hotstar|prime video|jio ?saavn|gaana app|whatsapp|camera|chrome|google maps)(?: app)? " +
+    private val KNOWN = Regex("^(spotify|netflix|hotstar|jio ?hotstar|prime video|jio ?saavn|gaana app|whatsapp|camera|chrome)(?: app)? " +
         "(?:chalao|chala do|lagao|laga do)$")
 
+    /** Google's own app, by its whole name; "open maps" is the cockpit's map (night M15). */
+    private val GOOGLE_MAPS = listOf(
+        Regex("^(?:open|open up|launch|show|show me|start|go to|switch to|use) (?:the )?google maps?(?: app)?$"),
+        Regex("^google maps?(?: app)? (?:kholo|khol do|kholiye|dikhao|chalao|chala do|lagao|laga do|open karo|open kar do|start karo|pe jao)$"),
+    )
+
     /** "Spotify lagao", "Netflix chala do" (night M11): an app everyone knows by that name, not a song called so. */
-    fun known(s: String): MegCommand? = KNOWN.matchEntire(s)?.let { MegCommand.OpenApp(it.groupValues[1].removeSuffix(" app")) }
+    fun known(s: String): MegCommand? = if (GOOGLE_MAPS.any { it.matches(s) }) MegCommand.ShowApp(TaskSpecs.GOOGLE_MAPS)
+        else KNOWN.matchEntire(s)?.let { MegCommand.OpenApp(it.groupValues[1].removeSuffix(" app")) }
     /** "go to X" / "switch to X": the app when one is called exactly X, else the place (or whatever else the sentence meant). */
     private val RX_GO_APP = Regex("^(?:go to|switch to) (?:the )?(.+?)(?: app)?$")
 
@@ -141,6 +148,7 @@ class SettingsReplies(private val lang: Lang) {
     fun noConnections() = t("Cockpit Lite doesn't connect to the car, so it has no Connections page. Bluetooth is in the phone's own settings.",
         "Cockpit Lite gaadi se connect nahi hota, isliye Connections page nahi hai. Bluetooth phone ki apni settings mein hai.")
     fun openingApp(label: String) = t("Opening $label.", "$label khol rahi hoon.")
+    fun showing(c: MegCommand.ShowApp, r: Replies) = if (c.pkg == TaskSpecs.GOOGLE_MAPS) openingApp("Google Maps") else r.showApp(c.pkg, c.video)
     fun noApp(name: String) = t("There's no app called $name on this unit; Apps on Home shows every one there is.",
         "$name naam ka app is unit pe nahi hai; Home pe Apps mein saare apps hain.")
     fun themeSet(name: String) = t("Switched to the $name theme.", "$name theme laga diya.")
