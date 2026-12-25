@@ -49,11 +49,11 @@ class MediaChipsTest {
     private val music = MusicApp(installed = true, library = null, onShow = {}, onGet = {}, onSearch = { searched += it }, recent = history)
     private val real = MediaState(MediaKind.Streaming, queue = listOf(Track("Kesariya", "Arijit Singh", "Brahmastra", 268)), positionSec = 74, playing = true, app = "YouTube Music")
 
-    private fun host(m: MediaSource, radio: (() -> Unit)?, vol: SystemVolume = SystemVolume(null, frozen = true)): List<String> {
+    private fun host(m: MediaSource, radio: (() -> Unit)?, vol: SystemVolume = SystemVolume(null, frozen = true), app: MusicApp = music): List<String> {
         dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
         val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         ctl = c
-        c.get().setContent { DesignCanvas { MediaRoute(m, vol, "Punch", {}, radio, {}, {}, music) } }
+        c.get().setContent { DesignCanvas { MediaRoute(m, vol, "Punch", {}, radio, {}, {}, app) } }
         shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
         return texts(c.get())
     }
@@ -136,5 +136,20 @@ class MediaChipsTest {
         val t = host(keysOnly, radio = null)
         assertTrue(t.toString(), "Play again" in t && "Channa Mereya" in t && "Raabta" in t)
         assertFalse("four at most: $t", "Tum Hi Ho" in t)
+    }
+
+    /** Spotify's state: the current song alone, no queue shared (night M14). */
+    private val spotify = real.copy(app = "Spotify", queue = listOf(Track("Raabta", "Arijit Singh", "Agent Vinod", 240)))
+
+    @Test fun aPlayerWithoutAQueueDoesNotListTheSongPlayingAsUpNext() {
+        val t = host(FakePlayer(spotify), radio = null)
+        assertFalse("the playing song as up next: $t", "01" in t || "Up next" in t)
+        assertTrue("search instead, YouTube Music being there: $t", "Search" in t)
+    }
+
+    @Test fun withNothingElseToShowTheCardSaysThePlayerSharesNoQueue() {
+        val t = host(FakePlayer(spotify), radio = null, app = MusicApp(installed = false, library = null, onShow = {}, onGet = {}))
+        assertTrue(t.toString(), "Spotify doesn't share what's next" in t)
+        assertFalse("01" in t)
     }
 }

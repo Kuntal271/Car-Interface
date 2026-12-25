@@ -408,24 +408,43 @@ private fun RightPanel(media: MediaSource, st: State<MediaState?>, music: MusicA
     val library = music.library.takeIf { !demo }
     val lib by (library?.state ?: none).collectAsStateWithLifecycle()
     val ready = lib as? LibraryState.Ready
-    val tabs = listOfNotNull(Panel.Queue, Panel.Library.takeIf { ready != null }, Panel.Search.takeIf { music.installed && !demo })
-    var chosen by rememberSaveable { mutableStateOf(Panel.Queue) }
-    val panel = chosen.takeIf { it in tabs } ?: Panel.Queue
-    if (tabs.size == 1) Txt("Up next", 26, 29, p.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
-    else TabPills(718, 92, tabs, panel, { it.label }, h = 40) { chosen = it }
-    // after a choice the player starts it: show it arriving in Up next rather than leave the driver on a list that did nothing
-    when (panel) {
-        Panel.Queue, Panel.Controls -> Queue(media, st, counter = tabs.size < 3)        // three tabs leave no room for "1-8 of 50"
-        Panel.Library -> LibraryList(ready?.rows.orEmpty()) { id -> library?.play(id); chosen = Panel.Queue }
-        Panel.Search -> SearchPane(recent) { q ->
-            // YouTube Music already playing takes the search quietly; else through its library connection when it accepted us;
-            // else its own search screen, which comes to the front
-            val sent = st.value?.pkg == YTM && media.playSearch(q)
-            if (!sent) searchYtm(q, music, ready != null)
-            chosen = Panel.Queue
+    // a queue of one is the song already on the left: no Up next then (night M14), Library or Search instead
+    val hasQueue by remember { derivedStateOf { (st.value?.queue?.size ?: 0) > 1 } }
+    val tabs = listOfNotNull(
+        Panel.Queue.takeIf { hasQueue }, Panel.Library.takeIf { ready != null }, Panel.Search.takeIf { music.installed && !demo },
+    )
+    // null until the driver picks a tab: the first tab then, so a queue that arrives is shown
+    var chosen by rememberSaveable { mutableStateOf<Panel?>(null) }
+    val panel = chosen.takeIf { it in tabs } ?: tabs.firstOrNull()
+    // after a choice the player starts it: show it arriving in Up next, when there is one, rather than a list that did nothing
+    fun started() { chosen = if (hasQueue) Panel.Queue else chosen }
+    Box(Modifier.fillMaxSize()) {      // one node: placed absolutely on the canvas
+        PanelHeader(tabs, panel) { chosen = it }
+        when (panel) {
+            null -> Txt(noQueueLine(st.value?.app), 21, 26, p.dim, Modifier.at(718, 150).width(406.dp), weight = FontWeight.Normal, maxLines = 2)
+            Panel.Queue, Panel.Controls -> Queue(media, st, counter = tabs.size < 3)        // three tabs leave no room for "1-8 of 50"
+            Panel.Library -> LibraryList(ready?.rows.orEmpty()) { id -> library?.play(id); started() }
+            Panel.Search -> SearchPane(recent) { q ->
+                // YouTube Music already playing takes the search quietly; else through its library connection when it accepted us;
+                // else its own search screen, which comes to the front
+                val sent = st.value?.pkg == YTM && media.playSearch(q)
+                if (!sent) searchYtm(q, music, ready != null)
+                started()
+            }
         }
     }
 }
+
+/** The right card's tabs, or its one heading when there is a single panel or none. */
+@Composable
+private fun PanelHeader(tabs: List<Panel>, panel: Panel?, onPick: (Panel) -> Unit) {
+    val p = LocalPalette.current
+    if (tabs.size > 1) TabPills(718, 92, tabs, panel ?: tabs[0], { it.label }, h = 40, onSelect = onPick)
+    else Txt(tabs.firstOrNull()?.label ?: "Up next", 26, 29, p.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
+}
+
+/** What the right card says when the player shares no queue and there is no library or search to show instead (night M14). */
+internal fun noQueueLine(app: String?): String = "${app ?: "This player"} doesn't share what's next"
 
 /**
  * A search for YouTube Music that is not playing: through the library connection when it accepted us (a refusal hands it on),
