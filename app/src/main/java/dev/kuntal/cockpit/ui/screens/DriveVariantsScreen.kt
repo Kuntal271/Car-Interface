@@ -99,7 +99,7 @@ class DriveExtras(
     var phase by mutableStateOf(ZeroTo100.Phase.Waiting)       // the timer's phase as state: the pill read a plain field and froze
     var avgKm by mutableDoubleStateOf(0.0)                          // the distance the average is over
     private var lastMs = 0L
-    private var missedMs = 0L                                 // sampled without a reading since then
+    private var missedMs = 0L                                 // sampled without a new reading since then
     /** The fuel log's mileage, kept current by the app: the range is then the one Meg says ([FuelEstimate.range]). */
     var logKmPerL by mutableStateOf<Double?>(null)
     private var timed = runs.size
@@ -113,11 +113,13 @@ class DriveExtras(
             return
         }
         // Readings come only while Drive is on screen. After a pause smoothness starts again rather than reading the jump as jerk, and so
-        // does the chart: "Last 25 seconds" ran on from what the car did ten minutes ago. A lost adapter's gap is already in the chart.
+        // does the chart: "Last 25 seconds" ran on from what the car did ten minutes ago. A lost adapter's gap is already in the chart, with
+        // the seconds before it in which the last reading stood still: a silent dongle is only given up after four.
         val since = if (lastMs == 0L) 0 else s.tsMs - lastMs
         if (since !in 0..PAUSE_MS) smooth.clear()
         if (since < 0 || since - missedMs > PAUSE_MS) history.clear()
-        lastMs = s.tsMs; missedMs = 0
+        missedMs = if (s.tsMs == lastMs) missedMs + TICK_MS else 0
+        lastMs = s.tsMs
         val lph = FuelEstimate.litresPerHour(s.rpm, s.mapKpa, s.intakeC)
         fuel.add(s.tsMs, s.speedKmh, lph); litresPerHour = lph
         avg = fuel.avgLPer100(); avgKm = fuel.distanceKm

@@ -50,6 +50,22 @@ class DriveSamplerTest {
         assertTrue(!e.history.boost(9).isNaN() && e.history.boost(10).isNaN() && e.history.boost(29).isNaN() && !e.history.boost(30).isNaN())
     }
 
+    /** A dongle that stops answering is only given up after four seconds: the last reading stands still first, then there is none. */
+    @Test fun aSilentAdapterLeavesItsGapInTheChart() {
+        fun at(ms: Long) = VehicleSample(ms, rpm = 2_000.0, speedKmh = 40.0, mapKpa = 120.0, baroKpa = 100.0)
+        val e = DriveExtras()
+        for (i in 1..10L) e.take(at(i * 500), full = true)
+        repeat(8) { e.take(at(5_000), full = true) }
+        repeat(6) { e.take(null, full = true) }
+        for (i in 25..26L) e.take(at(i * 500), full = true)
+        assertEquals("what was read before it is still there", 26, e.history.size)
+        assertTrue(!e.history.boost(17).isNaN() && e.history.boost(18).isNaN() && e.history.boost(23).isNaN() && !e.history.boost(24).isNaN())
+
+        repeat(8) { e.take(at(13_000), full = true) }
+        e.take(at(17_500), full = true)
+        assertEquals("a stall that ends by itself clears nothing", 35, e.history.size)
+    }
+
     @Test fun nothingIsAddedBehindAnotherApp() {
         drive(2)
         page.activity.pause().stop()

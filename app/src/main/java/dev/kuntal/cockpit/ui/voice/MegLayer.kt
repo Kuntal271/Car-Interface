@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -86,10 +88,9 @@ private fun MegContent(ui: MegUi, alert: String?, onDismiss: () -> Unit, onPick:
     // above her caption stays as it is and takes its own taps: she used to dim it all and eat every tap until she was done.
     if (options.isNotEmpty()) {
         if (!ui.hers) Box(Modifier.at(0, 0).size(1168.dp, 800.dp).background(p.bg.copy(alpha = .6f)).pointerInput(Unit) { detectTapGestures { onDismiss() } })
-        Choices(options, onPick)
     }
-    // as high as her words need, no more: a short line used to cover a third of the screen
-    Box(Modifier.at(0, 0).size(1168.dp, 800.dp), contentAlignment = Alignment.BottomStart) { Box(
+    AboveCaption(options, cards = { if (options.isNotEmpty()) Choices(options, onPick) }) { Box(
+        // as high as her words need, no more: a short line used to cover a third of the screen
         Modifier.fillMaxWidth().heightIn(min = BAND_MIN.dp)
             .background(p.s1)          // solid: the screen under a see-through band showed through her words
             .pointerInput(Unit) { detectTapGestures { onDismiss() } },          // a tap on her caption closes her
@@ -121,6 +122,33 @@ private fun MegContent(ui: MegUi, alert: String?, onDismiss: () -> Unit, onPick:
     } }
 }
 
+/**
+ * Her [caption] along the bottom edge and the [cards] over it: at their own height, or higher when many words make the caption tall. It is
+ * solid and stood over the last lines of the cards. While the same [options] are offered the cards do not come down again, so that they
+ * stay under the driver's finger when she goes from asking to listening.
+ */
+@Composable
+private fun AboveCaption(options: List<Option>, cards: @Composable () -> Unit, caption: @Composable () -> Unit) {
+    val top = remember(options) { intArrayOf(Int.MAX_VALUE) }          // read and written by the layout only
+    Layout(listOf(cards, caption), Modifier.at(0, 0).size(1168.dp, 800.dp)) { (cardParts, captionParts), c ->
+        val loose = c.copy(minWidth = 0, minHeight = 0)
+        val band = captionParts.first().measure(loose)
+        val row = cardParts.firstOrNull()?.measure(loose)
+        layout(c.maxWidth, c.maxHeight) {
+            val bandTop = c.maxHeight - band.height
+            if (row != null) {
+                top[0] = minOf(top[0], CARDS_Y.dp.roundToPx(), bandTop - CARDS_GAP.dp.roundToPx() - row.height).coerceAtLeast(0)
+                row.place(CARDS_X.dp.roundToPx(), top[0])
+            }
+            band.place(0, bandTop)
+        }
+    }
+}
+
+private const val CARDS_X = 24
+private const val CARDS_Y = 400
+private const val CARDS_GAP = 12
+
 @Composable
 private fun Quote(heard: String) { if (heard.isNotBlank()) Txt("“$heard”", 20, 24, LocalPalette.current.dim) }
 
@@ -133,7 +161,7 @@ private fun Choices(options: List<Option>, onPick: (Int) -> Unit) {
     val p = LocalPalette.current
     val many = options.size > 2
     val size = if (many) 28 else 40
-    Row(Modifier.at(24, 400).width(1120.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    Row(Modifier.width(1120.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         options.forEachIndexed { i, o ->
             Row(
                 // A tap on a card answers with it, as saying "the second one" does; it no longer falls through and closes her.

@@ -7,8 +7,12 @@ import dev.kuntal.cockpit.monkey.MonkeyHarness
 import dev.kuntal.cockpit.ui.screens.Page
 import dev.kuntal.cockpit.ui.theme.DesignCanvas
 import dev.kuntal.cockpit.ui.theme.Themes
+import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.MegUi
 import dev.kuntal.cockpit.voice.core.Option
+import dev.kuntal.cockpit.voice.core.Question
+import dev.kuntal.cockpit.voice.core.Reminder
+import dev.kuntal.cockpit.voice.core.ReminderAsks
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -54,5 +58,37 @@ class MegCardsTest {
         assertEquals("cut", emptyList<String>(), short)
     }
 
-    private companion object { const val CARD_PAD = 28 }
+    /** She reads every reminder out, so her caption is four lines and more: the cards go up, and stay there when she listens. */
+    @Test fun aTallCaptionLeavesTheCardsTheirLastLines() {
+        val said = listOf(
+            "buy milk and bread on the way home", "pick up the dry cleaning from phoenix mall", "call the plumber about the kitchen tap",
+            "pay the society maintenance bill", "book the car service at the ford centre",
+        )
+        val open = said.mapIndexed { i, t -> Reminder(i + 1L, AT + i * HOUR, t, AT - HOUR) }
+        val options = Question.PickReminder(open, "Asia/Kolkata").options
+        val which = ReminderAsks(Lang.En).which(open, "Asia/Kolkata")
+        for (t in Themes.all) {
+            look = t.palette
+            ui.value = MegUi.Idle
+            page.frames(2)
+            ui.value = MegUi.Asking("cancel the reminder", which, "Say one, or tap it", options)
+            page.frames(3)
+            val band = page.node("\u201Ccancel the reminder\u201D").boundsInWindow.top - BAND_PAD
+            for (words in options.flatMap { listOf(it.title, it.detail) }) {
+                assertTrue("${t.name}: \"$words\" is cut", !page.cut(words))
+                assertTrue("${t.name}: \"$words\" is under her caption", page.node(words).boundsInWindow.bottom + CARD_PAD <= band)
+            }
+            val was = page.node(options[1].title).boundsInWindow.top
+            ui.value = MegUi.Listening(answering = true, asked = "Which one?", options = options)
+            page.frames(3)
+            assertEquals("${t.name}: the cards stay under the finger", was, page.node(options[1].title).boundsInWindow.top)
+        }
+    }
+
+    private companion object {
+        const val CARD_PAD = 28
+        const val BAND_PAD = 22
+        const val AT = 1_790_000_000_000L
+        const val HOUR = 3_600_000L
+    }
 }
