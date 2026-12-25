@@ -138,7 +138,7 @@ fun DriveHost(state: State<VehicleUiState>, view: DriveVariant, onView: (DriveVa
                     Modifier.at(652, 100).size(492.dp, 262.dp).tap { onView(DriveVariant.Boost) }
                         .semantics { role = androidx.compose.ui.semantics.Role.Button; contentDescription = "Open Boost" },
                 )
-                Txt("Boost \u203A", 21, 25, LocalPalette.current.cyan, Modifier.at(BOOST_OPEN_X, 121).width(120.dp), align = TextAlign.End)
+                Txt("\u203A", 24, 28, LocalPalette.current.cyan, Modifier.at(BOOST_OPEN_X, 118))
                 PillBtn(48, 632, 150, "Cruise", { onView(DriveVariant.Cruise) }, h = 56, ic = Ic.Gauge, size = 19)
             }
             DriveVariant.Boost -> DriveBoostScreen(state, extras, onView)
@@ -148,7 +148,7 @@ fun DriveHost(state: State<VehicleUiState>, view: DriveVariant, onView: (DriveVa
 }
 
 private const val PAUSE_MS = 3_000L
-private const val BOOST_OPEN_X = 1144 - 24 - 120     // the Boost card's top right
+private const val BOOST_OPEN_X = 769     // after the card's own word "Boost"; its right end shows the peak
 
 @Composable
 private fun Tabs(view: DriveVariant, onView: (DriveVariant) -> Unit) = TabPills(24, 78, DriveVariant.entries, view, { it.label }) { onView(it) }
