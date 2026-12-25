@@ -36,6 +36,32 @@ class GpsSpeedTest {
     /** [sec] seconds with a fresh fix each second at [kmh]. */
     private fun TestScope.drive(sec: Int, kmh: Double) = repeat(sec) { fixAt = currentTime; mps = kmh / 3.6; advanceTimeBy(1_000) }
 
+    /** Night C23: fixes at 0, 1 and 4 s at 60, 60 and 38 km/h are a firm slowing over three seconds, not a hard stop in one. */
+    @Test fun aLateFixIsDatedWhenItWasTakenAndIsNoHardStop() = runTest {
+        val job = run()
+        drive(30, 60.0)                                              // a steady drive first: the habits have a reference
+        fixAt = currentTime; mps = 60 / 3.6; advanceTimeBy(1_000)
+        advanceTimeBy(2_000)                                         // no new fix for three seconds: the last one read again
+        fixAt = currentTime; mps = 38 / 3.6; advanceTimeBy(1_000)
+        drive(30, 38.0)
+        job.cancelAndJoin()
+        assertTrue("stamps never go back", seen.zipWithNext().all { (a, b) -> b.tsMs >= a.tsMs })
+        val r = TripRecorder()
+        seen.forEach { r.accept(it) }
+        assertEquals(0, r.flush()!!.habits!!.hardBrakes)
+    }
+
+    @Test fun aTrueHardStopIsStillOne() = runTest {
+        val job = run()
+        drive(30, 60.0)
+        for (k in listOf(40.0, 20.0, 5.0)) drive(1, k)               // 20 km/h a second
+        drive(20, 0.0)
+        job.cancelAndJoin()
+        val r = TripRecorder()
+        seen.forEach { r.accept(it) }
+        assertEquals(1, r.flush()!!.habits!!.hardBrakes)
+    }
+
     @Test fun oncePerSecondTheGpsSpeedInKmh() = runTest {
         val job = run()
         drive(10, 54.0)
