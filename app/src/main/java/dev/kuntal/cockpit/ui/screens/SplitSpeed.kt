@@ -11,11 +11,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.kuntal.cockpit.data.SpeedPick
 import dev.kuntal.cockpit.data.Units
 import dev.kuntal.cockpit.ui.components.Txt
@@ -59,14 +62,18 @@ internal fun SpeedBadge(m: SplitMap, modifier: Modifier = Modifier) {
 
 /**
  * The elapsed-realtime clock, moving on every [stepMs], for what changes with time alone (a reading going stale). Counted on the main
- * thread's own handler, so it follows the device's clock (and a test's).
+ * thread's own handler, so it follows the device's clock (and a test's). It rests while the screen is behind another app, and is read
+ * again at once when it is back.
  */
 @Composable
 internal fun rememberElapsed(stepMs: Long = SPEED_TICK_MS): State<Long> {
     val now = remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(stepMs) {
-        withContext(Dispatchers.Main) {
-            while (true) { delay(stepMs); now.longValue = SystemClock.elapsedRealtime() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(stepMs, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            withContext(Dispatchers.Main) {
+                while (true) { now.longValue = SystemClock.elapsedRealtime(); delay(stepMs) }
+            }
         }
     }
     return now

@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.ui.screens
 
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import dev.kuntal.cockpit.data.MockMediaSource
 import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavState
@@ -39,11 +40,8 @@ class SplitScreenBreak2Test {
         idle(300)
     }
 
-    private fun SplitHost.searchKey() {
-        val v = requireNotNull(activity.window.decorView.findFocus())
-        v.onCreateInputConnection(EditorInfo())?.performEditorAction(EditorInfo.IME_ACTION_SEARCH)
-        idle(300)
-    }
+    private fun SplitHost.keyboard(): InputConnection =
+        requireNotNull(activity.window.decorView.findFocus()?.onCreateInputConnection(EditorInfo())) { "no input connection" }
 
     /**
      * The driver started typing, then asked Meg instead and she found several places: the open panel must show her places, not the
@@ -67,15 +65,22 @@ class SplitScreenBreak2Test {
         h.fix.value = SplitHost.CAR.copy(speedMps = 0f)
         h.tap(WHERE_X, WHERE_Y)
         h.type("toit")
-        h.fix.value = SplitHost.CAR.copy(speedMps = 2.9f)
+        val open = h.keyboard()                                                // still on its way out when the lock comes
+        h.drives(2.9)
         h.idle(300)
         h.tap(SEARCH_X, SEARCH_Y)
-        h.searchKey()
+        assertEquals("the locked field took the focus", false, h.fieldFocused())
+        open.performEditorAction(EditorInfo.IME_ACTION_SEARCH)
+        h.idle(300)
         assertFalse(h.nav.calls.toString(), h.nav.calls.any { it.startsWith("find:") })
-        h.fix.value = SplitHost.CAR.copy(speedMps = 2.7f)                     // a crawl: typing and searching are back
+        h.drives(2.7)                                                          // a crawl: typing and searching are back
         h.idle(300)
         h.tap(SEARCH_X, SEARCH_Y)
         assertEquals(listOf("find:toit"), h.nav.calls.filter { it.startsWith("find:") })
+        h.tapUntil(FIELD_X, FIELD_Y) { h.fieldFocused() == true }              // the driver's own tap: the keyboard's key works too
+        h.keyboard().performEditorAction(EditorInfo.IME_ACTION_SEARCH)
+        h.idle(300)
+        assertEquals(listOf("find:toit", "find:toit"), h.nav.calls.filter { it.startsWith("find:") })
         h.close()
     }
 

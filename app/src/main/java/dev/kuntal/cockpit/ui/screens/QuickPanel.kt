@@ -19,8 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.data.ShellFrame
 import dev.kuntal.cockpit.data.SourceKind
@@ -41,7 +44,9 @@ import dev.kuntal.cockpit.ui.shell.SystemVolume
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * Quick panel (design: quick.html): opened by tapping the status bar, over a dimmed copy of the current screen. Brightness is this
@@ -64,8 +69,14 @@ fun QuickPanel(
     var wifi by remember { mutableStateOf(controls.wifiOn()) }
     var bt by remember { mutableStateOf(controls.btOn()) }
     // Wi-Fi and Bluetooth have no broadcast we listen to: polled while the panel is open. The volume is not: its own broadcast
-    // and the return-to-app refresh already keep it (and its mute) current (PERF-20).
-    LaunchedEffect(Unit) { while (true) { delay(2_000); wifi = controls.wifiOn(); bt = controls.btOn() } }
+    // and the return-to-app refresh already keep it (and its mute) current (PERF-20). Not while Android's own page is over it; back
+    // from there they are read at once.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            withContext(Dispatchers.Main) { while (true) { wifi = controls.wifiOn(); bt = controls.btOn(); delay(2_000) } }      // the device's clock
+        }
+    }
     // Where the panel opens stays put while it is open: a safety banner that comes up later must not move a slider away from
     // the finger. (It then covers only the top of the card, above the brightness slider, and swallows taps there.)
     val dy = remember { if (bannerUp) BANNER_CLEAR else 0 }
