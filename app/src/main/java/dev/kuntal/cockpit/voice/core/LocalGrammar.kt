@@ -153,7 +153,7 @@ object LocalGrammar {
 
     fun detectLang(text: String): Lang = when {
         text.any { it in 'ऀ'..'ॿ' } -> Lang.Hi
-        normalize(text).split(' ').any { it in HINGLISH_MARKERS } -> Lang.Hinglish
+        HinglishMarkers.heard(normalize(text)) -> Lang.Hinglish
         else -> Lang.En
     }
 
@@ -427,9 +427,6 @@ object LocalGrammar {
     )
     private val GENERIC_MUSIC = setOf("music", "song", "songs", "a song", "something", "some music", "gaana", "gana", "gaane", "koi gaana",
         "kuch", "kuch bhi", "anything", "the music", "it", "that", "this", "again", "on youtube music", "on youtube", "on yt music")
-    private val HINGLISH_MARKERS = setOf("karo", "kar", "chalo", "lagao", "bajao", "chalao", "badlo", "kitna", "kitni", "hai", "hain",
-        "mein", "ko", "ka", "ki", "ke", "kholo", "dikhao", "awaaz", "gaana", "gana", "raste", "nahi", "haan", "thoda", "jana", "jaana", "wala",
-        "kya", "kaise", "kab", "mujhe", "chahiye", "dhundo", "roko", "band")
     private val EN_NUMBERS = listOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
         "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "twenty one", "twenty two", "twenty three",
         "twenty four", "twenty five", "twenty six", "twenty seven", "twenty eight", "twenty nine", "thirty")
