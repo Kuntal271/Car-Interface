@@ -77,7 +77,7 @@ class PhoneShot {
         val zone = java.time.ZoneId.of("Asia/Kolkata")
         val now = System.currentTimeMillis()
         val trip = dev.kuntal.cockpit.data.CockpitData(demo = true, realTrips = dev.kuntal.cockpit.data.MemoryTripStore(), nowMs = now, zone = zone).trips.all().first()
-            .copy(ends = dev.kuntal.cockpit.data.TripEnds(dev.kuntal.cockpit.data.SavedKind.Home, dev.kuntal.cockpit.data.SavedKind.Work))
+            .copy(ends = dev.kuntal.cockpit.data.TripEnds(dev.kuntal.cockpit.data.SavedKind.Home, dev.kuntal.cockpit.data.SavedKind.Work), look = null)
         dev.kuntal.cockpit.ui.screens.TripPostcard(trip, now, zone)
     }
 

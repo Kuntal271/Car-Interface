@@ -170,10 +170,7 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
                 }
                 legEnds += count
             }
-            // a stop is where its leg arrives; a reply with fewer legs than stops pins none rather than the wrong ones
-            val stops = if (legEnds.size == vias.size + 1) vias.mapIndexedNotNull { i, v -> steps.getOrNull(legEnds[i] - 1)?.let { Stop(v, it.pointIndex) } }
-                else emptyList()
-            return Route(points, steps, r.optDouble("distance", 0.0), r.optDouble("duration", 0.0), to, stops, lanes)
+            return Route(points, steps, r.optDouble("distance", 0.0), r.optDouble("duration", 0.0), to, stopsOf(vias, legEnds, steps), lanes)
         }
 
         /** One manoeuvre, pinned to the first point of the line at or after [from] where it happens; null when it has no place. */
@@ -187,16 +184,6 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
             val exit = m.optInt("exit", 0).takeIf { it > 0 }
             val road = st.optString("name").ifEmpty { st.optString("ref") }
             return Step(nearestIndex(points, at, from), Manoeuvres.turnOf(type, mod), Manoeuvres.instruction(type, mod, road, exit), exit)
-        }
-
-        /**
-         * OSRM's "new name" straight on (or with no side): the same road under another name. Kept when the new name is a flyover, an
-         * underpass, a tunnel or a bridge, which the driver must take ("Take the Domlur Flyover").
-         */
-        private fun nameOnly(st: JSONObject): Boolean {
-            val m = st.optJSONObject("maneuver") ?: return false
-            val straight = m.optString("modifier").let { it.isEmpty() || it == "straight" }
-            return m.optString("type") == "new name" && straight && !Manoeuvres.structure(st.optString("name"))
         }
 
         /**
@@ -229,7 +216,6 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
                 RoadLane((0 until (arrows?.length() ?: 0)).map { arrows!!.optString(it) }, l.optBoolean("valid"))
             })
         }
-
 
         /** The index of the route point at a manoeuvre: searched forward from the last one, since manoeuvres come in order. */
         private fun nearestIndex(points: List<LatLon>, at: LatLon, from: Int): Int {
@@ -293,3 +279,18 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
         private const val BUF = 16 * 1024
     }
 }
+
+/**
+ * OSRM's "new name" straight on (or with no side): the same road under another name. Kept when the new name is a flyover, an
+ * underpass, a tunnel or a bridge, which the driver must take ("Take the Domlur Flyover").
+ */
+private fun nameOnly(st: JSONObject): Boolean {
+    val m = st.optJSONObject("maneuver") ?: return false
+    val straight = m.optString("modifier").let { it.isEmpty() || it == "straight" }
+    return m.optString("type") == "new name" && straight && !Manoeuvres.structure(st.optString("name"))
+}
+
+/** A stop is where its leg arrives; a reply with fewer legs than stops pins none rather than the wrong ones. */
+private fun stopsOf(vias: List<Destination>, legEnds: List<Int>, steps: List<Step>): List<Stop> =
+    if (legEnds.size != vias.size + 1) emptyList()
+    else vias.mapIndexedNotNull { i, v -> steps.getOrNull(legEnds[i] - 1)?.let { Stop(v, it.pointIndex) } }

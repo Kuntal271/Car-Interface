@@ -98,7 +98,7 @@ class MockTripStore(private val nowMs: Long, private val zone: ZoneId = ZoneId.s
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         rows.forEachIndexed { n, r ->
             val start = today.minusDays(r[0].toLong()).atTime(r[1], r[2]).atZone(zone).toInstant().toEpochMilli()
-            add(synth(n + 1L, start, r[3] * 60, r[4] / 10.0, r[5].toDouble(), r[6].toDouble(), seed + n, PEAKS[n]))
+            add(synth(n + 1L, start, r[3] * 60, r[4] / 10.0, r[5].toDouble(), r[6].toDouble(), seed + n, PEAKS[n]).copy(look = LOOKS[n % LOOKS.size]))
         }
         forEachIndexed { i, t -> this[i] = t.copy(habits = HABITS[i]) }
         removeAll { it.endMs > nowMs }          // at 08:15 the demo listed today's 09:05 and 18:12 drives: none that hasn't happened yet
@@ -110,6 +110,7 @@ class MockTripStore(private val nowMs: Long, private val zone: ZoneId = ZoneId.s
 
     companion object {
         private val PEAKS = doubleArrayOf(1.04, .92, .98, .85, .90, .88)
+        private val LOOKS = listOf("Highway", "Natsu", "Vitrail", "Ukiyo", "Starlite", "NeonRain")
         // hard stops, hard starts, idling and over-120 seconds: mostly good drives, one fair one to show what a tip looks like
         private val HABITS = "2,1,240,180 5,3,360,0 4,3,300,480 1,0,420,0 3,2,720,0 0,0,180,0".split(' ').map { DriveHabits.decode(it) }
 

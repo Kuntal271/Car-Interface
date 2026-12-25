@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,20 +34,35 @@ import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
+import dev.kuntal.cockpit.ui.theme.Palette
 import dev.kuntal.cockpit.ui.theme.Radius
+import dev.kuntal.cockpit.ui.theme.Themes
 import dev.kuntal.cockpit.ui.theme.displayFont
 import dev.kuntal.cockpit.ui.theme.filling
 import dev.kuntal.cockpit.ui.theme.homeScene
+import dev.kuntal.cockpit.ui.theme.night
 import dev.kuntal.cockpit.ui.theme.pictureLight
 import dev.kuntal.cockpit.ui.theme.rememberDrawing
 import java.time.ZoneId
 
 /**
- * A finished drive as a postcard from the look's own world: its picture, the names, and the road, whose hills are how fast the car
- * went, with what happened on it. Everything on it was recorded; what was not is left out.
+ * A finished drive as a postcard from the world it was driven in (its look, saved with it): the picture, the names, and the road,
+ * whose hills are how fast the car went, with what happened on it. Everything on it was recorded; what was not is left out.
  */
 @Composable
 internal fun TripPostcard(t: TripRecord, nowMs: Long, zone: ZoneId, modifier: Modifier = Modifier) {
+    CompositionLocalProvider(LocalPalette provides (drivenIn(t) ?: LocalPalette.current)) { Card(t, nowMs, zone, modifier) }
+}
+
+/** The look [t] was driven in, as bright as the look in use now; null when the trip does not know it or this version no longer has it. */
+@Composable
+internal fun drivenIn(t: TripRecord): Palette? {
+    val after = LocalPalette.current.after
+    return remember(t.look, after) { Themes.all.firstOrNull { it.id == t.look }?.palette?.let { if (after) it.night() else it } }
+}
+
+@Composable
+private fun Card(t: TripRecord, nowMs: Long, zone: ZoneId, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val st = LocalSettings.current
     val u = st.speedUnit

@@ -292,7 +292,7 @@ object Manoeuvres {
             "depart" -> if (road.isBlank()) "Head off along the route" else "Head along ${road.trim()}"
             // "You have arrived" is for the arrival itself, not the whole last stretch before it (drive finding 19)
             "arrive" -> if (side == null) "Your destination is ahead" else "Your destination is on the $side"
-            in ROUNDABOUTS -> if (exit != null && exit > 0) "At the roundabout, take the ${ordinal(exit)} exit$onto" else "Enter the roundabout$onto"
+            in ROUNDABOUTS -> roundabout(exit, onto)
             "exit roundabout", "exit rotary" -> "Exit the roundabout$onto"
             "fork", "merge", "on ramp", "off ramp" -> joining(type, side, onto)
             "new name" -> if (structure(road)) "Take the ${road.trim()}" else continuing(modifier, onto)
@@ -305,6 +305,9 @@ object Manoeuvres {
     fun structure(road: String): Boolean = STRUCTURES.containsMatchIn(road)
 
     private val STRUCTURES = Regex("\\b(flyover|underpass|tunnel|bridge|skyway|elevated)\\b", RegexOption.IGNORE_CASE)
+
+    private fun roundabout(exit: Int?, onto: String) =
+        if (exit != null && exit > 0) "At the roundabout, take the ${ordinal(exit)} exit$onto" else "Enter the roundabout$onto"
 
     /** Forks, merges and ramps: where the road splits or joins, said with the side when the router knows it. */
     private fun joining(type: String, side: String?, onto: String): String {

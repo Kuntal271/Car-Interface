@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.kuntal.cockpit.ui.theme.Drawing
 import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.data.TwoTapDelete
 import dev.kuntal.cockpit.data.CockpitData
@@ -107,9 +108,12 @@ private fun TripList(
                 if (on) Box(Modifier.at(0, 12).size(5.dp, 56.dp).background(p.accent))
                 // "Home to Work" when its ends were seen near saved places (data/TripPlaces.kt), with its day and time under it
                 val name = t.ends?.label()
-                Txt(name ?: TripFmt.title(t.startMs, nowMs, zone, st.clock), 22, 26, fg, Modifier.at(14, 15), weight = FontWeight.SemiBold, maxLines = 1)
+                val emblem = drivenIn(t)?.skin?.art?.emblem
+                emblem?.let { Drawing(it, Modifier.at(12, 20).size(40.dp)) }           // the look it was driven in (night C48)
+                val x = if (emblem == null) 14 else 62
+                Txt(name ?: TripFmt.title(t.startMs, nowMs, zone, st.clock), 22, 26, fg, Modifier.at(x, 15), weight = FontWeight.SemiBold, maxLines = 1)
                 Txt(if (name != null) TripFmt.title(t.startMs, nowMs, zone, st.clock) + " \u00B7 " + TripFmt.duration(t.durationSec) else TripFmt.sub(t, u),
-                    18, 22, sub, Modifier.at(14, 41), weight = FontWeight.Normal, maxLines = 1)
+                    18, 22, sub, Modifier.at(x, 41), weight = FontWeight.Normal, maxLines = 1)
                 TxtR(Fmt.distance(t.distanceKm, u), 34, 41, fg, 391, 19, 92, cond, FontWeight.SemiBold, tnum = true)
                 Txt(if (u == SpeedUnit.KMH) "km" else "mi", 23, 28, sub, Modifier.at(398, 25), family = cond)
             }
@@ -402,9 +406,9 @@ private fun Buttons(armed: Boolean, turnTo: String, onTurn: () -> Unit, onExport
             PillBtn(518, 712, 224, turnTo, onTurn, h = 64, ic = face)
             PillBtn(754, 712, 225, EXPORT, onExport, h = 64, ic = Ic.Export)
         } else {
-            PillBtn(518, 712, 152, turnTo, onTurn, h = 64, ic = face, size = 19)
-            PillBtn(680, 712, 159, EXPORT, onExport, h = 64, ic = Ic.Export, size = 19)
-            PillBtn(849, 712, 132, all.first, all.second, h = 64, size = 19)
+            PillBtn(518, 712, 149, turnTo, onTurn, h = 64, ic = face, size = 19)
+            PillBtn(675, 712, 158, EXPORT, onExport, h = 64, ic = Ic.Export, size = 19)
+            PillBtn(841, 712, 142, all.first, all.second, h = 64, ic = Ic.Export, size = 19)
         }
         Row(
             Modifier.at(991, 712).size(153.dp, 64.dp)
