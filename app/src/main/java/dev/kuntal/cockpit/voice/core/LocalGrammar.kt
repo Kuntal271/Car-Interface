@@ -338,8 +338,9 @@ object LocalGrammar {
 
     private fun navigate(s: String): MegCommand? {
         if (RX_ASK_DESTINATION.matches(s)) return MegCommand.AskDestination
-        val hindi = if (RX_NAVIGATE.matches(s)) null else RX_NAVIGATE_HI.matchEntire(s)
-        val m = hindi ?: RX_NAVIGATE.matchEntire(s) ?: RX_DESTINATION.matchEntire(s) ?: return null
+        val english = RX_NAVIGATE.matchEntire(s)
+        val hindi = if (english == null) RX_NAVIGATE_HI.matchEntire(s) else null
+        val m = english ?: hindi ?: RX_DESTINATION.matchEntire(s) ?: return null
         // "go to the doctor tomorrow" is a plan, not a drive now
         val place = placeOrNull(m.groupValues[1], whenToo = hindi != null)?.takeUnless { p -> p.split(' ').any { it in LATER } }
         // "set the destination to" with the place cut off: she asks for it rather than leaving it to the model
