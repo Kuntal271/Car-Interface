@@ -9,6 +9,7 @@ import dev.kuntal.cockpit.data.MediaSource
 import dev.kuntal.cockpit.data.MockMediaSource
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.VehicleUiState
+import dev.kuntal.cockpit.data.WallClock
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.songPlaying
 import kotlinx.coroutines.CoroutineScope
@@ -20,7 +21,7 @@ import kotlinx.coroutines.launch
 /**
  * "Music carries on" (round four, [CarryOn]): keeps whether music played, and when it was last heard, as the drive goes; at the first
  * start of the next drive (a new process on the unit) it sends one play to the app that played last, through the media source (the
- * session, else a media key), opening nothing. It looks once a second and stops for good once it has played or may not.
+ * session, else a media key), opening nothing. It looks once a second while the switch is on; the start is decided once.
  * Started by CockpitCore beside [GoodStartWatch].
  */
 class CarryOnWatch(
@@ -64,8 +65,9 @@ class CarryOnWatch(
         while (isActive) { tick(); delay(CarWatch.TICK_MS) }
     }
 
-    /** One look: decides at the start, then notes whether music plays now for the next drive. */
+    /** One look: decides at the start, then notes whether music plays now for the next drive. Switched off, it asks Android nothing. */
     fun tick() {
+        if (!feed.settings.carryOnMusic) { done = true; return }
         decide()
         keep()
     }
@@ -98,7 +100,11 @@ class CarryOnWatch(
     private fun keep() {
         val on = feed.music || feed.media?.current()?.playing == true
         val now = wall()
-        if (on == kept && (!on || now - keptAt < KEEP_EVERY_MS)) return
+        // Silence says nothing about the last drive until this one's start is decided: the process may be started again before that.
+        // Nor is music dated by a clock that is not set yet.
+        val unsure = if (on) !WallClock.plausible(now) else !done
+        if (unsure) return
+        if (on == kept && (!on || now - keptAt in 0 until KEEP_EVERY_MS)) return
         kept = on; keptAt = now
         store.write(CarryOn.Last(on, now))
     }

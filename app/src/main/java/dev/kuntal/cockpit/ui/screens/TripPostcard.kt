@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +36,7 @@ import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
+import dev.kuntal.cockpit.ui.theme.OwnLook
 import dev.kuntal.cockpit.ui.theme.Palette
 import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.ui.theme.Themes
@@ -58,7 +61,11 @@ internal fun TripPostcard(t: TripRecord, nowMs: Long, zone: ZoneId, modifier: Mo
 @Composable
 internal fun drivenIn(t: TripRecord): Palette? {
     val after = LocalPalette.current.after
-    return remember(t.look, after) { Themes.all.firstOrNull { it.id == t.look }?.palette?.let { if (after) it.night() else it } }
+    val own by OwnLook.colours.collectAsState()                // My picture's colours follow the picture; the list has only its first ones
+    return remember(t.look, after, own) {
+        val look = if (t.look == OwnLook.ID) own else Themes.all.firstOrNull { it.id == t.look }?.palette
+        look?.let { if (after) it.night() else it }
+    }
 }
 
 @Composable

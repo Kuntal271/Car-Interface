@@ -379,7 +379,8 @@ private fun TextBox(x: Int, y: Int, w: Int, value: String, hint: String, number:
     val latest by rememberUpdatedState(text)
     val store by rememberUpdatedState(onValue)
     val stored by rememberUpdatedState(value)
-    fun commit() { if (latest.isNotBlank() && latest != value) store(latest) }
+    // against what is stored now: the commit of the page's end is the first one made, whose `value` may be two edits old
+    fun commit() { if (latest.isNotBlank() && latest != stored) store(latest) }
     LaunchedEffect(text) {
         delay(COMMIT_PAUSE_MS); commit()
         // Text that Settings refused or cleaned to the value it had (port 99999, a host of no usable characters) shows the stored value

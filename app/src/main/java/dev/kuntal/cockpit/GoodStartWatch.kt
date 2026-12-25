@@ -2,6 +2,7 @@ package dev.kuntal.cockpit
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.kuntal.cockpit.data.BuildStamp
 import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.DriverLang
 import dev.kuntal.cockpit.data.GoodStart
@@ -11,6 +12,7 @@ import dev.kuntal.cockpit.data.RoutineFinder
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.StartFacts
 import dev.kuntal.cockpit.data.VehicleUiState
+import dev.kuntal.cockpit.data.WallClock
 import dev.kuntal.cockpit.source.NavWatch
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.core.Lang
@@ -37,6 +39,8 @@ class GoodStartWatch(
     private val elapsed: () -> Long = android.os.SystemClock::elapsedRealtime,
     private val wall: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** A time before this is a unit whose clock is not set yet. */
+    private val earliest: Long = WallClock.EARLIEST_MS,
 ) {
     /** What it reads each time it looks. */
     interface Feed {
@@ -73,17 +77,21 @@ class GoodStartWatch(
         val s = feed.state
         val running = s != null && running(s)
         since = if (!running) -1L else if (since < 0) t else since
-        val today = RoutineFinder.day(wall(), zone()).toEpochDay()
+        // Until the unit's clock is set there is no "today" and no morning or evening: nothing is said and nothing is kept
+        val now = wall()
+        if (!WallClock.plausible(now, earliest)) return
+        val today = RoutineFinder.day(now, zone()).toEpochDay()
         if (!running || prefs.getLong(DAY, NEVER) == today) return
         val ms = t - since
         when {
             GoodStart.tooLate(ms) -> prefs.edit().putLong(DAY, today).apply()        // dropped, not queued
             // the start-up car alerts and service reminder go first (CarWatch): she never talks over one waiting
-            t - began >= AFTER_ALERTS_MS -> greet(s, ms, today)
+            t - began >= AFTER_ALERTS_MS -> greet(s, ms, now)
         }
     }
 
-    private fun greet(s: VehicleUiState?, ms: Long, today: Long) {
+    private fun greet(s: VehicleUiState?, ms: Long, now: Long) {
+        val today = RoutineFinder.day(now, zone()).toEpochDay()
         val set = feed.settings
         // a driver already busy with the screen since Cockpit came up (a rotation or a fold included) is not greeted. A process that
         // lives for days has been touched yesterday: then only touches from a minute before this start on count.
@@ -102,7 +110,7 @@ class GoodStartWatch(
         )
         val lang = StartFacts.lang(DriverLang.last)
         val history = prefs.getString(SAID, "").orEmpty().split('\n').filter { it.isNotBlank() }
-        val line = GoodStart.line(Instant.ofEpochMilli(wall()).atZone(zone()), lang, facts, GoodStart.recent(history, today))
+        val line = GoodStart.line(Instant.ofEpochMilli(now).atZone(zone()), lang, facts, GoodStart.recent(history, today))
         feed.say(line.text, lang)
         prefs.edit().putLong(DAY, today).putString(SAID, GoodStart.said(history, line.id, today).joinToString("\n")).apply()
     }
@@ -131,7 +139,7 @@ class GoodStartWatch(
             override val firstEver get() = data().trips.all().isEmpty()
             override val megFree get() = onHome && meg()?.canAnnounce == true
             override fun say(text: String, lang: Lang) { meg()?.announce("Meg", text, Mood.Warm, lang, light = true) }
-        })
+        }, earliest = maxOf(WallClock.EARLIEST_MS, BuildStamp.madeMs(BuildConfig.BUILD) ?: 0L))
 
         /** Cockpit shows Home (CockpitApp sets it): she greets there and nowhere else. */
         @Volatile var onHome = false

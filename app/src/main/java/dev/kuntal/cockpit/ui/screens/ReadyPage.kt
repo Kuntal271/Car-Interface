@@ -58,7 +58,10 @@ internal fun ReadyPage(meg: MegHooks?) = Box(Modifier.fillMaxSize()) {
     }
     val wake by (meg?.wake ?: NO_WAKE).collectAsState()
     val rows = remember(reads, wake?.status) { ReadyRows.all(ReadyAccess.states(ctx, wake?.status)) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { reads++ }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        ReadyAccess.answered(ctx, cancelled = it.isEmpty())
+        reads++
+    }
     Txt(ReadyRows.summary(rows), 19, 24, p.dim, Modifier.at(X, SUMMARY_Y))
     rows.forEachIndexed { i, r ->
         SettingRow(X, Y0 + ROW * i, r.item.title, r.line, last = i == rows.lastIndex, helpWidth = HELP_W) {
@@ -79,7 +82,7 @@ private fun fix(ctx: Context, r: ReadyRow, meg: MegHooks?, reread: () -> Unit, a
     val forGood = r.state == ReadyState.Refused || perms.any { ReadyAccess.refused(ctx, it) }
     when {
         r.fix == ReadyFix.AppPage || (r.fix == ReadyFix.Ask && forGood) -> open(ctx, listOf(ReadySystem.appPage(ctx)))
-        r.fix == ReadyFix.Ask && perms.isNotEmpty() -> { ReadyAccess.markAsked(ctx, perms); ask(perms) }
+        r.fix == ReadyFix.Ask && perms.isNotEmpty() -> if (ReadyAccess.markAsked(ctx, perms)) ask(perms)
         r.fix == ReadyFix.Retry -> { meg?.retryWake?.invoke(); reread() }
         else -> open(ctx, ReadySystem.pages(ctx, r.item))
     }

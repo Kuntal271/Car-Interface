@@ -270,10 +270,10 @@ private fun rememberMicAsk(): () -> Unit {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { }
+    ) { dev.kuntal.cockpit.ReadyAccess.answered(ctx, cancelled = false) }
     return {
         val mic = android.Manifest.permission.RECORD_AUDIO
         if (dev.kuntal.cockpit.ReadyAccess.refused(ctx, mic)) dev.kuntal.cockpit.voice.android.AppStarts.start(ctx, dev.kuntal.cockpit.ReadySystem.appPage(ctx))
-        else { dev.kuntal.cockpit.ReadyAccess.markAsked(ctx, listOf(mic)); ask.launch(mic) }
+        else if (dev.kuntal.cockpit.ReadyAccess.markAsked(ctx, listOf(mic))) ask.launch(mic)
     }
 }

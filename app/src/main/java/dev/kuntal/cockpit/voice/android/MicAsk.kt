@@ -29,8 +29,8 @@ internal fun askForMicrophone(ctx: Context, host: MegHost?, r: Replies): String 
  */
 internal fun askMicOnScreen(a: Activity?): Boolean {
     if (a == null || ReadyAccess.refused(a, Manifest.permission.RECORD_AUDIO)) return false
-    ReadyAccess.markAsked(a, listOf(Manifest.permission.RECORD_AUDIO))
-    a.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MainActivity.REQ_MEG)
+    val mic = Manifest.permission.RECORD_AUDIO
+    if (ReadyAccess.markAsked(a, listOf(mic))) a.requestPermissions(arrayOf(mic), MainActivity.REQ_MEG)
     return true
 }
 

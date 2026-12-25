@@ -55,6 +55,27 @@ object ReadyRows {
      */
     fun refusedForGood(asked: Boolean, rationale: Boolean): Boolean = asked && !rationale
 
+    /**
+     * Android's question was closed with back or a tap beside it: that is not a refusal, and Android will ask again, but the rationale
+     * reads as after a refusal for good (false [before] and [after]). Told apart by time: refused for good, the "no" comes at once
+     * ([tookMs]), with no question on the screen.
+     */
+    fun closedUnanswered(before: Boolean, after: Boolean, tookMs: Long): Boolean = !before && !after && wasSeen(tookMs)
+
+    /** Long enough for a question to have been on the screen. */
+    fun wasSeen(tookMs: Long): Boolean = tookMs >= NO_QUESTION_MS
+
+    /** Quicker than this, nobody saw a question. */
+    private const val NO_QUESTION_MS = 600L
+
+    /**
+     * Android's question, asked [sinceMs] ago and not answered yet, may still be on its way: a slow unit takes a while to show it and
+     * Cockpit gets the taps until then. Not for ever: an answer that got lost must not leave the button dead.
+     */
+    fun onItsWay(sinceMs: Long): Boolean = sinceMs in 0 until ON_ITS_WAY_MS
+
+    private const val ON_ITS_WAY_MS = 5_000L
+
     fun row(item: ReadyItem, state: ReadyState): ReadyRow {
         val line = when (state) {
             ReadyState.Ok -> OK_LINE[item].orEmpty()

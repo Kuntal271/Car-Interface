@@ -6,7 +6,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -239,6 +241,17 @@ fun Modifier.tap(enabled: Boolean, role: Role? = Role.Button, label: String? = n
     return pressFeedback(src, enabled)
         .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
         .clickable(interactionSource = src, indication = null, enabled = enabled, role = role, onClick = onClick)
+}
+
+/** [tap] whose long press does something else ([onHold], announced as [holdLabel]); without [onHold] a long press is a plain tap. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun Modifier.tapOrHold(holdLabel: String, onHold: (() -> Unit)?, onClick: () -> Unit): Modifier {
+    val src = remember { MutableInteractionSource() }
+    return pressFeedback(src, true).combinedClickable(
+        interactionSource = src, indication = null, role = Role.Button,
+        onLongClickLabel = holdLabel.takeIf { onHold != null }, onLongClick = onHold, onClick = onClick,
+    )
 }
 
 /** One of N: a tab, chip or segment. Announced as selected / not selected; pressing a selected one still calls [onClick]. */

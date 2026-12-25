@@ -65,7 +65,7 @@ fun PhoneDemoScreen(call: DemoCall?, onCall: (DemoContact) -> Unit, onEnd: () ->
         DemoMark(200, 90)
         Txt(dialed, 54, 49, p.text, Modifier.at(46, 197), cond, FontWeight.SemiBold, letterSpacing = 1.sp, tnum = true)
         DeleteKey(414, 196) { dialed = PhoneDemo.key(dialed, '<') }
-        Keypad(left = 40, top = 275) { dialed = PhoneDemo.key(dialed, it) }
+        Keypad(left = 40, top = 275, plus = dialed.isEmpty()) { dialed = PhoneDemo.key(dialed, it) }
         PillBtn(40, 664, 438, "Call", { if (dialed.any { it.isDigit() }) onCall(PhoneDemo.contactFor(dialed)) else onNotice("Enter a number first") }, h = 96, ic = Ic.Phone, primary = true)
 
         TabPills(518, 80, PhoneTab.entries, tab, { it.label }) { tab = it }

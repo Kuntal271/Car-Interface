@@ -26,10 +26,18 @@ class CarryOnTest {
         assertEquals(Step.Never, CarryOn.step(ok.copy(last = null)))
     }
 
-    @Test fun `more than 24 hours ago never, and a clock that went back never`() {
+    @Test fun `more than 24 hours ago never`() {
         assertEquals(Step.Never, CarryOn.step(ok.copy(last = CarryOn.Last(true, now - CarryOn.WITHIN_MS - 1))))
         assertEquals(Step.Play, CarryOn.step(ok.copy(last = CarryOn.Last(true, now - CarryOn.WITHIN_MS))))
-        assertEquals(Step.Never, CarryOn.step(ok.copy(last = CarryOn.Last(true, now + 60_000))))
+    }
+
+    @Test fun `a clock behind the last drive is not set yet - it waits, only for the start, and only while nothing else says never`() {
+        val behind = ok.copy(nowMs = 0)
+        assertEquals(Step.Wait, CarryOn.step(behind))
+        assertEquals(Step.Never, CarryOn.step(behind.copy(msSinceStart = CarryOn.START_WINDOW_MS + 1)))
+        assertEquals(Step.Never, CarryOn.step(behind.copy(touched = true)))
+        assertEquals(Step.Never, CarryOn.step(behind.copy(playing = true)))
+        assertEquals(Step.Never, CarryOn.step(behind.copy(enabled = false)))
     }
 
     @Test fun `over a call it waits, and never plays over it`() = assertEquals(Step.Wait, CarryOn.step(ok.copy(inCall = true)))

@@ -67,6 +67,7 @@ import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.TxtR
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.shell.DATE_FORMAT
+import dev.kuntal.cockpit.ui.shell.rememberNow
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.Drawing
@@ -78,7 +79,6 @@ import dev.kuntal.cockpit.ui.theme.ownPicture
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 import kotlinx.coroutines.delay
-import java.time.LocalDateTime
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -98,8 +98,7 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
     val p = LocalPalette.current
     val st = LocalSettings.current
     val cond = CockpitFonts.Condensed
-    var now by remember { mutableStateOf(if (DebugHooks.snapshot) LocalDateTime.of(2026, 10, 30, 21, 47) else LocalDateTime.now()) }
-    LaunchedEffect(Unit) { while (!DebugHooks.snapshot) { now = LocalDateTime.now(); delay(60_000L - (System.currentTimeMillis() % 60_000L) + 50) } }
+    val now by rememberNow(DebugHooks.frozenNow)
     val own = ownPicture(PictureSlot.Standby)
     val night = !DebugHooks.snapshot && Standby.isNight(now.hour)
     val art = p.skin?.art

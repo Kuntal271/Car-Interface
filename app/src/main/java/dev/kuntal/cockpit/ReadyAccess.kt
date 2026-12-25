@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings as AndroidSettings
 import androidx.core.app.NotificationManagerCompat
 import dev.kuntal.cockpit.data.ReadyItem
@@ -19,11 +20,12 @@ import dev.kuntal.cockpit.source.MediaListener
 import dev.kuntal.cockpit.ui.shell.FrontAccess
 import dev.kuntal.cockpit.voice.android.WakeWord
 import java.io.File
+import java.lang.ref.WeakReference
 
 /**
  * What Android says about each "Ready to drive" item (backlog 20), read afresh at each call: the page calls [states] when it opens and
- * each time the driver comes back to it. Which runtime permissions were asked before is kept here ([markAsked]), so a refusal for
- * good (no dialog any more) is told apart from one never asked.
+ * each time the driver comes back to it. Which runtime permissions were asked before is kept here ([markAsked], and [answered] when
+ * Android's question is over), so a refusal for good (no dialog any more) is told apart from one never asked.
  */
 object ReadyAccess {
     private const val PREFS = "ready"
@@ -42,10 +44,15 @@ object ReadyAccess {
         }
     }
 
+    /** The two that Home's line is about ([ReadyRows.homeLine]), alone: it is read in Home's first frame, the others cost much more. */
+    fun essentials(ctx: Context): Map<ReadyItem, ReadyState> =
+        mapOf(ReadyItem.Mic to permState(ctx, ReadyItem.Mic), ReadyItem.Location to location(ctx))
+
     internal fun granted(ctx: Context, perm: String) = ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
 
     /** All of [item]'s permissions: OK; any missing: refused for good when the first missing one would no longer be asked. */
     private fun permState(ctx: Context, item: ReadyItem): ReadyState {
+        if (PERMS.getValue(item).all { granted(ctx, it) }) return ReadyState.Ok        // most often: no package query for it
         val perms = PERMS.getValue(item).filter { declared(ctx, it) }
         val missing = perms.firstOrNull { !granted(ctx, it) }
         return when {
@@ -66,32 +73,77 @@ object ReadyAccess {
         else -> ReadyState.Missing
     }
 
-    /** Android no longer shows [perm]'s dialog: asked before, and it would not explain it again. */
+    /**
+     * Android no longer shows [perm]'s dialog: asked before, and it would not explain it again. Not while its question is still on its
+     * way: before the first "no" that reads the same.
+     */
     fun refused(ctx: Context, perm: String): Boolean {
         val activity = ctx.activity() ?: return false
-        return ReadyRows.refusedForGood(asked(ctx, perm), activity.shouldShowRequestPermissionRationale(perm))
+        if (perm in asking && Question.out(activity)) return false
+        return !granted(ctx, perm) && ReadyRows.refusedForGood(asked(ctx, perm), activity.shouldShowRequestPermissionRationale(perm))
     }
 
     private fun asked(ctx: Context, perm: String) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(perm, false)
 
-    fun markAsked(ctx: Context, perms: List<String>) =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply { perms.forEach { putBoolean(it, true) } }.apply()
+    /** The question now on its way to the screen: each permission's rationale before it. */
+    private var asking: Map<String, Boolean> = emptyMap()
 
-    /** The permissions this build asks for in its manifest: one it does not declare can never be granted here. */
-    private fun declared(ctx: Context, perm: String): Boolean = runCatching {
-        @Suppress("DEPRECATION")
-        ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().contains(perm)
-    }.getOrDefault(true)
+    /**
+     * [perms] are asked for now: call it just before Android's question, and [answered] with its result. False when a question is
+     * still on its way (a second tap): then do not ask, Android would drop it and only the first one's answer counts.
+     */
+    fun markAsked(ctx: Context, perms: List<String>): Boolean {
+        val activity = ctx.activity()
+        if (asking.isNotEmpty() && Question.out(activity)) return false
+        asking = perms.associateWith { activity?.shouldShowRequestPermissionRationale(it) == true }
+        Question.asked(activity)
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply { perms.forEach { putBoolean(it, true) } }.apply()
+        return true
+    }
+
+    /**
+     * Android's question is over. A permission allowed, or a question closed without an answer, no longer counts as asked: only a real
+     * "no" does, or the next tap would open Android's settings though Android still asks. True when one was closed unanswered.
+     * [cancelled]: the result came back empty, Android's word for a question it dropped. At once, it was a second tap: the first
+     * question is still on the screen and its answer is the one that counts.
+     */
+    fun answered(ctx: Context, cancelled: Boolean): Boolean {
+        val took = Question.sinceMs()
+        if (cancelled && !ReadyRows.wasSeen(took)) return false
+        val (allowed, not) = asking.entries.partition { granted(ctx, it.key) }
+        val closed = not.filter { (perm, before) ->
+            cancelled || ReadyRows.closedUnanswered(before, ctx.activity()?.shouldShowRequestPermissionRationale(perm) == true, took)
+        }
+        asking = emptyMap()
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply { (allowed + closed).forEach { remove(it.key) } }.apply()
+        return closed.isNotEmpty() && !cancelled
+    }
 
     /** The permissions to ask for [item] now: those this build declares and Android has not granted. */
     fun toAsk(ctx: Context, item: ReadyItem): List<String> =
         PERMS[item].orEmpty().filter { declared(ctx, it) && (!granted(ctx, it) || item == ReadyItem.Location) }
+}
 
-    private tailrec fun Context.activity(): Activity? = when (this) {
-        is Activity -> this
-        is ContextWrapper -> baseContext.activity()
-        else -> null
-    }
+/** When Android was last asked, and over which activity: only there can its question still be on its way. */
+private object Question {
+    private var at = 0L
+    private var over = WeakReference<Activity>(null)
+
+    fun asked(activity: Activity?) { at = SystemClock.elapsedRealtime(); over = WeakReference(activity) }
+    fun sinceMs(): Long = SystemClock.elapsedRealtime() - at
+    fun out(activity: Activity?): Boolean = activity != null && over.get() === activity && ReadyRows.onItsWay(sinceMs())
+}
+
+/** The permissions this build asks for in its manifest: one it does not declare can never be granted here. */
+private fun declared(ctx: Context, perm: String): Boolean = runCatching {
+    @Suppress("DEPRECATION")
+    ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().contains(perm)
+}.getOrDefault(true)
+
+private tailrec fun Context.activity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.activity()
+    else -> null
 }
 
 /** The items with no dialog: music access, showing over other apps, notifications, the "Hey Meg" model and the internet, and their system pages. */
