@@ -2,7 +2,6 @@ package dev.kuntal.cockpit.daily
 
 import android.media.AudioManager
 import dev.kuntal.cockpit.CarWatch
-import dev.kuntal.cockpit.CockpitCore
 import dev.kuntal.cockpit.MainActivity
 import dev.kuntal.cockpit.StartVolumeOnce
 import dev.kuntal.cockpit.data.Destination
