@@ -15,36 +15,6 @@ internal object Compound {
         }
     }
 
-    /**
-     * The answer to "Where to?": a command the grammar knows ("take me home", "nearest petrol pump") is carried out; a place name
-     * ("Indiranagar", "the airport") is navigated to; anything else ("umm", "what can you do") is asked again, so she keeps going
-     * until a destination is clear (the controller caps the re-asks).
-     */
-    fun destination(text: String, ctx: PlanContext, r: Replies): Outcome {
-        // the answer to "Where to?" is a place: "go to the airport" is the route even if an app by that name could be meant
-        val said = LocalGrammar.parse(text)?.command.let(::meant)
-        if (said is MegCommand.Navigate || said is MegCommand.FindNearby || said is MegCommand.AddStop) return Planner.plan(said, ctx)
-        val place = LocalGrammar.normalize(text).removePrefix("to ").removePrefix("the ").trim()
-        // read as "navigate to ...", so a change of mind in it is heard: "airport, no, the railway station"
-        val go = LocalGrammar.parse("navigate to $place")?.command as? MegCommand.Navigate
-        val words = go?.query?.split(' ')?.count { it.isNotEmpty() } ?: 0
-        val clear = said == null && words in 1..MAX_PLACE_WORDS && place !in NOT_PLACES
-        return if (go != null && clear && !THINKING.containsMatchIn(place)) Planner.plan(go, ctx)
-        else Outcome.Ask(r.whereTo(), r.hintWhereTo(), Question.Destination)
-    }
-
-    /** Asked "Where to?", a guess at a place ("mujhe Hebbal jaana hai") is the answer. */
-    private fun meant(c: MegCommand?): MegCommand? = (c as? MegCommand.OpenApp)?.otherwise ?: (c as? MegCommand.Loose)?.guess ?: c
-
-    private const val MAX_PLACE_WORDS = 6
-    /** She is asked to wait, whatever follows: "wait let me think". */
-    private val THINKING = Regex("^(?:wait|ek minute|let me think|sochne do)(?: |$)")
-    /** Fillers and doubts that are no place: "umm", "I don't know". */
-    private val NOT_PLACES = setOf(
-        "um", "umm", "hmm", "uh", "i don t know", "dont know", "pata nahi", "malum nahi", "kahin bhi", "anywhere", "nowhere", "wait",
-        "ek minute", "let me think", "sochne do",
-    )
-
     fun forget(cmd: MegCommand.Forget, ctx: PlanContext): Outcome {
         val m = MemoryReplies(ctx.lang)
         val memos = ctx.memos()
@@ -60,14 +30,12 @@ internal object Compound {
 
     /** "Tell Mom we'll be late": the contact from the phone book, then the message opened ready to send (one tap). */
     fun message(said: MegCommand, ctx: PlanContext, r: Replies): Outcome {
+        if (said is MessageTo) return text(said.contact, said.body, ctx, said.whatsApp)
         val whatsApp = said is WhatsAppSay
         val cmd = (said as? WhatsAppSay)?.message ?: said as MegCommand.Message
         if (!ctx.contactsAllowed) return Outcome.Say(r.noContactsAccess())
-        val contacts = ctx.contacts()
-        val rest = cmd.text.removePrefix("the ")                      // "the doctor I'm late": Doctor, unless "The Doctor" is saved so
-        val (found, body) = if (cmd.name != null) CallPlan.lookUp(cmd.name, contacts).second to MessageText.body(cmd.text)
-            else MessageText.split(cmd.text, contacts) ?: MessageText.split(rest, contacts) ?: (emptyList<Contact>() to "")
-        val name = cmd.name?.removePrefix("the ") ?: rest.substringBefore(' ')
+        val (found, body) = MessageText.of(cmd, ctx.contacts())
+        val name = (cmd.name ?: cmd.text).removePrefix("the ").let { if (cmd.name != null) it else it.substringBefore(' ') }
         return when {
             found.isEmpty() -> Outcome.Say(r.noContact(Planner.titleCase(name)))
             found.size > 1 -> CallPlan.which(Question.PickContact(found, message = body, whatsApp = whatsApp), name, r)
@@ -117,12 +85,24 @@ internal object Compound {
         return Outcome.Done(effects, says.joinToString(" "), nav = if (navChanged) nav else null, clearNav = navChanged && nav == null)
     }
 
-    /** What an answered question leads to, followed by the rest of the request it was part of. */
-    fun then(first: Outcome, after: List<MegCommand>, ctx: PlanContext): Outcome {
-        if (after.isEmpty()) return first
-        // Asked again, or asked the next thing ("mobile or office?"): the rest of the request waits with the new question.
-        if (first is Outcome.Ask) return first.copy(after = first.after + after)
-        if (first !is Outcome.Done) return first
+    /**
+     * What an answered question leads to, followed by the rest of the request it was part of. [answered]: the question and what was
+     * said to it, so that "no" to one part leaves the others ("cancel" drops them all) and the Rahul chosen is the one written to.
+     */
+    fun then(first: Outcome, after: List<MegCommand>, ctx: PlanContext, answered: Answered? = null): Outcome {
+        val left = answered?.settled(first, after, ctx) ?: after
+        return when {
+            left.isEmpty() -> first
+            // Asked again, or asked the next thing ("mobile or office?"): the rest of the request waits with the new question.
+            first is Outcome.Ask -> first.copy(after = first.after + left)
+            first is Outcome.Done -> joined(first, left, ctx)
+            first is Outcome.Say && answered != null && !answered.calledOff ->
+                answered.refused(left, ctx).let { if (it.isEmpty()) first else joined(Outcome.Done(emptyList(), first.says), it, ctx) }
+            else -> first
+        }
+    }
+
+    private fun joined(first: Outcome.Done, after: List<MegCommand>, ctx: PlanContext): Outcome {
         val rest = multi(after, ctx.copy(nav = first.nav ?: ctx.nav))
         return when (rest) {
             is Outcome.Done -> Outcome.Done(
@@ -141,6 +121,7 @@ internal object Compound {
         is MegCommand.Call -> c.name
         is MegCommand.Message -> c.name ?: c.text.substringBefore(' ')
         is WhatsAppSay -> nameIn(c.message)
+        is MessageTo -> c.contact.name
         else -> null
     }
 

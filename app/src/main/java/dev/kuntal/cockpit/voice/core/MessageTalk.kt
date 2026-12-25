@@ -61,6 +61,9 @@ object MessagePhrases {
     private val RX_HI_MSG = Regex("^(.+?) ko (?:message|msg|text|sms) (?:karo|bhejo|kar do|bhej do) (?:ki |ke )?(.+)$")
 }
 
+/** A message whose person is settled ("which Rahul?" was answered for the call before it): [body] as it is sent. */
+data class MessageTo(val contact: Contact, val body: String, val whatsApp: Boolean) : MegCommand
+
 /** Splitting "mom we ll be late" into the contact and the words, against the phone book. */
 object MessageText {
     /** At most this many words of a name: "Rahul Kumar Sharma". */
@@ -68,6 +71,12 @@ object MessageText {
 
     /** "saying", "that", "ki": the word between a name and the text, never part of the text. */
     private val RX_LEAD_JOINER = Regex("^(?:saying|that$NOT_THAT_IS|to say|ki|ke)(?: |$)")
+
+    /** Who [m] may be for and its words: nobody when no contact is named in it. */
+    fun of(m: MegCommand.Message, contacts: List<Contact>): Pair<List<Contact>, String> =
+        if (m.name != null) CallPlan.lookUp(m.name, contacts).second to body(m.text)
+        // "the doctor I'm late": Doctor, unless "The Doctor" is saved so
+        else split(m.text, contacts) ?: split(m.text.removePrefix("the "), contacts) ?: (emptyList<Contact>() to "")
 
     /**
      * The contact a message is for and its text: the longest start of [words] that names a contact. Null when no start names one

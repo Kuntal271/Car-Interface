@@ -286,7 +286,7 @@ object Planner {
             is MegCommand.Recall -> ParkingTalk.recall(cmd, ctx) ?: Compound.recall(cmd, ctx, r)
             is MegCommand.Forget -> ParkingTalk.forget(cmd, ctx) ?: Compound.forget(cmd, ctx)
             WalkToCar -> ParkingTalk.walk(ctx)
-            is MegCommand.Message, is WhatsAppSay -> Compound.message(cmd, ctx, r)
+            is MegCommand.Message, is WhatsAppSay, is MessageTo -> Compound.message(cmd, ctx, r)
             is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
             is MegCommand.OpenSettings, is MegCommand.SetTheme, is MegCommand.OpenApp, is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock,
             MegCommand.ScreenBlockedList, is StepTheme, is FindPicture -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
@@ -324,7 +324,7 @@ object Planner {
         return when (q) {
             is Question.PickContact -> pickContact(q, a, text, ctx, r)
             is Question.PickNumber -> pickNumber(q, a, text, ctx, r)
-            Question.Destination -> Compound.destination(text, ctx, r)
+            Question.Destination -> WhereTo.answer(text, ctx, r)
             is Question.ReminderWhen -> ReminderPlan.answer(q, text, ctx)
             is Question.PickReminder -> ReminderPlan.pick(q, a, text, ctx)
             is Question.FuelLitres -> FuelPaidReplies(ctx.lang).answer(q, text, ctx)
@@ -342,22 +342,18 @@ object Planner {
             return StopPick(ctx.lang).answer(q, a, text, ctx.nav) ?: newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
         }
         val c = q as Question.Confirm
+        val said = ConfirmWords.read(c, a, text)
         return when {
-            a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 -> plan(c.then, ctx)
-            (a as? MegCommand.Pick)?.index == 1 -> Outcome.Say(RoutineReplies(ctx.lang).okay())
+            said == MegCommand.Yes || (said as? MegCommand.Pick)?.index == 0 -> plan(c.then, ctx)
+            said == MegCommand.No -> Outcome.Say(r.okayLeftIt())
+            (said as? MegCommand.Pick)?.index == 1 -> Outcome.Say(RoutineReplies(ctx.lang).okay())
             else -> (if (a == null) RoadHelpPlan.answer(c.then, text, ctx) ?: Instead.of(c.then, text, ctx)?.let { plan(it, ctx) } else null)
-                ?: newCommand(a, text, ctx)
-                ?: Outcome.Ask(RoutineReplies(ctx.lang).yesOrNo(), r.hintYesNo(), c)
+                ?: newCommand(a, text, ctx) ?: ConfirmWords.neither(c, text, ctx.lang)
         }
     }
 
     private fun pickContact(q: Question.PickContact, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
-        // "the third", "the last one" point at a card; a name may be anyone's who matched, shown or not
-        val shown = q.contacts.take(MAX_CHOICES)
-        val pick = (a as? MegCommand.Pick)?.index?.let { shown.getOrNull(it) }
-            ?: Answers.choice(shown.size, text) { s -> ContactMatch.match(s, q.contacts).singleOrNull()?.let(q.contacts::indexOf) }
-                ?.let { q.contacts[it] }
-            ?: ContactMatch.match(text, q.contacts).singleOrNull()
+        val pick = ContactPick.chosen(q, a, text)
             ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
         return if (q.message != null) Compound.text(pick, q.message, ctx, q.whatsApp) else dial(pick, r, q.type)
     }

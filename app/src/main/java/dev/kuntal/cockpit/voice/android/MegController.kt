@@ -11,6 +11,7 @@ import dev.kuntal.cockpit.data.FileNavLog
 import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavStart
 import dev.kuntal.cockpit.voice.core.ActForms
+import dev.kuntal.cockpit.voice.core.Answered
 import dev.kuntal.cockpit.voice.core.Answers
 import dev.kuntal.cockpit.voice.core.BrainAnswer
 import dev.kuntal.cockpit.voice.core.BrainFacts
@@ -419,7 +420,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         if (q != null) {
             question = null; lang = questionLang
             val rest = after; after = emptyList()
-            val c = knows.plan(lang); plan = { Compound.then(Planner.answer(q, text, c), rest, c) }
+            val c = knows.plan(lang); plan = { Compound.then(Planner.answer(q, text, c), rest, c, Answered(q, text)) }
         } else {
             val spoken = LocalGrammar.detectLang(text)              // once: it normalises the whole text
             dev.kuntal.cockpit.data.DriverLang.heard(spoken)       // her first words tomorrow, in the driver's language (GoodStart)

@@ -50,8 +50,9 @@ object LocalGrammar {
         commandOnTheWay(s)?.let { return rules(it) }
         val c = controls(s)
         // The fill-up and service logs read words anywhere in the sentence, so "filled 30 litres and then navigate to the office"
-        // was one fill-up and the navigation was dropped. For those two, a split into several commands wins when there is one.
-        if (c.logs) return multi(s) ?: c
+        // was one fill-up and the navigation was dropped; a stop takes all that follows it ("a stop at the airport and call mom").
+        // For those, a split into several commands wins when there is one.
+        if (c.logs || c is MegCommand.AddStop) return multi(s) ?: c
         return (c ?: multi(s) ?: AppPhrases.parse(s, places(s)) ?: MemoryPhrases.loose(s) ?: LoosePhrases.late(s)).takeUnless(Reported::aboutSomeone)
     }
 
@@ -135,9 +136,9 @@ object LocalGrammar {
         if (s.isEmpty()) return null
         CANCEL(s)?.let { return it }
         if (Answers.callsOff(s)) return MegCommand.Cancel
-        if (s in YES || Answers.yes(s)) return MegCommand.Yes
+        if (s in YES || Answers.yes(s) || Agreed.yes(text)) return MegCommand.Yes
         if (s in NO) return MegCommand.No
-        val stripped = s.removeSuffix(" wala").removeSuffix(" wali").removeSuffix(" wale").removeSuffix(" वाला").removeSuffix(" वाली").removeSuffix(" वाले").removeSuffix(" one").removePrefix("the ").removePrefix("number ").trim()
+        val stripped = s.replace(PICK_LEAD, "").replace(PICK_TAIL, "")
         ORDINALS.forEachIndexed { i, words -> if (stripped in words) return MegCommand.Pick(i) }
         return null
     }
@@ -202,13 +203,16 @@ object LocalGrammar {
         RX_ON_THE_WAY.matchEntire(s)?.groupValues?.get(1)
             ?.takeIf { it.substringBefore(' ') in VERBS }
 
-    private fun media(s: String): MegCommand? = MorePhrases.parse(s) ?: when {
-        s in NEXT -> MegCommand.Media(MediaOp.Next)
-        s in PREV -> MegCommand.Media(MediaOp.Prev)
-        s in PAUSE -> MegCommand.Media(MediaOp.Pause)
-        s in PLAY -> MegCommand.Media(MediaOp.Play)
+    private fun media(s: String): MegCommand? = MorePhrases.parse(s) ?: mediaOp(s) ?: mediaOp(s.replace(SAID_TO_HER, "").replace(PLAY_ME, "play "))
+
+    /** The whole of [s] is a phrase for the player: a song's name is never cut to fit one ("abhi na jaao", "play me and you"). */
+    private fun mediaOp(s: String): MegCommand? = when (s) {
+        in NEXT -> MediaOp.Next
+        in PREV -> MediaOp.Prev
+        in PAUSE -> MediaOp.Pause
+        in PLAY -> MediaOp.Play
         else -> null
-    }
+    }?.let { MegCommand.Media(it) }
 
     /** Seek, start over, shuffle, repeat, like: the player's own controls, by voice. */
     private fun control(s: String): MegCommand? = playerControl(s) ?: MusicPhrases.parse(s) { media(it) ?: MediaPhrases.parse(it) }
@@ -305,9 +309,13 @@ object LocalGrammar {
         return m.groups["what"]?.value?.takeIf { nearWord || search || PlaceQuery.of(it).kind }
     }
 
+    /** "Petrol pump kahan hai", "hospital pe le chalo", "is there a toilet" (nearby): the place alone, or no kind of place is seen in it. */
+    private fun onlyPlace(q: String): String = q.trim().replace(NEARBY_ASKED, "").replace(NEARBY_VERB, "").removePrefix("the ").trim()
+
     private fun findNearby(s: String): MegCommand? {
         val found = RX_NEARBY.firstNotNullOfOrNull { it.matchEntire(s)?.groupValues?.get(1) } ?: hinglishNearby(s)
-        val q = found?.trim()?.removePrefix("the ")?.trim() ?: return null
+            ?: NEARBY_GO.matchEntire(s)?.groupValues?.get(1)
+        val q = found?.let(::onlyPlace) ?: return null
         // "find parking nearby": said with a word of nearness, "parking" is a place to find, not the parking-sensors screen.
         val screen = Screens.find(q) != null && !RX_NEAR_WORD.containsMatchIn(s)
         if (MusicSearch.music(q, s)) return playMusic("play $q")
@@ -330,9 +338,11 @@ object LocalGrammar {
 
     private fun navigate(s: String): MegCommand? {
         if (RX_ASK_DESTINATION.matches(s)) return MegCommand.AskDestination
-        val m = RX_NAVIGATE.matchEntire(s) ?: RX_NAVIGATE_HI.matchEntire(s) ?: RX_DESTINATION.matchEntire(s) ?: return null
+        val english = RX_NAVIGATE.matchEntire(s)
+        val hindi = if (english == null) RX_NAVIGATE_HI.matchEntire(s) else null
+        val m = english ?: hindi ?: RX_DESTINATION.matchEntire(s) ?: return null
         // "go to the doctor tomorrow" is a plan, not a drive now
-        val place = placeOrNull(m.groupValues[1])?.takeUnless { p -> p.split(' ').any { it in LATER } }
+        val place = placeOrNull(m.groupValues[1], whenToo = hindi != null)?.takeUnless { p -> p.split(' ').any { it in LATER } }
         // "set the destination to" with the place cut off: she asks for it rather than leaving it to the model
         return if (place != null) LooseRoute.drive(place, s) else MegCommand.AskDestination.takeIf { RX_SET_DESTINATION.containsMatchIn(s) }
     }
@@ -344,10 +354,13 @@ object LocalGrammar {
         it.isNotEmpty() && it !in NOBODY
     }?.let(SpokenNames::person)
 
-    /** A place, or null when it was cut off or names a screen. Home ("navigate home", "ghar chalo") is the place Maps has saved as Home. */
-    private fun placeOrNull(raw: String): String? {
-        val q = Plausible.bare(raw).removePrefix("the ").replaceFirst(BACK_TO, "").trim()
-        if (q == "home" || q == "ghar" || q == "घर") return "home"
+    /** A place, or null when it was cut off or names a screen. Home ("navigate home", "ghar chalo") is the place Maps has saved as Home.
+     *  [whenToo]: said the Hindi way ("ab airport chalo"), where "ab" and "chalo" are no part of the name; "navigate to Chalo Punjab" is one. */
+    private fun placeOrNull(raw: String, whenToo: Boolean = false): String? {
+        val said = Plausible.bare(raw).removePrefix("the ")
+        val bare = said.replaceFirst(BEFORE_PLACE, "").trim()
+        if (bare == "home" || bare == "ghar" || bare == "घर") return "home"
+        val q = if (whenToo) bare else said.replaceFirst(BACK_TO, "").trim()
         return q.takeIf { it.isNotEmpty() && it !in CUT_OFF && Screens.find(it) == null && !SpokenNames.manner(it) }
     }
 
@@ -432,8 +445,19 @@ private val MUSIC_CHALO = Regex("^chalo .*(?:gaana|gana|gaane|music|song|songs) 
 /** Home is a drive there when it is wished for; "go home" alone stays the cockpit's Home screen. Before [LocalGrammar.normalize] takes the wish. */
 private val RX_HOME_WISH = Regex("^(?:(?:hey |ok |okay )?meg,? )?(?:i (?:want|need|have|would like) to|i'd like to" +
     "|i wanna) go (?:back )?home[.!]?(?: now| please)?[.!]?$")
-/** "Wapas ghar chalo", "wapas office chalo": back to a place; the "wapas" is no part of its name. */
+/** "Navigate to wapas office": back to a place. */
 private val BACK_TO = Regex("^(?:wapas|wapis|vapas|vapis|वापस) ")
+/**
+ * "Wapas ghar chalo", "ab ghar chalo", "yaar jaldi airport chalo": back to a place, or when to go; no part of its name. "AB Road" is one.
+ */
+private val BEFORE_PLACE = Regex("^(?:(?:wapas|wapis|vapas|vapis|वापस|ab(?! (?:road|rd|block|nagar)\\b)|abhi|jaldi se|jaldi|phir se|phir|chalo|haan ji|haan|" +
+    "bhai|bhaiya|yaar|zara|jara|अब|अभी|जल्दी|फिर) )+")
+/** Said to her, or when, in front of a phrase for the player: "yaar gaana lagao", "abhi gaana bajao". */
+private val SAID_TO_HER = Regex("^(?:(?:yaar|bhai|bhaiya|ab|abhi|jaldi se|jaldi|zara|jara) )+")
+private val PLAY_ME = Regex("^play (?:me|us) ")
+/** Around the answer to "Which one?": "number one", "option two", "the second one", "doosra wala". "The one" is only begun ("... from office"). */
+private val PICK_LEAD = Regex("^(?!the one$)(?:(?:the|number|option) )+")
+private val PICK_TAIL = Regex("(?: (?:wala|wali|wale|वाला|वाली|वाले|one|option|number))+$")
 private val RX_ON_THE_MAP = Regex("^(?:google )?maps? (?:pe|par|mein|me) (.+?) (?:lagao|laga do|daalo|daal do|dalo|set karo|set kar do)$")
 private val CANCEL_WORDS = setOf("cancel", "stop", "never mind", "nevermind", "forget it", "rehne do", "rahne do", "chhodo", "chodo", "kuch nahi",
     "ruko", "रहने दो", "छोड़ो", "कुछ नहीं", "रुको")
@@ -471,7 +495,9 @@ private val NEXT = setOf("next", "next song", "next track", "skip", "skip song",
     // "play the next song" was PlayMusic("the next"): a search for a song called "the next".
     "play next", "play next song", "play the next song", "skip to next song", "skip to the next song", "go to next song", "go to the next song",
     "agla gaana lagao", "agla gaana chalao",
-    "agla gaana bajao")
+    "agla gaana bajao",
+    // no song is named in these either: they were searched for as titles
+    "play another song", "play another one", "play something else", "play something different", "play a different song", "play the next one")
 private val PREV = setOf("previous", "previous song", "previous track", "go back a song", "last song", "pichla", "pichla gaana", "pichhla gaana",
     "pichla gana", "पिछला गाना", "play previous", "play last song", "play previous song", "play the previous song", "play the last song", "pichla gaana lagao",
     "pichla gaana chalao")
@@ -525,6 +551,12 @@ private val HOME_PHRASES = setOf("take me home", "take me back home", "drive hom
 private val RX_NEARBY_HI = Regex("^(?<near>paas mein |paas me |aas paas |aaspaas |nearest |sabse paas (?:ka |ki |wala |wali )?)?" +
     "(?:koi |ek )?(?<what>.+?) " +
     "(?<verb>dhundo|dhoondo|dhoondho|dhund do|ढूंढो|kahan hai|kaha hai|कहाँ है|chahiye|चाहिए)$")
+/** A Hindi verb or question left on a place after "nearest": "nearest hospital le chalo", "nearest petrol pump kahan hai". */
+private const val NEARBY_TO = "(?: (?:pe|par|tak|ko))? (?:le chalo|chalo|chalna hai|jaana hai|jana hai)| ka (?:rasta|raasta)(?: dikhao| dikha do| batao)?"
+private val NEARBY_VERB = Regex("(?:$NEARBY_TO| kahan hai| kaha hai| kahan pe hai| kidhar hai| dhundo| dhoondo| dhoondho| dhund do| chahiye| dikhao| batao)$")
+private val NEARBY_ASKED = Regex("^(?:is|are) there (?!(?:any )?(?:traffic|jam))(?:a |an |any |some )?")
+/** "Sabse paas ka hospital le chalo": the nearest one, not a place of that name. */
+private val NEARBY_GO = Regex("^(?:paas ka |paas ki |paas wala |paas wale |sabse paas (?:ka |ke |ki |wala |wale |wali )?)(?:koi |ek )?(.+?)(?:$NEARBY_TO)$")
 /** A word that says "near the car": with one, a screen's name ("parking") is a place to find. */
 private val RX_NEAR_WORD = Regex("\\b(?:nearby|near me|near here|near by|nearest|closest|around here|close by|paas|aas paas|aaspaas)\\b")
 private val RX_CLAUSE_JOIN = Regex(" (?:and|aur|then|phir) ")

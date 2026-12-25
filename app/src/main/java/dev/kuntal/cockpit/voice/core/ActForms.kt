@@ -111,7 +111,7 @@ object ActForms {
         is MegCommand.SaveHere, is MegCommand.ForgetRecents -> route(c)
         is MegCommand.PlayMusic, is MegCommand.PlayOnYouTube, is MegCommand.Media, is MegCommand.Control, is MegCommand.Volume,
         is MegCommand.Mute, is MusicAsk -> music(c)
-        is MegCommand.Call, is MegCommand.Message, is WhatsAppSay -> if (c is MegCommand.Call) "call" else "message"
+        is MegCommand.Call, is MegCommand.Message, is WhatsAppSay, is MessageTo -> if (c is MegCommand.Call) "call" else "message"
         is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget, WalkToCar, is MegCommand.SetReminder, MegCommand.Reminders,
         is MegCommand.CancelReminder, is MegCommand.SnoozeReminder -> notes(c)
         is MegCommand.OpenScreen, is MegCommand.Split, is MegCommand.ShowApp -> screen(c)
