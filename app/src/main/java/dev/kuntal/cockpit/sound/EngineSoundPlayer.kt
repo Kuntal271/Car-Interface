@@ -27,11 +27,16 @@ import kotlinx.coroutines.launch
  * Plays [EngineSynth] through the car speakers (Sound > Engine sound). An AudioTrack on its own thread, opened only while the
  * engine runs (rpm from a live or simulated link) and a style is chosen; it fades in and out and closes itself once silent.
  *
- * It asks for no audio focus: music keeps playing and the engine mixes over it on the media stream (so the unit's media volume
- * and Meg's ducking apply to it too). The vehicle state is followed only while a style is chosen, so with the default (Off)
- * this costs nothing: no subscription, no thread, no track.
+ * It asks for no audio focus: music keeps playing and the engine mixes over it on the media stream, so the unit's media volume
+ * applies to it. Android lowers other apps under Meg and the turn prompts, not this one, which is the same app: it lowers itself
+ * while a voice holds the audio ([voices]) and is silent in a call ([inCall]; Android mutes it only for calls of its own phone
+ * service, not for a head unit's own Bluetooth phone). Both are asked on the playback thread. The vehicle state is followed only
+ * while a style is chosen, so with the default (Off) this costs nothing: no subscription, no thread, no track.
  */
-class EngineSoundPlayer : AutoCloseable {
+class EngineSoundPlayer(
+    private val voices: () -> Boolean = { false },
+    private val inCall: () -> Boolean = { false },
+) : AutoCloseable {
     @Volatile private var input: EngineInput? = null
     @Volatile private var style = EngineStyle.Off
     @Volatile private var volume = EngineSoundLevel.DEFAULT
@@ -94,6 +99,8 @@ class EngineSoundPlayer : AutoCloseable {
         var first = true
         val t0 = SystemClock.elapsedRealtime()
         var frames = 0L
+        val gain = Gain()
+        gain.apply(track, t0)
         track.play()
         while (true) {
             val want = wanted()
@@ -101,6 +108,7 @@ class EngineSoundPlayer : AutoCloseable {
             val now = if (want) input else null
             if (first || now !== fed) { synth.update(now); fed = now; first = false }       // once per reading: events count readings
             if (!want && synth.silent && done()) return
+            gain.apply(track, SystemClock.elapsedRealtime())
             synth.render(buf)
             val n = track.write(buf, 0, buf.size)
             if (n < 0) { Log.w(TAG, "AudioTrack.write: $n"); failedAtMs = SystemClock.elapsedRealtime(); return }
@@ -108,6 +116,22 @@ class EngineSoundPlayer : AutoCloseable {
             // A track that does not block (some HALs, test shadows) must not make this a busy loop: stay at most ~250 ms ahead.
             val ahead = frames * MS_PER_S / SAMPLE_RATE - (SystemClock.elapsedRealtime() - t0)
             if (ahead > MAX_AHEAD_MS) Thread.sleep(ahead - KEEP_AHEAD_MS)
+        }
+    }
+
+    /**
+     * The track's level under Cockpit's voices and in a call. The thread and the synth go on underneath: ending them for a call
+     * would open a new track at every reading of it. The call is looked up at most once a second, not at every block.
+     */
+    private inner class Gain {
+        private var set = 1f
+        private var call = false
+        private var askedAtMs = Long.MIN_VALUE / 2
+
+        fun apply(track: AudioTrack, nowMs: Long) {
+            if (nowMs - askedAtMs >= CALL_CHECK_MS) { askedAtMs = nowMs; call = inCall() }
+            val want = if (call) 0f else if (voices()) DUCKED else 1f
+            if (want != set) { track.setVolume(want); set = want }
         }
     }
 
@@ -146,6 +170,8 @@ class EngineSoundPlayer : AutoCloseable {
         private const val MS_PER_S = 1000
         private const val MAX_AHEAD_MS = 250
         private const val KEEP_AHEAD_MS = 150
+        private const val DUCKED = 0.35f              // as Meg under another app's voice
+        private const val CALL_CHECK_MS = 1_000L
         private const val RETRY_MS = 10_000L          // a unit without a usable output: try again later, not at every reading
 
         /** Live or simulated readings with a running engine; anything else (Lost, Connecting, Off, no rpm) is "no data". */
