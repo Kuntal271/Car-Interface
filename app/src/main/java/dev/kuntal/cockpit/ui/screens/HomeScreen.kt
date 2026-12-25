@@ -610,12 +610,8 @@ private fun rpmText(rpm: Double?): String = rpm?.takeIf { it.isFinite() }?.let {
 
 private const val MAX_RPM = 99_999.0
 
-/** "3:05", or "1:02:05" from an hour up (a 62-minute track read "62:05"). */
-private fun clock(sec: Int): String {
-    val s = sec.coerceAtLeast(0)
-    val ss = (s % 60).toString().padStart(2, '0')
-    return if (s < 3600) "${s / 60}:$ss" else "${s / 3600}:${(s / 60 % 60).toString().padStart(2, '0')}:$ss"
-}
+/** "3:05", or "1:02:05" from an hour up: the one clock Media and the split use too (night M18). */
+private fun clock(sec: Int): String = dev.kuntal.cockpit.data.MediaFmt.clock(sec)
 
 @Composable
 internal fun CardLabel(x: Int, y: Int, ic: Ic, text: String) {

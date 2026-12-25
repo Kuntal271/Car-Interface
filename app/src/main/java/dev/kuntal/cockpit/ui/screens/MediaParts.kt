@@ -79,6 +79,12 @@ internal class SeekBar(private val st: State<MediaState?>, private val media: Me
     private var pending: Job? = null
     val dragged: MutableState<Float?> = mutableStateOf(null)
     val frac: () -> Float = { dragged.value ?: st.value?.progress?.toFloat() ?: 0f }
+    /** The elapsed time to print: the dragged place while a finger moves the knob, else the player's position (night M18). */
+    val sec: () -> Int = {
+        val s = st.value
+        val d = dragged.value
+        if (d != null && s != null) (d * (s.track?.durationSec ?: 0)).toInt() else s?.positionSec ?: 0
+    }
     val onFrac: (Float) -> Unit = { f ->
         if (st.value?.canSeek == true) {
             dragged.value = f

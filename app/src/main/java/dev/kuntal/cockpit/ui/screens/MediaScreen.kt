@@ -297,7 +297,7 @@ private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
         SegSlider(360, 397, 292, 10, 40, frac = bar.frac, onFrac = bar.onFrac)
         // a live stream has no length: its "Live" on the right, and no "0:00" position on the left
         LiveTxt(
-            { st.value?.takeIf { (it.track?.durationSec ?: 0) > 0 }?.let { MediaFmt.clock(it.positionSec) }.orEmpty() }, 20, 24, p.text,
+            { st.value?.takeIf { (it.track?.durationSec ?: 0) > 0 }?.let { MediaFmt.clock(bar.sec()) }.orEmpty() }, 20, 24, p.text,
             Modifier.at(360, 413), cond, FontWeight.Medium, tnum = true,
         )
         LiveTxt(       // elapsed / total, as on Home
