@@ -149,8 +149,10 @@ internal class Awaited(val place: String?, val playing: Boolean, val song: SongA
 
 /**
  * Taken once, right after the effects ran, whether the request ended in a reply or a question: a mark left behind made the next
- * command wait for this one's route or song.
+ * command wait for this one's route or song. An earlier route's late answer is said after this reply ([MegTurnLife.lingerThenClose]),
+ * not in its place; a new route or "stop navigation" among [done] ends it: "Starting navigation" after "Navigation stopped" is false.
  */
-internal fun MegEffects.awaited(): Awaited = Awaited(lookingUp, startingMusic, songs.asked).also {
+internal fun MegEffects.awaited(done: List<Effect>, life: MegTurnLife): Awaited = Awaited(lookingUp, startingMusic, songs.asked).also {
     lookingUp = null; startingMusic = false; songs.asked = null
+    if (it.place != null || Effect.EndNavigation in done) life.mapNotice = null
 }

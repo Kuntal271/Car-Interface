@@ -30,13 +30,13 @@ internal class MegMisses(private val life: MegTurnLife, private val turn: Turn) 
         val lang = turn.lang
         val quiet = code in QUIET
         when {
-            code == Ears.NO_LANGUAGE -> talk.noLanguage(lang, turn.asked)?.let { life.finishWith("", it, lang, keep = false) } ?: life.close()
+            code == Ears.NO_LANGUAGE -> talk.noLanguage(lang, turn.asked)?.let { life.finishWith("", it, lang, keep = false) } ?: life.ended()
             code == Ears.LOST_WORDS && lostWords() -> Unit
             code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> life.finishWith("", turn.microphone(), lang)
             // A wake by voice that heard nothing usable was most likely not for her: no "I couldn't hear you" out of the blue.
-            !turn.asked -> life.close()
+            !turn.asked -> life.ended()
             quiet && misses == 0 -> askAgain(talk.didntCatch(Replies(lang).didntCatch(), lang))
-            quiet -> life.close()
+            quiet -> life.ended()
             else -> life.finishWith("", Replies(lang).couldntHear(), lang)       // the recogniser failed: not a grammar miss
         }
     }

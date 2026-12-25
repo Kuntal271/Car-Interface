@@ -3,9 +3,16 @@ package dev.kuntal.cockpit.settings
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.test.core.app.ApplicationProvider
 import dev.kuntal.cockpit.data.FileMemoStore
 import dev.kuntal.cockpit.data.Settings
@@ -14,12 +21,15 @@ import dev.kuntal.cockpit.ui.screens.MegHooks
 import dev.kuntal.cockpit.ui.screens.MegPage
 import dev.kuntal.cockpit.ui.screens.NotesPage
 import dev.kuntal.cockpit.ui.theme.DesignCanvas
+import dev.kuntal.cockpit.voice.android.HeldDisk
 import dev.kuntal.cockpit.voice.android.ReminderBook
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.SilencedMic
 import dev.kuntal.cockpit.voice.core.WakeCheck
 import dev.kuntal.cockpit.voice.core.speech.HearingNow
 import dev.kuntal.cockpit.voice.core.speech.HearingStatus
+import java.io.File
+import java.time.Duration
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,10 +44,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import java.time.Duration
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /** Settings > Meg and its notes page say what is true now, not when the page was opened, and do what their buttons say. */
 @RunWith(RobolectricTestRunner::class)
@@ -61,9 +67,19 @@ class MegPageNowTest {
     private fun idle(ms: Long = 500) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private val texts get() = screenText(shown.get().window.decorView)
 
-    private fun tap(label: String) {
+    private fun tap(label: String) = press(textNodes(shown.get().window.decorView).first { it.first == label }.second.boundsInRoot.center)
+
+    /** The first control with only a spoken [label]. */
+    private fun tapIcon(label: String) {
+        fun hit(n: SemanticsNode): SemanticsNode? =
+            n.takeIf { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true } ?: n.children.firstNotNullOfOrNull(::hit)
+        fun find(v: View): SemanticsNode? = (v as? ViewRootForTest)?.let { hit(it.semanticsOwner.unmergedRootSemanticsNode) }
+            ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        press(find(shown.get().window.decorView)!!.boundsInRoot.center)
+    }
+
+    private fun press(c: Offset) {
         val v = shown.get().window.decorView
-        val c = textNodes(v).first { it.first == label }.second.boundsInRoot.center
         val t = SystemClock.uptimeMillis()
         for (act in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
             MotionEvent.obtain(t, t + 50, act, c.x, c.y, 0).also { v.dispatchTouchEvent(it); it.recycle() }
@@ -109,15 +125,26 @@ class MegPageNowTest {
         repeat(8) { book.add(System.currentTimeMillis() + (it + 1) * 3_600_000L, "errand $it", Lang.En) }
         show { NotesPage(MegHooks(notes, null, {})) }
         assertTrue("$texts", "And 2 more" in texts)
-        val held = CountDownLatch(1)
-        ReminderBook.WRITER.execute { held.await(5, TimeUnit.SECONDS) }
+        val disk = HeldDisk()
         tap("Cancel all reminders")
         assertEquals(8, book.all().size)
         tap("Tap to confirm")
         assertEquals(emptyList<Any>(), book.all())
-        assertEquals("the tap did not wait for the disk", 1L, held.count)
+        assertFalse("the tap waited for the disk", disk.satOut)
         assertFalse("$texts", texts.any { "errand" in it })
-        held.countDown()
+        disk.free()
+    }
+
+    @Test fun aReminderCrossedOffGoesAtOnceWithTheDiskBusy() {
+        val book = ReminderBook.get(app)
+        repeat(2) { book.add(System.currentTimeMillis() + (it + 1) * 3_600_000L, "errand $it", Lang.En) }
+        show { NotesPage(MegHooks(notes, null, {})) }
+        val disk = HeldDisk()
+        tapIcon("Delete reminder")
+        assertEquals(listOf("errand 1"), book.all().map { it.text })
+        assertFalse("the tap waited for the disk", disk.satOut)
+        assertFalse("$texts", texts.any { "errand 0" in it })
+        disk.free()
     }
 
     @Test fun behindAnotherAppTheHearingLineIsNotWorkedOut() {

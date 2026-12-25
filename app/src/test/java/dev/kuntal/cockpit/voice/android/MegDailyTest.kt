@@ -1456,6 +1456,64 @@ class MegDailyTest {
         assertFalse("${h.map!!.did}", "abandon" in h.map!!.did)
     }
 
+    private val airportReady = "The route to Airport is ready. Starting navigation."
+
+    /** Google Maps came up during a chat answer, which ends with the microphone open and nothing said: she still says why. */
+    @Test fun aRouteNotFoundDuringAChatIsToldWhenTheChatEndsInSilence() {
+        brain.answer = { BrainAnswer.Said(BrainTurn(BrainReply(Mood.Warm, "It was built in 1537."), emptyList()), emptyList()) }
+        lookingUp("take me to the airport"); idle(2_000)
+        assertEquals("It was built in 1537.", say("how old is this city then"))
+        h.map!!.unanswered!!(false); idle()
+        assertEquals(1, toGoogle.size)
+        done()
+        assertTrue("she listens on: $ui", ears.open)
+        ears.fail(android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT); idle()
+        assertTrue("${mouth.said}", "Airport" in mouth.said.last() && "Google Maps" in mouth.said.last())
+        over()
+        assertEquals(MegUi.Idle, ui)
+        assertEquals("told once: ${mouth.said}", 1, mouth.said.count { "Google Maps" in it })
+        assertEquals("Volume 12.", say("volume 12"))
+    }
+
+    @Test fun aRouteFoundWhileSheListensIsToldWhenNothingIsSaid() {
+        lookingUp("take me to the airport"); idle(2_000)
+        meg.begin(byVoice = true); h.map!!.unanswered!!(true); idle()
+        ears.fail(android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT); idle()
+        assertEquals(airportReady, mouth.said.last())
+    }
+
+    /** Her name on the radio, then talk that is not for her: she drops the talk, not the route. */
+    @Test fun aRouteFoundWhileSheHearsTalkNotForHerIsTold() = withSettings({ it.copy(megChat = false) }) {
+        lookingUp("take me to the airport"); idle(2_000)
+        meg.begin(byVoice = true); h.map!!.unanswered!!(true); idle()
+        ears.hear("and then she told him about it"); idle()
+        assertEquals(airportReady, mouth.said.last())
+    }
+
+    @Test fun aRouteFoundWhileHerLastWordsStillShowIsTold() {
+        lookingUp("take me to the airport"); idle(2_000)
+        say("volume 12"); done()
+        h.map!!.unanswered!!(true); idle(MegController.LINGER_MS + 1)
+        assertEquals(airportReady, mouth.said.last())
+    }
+
+    /** "The route is ready. Starting navigation." right after she ended it would be false. */
+    @Test fun stopNavigationAlsoEndsTheRouteStillToBeTold() {
+        lookingUp("take me to the airport"); idle(2_000)
+        meg.begin(); h.map!!.unanswered!!(true); idle()
+        assertEquals("Navigation stopped.", answer("stop navigation"))
+        over(); idle(1_000)
+        assertEquals("Navigation stopped.", mouth.said.last())
+    }
+
+    @Test fun stopNavigationBeforeAQuestionAlsoEndsTheRouteStillToBeTold() {
+        twoRahuls(); lookingUp("take me to the airport"); idle(2_000)
+        meg.begin(); h.map!!.unanswered!!(true); idle()
+        answer("stop navigation and call rahul"); done()
+        answer("the second one"); over(); idle(1_000)
+        assertFalse("${mouth.said}", airportReady in mouth.said)
+    }
+
     @Test fun cancelSaidDuringALookUpEndsIt() {
         lookingUp("take me to the airport"); idle(2_000)
         meg.begin(); ears.hear("cancel"); idle()

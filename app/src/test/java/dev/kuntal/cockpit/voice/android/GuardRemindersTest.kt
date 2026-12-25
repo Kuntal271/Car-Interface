@@ -73,6 +73,7 @@ class GuardRemindersTest {
         val m = MegReminders(app, Handler(Looper.getMainLooper()), { true }, { s, _ -> said += s }, now = { wall })
         m.look(); m.look()
         assertTrue("${book.all()}", book.all().single().missed)
+        ReminderBook.WRITER.submit { }.get()                         // on disk by then: the write is not waited for in the look
         ReminderBook.forget()                                        // a restart reads the same from the file
         wall += ReminderBook.DAY_MS - MIN; m.look()
         assertTrue(book.all().single().missed)
@@ -84,13 +85,12 @@ class GuardRemindersTest {
     @Test fun aTapDoesNotWaitForTheDiskAndIsUndoneWhenItRefuses() {
         book.add(System.currentTimeMillis() + 3_600_000L, "call rahul", Lang.En)
         val id = book.all().single().id
-        val held = java.util.concurrent.CountDownLatch(1)
-        ReminderBook.WRITER.execute { held.await(5, java.util.concurrent.TimeUnit.SECONDS) }
+        val disk = HeldDisk()
         val inTheWay = File(app.filesDir, "reminders.tsv.tmp/x").apply { mkdirs() }
         book.remove(listOf(id), wait = false)
-        assertEquals("gone before the disk had its turn", 1L, held.count)
+        assertFalse("gone before the disk had its turn", disk.satOut)
         assertEquals(emptyList<Any>(), book.all())
-        held.countDown()
+        disk.free()
         repeat(3) { ReminderBook.WRITER.submit { }.get() }
         assertEquals(listOf(id), book.all().map { it.id })
         inTheWay.parentFile!!.deleteRecursively()
@@ -113,4 +113,14 @@ class GuardRemindersTest {
     }
 
     private companion object { const val OLD = 1_600_000_000_000L; const val MIN = 60_000L }
+}
+
+/** The reminders' disk, busy until [free]. [satOut]: the hold ran to its end, so whoever was to go on without the disk waited for it. */
+internal class HeldDisk {
+    private val gate = java.util.concurrent.CountDownLatch(1)
+    @Volatile var satOut = false
+        private set
+    init { ReminderBook.WRITER.execute { satOut = !gate.await(HOLD_S, java.util.concurrent.TimeUnit.SECONDS) } }
+    fun free() = gate.countDown()
+    private companion object { const val HOLD_S = 10L }
 }
