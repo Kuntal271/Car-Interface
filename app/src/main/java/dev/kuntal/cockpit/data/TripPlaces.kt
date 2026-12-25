@@ -122,6 +122,11 @@ class TripFixes {
         last = f
     }
 
-    /** (start, end) for the trip open now, or just saved. */
-    @Synchronized fun take(): Pair<TimedFix?, TimedFix?> = (first ?: before) to last
+    /**
+     * (start, end) for the trip open now, or just saved. [ahead]: added to their times. The app stamps them with the time since the
+     * unit started and adds the wall clock's lead when they are read: stamped with a clock not set yet they matched no trip.
+     */
+    @Synchronized fun take(ahead: Long = 0L): Pair<TimedFix?, TimedFix?> = (first ?: before)?.later(ahead) to last?.later(ahead)
+
+    private fun TimedFix.later(ms: Long) = copy(wallMs = wallMs + ms)
 }

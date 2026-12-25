@@ -2,6 +2,7 @@ package dev.kuntal.cockpit
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.kuntal.cockpit.data.CanboxState
@@ -92,7 +93,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         scope, settings.flow, { s, a -> Sources.states(s, a, LocationFeed.of(app)) }, trips, io,
         // a tunnel is no reason to split a drive the GPS records
         // ... and a walk with the phone is no drive (night C14, S16)
-        recorder = if (settings.flow.value.carData) TripRecorder() else TripRecorder(awayMs = GpsSpeed.LOST_MS, minTopKmh = DrivingFix.DRIVE_KMH),
+        recorder = if (settings.flow.value.carData) TripRecorder(bootNow = SystemClock::elapsedRealtime)
+            else TripRecorder(awayMs = GpsSpeed.LOST_MS, minTopKmh = DrivingFix.DRIVE_KMH, bootNow = SystemClock::elapsedRealtime),
         session = SessionRecorder(File(app.filesDir, SessionRecorder.DIR)),
         sessionName = { SessionRecorder.nameFor(System.currentTimeMillis()) },
         // the trip in progress and Trip A, through a kill (ADR-0008 part 4)
@@ -111,7 +113,10 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
             val at = java.time.ZonedDateTime.now()
             settings.flow.value.let { ThemeChoices.now(it, ThemeChoices.dark(it, at), at.toLocalDate()).id.id }
         },
-        nameTrip = { t -> tripFixes.take().let { (start, end) -> dev.kuntal.cockpit.data.TripPlaces.name(t, start, end, savedPlaces()) } },
+        nameTrip = { t ->
+            val (start, end) = tripFixes.take(ahead = System.currentTimeMillis() - SystemClock.elapsedRealtime())
+            dev.kuntal.cockpit.data.TripPlaces.name(t, start, end, savedPlaces())
+        },
     )
 
     // The data for the current "Demo data" value, built once per change and shared by the screens and the car watch (a second
@@ -151,14 +156,27 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     private val locating = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     /** Cockpit came to the front, or left it: with the GPS as the source (Cockpit Lite) drives are recorded from there on. */
-    fun front(on: Boolean) { locating.value = on && LocationFeed.of(app).allowed }
+    fun front(on: Boolean) {
+        val before = gpsHold                         // a hold that starts now is taken on screen anyway
+        locating.value = on && LocationFeed.of(app).allowed
+        // A hold taken from the background (Android restarted the process behind another app) gets no position once Cockpit leaves the
+        // screen again: taken anew now that it is on screen, the rest of the drive is recorded.
+        if (locating.value && before != null) VehicleService.hold(app, before.first, route = before.second)
+    }
+
+    /** The hold now, and whether our own map guides a route, when it is held for the position; else null. */
+    private var gpsHold: Pair<HubHold, Boolean>? = null
 
     // The process is held for the car while a real adapter is selected or a trip is open; never for the simulator.
     private val holding = scope.launch {
         // our own map's route is held too, with the location type, so its guidance keeps the GPS behind another app (night C25)
         val routed = dev.kuntal.cockpit.data.RouteRunning.on
+        // the open trip of the last process first: without it nothing seemed to need the hold, and the service Android had just
+        // restarted was stopped and started again from the background
+        hub.restored.await()
         combine(HubHolds.of(settings.flow, hub.states, hub.tripOpen, inFront = locating, routed = routed), routed) { h, r -> h to r }
             .distinctUntilChanged().collect { (h, r) ->
+                gpsHold = (h to r).takeIf { r || h == HubHold.Gps || h == HubHold.Guiding }
                 reading.value = HubHolds.reads(settings.flow.value.source, h)
                 if (h == HubHold.None) VehicleService.release(app) else VehicleService.hold(app, h, route = r)
             }
@@ -180,7 +198,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     private val driving = scope.launch {
         LocationFeed.of(app).fix.collect { f ->
             drivingFix.note(hub.states.replayCache.lastOrNull()?.sample?.speedKmh, f?.at)
-            f?.let { tripFixes.fix(dev.kuntal.cockpit.data.TimedFix(it.at, System.currentTimeMillis()), hub.tripOpen.value) }
+            f?.let { tripFixes.fix(dev.kuntal.cockpit.data.TimedFix(it.at, SystemClock.elapsedRealtime()), hub.tripOpen.value) }
         }
     }
 
@@ -209,9 +227,10 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     private val stopping = scope.launch {
         val feed = LocationFeed.of(app)
         stopFix.watch(combine(read, hub.tripOpen, StopFix::standing)) {
-            if (!feed.hold(STOP_FIX)) null
-            else try {
-                withTimeoutOrNull(Parking.ASK_MS) { feed.fix.first { feed.fresh(Parking.ASKED_FIX_AGE_MS) != null }; feed.fresh(Parking.ASKED_FIX_AGE_MS) }
+            // let go in any case: a refused hold is remembered, and kept the GPS on once something else had started it
+            try {
+                if (!feed.hold(STOP_FIX)) null
+                else withTimeoutOrNull(Parking.ASK_MS) { feed.fix.first { feed.fresh(Parking.ASKED_FIX_AGE_MS) != null }; feed.fresh(Parking.ASKED_FIX_AGE_MS) }
             } finally { feed.release(STOP_FIX) }
         }
     }
@@ -220,9 +239,9 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     private val starting = scope.launch {
         val feed = LocationFeed.of(app)
         hub.tripOpen.collectLatest { open ->
-            if (open && feed.hold(START_FIX)) {
+            if (open) {
                 try {
-                    withTimeoutOrNull(Parking.ASK_MS) { feed.fix.first { feed.fresh(Parking.ASKED_FIX_AGE_MS) != null } }
+                    if (feed.hold(START_FIX)) withTimeoutOrNull(Parking.ASK_MS) { feed.fix.first { feed.fresh(Parking.ASKED_FIX_AGE_MS) != null } }
                 } finally { feed.release(START_FIX) }
             }
         }

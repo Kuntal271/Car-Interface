@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,6 +25,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class Link { Simulated, Connecting, Connected, Lost, Off }     // Off = no data source chosen
 
@@ -81,12 +81,9 @@ class VehicleRepository(
             state = state.copy(sample = null, gear = null, link = if (simulated) Link.Simulated else Link.Lost); emit(state)
             val waitMs = minOf(MAX_WAIT_MS, FIRST_WAIT_MS shl minOf(attempt, MAX_DOUBLINGS))
             attempt++
-            // waited in short steps: "Reset Trip A" while the adapter is away (parked, ignition off) showed its notice and left the
-            // old figures on screen until the next answer, possibly hours later
-            var waited = 0L
-            while (waited < waitMs) {
-                val step = minOf(RESET_POLL_MS, waitMs - waited)
-                delay(step); waited += step
+            // "Reset Trip A" while the adapter is away (parked, ignition off) shows at once, not at the next answer, possibly hours
+            // later; the wait then starts again
+            while (withTimeoutOrNull(waitMs) { TripResets.a.asked() } != null) {
                 if (TripResets.a.getAndSet(false)) { trip.reset(); state = state.copy(trip = trip.snapshot()); emit(state) }
             }
             state = state.copy(link = idle); emit(state)
@@ -98,7 +95,6 @@ class VehicleRepository(
         const val MAX_WAIT_MS = 10_000L
         const val MAX_DOUBLINGS = 4
         const val STEADY_MS = 30_000L
-        const val RESET_POLL_MS = 250L
     }
 }
 
@@ -165,8 +161,9 @@ class VehicleHub(
     // The trip that ended last, kept in the checkpoint for [CLOSED_KEEP_MS]: the history file is written by its own thread, and a
     // power cut right after the engine went off could leave the trip in neither file.
     private var closed: TripRecord? = null
-    // The trip last closed by standing still, while this process ran: a drive on within minutes is the same drive (night C34)
+    // The trip last closed by standing still (its id goes with the checkpoint): a drive on within minutes is the same drive (night C34)
     private var stood: TripRecord? = null
+    private val soFar = OpenTripHistory(trips, everyTime = checkpoints == null)
     private var closedAtMs = 0L
     // Trip A as last checkpointed, for the adapter it belongs to: a new repository for that adapter goes on from it.
     @Volatile private var tripA: Pair<String, TripState>? = null
@@ -196,7 +193,8 @@ class VehicleHub(
         set(ms) { breakKept = ms; checkpointNow() }
     // Before [restored]: that starts on another thread at once, and could set it before the constructor got here (a crash at start).
     private val opened = MutableStateFlow(false)
-    private val restored: Deferred<Unit> = scope.async(io) { restore() }
+    /** Done once the checkpoint of the last process is read, and [tripOpen] with it. */
+    val restored: Deferred<Unit> = scope.async(io) { restore() }
 
     /**
      * A trip is open: one being driven now, or one carried over a restart that may still go on (ADR-0008 part 3 holds the process
@@ -263,9 +261,9 @@ class VehicleHub(
         expireCarry()
         val done = recorder.accept(smp)
         when {
-            done != null -> { save(TripRejoin.after(stood, withCarry(done), trips).also { stood = it }); carry = null; carryJoined = false; checkpoint(s) }
+            done != null -> { stood = save(withCarry(done)); carry = null; carryJoined = false; checkpoint(s) }
             // the trip so far in the history too, every few minutes (car team): a lost checkpoint file still leaves most of it
-            else -> recorder.checkpoint()?.let { trips.add(withCarry(it)) }
+            else -> recorder.checkpoint()?.let { soFar.note(withCarry(it)) }
         }
         carryAfter()
         openSinceTs = if (!recorder.open) -1L else if (openSinceTs < 0) smp.tsMs else openSinceTs
@@ -287,12 +285,16 @@ class VehicleHub(
         if (!recorder.open && WallClock.plausible(now) && now - carrySavedMs > RESUME_MS) { save(c); carry = null }
     }
 
-    /** A finished trip into the history, and kept in the checkpoint for a minute in case the history write is cut off. */
-    private fun save(trip: TripRecord) {
-        val t = trip.wearing(look)
+    /**
+     * A finished trip into the history, and kept in the checkpoint for a minute in case the history write is cut off. Joined to the part
+     * before a level crossing however it ended: most drives end by switching the engine off, not by standing with it on.
+     */
+    private fun save(trip: TripRecord): TripRecord {
+        val t = TripRejoin.after(stood, trip, trips).wearing(look)
         trips.add(t)
         closed = t; closedAtMs = wallNow()
         runCatching { onTripSaved(t) }                // a failure to note the spot must not stop the recording
+        return t
     }
 
     /** [r] named, joined to the part carried over a restart (named when it was checkpointed: where the drive began is in it). */
@@ -313,7 +315,7 @@ class VehicleHub(
         // Only the carried part, nothing driven on: its time stays the time it was saved, so ten minutes means ten minutes however
         // often the app is started again.
         val at = if (live == null && open != null) carrySavedMs else now
-        store.write(TripCheckpoint(at, a?.first ?: settings.value.sourceKey, a?.second ?: TripState(), open, keep, breakKept))
+        store.write(TripCheckpoint(at, a?.first ?: settings.value.sourceKey, a?.second ?: TripState(), open, keep, breakKept, stood?.id))
     }
 
     /**
@@ -329,15 +331,19 @@ class VehicleHub(
         val recent = WallClock.plausible(now) && WallClock.plausible(c.savedWallMs) && now - c.savedWallMs in 0..RESUME_MS
         // a trip that had just ended, in case its history write was cut off (the history replaces it by id if it is there)
         if (recent) c.closed?.let(trips::add)
+        val before = c.stoodId?.let { id -> trips.all().firstOrNull { it.id == id } }
+        if (recent) stood = before
         val open = c.open ?: return@withLock
         if (recent) {
+            trips.note(open)                          // the file may be half an hour behind it ([OpenTripHistory])
             carry = open; carrySavedMs = c.savedWallMs; carryJoined = false; opened.value = true
             resumedDriveMs = (open.endMs - open.startMs).coerceAtLeast(0L)
             resumedBreakSaidMs = c.breakSaidMs; breakKept = c.breakSaidMs
         }
         else {
-            trips.add(open); checkpoints.write(c.copy(open = null, closed = null))
-            runCatching { onTripSaved(open) }         // closed at this start: the spot of the drive before is no longer where the car is
+            val ended = TripRejoin.after(before, open, trips)
+            trips.add(ended); checkpoints.write(c.copy(open = null, closed = null, stoodId = null))
+            runCatching { onTripSaved(ended) }        // closed at this start: the spot of the drive before is no longer where the car is
         }
     }
 
@@ -368,6 +374,25 @@ class VehicleHub(
         /** How long a trip that just ended is kept in the checkpoint as well: far longer than its history write takes. */
         const val CLOSED_KEEP_MS = 60_000L
     }
+}
+
+/**
+ * The trip being driven, in the history every few minutes of it. The list has it at once (Trips, the totals); the file, a megabyte or
+ * two after years of driving, is written the first time and then every [WRITE_MS] of the trip: the checkpoint file has the same trip
+ * every 15 s, and this is the second copy, should that one be lost. Without a checkpoint file ([everyTime]) it is the only one.
+ */
+class OpenTripHistory(private val trips: TripStore, private val everyTime: Boolean) {
+    private var id: Long? = null
+    private var writtenMs = 0L
+
+    fun note(t: TripRecord) {
+        val ms = t.endMs - t.startMs
+        if (!everyTime && t.id == id && ms - writtenMs < WRITE_MS) { trips.note(t); return }
+        id = t.id; writtenMs = ms
+        trips.add(t)
+    }
+
+    companion object { const val WRITE_MS = 30 * 60_000L }
 }
 
 /**

@@ -13,7 +13,9 @@ import dev.kuntal.cockpit.vehicle.ElmClient
 import dev.kuntal.cockpit.vehicle.SimSource
 import dev.kuntal.cockpit.vehicle.TcpTransport
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.CoroutineDispatcher
@@ -44,6 +46,7 @@ object Sources {
     /** The GPS held for as long as its speed is read, whatever else (the map, screen control) holds it too. */
     private fun LocationFeed.speedSource() = GpsSpeed(
         start = { allowed && enabled && hold(GPS_HOLDER) }, stop = { release(GPS_HOLDER) }, speed = { gpsSpeed() },
+        fixAge = { gpsAgeMs }, next = GpsSpeed.after(fix),
     )
     private const val GPS_HOLDER = "speed"
 
@@ -53,14 +56,24 @@ object Sources {
         s.sourceKey == "sim" -> VehicleRepository(DebugHooks.replayFile?.let(::replay) ?: SimSource(), simulated = true, onError = ::report).states()
         s.sourceKey.startsWith("tcp:") -> {
             val tcp = TcpTransport(s.tcpHost.trim(), s.tcpPort, timeoutMs = TCP_TIMEOUT_MS)
-            VehicleRepository(ElmClient(tcp, onFaults = FaultHub::publish), simulated = false, onError = ::report, startTrip = tripA)
+            VehicleRepository(offMain(ElmClient(tcp, onFaults = FaultHub::publish)), simulated = false, onError = ::report, startTrip = tripA)
                 .states()
         }
         s.sourceKey.startsWith("bt:") ->
             VehicleRepository(
-                ElmClient(BluetoothTransport(s.btAddress), onFaults = FaultHub::publish), simulated = false, onError = ::report, startTrip = tripA,
+                offMain(ElmClient(BluetoothTransport(s.btAddress), onFaults = FaultHub::publish)), simulated = false, onError = ::report,
+                startTrip = tripA,
             ).states()
         else -> flowOf(VehicleUiState(link = Link.Off))
+    }
+
+    /**
+     * [adapter] with its whole conversation on [io]: the main thread woke for every request and reply, tens a second for the whole
+     * drive. Only the newest sample waits for a main thread that is busy: each is complete and carries its own time, and the gauges
+     * would otherwise play the old ones back.
+     */
+    internal fun offMain(adapter: VehicleSource, io: CoroutineDispatcher = Dispatchers.IO): VehicleSource = object : VehicleSource {
+        override fun samples(): Flow<VehicleSample> = adapter.samples().flowOn(io).conflate()
     }
 
     /**
