@@ -449,3 +449,10 @@ line) and a long "This copy holds ...", which only appear after the file picker 
   Recent searches and app tiles stay tappable. An unknown speed and the simulator do not lock. The GPS is held while Media or Apps
   is on screen (`rememberScreenSpeedGps(typing = ...)`, one argument in CockpitApp), so the S24 without an adapter knows the speed.
   `TypingLockTest`. The map search keeps its own check (same 10 km/h); not moved onto the shared one tonight.
+- **S20 + S45 (= S58)** A build number that only goes up: the minute of the commit (`data/BuildStamp`, `app/build.gradle.kts`),
+  for demo, Lite and release only (debug stays 1, cacheable). The demo now builds as versionCode 29969352, versionName
+  "0.1.0-demo+29969352.911fac37", far above every earlier APK (all were 1, the owner's v46 too); without git, the minute of the
+  build. About shows "Build 29969352, 911fac37" under Version. The crash record starts with its build and Android version, and About
+  shows "Last error" with when and what broke ("Wed 24 Dec, 20:25: IllegalStateException") and Save through the system's file
+  picker, only when a record exists; nothing is sent. Tests: `BuildStampTest`, `CrashAboutTest`. Not done: the mapping.txt kept
+  beside each APK (tools/), and Android's own exit reasons for native crashes.

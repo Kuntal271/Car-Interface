@@ -202,7 +202,9 @@ object CrashRecord {
     /** What the file says: when, on which thread, and the whole chain of causes. Bounded, so a deep recursion cannot fill the disk. */
     fun text(thread: String, e: Throwable, atMs: Long): String {
         val trace = java.io.StringWriter().also { e.printStackTrace(java.io.PrintWriter(it)) }.toString()
-        return "time $atMs\nthread $thread\n$trace".take(MAX_CHARS)
+        // which build and which Android, on top (night round S58): a crash is read against its own build's mapping
+        val build = "build ${BuildConfig.VERSION_NAME}, ${BuildConfig.BUILD_TYPE}, Android ${android.os.Build.VERSION.RELEASE}"
+        return "$build\ntime $atMs\nthread $thread\n$trace".take(MAX_CHARS)
     }
 
     /** True once after a run that crashed: the record is renamed to [SEEN] so it is told only once (and still there to read). */
