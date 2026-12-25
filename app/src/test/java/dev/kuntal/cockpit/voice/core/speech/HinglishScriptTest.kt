@@ -5,6 +5,7 @@ import dev.kuntal.cockpit.voice.core.MediaOp
 import dev.kuntal.cockpit.voice.core.MegCommand
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Sentences as the cloud recogniser really wrote them, in two scripts at once, and the command they must become. */
@@ -61,6 +62,21 @@ class HinglishScriptTest {
     @Test fun themeNamesInHindiLettersAreFound() {
         mapOf("नियॉन रेन थीम लगाओ" to "neon rain", "स्टारलाइट थीम लगाओ" to "starlite", "कोंकण थीम लगाओ" to "konkan", "उकियो थीम लगाओ" to "ukiyo")
             .forEach { (said, name) -> assertEquals(said, MegCommand.SetTheme(name), LocalGrammar.parse(HinglishScript.forMeg(said))?.command) }
+    }
+
+    /** "ऑफ" is both "off" and the "of" in a name; as "off" a song was an app to close (night M27). */
+    @Test fun ofInASongsNameIsNotOff() {
+        fun heard(t: String) = LocalGrammar.parse(HinglishScript.forMeg(t))?.command
+        assertTrue(latin("लाइफ ऑफ पाई चलाओ"), " of " in latin("लाइफ ऑफ पाई चलाओ"))
+        listOf("शेप ऑफ यू चलाओ", "शेप ऑफ़ यू बजाओ", "वॉइस ऑफ अरिजीत लगाओ").forEach { t ->
+            val c = heard(t)
+            assertTrue("$t: $c", c is MegCommand.PlayMusic && " of " in c.query)
+        }
+        assertEquals("bluetooth off karo", latin("ब्लूटूथ ऑफ करो"))
+        assertEquals("wifi off kar do", latin("वाईफाई ऑफ कर दो"))
+        assertEquals("shuffle off", latin("शफल ऑफ"))
+        assertTrue(LocalGrammar.parse("shape off you chalao")?.command is MegCommand.PlayMusic)
+        assertTrue(LocalGrammar.parse("turn off youtube")?.command is MegCommand.Close)
     }
 
     @Test fun otherTextIsLeftAlone() {
