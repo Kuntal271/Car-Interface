@@ -18,6 +18,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import dev.kuntal.cockpit.ui.theme.displayFont
+import dev.kuntal.cockpit.ui.components.Tabular
 import dev.kuntal.cockpit.data.BoostBar
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.PressureUnit
@@ -166,12 +171,43 @@ private fun SpeedNumerals(s: State<VehicleUiState>, u: SpeedUnit) {
     val text by remember(u) { derivedStateOf { Fmt.speed(s.value.sample?.speedKmh, u) } }
     // no reading yet: a quiet dim dash, not a 236 sp white block that reads as a redaction
     val none = text == Fmt.DASH
-    val size = when { none -> 96; text.length >= 3 -> 176; else -> 236 }
+    // three-digit size from 100 up and back only under 95, so 99/100/99 at a steady speed does not jump between sizes (night review L5)
+    val held = remember(u) { BooleanArray(1) }
+    held[0] = threeDigits(text.toIntOrNull(), held[0])
+    val size = when { none -> 96; held[0] -> threeSize(); else -> 236 }
     Txt(
         text, size, size, if (none) p.dim else p.text, Modifier.width(600.dp).baselineAt(24, 446),
         CockpitFonts.Condensed, FontWeight.Medium, TextAlign.Center, letterSpacing = 0.sp, tnum = true,
     )
 }
+
+/** Whether the speed [v] is set at the three-digit size, given whether it [was]: 100 and up yes, under 95 no, between as before. */
+internal fun threeDigits(v: Int?, was: Boolean): Boolean = when {
+    v == null -> false
+    v >= THREE_FROM -> true
+    v < BIG_UNDER -> false
+    else -> was
+}
+
+/**
+ * The three-digit speed's size: 176, or less in a world font whose widest digit would carry "188" into the dial's 1 and 6
+ * (every digit now has one cell, as wide as its widest of 2 to 9).
+ */
+@Composable
+private fun threeSize(): Int {
+    val style = TextStyle(fontFamily = displayFont(THREE_SP), fontWeight = FontWeight.Medium, fontSize = THREE_SP.sp)
+    val m = rememberTextMeasurer()
+    val d = LocalDensity.current
+    return remember(style, d) {
+        val cell = Tabular.cell(Tabular.widths(style, m, d)) / d.density                    // design px at 176
+        if (cell * 3 <= THREE_FIT) THREE_SP else (THREE_SP * THREE_FIT / (cell * 3)).toInt()
+    }
+}
+
+private const val THREE_FROM = 100
+private const val BIG_UNDER = 95
+private const val THREE_SP = 176
+private const val THREE_FIT = 350f                // "188" in M PLUS and Young Serif is 343 wide and clears the dial
 
 /** Dim label with its 22 px line icon in front (8 px gap), as every card label in the design. */
 @Composable

@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -70,18 +72,22 @@ fun Txt(
     tnum: Boolean = false,                     // tabular figures for live values (digits keep one width, so numbers do not jitter)
     maxLines: Int = 1,                         // 2 for labels that may wrap (app names); a line that still does not fit ends in "…"
 ) {
-    BasicText(
-        text = text,
-        modifier = modifier,
-        style = TextStyle(
-            color = color, fontSize = size.sp, fontFamily = if (family === CockpitFonts.Condensed) displayFont(size) else family,
-            fontWeight = weight, lineHeight = h.sp, textAlign = align,
-            letterSpacing = letterSpacing, fontFeatureSettings = if (tnum) "tnum" else null,
-            platformStyle = PlatformTextStyle(includeFontPadding = false),
-            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-        ),
-        maxLines = maxLines, softWrap = maxLines > 1, overflow = TextOverflow.Ellipsis,
+    val style = TextStyle(
+        color = color, fontSize = size.sp, fontFamily = if (family === CockpitFonts.Condensed) displayFont(size) else family,
+        fontWeight = weight, lineHeight = h.sp, textAlign = align,
+        letterSpacing = letterSpacing, fontFeatureSettings = if (tnum) Tabular.FEATURES else null,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
     )
+    if (!tnum) {
+        BasicText(text, modifier, style, maxLines = maxLines, softWrap = maxLines > 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    // live figures: one width per digit even in a world font without tabular digits (Tabular.kt)
+    val m = rememberTextMeasurer()
+    val d = LocalDensity.current
+    val shown = remember(text, style, d) { Tabular.of(text, style, m, d) }
+    BasicText(shown, modifier, style, maxLines = maxLines, softWrap = maxLines > 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** [Txt] on a step of the type scale ([dev.kuntal.cockpit.ui.theme.Type]); [h] may still widen the line box for placement. */
