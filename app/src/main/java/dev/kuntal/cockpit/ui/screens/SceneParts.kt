@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.kuntal.cockpit.data.BatteryHold
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.GpsWait
 import dev.kuntal.cockpit.data.HomeContent
@@ -36,6 +37,7 @@ import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.baselineAt
 import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.roundBtn
+import dev.kuntal.cockpit.ui.components.settleRpm
 import dev.kuntal.cockpit.ui.components.smoothed
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
@@ -105,29 +107,46 @@ internal fun SceneTrip(h: SceneHome, x: Int, baseline: Int) = Box(Modifier.fillM
     }
 }
 
-/** The look's own dial with the speed in its middle; without an engine to read, a plain ring that follows the speed. */
+/** Where a dial stands on Home: its middle and its radius, in design px. */
+internal class Dial(val cx: Int, val cy: Int, val r: Int) {
+    val spot: Modifier get() = Modifier.at(cx - r, cy - r).size((2 * r).dp)
+}
+
+/**
+ * The look's own dial without what moves on it, for the static layer; without an engine to read, a plain ring. [SceneDialArc] goes over
+ * it in a layer of its own, for it glides at every frame, and [SceneDialSpeed] over that: together, each frame drew the face and all
+ * the readings again.
+ */
 @Composable
-internal fun SceneDial(h: SceneHome, cx: Int, cy: Int, r: Int) = Box(Modifier.fillMaxSize()) {
+internal fun SceneDialFace(at: Dial) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     val st = LocalSettings.current
-    val spot = Modifier.at(cx - r, cy - r).size((2 * r).dp)
-    Canvas(spot) { drawCircle(p.bg.copy(alpha = DISC)) }
-    TachFace(spot, st.tachMaxRpm.toFloat(), st.redlineRpm.toFloat(), bare = !st.carData)
-    DialArc(h, spot)
+    Canvas(at.spot) { drawCircle(p.bg.copy(alpha = DISC)) }
+    TachFace(at.spot, st.tachMaxRpm.toFloat(), st.redlineRpm.toFloat(), bare = !st.carData)
+}
+
+@Composable
+internal fun SceneDialArc(h: SceneHome, at: Dial) = DialArc(h, at.spot)
+
+/** The speed in the dial's middle, and the dial's tap. */
+@Composable
+internal fun SceneDialSpeed(h: SceneHome, at: Dial) = Box(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current
+    val st = LocalSettings.current
     val none by remember(h.s) { derivedStateOf { h.s.value.sample == null } }
     if (none) {
-        Box(spot.tap(h.does.connect), contentAlignment = Alignment.Center) {
+        Box(at.spot.tap(h.does.connect), contentAlignment = Alignment.Center) {
             Txt(if (st.carData) "No data" else "No GPS", 34, 40, p.dim, family = CockpitFonts.Condensed)
         }
         return@Box
     }
     val unit = dev.kuntal.cockpit.data.Units.label(st.speedUnit)
-    Box(spot.tap { h.does.act(HomeAction.Go(if (st.carData) dev.kuntal.cockpit.ui.shell.Dest.Drive else dev.kuntal.cockpit.ui.shell.Dest.Trips)) })
-    BaselineRow(cx, cy + 28, center = true) {
+    Box(at.spot.tap { h.does.act(HomeAction.Go(if (st.carData) dev.kuntal.cockpit.ui.shell.Dest.Drive else dev.kuntal.cockpit.ui.shell.Dest.Trips)) })
+    BaselineRow(at.cx, at.cy + 28, center = true) {
         LiveTxt({ Fmt.speed(h.s.value.sample?.speedKmh, st.speedUnit) }, 92, 92, p.text,
             family = CockpitFonts.Condensed, weight = FontWeight.Medium, tnum = true)
     }
-    BaselineRow(cx, cy + 62, center = true) { Txt(unit, 22, 26, p.dim) }
+    BaselineRow(at.cx, at.cy + 62, center = true) { Txt(unit, 22, 26, p.dim) }
 }
 
 /** The rev counter as one bare ring round the hero. */
@@ -144,7 +163,7 @@ internal fun SceneRing(h: SceneHome, cx: Int, cy: Int, r: Int) = Box(Modifier.fi
 private fun DialArc(h: SceneHome, modifier: Modifier = Modifier) {
     val st = LocalSettings.current
     val top = st.tachMaxRpm.toFloat()
-    val v = smoothed(.06f) {
+    val v = smoothed(.06f, settleRpm(st.tachMaxRpm)) {
         val now = h.s.value.sample
         if (st.carData) (now?.rpm ?: 0.0).toFloat() else ((now?.speedKmh ?: 0.0) / LITE_TOP_KMH).toFloat() * top
     }
@@ -280,6 +299,7 @@ internal class Reading(
 @Composable
 internal fun rememberReadings(h: SceneHome): List<Reading> {
     val st = LocalSettings.current
+    val battery = remember { BatteryHold() }                   // amber when it is low or not charging, as on the plain Home
     return remember(st, h.home, h.content) {
         if (!st.carData) listOf(
             Reading(Ic.Route, "Trip A", Fmt.distUnit(st.speedUnit), { Fmt.distance(it.trip.distanceKm, st.speedUnit) }),
@@ -288,7 +308,7 @@ internal fun rememberReadings(h: SceneHome): List<Reading> {
             Reading(Ic.Fuel, "Fuel", "%", { Fmt.whole(it.sample?.fuelPct) }, part = { Fmt.fraction(it.sample?.fuelPct, 0.0, 100.0) }),
         ) + h.home.vitals.map { v ->
             Reading(HomeParts.vitalIcon(v), v.label, vitalUnit(v, st.tempUnit), { vitalText(v, it, st.tempUnit) },
-                hot = { v == HomeVital.Coolant && coolantHot(it) })
+                hot = { v == HomeVital.Coolant && coolantHot(it) || v == HomeVital.Battery && battery.of(it.sample).warn })
         }
     }
 }
