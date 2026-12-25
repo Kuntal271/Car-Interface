@@ -345,7 +345,8 @@ object Planner {
         return when {
             a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 -> plan(c.then, ctx)
             (a as? MegCommand.Pick)?.index == 1 -> Outcome.Say(RoutineReplies(ctx.lang).okay())
-            else -> (if (a == null) Instead.of(c.then, text, ctx)?.let { plan(it, ctx) } else null) ?: newCommand(a, text, ctx)
+            else -> (if (a == null) RoadHelpPlan.answer(c.then, text, ctx) ?: Instead.of(c.then, text, ctx)?.let { plan(it, ctx) } else null)
+                ?: newCommand(a, text, ctx)
                 ?: Outcome.Ask(RoutineReplies(ctx.lang).yesOrNo(), r.hintYesNo(), c)
         }
     }

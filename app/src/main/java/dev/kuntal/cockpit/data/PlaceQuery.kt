@@ -51,8 +51,8 @@ data class PlaceQuery(val text: String, val nearest: Boolean, val osmType: Strin
         )
         /** Fillers beside a kind of place, but part of many a name. */
         private val SMALL = setOf("a", "an", "any", "some", "to", "for", "me", "us")
-        /** Around a name they are the request's: "me to Toit", "a Starbucks", "Toit for us". Not "A 2 B", "A to Z Stores". */
-        private val ASKED = Regex("^(?:(?:me |us )?(?:to|for) )?(?:an? (?!to |one |\\w{1,2}(?: |$)))?| for (?:me|us)$")
+        /** Around a name they are the request's: "me to Toit", "any Starbucks", "Toit for us". Not "A 2 B", "A to Z Stores", "Any Time Fitness". */
+        private val ASKED = Regex("^(?:(?:me |us )?(?:to|for) )?(?:a (?!to |one |\\w{1,2}(?: |$))|(?:an|any|some) (?!time ))?| for (?:me|us)$")
         private val NEAR_WORDS = setOf("nearest", "nearby", "closest", "nearer", "paas")
         private val NEAR_PAIRS = setOf("near me", "near by", "close by", "around me", "ke paas", "najdeek wala", "nazdeek wala")
 

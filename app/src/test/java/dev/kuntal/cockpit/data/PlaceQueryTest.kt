@@ -57,4 +57,11 @@ class PlaceQueryTest {
         for (s in listOf("me to Toit", "us to Toit", "to Toit please", "a Toit", "Toit for us")) assertEquals(s, "Toit", PlaceQuery.of(s).text)
         assertEquals("", PlaceQuery.of("any for me").text)
     }
+
+    /** "Find any Starbucks" looked for a place called "any Starbucks", and there is none. */
+    @Test fun anyOrSomeBeforeANameIsTheRequests() {
+        for (s in listOf("any Starbucks", "nearest any Starbucks", "some Starbucks near me", "me to any Starbucks")) assertEquals(s, "Starbucks", PlaceQuery.of(s).text)
+        for (s in listOf("any HP petrol pump", "an HP petrol pump")) assertEquals(s, "HP petrol pump", PlaceQuery.of(s).text)
+        assertEquals("Any Time Fitness", PlaceQuery.of("nearest Any Time Fitness").text)
+    }
 }

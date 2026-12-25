@@ -1,5 +1,7 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.PlaceQuery
+
 /*
  * Something went wrong on the road (night M32), answered on the unit: "accident ho gaya" and "bachao" offer the emergency number, "gaadi kharab ho
  * gayi" a mechanic, "main kahan hoon" says where the car is. She offers and never acts by herself: a misheard word must ring nobody.
@@ -62,7 +64,7 @@ object RoadHelpPlan {
                 r.hintYesNo(), Question.Confirm(RoadHelpAsked(RoadHelp.Mechanic), t("Find a mechanic", "Mechanic dhoondho"), t("Not now", "Abhi nahi")),
             )
             // a car that cannot move wants a list of who is near, not a stop on the trip it was on
-            RoadHelp.Mechanic -> Planner.plan(MegCommand.FindNearby("mechanic"), ctx.copy(nav = null))
+            RoadHelp.Mechanic -> near("mechanic", ctx)
             RoadHelp.WhereAmI -> Outcome.Say(ctx.here()?.let { h ->
                 val at = String.format(java.util.Locale.US, "%.4f, %.4f", h.lat, h.lon)
                 if (h.area != null) t("You're in ${h.area}. Position $at.", "Aap ${h.area} mein hain. Position $at.")
@@ -70,4 +72,24 @@ object RoadHelpPlan {
             } ?: t("I can't tell: there's no GPS fix right now.", "Pata nahi: abhi GPS fix nahi hai."))
         }
     }
+
+    /**
+     * The offer of a mechanic answered in the card's own words ("find a mechanic", "haan mechanic dhoondho") or with another who can help
+     * ("puncture shop"): looked for nearby like a yes, not made a stop on the trip. Null when [then] is no such offer or [text] says neither.
+     */
+    fun answer(then: MegCommand, text: String, ctx: PlanContext): Outcome? {
+        if (then != RoadHelpAsked(RoadHelp.Mechanic)) return null
+        val said = LocalGrammar.normalize(text).replace(YES_LEAD, "")
+        val query = when (val c = LocalGrammar.parse(said)?.command) {
+            is MegCommand.FindNearby -> c.query
+            null -> said
+            else -> return null
+        }
+        return if (PlaceQuery.of(query).osmType == REPAIR) near(query, ctx) else null
+    }
+
+    private fun near(what: String, ctx: PlanContext): Outcome = Planner.plan(MegCommand.FindNearby(what), ctx.copy(nav = null))
+
+    private const val REPAIR = "car_repair"
+    private val YES_LEAD = Regex("^(?:(?:yes|yeah|yep|sure|ok|okay|haan|han|ji|please|theek hai|हाँ|हां|जी) )+")
 }

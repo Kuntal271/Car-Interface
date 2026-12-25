@@ -11,7 +11,8 @@ package dev.kuntal.cockpit.voice.core
 internal object PrefRules {
     fun parse(said: String): MegCommand? {
         val heard = heard(said) ?: return null
-        val hits = TABLE.filter { e -> heard.any { it in e.words } && e.spec.shown() }.mapNotNull { hit(it, heard) }
+        val atStart = PrefSaid.latin(said)?.let { AT_START.containsMatchIn(it.joinToString(" ")) } == true
+        val hits = TABLE.filter { e -> heard.any { it in e.words } && e.spec.shown() }.mapNotNull { hit(it, heard, atStart) }
         val best = hits.maxByOrNull { it.score } ?: return null
         return best.cmd.takeIf { hits.none { h -> h.score == best.score && h.cmd != best.cmd } && !PrefPhrases.WAKE_PAGE.matches(PrefWords.norm(said)) }
     }
@@ -38,9 +39,9 @@ internal object PrefRules {
     private val KNOWN: Set<String> by lazy { TABLE.flatMap { e -> e.names.flatten() + e.options.flatMap { it.second.flatten() } }.toSet() - FILLER }
 
     /** What [said] asks of [e]'s setting, if every word is accounted for; null when it is not this setting, or not clearly. */
-    private fun hit(e: Entry, said: Set<String>): Hit? {
+    private fun hit(e: Entry, said: Set<String>, atStart: Boolean): Hit? {
         // "start the music" plays; only "music AT the start" is the setting's name, though both hold the same words that say something
-        val name = e.names.filter { said.containsAll(it) && (it != MUSIC_START || "at" in said) }.maxByOrNull { it.size }.orEmpty()
+        val name = e.names.filter { said.containsAll(it) && (it != MUSIC_START || atStart) }.maxByOrNull { it.size }.orEmpty()
         val rest = said - name
         val picks = e.options.mapNotNull { (o, phrases) -> phrases.filter { rest.containsAll(it) }.maxByOrNull { it.size }?.let { o to it } }
         val top = picks.maxOfOrNull { it.second.size }
@@ -96,6 +97,8 @@ internal object PrefRules {
     private fun content(phrase: String): Set<String> = phrase.split(' ').filter { it.isNotEmpty() && it != "s" && it !in JOIN }.toSet()
 
     private val MUSIC_START = setOf("music", "start")
+    /** "At the start", "on start", "start pe": when, not the verb. */
+    private val AT_START = Regex("\\b(?:at|on) (?:the )?start\\b|\\bstart (?:pe|par|mein|me)\\b")
     private val JOIN = WordRule.words("the a an in to at as of on for with over ko ka ki ke pe par mein me se")
     private val NOT_ALONE = WordRule.words("bar km mile c f sim demo")
     private val NEG = WordRule.words("chup dont don never not mat nahi nahin no")

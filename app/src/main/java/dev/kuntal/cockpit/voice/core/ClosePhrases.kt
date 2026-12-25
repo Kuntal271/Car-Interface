@@ -79,8 +79,8 @@ object ClosePhrases {
     private val APP = WordRule.words("app application window")
     /** "It", "that", "everything", and what stands around them. */
     private val POINTING = EVERY + WordRule.words("it this that yeh ye is isko ise isse usko one open them kuch i s hai")
-    /** "It's close", "is it close": how far a place is. */
-    private val NEAR_BY = Regex("(?:^| )(?:it s|it is|is it) close$")
+    /** "It's close", "that's very close", "is it close": how far a place is. */
+    private val NEAR_BY = Regex("(?:^| )(?:(?:it|that|this) (?:s|is|was)|is (?:it|that|this))(?: very| so| too| quite| really| pretty)? close$")
     private val PLAYED = Regex(" (?:chalao|chala do|bajao|baja do|lagao|laga do|sunao|suna do)$")
     private val GOING = WordRule.words("get come aao niklo nikalo nikal jao")
     private val SPLIT_NAMES = Regex("\\b(whats|you|face|insta|spot|net) (app|tube|book|gram|ify|flix)\\b")

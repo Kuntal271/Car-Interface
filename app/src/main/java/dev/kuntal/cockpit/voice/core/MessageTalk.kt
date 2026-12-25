@@ -38,7 +38,8 @@ object MessagePhrases {
         }
         // "text mom": only a name, so she asks what to write. ("tell Rahul" alone stays out: it is as often the start of chat.)
         if (texting && onlyAName(r.removePrefix("the "))) return MegCommand.Message("", name = r)
-        return r.takeIf { it.split(' ').size >= 2 }?.let { MegCommand.Message(it) }
+        // "tell the doctor" is only a name too: "the" is no word of it
+        return r.takeIf { it.removePrefix("the ").split(' ').size >= 2 }?.let { MegCommand.Message(it) }
     }
 
     /** One word that could be a contact ("mom"), not an app being opened ("kholo"). */

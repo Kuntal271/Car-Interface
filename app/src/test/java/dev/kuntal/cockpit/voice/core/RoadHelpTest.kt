@@ -72,4 +72,20 @@ class RoadHelpTest {
         assertEquals(null, url.nav)
         assertTrue("the trip is kept", yes.nav == null && !yes.clearNav)
     }
+
+    /** The card says "Find a mechanic": read out, it added the mechanic as a stop where a yes did not. */
+    @Test fun theCardsOwnWordsLookNearbyToo() {
+        val trip = PlanContext(Lang.En, nav = NavSession("mysore", "Mysore"))
+        val q = (plan("my car broke down", trip) as Outcome.Ask).question
+        fun said(s: String) = Planner.answer(q, HinglishScript.forMeg(s), trip)
+        for (s in listOf("find a mechanic", "Find a mechanic.", "ok find a mechanic", "yes, find a mechanic", "mechanic dhoondho", "haan mechanic dhoondho",
+            "haan ji mechanic dhoondho", "find a mechanic nearby", "find the nearest mechanic", "I need a mechanic", "mechanic", "हां मैकेनिक ढूंढो",
+            "paas mein mechanic dhoondho", "mechanic near me", "yes please find a mechanic", "look for a mechanic", "puncture shop dhoondho")) {
+            val done = said(s) as? Outcome.Done ?: throw AssertionError("$s: ${said(s)}")
+            val url = done.effects.single() as? Effect.OpenUrl ?: throw AssertionError("$s: $done")
+            assertTrue("$s: $url", url.nav == null && done.nav == null && Regex("mechanic|puncture shop") in url.nearby.orEmpty())
+        }
+        assertEquals("another command is still its own", MegCommand.Media(MediaOp.Next).op, ((said("next song") as Outcome.Done).effects.single() as Effect.Media).op)
+        assertTrue("another place is still a stop", (said("find a petrol pump") as Outcome.Done).nav != null)
+    }
 }
