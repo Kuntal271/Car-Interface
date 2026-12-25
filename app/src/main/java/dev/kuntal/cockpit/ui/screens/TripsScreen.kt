@@ -407,7 +407,7 @@ private fun ScoreCard(score: DriveScore, u: SpeedUnit) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     val cols = listOf(
-        DriveHabit.Braking to "Braking", DriveHabit.Starts to "Pull-aways", DriveHabit.Idling to "Idling",
+        DriveHabit.Braking to "Braking", DriveHabit.Starts to "Pull-aways", DriveHabit.Idling to "Long stops",
         DriveHabit.Speed to "Over " + DriveScore.fastLabel(u),
     )
     Box {
