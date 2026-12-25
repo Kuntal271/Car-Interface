@@ -203,7 +203,7 @@ class OpenMapsNavigator(
     /** What is saved as [kind], for Meg to ask before replacing it; null while the map is not built (nothing is built to answer). */
     override fun saved(kind: dev.kuntal.cockpit.data.SavedKind): dev.kuntal.cockpit.data.Destination? = running?.saved?.value?.get(kind)
 
-    /** Takes the next stop ([next]) or the last one added off the route, which then goes on through the rest; false when none. */
+    /** Takes the next stop ([next]) or the last one on the road off the route, which then goes on through the rest; false when none. */
     override fun removeStop(next: Boolean, at: Int?): Boolean {
         val book = nav.value.stops ?: return false       // the map's own navigation: after a restart it holds the stops kept
         val n = book.list.value.size

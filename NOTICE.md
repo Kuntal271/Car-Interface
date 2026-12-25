@@ -14,11 +14,15 @@ The logo file is the flat vector `Ford_logo_flat.svg` from Wikimedia Commons; it
 
 Barlow, Barlow Condensed, Big Shoulders Display, JetBrains Mono and Space Grotesk are bundled in `docs/design/site/assets/fonts/`, each with its licence text (`OFL-*.txt`). Ford's own typeface (FordAntenna) is proprietary and is not included; Barlow stands in for it.
 
-The app itself is set in Fira Sans Condensed and Fira Sans Extra Condensed, and the Night Post theme's large lettering in Bangers. Their files are in `app/src/main/res/font/` and their licences in `app/src/main/assets/licenses/`.
+The app itself is set in Fira Sans Condensed and Fira Sans Extra Condensed, and some themes set their large words and numbers in a face of their own: Bangers, Cabin, Carter One, El Messiri, Kaisei Tokumin, Londrina Solid, M PLUS Rounded 1c, Overlock, Paytone One, Philosopher, Righteous, Yatra One, Young Serif, Zen Maru Gothic and Zilla Slab. In El Messiri, Young Serif and Zilla Slab the digits were changed so that they all stand on the line and have one width. Their files are in `app/src/main/res/font/` and their licences in `app/src/main/assets/licenses/`.
 
-## Night Post drawings
+## Drawn themes
 
-The characters, emblem, icons and scenery of the Night Post theme (`art/nightpost/`, `app/src/main/res/drawable-nodpi/np_*.webp`, `app/src/main/res/raw/ink_icons.txt`) are original work made for this project and are covered by its licence. Pictures a driver chooses for "Your pictures" stay on their unit and are no part of it.
+The characters, emblems, icons, scenery and full-screen pictures of the drawn themes (`art/<theme>/`, `app/src/main/res/drawable-nodpi/`, `app/src/main/res/raw/*_icons.txt`) are original work made for this project and are covered by its licence. They follow old crafts (woodblock, stained glass, lithograph, lino cut, truck painting), not any studio's or artist's own characters or drawings. A picture a driver picks or shares into Cockpit stays on their unit and is no part of it.
+
+## Museum pictures
+
+The files `app/src/main/res/drawable-nodpi/mp_*.webp` are not covered by the project's licence. They are photographs of works in the open collections of The Metropolitan Museum of Art, The Cleveland Museum of Art and the Art Institute of Chicago, which the museums have given to the public domain (CC0), cropped and graded for the screen. The museums do not endorse this project. Cosmic Cliffs is a picture by the James Webb Space Telescope: NASA, ESA, CSA, and STScI. Each work, its maker and its page at the museum are listed in `art/masters/credits.md`.
 
 ## Third-party tools
 

@@ -58,6 +58,8 @@ object ActForms {
         ActForm("settings_page", "open <display|wake phrases|meg settings|connections|units> settings", "open wake phrases",
             "the Settings page itself; nothing is changed"),
         ActForm("theme", "switch to <theme name> theme", "switch to Midnight theme", "only a theme Settings offers; on a miss she names close ones"),
+        ActForm("theme_night", "use <theme name> at night | raat ko <theme name> lagao", "use Midnight at night",
+            "the look after sunset; by day the theme stays"),
         ActForm("theme_step", "next theme | previous theme | random theme | which theme is on", "next theme"),
         ActForm("find_picture", "find a <subject> wallpaper", "find a mountains wallpaper", "a picture search; the driver shares one to Cockpit"),
         ActForm("app", "open <installed app name>", "open WhatsApp", "any app on the unit by its name"),
@@ -114,7 +116,7 @@ object ActForms {
         is MegCommand.CancelReminder, is MegCommand.SnoozeReminder -> notes(c)
         is MegCommand.OpenScreen, is MegCommand.Split, is MegCommand.ShowApp -> screen(c)
         is MegCommand.OpenSettings -> "settings_page"
-        is MegCommand.SetTheme -> "theme"
+        is MegCommand.SetTheme -> themeForm(c)
         is MegCommand.OpenApp -> "app"
         is MegCommand.Close, is MegCommand.Cockpit -> cockpitForm(c)
         is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock, MegCommand.ScreenBlockedList, MegCommand.ReadScreen,
@@ -223,3 +225,5 @@ private fun form(a: CockpitAct) = when (a) {
     is CockpitAct.Radio, CockpitAct.SystemSettings -> "radio"
     CockpitAct.Dismiss, CockpitAct.Back, CockpitAct.Clear, is CockpitAct.CloseScreen -> "dismiss"
 }
+
+private fun themeForm(c: MegCommand.SetTheme) = if (c.night) "theme_night" else "theme"

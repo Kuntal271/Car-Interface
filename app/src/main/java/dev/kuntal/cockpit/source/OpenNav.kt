@@ -111,6 +111,8 @@ class OpenNav(
     private val retryGap: Long get() = RETRY_MS shl (offlineTries.coerceIn(1, MAX_DOUBLINGS + 1) - 1)
     private var routing: Job? = null
     private var segment = 0
+    /** The car's heading when it last moved: the snap to the route keeps to the carriageway it drives on ([RouteProgress.of]). */
+    private var heading: Float? = null
     private var offCount = 0
     private var routedAt = Long.MIN_VALUE / 2
     private var arrivedAt = 0L
@@ -199,6 +201,7 @@ class OpenNav(
         savedAt = clock()
         segment = 0
         offCount = 0
+        heading = null
         parked.arm()                                      // a new destination: the clock to a forgotten drive starts again
         route(place, rerouteOf = null)
     }
@@ -208,6 +211,7 @@ class OpenNav(
         if (finder.drives) clearSearch()                  // a place said a moment ago must not start the drive just ended
         onRouted = null
         stops.clear()
+        heading = null
         log.clear()
         parked.cancel()
         arrivedEnd.cancel()
@@ -242,19 +246,22 @@ class OpenNav(
         when (val s = _state.value) {
             is NavState.Planning -> if (s.waitingForGps) route(s.to, rerouteOf = null)
             is NavState.Failed -> if (s.why == NetFail.Offline && clock() - routedAt > retryGap) route(s.to, rerouteOf = null)
-            is NavState.Guiding -> follow(s, f)
+            // a rough fix (a cell tower's guess) neither moves the car along nor counts it off the route, reaches a stop or arrives
+            is NavState.Guiding -> if (!f.rough) follow(s, f)
             is NavState.Arrived -> if (clock() - arrivedAt > ARRIVED_SHOWN_MS) _state.value = NavState.Idle
             NavState.Idle -> Unit
         }
     }
 
     private fun follow(s: NavState.Guiding, f: GeoFix) {
-        val p = RouteProgress.of(s.route, f.at, segment) ?: return
+        heading = f.bearing?.takeIf { f.moving } ?: heading      // standing still, the GPS heading wanders: the last moving one
+        val p = RouteProgress.of(s.route, f.at, segment, heading) ?: return
         segment = p.segment
         log.fix(f)
         val stale = stops.passing(s.route, p)             // a stop reached: on to the next one, or the destination
-        val onRoute = p.offM <= RouteProgress.OFF_ROUTE_M
-        if (p.arrived && onRoute) {                     // near the end of the line but on a parallel road is not there yet
+        // near the end of the line but on a parallel road, or across the median facing the other way, is not there yet (night M3)
+        val onRoute = p.offM <= RouteProgress.OFF_ROUTE_M && !wrongWay(s.route, p.segment, f)
+        if (p.arrived && onRoute) {
             routing?.cancel()
             store.save(null)
             arrivedAt = clock()
@@ -262,10 +269,9 @@ class OpenNav(
             _state.value = NavState.Arrived(s.route.to)
             return
         }
-        val wrong = wrongWay(s.route, p.segment, f)
-        offCount = if (onRoute && !wrong) 0 else offCount + 1
+        offCount = if (onRoute) 0 else offCount + 1
         // Back on the route: the old one is right again, so "no signal" no longer matters.
-        _state.value = s.copy(progress = p, offline = s.offline && !onRoute)
+        _state.value = s.copy(progress = p, offline = s.offline && p.offM > RouteProgress.OFF_ROUTE_M)
         if (clock() - savedAt > SAVE_EVERY_MS) { store.save(s.route.to); savedAt = clock() }    // a long drive still resumes
         // with no signal, or a route that is not the stops wanted, the router is asked at the growing gap of the other retries
         val due = clock() - routedAt > gapBefore(s.offline, stale, retryGap, REROUTE_GAP_MS)

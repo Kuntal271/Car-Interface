@@ -5,6 +5,7 @@ import dev.kuntal.cockpit.voice.core.BrainAnswer
 import dev.kuntal.cockpit.voice.core.BrainFacts
 import dev.kuntal.cockpit.voice.core.BrainReply
 import dev.kuntal.cockpit.voice.core.Lang
+import dev.kuntal.cockpit.voice.core.Memory
 import dev.kuntal.cockpit.voice.core.MegBrain
 import dev.kuntal.cockpit.voice.core.MegCommand
 import dev.kuntal.cockpit.voice.core.MegClaims
@@ -65,7 +66,7 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
         val spoke = AtomicBoolean(false)
         // The reply streams: each sentence she may say early is said at once, and the rest follows when the answer is complete.
         val early = { part: BrainReply -> spoke.set(true); turn.post { if (t == turn.now) turn.early(text, part, lang) } }
-        thinking.run({ brain.ask(facts(), text, System.currentTimeMillis(), early) }, stillWanted = { t == turn.now }) { r ->
+        thinking.run({ brain.ask(aboutThis(facts(), text), text, System.currentTimeMillis(), early) }, stillWanted = { t == turn.now }) { r ->
             replied(r.getOrNull() ?: BrainAnswer.Unreachable, text, lang, spoke.get())
         }
     }
@@ -160,3 +161,9 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
         }
     }
 }
+
+/**
+ * Only the notes the question is about go to the online chat (night round M14): "tell me a joke" carried the last 8 notes, a saved
+ * locker code among them. A note asked about directly is answered by the grammar on the unit; one the question touches still goes.
+ */
+internal fun aboutThis(f: BrainFacts, text: String): BrainFacts = f.copy(memos = Memory.find(f.memos, text))

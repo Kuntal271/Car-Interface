@@ -52,7 +52,7 @@ sealed interface Effect {
     /** An installed app, in front (in its window when it is a music app and the owner wants one). */
     data class OpenApp(val pkg: String, val label: String) : Effect
     /** The theme called [name]; the cockpit says whether there is one. */
-    data class SetTheme(val name: String) : Effect
+    data class SetTheme(val name: String, val night: Boolean = false) : Effect
     // ---- team meg: a setting and Home's layout, applied to the stored settings and read back (voice/android/PrefEffects.kt) ----
     data class SetPref(val key: String, val option: String) : Effect
     data class SetHome(val layout: dev.kuntal.cockpit.data.HomeLayout) : Effect
@@ -90,7 +90,7 @@ sealed interface Question {
     /** "Where to?": the answer is a place to navigate to (the split screen's Set destination asks it). */
     data object Destination : Question
     /** "Remind me to call Rahul" with no time: "When?", and the answer is the time. */
-    data class ReminderWhen(val text: String?) : Question
+    data class ReminderWhen(val text: String?, val day: SaidDay? = null) : Question
 
     /** Which of the stops [stops] (place in the row, name) "remove the petrol pump stop" meant ([StopPick]). */
     data class PickStop(val stops: List<Pair<Int, String>>) : Question {
@@ -152,6 +152,8 @@ data class PlanContext(
     val contactsAllowed: Boolean = true,
     /** The unit's volume now, on its own scale; null when the host cannot tell. */
     val volumeLevel: Int? = null,
+    /** The music is muted: [volumeLevel] is then the level before the mute, and "quieter" leaves it muted. */
+    val volumeMuted: Boolean = false,
     /** The cockpit has its own map that routes in the app (the host's navigator): a stopped route really stops. */
     val inAppNav: Boolean = false,
     /** The units the screens show, for what she says about the car. */

@@ -37,6 +37,9 @@ data class GeoFix(
 ) {
     val at: LatLon get() = LatLon(lat, lon)
 
+    /** Too rough to steer by (a cell tower's guess): more than [ROUGH_M] either way. Night review M2. */
+    val rough: Boolean get() = (accuracyM ?: 0f) > ROUGH_M
+
     /**
      * Older than [STALE_MS] at [nowMs]: the GPS has not been heard from (a tunnel, a basement), so its position and speed are not
      * where the car is now (drive findings 3 and 8).
@@ -45,6 +48,7 @@ data class GeoFix(
 
     companion object {
         const val STALE_MS = 10_000L
+        const val ROUGH_M = 100f
     }
 
     /** Moving fast enough for the GPS heading to mean something: the map turns heading-up only then. */

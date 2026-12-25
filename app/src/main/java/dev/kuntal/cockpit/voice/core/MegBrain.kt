@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.voice.core.speech.HinglishScript
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.TempUnit
 import java.util.Locale
@@ -148,7 +149,7 @@ object MegBrain {
     const val MAX_REPLY_CHARS = MAX_CHARS
 
     private fun clean(s: String, maxChars: Int = MAX_CHARS): String {
-        val plain = s.replace(STAGE, "").replace(MARKUP, "").replace(EMOJI, "").replace(NON_LATIN, "").replace(TAG, "")
+        val plain = AnswerScript.latin(s.replace(STAGE, "").replace(MARKUP, "").replace(EMOJI, "")).replace(NON_LATIN, "").replace(TAG, "")
             .replace(SPACE, " ").trim()
         if (plain.length <= maxChars) return plain
         if (maxChars <= 0) return ""
@@ -198,7 +199,7 @@ object MegBrain {
     /** "*plays a romantic song*": stage directions some models add; never spoken. */
     private val STAGE = Regex("""\*[^*\n]{0,80}\s[^*\n]{0,80}\*""")
     private val MARKUP = Regex("""[*_#`>~]+""")
-    private val EMOJI = Regex("""[\x{1F000}-\x{1FFFF}\x{2600}-\x{27BF}\x{FE0F}\x{200D}]""")
+    internal val EMOJI = Regex("""[\x{1F000}-\x{1FFFF}\x{2600}-\x{27BF}\x{FE0F}\x{200D}]""")
     /**
      * The prompt asks for Latin script, yet a word of Devanagari or Chinese ("road pe滚动") slips through now and then: the voice
      * would read it as nothing or as noise, and the caption would show it. Letters of any other script are dropped.
@@ -207,4 +208,21 @@ object MegBrain {
     private val SPACE = Regex("""\s+""")
     private val REASONING = Regex("""^\[[^\]]{21}|\b(the driver (said|used|wants|is asking)|I should respond|No act\.)""", RegexOption.IGNORE_CASE)
     private const val REASONING_LOOK = 120
+}
+
+/** Her answer in the letters she speaks from. */
+private object AnswerScript {
+    /**
+     * Hindi letters in her answer read out as Hinglish: cut, a lost "नहीं" or "मत" turned the meaning round (night M7). A word given
+     * in both scripts side by side is said once.
+     */
+    fun latin(s: String): String = HinglishScript.toLatin(
+        HINDI_FIRST.replace(s) { m -> if (same(m.groupValues[1], m.groupValues[2])) m.groupValues[2] else m.value }
+            .replace(LATIN_FIRST) { m -> if (same(m.groupValues[2], m.groupValues[1])) m.groupValues[1] else m.value },
+    )
+
+    private fun same(hindi: String, latin: String) = HinglishScript.toLatin(hindi).equals(latin, ignoreCase = true)
+
+    private val HINDI_FIRST = Regex("([\\u0900-\\u0963]+) ([A-Za-z]+)")
+    private val LATIN_FIRST = Regex("([A-Za-z]+) ([\\u0900-\\u0963]+)")
 }

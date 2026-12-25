@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.SceneArt
+import dev.kuntal.cockpit.ui.theme.SceneLayout
 import dev.kuntal.cockpit.ui.theme.Skin
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.SkinShape
@@ -26,7 +28,7 @@ internal val TimberlinePalette = Palette(
     warn = Color(0xFFFFD23F), onWarn = Color(0xFF1E1602),
     hair = Color(0x33 shl 24 or 0xF4EAD3), hairSoft = Color(0x1A shl 24 or 0xF4EAD3),
     fordMark = false,
-    skin = Skin("Timberline", LinoShape, font = CockpitFonts.Zilla, wide = true, icons = R.raw.tl_icons, art = TimberlineArt),
+    skin = Skin("Timberline", LinoShape, font = CockpitFonts.Zilla, wide = true, icons = R.raw.tl_icons, art = TimberlineArt, scene = TimberlineScene),
 )
 
 private val TimberlineArt get() = SkinArt(
@@ -42,6 +44,8 @@ private val TimberlineArt get() = SkinArt(
     ),
     SkinArt.Companion(R.drawable.tl_meg_idle, R.drawable.tl_meg_listen, R.drawable.tl_meg_think, R.drawable.tl_meg_talk),
 )
+
+private val TimberlineScene get() = SceneArt(SceneLayout.Vista, R.drawable.tl_back, R.drawable.tl_fore)
 
 /** Timberline: linocut. Every edge is two straight cuts that do not quite line up, every corner a facet, and light is a gouge taken out. */
 internal object LinoShape : SkinShape {

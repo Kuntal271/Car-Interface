@@ -340,7 +340,11 @@ private fun FuelFacts.clean() = copy(kmPerL = kmPerL.ok(0.0..MAX_RANGE_KM), rupe
  */
 object SpokenForm {
     private val DTC = Regex("\\b([PCBU])([0-9A-F]{4})\\b")
-    fun of(text: String): String = DTC.replace(text) { m -> m.value.toCharArray().joinToString(" ") }
+    private val SPACES = Regex(" {2,}")
+    /** Pictures in a contact's name stay in the caption and out of her mouth ("Calling Mummy ❤️"). */
+    fun of(text: String): String = DTC.replace(text.replace(MegBrain.EMOJI, "").replace(SPACES, " ").trim()) { m ->
+        m.value.toCharArray().joinToString(" ")
+    }
 }
 
 /** "a, b, and c": the parts of one spoken sentence. */

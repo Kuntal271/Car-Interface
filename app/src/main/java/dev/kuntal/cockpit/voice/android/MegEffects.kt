@@ -240,20 +240,20 @@ internal fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done
 private fun look(e: Effect, h: MegHost?, launcher: TaskLauncher, r: Replies): String? = when {
     e is PictureSearch -> said(launcher.openUrl(e.url, null, null), "the browser", r)
     h == null -> r.appClosed()
-    e is Effect.SetTheme -> theme(h, e.name, r.lang)
+    e is Effect.SetTheme -> theme(h, e.name, r.lang, e.night)
     e is ThemeStepEffect -> stepTheme(h, e.step, r.lang)
     else -> null
 }
 
 /** "Switch to Midnight theme", "starlight": the theme the cockpit has by that name ([ThemeMatch]), applied, and said only once it is. */
-private fun theme(h: MegHost, name: String, lang: Lang): String {
+private fun theme(h: MegHost, name: String, lang: Lang, night: Boolean): String {
     val names = h.themeNames
     val match = ThemeMatch.find(name, names)
     val say = ThemeReplies(lang)
     return when {
         names.isEmpty() -> say.closed()
         match == null -> say.miss(Planner.titleCase(name), ThemeMatch.close(name, names))
-        h.setTheme(match) -> SettingsReplies(lang).themeSet(match)
+        h.setTheme(match, night) -> SettingsReplies(lang).let { if (night) it.nightThemeSet(match) else it.themeSet(match) }
         else -> say.closed()
     }
 }

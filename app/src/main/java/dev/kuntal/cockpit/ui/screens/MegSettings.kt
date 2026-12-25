@@ -168,7 +168,8 @@ private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
     // "Tap to confirm" stands down by itself: left armed, a tap minutes later wiped every note at once
     LaunchedEffect(armed) { if (armed) { delay(CONFIRM_MS); armed = false } }
     // the page title already says "Meg's notes": a second "Notes" heading under it only repeated it
-    Txt("Kept on this unit only. Delete one here, or say \u201Cforget that\u201D", 18, 22, p.dim, Modifier.at(X, NOTES_Y + 14))
+    // night round M14: a note the question is about goes with it to her online chat (and its answer to her voice)
+    Txt("Kept on this unit. One you ask about may go to her online chat and voice", 18, 22, p.dim, Modifier.at(X, NOTES_Y + 14))
     if (list.isNotEmpty()) {
         PillBtn(X + 472, NOTES_Y - 2, 236, if (armed) "Tap to confirm" else "Forget all notes", {
             if (armed) { notes?.delete(list.map { it.id }.toSet()); version++; armed = false } else armed = true

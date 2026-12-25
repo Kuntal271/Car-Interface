@@ -59,7 +59,6 @@ import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.HomeTile
 import dev.kuntal.cockpit.data.HomeVital
 import dev.kuntal.cockpit.data.NowPlaying
-import dev.kuntal.cockpit.data.Range
 import dev.kuntal.cockpit.data.Shortcut
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.TempUnit
@@ -132,6 +131,8 @@ fun HomeScreen(
     s: State<VehicleUiState>, content: HomeContent, onAction: (HomeAction) -> Unit,
     onPrev: (() -> Unit)? = null, onPlayPause: (() -> Unit)? = null, onNext: (() -> Unit)? = null, elapsed: (() -> Int)? = null,
     onSplitPair: (() -> Unit)? = null, onConnect: (() -> Unit)? = null, gps: GpsWait = GpsWait.Searching,
+    /** The range for a fuel level, km (null when no mileage is known): the app passes FuelEstimate's, the one Meg says. */
+    fuelRange: (Double?) -> Double? = { null },
 ) {
     val st = LocalSettings.current
     // whatever list Settings holds (an in-memory change skips parse()), Home draws exactly its 3 / 5 / 2 slots, never a hole
@@ -140,7 +141,7 @@ fun HomeScreen(
     val pair = onSplitPair ?: { onAction(HomeAction.Go(Dest.Apps)) }
     val connect = onConnect ?: { onAction(HomeAction.Go(Dest.Settings)) }
     val scene = homeScene()
-    if (scene == null) return PlainHome(s, content, home, onAction, onPrev, onPlayPause, onNext, elapsed, pair, connect, gps)
+    if (scene == null) return PlainHome(s, content, home, onAction, onPrev, onPlayPause, onNext, elapsed, pair, connect, gps, fuelRange)
     val does = SceneDoes(onAction, pair, connect, openMedia, onPrev ?: openMedia, onPlayPause ?: openMedia, onNext ?: openMedia)
     HomeOnScene(scene, SceneHome(s, content, home, gps, elapsed ?: { content.media?.elapsedSec ?: 0 }, does))
 }
@@ -150,7 +151,7 @@ fun HomeScreen(
 private fun PlainHome(
     s: State<VehicleUiState>, content: HomeContent, home: HomeLayout, onAction: (HomeAction) -> Unit,
     onPrev: (() -> Unit)?, onPlayPause: (() -> Unit)?, onNext: (() -> Unit)?, elapsed: (() -> Int)?,
-    pair: () -> Unit, connect: () -> Unit, gps: GpsWait,
+    pair: () -> Unit, connect: () -> Unit, gps: GpsWait, fuelRange: (Double?) -> Double?,
 ) {
     val p = LocalPalette.current
     val openMedia = { onAction(HomeAction.Go(Dest.Media)) }
@@ -204,7 +205,7 @@ private fun PlainHome(
             } else LiteGreeting()
 
             if (st.carData) {
-                EngineColumn(s)
+                EngineColumn(s, fuelRange)
                 val none by remember(s) { derivedStateOf { s.value.sample == null } }
                 home.vitals.forEachIndexed { i, v -> Vital(VITAL_X[i], v, s, tu, none) }
             } else LiteColumn(s, gps)
@@ -218,7 +219,7 @@ private fun PlainHome(
  * Only a change between "no reading" and "a reading" recomposes this; the values themselves are read in leaf lambdas.
  */
 @Composable
-private fun EngineColumn(s: State<VehicleUiState>) {
+private fun EngineColumn(s: State<VehicleUiState>, fuelRange: (Double?) -> Double?) {
     val p = LocalPalette.current
     val st = LocalSettings.current
     val u = st.speedUnit; val pu = st.pressureUnit
@@ -256,7 +257,8 @@ private fun EngineColumn(s: State<VehicleUiState>) {
             unit = { if (!none) Txt("%", 23, 28, p.dim, family = cond) },
         )
         SegBar(34, 8.dp, Modifier.at(752, 637).width(368.dp), litCount = { Fmt.lit(Fmt.fraction(s.value.sample?.fuelPct, 0.0, 100.0), 34) })
-        val range = { Range.km(s.value.sample?.fuelPct)?.let { Fmt.whole(Units.distance(it.toDouble(), u)) + if (u == SpeedUnit.KMH) " km" else " mi" } }
+        // the one range Meg and Cruise give (FuelEstimate: the fuel log's mileage, else the drive's estimate); none known: a dash
+        val range = { fuelRange(s.value.sample?.fuelPct)?.let { Fmt.whole(Units.distance(it, u)) + if (u == SpeedUnit.KMH) " km" else " mi" } }
         // in the distance unit that goes with the speed unit, as Trip A above it
         LiveTxt({ range()?.let { "\u2248 $it range" } ?: "Range ${Fmt.DASH}" }, 22, 26, p.dim, Modifier.at(920, 602).width(200.dp), align = TextAlign.End)
     }

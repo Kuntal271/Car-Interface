@@ -123,7 +123,7 @@ class SettingsDailyTest {
         val said = say("change the theme")
         settle { "Themes" in text }
         assertEquals("Opening Settings, Themes.", said)
-        assertTrue("$text", "Night Post" in text)              // on the first page of cards, which starts at the look in use
+        assertTrue(text.toString(), dev.kuntal.cockpit.ui.screens.ThemeChoices.all.take(6).all { it.name in text })     // the grid of looks, from the first
     }
 
     @Test fun `switch to Midnight theme applies it, says so only then, and a restart keeps it`() {

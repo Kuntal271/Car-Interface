@@ -206,7 +206,7 @@ class CarWatch(
             val justStarted = running && now - runningSince < START_WINDOW_MS
             if (feed.settings.megRoutines && justStarted && voice.free) {
                 val log = withContext(io) { voice.navLog() }
-                if (log != null) offer(offered, if (feed.settings.demoData) log + demoLog(now, ZoneId.systemDefault()) else log, now)
+                if (log != null) offer(offered, if (feed.settings.madeUpCar) log + demoLog(now, ZoneId.systemDefault()) else log, now)
             }
             delay(CHECK_MS)
         }
