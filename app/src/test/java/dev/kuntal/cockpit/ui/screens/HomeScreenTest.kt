@@ -101,10 +101,10 @@ class HomeScreenTest {
         assertEquals(false, actions[0] == HomeAction.Edit)
     }
 
-    @Test fun theRadioTileFollowsTheDemoSetting() {
+    @Test fun theRadioTileOpensNoPretendRadioWithDemoDataOn() {
         host(HomeContent.EMPTY, Settings(demoData = true))
         tap(365f, 540f)
-        assertEquals(listOf<HomeAction>(HomeAction.Go(Dest.RadioDemo)), actions)
+        assertEquals(listOf<HomeAction>(HomeAction.Edit), actions)
     }
 
     @Test fun anUninstalledShortcutOpensSettingsHomeInsteadOfFailing() {

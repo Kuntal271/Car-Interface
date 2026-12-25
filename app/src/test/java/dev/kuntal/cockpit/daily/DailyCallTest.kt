@@ -161,13 +161,13 @@ class DailyCallTest : DailyBase() {
         return d to opened()
     }
 
-    @Test fun aCallAskedForOverGoogleMapsPutsTheRouteBackOnce() {
+    /** The owner's choice: End and Mute stay in reach, so nothing goes over the phone's call screen, a guided route included. */
+    @Test fun aCallAskedForOverGoogleMapsLeavesTheCallScreenInFront() {
         try {
             val (d, after) = calledFromBehind(guided = true)
-            assertEquals("the next turn is on screen again: $after", 1, after.maps())
-            assertEquals("and Cockpit stays behind it", 0, after.cockpit())
-            pass(d, REAL_MS)
-            assertEquals("once: the call screen opened again by hand stays", 0, opened().size)
+            assertEquals("$after", 0, after.maps() + after.cockpit())
+            pass(d, 4 * REAL_MS)
+            assertEquals("nor later in the call", 0, opened().size)
         } finally { googleMapsGuides(false); noAccess() }
     }
 

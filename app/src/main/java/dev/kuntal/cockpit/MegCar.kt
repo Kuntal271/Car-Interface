@@ -295,5 +295,5 @@ object MegCockpit {
     private const val NO_CAR = " This version reads nothing from the car: no engine, fuel level, battery, tyre or fault readings; speed and " +
         "trips come from the GPS, and the driver logs fuel and service by voice or on screen."
     const val SECONDS_PER_MINUTE = 60
-    private val SCREEN_NAMES = mapOf("Split" to "Maps and music", "PhoneDemo" to "Phone", "RadioDemo" to "Radio")
+    private val SCREEN_NAMES = mapOf("Split" to "Maps and music")
 }

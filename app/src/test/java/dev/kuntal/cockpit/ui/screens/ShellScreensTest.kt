@@ -9,7 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.test.core.app.ApplicationProvider
 import dev.kuntal.cockpit.data.EngineStyle
 import dev.kuntal.cockpit.data.Link
-import dev.kuntal.cockpit.data.MockAudioSettings
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.SpeedVolume
@@ -110,10 +109,10 @@ class ShellScreensTest {
 
     @Test fun louderWithSpeedSaysAllOfWhatItDoes() {
         val engine = EngineSoundUi(EngineStyle.entries.first(), 0, {}, {})
-        for (audio in listOf(null, MockAudioSettings())) for (v in SpeedVolume.entries) {
-            val s = Hosted { DesignCanvas { SoundScreen(audio, SystemVolume(null, frozen = true), engine, LouderUi(v, {})) {} } }.also { h = it }
+        for (v in SpeedVolume.entries) {
+            val s = Hosted { DesignCanvas { SoundScreen(SystemVolume(null, frozen = true), engine, LouderUi(v, {})) {} } }.also { h = it }
             val note = textNodes(s.activity.window.decorView).single { it.first.startsWith("Off: the music") || it.first.startsWith("On") }
-            assertFalse("cut (${if (audio == null) "unit" else "demo"}): ${note.first}", cut(note.second))
+            assertFalse("cut: ${note.first}", cut(note.second))
             s.finish(); h = null
         }
     }

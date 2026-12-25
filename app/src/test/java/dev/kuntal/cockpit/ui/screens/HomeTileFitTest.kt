@@ -34,7 +34,7 @@ class HomeTileFitTest {
     private fun fixed(): List<Shortcut> {
         val zone = ZoneId.of("UTC")
         return listOf(
-            HomeContent.EMPTY.maps, HomeContent.EMPTY.radio, HomeContent.EMPTY.climate, HomeContent.RADIO_DEMO,
+            HomeContent.EMPTY.maps, HomeContent.EMPTY.radio, HomeContent.EMPTY.climate,
             HomeContent.EMPTY.tile(HomeTile.Service),
             HomeTiles.service(emptyList()),
             HomeTiles.service(listOf(ServiceLine(ServiceItems.OIL, DueState.Ok, 4000, 200))),

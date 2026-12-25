@@ -60,7 +60,7 @@ internal class SceneDoes(
     val act: (HomeAction) -> Unit, val pair: () -> Unit, val connect: () -> Unit, val openMedia: () -> Unit,
     val prev: () -> Unit, val playPause: () -> Unit, val next: () -> Unit,
 ) {
-    fun tile(t: HomeTile, demo: Boolean) = if (t == HomeTile.SideBySide) pair() else act(HomeParts.tileAction(t, demo))
+    fun tile(t: HomeTile) = if (t == HomeTile.SideBySide) pair() else act(HomeParts.tileAction(t))
 }
 
 /** The speed at its largest, its right or left edge at [x]; before a reading, what is missing and what to do about it. */
@@ -203,13 +203,12 @@ internal fun SceneBlock(h: SceneHome, r: Reading, x: Int, y: Int, w: Int) = Box(
 @Composable
 internal fun SceneTile(h: SceneHome, t: HomeTile, spot: Spot) {
     val p = LocalPalette.current
-    val demo = LocalSettings.current.demoData
-    val said = h.content.tile(t, demo)
+    val said = h.content.tile(t)
     // name and value on one line when both fit, about so many px a letter
     val need = TILE_PAD + HomeParts.tileLabel(t).length * NAME_CH + said.value.length * VALUE_CH + (said.unit?.length ?: 0) * UNIT_CH
     val short = said.value != Fmt.DASH && need <= spot.w && !said.usual      // the usual trip names its place: always in words
     val ink = when { said.warn -> p.warn; short -> p.text; else -> p.dim }
-    val tapped = Modifier.tileTap(t, h.content, h.does.act) { h.does.tile(t, demo) }
+    val tapped = Modifier.tileTap(t, h.content, h.does.act) { h.does.tile(t) }
     Box(Modifier.at(spot.x, spot.y).size(spot.w.dp, spot.h.dp).key(fill = p.s2.copy(alpha = .93f)).then(tapped)) {
         val mid = spot.h / 2
         LabelIcon(HomeParts.tileIcon(t), 26, p.sky, Modifier.at(18, mid - 13))

@@ -26,7 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.data.CallPhase
-import dev.kuntal.cockpit.data.PhoneDemo
+import dev.kuntal.cockpit.data.DialKeys
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.PillBtn
@@ -92,8 +92,8 @@ private fun KeypadCard(keyed: String, onKeys: (String) -> Unit, onCall: () -> Un
     Box(Modifier.at(25, 80).size(468.dp, 695.dp).card()) {
         if (keyed.isEmpty()) Txt("Name or number", 30, 36, p.dim, Modifier.at(21, 38), CockpitFonts.Condensed)
         else Txt(keyed, 46, 54, p.text, Modifier.at(21, 29).width(350.dp), CockpitFonts.Condensed, FontWeight.SemiBold, tnum = true)
-        if (keyed.isNotEmpty()) DeleteKey(389, 28) { onKeys(PhoneDemo.key(keyed, '<')) }
-        Keypad(left = 15, top = 110, plus = keyed.isEmpty()) { onKeys(PhoneDemo.key(keyed, it)) }
+        if (keyed.isNotEmpty()) DeleteKey(389, 28) { onKeys(DialKeys.key(keyed, '<')) }
+        Keypad(left = 15, top = 110, plus = keyed.isEmpty()) { onKeys(DialKeys.key(keyed, it)) }
         PillBtn(15, 512, 438, "Call", onCall, h = 160, ic = Ic.Phone, primary = true, enabled = keyed.any(Char::isDigit), size = 28)
     }
 }

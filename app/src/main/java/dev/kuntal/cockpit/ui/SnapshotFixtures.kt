@@ -1,7 +1,5 @@
 package dev.kuntal.cockpit.ui
 
-import dev.kuntal.cockpit.data.AudioPresets
-import dev.kuntal.cockpit.data.AudioState
 import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.Overlay
 import dev.kuntal.cockpit.data.Climate
@@ -11,7 +9,6 @@ import dev.kuntal.cockpit.data.Door
 import dev.kuntal.cockpit.data.Headlights
 import dev.kuntal.cockpit.data.Ignition
 import dev.kuntal.cockpit.data.MediaKind
-import dev.kuntal.cockpit.data.MockAudioSettings
 import dev.kuntal.cockpit.data.MockMediaSource
 import dev.kuntal.cockpit.data.Radar
 import dev.kuntal.cockpit.data.TripStore
@@ -77,6 +74,5 @@ object SnapshotFixtures {
     fun data(real: TripStore) = CockpitData(
         demo = true, realTrips = real, nowMs = NOW_MS,
         media = MockMediaSource(media),
-        audio = MockAudioSettings(AudioState(preset = "Punch", bands = listOf(4, 3, 1, 0, -1, 0, 2, 3), balance = -2, fader = 3, subwooferDb = 4, loudness = true, speedVolume = true)),
     )
 }

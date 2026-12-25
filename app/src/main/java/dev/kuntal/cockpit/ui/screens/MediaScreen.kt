@@ -87,8 +87,8 @@ import dev.kuntal.cockpit.ui.theme.LocalPalette
  */
 @Composable
 fun MediaRoute(
-    media: MediaSource?, volume: SystemVolume, eqPreset: String?,
-    onSound: () -> Unit, onRadio: (() -> Unit)?, onOpenPlayer: () -> Unit, onGrantAccess: () -> Unit, music: MusicApp,
+    media: MediaSource?, volume: SystemVolume,
+    onSound: () -> Unit, onOpenPlayer: () -> Unit, onGrantAccess: () -> Unit, music: MusicApp,
     modifier: Modifier = Modifier,
 ) {
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<dev.kuntal.cockpit.data.MediaState?>(null) }
@@ -114,7 +114,7 @@ fun MediaRoute(
             if (music.installed) "Open YouTube Music" else "Open the music player", if (music.installed) music.onShow else onOpenPlayer,
             recent, modifier, keys = media, volume = volume,
         )
-        media != null && !empty -> MediaScreen(media, volume, eqPreset, onSound, onRadio, music, recent)
+        media != null && !empty -> MediaScreen(media, volume, onSound, music, recent)
         // YouTube Music when it is there (the generic music player is often another app), else the unit's own player
         music.installed -> Waiting(
             music, Ic.Music, "Nothing playing",
@@ -195,8 +195,8 @@ private fun Waiting(
  */
 @Composable
 private fun MediaScreen(
-    media: MediaSource, volume: SystemVolume, eqPreset: String?,
-    onSound: () -> Unit, onRadio: (() -> Unit)?, music: MusicApp, recent: RecentSearches,
+    media: MediaSource, volume: SystemVolume,
+    onSound: () -> Unit, music: MusicApp, recent: RecentSearches,
 ) {
     val st = media.state.collectAsStateWithLifecycle()
     val kind by remember { derivedStateOf { st.value?.kind ?: MediaKind.Bluetooth } }
@@ -210,11 +210,11 @@ private fun MediaScreen(
         val demo by remember { derivedStateOf { st.value?.demo == true } }
         Cover(st, Modifier.at(46, 195).size(290.dp))
         // The demo player switches between invented sources; a real player is what it is, so it is named instead of offering tabs
-        // that could not change it. Radio is the unit's own tuner either way.
+        // that could not change it. No radio among them: Cockpit has none to switch to.
         if (demo) {
             DemoMark(545, 88)
-            TabPills(24, 80, MediaKind.entries, kind, { it.label }) { k -> if (k == MediaKind.Radio) onRadio?.invoke() else media.setKind(k) }
-        } else SourceRow(st, onRadio)
+            TabPills(24, 80, MediaKind.entries - MediaKind.Radio, kind, { it.label }) { k -> media.setKind(k) }
+        } else SourceRow(st)
         NowPlaying(media, st)
         // Under the art, inside the card: YouTube Music in front (its Song / Video switch) while it is the player, or its store page
         // while it is missing and only the demo plays. Another app playing gets neither: the chip would be about a different app.
@@ -222,7 +222,7 @@ private fun MediaScreen(
         if (music.installed && (ytm || demo)) OptionChip(46, 497, 140, "Video", Ic.Video, false, music.onShow, h = 36)
         else if (!music.installed && demo) OptionChip(46, 497, 290, "Get YouTube Music", Ic.Music, false, music.onGet, h = 36)
         Thumbs(media, st)
-        VolumeAndOptions(media, st, volume, eqPreset, onSound)
+        VolumeAndOptions(media, st, volume, onSound)
         // the demo plays invented tracks: a library row would start real music behind it
         RightPanel(media, st, music, demo, recent)
     }
@@ -244,9 +244,9 @@ private fun Thumbs(media: MediaSource, st: State<MediaState?>) {
     }
 }
 
-/** A real player: where the sound comes from, by name, and the way to the radio when something can open one (night M13, M16). */
+/** A real player: where the sound comes from, by name (night M13). */
 @Composable
-private fun SourceRow(st: State<MediaState?>, onRadio: (() -> Unit)?) {
+private fun SourceRow(st: State<MediaState?>) {
     val p = LocalPalette.current
     val source by remember { derivedStateOf { st.value?.source.orEmpty() } }
     Box(Modifier.fillMaxSize()) {      // one node: both are placed absolutely on the canvas
@@ -255,7 +255,6 @@ private fun SourceRow(st: State<MediaState?>, onRadio: (() -> Unit)?) {
             Txt("Playing from ", 22, 26, p.dim, Modifier.padding(start = 12.dp))
             Txt(source, 22, 26, p.text, Modifier.width(320.dp), weight = FontWeight.SemiBold)
         }
-        if (onRadio != null) OptionChip(530, 80, 144, "Radio", Ic.Radio, false, onRadio)
     }
 }
 
@@ -316,7 +315,7 @@ private fun NowPlaying(media: MediaSource, st: State<MediaState?>) {
 }
 
 @Composable
-private fun VolumeAndOptions(media: MediaSource, st: State<MediaState?>, volume: SystemVolume, eqPreset: String?, onSound: () -> Unit) {
+private fun VolumeAndOptions(media: MediaSource, st: State<MediaState?>, volume: SystemVolume, onSound: () -> Unit) {
     Box(Modifier.fillMaxSize()) {      // one node: everything below is placed absolutely on the canvas
         val p = LocalPalette.current
         val cond = CockpitFonts.Condensed
@@ -333,12 +332,9 @@ private fun VolumeAndOptions(media: MediaSource, st: State<MediaState?>, volume:
         OptionChip(205, 712, 143, when (repeat) { RepeatMode.One -> "Repeat one"; RepeatMode.All -> "Repeat all"; else -> "Repeat" }, Ic.Repeat, repeat != RepeatMode.Off, { media.cycleRepeat() })
         // the demo's preset only beside the demo's player: under the owner's real song the mock changes no sound (night M15)
         val demo by remember { derivedStateOf { st.value?.demo == true } }
-        OptionChip(359, 712, 151, eqChipLabel(eqPreset, demo), Ic.Eq, false, onSound)
+        OptionChip(359, 712, 151, "Sound", Ic.Eq, false, onSound)
     }
 }
-
-/** "EQ · Punch" only for the demo player with its demo preset; anything else opens the real sound settings: "Sound". */
-internal fun eqChipLabel(preset: String?, demo: Boolean): String = if (demo && preset != null) "EQ \u00B7 $preset" else "Sound"
 
 /**
  * The recent searches under a [title] from [top]: a tap plays one, its cross takes it off the list for good (kept across restarts).

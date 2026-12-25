@@ -118,12 +118,12 @@ class DailyHomeTest : DailyBase() {
     @Test fun tilesAndShortcutsEachOpenWhatTheySay() {
         val cases = listOf(
             Triple("Maps tile", TILE_X[0] to TILE_Y, "Google Maps"),
-            Triple("Radio tile (demo radio)", TILE_X[1] to TILE_Y, "Seek"),
+            Triple("Radio tile (no radio app: choose another)", TILE_X[1] to TILE_Y, "Big tiles"),
             Triple("Climate tile", TILE_X[2] to TILE_Y, "Odometer"),
             Triple("Trips shortcut", LINK_X[0] to LINK_Y, "Export CSV"),
             Triple("Parking shortcut", LINK_X[1] to LINK_Y, "Exit"),
             Triple("Diagnostics shortcut", LINK_X[2] to LINK_Y, "Command guard"),
-            Triple("Sound shortcut", LINK_X[3] to LINK_Y, "Equaliser · 8 band"),
+            Triple("Sound shortcut", LINK_X[3] to LINK_Y, "Sound is set on the unit"),
         )
         for ((what, at, expect) in cases) {
             val d = drive("Home")

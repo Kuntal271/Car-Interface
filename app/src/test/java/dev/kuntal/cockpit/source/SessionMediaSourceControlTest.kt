@@ -358,7 +358,7 @@ class SessionMediaSourceControlTest {
         val source = started(phone)
         val screen = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val music = MusicApp(installed = true, library = null, onShow = {}, onGet = {})
-        screen.get().setContent { DesignCanvas { MediaRoute(source, SystemVolume(null, frozen = true), null, {}, null, {}, {}, music) } }
+        screen.get().setContent { DesignCanvas { MediaRoute(source, SystemVolume(null, frozen = true), {}, {}, {}, music) } }
         fun shown(): List<String> { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1)); return texts(screen.get()) }
         try {
             shown().let { assertTrue("$it", "Nothing playing" in it && "Controls" !in it) }

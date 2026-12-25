@@ -11,19 +11,17 @@ import org.junit.Test
 
 /** Where Home's tiles and shortcuts go, and what the header says about the engine (PM round 1: #1, #2, #10, #12). */
 class HomePartsTest {
-    @Test fun theRadioTileTakesTheSamePathAsMediaRadio() {
-        assertEquals(HomeAction.Go(Dest.RadioDemo), HomeParts.tileAction(HomeTile.Radio, demo = true))
-        // no radio app can be launched on a real unit yet (AppLauncher): the tile offers to swap itself instead of a refusal
-        assertEquals(HomeAction.Edit, HomeParts.tileAction(HomeTile.Radio, demo = false))
+    @Test fun theRadioTileOffersToSwapItself() {
+        // no radio app can be launched yet (AppLauncher): Settings > Home instead of a refusal
+        assertEquals(HomeAction.Edit, HomeParts.tileAction(HomeTile.Radio))
     }
 
     @Test fun theMapsTileGoesWhereTheDockMapsGoes() {
-        assertEquals(HomeAction.Go(Dest.Maps), HomeParts.tileAction(HomeTile.Maps, demo = false))
-        assertEquals(HomeAction.Go(Dest.Maps), HomeParts.tileAction(HomeTile.Maps, demo = true))
+        assertEquals(HomeAction.Go(Dest.Maps), HomeParts.tileAction(HomeTile.Maps))
     }
 
     @Test fun sideBySideWithoutAPairOpensAppsNotTheMapsAndMusicScreen() {      // the pair itself: HomeScreenTest
-        assertEquals(HomeAction.Go(Dest.Apps), HomeParts.tileAction(HomeTile.SideBySide, demo = false))
+        assertEquals(HomeAction.Go(Dest.Apps), HomeParts.tileAction(HomeTile.SideBySide))
         assertEquals(HomeAction.Go(Dest.Apps), HomeParts.linkAction(HomeLink.SideBySide))
     }
 

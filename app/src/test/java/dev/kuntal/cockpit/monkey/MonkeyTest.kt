@@ -79,7 +79,7 @@ class MonkeyTest {
     /** Random input mixed with pause/resume, stop/start, recreate, rotation, phone qualifiers, font scale, night mode and process death. */
     @Test fun lifecycleAbuse() {
         val m = monkey(2)
-        for (screen in listOf("Home", "Trips", "Settings", "Media", "phone-call")) {
+        for (screen in listOf("Home", "Trips", "Settings", "Media", "Phone")) {
             m.phase("lifecycle $screen")
             m.act("open $screen") { m.start(screen) }
             m.chaos(n, lifecycle = true)
@@ -91,7 +91,7 @@ class MonkeyTest {
     /** The phone demo build's shape: the head-unit design letterboxed into a phone in landscape. */
     @Test @Config(qualifiers = PHONE) fun phoneShape() {
         val m = monkey(3)
-        for (screen in listOf("Home", "Drive", "Media", "phone", "radio", "projection", "Trips", "Settings")) {
+        for (screen in listOf("Home", "Drive", "Media", "phone", "Sound", "Trips", "Settings")) {
             m.phase("phone $screen")
             m.act("open $screen") { m.start(screen) }
             m.chaos(n / 2 + 1, lifecycle = true)
@@ -145,7 +145,7 @@ class MonkeyTest {
         const val SEED_SPREAD = 1_000L
         val SCREENS = listOf(
             "Home", "Drive", "drive-boost", "drive-cruise", "Car", "Parking", "Media", "Sound", "Apps", "Settings", "Trips", "Diagnostics",
-            "phone", "phone-call", "radio", "projection", "quick", "Standby", "Phone", "Maps", "nonsense\u0000screen",
+            "quick", "Standby", "Phone", "Maps", "nonsense\u0000screen",
         )
     }
 }

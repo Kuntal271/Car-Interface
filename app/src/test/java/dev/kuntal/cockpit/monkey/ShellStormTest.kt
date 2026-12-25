@@ -219,6 +219,6 @@ class ShellStormTest {
         const val SPLIT = "w640dp-h800dp-port-mdpi"
         val WINDOWS = listOf(SPLIT, "w1280dp-h400dp-land-mdpi", "w640dp-h400dp-land-mdpi", "w400dp-h300dp-land-mdpi", "w960dp-h800dp-land-mdpi")
         val BACKGROUNDS = listOf(3_000L, 6_000L, 12_000L, 61_000L)
-        val SHELL_SCREENS = listOf("Home", "Drive", "Car", "Media", "Apps", "Settings", "Trips", "Diagnostics", "phone-call", "radio", "quick", "Maps", "Split", "Parking", "Phone", "projection")
+        val SHELL_SCREENS = listOf("Home", "Drive", "Car", "Media", "Apps", "Settings", "Trips", "Diagnostics", "quick", "Maps", "Split", "Parking", "Phone", "Sound")
     }
 }

@@ -175,10 +175,10 @@ class MonkeyHarness(seed: Long, private val log: (String) -> Unit = ::println) {
     fun home() { controller!!.newIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)) }
 
     /** Process death: state saved, the activity destroyed, a new one built from the saved state (singletons survive, as they would not). */
-    fun processDeath() {
+    fun processDeath(change: (Bundle) -> Unit = {}) {
         val c = controller!!
         val b = Bundle()
-        c.pause().stop(); c.saveInstanceState(b); c.destroy()
+        c.pause().stop(); c.saveInstanceState(b); c.destroy(); change(b)
         controller = null
         rebuild(b)
     }

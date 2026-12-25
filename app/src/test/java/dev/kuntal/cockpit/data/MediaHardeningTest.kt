@@ -84,23 +84,6 @@ class MediaHardeningTest {
         assertEquals(0, SessionMapping.windowStart(300, 1, 50))
     }
 
-    @Test fun `radio save says why it cannot, an empty tile takes the station, and the state survives a round trip`() {
-        val r = RadioState()
-        assertEquals("Saved as P3", r.saveBlocked)                     // 93.5 is preset 3
-        val moved = r.tune(1)
-        assertNull(moved.saveBlocked)
-        val tile = moved.saveAt(10)
-        assertEquals(936, tile.presets[10]); assertEquals(10, tile.presetIndex)
-        assertEquals("a frequency is saved once", 1, tile.saveAt(11).presets.count { it == 936 })
-        val full = RadioState(presets = List(12) { 900 + it })
-        assertEquals("Presets full", full.tune(-500).saveBlocked)
-        assertEquals(tile, RadioState.fromInts(tile.toInts()))
-        assertEquals(RadioState(), RadioState.fromInts(intArrayOf(1, 2)))
-        assertEquals(RadioState().tenths, RadioState.fromInts(IntArray(13) { -7 }).tenths)
-        assertTrue(RadioState.fromInts(IntArray(13) { 99_999 }).presets.all { it == null })
-        assertEquals(tile, tile.saveAt(-1)); assertEquals(tile, tile.saveAt(99))
-    }
-
     @Test fun `skip 30 seconds is a seek understood on the phone, not a question for the chat model`() {
         fun cmd(t: String) = dev.kuntal.cockpit.voice.core.LocalGrammar.parse(t)?.command
         val seek = { n: Int -> dev.kuntal.cockpit.voice.core.MegCommand.Control(dev.kuntal.cockpit.voice.core.MediaCtl.SeekBy(n)) }

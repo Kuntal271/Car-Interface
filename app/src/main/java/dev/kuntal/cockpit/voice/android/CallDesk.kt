@@ -13,7 +13,6 @@ import dev.kuntal.cockpit.data.CallLine
 import dev.kuntal.cockpit.data.CallPhase
 import dev.kuntal.cockpit.data.CallTrack
 import dev.kuntal.cockpit.voice.core.CallGate
-import dev.kuntal.cockpit.voice.core.TaskSpecs
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,9 +43,6 @@ object CallDesk {
 
     @Volatile private var inFront = false
 
-    /** Google Maps, when it guided as the driver asked for the call. */
-    internal val map = MapUnderCall()
-
     /** The phone took a call to [number]. */
     internal fun placed(number: String) {
         still = ComeBack.since()
@@ -73,11 +69,9 @@ object CallDesk {
         // Anything the driver opens from Cockpit after this, by voice or touch, keeps the screen. Not renewed while that is still
         // opening: Cockpit counts as in front for a moment more, and came back over a 112 call dialled in the phone's own app.
         if (front && !track.busy && !ComeBack.opening) still = ComeBack.since()
-        val now = SystemClock.elapsedRealtime()
-        val step = track.at(now, phase, front)
+        val step = track.at(SystemClock.elapsedRealtime(), phase, front)
         _line.value = track.line
         if (step == CallTrack.Step.ComeBack && still()) comeBack(ctx)
-        if (map.due(now, phase, front) && UiStarts.fromBehind(ctx)) map.show(ctx)
     }
 
     private fun comeBack(ctx: Context) {
@@ -117,36 +111,7 @@ object CallDesk {
         AudioDeviceInfo.TYPE_BLE_HEADSET,
     )
 
-    internal fun resetForTest() { track = CallTrack(); still = { true }; inFront = false; _line.value = null; ask = null; map.drop() }
-}
-
-/**
- * A call asked for by voice while Google Maps guided in front: the phone's call screen would lie over the next turn for the whole call.
- * Once the call is up Google Maps is put back, once, unless the driver opened something meanwhile. Cockpit itself stays behind. Never
- * while a phone rings, nor for an emergency number (that one is not placed by Cockpit). Main thread.
- */
-internal class MapUnderCall {
-    private var still: (() -> Boolean)? = null
-    private var askedAt = 0L
-    private var activeAt: Long? = null
-
-    /** The call was just placed, with Google Maps guiding and Cockpit behind it. */
-    fun asked() { still = ComeBack.since(); askedAt = SystemClock.elapsedRealtime(); activeAt = null }
-
-    fun drop() { still = null; activeAt = null }
-
-    /** Now is the time to put the map back; true once. */
-    fun due(now: Long, phase: CallPhase, front: Boolean): Boolean {
-        val mine = still ?: return false
-        val up = activeAt ?: now.takeIf { phase == CallPhase.Active }.also { activeAt = it }
-        val over = if (up == null) now - askedAt > CallTrack.NEVER_RANG_MS else phase != CallPhase.Active
-        if (front || over || !mine()) { drop(); return false }
-        return (up != null && now - up >= CallTrack.SETTLE_MS).also { if (it) drop() }
-    }
-
-    fun show(ctx: Context) {
-        ctx.packageManager.getLaunchIntentForPackage(TaskSpecs.GOOGLE_MAPS)?.let { AppStarts.start(ctx, it) }
-    }
+    internal fun resetForTest() { track = CallTrack(); still = { true }; inFront = false; _line.value = null; ask = null }
 }
 
 /** Ringing or in a call, from the same two signs as [PhoneCalls]. */

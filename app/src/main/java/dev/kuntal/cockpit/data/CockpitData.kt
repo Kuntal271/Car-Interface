@@ -22,7 +22,6 @@ class CockpitData(
     // Music is real whenever the phone or unit has a media session to read (YouTube Music...): demo data only fills in for car data
     // the device cannot give. The demo player is left for builds with no session source at all (snapshots, tests).
     val media: MediaSource? = realMedia ?: if (demo) MockMediaSource() else null,
-    val audio: AudioSettings? = if (demo) MockAudioSettings(AudioState(preset = "Punch", bands = AudioPresets.bands("Punch")!!)) else null,
     val diag: DiagSource? = if (madeUpCar) MockDiagSource() else ObdDiagSource(),
     val cruise: CruiseSource? = if (demo) MockCruise() else null,
     realFuel: FuelLog = MemoryFuelLog(),

@@ -11,7 +11,6 @@ import dev.kuntal.cockpit.data.DemoLibrary
 import dev.kuntal.cockpit.data.MediaKind
 import dev.kuntal.cockpit.data.MediaSource
 import dev.kuntal.cockpit.data.MediaState
-import dev.kuntal.cockpit.data.MockAudioSettings
 import dev.kuntal.cockpit.data.MockMediaSource
 import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.Track
@@ -19,7 +18,6 @@ import dev.kuntal.cockpit.data.EngineStyle
 import dev.kuntal.cockpit.ui.screens.EngineSoundUi
 import dev.kuntal.cockpit.ui.screens.MediaRoute
 import dev.kuntal.cockpit.ui.screens.MusicApp
-import dev.kuntal.cockpit.ui.screens.RadioDemoScreen
 import dev.kuntal.cockpit.ui.screens.SoundScreen
 import dev.kuntal.cockpit.ui.shell.SystemVolume
 import dev.kuntal.cockpit.ui.theme.DesignCanvas
@@ -101,16 +99,14 @@ class MediaShots {
         val engine = EngineSoundUi(EngineStyle.Off, 60, {}, {})
         for ((look, pal) in listOf("day" to FordPalette, "night" to FordPalette.night())) {
             fun route(name: String, m: MediaSource?, app: MusicApp = music) =
-                shot(dir, "$name-$look", pal) { MediaRoute(m, vol, "Flat", {}, {}, {}, {}, app) }
+                shot(dir, "$name-$look", pal) { MediaRoute(m, vol, {}, {}, {}, app) }
             route("access", FakePlayer(null, needsAccess = true), noMusic)
             route("noplayer", FakePlayer(null))
             route("real-art", FakePlayer(real(gradient())))
             route("real-noart", FakePlayer(real(null, title = "A very long title that will not fit on two lines at all, really")))
             route("live", FakePlayer(real(null, title = "BBC Radio 6", dur = 0, queue = false)))
             route("demo", MockMediaSource(DemoLibrary.state(playing = false, positionSec = 40)), noMusic)
-            shot(dir, "sound-$look", pal) { SoundScreen(MockAudioSettings(), vol, engine) {} }
-            shot(dir, "sound-unit-$look", pal) { SoundScreen(null, vol, engine) {} }
-            shot(dir, "radio-$look", pal) { RadioDemoScreen({}, {}) }
+            shot(dir, "sound-$look", pal) { SoundScreen(vol, engine) {} }
         }
     }
 }

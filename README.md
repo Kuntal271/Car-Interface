@@ -23,7 +23,7 @@ flashed or replaced: removing the app brings the stock launcher back.
 | Maps & music | Its own map (MapLibre with OpenFreeMap tiles), place search (Nominatim) and routes (OSRM) through up to three stops, with music beside it. Areas can be kept for driving without signal; arrival times learn from your own drives. It has no live traffic of its own: a button opens Google Maps' traffic view |
 | Trips | Trip log and a fuel log, with mileage from your fill-ups |
 | Diagnostics | Fault codes (OBD modes 03 and 07, read only) and service reminders |
-| Sound | Equaliser and an optional engine sound made from the live rpm and load |
+| Sound | Music volume, louder with speed, an optional engine sound made from the live rpm and load, and the way to the unit's own equaliser |
 | Apps, Phone, Settings, Standby | App grid, contacts and a keypad that also finds names (a call never covers Cockpit), settings, and an idle clock |
 
 Other features:

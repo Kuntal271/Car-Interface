@@ -37,8 +37,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.TimeUnit
 
 /**
- * Night M5, M13, M15, M16: the EQ chip opens something real and says nothing invented under a real song, and the Radio chip is
- * drawn only when something can open a radio.
+ * Night M5, M13, M15, M16: the Sound chip opens something real and says nothing invented, and there is no way to a radio Cockpit does
+ * not have.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30], qualifiers = "w1280dp-h800dp-land-mdpi")
@@ -50,11 +50,11 @@ class MediaChipsTest {
     private val music = MusicApp(installed = true, library = null, onShow = {}, onGet = {}, onSearch = { searched += it }, recent = history)
     private val real = MediaState(MediaKind.Streaming, queue = listOf(Track("Kesariya", "Arijit Singh", "Brahmastra", 268)), positionSec = 74, playing = true, app = "YouTube Music")
 
-    private fun host(m: MediaSource, radio: (() -> Unit)?, vol: SystemVolume = SystemVolume(null, frozen = true), app: MusicApp = music): List<String> {
+    private fun host(m: MediaSource, vol: SystemVolume = SystemVolume(null, frozen = true), app: MusicApp = music): List<String> {
         dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
         val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         ctl = c
-        c.get().setContent { DesignCanvas { MediaRoute(m, vol, "Punch", {}, radio, {}, {}, app) } }
+        c.get().setContent { DesignCanvas { MediaRoute(m, vol, {}, {}, {}, app) } }
         shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
         return texts(c.get())
     }
@@ -77,22 +77,17 @@ class MediaChipsTest {
 
     @After fun tearDown() { ctl?.pause()?.stop()?.destroy(); shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS) }
 
-    @Test fun aRealSongWithDemoDataOnShowsNoInventedPreset() {
-        val t = host(FakePlayer(real), radio = null)
+    @Test fun aRealSongShowsNoInventedPreset() {
+        val t = host(FakePlayer(real))
         assertFalse("the demo preset under a real song: $t", t.any { "Punch" in it || "EQ \u00B7" in it })
         assertTrue(t.toString(), "Sound" in t)
     }
 
-    @Test fun theRadioChipIsLeftOutWhenNothingCanOpenARadio() {
-        assertFalse(host(FakePlayer(real), radio = null).contains("Radio"))
-    }
-
-    @Test fun theRadioChipIsThereWhenTheDemoRadioCanOpen() {
-        assertTrue(host(FakePlayer(real), radio = {}).contains("Radio"))
-    }
-
-    @Test fun theDemoPlayerKeepsItsPreset() {
-        assertTrue(host(MockMediaSource(DemoLibrary.state(playing = false, positionSec = 40)), radio = {}).contains("EQ \u00B7 Punch"))
+    @Test fun noChipOrTabLeadsToARadioAndTheDemoPlayerHasNoPresetEither() {
+        assertFalse(host(FakePlayer(real)).contains("Radio"))
+        val t = host(MockMediaSource(DemoLibrary.state(playing = false, positionSec = 40)))
+        assertFalse("$t", t.any { it == "Radio" || "EQ \u00B7" in it })
+        assertTrue("its other sources are still there: $t", "Bluetooth" in t && "USB" in t && "Sound" in t)
     }
 
     @Test fun eqOpensThePhonesOwnPanelForAResultFromTheActivity() {
@@ -119,7 +114,7 @@ class MediaChipsTest {
 
     @Test fun nothingPlayingStillHasTheVolumeAndTheCardStaysAwayOnlyWhileItIsShown() {
         val vol = SystemVolume(null, frozen = false).also { it.set(9) }
-        val t = host(keysOnly, radio = null, vol = vol)
+        val t = host(keysOnly, vol = vol)
         assertTrue(t.toString(), "Volume" in t && "9 / ${vol.max}" in t)
         assertTrue("the slider on screen keeps the card away", vol.sliderShown)
         ctl?.pause()?.stop()?.destroy(); shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS); ctl = null
@@ -127,19 +122,19 @@ class MediaChipsTest {
     }
 
     @Test fun withAccessGivenTheKeysNoteDoesNotClaimCockpitIsBlind() {
-        val t = host(keysOnly, radio = null)
+        val t = host(keysOnly)
         assertTrue(t.toString(), "Play resumes the app that played last." in t)
         assertFalse(t.any { "cannot see" in it })
     }
 
     @Test fun beforeTheFirstSearchTheCardOffersSomethingToStartWith() {
-        val t = host(keysOnly, radio = null)
+        val t = host(keysOnly)
         assertTrue(t.toString(), "Something to start with" in t && "Road trip songs" in t && "Play again" !in t)
     }
 
     @Test fun nothingPlayingOffersTheLastSongsToPlayAgainFourAtMost() {
         listOf("Tum Hi Ho", "Raabta", "Kesariya", "Agar Tum Saath Ho", "Channa Mereya").forEach(history::add)
-        val t = host(keysOnly, radio = null)
+        val t = host(keysOnly)
         assertTrue(t.toString(), "Play again" in t && "Channa Mereya" in t && "Raabta" in t)
         assertFalse("four at most: $t", "Tum Hi Ho" in t)
     }
@@ -148,13 +143,13 @@ class MediaChipsTest {
     private val spotify = real.copy(app = "Spotify", queue = listOf(Track("Raabta", "Arijit Singh", "Agent Vinod", 240)))
 
     @Test fun aPlayerWithoutAQueueDoesNotListTheSongPlayingAsUpNext() {
-        val t = host(FakePlayer(spotify), radio = null)
+        val t = host(FakePlayer(spotify))
         assertFalse("the playing song as up next: $t", "01" in t || "Up next" in t)
         assertTrue("search instead, YouTube Music being there: $t", "Search" in t)
     }
 
     @Test fun withNothingElseToShowTheCardSaysThePlayerSharesNoQueue() {
-        val t = host(FakePlayer(spotify), radio = null, app = MusicApp(installed = false, library = null, onShow = {}, onGet = {}))
+        val t = host(FakePlayer(spotify), app = MusicApp(installed = false, library = null, onShow = {}, onGet = {}))
         assertTrue(t.toString(), "Spotify doesn't share what's next" in t)
         assertFalse("01" in t)
     }

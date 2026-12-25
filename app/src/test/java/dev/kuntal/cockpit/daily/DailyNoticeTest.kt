@@ -109,7 +109,7 @@ class DailyNoticeTest : DailyBase() {
         "Night colours" in t -> "Settings"
         "Export CSV" in t -> "Trips"
         "Exit" in t -> "Parking"
-        "Equaliser · 8 band" in t -> "Sound"
+        "Sound is set on the unit" in t -> "Sound"
         "Odometer" in t -> "Car"
         "Get YouTube Music" in t -> "Media"
         else -> "unknown"
@@ -122,7 +122,7 @@ class DailyNoticeTest : DailyBase() {
         const val BAND_TOP = 480f
         const val BAND_BOTTOM = 562f
         /** Words that tell the screens apart and never change by themselves. */
-        val STATIC_PROBES = setOf("Edit Home ›", "Night colours", "Export CSV", "Exit", "Equaliser · 8 band", "Odometer", "Get YouTube Music")
+        val STATIC_PROBES = setOf("Edit Home ›", "Night colours", "Export CSV", "Exit", "Sound is set on the unit", "Odometer", "Get YouTube Music")
         /** Texts that change with the live demo data. */
         val LIVE = emptySet<String>()
     }

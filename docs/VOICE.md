@@ -359,7 +359,7 @@ data class VoiceAction(
 fun interface ActionHandler { suspend fun run(args: Args, ctx: CockpitActions): ActionResult }
 ```
 
-`CockpitActions` is the one place that changes app state. It wraps `vm.settings.update`, `MediaSource`, `AudioSettings`,
+`CockpitActions` is the one place that changes app state. It wraps `vm.settings.update`, `MediaSource`,
 `SystemVolume`, `Brightness`, the screen state holder, `TripStore`, `TripExport` and `AppLauncher`. The screens' buttons are
 moved onto the same calls, so a tap and a voice command can never drift apart. Every result carries a short spoken text and what
 changed ("Volume 12"); Meg shows it as a caption toast too. With music on, next, previous, pause, play, a seek and the volume are
@@ -498,7 +498,7 @@ round trip and a bill without protecting anyone else. The unit calls each vendor
 
 ## 4. Every control, as a voice action
 
-Inventory of the controls in the app today, from `Dest`, `Settings`, `AudioSettings`, `MediaSource`, `QuickPanel`, the screens'
+Inventory of the controls in the app today, from `Dest`, `Settings`, `MediaSource`, `QuickPanel`, the screens'
 buttons and `AppLauncher`. Actions take enum parameters instead of being one tool per button: about 40 tools cover every control, which
 keeps Claude's tool choice accurate and the cached prefix small.
 
@@ -506,7 +506,7 @@ keeps Claude's tool choice accurate and the cached prefix small.
 
 | Action | Parameters | Example phrases | Covers |
 | --- | --- | --- | --- |
-| `open_screen` | `screen`: home, drive, car, media, phone, maps, apps, settings, trips, parking, diagnostics, sound, radio, projection | "open trips", "show the car", "go home", "kholo settings" (but "take me home" is `navigate_to` the place Maps saved as Home) | every `Dest` except Boot |
+| `open_screen` | `screen`: home, drive, car, media, phone, maps, apps, settings, trips, parking, diagnostics, sound, radio (the unit's own app) | "open trips", "show the car", "go home", "kholo settings" (but "take me home" is `navigate_to` the place Maps saved as Home) | every `Dest` except Boot |
 | `open_settings_page` | `page`: display, connections, vehicle, about | "connection settings" | `SettingsPage` |
 | `drive_view` | `variant`: cluster, boost, cruise | "boost view" | `DriveVariant` |
 | `go_back` | | "back" | back handling |
@@ -527,9 +527,6 @@ keeps Claude's tool choice accurate and the cached prefix small.
 | `media_source` | `kind`: bluetooth, usb, radio, streaming (`MediaKind`) | "switch to radio" | `setKind` |
 | `now_playing` | | "what's playing?" | read |
 | `volume` | `level` 0–max, `step` ±n, `mute` on/off/toggle | "volume 12", "volume 50" (above the unit's scale: percent), "volume max", "louder", "mute", "unmute" (back to the level before the mute) | `SystemVolume` |
-| `equaliser` | `preset`: flat, bass, punch, vocal; or `band` (60 Hz..8 kHz) + `db` −12..12 | "bass preset", "more treble" | `applyPreset`, `setBand` |
-| `sound_balance` | `balance` −10..10, `fader` −10..10, `subwoofer_db` −10..10 | "fade to the front", "more sub" | balance, fader, subwoofer |
-| `sound_switch` | `loudness`, `speed_volume`: on/off | "loudness on" | loudness, speed volume |
 | `open_player` | `app` optional | "open YouTube Music" | Media "open player" |
 | `grant_media_access` | | "connect my music app" | opens notification-listener settings |
 
@@ -671,7 +668,6 @@ key) and no open-ended planning by an online model. Code: `MemoryPhrases`, `Mess
 | --- | --- | --- |
 | `launch_app` | `name` (fuzzy, through `AppIndex.Search`), or `kind` maps / music / phone / camera / dashcam / radio | Apps grid, dock tiles, `AppLauncher` |
 | `phone` | `action`: open dialer, answer, hang up | Phone tile (dialing a contact is `call_contact`, section 4.7) |
-| `projection` | | Projection screen |
 
 #### 4.5a Closing things, and the cockpit's own controls (built)
 
@@ -766,7 +762,7 @@ voice/core and is tested on the JVM with recorded screens.
 ### 4.6 Coverage test
 
 `VoiceCoverageTest` (JVM) lists, by reflection, every property of `Settings`, every `Dest`, every `SettingsPage`, every method of
-`MediaSource` and `AudioSettings`, and checks that each is named in some action's `covers` list or in an explicit
+`MediaSource`, and checks that each is named in some action's `covers` list or in an explicit
 `NOT_VOICE` list with a reason (for example `Dest.Boot`). A new control without a voice action fails the build. That is how
 "every control" stays true after this document goes stale.
 

@@ -120,7 +120,7 @@ class DailyShellTest {
     // ------------------------------------------------------------------ 2. the dock
 
     @Test fun dockToEveryScreenAndBack() {
-        // No dialer on this unit (as on the head unit) with Demo data on: Phone opens the in-app demo instead of failing.
+        dialer()
         grantMeg()                                             // no permission dialog either: it is an activity too
         shadowOf(app).checkActivities(true)
         for (look in LOOKS) {
@@ -142,11 +142,14 @@ class DailyShellTest {
         }
     }
 
+    /** Some app on the unit takes a number to call. */
+    @Suppress("DEPRECATION")
+    private fun dialer() = shadowOf(app.packageManager).addResolveInfoForIntent(
+        android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:1")), android.content.pm.ResolveInfo(),
+    )
+
     @Test fun dockPhoneOnAUnitWithADialerOpensCockpitsOwnPhoneScreen() {
-        @Suppress("DEPRECATION")
-        shadowOf(app.packageManager).addResolveInfoForIntent(
-            android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:1")), android.content.pm.ResolveInfo(),
-        )
+        dialer()
         val r = rig()
         r.m.start("Home")
         shadowOf(app).clearNextStartedActivities()
@@ -156,7 +159,7 @@ class DailyShellTest {
         assertEquals(PHONE_SLOT, r.litSlot())
     }
 
-    @Test fun dockPhoneWithNoDialerAndDemoOffSaysSoAndStays() {
+    @Test fun dockPhoneWithNoDialerSaysSoAndStays() {
         store.update { it.copy(demoData = false) }
         grantMeg()
         shadowOf(app).checkActivities(true)                    // nothing on this unit answers the dial intent
@@ -492,7 +495,7 @@ class DailyShellTest {
         const val APPS_SLOT = 6
         const val SETTINGS_SLOT = 7
         val DOCK_MARKS = listOf(
-            DRIVE_SLOT to "0–100 km/h best", CAR_SLOT to CAR_MARK, MEDIA_SLOT to "Open the music player", PHONE_SLOT to "Recents",
+            DRIVE_SLOT to "0–100 km/h best", CAR_SLOT to CAR_MARK, MEDIA_SLOT to "Open the music player", PHONE_SLOT to "Name or number",
             MAPS_SLOT to MAPS_MARK, APPS_SLOT to "Search apps", SETTINGS_SLOT to SETTINGS_MARK,
         )
         val LOOKS = listOf(

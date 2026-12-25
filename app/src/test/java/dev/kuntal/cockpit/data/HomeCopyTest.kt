@@ -17,7 +17,6 @@ class HomeCopyTest {
         val r = HomeContent.EMPTY.radio
         assertTrue("the FM value is muted", r.muted)
         assertEquals("No radio app", r.title)
-        assertFalse(HomeContent.RADIO_DEMO.muted)
     }
 
     @Test fun climateWithoutTheCanboxShowsAWordNotADash() {

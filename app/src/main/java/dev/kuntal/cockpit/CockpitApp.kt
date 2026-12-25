@@ -62,7 +62,6 @@ import dev.kuntal.cockpit.data.KeyPress
 import dev.kuntal.cockpit.data.MotionMode
 import dev.kuntal.cockpit.data.MediaSource
 import dev.kuntal.cockpit.data.MediaState
-import dev.kuntal.cockpit.data.PhoneDemo
 import dev.kuntal.cockpit.data.ServiceDue
 import dev.kuntal.cockpit.data.ServiceDates
 import dev.kuntal.cockpit.data.Settings
@@ -91,7 +90,6 @@ import dev.kuntal.cockpit.ui.screens.AppsScreen
 import dev.kuntal.cockpit.ui.screens.rememberInstalledApps
 import dev.kuntal.cockpit.ui.screens.BootScreen
 import dev.kuntal.cockpit.ui.screens.CarScreen
-import dev.kuntal.cockpit.ui.screens.DemoCall
 import dev.kuntal.cockpit.ui.screens.DiagnosticsScreen
 import dev.kuntal.cockpit.ui.screens.ServiceScreen
 import dev.kuntal.cockpit.ui.screens.DriveHost
@@ -102,10 +100,7 @@ import dev.kuntal.cockpit.ui.screens.HomeScreen
 import dev.kuntal.cockpit.ui.screens.MediaRoute
 import dev.kuntal.cockpit.ui.screens.MusicApp
 import dev.kuntal.cockpit.ui.screens.ParkingScreen
-import dev.kuntal.cockpit.ui.screens.PhoneDemoScreen
-import dev.kuntal.cockpit.ui.screens.ProjectionDemoScreen
 import dev.kuntal.cockpit.ui.screens.QuickPanel
-import dev.kuntal.cockpit.ui.screens.RadioDemoScreen
 import dev.kuntal.cockpit.ui.screens.SettingsPage
 import dev.kuntal.cockpit.ui.screens.SetupLine
 import dev.kuntal.cockpit.ui.screens.MegHooks
@@ -188,10 +183,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val screenState = rememberSaveable {
         mutableStateOf(when {
+            // overlays are shot over the Drive screen
             (DebugHooks.snapshot && DebugHooks.screen.startsWith("overlay")) || DebugHooks.screen.startsWith("drive-") -> Dest.Drive
-            DebugHooks.screen == "phone" || DebugHooks.screen == "phone-call" -> Dest.PhoneDemo
-            DebugHooks.screen == "radio" -> Dest.RadioDemo
-            DebugHooks.screen == "projection" -> Dest.Projection        // overlays are shot over the Drive screen
             boot && settings.bootSplash && !DebugHooks.snapshot -> Dest.Boot
             startOn == Dest.Maps -> Dest.Split           // as the dock does: "--es screen maps" opened the "Not built yet" page
             else -> startOn
@@ -212,7 +205,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
     var driveView by driveViewState
     val driveExtras = rememberDriveExtras(settings.sourceKey, data)
-    var demoCall by remember { mutableStateOf(if (DebugHooks.screen == "phone-call") DemoCall(PhoneDemo.RECENTS[1].contact) else null) }
     val quickState = rememberSaveable { mutableStateOf(DebugHooks.screen == "quick") }
     var quick by quickState
     val settingsPageState = rememberSaveable { mutableStateOf(startPage) }       // "Edit Home" opens Settings on its Home page
@@ -411,7 +403,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
     // Every request for a screen (dock, Home's tiles, Meg) goes through ShellNav: true only when something really opened, so Meg
     // never says "Opening Radio" on a unit that has no radio app.
-    fun open(name: String): Boolean = when (val r = ShellNav.route(name, data.demo, Dest.names(settings.carData), AppLauncher.hasPhone(ctx)) { AppLauncher.launch(ctx, it) }) {
+    fun open(name: String): Boolean = when (val r = ShellNav.route(name, Dest.names(settings.carData), AppLauncher.hasPhone(ctx)) { AppLauncher.launch(ctx, it) }) {
         is ShellNav.Route.Show -> { screen = Dest.valueOf(r.dest); true }
         is ShellNav.Route.App -> true
         is ShellNav.Route.Missing -> { notice = "No ${r.what} app found on this unit"; false }
@@ -641,7 +633,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             onLevel = { v -> vm.settings.update { it.copy(engineVolume = v) } },
                         )
                         val louder = LouderUi(settings.speedVolume, { v -> vm.settings.update { it.copy(speedVolume = v) } })
-                        SoundScreen(data.audio, volume, engine, louder) { launch("eq", "equalizer") }
+                        SoundScreen(volume, engine, louder) { launch("eq", "equalizer") }
                     }
                     Dest.Trips -> TripsScreen(
                         state, data, nowMs, java.time.ZoneId.systemDefault(), { trips -> exportTrips(trips) }, { notice = it },
@@ -649,7 +641,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         gps = if (settings.carData) GpsWait.Searching else rememberGpsWait(state),
                     )
                     Dest.Media -> {
-                        val eq = data.audio?.state?.collectAsStateWithLifecycle()
                         // YouTube Music's library and install state live in the ViewModel: asked once per session, re-checked on resume
                         // (a refused or missing service just hides the panel)
                         val library = remember { vm.musicLibrary() }
@@ -667,9 +658,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             )
                         }
                         MediaRoute(
-                            data.media, volume, eq?.value?.preset,
+                            data.media, volume,
                             onSound = { if (settings.carData) screen = Dest.Sound else launch("eq", "equalizer") },      // the unit's own, without ours
-                            onRadio = { open("radio"); Unit }.takeIf { data.demo },      // no radio app can be started yet: only the demo's radio
                             onOpenPlayer = { launch("media", "media") },
                             music = music,
                             onGrantAccess = grantMediaAccess,
@@ -706,9 +696,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         DisposableEffect(Unit) { onDispose { if (screen != Dest.Standby) settingsPage = startPage } }   // the next visit opens where it used to
                     }
                     Dest.Phone -> PhoneRoute(phone, callNow)
-                    Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
-                    Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
-                    Dest.Projection -> ProjectionDemoScreen({ launch("maps", "navigation") }) { notice = it }
                     Dest.Split -> {
                         SplitScreen(
                             splitMap.value, data.media, night = nightColours, grantAccess = grantMediaAccess,

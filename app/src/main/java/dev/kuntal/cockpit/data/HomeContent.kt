@@ -43,13 +43,10 @@ data class HomeContent(
     /** Where the Maps tile's tap starts the usual trip ([UsualTile]); null: the tap opens Maps, as always. */
     val usualGo: UsualTile.Go? = null,
 ) {
-    /**
-     * What [t] shows. A tile whose figures are still being read says "Loading" (its icon label already names it). With [demo] on, the
-     * Radio tile opens the demo radio, so it does not say that the unit has no radio app.
-     */
-    fun tile(t: HomeTile, demo: Boolean = false): Shortcut = when (t) {
+    /** What [t] shows. A tile whose figures are still being read says "Loading" (its icon label already names it). */
+    fun tile(t: HomeTile): Shortcut = when (t) {
         HomeTile.Maps -> maps
-        HomeTile.Radio -> if (demo && radio == EMPTY.radio) RADIO_DEMO else radio
+        HomeTile.Radio -> radio
         HomeTile.Climate -> climate
         else -> extra[t] ?: LOADING
     }
@@ -65,9 +62,6 @@ data class HomeContent(
             // a word, not a lone dash; one line under it, since the label over it already names the tile
             climate = Shortcut("A/C", null, "No Canbox yet", "", muted = true),
         )
-
-        /** The Radio tile with demo data on: it opens the demo radio. */
-        val RADIO_DEMO = Shortcut("FM", null, "Demo stations", "")
 
         private val LOADING = Shortcut("\u2026", null, "Loading", "")
 

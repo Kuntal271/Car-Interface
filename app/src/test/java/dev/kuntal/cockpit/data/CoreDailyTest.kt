@@ -31,15 +31,16 @@ class CoreDailyTest {
     private fun <T> assertNotNullAndGet(said: String, v: T?): T { assertNotNull("'$said' fell through to the chat model, which can claim without acting", v); return v!! }
 
     /** Where the screen effect of [said] takes the driver. */
-    private fun destination(said: String, demo: Boolean = true, phone: Boolean = false): ShellNav.Route {
+    private fun destination(said: String, phone: Boolean = false): ShellNav.Route {
         val effect = plan(said).effects.filterIsInstance<Effect.OpenScreen>().single()
-        return ShellNav.route(effect.screen, demo, dests, phone) { false }
+        return ShellNav.route(effect.screen, dests, phone) { false }
     }
 
     @Test fun `every screen Meg can name is a real place in the shell`() {
         for (key in Screens.SYNONYMS.keys) {
-            val r = ShellNav.route(key, demo = true, dests) { false }
-            assertTrue("'$key' routes to $r", r is ShellNav.Route.Show && r.dest in dests)
+            val r = ShellNav.route(key, dests, phone = true) { false }
+            if (key == "radio") assertEquals("the unit's own app, or the truth", ShellNav.Route.Missing("radio"), r)
+            else assertTrue("'$key' routes to $r", r is ShellNav.Route.Show && r.dest in dests)
         }
     }
 
@@ -80,25 +81,32 @@ class CoreDailyTest {
         assertEquals(ShellNav.Route.Show("Sound"), destination("open equalizer"))
     }
 
-    @Test fun `the phone is Cockpit's own screen where the device can call, the stand-in only where it can't`() {
-        assertEquals(ShellNav.Route.Show("Phone"), destination("open phone", demo = true, phone = true))
-        assertEquals(ShellNav.Route.Show("Phone"), destination("open phone", demo = false, phone = true))
-        assertEquals(ShellNav.Route.Show("PhoneDemo"), destination("open the dialer", demo = true))
-        assertEquals(ShellNav.Route.Missing("phone"), destination("open phone", demo = false))
+    @Test fun `the phone is Cockpit's own screen where the device can call, and nothing stands in where it can't`() {
+        assertEquals(ShellNav.Route.Show("Phone"), destination("open phone", phone = true))
+        assertEquals(ShellNav.Route.Missing("phone"), destination("open the dialer"))
     }
 
-    @Test fun `open radio on a unit with no radio app and Demo data off opens nothing and says so`() {
+    /** The owner had the invented radio, phone and projection screens removed: no name leads to one, whatever the device has. */
+    @Test fun `no way leads to a removed stand-in screen`() {
+        for (gone in listOf("RadioDemo", "PhoneDemo", "Projection", "phone-call", "radiodemo")) {
+            assertTrue(gone, dests.none { it.equals(gone, ignoreCase = true) })
+            assertEquals(gone, ShellNav.Route.Unknown, ShellNav.route(gone, dests, phone = true) { true })
+        }
+        assertEquals("a radio app that opens is used", ShellNav.Route.App("radio"), ShellNav.route("radio", dests) { true })
+    }
+
+    @Test fun `open radio on a unit with no radio app opens nothing and says so`() {
         val out = plan("open radio")
-        val r = ShellNav.route(out.effects.filterIsInstance<Effect.OpenScreen>().single().screen, demo = false, dests) { false }
+        val r = ShellNav.route(out.effects.filterIsInstance<Effect.OpenScreen>().single().screen, dests) { false }
         assertEquals(ShellNav.Route.Missing("radio"), r)
         // MegEffects then says this instead of the planned "Opening Radio." (walked on Android in ShellDailyTest)
         assertEquals("The radio didn't open on this unit; Apps on Home has everything that's here.", dev.kuntal.cockpit.voice.core.Replies(Lang.En).failed("the radio"))
     }
 
     @Test fun `open boot or open standby is not a screen anyone asks for`() {
-        assertEquals(ShellNav.Route.Unknown, ShellNav.route("boot", demo = true, dests) { false })
-        assertEquals(ShellNav.Route.Unknown, ShellNav.route("standby", demo = true, dests) { false })
-        assertEquals(ShellNav.Route.Unknown, ShellNav.route("nonsense", demo = true, dests) { false })
+        assertEquals(ShellNav.Route.Unknown, ShellNav.route("boot", dests) { false })
+        assertEquals(ShellNav.Route.Unknown, ShellNav.route("standby", dests) { false })
+        assertEquals(ShellNav.Route.Unknown, ShellNav.route("nonsense", dests) { false })
     }
 
     @Test fun `volume 15 on the phone's 15 step scale says the number the bar shows`() {

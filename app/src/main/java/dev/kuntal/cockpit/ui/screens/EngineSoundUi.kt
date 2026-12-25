@@ -42,26 +42,6 @@ private fun levelDrag(e: EngineSoundUi): (Float) -> Unit {
     }
 }
 
-/** Chip widths for the compact card (Off, Sport 4, V8, Rally): measured to fit 305 px with 8 px gaps. */
-private val COMPACT_W = intArrayOf(60, 92, 54, 74)
-
-/** The compact card next to Volume (345 x 150 at 369, 626) when the equaliser takes the rest of the screen. */
-@Composable
-fun EngineSoundCompact(e: EngineSoundUi, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize()) {
-    val p = LocalPalette.current
-    Box(Modifier.at(369, 626).size(345.dp, 150.dp).card())
-    IconLabelAt(393, 643, Ic.Gauge, "Engine sound")
-    TxtR("Level ${e.level}", 19, 26, p.dim, right = 690, y = 645, w = 120)
-    var x = 389
-    EngineStyle.entries.forEachIndexed { i, s ->
-        val w = COMPACT_W.getOrElse(i) { 74 }
-        OptionChip(x, 682, w, s.label, null, s == e.style, { e.onStyle(s) }, h = 40)
-        x += w + 8
-    }
-    // 44 high to touch: as much as the card leaves under the chips without the two touch areas overlapping
-    SegSlider(393, 748, 297, 12, 20, frac = { e.level / EngineSoundLevel.MAX.toFloat() }, hit = 44, onFrac = levelDrag(e))
-}
-
 /** The full-width card under the "Sound is set on the unit" panel (1120 x 160 at 24, 616). */
 @Composable
 fun EngineSoundWide(e: EngineSoundUi, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize()) {

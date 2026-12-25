@@ -216,7 +216,7 @@ each, so all eight can run at once; 32 and 33 both touch the map and merge in th
 
 ### What I would remove
 
-**The invented stand-in screens in the demo:** the radio, the phone and the projection screen, and the pretend equaliser, balance, fader and subwoofer. They
+**Done, 25 December 2026 (the owner said yes). The invented stand-in screens in the demo:** the radio, the phone and the projection screen, and the pretend equaliser, balance, fader and subwoofer. They
 show made-up stations, calls and links, and move sliders that change no sound. That was useful before there was a real app. Now the owner tests
 real features next to fakes on the S24 and has to know which is which. Keep the engine sound, the volume and "Louder with speed", which are real. It takes
 about 45 minutes (design), and `ScreenGate`-style tests should prove that no way leads to a removed screen. With item 34, the separate start-up

@@ -393,7 +393,7 @@ class InvariantStormTest {
         const val DOCK_LEFT = 1168f
         const val MEG_TOP = 560f
         val NO_DOCK = setOf(Dest.Boot.name, Dest.Standby.name, Dest.Parking.name)
-        val CAR_ONLY = setOf(Dest.Drive, Dest.Car, Dest.Parking, Dest.Sound, Dest.PhoneDemo, Dest.RadioDemo, Dest.Projection).map { it.name }
+        val CAR_ONLY = setOf(Dest.Drive, Dest.Car, Dest.Parking, Dest.Sound).map { it.name }
         val RECORDS = listOf("trips.tsv", "fuel.tsv", "service.tsv", "trip-open.txt")
         /** Settings and Home's layout by voice: the Settings pages and Home are compared with the store after each. */
         val VOICE_SETTINGS = dev.kuntal.cockpit.voice.core.PrefTable.ALL.filterNot { it.key == "voice" }

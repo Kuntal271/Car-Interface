@@ -130,7 +130,7 @@ internal class LiveShell(
         set(on) { if (on) shell.sleep() else { shell.wake(); shell.screen = shell.returnTo } }
     override val onHome get() = shell.screen == Dest.Home
     override fun showing(key: String) =
-        ShellNav.route(key, parts.data().demo, Dest.names(parts.carData)) { false } == ShellNav.Route.Show(shell.screen.name)
+        ShellNav.route(key, Dest.names(parts.carData), phone = true) { false } == ShellNav.Route.Show(shell.screen.name)
     override val onSplit get() = shell.screen == Dest.Split
     override val card get() = parts.overlay.shown.value.lastOrNull { it.lane != Lane.Toast }
     override fun dismiss(card: Overlay) = parts.overlay.dismiss(card)

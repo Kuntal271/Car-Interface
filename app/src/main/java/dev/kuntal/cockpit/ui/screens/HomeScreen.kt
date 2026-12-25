@@ -177,10 +177,9 @@ private fun PlainHome(
             MediaCard(m, openMedia, onPrev, onPlayPause, onNext, allowMedia = { onAction(HomeAction.AllowMedia) }.takeIf { content.mediaAccess })
 
             // the three tiles, the five shortcuts and the two readings are the owner's choice (Settings > Home)
-            val demo = st.demoData
             home.tiles.forEachIndexed { i, t ->
-                val tapped = Modifier.tileTap(t, content, onAction) { if (t == HomeTile.SideBySide) pair() else onAction(HomeParts.tileAction(t, demo)) }
-                ShortcutTile(TILE_X[i], HomeParts.tileIcon(t), HomeParts.tileLabel(t), content.tile(t, demo), modifier = tapped)
+                val tapped = Modifier.tileTap(t, content, onAction) { if (t == HomeTile.SideBySide) pair() else onAction(HomeParts.tileAction(t)) }
+                ShortcutTile(TILE_X[i], HomeParts.tileIcon(t), HomeParts.tileLabel(t), content.tile(t), modifier = tapped)
             }
 
             // the whole 42 px gap between the tiles and the shortcuts, 200 wide: a 56 px target would reach into the shortcut below

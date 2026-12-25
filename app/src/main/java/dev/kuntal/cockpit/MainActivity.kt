@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
     private val homePresses = mutableIntStateOf(0)         // bumped when HOME is pressed while we are already running (singleTask delivers it here)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(SavedState.mine(savedInstanceState))
         lifecycle.addObserver(micBack)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()            // now, not only at the first window focus: the bars were drawn over the boot splash until then
@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
         DebugHooks.replayFile = dev.replay?.let { java.io.File(java.io.File(filesDir, SessionRecorder.DIR), it) }
         DebugHooks.pinMode = dev.perfMode?.let { n -> PerfMode.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } }
         DebugHooks.pinMode?.let { Perf.publish(Perf.summary.value, it) }
-        // The screen fixtures it selects ("phone-call", "quick"...) show made-up content: debuggable builds only. A release build takes
+        // The screen fixtures it selects ("overlay7", "quick"...) show made-up content: debuggable builds only. A release build takes
         // only real screen names (below).
         DebugHooks.screen = if (debuggable) nav.screen.orEmpty() else ""
         meter = FrameMeter(window, log = DebugHooks.perf)
@@ -206,13 +206,14 @@ internal object MapAsks {
 }
 
 /**
- * The process's Application. Its only job is to install [CrashRecord] before anything else runs: Meg's service can start the
+ * The process's Application. It installs [CrashRecord] before anything else runs (and has [SavedState] marked): Meg's service can start the
  * process without the activity (Android restarts a sticky service on its own), and a crash there was lost with the process.
  */
 class CockpitApplication : android.app.Application() {
     override fun onCreate() {
         super.onCreate()
         CrashRecord.install(java.io.File(filesDir, CrashRecord.FILE))
+        registerActivityLifecycleCallbacks(SavedState)
     }
 
     /** Short of memory: the process may be killed next, so the trip in progress is written now (ADR-0008 part 4). */

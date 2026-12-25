@@ -1401,31 +1401,6 @@ class MegDailyTest {
         assertEquals("chosen by voice", 1, after("skandagiri"))
     }
 
-    // ---- a call while Google Maps may be guiding ----------------------------------------------------------------------------------
-
-    /** The morning's route was handed over and its end never seen; in the evening a call leaves the phone's call screen, with End. */
-    @Test fun aRouteHandedOverLongAgoDoesNotPutGoogleMapsOverTheCallScreen() {
-        fun mapOverTheCall(sight: dev.kuntal.cockpit.voice.core.MapsSight): Boolean {
-            CallDesk.resetForTest()
-            host = Host(map = null, shown = "home").also { it.sight = sight }; meg.host = host
-            say("navigate to Indiranagar"); over()
-            h.inFront = false; mayComeBack(true)
-            idle(10 * 60 * 60_000L)
-            say("open youtube"); over()
-            val before = calls.size
-            say("call mom"); over()
-            assertEquals("control: it rang", before + 1, calls.size)
-            val now = android.os.SystemClock.elapsedRealtime()
-            val up = dev.kuntal.cockpit.data.CallPhase.Active
-            CallDesk.map.due(now, up, front = false)
-            return CallDesk.map.due(now + dev.kuntal.cockpit.data.CallTrack.SETTLE_MS, up, front = false).also { CallDesk.resetForTest() }
-        }
-        assertFalse("its notification cannot be read", mapOverTheCall(dev.kuntal.cockpit.voice.core.MapsSight.NoAccess))
-        assertFalse("nothing guides", mapOverTheCall(dev.kuntal.cockpit.voice.core.MapsSight.Idle()))
-        val live = dev.kuntal.cockpit.voice.core.MapsSight.Live(dev.kuntal.cockpit.data.NavGuide("Turn left"))
-        assertTrue("control: it guides now", mapOverTheCall(live))
-    }
-
     private class Sighted(val base: Host) : MegHost by base {
         var sight: dev.kuntal.cockpit.voice.core.MapsSight = dev.kuntal.cockpit.voice.core.MapsSight.Idle()
         override val mapsSight get() = sight

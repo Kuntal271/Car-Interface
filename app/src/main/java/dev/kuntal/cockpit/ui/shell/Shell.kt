@@ -51,8 +51,7 @@ enum class Dest(val label: String, val icon: Ic, val dock: Boolean = true) {
     Phone("Phone", Ic.Phone), Maps("Maps", Ic.Nav), Apps("Apps", Ic.Grid), Settings("Settings", Ic.Sliders),
     // screens without a dock slot of their own (reached from Home, Drive, Car, Media and Settings)
     Trips("Trips", Ic.Route, dock = false), Parking("Parking", Ic.Park, dock = false), Diagnostics("Diagnostics", Ic.Pulse, dock = false),
-    Sound("Sound", Ic.Eq, dock = false), PhoneDemo("Phone", Ic.Phone, dock = false), RadioDemo("Radio", Ic.Radio, dock = false),
-    Projection("Projection", Ic.Cast, dock = false), Split("Maps & music", Ic.Split, dock = false),
+    Sound("Sound", Ic.Eq, dock = false), Split("Maps & music", Ic.Split, dock = false),
     // full-screen states with no status bar or dock
     Boot("Boot", Ic.Power, dock = false), Standby("Standby", Ic.Moon, dock = false),
     ;
@@ -61,8 +60,8 @@ enum class Dest(val label: String, val icon: Ic, val dock: Boolean = true) {
         /** The dock from top to bottom. Without [car] data (Cockpit Lite) Trips takes the place of the gauges and the car. */
         fun dock(car: Boolean): List<Dest> = if (car) entries.filter { it.dock } else listOf(Home, Media, Phone, Maps, Trips, Apps, Settings)
 
-        /** Screens that only the car's readings or the Canbox could fill, or that stand in with invented ones. */
-        private val CAR_ONLY = setOf(Drive, Car, Parking, Sound, PhoneDemo, RadioDemo, Projection)
+        /** Screens that only the car's readings or the Canbox could fill. */
+        private val CAR_ONLY = setOf(Drive, Car, Parking, Sound)
 
         /** The screens this build has, for the dock, Home and Meg ("open the drive screen"). */
         fun names(car: Boolean): List<String> = (if (car) entries else entries - CAR_ONLY).map { it.name }
@@ -71,14 +70,12 @@ enum class Dest(val label: String, val icon: Ic, val dock: Boolean = true) {
 
 /**
  * Which dock slot lights up for a screen. Trips, Diagnostics and Sound are opened from Home's tiles, so Home stays lit (lighting Apps or
- * Media pointed at a dock slot that does not lead there). Radio is one of Media's own tabs.
+ * Media pointed at a dock slot that does not lead there).
  */
 fun Dest.dockSlot(car: Boolean = true): Dest? = when (this) {
     Dest.Trips -> if (car) Dest.Home else Dest.Trips          // Cockpit Lite has it in the dock
     Dest.Diagnostics, Dest.Sound -> Dest.Home
-    Dest.RadioDemo -> Dest.Media
-    Dest.PhoneDemo -> Dest.Phone
-    Dest.Projection, Dest.Split -> Dest.Maps
+    Dest.Split -> Dest.Maps
     else -> if (dock) this else null
 }
 

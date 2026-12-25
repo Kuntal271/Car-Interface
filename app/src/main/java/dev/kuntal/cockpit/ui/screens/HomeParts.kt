@@ -24,14 +24,13 @@ object HomeParts {
     fun tileLabel(t: HomeTile): String = t.label           // the value line says "FM": "Radio · FM" above it said it twice
 
     /**
-     * Maps goes where the dock's Maps goes. Radio takes the same path as Media > Radio and Meg's "radio": the demo radio with [demo]
-     * data on, else the unit's radio app.
+     * Maps goes where the dock's Maps goes.
      */
-    fun tileAction(t: HomeTile, demo: Boolean): HomeAction = when (t) {
+    fun tileAction(t: HomeTile): HomeAction = when (t) {
         HomeTile.Maps -> HomeAction.Go(Dest.Maps)
         // no radio app can be started on a real unit yet (AppLauncher knows no radio package): the tile says so and its tap offers
         // Settings > Home to put something else there, instead of a refusal
-        HomeTile.Radio -> if (demo) HomeAction.Go(Dest.RadioDemo) else HomeAction.Edit
+        HomeTile.Radio -> HomeAction.Edit
         HomeTile.Climate -> HomeAction.Go(Dest.Car)
         HomeTile.Service -> HomeAction.Go(Dest.Diagnostics)
         HomeTile.Mileage, HomeTile.LastTrip, HomeTile.DriveScore -> HomeAction.Go(Dest.Trips)
