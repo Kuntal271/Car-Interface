@@ -546,7 +546,10 @@ private fun Chart(trip: TripRecord, u: SpeedUnit, zone: ZoneId) {
         }
     }
     val cf = LocalSettings.current.clock
-    if (t.points.size < 2) Txt("Too short to chart", 19, 23, p.dim, Modifier.at(CX0.toInt(), 455).width(CW.toInt().dp), align = TextAlign.Center)
+    // an old trip kept as a record alone says so (night C9, C26)
+    val charts = dev.kuntal.cockpit.data.TripCharts
+    val noChart = if (charts.dropped(t)) "Chart kept for the last ${charts.KEPT} drives" else "Too short to chart"
+    if (t.points.size < 2) Txt(noChart, 19, 23, p.dim, Modifier.at(CX0.toInt(), 455).width(CW.toInt().dp), align = TextAlign.Center)
     val durMin = t.durationSec / 60.0
     val step = (Math.ceil(durMin / 4.0 / 6.0) * 6).coerceAtLeast(6.0)
     var m = 0.0
