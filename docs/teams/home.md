@@ -360,6 +360,29 @@ same sunset. Lights, Always and Never do not depend on the place (`NightPlaceTes
   stretched time with "from your drives" and the arrival, never "traffic". The seam for maps is `DriveTimeBook.finished(GuidedDrive)`.
 - Not done: there is no "learned data" wipe in Settings yet for this to join. `DriveTimeBook.wipe()` is there for it.
 
+## One good start (third round)
+
+- **What the driver gets**: on the day's first drive (the day ends at 04:00, as for usual trips), Meg says one warm sentence as her
+  caption on Home: no microphone, no card, no notification. At most one fact Cockpit already knows comes after it, the first that
+  applies: something due by date within 7 days (papers or a service), fuel under 12 %, rain on the usual route, the usual trip to
+  Home or Work with its learned time ("You usually leave for work around 8:20."). Otherwise it is just the greeting. It is in English or
+  Hinglish, as the driver last spoke to her (kept through a restart; Hindi heard is answered in Hinglish). There are 10 lines per time of day per language:
+  8 for any time and 2 for its band (16 lines each language in all). Ids are kept with their day, so no line comes twice in 7 days.
+- **When she keeps quiet**: Settings > Meg > "Good start" off (on by default); not the first drive; music playing; a call, an alert
+  or Meg already talking (`canAnnounce`); our route or Google's guidance; reverse (the Canbox's bit); not on Home; the driver has
+  touched the screen since Cockpit came up (they are busy with it, and the caption takes the bottom band's taps); before the start-up
+  car alerts had their turn (10 s after start). Not said within 60 s of the start: dropped for the day, never queued.
+- **Never both with the service reminder**: with spoken alerts on, the start-up reminder (AlertTicker.service) owns service and papers
+  and the greeting never names them; with them off, the greeting may.
+- **Privacy**: nothing new leaves the unit, and the line is built on the unit. No place but Home and Work is ever named (a routine
+  to "Priya's place" gives no fact). The demo app says it too (simulated engine).
+- **Code**: `data/GoodStart.kt` is pure, with the clock passed in (`GoodStart`, `StartFacts`, `DriverLang`). `GoodStartWatch.kt`
+  ticks from CockpitCore. Tests: `data/GoodStartTest` (19, including every silent case), `GoodStartWatchTest` (11), and
+  `daily/DailyGoodStartTest` (3, the real app on the demo: the caption on Home, not over Settings, not after a touch).
+- **Not done**: there is no weather source on the unit, so "rain on the usual route" is always false (the seam is
+  `Facts.rainOnRoute`). The usual-trip fact can come a few seconds before the "Usual trips" offer for the same trip: the offer asks,
+  the greeting only tells. Unverified in the car: the TTS of the Hinglish lines, and the 60 s window against a real boot time.
+
 ## What is still weak
 
 - Meg's panel over other apps and the run overlay are tested in Robolectric only: background mic, touch pass-through on the S24
@@ -383,7 +406,9 @@ same sunset. Lights, Always and Never do not depend on the place (`NightPlaceTes
   (Night toggle and its notice, Edit Home, `bannerUp`, `dockShown`), notices posted to `OverlayBus`, `SafetyLayer` after MegLayer,
   the late BackHandler (Meg / quick panel / card), `key(settingsPage)` around SettingsScreen, the dash cam id. Merges with the
   integration kept its `home()` / `wake()`, standby speed hold and lazy split map.
-- `data/Settings.kt`: one line, `home = home.normalised()` in `sanitized()`.
+- `data/Settings.kt`: one line, `home = home.normalised()` in `sanitized()`; `goodStart` (field, map key "goodStart").
+- One good start: `CockpitViewModel.kt` starts GoodStartWatch and keeps `reversing` from the Canbox flow; `CockpitApp.kt` sets
+  `GoodStartWatch.onHome` and `touchedAt`; `voice/android/MegController.kt` one line, `DriverLang.heard(spoken)`.
 - Test files outside our own: `HomeBreakTest` night test reworded to the new behaviour; `ShellBreakR2Test` setup updated for the
   notice lane and Parking's new copy; `StandbyWakeTest` resets the shared settings and Meg after itself.
 

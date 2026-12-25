@@ -165,6 +165,14 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     }
     private val watching = watch.start(scope)
 
+    /** The car is in reverse, as the Canbox last read it: no hello then ("One good start"). */
+    @Volatile var reversing = false
+    // "One good start": Meg's one hello on the day's first drive, as a caption (GoodStartWatch)
+    init {
+        GoodStartWatch.of(app, { hub.states.replayCache.lastOrNull() }, { settings.flow.value }, { dataFor(settings.flow.value) }, { odoKm }, { reversing })
+            .start(scope)
+    }
+
     // Each fix that comes while the car drives (the map open, or Lite's GPS): the last one is where it was left (qa-drive 25, 26)
     private val driving = scope.launch {
         LocationFeed.of(app).fix.collect { f ->
@@ -273,7 +281,7 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
     val canbox: StateFlow<CanboxState?> =
         if (core == null) MutableStateFlow(SnapshotFixtures.canboxFor(DebugHooks.screen))
         else data.flatMapLatest { d -> flow<CanboxState?> { emit(null); d.canbox?.states()?.collect { emit(it) } } }     // null first: a stale mock never outlives "Demo data: off"
-            .onEach { c -> c?.odometerKm?.let { core.odoKm = it } }
+            .onEach { c -> c?.odometerKm?.let { core.odoKm = it }; core.reversing = c?.reverse == true }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val radar: StateFlow<Radar?> =

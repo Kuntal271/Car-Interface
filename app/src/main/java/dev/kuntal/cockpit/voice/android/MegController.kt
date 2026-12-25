@@ -418,6 +418,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             val c = knows.plan(lang); plan = { Compound.then(Planner.answer(q, text, c), rest, c) }
         } else {
             val spoken = LocalGrammar.detectLang(text)              // once: it normalises the whole text
+            dev.kuntal.cockpit.data.DriverLang.heard(spoken)       // her first words tomorrow, in the driver's language (GoodStart)
             val canChat = chat && life.brain.hasKey
             val read = LocalGrammar.parse(text, spoken)?.let { MusicSearch.onMedia(it, text, host?.onMedia == true) }
             val parsed = read.takeUnless { forChat(it?.command, text, answeringChat, canChat) }
