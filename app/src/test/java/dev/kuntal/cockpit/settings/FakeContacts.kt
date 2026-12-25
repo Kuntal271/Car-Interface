@@ -22,6 +22,7 @@ class FakeContacts : ContentProvider() {
             c.addRow(cols.map { col ->
                 when (col) {
                     Phone.CONTACT_ID -> row[0].toLong(); Phone.DISPLAY_NAME -> row[1]; Phone.NUMBER -> row[2]; Phone.TYPE -> row[3].toInt()
+                    Phone.LOOKUP_KEY -> row.getOrNull(4)             // a test's own rows may have one; the recorded book has none
                     else -> null
                 }
             })

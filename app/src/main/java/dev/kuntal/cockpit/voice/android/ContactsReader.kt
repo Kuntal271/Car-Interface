@@ -9,6 +9,8 @@ import android.provider.ContactsContract.CommonDataKinds.Phone
 import dev.kuntal.cockpit.voice.core.Contact
 import dev.kuntal.cockpit.voice.core.NumberType
 import dev.kuntal.cockpit.voice.core.PhoneNumber
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The phone book the head unit holds: contacts synced from the paired phone over Bluetooth (PBAP) land in ContactsContract on most
@@ -20,32 +22,35 @@ import dev.kuntal.cockpit.voice.core.PhoneNumber
  */
 object ContactsReader {
     private val lock = Any()
-    // Both guarded by [lock]. [version] bumps on every change: a read that a change overtook is returned but not kept.
+    // Guarded by [lock]. [version] bumps on every change: a read that a change overtook is returned but not kept.
     private var cached: List<Contact>? = null
-    private var version = 0
+    private val version = MutableStateFlow(0)
     private var watching = false
+
+    /** Moves on when the phone book changes (many times in a Bluetooth sync), for a screen that shows a contact's name. */
+    val changes: StateFlow<Int> = version
 
     fun granted(ctx: Context) = ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
     /** Off the main thread only. */
     fun read(ctx: Context): List<Contact> {
         if (!granted(ctx)) return emptyList()
-        val v = synchronized(lock) { cached?.let { return it }; watch(ctx); version }
-        return load(ctx).also { fresh -> synchronized(lock) { if (version == v) cached = fresh } }
+        val v = synchronized(lock) { cached?.let { return it }; watch(ctx); version.value }
+        return load(ctx).also { fresh -> synchronized(lock) { if (version.value == v) cached = fresh } }
     }
 
     /**
      * Drops what is kept and watched. Tests: each one runs with a fresh application (its own ContentResolver), and a phone book kept
      * from the test before would answer for a different book.
      */
-    internal fun forget() = synchronized(lock) { version++; cached = null; watching = false }
+    internal fun forget() = synchronized(lock) { version.value++; cached = null; watching = false }
 
     /** Under [lock]. Registered on the first read, not at start: nothing watches the phone book until Meg is asked to call someone. */
     private fun watch(ctx: Context) {
         if (watching) return
         // No handler: onChange runs on a binder thread, and only clears the cache, so it needs none.
         val observer = object : ContentObserver(null) {
-            override fun onChange(selfChange: Boolean) { synchronized(lock) { version++; cached = null } }
+            override fun onChange(selfChange: Boolean) { synchronized(lock) { version.value++; cached = null } }
         }
         ctx.applicationContext.contentResolver.registerContentObserver(ContactsContract.Contacts.CONTENT_URI, true, observer)
         watching = true
@@ -54,9 +59,11 @@ object ContactsReader {
     private fun load(ctx: Context): List<Contact> {
         val byId = LinkedHashMap<Long, Pair<String, MutableList<PhoneNumber>>>()
         val starred = mutableSetOf<Long>()
+        val keys = mutableMapOf<Long, String>()
         runCatching {
-            val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER, Phone.TYPE, Phone.CONTACT_ID, Phone.STARRED)
+            val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER, Phone.TYPE, Phone.CONTACT_ID, Phone.STARRED, Phone.LOOKUP_KEY)
             ctx.contentResolver.query(Phone.CONTENT_URI, columns, null, null, Phone.DISPLAY_NAME)?.use { c ->
+                val keyAt = c.getColumnIndex(Phone.LOOKUP_KEY)
                 while (c.moveToNext()) {
                     val name = c.getString(0)?.trim().orEmpty()
                     val number = c.getString(1)?.trim().orEmpty()
@@ -68,12 +75,13 @@ object ContactsReader {
                         else -> NumberType.Other
                     }
                     if (c.getInt(COL_STARRED) != 0) starred += c.getLong(COL_ID)
+                    if (keyAt >= 0) c.getString(keyAt)?.let { keys[c.getLong(COL_ID)] = it }
                     val list = byId.getOrPut(c.getLong(COL_ID)) { name to mutableListOf() }.second
                     if (list.none { it.number.filter(Char::isDigit) == number.filter(Char::isDigit) }) list += PhoneNumber(number, type)
                 }
             }
         }
-        return byId.map { (id, entry) -> Contact(entry.first, entry.second, id, id in starred) }
+        return byId.map { (id, entry) -> Contact(entry.first, entry.second, id, id in starred, keys[id]) }
     }
 
     private const val COL_ID = 3
