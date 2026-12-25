@@ -27,4 +27,11 @@ class UnfinishedTest {
             "forget that", "call Mom", "tell me a joke", "how's the car", "take me home", "stop navigation", "", "   ", "Phoenix chalo",
         ).forEach { assertFalse(it, Unfinished.isUnfinished(it)) }
     }
+
+    /** The "on" and "aur" that end a command, not a sentence that goes on. */
+    @Test fun aSwitchSaidWithOnLastIsFinished() {
+        listOf("turn bluetooth on", "wifi on", "turn the sound on", "night mode on", "shuffle on", "screen control on", "turn traffic on",
+            "turn the music on", "kitna time aur").forEach { assertFalse(it, Unfinished.isUnfinished(it)) }
+        listOf("play music on", "navigate to indiranagar on", "call mom on", "gaana aur").forEach { assertTrue(it, Unfinished.isUnfinished(it)) }
+    }
 }

@@ -58,9 +58,29 @@ object ClosePhrases {
         // "shape off you chalao" (a recogniser's "of"): a song played, not an app closed
         if (!sure && (w.none { it in MAYBE } || PLAYED.containsMatchIn(glued))) return null
         val what = w.filter { it !in CLOSE && it !in MAYBE && it !in BESIDE && it !in OUT }
-        return if (what.isEmpty()) bare(w) else both(what, sure) ?: of(what, exact = !sure)
+        return if (letBe(w, what)) calledOff(w)
+            else if (NEAR_BY.containsMatchIn(glued)) null else target(w, what, sure)
     }
 
+    private fun target(w: List<String>, what: List<String>, sure: Boolean): MegCommand? =
+        if (what.isEmpty()) bare(w) else both(what, sure) ?: of(what, exact = !sure)
+
+    /**
+     * "Leave it", "that's it bas", "it's finished", "this is the end": things people say, and no app, screen or page in them to close.
+     * The first two call her off ([LET_BE]); the others are about something else.
+     */
+    private fun letBe(w: List<String>, what: List<String>): Boolean =
+        what.isNotEmpty() && what.all { it in POINTING } && w.none { it in APP } && w.filter { it in CLOSE }.let { c -> c.isNotEmpty() && c.all { it in SOFT } }
+
+    private fun calledOff(w: List<String>): MegCommand? = if (w.any { it in LET_BE }) MegCommand.Cancel else null
+
+    private val LET_BE = WordRule.words("leave bas")
+    private val SOFT = LET_BE + WordRule.words("finished end")
+    private val APP = WordRule.words("app application window")
+    /** "It", "that", "everything", and what stands around them. */
+    private val POINTING = EVERY + WordRule.words("it this that yeh ye is isko ise isse usko one open them kuch i s hai")
+    /** "It's close", "is it close": how far a place is. */
+    private val NEAR_BY = Regex("(?:^| )(?:it s|it is|is it) close$")
     private val PLAYED = Regex(" (?:chalao|chala do|bajao|baja do|lagao|laga do|sunao|suna do)$")
     private val GOING = WordRule.words("get come aao niklo nikalo nikal jao")
     private val SPLIT_NAMES = Regex("\\b(whats|you|face|insta|spot|net) (app|tube|book|gram|ify|flix)\\b")

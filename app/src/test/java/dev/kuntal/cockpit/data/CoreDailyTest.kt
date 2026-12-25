@@ -107,6 +107,15 @@ class CoreDailyTest {
         assertEquals("Volume 15.", out.says)
     }
 
+    @Test fun `volume 50 is half on any scale, not full blast`() {
+        for ((max, half) in listOf(15 to 7, 30 to 15)) {
+            val out = plan("volume 50", max = max)
+            assertEquals(listOf(Effect.SetVolume(half)), out.effects)
+            assertEquals("Volume $half.", out.says)
+        }
+        assertEquals("just above the scale is quiet, never silent", listOf(Effect.SetVolume(1)), plan("volume 6", max = 5).effects)
+    }
+
     @Test fun `volume 100 on a 15 step phone sets the top and says 15, not 100`() {
         val out = plan("volume 100", max = 15)
         assertEquals(listOf(Effect.SetVolume(15)), out.effects)

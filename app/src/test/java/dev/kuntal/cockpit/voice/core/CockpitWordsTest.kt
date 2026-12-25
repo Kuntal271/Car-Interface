@@ -32,4 +32,15 @@ class CockpitWordsTest {
         // a song called "Bandh Aankhein" plays or goes to the chat, never closes anything
         assertFalse(cmd("bandh aankhein sunao") is MegCommand.Close)
     }
+
+    /** Things people say to each other, or to call her off: Google Maps went off the screen for them. */
+    @Test fun leaveItClosesNothing() {
+        for (s in listOf("leave it", "just leave it", "leave it yaar", "leave that", "that's it bas", "leave everything"))
+            assertEquals(s, MegCommand.Cancel, cmd(s))
+        for (s in listOf("it's finished", "it's close", "is it close", "this is the end", "all finished", "everything is finished"))
+            assertFalse("$s: ${cmd(s)}", cmd(s) is MegCommand.Close || cmd(s) == MegCommand.Cancel)
+        for (s in listOf("leave this app", "end this app", "close it", "yeh band karo", "leave this screen", "bas yeh band karo"))
+            assertEquals(s, MegCommand.Close(CloseWhat.This), cmd(s))
+        assertEquals(MegCommand.Close(CloseWhat.Everything), cmd("close everything"))
+    }
 }

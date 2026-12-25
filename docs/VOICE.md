@@ -526,7 +526,7 @@ keeps Claude's tool choice accurate and the cached prefix small.
 | `media_mode` | `shuffle` on/off, `repeat` cycle | "shuffle on" | shuffle/repeat (real players: Meg says it is not supported, as the screen does) |
 | `media_source` | `kind`: bluetooth, usb, radio, streaming (`MediaKind`) | "switch to radio" | `setKind` |
 | `now_playing` | | "what's playing?" | read |
-| `volume` | `level` 0–max, `step` ±n, `mute` on/off/toggle | "volume 12", "volume max", "louder", "mute", "unmute" (back to the level before the mute) | `SystemVolume` |
+| `volume` | `level` 0–max, `step` ±n, `mute` on/off/toggle | "volume 12", "volume 50" (above the unit's scale: percent), "volume max", "louder", "mute", "unmute" (back to the level before the mute) | `SystemVolume` |
 | `equaliser` | `preset`: flat, bass, punch, vocal; or `band` (60 Hz..8 kHz) + `db` −12..12 | "bass preset", "more treble" | `applyPreset`, `setBand` |
 | `sound_balance` | `balance` −10..10, `fader` −10..10, `subwoofer_db` −10..10 | "fade to the front", "more sub" | balance, fader, subwoofer |
 | `sound_switch` | `loudness`, `speed_volume`: on/off | "loudness on" | loudness, speed volume |

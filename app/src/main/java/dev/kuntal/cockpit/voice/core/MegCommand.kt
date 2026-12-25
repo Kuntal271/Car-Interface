@@ -28,7 +28,7 @@ sealed interface MediaCtl {
 sealed interface MegCommand {
     /** [screen] is a [Screens] key: home, drive, car, media, phone, maps, apps, settings, trips, parking, diagnostics, sound, radio. */
     data class OpenScreen(val screen: String) : MegCommand
-    /** An absolute [level] (0..30, clamped by the device; [MAX] is the top of the unit's scale), or a relative [step] when [level] is null. */
+    /** An absolute [level] (on the unit's own scale, or percent when above it; [MAX] is its top), or a relative [step] when [level] is null. */
     data class Volume(val level: Int? = null, val step: Int = 0) : MegCommand {
         companion object {
             const val MAX = Int.MAX_VALUE
@@ -38,10 +38,11 @@ sealed interface MegCommand {
             private const val HUNDRED = 100
             /** [p] percent of the unit's own scale, worked out by the planner as [HALF] is. */
             fun percent(p: Int): Int = PERCENT + p.coerceIn(0, HUNDRED)
-            /** [level] on a scale that ends at [max]. */
+            /** [level] on a scale that ends at [max]; a number above it, up to 100, is meant as percent: "volume 50" is half, not the top. */
             fun onScale(level: Int, max: Int): Int = when (level) {
                 HALF -> max / 2
                 in PERCENT..PERCENT + HUNDRED -> max * (level - PERCENT) / HUNDRED
+                in max + 1..HUNDRED -> (max * level / HUNDRED).coerceAtLeast(minOf(1, max))
                 else -> level.coerceIn(0, max)
             }
         }

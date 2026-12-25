@@ -39,7 +39,8 @@ internal object PrefRules {
 
     /** What [said] asks of [e]'s setting, if every word is accounted for; null when it is not this setting, or not clearly. */
     private fun hit(e: Entry, said: Set<String>): Hit? {
-        val name = e.names.filter { said.containsAll(it) }.maxByOrNull { it.size }.orEmpty()
+        // "start the music" plays; only "music AT the start" is the setting's name, though both hold the same words that say something
+        val name = e.names.filter { said.containsAll(it) && (it != MUSIC_START || "at" in said) }.maxByOrNull { it.size }.orEmpty()
         val rest = said - name
         val picks = e.options.mapNotNull { (o, phrases) -> phrases.filter { rest.containsAll(it) }.maxByOrNull { it.size }?.let { o to it } }
         val top = picks.maxOfOrNull { it.second.size }
@@ -94,6 +95,7 @@ internal object PrefRules {
     /** The words of [phrase] that say something: "in miles" is "miles", "phone s own" is "phone own" as [PrefSaid] hears it. */
     private fun content(phrase: String): Set<String> = phrase.split(' ').filter { it.isNotEmpty() && it != "s" && it !in JOIN }.toSet()
 
+    private val MUSIC_START = setOf("music", "start")
     private val JOIN = WordRule.words("the a an in to at as of on for with over ko ka ki ke pe par mein me se")
     private val NOT_ALONE = WordRule.words("bar km mile c f sim demo")
     private val NEG = WordRule.words("chup dont don never not mat nahi nahin no")

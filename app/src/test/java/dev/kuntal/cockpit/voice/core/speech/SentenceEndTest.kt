@@ -86,4 +86,19 @@ class SentenceEndTest {
             }
         }
     }
+
+    /** "Hey Meg, can you ... play Arijit Singh": the grammar drops "can you", which left the same nothing as the silence before it. */
+    @Test fun aPoliteOpeningIsNotTheWholeSentence() {
+        for (s in listOf("Can you", "Please", "Umm", "So", "I want to")) {
+            assertTrue(s, hear(Heard(s, 2_250, 2_300), startMs = 1_500).last() is Next.At)
+            assertTrue("$s, after a silence", hear(Heard("", 0, 2_400), Heard(s, 2_950, 3_000), startMs = 1_600).last() is Next.At)
+            assertEquals("$s and nothing more", Next.Done(s), hear(Heard(s, 2_250, 2_300), Heard(s, 2_250, 4_500), startMs = 1_500).last())
+        }
+        val all = "Can you play Arijit Singh"
+        val r = hear(Heard("Can you", 2_250, 2_300), Heard(all, 3_600, 3_700), Heard(all, 3_600, 5_100), startMs = 1_500)
+        assertTrue(r[1] is Next.At)
+        assertEquals(Next.Done(all), r[2])
+    }
+
+    @Test fun aSwitchSaidWithOnLastIsWhole() = assertEquals(SentenceEnd.WHOLE_MS, SentenceEnd.waitMs("wifi on"))
 }

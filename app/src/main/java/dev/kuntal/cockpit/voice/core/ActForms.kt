@@ -39,7 +39,7 @@ object ActForms {
         ActForm("seek", "forward <n> seconds | back <n> seconds", "forward 30 seconds"),
         ActForm("shuffle", "shuffle on | shuffle off", "shuffle on"),
         ActForm("like", "like this song", "like this song"),
-        ActForm("volume_set", "volume <0-30>", "volume 12"),
+        ActForm("volume_set", "volume <0-100> percent", "volume 40 percent"),
         ActForm("volume_up", "volume up", "volume up"),
         ActForm("volume_down", "volume down", "volume down"),
         ActForm("mute", "mute | unmute", "mute"),

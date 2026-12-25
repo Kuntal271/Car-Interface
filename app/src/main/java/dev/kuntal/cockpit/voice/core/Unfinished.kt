@@ -18,6 +18,7 @@ object Unfinished {
         val parsed = LocalGrammar.parse(text)?.command
         // "30 litre petrol dalwaya 3200 ka": with the price said, the "ka" ends the sentence
         if (last in OF && (parsed as? MegCommand.LogFuel)?.rupees != null) return false
+        if (last in ENDS_TOO && whole(parsed, last)) return false
         return last in HANGING || s in OPENINGS || parsed == MegCommand.AskDestination || (parsed == null && namesOnly(s))
     }
 
@@ -30,6 +31,15 @@ object Unfinished {
         return w.first() in MESSAGE_VERBS && w.size in 2..MAX_NAME_WORDS + 1
     }
 
+    /** "Turn bluetooth on", "kitna time aur": all of it is said. Not a song, a place or a name, which may hold the "on" ("play music on ..."). */
+    private fun whole(c: MegCommand?, last: String): Boolean = when (c) {
+        is MegCommand.Cockpit, is MegCommand.Mute, is MegCommand.Control, is MegCommand.ScreenSwitch, is MegCommand.SetPref,
+        is MegCommand.TripAsk -> true
+        is MegCommand.Media -> last == "on"
+        else -> false
+    }
+
+    private val ENDS_TOO = setOf("on", "aur")
     private const val MAX_NAME_WORDS = 2
     private val MESSAGE_VERBS = setOf("tell", "message", "text", "msg", "sms", "whatsapp")
 
