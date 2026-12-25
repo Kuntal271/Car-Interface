@@ -555,4 +555,16 @@ class MegTurnTest {
         const val POLL_MS = 10L
         const val CALL_TICK_MS = 600L
     }
+
+    /** Its hundreds of patterns were built on the main thread by the driver's first words. */
+    @Test fun theGrammarIsBuiltSoonAfterTheStartAndOffTheMainThread() {
+        val on = java.util.concurrent.LinkedBlockingQueue<String>()
+        val m = MegController(ApplicationProvider.getApplicationContext(), MegParts(FakeEars(), FakeMouth(), FakeWake(), FakeBrain(),
+            warm = { on += Thread.currentThread().name }))
+        assertTrue("not during the start itself", on.isEmpty())
+        idle(MegTurnLife.WARM_AFTER_MS)
+        assertEquals("meg-warm", on.poll(WAIT_S, TimeUnit.SECONDS))
+        m.shutdown()
+        dev.kuntal.cockpit.voice.core.GrammarWarm.run()
+    }
 }
