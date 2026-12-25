@@ -149,7 +149,9 @@ object HomePlan {
     private fun replace(cmd: MegCommand.EditHome, now: HomeLayout, names: Names, r: HomeReplies): Outcome {
         val a = names.find(cmd.what.orEmpty(), now)?.takeIf { names.on(it, now) }
         // "swap Service and Radio": whichever of the two is on Home gives way to the other
-        val b = if (a == null) names.find(cmd.with.orEmpty(), now)?.takeIf { names.on(it, now) } else null
+        // (a slot past the last one is on Home nowhere: "make the fourth tile Maps" with three)
+        val noSlot = a == null && cmd.what.orEmpty().startsWith(SLOT)
+        val b = if (a == null && !noSlot) names.find(cmd.with.orEmpty(), now)?.takeIf { names.on(it, now) } else null
         val (old, newSaid) = when {
             a != null -> a to cmd.with.orEmpty()
             b != null -> b to cmd.what.orEmpty()

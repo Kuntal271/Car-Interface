@@ -153,7 +153,7 @@ object MegBrain {
     const val MAX_REPLY_CHARS = MAX_CHARS
 
     private fun clean(s: String, maxChars: Int = MAX_CHARS): String {
-        val plain = AnswerScript.latin(s.replace(STAGE, "").replace(MARKUP, "").replace(EMOJI, "")).replace(NON_LATIN, "").replace(TAG, "")
+        val plain = AnswerScript.latin(s.replace(BOLD, "$1").replace(STAGE, "").replace(MARKUP, "").replace(EMOJI, "")).replace(NON_LATIN, "").replace(TAG, "")
             .replace(SPACE, " ").trim()
         if (plain.length <= maxChars) return plain
         if (maxChars <= 0) return ""
@@ -200,8 +200,10 @@ object MegBrain {
     private val TAG = Regex("""\[([a-zA-Z ]{2,20})]\s*""")
     private val LEADING_TAGS = Regex("""^(?:\[[a-zA-Z ]{2,20}]\s*)+""")
     const val ASKING = "asking"
-    /** "*plays a romantic song*": stage directions some models add; never spoken. */
-    private val STAGE = Regex("""\*[^*\n]{0,80}\s[^*\n]{0,80}\*""")
+    /** "**Tum Hi Ho**": what she recommends, set in bold: the words stay. */
+    private val BOLD = Regex("""\*\*([^*\n]+)\*\*""")
+    /** "*plays a romantic song*": stage directions some models add; never spoken. With a capital it is a name ("*Truffles in Koramangala*"). */
+    private val STAGE = Regex("""\*(?=\p{Ll})[^*\n]{0,80}\s[^*\n]{0,80}\*""")
     private val MARKUP = Regex("""[*_#`>~]+""")
     internal val EMOJI = Regex("""[\x{1F000}-\x{1FFFF}\x{2600}-\x{27BF}\x{FE0F}\x{200D}]""")
     /**

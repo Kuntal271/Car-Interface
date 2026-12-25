@@ -99,7 +99,11 @@ internal object Answers {
 
     /** Whether [text], understood as [a], turns [q] down. */
     fun turnsDown(q: Question, a: MegCommand?, text: String): Boolean =
-        a == MegCommand.Cancel || a == MegCommand.No || (q !is Question.WriteMessage && no(LocalGrammar.normalize(text)))
+        a == MegCommand.Cancel || a == MegCommand.No || LocalGrammar.normalize(text).let { s ->
+            // a yes or no, or a place: "nahi abhi nahi", "no not today", "nahi jaana hai" answer both the same
+            q !is Question.WriteMessage && no(s) ||
+                (q is Question.Confirm || q == Question.Destination) && (Refusal.whole(s) || Refusal.leads(s) && Negation.refuses(s))
+        }
 
     /**
      * Which of [n] options was meant, said another way than its place or its name: "no, the second one", "I said Rahul Verma", "the last
@@ -175,7 +179,8 @@ internal object SpokenNames {
     /** What "I need X" and "find X" look for near the car: not something to do ("to call Mom"), nor the driver's own ("my phone"). */
     fun nearby(q: String): Boolean = q.substringBefore(' ') !in NOT_NEAR_FIRST && q !in NOT_NEAR
 
-    /** Who "call X" means: "Mom" in "karo Mom ko", "Mom again", "back Mom"; null for "ring road", "phone storage", "phone number of Rahul". */
+    /** Who "call X" means: "Mom" in "karo Mom ko", "Mom again", "back Mom", "doctor" in "the doctor"; null for "ring road",
+     *  "phone storage", "phone number of Rahul". */
     fun person(raw: String): String? {
         val m = CALL_VERB_FIRST.matchEntire(raw.trim())
         val q = (m?.groupValues?.get(1) ?: raw).trim().replaceFirst(CALL_LEAD, "").replace(CALL_TAIL, "").trim()
@@ -201,7 +206,7 @@ internal object SpokenNames {
     private val NOT_NEAR_FIRST = setOf("to", "you", "my", "your", "it", "him", "her", "them", "out", "this", "that")
     private val NOT_NEAR = setOf("help", "break", "a break", "rest", "sleep", "song", "songs", "music", "gaana", "time", "a minute", "minute")
     private val CALL_VERB_FIRST = Regex("^(?:karo|kar do|lagao|laga do|milao|mila do) (.+?)(?: ko| को)?$")
-    private val CALL_LEAD = Regex("^(?:back |up )?(?:my )?")
+    private val CALL_LEAD = Regex("^(?:back |up )?(?:my |the )?")
     private val CALL_TAIL = Regex(" (?:again|back|once more|one more time|phir se|dobara|on speaker(?: ?phone)?|on the speaker)$")
     private val NOT_A_PERSON = setOf(
         "road", "tone", "kaat", "kat", "kaato", "cut", "storage", "number", "battery", "charger", "settings", "case", "cover", "ka", "ki", "ke", "se",

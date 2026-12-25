@@ -15,7 +15,7 @@ internal object Instead {
         val said = Answers.insteadOf(s) ?: s
         val corrected = said != s
         return when {
-            LocalGrammar.commandLike(said) -> null
+            LocalGrammar.commandLike(said) || Negation.refuses(s) || LocalGrammar.parseAnswer(said) == MegCommand.Yes -> null
             then is MegCommand.Call -> MegCommand.Call(said).takeIf { known(said, corrected, ctx) }
             then is MegCommand.Navigate && corrected && place(said) -> MegCommand.Navigate(said.removePrefix("to ").removePrefix("the "))
             else -> null
@@ -26,5 +26,5 @@ internal object Instead {
     private fun known(name: String, corrected: Boolean, ctx: PlanContext): Boolean =
         ctx.contactsAllowed && ContactMatch.match(name, ctx.contacts()).any { corrected || ContactMatch.sure(name, it) }
 
-    private fun place(s: String) = s.split(' ').let { w -> w.size <= MAX_PLACE_WORDS && w.none { it in TALK } }
+    private fun place(s: String) = s.split(' ').let { w -> w.size <= MAX_PLACE_WORDS && w.none { it in TALK || Refusal.refuses(it) } }
 }

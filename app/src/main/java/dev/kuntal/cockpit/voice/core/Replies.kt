@@ -141,7 +141,10 @@ class Replies(val lang: Lang) {
         "I can't see your contacts: Cockpit isn't allowed to read them. Allow Contacts for Cockpit in the phone's settings.",
         "Contacts dekhne ki permission nahi hai. Phone ki settings mein Cockpit ko Contacts allow kar dijiye.",
     )
-    fun severalContacts(n: Int, name: String) = t("I found $n people called $name. Which one?", "$n $name hain. Kaunse wale?")
+    /** More than the cards show: the others can only be said by their full name. */
+    fun severalContacts(n: Int, name: String) =
+        if (n > Planner.MAX_CHOICES) t("I found $n people called $name. Which one? Say the full name.", "$n $name hain. Kaunse wale? Poora naam boliye.")
+        else t("I found $n people called $name. Which one?", "$n $name hain. Kaunse wale?")
     fun whichOne() = t("Which one?", "Kaunsa?")
     fun whichNumber(c: Contact) = c.byType().take(2).map { it.type.label().lowercase() }.let { t("${it[0].replaceFirstChar(Char::uppercase)} or ${it[1]}?", "${it[0].replaceFirstChar(Char::uppercase)} ya ${it[1]}?") }
     fun hintPick() = t("Say “first” or “second”", "Boliye “pehla” ya “doosra”")

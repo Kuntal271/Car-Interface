@@ -70,7 +70,7 @@ sealed interface Effect {
 /** A choice or yes/no Meg asks about, answered by voice. */
 sealed interface Question {
     val options: List<Option> get() = emptyList()
-    /** Which contact: to call, or to send [message] to when it is not null. */
+    /** Which contact, of all that match: to call, or to send [message] to when it is not null. The first three have a card. */
     data class PickContact(val contacts: List<Contact>, val message: String? = null, val whatsApp: Boolean = false) : Question {
         // Two contacts with the same name ("Rahul", "Rahul") are told apart by their number, not only "Mobile" twice.
         override val options get() = contacts.take(3).let { shown ->
@@ -281,7 +281,7 @@ object Planner {
             is MegCommand.Recall -> ParkingTalk.recall(cmd, ctx) ?: Compound.recall(cmd, ctx, r)
             is MegCommand.Forget -> ParkingTalk.forget(cmd, ctx) ?: Compound.forget(cmd, ctx)
             WalkToCar -> ParkingTalk.walk(ctx)
-            is MegCommand.Message, is WhatsAppSay -> Compound.message(cmd, ctx, r)
+            is MegCommand.Message, is WhatsAppSay, is MessageTo -> Compound.message(cmd, ctx, r)
             is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
             is MegCommand.OpenSettings, is MegCommand.SetTheme, is MegCommand.OpenApp, is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock,
             MegCommand.ScreenBlockedList, is StepTheme, is FindPicture -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
@@ -319,7 +319,7 @@ object Planner {
         return when (q) {
             is Question.PickContact -> pickContact(q, a, text, ctx, r)
             is Question.PickNumber -> pickNumber(q, a, text, ctx, r)
-            Question.Destination -> Compound.destination(text, ctx, r)
+            Question.Destination -> WhereTo.answer(text, ctx, r)
             is Question.ReminderWhen -> ReminderPlan.answer(q, text, ctx)
             is Question.PickReminder -> ReminderPlan.pick(q, a, text, ctx)
             is Question.FuelLitres -> FuelPaidReplies(ctx.lang).answer(q, text, ctx)
@@ -337,19 +337,18 @@ object Planner {
             return StopPick(ctx.lang).answer(q, a, text, ctx.nav) ?: newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
         }
         val c = q as Question.Confirm
+        val said = ConfirmWords.read(c, a, text)
         return when {
-            a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 -> plan(c.then, ctx)
-            (a as? MegCommand.Pick)?.index == 1 -> Outcome.Say(RoutineReplies(ctx.lang).okay())
+            said == MegCommand.Yes || (said as? MegCommand.Pick)?.index == 0 -> plan(c.then, ctx)
+            said == MegCommand.No -> Outcome.Say(r.okayLeftIt())
+            (said as? MegCommand.Pick)?.index == 1 -> Outcome.Say(RoutineReplies(ctx.lang).okay())
             else -> (if (a == null) Instead.of(c.then, text, ctx)?.let { plan(it, ctx) } else null) ?: newCommand(a, text, ctx)
-                ?: Outcome.Ask(RoutineReplies(ctx.lang).yesOrNo(), r.hintYesNo(), c)
+                ?: ConfirmWords.neither(c, text, ctx.lang)
         }
     }
 
     private fun pickContact(q: Question.PickContact, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
-        val pick = (a as? MegCommand.Pick)?.index?.let { q.contacts.getOrNull(it) } 
-            ?: Answers.choice(q.contacts.size, text) { s -> ContactMatch.match(s, q.contacts).singleOrNull()?.let(q.contacts::indexOf) }
-                ?.let { q.contacts[it] }
-            ?: ContactMatch.match(text, q.contacts).singleOrNull()
+        val pick = ContactPick.chosen(q, a, text)
             ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
         return if (q.message != null) Compound.text(pick, q.message, ctx, q.whatsApp) else dial(pick, r)
     }
@@ -385,9 +384,7 @@ object Planner {
         val asked = typed?.first ?: name
         return when {
             found.isEmpty() -> CallPlan.emergency(asked, r) ?: Outcome.Say(r.noContact(titleCase(asked)))
-            found.size > 1 -> Question.PickContact(found.take(MAX_CHOICES)).let {
-                Outcome.Ask(r.severalContacts(found.size.coerceAtMost(MAX_CHOICES), titleCase(asked)), r.hintPick(), it)
-            }
+            found.size > 1 -> Outcome.Ask(r.severalContacts(found.size, titleCase(asked)), r.hintPick(), Question.PickContact(found))
             // A near miss ("Raul" for Rahul, "Amit" for Ankit) rang the wrong person: she asks first, and a yes calls that contact.
             !ContactMatch.sure(asked, found[0]) -> CallPlan.confirm(found[0], typed?.second, r)
             else -> dial(found[0], r, typed?.second)
