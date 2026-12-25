@@ -9,6 +9,21 @@ import dev.kuntal.cockpit.voice.core.Lang
 class HearingTalk {
     private var hintedAt = 0
     private var toldNoLanguage = false
+    private var lostToldAt: Long? = null
+
+    /** What the driver said went down with the connection. */
+    fun lostWords(lang: Lang): String = t(lang, "I lost the connection there. Say it again?", "Connection kat gaya. Phir se boliye?")
+
+    /**
+     * Whether [lostWords] is said aloud at [nowMs], the microphone open after it: once in [LOST_AGAIN_MS]. With the connection gone a
+     * wake by mistake cannot be told from a real one, and the online recogniser is tried again every minute, so without a limit she
+     * would speak up each time the radio said something like her name. In between it is only shown.
+     */
+    fun saysLost(nowMs: Long): Boolean {
+        if (lostToldAt?.let { nowMs - it < LOST_AGAIN_MS } == true) return false
+        lostToldAt = nowMs
+        return true
+    }
 
     /** "Sorry, I didn't catch that", with one short reason the first time after the phone took over from the online recogniser. */
     fun didntCatch(
@@ -53,4 +68,6 @@ class HearingTalk {
     }
 
     private fun t(lang: Lang, en: String, hi: String) = if (lang == Lang.En) en else hi
+
+    companion object { const val LOST_AGAIN_MS = 10 * 60_000L }
 }

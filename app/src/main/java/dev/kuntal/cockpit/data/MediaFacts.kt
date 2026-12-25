@@ -21,7 +21,7 @@ object MediaFacts {
                 positionSec = s.positionSec, durationSec = t.durationSec,
                 next = s.queue.getOrNull(s.index + 1)?.title?.takeIf { it.isNotBlank() },
                 nextArtist = s.queue.getOrNull(s.index + 1)?.artist?.takeIf { it.isNotBlank() },
-                ad = s.ad,
+                ad = s.ad, failed = s.error != null,
             )
             m.sessionsUnavailable -> PlayingFacts(PlayerStatus.Unavailable)
             m.needsAccess -> PlayingFacts(PlayerStatus.NoAccess)

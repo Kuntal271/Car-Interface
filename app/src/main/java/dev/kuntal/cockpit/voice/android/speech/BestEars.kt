@@ -49,19 +49,20 @@ class BestEars(
 
     override fun listen(onPartial: (String) -> Unit, onFinal: (String) -> Unit, onError: (Int) -> Unit) {
         stop()
-        // The phone's recogniser writes Hindi in its own letters at times too.
-        val byPhone = {
+        // The phone's recogniser writes Hindi in its own letters at times too. [lost]: the cloud gave up in this very listen, so a
+        // silence now is not the driver's.
+        val byPhone = { lost: Boolean ->
             HearingStatus.look()
             phone.listen(
                 onPartial = { onPartial(HinglishScript.forMeg(it)) },
                 onFinal = { onFinal(HinglishScript.forMeg(it)) },
-                onError = { onError(if (lacksLanguage(it)) Ears.NO_LANGUAGE else it) },
+                onError = { onError(if (lacksLanguage(it)) Ears.NO_LANGUAGE else if (lost && it in QUIET) Ears.LOST_WORDS else it) },
             )
         }
         HearingStatus.look()
         if (!useCloud) {
             MicBaton.drop()                                       // it opens the microphone itself
-            byPhone()
+            byPhone(false)
             return
         }
         micOpen(true)
@@ -72,7 +73,7 @@ class BestEars(
             missed = { why ->
                 micOpen(false)
                 rest(why)
-                if (phone.available) byPhone() else onError(errorFor(why))
+                if (phone.available) byPhone(why != CloudMiss.NoMic) else onError(errorFor(why))
             },
         ))
     }
@@ -99,6 +100,7 @@ class BestEars(
     companion object {
         // SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED and ERROR_LANGUAGE_UNAVAILABLE, which Android 11 does not name
         private val NO_LANGUAGE = setOf(12, 13)
+        private val QUIET = setOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
         private val WANTS_NETWORK = setOf(SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT)
         const val REST_NETWORK_MS = 60_000L
         /** Set for every unit test (app/build.gradle.kts), never on a device: no test sends sound to the service. */

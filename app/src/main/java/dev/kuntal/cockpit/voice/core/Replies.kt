@@ -123,7 +123,8 @@ class Replies(val lang: Lang) {
     fun navEnded() = t("Navigation stopped.", "Navigation band kar diya.")
     fun searchingNearbyHere(q: String) = t("Looking for $q near you.", "Paas mein $q dhoond rahi hoon.")
     fun navStopped() = t("Back to the home screen. End navigation in Maps.", "Home screen pe aa gayi. Navigation Maps mein band kijiye.")
-    fun playing(q: String) = t("Playing $q on YouTube Music.", "$q, YouTube Music pe.")
+    /** Only asked for: whether it plays is seen after ([SongReplies]). */
+    fun findingSong(q: String) = t("Finding $q on YouTube Music.", "YouTube Music pe $q dhoond rahi hoon.")
     fun calling(name: String, type: NumberType) = t("Calling $name, ${type.label().lowercase()}.",
         "$name ko ${type.label().lowercase()} pe call kar rahi hoon.")
     fun callingNumber(number: String) = t("Calling $number.", "$number pe call kar rahi hoon.")

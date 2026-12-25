@@ -153,6 +153,8 @@ class MegDailyTest {
         var takesSearch = false
         override fun playSearch(query: String, pkg: String): Boolean { if (takesSearch) did += "search $query"; return takesSearch }
         override val songs = dev.kuntal.cockpit.data.RecentSearches()
+        var playingNow: dev.kuntal.cockpit.voice.core.PlayingFacts? = null
+        override fun playingFacts() = playingNow
         override val onSplit get() = shown == "split"
         override val navigator: MegNavigator? get() = map
         /** The car's readings; null: no OBD adapter connected. */
@@ -456,12 +458,87 @@ class MegDailyTest {
     // ---- music and volume -----------------------------------------------------------------------------------------------------------
 
     @Test fun playASongAsksYouTubeMusicToPlayIt() {
-        val s = say("play arijit singh")
+        val s = askSong("play arijit singh")
         val i = started.single()
         assertEquals(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH, i.action)
         assertEquals(TaskSpecs.YOUTUBE_MUSIC, i.`package`)
         assertEquals("arijit singh", i.getStringExtra(android.app.SearchManager.QUERY))
-        assertEquals("Playing Arijit Singh on YouTube Music.", s)
+        assertEquals("Finding Arijit Singh on YouTube Music.", s)
+    }
+
+    /** A song asked for in silence: she says nothing yet, the caption tells she is finding it. Returns the caption. */
+    private fun askSong(words: String): String {
+        val n = mouth.said.size
+        meg.begin()
+        ears.hear(words)
+        settle { ui is MegUi.Speaking }
+        assertEquals("not a word before it plays", n, mouth.said.size)
+        return (ui as MegUi.Speaking).says
+    }
+
+    private fun track(title: String, sec: Int, failed: Boolean = false) = dev.kuntal.cockpit.voice.core.PlayingFacts(
+        dev.kuntal.cockpit.voice.core.PlayerStatus.Known, title, "Someone", "YouTube Music", playing = true, positionSec = sec, durationSec = 200, failed = failed)
+
+    @Test fun aSongHeardIsItsOwnAnswer() {
+        h.takesSearch = true; music(false)
+        askSong("play kesariya")
+        music(true); idle(500)
+        assertEquals("Playing Kesariya.", (ui as MegUi.Speaking).says)
+        idle(MegController.LINGER_MS + 1)
+        assertEquals(MegUi.Idle, ui)
+        idle(30_000)
+        assertTrue("${mouth.said}", mouth.said.isEmpty())
+    }
+
+    @Test fun aSongThatStaysSilentIsNeverCalledPlaying() {
+        music(false)
+        askSong("play kesariya"); idle(6_000)
+        assertEquals(listOf("Kesariya hasn't started yet. YouTube Music is open."), mouth.said)
+        assertEquals("not opened a second time", 1, started.size)
+        over(); idle(30_000)
+        assertEquals("said once", 1, mouth.said.size)
+    }
+
+    @Test fun aSongStillLoadingGetsLonger() {
+        h.takesSearch = true; music(false); h.playingNow = track("Kesariya", 0)
+        askSong("play kesariya"); idle(8_000)
+        assertTrue(mouth.said.isEmpty())
+        idle(3_000)
+        assertEquals("Kesariya hasn't started yet.", mouth.said.last())
+    }
+
+    @Test fun overOtherMusicASongThatDoesNotStartIsSaid() {
+        h.takesSearch = true; music(true); h.playingNow = track("Raabta", 60)
+        assertEquals("Finding Kesariya on YouTube Music.", say("play kesariya")); over()
+        h.playingNow = track("Raabta", 68); idle(7_000)
+        assertEquals("YouTube Music didn't start Kesariya.", mouth.said.last())
+    }
+
+    @Test fun overOtherMusicASongThatStartsNeedsNoMoreWords() {
+        h.takesSearch = true; music(true); h.playingNow = track("Raabta", 60)
+        say("play kesariya"); over()
+        h.playingNow = track("Kesariya", 1); idle(30_000)
+        assertEquals(1, mouth.said.size)
+    }
+
+    @Test fun aNewCommandEndsTheLookAtTheSong() {
+        h.takesSearch = true; music(true); h.playingNow = track("Raabta", 60)
+        say("play kesariya"); over()
+        say("volume 12"); over(); idle(30_000)
+        assertEquals("Volume 12.", mouth.said.last())
+    }
+
+    /** The song takes the sound for good while she says "Looking up Home": the route asked for with it goes on. A call still ends it. */
+    @Test fun aSongThatCutsHerOffDoesNotDropTheRoute() {
+        h.takesSearch = true; music(false); h.map!!.finds = null
+        meg.begin(); ears.hear("play jazz and take me to the airport")
+        settle { h.map!!.did.isNotEmpty() }
+        idle(MegController.MAP_HOLD_MS + 1)
+        assertTrue("${mouth.said}", mouth.said.last().startsWith("Looking up"))
+        music(true)
+        dev.kuntal.cockpit.source.CockpitAudio.of(app).onLost()
+        assertTrue(ui != MegUi.Idle)
+        assertFalse("${h.map!!.did}", "abandon" in h.map!!.did)
     }
 
     /** Whether a music app is heard playing (the media usage; her own voice does not count). */
@@ -479,7 +556,7 @@ class MegDailyTest {
     /** The owner's report: a song must not cover Cockpit or Meg. It plays behind, and Cockpit's own music screen is what is in front. */
     @Test fun aSongEndsOnCockpitsMusicScreenOnceItPlays() {
         mayComeBack(true); music(false)
-        say("play kesariya"); over()
+        askSong("play kesariya"); over()
         assertTrue("nothing plays yet: YouTube Music is still starting it", toCockpit.isEmpty())
         h.inFront = false; music(true); idle(1_500)
         assertEquals("media", h.shown)
@@ -491,7 +568,7 @@ class MegDailyTest {
 
     @Test fun onMapsAndMusicTheSongPlaysThereAndTheMapStays() {
         mayComeBack(true); music(false); h.shown = "split"
-        say("play kesariya"); over()
+        askSong("play kesariya"); over()
         h.inFront = false; music(true); idle(1_500)
         assertEquals("split", h.shown)
         assertEquals(1, toCockpit.size)
@@ -499,7 +576,7 @@ class MegDailyTest {
 
     @Test fun aSongYouTubeMusicTakesQuietlyOpensNothingButTheMusicScreen() {
         h.takesSearch = true
-        assertEquals("Playing Kesariya on YouTube Music.", say("play kesariya"))
+        assertEquals("Finding Kesariya on YouTube Music.", askSong("play kesariya"))
         assertTrue(started.isEmpty())
         assertEquals("media", h.shown)
     }
@@ -512,21 +589,21 @@ class MegDailyTest {
 
     @Test fun behindAnotherAppAQuietSongLeavesThatAppInFront() {
         h.takesSearch = true; h.inFront = false
-        say("play kesariya")
+        askSong("play kesariya")
         assertEquals("home", h.shown)
         assertTrue(started.isEmpty())
     }
 
     @Test fun aSongThatNeverStartsLeavesYouTubeMusicInFrontToShowWhy() {
         mayComeBack(true); music(false)
-        say("play kesariya"); over()
+        askSong("play kesariya"); over()
         h.inFront = false; idle(60_000)
         assertTrue(toCockpit.isEmpty())
     }
 
     @Test fun anotherAppAskedForMeanwhileIsNotCovered() {
         mayComeBack(true); music(false)
-        say("play kesariya"); over()
+        askSong("play kesariya"); over()
         say("pause"); over()
         h.inFront = false; music(true); idle(30_000)
         assertTrue(toCockpit.isEmpty())
@@ -534,7 +611,7 @@ class MegDailyTest {
 
     @Test fun withoutTheRightToComeBackCockpitOffersToAskForIt() {
         mayComeBack(false); music(false); UiStarts.blocked.value = false
-        say("play kesariya"); over()
+        askSong("play kesariya"); over()
         h.inFront = false; music(true); idle(30_000)
         assertTrue(toCockpit.isEmpty())
         assertTrue(UiStarts.blocked.value)
@@ -542,7 +619,7 @@ class MegDailyTest {
     }
 
     @Test fun fillersAndHerNameInFrontAreNotPartOfTheSong() {
-        say("umm hey meg play arijit singh please")
+        askSong("umm hey meg play arijit singh please")
         assertEquals("arijit singh", started.single().getStringExtra(android.app.SearchManager.QUERY))
         assertNoChat()
     }
@@ -556,7 +633,7 @@ class MegDailyTest {
     }
 
     @Test fun arijitKeGaaneBajaoPlaysArijit() {
-        say("arijit ke gaane bajao")
+        askSong("arijit ke gaane bajao")
         assertEquals("arijit", started.single().getStringExtra(android.app.SearchManager.QUERY))
         assertNoChat()
     }

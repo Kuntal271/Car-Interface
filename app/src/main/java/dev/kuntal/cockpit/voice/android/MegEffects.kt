@@ -49,7 +49,7 @@ class MegEffects(
     private val launcher = TaskLauncher(ctx)
     /** Settings and Home's layout by voice (team meg). */
     val prefs = PrefEffects(ctx)
-    private val songs = MegSongs(SongStart(ctx, main, launcher), launcher, host, { mapsGuides }, ::bringAppToFront)
+    internal val songs = MegSongs(SongStart(ctx, main, launcher), launcher, host, { mapsGuides }, ::bringAppToFront)
     private val closer = AppCloser(ctx, main, { launcher.mayStartUi }, host) { bringAppToFront(null) }
     private var pendingScreen: String? = null
     /**

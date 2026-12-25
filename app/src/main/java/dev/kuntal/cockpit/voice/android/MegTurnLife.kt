@@ -28,6 +28,8 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
         fun forget()
         /** Just before she says her last line of a turn. */
         fun finishing()
+        /** A route is being looked up for this turn: losing the sound to the song asked for with it must not drop it. */
+        fun waitsForMap(): Boolean
     }
 
     val main = Handler(Looper.getMainLooper())
@@ -57,7 +59,9 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
     /** A call that starts mid-turn ends it: she stops listening and talking, and nothing still pending is carried out. */
     val callWatch = CallWatch({ inCall() }, { r, ms -> main.postDelayed(r, ms) }) { close() }
     /** Another app took the audio for good (a call, music the driver started): her turn closes, no half-sentence left (team media). */
-    init { dev.kuntal.cockpit.source.CockpitAudio.of(ctx).onLost = { if (state.value != MegUi.Idle) close() } }
+    init { dev.kuntal.cockpit.source.CockpitAudio.of(ctx).onLost = {
+        if (state.value != MegUi.Idle) { if (hooks.waitsForMap() && !inCall()) voice.hush() else close() }
+    } }
 
     /** Arms "Hey Meg". Called when the app starts and after every turn. */
     fun arm() { if (state.value == MegUi.Idle) armWake() }

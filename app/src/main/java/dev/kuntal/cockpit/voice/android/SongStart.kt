@@ -32,6 +32,9 @@ class SongStart(
         return h
     }
 
+    /** Whether music sounds now, before the song is asked for: then hearing music proves nothing about it. */
+    fun sounding(): Boolean = sound()
+
     /** The driver asked for something else on the screen: Cockpit does not come back over it. */
     fun cancel() = ComeBack.cancel()
 

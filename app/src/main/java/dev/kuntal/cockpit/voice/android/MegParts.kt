@@ -19,6 +19,8 @@ interface Ears {
     companion object {
         /** An error of [listen] beside SpeechRecognizer's own: the phone's recogniser has not got its language. */
         const val NO_LANGUAGE = 100
+        /** The online recogniser failed while the driver spoke, and the phone's, which began after, heard nothing: words were lost. */
+        const val LOST_WORDS = 101
     }
     val available: Boolean
     fun listen(onPartial: (String) -> Unit, onFinal: (String) -> Unit, onError: (Int) -> Unit)

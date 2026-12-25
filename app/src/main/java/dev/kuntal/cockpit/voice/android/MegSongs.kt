@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.voice.android
 
+import android.os.SystemClock
 import dev.kuntal.cockpit.voice.core.Effect
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Planner
@@ -20,16 +21,25 @@ internal class MegSongs(
     /** Brings Cockpit over the app in front (MegEffects). */
     private val front: (String?) -> Boolean,
 ) {
+    /** The song last sent to the player, until the turn takes it to see whether it starts ([SongWait]). */
+    var asked: SongAsked? = null
+
     fun play(e: Effect.PlayFromSearch, r: Replies): String? {
         val h = host()
+        val on = start.sounding()
+        val was = h?.playingFacts()
+        fun sent(opened: Boolean) = SongAsked(e.query, Planner.titleCase(e.query), on, was, opened, SystemClock.uptimeMillis())
+        asked = null
         if (h?.playSearch(e.query, e.pkg) == true) {
             h.songs?.add(e.query)
+            asked = sent(opened = false)
             if (h.inFront) showMusic(h)
             return null
         }
         val toMaps = mapsGuides() && h?.inFront != true
         val out = start.play(e.query, e.pkg) { if (!toMaps || !launcher.showApp(TaskSpecs.GOOGLE_MAPS)) showMusic(host()) }
         if (out == Handoff.Done) h?.songs?.add(e.query)
+        if (out == Handoff.Done) asked = sent(opened = true)
         // Only the web search opened: nothing plays yet, so she says so.
         return said(out, "YouTube Music", r, tap = r.searchOpened(Planner.titleCase(e.query)))
     }
