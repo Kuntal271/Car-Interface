@@ -39,6 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.kuntal.cockpit.DebugHooks
 import dev.kuntal.cockpit.data.BootAnim
+import dev.kuntal.cockpit.ui.theme.displayFont
+import dev.kuntal.cockpit.ui.theme.SkinArtCache
+import dev.kuntal.cockpit.data.WallClock
+import dev.kuntal.cockpit.data.Greetings
 import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.MotionMode
@@ -182,6 +186,13 @@ fun BootScreen(onDone: () -> Unit) {
     LaunchedEffect(Unit) {
         if (frozen) return@LaunchedEffect
         if (reduced) { delay(900); onDone(); return@LaunchedEffect }
+        // A look's start-up pictures are decoded first (at most half a second, so a bad file never holds the start): the closed
+        // one is only seen for its first 1.9 s, and the clock used to run while it was still loading (night review L17).
+        p.skin?.art?.boot?.let { boot ->
+            kotlinx.coroutines.withTimeoutOrNull(ART_WAIT_MS) {
+                while (SkinArtCache.of(boot.before) == null || SkinArtCache.of(boot.after) == null) withFrameNanos { }
+            }
+        }
         val t0 = withFrameNanos { it }
         while (true) {
             val ms = (withFrameNanos { it } - t0) / 1_000_000
@@ -229,8 +240,12 @@ fun BootScreen(onDone: () -> Unit) {
             BootPicture(boot.after, alpha = { BootAnim.opened(t.longValue) }, scale = { OPEN_FROM + (1f - OPEN_FROM) * BootAnim.opened(t.longValue) })
         }
         Box(Modifier.at(0, 421).width(1280.dp).graphicsLayer { val w = BootAnim.welcome(t.longValue); alpha = w; translationY = (1f - w) * 14.dp.toPx() }) {
-            Txt("Welcome", 68, 68, p.text, Modifier.width(1280.dp), cond, FontWeight.SemiBold, TextAlign.Center)
-            Txt("EcoSport \u00B7 1.0 EcoBoost", 24, 29, p.text.copy(alpha = .8f), Modifier.at(0, 80).width(1280.dp), align = TextAlign.Center)
+            // the day's greeting (Christmas, New Year...) or Welcome, in the look's own lettering; the model only in the Ford look
+            val hello = remember { Greetings.of(if (WallClock.plausible(System.currentTimeMillis())) java.time.LocalDate.now() else null) } ?: "Welcome"
+            val big = if (p.skin?.wide == true) WELCOME_WIDE else WELCOME
+            Txt(hello, big, big, p.text, Modifier.width(1280.dp), displayFont(big), FontWeight.SemiBold, TextAlign.Center)
+            val under = if (p.fordMark) "EcoSport \u00B7 1.0 EcoBoost" else p.skin?.name ?: "Cockpit"
+            Txt(under, 24, 29, p.text.copy(alpha = .8f), Modifier.at(0, 80).width(1280.dp), align = TextAlign.Center)
         }
         Canvas(Modifier.at(430, 578).size(420.dp, 6.dp)) {
             drawRect(p.unlit)
@@ -264,5 +279,8 @@ private const val BOOT_W = 370
 private const val BOOT_X = (1280 - BOOT_W) / 2
 private const val BOOT_BOTTOM = 410
 private const val OPEN_FROM = .94f
+private const val ART_WAIT_MS = 500L
+private const val WELCOME = 68
+private const val WELCOME_WIDE = 56
 
 private const val ART_ALPHA = .8f
