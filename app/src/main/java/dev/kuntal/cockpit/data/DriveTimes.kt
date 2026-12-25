@@ -66,9 +66,13 @@ object DriveTimes {
         return median.coerceIn(MIN_FACTOR, MAX_FACTOR)
     }
 
-    /** The seam for the map: [routerS] left as the router says, shown as the driver's own drives say it really goes, now. */
-    fun shown(routerS: Double, nowMs: Long, zone: ZoneId, drives: List<GuidedDrive>): ShownTime {
-        val f = factor(drives, nowMs, zone) ?: return ShownTime(routerS, false)
+    /**
+     * The seam for the map: [routerS] left as the router says, shown as the driver's own drives say it really goes. By the hour the
+     * drive began ([startedMs]), as those drives are filed: the time left must not jump when the clock passes into the next band. By
+     * [nowMs] with no drive on, or one begun before the unit's clock was set.
+     */
+    fun shown(routerS: Double, nowMs: Long, zone: ZoneId, drives: List<GuidedDrive>, startedMs: Long? = null): ShownTime {
+        val f = factor(drives, startedMs?.takeIf(WallClock::plausible) ?: nowMs, zone) ?: return ShownTime(routerS, false)
         return ShownTime(routerS * f, true)
     }
 

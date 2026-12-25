@@ -2,35 +2,47 @@ package dev.kuntal.cockpit.source
 
 import android.util.AtomicFile
 import dev.kuntal.cockpit.data.Destination
-import dev.kuntal.cockpit.data.Fetched
 import dev.kuntal.cockpit.data.LatLon
 import dev.kuntal.cockpit.data.Route
 import dev.kuntal.cockpit.data.Step
 import dev.kuntal.cockpit.data.Stop
 import dev.kuntal.cockpit.data.Turn
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 
 /**
  * The route being guided, kept whole in a file (item 17), so a restart within two hours (NavStore's resume) guides on with no
  * network. It is written through [AtomicFile]: a power cut in the middle of a write leaves the old route or the new one, never half
  * of one. A file that does not parse, that breaks any rule of a route, or that goes somewhere else than the drive resumed, is no route.
  */
-internal class RouteFile(file: File?, private val wall: () -> Long = System::currentTimeMillis) {
+internal class RouteFile(
+    file: File?,
+    /** Runs the file's work, one after the other, so a delete always wins over the write before it ([WRITER] in the app). */
+    private val io: Executor = Executor { it.run() },
+    private val wall: () -> Long = System::currentTimeMillis,
+) {
     private val atomic = file?.let(::AtomicFile)
 
-    /** Keeps [r] in place of the route before; null forgets it. */
+    /** Keeps [r] in place of the route before; null forgets it. The work is [io]'s: a long line is thousands of points and a disk sync. */
     fun save(r: Route?) {
         val f = atomic ?: return
-        if (r == null) { runCatching { f.delete() }; return }
-        val body = runCatching { encode(r, wall()).toByteArray() }.getOrNull() ?: return
+        val at = wall()
+        io.execute { if (r == null) runCatching { f.delete() } else write(f, r, at) }
+    }
+
+    private fun write(f: AtomicFile, r: Route, at: Long) {
+        val body = runCatching { encode(r, at).toByteArray() }.getOrNull() ?: return
         val out = runCatching { f.startWrite() }.getOrNull() ?: return
         runCatching { out.write(body); f.finishWrite(out) }.onFailure { f.failWrite(out) }
     }
 
-    /** Keeps the route that came back; a miss leaves the one before (it is still the one guided). */
-    fun keep(f: Fetched<Route>) { if (f is Fetched.Ok) save(f.value) }
+    /** [load], read and parsed by [io] after any write still waiting there. */
+    suspend fun kept(to: Destination): Route? = if (atomic == null) null else withContext(io.asCoroutineDispatcher()) { load(to) }
 
     /** The route kept for a drive to [to], or null: none kept, damaged, for another destination, or older than [MAX_AGE_MS]. */
     fun load(to: Destination): Route? {
@@ -41,6 +53,9 @@ internal class RouteFile(file: File?, private val wall: () -> Long = System::cur
     }
 
     companion object {
+        /** The process's one thread for the kept route: never the main thread, which draws the new route meanwhile. */
+        val WRITER: Executor = Executors.newSingleThreadExecutor { r -> Thread(r, "nav-route-io").apply { isDaemon = true } }
+
         private const val VERSION = 1
         private const val EXIT = 3
         private const val NO_EXIT = -1

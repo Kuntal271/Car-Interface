@@ -55,8 +55,8 @@ internal fun KeepAreaControl(located: Boolean, fix: GeoFix?, nav: NavState, goog
     val show = located && fix != null && nav == NavState.Idle && google == null
     val keeper = remember { OfflineHub.keeper() } ?: return
     val areas by keeper.areas.collectAsState()
-    var asked by remember { mutableStateOf<KeepAsk?>(null) }
     if (!show) return
+    var asked by remember { mutableStateOf<KeepAsk?>(null) }         // after the return: a question left as a drive starts goes for good
     val running = areas.firstOrNull { it.state == AreaState.Downloading || it.state == AreaState.Waiting }
     val label = running?.let { if (it.state == AreaState.Waiting) "Waiting: ${it.percent}%" else "Keeping: ${it.percent}%" } ?: "Keep this area"
     PillBtn(KEEP_X, KEEP_Y, KEEP_W, label, { if (running == null) asked = keeper.ask(OfflineHub.shown()) }, h = BTN, ic = Ic.Storage, size = 19)

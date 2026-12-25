@@ -16,23 +16,31 @@ internal class TripLog(private val clock: () -> Long, private val wall: () -> Lo
     private var routerS = 0.0
     private var farM = 0.0
     private var changed = false
+    private var again = false                             // taken up after a restart
     private var simulated = false
     private var lastFixAt = 0L
     private var standMs = 0L                              // the stand going on now
     private var longestMs = 0L                            // the longest single stand so far
 
-    /** A route came back: the first starts the trip; a later one was asked for [offM] metres off the old. A stop on it changes the trip. */
-    fun routed(r: Route, offM: Double) {
+    /** When the trip under way began, by the time of day; after a restart, when it went on. Null with none. */
+    val startedMs: Long? get() = startMs.takeIf { startedAt != null }
+
+    /**
+     * A route came back: the first starts the trip; a later one was asked for [offM] metres off the old. A stop on it changes the trip.
+     * True for the first of a trip the driver just asked for, not for one that goes on after a restart.
+     */
+    fun routed(r: Route, offM: Double): Boolean {
         if (r.stops.isNotEmpty()) changed = true
-        if (startedAt != null) { farM = maxOf(farM, offM); return }
+        if (startedAt != null) { farM = maxOf(farM, offM); return false }
         startedAt = clock()
         lastFixAt = clock()
         startMs = wall()
         routerS = r.durationS
+        return !again
     }
 
     /** The trip goes on after a restart: its start is lost. */
-    fun resumed() { changed = true }
+    fun resumed() { changed = true; again = true }
 
     /**
      * A fix while guiding: while the car stands still the stand grows by the time since the last fix; moving ends it. The longest single
@@ -61,6 +69,7 @@ internal class TripLog(private val clock: () -> Long, private val wall: () -> Lo
         startedAt = null
         farM = 0.0
         changed = false
+        again = false
         simulated = false
         standMs = 0L
         longestMs = 0L

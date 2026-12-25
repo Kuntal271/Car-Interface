@@ -22,6 +22,7 @@ object NavHinglish {
     const val ARRIVED = "Aap pahunch gaye"
     const val NEW_ROUTE = "Naya route"
     const val NEEDS_SIGNAL = "Route se hat gaye. Naye route ke liye signal chahiye"
+    const val GOOGLE_TOO = "Google Maps bhi abhi rasta bata raha hai. Uska route Google Maps mein band karein"
 
     /** The manoeuvre as a sentence of its own; [stop]: the name of a stop it arrives at (an arrival names the stop, never the destination). */
     fun say(s: Step, stop: String?): String {

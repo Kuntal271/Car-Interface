@@ -137,6 +137,8 @@ class NavPrompts {
         const val ARRIVED = "You have arrived"
         const val NEW_ROUTE = "New route"
         const val NEEDS_SIGNAL = "Off the route. A new route needs a signal"
+        /** Our route started, but Google Maps' own could not be ended from here. */
+        const val GOOGLE_TOO = "Google Maps is still guiding too. End its route in Google Maps"
         private const val DESTINATION = "Your destination"
         private const val TOWN_MPS = 13.9               // 50 km/h when the GPS gives no speed
         private const val HIGHWAY_MPS = 19.4            // 70 km/h and faster: the far line comes a full kilometre ahead

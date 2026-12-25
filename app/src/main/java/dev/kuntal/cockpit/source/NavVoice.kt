@@ -63,8 +63,14 @@ class NavVoice(
     var arrival: dev.kuntal.cockpit.data.ArrivalTime = dev.kuntal.cockpit.data.ArrivalTime.ROUTER
         set(v) { field = v; prompts.arrival = { s -> v.shown(s, System.currentTimeMillis()) } }
 
+    /** Our route starts while Google Maps' own could not be ended: said with the opening line, as a line after it would cut it off. */
+    var googleToo = false
+
     fun on(state: NavState) {
-        val line = prompts.on(state, speedMps(), miles()) ?: return
+        val turn = prompts.on(state, speedMps(), miles()) ?: return
+        val too = if (hinglish) dev.kuntal.cockpit.data.NavHinglish.GOOGLE_TOO else NavPrompts.GOOGLE_TOO
+        val line = if (googleToo) "$turn. $too" else turn
+        googleToo = false
         speaker.lang(prompts.hinglish())
         val step = prompts.step
         // stale once the car is on another step (it talked past the turn) or another line came: never said late

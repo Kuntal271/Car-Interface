@@ -18,8 +18,11 @@ object RouteNotice {
     private const val CHANNEL = "routes"
     private const val ID = 4_201
 
-    /** Shows the notice for [place]; false when notifications are off for Cockpit, so nothing could be shown. */
-    fun show(ctx: Context, place: String): Boolean {
+    /**
+     * Shows the notice for [place]; false when notifications are off for Cockpit, so nothing could be shown. [again]: the drive goes on
+     * after Cockpit was stopped behind another app.
+     */
+    fun show(ctx: Context, place: String, again: Boolean = false): Boolean {
         val app = ctx.applicationContext
         if (!NotificationManagerCompat.from(app).areNotificationsEnabled()) return false
         val nm = app.getSystemService(NotificationManager::class.java) ?: return false
@@ -29,7 +32,7 @@ object RouteNotice {
             val tap = PendingIntent.getActivity(app, ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val n = Notification.Builder(app, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_dialog_map)
-                .setContentTitle("Route to $place is ready")
+                .setContentTitle(if (again) "Carrying on to $place" else "Route to $place is ready")
                 .setContentText("Tap to see it in Cockpit")
                 .setCategory(Notification.CATEGORY_NAVIGATION)
                 .setContentIntent(tap)

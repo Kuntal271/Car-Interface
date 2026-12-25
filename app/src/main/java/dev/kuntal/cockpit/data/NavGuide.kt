@@ -65,7 +65,7 @@ data class NavGuide(
             val distLine = lines.firstOrNull { DIST.containsMatchIn(it) && it != eta }
             val distance = distLine?.let { DIST.find(it)?.value?.trim() }
             val rest = lines.filter { it != eta }
-                .map { if (it == distLine) it.replace(DIST, "").trim(' ', '-', '·', ',', '.') else it }
+                .map { if (it == distLine) it.replaceFirst(DIST, "").trim(' ', '-', '·', ',', '.') else it }
                 .filter { it.isNotEmpty() }
             // What to do is a line of words: in any script, one that does not start with a number (a distance or a time).
             val instruction = rest.firstOrNull { !LEADING_NUMBER.containsMatchIn(it) } ?: rest.firstOrNull() ?: distance ?: return null
@@ -95,9 +95,13 @@ data class NavGuide(
 
         /** Maps writes "260\u00a0m" and "5:41\u202fpm": no-break and narrow spaces, which a plain \s does not match. */
         private val SPACE = Regex("[\\s\u00a0\u2007\u2009\u202f]+")
-        /** A distance: a number and a unit, Latin or Devanagari (Maps in Hindi writes मी / मीटर / किमी), not followed by more letters. */
+        /**
+         * A distance: a number and a unit, Latin or Devanagari (Maps in Hindi writes मी / मीटर / किमी), not followed by more letters.
+         * Feet before a road's word are its name, not a distance: "80 Ft Rd", "80 Ft Peripheral Road" (roads named by their width).
+         */
         private val DIST = Regex(
-            """(?<![\w.])\d+(?:[.,]\d+)?\s?(?:km|m|mi|ft|yd|किमी|कि\.मी\.|मीटर|मी)(?![\p{L}\p{M}])""", RegexOption.IGNORE_CASE,
+            """(?<![\w.])\d+(?:[.,]\d+)?\s?(?:km|m|mi|ft(?!\s+(?:\p{L}+\s+)?(?:rd|road|ring|main|cross)\b)""" +
+                """|yd|किमी|कि\.मी\.|मीटर|मी)(?![\p{L}\p{M}])""", RegexOption.IGNORE_CASE,
         )
 
         /** An ETA: a clock time, a number of minutes or hours, or the word ETA / arrival. A lone "H" (H Block) or "Arrive" is not one. */

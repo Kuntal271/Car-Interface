@@ -28,11 +28,12 @@ internal fun gpsWait(ctx: Context): GpsWait = LocationFeed.of(ctx).let {
 
 /**
  * Tells the core when Cockpit is on screen and when it is left, for the GPS hold (HubHolds). On resume, not only on start: Android's
- * question about the location is answered over this screen, without leaving it.
+ * question about the location is answered over this screen, without leaving it; a GPS already running takes up the answer.
  */
 @Composable
 internal fun FollowFront() {
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { CockpitCore.current()?.front(true) }
+    val ctx = LocalContext.current
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { CockpitCore.current()?.front(true); LocationFeed.of(ctx).refresh() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { CockpitCore.current()?.front(false) }
 }
 

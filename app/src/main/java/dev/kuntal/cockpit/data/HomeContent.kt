@@ -91,18 +91,26 @@ data class HomeContent(
         /**
          * The Maps tile while a route runs: on the open map ([nav]) the place and the minutes left, else Google Maps' own turn
          * ([guide], read from its notification). Null when nothing is driven to: the tile keeps "Where to?". Home used to ask
-         * "Where to?" on the way to the place it was guiding to.
+         * "Where to?" on the way to the place it was guiding to. [shown] is the map's own door for the time left ([ArrivalTime]), and it
+         * is rounded as there, so Home, the map and Meg say the same minutes. [lost]: no GPS for a while, so the minutes are old.
          */
-        fun routeTile(nav: NavState?, guide: NavGuide?): Shortcut? = when (nav) {
+        fun routeTile(nav: NavState?, guide: NavGuide?, lost: Boolean = false, shown: (Double) -> Double = { it }): Shortcut? = when (nav) {
             is NavState.Guiding -> Shortcut(
-                value = nav.progress?.let { Fmt.whole(Math.ceil(it.leftS / SECONDS_PER_MIN)) } ?: "Route",
+                value = nav.progress?.let { Fmt.whole(Math.rint(shown(it.leftS) / SECONDS_PER_MIN).coerceAtLeast(1.0)) } ?: "Route",
                 unit = nav.progress?.let { "min" },
                 title = nav.route.to.name,
-                subtitle = when { nav.rerouting -> "Finding a new route"; nav.offline -> "No signal, following the route"; else -> "On the way" },
+                subtitle = onTheWay(nav, lost),
                 accent = true,
             )
             is NavState.Planning -> Shortcut("Route", null, nav.to.name, if (nav.waitingForGps) "Waiting for GPS" else "Finding the route", accent = true)
             else -> guide?.let { g -> Shortcut(g.distance ?: "Maps", null, g.instruction, g.eta ?: "Google Maps", accent = true) }
+        }
+
+        private fun onTheWay(nav: NavState.Guiding, lost: Boolean) = when {
+            lost && nav.progress != null -> TurnLine.GPS_LOST
+            nav.rerouting -> "Finding a new route"
+            nav.offline -> "No signal, following the route"
+            else -> "On the way"
         }
 
         private const val SECONDS_PER_MIN = 60.0

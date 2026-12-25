@@ -311,4 +311,78 @@ class TripStopsTest {
         assertTrue(again.state.value is NavState.Guiding)
         assertEquals(1, guiding(again).route.stops.size)
     }
+
+    private fun drives() = asked.count { it.contains("/driving/") }
+
+    /** Every stop reached used to bring a needless new route, "Finding a new route..." and a spoken "New route". */
+    @Test fun reachingAStopAsksForNoNewRoute() = runTest {
+        val n = underWay()
+        places = indiranagar
+        n.stops.add("Indiranagar")
+        val r = guiding(n).route
+        val at = r.points[r.stops.single().pointIndex]
+        now += 25_000
+        asked.clear()
+        fixes.value = GeoFix(at.lat, at.lon, speedMps = 8f)
+        assertTrue(n.stops.note.value is StopNote.Reached)
+        assertEquals("$asked", 0, drives())
+        assertSame(r, guiding(n).route)
+        assertFalse(guiding(n).rerouting)
+    }
+
+    @Test fun twoStopsAtOnePlaceAreReachedTogether() = runTest {
+        val n = underWay()
+        val spot = guiding(n).route.let { it.points[it.points.size * 2 / 3] }
+        val a = Destination("Pump", "", spot)
+        val b = Destination("Cafe", "", spot)
+        val old = guiding(n).route
+        val route = dev.kuntal.cockpit.data.Route(old.points, old.steps, old.distanceM, old.durationS, to,
+            listOf(dev.kuntal.cockpit.data.Stop(a, old.points.size * 2 / 3), dev.kuntal.cockpit.data.Stop(b, old.points.size * 2 / 3)))
+        n.stops.restore(listOf(a, b))
+        n.routes = dev.kuntal.cockpit.data.RouteSource { _, _, _, _ -> dev.kuntal.cockpit.data.Fetched.Ok(route) }
+        n.retry()
+        assertSame(route, guiding(n).route)
+        now += 25_000
+        fixes.value = GeoFix(spot.lat, spot.lon, speedMps = 8f)
+        assertTrue(n.stops.list.value.isEmpty())
+        assertEquals(StopNote.Reached(b, to.name), n.stops.note.value)
+        assertSame("no new route", route, guiding(n).route)
+    }
+
+    /** Two stops asked for together, the first crossed off before its route came, and that request then fails: the second is answered. */
+    @Test fun aWaitingStopIsAnsweredWhenTheOneAheadIsTakenOffAndTheRouteFails() = runTest {
+        val d = UnconfinedTestDispatcher(testScheduler)
+        val later = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler)
+        var net: String? = direct
+        val io = object : kotlinx.coroutines.CoroutineDispatcher() {
+            val held = ArrayDeque<Runnable>()
+            var hold = false
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { if (hold) held += block else later.dispatch(context, block) }
+            fun next() = held.removeFirst().run()
+        }
+        val n = OpenNav(OpenRoute(pause = {}) { url -> if (url.contains("nominatim")) places else net }, prefs, fixes,
+            kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + d), io, { now }, { wall })
+        fixes.value = start
+        n.go(to)
+        testScheduler.runCurrent()
+        places = indiranagar
+        io.hold = true
+        val told = mutableListOf<StopNote>()
+        n.stops.add("Indiranagar") { told += it }
+        io.next(); testScheduler.runCurrent()                                      // found: its route is on its way
+        n.stops.add("Indiranagar") { told += it }
+        io.held.removeLast().run(); testScheduler.runCurrent()                     // found too: it waits its turn
+        assertEquals(1, n.stops.list.value.size)
+        net = null                                                                 // the signal goes
+        n.stops.remove(0)
+        assertTrue(told.single() is StopNote.Removed)
+        io.hold = false
+        while (io.held.isNotEmpty()) { io.next(); testScheduler.runCurrent() }
+        assertEquals(2, told.size)
+        assertTrue("${told.last()}", told.last() is StopNote.NoRoute)
+        net = via
+        n.stops.add("Indiranagar") { told += it }
+        testScheduler.runCurrent()
+        assertTrue("${told.last()}", told.last() is StopNote.Added)
+    }
 }

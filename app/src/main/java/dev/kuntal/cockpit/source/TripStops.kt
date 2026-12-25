@@ -111,7 +111,7 @@ class TripStops(
 
     /** No route came: a stop waiting for it comes off again, and the old route goes on. */
     fun failed() {
-        val a = pending ?: return
+        val a = pending ?: return next()         // the one it was for was taken off meanwhile: the stops behind it still get their turn
         pending = null
         _list.value = _list.value - a.place
         tell(StopNote.NoRoute(a.place), a.done)
@@ -121,17 +121,23 @@ class TripStops(
     /**
      * The car at [p] on [r]: the next stop reached is done, and the drive carries on to the one after or the destination. True when
      * [r] still goes through a stop ahead that is off the list (taken off with no signal, or before a restart on the kept route): it
-     * is out of date, and a new route is due even on it.
+     * is out of date, and a new route is due even on it. Facing [against] the line nothing is reached: the car may be on the other side
+     * of the road, short of a U-turn, with the stop still to come.
      */
-    fun passing(r: Route, p: RouteProgress): Boolean {
-        fun ahead(at: Int) = r.along[at.coerceIn(0, r.along.size - 1)] - p.alongM > REACHED_M
-        val stale = pending == null && !r.goesThrough(_list.value, p.alongM)     // a stop being added is not a stale route yet
-        val next = _list.value.firstOrNull() ?: return stale
-        val at = r.stops.firstOrNull { it.place == next }?.pointIndex ?: return stale
-        if (ahead(at) || p.offM > RouteProgress.OFF_ROUTE_M) return stale
-        _list.value = _list.value.drop(1)
-        _note.value = StopNote.Reached(next, _list.value.firstOrNull()?.name ?: r.to.name)
-        return stale
+    fun passing(r: Route, p: RouteProgress, against: Boolean): Boolean {
+        if (against) return false
+        fun reached(stop: Destination): Boolean {
+            val at = r.stops.firstOrNull { it.place == stop }?.pointIndex ?: return false
+            return p.offM <= RouteProgress.OFF_ROUTE_M && r.along[at.coerceIn(0, r.along.size - 1)] - p.alongM <= REACHED_M
+        }
+        // two stops at one place (a pump and its cafe) are reached together
+        val done = _list.value.takeWhile(::reached)
+        if (done.isNotEmpty()) {
+            _list.value = _list.value.drop(done.size)
+            _note.value = StopNote.Reached(done.last(), _list.value.firstOrNull()?.name ?: r.to.name)
+        }
+        // judged by the stops left: the one just reached is no reason for a new route. A stop being added is not a stale route yet.
+        return pending == null && !r.goesThrough(_list.value, p.alongM)
     }
 
     /** A new destination, or the drive ended: no stops. */
