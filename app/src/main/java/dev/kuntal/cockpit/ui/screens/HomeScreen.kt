@@ -317,8 +317,16 @@ private const val NARROW = 100
 @Composable
 internal fun Links(links: List<String>, onAction: (HomeAction) -> Unit, pair: () -> Unit, spots: List<Spot> = LINK_SPOTS) {
     val car = LocalSettings.current.carData
+    val ctx = LocalContext.current
+    // which default apps are on this unit, read off the main thread: a missing one gives way to a built-in shortcut
+    val installed by produceState<Map<String, Boolean>>(emptyMap(), links) {
+        value = withContext(InstalledApps.iconDispatcher) {
+            links.filter { it.startsWith(HomeLayout.APP) }.associate { id -> id.removePrefix(HomeLayout.APP).let { it to InstalledApps.isInstalled(ctx, it) } }
+        }
+    }
+    val shown = remember(links, installed, car) { HomeLayout.shownLinks(links, car) { installed[it] } }
     Box(Modifier.fillMaxSize()) {
-        links.forEachIndexed { i, id ->
+        shown.forEachIndexed { i, id ->
             val at = spots.getOrNull(i) ?: return@forEachIndexed
             val pkg = id.removePrefix(HomeLayout.APP).takeIf { id.startsWith(HomeLayout.APP) }
             val contact = HomeLayout.callId(id)
