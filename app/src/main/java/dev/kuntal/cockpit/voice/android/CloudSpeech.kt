@@ -11,29 +11,74 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Meg's cloud voice: a speech model on OpenRouter, streamed as 24 kHz PCM and played as it arrives (first audio in about half a
  * second, measured). One reply at a time; [stop] cuts it at once. Network and playback run on their own thread; the callbacks come from it.
  */
-class CloudSpeech(private val attrs: AudioAttributes, private val base: String = "https://openrouter.ai/api/v1") {
+class CloudSpeech(
+    private val attrs: AudioAttributes,
+    private val base: String = "https://openrouter.ai/api/v1",
+    private val firstSoundMs: Long = FIRST_SOUND_MS,
+) {
     private val generation = AtomicInteger()
     @Volatile private var track: AudioTrack? = null
 
     /**
      * Speaks [say] with its voice. [onFail] when no audio came at all (no network, a rejected key,
-     * a slow answer), so the caller can say it with the phone's voice instead; otherwise [onDone] once it has been heard, or stopped.
+     * no sound within [firstSoundMs]), so the caller can say it with the phone's voice instead; otherwise [onDone] once it has been
+     * heard, or stopped.
      */
     fun speak(key: String, say: Say, onDone: () -> Unit, onFail: (String) -> Unit) {
-        val g = generation.incrementAndGet()
         // Fetched ahead while the sentence before it played ([prefetch]): it plays from what has already arrived.
         // Only the audio it plays is used up: the next sentence's, fetched while this one was cut and is said again, is kept.
         val a = ahead?.takeIf { it.say == say }
         if (a != null) ahead = null
         playing?.wanted = false
         playing = a                                          // still being fetched, perhaps: it goes on while it plays
-        Thread({ run(g, key, say, a, onDone, onFail) }, "meg-cloud-voice").start()
+        val r = Reply(generation.incrementAndGet(), a, onDone, onFail)
+        timer.schedule(r::late, firstSoundMs, TimeUnit.MILLISECONDS)
+        Thread({ run(r, key, say) }, "meg-cloud-voice").start()
+    }
+
+    /**
+     * One [speak]. Its first sound and the end of the wait for it come on two threads: whoever [settle]s it first decides whether
+     * the cloud voice says it or the phone's does, never both.
+     */
+    private inner class Reply(val g: Int, val ahead: CloudAhead?, val onDone: () -> Unit, val onFail: (String) -> Unit) {
+        private val settled = AtomicBoolean()
+        /** Its own thread only: it has begun to sound. */
+        var heard = false
+            private set
+        /** True for the first to ask. */
+        fun settle(): Boolean = settled.compareAndSet(false, true)
+
+        /** The first sound is here: [t] plays, or false when it is too late and the phone's voice has it. */
+        fun begins(t: AudioTrack): Boolean {
+            heard = settle()
+            if (heard) t.play()
+            return heard
+        }
+
+        /**
+         * Nothing was heard in time. The timeouts of the connection do not cover this wait: they count for each address and each
+         * read, and the name look-up has none, so in a dead zone she was silent for 8 s or until the turn's deadline.
+         */
+        fun late() {
+            if (!settle() || !generation.compareAndSet(g, g + 1)) return          // heard, or stopped meanwhile
+            ahead?.wanted = false
+            onFail("Timeout")
+        }
+    }
+
+    /** Its thread ends by itself once she is quiet. */
+    private val timer = ScheduledThreadPoolExecutor(1) { r -> Thread(r, "meg-cloud-wait").apply { isDaemon = true } }.apply {
+        setKeepAliveTime(TIMER_IDLE_S, TimeUnit.SECONDS)
+        allowCoreThreadTimeOut(true)
     }
 
     /**
@@ -66,9 +111,9 @@ class CloudSpeech(private val attrs: AudioAttributes, private val base: String =
     @Volatile var volume = 1f
         set(v) { field = v; track?.let { runCatching { it.setVolume(v) } } }
 
-    private fun run(g: Int, key: String, say: Say, a: CloudAhead?, onDone: () -> Unit, onFail: (String) -> Unit) {
+    private fun run(r: Reply, key: String, say: Say) {
         val result = try {
-            if (a != null) sound(g, a.stream()) else play(g, request(key, say))
+            if (r.ahead != null) sound(r, r.ahead.stream()) else play(r, request(key, say))
         } catch (e: CloudRefusal) {
             e.reason
         } catch (e: IOException) {
@@ -78,23 +123,23 @@ class CloudSpeech(private val attrs: AudioAttributes, private val base: String =
             // uncaught throw here would take down the whole launcher, not just this reply.
             e.javaClass.simpleName
         }
-        if (g != generation.get()) return
-        if (result == null) onDone() else onFail(result)
+        if (r.g != generation.get()) return
+        if (result == null) r.onDone() else if (r.heard || r.settle()) r.onFail(result)       // else given up on this moment ([Reply.late])
     }
 
     /** Plays the answer as it arrives: null once it was heard (or stopped after it began), else why nothing was heard. */
-    private fun play(g: Int, c: HttpURLConnection): String? {
+    private fun play(r: Reply, c: HttpURLConnection): String? {
         refusal(c)?.let { return it }
-        return c.inputStream.use { sound(g, it) }
+        return c.inputStream.use { sound(r, it) }
     }
 
     /** Plays [input] as it arrives: null once it was heard (or stopped after it began), else why nothing was heard. */
-    private fun sound(g: Int, input: InputStream): String? {
+    private fun sound(r: Reply, input: InputStream): String? {
         val t = open().also { track = it }
         try {
-            val frames = pump(g, input, t)
+            val frames = pump(r, input, t)
             if (frames == 0L) return "no audio"
-            drain(t, frames, g)
+            drain(t, frames, r.g)
             return null
         } finally {
             runCatching { t.stop() }
@@ -104,16 +149,16 @@ class CloudSpeech(private val attrs: AudioAttributes, private val base: String =
     }
 
     /** Copies the stream into [t] until it ends or is stopped; starts playing at the first sound. Returns the frames written. */
-    private fun pump(g: Int, input: InputStream, t: AudioTrack): Long {
+    private fun pump(r: Reply, input: InputStream, t: AudioTrack): Long {
         val buf = ByteArray(CHUNK)
         var carry = -1                                       // an odd byte left from the last read: PCM samples are 2 bytes
         var frames = 0L
         var n = input.read(buf)
-        while (n >= 0 && g == generation.get()) {
+        while (n >= 0 && r.g == generation.get()) {
             val (bytes, len, odd) = whole(buf, n, carry)
             carry = odd
             if (len > 0) {
-                if (frames == 0L) t.play()
+                if (frames == 0L && !r.begins(t)) return 0
                 t.write(bytes, 0, len)
                 frames += len / 2
             }
@@ -182,8 +227,11 @@ class CloudSpeech(private val attrs: AudioAttributes, private val base: String =
         private const val CHUNK = 4_096
         private const val BUFFER_CHUNKS = 4
         private const val BYTE = 0xFF
+        /** Longer than a slow but working link takes (about half a second is usual): giving up rests her voice for a minute. */
+        private const val FIRST_SOUND_MS = 3_000L
+        private const val TIMER_IDLE_S = 10L
         private const val CONNECT_MS = 4_000
-        private const val READ_MS = 4_000                     // no audio within this: the phone's voice says it instead
+        private const val READ_MS = 4_000                     // a stall in the middle of the audio
         private const val NANOS_PER_S = 1_000_000_000L
         private const val DRAIN_SLACK_NS = 500_000_000L
         private const val POLL_MS = 20L

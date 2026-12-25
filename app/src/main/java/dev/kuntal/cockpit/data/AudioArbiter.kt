@@ -63,13 +63,14 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
 
     private var now: Part? = null
     private val waiting = ArrayDeque<Part>()
-    private var holding = false
+    @Volatile private var holding = false                       // read off the main thread too ([holds])
     private var releasing: (() -> Unit)? = null
     private var paused = false
     /** Meg's microphone is open ([listen]). */
     private var listening = false
     /**
-     * The audio was lost for good: Meg's sentences are finished unsaid until her speaker is next stopped ([drop]). In the app the
+     * The audio was lost for good while she spoke or listened: her sentences are finished unsaid until her speaker is next stopped
+     * ([drop]). Not when only a prompt spoke: no turn of hers closes then, and her next words were dropped unheard. In the app the
      * turn closes at once ([onLost] -> close -> her speaker's stop -> [drop]), which clears this straight away: what keeps her off
      * the call there is the closed turn (and the call check that refuses a new one). This only guards a host that does not close.
      */
@@ -79,7 +80,7 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
 
     /** What plays now (tests and the overlay). */
     val playing: Voice? get() = now?.voice
-    /** True while the focus is held (the music is ducked). */
+    /** True while the focus is held (the music is ducked). Any thread: the engine sound's playback thread asks too. */
     val holds: Boolean get() = holding
 
     fun say(p: Part) {
@@ -103,7 +104,7 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
 
     /** Meg opens her microphone ([on]) or closes it. The music stays down from her question through the answer: one request, one return. */
     fun listen(on: Boolean) {
-        if (listening == on) return
+        if (listening == on && (!on || holding)) return            // still open, but the focus went ([drop] in a pause): asked for again
         listening = on
         if (on) hold(Voice.Meg) else pump()
     }
@@ -113,6 +114,9 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
         if (voice == Voice.Meg) lostMeg = false                 // her turn closed: the next one may speak
         dropWaiting { it.voice == voice }
         if (now?.voice == voice) now = null
+        // Nothing of hers is left to go on with after the other app: what comes next asks for the focus afresh, as it would had
+        // none been held. Waiting for that app's Gain kept her next turn, and every prompt, silent for a whole voice note.
+        if (paused && waiting.none { it.voice == Voice.Meg }) release()
         pump()
     }
 
@@ -131,7 +135,8 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
     }
 
     private fun lost() {
-        holding = false; paused = false; lostMeg = true; listening = false
+        lostMeg = now?.voice == Voice.Meg || listening || waiting.any { it.voice == Voice.Meg }
+        holding = false; paused = false; listening = false
         releasing?.invoke(); releasing = null
         if (ducked) { ducked = false; onDuck(false) }
         val cur = now
@@ -172,6 +177,7 @@ class AudioArbiter(private val focus: FocusPort, private val later: Later) {
     }
 
     private fun release() {
+        releasing?.invoke(); releasing = null
         if (!holding) return
         holding = false
         paused = false                                         // with the focus goes the Gain that would end the pause: it muted her for good

@@ -293,7 +293,9 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // Sound > Engine sound: follows the source only while a style is chosen (Off by default: nothing runs)
-    private val engineSound = EngineSoundPlayer()
+    private val engineSound = EngineSoundPlayer(
+        voices = { dev.kuntal.cockpit.source.CockpitAudio.of(app).holds }, inCall = dev.kuntal.cockpit.voice.android.PhoneCalls(app),
+    )
 
     init {
         if (core != null) {

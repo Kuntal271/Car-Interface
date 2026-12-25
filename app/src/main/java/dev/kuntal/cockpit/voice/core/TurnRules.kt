@@ -122,8 +122,8 @@ object TurnDeadline {
     const val LISTEN_MS = 12_000L               // the recogniser ends an utterance itself after 1.5 s of silence; each new word restarts it
     const val LISTEN_CAP_MS = 30_000L           // a dictated message, however long, ends here
     const val WORK_MS = 20_000L                 // planning, the brain (up to 9 s) and its second round (up to 6 s)
-    // The cloud voice may take 8 s to give up (4 s to connect, 4 s for the first audio), then the phone's voice says it all; at a
-    // cold start the phone's engine itself may take 8 s to start.
+    // The cloud voice gives up after 3 s without a sound (CloudSpeech), then the phone's voice says it all; at a cold start the
+    // phone's engine itself may take 8 s to start.
     private const val SPEAK_BASE_MS = 16_000L
     private const val SPEAK_PER_CHAR_MS = 90L   // a slow Hindi voice reads about 12 characters a second
 

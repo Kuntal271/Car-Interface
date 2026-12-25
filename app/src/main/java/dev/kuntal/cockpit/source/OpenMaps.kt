@@ -56,6 +56,8 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
 
     /** The driver's mute for the turn-by-turn voice (kept across restarts). */
     val voiceMuted: StateFlow<Boolean> = voice.muted
+    /** The directions cannot be spoken now: no speech engine, or one that does not answer. */
+    val voiceFailed: StateFlow<Boolean> = voice.failed
 
     init {
         // Arrival times from the driver's own drives (DriveTimes), kept on the unit: before the first route, whatever screen asked for it
