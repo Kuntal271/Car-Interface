@@ -76,6 +76,12 @@ class SystemVolume(private val am: AudioManager?, private val frozen: Boolean, p
         remember()
         sync()
     }
+    /** How many volume sliders are on screen ([ShowsVolumeSlider]). */
+    internal var sliders = 0
+
+    /** A volume slider is on screen: it shows the level itself, so the volume card stays away (night M6). */
+    val sliderShown: Boolean get() = sliders > 0
+
     /** The level Cockpit itself last set with [setQuietly] (louder with speed): its change shows no volume card (team media). */
     var quietLevel: Int? = null
     /** Sets [v] as Cockpit's own change: the volume card stays away (a step of louder with speed must not cover the map). */
@@ -103,6 +109,12 @@ class SystemVolume(private val am: AudioManager?, private val frozen: Boolean, p
             refresh()
         }
     }
+}
+
+/** Marks a volume slider as on screen while this is composed: the volume card is shown wherever none is. */
+@Composable
+fun ShowsVolumeSlider(volume: SystemVolume) {
+    DisposableEffect(volume) { volume.sliders++; onDispose { volume.sliders-- } }
 }
 
 /**

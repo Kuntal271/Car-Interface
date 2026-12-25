@@ -74,6 +74,7 @@ import dev.kuntal.cockpit.ui.components.card
 import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.roundBtn
 import dev.kuntal.cockpit.ui.components.tap
+import dev.kuntal.cockpit.ui.shell.ShowsVolumeSlider
 import dev.kuntal.cockpit.ui.shell.SystemVolume
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.Drawing
@@ -102,7 +103,7 @@ fun MediaRoute(
             music, Ic.Key, "Allow media access",
             "Android shows other players' sessions only to apps with notification access. Allow it for Cockpit once; it reads " +
                 "only Google Maps' navigation card, nothing else. If the switch is greyed out: App info, \u22EE, Allow restricted settings.",
-            "Allow access", onGrantAccess, recent, modifier, keys = media,
+            "Allow access", onGrantAccess, recent, modifier, keys = media, volume = volume,
         )
         // the phone demo without the listener: there is no access to ask for, but the keys still reach the player
         media != null && empty && media.sessionsUnavailable -> Waiting(
@@ -110,19 +111,19 @@ fun MediaRoute(
             "This build cannot show what other apps play (the phone demo leaves out notification access). The controls still " +
                 "reach the app that played last, and so do Meg's play, pause and skip.",
             if (music.installed) "Open YouTube Music" else "Open the music player", if (music.installed) music.onShow else onOpenPlayer,
-            recent, modifier, keys = media,
+            recent, modifier, keys = media, volume = volume,
         )
         media != null && !empty -> MediaScreen(media, volume, eqPreset, onSound, onRadio, music, recent)
         // YouTube Music when it is there (the generic music player is often another app), else the unit's own player
         music.installed -> Waiting(
             music, Ic.Music, "Nothing playing",
             "Start a song in YouTube Music or any music app and it shows up here.",
-            "Open YouTube Music", music.onShow, recent, modifier, keys = media,
+            "Open YouTube Music", music.onShow, recent, modifier, keys = media, volume = volume,
         )
         else -> Waiting(
             music, Ic.Music, "Nothing playing",
             "Start a song in your music app and it shows up here.",
-            "Open the music player", onOpenPlayer, recent, modifier, keys = media,
+            "Open the music player", onOpenPlayer, recent, modifier, keys = media, volume = volume,
         )
     }
 }
@@ -147,7 +148,7 @@ private val noAccess = kotlinx.coroutines.flow.MutableStateFlow(false)
 @Composable
 private fun Waiting(
     music: MusicApp, ic: Ic, title: String, body: String, action: String, onAction: () -> Unit, recent: RecentSearches,
-    modifier: Modifier = Modifier, keys: MediaSource? = null,
+    modifier: Modifier = Modifier, keys: MediaSource? = null, volume: SystemVolume? = null,
 ) {
     val none = remember { kotlinx.coroutines.flow.MutableStateFlow<LibraryState>(LibraryState.Unavailable) }
     val lib by (music.library?.state ?: none).collectAsStateWithLifecycle()
@@ -178,7 +179,7 @@ private fun Waiting(
             else Txt(panel.label, 26, 29, LocalPalette.current.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
             when (panel) {
                 Panel.Library -> LibraryList(ready?.rows.orEmpty()) { id -> music.library?.play(id) }
-                Panel.Controls -> keys?.let { KeyControls(it) }
+                Panel.Controls -> keys?.let { KeyControls(it, volume) }
                 else -> SearchPane(recent) { q -> searchYtm(q, music, ready != null) }
             }
         }
@@ -321,6 +322,7 @@ private fun VolumeAndOptions(media: MediaSource, st: State<MediaState?>, volume:
             LiveTxt({ volume.level.value.toString() }, 40, 36, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
             Txt("/ ${volume.max}", 23, 28, p.dim, family = cond)
         }
+        ShowsVolumeSlider(volume)
         SegSlider(48, 650, 602, 22, 36, frac = { volume.level.value / volume.max.toFloat() }, knob = true) { f -> volume.set(Math.round(f * volume.max)) }
         val shuffle by remember { derivedStateOf { st.value?.shuffle == true } }
         val repeat by remember { derivedStateOf { st.value?.repeat ?: RepeatMode.Off } }
@@ -342,7 +344,7 @@ private enum class Panel(val label: String) { Queue("Up next"), Library("Library
  * last (the way a steering-wheel button works). Nothing here can know whether it plays, so there is one play / pause key.
  */
 @Composable
-private fun KeyControls(media: MediaSource) {
+private fun KeyControls(media: MediaSource, volume: SystemVolume?) {
     val p = LocalPalette.current
     Box(Modifier.fillMaxSize()) {      // one node: everything below is placed absolutely on the canvas
         Box(Modifier.at(718, 156).size(122.dp, 96.dp).roundBtn().tap { media.prev() }) { Icon(Ic.Prev, 34, p.text, Modifier.at(44, 31)) }
@@ -350,10 +352,15 @@ private fun KeyControls(media: MediaSource) {
             Icon(Ic.Play, 30, p.onAccent, Modifier.at(30, 33)); Icon(Ic.Pause, 30, p.onAccent, Modifier.at(62, 33))
         }
         Box(Modifier.at(1002, 156).size(122.dp, 96.dp).roundBtn().tap { media.next() }) { Icon(Ic.Next, 34, p.text, Modifier.at(44, 31)) }
+        // "cannot see" only where it is true: no access, or a build without the listener (night M7)
+        val needsAccess by media.accessNeeded.collectAsStateWithLifecycle()
         Txt(
-            "These reach the app that played last, like a steering-wheel button. Cockpit cannot see what it plays.",
-            19, 26, p.dim, Modifier.at(718, 272).width(406.dp), weight = FontWeight.Normal, maxLines = 3,
+            if (needsAccess || media.sessionsUnavailable) "These reach the app that played last. Cockpit cannot see what it plays."
+            else "Play resumes the app that played last.",
+            19, 26, p.dim, Modifier.at(718, 272).width(406.dp), weight = FontWeight.Normal, maxLines = 2,
         )
+        // the volume, so nothing playing is not a card with no way to turn it down (night M6)
+        volume?.let { VolumeRow(it, 718, 340, 406) }
     }
 }
 
