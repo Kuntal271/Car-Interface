@@ -76,7 +76,7 @@ object OwnPictures {
 
     fun clear(ctx: Context, slot: PictureSlot) {
         file(ctx, slot).delete()
-        held.update { it.orEmpty() - slot }
+        held.update { it?.minus(slot) }          // not read yet: still not read, or the others would count as gone
         if (slot == PictureSlot.Screen) OwnLook.from(null)
     }
 

@@ -156,10 +156,12 @@ private fun DialArc(h: SceneHome, modifier: Modifier = Modifier) {
 internal fun SceneReading(h: SceneHome, r: Reading, x: Int, y: Int, w: Int) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     val hot by remember(r) { derivedStateOf { r.hot(h.s.value) } }
+    // Lite's own records are the longest figures: beside the ring, in wide letters, "28.8 km/L" ran into its name
+    val size = if (w < NARROW && !LocalSettings.current.carData) 32 else 38
     LabelIcon(r.ic, 26, p.dim, Modifier.at(x, y + 8))
     Txt(r.label, 22, 26, p.dim, Modifier.at(x + 46, y + 10))
     BaselineRow(x + w, y + 36, alignEnd = true) {
-        LiveTxt({ r.text(h.s.value) }, 38, 40, if (hot) p.warn else p.text, family = CockpitFonts.Condensed, weight = FontWeight.Medium, tnum = true)
+        LiveTxt({ r.text(h.s.value) }, size, 40, if (hot) p.warn else p.text, family = CockpitFonts.Condensed, weight = FontWeight.Medium, tnum = true)
         if (r.unit.isNotEmpty()) Txt(r.unit, 21, 25, p.dim, family = CockpitFonts.Condensed)
     }
     r.part?.let { part -> SegBar(BAR, 12.dp, Modifier.at(x, y + 52).width(w.dp), litCount = { Fmt.lit(part(h.s.value), BAR) }) }
@@ -276,7 +278,7 @@ internal fun rememberReadings(h: SceneHome): List<Reading> {
     return remember(st, h.home, h.content) {
         if (!st.carData) listOf(
             Reading(Ic.Route, "Trip A", Fmt.distUnit(st.speedUnit), { Fmt.distance(it.trip.distanceKm, st.speedUnit) }),
-            record(h, HomeTile.Mileage, "Mileage"), record(h, HomeTile.DriveScore, "Drive score"),
+            record(h, HomeTile.Mileage, "Mileage"), record(h, HomeTile.DriveScore, "Score"),
         ) else listOf(
             Reading(Ic.Fuel, "Fuel", "%", { Fmt.whole(it.sample?.fuelPct) }, part = { Fmt.fraction(it.sample?.fuelPct, 0.0, 100.0) }),
         ) + h.home.vitals.map { v ->
@@ -295,6 +297,7 @@ private fun record(h: SceneHome, t: HomeTile, label: String): Reading {
 private const val DISC = .8f
 private const val LITE_TOP_KMH = 200.0
 private const val BAR = 34
+private const val NARROW = 300
 private const val SONG = 48
 private const val SHORT = 6
 private const val TILE_PAD = 94

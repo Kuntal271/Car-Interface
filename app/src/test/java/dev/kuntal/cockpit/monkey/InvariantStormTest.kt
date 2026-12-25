@@ -219,6 +219,10 @@ class InvariantStormTest {
         "ENTER" to { m -> m.key(KeyEvent.KEYCODE_ENTER) },
         "a start was blocked" to { _ -> UiStarts.blocked.value = !UiStarts.blocked.value },
         "memory short" to { m -> m.activity.onTrimMemory(TRIM); app.onTrimMemory(TRIM) },
+        "another look" to { m ->
+            val look = dev.kuntal.cockpit.data.ThemeId(dev.kuntal.cockpit.ui.theme.Themes.all.random(m.rnd).id)
+            SettingsStore.get(app).update { it.copy(theme = look) }
+        },
         "font size" to { m -> m.configChange(null, if (m.rnd.nextBoolean()) BIG_FONT else 1f) },
     )
 

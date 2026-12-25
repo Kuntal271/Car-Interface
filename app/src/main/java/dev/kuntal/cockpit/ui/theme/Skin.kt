@@ -32,6 +32,9 @@ class Skin(
     /** The drawings that fill the screen the moment the look is put on: they are ready before its colours change. */
     internal val first: List<Int> get() = scene?.let { listOfNotNull(it.back, it.fore, art?.scenery?.border) }
         ?: art?.let { listOfNotNull(it.scenery.scene, it.scenery.tone, it.scenery.border) }.orEmpty()
+
+    /** Every drawing of this look: while it is on they are kept, those of other looks only for a while (SkinArtCache). */
+    internal val drawings: Set<Int> by lazy { (first + art?.all.orEmpty()).toSet() }
 }
 
 /** A look's drawings, as resource ids. The sources are in art/<theme>; what each one is for is in docs/DESIGN.md. */
@@ -40,6 +43,12 @@ class SkinArt(
     @DrawableRes val emblem: Int, val figures: Figures, val boot: Boot, val gauge: Gauge, val scenery: Scenery,
     val badges: Badges, val companion: Companion,
 ) {
+    internal val all: List<Int> get() = listOfNotNull(
+        emblem, figures.hero, figures.wide, figures.standby, boot.before, boot.after, gauge.face, gauge.needle,
+        scenery.scene, scenery.tone, scenery.corner, scenery.border, badges.heat, badges.battery, badges.fuel, badges.route, badges.phone, badges.camera,
+        companion.idle, companion.listen, companion.think, companion.talk,
+    )
+
     /** The main figure (Home), a second, wilder picture (Media) and a quiet one (standby); [framed]: standby has its own edge all round. */
     @Immutable class Figures(val hero: Int, val wide: Int, val standby: Int, val framed: Boolean = false, val moon: Moon? = null)
 
