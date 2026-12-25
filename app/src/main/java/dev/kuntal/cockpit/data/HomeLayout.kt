@@ -89,6 +89,22 @@ data class HomeLayout(
         private const val WHATSAPP = "com.whatsapp"
         private val CAR = HomeLayout()
 
+        /**
+         * What the shortcut row shows for [links]: a default app shortcut whose app is not on this unit ([installed] false; null while
+         * not known yet) gives way to a built-in shortcut not already shown (Go home, Go to work, Service...), so a fresh Lite Home never
+         * shows "Not installed" twice. An app the driver chose stays as chosen ("Not installed" tells them to pick another).
+         */
+        fun shownLinks(links: List<String>, car: Boolean, installed: (String) -> Boolean?): List<String> {
+            val defaults = defaultFor(car).links
+            val spare = FALLBACKS.map { it.name }.filter { it !in links && validLink(it, car) }.toMutableList()
+            return links.map { id ->
+                val pkg = id.removePrefix(APP).takeIf { id.startsWith(APP) && id in defaults }
+                if (pkg != null && installed(pkg) == false && spare.isNotEmpty()) spare.removeAt(0) else id
+            }
+        }
+
+        private val FALLBACKS = listOf(HomeLink.GoHome, HomeLink.GoWork, HomeLink.Diagnose, HomeLink.SideBySide, HomeLink.Trips, HomeLink.Settings)
+
         /** The layout a new install has, and "Original layout" puts back. */
         fun defaultFor(car: Boolean): HomeLayout = if (car) CAR else LITE
 
