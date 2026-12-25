@@ -120,4 +120,63 @@ class GpsSpeedTest {
         run(); runCurrent()
         assertNotNull(ended); assertEquals(0, held)
     }
+
+    private var speedless = false
+
+    private fun TestScope.feedSource(next: suspend () -> Unit = { kotlinx.coroutines.delay(GpsSpeed.EVERY_MS) }) = GpsSpeed(
+        start = { true }, stop = { }, speed = { fixAt?.takeUnless { speedless }?.let { mps to currentTime - it } }, now = { currentTime },
+        fixAge = { fixAt?.let { currentTime - it } }, next = next,
+    )
+
+    private fun TestScope.runFeed(s: GpsSpeed) = launch { try { s.samples().collect { seen += it } } catch (e: IOException) { ended = e } }
+
+    @Test fun fixesThatComeWithoutASpeedAreADashNotTheLastSpeed() = runTest {
+        val job = runFeed(feedSource())
+        drive(5, 60.0)
+        speedless = true; drive(1, 60.0)
+        speedless = false; drive(2, 60.0)
+        assertTrue("one odd fix is no dash: $seen", seen.all { it.speedKmh != null })
+        speedless = true; drive(10, 60.0)
+        assertNull(seen.last().speedKmh)
+        drive(5 * 60, 60.0)                                          // a receiver that gives none while the car stands
+        assertNull("the fixes still come: not lost", ended)
+        speedless = false; drive(2, 45.0)
+        assertEquals(45.0, seen.last().speedKmh!!, 1e-6)
+        job.cancelAndJoin()
+    }
+
+    @Test fun noFixAtAllStillEndsItWhateverTheLastOnesCarried() = runTest {
+        runFeed(feedSource())
+        drive(5, 60.0)
+        speedless = true; drive(10, 60.0)
+        advanceTimeBy(GpsSpeed.LOST_MS + 5_000); runCurrent()
+        assertNotNull(ended)
+    }
+
+    /** Lite's speedometer was up to a second behind the fix, and now and then one was missed. */
+    @Test fun eachFixIsReadAsItComesAndNoneIsMissed() = runTest {
+        val fixes = kotlinx.coroutines.flow.MutableStateFlow(-1L)
+        val shown = mutableListOf<Long>()
+        val job = launch { feedSource(GpsSpeed.after(fixes)).samples().collect { seen += it; if (it.speedKmh != null) shown += currentTime } }
+        advanceTimeBy(900)
+        val came = mutableListOf<Long>()
+        repeat(600) { i ->
+            fixAt = currentTime; mps = (30 + i % 50) / 3.6; came += currentTime; fixes.value = currentTime
+            advanceTimeBy(1_000L + if (i % 2 == 0) 40 else -40)
+        }
+        job.cancelAndJoin()
+        val late = came.map { at -> shown.filter { it >= at }.minOrNull()?.minus(at) }
+        assertTrue("ms after the fix: ${late.distinct()}", late.all { it != null && it <= 50 })
+        assertEquals("every fix once", came, seen.filter { it.speedKmh != null }.map { it.tsMs }.distinct())
+    }
+
+    @Test fun waitingForFixesATunnelIsStillADashAndGoneIsStillGone() = runTest {
+        val fixes = kotlinx.coroutines.flow.MutableStateFlow(-1L)
+        runFeed(feedSource(GpsSpeed.after(fixes)))
+        repeat(5) { fixAt = currentTime; mps = 60 / 3.6; fixes.value = currentTime; advanceTimeBy(1_000) }
+        advanceTimeBy(20_000)
+        assertNull(seen.last().speedKmh); assertNull(ended)
+        advanceTimeBy(GpsSpeed.LOST_MS); runCurrent()
+        assertNotNull(ended)
+    }
 }

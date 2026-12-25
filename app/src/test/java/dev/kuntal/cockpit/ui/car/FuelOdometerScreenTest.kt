@@ -126,4 +126,45 @@ class FuelOdometerScreenTest {
         tapAt(root, save.first, save.second)
         assertEquals(listOf(29.5), savedLitres)
     }
+
+    private val now = System.currentTimeMillis()
+    /** The same form over a log that changes under it; what it saved, as litres and rupees. */
+    private fun live(fills: androidx.compose.runtime.MutableState<List<FuelFill>>, saved: MutableList<Pair<Double, Int>>): View {
+        ComposeMain.unstick()
+        ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        c.get().setContent {
+            DesignCanvas {
+                FuelPanel(fills.value, FuelStats.of(fills.value, emptyList(), now, zone), now, zone, demo = false,
+                    onSave = { l, rs, _ -> saved += l to rs; true }, onDeleteLatest = {})
+            }
+        }
+        idle()
+        return c.get().window.decorView
+    }
+    private val dear = FuelFill(2, now - 86_400_000L, 30.0, 3_600, null)              // 120 a litre
+    private val cheap = FuelFill(1, now - 9 * 86_400_000L, 30.0, 3_000, null)         // 100 a litre
+    private val litresPlus = 814f + 64 + 14 + 170 + 14 + 32 to 392f + 28
+
+    @Test fun `the last fill deleted with the form open, Paid is for the litres the driver set`() {
+        val fills = androidx.compose.runtime.mutableStateOf(listOf(dear, cheap))
+        val saved = mutableListOf<Pair<Double, Int>>()
+        val root = live(fills, saved)
+        repeat(5) { tapAt(root, litresPlus.first, litresPlus.second) }
+        assertTrue(texts(root).toString(), "35" in texts(root))
+        fills.value = listOf(cheap); idle()
+        tapAt(root, save.first, save.second)
+        assertEquals(listOf(35.0 to 3_500), saved)
+        assertTrue("stored: the form starts again: ${texts(root)}", "30" in texts(root) && "35" !in texts(root))
+    }
+
+    @Test fun `the rupees the driver set stay his when the price changes, and the litres follow`() {
+        val fills = androidx.compose.runtime.mutableStateOf(listOf(dear, cheap))
+        val saved = mutableListOf<Pair<Double, Int>>()
+        val root = live(fills, saved)
+        tapAt(root, 814f + 32, 452f + 28)                                       // Paid's minus: 3,600 to 3,550
+        fills.value = listOf(cheap); idle()
+        tapAt(root, save.first, save.second)
+        assertEquals(listOf(35.5 to 3_550), saved)
+    }
 }

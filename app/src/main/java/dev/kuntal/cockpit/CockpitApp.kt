@@ -73,7 +73,6 @@ import dev.kuntal.cockpit.data.Standby
 import dev.kuntal.cockpit.data.withMaps
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.KeepAwake
-import dev.kuntal.cockpit.data.FuelEstimate
 import dev.kuntal.cockpit.data.TempUnit
 import dev.kuntal.cockpit.data.TripSelection
 import dev.kuntal.cockpit.data.VehicleUiState
@@ -95,7 +94,6 @@ import dev.kuntal.cockpit.ui.screens.CarScreen
 import dev.kuntal.cockpit.ui.screens.DemoCall
 import dev.kuntal.cockpit.ui.screens.DiagnosticsScreen
 import dev.kuntal.cockpit.ui.screens.ServiceScreen
-import dev.kuntal.cockpit.ui.screens.DriveExtras
 import dev.kuntal.cockpit.ui.screens.DriveHost
 import dev.kuntal.cockpit.ui.screens.EngineSoundUi
 import dev.kuntal.cockpit.ui.screens.HomeAction
@@ -213,13 +211,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         mutableStateOf(when (DebugHooks.screen) { "drive-boost" -> DriveVariant.Boost; "drive-cruise" -> DriveVariant.Cruise; else -> DriveVariant.Cluster })
     }
     var driveView by driveViewState
-    val driveExtras = remember { if (DebugHooks.snapshot) SnapshotFixtures.driveExtras() else DriveExtras() }
-    // the Cruise range by the fuel log's mileage, as Meg says it, read again whenever a fill-up is logged
-    val stored by dev.kuntal.cockpit.data.StoreChanges.changes.collectAsStateWithLifecycle()
-    LaunchedEffect(data, stored) {
-        driveExtras.logKmPerL = withContext(Dispatchers.IO) { MegCar.stats(data).kmPerL }
-        FuelEstimate.logKmPerL = driveExtras.logKmPerL           // the low-fuel banner's "about N km left", the same figure
-    }
+    val driveExtras = rememberDriveExtras(settings.sourceKey, data)
     var demoCall by remember { mutableStateOf(if (DebugHooks.screen == "phone-call") DemoCall(PhoneDemo.RECENTS[1].contact) else null) }
     val quickState = rememberSaveable { mutableStateOf(DebugHooks.screen == "quick") }
     var quick by quickState

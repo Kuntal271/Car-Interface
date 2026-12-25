@@ -35,7 +35,10 @@ class VehicleServiceTest {
     private val shadow get() = shadowOf(app)
     private var core: CockpitCore? = null
 
-    @After fun end() { core?.close() }
+    @After fun end() {
+        core?.close()
+        SettingsStore.get(app).update { it.copy(carData = true, source = SourceKind.Simulator) }       // the store outlives the test
+    }
 
     private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private fun waitFor(what: String, ok: () -> Boolean) {
@@ -196,5 +199,71 @@ class VehicleServiceTest {
         repeat(20) { idle(1_000); Thread.sleep(5) }
         assertNull(OpenMaps.running(app))
         assertTrue("${notices()}", notices().none { it?.startsWith("Carrying on") == true })
+    }
+
+    /** A drive cut by the process's end a moment ago, as its checkpoint left it. */
+    private fun openTrip(sourceKey: String) {
+        val now = System.currentTimeMillis()
+        val trip = dev.kuntal.cockpit.data.TripRecord(1, now - 600_000, now - 5_000, 9.0, 55.0, 80.0, null, null, emptyList(), emptyList())
+        val file = java.io.File(app.filesDir, "trip-open.txt")
+        assertTrue(dev.kuntal.cockpit.data.TripCheckpointStore(file)
+            .write(dev.kuntal.cockpit.data.TripCheckpoint(now - 5_000, sourceKey, dev.kuntal.cockpit.data.TripState(), trip)))
+    }
+
+    /** Android restarted the process behind another app: a hold from there gets no position, so it is taken again on screen. */
+    @Test fun openingCockpitTakesTheGpsHoldAgain() {
+        shadow.grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        SettingsStore.get(app).update { it.copy(carData = false, source = SourceKind.Gps) }
+        openTrip(dev.kuntal.cockpit.data.Settings.GPS_KEY)
+        core = CockpitCore.get(app)
+        var up: Intent? = null
+        waitFor("held for the open trip") { up = up ?: started(); up != null }
+        assertEquals(HubHold.Gps.name, up!!.getStringExtra("hold"))
+        core!!.front(true); idle(100)
+        assertEquals("taken again from the screen", HubHold.Gps.name, started()?.getStringExtra("hold"))
+        core!!.front(false); idle(100)
+        assertNull(started())
+    }
+
+    /** What the hold was before the last process's open trip is read is not known: the service Android restarted is not stopped for it. */
+    @Test fun aServiceJustRestartedIsNotStoppedBeforeTheOpenTripIsRead() {
+        shadow.grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        SettingsStore.get(app).update { it.copy(carData = false, source = SourceKind.Gps) }
+        openTrip(dev.kuntal.cockpit.data.Settings.GPS_KEY)
+        val disk = SlowDisk()
+        core = CockpitCore::class.java.getDeclaredConstructor(Application::class.java, kotlinx.coroutines.CoroutineDispatcher::class.java)
+            .apply { isAccessible = true }.newInstance(app, disk)
+        idle(1_000)
+        assertFalse("stopped before the trip was read", stopped())
+        disk.answer()
+        var up: Intent? = null
+        waitFor("held for the open trip") { up = up ?: started(); up != null }
+        assertEquals(HubHold.Gps.name, up!!.getStringExtra("hold"))
+        assertFalse(stopped())
+    }
+
+    /** Runs nothing until [answer]. */
+    private class SlowDisk : kotlinx.coroutines.CoroutineDispatcher() {
+        private val waiting = mutableListOf<Pair<kotlin.coroutines.CoroutineContext, Runnable>>()
+        private var ready = false
+        @Synchronized override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+            if (ready) kotlinx.coroutines.Dispatchers.IO.dispatch(context, block) else waiting += context to block
+        }
+        @Synchronized fun answer() { ready = true; waiting.forEach { (c, b) -> dispatch(c, b) } }
+    }
+
+    /** The fix asked for at a trip's start or stop, refused for want of permission, was remembered and kept the GPS on later. */
+    @Test fun aRefusedFixDoesNotKeepTheGpsOnAfterTheMapIsLeft() {
+        source(SourceKind.ObdTcp)
+        openTrip(SettingsStore.get(app).flow.value.sourceKey)
+        core = CockpitCore.get(app)
+        waitFor("the trip is open") { core!!.hub.tripOpen.value }
+        idle(5_000)
+        shadow.grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        val feed = LocationFeed.of(app)
+        assertTrue("control: the map gets the GPS", feed.hold("map"))
+        feed.release("map")
+        val lm = app.getSystemService(android.location.LocationManager::class.java)
+        assertEquals(emptyList<Any>(), shadowOf(lm).getLocationUpdateListeners())
     }
 }

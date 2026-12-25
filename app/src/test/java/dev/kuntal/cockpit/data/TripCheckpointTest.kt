@@ -441,4 +441,126 @@ class TripCheckpointTest {
         const val DAY = 1_765_800_000_000L
         const val HUB_MIN = VehicleHub.CHECKPOINT_MS
     }
+
+    // ---- production audit ----
+
+    /** Five minutes at 40, [stopMin] standing, five more; the engine goes off half a minute after the second stop, for good. */
+    private fun TestScope.crossingThenOff(stopMin: Long, name: (TripRecord) -> TripRecord = { it }) {
+        val clock = virtualClock()
+        val min = 60_000L
+        var starts = 0
+        start(object : dev.kuntal.cockpit.vehicle.VehicleSource {
+            override fun samples() = kotlinx.coroutines.flow.flow {
+                if (starts++ > 0) throw java.io.IOException("ignition off")
+                while (clock() < (10 + stopMin) * min + 30_000) {
+                    val t = clock()
+                    val kmh = if (t < 5 * min || t in (5 + stopMin) * min until (10 + stopMin) * min) 40.0 else 0.0
+                    emit(dev.kuntal.cockpit.vehicle.VehicleSample(tsMs = t, speedKmh = kmh)); kotlinx.coroutines.delay(1_000)
+                }
+                throw java.io.IOException("ignition off")
+            }
+        }, name = name)
+    }
+
+    @Test fun `a level crossing leaves one trip when the drive ends by switching the engine off`() = drive {
+        crossingThenOff(6)
+        pass(20 * 60_000L)
+        val trips = history()
+        assertEquals("one drive: $trips", 1, trips.size)
+        assertEquals(6.67, trips.single().distanceKm, 0.2)
+    }
+
+    @Test fun `a stop at Work ends the drive then too`() = drive {
+        crossingThenOff(6, name = { it.copy(ends = TripEnds(null, SavedKind.Work)) })
+        pass(20 * 60_000L)
+        assertEquals(2, history().size)
+    }
+
+    /** The unit loses power with the ignition: the second part is closed at the next start, and still belongs to the first. */
+    @Test fun `a level crossing leaves one trip when the unit loses power with the ignition`() = drive {
+        for (back in listOf(30_000L, 11 * 3_600_000L)) {             // started again at once and left standing, and the next morning
+            tripsFile.writeText(""); openFile.delete(); jump = 0
+            val clock = virtualClock()
+            val t0 = clock()
+            val min = 60_000L
+            val p = start(FakeVehicleSource(clock, periodMs = 1_000, speedKmh = {
+                val t = clock() - t0
+                if (t < 5 * min || t in 11 * min until 16 * min) 40.0 else 0.0
+            }))
+            pass(16 * min + 30_000)
+            p.kill()
+            jump = back
+            val q = start(FakeVehicleSource(clock, periodMs = 1_000, speedKmh = { 0.0 }))
+            pass(12 * min)
+            val trips = history()
+            assertEquals("back after $back ms, one drive: $trips", 1, trips.size)
+            assertEquals(6.67, trips.single().distanceKm, 0.3)
+            q.kill()
+        }
+    }
+
+    @Test fun `an adapter that never answers writes the same checkpoint once, not at every try`() = drive {
+        start(FakeVehicleSource(virtualClock(), periodMs = 1_000, failFirst = Int.MAX_VALUE))
+        pass(5 * 60_000L)
+        val early = written
+        assertTrue("Trip A is kept", early > 0)
+        pass(3_600_000L)
+        assertEquals("an hour of tries later nothing more is written", early, written)
+        TripResets.a.set(false)
+    }
+
+    @Test fun `an hour's drive writes the history file three times at most, and Trips has the drive so far`() = drive {
+        var writes = 0
+        val job = Job().also { alive += it }
+        val life = CoroutineScope(coroutineContext + job)
+        val trips = FileTripStore(tripsFile, writer = { writes++; it.run() })
+        val clock = virtualClock()
+        val src = FakeVehicleSource(clock, periodMs = 1_000, speedKmh = { if (clock() < 3_600_000L) 60.0 else 0.0 })
+        val hub = VehicleHub(
+            life, MutableStateFlow(adapter), { _, a -> VehicleRepository(src, simulated = false, startTrip = a).states() }, trips,
+            StandardTestDispatcher(testScheduler), recorder = TripRecorder(wallNow = { wall() }, nextId = { wall() }),
+            checkpoints = TripCheckpointStore(openFile), wallNow = { wall() },
+        )
+        life.launch { hub.states.collect { } }
+        pass(31 * 60_000L)
+        assertEquals("the open drive in the list", 30.0, trips.all().single().distanceKm, 0.5)
+        assertEquals("and in the file, from its first minutes", 1, history().size)
+        pass(34 * 60_000L)
+        assertEquals("the finished drive", 60.0, history().single().distanceKm, 0.3)
+        assertTrue("$writes writes", writes <= 3)
+    }
+
+    /** Part A, a stand, part C, a kill, a creep too short to be a trip, a stand, part D within ten minutes of A's end. */
+    @Test fun `a part carried over a restart in a long jam is not lost when the car drives on`() = drive {
+        for (killedAgain in listOf(false, true)) {                   // and killed once more, straight after the carried part was saved
+            tripsFile.writeText(""); openFile.delete()
+            val clock = virtualClock()
+            val t0 = clock()
+            var creep = false
+            val src = {
+                FakeVehicleSource(clock, periodMs = 1_000, speedKmh = {
+                    when (clock() - t0) {
+                        in 0 until 300_000L, in 500_000L until 590_000L, in 840_000L until 1_140_000L -> 40.0
+                        else -> if (creep) 5.0 else 0.0
+                    }
+                })
+            }
+            val first = start(src())
+            pass(590_000L)
+            first.kill()
+            pass(10_000)
+            creep = true
+            var p = start(src())
+            pass(30_000)
+            creep = false
+            while (clock() - t0 < 830_000L && history().sumOf { it.distanceKm } < 4.0) pass(1_000)
+            assertEquals("A and C, one line: ${history()}", 4.33, history().single().distanceKm, 0.3)
+            if (killedAgain) { p.kill(); p = start(src()) }
+            pass(1_140_000L + (TripRecorder.STOP_END_SEC + 10) * 1_000L - (clock() - t0))
+            val trips = history()
+            assertEquals("killed again $killedAgain, one drive: $trips", 1, trips.size)
+            assertEquals("A, C and D", 7.67, trips.single().distanceKm, 0.3)
+            p.kill()
+        }
+    }
 }

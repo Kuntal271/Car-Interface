@@ -20,6 +20,8 @@ data class TripCheckpoint(
     val closed: TripRecord? = null,
     /** The driving time (ms) of the [open] drive at which the break reminder was last said (DriveReminders); 0: not said. */
     val breakSaidMs: Long = 0L,
+    /** The trip the car's standing still closed last: the drive on from there within minutes is joined to it ([TripRejoin]). */
+    val stoodId: Long? = null,
 )
 
 /**
@@ -40,9 +42,20 @@ class TripCheckpointStore(
         return c
     }
 
-    fun write(c: TripCheckpoint): Boolean = encode(c).let { text -> onWrite(text.length); TextFiles.write(file, text) }
+    // What the file holds when it holds no trip, its time left out: with nothing else new there is nothing to write. An adapter that
+    // never answered (a parked car, the dongle unplugged) had the same file written and synced some 300 times an hour.
+    private var idle: TripCheckpoint? = null
 
-    fun clear() { file.delete() }
+    /** False when it could not be written. */
+    fun write(c: TripCheckpoint): Boolean {
+        val same = c.copy(savedWallMs = 0L).takeIf { c.open == null && c.closed == null }
+        if (same != null && same == idle && file.isFile) return true
+        val text = encode(c)
+        onWrite(text.length)
+        return TextFiles.write(file, text).also { ok -> idle = same.takeIf { ok } }
+    }
+
+    fun clear() { idle = null; file.delete() }
 
     companion object {
         const val VERSION = 1
@@ -58,6 +71,7 @@ class TripCheckpointStore(
             c.open?.let { append("open\t").append(FileTripStore.encode(it)).append('\n') }
             c.closed?.let { append("closed\t").append(FileTripStore.encode(it)).append('\n') }
             if (c.breakSaidMs > 0) append("break\t").append(c.breakSaidMs).append('\n')        // optional: older files have none
+            c.stoodId?.let { append("stood\t").append(it).append('\n') }                       // so is this
         }
 
         /** Null for anything but a whole checkpoint of this version: a half-written or damaged file is never half-applied. */
@@ -71,7 +85,7 @@ class TripCheckpointStore(
             val open = row("open")?.let { requireNotNull(FileTripStore.decode(it)) }
             val closed = row("closed")?.let { requireNotNull(FileTripStore.decode(it)) }
             val breakSaid = row("break")?.let { requireNotNull(it.toLongOrNull()?.takeIf { ms -> ms >= 0 }) } ?: 0L
-            TripCheckpoint(saved, source, tripA, open, closed, breakSaid)
+            TripCheckpoint(saved, source, tripA, open, closed, breakSaid, row("stood")?.toLongOrNull())
         } catch (_: IllegalArgumentException) { null }
 
         private const val TRIP_A_FIELDS = 5

@@ -177,4 +177,15 @@ class CarryOnWatchTest {
         assertTrue(kept.last!!.playing)
         assertEquals("the drive has begun: nothing is started now", 0, player.plays)
     }
+
+    @Test fun `with the switch off the players are not asked every second and nothing is kept`() {
+        car.chosen = Settings()
+        val kept = Kept(null)
+        val w = watch(kept = kept)
+        w.tick()
+        val before = car.looks
+        run(w, 20)
+        assertEquals(before, car.looks)
+        assertEquals(null, kept.last)
+    }
 }

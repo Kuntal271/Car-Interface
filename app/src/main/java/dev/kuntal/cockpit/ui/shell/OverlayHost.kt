@@ -167,7 +167,10 @@ fun rememberOverlay(
     // coolant in whole degrees, battery in tenths: what the overlays show, so a jittery last digit does no work
     LaunchedEffect(Unit) {
         snapshotFlow { state.value.sample?.coolantC?.takeIf { it.isFinite() }?.roundToInt() }.distinctUntilChanged()
-            .collect { watch.coolant(it?.toDouble(), now()); changed() }
+            .collectLatest {
+                watch.coolant(it?.toDouble(), now()); changed()
+                if (it == null) { kotlinx.coroutines.delay(OverlayRules.COOLANT_UNKNOWN_MS); watch.coolantUnknown(now()); changed() }
+            }
     }
     LaunchedEffect(Unit) {
         val running = OverlayRules.ENGINE_RUNNING_RPM

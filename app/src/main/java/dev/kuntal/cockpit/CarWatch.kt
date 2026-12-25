@@ -12,6 +12,7 @@ import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.DriveReminder
 import dev.kuntal.cockpit.data.DriverLang
 import dev.kuntal.cockpit.data.DriveReminders
+import dev.kuntal.cockpit.data.DrivingChoices
 import dev.kuntal.cockpit.data.TurnHold
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.NavStart
@@ -154,6 +155,7 @@ class CarWatch(
     /** Runs until [scope] ends (CockpitCore's: the watch ends with the core). Main thread. */
     fun start(scope: CoroutineScope): Job = scope.launch {
         launch { faults() }
+        launch { mileage() }
         launch { alerts() }
         launch { routines() }
         launch { reminders() }
@@ -175,7 +177,9 @@ class CarWatch(
             val s = feed.settings
             rule.lang = voice.lang
             val kmh = feed.state?.takeIf { it.link == Link.Connected }?.sample?.speedKmh
-            val quiet = !voice.free || t - navAt < NAV_QUIET_MS || turnHold.holds(t, feed.turnNear, feed.speedKmh)
+            // Meg is asked last, and only with a reminder on: asking looks at the phone, twice a second for as long as the process lives
+            val asked = s.speedReminderKmh != DrivingChoices.OFF || s.breakReminderH > 0
+            val quiet = !asked || t - navAt < NAV_QUIET_MS || turnHold.holds(t, feed.turnNear, feed.speedKmh) || !voice.free
             rule.tick(t, kmh, s.speedReminderKmh, s.breakReminderH, quiet, s.speedUnit)
                 ?.let {
                     // cut off by a call: the break is said again after it; "you're over 60" is old by then
@@ -193,13 +197,23 @@ class CarWatch(
             .collect { (diag, codes) -> ticker.faults(codes, diag.demo, elapsed(), on) }
     }
 
+    /** The fuel log's mileage, for the range in the low-fuel line: worked out off the main thread, as it reads every trip. */
+    private var kmpl: Double? = null
+
+    private suspend fun mileage() {
+        delay(MainActivity.MEG_START_DELAY_MS)
+        while (true) {
+            val d = feed.data                        // main thread only
+            kmpl = withContext(io) { MegCar.stats(d).kmPerL }
+            delay(MILEAGE_EVERY_MS)
+        }
+    }
+
     private suspend fun alerts() {
         delay(MainActivity.MEG_START_DELAY_MS)
         voice.lang                                   // for a Hinglish driver her voice starts now, to know what it can read by the first alert
         delay(FIRST_ALERT_AFTER_MS)
         var papersOn: LocalDate? = null              // the day the papers and the service were last looked at
-        var kmpl: Double? = null
-        var kmplAt = Long.MIN_VALUE / 2
         while (true) {
             val t = elapsed()
             val now = wall()
@@ -209,7 +223,6 @@ class CarWatch(
             val newDay = today != papersOn && WallClock.plausible(now)
             val someone = papersOn == null || feed.state?.let(::running) == true
             if (on && newDay && someone) { papersOn = today; papers(now) }
-            if (t - kmplAt > MILEAGE_EVERY_MS) { kmpl = MegCar.stats(feed.data).kmPerL; kmplAt = t }
             feed.settings.let { alerts.temp = it.tempUnit; alerts.dist = it.speedUnit }       // Settings > Units
             alerts.lang = voice.lang
             // nobody runs the source (the simulator with no screen): nothing to read, and the queue waits

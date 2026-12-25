@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -84,11 +84,8 @@ internal fun FuelPanel(
     startOdoKm: Int? = null,
 ) {
     val price = stats.lastPerLitre ?: PRICE_GUESS
-    var litres by remember { mutableDoubleStateOf(LITRES_DEFAULT.toDouble()) }
-    var amount by remember(price) { mutableIntStateOf(guess(LITRES_DEFAULT.toDouble(), price)) }
-    var touchedAmount by remember { mutableStateOf(false) }
-    // bought by rupees ("2,000 ka petrol"): Paid leads and the litres follow at the last price, "about", until Litres is touched
-    var paidLeads by remember { mutableStateOf(false) }
+    val sums = remember { FillSums() }
+    LaunchedEffect(price) { sums.follow(stats.lastPerLitre) }
     // One tank, one entry: after a save the button rests until the form changes, so a double tap (or a tap while the first one is
     // still landing) logs it once. A second fill-up of the very same amount is one change of a figure away (or say it to Meg).
     var saved by remember { mutableStateOf(false) }
@@ -118,13 +115,8 @@ internal fun FuelPanel(
                 onCancel = { typing = null }, onLeaveOut = { setOdo(null); typing = null },
             )
         } else {
-            FuelForm(litres, amount, paidLeads, onLitres = { l ->
-                litres = l; saved = false; paidLeads = false
-                amount = guess(l, price)                                // whichever row was touched last leads (night review C7)
-            }, onAmount = { a ->
-                amount = a; touchedAmount = true; saved = false
-                follow(a, stats.lastPerLitre) { l -> litres = l; paidLeads = true }
-            })
+            FuelForm(sums.litres, sums.paid(price), sums.paidLeads, onLitres = { l -> sums.litres(l); saved = false },
+                onAmount = { a -> sums.paid(a, stats.lastPerLitre); saved = false })
             val open = { typedIn = u; typing = OdoForm.digitsOf(odo ?: start, u).also { fresh = it.isNotEmpty() } }
             OdoRow(odo, start, u, said, onOdo = setOdo, onType = open)
             LatestFills(fills, nowMs, zone)
@@ -133,10 +125,10 @@ internal fun FuelPanel(
             // Save with the pad open takes what it shows
             typing?.let { odo = OdoForm.typedKm(it, typedIn); typing = null; asked = asked.takeIf { a -> a == odo } }
             // against the last reading and the fuel logged since, this fill's litres too (5,450 km on 30 L is asked about)
-            if (!saved) when (val r = OdoForm.save(odo, OdoRule.before(fills, litres), asked, u)) {
+            if (!saved) when (val r = OdoForm.save(odo, OdoRule.before(fills, sums.litres), asked, u)) {
                 // stored: the form starts again; refused (the clock not set) it keeps all that was typed
-                is OdoSave.Store -> if (onSave(litres, amount, r.odoKm)) {
-                    saved = true; touchedAmount = false; paidLeads = false; armedId = null; odo = null; said = null
+                is OdoSave.Store -> if (onSave(sums.litres, sums.paid(price), r.odoKm)) {
+                    sums.clear(); saved = true; armedId = null; odo = null; said = null
                 } else odo = r.odoKm
                 is OdoSave.Refuse -> said = r.says
                 is OdoSave.Ask -> { said = r.says; asked = r.km }
@@ -148,6 +140,27 @@ internal fun FuelPanel(
             tap.delete?.let(onDeleteLatest)
         }
     }
+}
+
+/** The form's litres and rupees: whichever row was touched last leads, and the other follows at the last price (night review C7). */
+private class FillSums {
+    var litres by mutableDoubleStateOf(LITRES_DEFAULT.toDouble())
+        private set
+    /** Bought by rupees ("2,000 ka petrol"): the litres follow, "about", until Litres is touched. */
+    var paidLeads by mutableStateOf(false)
+        private set
+    private var typed by mutableStateOf<Int?>(null)
+
+    /** As the driver set it; until then what the litres shown cost. The price can change with the form open (Delete last, a fill Meg logs). */
+    fun paid(price: Double): Int = typed ?: guess(litres, price)
+    fun litres(l: Double) { litres = l; paidLeads = false; typed = null }
+    fun paid(rupees: Int, perLitre: Double?) { typed = rupees; buys(rupees, perLitre)?.let { litres = it; paidLeads = true } }
+
+    /** The price is now [perLitre]. */
+    fun follow(perLitre: Double?) { typed?.takeIf { paidLeads }?.let { buys(it, perLitre) }?.let { litres = it } }
+    fun clear() = litres(LITRES_DEFAULT.toDouble())
+
+    private fun buys(rupees: Int, perLitre: Double?) = perLitre?.let { litresFor(rupees, it) }
 }
 
 /** Card 1: what the fills say. */
@@ -296,11 +309,6 @@ internal fun litresShown(l: Double) = Fmt.dec(l, if (l % 1.0 == 0.0) 0 else 1)
 
 /** What [paid] buys at [perLitre], to a tenth of a litre, within the form's range; null when that is no fill. */
 internal fun litresFor(paid: Int, perLitre: Double): Double? = dev.kuntal.cockpit.data.FuelPrice.litres(paid, perLitre, LITRES_MAX.toDouble())
-
-/** Paid leads: [set] the litres [paid] buys at [perLitre], when the price is known. */
-private inline fun follow(paid: Int, perLitre: Double?, set: (Double) -> Unit) {
-    perLitre?.let { litresFor(paid, it) }?.let(set)
-}
 
 /** One tap of the litres stepper: a whole litre, or from a fraction to the whole litre on that side. */
 internal fun stepLitres(l: Double, dir: Int): Double {

@@ -1,6 +1,9 @@
 package dev.kuntal.cockpit.data
 
 import dev.kuntal.cockpit.vehicle.VehicleSample
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 
 data class TripState(
     val distanceKm: Double = 0.0,
@@ -106,4 +109,15 @@ class TripTracker {
 }
 
 /** "Reset Trip A" from the UI: the tracker lives inside the data source, so the request is a flag the repository honours on the next sample. */
-object TripResets { val a = java.util.concurrent.atomic.AtomicBoolean(false) }
+object TripResets { val a = ResetFlag() }
+
+/** The request: set by the UI, taken once by the repository, which can also wait for one ([asked]) instead of looking four times a second. */
+class ResetFlag {
+    private val on = MutableStateFlow(false)
+    fun get(): Boolean = on.value
+    fun set(v: Boolean) { on.value = v }
+    fun getAndSet(v: Boolean): Boolean = on.getAndUpdate { v }
+
+    /** Returns once a reset is asked for (at once when one already is); it is still to be taken with [getAndSet]. */
+    suspend fun asked() { on.first { it } }
+}

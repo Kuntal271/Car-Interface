@@ -5,7 +5,10 @@ import dev.kuntal.cockpit.vehicle.VehicleSample
 import dev.kuntal.cockpit.vehicle.VehicleSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
 /**
@@ -14,6 +17,7 @@ import java.io.IOException
  *
  * Once a second: the GPS's own speed, or a sample without one while the fix is old (a tunnel, a car park), so the screen shows a dash
  * and never the last speed as if it were live. No fix for [LOST_MS] ends it, as an adapter that went away: a trip still open ends too.
+ * Fixes that come without a speed (some units' GPS, a weak sky) are the same dash, and end nothing while they come.
  */
 class GpsSpeed(
     /** Starts the GPS; false when location is not allowed or is switched off (asked again by the repository, as any lost link). */
@@ -22,6 +26,10 @@ class GpsSpeed(
     /** The last fix's speed in m/s and its age in ms; null before the first fix with a speed. */
     private val speed: () -> Pair<Double, Long>?,
     private val now: () -> Long = MonotonicClock,
+    /** The last fix's age in ms, with a speed or without; null when only [speed] can tell. */
+    private val fixAge: () -> Long? = { null },
+    /** Waits until there is something new to read: the next fix ([after]), or simply a second. */
+    private val next: suspend () -> Unit = { delay(EVERY_MS) },
 ) : VehicleSource {
     override fun samples(): Flow<VehicleSample> = flow {
         if (!start()) throw IOException("location is off or not allowed")
@@ -30,16 +38,18 @@ class GpsSpeed(
             // giving up on it would switch a cold GPS off every few seconds, before it ever finds the sky.
             var found = false
             var lastTs = Long.MIN_VALUE
+            var spedAt = 0L                          // when the last fix with a speed was taken
             while (true) {
-                speed()?.let { (mps, age) ->
-                    found = found || age <= OLD_MS
-                    if (found && age > LOST_MS) throw IOException("no GPS fix")
-                    if (found) {
-                        lastTs = stamp(lastTs, age)
-                        emit(VehicleSample(tsMs = lastTs, speedKmh = if (age > OLD_MS) null else kmh(mps)))
-                    }
+                val v = speed()
+                if (v != null) { spedAt = now() - v.second; found = found || v.second <= OLD_MS }
+                val age = v?.second ?: (now() - spedAt)
+                if (found && (fixAge() ?: age) > LOST_MS) throw IOException("no GPS fix")
+                // one fix without a speed says nothing; without one for [OLD_MS] it is a dash
+                if (found && (v != null || age > OLD_MS)) {
+                    lastTs = stamp(lastTs, age)
+                    emit(VehicleSample(tsMs = lastTs, speedKmh = if (v == null || age > OLD_MS) null else kmh(v.first)))
                 }
-                delay(EVERY_MS)
+                next()
             }
         } finally {
             stop()
@@ -66,6 +76,21 @@ class GpsSpeed(
         const val LOST_MS = 3 * 60_000L
         const val STILL_KMH = 3.0
         private const val SAME_FIX_MS = 50L
+        /** Longer than the second between two fixes, or an ordinary late one would be read just before it came. */
+        const val FIX_WAIT_MS = 1_500L
+
+        /**
+         * For [GpsSpeed]'s next: as soon as [fixes] has another one than when it was last read, or after [FIX_WAIT_MS] without. Read
+         * in its own once-a-second loop a fix was shown up to a second late, and now and then one was missed.
+         */
+        fun after(fixes: StateFlow<*>): suspend () -> Unit {
+            var seen = fixes.value
+            return {
+                withTimeoutOrNull(FIX_WAIT_MS) { fixes.first { it != seen } }
+                seen = fixes.value
+            }
+        }
+
         private const val KMH_PER_MPS = 3.6
     }
 }

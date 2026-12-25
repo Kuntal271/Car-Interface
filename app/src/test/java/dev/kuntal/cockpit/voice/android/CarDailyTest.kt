@@ -528,4 +528,53 @@ class CarDailyTest {
         const val SETTLE_S = 3L
         const val DAY = 86_400_000L
     }
+
+    // ---- production audit: a fault code is told when it was said, not when it was read ----
+    private fun dtc(code: String) = dev.kuntal.cockpit.data.Dtc(code, "Something $code", dev.kuntal.cockpit.data.DtcStatus.Stored, "", null)
+    private fun ticker() = dev.kuntal.cockpit.AlertTicker(dev.kuntal.cockpit.data.CarAlerts(dev.kuntal.cockpit.PrefsSeenCodes(app)))
+    private fun dev.kuntal.cockpit.AlertTicker.read(at: Long, vararg codes: String, on: Boolean = true) = faults(codes.map(::dtc), demo = false, nowMs = at, on = on)
+    private fun dev.kuntal.cockpit.AlertTicker.say(at: Long, free: Boolean = true, on: Boolean = true) = tick(sample(), at, null, on = on) { free }?.says
+
+    @Test fun `a code read during a call that never got out is said at the next start, once`() {
+        ticker().run { read(0, "P0299"); assertNull(say(1_000, free = false)) }           // and the unit loses power
+        ticker().run { read(0, "P0299"); assertTrue(say(1_000).orEmpty().contains("P0299")) }
+        ticker().run { read(0, "P0299"); assertNull(say(1_000)) }
+    }
+
+    @Test fun `two codes read one after the other during a call are one line that counts both`() {
+        val t = ticker()
+        t.read(0, "P0299"); t.say(1_000, free = false)
+        t.read(300_000, "P0299", "P0420"); t.say(301_000, free = false)
+        val said = t.say(302_000).orEmpty()
+        assertTrue(said, "2 new fault codes" in said)
+        assertNull(t.say(303_000))
+    }
+
+    @Test fun `a stop code waits through a long call, and one that has gone is not said`() {
+        val t = ticker()
+        for (m in 0..14) { if (m % 5 == 0) t.read(m * 60_000L, "P0524"); assertNull(t.say(m * 60_000L + 1, free = false)) }
+        assertTrue(t.say(900_000).orEmpty().contains("P0524"))
+        val gone = ticker()
+        gone.read(0, "P0299", "P0524"); gone.say(1_000, free = false)
+        gone.read(300_000)
+        assertNull(gone.say(301_000))
+    }
+
+    @Test fun `a code whose line a call cut off is said again, also after a restart`() {
+        val t = ticker()
+        t.read(0, "P0299")
+        assertNotNull(t.say(1_000)); t.cutOff()
+        t.read(300_000, "P0299")
+        assertNull(t.say(301_000, free = false))
+        val next = ticker()
+        next.read(0, "P0299")
+        assertNotNull(next.say(1_000))
+    }
+
+    @Test fun `with car alerts off the codes count as told`() {
+        ticker().read(0, "P0299", on = false)
+        ticker().run { read(0, "P0299"); assertNull(say(1_000)) }
+        ticker().run { read(0, "P0299", "P0420"); say(1_000, free = false); say(2_000, on = false) }      // switched off while it waits
+        ticker().run { read(0, "P0299", "P0420"); assertNull(say(1_000)) }
+    }
 }

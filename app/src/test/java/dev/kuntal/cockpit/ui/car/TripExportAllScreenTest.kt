@@ -73,4 +73,32 @@ class TripExportAllScreenTest {
         assertEquals(listOf(3, 1), exported.map { it.size })
         c.pause().stop().destroy()
     }
+
+    /** The recorder saves the drive just ended while an older one is being read: that one stays, and is the one exported. */
+    @Test fun `a drive saved meanwhile does not take the place of the trip on screen`() {
+        for (picked in listOf(false, true)) {
+            ComposeMain.unstick()
+            ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+            val trips = MemoryTripStore()
+            for (i in 1..3) trips.add(trip(i.toLong(), now - i * 3_600_000L).copy(distanceKm = 10.0 + i))
+            val data = CockpitData(demo = false, realTrips = trips, nowMs = now, zone = zone)
+            val exported = mutableListOf<Long>()
+            val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+            val live = mutableStateOf(VehicleUiState(link = Link.Off))
+            c.get().setContent { DesignCanvas { TripsScreen(live, data, now, zone, { l -> exported += l.map { it.id }; "" }, {}, { now }) } }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            fun tap(label: String) {
+                fun SemanticsNode.holds(): Boolean = says(label) || children.any { it.holds() }
+                val n = nodes(c.get().window.decorView).first { n -> n.config.getOrNull(SemanticsActions.OnClick) != null && n.holds() }
+                n.config[SemanticsActions.OnClick].action!!.invoke()
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            }
+            if (picked) tap("12.0")                                  // yesterday's drive, second in the list
+            trips.add(trip(9, now - 600_000L))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            tap("Export CSV")
+            assertEquals("picked by hand: $picked", listOf(if (picked) 2L else 1L), exported)
+            c.pause().stop().destroy()
+        }
+    }
 }

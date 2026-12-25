@@ -92,6 +92,9 @@ class LocationFeed(ctx: Context) {
     /** Back from Android's question or its settings: a GPS already running takes up precise location; one nobody holds stays off. */
     fun refresh() { if (running) start() }
 
+    /** How old the last GPS fix is, with a speed or without; null before the first. The network's do not count. Any thread. */
+    val gpsAgeMs: Long? get() = gpsAt?.let { (SystemClock.elapsedRealtimeNanos() - it) / NANOS_PER_MS }
+
     /** [who] is done; the GPS stops when nobody holds it any more. */
     fun release(who: String) {
         holders -= who

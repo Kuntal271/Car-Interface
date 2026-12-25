@@ -44,6 +44,8 @@ interface TripStore {
     fun all(): List<TripRecord>                // newest first
     fun add(t: TripRecord)
     fun delete(id: Long)
+    /** [t] so far, still being driven: in the list at once, in the file with the next [add] or [delete]. */
+    fun note(t: TripRecord) = add(t)
 }
 
 /** Trip titles and durations as the design writes them: "Today · 18:12", "Thu 29 Oct · 19:30", "1 h 08" (or "8 min" under an hour). */
@@ -184,9 +186,12 @@ class FileTripStore(
     // A full history drops its oldest trip, never the one just saved (a drive that ended while the clock read 1970 sorts last).
     // Past the newest [CHART_TRIPS] a trip keeps its record and loses its chart (night C9, C26): the kilometres since a service and
     // a month's totals need every trip, the chart only the recent ones.
-    override fun add(t: TripRecord) = change { list ->
+    override fun add(t: TripRecord) = change { list -> merged(t, list) }
+
+    private fun merged(t: TripRecord, list: List<TripRecord>): List<TripRecord> =
         TripCharts.thin(StoreRules.trim((listOf(t) + list.filter { it.id != t.id }).sortedByDescending { it.startMs }, maxTrips) { it.id == t.id }, t.id)
-    }
+
+    override fun note(t: TripRecord) { edit { list -> merged(t, list) } }
 
     override fun delete(id: Long) = change { list -> list.filter { it.id != id } }
 
@@ -203,14 +208,19 @@ class FileTripStore(
         return added
     }
 
-    /** An [edit] that gives its list back as it was changes nothing: no write, nobody told. */
-    private fun change(edit: (List<TripRecord>) -> List<TripRecord>) {
+    /** An edit that gives its list back as it was changes nothing: no write, nobody told. */
+    private fun change(by: (List<TripRecord>) -> List<TripRecord>) {
+        val next = edit(by) ?: return
+        writer.execute { write(next) }
+    }
+
+    private fun edit(by: (List<TripRecord>) -> List<TripRecord>): List<TripRecord>? {
         val next = synchronized(lock) {
             val was = all()
-            edit(was).takeIf { it !== was }?.also { cache = it } ?: return
+            by(was).takeIf { it !== was }?.also { cache = it } ?: return null
         }
         StoreChanges.bump()
-        writer.execute { write(next) }
+        return next
     }
 
     private fun write(list: List<TripRecord>) = synchronized(file) { TextFiles.write(file, list.joinToString("") { encode(it) + "\n" }) }
@@ -294,6 +304,31 @@ class CompositeTripStore(private val real: TripStore, private val demo: TripStor
 }
 
 /**
+ * When a trip began, by the wall clock. A unit can start with its clock wrong (1970, or the day its software was built) and have it
+ * set minutes into the drive: the trip kept the wrong date for good, was missing from the totals and cleared the parked spot. So a
+ * clock that jumps forward is taken for the start too; one that falls back never spoils a good date. [bootNow] counts the unit's
+ * sleep, which the samples' clock does not: a night asleep with a trip open is no jump.
+ */
+class TripClock(private val wallNow: () -> Long, private val bootNow: (() -> Long)?) {
+    var wallMs = 0L
+        private set
+    private var bootMs = 0L
+
+    /** What the trip's dates are ahead of the time since the unit started: not the clock's own lead once that was put right by minutes. */
+    val aheadMs: Long get() = wallMs - bootMs
+
+    /** The trip begins with the sample at [t]. */
+    fun start(t: Long) { wallMs = wallNow(); bootMs = bootNow?.invoke() ?: t }
+
+    fun check(t: Long) {
+        val now = wallNow() - ((bootNow?.invoke() ?: t) - bootMs)
+        if (now - wallMs > JUMP_MS) wallMs = now
+    }
+
+    private companion object { const val JUMP_MS = 3_600_000L }
+}
+
+/**
  * Turns the live speed samples of a real connection into [TripRecord]s: a trip starts when the car moves, ends after
  * [STOP_END_SEC] of standstill, and is dropped if shorter than [MIN_KM]. The caller must not feed it simulated samples.
  *
@@ -310,6 +345,8 @@ class TripRecorder(
      * trip, in the list and as the parked spot (night C14, S16). 0 with an adapter, whose speed is the car's own.
      */
     private val minTopKmh: Double = 0.0,
+    /** Milliseconds since the unit started, its sleep included ([TripClock]); null: the samples' own times. */
+    bootNow: (() -> Long)? = null,
 ) {
     companion object {
         /** As long as the hub waits for an adapter that went quiet with the car moving ([VehicleHub.BLIP_MS]): the drive goes on. */
@@ -320,7 +357,10 @@ class TripRecorder(
         const val CHECKPOINT_MS = 5 * 60_000L
     }
 
-    private var wallStartMs = 0L
+    private val began = TripClock(wallNow, bootNow)
+
+    /** Added to a time since the unit started: that moment on the clock of the trip open now, or the last one ([TripFixes.take]). */
+    val aheadMs: Long get() = began.aheadMs
 
     private var startMs = 0L
     private var lastMs = 0L
@@ -349,9 +389,10 @@ class TripRecorder(
         val t = s.tsMs
         if (!active) {
             if (v < MOVE_KMH) return null
-            reset(); active = true; startMs = t; lastMs = t; lastKmh = v; nextPointMs = t; wallStartMs = wallNow(); unchecked = true
+            reset(); active = true; startMs = t; lastMs = t; lastKmh = v; nextPointMs = t; began.start(t); unchecked = true
             tripId = nextId(); savedAt = t
         }
+        began.check(t)
         val dt = (t - lastMs).coerceAtLeast(0)
         if (dt > awayMs) { val r = finish(lastMs); active = false; return r }          // adapter was gone: close what we have
         // Some seconds without readings: nothing to integrate across, and this reading has nothing to be checked against yet.
@@ -430,7 +471,7 @@ class TripRecorder(
             if (longestStop >= 60) add(TripEvent(TripEventKind.LongestStop, "Longest stop \u00B7 ${(longestStop / 60).roundToInt()} min", longestAt))
         }
         return TripRecord(
-            tripId, wallStartMs, wallStartMs + (endMs - startMs).coerceAtLeast(0), km, km / durH, top, maxBoost, fuel.litres(), points.toList(), ev,
+            tripId, began.wallMs, began.wallMs + (endMs - startMs).coerceAtLeast(0), km, km / durH, top, maxBoost, fuel.litres(), points.toList(), ev,
             habits = habits.habits(),
         )
     }

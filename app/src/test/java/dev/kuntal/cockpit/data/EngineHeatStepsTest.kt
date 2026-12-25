@@ -56,4 +56,35 @@ class EngineHeatStepsTest {
         val said = t.run(5, at(106.0), 0) + t.run(60, at(116.0), 5_000)
         assertEquals(2, said.size)
     }
+
+    @Test fun aLongCallDoesNotLoseAWarningThatStillHolds() {
+        val t = AlertTicker(CarAlerts())
+        assertEquals(emptyList<CarAlert>(), t.run(12 * 60, at(116.0), 0, free = false))
+        val said = t.run(5, at(118.0), 720_000)
+        assertEquals(listOf(AlertKind.EngineStop), said.map { it.kind })
+        assertTrue(said[0].says, "118 degrees" in said[0].says)
+    }
+
+    @Test fun withTheLinkLostForLongAnOldReadingIsNotSaidAsTodays() {
+        val t = AlertTicker(CarAlerts())
+        t.run(60, at(116.0), 0, free = false)
+        assertEquals(emptyList<CarAlert>(), t.run(11 * 60, VehicleUiState(link = Link.Lost), 60_000, free = false))
+        assertEquals(emptyList<CarAlert>(), t.run(5, VehicleUiState(link = Link.Lost), 720_000))
+    }
+
+    @Test fun aReadingMissedForAMomentKeepsTheWarningThatWaits() {
+        val t = AlertTicker(CarAlerts())
+        t.run(3, at(116.0), 0, free = false)
+        val hot = at(116.0)
+        t.run(1, hot.copy(sample = hot.sample!!.copy(coolantC = null)), 3_000, free = false)
+        t.run(1, hot.copy(sample = hot.sample!!.copy(rpm = null)), 4_000, free = false)
+        assertEquals(listOf(AlertKind.EngineStop), t.run(5, at(117.0), 5_000).map { it.kind })
+    }
+
+    @Test fun theEngineSwitchedOffStillDropsIt() {
+        val t = AlertTicker(CarAlerts())
+        t.run(3, at(116.0), 0, free = false)
+        t.run(1, at(116.0, rpm = 0.0), 3_000, free = false)
+        assertEquals(emptyList<CarAlert>(), t.run(5, at(117.0), 4_000))
+    }
 }

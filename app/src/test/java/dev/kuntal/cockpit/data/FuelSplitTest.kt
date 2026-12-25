@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
 
@@ -35,5 +36,25 @@ class FuelSplitTest {
     @Test fun `trips wholly after the fill count whole`() {
         val fill = FuelFill(1, t0 - min, 30.0, 3_000, null)
         assertEquals(18.0, FuelStats.of(listOf(fill), listOf(part(1, 0, 10.0), part(2, 30, 8.0)), t0 + 60 * min, zone).kmSinceLast!!, 1e-6)
+    }
+
+    /** Speed points that count how often one is read. */
+    private class Counted(private val n: Int, private val kmh: Double) : AbstractList<TripPoint>() {
+        var reads = 0
+        override val size get() = n
+        override fun get(index: Int): TripPoint { reads++; return TripPoint(kmh, null) }
+    }
+
+    @Test fun `only a trip that runs across a fill-up has its points walked`() {
+        val clear = List(3) { Counted(180, 40.0) }
+        val across = Counted(180, 40.0)
+        val trips = listOf(0L to clear[0], 30L to clear[1], 60L to across, 120L to clear[2])
+            .mapIndexed { i, (at, p) -> part(i + 1L, at, 10.0).copy(points = p) }
+        val fills = listOf(-10L, 20L, 67L, 200L).mapIndexed { i, m -> FuelFill(i + 1L, t0 + m * min, 1.0, 100, null) }
+        val s = FuelStats.of(fills, trips, t0 + 300 * min, zone)
+        assertEquals("no trip clear of the fills is read", listOf(0, 0, 0), clear.map { it.reads })
+        assertTrue("the one across is", across.reads > 0)
+        assertEquals("all four trips, once each", 40.0 / 3, s.kmPerL!!, 0.01)
+        assertEquals(0.0, s.kmSinceLast!!, 1e-9)
     }
 }

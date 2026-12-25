@@ -72,9 +72,9 @@ class OverlayQueue {
     }
 
     /** Removes [kind]. With [nowMs], what comes on screen in its place starts its clock then (else at the next call that has a time). */
-    fun clear(kind: String, nowMs: Long? = null) {
+    fun clear(kind: String, nowMs: Long? = null, only: (Overlay) -> Boolean = { true }) {
         nowMs?.let { items.settle(it, held) }
-        items.removeAll { it.o.kind == kind }
+        items.removeAll { it.o.kind == kind && only(it.o) }
         nowMs?.let { items.settle(it, held) }
     }
 
@@ -110,7 +110,8 @@ class OverlayQueue {
         return items.map { it.o }.filter { it.safetyBanner }.minByOrNull { if (it is Overlay.DoorMoving) 0 else 1 }
     }
 
-    fun isEmpty() = items.isEmpty()
+    /** Nothing queued, on screen or waiting (of [kind], when given). */
+    fun isEmpty(kind: String? = null) = items.none { kind == null || it.o.kind == kind }
 
     /**
      * Holds a whole lane off screen (the quick panel covers the toast lane while it is open): its overlays wait, and their clocks
@@ -183,6 +184,8 @@ object OverlayRules {
      */
     const val COOLANT_STOP_C = 115
     const val COOLANT_STOP_CLEAR_C = 108
+    /** An acknowledged coolant warning goes after this long without a reading: the engine was switched off, as it said to. */
+    const val COOLANT_UNKNOWN_MS = 10 * 60_000L
 
     /** What the engine-hot card and banner say, the same as Meg (CarAlerts): ease off at the first step, stop at the second. */
     fun coolantAdvice(tempC: Int): String =
@@ -263,6 +266,16 @@ class OverlayWatch(private val queue: OverlayQueue, saved: List<Boolean>? = null
         }
         coolantOn = on
     }
+
+    /**
+     * No reading for [OverlayRules.COOLANT_UNKNOWN_MS]: the reminder goes (it stayed for good, over every screen, with a temperature
+     * from before the engine went off). A card nobody has tapped yet stays. Still hot when the readings come back, it is a new warning.
+     */
+    fun coolantUnknown(nowMs: Long) {
+        queue.clear("coolant", nowMs) { it.safetyBanner }
+        if (queue.isEmpty("coolant")) coolantOn = false
+    }
+
     /** Still high after a restore, with the queue rebuilt empty: the card again, or its reminder if the driver had acknowledged it. */
     private fun restoredCoolant(deg: Int): Overlay = if (coolantAcked) Overlay.CoolantReminder(deg) else Overlay.CoolantHigh(deg)
     // keep the shown temperature live

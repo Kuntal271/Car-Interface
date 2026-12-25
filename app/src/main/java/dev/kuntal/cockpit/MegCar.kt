@@ -182,13 +182,22 @@ class PrefsSeenCodes(ctx: Context) : SeenCodes {
  */
 class AlertTicker(private val alerts: CarAlerts, private val queue: AlertQueue = AlertQueue()) {
     fun faults(codes: List<dev.kuntal.cockpit.data.Dtc>?, demo: Boolean, nowMs: Long, on: Boolean) {
-        val a = alerts.faults(codes, if (demo) CarAlerts.DEMO_PREFIX else "") ?: return
+        if (codes == null) return
+        val a = alerts.faults(codes, if (demo) CarAlerts.DEMO_PREFIX else "", told = !on)
+        // the line that waits is made again at each read: it names and counts every code not told yet, and none that has gone
+        queue.retain { it.kind !in CODES }
+        if (a == null || !on) return
         // a made-up code is never said as the car's own (night S11)
-        if (on) queue.add(if (demo) a.copy(says = CarAlerts.demoSaid(a.says, alerts.lang)) else a, nowMs)
+        queue.add(if (demo) a.copy(says = CarAlerts.demoSaid(a.says, alerts.lang)) else a, nowMs)
     }
 
+    private var lastKind: AlertKind? = null
+
     /** The alert given last was cut off by a call: said again after it, while it is not too old. */
-    fun cutOff() = queue.putBack()
+    fun cutOff() {
+        queue.putBack()
+        if (lastKind in CODES) alerts.codes.unsaid()
+    }
 
     private var onServiceSaid: () -> Unit = {}
 
@@ -206,15 +215,19 @@ class AlertTicker(private val alerts: CarAlerts, private val queue: AlertQueue =
     fun tick(s: VehicleUiState, nowMs: Long, kmPerL: Double?, on: Boolean, free: (AlertKind) -> Boolean): CarAlert? {
         val live = s.link == Link.Connected || s.link == Link.Simulated
         val fresh = if (live) alerts.check(s.sample, nowMs, kmPerL) else emptyList()
-        if (!on) { queue.clear(); return null }                 // switched off: nothing stale is said when it comes back on
+        if (!on) { queue.clear(); alerts.codes.said(); return null }           // switched off: nothing stale is said when it comes back on
         fresh.forEach { queue.add(it, nowMs) }
-        if (live) queue.retain { dev.kuntal.cockpit.data.AlertHolds.holds(it.kind, s.sample) }
+        if (live) queue.confirm(nowMs) { dev.kuntal.cockpit.data.AlertHolds.holds(it.kind, s.sample) }
         val best = queue.peek(nowMs) ?: return null
         if (!free(best.kind)) return null
         queue.next(nowMs)
+        lastKind = best.kind
         if (best.kind == AlertKind.Service) onServiceSaid()
+        if (best.kind in CODES) alerts.codes.said()
         return if (live) dev.kuntal.cockpit.data.AlertWords.again(best, s.sample, kmPerL, alerts.temp, alerts.dist, alerts.lang) else best
     }
+
+    private companion object { val CODES = setOf(AlertKind.FaultStop, AlertKind.NewFault) }
 }
 
 /**
