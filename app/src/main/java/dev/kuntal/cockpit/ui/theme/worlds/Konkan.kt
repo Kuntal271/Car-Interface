@@ -32,7 +32,9 @@ internal val KonkanPalette = Palette(
 )
 
 private val KonkanArt get() = SkinArt(
-    R.drawable.kk_emblem, SkinArt.Figures(R.drawable.kk_hero, R.drawable.kk_wide, R.drawable.kk_standby, framed = true),
+    R.drawable.kk_emblem, SkinArt.Figures(R.drawable.kk_hero, R.drawable.kk_wide, R.drawable.kk_standby, framed = true,
+        moon = SkinArt.Moon(232f, 169f, 63f, Color(0xFF1E3850)),
+    ),
     SkinArt.Boot(R.drawable.kk_boot_a, R.drawable.kk_boot_b),
     SkinArt.Gauge(R.drawable.kk_dial, R.drawable.kk_needle, needleLen = 140f),
     SkinArt.Scenery(
@@ -60,7 +62,9 @@ private val KonkanNight: Palette by lazy {
 }
 
 private val KonkanNightArt get() = SkinArt(
-    R.drawable.kk_emblem, SkinArt.Figures(R.drawable.kk_hero, R.drawable.kk_wide, R.drawable.kk_standby, framed = true),
+    R.drawable.kk_emblem, SkinArt.Figures(R.drawable.kk_hero, R.drawable.kk_wide, R.drawable.kk_standby, framed = true,
+        moon = SkinArt.Moon(232f, 169f, 63f, Color(0xFF1E3850)),
+    ),
     SkinArt.Boot(R.drawable.kk_boot_a, R.drawable.kk_boot_b),
     SkinArt.Gauge(R.drawable.kk_dial_night, R.drawable.kk_needle, needleLen = 140f),
     SkinArt.Scenery(

@@ -105,6 +105,9 @@ comes forward once when Home opens. Three layouts say where the hero is and so w
 darkens the places words stand (`shades`), so a label keeps 4.5:1 over any picture; on a display wider than 16:10 the world goes on at both sides,
 mirrored and fading. Standby shows the same picture with a small clock at its foot; other screens have it at 20 % behind them.
 
+**Standby** has two faces: by day the look's scene goes on behind the clock; from 20:00 to 06:00 it is the quiet picture of the same world
+asleep, and where that drawing has a free moon (`SkinArt.Figures.moon`) it is in tonight's phase (`data/Moon.kt`, from the date alone).
+
 **Postcards** (Trips > a drive > Postcard, `ui/screens/TripPostcard.kt`): the look's picture, the drive's name and sums, and a road whose hills
 are how fast the car went, with its stops at the place on the road where they happened. What was not recorded is left out (`data/TripStory.kt`).
 

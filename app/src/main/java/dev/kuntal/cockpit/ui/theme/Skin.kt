@@ -41,7 +41,10 @@ class SkinArt(
     val badges: Badges, val companion: Companion,
 ) {
     /** The main figure (Home), a second, wilder picture (Media) and a quiet one (standby); [framed]: standby has its own edge all round. */
-    @Immutable class Figures(val hero: Int, val wide: Int, val standby: Int, val framed: Boolean = false)
+    @Immutable class Figures(val hero: Int, val wide: Int, val standby: Int, val framed: Boolean = false, val moon: Moon? = null)
+
+    /** Where the full moon of the standby picture is, on its 620 x 720 drawing, and the [night] round it: its dark side is laid over it. */
+    @Immutable class Moon(val x: Float, val y: Float, val r: Float, val night: Color)
 
     /** Start-up's before and after: a sealed letter, an open one. */
     @Immutable class Boot(val before: Int, val after: Int)

@@ -33,7 +33,9 @@ internal val ShanShuiPalette = Palette(
 )
 
 private val ShanShuiArt get() = SkinArt(
-    R.drawable.ss_emblem, SkinArt.Figures(R.drawable.ss_hero, R.drawable.ss_wide, R.drawable.ss_standby),
+    R.drawable.ss_emblem, SkinArt.Figures(R.drawable.ss_hero, R.drawable.ss_wide, R.drawable.ss_standby,
+        moon = SkinArt.Moon(451.5f, 150f, 74f, Color(0xFF2C3A4C)),
+    ),
     SkinArt.Boot(R.drawable.ss_boot_a, R.drawable.ss_boot_b),
     SkinArt.Gauge(R.drawable.ss_dial, R.drawable.ss_needle, needleLen = 150f),
     SkinArt.Scenery(

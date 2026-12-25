@@ -29,8 +29,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -44,11 +47,13 @@ import androidx.compose.ui.unit.sp
 import dev.kuntal.cockpit.DebugHooks
 import dev.kuntal.cockpit.data.BootAnim
 import dev.kuntal.cockpit.ui.theme.displayFont
+import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.SkinArtCache
 import dev.kuntal.cockpit.data.WallClock
 import dev.kuntal.cockpit.data.Greetings
 import dev.kuntal.cockpit.data.CanboxState
 import dev.kuntal.cockpit.data.Fmt
+import dev.kuntal.cockpit.data.Moon
 import dev.kuntal.cockpit.data.MotionMode
 import dev.kuntal.cockpit.data.Standby
 import dev.kuntal.cockpit.data.Units
@@ -73,6 +78,9 @@ import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Standby: a big clock, the date and four quiet facts, after the idle timeout. Any touch wakes it. The clock drifts a few pixels
@@ -88,8 +96,9 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
     LaunchedEffect(Unit) { while (!DebugHooks.snapshot) { now = LocalDateTime.now(); delay(60_000L - (System.currentTimeMillis() % 60_000L) + 50) } }
     val own = ownPicture(PictureSlot.Standby)
     val night = !DebugHooks.snapshot && Standby.isNight(now.hour)
-    val scene = homeScene().takeIf { own == null }
     val art = p.skin?.art
+    // by day the look's world goes on behind the clock; at night it is the quiet picture of the same world asleep, under tonight's moon
+    val scene = homeScene().takeIf { own == null && !(night && art != null) }
     val beside = scene == null && (art != null || own != null)      // a picture keeps the right half, the time stands beside it
     val (dx, dy) = if (DebugHooks.snapshot) 0 to 0 else Standby.driftPx(now.hour * 60 + now.minute)
 
@@ -102,7 +111,7 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
         else Box(Modifier.at(dx, dy).size(1280.dp, 800.dp)) {
             if (own != null) PictureFrame(own, Modifier.at(760, 130).size(430.dp, 430.dp).graphicsLayer { alpha = ART_ALPHA })
             else if (p.fordMark) Box(Modifier.at(534, 120)) { FordMark(76) }
-            else if (art != null) Drawing(art.figures.standby, Modifier.at(if (art.figures.framed) 740 else 810, 40).size(470.dp, 546.dp), alpha = { ART_ALPHA })
+            else if (art != null) QuietPicture(art.figures, Modifier.at(if (art.figures.framed) 740 else 810, 40).size(470.dp, 546.dp))
             else Canvas(Modifier.at(604, 124).size(72.dp)) { rotate(45f) { drawRect(p.cyan, Offset(size.width * .18f, size.height * .18f), Size(size.width * .64f, size.height * .64f)) } }
             val across = if (beside) 720 else 1280
             Txt(DATE_FORMAT.format(now), 19, 21, p.dim, Modifier.at(0, if (beside) 212 else 256).width(across.dp), align = TextAlign.Center)
@@ -299,6 +308,40 @@ private fun BootPicture(id: Int, alpha: () -> Float, scale: () -> Float) {
     )
 }
 
+/** A look's standby picture, its moon in the phase it has tonight where the drawing has a free one ([SkinArt.Figures.moon]). */
+@Composable
+private fun QuietPicture(f: SkinArt.Figures, modifier: Modifier = Modifier) {
+    val moon = f.moon?.takeIf { !DebugHooks.snapshot && Moon.known(System.currentTimeMillis()) }
+    val phase = remember(f) { Moon.phase(System.currentTimeMillis()) }          // once per showing: it hardly moves in a night
+    Box(modifier.graphicsLayer { alpha = ART_ALPHA; compositingStrategy = CompositingStrategy.Offscreen }) {
+        Drawing(f.standby, Modifier.fillMaxSize())
+        if (moon != null) Canvas(Modifier.fillMaxSize()) {
+            val k = size.width / DRAWN_W
+            drawPath(darkSide(phase, Offset(moon.x * k, moon.y * k), moon.r * k), moon.night, blendMode = BlendMode.Multiply)
+        }
+    }
+}
+
+/**
+ * The unlit part of a moon at [phase] (data/Moon.kt): half a circle on the dark side, closed by the line between light and dark,
+ * which is half an ellipse. Seen from the northern half of the world: a growing moon is lit on its right.
+ */
+internal fun darkSide(phase: Float, at: Offset, r: Float): Path {
+    val growing = phase < .5f
+    val bulge = r * cos(phase * 2 * PI).toFloat() * if (growing) 1 else -1          // how far the line stands to the right of the middle
+    return Path().apply {
+        arcTo(Rect(at, r), if (growing) 90f else -90f, 180f, forceMoveTo = true)
+        val end = if (growing) 1 else -1
+        for (i in 0..EDGE) {
+            val a = PI * i / EDGE                                                  // from where the arc ended, along the line, back to its start
+            lineTo(at.x + bulge * sin(a).toFloat(), at.y - end * r * cos(a).toFloat())
+        }
+        close()
+    }
+}
+
+private const val EDGE = 32
+private const val DRAWN_W = 620f
 private const val BOOT_W = 370
 private const val BOOT_X = (1280 - BOOT_W) / 2
 private const val BOOT_BOTTOM = 410
