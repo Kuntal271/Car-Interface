@@ -124,4 +124,27 @@ class MegHonestTest {
         assertFalse(told.single(), "went to plan" in told.single())
         assertTrue(told.single(), told.single().startsWith("Done. "))
     }
+
+    // ---- M25: not over the song ---------------------------------------------------------------------------------------------------
+
+    @Test fun withMusicOnTheSkipThePauseAndTheVolumeAreOnlyShown() {
+        music(true)
+        for ((words, shown) in listOf("next song" to "Next song.", "pause" to "Paused.", "volume 12" to "Volume 12.", "previous song" to "Previous song.")) {
+            assertEquals(shown, say(words))
+            idle(500)
+            assertEquals("$words: a caption, no voice", emptyList<String>(), mouth.said)
+            idle(MegController.LINGER_MS + 1)
+            assertEquals("the caption goes by itself", MegUi.Idle, meg.ui.value)
+        }
+        assertEquals("she still knows her last words", "Previous song.", say("say that again"))
+    }
+
+    @Test fun aFailureIsSpokenAndSoIsAVolumeInSilence() {
+        music(true); host.player = false
+        say("next song")
+        assertEquals(1, mouth.said.size)
+        over(); music(false); host.player = true
+        assertEquals("Volume 12.", say("volume 12"))
+        assertEquals("Volume 12.", mouth.said.last())
+    }
 }

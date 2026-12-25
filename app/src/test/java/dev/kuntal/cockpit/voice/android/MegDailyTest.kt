@@ -524,8 +524,11 @@ class MegDailyTest {
     @Test fun aNewCommandEndsTheLookAtTheSong() {
         h.takesSearch = true; music(true); h.playingNow = track("Raabta", 60)
         say("play kesariya"); over()
-        say("volume 12"); over(); idle(30_000)
-        assertEquals("Volume 12.", mouth.said.last())
+        val said = mouth.said.size
+        meg.begin(); ears.hear("volume 12")
+        settle { (ui as? MegUi.Speaking)?.says == "Volume 12." }          // shown, not spoken: music is on (night M25)
+        idle(30_000)
+        assertEquals("nothing more about the song: ${mouth.said}", said, mouth.said.size)
     }
 
     /** The song takes the sound for good while she says "Looking up Home": the route asked for with it goes on. A call still ends it. */

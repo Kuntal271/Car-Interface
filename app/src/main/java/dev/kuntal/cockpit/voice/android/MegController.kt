@@ -307,6 +307,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private var followUps = 0                  // chat replies in a row that reopened the mic by themselves
     private var chatAsked = false              // her chat asked the driver something: what comes next is the answer
     private var listenUntil = 0L               // the latest a listen may run, partials or not
+    private var musicWas = false               // music played as the driver began to speak (the mic may have paused it since)
     private var byVoice = false                // this turn was opened by the wake word, not a tap or the key: see [ReplyGate]
 
 
@@ -351,7 +352,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         life.callWatch.start()
         if (!answering) {
             question = null; after = emptyList(); misses.none(); reasks = 0; questionLang = Lang.En; asked = ""; this.byVoice = byVoice
-            chatAsked = false
+            chatAsked = false; musicWas = musicOn(ctx)
             if (!followingUp) followUps = 0
         }
         val listening = MegUi.Listening("", answering, if (answering) asked else "", question?.options.orEmpty(), own = answering && ui.value.hers)
@@ -583,7 +584,12 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
      */
     private fun told(out: Outcome.Done, also: String, problem: String?, heard: String, lang: Lang, talk: MegChat.Talk?, own: Boolean = also.isNotEmpty()) {
         val says = if (problem != null) also.then(problem) else out.says.then(also)
-        if (talk == null) life.finishWith(heard, says, lang) else chats.tell(talk, out.copy(says = says), says.takeIf { problem != null }, heard, lang, own)
+        val shown = talk == null && problem == null && out.heardByItself && (musicWas || musicOn(ctx))
+        when {
+            shown -> { chats.afterEffects = null; life.finishShown(heard, says, lang) }
+            talk == null -> life.finishWith(heard, says, lang)
+            else -> chats.tell(talk, out.copy(says = says), says.takeIf { problem != null }, heard, lang, own)
+        }
     }
 
     /** Asked for during a phone call: she cannot listen (the call has the microphone). */
@@ -732,6 +738,13 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         private val ORDINALS = listOf("first", "second", "third")
     }
 }
+
+/** Only the player and the volume: with music on, the driver hears it happen, and her voice would lie over the song. */
+private val Outcome.Done.heardByItself: Boolean
+    get() = effects.isNotEmpty() && effects.all { e ->
+        e is Effect.Media || e is Effect.SetVolume || e is Effect.StepVolume ||
+            e is Effect.Control && (e.ctl is MediaCtl.SeekBy || e.ctl == MediaCtl.Restart)
+    }
 
 /** The one MegController of the process. */
 object Meg {
