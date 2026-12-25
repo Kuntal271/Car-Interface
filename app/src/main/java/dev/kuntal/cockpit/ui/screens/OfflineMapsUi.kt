@@ -29,6 +29,8 @@ import dev.kuntal.cockpit.data.OfflineArea
 import dev.kuntal.cockpit.data.OfflineHub
 import dev.kuntal.cockpit.data.OfflineKeeper
 import dev.kuntal.cockpit.data.OfflineWords
+import dev.kuntal.cockpit.ui.components.Chips
+import dev.kuntal.cockpit.ui.components.SettingRow
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.PillBtn
@@ -89,11 +91,8 @@ internal fun OfflineMapsPage(
 ) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
     // the spoken directions' language: the driver's own (as they last spoke to Meg), or always one; the arrows on screen stay English
-    Txt("Directions", 21, 26, p.text, Modifier.at(PAGE_X, DIRECTIONS_Y + 8), weight = FontWeight.SemiBold)
-    Txt("Spoken turns; English without a Hindi voice", 18, 22, p.dim, Modifier.at(PAGE_X, DIRECTIONS_Y + 38).width(260.dp), maxLines = 2)
-    dev.kuntal.cockpit.data.DirectionsLang.entries.forEachIndexed { i, v ->
-        PillBtn(PAGE_X + LANG_X + i * (LANG_W + 8), DIRECTIONS_Y + 8, LANG_W, v.label, { set { it.copy(directions = v) } },
-            h = 52, size = 19, primary = s.directions == v)
+    SettingRow(PAGE_X, DIRECTIONS_Y, "Directions", "The language turns are spoken in", helpWidth = 300) {
+        Chips(dev.kuntal.cockpit.data.DirectionsLang.entries, s.directions, { it.label }) { v -> set { it.copy(directions = v) } }
     }
     LearnedRows()
     val keeper = remember { OfflineHub.keeper() }
@@ -203,8 +202,6 @@ private const val PAGE_X = 412
 private const val PAGE_W = 708
 private const val DIRECTIONS_Y = 140              // the directions' language first, then the drive times, then the kept areas
 private const val TIMES_Y = DIRECTIONS_Y + 84
-private const val LANG_X = 272
-private const val LANG_W = 140
 private const val AREAS_Y = TIMES_Y + 2 * 84 + 12             // under the drive times and the recent places
 private const val PAGE_Y = AREAS_Y + 60
 private const val ARM_MS = 5_000L
