@@ -456,3 +456,9 @@ line) and a long "This copy holds ...", which only appear after the file picker 
   shows "Last error" with when and what broke ("Wed 24 Dec, 20:25: IllegalStateException") and Save through the system's file
   picker, only when a record exists; nothing is sent. Tests: `BuildStampTest`, `CrashAboutTest`. Not done: the mapping.txt kept
   beside each APK (tools/), and Android's own exit reasons for native crashes.
+- **S25** No system question at start any more (`MainActivity.startMeg`): microphone, contacts and calls were asked at once, before
+  the first screen, with no reason and without location. Home's "N things to set up" leads to Ready to drive, the one calm list:
+  each row says in one line why it is needed (location included) and asks for its own permission only when touched; a No is not
+  asked again by itself. Allowed there, Meg starts on the return (S6). Tests changed with it (their old assertion was the start's
+  question): `DailyShellTest.firstLaunchPermissionsMicNoThenYes`, `ShellDailyTest.firstLaunch...`, `DriveWeekRoundTwoTest`
+  (microphone refused), `DriveWeekThreeTest` (refused for good on the page's own question).

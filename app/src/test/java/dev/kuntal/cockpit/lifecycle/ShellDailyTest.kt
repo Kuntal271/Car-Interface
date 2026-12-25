@@ -106,9 +106,8 @@ class ShellDailyTest {
         val r = rig()                                          // a plain launch, as from the icon or HOME at power-on
         assertEquals("the boot splash is the first thing on screen", "Boot", r.shown)
         assertEquals("Meg's wake word is not armed in the first frames", "off", r.meg.wakeStatus.value)
-        val asked = shadowOf(r.activity).lastRequestedPermission
-        assertNotNull("the microphone was asked for", asked)
-        assertTrue(Manifest.permission.RECORD_AUDIO in asked!!.requestedPermissions)
+        // night round S25: nothing is asked at start; Ready to drive asks each permission with its reason, when touched
+        assertNull("no system question at start", shadowOf(r.activity).lastRequestedPermission)
         assertTrue("the splash ends on Home", r.until { r.shown == "Home" })
         assertEquals("still not armed while the splash played", "off", r.meg.wakeStatus.value)
         r.destroyAndRestore()                                  // the phone rebuilds the activity from its saved state

@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
         val page = nav.page?.let { n -> SettingsPage.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: SettingsPage.Display
         // the boot splash plays on a plain launch; an explicit --es screen (tests, tools) or --ez noboot true skips it
         val boot = nav.screen == null && !nav.noBoot && splashDue(this)
-        startMeg(debuggable, firstStart = savedInstanceState == null)
+        startMeg(debuggable)
         setContent { CockpitApp(startOn = start, startPage = page, boot = boot, homePresses = homePresses.intValue) }
     }
 
@@ -82,17 +82,13 @@ class MainActivity : ComponentActivity() {
      * send it: adb's shell (uid 2000) and root hold it, no installed app can (signature|privileged|development), so another app on
      * the unit cannot make Meg call or navigate. (The sender's uid is not visible in onReceive; a broadcast permission is the check.)
      */
-    private fun startMeg(debuggable: Boolean, firstStart: Boolean) {
-        val want = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
-            .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        // Only on a real start: a recreate (font size, language, night mode) would otherwise ask again each time.
-        if (want.isNotEmpty() && !DebugHooks.snapshot && firstStart) {
-            ReadyAccess.markAsked(this, want)            // Ready to drive tells a refusal for good from a question never asked
-            requestPermissions(want.toTypedArray(), REQ_MEG)
-        }
+    private fun startMeg(debuggable: Boolean) {
+        // Night round S25: no system question at start. Three questions at once, before the first screen and with no reason, could
+        // be talked over by Meg and never asked location. Home's "N things to set up" leads to Ready to drive, the one calm list:
+        // each row says why in one line and asks for its own permission when touched; a No is not asked again by itself.
         // After the first frames: a service started while the main thread is still building the UI can miss Android's 20 s service
         // deadline on a slow unit (seen on the emulator as an ANR kill on every cold start).
-        else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             window.decorView.postDelayed({ if (!isFinishing) MegService.start(this) }, MEG_START_DELAY_MS)
         }
         if (debuggable && megSay == null) {

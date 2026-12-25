@@ -168,10 +168,11 @@ class DriveWeekRoundTwoTest : DriveWeekRig() {
         shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
         val d = drive("Home")
         val ask = shadowOf(d.m.activity).lastRequestedPermission
-        assertNotNull("asked once at the start", ask)
+        org.junit.Assert.assertNull("night round S25: nothing is asked at the start", ask)
         while (shadowOf(app).nextStartedActivity != null) Unit
         Meg.get(app).begin(); d.settle(500)
-        shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerOnError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+        // with nothing asked at the start (S25) she may already know the microphone is missing before listening; else the recogniser says so
+        ShadowSpeechRecognizer.getLatestSpeechRecognizer()?.let { shadowOf(it).triggerOnError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) }
         d.settle(500)
         val says = (Meg.get(app).ui.value as? MegUi.Speaking)?.says.orEmpty()
         assertTrue("she names the microphone: $says", "microphone" in says)
