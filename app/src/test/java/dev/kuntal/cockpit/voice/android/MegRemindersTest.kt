@@ -122,6 +122,38 @@ class MegRemindersTest {
         assertEquals("${mouth.said} ${meg.ui.value}", "It's time: you asked me to tell you.", mouth.said.last())
     }
 
+    private fun dueAndSpeaking() {
+        say("remind me in 20 minutes to call Rahul")
+        dueNow(book.all().single().id)
+        idle(MegReminders.TICK_MS + 1)
+        assertEquals("You asked me to remind you: call rahul.", mouth.said.last())
+        assertEquals(1, timesSaid())
+    }
+    private fun timesSaid() = mouth.said.count { "asked me to remind you: call rahul" in it }
+
+    /** Night round, M29: a reminder a call cut off is not said yet. */
+    @Test fun cutOffByACallItIsSaidOnceMoreAfterIt() {
+        dueAndSpeaking()
+        calling = true; idle(1_000)
+        assertEquals(MegUi.Idle, meg.ui.value)
+        idle(60_000)
+        assertEquals("not over the call", 1, timesSaid())
+        calling = false; idle(MegReminders.TICK_MS + 1)
+        assertEquals(2, timesSaid())
+        calling = true; idle(1_000); calling = false; idle(60_000)
+        assertEquals("once more, not for ever", 2, timesSaid())
+    }
+
+    @Test fun endedByTheDriverOrHeardToTheEndItIsNotRepeated() {
+        dueAndSpeaking()
+        meg.cancel(); idle(60_000)
+        assertEquals(1, timesSaid())
+        book.remove(book.all().map { it.id }); mouth.said.clear()
+        dueAndSpeaking()
+        mouth.finish(); calling = true; idle(1_000); calling = false; idle(60_000)
+        assertEquals("a call after its last word", 1, timesSaid())
+    }
+
     @Test fun listedAndCancelled() {
         say("remind me at 6 to pick up the cake")
         say("remind me in 30 minutes to call Rahul")

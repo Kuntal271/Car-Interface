@@ -35,6 +35,9 @@ class ReminderBook private constructor(private val file: File) {
         change { l -> l.map { if (it.id == id) it.copy(saidMs = saidMs ?: it.saidMs, missed = missed || it.missed) else it } }
     }
 
+    /** It was cut off before its end: still to be said. */
+    fun unsay(id: Long) { change { l -> l.map { if (it.id == id) it.copy(saidMs = null) else it } } }
+
     /** Said or missed ones older than a day go; the list stays short. */
     fun tidy(nowMs: Long) { change { l -> l.filter { (it.saidMs == null && !it.missed) || nowMs - it.atMs < DAY_MS } } }
 
@@ -104,6 +107,16 @@ class MegReminders(
     private val say: (String, Lang) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    private var saying: Long? = null
+    private val repeated = mutableSetOf<Long>()
+
+    /** A call cut off the reminder being said: it is said once more when she is free, and only once. */
+    fun cutOff() {
+        val id = saying ?: return
+        saying = null
+        if (repeated.add(id)) ReminderBook.get(ctx).unsay(id)
+    }
+
     private val tick = object : Runnable {
         override fun run() { look(); main.postDelayed(this, TICK_MS) }
     }
@@ -120,6 +133,7 @@ class MegReminders(
         val next = due.firstOrNull { t - it.atMs <= LATE_MS } ?: return book.tidy(t)
         if (!free()) return
         book.mark(next.id, saidMs = t)
+        saying = next.id
         say(ReminderReplies(next.lang).due(next, late = t - next.atMs > ON_TIME_MS, TimeZone.getDefault().id), next.lang)
     }
 

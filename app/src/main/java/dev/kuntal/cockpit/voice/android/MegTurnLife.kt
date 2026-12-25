@@ -57,10 +57,21 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
     val inCall: () -> Boolean = parts.inCall ?: PhoneCalls(ctx)
     private val arming = WakeArming(main, wake, inCall) { state.value == MegUi.Idle }
     /** A call that starts mid-turn ends it: she stops listening and talking, and nothing still pending is carried out. */
-    val callWatch = CallWatch({ inCall() }, { r, ms -> main.postDelayed(r, ms) }) { close() }
+    val callWatch = CallWatch({ inCall() }, { r, ms -> main.postDelayed(r, ms) }) { cutOff() }
+    /**
+     * What she speaks first on ([MegController.announce]), with its turn: told when a call or another app's sound cuts it off, so it can
+     * be said again. Not when the driver ends it: that is a new turn or a close, and the turn no longer matches.
+     */
+    var onCut: Pair<Int, () -> Unit>? = null
+    private val cutOff = {
+        val cut = onCut?.takeIf { it.first == turn }?.second
+        onCut = null
+        close()
+        cut?.invoke()
+    }
     /** Another app took the audio for good (a call, music the driver started): her turn closes, no half-sentence left (team media). */
     init { dev.kuntal.cockpit.source.CockpitAudio.of(ctx).onLost = {
-        if (state.value != MegUi.Idle) { if (hooks.waitsForMap() && !inCall()) voice.hush() else close() }
+        if (state.value != MegUi.Idle) { if (hooks.waitsForMap() && !inCall()) voice.hush() else cutOff() }
     } }
 
     /** Arms "Hey Meg". Called when the app starts and after every turn. */

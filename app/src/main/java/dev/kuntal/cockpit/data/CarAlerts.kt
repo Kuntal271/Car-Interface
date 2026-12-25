@@ -180,7 +180,17 @@ class AlertQueue {
         items.removeAll { nowMs - it.second > MAX_AGE_MS }
         val best = items.minByOrNull { it.first.kind.ordinal } ?: return null
         items.remove(best)
+        last = best
         return best.first
+    }
+
+    private var last: Pair<CarAlert, Long>? = null
+
+    /** The alert given last was cut off: it waits again, as old as it is, unless a newer one of its kind does. */
+    fun putBack() {
+        val l = last ?: return
+        last = null
+        if (items.none { it.first.kind == l.first.kind }) items.add(l)
     }
 
     fun isEmpty() = items.isEmpty()

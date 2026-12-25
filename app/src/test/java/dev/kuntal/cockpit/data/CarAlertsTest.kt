@@ -102,4 +102,17 @@ class CarAlertsTest {
         assertNull(q.next(AlertQueue.MAX_AGE_MS + 1))
         assertTrue(q.isEmpty())
     }
+
+    /** Night round, M29: an alert a call cut off waits again with its own time, so the ten-minute limit still holds. */
+    @Test fun anAlertCutOffWaitsAgainAsOldAsItIs() {
+        val a = CarAlert(AlertKind.Service, "Service is due.")
+        val q = AlertQueue()
+        q.add(a, 0)
+        assertEquals(a, q.next(1_000))
+        q.putBack(); q.putBack()
+        assertEquals(a, q.next(60_000))
+        assertEquals("put back once", null, q.next(60_000))
+        q.putBack()
+        assertEquals("too old by now", null, q.next(AlertQueue.MAX_AGE_MS + 1))
+    }
 }
