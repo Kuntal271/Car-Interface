@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,7 @@ internal fun rupees(n: Int) = "₹" + Fmt.grouped(n)
 
 private const val LITRES_DEFAULT = 30
 private const val LITRES_MAX = 100
+private const val TENTHS = 10.0
 private const val RUPEES_STEP = 50
 private const val RUPEES_MAX = 20_000
 private const val RUPEES_ROUND = 10
@@ -78,14 +80,16 @@ private const val PRICE_GUESS = 105.0          // ₹ a litre of petrol, only to
 internal fun FuelPanel(
     fills: List<FuelFill>, stats: FuelStats, nowMs: Long, zone: ZoneId, demo: Boolean,
     /** True when the fill was stored; false (the clock not set) keeps everything in the form. */
-    onSave: (litres: Int, rupees: Int, odoKm: Int?) -> Boolean, onDeleteLatest: (id: Long) -> Unit,
+    onSave: (litres: Double, rupees: Int, odoKm: Int?) -> Boolean, onDeleteLatest: (id: Long) -> Unit,
     /** The odometer to start the form's from: the Canbox's reading when there is one, else the last fill's. */
     startOdoKm: Int? = null,
 ) {
     val price = stats.lastPerLitre ?: PRICE_GUESS
-    var litres by remember { mutableIntStateOf(LITRES_DEFAULT) }
-    var amount by remember(price) { mutableIntStateOf(guess(LITRES_DEFAULT, price)) }
+    var litres by remember { mutableDoubleStateOf(LITRES_DEFAULT.toDouble()) }
+    var amount by remember(price) { mutableIntStateOf(guess(LITRES_DEFAULT.toDouble(), price)) }
     var touchedAmount by remember { mutableStateOf(false) }
+    // bought by rupees ("2,000 ka petrol"): Paid leads and the litres follow at the last price, "about", until Litres is touched
+    var paidLeads by remember { mutableStateOf(false) }
     // One tank, one entry: after a save the button rests until the form changes, so a double tap (or a tap while the first one is
     // still landing) logs it once. A second fill-up of the very same amount is one change of a figure away (or say it to Meg).
     var saved by remember { mutableStateOf(false) }
@@ -115,10 +119,13 @@ internal fun FuelPanel(
                 onCancel = { typing = null }, onLeaveOut = { setOdo(null); typing = null },
             )
         } else {
-            FuelForm(litres, amount, onLitres = { l ->
-                litres = l; saved = false
-                if (!touchedAmount) amount = guess(l, price)
-            }, onAmount = { a -> amount = a; touchedAmount = true; saved = false })
+            FuelForm(litres, amount, paidLeads, onLitres = { l ->
+                litres = l; saved = false; paidLeads = false
+                amount = guess(l, price)                                // whichever row was touched last leads (night review C7)
+            }, onAmount = { a ->
+                amount = a; touchedAmount = true; saved = false
+                follow(a, stats.lastPerLitre) { l -> litres = l; paidLeads = true }
+            })
             val open = { typedIn = u; typing = OdoForm.digitsOf(odo ?: start, u).also { fresh = it.isNotEmpty() } }
             OdoRow(odo, start, u, said, onOdo = setOdo, onType = open)
             LatestFills(fills, nowMs, zone)
@@ -127,10 +134,10 @@ internal fun FuelPanel(
             // Save with the pad open takes what it shows
             typing?.let { odo = OdoForm.typedKm(it, typedIn); typing = null; asked = asked.takeIf { a -> a == odo } }
             // against the last reading and the fuel logged since, this fill's litres too (5,450 km on 30 L is asked about)
-            if (!saved) when (val r = OdoForm.save(odo, OdoRule.before(fills, litres.toDouble()), asked, u)) {
+            if (!saved) when (val r = OdoForm.save(odo, OdoRule.before(fills, litres), asked, u)) {
                 // stored: the form starts again; refused (the clock not set) it keeps all that was typed
                 is OdoSave.Store -> if (onSave(litres, amount, r.odoKm)) {
-                    saved = true; touchedAmount = false; armedId = null; odo = null; said = null
+                    saved = true; touchedAmount = false; paidLeads = false; armedId = null; odo = null; said = null
                 } else odo = r.odoKm
                 is OdoSave.Refuse -> said = r.says
                 is OdoSave.Ask -> { said = r.says; asked = r.km }
@@ -174,13 +181,14 @@ private fun FuelFigures(stats: FuelStats, demo: Boolean) {
 
 /** Card 2: log one by touch. The price follows the litres (at the last price paid) until the driver sets it. */
 @Composable
-private fun FuelForm(litres: Int, amount: Int, onLitres: (Int) -> Unit, onAmount: (Int) -> Unit) {
+private fun FuelForm(litres: Double, amount: Int, about: Boolean, onLitres: (Double) -> Unit, onAmount: (Int) -> Unit) {
     val p = LocalPalette.current
     Box {
         Label(542, 370, "Log a fill-up")
-        Txt("Litres", 23, 28, p.text, Modifier.at(542, 408), weight = FontWeight.SemiBold)
+        Txt(if (about) "Litres, about" else "Litres", 23, 28, p.text, Modifier.at(542, 408), weight = FontWeight.SemiBold)
         Box(Modifier.at(STEPPER_X, 392)) {
-            Stepper("$litres", "L", { onLitres((litres - 1).coerceAtLeast(1)) }) { onLitres((litres + 1).coerceAtMost(LITRES_MAX)) }
+            // from "about 18.9" a tap goes to the whole litre either side
+            Stepper(litresShown(litres), "L", { onLitres(stepLitres(litres, -1)) }) { onLitres(stepLitres(litres, +1)) }
         }
         Txt("Paid", 23, 28, p.text, Modifier.at(542, 468), weight = FontWeight.SemiBold)
         Box(Modifier.at(STEPPER_X, 452)) {
@@ -282,7 +290,25 @@ private fun DeleteLatest(enabled: Boolean, armed: Boolean, onTap: () -> Unit) {
 }
 
 /** The note after a fill is saved by touch: "Logged 30 L for ₹3,200". */
-internal fun loggedNotice(litres: Int, rupees: Int) = "Logged $litres L" + if (rupees > 0) " for ${rupees(rupees)}" else ""
+internal fun loggedNotice(litres: Double, rupees: Int) = "Logged ${litresShown(litres)} L" + if (rupees > 0) " for ${rupees(rupees)}" else ""
+
+/** "30" or "18.9". */
+internal fun litresShown(l: Double) = Fmt.dec(l, if (l % 1.0 == 0.0) 0 else 1)
+
+/** What [paid] buys at [perLitre], to a tenth of a litre, within the form's range; null when that is no fill. */
+internal fun litresFor(paid: Int, perLitre: Double): Double? =
+    (paid / perLitre).takeIf { it.isFinite() && perLitre > 0 }?.let { Math.round(it * TENTHS) / TENTHS }?.takeIf { it in 1.0..LITRES_MAX.toDouble() }
+
+/** Paid leads: [set] the litres [paid] buys at [perLitre], when the price is known. */
+private inline fun follow(paid: Int, perLitre: Double?, set: (Double) -> Unit) {
+    perLitre?.let { litresFor(paid, it) }?.let(set)
+}
+
+/** One tap of the litres stepper: a whole litre, or from a fraction to the whole litre on that side. */
+internal fun stepLitres(l: Double, dir: Int): Double {
+    val next = if (l % 1.0 == 0.0) l + dir else if (dir > 0) Math.ceil(l) else Math.floor(l)
+    return next.coerceIn(1.0, LITRES_MAX.toDouble())
+}
 
 /** "30 L · ₹3,200 · ₹106.7/L" */
 private fun fillLine(f: FuelFill) = listOfNotNull(
@@ -306,6 +332,6 @@ private fun Stat(x: Int, baseline: Int, value: String?, unit: String, big: Boole
 
 /** What [litres] would cost at [perLitre], to the nearest ₹10: a starting point the driver nudges to the receipt. */
 // held to the form's own range: one mis-logged fill (1 L for 3,200) pre-filled "96,000", and a damaged one wrapped negative
-private fun guess(litres: Int, perLitre: Double) =
+private fun guess(litres: Double, perLitre: Double) =
     ((litres * perLitre).takeIf { it.isFinite() }?.coerceIn(0.0, RUPEES_MAX.toDouble()) ?: 0.0).let { (it / RUPEES_ROUND).roundToInt() * RUPEES_ROUND }
 
