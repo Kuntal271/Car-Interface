@@ -184,7 +184,7 @@ class AlertTicker(private val alerts: CarAlerts, private val queue: AlertQueue =
     fun faults(codes: List<dev.kuntal.cockpit.data.Dtc>?, demo: Boolean, nowMs: Long, on: Boolean) {
         val a = alerts.faults(codes, if (demo) CarAlerts.DEMO_PREFIX else "") ?: return
         // a made-up code is never said as the car's own (night S11)
-        if (on) queue.add(if (demo) a.copy(says = CarAlerts.demoSaid(a.says)) else a, nowMs)
+        if (on) queue.add(if (demo) a.copy(says = CarAlerts.demoSaid(a.says, alerts.lang)) else a, nowMs)
     }
 
     /** The alert given last was cut off by a call: said again after it, while it is not too old. */
@@ -213,7 +213,7 @@ class AlertTicker(private val alerts: CarAlerts, private val queue: AlertQueue =
         if (!free(best.kind)) return null
         queue.next(nowMs)
         if (best.kind == AlertKind.Service) onServiceSaid()
-        return if (live) dev.kuntal.cockpit.data.AlertWords.again(best, s.sample, kmPerL, alerts.temp, alerts.dist) else best
+        return if (live) dev.kuntal.cockpit.data.AlertWords.again(best, s.sample, kmPerL, alerts.temp, alerts.dist, alerts.lang) else best
     }
 }
 

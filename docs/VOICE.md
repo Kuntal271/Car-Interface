@@ -579,6 +579,9 @@ when it starts, then not again until it has cleared (hysteresis) and 15 minutes 
   are kept apart from the car's own. Captions show "P0420"; the voice reads it letter by letter (`SpokenForm`).
 - She waits until she is free: never during a turn or a phone call. Several waiting alerts are said most urgent first, and one that
   waited more than 10 minutes is dropped (it may no longer be true). The first alert comes 8 s after start, after her wake word.
+- To a driver who last spoke Hinglish or Hindi, these, the speed and break lines and the service reminder are said in Hinglish, what to do
+  before why ("Dheere chalaiye aur AC band kijiye, engine garam hai: 106 degree."). With no online voice and no Indian English voice on the
+  phone they stay in English. The banners do not change.
 - Settings → Meg → "Car alerts" turns them off; the screen overlays (Overlays.kt) stay either way.
 - What she says unasked and needs nothing done (chat switched on, a voice picked, a place not on the map, a song that never started, why
   her voice changed) is one small line in the status bar, spoken as usual. Car alerts, reminders and answers keep the caption band.

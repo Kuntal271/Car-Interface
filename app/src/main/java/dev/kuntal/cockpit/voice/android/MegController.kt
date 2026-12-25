@@ -233,6 +233,9 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /** True when an alert can be spoken now: she is not in a turn and there is no phone call. */
     val canAnnounce: Boolean get() = life.canAnnounce
 
+    /** Whether her voice here can read Hinglish: a warning nobody can follow is said in English instead ([Mouth.hinglish]). */
+    val readsHinglish: Boolean get() = life.speaker.hinglish
+
     /** Set by the app while it is composed. A screen asked for while the app was behind Maps opens once it is back. */
     @Volatile var host: MegHost? = null
         set(h) { field = h; if (h != null) effects.arrived(h) }

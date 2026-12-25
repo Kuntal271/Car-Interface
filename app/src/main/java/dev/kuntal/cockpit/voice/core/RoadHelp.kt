@@ -1,7 +1,7 @@
 package dev.kuntal.cockpit.voice.core
 
 /*
- * Something went wrong on the road (night M32), answered on the unit: "accident ho gaya" offers the emergency number, "gaadi kharab ho
+ * Something went wrong on the road (night M32), answered on the unit: "accident ho gaya" and "bachao" offer the emergency number, "gaadi kharab ho
  * gayi" a mechanic, "main kahan hoon" says where the car is. She offers and never acts by herself: a misheard word must ring nobody.
  */
 
@@ -21,6 +21,7 @@ object RoadHelpPhrases {
         Regex("^(?:i |we )(?:just |ve |have |ve just |have just )?(?:had|been in|met with|got into|crashed)(?: an| in an)?(?: accident| crash| the car)?$"),
         Regex("^(?:there s|there has|there is|there was)(?: been)? an accident(?: here)?$|^(?:accident|emergency|sos|it s an emergency|this is an emergency)$"),
         Regex("^(?:i |we )(?:need|want) (?:an |the )?(?:ambulance|police)(?: here)?$|^(?:get|send) (?:me |us )?(?:an |the )?(?:ambulance|police)$"),
+        Regex("^(?:(?:mujhe|humein|hume|hamein) )?(?:koi )?(?:madad|help) (?:chahiye|chaiye|bhejo)$DONE$|^(?:koi )?(?:mujhe |humein )?bachao(?: bachao)*$"),
         Regex("^(?:koi )?(?:ambulance|police)(?: ko)? (?:bulao|bula do|bulaiye|bhejo|chahiye)$|^(?:gaadi|gadi|car) thuk ?(?:gayi|gai)$DONE$"),
     )
     private val BREAKDOWN = listOf(

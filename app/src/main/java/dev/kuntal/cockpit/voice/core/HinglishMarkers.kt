@@ -16,5 +16,6 @@ internal object HinglishMarkers {
         "wali", "wale", "bata", "dena", "aakhri",
         // at the roadside and at the pump: "accident ho gaya", "main kahan hoon", "bees litre petrol dalwaya", "2000 rupaye lage"
         "gaya", "gayi", "gaye", "kahan", "kahaan", "hoon", "raha", "rahi", "rahe", "mera", "meri", "mere", "yahan", "wahan", "kharab",
-        "dalwaya", "dalwayi", "bharwaya", "karwaya", "lage", "hazaar", "hazar", "rupaye", "galat", "bulao", "madad", "bachao")
+        "dalwaya", "dalwayi", "bharwaya", "karwaya", "lage", "hazaar", "hazar", "rupaye", "galat", "bulao", "madad", "bachao", "kijiye", "boliye",
+        "lijiye")
 }
