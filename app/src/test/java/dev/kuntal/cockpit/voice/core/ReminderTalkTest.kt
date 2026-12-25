@@ -78,6 +78,60 @@ class ReminderTalkTest {
         assertTrue("a command of its own", (Planner.answer(q, "next song", ctx()) as Outcome.Done).effects.single() is Effect.Media)
     }
 
+    /** The words she suggests herself are an answer, and so are the ways people say a length. */
+    @Test fun aLengthAnswersWhen() {
+        val q = Question.ReminderWhen("call rahul")
+        val hints = listOf(Lang.En, Lang.Hinglish).flatMap { ReminderAsks(it).hintWhen().split(" · ") }
+        assertEquals(4, hints.size)
+        hints.forEach { assertTrue(it, Planner.answer(q, it, ctx()) is Outcome.Done) }
+        mapOf("20 minute baad" to 20, "20 minute ke baad" to 20, "10 minute mein" to 10, "20 minutes later" to 20, "ek ghante baad" to 60).forEach { (s, m) ->
+            assertEquals(s, listOf(Effect.Remind(now + m * 60_000L, "call rahul")), (Planner.answer(q, s, ctx()) as? Outcome.Done)?.effects)
+        }
+        assertEquals(listOf(Effect.Remind(at(18, 30), "call rahul")), (Planner.answer(q, "6.30", ctx()) as? Outcome.Done)?.effects)
+        assertEquals(listOf(Effect.Remind(at(16, 50), "call rahul")), (Planner.answer(q, "ten to five", ctx()) as? Outcome.Done)?.effects)
+    }
+
+    @Test fun aLengthInTheThingToDoIsNotTheTime() {
+        assertEquals(listOf(Effect.Remind(at(18, 0), "walk for 20 minutes")), set("remind me at 6 pm to walk for 20 minutes").effects)
+        assertEquals(listOf(Effect.Remind(at(9, 0, 23), "book parking for 2 hours")), set("remind me tomorrow at 9 am to book parking for 2 hours").effects)
+        assertEquals(listOf(Effect.Remind(at(17, 0), "charge the phone for 1 hour")), set("remind me at 5 to charge the phone for 1 hour").effects)
+        assertEquals(MegCommand.SetReminder(ReminderWhen.In(20), "walk for an hour"), cmd("remind me in 20 minutes to walk for an hour"))
+        assertEquals(MegCommand.SetReminder(ReminderWhen.In(20), "the 6 pm meeting"), cmd("remind me in 20 minutes about the 6 pm meeting"))
+        assertEquals(MegCommand.SetReminder(ReminderWhen.In(20), "walk"), cmd("remind me to walk for 20 minutes"))
+        assertEquals(null, (cmd("remind me tomorrow to walk for 20 minutes") as MegCommand.SetReminder).time)
+    }
+
+    private fun cancel(s: String, vararg rs: Reminder) = Planner.plan(cmd(s)!!, ctx(rs = rs.toList()))
+    private fun rem(id: Long, atMs: Long, text: String?) = Reminder(id, atMs, text, now)
+
+    /** A cancelled reminder cannot be brought back: only the one plainly meant goes, whole words only, and a tie is asked about. */
+    @Test fun cancellingTakesNoOther() {
+        val bill = rem(1, at(18, 0), "pay the electricity bill")
+        assertTrue("${cancel("cancel the reminder to call the dentist", bill)}", cancel("cancel the reminder to call the dentist", bill) is Outcome.Say)
+        val two = cancel("cancel the call reminder", rem(1, at(17, 0), "call mom"), rem(2, at(18, 0), "call the bank")) as Outcome.Ask
+        assertEquals("Which one? call mom or call the bank?", two.says)
+        assertTrue(cancel("cancel the car reminder", rem(1, at(17, 0), "pay the card bill")) is Outcome.Say)
+        val sure = cancel("cancel the water bill reminder", bill) as Outcome.Ask
+        assertEquals("Cancel this one: pay the electricity bill?", sure.says)
+        assertEquals(listOf(Effect.Unremind(listOf(1L))), (Planner.answer(sure.question, "yes", ctx(rs = listOf(bill))) as Outcome.Done).effects)
+        assertTrue(Planner.answer(sure.question, "no", ctx(rs = listOf(bill))) is Outcome.Say)
+        assertEquals("a plural is the same word", listOf(Effect.Unremind(listOf(1L))), (cancel("cancel the bills reminder", bill) as Outcome.Done).effects)
+    }
+
+    @Test fun aReminderIsCancelledByItsTime() {
+        val bank = rem(1, at(17, 0), "call the bank")
+        val bare = rem(2, at(18, 0), null)
+        val cake = rem(3, at(8, 0, 23), "pick up the cake")
+        mapOf("cancel the 5 pm reminder" to 1L, "cancel the reminder for 6 pm" to 2L, "5 baje wala reminder cancel karo" to 1L, "cancel tomorrow's reminder" to 3L,
+            "cancel the reminder for tomorrow at 8" to 3L).forEach { (s, id) ->
+            assertEquals(s, listOf(Effect.Unremind(listOf(id))), (cancel(s, bank, bare, cake) as? Outcome.Done)?.effects)
+        }
+        assertTrue("two today", cancel("cancel today's reminder", bank, bare, cake) is Outcome.Ask)
+        assertTrue("none at 9", cancel("cancel the 9 pm reminder", bank, bare, cake) is Outcome.Say)
+        assertEquals("a figure in its words", listOf(Effect.Unremind(listOf(4L))),
+            (cancel("cancel the reminder about gate 5", bank, rem(4, at(20, 0), "meet at gate 5")) as Outcome.Done).effects)
+    }
+
     @Test fun listCancelSnooze() {
         val cake = Reminder(1, at(18, 0), "pick up the cake", now)
         val rahul = Reminder(2, at(14, 30), "call rahul", now)

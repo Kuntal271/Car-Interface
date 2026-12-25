@@ -30,7 +30,7 @@ internal object ReminderDays {
         "tonight" to DayPart.Night,
     )
 
-    private val WD = "(?:${WEEKDAYS.keys.joinToString("|")})"
+    val WD = "(?:${WEEKDAYS.keys.joinToString("|")})"
     private val P = "(?:${PARTS.keys.joinToString("|")})"
     private const val D = "(?:day after tomorrow|tomorrow|today|kal|aaj|parso|parson|in \\d{1,2} days?|\\d{1,2} din (?:ke )?baad)"
     private val DAY = "(?:$D|(?:(?:on|next|this|coming|agle|is) )?$WD)"
@@ -98,7 +98,7 @@ internal object ReminderDays {
 
     /**
      * The clock time [h]:[m] on the day said. [pm] when "am" or "pm" was said. The night runs past midnight: "12 tonight" and "raat 1
-     * baje" are am, and of "kal raat" they fall on the day after. A small hour of a later day with nothing more said is the afternoon.
+     * baje" are am, and of "kal raat" they fall on the day after. A small hour of a later day, or its 12, with nothing more said is pm.
      */
     fun at(h: Int, m: Int, pm: Boolean?, said: SaidDay): ReminderWhen.At {
         val late = h == NOON || h in 1..LAST_NIGHT_HOUR
@@ -107,7 +107,7 @@ internal object ReminderDays {
             DayPart.Morning -> false
             DayPart.Night -> !late
             DayPart.Afternoon, DayPart.Evening -> true
-            null -> true.takeIf { said.day != null && h in 1..LAST_SMALL_HOUR }
+            null -> true.takeIf { said.day != null && (h in 1..LAST_SMALL_HOUR || h == NOON && said.day != ReminderDay()) }
         }
         return ReminderWhen.At(h, m, half, said.day?.let { if (pastMidnight) it.copy(days = it.days + 1) else it })
     }

@@ -61,6 +61,31 @@ class ReminderDaysTest {
         check("raat 1 baje yaad dilana" to "22 01:00", "remind me at noon" to "22 12:00")
     }
 
+    /** "Tomorrow at 12" is lunch time; only the night's 12 is midnight. */
+    @Test fun twelveOnALaterDayIsNoon() {
+        check("remind me tomorrow at 12 to call the bank" to "23 12:00 | call the bank", "kal 12 baje yaad dilana" to "23 12:00",
+            "remind me tomorrow at 12:30" to "23 12:30", "remind me on friday at 12" to "25 12:00", "remind me tomorrow night at 12" to "24 00:00",
+            "remind me today at 12" to "23 00:00", "kal paune ek baje yaad dilana" to "23 12:45")
+        now = ms(22, 10)
+        check("paune 1 baje khana yaad dilana" to "22 12:45 | khana", "dopahar paune ek baje yaad dilana" to "22 12:45",
+            "raat paune ek baje yaad dilana" to "23 00:45")
+    }
+
+    /** She keeps one reminder by day: a date or a repeat is told so, never set for the next such hour. */
+    @Test fun aDateOrARepeatIsNotSetForTheNextSuchHour() {
+        fun no(s: String, again: Boolean) = assertEquals(s, Outcome.Say(ReminderBeyond.says(ReminderWhen.Beyond(again), Lang.En)), Planner.plan(cmd(s), ctx()))
+        listOf("remind me on 5 january at 9 am to pay rent", "remind me at 9 am on january 5th to pay rent", "5 january ko subah 9 baje yaad dilana",
+            "remind me on the 5th of january to pay rent", "remind me on the 5th at 9 am", "remind me at 9 am to pay rent on 5 january").forEach { no(it, false) }
+        listOf("remind me every day at 9 to take medicine", "har roz 9 baje dawai yaad dilana", "remind me at 9 daily to take medicine", "remind me at 9 to take medicine every day",
+            "remind me every monday at 9 to put the bins out", "har 2 ghante mein paani yaad dilana").forEach { no(it, true) }
+        check("remind me at 6 to book tickets for 5 january" to "22 18:00 | book tickets for 5 january",
+            "remind me at 6 to renew the pass before 5 january" to "22 18:00 | renew the pass before 5 january",
+            "remind me at 7 that rent is due on 5 january" to "22 19:00 | rent is due on 5 january",
+            "roz ki dawai 9 baje yaad dilana" to "22 21:00 | roz ki dawai", "remind me at 6 about the 5 january meeting" to "22 18:00 | the 5 january meeting")
+        val q = Question.ReminderWhen("pay rent")
+        listOf("every day at 9", "5 january").forEach { assertEquals(it, q, (Planner.answer(q, it, ctx()) as Outcome.Ask).question) }
+    }
+
     @Test fun aDayWithNoTimeWaitsForTheTime() {
         val ask = Planner.plan(cmd("remind me tomorrow to call rahul"), ctx()) as Outcome.Ask
         assertEquals("23 18:00 | call rahul", set(Planner.answer(ask.question, "6 pm", ctx())))
