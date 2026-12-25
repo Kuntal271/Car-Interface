@@ -8,6 +8,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.kuntal.cockpit.data.SpeedNow
 import dev.kuntal.cockpit.data.SpeedRead
 import dev.kuntal.cockpit.data.SpeedSource
@@ -26,16 +27,17 @@ import dev.kuntal.cockpit.source.SpeedFeed
 internal fun rememberScreenSpeedGps(ctx: Context, live: State<VehicleUiState>, parkedOnly: Boolean, typing: Boolean = false): LocationFeed {
     val feed = remember(ctx) { LocationFeed.of(ctx) }
     // a search field on screen (Media, Apps) needs the speed to lock above 10 km/h: the GPS is held while it is there (night round M12)
-    DisposableEffect(feed, typing) {
+    // only while Cockpit is on the screen: behind another app there is no field to lock, and the GPS would run for nothing
+    LifecycleStartEffect(feed, typing) {
         if (typing) feed.hold(TYPING)
-        onDispose { feed.release(TYPING) }
+        onStopOrDispose { feed.release(TYPING) }
     }
     DisposableEffect(feed, parkedOnly) {
         if (parkedOnly) feed.hold(HOLDER)
         onDispose { feed.release(HOLDER) }
     }
     // Location allowed while the setting was already on (in Android's Settings, or by the map's own ask): the GPS starts when the
-    // driver comes back to Cockpit. Never released on leaving: runs happen while other apps are in front.
+    // driver comes back to Cockpit. This hold is never released on leaving: runs happen while other apps are in front.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (parkedOnly) feed.hold(HOLDER) }
     LaunchedEffect(feed) { feed.fix.collect { SpeedNow.changed() } }
     DisposableEffect(feed, live) {
