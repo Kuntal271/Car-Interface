@@ -40,6 +40,8 @@ data class FuelFacts(
     val odo: dev.kuntal.cockpit.data.OdoBefore? = null,
     /** All of it from the demo's invented fills. */
     val demo: Boolean = false,
+    /** Rupees a litre at the last fill that had a price: what a fill bought by rupees is worked out from. */
+    val perLitre: Double? = null,
 )
 
 /** The phrases, tried by [LocalGrammar] before screen names (so "car health" is not the Car screen). Input is already normalised. */
@@ -54,7 +56,7 @@ object CarPhrases {
     fun parse(s: String): MegCommand? = when (s) {
         in HEALTH -> MegCommand.CarHealth
         in MILEAGE -> MegCommand.FuelReport
-        else -> fill(s) ?: query(s)
+        else -> fill(s) ?: paid(s) ?: query(s)
     }
 
     /**
@@ -104,6 +106,23 @@ object CarPhrases {
         return MegCommand.LogFuel(litres, rupees, odo)
     }
 
+    /**
+     * "2000 ka petrol", "tank full karwaya, 1800 lage": rupees and no litres. Only a number said as money, with a word that it was done or
+     * nothing else at all: a wish ("daal do", "dalwana hai"), a price ("105 a litre"), a month's total or someone else's tank is no fill.
+     */
+    private fun paid(s: String): MegCommand? {
+        val w = NumberWords.collapse(HindiFigures.english(s.split(' ').flatMap(::splitUnit), counted = LITRES))
+        if (w.none { it in FUEL_WORDS } || w.any { it in NOT_FUEL + LITRES + PLACE } || !PaidWords.bought(w) { num(it) != null }) return null
+        val odoAt = w.indices.firstOrNull { i -> w.getOrNull(i + 1) in KM && num(w[i]) != null }
+        return rupeesAt(w, odoAt)?.let { r -> FuelPaid(r, odoAt?.let { num(w[it])?.roundToInt() }?.takeIf { it in MIN_ODO..MAX_ODO }) }
+    }
+
+    /** The one number that is money by its own words, the odometer at [odoAt] aside. */
+    private fun rupeesAt(w: List<String>, odoAt: Int?): Int? =
+        w.indices.singleOrNull { i -> i != odoAt && num(w[i]) != null }
+            ?.takeIf { i -> w.getOrNull(i - 1) in BEFORE_PRICE || w.getOrNull(i + 1) in AFTER_PRICE }
+            ?.let { num(w[it])?.roundToInt() }?.takeIf { it in PaidWords.LEAST..MAX_RUPEES }
+
     /** The word that is the price: marked by "for" / "rs" before or "rupees" / "ka" after, else the only number not already used. */
     private fun priceAt(w: List<String>, used: Set<Int>): Int? {
         val free = w.indices.filter { it !in used && num(w[it]) != null }
@@ -122,7 +141,7 @@ object CarPhrases {
     private val LITRES = setOf("l", "litre", "litres", "liter", "liters", "ltr", "ltrs", "lit", "लीटर")
     private val KM = setOf("km", "kms", "kilometre", "kilometres", "kilometer", "kilometers")
     private val BEFORE_PRICE = setOf("for", "rs", "inr", "rupees", "paid", "₹")
-    private val AFTER_PRICE = setOf("rupees", "rupee", "rs", "rupaye", "rupay", "rupiya", "ka", "ke", "ki", "bucks")
+    private val AFTER_PRICE = setOf("rupees", "rupee", "rs", "rupaye", "rupay", "rupiya", "ka", "ke", "ki", "bucks", "lage", "lag", "laga", "diye", "diya")
     private val FUEL_WORDS = setOf(
         "filled", "fill", "filling", "put", "refuelled", "refueled", "refuel", "fuelled", "fueled", "tanked", "topped", "logged", "log",
         "petrol", "diesel", "fuel", "tank", "bhara", "bharaya", "bharwaya", "bharwaaya", "dala", "daala", "dalwaya", "dalwaaya", "dalaya",

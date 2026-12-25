@@ -14,7 +14,7 @@ internal object HinglishMarkers {
         "rakhna", "aankhein", "gaadi", "ghar", "phir", "abhi", "hata", "mita", "chhupa", "bahar", "niklo", "neeche", "upar", "sab", "saare",
         "pichla", "pichli", "pichle", "tha", "thi",
         "wali", "wale", "bata", "dena", "aakhri",
-        // at the roadside and at the pump: "accident ho gaya", "main kahan hoon", "bees litre petrol dalwaya"
+        // at the roadside and at the pump: "accident ho gaya", "main kahan hoon", "bees litre petrol dalwaya", "2000 rupaye lage"
         "gaya", "gayi", "gaye", "kahan", "kahaan", "hoon", "raha", "rahi", "rahe", "mera", "meri", "mere", "yahan", "wahan", "kharab",
-        "dalwaya", "dalwayi", "bharwaya", "bulao", "madad", "bachao")
+        "dalwaya", "dalwayi", "bharwaya", "karwaya", "lage", "hazaar", "hazar", "rupaye", "galat", "bulao", "madad", "bachao")
 }

@@ -103,7 +103,8 @@ class CarHost(
 ) : dev.kuntal.cockpit.voice.android.MegCarHost {
     override fun car() = MegCar.car(live(), data, canbox()?.tyresBar)
     override fun fuel() = MegCar.stats(data, now()).let {
-        FuelFacts(it.fills, it.kmPerL, it.rupeesPerKm, it.monthRupees, it.monthLitres, dev.kuntal.cockpit.data.OdoRule.before(data.fuel.all(), 0.0), it.demo)
+        FuelFacts(it.fills, it.kmPerL, it.rupeesPerKm, it.monthRupees, it.monthLitres, dev.kuntal.cockpit.data.OdoRule.before(data.fuel.all(), 0.0), it.demo,
+            data.fuel.all().firstNotNullOfOrNull { f -> f.perLitre })
     }
     /**
      * The odometer goes by the fuel form's rule ([OdoRule]): one said lower than the last fill's, or a jump that cannot be true, is

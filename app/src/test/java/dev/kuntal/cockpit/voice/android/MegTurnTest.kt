@@ -42,6 +42,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [30])
 class MegTurnTest {
     class FakeEars : Ears {
+        init { dev.kuntal.cockpit.data.DriverLang.last = null }          // kept for the process: no test starts in another's language
         override var available = true
         var listens = 0
         private var final: ((String) -> Unit)? = null

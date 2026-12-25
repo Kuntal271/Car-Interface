@@ -157,6 +157,16 @@ class CarWatchRemindersTest {
         assertEquals("a week before, the next day: ${mouth.said}", 2, puc().size)
     }
 
+    /** Night M12: her own words follow the language the driver last spoke. */
+    @Test fun thePapersAreToldInTheDriversLanguage() {
+        dev.kuntal.cockpit.data.DriverLang.last = dev.kuntal.cockpit.voice.core.Lang.Hinglish
+        try {
+            pucIn(3); wall = { day1 }
+            start(); warm()
+            assertTrue("${mouth.said}", puc().single().let { "3 din mein due" in it && "PUC ho gaya" in it })
+        } finally { dev.kuntal.cockpit.data.DriverLang.last = null }
+    }
+
     @Test fun aClockSetLateDoesNotSpendTheCheck() {
         pucIn(3)
         var now = 5_000L                                            // 1970: the unit has not got the time yet

@@ -10,7 +10,6 @@ import android.os.Handler
 import dev.kuntal.cockpit.MainActivity
 import dev.kuntal.cockpit.data.FileMemoStore
 import dev.kuntal.cockpit.voice.core.Effect
-import dev.kuntal.cockpit.voice.core.FuelReplies
 import dev.kuntal.cockpit.voice.core.MarkServicedAt
 import dev.kuntal.cockpit.voice.core.ForgetParked
 import dev.kuntal.cockpit.voice.core.ParkedHost
@@ -53,6 +52,8 @@ class MegEffects(
     val prefs = PrefEffects(ctx)
     internal val songs = MegSongs(SongStart(ctx, main, launcher), launcher, host, { mapsGuides }, ::bringAppToFront)
     private val closer = AppCloser(ctx, main, { launcher.mayStartUi }, host) { bringAppToFront(null) }
+    /** The fill-up just logged, while it can be undone by voice. */
+    val undo = FuelUndo()
     private var pendingScreen: String? = null
     /**
      * A route went to Google Maps (the open map could not find the place, or a stop was added, which only Maps takes). Maps keeps
@@ -122,9 +123,7 @@ class MegEffects(
         is Effect.MarkServiced -> withHost(r) { h ->
             if (!h.clockSet()) r.clockNotSet() else if (h.markServiced(e.item)) null else r.failed("the service log")
         }
-        is Effect.LogFuel -> withHost(r) { h ->
-            if (!h.clockSet()) r.clockNotSet() else FuelReplies(r.lang).after(h.logFuel(e.litres, e.rupees, e.odoKm, e.jumpOk), e.odoKm, r)
-        }
+        is Effect.LogFuel -> withHost(r) { h -> undo.log(h, e, r) }
         is Effect.Remember -> { memos.add(e.text, System.currentTimeMillis()); null }
         is Effect.Forget -> { memos.delete(e.ids); null }
         // The same request the Trip screen's reset makes: the data source honours it on its next sample.

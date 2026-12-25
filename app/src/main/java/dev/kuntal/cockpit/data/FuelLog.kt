@@ -340,3 +340,12 @@ object OdoForm {
     const val MAX_DIGITS = 7
     private const val STEP = 10
 }
+
+/** A fill bought by rupees ("2,000 ka petrol"): one sum for the form and for Meg (night review C7). */
+object FuelPrice {
+    private const val TENTHS = 10.0
+
+    /** What [paid] buys at [perLitre], to a tenth of a litre; null when that is no fill of 1 to [max] litres. */
+    fun litres(paid: Int, perLitre: Double, max: Double): Double? =
+        (paid / perLitre).takeIf { it.isFinite() && perLitre > 0 }?.let { Math.round(it * TENTHS) / TENTHS }?.takeIf { it in 1.0..max }
+}

@@ -12,16 +12,18 @@ import dev.kuntal.cockpit.data.AlertKind
 import dev.kuntal.cockpit.data.CarAlerts
 import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.DriveReminder
+import dev.kuntal.cockpit.data.DriverLang
 import dev.kuntal.cockpit.data.DriveReminders
 import dev.kuntal.cockpit.data.TurnHold
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.NavStart
 import dev.kuntal.cockpit.data.RoutineFinder
 import dev.kuntal.cockpit.data.Settings
+import dev.kuntal.cockpit.data.StartFacts
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.data.WallClock
 import dev.kuntal.cockpit.voice.android.MegController
-import dev.kuntal.cockpit.voice.core.Lang
+import dev.kuntal.cockpit.voice.core.LocalGrammar
 import dev.kuntal.cockpit.voice.core.MegCommand
 import dev.kuntal.cockpit.voice.core.Question
 import dev.kuntal.cockpit.voice.core.RoutineReplies
@@ -57,7 +59,7 @@ interface CarVoice {
      * A usual trip offered: Meg says [says] and listens for the answer to [q]; the notification shows [title] and [note] instead.
      * False when it could not go out now; it is tried again later.
      */
-    fun offer(says: String, q: Question, title: String, note: String, lang: Lang = Lang.En): Boolean
+    fun offer(says: String, q: Question, title: String, note: String): Boolean
     /** The navigation log the usual trips are found in; null when Meg was never started in this process. */
     fun navLog(): List<NavStart>?
 }
@@ -67,11 +69,11 @@ class MegOrNotice(private val ctx: Context, private val meg: () -> MegController
     private fun hosted() = meg()?.takeIf { it.host != null }
     override val free get() = hosted()?.canAnnounce ?: true
     override fun alert(title: String, says: String, onCut: () -> Unit) {
-        hosted()?.announce(title, says, onCut = onCut) ?: CarNotice.post(ctx, title, says)
+        hosted()?.announce(title, says, lang = LocalGrammar.detectLang(says), onCut = onCut) ?: CarNotice.post(ctx, title, says)
     }
-    override fun offer(says: String, q: Question, title: String, note: String, lang: Lang): Boolean {
+    override fun offer(says: String, q: Question, title: String, note: String): Boolean {
         val m = hosted() ?: return true.also { CarNotice.post(ctx, title, note) }
-        return m.offer(says, q, lang, own = true)
+        return m.offer(says, q, LocalGrammar.detectLang(says), own = true)
     }
     override fun navLog(): List<NavStart>? = meg()?.navLog?.all()
 }
@@ -218,7 +220,7 @@ class CarWatch(
         val told = ServiceTold(ctx)
         val service = ServiceStages.next(MegCar.service(feed.data, feed.odoKm, now), told.load())
         if (service.news.isEmpty()) told.save(service.told)            // forget what a new record settled
-        ticker.service(ServiceReplies(Lang.En).reminder(service.news), elapsed(), on) { told.save(service.told) }
+        ticker.service(ServiceReplies(StartFacts.lang(DriverLang.last)).reminder(service.news), elapsed(), on) { told.save(service.told) }
     }
 
     private suspend fun routines() {
@@ -249,10 +251,9 @@ class CarWatch(
         val today = RoutineFinder.day(now, zone)
         val r = RoutineFinder.suggest(log, now, zone, offered.keys(today)) ?: return
         val q = Question.Confirm(MegCommand.Navigate(r.destination), "Start navigation", "Not now")
-        val lang = StartFacts.lang(DriverLang.last)          // in the language of the hello before it
-        val say = RoutineReplies(lang)
+        val say = RoutineReplies(StartFacts.lang(DriverLang.last))
         val note = say.note(r)
-        if (voice.offer(say.offer(r), q, say.title(), note, lang)) offered.add(today, RoutineFinder.key(r.destination))
+        if (voice.offer(say.offer(r), q, say.title(), note)) offered.add(today, RoutineFinder.key(r.destination))
     }
 
     companion object {
