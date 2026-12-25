@@ -46,7 +46,8 @@ import java.time.ZoneId
 interface CarVoice {
     /** An alert or an offer can go out now: Meg is idle with no call, or there is no Meg and the notification always can. */
     val free: Boolean
-    fun alert(title: String, says: String)
+    /** [onCut]: a call or another app's sound cut her off before the end. */
+    fun alert(title: String, says: String, onCut: () -> Unit = {})
     /**
      * A usual trip offered: Meg says [says] and listens for the answer to [q]; the notification shows [title] and [note] instead.
      * False when it could not go out now; it is tried again later.
@@ -60,7 +61,9 @@ interface CarVoice {
 class MegOrNotice(private val ctx: Context, private val meg: () -> MegController?) : CarVoice {
     private fun hosted() = meg()?.takeIf { it.host != null }
     override val free get() = hosted()?.canAnnounce ?: true
-    override fun alert(title: String, says: String) { hosted()?.announce(title, says) ?: CarNotice.post(ctx, title, says) }
+    override fun alert(title: String, says: String, onCut: () -> Unit) {
+        hosted()?.announce(title, says, onCut = onCut) ?: CarNotice.post(ctx, title, says)
+    }
     override fun offer(says: String, q: Question, title: String, note: String): Boolean {
         val m = hosted() ?: return true.also { CarNotice.post(ctx, title, note) }
         return m.offer(says, q, own = true)
@@ -193,7 +196,7 @@ class CarWatch(
             // held over a turn, ours or Google Maps' (TurnNear), as the reminders are; said once it is done
             // "stop now" waits for a call and for Meg, never for a turn (night review C5)
             val free = { k: AlertKind -> voice.free && (k == AlertKind.EngineStop || !alertHold.holds(t, feed.turnNear, feed.speedKmh)) }
-            feed.state?.let { s -> ticker.tick(s, t, kmpl, on, free)?.let { voice.alert(it.title, it.says) } }
+            feed.state?.let { s -> ticker.tick(s, t, kmpl, on, free)?.let { voice.alert(it.title, it.says, ticker::cutOff) } }
             delay(TICK_MS)
         }
     }

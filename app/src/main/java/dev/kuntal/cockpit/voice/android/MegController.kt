@@ -248,8 +248,11 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     // With no screen hosting her, the car alerts' notification (CarNotice): a reminder is never silent while the process lives.
     // ...and not over a turn the car is taking, ours or Google Maps', for a minute at most (team car: TurnWatch.kt)
     private val turnHold = dev.kuntal.cockpit.data.TurnHold()
-    private val reminders = MegReminders(ctx, life.main, { (host == null || canAnnounce) && !dev.kuntal.cockpit.TurnWatch.holds(ctx, turnHold) }, { s, l ->
-        if (host == null) dev.kuntal.cockpit.CarNotice.post(ctx, "Reminder", s) else announce("Reminder", s, Mood.Warm, l)
+    private val reminders: MegReminders = MegReminders(ctx, life.main, {
+        (host == null || canAnnounce) && !dev.kuntal.cockpit.TurnWatch.holds(ctx, turnHold)
+    }, { s, l ->
+        if (host == null) dev.kuntal.cockpit.CarNotice.post(ctx, "Reminder", s)
+        else announce("Reminder", s, Mood.Warm, l) { reminders.cutOff() }
     })
     /** Her notes and the navigations she started (for routines). */
     val memos get() = knows.memos
@@ -624,17 +627,22 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     /**
      * Meg speaks first (a car alert): [says] is spoken and captioned, [title] is the amber line above it. Only when [canAnnounce];
-     * the wake word pauses meanwhile and comes back after, and a tap or the key during it barges in as usual.
+     * the wake word pauses meanwhile and comes back after, and a tap or the key during it barges in as usual. [onCut]: a call or another
+     * app's sound cut it off before its end (not the driver).
      */
-    fun announce(title: String, says: String, mood: Mood = Mood.Concerned, lang: Lang = Lang.En) {
+    fun announce(title: String, says: String, mood: Mood = Mood.Concerned, lang: Lang = Lang.En, onCut: () -> Unit = {}) {
         if (!canAnnounce) return
         val t = ++life.turn
+        life.onCut = t to onCut
         life.wake.pause()
         life.callWatch.start()
         life.speaker.prepare()
         question = null
         life.show(MegUi.Speaking("", says, alert = title))
-        life.speaker.speak(says, lang, mood) { life.lingerThenClose(t) }
+        life.speaker.speak(says, lang, mood) {
+            life.onCut = life.onCut?.takeIf { it.first != t }                 // heard to the end: nothing to say again
+            life.lingerThenClose(t)
+        }
     }
 
     /**

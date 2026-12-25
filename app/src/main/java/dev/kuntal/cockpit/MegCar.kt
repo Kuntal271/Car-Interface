@@ -185,6 +185,9 @@ class AlertTicker(private val alerts: CarAlerts, private val queue: AlertQueue =
         if (on) queue.add(if (demo) a.copy(says = CarAlerts.demoSaid(a.says)) else a, nowMs)
     }
 
+    /** The alert given last was cut off by a call: said again after it, while it is not too old. */
+    fun cutOff() = queue.putBack()
+
     private var onServiceSaid: () -> Unit = {}
 
     /** The start-up service reminder: said after any car alert, like one. [said] runs when it goes out: one lost behind a call is not told. */
