@@ -229,7 +229,7 @@ within 1 KB.
 |---|---|---|---|---|
 | Home | 1.0 | 6.2 | 40 KB | 3 frames, 12 composables, 80 KB |
 | Drive | 1.6 | 1.0 | 46 KB | 3 frames, 4 composables, 80 KB |
-| Diagnostics | 1.0 | 6.1 | 37 KB | 1.5 frames, 12 composables, 65 KB |
+| Diagnostics | 1.0 | 6.1 | 37 KB | 1.5 frames, 12 composables, 55 KB |
 | every other screen | 0 to 0.1 | 0 to 0.6 | 15 to 19 KB | 0.3 frames, 2 composables, 30 KB |
 | any screen, parked | 0 to 0.1 | 0 to 0.6 | 3 to 6 KB | 0.3 frames, 2 composables, 15 KB |
 
@@ -245,3 +245,30 @@ within 1 KB.
   tests). About 5 KB, some 110 KB a second, would be made on a device too: Compose passing each reading to those that watch it, about half
   a KB for each. No single part stands out, so it is left. These shares come from about 200 samples and are rough.
 - `ScreenCostProbe` (opt-in) prints the same counts with this machine's CPU time beside them.
+
+## The whole-code audit (25 December 2026)
+
+Every main file was read for bugs and wasted work, each finding was checked by a second reader, and 12 teams fixed what was confirmed.
+
+**What the screens do for each reading did not change** (`ScreenCostProbe`, before and after): Home 1.02 and 1.02 frames, Drive 1.58 and
+1.57, Diagnostics 1.00 and 1.00, memory within 0.5 KB. Maps and Split run 1.4 composables a reading instead of 0.6, Apps 2.6 instead of
+1.0; both are inside their limits. The gains are in what that probe cannot see:
+
+| work | before | now | held by |
+|---|---|---|---|
+| the route line on our map | the whole line sent again at every fix | at most 51 points a fix; the rest 3 times in 100 fixes | `RoadAheadTest` |
+| an hour's drive in the trip history | the file written 13 times | 3 times at most; the checkpoint still keeps the drive every 15 s | `TripCheckpointTest` |
+| the mileage since the last fill-up | every point of every trip, on the main thread | only trips across a fill-up, off the main thread | `FuelSplitTest`, `CarWatchQuietTest` |
+| the adapter's conversation | partly on the main thread | off it, newest sample kept | `OffMainSourceTest` |
+| the map library | loaded on the main thread at the first visit | off it, 15 s after the start | `MapPreloadTest` |
+| the arc on a picture Home | all readings drawn again with every frame | in a layer of its own: none | `LayersTest` |
+| the revs needle, revs steady | kept drawing | rests within a tenth of a degree | `SmootherGlideTest` |
+| the governor | could not judge a screen that draws few frames | judges from 40 frames in 5 s | `PerfGovernorTest` |
+
+**To be measured on a device; no test here can show them:**
+
+- **How the map is drawn.** `MapLibreSurface` uses a TextureView, so each map frame, up to 30 a second, makes the app's window draw again
+  too. A SurfaceView may be cheaper, but it is not clipped to the round corners. Not changed: compare both on the unit first.
+- **The map is built again at every visit.** The road ahead now stands there until it is ready. Keeping the map alive would hold graphics
+  memory on a 2 GB unit.
+- A picture look kept as one layer at rest, and pictures sent to the GPU before they show: both spare GPU work only.
