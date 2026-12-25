@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.SceneArt
+import dev.kuntal.cockpit.ui.theme.SceneLayout
 import dev.kuntal.cockpit.ui.theme.Skin
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.SkinShape
@@ -29,7 +31,7 @@ internal val HedgerowPalette = Palette(
     warn = Color(0xFFFF7A62), onWarn = Color(0xFF1F0805),
     hair = Color(0x2E shl 24 or 0xF5E6BC), hairSoft = Color(0x17 shl 24 or 0xF5E6BC),
     fordMark = false,
-    skin = Skin("Hedgerow", HedgeShape, font = CockpitFonts.Cabin, wide = true, icons = R.raw.hg_icons, art = HedgerowArt),
+    skin = Skin("Hedgerow", HedgeShape, font = CockpitFonts.Cabin, wide = true, icons = R.raw.hg_icons, art = HedgerowArt, scene = HedgerowScene),
 )
 
 private val HedgerowArt get() = SkinArt(
@@ -47,6 +49,8 @@ private val HedgerowArt get() = SkinArt(
     ),
     SkinArt.Companion(R.drawable.hg_meg_idle, R.drawable.hg_meg_listen, R.drawable.hg_meg_think, R.drawable.hg_meg_talk),
 )
+
+private val HedgerowScene get() = SceneArt(SceneLayout.Vista, R.drawable.hg_back, R.drawable.hg_fore)
 
 /** Hedgerow: flat ink with one light plane, thick in the top left corner and running out to nothing. Bars are a hedge grown along a fence. */
 internal object HedgeShape : SkinShape {

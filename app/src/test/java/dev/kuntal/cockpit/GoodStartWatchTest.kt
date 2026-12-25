@@ -128,6 +128,10 @@ class GoodStartWatchTest {
         feed.routine = Routine("office", "Office", 8 * 60 + 20, 4)
         run(watch(), 20_000)
         assertTrue(said.single().first.endsWith("You usually leave for work around 8:20."))
+        // "Usual trips" on: its own offer says it seconds later and asks, so the hello leaves it out
+        said.clear(); prefs.edit().clear().commit(); up = 0; feed.settings = feed.settings.copy(megRoutines = true)
+        run(watch(), 20_000)
+        assertTrue(said.single().first, GoodStart.lines(en = true).contains(said.single().first))
     }
 
     @Test fun inTheLanguageTheDriverLastSpokeEvenAfterARestart() {

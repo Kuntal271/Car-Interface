@@ -79,11 +79,18 @@ object ReadyRows {
     /** The rows that still cost something and can be fixed: not OK, not impossible in this build, not under way by itself. */
     fun open(rows: List<ReadyRow>): Int = rows.count { !it.ok && it.state != ReadyState.NotInBuild && it.state != ReadyState.Working }
 
-    /** Home's line ("3 things to set up"), only while something essential (the microphone, location) is not OK; else null. */
+    /**
+     * Home's line, only while something essential (the microphone, location) is not OK; else null. It names what is left: a count of
+     * every row ("7 things to set up") made a new install look broken (PM, night round four).
+     */
     fun homeLine(rows: List<ReadyRow>): String? {
-        if (rows.none { it.item in ESSENTIAL && !it.ok }) return null
-        val n = open(rows)
-        return if (n == 1) "1 thing to set up" else "$n things to set up"
+        val left = rows.filter { it.item in ESSENTIAL && !it.ok }.map { it.item }
+        return when {
+            left.isEmpty() -> null
+            left.size > 1 -> "Microphone and location to set up"
+            left.first() == ReadyItem.Mic -> "Microphone to set up"
+            else -> "Location to set up"
+        }
     }
 
     private val ESSENTIAL = setOf(ReadyItem.Mic, ReadyItem.Location)

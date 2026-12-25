@@ -26,6 +26,8 @@ object GoodStart {
         val rainOnRoute: Boolean = false,
         /** The usual trip about now, if it is to Home or Work; null otherwise. */
         val usualTrip: Trip? = null,
+        /** No trip driven yet: nobody is welcomed "back" to a car they have never driven with Cockpit. */
+        val firstEver: Boolean = false,
     )
 
     /** A learned trip to [to], usually started at [usualMin] minutes after midnight. */
@@ -34,12 +36,15 @@ object GoodStart {
     /** What may stop her: any of these and nothing is said now. */
     data class Moment(
         val enabled: Boolean, val firstToday: Boolean, val msSinceStart: Long, val megFree: Boolean, val music: Boolean,
-        val guiding: Boolean, val reversing: Boolean,
+        val guiding: Boolean, val reversing: Boolean, val kmh: Double = 0.0,
     )
 
     /** Whether she may greet now (the first drive of the day, within the minute, nothing else going on). */
     fun mayGreet(m: Moment): Boolean = m.enabled && m.firstToday && m.msSinceStart in 0..WINDOW_MS && m.megFree &&
-        !m.music && !m.guiding && !m.reversing
+        !m.music && !m.guiding && !m.reversing && m.kmh < SLOW_KMH
+
+    /** A hello belongs to pulling out, not to the highway, where a warning may be next. */
+    const val SLOW_KMH = 40.0
 
     /** Whether the minute is gone: then the greeting is dropped for today. */
     fun tooLate(msSinceStart: Long): Boolean = msSinceStart > WINDOW_MS
@@ -60,7 +65,7 @@ object GoodStart {
         val pool = any.indices.map { "$prefix-any-$it" to any[it] } +
             (if (en) EN_BAND else HI_BAND).getValue(band).let { b -> b.indices.map { "$prefix-$band-$it" to b[it] } }
         val start = Math.floorMod(now.toLocalDate().toEpochDay(), pool.size.toLong()).toInt()
-        val order = pool.indices.map { pool[(start + it) % pool.size] }
+        val order = pool.indices.map { pool[(start + it) % pool.size] }.filterNot { facts.firstEver && AGAIN.containsMatchIn(it.second) }
         // everything said this week: the line said longest ago is not known here, so the day's own turn comes round again
         val (id, greeting) = order.firstOrNull { it.first !in recent } ?: order.first()
         return Said(listOfNotNull(greeting, fact(facts, en)).joinToString(" "), id)
@@ -102,6 +107,8 @@ object GoodStart {
     private val MORNING = 5..11
     private val AFTERNOON = 12..16
     private val EVENING = 17..21
+
+    private val AGAIN = Regex("\\b(?:back|again|phir)\\b", RegexOption.IGNORE_CASE)
 
     private val EN_ANY = listOf(
         "Good to see you.", "Hello again, ready when you are.", "Nice to have you back.", "All set, let's go.",

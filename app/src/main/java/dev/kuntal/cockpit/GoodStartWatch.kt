@@ -50,6 +50,8 @@ class GoodStartWatch(
         val routine: Routine?
         /** Meg is up on a screen, idle, with no call, and the screen is Home. */
         val megFree: Boolean
+        /** Not one trip driven with Cockpit yet. */
+        val firstEver: Boolean get() = false
         fun say(text: String, lang: Lang)
     }
 
@@ -84,14 +86,17 @@ class GoodStartWatch(
     private fun greet(s: VehicleUiState?, ms: Long, today: Long) {
         val set = feed.settings
         // a driver already busy with the screen since Cockpit came up (a rotation or a fold included) is not greeted
-        val m = GoodStart.Moment(set.goodStart, true, ms, feed.megFree && touchedAt < began, feed.music, feed.guiding, feed.reversing)
+        val m = GoodStart.Moment(set.goodStart, true, ms, feed.megFree && touchedAt < began, feed.music, feed.guiding, feed.reversing,
+            s?.sample?.speedKmh ?: 0.0)
         if (!GoodStart.mayGreet(m)) return
         val facts = GoodStart.Facts(
             // the start-up service reminder says what is due when it is on: one of the two, never both
             dueThisWeek = if (set.spokenAlerts) null else StartFacts.dueThisWeek(feed.service),
             fuelLowPct = StartFacts.fuelLow(s?.sample?.fuelPct),
             rainOnRoute = false,                 // no weather source on the unit yet: never a guess
-            usualTrip = feed.routine?.let { StartFacts.trip(it.destination, it.usualMin) },
+            // with "Usual trips" on, that offer says it seconds later and asks: one voice, once
+            usualTrip = if (set.megRoutines) null else feed.routine?.let { StartFacts.trip(it.destination, it.usualMin) },
+            firstEver = feed.firstEver,
         )
         val lang = StartFacts.lang(DriverLang.last)
         val history = prefs.getString(SAID, "").orEmpty().split('\n').filter { it.isNotBlank() }
@@ -121,6 +126,7 @@ class GoodStartWatch(
             override val guiding get() = RouteRunning.on.value || NavWatch.guide.value != null
             override val reversing get() = reversing()
             override val routine get() = Meg.current()?.navLog?.all()?.let { RoutineFinder.suggest(it, System.currentTimeMillis(), ZoneId.systemDefault()) }
+            override val firstEver get() = data().trips.all().isEmpty()
             override val megFree get() = onHome && meg()?.canAnnounce == true
             override fun say(text: String, lang: Lang) { meg()?.announce("Meg", text, Mood.Warm, lang, light = true) }
         })

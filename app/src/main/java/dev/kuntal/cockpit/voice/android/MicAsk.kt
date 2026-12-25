@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import dev.kuntal.cockpit.MainActivity
+import dev.kuntal.cockpit.ReadyAccess
 import dev.kuntal.cockpit.voice.core.Replies
 
 /**
@@ -22,11 +23,12 @@ internal fun askForMicrophone(ctx: Context, host: MegHost?, r: Replies): String 
 }
 
 /**
- * Android's own question for the microphone, over [a]. False when it would not show: Android stops asking after two refusals, and then
- * answers no without a dialog. Its answer goes where the first start's does ([MainActivity.onRequestPermissionsResult]).
+ * Android's own question for the microphone, over [a]: also the first time ever, since nothing asks at the start (PM, night round four).
+ * False when it would not show: Android stops asking after two refusals, and then answers no without a dialog. Its answer goes where the first start's does ([MainActivity.onRequestPermissionsResult]).
  */
 internal fun askMicOnScreen(a: Activity?): Boolean {
-    if (a == null || !a.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) return false
+    if (a == null || ReadyAccess.refused(a, Manifest.permission.RECORD_AUDIO)) return false
+    ReadyAccess.markAsked(a, listOf(Manifest.permission.RECORD_AUDIO))
     a.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MainActivity.REQ_MEG)
     return true
 }

@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun startMeg(debuggable: Boolean) {
         // Night round S25: no system question at start. Three questions at once, before the first screen and with no reason, could
-        // be talked over by Meg and never asked location. Home's "N things to set up" leads to Ready to drive, the one calm list:
+        // be talked over by Meg and never asked location. Home's "... to set up" leads to Ready to drive, the one calm list:
         // each row says why in one line and asks for its own permission when touched; a No is not asked again by itself.
         // After the first frames: a service started while the main thread is still building the UI can miss Android's 20 s service
         // deadline on a slow unit (seen on the emulator as an ANR kill on every cold start).

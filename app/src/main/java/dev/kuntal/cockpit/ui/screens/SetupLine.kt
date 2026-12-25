@@ -26,7 +26,7 @@ import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 
 /**
- * Home's one quiet line on the first days (backlog 20): "3 things to set up", above the shortcuts, while the microphone
+ * Home's one quiet line on the first days (backlog 20): "Microphone and location to set up", above the shortcuts, while the microphone
  * or location is not OK. A tap opens Settings > Ready to drive ([onOpen]). Read again each time Home comes to the front; gone once
  * both are allowed. It covers nothing and asks for nothing.
  */

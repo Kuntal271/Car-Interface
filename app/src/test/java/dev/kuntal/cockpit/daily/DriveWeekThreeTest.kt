@@ -115,11 +115,9 @@ class DriveWeekThreeTest : DriveWeekRig() {
         shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         val d = drive("Home")
         val line = d.texts().first { "to set up" in it }
-        val said = line.takeWhile(Char::isDigit).toInt()
+        assertTrue(line, "Microphone and location" in line)
         d.tap(line); d.settle(500)
         assertTrue("${d.texts()}", d.has("Microphone") && d.has("Internet"))
-        val page = d.texts().first { "missing" in it }.takeWhile(Char::isDigit).toInt()
-        assertEquals("Home and the page count the same", page, said)
         gpsOn(); shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
         d.m.pauseResume(); d.tap("Home", inDock = true); d.settle(500)
         assertTrue("${d.texts()}", d.texts().none { "to set up" in it })

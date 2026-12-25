@@ -107,6 +107,16 @@ class GoodStartTest {
     @Test fun silentInACallOrOverAnAlertOrMeg() = assertFalse(GoodStart.mayGreet(free.copy(megFree = false)))
     @Test fun silentWhileGuiding() = assertFalse(GoodStart.mayGreet(free.copy(guiding = true)))
     @Test fun silentWhileReversing() = assertFalse(GoodStart.mayGreet(free.copy(reversing = true)))
+    @Test fun nobodyIsWelcomedBackBeforeTheFirstTrip() {
+        for (lang in listOf(Lang.En, Lang.Hinglish)) for (d in 1..28) for (h in listOf(8, 14, 19, 23)) {
+            val s = GoodStart.line(at(d, h), lang, GoodStart.Facts(firstEver = true), emptySet()).text
+            assertFalse(s, Regex("back|again|phir", RegexOption.IGNORE_CASE).containsMatchIn(s))
+        }
+    }
+    @Test fun silentAtSpeedWhereAWarningMayBeNext() {
+        assertFalse(GoodStart.mayGreet(free.copy(kmh = 60.0)))
+        assertTrue(GoodStart.mayGreet(free.copy(kmh = 20.0)))
+    }
     @Test fun silentWithTheSwitchOff() = assertFalse(GoodStart.mayGreet(free.copy(enabled = false)))
     @Test fun silentOnTheSecondDriveOfTheDay() = assertFalse(GoodStart.mayGreet(free.copy(firstToday = false)))
 

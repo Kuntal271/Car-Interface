@@ -6,6 +6,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import dev.kuntal.cockpit.data.StartFacts
+import dev.kuntal.cockpit.data.DriverLang
 import dev.kuntal.cockpit.data.AlertKind
 import dev.kuntal.cockpit.data.CarAlerts
 import dev.kuntal.cockpit.data.CockpitData
@@ -55,7 +57,7 @@ interface CarVoice {
      * A usual trip offered: Meg says [says] and listens for the answer to [q]; the notification shows [title] and [note] instead.
      * False when it could not go out now; it is tried again later.
      */
-    fun offer(says: String, q: Question, title: String, note: String): Boolean
+    fun offer(says: String, q: Question, title: String, note: String, lang: Lang = Lang.En): Boolean
     /** The navigation log the usual trips are found in; null when Meg was never started in this process. */
     fun navLog(): List<NavStart>?
 }
@@ -67,9 +69,9 @@ class MegOrNotice(private val ctx: Context, private val meg: () -> MegController
     override fun alert(title: String, says: String, onCut: () -> Unit) {
         hosted()?.announce(title, says, onCut = onCut) ?: CarNotice.post(ctx, title, says)
     }
-    override fun offer(says: String, q: Question, title: String, note: String): Boolean {
+    override fun offer(says: String, q: Question, title: String, note: String, lang: Lang): Boolean {
         val m = hosted() ?: return true.also { CarNotice.post(ctx, title, note) }
-        return m.offer(says, q, own = true)
+        return m.offer(says, q, lang, own = true)
     }
     override fun navLog(): List<NavStart>? = meg()?.navLog?.all()
 }
@@ -244,9 +246,10 @@ class CarWatch(
         val today = RoutineFinder.day(now, zone)
         val r = RoutineFinder.suggest(log, now, zone, offered.keys(today)) ?: return
         val q = Question.Confirm(MegCommand.Navigate(r.destination), "Start navigation", "Not now")
-        val say = RoutineReplies(Lang.En)
+        val lang = StartFacts.lang(DriverLang.last)          // in the language of the hello before it
+        val say = RoutineReplies(lang)
         val note = say.note(r)
-        if (voice.offer(say.offer(r), q, say.title(), note)) offered.add(today, RoutineFinder.key(r.destination))
+        if (voice.offer(say.offer(r), q, say.title(), note, lang)) offered.add(today, RoutineFinder.key(r.destination))
     }
 
     companion object {

@@ -30,7 +30,7 @@ import java.io.File
 import java.time.Duration
 
 /**
- * The owner's first start on the head unit and in the S24's window (backlog 20): Home's one quiet line "N things to set up" while the
+ * The owner's first start on the head unit and in the S24's window (backlog 20): Home's one quiet line "Microphone and location to set up" while the
  * microphone or location is missing, covering nothing, opening Ready to drive, gone once both are allowed; and on that page, in both
  * windows, every row that is not OK does its own thing when tapped. Pictures of both windows, day and night, go to app/build/setup-shots.
  */
@@ -111,7 +111,7 @@ class SetupLineTest {
         for (window in WINDOWS) {
             start(window)
             val line = setupNode() ?: error("$window: no setup line on Home: $text")
-            assertTrue(line.first, Regex("\\d+ things to set up \u203A").matches(line.first))
+            assertTrue(line.first, Regex("(Microphone and location|Microphone|Location) to set up \u203A").matches(line.first))
             val box: Rect = line.second.boundsInRoot
             val under = nodes.filter { it.first != line.first && it.second.boundsInRoot.overlaps(box) }.map { it.first }
             assertEquals("$window: the line covers nothing", emptyList<String>(), under)
