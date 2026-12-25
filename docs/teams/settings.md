@@ -430,3 +430,8 @@ line) and a long "This copy holds ...", which only appear after the file picker 
 - **M14** Only the notes a question is about go to her online chat (`MegChat.aboutThis`, `Memory.find`): "tell me a joke" no longer
   carries a saved locker code. The Notes page says "Kept on this unit. One you ask about may go to her online chat and voice", and
   SECURITY.md lists notes among what is sent. `NotesToChatTest`.
+- **M15, M37** Screen control says what goes online: the switch reads "When you ask, that app's screen goes to her chat model"
+  (off: "Off: she reads no other app"), and under Blocked apps: "She sends the words on that screen, and sometimes a picture of it,
+  to OpenRouter. Password fields and blocked apps are never sent. To keep an app private, block it." Chat on reads "Your words go to
+  Tencent's model, via OpenRouter" (`MegBrain.MODEL_MAKER`, checked against `MODEL`); off: "Commands only. Screen control has its
+  own switch". `ScreenControlPageTest.thePageSaysWhatIsSentAndOverlapsNothing`.

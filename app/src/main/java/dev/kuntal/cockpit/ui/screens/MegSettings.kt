@@ -45,6 +45,7 @@ import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Memory
 import dev.kuntal.cockpit.voice.core.MemoryReplies
 import dev.kuntal.cockpit.voice.core.WakeCheck
+import dev.kuntal.cockpit.voice.core.MegBrain
 import dev.kuntal.cockpit.voice.core.WakePhrase
 import dev.kuntal.cockpit.voice.core.speech.HearingNow
 import dev.kuntal.cockpit.voice.core.speech.HearingStatus
@@ -138,7 +139,12 @@ private val CALLS = WakePhrase.ALL.joinToString(", ") { "\u201C${it.label}\u201D
 @Composable
 private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?) = Box(Modifier.fillMaxSize()) {
     // Chat on with no key in the build is quick commands only: the subtitle says so instead of a plain "On" that cannot work
-    val chatHelp = if (ApiKeys.has(ApiKey.OpenRouter)) "Small talk and questions; needs internet" else "Commands only in this version"
+    // who gets her words (night round M37): the model's maker, via OpenRouter; off, screen control is its own switch
+    val chatHelp = when {
+        !ApiKeys.has(ApiKey.OpenRouter) -> "Commands only in this version"
+        s.megChat -> "Your words go to ${MegBrain.MODEL_MAKER}'s model, via OpenRouter"
+        else -> "Commands only. Screen control has its own switch"
+    }
     SettingToggle(X, ROWS_Y, "Chat", s.megChat, {
         val v = !s.megChat
         set { it.copy(megChat = v) }
