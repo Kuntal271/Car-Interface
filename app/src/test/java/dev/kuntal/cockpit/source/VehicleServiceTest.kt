@@ -116,4 +116,48 @@ class VehicleServiceTest {
         controller.destroy()
         core = CockpitCore.current()                        // the service's onCreate started the core, as after a restart by Android
     }
+
+    // ---- a route under way when Android stopped Cockpit behind another app ----
+
+    private val toit = dev.kuntal.cockpit.data.Destination("Toit Brewpub", "Indiranagar", dev.kuntal.cockpit.data.LatLon(12.9719, 77.6412))
+    private val navPrefs get() = app.getSharedPreferences("opennav", Context.MODE_PRIVATE)
+
+    private fun notices() = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications
+        .map { it.extras.getString("android.title") }
+
+    private fun keptRoute() {
+        val body = requireNotNull(javaClass.classLoader!!.getResource("maps/osrm_mg_road_indiranagar.json")).readText()
+        NavStore(navPrefs) { System.currentTimeMillis() - 60_000 }.save(toit)
+        RouteFile(java.io.File(app.filesDir, "nav-route.json")).save(OpenRoute.parseRoute(body, toit))
+    }
+
+    /** Only the service comes back, no screen: the route is guided again, and a notice says so. */
+    @Test fun aRouteUnderWayGoesOnWhenOnlyTheServiceComesBack() {
+        source(SourceKind.ObdTcp)
+        keptRoute()
+        val controller = Robolectric.buildService(VehicleService::class.java, Intent(app, VehicleService::class.java)).create()
+        core = CockpitCore.current()
+        try {
+            waitFor("guided again") { OpenMaps.running(app)?.nav?.state?.value is dev.kuntal.cockpit.data.NavState.Guiding }
+            assertTrue("${notices()}", "Carrying on to Toit Brewpub" in notices())
+        } finally {
+            OpenMaps.running(app)?.nav?.stop()
+            controller.destroy()
+        }
+    }
+
+    @Test fun withNoRouteKeptTheMapIsNotBuilt() {
+        navPrefs.edit().clear().commit()
+        core = CockpitCore.get(app)
+        repeat(20) { idle(1_000); Thread.sleep(5) }
+        assertNull(OpenMaps.running(app))
+    }
+
+    @Test fun withCockpitInFrontItsScreenTakesTheRouteUp() {
+        keptRoute()
+        core = CockpitCore.get(app).also { it.front(true) }
+        repeat(20) { idle(1_000); Thread.sleep(5) }
+        assertNull(OpenMaps.running(app))
+        assertTrue("${notices()}", notices().none { it?.startsWith("Carrying on") == true })
+    }
 }

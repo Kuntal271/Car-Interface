@@ -40,6 +40,9 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
         if (on) gps.hold(NAV) else gps.release(NAV)
     }, lastKnown = gps::lastKnown, routeFile = java.io.File(app.filesDir, "nav-route.json"),
         hereGps = { on -> if (on) gps.hold(HERE) else gps.release(HERE) },
+        searchGps = { on -> if (on) gps.hold(SEARCH) else gps.release(SEARCH) },
+        fileIo = RouteFile.WRITER,
+        started = ::endGoogles,
         networkBack = NetworkBack.of(app),
         precise = { app.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED })
     val surface = MapLibreSurface(app).also { it.warm() }
@@ -60,7 +63,7 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
     init {
         // Arrival times from the driver's own drives (DriveTimes), kept on the unit: before the first route, whatever screen asked for it
         DriveTimeBook.useFile(File(app.filesDir, "drive-times.tsv"))
-        nav.arrival = ArrivalTime { s, nowMs -> DriveTimes.shown(s, nowMs, ZoneId.systemDefault(), DriveTimeBook.log.all()).seconds }
+        nav.arrival = ArrivalTime { s, nowMs -> DriveTimes.shown(s, nowMs, ZoneId.systemDefault(), DriveTimeBook.log.all(), nav.startedMs).seconds }
         scope.launch { nav.finished.collect(DriveTimeBook::finished) }
         scope.launch { nav.state.collect { voice.arrival = nav.arrival; voice.on(it) } }
         // for the process hold: a route keeps its GPS behind another app (night C25)
@@ -78,6 +81,21 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
 
     fun toggleVoice() = voice.toggle()
 
+    /**
+     * Takes up the drive a restart cut short, when no drive is on and nothing did yet (the map built before the unit's clock was set, and
+     * how old a drive is, is told by the clock). True when a drive is on now.
+     */
+    fun carryOn(): Boolean {
+        if (nav.state.value == NavState.Idle) nav.retry()
+        return nav.state.value != NavState.Idle
+    }
+
+    /** A new trip has its route here, by voice or touch: the one Google Maps is guiding ends, or both would show and speak at once. */
+    private fun endGoogles() {
+        if (NavWatch.guide.value == null || NavWatch.endRoute()) return
+        voice.tell(if (voice.hinglish) dev.kuntal.cockpit.data.NavHinglish.GOOGLE_TOO else NavPrompts.GOOGLE_TOO)
+    }
+
     private fun close() {
         scope.cancel()
         RouteRunning.on.value = false
@@ -89,6 +107,7 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
         private const val NAV = "nav"
         /** "Set this as home" waiting for a fix: its own hold, so letting it go never stops a drive's GPS. */
         private const val HERE = "save-here"
+        private const val SEARCH = "search"
         const val SCREEN = "map"
         @Volatile private var one: OpenMaps? = null
 
@@ -98,9 +117,15 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
          */
         fun of(ctx: Context): OpenMaps = of(ctx) { TtsNavSpeaker(it) }
 
-        /** The drive a restart cut short, without starting the map engine to find out. Reads the disk: not on the main thread. */
-        fun unfinished(ctx: Context): dev.kuntal.cockpit.data.Destination? =
-            NavStore(ctx.applicationContext.getSharedPreferences("opennav", Context.MODE_PRIVATE), wall = System::currentTimeMillis).resume()
+        /**
+         * The drive a restart cut short, without starting the map engine to find out; null with a drive on already, whose kept
+         * destination is then its own (and, begun before the clock was set, would read as decades old and be dropped). Reads the disk:
+         * not on the main thread.
+         */
+        fun unfinished(ctx: Context): dev.kuntal.cockpit.data.Destination? {
+            if (running(ctx).let { it != null && it.nav.state.value != NavState.Idle }) return null
+            return NavStore(ctx.applicationContext.getSharedPreferences("opennav", Context.MODE_PRIVATE), wall = System::currentTimeMillis).resume()
+        }
 
         /** The same, speaking through [speaker] instead of the phone's TextToSpeech (tests). */
         internal fun of(ctx: Context, speaker: (Context) -> NavSpeaker): OpenMaps = synchronized(this) {

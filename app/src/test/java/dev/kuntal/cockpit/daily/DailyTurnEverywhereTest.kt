@@ -32,4 +32,21 @@ class DailyTurnEverywhereTest : DriveWeekRig() {
         assertFalse(d.texts().any { it.startsWith("Turn ") })
     }
 
+    /** Into a tunnel with Drive, then Home, on screen: the old distance does not stand there as if it were live. */
+    @Test fun inATunnelTheBarAndHomeSayTheGpsIsLost() {
+        gpsOn()
+        val d = drive("Split")
+        fix(40f); startGuiding(); fix(40f); d.settle(1_000)
+        d.tap("Drive", inDock = true)
+        assertTrue("on Drive, the turn: ${d.texts()}", d.waitFor { fix(40f); d.has("Turn left onto 100 Feet Road") })
+        assertFalse(d.has("GPS lost"))
+        d.settle(13_000)
+        // the look at the GPS is a delay inside Compose: on the real clock in the test runtime
+        assertTrue("${d.texts()}", d.waitReal(LOOK_REAL_MS) { d.has("GPS lost") && d.has("Turn left onto 100 Feet Road") })
+        d.tap("Home", inDock = true)
+        assertTrue("the bar and Home's tile: ${d.texts()}", d.waitReal(LOOK_REAL_MS) { d.texts().count { it == "GPS lost" } == 2 })
+        assertTrue("back with a fix: ${d.texts()}", d.waitReal(LOOK_REAL_MS) { fix(40f); !d.has("GPS lost") })
+    }
+
+    private companion object { const val LOOK_REAL_MS = 10_000L }
 }

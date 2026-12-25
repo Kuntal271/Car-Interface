@@ -172,4 +172,59 @@ class RouteKeptTest {
         assertNotNull(RouteFile.decode(file.readText(), wall))
         assertFalse("nothing left over from the write", File(file.path + ".new").exists() || File(file.path + ".bak").exists())
     }
+
+    /** The file's own thread, run by hand. */
+    private class Later : java.util.concurrent.Executor {
+        val waiting = ArrayDeque<Runnable>()
+        override fun execute(r: Runnable) { waiting += r }
+        fun run() { while (waiting.isNotEmpty()) waiting.removeFirst().run() }
+    }
+
+    private fun TestScope.nav(io: java.util.concurrent.Executor): OpenNav {
+        val d = UnconfinedTestDispatcher(testScheduler)
+        return OpenNav(OpenRoute(pause = {}) { osrm }, prefs, fixes,
+            kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + d), d, { now }, { wall }, routeFile = file, fileIo = io)
+    }
+
+    @Test fun theNewRouteShowsBeforeItIsWrittenAndNotByTheScreensThread() = runTest {
+        val io = Later()
+        val n = nav(io)
+        fixes.value = start
+        n.go(to)
+        assertTrue("guided at once", n.state.value is NavState.Guiding)
+        assertFalse("written by the caller", file.exists())
+        io.run()
+        assertNotNull(RouteFile(file) { wall }.load(to))
+    }
+
+    @Test fun endBeforeTheWriteStillLeavesNoFile() = runTest {
+        val io = Later()
+        val n = nav(io)
+        fixes.value = start
+        n.go(to)
+        n.stop()
+        io.run()
+        assertFalse(file.exists())
+    }
+
+    @Test fun theKeptRouteIsReadOffTheScreensThreadAndNothingIsAskedMeanwhile() = runTest {
+        guidedThenCut()
+        val io = Later()
+        val n = nav(io)
+        assertEquals("a drive is on from the start", NavState.Planning(to), n.state.value)
+        fixes.value = start
+        assertEquals("the first fix waits for the file", NavState.Planning(to), n.state.value)
+        io.run()
+        assertTrue(n.state.value is NavState.Guiding)
+    }
+
+    @Test fun aNewDestinationWhileTheKeptRouteIsReadWins() = runTest {
+        guidedThenCut()
+        val io = Later()
+        val n = nav(io)
+        val other = Destination("Toit", "", LatLon(12.98, 77.64))
+        n.go(other)                                                               // no fix yet: it waits for the GPS
+        io.run()
+        assertEquals(NavState.Planning(other, waitingForGps = true), n.state.value)
+    }
 }

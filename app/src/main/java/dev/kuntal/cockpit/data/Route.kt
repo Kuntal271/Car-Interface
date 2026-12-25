@@ -125,8 +125,11 @@ data class RouteProgress(
             // near: the plain search, so a driver who really turned back is still caught as driving the wrong way.
             val near = heading?.let { h -> nearest(route, fix, SAME_OFF_M) { i -> window(i) && headingFits(route, i, h) } }?.takeIf { it.second <= FAR_OFF_M }
                 ?: nearest(route, fix, SAME_OFF_M, window)
-            // Not near the road ahead (a tunnel, a detour): look at the whole route.
-            val (best, bestOff, bestT) = near?.takeIf { it.second <= FAR_OFF_M } ?: nearest(route, fix, 0.0) { true } ?: return null
+            // Not near the road ahead (a tunnel, a detour, a restart on the kept route): look at the whole route, first where it goes the
+            // car's way, or of two carriageways the nearer by chance would win and put the car past a U-turn still to come.
+            val (best, bestOff, bestT) = near?.takeIf { it.second <= FAR_OFF_M }
+                ?: heading?.let { h -> nearest(route, fix, SAME_OFF_M) { i -> headingFits(route, i, h) } }?.takeIf { it.second <= OFF_ROUTE_M }
+                ?: nearest(route, fix, 0.0) { true } ?: return null
             val along = route.along[best] + bestT * (route.along[best + 1] - route.along[best])
             val next = route.steps.firstOrNull { it.pointIndex > best } ?: route.steps.lastOrNull()
             val nextAt = next?.let { route.along[it.pointIndex.coerceIn(0, n)] } ?: route.lengthM
@@ -399,7 +402,10 @@ object Polyline {
 }
 
 /** Why a search or a route came back empty: the driver is told which, because the fix differs (wait for signal, or try again). */
-enum class NetFail { Offline, Server, NotFound }
+enum class NetFail(
+    /** Worth asking again by itself, at a growing gap: a server down or a login page passes, as a lost signal does; no road does not. */
+    val retries: Boolean,
+) { Offline(true), Server(true), NotFound(false) }
 
 /** A result or the reason there is none. */
 sealed interface Fetched<out T> {
@@ -423,7 +429,7 @@ sealed interface NavState {
         val offline: Boolean = false,
     ) : NavState
 
-    /** No route came back; [why] says what to tell the driver. Retried on its own while it is [NetFail.Offline]. */
+    /** No route came back; [why] says what to tell the driver. Retried on its own when that can pass ([NetFail.retries]). */
     data class Failed(val to: Destination, val why: NetFail) : NavState
 
     data class Arrived(val to: Destination) : NavState
@@ -453,6 +459,9 @@ interface Navigator : PlaceBook {
 
     /** What every shown or spoken arrival time goes through ([ArrivalTime]); the router's own seconds unless the app sets another. */
     val arrival: ArrivalTime get() = ArrivalTime.ROUTER
+
+    /** When the trip under way began (wall clock): the hour its arrival times are learned and shown by ([DriveTimes.shown]). Null: none. */
+    val startedMs: Long? get() = null
 
     /** Each guided trip that reaches its destination, once ([GuidedDrive]); a drive ended by End or by itself sends nothing. */
     val finished: kotlinx.coroutines.flow.Flow<GuidedDrive> get() = kotlinx.coroutines.flow.emptyFlow()

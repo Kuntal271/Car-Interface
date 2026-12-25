@@ -121,4 +121,17 @@ class DriveTimesTest {
     }
 
     @Test fun theWordsNeverSayTraffic() = assertFalse("traffic" in DriveTimes.WORDS.lowercase())
+
+    /** The time left used to jump when the clock passed 21:00 on the way: a drive belongs to the hour it began, as those kept do. */
+    @Test fun theBandIsTheDrivesStartAllTheWay() {
+        val evenings = List(5) { drive(1.8, at(15 + it % 3, 18)) }
+        val began = ZonedDateTime.of(2026, 12, 22, 20, 40, 0, 0, zone).toInstant().toEpochMilli()
+        val at2059 = began + 19 * 60_000L
+        val at2101 = began + 21 * 60_000L
+        assertEquals(ShownTime(1_800.0, true), DriveTimes.shown(1_000.0, at2059, zone, evenings, began))
+        assertEquals(ShownTime(1_800.0, true), DriveTimes.shown(1_000.0, at2101, zone, evenings, began))
+        assertEquals("begun late, the late band", ShownTime(1_000.0, false), DriveTimes.shown(1_000.0, at2101 + 1, zone, evenings, at2101))
+        assertEquals("no drive on: now", ShownTime(1_000.0, false), DriveTimes.shown(1_000.0, at2101, zone, evenings))
+        assertEquals("begun before the clock was set: now", ShownTime(1_800.0, true), DriveTimes.shown(1_000.0, at2059, zone, evenings, 60_000L))
+    }
 }

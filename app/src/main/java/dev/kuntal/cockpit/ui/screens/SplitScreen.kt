@@ -177,7 +177,9 @@ class SplitMap(
      * The time left as shown, from the router's seconds: stretched by the driver's own drives at this hour when there are enough of
      * them (DriveTimes), marked "from your drives". Never live traffic.
      */
-    val shownTime: (Double) -> ShownTime = { s -> DriveTimes.shown(s, System.currentTimeMillis(), ZoneId.systemDefault(), DriveTimeBook.log.all()) },
+    val shownTime: (Double) -> ShownTime = { s ->
+        DriveTimes.shown(s, System.currentTimeMillis(), ZoneId.systemDefault(), DriveTimeBook.log.all(), nav.startedMs)
+    },
     /** Google Maps on its traffic layer, beside Cockpit (the map's "Traffic" button); null: no button. Our guidance goes on. */
     val showTraffic: (() -> Unit)? = null,
 ) {
@@ -664,7 +666,7 @@ private fun words(step: Step, to: String): String {
 
 private fun failText(why: NetFail) = when (why) {
     NetFail.Offline -> "No internet · retrying…"
-    NetFail.Server -> "Route service is down"
+    NetFail.Server -> "Server down · retrying…"
     NetFail.NotFound -> "No driving route"
 }
 

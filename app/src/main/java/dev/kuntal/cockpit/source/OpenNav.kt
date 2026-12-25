@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
@@ -69,13 +70,19 @@ class OpenNav(
     // Each time Android says a network is there again: a route that waits for one is asked at once, not at the next of the growing
     // retries, which came 150 to 320 s late (the drive tester's finding). Nothing is asked more often while there is none.
     networkBack: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
+    // The GPS woken for a search whose only known position is old ([FreshFix]): a hold of its own too.
+    searchGps: (Boolean) -> Unit = {},
+    // Who writes and reads [routeFile]: a thread of its own in the app, never the main one.
+    fileIo: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
+    // The first route of a trip the driver just asked for came back (not a new one on the way, nor one taken up after a restart).
+    private val started: () -> Unit = {},
     // Where the car is when the GPS is not running (Meg asked from another screen): searches are still made around it.
     private val lastKnown: () -> LatLon? = { null },
 ) : Navigator, PlaceBook by SavedBook(
     NavStore(prefs, wall = wall),
     HereFix(fixes, clock, { "Saved here, " + SAVED_DAY.format(java.time.Instant.ofEpochMilli(wall())) }, hereGps, scope, precise),
 ) {
-    private val store = NavStore(prefs, RouteFile(routeFile, wall), wall)
+    private val store = NavStore(prefs, RouteFile(routeFile, fileIo, wall), wall)
     /** Where routes come from: a live-traffic provider put in front of the open router ([RouteSource]); null: the open router itself. */
     var routes: RouteSource? = null
     private val source: RouteSource get() = routes ?: client
@@ -90,26 +97,42 @@ class OpenNav(
     private val _finished = MutableSharedFlow<GuidedDrive>(extraBufferCapacity = FINISHED_BUFFER)
     override val finished: SharedFlow<GuidedDrive> = _finished.asSharedFlow()
     private val log = TripLog(clock, wall)
+    override val startedMs: Long? get() = log.startedMs
     /** How far off the route the car is now: what a new route is asked for from. */
     private val offNowM: Double get() = (_state.value as? NavState.Guiding)?.progress?.offM ?: 0.0
     private val _state = MutableStateFlow<NavState>(NavState.Idle)
     override val state: StateFlow<NavState> = _state
-    private val finder by lazy { PlaceFinder(client, scope, io) }
+    private val finder = PlaceFinder(client, scope, io, FreshFix(fixes, clock, searchGps))
     override val search: StateFlow<PlaceSearch> get() = finder.results
     private val _recents = MutableStateFlow(store.recents())
     override val recents: StateFlow<List<Destination>> = _recents
 
     private var fix: GeoFix? = null
+    /** When [fix] was taken, not when it came: a feed hands a new listener its last one, which may be from the start of the drive. */
+    private var fixAt = Long.MIN_VALUE / 2
+    private val freshFix: GeoFix? get() = fix?.takeIf { clock() - fixAt <= FreshFix.MAX_AGE_MS }
+    /** Where to search around: a fix younger than [FreshFix.MAX_AGE_MS] (the GPS may have stopped long ago), else the phone's last known. */
+    private val near: LatLon? get() = freshFix?.at ?: lastKnown()?.takeIf { it.valid }
+
+    /**
+     * Where a route starts. No fix yet (a trip asked for from another screen, the GPS just woken): the phone's last known position,
+     * now; if it was stale the first fixes put the car off the route, and the usual reroute corrects it.
+     */
+    private val startFrom: GeoFix? get() = freshFix ?: lastKnown()?.takeIf { it.valid }?.let { GeoFix(it.lat, it.lon) }
+
+    /** Told once whether [navigateTo]'s place got a route ([Navigator.navigateTo]'s routed). */
+    private var onRouted: ((Boolean) -> Unit)? = null
+
     /**
      * A drive nobody ends (parked a street short, End never tapped; or no internet, asking the router again and again) ends by itself
      * once the car has not moved for [PARKED_END_MS], and with it the GPS it held (drive finding 4, guard G-13).
      */
-    private val parked = Watchdog(scope, PARKED_END_MS) { stop() }
+    private val parked = Watchdog(scope, PARKED_END_MS, clock) { stop() }
     /** Where the car was when [parked] last started over. */
     private var parkedAt: LatLon? = null
     /** "You have arrived" for a minute, then the drive is over and the GPS rests, whether or not a fix comes (finding 13). */
-    private val arrivedEnd = Watchdog(scope, ARRIVED_SHOWN_MS) { if (_state.value is NavState.Arrived) _state.value = NavState.Idle }
-    /** Routes asked for in a row with no internet: the next try waits longer each time ([retryGap]), up to five minutes. */
+    private val arrivedEnd = Watchdog(scope, ARRIVED_SHOWN_MS, clock) { if (_state.value is NavState.Arrived) _state.value = NavState.Idle }
+    /** Routes asked for in a row that no internet, or the server, failed: the next try waits longer each time ([retryGap]), up to five minutes. */
     private var offlineTries = 0
     private val retryGap: Long get() = RETRY_MS shl (offlineTries.coerceIn(1, MAX_DOUBLINGS + 1) - 1)
     private var routing: Job? = null
@@ -122,14 +145,7 @@ class OpenNav(
     private var savedAt = 0L
 
     init {
-        store.resume()?.let { to ->
-            // the route itself kept: guiding goes on at once, with or without a network; else the route is asked for again
-            val kept = store.route.load(to)
-            _state.value = if (kept != null) NavState.Guiding(kept, null) else NavState.Planning(to, waitingForGps = true)
-            kept?.let { log.routed(it, 0.0) }
-            stops.restore(store.stops)
-            log.resumed()
-        }
+        retry()                                           // a drive a restart cut short goes on
         // A restart keeps the stops left. Not the list as it starts: with the clock not set nothing resumed, but the drive and its
         // stops are kept for the next start (drive finding 40); only a change is written.
         val atStart = stops.list.value
@@ -139,8 +155,9 @@ class OpenNav(
         scope.launch { fixes.collect { f -> if (f != null) onFix(f) } }
         scope.launch {
             networkBack.collect {
+                parked.check()                            // last night's drive: the network may wake before the GPS
                 val s = _state.value
-                val waiting = (s as? NavState.Failed)?.why == NetFail.Offline || (s as? NavState.Guiding)?.offline == true
+                val waiting = (s as? NavState.Failed)?.why?.retries == true || (s as? NavState.Guiding)?.offline == true
                 if (waiting && routing?.isActive != true) { offlineTries = 0; retry() }
             }
         }
@@ -159,7 +176,7 @@ class OpenNav(
     }
 
     /** Looks for places called [query] near the car. A newer search replaces one still on its way. */
-    override fun find(query: String) = finder.find(query, near, drive = false) { }
+    override fun find(query: String) = finder.find(query, { near }, drive = false) { }
 
     override fun navigateTo(query: String, routed: (Boolean) -> Unit, outcome: (Destination?) -> Unit) {
         onRouted = null
@@ -174,10 +191,10 @@ class OpenNav(
         }
         // Nowhere to search around and nothing to route from (location off, never had a fix): the whole world's first "airport" could
         // be in another country. The trip goes to Google Maps, which finds the car itself.
-        val around = near ?: run { outcome(null); routed(false); return }
+        if (near == null) { outcome(null); routed(false); return }
         // The GPS for the lookup and the route's start, though the map may not be on screen (asked for from YouTube Music, say).
         gps(true)
-        finder.find(query, around, drive = true) { found ->
+        finder.find(query, { near }, drive = true) { found ->
             if (found != null) {
                 onRouted = routed
                 go(found)
@@ -188,15 +205,6 @@ class OpenNav(
             outcome(found)
         }
     }
-
-    /** Where to search around: a fix younger than [FIX_FRESH_MS] (the GPS may have stopped long ago), else the phone's last known. */
-    private val near: LatLon? get() = freshFix?.at ?: lastKnown()?.takeIf { it.valid }
-    private val freshFix: GeoFix? get() = fix?.takeIf { clock() - fixAt <= FIX_FRESH_MS }
-    private var fixAt = Long.MIN_VALUE / 2
-
-    /** Told once whether [navigateTo]'s place got a route ([Navigator.navigateTo]'s routed). */
-    private var onRouted: ((Boolean) -> Unit)? = null
-
 
     override fun clearSearch() = finder.clear()
 
@@ -232,11 +240,26 @@ class OpenNav(
         _state.value = NavState.Idle
     }
 
-    /** Tries again after a failure (the driver's "Retry"). */
+    /**
+     * Tries again after a failure (the driver's "Retry"). With no drive on, takes up the one a restart cut short, if it is recent: at the
+     * start, and once more when the unit's clock was set only later ([OpenMaps.carryOn]).
+     */
     override fun retry() {
         when (val s = _state.value) {
             is NavState.Failed -> route(s.to, rerouteOf = null)
             is NavState.Guiding -> route(s.route.to, rerouteOf = s.route)
+            NavState.Idle -> store.resume()?.let { to ->
+                _state.value = NavState.Planning(to)
+                stops.restore(store.stops)
+                log.resumed()
+                // the route itself kept: guiding goes on, with or without a network; else the route is asked for again
+                routing = scope.launch {
+                    val kept = store.route.kept(to)
+                    kept?.let { log.routed(it, 0.0) }
+                    _state.value = if (kept != null) NavState.Guiding(kept, null) else NavState.Planning(to, waitingForGps = true)
+                    if (kept == null && freshFix != null) route(to, rerouteOf = null)           // else the first fix asks
+                }
+            }
             else -> Unit
         }
     }
@@ -251,11 +274,12 @@ class OpenNav(
     fun onFix(f: GeoFix) {
         if (!f.at.valid) return
         fix = f
-        fixAt = clock()
+        fixAt = f.takenAt(clock())
+        parked.check()                                    // the unit slept through the end of the drive: this fix is another day's
         if (parked.armed && hasMoved(f, parkedAt)) { parked.arm(); parkedAt = f.at }    // armed only while a drive is on
         when (val s = _state.value) {
             is NavState.Planning -> if (s.waitingForGps) route(s.to, rerouteOf = null)
-            is NavState.Failed -> if (s.why == NetFail.Offline && clock() - routedAt > retryGap) route(s.to, rerouteOf = null)
+            is NavState.Failed -> if (s.why.retries && clock() - routedAt > retryGap) route(s.to, rerouteOf = null)
             // a rough fix (a cell tower's guess) neither moves the car along nor counts it off the route, reaches a stop or arrives
             is NavState.Guiding -> if (!f.rough) follow(s, f)
             is NavState.Arrived -> if (clock() - arrivedAt > ARRIVED_SHOWN_MS) _state.value = NavState.Idle
@@ -268,9 +292,10 @@ class OpenNav(
         val p = RouteProgress.of(s.route, f.at, segment, heading) ?: return
         segment = p.segment
         log.fix(f)
-        val stale = stops.passing(s.route, p)             // a stop reached: on to the next one, or the destination
+        val against = wrongWay(s.route, p.segment, f)
+        val stale = stops.passing(s.route, p, against)    // a stop reached: on to the next one, or the destination
         // near the end of the line but on a parallel road, or across the median facing the other way, is not there yet (night M3)
-        val onRoute = p.offM <= RouteProgress.OFF_ROUTE_M && !wrongWay(s.route, p.segment, f)
+        val onRoute = p.offM <= RouteProgress.OFF_ROUTE_M && !against
         if (p.arrived && onRoute) {
             routing?.cancel()
             store.save(null)
@@ -296,13 +321,11 @@ class OpenNav(
      */
 
     private fun route(to: Destination, rerouteOf: Route?) {
-        // No fix yet (a trip asked for from another screen, the GPS just woken): the phone's last known position starts the route
-        // now; if it was stale the first fixes put the car off it, and the usual reroute corrects it.
-        val from = freshFix ?: lastKnown()?.takeIf { it.valid }?.let { GeoFix(it.lat, it.lon) }
+        routing?.cancel()
+        val from = startFrom
         if (from == null) { _state.value = NavState.Planning(to, waitingForGps = true); return }
         // navigateTo's answer goes with this first route (a reroute is no answer); it stays pending while the route waits for the GPS
         val tell = if (rerouteOf == null) onRouted.also { onRouted = null } else null
-        routing?.cancel()
         routedAt = clock()
         _state.value = if (rerouteOf != null) {
             (_state.value as? NavState.Guiding)?.copy(rerouting = true, offline = false) ?: NavState.Guiding(rerouteOf, null, rerouting = true)
@@ -312,16 +335,17 @@ class OpenNav(
         routing = scope.launch {
             val vias = stops.list.value
             val r = withContext(io) { source.route(from.at, vias, to, from.bearing.takeIf { from.moving }) }
-            // Kept here, on the main thread, only once this request is known to still be the drive's: one that comes back after End
-            // or a new destination (its job cancelled) never gets this far, so the file never outlives the drive.
-            store.route.keep(r)
             when (r) {
                 is Fetched.Ok -> {
-                    log.routed(r.value, offNowM)
+                    val first = log.routed(r.value, offNowM)
                     segment = 0
                     offCount = 0
                     offlineTries = 0
                     _state.value = NavState.Guiding(r.value, fix?.let { RouteProgress.of(r.value, it.at) })
+                    // Kept once it shows, and only while this request is still the drive's: one that comes back after End or a new
+                    // destination (its job cancelled) never gets this far, so the file never outlives the drive.
+                    if (isActive) store.route.save(r.value)
+                    if (first) started()
                     stops.routed(r.value)
                 }
                 is Fetched.Failed -> {
@@ -331,7 +355,7 @@ class OpenNav(
                     } else {
                         NavState.Failed(to, r.why)
                     }
-                    if (r.why == NetFail.Offline) offlineTries++
+                    if (r.why.retries) offlineTries++
                     stops.failed()                        // a stop asked for comes off; the old route goes on
                 }
             }
@@ -345,8 +369,6 @@ class OpenNav(
         const val RETRY_MS = 20_000L
         const val ARRIVED_SHOWN_MS = 60_000L
         const val SAVE_EVERY_MS = 5 * 60 * 1000L
-        /** A fix older than this (the GPS stopped with the map) is no place to search around or start a route from. */
-        const val FIX_FRESH_MS = 60_000L
         /** Not moving this long with a drive on: it is over (a jam rarely stands still for 40 minutes; a parked car does). */
         const val PARKED_END_MS = 40 * 60_000L
         const val FINISHED_BUFFER = 4
@@ -386,7 +408,9 @@ private const val FULL_TURN = 360
  * Finding places by name for the navigation: one search at a time (a newer one replaces one still on its way), and, for a place
  * said in words, a hand-over of the clear answer ([find]'s `clear`).
  */
-private class PlaceFinder(private val client: OpenRoute, private val scope: CoroutineScope, private val io: CoroutineDispatcher) {
+private class PlaceFinder(
+    private val client: OpenRoute, private val scope: CoroutineScope, private val io: CoroutineDispatcher, private val fresh: FreshFix,
+) {
     private val _results = MutableStateFlow(PlaceSearch())
     val results: StateFlow<PlaceSearch> = _results
     private var job: Job? = null
@@ -396,18 +420,19 @@ private class PlaceFinder(private val client: OpenRoute, private val scope: Coro
         private set
 
     /**
-     * Looks [query] up near [near]. A [drive] search (a spoken destination) then hands [done] the place to drive to: the one named
-     * exactly so, else the best match; or null when nothing was found or the search failed. Not called for an empty query, nor when a
-     * newer search or [clear] overtook this one.
+     * Looks [query] up near [near], a fresh fix waited for when that is known to be old ([FreshFix]). A [drive] search (a spoken
+     * destination) then hands [done] the place to drive to: the one named exactly so, else the best match; or null when nothing was
+     * found or the search failed. Not called for an empty query, nor when a newer search or [clear] overtook this one.
      */
-    fun find(query: String, near: LatLon?, drive: Boolean, done: (Destination?) -> Unit) {
+    fun find(query: String, near: () -> LatLon?, drive: Boolean, done: (Destination?) -> Unit) {
         val q = query.trim()
         job?.cancel()
         drives = drive
         if (q.isEmpty()) { _results.value = PlaceSearch(); return }
         _results.value = PlaceSearch(q, busy = true)
         job = scope.launch {
-            val r = withContext(io) { client.search(q, near) }
+            val around = fresh.near(near)
+            val r = withContext(io) { client.search(q, around) }
             _results.value = when (r) {
                 is Fetched.Ok -> PlaceSearch(q, results = r.value, failed = if (r.value.isEmpty()) NetFail.NotFound else null)
                 is Fetched.Failed -> PlaceSearch(q, failed = r.why)

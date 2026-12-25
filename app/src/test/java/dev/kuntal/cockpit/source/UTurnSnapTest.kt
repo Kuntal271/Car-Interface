@@ -74,4 +74,17 @@ class UTurnSnapTest {
         val (_, arrived) = drive(r, uAlong - 200, r.lengthM, 7, heading = true)
         assertTrue("followed round the U-turn to the pump", arrived)
     }
+
+    /** Out of a tunnel, or after a restart on the kept route: the last known place is 500 m back, so the whole line is looked at. */
+    @Test fun afterAGapTheCarIsNotPutPastTheUTurnEither() {
+        val hint = r.along.indices.last { r.along[it] <= uAlong - 700 }
+        for (noise in listOf(5.0, 10.0)) {
+            val past = (0 until 2_000).count { seed ->
+                val rnd = Random(seed)
+                val (p, h) = at(r, uAlong - rnd.nextDouble(60.0, 190.0))
+                RouteProgress.of(r, noisy(p, rnd, noise), hint, h)!!.alongM > uAlong
+            }
+            assertEquals("of 2000, with $noise m of noise", 0, past)
+        }
+    }
 }

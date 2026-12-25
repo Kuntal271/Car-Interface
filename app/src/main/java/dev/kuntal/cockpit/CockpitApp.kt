@@ -325,10 +325,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // A drive the unit lost power in goes on without a visit to the map: the engine starts only when there is one
     LaunchedEffect(Unit) {
         if (DebugHooks.snapshot) return@LaunchedEffect
-        // how old it is, is told by the clock
-        repeat(CLOCK_TRIES) { if (!dev.kuntal.cockpit.data.WallClock.plausible(System.currentTimeMillis())) delay(CLOCK_TRY_MS) }
+        awaitClock()                                                          // how old it is, is told by the clock
         val to = withContext(Dispatchers.IO) { OpenMaps.unfinished(ctx) }
-        if (to != null && openMaps.value.nav.state.value != NavState.Idle) notice = "Carrying on to ${to.name}"
+        if (to != null && openMaps.value.carryOn()) notice = "Carrying on to ${to.name}"
     }
     // The map's GPS stops when the launcher leaves the screen (full Google Maps opened from the split screen kept it at 1 Hz for an
     // invisible map) and starts again when it comes back to the split screen.
@@ -871,10 +870,7 @@ private fun HomeRoute(
     // A route on the open map or in Google Maps: the Maps tile names it instead of asking "Where to?". Only a change of what the tile
     // says recomposes Home (the minutes left), not every GPS fix.
     val ctx = LocalContext.current
-    val built by OpenMaps.built.collectAsStateWithLifecycle()      // a map built after Home showed (Meg's route) is read too
-    val nav = remember(built) { OpenMaps.running(ctx)?.nav?.state ?: MutableStateFlow<NavState>(NavState.Idle) }.collectAsStateWithLifecycle()
-    val guide = NavWatch.guide.collectAsStateWithLifecycle()
-    val route by remember { derivedStateOf { HomeContent.routeTile(nav.value, guide.value) } }
+    val route by rememberRouteTile(ctx)
     val live = if (DebugHooks.snapshot) base else HomeContent.live(base, track, climate?.let { CanboxState(climate = it) }, tempUnit)
     val noAccess = remember(media) { media?.accessNeeded ?: MutableStateFlow(false) }.collectAsStateWithLifecycle()
     // the route while one runs, else the usual trip about now (PM item 4), else the tile exactly as before
@@ -900,21 +896,10 @@ private fun rememberTileWords(): List<Any> {
     return LocalSettings.current.let { listOf(today, it.speedUnit, it.clock, it.splitLeft, it.splitRight) }
 }
 
-/** The next turn for the status bar ([TurnLine]): Google's while it guides, else our map's; null on Maps itself or with no route. */
-@Composable
-private fun rememberTurnLine(ctx: android.content.Context, shown: Boolean, miles: Boolean): State<dev.kuntal.cockpit.data.TurnLine?> {
-    val built by OpenMaps.built.collectAsStateWithLifecycle()
-    val nav = remember(built) { OpenMaps.running(ctx)?.nav?.state ?: MutableStateFlow<NavState>(NavState.Idle) }.collectAsStateWithLifecycle()
-    val guide = NavWatch.guide.collectAsStateWithLifecycle()
-    return remember(shown, miles) { derivedStateOf { if (shown) dev.kuntal.cockpit.data.TurnLine.of(nav.value, guide.value, miles) else null } }
-}
-
 /** The tiles whose words are read from the records: the owner's three, and in Cockpit Lite the right column's too. */
 private val Settings.homeTiles: List<HomeTile> get() = if (carData) home.tiles else (home.tiles + HomeTile.LITE_COLUMN).distinct()
 
 private const val VEIL_MS = 320
-private const val CLOCK_TRIES = 30
-private const val CLOCK_TRY_MS = 10_000L
 
 /** The words on the Home tiles that come from the app's own records. Off the main thread: it reads the stores and the app list. */
 private fun homeExtras(ctx: android.content.Context, data: CockpitData, s: Settings, odoKm: Int?, nowMs: Long): Map<HomeTile, Shortcut> {
