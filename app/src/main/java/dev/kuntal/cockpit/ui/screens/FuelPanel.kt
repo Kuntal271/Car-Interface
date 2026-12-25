@@ -51,7 +51,6 @@ internal fun rupees(n: Int) = "₹" + Fmt.grouped(n)
 
 private const val LITRES_DEFAULT = 30
 private const val LITRES_MAX = 100
-private const val TENTHS = 10.0
 private const val RUPEES_STEP = 50
 private const val RUPEES_MAX = 20_000
 private const val RUPEES_ROUND = 10
@@ -296,8 +295,7 @@ internal fun loggedNotice(litres: Double, rupees: Int) = "Logged ${litresShown(l
 internal fun litresShown(l: Double) = Fmt.dec(l, if (l % 1.0 == 0.0) 0 else 1)
 
 /** What [paid] buys at [perLitre], to a tenth of a litre, within the form's range; null when that is no fill. */
-internal fun litresFor(paid: Int, perLitre: Double): Double? =
-    (paid / perLitre).takeIf { it.isFinite() && perLitre > 0 }?.let { Math.round(it * TENTHS) / TENTHS }?.takeIf { it in 1.0..LITRES_MAX.toDouble() }
+internal fun litresFor(paid: Int, perLitre: Double): Double? = dev.kuntal.cockpit.data.FuelPrice.litres(paid, perLitre, LITRES_MAX.toDouble())
 
 /** Paid leads: [set] the litres [paid] buys at [perLitre], when the price is known. */
 private inline fun follow(paid: Int, perLitre: Double?, set: (Double) -> Unit) {

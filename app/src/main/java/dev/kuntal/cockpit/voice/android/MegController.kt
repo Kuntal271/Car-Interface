@@ -404,7 +404,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private fun heard(text: String) {
         misses.none()
         // A run of screen control: "Meg, stop" stops it, and the answer to its question goes back to it.
-        if (screen.heard(question, text) || sayAgain(text, question) || screenAgreed(text)) return
+        if (screen.heard(question, text) || aside(text)) return
         life.show(MegUi.Working(text))
         val q = question
         val lang: Lang
@@ -434,11 +434,25 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             lang = parsed.lang
             val c = knows.plan(lang); plan = { Planner.plan(parsed.command, c) }
         }
-        // Off the main thread (the plan may read the phone book); a cancel or barge-in meanwhile bumps [turn] and the result is dropped.
+        carryOut(plan, text, lang, null)
+    }
+
+    /** Off the main thread (the plan may read the phone book); a cancel or barge-in meanwhile bumps [turn] and the result is dropped. */
+    private fun carryOut(plan: () -> Outcome, heard: String, lang: Lang, talk: MegChat.Talk?) {
         val t = life.turn
         offMain.run(plan, stillWanted = { t == life.turn }) { r ->
-            r.fold({ handle(it, text, lang) }, { life.finishWith(text, Replies(lang).somethingWentWrong(), lang, keep = false) })
+            r.fold({ handle(it, heard, lang, talk) }, { life.finishWith(heard, Replies(lang).somethingWentWrong(), lang, keep = false) })
         }
+    }
+
+    /** About what she just said, asked or logged: answered here, before any planning. */
+    private fun aside(text: String) = sayAgain(text, question) || screenAgreed(text) || undone(text)
+
+    /** "Nahi, galat", said right after she logged a fill-up ([FuelUndo]). */
+    private fun undone(text: String): Boolean {
+        val e = (if (question == null) effects.undo.asked(text) else null) ?: return false
+        done(Outcome.Done(listOf(e), ""), text, LocalGrammar.detectLang(text), null)
+        return true
     }
 
     /** A yes to a screen task her chat came up with: the planner cannot run one, so it goes to screen control as if just said. */
@@ -465,18 +479,12 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         override fun plan(cmd: MegCommand, heard: String, lang: Lang, talk: MegChat.Talk) {
             // a screen task nobody asked for is asked about first (ChatAsks, in the plan); the yes comes back to [screenAgreed]
             if ((cmd as? MegCommand.ScreenTask)?.fromChat != true && screen.takes(cmd, heard, lang, talk)) return
-            val t = life.turn
-            val c = knows.plan(lang)
-            offMain.run({ Planner.plan(cmd, c) }, stillWanted = { t == life.turn }) { p ->
-                p.fold({ handle(it, heard, lang, talk) }, { life.finishWith(heard, Replies(lang).somethingWentWrong(), lang, keep = false) })
-            }
+            planned(cmd, heard, lang, talk)
         }
-        override fun planOwn(cmd: MegCommand, heard: String, lang: Lang) {
-            val t = life.turn
+        override fun planOwn(cmd: MegCommand, heard: String, lang: Lang) = planned(cmd, heard, lang, null)
+        private fun planned(cmd: MegCommand, heard: String, lang: Lang, talk: MegChat.Talk?) {
             val c = knows.plan(lang)
-            offMain.run({ Planner.plan(cmd, c) }, stillWanted = { t == life.turn }) { p ->
-                p.fold({ handle(it, heard, lang) }, { life.finishWith(heard, Replies(lang).somethingWentWrong(), lang, keep = false) })
-            }
+            carryOut({ Planner.plan(cmd, c) }, heard, lang, talk)
         }
         override fun chatted(heard: String, words: BrainReply) {
             val t = life.turn
@@ -597,13 +605,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     /** Asked for during a phone call: she cannot listen (the call has the microphone). */
     private fun duringCall(byVoice: Boolean) {
-        if (life.state.value != MegUi.Idle) return
-        life.armWake()                                               // the wake word paused itself on hearing her name: listen again
-        // A tap (the Meg button, the map's Set destination) did nothing at all: she says why on the screen, without a word aloud
-        if (byVoice) return
-        val t = ++life.turn
-        life.show(MegUi.Speaking("", Replies(Lang.En).notDuringCall()))
-        life.main.postDelayed({ if (t == life.turn) life.close() }, NOT_DURING_CALL_MS)
+        if (life.state.value == MegUi.Idle) life.notInACall(byVoice)
     }
 
     /**
@@ -619,9 +621,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             life.say(asking.says, questionLang, null) { life.main.post { if (t == life.turn) begin(answering = true) } }
             return true
         }
-        val last = life.speaker.text
-        if (last == null) life.finishWith(heard, Replies(LocalGrammar.detectLang(heard)).nothingToRepeat(), LocalGrammar.detectLang(heard), keep = false)
-        else life.finishWith(heard, last, life.speaker.lang, keep = false)
+        life.repeat(heard)
         return true
     }
 

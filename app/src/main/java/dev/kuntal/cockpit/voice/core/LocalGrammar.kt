@@ -51,7 +51,7 @@ object LocalGrammar {
         val c = controls(s)
         // The fill-up and service logs read words anywhere in the sentence, so "filled 30 litres and then navigate to the office"
         // was one fill-up and the navigation was dropped. For those two, a split into several commands wins when there is one.
-        if (c is MegCommand.LogFuel || c is MegCommand.MarkServiced || c is MarkServicedOn) return multi(s) ?: c
+        if (c.logs) return multi(s) ?: c
         return (c ?: multi(s) ?: AppPhrases.parse(s, places(s)) ?: MemoryPhrases.loose(s) ?: LoosePhrases.late(s)).takeUnless(Reported::aboutSomeone)
     }
 

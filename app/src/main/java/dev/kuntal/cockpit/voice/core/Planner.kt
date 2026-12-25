@@ -92,6 +92,9 @@ sealed interface Question {
     /** "Remind me to call Rahul" with no time: "When?", and the answer is the time. */
     data class ReminderWhen(val text: String?, val day: SaidDay? = null) : Question
 
+    /** "2,000 ka petrol" with no price known yet: "How many litres?". */
+    data class FuelLitres(val paid: FuelPaid) : Question
+
     /** "Cancel the reminder" with several set: which of [open] ([ReminderPlan.pick]). [zone]: the clock its cards show. */
     data class PickReminder(val open: List<Reminder>, val zone: String) : Question {
         override val options get() = open.take(3).map { r ->
@@ -248,7 +251,7 @@ object Planner {
             is MegCommand.Control -> Outcome.Done(listOf(Effect.Control(cmd.ctl)), r.control(cmd.ctl))
             is MegCommand.PlayOnYouTube -> Outcome.Done(listOf(Effect.YouTubeSearch(cmd.query)), r.youTubeSearch(titleCase(cmd.query)))
             is MegCommand.ShowApp -> Outcome.Done(listOf(Effect.ShowApp(cmd.pkg)), SettingsReplies(ctx.lang).showing(cmd, r))
-            is MegCommand.LogFuel -> FuelReplies(ctx.lang).plan(cmd, ctx)
+            is MegCommand.LogFuel, is FuelPaid -> FuelPaidReplies(ctx.lang).log(cmd, ctx)
             MegCommand.FuelReport -> Outcome.Say(CarReplies(ctx.lang).fuelReport(ctx.fuel()))
             MegCommand.CarHealth -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist, ctx.press, ctx.carData).health(ctx.car()))
             is MegCommand.CarQuery -> Outcome.Say(CarReplies(ctx.lang, ctx.temp, ctx.dist, ctx.press, ctx.carData).topic(cmd.topic, ctx.car()))
@@ -319,6 +322,7 @@ object Planner {
             Question.Destination -> Compound.destination(text, ctx, r)
             is Question.ReminderWhen -> ReminderPlan.answer(q, text, ctx)
             is Question.PickReminder -> ReminderPlan.pick(q, a, text, ctx)
+            is Question.FuelLitres -> FuelPaidReplies(ctx.lang).answer(q, text, ctx)
             is Question.WriteMessage -> Compound.text(q.contact, MessageText.body(text), r)
             // The run that asked takes the answer itself (MegScreen); planned, it is no command.
             is Question.ScreenAsk -> Outcome.Pass(r.notSure())

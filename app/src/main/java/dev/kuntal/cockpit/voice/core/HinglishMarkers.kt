@@ -13,5 +13,6 @@ internal object HinglishMarkers {
         "subah", "shaam", "raat", "aaj", "awaz", "gaane", "bolo", "batao", "agla", "agli", "dusra", "doosra", "pehla", "mat", "kam", "maine", "rakho",
         "rakhna", "aankhein", "gaadi", "ghar", "phir", "abhi", "hata", "mita", "chhupa", "bahar", "niklo", "neeche", "upar", "sab", "saare",
         "pichla", "pichli", "pichle", "tha", "thi",
-        "wali", "wale", "bata", "dena", "aakhri")
+        "wali", "wale", "bata", "dena", "aakhri", "dalwaya", "bharwaya", "karwaya", "lage",
+        "hazaar", "hazar", "rupaye", "galat")
 }

@@ -94,7 +94,7 @@ object ActForms {
         ActForm("last_drive", "how long was my last drive | how long was my drive to <home|work> | from <home|work>", "how long was my drive to work",
             "the latest trip with that end, from the trip log"),
         ActForm("reset_trip", "reset the trip meter", "reset the trip meter", "asks the driver to confirm first"),
-        ActForm("log_fuel", "log <litres> litres for <rupees> rupees", "log 30 litres for 3200 rupees"),
+        ActForm("log_fuel", "log <litres> litres for <rupees> rupees | log <rupees> rupees of petrol", "log 30 litres for 3200 rupees"),
         ActForm("serviced", "<oil change|tyre rotation|...> done", "oil change done", "records a service item as done today"),
         ActForm("read_screen", "read the screen", "read the screen",
             "one look at the app in front (WhatsApp, Maps, any app); you then answer from what it shows"),
@@ -123,7 +123,7 @@ object ActForms {
         is MegCommand.ScreenTask, is MegCommand.SetPref, is MegCommand.AskPref, is MegCommand.EditHome,
         is MegCommand.StepPref, is StepTheme, is FindPicture -> apps(c)
         MegCommand.CarHealth, is MegCommand.CarQuery, MegCommand.FuelReport, MegCommand.ServiceReport, MegCommand.DriveReport, is MegCommand.LogFuel,
-        is MegCommand.ResetTrip, is MegCommand.LastDrive,
+        is FuelPaid, is MegCommand.ResetTrip, is MegCommand.LastDrive,
         is MegCommand.MarkServiced, is MarkServicedOn -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
         MegCommand.SayAgain, MegCommand.AskDestination, is HelpAsk, is MegCommand.TripAsk, is MegCommand.MediaQuery, is MegCommand.Loose -> null
@@ -182,7 +182,7 @@ object ActForms {
         MegCommand.ServiceReport -> "service"
         MegCommand.DriveReport -> "drive"
         is MegCommand.LastDrive -> "last_drive"
-        is MegCommand.LogFuel -> "log_fuel"
+        is MegCommand.LogFuel, is FuelPaid -> "log_fuel"
         is MegCommand.ResetTrip -> "reset_trip"
         else -> "serviced"
     }

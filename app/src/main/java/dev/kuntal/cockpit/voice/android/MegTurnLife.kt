@@ -6,7 +6,9 @@ import android.os.Looper
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.voice.core.CallWatch
 import dev.kuntal.cockpit.voice.core.Lang
+import dev.kuntal.cockpit.voice.core.LocalGrammar
 import dev.kuntal.cockpit.voice.core.MegUi
+import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.Mood
 import dev.kuntal.cockpit.voice.core.TurnDeadline
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -167,4 +169,20 @@ internal fun MegTurnLife.finishShown(heard: String, says: String, lang: Lang) {
     show(MegUi.Speaking(heard, says))
     speaker.shown(says, lang)
     lingerThenClose(turn)
+}
+
+/** Asked for during a phone call: the wake word listens again; a tap (not her name) is told why on the screen, without a word aloud. */
+internal fun MegTurnLife.notInACall(byVoice: Boolean) {
+    armWake()                                                        // it paused itself on hearing her name
+    if (byVoice) return
+    val t = ++turn
+    show(MegUi.Speaking("", Replies(Lang.En).notDuringCall()))
+    main.postDelayed({ if (t == turn) close() }, MegController.NOT_DURING_CALL_MS)
+}
+
+/** Her last words again, or that there are none. */
+internal fun MegTurnLife.repeat(heard: String) {
+    val last = speaker.text
+    val lang = LocalGrammar.detectLang(heard)
+    if (last == null) finishWith(heard, Replies(lang).nothingToRepeat(), lang, keep = false) else finishWith(heard, last, speaker.lang, keep = false)
 }
