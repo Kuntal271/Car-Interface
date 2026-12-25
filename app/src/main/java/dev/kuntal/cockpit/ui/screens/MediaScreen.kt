@@ -179,7 +179,9 @@ private fun Waiting(
             else Txt(panel.label, 26, 29, LocalPalette.current.text, Modifier.at(718, 94), CockpitFonts.Condensed, FontWeight.SemiBold)
             when (panel) {
                 Panel.Library -> LibraryList(ready?.rows.orEmpty()) { id -> music.library?.play(id) }
-                Panel.Controls -> keys?.let { KeyControls(it, volume) }
+                Panel.Controls -> keys?.let { k ->
+                    KeyControls(k, volume, recent.takeIf { music.installed }) { q -> recent.add(q); searchYtm(q, music, ready != null) }
+                }
                 else -> SearchPane(recent) { q -> searchYtm(q, music, ready != null) }
             }
         }
@@ -337,6 +339,31 @@ private fun VolumeAndOptions(media: MediaSource, st: State<MediaState?>, volume:
 /** "EQ · Punch" only for the demo player with its demo preset; anything else opens the real sound settings: "Sound". */
 internal fun eqChipLabel(preset: String?, demo: Boolean): String = if (demo && preset != null) "EQ \u00B7 $preset" else "Sound"
 
+/**
+ * The recent searches under a [title] from [top]: a tap plays one, its cross takes it off the list for good (kept across restarts).
+ * The search box and, with nothing playing, the Controls tab share it (night M7).
+ */
+@Composable
+private fun RecentRows(title: String, recent: List<String>, top: Int, max: Int, onPlay: (String) -> Unit, onRemove: (String) -> Unit) {
+    val p = LocalPalette.current
+    val rows = recent.take(max)
+    Box(Modifier.fillMaxSize()) {      // one node: placed absolutely on the canvas
+        if (rows.isNotEmpty()) Txt(title, 18, 22, p.dim, Modifier.at(728, top), weight = FontWeight.SemiBold)
+        rows.forEachIndexed { i, q ->
+            Box(Modifier.at(708, top + 30 + i * 64).size(426.dp, 64.dp)) {
+                Box(Modifier.size(362.dp, 64.dp).tap { onPlay(q) }) {
+                    Icon(Ic.Play, 22, p.sky, Modifier.at(12, 21))
+                    Txt(q, 22, 26, p.text, Modifier.at(54, 19).width(300.dp), weight = FontWeight.SemiBold)
+                }
+                Box(Modifier.at(362, 0).size(64.dp, 64.dp).tap { onRemove(q) }, contentAlignment = Alignment.Center) {
+                    Icon(Ic.Close, 20, p.dim)
+                }
+                if (i < rows.size - 1) Box(Modifier.at(0, 63).size(426.dp, 1.dp).background(p.hairSoft))
+            }
+        }
+    }
+}
+
 private enum class Panel(val label: String) { Queue("Up next"), Library("Library"), Search("Search"), Controls("Controls") }
 
 /**
@@ -344,7 +371,7 @@ private enum class Panel(val label: String) { Queue("Up next"), Library("Library
  * last (the way a steering-wheel button works). Nothing here can know whether it plays, so there is one play / pause key.
  */
 @Composable
-private fun KeyControls(media: MediaSource, volume: SystemVolume?) {
+private fun KeyControls(media: MediaSource, volume: SystemVolume?, history: RecentSearches?, onPlay: (String) -> Unit) {
     val p = LocalPalette.current
     Box(Modifier.fillMaxSize()) {      // one node: everything below is placed absolutely on the canvas
         Box(Modifier.at(718, 156).size(122.dp, 96.dp).roundBtn().tap { media.prev() }) { Icon(Ic.Prev, 34, p.text, Modifier.at(44, 31)) }
@@ -361,6 +388,11 @@ private fun KeyControls(media: MediaSource, volume: SystemVolume?) {
         )
         // the volume, so nothing playing is not a card with no way to turn it down (night M6)
         volume?.let { VolumeRow(it, 718, 340, 406) }
+        // what was searched or asked of Meg before, four at most (4 x 64 ends at 740, inside the card)
+        history?.let { h ->
+            val recent by h.items.collectAsStateWithLifecycle()
+            RecentRows("Play again", recent, 420, 4, onPlay, h::remove)
+        }
     }
 }
 
@@ -439,20 +471,7 @@ private fun SearchPane(history: RecentSearches, onSearch: (String) -> Unit) {
         }
         PillBtn(718, 214, 406, "Play in YouTube Music", { go(query) }, ic = Ic.Play, primary = true, enabled = query.isNotBlank())
         Txt("While driving, say \u201CHey Meg, play \u2026\u201D", 18, 22, p.dim, Modifier.at(718, 284).width(406.dp), weight = FontWeight.Normal)
-        if (recent.isNotEmpty()) Txt("Recent", 18, 22, p.dim, Modifier.at(728, 330), weight = FontWeight.SemiBold)
-        recent.forEachIndexed { i, q ->
-            Box(Modifier.at(708, 360 + i * 64).size(426.dp, 64.dp)) {
-                Box(Modifier.size(362.dp, 64.dp).tap { go(q) }) {
-                    Icon(Ic.Play, 22, p.sky, Modifier.at(12, 21))
-                    Txt(q, 22, 26, p.text, Modifier.at(54, 19).width(300.dp), weight = FontWeight.SemiBold)
-                }
-                // the cross takes this one off the list, for good (it is kept across restarts)
-                Box(Modifier.at(362, 0).size(64.dp, 64.dp).tap { history.remove(q) }, contentAlignment = Alignment.Center) {
-                    Icon(Ic.Close, 20, p.dim)
-                }
-                if (i < recent.size - 1) Box(Modifier.at(0, 63).size(426.dp, 1.dp).background(p.hairSoft))
-            }
-        }
+        RecentRows("Recent", recent, 330, recent.size, ::go, history::remove)
     }
 }
 

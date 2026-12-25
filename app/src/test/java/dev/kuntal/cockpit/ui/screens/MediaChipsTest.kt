@@ -44,7 +44,9 @@ import java.util.concurrent.TimeUnit
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MediaChipsTest {
     private var ctl: ActivityController<ComponentActivity>? = null
-    private val music = MusicApp(installed = true, library = null, onShow = {}, onGet = {})
+    private val history = dev.kuntal.cockpit.data.RecentSearches()
+    private val searched = mutableListOf<String>()
+    private val music = MusicApp(installed = true, library = null, onShow = {}, onGet = {}, onSearch = { searched += it }, recent = history)
     private val real = MediaState(MediaKind.Streaming, queue = listOf(Track("Kesariya", "Arijit Singh", "Brahmastra", 268)), positionSec = 74, playing = true, app = "YouTube Music")
 
     private fun host(m: MediaSource, radio: (() -> Unit)?, vol: SystemVolume = SystemVolume(null, frozen = true)): List<String> {
@@ -127,5 +129,12 @@ class MediaChipsTest {
         val t = host(keysOnly, radio = null)
         assertTrue(t.toString(), "Play resumes the app that played last." in t)
         assertFalse(t.any { "cannot see" in it })
+    }
+
+    @Test fun nothingPlayingOffersTheLastSongsToPlayAgainFourAtMost() {
+        listOf("Tum Hi Ho", "Raabta", "Kesariya", "Agar Tum Saath Ho", "Channa Mereya").forEach(history::add)
+        val t = host(keysOnly, radio = null)
+        assertTrue(t.toString(), "Play again" in t && "Channa Mereya" in t && "Raabta" in t)
+        assertFalse("four at most: $t", "Tum Hi Ho" in t)
     }
 }
