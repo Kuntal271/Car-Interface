@@ -12,6 +12,8 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.SceneArt
+import dev.kuntal.cockpit.ui.theme.SceneLayout
 import dev.kuntal.cockpit.ui.theme.Skin
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.SkinShape
@@ -28,7 +30,7 @@ internal val HighwayPalette = Palette(
     warn = Color(0xFFFF6B4A), onWarn = Color(0xFF240806),
     hair = Color(0x38 shl 24 or 0xFFF3D9), hairSoft = Color(0x1D shl 24 or 0xFFF3D9),
     fordMark = false,
-    skin = Skin("Highway", EnamelShape, font = CockpitFonts.Yatra, wide = true, icons = R.raw.hw_icons, art = HighwayArt),
+    skin = Skin("Highway", EnamelShape, font = CockpitFonts.Yatra, wide = true, icons = R.raw.hw_icons, art = HighwayArt, scene = HighwayScene),
 )
 
 private val HighwayArt get() = SkinArt(
@@ -44,6 +46,8 @@ private val HighwayArt get() = SkinArt(
     ),
     SkinArt.Companion(R.drawable.hw_meg_idle, R.drawable.hw_meg_listen, R.drawable.hw_meg_think, R.drawable.hw_meg_talk),
 )
+
+private val HighwayScene get() = SceneArt(SceneLayout.Vista, R.drawable.hw_back, R.drawable.hw_fore)
 
 /** Highway: enamel, brushed on. Panels with scooped corners and a thin line inside; keys are one press of a flat brush; bars strings of petals. */
 internal object EnamelShape : SkinShape {

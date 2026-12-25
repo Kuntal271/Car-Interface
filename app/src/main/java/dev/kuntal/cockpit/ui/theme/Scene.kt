@@ -45,7 +45,7 @@ class SceneArt(val layout: SceneLayout, @DrawableRes val back: Int, @DrawableRes
 class HomeScene(val layout: SceneLayout, val back: ImageBitmap?, val fore: ImageBitmap?, val dark: Boolean = false)
 
 /** Home's "things to set up" line, moved to where this layout has room for it. */
-internal fun HomeScene?.setupLine(): Modifier = when (this?.layout) {
+internal fun setupLine(on: HomeScene?): Modifier = when (on?.layout) {
     null -> Modifier
     SceneLayout.Leap -> Modifier.offset(y = (-116).dp)
     SceneLayout.Halo -> Modifier.offset(y = (-176).dp)

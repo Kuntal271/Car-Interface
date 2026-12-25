@@ -579,7 +579,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         }
                     }
                     // first days: "3 things to set up" while the microphone or location is missing (settings' SetupLine)
-                    if (!DebugHooks.snapshot) SetupLine({ settingsPage = SettingsPage.Ready; pageAsks++; screen = Dest.Settings }, homeScene().setupLine())
+                    if (!DebugHooks.snapshot) SetupLine({ settingsPage = SettingsPage.Ready; pageAsks++; screen = Dest.Settings }, setupLine(homeScene()))
                     }
                     Dest.Drive -> DriveHost(state, driveView, { driveView = it }, driveExtras)
                     Dest.Car -> CarScreen(canbox) { screen = Dest.Parking }

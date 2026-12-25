@@ -333,6 +333,11 @@ object SpokenClock {
     private const val NOON = 12
 }
 
+/** The one that shares most of the words: "call mom" is not also the reminder to call the bank. */
+private fun named(open: List<Reminder>, which: String): List<Reminder> =
+    open.groupBy { rem -> which.split(' ').count { w -> w.length > 2 && rem.text.orEmpty().contains(w) } }
+        .filterKeys { it > 0 }.maxByOrNull { it.key }?.value.orEmpty()
+
 /** What a reminder asked for comes to, from the clock and zone as they are now. Pure: the change itself is an [Effect]. */
 object ReminderPlan {
     fun set(cmd: MegCommand.SetReminder, ctx: PlanContext): Outcome {
@@ -371,7 +376,6 @@ object ReminderPlan {
         return Outcome.Say(if (open.isEmpty()) r.ask.none() else r.list(open, ctx.nowMs(), ctx.zone))
     }
 
-    /** "Cancel the reminder": the one there is, or the one whose words say [which]; several without a word: she asks which. */
     /** The reminders already kept: listed, cancelled or said again later. */
     fun kept(cmd: MegCommand, ctx: PlanContext): Outcome = when (cmd) {
         is MegCommand.CancelReminder -> cancel(cmd, ctx)
@@ -379,6 +383,7 @@ object ReminderPlan {
         else -> list(ctx)
     }
 
+    /** "Cancel the reminder": the one there is, or the one whose words say [which]; several without a word: she asks which. */
     fun cancel(cmd: MegCommand.CancelReminder, ctx: PlanContext): Outcome {
         val r = ReminderReplies(ctx.lang)
         val open = ctx.reminders().filter { it.saidMs == null }
@@ -393,11 +398,6 @@ object ReminderPlan {
         if (hit.isEmpty()) return Outcome.Say(r.ask.notFound(which.orEmpty()))
         return Outcome.Done(listOf(Effect.Unremind(hit.map { it.id })), r.ask.cancelled(hit, ctx.zone))
     }
-
-    /** The one that shares most of the words: "call mom" is not also the reminder to call the bank. */
-    private fun named(open: List<Reminder>, which: String): List<Reminder> =
-        open.groupBy { rem -> which.split(' ').count { w -> w.length > 2 && rem.text.orEmpty().contains(w) } }
-            .filterKeys { it > 0 }.maxByOrNull { it.key }?.value.orEmpty()
 
     private fun ask(open: List<Reminder>, ctx: PlanContext): Outcome =
         Outcome.Ask(ReminderReplies(ctx.lang).ask.which(open, ctx.zone), Replies(ctx.lang).hintPick(), Question.PickReminder(open, ctx.zone))
