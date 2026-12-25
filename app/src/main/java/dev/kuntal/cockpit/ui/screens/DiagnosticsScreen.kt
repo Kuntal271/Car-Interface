@@ -262,7 +262,7 @@ private fun describe(s: Settings): Triple<String, String, String> = when (s.sour
 }
 
 /** Updates per second, measured from the sample timestamps (each emitted sample is one poll cycle). */
-private class RateMeter {
+internal class RateMeter {
     private val ts = LongArray(24); private var n = 0; private var last = -1L
     private var hz = 0.0
         set(v) { field = v; text = total(v); each = Triple(whole(v), whole(v / 3), whole(v / 10)) }
@@ -284,58 +284,35 @@ private class RateMeter {
     }
 }
 
-/**
- * The live table, in three layers, so that a reading draws again only the values: with everything in one, each did the forty fixed words
- * and the ten trends too, and those move once a second.
- */
 @Composable
 private fun Table(state: State<VehicleUiState>, rs: List<PidRow>, trend: Trend, rate: RateMeter) {
     val p = LocalPalette.current
-    StaticLayer {
-        Txt("PID", 18, 22, p.dim, Modifier.at(418, 230)); Txt("Parameter", 18, 22, p.dim, Modifier.at(490, 230)); TxtR("Value", 18, 22, p.dim, 788, 230, 90)
-        Txt("Unit", 18, 22, p.dim, Modifier.at(809, 230)); Txt("Trend", 18, 22, p.dim, Modifier.at(885, 230)); TxtR("Hz", 18, 22, p.dim, 1130, 230, 50)
-        Box(Modifier.at(414, 260).size(716.dp, 1.dp).background(p.hair))
-        rs.forEachIndexed { i, r ->
-            val y = 260 + 46 * i
-            Txt(r.code, 18, 22, p.dim, Modifier.at(418, y + 12))
-            Txt(r.name, 20, 24, p.text, Modifier.at(490, y + 11))
-            Txt(r.unit, 18, 22, p.dim, Modifier.at(809, y + 12))
-            if (i < rs.size - 1) Box(Modifier.at(414, y + 45).size(716.dp, 1.dp).background(p.hairSoft))
+    val cond = CockpitFonts.Condensed
+    Txt("PID", 18, 22, p.dim, Modifier.at(418, 230)); Txt("Parameter", 18, 22, p.dim, Modifier.at(490, 230)); TxtR("Value", 18, 22, p.dim, 788, 230, 90)
+    Txt("Unit", 18, 22, p.dim, Modifier.at(809, 230)); Txt("Trend", 18, 22, p.dim, Modifier.at(885, 230)); TxtR("Hz", 18, 22, p.dim, 1130, 230, 50)
+    Box(Modifier.at(414, 260).size(716.dp, 1.dp).background(p.hair))
+    rs.forEachIndexed { i, r ->
+        val y = 260 + 46 * i
+        Txt(r.code, 18, 22, p.dim, Modifier.at(418, y + 12))
+        Txt(r.name, 20, 24, p.text, Modifier.at(490, y + 11))
+        LiveTxt({ state.value.sample?.let(r.value)?.let(r.fmt) ?: Fmt.DASH }, 28, 33, p.text, Modifier.at(698, y + 6).width(90.dp), cond, FontWeight.SemiBold, TextAlign.End, tnum = true)
+        Txt(r.unit, 18, 22, p.dim, Modifier.at(809, y + 12))
+        Canvas(Modifier.at(885, y + 8).size(150.dp, 30.dp)) {
+            trend.count                                                    // redraw when a new point arrives
+            val a = trend.v[i]; val d = 1.dp.toPx()
+            val ok = a.filter { !it.isNaN() }
+            if (ok.size < 2) return@Canvas
+            val lo = minOf(r.lo, ok.min()); val hi = maxOf(r.hi, ok.max())
+            val path = Path(); var started = false
+            a.forEachIndexed { k, v -> if (v.isNaN()) return@forEachIndexed; val x = k / (a.size - 1f) * 150 * d; val y2 = (30 - 3 - ((v - lo) / (hi - lo)) * 24).toFloat() * d; if (!started) { path.moveTo(x, y2); started = true } else path.lineTo(x, y2) }
+            if (r.pid in PollSchedule.FAST || r.pid in PollSchedule.MEDIUM) {
+                val fill = Path().apply { addPath(path); lineTo(150 * d, 30 * d); lineTo(0f, 30 * d); close() }
+                drawPath(fill, p.cyan.copy(alpha = .10f))
+            }
+            drawPath(path, p.cyan, style = Stroke(2 * d))
         }
-    }
-    Layer { rs.forEachIndexed { i, r -> TrendLine(r, trend, i, Modifier.at(885, 268 + 46 * i).size(150.dp, 30.dp)) } }
-    Layer {
-        rs.forEachIndexed { i, r ->
-            val y = 260 + 46 * i
-            LiveTxt(
-                { state.value.sample?.let(r.value)?.let(r.fmt) ?: Fmt.DASH }, 28, 33, p.text, Modifier.at(698, y + 6).width(90.dp),
-                CockpitFonts.Condensed, FontWeight.SemiBold, TextAlign.End, tnum = true,
-            )
-            LiveTxt({ rate.of(r.pid) }, 18, 22, p.dim, Modifier.at(1070, y + 12).width(60.dp), align = TextAlign.End)
-        }
-    }
-}
-
-@Composable
-private fun TrendLine(r: PidRow, trend: Trend, i: Int, modifier: Modifier = Modifier) {
-    val p = LocalPalette.current
-    Canvas(modifier) {
-        trend.count                                                    // redraw when a new point arrives
-        val a = trend.v[i]; val d = 1.dp.toPx()
-        val ok = a.filter { !it.isNaN() }
-        if (ok.size < 2) return@Canvas
-        val lo = minOf(r.lo, ok.min()); val hi = maxOf(r.hi, ok.max())
-        val path = Path(); var started = false
-        a.forEachIndexed { k, v ->
-            if (v.isNaN()) return@forEachIndexed
-            val x = k / (a.size - 1f) * 150 * d; val y = (30 - 3 - ((v - lo) / (hi - lo)) * 24).toFloat() * d
-            if (started) path.lineTo(x, y) else { path.moveTo(x, y); started = true }
-        }
-        if (r.pid in PollSchedule.FAST || r.pid in PollSchedule.MEDIUM) {
-            val fill = Path().apply { addPath(path); lineTo(150 * d, 30 * d); lineTo(0f, 30 * d); close() }
-            drawPath(fill, p.cyan.copy(alpha = .10f))
-        }
-        drawPath(path, p.cyan, style = Stroke(2 * d))
+        LiveTxt({ rate.of(r.pid) }, 18, 22, p.dim, Modifier.at(1070, y + 12).width(60.dp), align = TextAlign.End)
+        if (i < rs.size - 1) Box(Modifier.at(414, y + 45).size(716.dp, 1.dp).background(p.hairSoft))
     }
 }
 
