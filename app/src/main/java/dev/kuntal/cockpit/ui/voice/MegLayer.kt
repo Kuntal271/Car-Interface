@@ -44,17 +44,23 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * Takes the flow, not its value: the layer collects it itself, so a partial transcript (several a second while she listens)
  * recomposes this layer only, not the whole app shell that hosts it.
+ *
+ * [turnShown]: the next turn stands in the middle of the status bar, where her light line goes. Then the line is only spoken.
  */
 @Composable
-fun MegLayer(state: StateFlow<MegUi>, onDismiss: () -> Unit, modifier: Modifier = Modifier, onPick: (Int) -> Unit = {}) {
+fun MegLayer(state: StateFlow<MegUi>, onDismiss: () -> Unit, modifier: Modifier = Modifier, turnShown: Boolean = false, onPick: (Int) -> Unit = {}) {
     val ui by state.collectAsStateWithLifecycle()
     if (!ui.visible) return
-    (ui as? MegUi.Speaking)?.takeIf { it.light }?.let { return Hello(it.says, modifier) }
+    val light = (ui as? MegUi.Speaking)?.takeIf { it.light }
+    if (light != null) {
+        if (!turnShown) Hello(light.says, modifier)
+        return
+    }
     val alert = (ui as? MegUi.Speaking)?.alert
     Box(modifier.fillMaxSize()) { MegContent(ui, alert, onDismiss, onPick) }
 }
 
-/** Her hello of the day, in the free middle of the status bar: under it is nothing to tap, and it lets every touch through. */
+/** Her hello of the day, in the middle of the status bar while no turn stands there: under it is nothing to tap, and it lets every touch through. */
 @Composable
 private fun Hello(says: String, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
@@ -118,10 +124,15 @@ private fun MegContent(ui: MegUi, alert: String?, onDismiss: () -> Unit, onPick:
 @Composable
 private fun Quote(heard: String) { if (heard.isNotBlank()) Txt("“$heard”", 20, 24, LocalPalette.current.dim) }
 
-/** The answer cards she offers ("first", "second"), as on the Nav2Choose and Call boards. */
+/**
+ * The answer cards she offers ("first", "second"), as on the Nav2Choose and Call boards. Three share the width that two have, so their words
+ * are smaller, in the plain face, and may take a few lines: on one line at full size most ended in "…" and three stops looked the same.
+ */
 @Composable
 private fun Choices(options: List<Option>, onPick: (Int) -> Unit) {
     val p = LocalPalette.current
+    val many = options.size > 2
+    val size = if (many) 28 else 40
     Row(Modifier.at(24, 400).width(1120.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         options.forEachIndexed { i, o ->
             Row(
@@ -134,8 +145,8 @@ private fun Choices(options: List<Option>, onPick: (Int) -> Unit) {
                     Txt("${i + 1}", 38, 44, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Txt(o.title, 40, 44, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold)
-                    Txt(o.detail, 22, 28, p.dim)
+                    Txt(o.title, size, size + 4, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, maxLines = if (many) 3 else 1)
+                    if (o.detail.isNotBlank()) Txt(o.detail, 22, 28, p.dim, maxLines = if (many) 2 else 1)
                 }
             }
         }

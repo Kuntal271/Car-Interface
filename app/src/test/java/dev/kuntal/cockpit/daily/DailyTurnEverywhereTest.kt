@@ -1,6 +1,9 @@
 package dev.kuntal.cockpit.daily
 
 import dev.kuntal.cockpit.monkey.MonkeyHarness
+import dev.kuntal.cockpit.voice.android.Meg
+import dev.kuntal.cockpit.voice.core.MegUi
+import dev.kuntal.cockpit.voice.core.Mood
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,4 +35,25 @@ class DailyTurnEverywhereTest : DriveWeekRig() {
         assertFalse(d.texts().any { it.startsWith("Turn ") })
     }
 
+    /** A passing word of Meg's ("didn't start") was a solid pill over the turn's arrow and distance, for as long as she spoke. */
+    @Test fun herPassingWordNeverCoversTheTurn() {
+        gpsOn()
+        val d = drive("Split")
+        d.tap("Drive", inDock = true)
+        say(d)
+        assertTrue("no route: the line shows: ${d.texts()}", d.waitFor { d.has(LATE) })
+        Meg.get(app).cancel(); d.settle(1_000)
+        d.tap("Maps", inDock = true)
+        fix(40f); startGuiding(); fix(40f); d.settle(1_000)
+        d.tap("Drive", inDock = true)
+        assertTrue("on Drive, the turn: ${d.texts()}", d.waitFor { fix(40f); d.has("Turn left onto 100 Feet Road") })
+        say(d)
+        assertTrue("she is saying it", (Meg.get(app).ui.value as? MegUi.Speaking)?.light == true)
+        assertTrue("the turn stays: ${d.texts()}", d.has("Turn left onto 100 Feet Road"))
+        assertFalse("and nothing over it: ${d.texts()}", d.has(LATE))
+    }
+
+    private fun say(d: HomeDriver) { Meg.get(app).announce("Music", LATE, Mood.Warm, light = true); d.settle(100) }
+
+    private companion object { const val LATE = "YouTube Music didn't start. Say it again, or open it" }
 }

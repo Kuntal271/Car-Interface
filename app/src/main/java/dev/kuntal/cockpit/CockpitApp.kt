@@ -775,7 +775,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     onExpire = ::dropFrontOffer,
                 )
                 // collects inside: a partial transcript recomposes only the layer. Not while her panel is up (a pop-up over Cockpit)
-                if (!panelUp) MegLayer(meg.ui, onDismiss = { meg.cancel() }, onPick = meg::pick)
+                val turnUp by remember(turn) { derivedStateOf { turn.value != null } }        // not the turn itself: its distance ticks
+                if (!panelUp) MegLayer(meg.ui, onDismiss = { meg.cancel() }, turnShown = chrome && turnUp, onPick = meg::pick)
                 SafetyLayer(overlay)                                   // a door open while moving shows over Meg too
                 if (DebugHooks.perf || settings.perfOverlay) PerfOverlay()
                 // Notices go through the overlay queue: their own lane, clear of the banners, cards, Meg and the quick panel's sliders.
