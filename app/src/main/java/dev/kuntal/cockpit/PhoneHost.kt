@@ -84,8 +84,7 @@ internal class PhoneHost(
             if (openAppDetails(ctx)) notice(page)
             return
         }
-        ReadyAccess.markAsked(ctx, missing)
-        ask(missing) { if (missing.all { ReadyAccess.granted(ctx, it) }) then() }
+        if (ReadyAccess.markAsked(ctx, missing)) ask(missing) { if (missing.all { ReadyAccess.granted(ctx, it) }) then() }
     }
 
     private companion object {

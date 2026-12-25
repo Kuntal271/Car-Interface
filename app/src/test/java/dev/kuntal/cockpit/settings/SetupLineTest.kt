@@ -12,6 +12,7 @@ import dev.kuntal.cockpit.monkey.MonkeyHarness
 import dev.kuntal.cockpit.testing.ComposeMain
 import dev.kuntal.cockpit.testing.FreshMeg
 import dev.kuntal.cockpit.testing.FreshViewModels
+import dev.kuntal.cockpit.testing.answerNo
 import dev.kuntal.cockpit.ui.shell.InstalledApps
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -147,6 +148,9 @@ class SetupLineTest {
                 tapNode("Allow", row = item.title)
                 val asked = shadowOf(m!!.activity).lastRequestedPermission
                 assertTrue("$tag: ${item.title} asks Android", asked !== before && asked.requestedPermissions.isNotEmpty())
+                // Android takes one question at a time: this one is answered no before the next
+                m!!.activity.answerNo()
+                m!!.idle(MonkeyHarness.SETTLE_MS)
             }
             for (item in listOf(ReadyItem.Overlay, ReadyItem.Internet)) {
                 while (shadowOf(app).nextStartedActivity != null) Unit

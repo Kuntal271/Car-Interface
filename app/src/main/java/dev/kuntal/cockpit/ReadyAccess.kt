@@ -19,6 +19,7 @@ import dev.kuntal.cockpit.source.MediaListener
 import dev.kuntal.cockpit.ui.shell.FrontAccess
 import dev.kuntal.cockpit.voice.android.WakeWord
 import java.io.File
+import java.lang.ref.WeakReference
 
 /**
  * What Android says about each "Ready to drive" item (backlog 20), read afresh at each call: the page calls [states] when it opens and
@@ -71,23 +72,32 @@ object ReadyAccess {
         else -> ReadyState.Missing
     }
 
-    /** Android no longer shows [perm]'s dialog: asked before, and it would not explain it again. */
+    /**
+     * Android no longer shows [perm]'s dialog: asked before, and it would not explain it again. Not while its question is still on its
+     * way: before the first "no" that reads the same.
+     */
     fun refused(ctx: Context, perm: String): Boolean {
         val activity = ctx.activity() ?: return false
+        if (perm in asking && Question.out(activity)) return false
         return !granted(ctx, perm) && ReadyRows.refusedForGood(asked(ctx, perm), activity.shouldShowRequestPermissionRationale(perm))
     }
 
     private fun asked(ctx: Context, perm: String) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(perm, false)
 
-    /** The question now on its way to the screen: each permission's rationale before it, and when it was asked. */
+    /** The question now on its way to the screen: each permission's rationale before it. */
     private var asking: Map<String, Boolean> = emptyMap()
-    private var askedAt = 0L
 
-    /** [perms] are asked for now: call it just before Android's question, and [answered] with its result. */
-    fun markAsked(ctx: Context, perms: List<String>) {
-        asking = perms.associateWith { ctx.activity()?.shouldShowRequestPermissionRationale(it) == true }
-        askedAt = SystemClock.elapsedRealtime()
+    /**
+     * [perms] are asked for now: call it just before Android's question, and [answered] with its result. False when a question is
+     * still on its way (a second tap): then do not ask, Android would drop it and only the first one's answer counts.
+     */
+    fun markAsked(ctx: Context, perms: List<String>): Boolean {
+        val activity = ctx.activity()
+        if (asking.isNotEmpty() && Question.out(activity)) return false
+        asking = perms.associateWith { activity?.shouldShowRequestPermissionRationale(it) == true }
+        Question.asked(activity)
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply { perms.forEach { putBoolean(it, true) } }.apply()
+        return true
     }
 
     /**
@@ -97,7 +107,7 @@ object ReadyAccess {
      * question is still on the screen and its answer is the one that counts.
      */
     fun answered(ctx: Context, cancelled: Boolean): Boolean {
-        val took = SystemClock.elapsedRealtime() - askedAt
+        val took = Question.sinceMs()
         if (cancelled && !ReadyRows.wasSeen(took)) return false
         val (allowed, not) = asking.entries.partition { granted(ctx, it.key) }
         val closed = not.filter { (perm, before) ->
@@ -111,6 +121,16 @@ object ReadyAccess {
     /** The permissions to ask for [item] now: those this build declares and Android has not granted. */
     fun toAsk(ctx: Context, item: ReadyItem): List<String> =
         PERMS[item].orEmpty().filter { declared(ctx, it) && (!granted(ctx, it) || item == ReadyItem.Location) }
+}
+
+/** When Android was last asked, and over which activity: only there can its question still be on its way. */
+private object Question {
+    private var at = 0L
+    private var over = WeakReference<Activity>(null)
+
+    fun asked(activity: Activity?) { at = SystemClock.elapsedRealtime(); over = WeakReference(activity) }
+    fun sinceMs(): Long = SystemClock.elapsedRealtime() - at
+    fun out(activity: Activity?): Boolean = activity != null && over.get() === activity && ReadyRows.onItsWay(sinceMs())
 }
 
 /** The permissions this build asks for in its manifest: one it does not declare can never be granted here. */

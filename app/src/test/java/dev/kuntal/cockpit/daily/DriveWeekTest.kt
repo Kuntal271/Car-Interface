@@ -217,6 +217,22 @@ class DriveWeekTest : DriveWeekRig() {
         assertFalse("not sent to Android's settings", settings)
     }
 
+    /** The first question ever takes a while to show on a slow unit, and the driver taps again: nothing may open over it. */
+    @Test fun aSecondTapBeforeTheLocationQuestionShowsOpensNothing() {
+        lite()
+        shadowOf(app).denyPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        val d = drive("Home")
+        assertTrue("${d.texts()}", d.waitFor { d.has("Tap to allow location") })
+        d.tap("Tap to allow location")
+        val ask = checkNotNull(shadowOf(d.m.activity).lastRequestedPermission)
+        shadowOf(app).clearNextStartedActivities()
+        d.tap("Tap to allow location")
+        val settings = generateSequence { shadowOf(app).nextStartedActivity }.any { it.action == android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS }
+        assertFalse("Android's settings over its own question", settings)
+        assertTrue("one question is enough", shadowOf(d.m.activity).lastRequestedPermission === ask)
+        assertFalse("${d.texts()}", d.texts().any { "won't ask again" in it })
+    }
+
     @Test fun theLiteSplashPromisesNoVehicleServices() {
         lite()
         val d = drive("Boot")

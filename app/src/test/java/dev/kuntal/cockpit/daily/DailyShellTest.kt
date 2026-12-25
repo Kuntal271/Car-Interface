@@ -11,6 +11,7 @@ import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.ThemeId
 import dev.kuntal.cockpit.monkey.MonkeyHarness
+import dev.kuntal.cockpit.testing.answerNo
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.ui.screens.ThemeChoices
 import org.junit.After
@@ -447,7 +448,7 @@ class DailyShellTest {
             assertTrue(fine in asked.requestedPermissions)
             // Android explains the permission after the first no, and no more after the second (Robolectric never says so by itself)
             for (perm in listOf(fine, coarse)) shadowOf(app.packageManager).setShouldShowRequestPermissionRationale(perm, n == 0)
-            r.m.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, IntArray(asked.requestedPermissions.size) { -1 })
+            r.m.activity.answerNo()
             r.m.pauseResume(); r.m.idle(DailyRig.SETTLE)          // the dialog closes: the screen resumes
             assertTrue("answered no: an honest state, it still asks", r.shows("Allow location"))
         }

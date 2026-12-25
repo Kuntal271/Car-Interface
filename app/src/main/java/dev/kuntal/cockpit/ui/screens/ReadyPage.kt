@@ -82,7 +82,7 @@ private fun fix(ctx: Context, r: ReadyRow, meg: MegHooks?, reread: () -> Unit, a
     val forGood = r.state == ReadyState.Refused || perms.any { ReadyAccess.refused(ctx, it) }
     when {
         r.fix == ReadyFix.AppPage || (r.fix == ReadyFix.Ask && forGood) -> open(ctx, listOf(ReadySystem.appPage(ctx)))
-        r.fix == ReadyFix.Ask && perms.isNotEmpty() -> { ReadyAccess.markAsked(ctx, perms); ask(perms) }
+        r.fix == ReadyFix.Ask && perms.isNotEmpty() -> if (ReadyAccess.markAsked(ctx, perms)) ask(perms)
         r.fix == ReadyFix.Retry -> { meg?.retryWake?.invoke(); reread() }
         else -> open(ctx, ReadySystem.pages(ctx, r.item))
     }

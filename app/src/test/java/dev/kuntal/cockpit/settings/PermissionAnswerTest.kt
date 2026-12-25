@@ -70,6 +70,17 @@ class PermissionAnswerTest {
         assertTrue(ReadyAccess.refused(a, mic))
     }
 
+    /** The first question ever, on a slow unit: until it shows, a tap neither asks twice nor reads as refused for good. */
+    @Test fun aQuestionOnItsWayIsNoRefusal() {
+        assertTrue(ReadyAccess.markAsked(a, listOf(mic)))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
+        assertFalse(ReadyAccess.refused(a, mic))
+        assertEquals(ReadyState.Missing, ReadyAccess.states(a, null)[ReadyItem.Mic])
+        assertFalse("Android would drop the second question", ReadyAccess.markAsked(a, listOf(mic)))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertTrue("its answer got lost: the button works again", ReadyAccess.markAsked(a, listOf(mic)))
+    }
+
     @Test fun allowedOnceAndTakenBackByAndroidItIsAskedAgain() {
         ReadyAccess.markAsked(a, listOf(mic)); shadowOf(app).grantPermissions(mic); ReadyAccess.answered(a, cancelled = false)
         shadowOf(app).denyPermissions(mic)
@@ -85,7 +96,7 @@ class PermissionAnswerTest {
             assertEquals(ReadyRows.homeLine(ReadyRows.all(ReadyAccess.states(a, null))), ReadyRows.homeLine(ReadyRows.all(two)))
         }
         line()
-        ReadyAccess.markAsked(a, listOf(mic, fine)); line()                                   // refused for good
+        ReadyAccess.markAsked(a, listOf(mic, fine)); ReadyAccess.answered(a, cancelled = false); line()      // refused for good
         shadowOf(app).grantPermissions(coarse); line()                                       // approximate
         shadowOf(app).grantPermissions(mic, fine); line()
         shadowOf(app.getSystemService(android.location.LocationManager::class.java)).setLocationEnabled(false); line()

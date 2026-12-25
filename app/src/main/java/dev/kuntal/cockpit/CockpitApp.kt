@@ -302,8 +302,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         // after two refusals Android stops asking: Settings is the only way back
         if (ReadyAccess.refused(ctx, android.Manifest.permission.ACCESS_FINE_LOCATION)) { OpenMaps.appSettings(ctx); return }
         val perms = listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
-        ReadyAccess.markAsked(ctx, perms)
-        askLocation.launch(perms.toTypedArray())
+        if (ReadyAccess.markAsked(ctx, perms)) askLocation.launch(perms.toTypedArray())
     }
     // Built on the first visit to the split screen, not at start-up: OpenMaps starts the map engine, the router and the GPS feed. They
     // are the process's (one engine, one feed, whatever happens to the activity), so navigation carries on behind other apps.

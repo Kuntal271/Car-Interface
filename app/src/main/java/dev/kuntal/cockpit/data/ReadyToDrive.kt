@@ -67,6 +67,14 @@ object ReadyRows {
     /** Quicker than this, nobody saw a question. */
     private const val NO_QUESTION_MS = 600L
 
+    /**
+     * Android's question, asked [sinceMs] ago and not answered yet, may still be on its way: a slow unit takes a while to show it and
+     * Cockpit gets the taps until then. Not for ever: an answer that got lost must not leave the button dead.
+     */
+    fun onItsWay(sinceMs: Long): Boolean = sinceMs in 0 until ON_ITS_WAY_MS
+
+    private const val ON_ITS_WAY_MS = 5_000L
+
     fun row(item: ReadyItem, state: ReadyState): ReadyRow {
         val line = when (state) {
             ReadyState.Ok -> OK_LINE[item].orEmpty()
