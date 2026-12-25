@@ -135,6 +135,8 @@ sealed interface Outcome {
     data class Ask(
         val says: String, val hint: String, val question: Question,
         val before: List<Effect> = emptyList(), val after: List<MegCommand> = emptyList(), val nav: NavSession? = null,
+        /** The question alone, without what the earlier parts' replies put in front of it: said when one of those parts failed. */
+        val asks: String = says,
     ) : Outcome
     data class Say(val says: String) : Outcome
     /**

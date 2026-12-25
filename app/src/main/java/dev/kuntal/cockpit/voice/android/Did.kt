@@ -51,6 +51,9 @@ class Carried(private val results: List<Pair<Effect, Did>>) {
 /** [this], then [more]: two sentences of one reply, either of which may be empty. */
 internal fun String.then(more: String): String = listOf(this, more).filter { it.isNotBlank() }.joinToString(" ")
 
+/** Carries out [all], each one even after another failed; those in [kept] were already, off the main thread ([keep]). */
+internal fun MegEffects.carry(all: List<Effect>, r: Replies, kept: Map<Effect, Did>) = Carried(all.map { it to (kept[it] ?: act(it, r)) })
+
 /** Carries out one effect; the line it has, whether it worked or not (null: the planned reply stands). */
 internal fun MegEffects.run(e: Effect, r: Replies): String? = act(e, r).line
 

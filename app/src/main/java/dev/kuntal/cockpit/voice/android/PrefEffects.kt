@@ -3,6 +3,7 @@ package dev.kuntal.cockpit.voice.android
 import android.content.Context
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.voice.core.Effect
+import dev.kuntal.cockpit.voice.core.Outcome
 import dev.kuntal.cockpit.voice.core.PrefReplies
 import dev.kuntal.cockpit.voice.core.ReminderReplies
 import dev.kuntal.cockpit.voice.core.PrefTable
@@ -41,3 +42,14 @@ class PrefEffects(private val ctx: Context) {
         return if (spec.read(store.flow.value) == expected) null else PrefReplies(r.lang).didNotStick()
     }
 }
+
+/** The effects of [this] that are on disk before she says so ([ReminderBook]): never carried out on the main thread. */
+internal val Outcome.waitsForDisk: List<Effect>
+    get() = when (this) {
+        is Outcome.Done -> effects
+        is Outcome.Ask -> before
+        else -> emptyList()
+    }.filter { it is Effect.Remind || it is Effect.Unremind }
+
+/** Carries [all] out, off the main thread, and tells what came of each. */
+internal fun PrefEffects.keep(all: List<Effect>, r: Replies): Map<Effect, Did> = all.associateWith { Did.orWhy(run(it, r)) }

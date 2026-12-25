@@ -50,6 +50,8 @@ class ScreenParts(
 class MegScreen(private val main: Handler, private val parts: ScreenParts, private val brain: () -> Brain, private val turn: Turn) {
     /** What screen control needs from Meg's turns ([MegController]). Main thread. */
     interface Turn {
+        /** The turn counter now: a look that ends after it moved on is told to nobody. */
+        val now: Int
         val host: MegHost?
         val online: Boolean
         /** Her chat is on and has a key. */
@@ -118,14 +120,22 @@ class MegScreen(private val main: Handler, private val parts: ScreenParts, priva
             if (turn.canChat) turn.chat(heard, lang) else turn.finish(heard, ScreenTalk.says(ScreenEnd(why, heard), lang), lang)
             return
         }
+        val t = turn.now
+        fun tell(seen: String?, why: ScreenWhy) {
+            if (t != turn.now) return
+            val happened = seen?.let { "The screen shows:\n$it\nAnswer the driver from it; read out only what they asked for." }
+                ?: ScreenTalk.happened(ScreenEnd(why, heard))
+            turn.retell(talk, happened, ScreenTalk.says(ScreenEnd(if (seen == null) why else ScreenWhy.UNREACHABLE, heard), lang), heard, lang)
+        }
         val cockpit = turn.host?.takeIf { it.inFront }?.cockpitScreen
-        parts.runner.execute {
-            val seen = cockpit?.let { "Cockpit's own screen is in front: $it" } ?: parts.text()
-            val why = if (parts.hands()?.ready == true && parts.prefs().on) ScreenWhy.BLOCKED else ScreenWhy.OFF
-            main.post {
-                val happened = seen?.let { "The screen shows:\n$it\nAnswer the driver from it; read out only what they asked for." }
-                    ?: ScreenTalk.happened(ScreenEnd(why, heard))
-                turn.retell(talk, happened, ScreenTalk.says(ScreenEnd(if (seen == null) why else ScreenWhy.UNREACHABLE, heard), lang), heard, lang)
+        when {
+            cockpit != null -> tell("Cockpit's own screen is in front: $cockpit", ScreenWhy.OFF)
+            // the run has the thread, for minutes maybe: said now, not looked at when the question is long over
+            running -> turn.finish(heard, busy(lang), lang)
+            else -> parts.runner.execute {
+                val seen = parts.text()
+                val why = if (parts.hands()?.ready == true && parts.prefs().on) ScreenWhy.BLOCKED else ScreenWhy.OFF
+                main.post { tell(seen, why) }
             }
         }
     }
@@ -150,7 +160,7 @@ class MegScreen(private val main: Handler, private val parts: ScreenParts, priva
     /** Why a run cannot start now, as she says it; null when it can. */
     private fun refusal(hands: ScreenHands?, step: StepBrain?, task: String, lang: Lang): String? {
         val why = when {
-            running -> return if (lang == Lang.En) "I'm still on the last one. Say stop first." else "Pichla kaam chal raha hai. Pehle stop bolo."
+            running -> return busy(lang)
             hands == null || !hands.ready || !parts.prefs().on -> ScreenWhy.OFF
             !hasKey() || step == null -> ScreenWhy.NO_KEY
             !turn.online -> ScreenWhy.UNREACHABLE
@@ -207,6 +217,10 @@ class MegScreen(private val main: Handler, private val parts: ScreenParts, priva
     }
 }
 
+/** A run is going, and there is one pair of hands. */
+private fun busy(lang: Lang) =
+    if (lang == Lang.En) "I'm still on the last one. Say stop first." else "Pichla kaam chal raha hai. Pehle stop bolo."
+
 /**
  * Screen control wired into Meg's turns: [MegController] gives its life, chat, host and the ways she asks and speaks up, and gets a
  * [MegScreen]. Kept out of the controller so it stays one screen of code.
@@ -231,6 +245,7 @@ fun MegTurnLife.screen(
         appName = { pkg -> dev.kuntal.cockpit.ui.shell.InstalledApps.label(ctx, pkg) ?: pkg },
     )
     return MegScreen(main, p, { life.brain }, object : MegScreen.Turn {
+        override val now get() = life.turn
         override val host get() = host()
         override val online get() = online()
         override val canChat get() = life.settings.flow.value.megChat && life.brain.hasKey

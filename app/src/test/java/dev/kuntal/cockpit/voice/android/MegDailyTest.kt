@@ -1379,6 +1379,91 @@ class MegDailyTest {
         assertTrue(mouth.said.toString(), mouth.said.any { "didn't go through" in it })
     }
 
+    // ---- a request in several parts that ends in a question, and a command given while the map still looks ----
+
+    private fun twoRahuls() { PhoneBook.rows = PhoneBook.rows + PhoneBook.Row(4, "Rahul Verma", "+91 97400 44444", Phone.TYPE_MOBILE) }
+
+    /** The map answers while she asks "Which Rahul?": the answer's own reply is said, not "Looking up Airport" once more. */
+    @Test fun aRouteFoundDuringHerQuestionDoesNotHoldTheAnswersReply() {
+        twoRahuls(); h.map!!.finds = null
+        val q = say("take me to the airport and call rahul")
+        assertTrue(q, "2 people called Rahul" in q)
+        h.map!!.unanswered!!(true); idle()
+        done()
+        assertEquals("Calling Rahul Verma, mobile.", answer("the second one"))
+        idle(MegController.MAP_WAIT_MS + 1)
+        assertFalse("${mouth.said}", mouth.said.any { "ooking up" in it })
+        assertFalse("${h.map!!.did}", "abandon" in h.map!!.did)
+    }
+
+    /** The song of the first part is looked at behind the question, and does not take the answer's turn over. */
+    @Test fun aSongAskedForBeforeAQuestionIsFollowedBehindIt() {
+        twoRahuls(); h.takesSearch = true; music(false)
+        say("play kesariya and call rahul"); done()
+        assertEquals("Calling Rahul Verma, mobile.", answer("the second one"))
+        over(); idle(20_000)
+        assertTrue("${mouth.said}", mouth.said.any { it.startsWith("Kesariya hasn't started yet.") })
+    }
+
+    @Test fun aFirstPartThatFailedIsSaidBeforeTheQuestion() {
+        twoRahuls(); h.player = false
+        val q = say("pause the music and call rahul")
+        assertTrue(q, q.startsWith("Nothing's playing that I can control.") && "2 people called Rahul" in q)
+        assertFalse(q, "Paused" in q)
+    }
+
+    /** "Play music" beside a route, and nothing plays: that is not the next command's business. */
+    @Test fun aPlayThatDidNotTakeDoesNotOpenYouTubeMusicOverTheNextCommand() {
+        music(false)
+        say("take me home and play music"); over()
+        assertEquals("Opening Settings.", say("open settings"))
+        idle(6_000)
+        assertFalse("${mouth.said}", mouth.said.any { "Nothing started" in it })
+        assertTrue("$started", started.none { it.`package` == TaskSpecs.YOUTUBE_MUSIC || it.component?.packageName == TaskSpecs.YOUTUBE_MUSIC })
+    }
+
+    @Test fun aPlayBeforeAQuestionNobodyAnsweredIsOverWithIt() {
+        twoRahuls(); music(false)
+        say("play music and call rahul"); meg.cancel(); idle()
+        assertEquals("Opening Settings.", say("open settings"))
+        idle(6_000)
+        assertFalse("${mouth.said}", mouth.said.any { "Nothing started" in it })
+    }
+
+    private fun lookingUp(words: String) { h.map!!.finds = null; meg.begin(); ears.hear(words); settle { h.map!!.unanswered != null } }
+
+    /** Another command while the map still looks: its reply comes at once, and the route is told when it is there. */
+    @Test fun aCommandDuringALookUpNeitherWaitsForItNorEndsIt() {
+        lookingUp("take me to the airport"); idle(2_000)
+        assertEquals("Volume 12.", say("volume 12")); over()
+        assertEquals(MegUi.Idle, ui)
+        assertFalse("${h.map!!.did}", "abandon" in h.map!!.did)
+        h.map!!.unanswered!!(true); idle()
+        assertEquals("The route to Airport is ready. Starting navigation.", mouth.said.last())
+    }
+
+    @Test fun aRouteFoundDuringTheNextCommandIsToldAfterItsReply() {
+        lookingUp("take me to the airport"); idle(2_000)
+        meg.begin(); h.map!!.unanswered!!(true); idle()
+        assertEquals("Volume 12.", answer("volume 12"))
+        done()
+        assertEquals("The route to Airport is ready. Starting navigation.", mouth.said.last())
+    }
+
+    @Test fun aListenThatHeardNothingLeavesTheLookUpGoing() {
+        lookingUp("take me to the airport"); idle(2_000)
+        meg.begin(byVoice = true); ears.fail(android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT); idle(1_000)
+        assertFalse("${h.map!!.did}", "abandon" in h.map!!.did)
+    }
+
+    @Test fun cancelSaidDuringALookUpEndsIt() {
+        lookingUp("take me to the airport"); idle(2_000)
+        meg.begin(); ears.hear("cancel"); idle()
+        assertTrue("${h.map!!.did}", "abandon" in h.map!!.did)
+        h.map!!.unanswered!!(false); idle(1_000)
+        assertTrue("cancelled, yet Google Maps opened", toGoogle.isEmpty())
+    }
+
     private companion object {
         const val WAIT_MS = 5_000L
         const val POLL_MS = 10L

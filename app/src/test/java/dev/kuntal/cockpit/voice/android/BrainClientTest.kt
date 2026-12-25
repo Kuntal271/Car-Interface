@@ -100,6 +100,28 @@ class BrainClientTest {
         CloudCredit.back()
     }
 
+    /** The turn's 20 s ran out before the request itself failed: as dead a line as one that did fail. */
+    @Test fun aTurnOutOfTimeWithNothingHeardLetsTheLineRest() {
+        next = { brain.gaveUp(); Answer(fails = IOException("closed")) }
+        assertEquals(BrainAnswer.Unreachable, ask())
+        next = { Answer(text = streamed) }
+        assertEquals("at once, with no request", BrainAnswer.Unreachable, ask())
+        assertEquals(1, tries)
+        clock += BrainClient.REST_MS
+        assertTrue(ask() is BrainAnswer.Said)
+    }
+
+    @Test fun aTurnOutOfTimeOnALineThatAnsweredLeavesNoRest() {
+        next = { Answer(text = streamed) }
+        assertTrue(ask() is BrainAnswer.Said)
+        brain.gaveUp()                                             // the second round, or nothing at all, was out
+        assertTrue(ask() is BrainAnswer.Said)
+        val heard = brain.ask(BrainFacts(time = "Monday"), "tell me a story", 0L) { brain.gaveUp() }
+        assertTrue("$heard", heard is BrainAnswer.Said)
+        assertTrue("a sentence had come: alive", ask() is BrainAnswer.Said)
+        assertEquals(4, tries)
+    }
+
     @Test fun aTurnCutOffByTheDriverLeavesNoRest() {
         next = { brain.cancel(); Answer(fails = IOException("closed")) }
         assertEquals(BrainAnswer.Unreachable, ask())

@@ -93,6 +93,8 @@ class MegTurnTest {
         override fun report(first: BrainAnswer.Said, happened: String): BrainReply? { this.happened += happened; return retold(happened) }
         override fun remember(said: String, meg: String, nowMs: Long) { remembered += said to meg }
         override fun cancel() { cancels++ }
+        var gaveUps = 0
+        override fun gaveUp() { gaveUps++; cancel() }
     }
 
     private class Host : MegHost {
@@ -303,6 +305,7 @@ class MegTurnTest {
         assertTrue(ui is MegUi.Working)
         idle(TurnDeadline.WORK_MS + 1)
         assertTrue(ui is MegUi.Speaking)
+        assertEquals("her chat is told nobody chose it, so a dead line rests", 1, brain.gaveUps)
         brain.gate!!.countDown()
         mouth.finish(); idle(MegController.LINGER_MS + 1)
         assertEquals(MegUi.Idle, ui)

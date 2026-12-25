@@ -20,6 +20,7 @@ import org.json.JSONException
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Meg's chat through OpenRouter ([MegHarness] holds the prompt, [BrainWire] the request), with the key from [ApiKeys]. Keeps the
@@ -37,6 +38,8 @@ class BrainClient(
     @Volatile private var cancels = 0
     /** Until then the line is taken for dead ([REST_MS]): the network says it is there, but the last request got no answer at all. */
     @Volatile private var restUntil = Long.MIN_VALUE
+    /** The first round now out with nothing heard back yet; null when none is, or once the line has shown it is alive. */
+    private val silent = AtomicReference<Any?>(null)
 
     /** The key comes from the build ([ApiKeys]): nothing is typed or pasted on the phone. */
     override val hasKey: Boolean get() = key() != null
@@ -61,33 +64,33 @@ class BrainClient(
         val sent = MegHarness.messages(facts, past.at(nowMs), said)
         val g = cancels
         val read = BrainStreamRead(early)
+        val mine = Any()
+        silent.set(mine)
         val r = try {
-            BrainWire.postStream(k, BrainWire.body(sent, stream = true), CONNECT_MS, READ_MS, { inFlight = it }, url, read::data)
+            BrainWire.postStream(k, BrainWire.body(sent, stream = true), CONNECT_MS, READ_MS, { inFlight = it }, url) {
+                silent.compareAndSet(mine, null)
+                read.data(it)
+            }
         } catch (_: IOException) {
             null
+        } finally {
+            silent.compareAndSet(mine, null)
         }
         if (g == cancels) restUntil = if (r == null) now() + REST_MS else Long.MIN_VALUE
         val turn = if (r?.status == HttpURLConnection.HTTP_OK) read.whole() else null
         return when {
-            r?.status in REFUSED -> refused(r)
+            r?.status in REFUSED -> refused(r, now())
             turn != null -> BrainAnswer.Said(turn, sent, read.hold.spoken)
             g != cancels || read.spoke || r == null -> BrainAnswer.Unreachable
             else -> answer(call(k, BrainWire.body(sent), READ_MS), sent)            // nothing said yet: once more, whole
         }
     }
 
-    /** Turned down: an empty account, which her voice and hearing are told of too, or the key itself. */
-    private fun refused(r: BrainWire.Reply?): BrainAnswer {
-        if (r == null || CloudAnswer.reason(r.status, r.error) != CloudAnswer.NO_CREDIT) return BrainAnswer.KeyRefused
-        CloudCredit.out(now())
-        return BrainAnswer.NoCredit
-    }
-
     /** No network, or the last request got no answer a moment ago. */
     private fun resting() = !online() || now() < restUntil
 
     private fun answer(r: BrainWire.Reply?, sent: List<BrainMessage>): BrainAnswer {
-        if (r?.status in REFUSED) return refused(r)
+        if (r?.status in REFUSED) return refused(r, now())
         val body = r?.body ?: return BrainAnswer.Unreachable
         val turn = runCatching { BrainWire.parse(body) }.getOrNull()
         return if (turn == null) BrainAnswer.Empty else BrainAnswer.Said(turn, sent)
@@ -119,9 +122,16 @@ class BrainClient(
     /** Cuts off the request in flight, if any. Any thread; the socket is closed off the caller's thread. */
     override fun cancel() {
         cancels++
+        silent.set(null)
         val c = inFlight ?: return
         inFlight = null
         Thread({ runCatching { c.disconnect() } }, "meg-brain-cancel").start()
+    }
+
+    /** Out of time with not a byte back: the line is dead, as after a request that failed by itself, and rests ([REST_MS]). */
+    override fun gaveUp() {
+        if (silent.get() != null) restUntil = now() + REST_MS
+        cancel()
     }
 
     private fun call(key: String, body: String, readMs: Int): BrainWire.Reply? = try {
@@ -152,6 +162,13 @@ class BrainClient(
             }.getOrDefault(true)
         }
     }
+}
+
+/** Turned down at [nowMs]: an empty account, which her voice and hearing are told of too, or the key itself. */
+private fun refused(r: BrainWire.Reply?, nowMs: Long): BrainAnswer {
+    if (r == null || CloudAnswer.reason(r.status, r.error) != CloudAnswer.NO_CREDIT) return BrainAnswer.KeyRefused
+    CloudCredit.out(nowMs)
+    return BrainAnswer.NoCredit
 }
 
 /** The last few exchanges, forgotten after a pause. Any thread. */
