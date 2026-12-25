@@ -10,6 +10,12 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +34,7 @@ import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.displayFont
 import dev.kuntal.cockpit.ui.theme.fitted
 import dev.kuntal.cockpit.ui.theme.rememberDrawing
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -65,17 +72,8 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
                 return Offset(c.x + r * sin(a).toFloat(), c.y - r * cos(a).toFloat())
             }
             val noPad = PlatformTextStyle(includeFontPadding = false)
-            val numStyle = TextStyle(fontFamily = face, fontWeight = FontWeight.SemiBold, fontSize = (40f * s).toSp(), platformStyle = noPad)
             val steps = (top / 500f).roundToInt()
-            val numerals = (0..steps step 2).map { k ->
-                val a = -135f + k * 500f / top * 270f
-                val layout = measurer.measure(
-                    (k / 2).toString(),
-                    numStyle.copy(color = if (k * 500f >= redLine) p.warn else p.text),
-                )
-                val t = pol(r1 - 62f * s, a)
-                Triple(layout, t.x - layout.size.width / 2f, t.y + 13f * s - layout.firstBaseline)
-            }
+            val numerals = numerals(measurer, face, top, redLine, p.text, p.warn)
             val caption = measurer.measure(
                 "rpm \u00D7 1000",
                 TextStyle(fontFamily = CockpitFonts.Sans, fontWeight = FontWeight.Medium, fontSize = (24f * s).toSp(), color = p.dim, platformStyle = noPad),
@@ -98,7 +96,7 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
                         strokeWidth = (if (major) 5f else 2.5f) * s,
                     )
                 }
-                for ((layout, x, y) in numerals) drawText(layout, topLeft = Offset(x, y))
+                for (n in numerals) drawText(n.layout, topLeft = n.at)
                 drawText(caption, topLeft = Offset(c.x - caption.size.width / 2f, 642f * s - caption.firstBaseline))
             }
         },
@@ -107,18 +105,25 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
 
 /** The lit arc and the needle; [rpm] is read in the draw phase, so a new value redraws only the layer this sits in. */
 @Composable
-fun TachArc(rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, redRpm: Float = Float.NaN) {
+fun TachArc(
+    rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, redRpm: Float = Float.NaN,
+    numerals: Boolean = false,                  // the face under it carries numerals: the one under the needle is drawn again on top
+) {
     val p = LocalPalette.current
     val top = safeMax(maxRpm)
     val redFrac = if (redRpm.isNaN()) 1f else safeRed(redRpm, top) / top
     val staffLen = p.skin?.art?.gauge?.needleLen ?: 0f
     val staff = p.skin?.art?.gauge?.needle?.let { rememberDrawing(it) }
+    val measurer = rememberTextMeasurer()
+    val face = displayFont()
     Box(
         modifier.drawWithCache {
             val s = size.width / 700f
             val c = Offset(350f * s, 350f * s)
             val rm = BAND_R * s; val sw = BAND_W * s
             val tl = Offset(c.x - rm, c.y - rm); val sz = Size(2 * rm, 2 * rm)
+            val shown = if (numerals) numerals(measurer, face, top, redFrac * top, p.text, p.warn) else emptyList()
+            val halo = Stroke(HALO * s, join = StrokeJoin.Round)
             onDrawBehind {
                 val raw = rpm.value / top
                 val v = if (raw.isNaN()) 0f else raw.coerceIn(0f, 1f)       // a NaN reading parks the needle instead of a NaN transform
@@ -132,6 +137,11 @@ fun TachArc(rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRp
                         val at = IntOffset((c.x - w / 2).toInt(), (c.y - (BAND_R + STAFF_OUT) * s).toInt())
                         drawImage(staff, dstOffset = at, dstSize = IntSize(w.toInt(), h.toInt()))
                     } else drawRect(p.accent, Offset(c.x - NEEDLE_W / 2 * s, c.y - (BAND_R + NEEDLE_OUT) * s), Size(NEEDLE_W * s, NEEDLE_LEN * s))
+                }
+                // the numeral the needle points at is drawn again over it, ringed in the background: the needle hid it (night review L24)
+                nearNumeral(v, top)?.let { i -> shown.getOrNull(i) }?.let { n ->
+                    drawText(n.layout, color = p.bg, topLeft = n.at, drawStyle = halo)
+                    drawText(n.layout, topLeft = n.at)
                 }
             }
         },
@@ -148,6 +158,36 @@ internal fun litSplit(v: Float, red: Float): Pair<Float, Float> {
 }
 
 private const val RED_ZONE = .45f
+
+/** A dial numeral, measured once, and where its top left goes in the dial's box. */
+private class Numeral(val layout: TextLayoutResult, val at: Offset)
+
+/** The numerals 0, 1, 2... (thousands of rpm) on a dial of [top] rpm, in the box being drawn; those from [red] up in [warn]. */
+private fun CacheDrawScope.numerals(m: TextMeasurer, face: FontFamily, top: Float, red: Float, text: Color, warn: Color): List<Numeral> {
+    val s = size.width / 700f
+    val c = Offset(350f * s, 350f * s)
+    val r = (BAND_R - BAND_W / 2 - NUMERAL_IN) * s
+    val noPad = PlatformTextStyle(includeFontPadding = false)
+    val style = TextStyle(fontFamily = face, fontWeight = FontWeight.SemiBold, fontSize = (40f * s).toSp(), platformStyle = noPad)
+    return (0..(top / 500f).roundToInt() step 2).map { k ->
+        val a = Math.toRadians((-135f + k * 500f / top * 270f).toDouble())
+        val layout = m.measure((k / 2).toString(), style.copy(color = if (k * 500f >= red) warn else text))
+        val x = c.x + r * sin(a).toFloat(); val y = c.y - r * cos(a).toFloat()
+        Numeral(layout, Offset(x - layout.size.width / 2f, y + 13f * s - layout.firstBaseline))
+    }
+}
+
+/** Which numeral (0 for "0", 1 for "1"...) a needle at [v] (0..1 of a [top] rpm dial) lies across, if any: within [NEAR_DEG] of it. */
+internal fun nearNumeral(v: Float, top: Float): Int? {
+    if (v.isNaN()) return null
+    val perThousand = 1000f / safeMax(top) * 270f
+    val i = (v * 270f / perThousand).roundToInt()
+    return i.takeIf { abs(v * 270f - i * perThousand) <= NEAR_DEG && i * 1000f <= safeMax(top) }
+}
+
+private const val NUMERAL_IN = 62f
+private const val NEAR_DEG = 9f
+private const val HALO = 7f
 
 /** The scale the dial is drawn for: a broken setting (0, negative, NaN, absurdly high) falls back to a 1000..20000 rpm dial. */
 private fun safeMax(maxRpm: Float) = if (maxRpm.isNaN()) DEFAULT_MAX else maxRpm.coerceIn(MIN_SCALE, MAX_SCALE)

@@ -96,7 +96,7 @@ fun DriveScreen(s: State<VehicleUiState>) {
             // the shift bar turns to the warning colour at the redline (it flips once, so this recomposes once)
             val pastRed by remember { derivedStateOf { rpm.value >= st.redlineRpm } }
             SegBar(48, 6.dp, Modifier.at(48, 78).width(960.dp), litCount = { shiftLit.value }, litColor = if (pastRed) p.warn else p.cyan)
-            TachArc(rpm, Modifier.at(24, 96).size(600.dp), maxRpm = st.tachMaxRpm.toFloat(), redRpm = st.redlineRpm.toFloat())
+            TachArc(rpm, Modifier.at(24, 96).size(600.dp), maxRpm = st.tachMaxRpm.toFloat(), redRpm = st.redlineRpm.toFloat(), numerals = true)
         }
 
         Layer {
