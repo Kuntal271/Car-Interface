@@ -234,7 +234,7 @@ fun TripsScreen(
             armedId = tap.armed
             if (tap.delete == null) onNotice("Tap Delete again to remove this trip")
             else { data.trips.delete(tap.delete); sel = 0; version++ }
-        }, onExportAll = { onNotice(onExport(shown)) })
+        }, onExportAll = { onNotice(onExport(shown)) }.takeIf { shown.size > 1 }, allLabel = "${filter.label} ${shown.size}")
         else {
             // the full height of the column, as the trip card it stands in for; it says what will be here, not "nothing"
             NoDetail(never = all.isEmpty(), month = filter == TripFilter.Month)
@@ -299,7 +299,9 @@ private fun SinceFillUp(km: Double?, u: SpeedUnit, fuelView: Boolean, onToggle: 
 @Composable
 private fun Detail(
     t: TripRecord, nowMs: Long, zone: ZoneId, u: SpeedUnit, pu: dev.kuntal.cockpit.data.PressureUnit, armed: Boolean,
-    onExport: () -> Unit, onDelete: () -> Unit, onExportAll: () -> Unit,
+    onExport: () -> Unit, onDelete: () -> Unit,
+    /** Every trip listed (night C35, C36), named after the list ("Month 12"); null with one trip listed. */
+    onExportAll: (() -> Unit)?, allLabel: String,
 ) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
@@ -329,7 +331,7 @@ private fun Detail(
     Txt(if (LocalSettings.current.carData) "Speed & boost" else "Speed", 19, 21, p.dim, Modifier.at(542, 370))
     Chart(t, u, zone)
 
-    if (score != null && scoreView) { ScoreCard(score, u); Buttons(armed, onExport, onDelete); return }
+    if (score != null && scoreView) { ScoreCard(score, u); Buttons(armed, onExport, onDelete, onExportAll?.let { allLabel to it }); return }
     // events
     val icons = mapOf(TripEventKind.PeakBoost to Ic.Turbo, TripEventKind.TopSpeed to Ic.Gauge, TripEventKind.LongestStop to Ic.Clock)
     t.events.take(3).forEachIndexed { i, e ->
@@ -338,7 +340,7 @@ private fun Detail(
         Txt(TripFmt.eventText(t, e, { Fmt.boost(it * 100.0, pu) + " " + Units.label(pu) }, { Fmt.speed(it, u) + " " + Units.label(u) }), 21, 25, p.text, Modifier.at(584, (cy - 12.5f).toInt()))
         TxtR(TripFmt.clockAt(t, e.atSec, zone, LocalSettings.current.clock), 28, 34, p.text, 1120, (cy - 17).toInt(), 80, cond, FontWeight.Bold, tnum = true)
     }
-    Buttons(armed, onExport, onDelete)
+    Buttons(armed, onExport, onDelete, onExportAll?.let { allLabel to it })
 }
 
 /** What the adapter adds to a trip: the highest boost and the estimated fuel. */
@@ -374,10 +376,15 @@ private fun TimeRow(t: TripRecord, zone: ZoneId) = Box {
 
 /** Export and the two-tap Delete under the detail. */
 @Composable
-private fun Buttons(armed: Boolean, onExport: () -> Unit, onDelete: () -> Unit) {
+private fun Buttons(armed: Boolean, onExport: () -> Unit, onDelete: () -> Unit, all: Pair<String, () -> Unit>?) {
     val p = LocalPalette.current
     Box {
-        PillBtn(518, 712, 461, "Export CSV", onExport, h = 64, ic = Ic.Export)
+        // this trip, and with more listed a second key for all of them: the wiring for it had no button (night C35, C36)
+        if (all == null) PillBtn(518, 712, 461, "Export CSV", onExport, h = 64, ic = Ic.Export)
+        else {
+            PillBtn(518, 712, 224, "Export CSV", onExport, h = 64, ic = Ic.Export)
+            PillBtn(755, 712, 224, all.first, all.second, h = 64, ic = Ic.Export)
+        }
         Row(
             Modifier.at(991, 712).size(153.dp, 64.dp)
                 .key(fill = if (armed) p.warn else Color.Transparent, border = if (armed) Color.Transparent else p.hair).tap(onDelete),
