@@ -60,7 +60,7 @@ class ParkingTalkTest {
     }
 
     @Test fun `forget where I parked deletes the spot and the notes about it, not other notes`() {
-        val notes = listOf(Memo(1, now, "i parked on level 3"), Memo(2, now, "the locker code is 4512"))
+        val notes = listOf(Memo(1, now, "i parked on level 3"), Memo(2, now, "the locker code is 4512"), Memo(3, now, "the parking pass code is 4521"))
         val out = say("forget where I parked", ctx(memos = notes)) as Outcome.Done
         assertEquals(listOf(ForgetParked, Effect.Forget(setOf(1L))), out.effects)
     }

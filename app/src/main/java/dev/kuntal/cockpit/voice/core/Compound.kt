@@ -55,6 +55,12 @@ internal object Compound {
         }
         val gone = (if (cmd.query == null) Memory.find(memos, null) else Memory.find(memos, cmd.query)).firstOrNull()
             ?: return Outcome.Say(m.nothingToForget(cmd.query))
+        // a note cannot be brought back: one that has only some of the words asked for goes on a yes
+        if (cmd.query != null && Memory.unsure(gone, cmd.query)) {
+            val yes = if (ctx.lang == Lang.En) "Forget it" else "Haan, bhool jao"
+            val no = if (ctx.lang == Lang.En) "Keep it" else "Rehne do"
+            return Outcome.Ask(m.forgot(gone, ask = true), Replies(ctx.lang).hintYesNo(), Question.Confirm(MegCommand.Forget(gone.text), yes, no))
+        }
         return Outcome.Done(listOf(Effect.Forget(setOf(gone.id))), m.forgot(gone))
     }
 

@@ -63,7 +63,8 @@ object ParkingTalk {
 
     /** "Forget where I parked": the spot and the notes about parking. Null for any other forget. */
     fun forget(cmd: MegCommand.Forget, ctx: PlanContext): Outcome? {
-        if (cmd.all || cmd.query?.contains(MemoryPhrases.PARK) != true) return null
+        // "forget the parking pass code" is a note of its own
+        if (cmd.all || cmd.query?.let(Memory::spot) != true) return null
         val notes = Memory.find(ctx.memos(), MemoryPhrases.PARK).map { it.id }.toSet()
         val effects = listOfNotNull(ForgetParked, notes.takeIf { it.isNotEmpty() }?.let { Effect.Forget(it) })
         return Outcome.Done(effects, t(ctx.lang, "Done, I've forgotten where you parked.", "Theek hai, park wali jagah bhool gayi."))
