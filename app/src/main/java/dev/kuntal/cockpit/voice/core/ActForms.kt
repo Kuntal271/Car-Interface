@@ -44,7 +44,7 @@ object ActForms {
         ActForm("volume_down", "volume down", "volume down"),
         ActForm("mute", "mute | unmute", "mute"),
         ActForm("call", "call <contact name or number>", "call Rahul"),
-        ActForm("message", "message <contact name> saying <text>", "message Rahul saying running ten minutes late",
+        ActForm("message", "message <contact name> saying <text> | whatsapp <contact name> saying <text>", "message Rahul saying running ten minutes late",
             "writes the text; the driver taps Send"),
         ActForm("remember", "remember <fact>", "remember the locker code is 4417", "keeps a note; for a time, use remind"),
         ActForm("remind", "remind me in <n> minutes to <thing> | remind me at <time> to <thing> | remind me tomorrow at <time> to <thing> | " +
@@ -111,7 +111,7 @@ object ActForms {
         is MegCommand.SaveHere, is MegCommand.ForgetRecents -> route(c)
         is MegCommand.PlayMusic, is MegCommand.PlayOnYouTube, is MegCommand.Media, is MegCommand.Control, is MegCommand.Volume,
         is MegCommand.Mute, is MusicAsk -> music(c)
-        is MegCommand.Call, is MegCommand.Message -> if (c is MegCommand.Call) "call" else "message"
+        is MegCommand.Call, is MegCommand.Message, is WhatsAppSay -> if (c is MegCommand.Call) "call" else "message"
         is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget, WalkToCar, is MegCommand.SetReminder, MegCommand.Reminders,
         is MegCommand.CancelReminder, is MegCommand.SnoozeReminder -> notes(c)
         is MegCommand.OpenScreen, is MegCommand.Split, is MegCommand.ShowApp -> screen(c)

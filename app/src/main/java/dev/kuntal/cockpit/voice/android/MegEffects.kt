@@ -30,6 +30,7 @@ import dev.kuntal.cockpit.voice.core.ThemeReplies
 import dev.kuntal.cockpit.voice.core.ThemeStep
 import dev.kuntal.cockpit.voice.core.ThemeStepEffect
 import dev.kuntal.cockpit.voice.core.inReverse
+import dev.kuntal.cockpit.voice.core.WhatsAppChat
 
 /**
  * Carries out what the planner decided ([Effect]s): in the cockpit through its [host], or handed to another app. Main thread. Each
@@ -155,6 +156,7 @@ class MegEffects(
         // without the call permission the dialer waits for one tap on Call: not a permission prompt
         is Effect.Call -> called(ctx, e.number, launcher.call(TaskSpecs.tel(e.number)), r)
         is Effect.Message -> handed(launcher.message(e.number, e.body), "Messages", r)
+        is WhatsAppChat -> launcher.whatsApp(ctx, e, r)
         is Effect.SetPref, is Effect.SetHome, is Effect.Remind, is Effect.Unremind -> Did.orWhy(prefs.run(e, r))      // team meg
         else -> Did.Done
     }
@@ -223,7 +225,7 @@ class MegEffects(
 private val Effect.leavesCockpit: Boolean
     get() = when (this) {
         is Effect.OpenApp, is Effect.ShowApp, is Effect.YouTubeSearch, is Effect.Split, is Effect.Call, is Effect.Message, is Effect.Media,
-        is Effect.Close, is PictureSearch -> true
+        is Effect.Close, is PictureSearch, is WhatsAppChat -> true
         else -> false
     }
 

@@ -71,7 +71,7 @@ sealed interface Effect {
 sealed interface Question {
     val options: List<Option> get() = emptyList()
     /** Which contact: to call, or to send [message] to when it is not null. */
-    data class PickContact(val contacts: List<Contact>, val message: String? = null) : Question {
+    data class PickContact(val contacts: List<Contact>, val message: String? = null, val whatsApp: Boolean = false) : Question {
         // Two contacts with the same name ("Rahul", "Rahul") are told apart by their number, not only "Mobile" twice.
         override val options get() = contacts.take(3).let { shown ->
             shown.map { c ->
@@ -85,7 +85,7 @@ sealed interface Question {
         override val options get() = contact.byType().take(3).map { Option(it.type.label(), PhoneFormat.pretty(it.number)) }
     }
     /** "What should I say to Mom?": the answer is the text of the message to [contact]. */
-    data class WriteMessage(val contact: Contact) : Question
+    data class WriteMessage(val contact: Contact, val whatsApp: Boolean = false) : Question
 
     /** "Where to?": the answer is a place to navigate to (the split screen's Set destination asks it). */
     data object Destination : Question
@@ -278,7 +278,7 @@ object Planner {
             is MegCommand.Recall -> ParkingTalk.recall(cmd, ctx) ?: Compound.recall(cmd, ctx, r)
             is MegCommand.Forget -> ParkingTalk.forget(cmd, ctx) ?: Compound.forget(cmd, ctx)
             WalkToCar -> ParkingTalk.walk(ctx)
-            is MegCommand.Message -> Compound.message(cmd, ctx, r)
+            is MegCommand.Message, is WhatsAppSay -> Compound.message(cmd, ctx, r)
             is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
             is MegCommand.OpenSettings, is MegCommand.SetTheme, is MegCommand.OpenApp, is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock,
             MegCommand.ScreenBlockedList, is StepTheme, is FindPicture -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
@@ -319,7 +319,7 @@ object Planner {
             Question.Destination -> Compound.destination(text, ctx, r)
             is Question.ReminderWhen -> ReminderPlan.answer(q, text, ctx)
             is Question.PickReminder -> ReminderPlan.pick(q, a, text, ctx)
-            is Question.WriteMessage -> Compound.text(q.contact, MessageText.body(text), r)
+            is Question.WriteMessage -> Compound.text(q.contact, MessageText.body(text), ctx, q.whatsApp)
             // The run that asked takes the answer itself (MegScreen); planned, it is no command.
             is Question.ScreenAsk -> Outcome.Pass(r.notSure())
             is Question.PickStop, is Question.Confirm, is Question.Try -> chosen(q, a, text, ctx, r)
@@ -347,7 +347,7 @@ object Planner {
                 ?.let { q.contacts[it] }
             ?: ContactMatch.match(text, q.contacts).singleOrNull()
             ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
-        return if (q.message != null) Compound.text(pick, q.message, r) else dial(pick, r)
+        return if (q.message != null) Compound.text(pick, q.message, ctx, q.whatsApp) else dial(pick, r)
     }
 
     private fun pickNumber(q: Question.PickNumber, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {

@@ -118,7 +118,7 @@ object LocalGrammar {
     private fun talk(s: String): MegCommand? =
         SayAgainPhrases.parse(s) ?: ClockPhrases.parse(s) ?: ParkingPhrases.parse(s) ?: ReminderPhrases.parse(s) ?: MemoryPhrases.parse(s) ?:
             ClosePhrases.whatsApp(s) ?:
-            MessagePhrases.parse(s) ?: CarPhrases.parse(s) ?: ServicePhrases.parse(s) ?:
+            MessagePhrases.any(s) ?: CarPhrases.parse(s) ?: ServicePhrases.parse(s) ?:
             DrivePhrases.parse(s) ?: SplitPhrases.parse(s) ?: IdentityPhrases.parse(s) ?: TripPhrases.parse(s) ?: MediaPhrases.parse(s)
 
     /** [rule] on [s] as it is, then with its Devanagari command words in Latin letters ([HindiWords]). */

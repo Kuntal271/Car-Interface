@@ -59,7 +59,9 @@ internal object Compound {
     }
 
     /** "Tell Mom we'll be late": the contact from the phone book, then the message opened ready to send (one tap). */
-    fun message(cmd: MegCommand.Message, ctx: PlanContext, r: Replies): Outcome {
+    fun message(said: MegCommand, ctx: PlanContext, r: Replies): Outcome {
+        val whatsApp = said is WhatsAppSay
+        val cmd = (said as? WhatsAppSay)?.message ?: said as MegCommand.Message
         if (!ctx.contactsAllowed) return Outcome.Say(r.noContactsAccess())
         val contacts = ctx.contacts()
         val (found, body) = if (cmd.name != null) ContactMatch.match(cmd.name, contacts) to MessageText.body(cmd.text)
@@ -67,15 +69,17 @@ internal object Compound {
         val name = cmd.name ?: cmd.text.substringBefore(' ')
         return when {
             found.isEmpty() -> Outcome.Say(r.noContact(Planner.titleCase(name)))
-            found.size > 1 -> Question.PickContact(found.take(Planner.MAX_CHOICES), message = body).let {
+            found.size > 1 -> Question.PickContact(found.take(Planner.MAX_CHOICES), message = body, whatsApp = whatsApp).let {
                 Outcome.Ask(r.severalContacts(found.size.coerceAtMost(Planner.MAX_CHOICES), Planner.titleCase(name)), r.hintPick(), it)
             }
-            else -> text(found[0], body, r)
+            else -> text(found[0], body, ctx, whatsApp)
         }
     }
 
     /** The message to [c], ready to send. "Text mom" says no words yet: she asks what to write, and the answer is the message. */
-    fun text(c: Contact, body: String, r: Replies): Outcome {
+    fun text(c: Contact, body: String, ctx: PlanContext, whatsApp: Boolean = false): Outcome {
+        if (whatsApp) return WhatsAppPlan.text(c, body, ctx)
+        val r = Replies(ctx.lang)
         if (body.isBlank()) return Outcome.Ask(r.whatMessageTo(c.name), r.hintMessage(), Question.WriteMessage(c))
         val n = c.numbers.firstOrNull { it.type == NumberType.Mobile } ?: c.numbers[0]
         return Outcome.Done(listOf(Effect.Message(n.number, body)), r.messageReady(c.name, body))
@@ -137,11 +141,13 @@ internal object Compound {
     private fun nameIn(c: MegCommand): String? = when (c) {
         is MegCommand.Call -> c.name
         is MegCommand.Message -> c.name ?: c.text.substringBefore(' ')
+        is WhatsAppSay -> nameIn(c.message)
         else -> null
     }
 
     /** "her", "him", "them", "unhe" in a later part mean the person named in an earlier one. */
     private fun withName(c: MegCommand, name: String?): MegCommand {
+        if (c is WhatsAppSay) return WhatsAppSay(withName(c.message, name) as MegCommand.Message)
         if (name == null || c !is MegCommand.Message) return c
         val first = c.name ?: c.text.substringBefore(' ')
         if (first !in PRONOUNS) return c
