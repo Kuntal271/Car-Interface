@@ -24,6 +24,16 @@ stages.
 Number 3 is a choice: the other way is to leave the night's look and have her say that the change shows by day.
 Numbers 1 and 6 use the sun for an automatic night look: the Night tile's flip and the headlights are known only to the screen.
 
+## Red on `86a1e85` already: three tests older than another team's new rule
+They fail the same way without the fixes above. Causes are read from the code, not proven by a change. Not touched here: each test's
+owner should bring it to the new rule without asking less of it.
+
+| Test | Likely cause |
+|---|---|
+| AlertFuzzTest.anImpossibleReadingIsNotAnnounced (line 41) | "Running hot" is now said only with the engine running (`data/CarAlerts.kt:73`); the test's reading has no rpm. |
+| MegDailyTest.aSongSheHandsOverJoinsMediasRecentSearches (line 586) | A song asked for in silence now waits to be heard (`voice/android/SongWait.kt`); the test waits for a spoken reply. `askSong` in the same file is made for this. |
+| DriveWeekRoundTwoTest.microphoneRefused... (line 174) | The microphone's permission is now asked before any recogniser is made (`voice/android/speech/BestEars.kt`); the test takes the last recogniser, and there is none. |
+
 ## Left, most important first
 
 ### 1. The driver's pictures all stay in memory
