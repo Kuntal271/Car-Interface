@@ -112,19 +112,20 @@ class DailyHomeTilesTest {
         ShadowSpeechRecognizer.reset()
         val r = rig()
         r.m.start("Home")
-        assertTrue(r.until { r.texts().any { it.startsWith("From ") && it.endsWith(" fill-ups") } })
-        val before = r.texts().first { it.startsWith("From ") && it.endsWith(" fill-ups") }
-        val fills = r.data().fuel.all().size
+        // the demo's invented fills are named as such, and the owner's first one replaces them (night review C16)
+        assertTrue(r.until { r.texts().any { it == "Demo fill-ups" } })
+        val before = "Demo fill-ups"
+        val fills = r.data().fuel.all().count { !it.demo }              // the driver's own: the demo's two go once he logs one
         val meg = Meg.get(app)
         meg.begin(byVoice = true); r.m.idle(DailyRig.SETTLE)
         val said = Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("umm 30 litre petrol dalwaya 3200 ka")) }
         Shadow.extract<ShadowSpeechRecognizer>(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerOnResults(said)
         val seen = LinkedHashSet<String>()                        // what she went through, for the message
-        val logged = r.until { seen += meg.ui.value.toString(); r.data().fuel.all().size == fills + 1 }
+        val logged = r.until { seen += meg.ui.value.toString(); r.data().fuel.all().count { !it.demo } == fills + 1 }
         assertTrue("she logged it: $seen", logged)
         meg.cancel(); r.m.idle(DailyRig.SETTLE)
         assertTrue("the Mileage tile counts it while Home is on ($before before): ${r.texts()}",
-            r.until { r.texts().any { it.startsWith("From ") && it.endsWith(" fill-ups") && it != before } })
+            r.until { r.texts().any { it == "1 fill-up logged" } && r.texts().none { it == before } })
     }
 
     private companion object {
