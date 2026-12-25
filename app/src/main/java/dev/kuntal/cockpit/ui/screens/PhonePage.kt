@@ -36,6 +36,7 @@ import dev.kuntal.cockpit.ui.components.card
 import dev.kuntal.cockpit.ui.components.key
 import dev.kuntal.cockpit.ui.components.minHit
 import dev.kuntal.cockpit.ui.components.tap
+import dev.kuntal.cockpit.ui.components.tapOrHold
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.Radius
@@ -92,7 +93,7 @@ private fun KeypadCard(keyed: String, onKeys: (String) -> Unit, onCall: () -> Un
         if (keyed.isEmpty()) Txt("Name or number", 30, 36, p.dim, Modifier.at(21, 38), CockpitFonts.Condensed)
         else Txt(keyed, 46, 54, p.text, Modifier.at(21, 29).width(350.dp), CockpitFonts.Condensed, FontWeight.SemiBold, tnum = true)
         if (keyed.isNotEmpty()) DeleteKey(389, 28) { onKeys(PhoneDemo.key(keyed, '<')) }
-        Keypad(left = 15, top = 110) { onKeys(PhoneDemo.key(keyed, it)) }
+        Keypad(left = 15, top = 110, plus = keyed.isEmpty()) { onKeys(PhoneDemo.key(keyed, it)) }
         PillBtn(15, 512, 438, "Call", onCall, h = 160, ic = Ic.Phone, primary = true, enabled = keyed.any(Char::isDigit), size = 28)
     }
 }
@@ -108,15 +109,16 @@ internal fun DeleteKey(x: Int, y: Int, onTap: () -> Unit) {
     }
 }
 
-/** The twelve keys, from [left], [top]. */
+/** The twelve keys, from [left], [top]. Holding 0 gives the "+" under it while a number may still begin with one ([plus]). */
 @Composable
-internal fun Keypad(left: Int, top: Int, onKey: (Char) -> Unit) {
+internal fun Keypad(left: Int, top: Int, plus: Boolean, onKey: (Char) -> Unit) {
     val p = LocalPalette.current
     KEYS.forEachIndexed { i, (d, l) ->
         val x = left + 149.5f * (i % 3)
+        val hold = { onKey('+') }.takeIf { d == '0' && plus }
         Box(
             Modifier.at(x.toInt(), top + 97 * (i / 3)).size(139.dp, 84.dp)
-                .background(p.chip, RoundedCornerShape(Radius.Card.dp)).tap { onKey(d) },
+                .background(p.chip, RoundedCornerShape(Radius.Card.dp)).tapOrHold("Plus", hold) { onKey(d) },
             contentAlignment = Alignment.Center,
         ) {
             Txt(d.toString(), 44, 44, p.text, Modifier.at(0, -14), CockpitFonts.Condensed, FontWeight.Bold, align = TextAlign.Center)

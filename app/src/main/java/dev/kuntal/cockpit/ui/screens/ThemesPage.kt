@@ -84,7 +84,8 @@ internal fun ThemesPage(s: Settings, set: ((Settings) -> Settings) -> Unit) = Bo
     val pool = ThemeSchedule.pool(s.themePlan, ThemeChoices.all.map { it.id }, OwnLook.ID).toSet()
     fun picked(id: ThemeId) = when (edit) {
         ThemeEdit.Day -> when {
-            id.id != OwnLook.ID || (own != null && id != shown.id) -> dayPick(id)
+            // with "each day" on, My picture is not the look in use even when it is the one kept: a tap picks it, like any other
+            id.id != OwnLook.ID || (own != null && (id != shown.id || s.themePlan.daily)) -> dayPick(id)
             else -> trouble = if (pick(PictureSlot.Screen)) null else NO_CHOOSER          // none yet, or a second tap: choose one
         }
         else -> set { ThemeDays.picked(edit, it, pool, id) }

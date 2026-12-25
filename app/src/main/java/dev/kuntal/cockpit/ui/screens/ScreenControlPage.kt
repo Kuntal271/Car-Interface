@@ -190,11 +190,11 @@ private fun BlockedList(blocked: Set<String>, onTick: (String, Boolean) -> Unit,
     val apps = installed.orEmpty()
     // the order is fixed when the list opens: a row that jumped to the top under the driver's finger would be untickable
     val order = remember(apps) { blocked }
-    val rows = remember(apps, query, order) {
+    val index = remember(apps, order) {                       // sorted and prepared once per list, not for every letter typed
         val missing = order.filter { pkg -> apps.none { it.pkg == pkg } }.map { AppEntry(ScreenBlocking.name(it, apps), it, "") }
-        val all = AppIndex.Search(apps.distinctBy { it.pkg } + missing).filter(query)
-        all.sortedBy { it.pkg !in order }
+        AppIndex.Search(apps.distinctBy { it.pkg } + missing)
     }
+    val rows = remember(index, query) { index.filter(query).sortedBy { it.pkg !in order } }
     PillBtn(X, Y0 - 4, DONE_W, "Done", onClose, size = BTN_TEXT, ic = Ic.Chevl)
     SearchBox(query) { query = AppIndex.clampQuery(it) }
     Txt("${blocked.size} blocked", 18, 22, p.dim, Modifier.at(X + 708 - COUNT_W, Y0 + 13).width(COUNT_W.dp),

@@ -54,6 +54,8 @@ import dev.kuntal.cockpit.ui.theme.LocalPalette
 private fun db(v: Int) = if (v == 0) "0" else if (v > 0) "+$v" else "\u2212${-v}"
 
 private const val COL0 = 119.7f
+private const val LOUDER_WIDE = 900          // up to the switch
+private const val LOUDER_CARD = 260
 private const val COLP = 73.35f
 private const val EQ_TOP = 246f
 private const val ROW_P = 12.8f
@@ -77,7 +79,7 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, engine: EngineSound
             // ours, not the unit's: it works whatever the unit's sound app does
             if (louder.shown) {
                 Txt("Louder with speed", 22, 26, p.text, Modifier.at(48, 552), weight = FontWeight.SemiBold)
-                LouderRow(louder, 48, 578, 1032, 554)
+                LouderRow(louder, 1032, 554, Modifier.at(48, 578).width(LOUDER_WIDE.dp))
             }
             EngineSoundWide(engine)
         }
@@ -140,7 +142,7 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, engine: EngineSound
         SegSlider(950, 523, 170, 22, 12, frac = { (st.value.subwooferDb + 10) / 20f }, knob = true) { f -> audio.setSubwoofer(Math.round(f * 20) - 10) }
         val loud by remember { derivedStateOf { st.value.loudness } }
         ToggleSwitch(1032, 600, loud) { audio.setLoudness(!loud) }
-        LouderRow(louder, 762, 703, 1032, 679)
+        LouderRow(louder, 1032, 679, Modifier.at(762, 703).width(LOUDER_CARD.dp), lines = 2)
     }
 }
 
@@ -238,16 +240,17 @@ class LouderUi(val value: SpeedVolume, val onChange: (SpeedVolume) -> Unit, val 
     companion object { val HIDDEN = LouderUi(SpeedVolume.Off, {}, shown = false) }
 }
 
+/** What the switch does now, in full (the demo's narrow card takes two lines), and the switch. */
 @Composable
-private fun LouderRow(l: LouderUi, textX: Int, textY: Int, switchX: Int, switchY: Int) {
+private fun LouderRow(l: LouderUi, switchX: Int, switchY: Int, modifier: Modifier = Modifier, lines: Int = 1) {
     if (!l.shown) return
     val p = LocalPalette.current
-    val note = when (l.value) {
+    val words = when (l.value) {
         SpeedVolume.Off -> "Off: the music stays where you set it"
         SpeedVolume.Low -> "On: a little louder from 50 km/h, back at the light"
         SpeedVolume.High -> "On, High: up to 4 steps louder from 50 km/h"
     }
-    Txt(note, 18, 22, p.dim, Modifier.at(textX, textY).width(260.dp), weight = FontWeight.Normal)
+    Txt(words, 18, 22, p.dim, modifier, weight = FontWeight.Normal, maxLines = lines)
     ToggleSwitch(switchX, switchY, l.value != SpeedVolume.Off, label = "Louder with speed") {
         l.onChange(if (l.value == SpeedVolume.Off) SpeedVolume.Low else SpeedVolume.Off)
     }
