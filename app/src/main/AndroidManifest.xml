@@ -96,6 +96,26 @@
             </intent-filter>
         </activity>
 
+        <!-- A place a friend sent: a geo: link, or shared text with coordinates. Shown with one Go; nothing is followed or looked up. -->
+        <activity
+            android:name=".LocationShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="${appLabel}"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="geo" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <!-- Only so the owner can grant notification access, which Android requires before it lists other apps' media sessions
              (the Media card and screen). The only notification it reads is Google Maps' navigation one, for the split screen's
              turn card. adb: cmd notification allow_listener
