@@ -1,5 +1,8 @@
 package dev.kuntal.cockpit.ui.shell
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import android.content.BroadcastReceiver
@@ -103,6 +106,8 @@ val DATE_FORMAT: java.time.format.DateTimeFormatter = java.time.format.DateTimeF
 fun StatusBar(
     state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Unit = {}, muted: () -> Boolean = { false }, open: Boolean = false,
     onTap: () -> Unit = {},
+    /** The next turn while a route runs (null otherwise, and on Maps itself): shown in the middle, its tap opens Maps ([onTurn]). */
+    turn: State<dev.kuntal.cockpit.data.TurnLine?> = NO_TURN, onTurn: () -> Unit = {},
 ) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
@@ -134,10 +139,35 @@ fun StatusBar(
             Txt(time, 36, 36, p.text, family = CockpitFonts.Condensed, weight = FontWeight.Medium)
             Txt(if (snap) DebugHooks.DATE else DATE_FORMAT.format(now), 21, 25, p.dim)
         }
-        LinkRow(state, snap)
+        val line = turn.value
+        if (line == null) LinkRow(state, snap) else TurnChip(line, onTurn)
         Readouts(state, volume, onMeg, muted, snap)
     }
 }
+
+private val NO_TURN: State<dev.kuntal.cockpit.data.TurnLine?> = androidx.compose.runtime.mutableStateOf(null)
+
+/**
+ * The next turn in the middle of the bar (x 420 to 860): its arrow, how far, and the words, cut to one line. A tap opens Maps; the
+ * touch area is the full 56 px bar height and takes the tap before the bar's own (the quick panel).
+ */
+@Composable
+private fun TurnChip(line: dev.kuntal.cockpit.data.TurnLine, onTurn: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.at(TURN_X, 0).size(TURN_W.dp, 56.dp).clickable(remember { MutableInteractionSource() }, null, onClick = onTurn)
+            .semantics { contentDescription = "Next turn: open Maps" },
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        line.turn?.let { dev.kuntal.cockpit.ui.screens.TurnArrow(it, p.cyan, Modifier.size(32.dp)) }
+        line.distance?.let { Txt(it, 24, 28, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, maxLines = 1) }
+        Txt(line.words, 21, 25, p.dim, Modifier.widthIn(max = TURN_WORDS_W.dp), maxLines = 1)
+    }
+}
+
+private const val TURN_X = 420
+private const val TURN_W = 440
+private const val TURN_WORDS_W = 300
 
 /**
  * The connection indicator, centred on the bar: dot + label. Only the OBD adapter has a live source, so it is the only link named;

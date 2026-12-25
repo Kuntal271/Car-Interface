@@ -715,7 +715,11 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     }
                 }
                 val open = screen == Dest.Home && homeScene() != null          // a picture that fills Home goes on under the bars
-                if (chrome) StatusBar(state, volume.level, onMeg = { meg.begin() }, muted = { volume.muted }, open = open) { quick = !quick }
+                val turn = rememberTurnLine(ctx, screen != Dest.Split, settings.speedUnit == dev.kuntal.cockpit.data.SpeedUnit.MPH)
+                if (chrome) StatusBar(
+                    state, volume.level, onMeg = { meg.begin() }, muted = { volume.muted }, open = open,
+                    onTap = { quick = !quick }, turn = turn, onTurn = { quick = false; go(Dest.Split) },   // the next turn but on Maps (S12)
+                )
                 if (chrome && screen != Dest.Parking) Dock(screen, open) { quick = false; go(it) }   // the parking view uses the whole width (no dock)
                 VeilLayer(veil)
                 if (quick && chrome) QuickPanel(
@@ -861,6 +865,15 @@ private fun rememberTileWords(): List<Any> {
         while (true) { delay(DAY_CHECK_MS); value = java.time.LocalDate.now() }       // the same day recomposes nothing
     }
     return LocalSettings.current.let { listOf(today, it.speedUnit, it.clock, it.splitLeft, it.splitRight) }
+}
+
+/** The next turn for the status bar ([TurnLine]): Google's while it guides, else our map's; null on Maps itself or with no route. */
+@Composable
+private fun rememberTurnLine(ctx: android.content.Context, shown: Boolean, miles: Boolean): State<dev.kuntal.cockpit.data.TurnLine?> {
+    val built by OpenMaps.built.collectAsStateWithLifecycle()
+    val nav = remember(built) { OpenMaps.running(ctx)?.nav?.state ?: MutableStateFlow<NavState>(NavState.Idle) }.collectAsStateWithLifecycle()
+    val guide = NavWatch.guide.collectAsStateWithLifecycle()
+    return remember(shown, miles) { derivedStateOf { if (shown) dev.kuntal.cockpit.data.TurnLine.of(nav.value, guide.value, miles) else null } }
 }
 
 /** The tiles whose words are read from the records: the owner's three, and in Cockpit Lite the right column's too. */
