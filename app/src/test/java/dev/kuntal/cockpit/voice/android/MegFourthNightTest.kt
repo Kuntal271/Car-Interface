@@ -153,4 +153,19 @@ class MegFourthNightTest {
         val hi = mouth.said.last()
         assertEquals(dev.kuntal.cockpit.voice.core.Replies(Lang.Hinglish).didntCatch(), hi)
     }
+
+    // ---- the small line -----------------------------------------------------------------------------------------------------------
+
+    private fun small() = (meg.ui.value as MegUi.Speaking).let { it.light && it.alert == null }
+
+    @Test fun whatNobodyAskedForIsTheSmallLine() {
+        meg.setChat(true); assertTrue("chat on", small()); over()
+        meg.pickVoice("phone"); assertTrue("a voice picked", small()); over()
+        meg.notOnMap("Timbuktu"); assertTrue("not on the map", small()); over()
+    }
+
+    @Test fun alertsAndAnswersKeepTheBand() {
+        meg.announce("Engine hot", "The engine is running hot."); assertFalse(small()); over()
+        say("volume 12"); assertFalse(small())
+    }
 }

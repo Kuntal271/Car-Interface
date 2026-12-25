@@ -291,7 +291,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             life.lingerThenClose(life.turn)
         }
         override fun silent(heard: String, says: String, lang: Lang) = life.finishWith(heard, says, lang)
-        override fun later(says: String, lang: Lang) = canAnnounce.also { if (it) announce("Music", says, Mood.Warm, lang) }
+        override fun later(says: String, lang: Lang) = canAnnounce.also { if (it) announce("Music", says, Mood.Warm, lang, light = true) }
     })
     private var question: Question? = null
     /** The rest of a several-part request, carried out once [question] is answered. */
@@ -322,7 +322,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     }
 
     /** Settings > Meg > Voice: picks [v] and says a line in it (see [MegVoiceChoice.pick]). */
-    fun pickVoice(v: String) = announce("Meg's voice", life.voices.pick(v), Mood.Warm)
+    fun pickVoice(v: String) = announce("Meg's voice", life.voices.pick(v), Mood.Warm, light = true)
 
     /** Settings > Meg: the voice status, worked out afresh (reads the stored key once). */
     fun refreshVoice() = life.voices.refresh()
@@ -534,7 +534,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /** Settings > Meg > Chat. */
     fun setChat(on: Boolean) {
         if (chat != on) life.settings.update { it.copy(megChat = on) }
-        if (on) announce("Meg's chat", if (life.brain.hasKey) MegBrain.CHAT_ON else MegBrain.NEEDS_KEY, Mood.Warm)
+        if (on) announce("Meg's chat", if (life.brain.hasKey) MegBrain.CHAT_ON else MegBrain.NEEDS_KEY, Mood.Warm, light = true)
     }
 
     /**
@@ -647,7 +647,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /**
      * Meg speaks first (a car alert): [says] is spoken and captioned, [title] is the amber line above it. Only when [canAnnounce];
      * the wake word pauses meanwhile and comes back after, and a tap or the key during it barges in as usual. [onCut]: a call or another
-     * app's sound cut it off before its end (not the driver). [light]: only a small line in the status bar, for a hello.
+     * app's sound cut it off before its end (not the driver). [light]: only a small line in the status bar, for
+     * what the driver need not act on: a hello, a voice picked, a late word about a song or a place. Alerts, reminders and answers keep the band.
      */
     fun announce(title: String, says: String, mood: Mood = Mood.Concerned, lang: Lang = Lang.En, light: Boolean = false, onCut: () -> Unit = {}) {
         if (!canAnnounce) return
@@ -676,7 +677,9 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
      * Mid-turn (no internet or no position: the map answers at once, before or while she says "Starting navigation"), an announcement was
      * dropped and the driver only heard the start that never happened. She says it in that turn instead.
      */
-    private fun aboutMaps(says: String, lang: Lang) { if (canAnnounce) announce("Maps", says, Mood.Warm, lang) else life.mapNotice = says to lang }
+    private fun aboutMaps(says: String, lang: Lang) {
+        if (canAnnounce) announce("Maps", says, Mood.Warm, lang, light = true) else life.mapNotice = says to lang
+    }
 
     /**
      * Meg asks first (a routine trip): [says] is spoken, then she listens for the answer to [q] as in any turn. Only when

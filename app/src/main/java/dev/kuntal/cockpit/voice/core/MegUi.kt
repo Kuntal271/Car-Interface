@@ -16,7 +16,7 @@ sealed interface MegUi {
         val own: Boolean = false,
     ) : MegUi
     data class Working(val heard: String) : MegUi
-    /** [light]: a hello, not an answer: one small line in the status bar that covers nothing and takes no tap. */
+    /** [light]: a hello or a passing word, not an answer: one small line in the status bar that covers nothing and takes no tap. */
     data class Speaking(val heard: String, val says: String, val alert: String? = null, val light: Boolean = false) : MegUi
     data class Asking(val heard: String, val says: String, val hint: String, val options: List<Option>, val own: Boolean = false) : MegUi
 

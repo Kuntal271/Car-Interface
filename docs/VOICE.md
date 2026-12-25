@@ -580,6 +580,10 @@ when it starts, then not again until it has cleared (hysteresis) and 15 minutes 
 - She waits until she is free: never during a turn or a phone call. Several waiting alerts are said most urgent first, and one that
   waited more than 10 minutes is dropped (it may no longer be true). The first alert comes 8 s after start, after her wake word.
 - Settings → Meg → "Car alerts" turns them off; the screen overlays (Overlays.kt) stay either way.
+- What she says unasked and needs nothing done (chat switched on, a voice picked, a place not on the map, a song that never started, why
+  her voice changed) is one small line in the status bar, spoken as usual. Car alerts, reminders and answers keep the caption band.
+- "2000 ka petrol", "tank full karwaya, 1800 lage": logged with the litres worked out from the last price paid, and read back; with no
+  price known she asks for the litres. "Nahi, galat" or "undo that" within 30 seconds takes the fill out again.
 - Fuel log: Trips → Trip B card → "Fuel log". Mileage uses the full-tank method (the litres of a fill are what was burned since the
   one before, so the first fill's litres do not count); the distance is the odometer when both fills have it, else the recorded trips.
   It is honest only when each fill tops the tank up. Stored in `fuel.tsv`; Demo data adds two invented fills (14.2 km/l).

@@ -123,7 +123,7 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
         val n = map?.first ?: voices.notice(lang)                  // why she sounds different, once: she is asked nothing, so it comes last
         if (n != null) {
             mapNotice = null
-            show(MegUi.Speaking("", n, alert = if (map != null) "Maps" else "Meg's voice"))
+            show(MegUi.Speaking("", n, light = true))          // nothing to act on: not the band over Home
             speaker.speak(n, map?.second ?: lang, Mood.Warm) { lingerThenClose(t) }
             return@post
         }
