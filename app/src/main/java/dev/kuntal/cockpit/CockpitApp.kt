@@ -697,6 +697,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                 val card = overlay.shown.value.firstOrNull { it.lane == dev.kuntal.cockpit.data.Lane.Card }
                 // Meg's visibility only, collected: reading meg.ui.value here would not recompose when she appears
                 val megUp by remember(meg) { meg.ui.map { it.visible }.distinctUntilChanged() }.collectAsStateWithLifecycle(false)
+                // Meg up: the keyboard goes and nothing keeps the focus, or she sat under it (S22: "Set destination with Meg", Settings)
+                val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+                val focus = androidx.compose.ui.platform.LocalFocusManager.current
+                LaunchedEffect(megUp) { if (megUp) { keyboard?.hide(); focus.clearFocus(force = true) } }
                 val chrome = screen != Dest.Boot && screen != Dest.Standby
                 val overScreen = megUp || quick || card != null
                 if (overScreen || (frontOffer && chrome)) BackHandler {
