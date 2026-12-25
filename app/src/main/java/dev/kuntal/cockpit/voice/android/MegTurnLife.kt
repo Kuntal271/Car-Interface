@@ -53,7 +53,7 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
     // in between, which the wake then cut off.
     val wake: WakeEar = parts.wake ?: WakeWord(ctx, onWake = { hooks.woke() }, onStatus = { s -> wakeState.value = s })
     /** The open map gave the trip to Google Maps during a turn: said instead of her reply, or as soon as she has said it. */
-    var mapNotice: String? = null
+    var mapNotice: Pair<String, Lang>? = null
     var turn = 0                     // bumps on every new turn and on close, so a stale callback from an old one is ignored
     val deadline = Deadline(main)
     val inCall: () -> Boolean = parts.inCall ?: PhoneCalls(ctx)
@@ -88,6 +88,9 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
         state.value = MegUi.Idle
     }
 
+    /** What she says unasked is in the language the driver last spoke to her (night M12); English until they have. */
+    val driverLang: Lang get() = dev.kuntal.cockpit.data.StartFacts.lang(dev.kuntal.cockpit.data.DriverLang.last)
+
     /** True when an alert can be spoken now: she is not in a turn and there is no phone call. */
     val canAnnounce: Boolean get() = state.value == MegUi.Idle && !inCall()
 
@@ -117,11 +120,11 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
         if (t != turn) return@post
         val lang = speaker.lang
         val map = mapNotice
-        val n = map ?: voices.notice(lang)                  // why she sounds different, once: she is asked nothing, so it comes last
+        val n = map?.first ?: voices.notice(lang)                  // why she sounds different, once: she is asked nothing, so it comes last
         if (n != null) {
             mapNotice = null
             show(MegUi.Speaking("", n, alert = if (map != null) "Maps" else "Meg's voice"))
-            speaker.speak(n, if (map != null) Lang.En else lang, Mood.Warm) { lingerThenClose(t) }
+            speaker.speak(n, map?.second ?: lang, Mood.Warm) { lingerThenClose(t) }
             return@post
         }
         deadline.cancel()
@@ -176,7 +179,7 @@ internal fun MegTurnLife.notInACall(byVoice: Boolean) {
     armWake()                                                        // it paused itself on hearing her name
     if (byVoice) return
     val t = ++turn
-    show(MegUi.Speaking("", Replies(Lang.En).notDuringCall()))
+    show(MegUi.Speaking("", Replies(driverLang).notDuringCall()))
     main.postDelayed({ if (t == turn) close() }, MegController.NOT_DURING_CALL_MS)
 }
 

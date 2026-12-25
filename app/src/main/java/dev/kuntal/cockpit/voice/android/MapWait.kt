@@ -27,7 +27,9 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
         fun found(p: Pending)
         fun missed(heard: String, says: String, lang: Lang)
         /** Said once she is free: the answer came after her turn ended. */
-        fun later(says: String)
+        fun later(says: String, lang: Lang)
+        /** The driver's language, for a place no turn waits for any more. */
+        val driverLang: Lang
     }
 
     /** The turn's reply, held until the map answers about [place]. */
@@ -60,18 +62,23 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
         turn.missed(p.heard, p.also.then(Replies(p.lang).stillLookingUp(Planner.titleCase(p.place))), p.lang)
     }
 
+    /** The answer to a place she is still looking up after her turn; false when [place] is not one. */
+    private fun lateAnswer(place: String, found: Boolean, searched: Boolean): Boolean {
+        val l = late?.takeIf { it.place == place } ?: return false
+        late = null
+        val r = Replies(l.lang)
+        val says = if (found) stopSays(l) ?: effects.shown(place, r) ?: r.routeReady(Planner.titleCase(place)) else says(place, l.lang, searched)
+        turn.later(says, l.lang)
+        return true
+    }
+
     /** The map's answer about [place]: found or not, and whether it searched at all (no position: nothing was looked up). */
     fun answered(place: String, found: Boolean, searched: Boolean) {
         if (place == dropped) { dropped = null; return }                // closed while looking: no Google Maps over what is in front
-        late?.takeIf { it.place == place }?.let { l ->
-            late = null
-            val r = Replies(l.lang)
-            turn.later(if (found) stopSays(l) ?: effects.shown(place, r) ?: r.routeReady(Planner.titleCase(place)) else says(place, l.lang, searched))
-            return
-        }
+        if (lateAnswer(place, found, searched)) return
         val p = pending?.takeIf { it.t == turn.now && it.place == place }
         if (p == null) {
-            if (!found) turn.later(says(place, Lang.En, searched))
+            if (!found) turn.driverLang.let { turn.later(says(place, it, searched), it) }
             return
         }
         cancel()

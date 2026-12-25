@@ -137,4 +137,20 @@ class MegFourthNightTest {
         say("undo that"); over()
         assertEquals("too late: the fill stays", 2, fuel.all().size)
     }
+
+    // ---- M12: her own lines in the driver's language ------------------------------------------------------------------------------
+
+    @Test fun aCallThatNeverStartedIsToldInHinglish() {
+        MegDailyTest.PhoneBook.rows = listOf(MegDailyTest.PhoneBook.Row(1, "Mom", "+91 98450 11111", 2))
+        ContactsReader.forget()
+        say("mom ko call karo"); over(); idle(MegController.CALL_CHECK_MS + 1_000)
+        assertEquals("Call nahi laga. Phone connected hai?", mouth.said.last())
+    }
+
+    @Test fun didNotCatchThatFollowsTheDriver() {
+        DriverLang.last = Lang.Hinglish
+        meg.begin(); ears.fail(android.speech.SpeechRecognizer.ERROR_NO_MATCH); idle()
+        val hi = mouth.said.last()
+        assertEquals(dev.kuntal.cockpit.voice.core.Replies(Lang.Hinglish).didntCatch(), hi)
+    }
 }

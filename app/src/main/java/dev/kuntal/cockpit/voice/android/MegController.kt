@@ -271,10 +271,11 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
             override fun holding(heard: String, says: String, lang: Lang) { life.show(MegUi.Speaking(heard, says)); life.speaker.speak(says, lang) {} }
             override fun found(p: MapWait.Pending) = told(p.out, p.also, null, p.heard, p.lang, p.talk)
             override fun missed(heard: String, says: String, lang: Lang) = life.finishWith(heard, says, lang)
-            override fun later(says: String) { if (canAnnounce) announce("Maps", says, Mood.Warm) else life.mapNotice = says }
+            override fun later(says: String, lang: Lang) = aboutMaps(says, lang)
+            override val driverLang get() = life.driverLang
         })
     }
-    private val callCheck = CallCheck(life.main, life.inCall) { if (canAnnounce) announce("Phone", Replies(Lang.En).callDidNotStart()) }
+    private val callCheck = CallCheck(life.main, life.inCall) { l -> if (canAnnounce) announce("Phone", Replies(l).callDidNotStart(), lang = l) }
     /** "Play": her "Playing." waits until music is heard, else YouTube Music opens or she says nothing started (team media). */
     private val plays by lazy {
         PlayWait(life.main, ctx, { life.turn }, { p -> told(p.out, p.also, null, p.heard, p.lang, p.talk) }, { h, s, l -> life.finishWith(h, s, l) },
@@ -353,7 +354,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         life.wake.pause()
         life.callWatch.start()
         if (!answering) {
-            question = null; after = emptyList(); misses.none(); reasks = 0; questionLang = Lang.En; asked = ""; this.byVoice = byVoice
+            question = null; after = emptyList(); misses.none(); reasks = 0; questionLang = life.driverLang; asked = ""; this.byVoice = byVoice
             chatAsked = false; musicWas = musicOn(ctx)
             if (!followingUp) followUps = 0
         }
@@ -559,9 +560,9 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         // Every effect runs, even after one fails: "play jazz and take me home" must still take her home when the song only opened
         // a search. She tells what worked in its own words ([Did.Saying]), then the first problem.
         val did = Carried(out.effects.map { it to effects.act(it, Replies(lang)) })
-        val problem = did.problem ?: life.mapNotice.also { life.mapNotice = null }
+        val problem = did.problem ?: life.mapNotice.also { life.mapNotice = null }?.first
         knows.after(out)
-        if (did.calling) callCheck.watch()
+        if (did.calling) callCheck.watch(lang)
         if (waitsForSong(out, problem == null && talk == null, heard, lang)) return
         val place = effects.lookingUp
         if (place != null && problem == null) { maps.await(MapWait.Pending(life.turn, place, out, heard, lang, talk, did.also)); return }
@@ -668,11 +669,14 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
      * did before there was a map, and she says so when she is free to (the map answers a moment after her own "Starting navigation").
      */
     fun notOnMap(destination: String, searched: Boolean = true) {
-        val says = maps.says(destination, Lang.En, searched)
-        // Mid-turn (no internet or no position: the map answers at once, before or while she says "Starting navigation"), an
-        // announcement was dropped and the driver only heard the start that never happened. She says it in that turn instead.
-        if (canAnnounce) announce("Maps", says, Mood.Warm) else life.mapNotice = says
+        aboutMaps(maps.says(destination, life.driverLang, searched), life.driverLang)
     }
+
+    /**
+     * Mid-turn (no internet or no position: the map answers at once, before or while she says "Starting navigation"), an announcement was
+     * dropped and the driver only heard the start that never happened. She says it in that turn instead.
+     */
+    private fun aboutMaps(says: String, lang: Lang) { if (canAnnounce) announce("Maps", says, Mood.Warm, lang) else life.mapNotice = says to lang }
 
     /**
      * Meg asks first (a routine trip): [says] is spoken, then she listens for the answer to [q] as in any turn. Only when
@@ -696,7 +700,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
      * until a place is clear, then navigates through the planner as for "navigate to ...". False when she cannot ask now (a turn
      * or a call is going on, or there is no recogniser).
      */
-    fun askDestination(lang: Lang = Lang.En): Boolean {
+    fun askDestination(lang: Lang = life.driverLang): Boolean {
         val r = Replies(lang)
         return offer(r.whereTo(), Question.Destination, lang, r.hintWhereTo())
     }
