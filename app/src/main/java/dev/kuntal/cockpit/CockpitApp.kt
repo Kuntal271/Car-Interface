@@ -194,6 +194,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         })
     }
     var screen by screenState
+    // "One good start" waits for Home: never a caption under a finger busy on another screen (GoodStartWatch)
+    // and only before the first touch (touchedAt, below): once the driver has begun with the screen a hello is in the way
+    DisposableEffect(screen) { GoodStartWatch.onHome = screen == Dest.Home; onDispose { GoodStartWatch.onHome = false } }
     val nowMs = remember(screen) { if (DebugHooks.snapshot) SnapshotFixtures.NOW_MS else System.currentTimeMillis() }
     val returnToState = rememberSaveable { mutableStateOf(if (startOn == Dest.Boot || startOn == Dest.Standby) Dest.Home else startOn) }
     val returnTo by returnToState
@@ -547,7 +550,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     DesignCanvas(ready(palette), open = screen == Dest.Home || screen == Dest.Standby, bar = screen != Dest.Boot) {
         CompositionLocalProvider(LocalSettings provides settings) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
-                awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); touch[0] = SystemClock.elapsedRealtime() } }
+                awaitPointerEventScope {
+                    while (true) { awaitPointerEvent(PointerEventPass.Initial); touch[0] = SystemClock.elapsedRealtime(); GoodStartWatch.touchedAt = touch[0] }
+                }
             }) {
                 // Standby and back keeps the screen's own state (Settings' page, Apps' search): a tap wakes to the screen it left
                 screens.SaveableStateProvider(screen.name) { when (screen) {

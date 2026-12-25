@@ -63,8 +63,8 @@ internal fun MegPage(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: 
     // listed only once the recogniser choice is in the build, so it is never a switch that does nothing
     if (Built.HEARING) HearingRow(s, set)
     MegRows(s, set, hooks)
-    PillBtn(X, MORE_Y, MORE_W, SettingsPage.Notes.label, { go(SettingsPage.Notes) }, h = 60, size = 20)
-    PillBtn(X + MORE_W + 12, MORE_Y, MORE_W, SettingsPage.Screen.label, { go(SettingsPage.Screen) }, h = 60, size = 20)
+    PillBtn(X, MORE_Y, MORE_W, SettingsPage.Notes.label, { go(SettingsPage.Notes) }, h = MORE_H, size = 20)
+    PillBtn(X + MORE_W + 12, MORE_Y, MORE_W, SettingsPage.Screen.label, { go(SettingsPage.Screen) }, h = MORE_H, size = 20)
 }
 
 /** What hears the driver. Best is the default (the owner's decision): it sends the sound of a turn over the network. */
@@ -156,7 +156,10 @@ private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: M
     val alerts = if (s.carData) "Car alerts" to "Engine hot, battery, low fuel and new fault codes" else "Service reminder" to "Says once a day what is due"
     SettingToggle(X, ROWS_Y + 72, alerts.first, s.spokenAlerts, { set { it.copy(spokenAlerts = !it.spokenAlerts) } }, help = alerts.second)
     SettingToggle(X, ROWS_Y + 144, "Usual trips", s.megRoutines, { set { it.copy(megRoutines = !it.megRoutines) } },
-        help = "Offers the route when you usually leave for a place", last = true)
+        help = "Offers the route when you usually leave for a place")
+    // third round: one warm sentence on the first drive of the day, with at most one thing she knows (data/GoodStart.kt)
+    SettingToggle(X, ROWS_Y + 216, "Good start", s.goodStart, { set { it.copy(goodStart = !it.goodStart) } },
+        help = "A hello on the day's first drive", last = true)
 }
 
 /** The notes Meg keeps, newest first, each with a delete button; "Forget all notes" asks for a second tap. */
@@ -245,7 +248,8 @@ private const val VOICE_Y = WAKE_Y + WAKE_H
 private const val VOICE_H = 108                 // the chips, and under them the voice she really speaks with
 private const val HEARING_Y = VOICE_Y + VOICE_H
 private val ROWS_Y = HEARING_Y + if (Built.HEARING) 72 else 0
-private val MORE_Y = ROWS_Y + 72 * 3 + 12
+private val MORE_Y = ROWS_Y + 72 * 4 + 6       // under the four switches; the buttons a little lower to still fit the card
+private const val MORE_H = 52
 private const val MORE_W = 348
 private const val NOTES_Y = 150
 private const val LOOK_MS = 2_000L

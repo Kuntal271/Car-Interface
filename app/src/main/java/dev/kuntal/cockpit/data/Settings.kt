@@ -64,6 +64,7 @@ data class Settings(
     val megRoutines: Boolean = true,           // Meg offers the route when the driver usually leaves for a place
     val wakeByVoice: Boolean = true,           // she answers when called, whichever way (voice/core WakePhrase.ALL); one switch since schema 5
     val megVoice: String = CloudVoices.DEFAULT, // her voice: an online voice (needs a key) or "phone"
+    val goodStart: Boolean = true,             // Meg's one hello on the first drive of the day (data/GoodStart.kt)
     val spokenAlerts: Boolean = true,          // Meg says engine hot, battery not charging, fuel low and new fault codes out loud
     val splitLeft: String = SPLIT_LEFT,        // the last "side by side" pair (Apps > Side by side, or "Hey Meg, split screen"): packages
     val splitRight: String = SPLIT_RIGHT,
@@ -151,6 +152,7 @@ data class Settings(
         "perfOverlay" to perfOverlay.toString(),
         "demoData" to demoData.toString(), "bootSplash" to bootSplash.toString(), "standbyMin" to standbyMin.toString(),
         "record" to recordSessions.toString(), "videoWindow" to musicInWindow.toString(), "alerts" to spokenAlerts.toString(),
+        "goodStart" to goodStart.toString(),
         "routines" to megRoutines.toString(), "voice" to megVoice, "wake" to if (wakeByVoice) "on" else "", "chat" to megChat.toString(),
         "splitL" to splitLeft, "splitR" to splitRight, "nightLook" to nightLook.name,
         "homeTiles" to home.tilesText(), "homeLinks" to home.linksText(), "homeVitals" to home.vitalsText(),
@@ -253,6 +255,7 @@ data class Settings(
                 // the old key "musicWindow" is not read: it was on by default, and hid Cockpit and Meg behind a pop-up on every song
                 musicInWindow = m.bool("videoWindow", d.musicInWindow),
                 spokenAlerts = m.bool("alerts", d.spokenAlerts),
+                goodStart = m.bool("goodStart", d.goodStart),
                 megRoutines = m.bool("routines", d.megRoutines),
                 megChat = m.bool("chat", d.megChat),
                 megVoice = m.text("voice", d.megVoice),
