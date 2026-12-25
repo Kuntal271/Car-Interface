@@ -68,6 +68,25 @@ class HearingTurnTest {
         assertEquals(MegUi.Idle, meg.ui.value)
     }
 
+    /** The answer to her question is lost with the connection: the same question still waits (with team meg's M13). */
+    @Test fun anAnswerLostWithTheConnectionKeepsTheQuestion() {
+        fun until(what: () -> Boolean) {
+            val end = System.currentTimeMillis() + 5_000
+            while (!what() && System.currentTimeMillis() < end) { Thread.sleep(10); shadowOf(Looper.getMainLooper()).idle() }
+            assertTrue("${mouth.said} ${meg.ui.value}", what())
+        }
+        meg.begin(byVoice = true)
+        ears.hear("remind me to call Rahul")
+        until { mouth.said.lastOrNull() == "When?" }
+        mouth.finish(); shadowOf(Looper.getMainLooper()).idle()
+        ears.fail(Ears.LOST_WORDS); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("I lost the connection there. Say it again?", mouth.said.last())
+        mouth.finish(); shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("listening for the answer", (meg.ui.value as MegUi.Listening).answering && ears.open)
+        ears.hear("in 20 minutes")
+        until { mouth.said.last().startsWith("In 20 minutes, at ") }
+    }
+
     @Test fun aMissOnThePhonesEarsCarriesOneHint() {
         HearingStatus.set(HearingNow.NoInternet)
         fail(SpeechRecognizer.ERROR_NO_MATCH, byVoice = false)
