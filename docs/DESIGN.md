@@ -105,6 +105,9 @@ comes forward once when Home opens. Three layouts say where the hero is and so w
 darkens the places words stand (`shades`), so a label keeps 4.5:1 over any picture; on a display wider than 16:10 the world goes on at both sides,
 mirrored and fading. Standby shows the same picture with a small clock at its foot; other screens have it at 20 % behind them.
 
+**Postcards** (Trips > a drive > Postcard, `ui/screens/TripPostcard.kt`): the look's picture, the drive's name and sums, and a road whose hills
+are how fast the car went, with its stops at the place on the road where they happened. What was not recorded is left out (`data/TripStory.kt`).
+
 **Rules.** One main colour per look; the warning colour is used for warnings only. Data, text and icon contrast is checked for every look by day and
 night (`PaletteContrastTest`). Digits stand on the line; where a face has old-style digits its lining ones are used. Drawings are decoded off the
 main thread; only the look in use is kept in memory (about 40 MB).

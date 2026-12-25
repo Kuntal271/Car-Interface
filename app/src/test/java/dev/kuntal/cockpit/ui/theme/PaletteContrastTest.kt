@@ -12,7 +12,9 @@ import org.junit.Test
  * Palette.night(), Midnight's labels fell to 3.8:1, its icons to 2.5:1 and every bar's unlit segments to 1.1:1.
  */
 class PaletteContrastTest {
-    private val looks = Themes.all.flatMap { listOf("${it.name} day" to it.palette, "${it.name} night" to it.palette.night()) }
+    /** What a picture of the driver's own can come to: every main hue with every second one. */
+    private val own = (0 until 360 step 15).flatMap { a -> (0 until 360 step 40).map { b -> "My picture, hues $a and $b" to OwnLook.palette(a.toFloat(), b.toFloat()) } }
+    private val looks = (Themes.all.map { it.name to it.palette } + own).flatMap { (n, p) -> listOf("$n day" to p, "$n night" to p.night()) }
 
     private fun check(look: String, role: String, fg: Color, bg: Color, floor: Float) {
         val c = contrast(fg.compositeOver(bg), bg)

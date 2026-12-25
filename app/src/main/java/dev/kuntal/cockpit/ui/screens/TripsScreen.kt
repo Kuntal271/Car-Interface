@@ -303,6 +303,9 @@ private fun Detail(
 ) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
+    var postcard by rememberSaveable { mutableStateOf(false) }
+    val turn = { postcard = !postcard }
+    if (postcard) { TripPostcard(t, nowMs, zone, Modifier.at(518, 80)); Buttons(armed, "Figures", turn, onExport, onDelete); return }
     // header
     val cf = LocalSettings.current.clock
     val heading = (t.ends?.label() ?: TripFmt.title(t.startMs, nowMs, zone, cf).substringBefore(" \u00B7")) + " \u00B7 " +
@@ -329,7 +332,7 @@ private fun Detail(
     Txt(if (LocalSettings.current.carData) "Speed & boost" else "Speed", 19, 21, p.dim, Modifier.at(542, 370))
     Chart(t, u, zone)
 
-    if (score != null && scoreView) { ScoreCard(score, u); Buttons(armed, onExport, onDelete); return }
+    if (score != null && scoreView) { ScoreCard(score, u); Buttons(armed, POSTCARD, turn, onExport, onDelete); return }
     // events
     val icons = mapOf(TripEventKind.PeakBoost to Ic.Turbo, TripEventKind.TopSpeed to Ic.Gauge, TripEventKind.LongestStop to Ic.Clock)
     t.events.take(3).forEachIndexed { i, e ->
@@ -338,7 +341,7 @@ private fun Detail(
         Txt(TripFmt.eventText(t, e, { Fmt.boost(it * 100.0, pu) + " " + Units.label(pu) }, { Fmt.speed(it, u) + " " + Units.label(u) }), 21, 25, p.text, Modifier.at(584, (cy - 12.5f).toInt()))
         TxtR(TripFmt.clockAt(t, e.atSec, zone, LocalSettings.current.clock), 28, 34, p.text, 1120, (cy - 17).toInt(), 80, cond, FontWeight.Bold, tnum = true)
     }
-    Buttons(armed, onExport, onDelete)
+    Buttons(armed, POSTCARD, turn, onExport, onDelete)
 }
 
 /** What the adapter adds to a trip: the highest boost and the estimated fuel. */
@@ -372,12 +375,15 @@ private fun TimeRow(t: TripRecord, zone: ZoneId) = Box {
     }
 }
 
-/** Export and the two-tap Delete under the detail. */
+private const val POSTCARD = "Postcard"
+
+/** The other side of the card ([turnTo]), Export and the two-tap Delete under the detail. */
 @Composable
-private fun Buttons(armed: Boolean, onExport: () -> Unit, onDelete: () -> Unit) {
+private fun Buttons(armed: Boolean, turnTo: String, onTurn: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit) {
     val p = LocalPalette.current
     Box {
-        PillBtn(518, 712, 461, "Export CSV", onExport, h = 64, ic = Ic.Export)
+        PillBtn(518, 712, 224, turnTo, onTurn, h = 64, ic = if (turnTo == POSTCARD) Ic.Picture else Ic.Gauge)
+        PillBtn(754, 712, 225, "Export CSV", onExport, h = 64, ic = Ic.Export)
         Row(
             Modifier.at(991, 712).size(153.dp, 64.dp)
                 .key(fill = if (armed) p.warn else Color.Transparent, border = if (armed) Color.Transparent else p.hair).tap(onDelete),

@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.SceneArt
+import dev.kuntal.cockpit.ui.theme.SceneLayout
 import dev.kuntal.cockpit.ui.theme.Skin
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.SkinShape
@@ -25,7 +27,7 @@ internal val StarlitePalette = Palette(
     warn = Color(0xFFFF7295), onWarn = Color(0xFF2A0410),
     hair = Color(0x3D shl 24 or 0xFFF1D6), hairSoft = Color(0x1F shl 24 or 0xFFF1D6),
     fordMark = false,
-    skin = Skin("Starlite", TubeShape, font = CockpitFonts.Carter, wide = true, icons = R.raw.sl_icons, art = StarliteArt),
+    skin = Skin("Starlite", TubeShape, font = CockpitFonts.Carter, wide = true, icons = R.raw.sl_icons, art = StarliteArt, scene = StarliteScene),
 )
 
 private val StarliteArt get() = SkinArt(
@@ -41,6 +43,8 @@ private val StarliteArt get() = SkinArt(
     ),
     SkinArt.Companion(R.drawable.sl_meg_idle, R.drawable.sl_meg_listen, R.drawable.sl_meg_think, R.drawable.sl_meg_talk),
 )
+
+private val StarliteScene get() = SceneArt(SceneLayout.Leap, R.drawable.sl_back, R.drawable.sl_fore)
 
 /** Starlite: cut gouache. Cards are television tubes whose line slipped off its colour; keys are motel sign panels; bars are rows of tail fins. */
 internal object TubeShape : SkinShape {

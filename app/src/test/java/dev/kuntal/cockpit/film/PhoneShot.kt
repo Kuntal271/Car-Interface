@@ -65,17 +65,30 @@ class PhoneShot {
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun playing() {
         assumeTrue(System.getProperty("phoneShot").orEmpty().isNotEmpty())
-        for (look in (System.getProperty("phoneShotTheme") ?: ThemeId.DEFAULT.id).split(",")) playing(look)
+        for (look in (System.getProperty("phoneShotTheme") ?: ThemeId.DEFAULT.id).split(",")) { playing(look); postcard(look) }
     }
 
-    private fun playing(look: String) {
+    private fun playing(look: String) = one(look, "Playing") { car ->
+        dev.kuntal.cockpit.ui.screens.HomeScreen(car, dev.kuntal.cockpit.data.HomeContent.DEMO, {})
+    }
+
+    /** The first demo drive's postcard. */
+    private fun postcard(look: String) = one(look, "Postcard") {
+        val zone = java.time.ZoneId.of("Asia/Kolkata")
+        val now = System.currentTimeMillis()
+        val trip = dev.kuntal.cockpit.data.CockpitData(demo = true, realTrips = dev.kuntal.cockpit.data.MemoryTripStore(), nowMs = now, zone = zone).trips.all().first()
+            .copy(ends = dev.kuntal.cockpit.data.TripEnds(dev.kuntal.cockpit.data.SavedKind.Home, dev.kuntal.cockpit.data.SavedKind.Work))
+        dev.kuntal.cockpit.ui.screens.TripPostcard(trip, now, zone)
+    }
+
+    private fun one(look: String, name: String, show: @androidx.compose.runtime.Composable (androidx.compose.runtime.State<dev.kuntal.cockpit.data.VehicleUiState>) -> Unit) {
         val dir = System.getProperty("phoneShot").orEmpty()
         dev.kuntal.cockpit.testing.ComposeMain.unstick()
         val c = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup()
         val car = androidx.compose.runtime.mutableStateOf(dev.kuntal.cockpit.data.VehicleUiState())
         c.get().setContent {
             dev.kuntal.cockpit.ui.theme.DesignCanvas(ThemeChoices.resolve(ThemeId(look)).palette) {
-                dev.kuntal.cockpit.ui.screens.HomeScreen(car, dev.kuntal.cockpit.data.HomeContent.DEMO, {})
+                show(car)
             }
         }
         repeat(4) { Thread.sleep(200); shadowOf(Looper.getMainLooper()).idleFor(250, TimeUnit.MILLISECONDS) }
@@ -83,7 +96,7 @@ class PhoneShot {
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(b))
         File(dir).mkdirs()
-        File(dir, "Playing@$look.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(dir, "$name@$look.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         c.pause().stop().destroy()
     }
 
