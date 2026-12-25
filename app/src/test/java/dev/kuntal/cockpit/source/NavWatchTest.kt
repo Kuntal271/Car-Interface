@@ -44,4 +44,23 @@ class NavWatchTest {
         NavWatch.removed(nav)
         assertNull(NavWatch.guide.value)
     }
+
+    private fun withArrow(distance: String, colour: Int): StatusBarNotification {
+        val b = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888).also { it.eraseColor(colour) }
+        val n = Notification.Builder(ctx, "x").setContentTitle(distance).setContentText("Turn left onto MG Road").setOngoing(true)
+            .setLargeIcon(b).setCategory(Notification.CATEGORY_NAVIGATION).build()
+        return StatusBarNotification(NavGuide.MAPS, NavGuide.MAPS, 1, null, Process.myUid(), 0, 0, n, Process.myUserHandle(), 0L)
+    }
+
+    /** Maps posts again every second as the distance counts down: the same arrow is not drawn and uploaded each time. */
+    @Test fun theSameArrowIsKeptAndANewOneTaken() {
+        NavWatch.posted(withArrow("250 m", android.graphics.Color.RED), ctx)
+        val first = NavWatch.arrow.value
+        org.junit.Assert.assertNotNull(first)
+        NavWatch.posted(withArrow("240 m", android.graphics.Color.RED), ctx)
+        assertEquals("240 m", NavWatch.guide.value?.distance)
+        org.junit.Assert.assertSame(first, NavWatch.arrow.value)
+        NavWatch.posted(withArrow("900 m", android.graphics.Color.BLUE), ctx)
+        org.junit.Assert.assertNotSame(first, NavWatch.arrow.value)
+    }
 }

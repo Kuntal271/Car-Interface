@@ -55,8 +55,13 @@ object NavWatch {
             e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
             e.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
         ) ?: return
-        val entry = Live(guide, arrow(sbn, ctx), sbn.notification.category == Notification.CATEGORY_NAVIGATION, exit(sbn.notification))
-        synchronized(live) { live.remove(sbn.key); live[sbn.key] = entry }
+        val drawn = arrow(sbn, ctx)
+        synchronized(live) {
+            // Maps posts the same arrow every second as the distance counts down: the bitmap already on screen stays
+            val before = live.remove(sbn.key)?.arrow
+            val arrow = if (before != null && drawn != null && before.sameAs(drawn)) before else drawn
+            live[sbn.key] = Live(guide, arrow, sbn.notification.category == Notification.CATEGORY_NAVIGATION, exit(sbn.notification))
+        }
         show()
     }
 

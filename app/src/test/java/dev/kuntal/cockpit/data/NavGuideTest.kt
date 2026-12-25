@@ -74,4 +74,19 @@ class NavGuideTest {
         assertEquals("दाएँ रहें", km.instruction)
         assertEquals("1.2 किमी", km.distance)
     }
+
+    /** Bengaluru names roads by their width: that is no distance to the turn. */
+    @Test fun aRoadNamedByItsWidthIsNoDistance() {
+        val g = NavGuide.from("260 m · Turn left onto 80 Ft Rd", null, null)!!
+        assertEquals("260 m", g.distance)
+        assertEquals("Turn left onto 80 Ft Rd", g.instruction)
+        val none = NavGuide.from("Turn left onto 80 Ft Rd", null, null)!!
+        assertNull(none.distance)
+        assertEquals("Turn left onto 80 Ft Rd", none.instruction)
+        assertNull(NavGuide.from("Turn right onto 80 Ft Peripheral Rd", null, null)!!.distance)
+        val feet = NavGuide.from("350 ft · Turn left onto 80 Ft Rd", null, null)!!
+        assertEquals("350 ft", feet.distance)
+        assertEquals("Turn left onto 80 Ft Rd", feet.instruction)
+        assertEquals("300 m", NavGuide.from("300 m Main Rd", null, null)!!.distance)
+    }
 }
