@@ -198,7 +198,10 @@ class CarWatch(
             val now = wall()
             val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
             // each day the process sees, not once per process (a launcher runs for days); never by a clock not set yet (night M18)
-            if (on && today != papersOn && WallClock.plausible(now)) { papersOn = today; papers(now) }
+            // after the first look only with the car running: a process that lives on said them at midnight, to a parked car
+            val newDay = today != papersOn && WallClock.plausible(now)
+            val someone = papersOn == null || feed.state?.let(::running) == true
+            if (on && newDay && someone) { papersOn = today; papers(now) }
             if (t - kmplAt > MILEAGE_EVERY_MS) { kmpl = MegCar.stats(feed.data).kmPerL; kmplAt = t }
             feed.settings.let { alerts.temp = it.tempUnit; alerts.dist = it.speedUnit }       // Settings > Units
             // nobody runs the source (the simulator with no screen): nothing to read, and the queue waits

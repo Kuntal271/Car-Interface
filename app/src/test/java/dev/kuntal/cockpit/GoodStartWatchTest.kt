@@ -118,6 +118,8 @@ class GoodStartWatchTest {
     }
 
     @Test fun lowFuelAndTheUsualTripButNoOtherPlaceName() {
+        // with "Car alerts" and "Usual trips" on, those say it themselves (EverydayWeekTest): here both are off
+        feed.settings = Settings(spokenAlerts = false, megRoutines = false)
         fuel = 8.0; engine = true; run(watch(), 20_000)
         assertTrue(said.single().first.endsWith("Fuel is at 8 percent, so plan a top-up."))
         fuel = 60.0; said.clear(); prefs.edit().clear().commit(); up = 0

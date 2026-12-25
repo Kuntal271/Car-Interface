@@ -85,17 +85,19 @@ class GoodStartWatch(
 
     private fun greet(s: VehicleUiState?, ms: Long, today: Long) {
         val set = feed.settings
-        // a driver already busy with the screen since Cockpit came up (a rotation or a fold included) is not greeted
-        val m = GoodStart.Moment(set.goodStart, true, ms, feed.megFree && touchedAt < began, feed.music, feed.guiding, feed.reversing,
+        // a driver already busy with the screen since Cockpit came up (a rotation or a fold included) is not greeted. A process that
+        // lives for days has been touched yesterday: then only touches from a minute before this start on count.
+        val busySince = maxOf(began, since - GoodStart.WINDOW_MS)
+        val m = GoodStart.Moment(set.goodStart, true, ms, feed.megFree && touchedAt < busySince, feed.music, feed.guiding, feed.reversing,
             s?.sample?.speedKmh ?: 0.0)
         if (!GoodStart.mayGreet(m)) return
         val facts = GoodStart.Facts(
             // the start-up service reminder says what is due when it is on: one of the two, never both
             dueThisWeek = if (set.spokenAlerts) null else StartFacts.dueThisWeek(feed.service),
-            fuelLowPct = StartFacts.fuelLow(s?.sample?.fuelPct),
+            // the same for low fuel, which the car alerts say, and for the usual trip, which she offers to start seconds later
+            fuelLowPct = if (set.spokenAlerts) null else StartFacts.fuelLow(s?.sample?.fuelPct),
             rainOnRoute = false,                 // no weather source on the unit yet: never a guess
-            // with "Usual trips" on, that offer says it seconds later and asks: one voice, once
-            usualTrip = if (set.megRoutines) null else feed.routine?.let { StartFacts.trip(it.destination, it.usualMin) },
+            usualTrip = feed.routine?.takeIf { !set.megRoutines }?.let { StartFacts.trip(it.destination, it.usualMin) },
             firstEver = feed.firstEver,
         )
         val lang = StartFacts.lang(DriverLang.last)
