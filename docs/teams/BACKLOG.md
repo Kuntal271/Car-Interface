@@ -16,17 +16,13 @@ Every item also keeps to these:
 
 | What | Who | State |
 |---|---|---|
-| 26 "Set this as home" | maps, phrases meg | This round |
-| 18 Which lane to be in | maps, after 26 | This round |
-| 15 The best brain for her, measured | meg prepares, lead runs the paid calls | This round |
-| 29 New words offline | meg, after 26; the unseen set is qa-voice's | This round |
-| 27 Trips with names | core | This round |
-| 28 The odometer in the fuel form | car | This round |
-| 19 Smoothness you can read on the phone | settings | This round |
-| 30 Which ears she has, and a quicker final text | speech | This round |
-| G-15 The screen cost probe counts no frames | guard | This round |
 | 16 "Hey Meg" in a loud car: 9 of 30 made calls in loud noise | speech | Waits for the owner's recordings (question 1) |
-| 31 to 38 | see "The round after this one" | Proposed |
+| 31 The bumps you know · 33 Take another way · 35 "Stop" while she is talking · 36 When to leave · 38 How far this tank goes, in Lite | see "The round after this one" | Proposed |
+| Places suggested from the recent ones while typing, offline | maps | Proposed by the PM's night verdict |
+| The parked spot as a "P" on our map | maps | Proposed by the PM's night verdict |
+
+The night of 24 December built 32, 34 and 37 from this page, the PM's five in [findings/night/pm-verdict.md](findings/night/pm-verdict.md), and most
+of the night review in [findings/night](findings/night). The sections below are kept for their accept lines, built items included.
 
 ## This round
 
@@ -261,7 +257,7 @@ First made on 22 December with sources, which are in this file's history; update
 | Chat model | `tencent/hy4-flash` | None found: best or level with seven newer ones on 23 Dec (docs/VOICE.md) | Measure again in some months |
 | Her voice | a Microsoft Hindi voice (Priya) through OpenRouter | She cannot be interrupted by voice | 35 |
 | Maps, routing | MapLibre, OSRM; stops, kept areas, times from own drives | No jams on our map, no other way round one | 33, question 7 |
-| Music | Any player's session, search, thumbs, louder with speed | Silence at every start | 37 |
+| Music | Any player's session, search, thumbs, louder with speed | None at the start with "Carry on with the music" on | Done |
 | Car data | Standard OBD, read only | No tyre pressure or doors; nothing on fuel in Lite | 38; adapter and Canbox |
 | Home, gauges | Chosen tiles and shortcuts, six looks | Tiles change, their places do not | Later, if the owner misses it |
 | Night look | The real sunset, or the headlights through the Canbox | No change in a tunnel | Canbox |
@@ -276,4 +272,6 @@ The code and the tests name items by these numbers.
 0 online hearing · 1 Home and Work · 2 service dates · 3 speed on the map · 4 say that again · 5 cover on Home · 6 Driving page · 7 speed and break
 reminders · 8 louder with speed · 9 timed reminders · 10 where you parked · 11 week and month in Trips · 12 music that remembers · 13 a copy of
 everything · 14 stops on our own map · 17 kept map areas, and the route over a restart · 20 Ready to drive · 21 shortcuts that do something · 22 the
-first drive adds up · 23 press play once · 25 Google's traffic view, and arrival times from the driver's own drives. There is no 24.
+first drive adds up · 23 press play once · 25 Google's traffic view, and arrival times from the driver's own drives · 15 her brain, measured · 18 lanes · 19 smoothness on the phone · 26 "set this as
+home" · 27 trips with names · 28 the odometer in the fuel form · 29 new words offline · 30 which ears she has · 32 a location someone sent · 34 one
+good start · 37 the music carries on (off until switched on). There is no 24.

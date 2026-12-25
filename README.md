@@ -28,7 +28,7 @@ flashed or replaced: removing the app brings the stock launcher back.
 
 Other features:
 - speed and break reminders, off until you choose a limit;
-- 35 themes: 15 hand-drawn worlds, 12 museum works that fill the screen, 6 plain looks, the Dial default, and one made from your own picture;
+- 35 themes: 15 hand-drawn worlds and 12 museum works, each a picture that fills Home, 6 plain looks, the Dial default, and one made from your own picture;
 - automatic day and night colours;
 - metric or imperial units;
 - a simulated drive whenever no adapter is connected.
@@ -52,6 +52,9 @@ Other features:
   - a near-match contact is confirmed before calling.
 - **Reminders:** "remind me in 20 minutes to call Rahul", "remind me at 6", in English and Hindi. She says them while Cockpit is
   running; one that came due while the unit was off is said at the next start, for up to 12 hours.
+- **WhatsApp:** "WhatsApp Rahul I'm late" opens that chat with the words typed; the driver taps send. She never sends by herself.
+- **Fuel by voice:** "2000 ka petrol" or "bees litre petrol dalwaya" goes into the fuel log, with "undo" for 30 seconds.
+- **Her language:** car alerts and directions follow the language you last spoke to her in.
 - **Memory:** notes ("remember I parked on level 3"), usual trips learned from her own navigations, and up to three commands in
   one sentence.
 
@@ -66,7 +69,7 @@ Other features:
 
 | Part | State |
 | --- | --- |
-| App: every screen, the themes, units, Meg and the map | Built. Over 2,700 JVM tests, detekt and Android lint run before every build is sent out |
+| App: every screen, the themes, units, Meg and the map | Built. Over 3,500 JVM tests, detekt and Android lint run before every build is sent out |
 | Phone demo (Galaxy S24) | In daily use; everyday journeys tested end to end in seven areas ([docs/teams](docs/teams)) |
 | ELM327 over Wi-Fi, loss and automatic recovery | Verified against the ELM327 emulator |
 | ELM327 over Bluetooth | Built, **not verified** (needs a real adapter) |
