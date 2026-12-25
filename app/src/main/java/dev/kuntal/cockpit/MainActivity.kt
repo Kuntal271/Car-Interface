@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit
 
+import dev.kuntal.cockpit.ui.components.NeedleSweep
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -41,6 +42,7 @@ class MainActivity : ComponentActivity() {
         val dev = DevLaunch.parse(debuggable, bool = { intent.getBooleanExtra(it, false) }, str = { intent.getStringExtra(it) })
         val nav = Nav.of(intent)
         DebugHooks.snapshot = dev.snapshot
+        if (dev.snapshot) NeedleSweep.skip()
         DebugHooks.perf = dev.perf
         DebugHooks.freeze = dev.freeze
         DebugHooks.flatten = dev.flatten

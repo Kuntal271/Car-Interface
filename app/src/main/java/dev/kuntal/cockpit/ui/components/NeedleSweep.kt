@@ -13,6 +13,9 @@ internal object NeedleSweep {
     /** True the first time it is asked while [allowed]; never again in this process. */
     @Synchronized fun claim(allowed: Boolean): Boolean = (allowed && !used).also { if (it) used = true }
 
+    /** Screenshots: no sweep in this process ([MainActivity][dev.kuntal.cockpit.MainActivity] says so, as ui/ may not ask the debug hooks). */
+    @Synchronized fun skip() { used = true }
+
     /** How far up the dial the sweeping needle is [ms] after it starts: 0 to 1 eased out, then eased back to 0. */
     fun at(ms: Long): Float = when {
         ms <= 0L || ms >= TOTAL_MS -> 0f

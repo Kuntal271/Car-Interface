@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberUpdatedState
-import dev.kuntal.cockpit.DebugHooks
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.MotionMode
 import dev.kuntal.cockpit.ui.components.NeedleSweep
@@ -208,7 +207,7 @@ private fun rememberSweep(rpm: State<Float>, top: Float, still: () -> Boolean): 
     val up = remember { mutableFloatStateOf(0f) }
     val stillNow by rememberUpdatedState(still)
     LaunchedEffect(Unit) {
-        if (!NeedleSweep.claim(!reduced && !DebugHooks.snapshot && stillNow())) return@LaunchedEffect
+        if (!NeedleSweep.claim(!reduced && stillNow())) return@LaunchedEffect
         going.value = true
         val t0 = withFrameNanos { it }
         while (going.value) {
