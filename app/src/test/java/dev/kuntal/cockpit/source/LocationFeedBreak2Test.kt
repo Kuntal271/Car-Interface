@@ -132,4 +132,39 @@ class LocationFeedBreak2Test {
         shadow.setLocationEnabled(false)
         assertEquals(null, f.lastKnown())
     }
+
+    /** With an adapter the GPS rests on a long stretch; another app's newer position is nearer the truth than our fix from the start. */
+    @Test fun anOldFixGivesWayToANewerOneButNotWhileFresh() {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(1))
+        val f = LocationFeed(app)
+        f.hold("start-fix")
+        send(loc(LocationManager.GPS_PROVIDER, lat = 12.0))
+        f.release("start-fix")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5))
+        shadow.setLastKnownLocation(LocationManager.NETWORK_PROVIDER, loc(LocationManager.NETWORK_PROVIDER, lat = 12.1))
+        assertEquals("a recent fix of ours is the car's place", 12.0, f.lastKnown()!!.lat, 0.0)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(40))
+        assertEquals(12.1, f.lastKnown()!!.lat, 0.0)
+        shadow.setLastKnownLocation(LocationManager.NETWORK_PROVIDER, loc(LocationManager.NETWORK_PROVIDER, lat = 12.2, ageMs = 60 * 60_000L))
+        assertEquals("an older one is not", 12.0, f.lastKnown()!!.lat, 0.0)
+    }
+
+    /** Android fixes how exact a request is when it is made: "Make precise" while the GPS runs makes it again, for the same holders. */
+    @Test fun preciseAllowedLaterIsTakenUpByAGpsAlreadyRunning() {
+        shadowOf(app).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
+        val f = LocationFeed(app)
+        fun registered() = shadow.getLegacyLocationRequests(LocationManager.GPS_PROVIDER)
+        assertTrue(f.hold("speed"))
+        val first = registered().single()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        f.refresh()
+        val second = registered().single()
+        assertTrue("the rough request is still the one running", first !== second)
+        f.refresh()
+        assertTrue("made again for nothing", registered().single() === second)
+        f.release("speed")
+        f.refresh()
+        assertTrue("nobody holds it: it stays off", shadow.getLocationUpdateListeners().isEmpty())
+    }
 }

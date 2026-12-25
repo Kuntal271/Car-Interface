@@ -28,6 +28,7 @@ class LocationFeed(ctx: Context) {
     @Volatile private var fixAt: Long? = null       // when the fix being followed came, elapsed-realtime nanoseconds
     private val listener = LocationListener { l -> onFix(l) }
     private var running = false
+    private var runningPrecise = false              // precise location was allowed when the listener was registered
     private val holders = HashSet<String>()
 
     /** The exact position, not only the area Android gives for "approximate". */
@@ -47,40 +48,36 @@ class LocationFeed(ctx: Context) {
     }
 
     /**
-     * Where the car most likely is when the GPS is not running (the map is not on screen): the fix being followed, else the newest
-     * position any provider remembers, read without starting anything. Null when location is not allowed or nothing is known.
+     * Where the car most likely is when the GPS is not running (the map is not on screen): the fix being followed while it is recent,
+     * else the newer of it and any provider's own memory, read without starting anything. Null when location is not allowed or nothing
+     * is known.
      */
-    fun lastKnown(): LatLon? {
+    fun lastKnown(nowNs: Long = SystemClock.elapsedRealtimeNanos()): LatLon? {
+        if (!enabled) return null                         // location switched off: an old position is not where the car is now
         val held = _fix.value?.at?.takeIf { it.valid }
-        return when {
-            !enabled -> null                              // location switched off: an old position is not where the car is now
-            held != null -> held
-            !allowed || lm == null -> null
-            else -> remembered(lm)
-        }
+        val at = fixAt ?: 0L
+        if (held != null && nowNs - at in 0..HELD_FRESH_NS) return held
+        val l = newest()?.takeIf { held == null || it.elapsedRealtimeNanos > at } ?: return held
+        return LatLon(l.latitude, l.longitude).takeIf { it.valid } ?: held
     }
 
     /**
      * A position no older than [maxAgeMs], for where the car was left: the fix being followed, else the newest one any provider
      * remembers (read without starting anything). Null when location is off or not allowed, or every fix is older.
      */
-    @Suppress("MissingPermission")                    // checked by [allowed] just before
     fun fresh(maxAgeMs: Long, nowNs: Long = SystemClock.elapsedRealtimeNanos()): LatLon? {
         if (!enabled) return null
         val limit = maxAgeMs * NANOS_PER_MS
         val held = _fix.value?.at?.takeIf { it.valid && fixAt?.let { t -> nowNs - t in 0..limit } == true }
-        if (held != null || !allowed || lm == null) return held
-        val l = runCatching { lm.allProviders }.getOrDefault(emptyList())
-            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.elapsedRealtimeNanos } ?: return null
+        if (held != null) return held
+        val l = newest() ?: return null
         return LatLon(l.latitude, l.longitude).takeIf { it.valid && nowNs - l.elapsedRealtimeNanos in 0..limit }
     }
 
+    /** The newest position any provider remembers, by the clock that never jumps; null when not allowed or none does. */
     @Suppress("MissingPermission")                    // checked by [allowed] just before
-    private fun remembered(lm: LocationManager): LatLon? {
-        val l = runCatching { lm.allProviders }.getOrDefault(emptyList())
-            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } ?: return null
-        return LatLon(l.latitude, l.longitude).takeIf { it.valid }
-    }
+    private fun newest(): Location? = if (!allowed || lm == null) null else runCatching { lm.allProviders }.getOrDefault(emptyList())
+        .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.elapsedRealtimeNanos }
 
     /**
      * The last GPS fix's speed in m/s and how old the fix is in ms ([nowNanos] on the elapsed-realtime clock), for screen control's
@@ -92,6 +89,9 @@ class LocationFeed(ctx: Context) {
         return mps.toDouble() to (nowNanos - at) / NANOS_PER_MS
     }
 
+    /** Back from Android's question or its settings: a GPS already running takes up precise location; one nobody holds stays off. */
+    fun refresh() { if (running) start() }
+
     /** [who] is done; the GPS stops when nobody holds it any more. */
     fun release(who: String) {
         holders -= who
@@ -100,14 +100,17 @@ class LocationFeed(ctx: Context) {
 
     /**
      * Listens to GPS and network whether they are on or off right now: a provider switched on later starts delivering without the
-     * map having to be reopened.
+     * map having to be reopened. Android fixes how exact a request is when it is made: with precise location allowed since, it is made
+     * again, or the positions would stay rough and without a speed.
      */
     @Suppress("MissingPermission")                    // checked by [allowed] just before
     private fun start(): Boolean {
-        if (running) return true
+        if (running && (runningPrecise || !precise)) return true
         if (!allowed || lm == null) return false
+        if (running) runCatching { lm.removeUpdates(listener) }
+        runningPrecise = precise
         val providers = runCatching { lm.allProviders }.getOrDefault(emptyList())
-        providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }?.let(::onFix)
+        newest()?.let(::onFix)
         for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             if (p in providers) runCatching { lm.requestLocationUpdates(p, INTERVAL_MS, 0f, listener, Looper.getMainLooper()) }
         }
@@ -139,12 +142,13 @@ class LocationFeed(ctx: Context) {
         _fix.value = GeoFix(l.latitude, l.longitude, bearing, speed, l.elapsedRealtimeNanos / NANOS_PER_MS, mock(l), accuracy)
     }
 
-    /** A fix from a mock location provider (Android 12 named it isMock; the unit runs 11). */
-    private fun mock(l: Location): Boolean =
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) l.isMock else l.isFromMockProvider
-
     companion object {
         private const val INTERVAL_MS = 1_000L
+
+        /** A fix from a mock location provider (Android 12 named it isMock; the unit runs 11). */
+        private fun mock(l: Location): Boolean =
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) l.isMock else l.isFromMockProvider
+
         /**
          * Whether a network fix [sinceGpsNs] after the last GPS fix is dropped: always while the GPS is fresh, and a rough one (a cell
          * tower's guess, over [GeoFix.ROUGH_M]) until the GPS has been silent [GPS_GONE_NS] (night review M2). One without an
@@ -157,6 +161,8 @@ class LocationFeed(ctx: Context) {
         /** Silent this long, the GPS is gone (a basement, a dead receiver): then even a rough network fix is better than none. */
         private const val GPS_GONE_NS = 120_000_000_000L
         private const val NANOS_PER_MS = 1_000_000L
+        /** The fix being followed is the car's place this long without asking the providers what they remember. */
+        private const val HELD_FRESH_NS = 60_000_000_000L
         @Volatile private var shared: LocationFeed? = null
 
         /**
