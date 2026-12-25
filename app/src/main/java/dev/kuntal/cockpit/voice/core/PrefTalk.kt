@@ -156,6 +156,11 @@ object PrefTable {
                 "suggest", "suggest routes",
                 "suggest route", "suggest trips"), get = { it.megRoutines },
             set = { s, v -> s.copy(megRoutines = v) }),
+        // round four: the last drive's music plays again at the start (data/CarryOn.kt)
+        switch("carryOn", "carrying on with the music at the start", listOf("carry on with the music at the start",
+            "carry on with music at the start", "music at the start", "music at start", "music apne aap", "gaana apne aap",
+            "music on its own at the start"), also = "chalana chalao chala bajana bajao play playing start", get = { it.carryOnMusic },
+            set = { s, v -> s.copy(carryOnMusic = v) }),
         PrefSpec("voice", listOf("voice", "your voice", "meg s voice", "meg voice", "awaaz", "aawaz", "awaz"), "my voice",
             CloudVoices.ALL.map { opt(it.key, it.name, it.name, it.key) } + opt(CloudVoices.PHONE, "the phone's voice", "phone", "phone voice",
                 "phone s voice", "offline voice", "phone wali"),

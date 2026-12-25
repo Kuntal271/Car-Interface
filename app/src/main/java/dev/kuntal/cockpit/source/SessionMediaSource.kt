@@ -87,15 +87,21 @@ class SessionMediaSource(context: Context) : MediaSource {
     /** Call when the app comes to the front: access is (re)checked then, never on a timer. */
     fun onForeground() = watcher.onForeground()
     override fun current(): MediaState? = watcher.fresh()
+    /** A control went to the player from Cockpit (a tap or Meg) since the app started: the music is the driver's now (CarryOn). */
+    @Volatile override var driverTouched = false
+        private set
 
     // The button shows the ask at once (see PlayIntent), so a quick second tap undoes the first instead of repeating it. With no
     // session to send to, the same control goes out as a media key.
-    override fun play() { if (watcher.intend(want = true)) watcher.controller.act { it.play() } else key(KeyEvent.KEYCODE_MEDIA_PLAY) }
-    override fun pause() { if (watcher.intend(want = false)) watcher.controller.act { it.pause() } else key(KeyEvent.KEYCODE_MEDIA_PAUSE) }
-    override fun next() { watcher.controller?.act { it.skipToNext() } ?: key(KeyEvent.KEYCODE_MEDIA_NEXT) }
-    override fun prev() { watcher.controller?.act { it.skipToPrevious() } ?: key(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
+    override fun play() { driverTouched = true; if (watcher.intend(want = true)) watcher.controller.act { it.play() } else key(KeyEvent.KEYCODE_MEDIA_PLAY) }
+    override fun pause() {
+        driverTouched = true
+        if (watcher.intend(want = false)) watcher.controller.act { it.pause() } else key(KeyEvent.KEYCODE_MEDIA_PAUSE)
+    }
+    override fun next() { driverTouched = true; watcher.controller?.act { it.skipToNext() } ?: key(KeyEvent.KEYCODE_MEDIA_NEXT) }
+    override fun prev() { driverTouched = true; watcher.controller?.act { it.skipToPrevious() } ?: key(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
 
-    override fun playPause() { if (watcher.controller == null) key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) else toggle() }
+    override fun playPause() { driverTouched = true; if (watcher.controller == null) key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) else toggle() }
     override val keyFallback: Boolean get() = watcher.controller == null
     override val sessionsUnavailable: Boolean get() = !watcher.declared
     // Media audio from a player only: isMusicActive also counts Meg's own voice and the turn prompts, so while she answered a
@@ -110,23 +116,24 @@ class SessionMediaSource(context: Context) : MediaSource {
         runCatching { a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) }
     }
     /** Ignored for a live stream (no length) or a player that does not offer seeking; clamped to the track otherwise. */
-    override fun seekTo(sec: Int) { MediaReducer.seekTarget(state.value, sec)?.let { t -> watcher.controller.act { it.seekTo(t * MS) } } }
-    override fun select(index: Int) { watcher.queueId(index)?.let { id -> watcher.controller.act { it.skipToQueueItem(id) } } }
+    override fun seekTo(sec: Int) { driverTouched = true; MediaReducer.seekTarget(state.value, sec)?.let { t -> watcher.controller.act { it.seekTo(t * MS) } } }
+    override fun select(index: Int) { driverTouched = true; watcher.queueId(index)?.let { id -> watcher.controller.act { it.skipToQueueItem(id) } } }
 
     // The platform session API has no shuffle or repeat control; players built on androidx media (YouTube Music among them) take
     // them as the compat library's custom actions. A player that does not simply ignores them. The session does not report the
     // modes back, so what is shown is what was last sent to this player (off for a player just picked up), and the chips toggle
     // and cycle from that, never from a value left over from another player.
-    override fun setShuffle(on: Boolean) {
+    override fun setShuffle(on: Boolean) { driverTouched = true;
         if (!watcher.intend(shuffle = on)) return
         custom(PlayerActions.SET_SHUFFLE) { putInt(PlayerActions.ARG_SHUFFLE, PlayerActions.shuffleArg(on)) }
     }
     override fun cycleRepeat() = setRepeat(MediaReducer.repeatNext(watcher.repeat))
-    override fun setRepeat(mode: RepeatMode) {
+    override fun setRepeat(mode: RepeatMode) { driverTouched = true;
         if (!watcher.intend(repeat = mode)) return
         custom(PlayerActions.SET_REPEAT) { putInt(PlayerActions.ARG_REPEAT, PlayerActions.repeatArg(mode)) }
     }
     override fun like(up: Boolean): Boolean {
+        driverTouched = true
         val c = watcher.controller ?: return false
         val offered = c.playbackState?.customActions.orEmpty().map { it.action to it.name.toString() }
         PlayerActions.likeAction(offered, up)?.let { id -> c.act { it.sendCustomAction(id, null) }; return true }
@@ -135,6 +142,7 @@ class SessionMediaSource(context: Context) : MediaSource {
         return true
     }
     override fun playSearch(query: String): Boolean {
+        driverTouched = true
         val q = MediaSearch.clean(query).takeIf { it.isNotEmpty() } ?: return false
         val c = watcher.controller ?: return false
         if ((c.playbackState?.actions ?: 0L) and PlaybackState.ACTION_PLAY_FROM_SEARCH == 0L) return false
@@ -142,6 +150,7 @@ class SessionMediaSource(context: Context) : MediaSource {
         return true
     }
     override fun unlike(): Boolean {
+        driverTouched = true
         val c = watcher.controller ?: return false
         val offered = c.playbackState?.customActions.orEmpty().map { it.action to it.name.toString() }
         PlayerActions.unlikeAction(offered)?.let { id -> c.act { it.sendCustomAction(id, null) }; return true }
