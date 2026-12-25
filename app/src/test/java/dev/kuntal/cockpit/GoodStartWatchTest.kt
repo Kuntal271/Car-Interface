@@ -121,6 +121,7 @@ class GoodStartWatchTest {
         fuel = 8.0; engine = true; run(watch(), 20_000)
         assertTrue(said.single().first.endsWith("Fuel is at 8 percent, so plan a top-up."))
         fuel = 60.0; said.clear(); prefs.edit().clear().commit(); up = 0
+        feed.settings = feed.settings.copy(megRoutines = false)         // the offer itself is off: the hello may say it
         feed.routine = Routine("Priya's place", "Priya's place", 8 * 60 + 20, 4)
         run(watch(), 20_000)
         assertTrue(said.single().first, GoodStart.lines(en = true).contains(said.single().first))

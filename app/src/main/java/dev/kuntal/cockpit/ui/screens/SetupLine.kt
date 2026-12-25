@@ -47,7 +47,7 @@ fun SetupLine(onOpen: () -> Unit, modifier: Modifier = Modifier) {
         modifier.at(LINE_X, LINE_Y).size(LINE_W.dp, LINE_H.dp).tap { onOpen() },
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Ic.Warn, LINE_ICON, p.warn)
+        Icon(Ic.Mic, LINE_ICON, p.text)       // an invitation, not a fault: no warning mark on a new install
         Txt("$line \u203A", 21, 25, p.text)
     }
 }

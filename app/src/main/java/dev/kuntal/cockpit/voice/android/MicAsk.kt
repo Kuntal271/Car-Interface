@@ -23,8 +23,9 @@ internal fun askForMicrophone(ctx: Context, host: MegHost?, r: Replies): String 
 }
 
 /**
- * Android's own question for the microphone, over [a]: also the first time ever, since nothing asks at the start (PM, night round four).
- * False when it would not show: Android stops asking after two refusals, and then answers no without a dialog. Its answer goes where the first start's does ([MainActivity.onRequestPermissionsResult]).
+ * Android's own question for the microphone, over [a]: also the first time ever, since nothing asks at the start (PM, night round 4).
+ * False when it would not show: Android stops asking after two refusals, and then answers no without a dialog. Its answer goes where
+ * the first start's does ([MainActivity.onRequestPermissionsResult]).
  */
 internal fun askMicOnScreen(a: Activity?): Boolean {
     if (a == null || ReadyAccess.refused(a, Manifest.permission.RECORD_AUDIO)) return false
