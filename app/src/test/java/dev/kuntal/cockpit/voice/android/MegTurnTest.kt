@@ -57,6 +57,7 @@ class MegTurnTest {
     }
 
     class FakeMouth : Mouth {
+        override var hinglish = true
         val said = mutableListOf<String>()
         private var pending: (() -> Unit)? = null
         override fun prepare() = Unit

@@ -21,6 +21,7 @@ import dev.kuntal.cockpit.data.StartFacts
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.data.WallClock
 import dev.kuntal.cockpit.voice.android.MegController
+import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.LocalGrammar
 import dev.kuntal.cockpit.voice.core.MegCommand
 import dev.kuntal.cockpit.voice.core.Question
@@ -51,6 +52,8 @@ import java.time.ZoneId
 interface CarVoice {
     /** An alert or an offer can go out now: Meg is idle with no call, or there is no Meg and the notification always can. */
     val free: Boolean
+    /** The language of what is said unasked: the one the driver last spoke, English when her voice here cannot read Hinglish. */
+    val lang: Lang get() = Lang.En
     /** [onCut]: a call or another app's sound cut her off before the end. */
     fun alert(title: String, says: String, onCut: () -> Unit = {})
     /**
@@ -66,6 +69,7 @@ interface CarVoice {
 class MegOrNotice(private val ctx: Context, private val meg: () -> MegController?) : CarVoice {
     private fun hosted() = meg()?.takeIf { it.host != null }
     override val free get() = hosted()?.canAnnounce ?: true
+    override val lang get() = StartFacts.lang(DriverLang.last).takeIf { it == Lang.En || hosted()?.readsHinglish != false } ?: Lang.En
     override fun alert(title: String, says: String, onCut: () -> Unit) {
         hosted()?.announce(title, says, lang = LocalGrammar.detectLang(says), onCut = onCut) ?: CarNotice.post(ctx, title, says)
     }
@@ -169,6 +173,7 @@ class CarWatch(
             val t = elapsed()
             if (feed.navSpeaking) navAt = t
             val s = feed.settings
+            rule.lang = voice.lang
             val kmh = feed.state?.takeIf { it.link == Link.Connected }?.sample?.speedKmh
             val quiet = !voice.free || t - navAt < NAV_QUIET_MS || turnHold.holds(t, feed.turnNear, feed.speedKmh)
             rule.tick(t, kmh, s.speedReminderKmh, s.breakReminderH, quiet, s.speedUnit)
@@ -189,7 +194,9 @@ class CarWatch(
     }
 
     private suspend fun alerts() {
-        delay(MainActivity.MEG_START_DELAY_MS + FIRST_ALERT_AFTER_MS)
+        delay(MainActivity.MEG_START_DELAY_MS)
+        voice.lang                                   // for a Hinglish driver her voice starts now, to know what it can read by the first alert
+        delay(FIRST_ALERT_AFTER_MS)
         var papersOn: LocalDate? = null              // the day the papers and the service were last looked at
         var kmpl: Double? = null
         var kmplAt = Long.MIN_VALUE / 2
@@ -201,6 +208,7 @@ class CarWatch(
             if (on && today != papersOn && WallClock.plausible(now)) { papersOn = today; papers(now) }
             if (t - kmplAt > MILEAGE_EVERY_MS) { kmpl = MegCar.stats(feed.data).kmPerL; kmplAt = t }
             feed.settings.let { alerts.temp = it.tempUnit; alerts.dist = it.speedUnit }       // Settings > Units
+            alerts.lang = voice.lang
             // nobody runs the source (the simulator with no screen): nothing to read, and the queue waits
             // held over a turn, ours or Google Maps' (TurnNear), as the reminders are; said once it is done
             // "stop now" waits for a call and for Meg, never for a turn (night review C5)
@@ -215,7 +223,7 @@ class CarWatch(
         val told = ServiceTold(ctx)
         val service = ServiceStages.next(MegCar.service(feed.data, feed.odoKm, now), told.load())
         if (service.news.isEmpty()) told.save(service.told)            // forget what a new record settled
-        ticker.service(ServiceReplies(StartFacts.lang(DriverLang.last)).reminder(service.news), elapsed(), on) { told.save(service.told) }
+        ticker.service(ServiceReplies(voice.lang).reminder(service.news), elapsed(), on) { told.save(service.told) }
     }
 
     private suspend fun routines() {
@@ -246,7 +254,7 @@ class CarWatch(
         val today = RoutineFinder.day(now, zone)
         val r = RoutineFinder.suggest(log, now, zone, offered.keys(today)) ?: return
         val q = Question.Confirm(MegCommand.Navigate(r.destination), "Start navigation", "Not now")
-        val say = RoutineReplies(StartFacts.lang(DriverLang.last))
+        val say = RoutineReplies(voice.lang)
         val note = say.note(r)
         if (voice.offer(say.offer(r), q, say.title(), note)) offered.add(today, RoutineFinder.key(r.destination))
     }

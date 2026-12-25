@@ -21,6 +21,18 @@ class RoadHelpTest {
             .forEach { s -> assertTrue(s, ((plan(s) as? Outcome.Ask)?.question as? Question.Confirm)?.then != MegCommand.Call("112")) }
     }
 
+    /** "Madad chahiye" and "bachao" went to the chat, which nobody reaches offline (the everyday tester). */
+    @Test fun aCryForHelpIsTheSameOffer() {
+        for (s in listOf("madad chahiye", "mujhe madad chahiye", "bachao", "bachao bachao", "koi bachao", "Meg, bachao", "मदद चाहिए", "बचाओ")) {
+            val ask = plan(s) as? Outcome.Ask ?: throw AssertionError("$s: ${plan(s)}")
+            assertEquals(s, MegCommand.Call("112"), (ask.question as Question.Confirm).then)
+            assertTrue("$s: ${ask.says}", ask.says.startsWith("Hazard lights on kijiye.") && ask.before.isEmpty())
+        }
+        listOf("paise bachao", "petrol bachao tips", "play bachao", "madad").forEach { s ->
+            assertTrue(s, ((plan(s) as? Outcome.Ask)?.question as? Question.Confirm)?.then != MegCommand.Call("112"))
+        }
+    }
+
     @Test fun aBreakdownOffersAMechanic() {
         for (s in listOf("gaadi kharab ho gayi", "gaadi kharab ho gayi hai", "my car broke down", "गाड़ी खराब हो गई", "gaadi start nahi ho rahi", "the car won't start")) {
             val ask = plan(s) as? Outcome.Ask ?: throw AssertionError("$s: ${plan(s)}")

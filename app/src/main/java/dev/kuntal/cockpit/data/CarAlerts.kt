@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.data
 
 import dev.kuntal.cockpit.vehicle.VehicleSample
+import dev.kuntal.cockpit.voice.core.Lang
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -51,6 +52,8 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
     /** The units Settings shows (Settings > Units): the alerts say the engine's heat and the range in them, as the screens do. */
     @Volatile var temp: TempUnit = TempUnit.C
     @Volatile var dist: SpeedUnit = SpeedUnit.KMH
+    /** The language the alerts are said in: the driver's, when her voice can read it ([dev.kuntal.cockpit.CarVoice.lang]). */
+    @Volatile var lang: Lang = Lang.En
 
     /** New alerts for this sample. [kmPerL]: the owner's own mileage from the fuel log, for the range ("about 60 km left"). */
     fun check(s: VehicleSample?, nowMs: Long, kmPerL: Double? = null): List<CarAlert> {
@@ -70,7 +73,9 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
 
     // Neither with the engine off (under 400 rpm): a hot engine that is switched off is what the driver was told to do.
     private fun hot(c: Double?, running: Boolean, nowMs: Long) =
-        episode(AlertKind.EngineHot, nowMs, raise = running && c != null && c >= HOT_C, clear = c != null && c < HOT_CLEAR_C) { AlertWords.hot(c ?: 0.0, temp) }
+        episode(AlertKind.EngineHot, nowMs, raise = running && c != null && c >= HOT_C, clear = c != null && c < HOT_CLEAR_C) {
+            AlertWords.hot(c ?: 0.0, temp, lang)
+        }
 
     /** The second step: its own episode (raised at 115, cleared under 108, so 114-116 says it once), no cooldown. */
     private fun stop(c: Double?, running: Boolean, nowMs: Long): CarAlert? {
@@ -83,25 +88,25 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
         active += kind
         // the first step is told with it: straight to 116 is one line, not "stop now" and then "running hot"
         if (AlertKind.EngineHot !in active) { active += AlertKind.EngineHot; lastSaid[AlertKind.EngineHot] = nowMs }
-        return CarAlert(kind, AlertWords.stop(c, temp))
+        return CarAlert(kind, AlertWords.stop(c, temp, lang))
     }
 
     private fun notCharging(v: Double?, running: Boolean, nowMs: Long): CarAlert? {
         val low = held(AlertKind.NotCharging, running && v != null && v < NOT_CHARGING_V, nowMs)
         return episode(AlertKind.NotCharging, nowMs, raise = low, clear = !running || (v != null && v >= CHARGING_CLEAR_V)) {
-            AlertWords.notCharging(v ?: 0.0)
+            AlertWords.notCharging(v ?: 0.0, lang)
         }
     }
 
     private fun fuelLow(f: Double?, kmPerL: Double?, nowMs: Long) =
         episode(AlertKind.FuelLow, nowMs, raise = f != null && f < FUEL_LOW_PCT, clear = f != null && f >= FUEL_CLEAR_PCT) {
-            AlertWords.fuel(f ?: 0.0, kmPerL, dist)
+            AlertWords.fuel(f ?: 0.0, kmPerL, dist, lang)
         }
 
     private fun batteryLow(v: Double?, running: Boolean, nowMs: Long): CarAlert? {
         val low = held(AlertKind.BatteryLow, !running && v != null && v < OverlayRules.BATTERY_LOW_V, nowMs)
         return episode(AlertKind.BatteryLow, nowMs, raise = low, clear = running || (v != null && v >= BATTERY_CLEAR_V)) {
-            AlertWords.battery(v ?: 0.0)
+            AlertWords.battery(v ?: 0.0, lang)
         }
     }
 
@@ -122,11 +127,9 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
         val first = DtcText.byUrgency(fresh).first()
         val what = "${first.code}: ${lowerFirst(first.title)}"
         if (prefix.isEmpty() && DtcText.urgency(first.code, first.status) == DtcUrgency.StopNow) {
-            return CarAlert(AlertKind.FaultStop, "Stop when it's safe and switch the engine off. Fault code $what.")
+            return CarAlert(AlertKind.FaultStop, FaultWords.stop(what, lang))
         }
-        val says = if (fresh.size == 1) "The engine computer has a new fault code, $what. Details are on the Diagnostics screen."
-        else "The engine computer has ${fresh.size} new fault codes. The most urgent is $what. Details are on the Diagnostics screen."
-        return CarAlert(AlertKind.NewFault, says)
+        return CarAlert(AlertKind.NewFault, FaultWords.said(fresh.size, what, lang))
     }
 
     private inline fun episode(kind: AlertKind, nowMs: Long, raise: Boolean, clear: Boolean, says: () -> String): CarAlert? {
@@ -168,7 +171,7 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
         const val DEMO_PREFIX = "demo:"
 
         /** An alert about a made-up code, said as one: "In the demo data, the engine computer has ...". */
-        fun demoSaid(says: String): String = "In the demo data, " + lowerFirst(says)
+        fun demoSaid(says: String, lang: Lang = Lang.En): String = (if (lang == Lang.En) "In the demo data, " else "Demo data mein, ") + lowerFirst(says)
         const val LITRES_PER_100 = 100.0
         const val MAX_RPM = 12_000.0
         const val MAX_V = 32.0
@@ -181,33 +184,48 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
     }
 }
 
-/** What each alert says: one wording, used when it is raised and again when it is said after a wait (with the reading then). */
+/**
+ * What each alert says: one wording, used when it is raised and again when it is said after a wait (with the reading then). In Hinglish
+ * what to do comes before why, and the workshop's words stay English.
+ */
 object AlertWords {
     private const val ROUND_KM = 5
 
-    fun hot(c: Double, u: TempUnit) = "The engine is running hot, ${deg(c, u)} degrees. Turn the AC off, ease off, and stop when it's safe."
-    fun stop(c: Double, u: TempUnit) =
+    fun hot(c: Double, u: TempUnit, lang: Lang = Lang.En) = if (lang == Lang.En)
+        "The engine is running hot, ${deg(c, u)} degrees. Turn the AC off, ease off, and stop when it's safe."
+    else "Dheere chalaiye aur AC band kijiye, engine garam hai: ${deg(c, u)} degree. Safe jagah dekh kar rukiye."
+
+    fun stop(c: Double, u: TempUnit, lang: Lang = Lang.En) = if (lang == Lang.En)
         "The engine is at ${deg(c, u)} degrees. Stop now and switch the engine off. Don't open the coolant cap until it's cold."
-    fun notCharging(v: Double) = "The battery isn't charging: ${volts(v)} volts with the engine running. Get the alternator checked soon."
-    fun battery(v: Double) = "The battery is low, ${volts(v)} volts. Start the engine soon, or it may not crank next time."
-    fun fuel(f: Double, kmPerL: Double?, dist: SpeedUnit): String {
+    else "Gaadi abhi side mein lagaiye aur engine band kijiye, engine ${deg(c, u)} degree pe hai. Thanda hone tak coolant ka dhakkan mat kholiye."
+
+    fun notCharging(v: Double, lang: Lang = Lang.En) = if (lang == Lang.En)
+        "The battery isn't charging: ${volts(v)} volts with the engine running. Get the alternator checked soon."
+    else "Alternator jaldi check karwaiye, battery charge nahi ho rahi: engine chalte hue sirf ${volts(v)} volt."
+
+    fun battery(v: Double, lang: Lang = Lang.En) = if (lang == Lang.En)
+        "The battery is low, ${volts(v)} volts. Start the engine soon, or it may not crank next time."
+    else "Engine jaldi start kijiye, battery kam hai: ${volts(v)} volt. Warna agli baar shayad start na ho."
+
+    fun fuel(f: Double, kmPerL: Double?, dist: SpeedUnit, lang: Lang = Lang.En): String {
         val unit = if (dist == SpeedUnit.MPH) "miles" else "km"
-        val left = kmPerL?.let { FuelEstimate.rangeKm(f, CarAlerts.LITRES_PER_100 / it) }
-            ?.let { " About ${roundTo5(Units.distance(it, dist))} $unit left." }.orEmpty()
+        val far = kmPerL?.let { FuelEstimate.rangeKm(f, CarAlerts.LITRES_PER_100 / it) }?.let { "${roundTo5(Units.distance(it, dist))} $unit" }
+        if (lang != Lang.En) return "Petrol bharwa lijiye, sirf ${f.roundToInt()} percent bacha hai" + far?.let { ", lagbhag $it ka" }.orEmpty() +
+            ". Pump chahiye toh boliye: petrol pump dhundo."
+        val left = far?.let { " About $it left." }.orEmpty()
         return "Fuel is low, ${f.roundToInt()} percent.$left Say \"find a petrol pump\" when you're ready."
     }
 
     /** [a]'s words again from [s], the reading now: what waited is said with today's figure. Codes and service as they were. */
-    fun again(a: CarAlert, s: VehicleSample?, kmPerL: Double?, temp: TempUnit, dist: SpeedUnit): CarAlert {
-        if (s == null) return a
-        val c = AlertHolds.coolant(s)
-        val v = AlertHolds.volts(s)
+    fun again(a: CarAlert, s: VehicleSample?, kmPerL: Double?, temp: TempUnit, dist: SpeedUnit, lang: Lang = Lang.En): CarAlert {
+        val c = s?.let(AlertHolds::coolant)
+        val v = s?.let(AlertHolds::volts)
         val says = when (a.kind) {
-            AlertKind.EngineStop -> c?.let { stop(it, temp) }
-            AlertKind.EngineHot -> c?.let { hot(it, temp) }
-            AlertKind.NotCharging -> v?.let(::notCharging)
-            AlertKind.FuelLow -> AlertHolds.fuel(s)?.let { fuel(it, kmPerL?.takeIf { k -> k > 0 && k <= FuelStats.MAX_KM_PER_L }, dist) }
-            AlertKind.BatteryLow -> v?.let(::battery)
+            AlertKind.EngineStop -> c?.let { stop(it, temp, lang) }
+            AlertKind.EngineHot -> c?.let { hot(it, temp, lang) }
+            AlertKind.NotCharging -> v?.let { notCharging(it, lang) }
+            AlertKind.FuelLow -> s?.let(AlertHolds::fuel)?.let { fuel(it, sane(kmPerL), dist, lang) }
+            AlertKind.BatteryLow -> v?.let { battery(it, lang) }
             AlertKind.FaultStop, AlertKind.NewFault, AlertKind.Service -> null
         }
         return says?.let { CarAlert(a.kind, it) } ?: a
@@ -216,6 +234,23 @@ object AlertWords {
     private fun deg(c: Double, u: TempUnit) = Units.temp(c, u).roundToInt()
     private fun volts(v: Double) = String.format(Locale.US, "%.1f", v)
     private fun roundTo5(km: Double) = (km / ROUND_KM).roundToInt() * ROUND_KM
+}
+
+/** A mileage a car can have; a mistyped one gives no range. */
+private fun sane(kmPerL: Double?): Double? = kmPerL?.takeIf { it > 0 && it <= FuelStats.MAX_KM_PER_L }
+
+/** The words for fault codes; the code's own title stays in English, as on the Diagnostics screen. */
+object FaultWords {
+    /** [what]: "P0217: engine overheating". */
+    fun stop(what: String, lang: Lang) = if (lang == Lang.En) "Stop when it's safe and switch the engine off. Fault code $what."
+        else "Safe jagah dekh kar rukiye aur engine band kijiye. Fault code $what."
+
+    fun said(n: Int, what: String, lang: Lang) = when {
+        lang != Lang.En && n == 1 -> "Diagnostics screen dekh lijiye, engine computer mein naya fault code hai, $what."
+        lang != Lang.En -> "Diagnostics screen dekh lijiye, engine computer mein $n naye fault codes hain. Sabse zaroori: $what."
+        n == 1 -> "The engine computer has a new fault code, $what. Details are on the Diagnostics screen."
+        else -> "The engine computer has $n new fault codes. The most urgent is $what. Details are on the Diagnostics screen."
+    }
 }
 
 /**

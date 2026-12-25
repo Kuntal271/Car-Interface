@@ -30,6 +30,8 @@ interface Ears {
 /** Her voice ([MegSpeaker]). Main thread. [speak]'s onDone comes once, whether she spoke, was stopped or could not speak. */
 interface Mouth {
     fun prepare()
+    /** Whether this voice can read Hinglish in Latin letters so that it is understood; false while that is not known yet. */
+    val hinglish: Boolean get() = true
     fun speak(text: String, lang: Lang, mood: Mood? = null, onDone: () -> Unit)
     /** [text] will be spoken next, after what she is saying now: the voice may fetch it already. No promise it is spoken. */
     fun prefetch(text: String, lang: Lang, mood: Mood? = null) = Unit

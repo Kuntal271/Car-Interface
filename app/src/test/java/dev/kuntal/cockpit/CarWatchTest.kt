@@ -104,6 +104,31 @@ class CarWatchTest {
         assertTrue("Meg spoke, so no notification", notices().isEmpty())
     }
 
+    @Test fun aHotEngineIsToldInTheDriversLanguageAndTheBannerStays() {
+        dev.kuntal.cockpit.data.DriverLang.last = dev.kuntal.cockpit.voice.core.Lang.Hinglish
+        try {
+            meg.host = Host(inFront = false)
+            startWatch { meg }
+            state.value = driving(coolantC = 112.0)
+            idle(MainActivity.MEG_START_DELAY_MS + CarWatch.FIRST_ALERT_AFTER_MS + 2_000)
+            assertEquals("Dheere chalaiye aur AC band kijiye, engine garam hai: 112 degree. Safe jagah dekh kar rukiye.", mouth.said.single())
+            assertEquals("Engine hot", (meg.ui.value as MegUi.Speaking).alert)
+        } finally { dev.kuntal.cockpit.data.DriverLang.last = null }
+    }
+
+    /** A phone whose voice cannot read Hinglish: a warning in plain English is better than one nobody can follow. */
+    @Test fun withNoVoiceForItSheWarnsInEnglish() {
+        dev.kuntal.cockpit.data.DriverLang.last = dev.kuntal.cockpit.voice.core.Lang.Hinglish
+        mouth.hinglish = false
+        try {
+            meg.host = Host(inFront = false)
+            startWatch { meg }
+            state.value = driving(coolantC = 112.0)
+            idle(MainActivity.MEG_START_DELAY_MS + CarWatch.FIRST_ALERT_AFTER_MS + 2_000)
+            assertEquals(1, hot())
+        } finally { dev.kuntal.cockpit.data.DriverLang.last = null }
+    }
+
     @Test fun comingBackToTheFrontSaysNothingTwice() {
         meg.host = Host(inFront = false)
         startWatch { meg }

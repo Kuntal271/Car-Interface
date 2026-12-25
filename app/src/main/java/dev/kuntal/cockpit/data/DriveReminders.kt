@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.data
 
+import dev.kuntal.cockpit.voice.core.Lang
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -23,6 +24,8 @@ sealed interface DriveReminder {
  * - [quiet] (a turn, a call, Meg talking, a spoken direction): it waits, and is said once it is quiet if it is still true.
  */
 class DriveReminders {
+    /** The language they are said in, as the car alerts' ([CarAlerts.lang]). */
+    var lang: Lang = Lang.En
     private var lastAt = Long.MIN_VALUE
     private var lastKmh: Double? = null
     private var lastRaw: Double? = null
@@ -92,7 +95,7 @@ class DriveReminders {
         val again = saidAt?.let { wentUnder && nowMs - it >= AGAIN_MS } ?: true
         if (nowMs - since < OVER_MS || !again || quiet) return null
         saidAt = nowMs; wentUnder = false
-        return DriveReminder.Speed(limit, "You're over ${DrivingChoices.speedLabel(limit, unit)}.")
+        return DriveReminder.Speed(limit, DriveWords.over(DrivingChoices.speedLabel(limit, unit), lang))
     }
 
     private fun drove(nowMs: Long, v: Double?) {
@@ -125,10 +128,8 @@ class DriveReminders {
         saidBefore = breakSaidAt
         breakSaidAt = driven
         val h = max(1L, due * breakH).toInt()
-        return DriveReminder.Break(h, "${hours(h)} of driving. A chai stop would do you good.")
+        return DriveReminder.Break(h, DriveWords.rest(h, lang))
     }
-
-    private fun hours(h: Int) = (WORDS.getOrNull(h) ?: h.toString()) + if (h == 1) " hour" else " hours"
 
     companion object {
         /**
@@ -159,6 +160,18 @@ class DriveReminders {
         private const val GAP_MS = 5_000L
         private const val AGREE_KMH = 5.0
         private const val MS_PER_S = 1_000.0
-        private val WORDS = listOf("", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten")
     }
+}
+
+/** What the two reminders say; in Hinglish what to do comes first, as in [AlertWords]. */
+object DriveWords {
+    private val EN = listOf("", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten")
+    private val HI = listOf("", "ek", "do", "teen", "chaar", "paanch", "chhe", "saat", "aath", "nau", "das")
+
+    /** [limit] as the driver's unit says it ("100"). */
+    fun over(limit: String, lang: Lang) = if (lang == Lang.En) "You're over $limit." else "Speed kam kijiye, aap $limit se upar hain."
+
+    fun rest(h: Int, lang: Lang) =
+        if (lang == Lang.En) "${EN.getOrNull(h) ?: h} ${if (h == 1) "hour" else "hours"} of driving. A chai stop would do you good."
+        else "Thoda ruk kar chai pee lijiye, ${HI.getOrNull(h) ?: h} ${if (h == 1) "ghanta ho gaya" else "ghante ho gaye"} gaadi chalate hue."
 }

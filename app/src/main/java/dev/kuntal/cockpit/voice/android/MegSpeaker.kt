@@ -53,11 +53,23 @@ class MegSpeaker(
     /** Starts the engine if it is not running, so it is ready by the time she answers. Main thread; cheap when it already runs. */
     override fun prepare() { if (tts == null) tts = create() }
 
+    private var indian: Boolean? = null         // the engine has the Indian English voice Hinglish is read with; null: not asked yet
+
+    /** The online voice reads it; the phone's needs its Indian English voice, asked of the engine once it runs. */
+    override val hinglish: Boolean
+        get() {
+            indian?.let { if (it) return true }
+            if (cloudVoice() != null) return true
+            prepare()
+            if (indian == null && !queue.isStarting) indian = tts?.let { it.isLanguageAvailable(INDIAN_ENGLISH) >= TextToSpeech.LANG_COUNTRY_AVAILABLE }
+            return indian == true
+        }
+
     /** A new engine; again after [shutdown], because the controller outlives the service that shut it down (START_STICKY restart). */
     private fun create(): TextToSpeech {
         val e = ++engine
         queue.restart()
-        language = null
+        language = null; indian = null
         // An engine that never reports back must not hold the turn forever: past the timeout what waits is finished unspoken.
         main.postDelayed({ if (e == engine && queue.isStarting) failed() }, INIT_TIMEOUT_MS)
         return TextToSpeech(ctx.applicationContext) { status ->
