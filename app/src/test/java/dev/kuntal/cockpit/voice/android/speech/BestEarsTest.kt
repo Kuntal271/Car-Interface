@@ -60,9 +60,10 @@ class BestEarsTest {
     private var left = true
     private var clock = 0L
     private var micWorks = true
+    private var allowed = true
     private val ears = BestEars(phone, CloudEars(scribe, MicBaton::take, { if (micWorks) OpenMic(FakeMic()) else null }, { main.put(it) }), { resting ->
         HearingNow.of(chosen = chosen, key = true, refused = HearingStatus.refused.value, internet = ready, left = left, resting = resting)
-    }, { ready }, { clock }, { open -> mic += open })
+    }, { ready }, { clock }, { open -> mic += open }, { allowed })
     private val mic = mutableListOf<Boolean>()
     private val heard = mutableListOf<String>()
 
@@ -76,6 +77,14 @@ class BestEarsTest {
     @After fun tearDown() { ears.stop(); MicBaton.drop(); HearingStatus.chosenAnew() }
 
     @Test fun theCloudListensWhenItCan() { assertEquals("next song", listen()); assertEquals(0, phone.listens) }
+
+    /** A head unit without a recogniser of its own: she asks for the microphone instead of "I couldn't hear that". */
+    @Test fun aRefusedMicrophoneIsNamedWhoeverWouldListen() {
+        allowed = false; micWorks = false; phone.available = false
+        assertEquals("error ${SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS}", listen())
+        assertEquals(0, requests)
+        assertTrue("the music is left alone", mic.none { it })
+    }
 
     /** The cloud failed while the driver spoke; the phone's recogniser, begun after, hears only silence: the words were lost. */
     @Test fun wordsLostWithTheConnectionAreNotAPlainSilence() {
