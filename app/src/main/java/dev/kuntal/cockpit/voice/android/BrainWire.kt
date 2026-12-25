@@ -9,6 +9,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 
 /**
@@ -73,8 +74,8 @@ object BrainWire {
      * ([HttpURLConnection.disconnect] from another thread makes the read fail at once).
      */
     @Throws(IOException::class)
-    fun post(key: String, body: String, connectMs: Int, readMs: Int, opened: (HttpURLConnection?) -> Unit = {}): Reply {
-        val c = (URL(URL_CHAT).openConnection() as HttpURLConnection).apply {
+    fun post(key: String, body: String, connectMs: Int, readMs: Int, url: URL = URL(URL_CHAT), opened: (HttpURLConnection?) -> Unit = {}): Reply {
+        val c = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = connectMs; readTimeout = readMs
             doOutput = true
@@ -95,11 +96,15 @@ object BrainWire {
 
     /**
      * [post] for a streamed answer (`"stream": true`): the response's server-sent events go to [onData] one payload at a time as
-     * they arrive ([SseLines]). Returns the HTTP status; on 200 the stream has been read to its end. Blocking; [opened] as for [post].
+     * they arrive ([SseLines]). Returns the HTTP status; on 200 the stream has been read to its end, or to where it broke off. Throws when
+     * nothing came back, or the answer began and then went silent for [readMs]. Blocking; [opened] as for [post].
      */
     @Throws(IOException::class)
-    fun postStream(key: String, body: String, connectMs: Int, readMs: Int, opened: (HttpURLConnection?) -> Unit, onData: (String) -> Unit): Int {
-        val c = (URL(URL_CHAT).openConnection() as HttpURLConnection).apply {
+    fun postStream(
+        key: String, body: String, connectMs: Int, readMs: Int, opened: (HttpURLConnection?) -> Unit, url: URL = URL(URL_CHAT),
+        onData: (String) -> Unit,
+    ): Int {
+        val c = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = connectMs; readTimeout = readMs
             doOutput = true
@@ -120,8 +125,17 @@ object BrainWire {
         }
     }
 
+    /** [stream], where a line that breaks off is only an answer that ends early; one gone silent is still thrown. */
+    private fun events(c: HttpURLConnection, onData: (String) -> Unit) = try {
+        stream(c, onData)
+    } catch (e: SocketTimeoutException) {
+        throw e
+    } catch (_: IOException) {
+        Unit
+    }
+
     /** Reads [c]'s event stream to its end, each payload to [onData] as soon as it is complete. */
-    private fun events(c: HttpURLConnection, onData: (String) -> Unit) {
+    private fun stream(c: HttpURLConnection, onData: (String) -> Unit) {
         val sse = SseLines()
         c.inputStream.reader(Charsets.UTF_8).use { r ->
             val buf = CharArray(SSE_CHUNK)
