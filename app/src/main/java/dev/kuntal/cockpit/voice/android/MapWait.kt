@@ -62,6 +62,12 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
         turn.missed(p.heard, p.also.then(Replies(p.lang).stillLookingUp(Planner.titleCase(p.place))), p.lang)
     }
 
+    /**
+     * A new turn begins while the map still looks: the look-up goes on without one, and she tells its answer when it comes ([late]).
+     * Left pending, it was dropped without a word when the new turn closed ([abandon]).
+     */
+    fun letGo() { pending?.let { late = it }; cancel() }
+
     /** The answer to a place she is still looking up after her turn; false when [place] is not one. */
     private fun lateAnswer(place: String, found: Boolean, searched: Boolean): Boolean {
         val l = late?.takeIf { it.place == place } ?: return false
@@ -106,10 +112,13 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
     /**
      * The turn was closed (BACK, HOME, a tap) while the map looked the place up: the look-up ends, a route being guided does not
      * ([MegNavigator.abandon]), and a late answer neither starts a route nor hands the trip to Google Maps. After "still looking it
-     * up" nothing is pending, so that answer still comes ([late]).
+     * up", or once a new turn began ([letGo]), nothing is pending, so that answer still comes ([late]). [all]: the driver said "cancel",
+     * which means that one too.
      */
-    fun abandon() {
-        pending?.let { p -> dropped = p.place; effects.hostNow?.navigator?.abandon() }
+    fun abandon(all: Boolean = false) {
+        val p = pending ?: late.takeIf { all }
+        if (p != null) { dropped = p.place; effects.hostNow?.navigator?.abandon() }
+        if (all) late = null
         cancel()
     }
 
@@ -121,6 +130,9 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
         val r = Replies(lang)
         val google = Effect.OpenUrl(TaskSpecs.mapsDirections(destination), TaskSpecs.GOOGLE_MAPS, fallback = TaskSpecs.googleNavigation(destination))
         val failed = effects.run(google, r)
+        // Google Maps has the trip: a route our own map still guides to somewhere else ends, or two would speak for two places. Not when
+        // Maps could not be opened: the driver would be left with none.
+        if (failed == null) effects.hostNow?.navigator?.takeIf { it.active == true }?.stop()
         val why = effects.hostNow?.navigator?.miss(destination)
             ?: when { !online() -> MapMiss.Offline; !searched -> MapMiss.NoPosition; else -> MapMiss.NotFound }
         return MapMiss.says(r, why, Planner.titleCase(destination), failed)
@@ -130,4 +142,17 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
         const val HOLD_MS = 1_500L
         const val WAIT_MS = 8_000L
     }
+}
+
+/** What the effects just carried out leave to wait for: a place the map looks up, a play, a song. */
+internal class Awaited(val place: String?, val playing: Boolean, val song: SongAsked?)
+
+/**
+ * Taken once, right after the effects ran, whether the request ended in a reply or a question: a mark left behind made the next
+ * command wait for this one's route or song. An earlier route's late answer is said after this reply ([MegTurnLife.lingerThenClose]),
+ * not in its place; a new route or "stop navigation" among [done] ends it: "Starting navigation" after "Navigation stopped" is false.
+ */
+internal fun MegEffects.awaited(done: List<Effect>, life: MegTurnLife): Awaited = Awaited(lookingUp, startingMusic, songs.asked).also {
+    lookingUp = null; startingMusic = false; songs.asked = null
+    if (it.place != null || Effect.EndNavigation in done) life.mapNotice = null
 }

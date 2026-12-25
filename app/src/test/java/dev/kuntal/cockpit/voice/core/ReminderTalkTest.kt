@@ -47,6 +47,16 @@ class ReminderTalkTest {
         assertEquals("20 minute baad, 2:30 pm pe, main bata dungi ki time ho gaya.", set("20 minute baad yaad dilana", Lang.Hinglish).says)
     }
 
+    /** A unit whose clock is not set yet: "at 6" would be stored in 1970 and never said; the minutes need no clock. */
+    @Test fun withNoClockSheRefusesAClockTimeAndCountsTheMinutes() {
+        val cold = PlanContext(Lang.En, nowMs = { 90_000L }, zone = zone)
+        val no = Planner.plan(cmd("remind me at 6 to call Rahul")!!, cold)
+        assertEquals(Outcome.Say(Replies(Lang.En).clockNotSet()), no)
+        val yes = Planner.plan(cmd("remind me in 20 minutes to call Rahul")!!, cold) as Outcome.Done
+        assertEquals("In 20 minutes, I'll remind you: call rahul.", yes.says)
+        assertEquals(listOf(Effect.Remind(90_000L + 20 * 60_000L, "call rahul")), yes.effects)
+    }
+
     @Test fun noTimeAsksWhenOnceAndNotesStayNotes() {
         val asked = Planner.plan(cmd("remind me to call Rahul")!!, ctx()) as Outcome.Ask
         assertEquals("When?", asked.says)

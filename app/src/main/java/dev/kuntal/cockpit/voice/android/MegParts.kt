@@ -67,6 +67,8 @@ interface Brain {
     fun again(first: BrainAnswer.Said): BrainAnswer = BrainAnswer.Empty
     fun remember(said: String, meg: String, nowMs: Long)
     fun cancel()
+    /** The turn waited as long as it may: a [cancel] that knows nobody chose it, so a line that gave no answer at all can rest. */
+    fun gaveUp() = cancel()
 }
 
 /** Fakes for tests; null parts are the Android ones. */

@@ -146,6 +146,10 @@ object TurnDeadline {
  */
 class SilencedMic(private val limit: Int = SAMPLE_RATE * SILENT_SECONDS) {
     private var zeros = 0
+    private var heard = false
+
+    /** True once, at the first read with any sound in it: only then does the microphone really work (a silenced one reads zeros too). */
+    fun firstSound(peak: Int): Boolean = (peak > 0 && !heard).also { if (it) heard = true }
 
     /** After a read of [n] samples whose loudest was [peak]: true once the run of exact zeros is long enough. */
     fun silenced(peak: Int, n: Int): Boolean {

@@ -3,6 +3,8 @@ package dev.kuntal.cockpit.data
 import dev.kuntal.cockpit.voice.core.Memo
 import dev.kuntal.cockpit.voice.core.Memory
 import dev.kuntal.cockpit.voice.core.Routine
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import java.time.DayOfWeek
 import java.time.Instant
@@ -18,6 +20,10 @@ import kotlin.math.abs
 interface MemoStore {
     fun all(): List<Memo>
     fun delete(ids: Set<Long>)
+    /** Goes up at every change, by voice or by touch: the page showing the notes reads them again. */
+    val version: StateFlow<Int> get() = UNCHANGED
+
+    private companion object { val UNCHANGED = MutableStateFlow(0) }
 }
 
 /**
@@ -27,6 +33,8 @@ interface MemoStore {
 class FileMemoStore(private val file: File, private val writer: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() }) : MemoStore {
     private val lock = Any()
     private var cache: List<Memo>? = null
+    private val changes = MutableStateFlow(0)
+    override val version: StateFlow<Int> = changes
 
     override fun all(): List<Memo> = synchronized(lock) { cache ?: load().also { cache = it } }
 
@@ -69,6 +77,7 @@ class FileMemoStore(private val file: File, private val writer: java.util.concur
 
     private fun save(list: List<Memo>) {
         cache = list
+        changes.value++                                              // under the lock, as every save is
         val text = list.joinToString("") { "${it.id}\t${it.atMs}\t${it.text}\n" }
         writer.execute { TextFiles.write(file, text) }
     }

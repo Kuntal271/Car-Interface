@@ -94,6 +94,22 @@ class MegRemindersTest {
         assertEquals(listOf("call rahul"), book.all().map { it.text })
     }
 
+    /** The storage is slow: the screen goes on, the look goes on, and she says it is set only once it is. */
+    @Test fun aSlowDiskHoldsNeitherTheScreenNorTheLook() {
+        val held = java.util.concurrent.CountDownLatch(1)
+        ReminderBook.WRITER.execute { held.await(HELD_S, java.util.concurrent.TimeUnit.SECONDS) }
+        meg.begin(); ears.hear("remind me in 20 minutes to call Rahul")
+        val end = System.currentTimeMillis() + WAIT_MS
+        while (book.all().isEmpty() && System.currentTimeMillis() < end) { Thread.sleep(POLL_MS); idle() }
+        val t0 = System.nanoTime()
+        idle(MegReminders.TICK_MS + 1)
+        assertTrue("the main thread waited for the disk", (System.nanoTime() - t0) / 1_000_000_000 < HELD_S - 1)
+        assertEquals("not said before it is kept", emptyList<String>(), mouth.said)
+        held.countDown()
+        while (mouth.said.isEmpty() && System.currentTimeMillis() < end) { Thread.sleep(POLL_MS); idle() }
+        assertTrue("${mouth.said}", mouth.said.single().startsWith("In 20 minutes, at "))
+    }
+
     @Test fun setThenSaidWhenDueThenSnoozed() {
         val s = say("remind me in 20 minutes to call Rahul")
         assertTrue(s, s.startsWith("In 20 minutes, at "))
@@ -197,5 +213,6 @@ class MegRemindersTest {
     private companion object {
         const val WAIT_MS = 5_000L
         const val POLL_MS = 10L
+        const val HELD_S = 4L
     }
 }

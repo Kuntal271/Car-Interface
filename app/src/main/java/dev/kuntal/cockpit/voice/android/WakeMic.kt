@@ -44,7 +44,7 @@ class WakeArm(val phrases: List<WakeOption>, val changed: () -> Boolean, val onC
  * (up to ~200 ms frozen on every wake). Here the check runs on this thread and only a hit is reported; [stop] never waits.
  *
  * [arm] holds the wake phrases turned on for this loop and notices when the setting moves. The callbacks run on the loop thread: [onHit]
- * once when one of them is heard, [onHealthy] once on the first good read, [onError]
+ * once when one of them is heard, [onHealthy] once on the first read with a sound in it, [onError]
  * with a status line when the mic fails, and [onExit] last with the recogniser, which is then free for the next loop to reuse.
  */
 class WakeMic(
@@ -98,13 +98,13 @@ class WakeMic(
         val buf = ShortArray(BUFFER_SAMPLES)
         val stages = TwoStage(r, arm.phrases, check)
         val silence = SilencedMic()
-        var healthy = false
         while (running) {
             val n = rec.read(buf, 0, buf.size)
             if (!running) return
-            if (n > 0 && !healthy) { healthy = true; onHealthy() }
+            val peak = if (n > 0) level(buf, n) else 0
+            if (silence.firstSound(peak)) onHealthy()
             // Silenced by Android: the wake word drops this loop and tries again later (WakeRetry), with the reason shown.
-            val failed = if (n < 0) "error: microphone read failed ($n)" else SilencedMic.STATUS.takeIf { n > 0 && silence.silenced(level(buf, n), n) }
+            val failed = if (n < 0) "error: microphone read failed ($n)" else SilencedMic.STATUS.takeIf { n > 0 && silence.silenced(peak, n) }
             if (failed != null) { onError(failed); return }
             if (arm.changed()) { running = false; arm.onChanged(); return }
             if (n > 0 && stages.feed(buf, n)) {

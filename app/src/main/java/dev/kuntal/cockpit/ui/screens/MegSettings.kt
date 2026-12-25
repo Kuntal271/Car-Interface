@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -20,6 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.config.ApiKey
 import dev.kuntal.cockpit.config.ApiKeys
@@ -71,7 +73,11 @@ internal fun MegPage(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: 
 @Composable
 private fun HearingRow(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     // Looked at again while the page is open: the internet comes and goes, and the line says what is true now.
-    LaunchedEffect(s.hearing) { while (true) { HearingStatus.look(); delay(LOOK_MS) } }
+    // Only while Cockpit is on the screen: behind another app nobody reads it, and each look asks Android about the network.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(s.hearing, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { HearingStatus.look(); delay(LOOK_MS) } }
+    }
     val now by HearingStatus.now.collectAsState()
     val where = if (ApiKeys.has(ApiKey.OpenRouter)) now.line else HearingNow.NoKey.line
     SettingRow(X, HEARING_Y, "Hearing", where) {
@@ -115,7 +121,7 @@ private fun WakeRow(s: Settings, set: ((Settings) -> Settings) -> Unit, wake: St
     val on = s.wakeByVoice
     SettingToggle(X, WAKE_Y, "Answer when called", on, { set { it.copy(wakeByVoice = !it.wakeByVoice) } }, last = true, help = CALLS)
     val y = WAKE_Y + 70
-    val line = if (on) c.heardLine().ifEmpty { c.state() } else offLine(s.carData)
+    val line = if (on) c.line() else offLine(s.carData)
     val waiting = c.status == "paused" || c.status == "loading" || c.status == "downloading"
     Txt(line, 18, 22, if (!on || c.listening) p.dim else p.warn, Modifier.at(X, y).width(500.dp), maxLines = 1)
     if (on && c.listening) {
@@ -131,6 +137,9 @@ private fun WakeRow(s: Settings, set: ((Settings) -> Settings) -> Unit, wake: St
     }
     Box(Modifier.at(X, WAKE_Y + WAKE_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
 }
+
+/** The words last heard only while she listens: over a failed microphone they would hide why she is deaf. */
+private fun WakeCheck.line() = if (listening) heardLine().ifEmpty { state() } else state()
 
 private fun offLine(car: Boolean) =
     if (car) "Off: the steering-wheel key and the mic button still call her" else "Off: the mic button still calls her"
@@ -166,14 +175,16 @@ private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: M
 @Composable
 private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
-    var version by remember { mutableIntStateOf(0) }
+    // told or forgotten by voice while the page is open, too
+    val version = notes?.version?.collectAsState()?.value
     var armed by remember { mutableStateOf(false) }
     val list = remember(notes, version) { notes?.all().orEmpty() }
     // team meg: timed reminders first, one row each, above the notes (backlog 9)
     val book = ReminderBook.get(androidx.compose.ui.platform.LocalContext.current)
     val reminders by book.flow.collectAsState()
-    val open = reminders.filter { it.saidMs == null }.sortedBy { it.atMs }.take(ROWS)
-    ReminderRows(open, book)
+    val waiting = reminders.filter { it.saidMs == null }.sortedBy { it.atMs }
+    val open = waiting.take(ROWS)
+    ReminderRows(waiting, book)
     // more than one reminder: their own two-tap "Cancel all" under them, apart from the notes' "Forget all notes" (guard's review)
     val shift = if (open.isEmpty()) 0 else ROW_H * open.size + if (open.size > 1) CANCEL_ALL_H else REMINDER_GAP
     // "Tap to confirm" stands down by itself: left armed, a tap minutes later wiped every note at once
@@ -183,7 +194,7 @@ private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
     Txt("Kept on this unit. One you ask about may go to her online chat and voice", 18, 22, p.dim, Modifier.at(X, NOTES_Y + 14))
     if (list.isNotEmpty()) {
         PillBtn(X + 472, NOTES_Y - 2, 236, if (armed) "Tap to confirm" else "Forget all notes", {
-            if (armed) { notes?.delete(list.map { it.id }.toSet()); version++; armed = false } else armed = true
+            if (armed) { notes?.let { n -> n.delete(n.all().map { it.id }.toSet()) }; armed = false } else armed = true
         }, h = 56, size = 19)
     }
     if (list.isEmpty()) {
@@ -199,7 +210,7 @@ private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
         Txt(Memory.toYou(m.text, Lang.En).replaceFirstChar { it.uppercase() }, 19, 24, p.text, Modifier.at(X + 18, y + 9).width(560.dp),
             weight = FontWeight.SemiBold, maxLines = 1)
         Txt(replies.ago(now - m.atMs).replaceFirstChar { it.uppercase() }, 17, 20, p.dim, Modifier.at(X + 18, y + 36))
-        Box(Modifier.at(X + 644, y).size(64.dp).tap { notes?.delete(setOf(m.id)); version++; armed = false }, contentAlignment = Alignment.Center) {
+        Box(Modifier.at(X + 644, y).size(64.dp).tap { notes?.delete(setOf(m.id)); armed = false }, contentAlignment = Alignment.Center) {
             Icon(Ic.Close, 22, p.dim)
         }
     }
@@ -209,18 +220,20 @@ private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
 
 /**
  * Timed reminders, each with its time and a delete. Said while Cockpit runs; one that comes due with it closed is said at the next
- * start, and the row says so: no alarm wakes the unit for it.
+ * start, and the row says so: no alarm wakes the unit for it. The first [ROWS] of [waiting]; "Cancel all" is all of them.
  */
 @Composable
-private fun ReminderRows(open: List<dev.kuntal.cockpit.voice.core.Reminder>, book: ReminderBook) {
-    if (open.isEmpty()) return
+private fun ReminderRows(waiting: List<dev.kuntal.cockpit.voice.core.Reminder>, book: ReminderBook) {
+    if (waiting.isEmpty()) return
+    val open = waiting.take(ROWS)
     val p = LocalPalette.current
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(armed) { if (armed) { delay(CONFIRM_MS); armed = false } }
     if (open.size > 1) {
         PillBtn(X + 472, NOTES_Y + 68 + ROW_H * open.size, 236, if (armed) "Tap to confirm" else "Cancel all reminders", {
-            if (armed) { book.remove(open.map { it.id }); armed = false } else armed = true
+            if (armed) { book.remove(waiting.map { it.id }, wait = false); armed = false } else armed = true
         }, h = 52, size = 19)
+        if (waiting.size > ROWS) Txt("And ${waiting.size - ROWS} more", 18, 22, p.dim, Modifier.at(X, NOTES_Y + 83 + ROW_H * open.size))
     }
     val r = dev.kuntal.cockpit.voice.core.ReminderReplies(Lang.En)
     val zone = java.util.TimeZone.getDefault().id
@@ -235,7 +248,7 @@ private fun ReminderRows(open: List<dev.kuntal.cockpit.voice.core.Reminder>, boo
         // 18 px, the floor a driver reads at; a missed one in amber, the one thing on the page that asks for a look
         Txt(sub, 18, 20, if (rem.missed) p.warn else p.dim, Modifier.at(X + 18, y + 38).width(600.dp), maxLines = 1)
         Box(
-            Modifier.at(X + 644, y).size(64.dp).minHit().tap(true, label = "Delete reminder") { book.remove(listOf(rem.id)) },
+            Modifier.at(X + 644, y).size(64.dp).minHit().tap(true, label = "Delete reminder") { book.remove(listOf(rem.id), wait = false) },
             contentAlignment = Alignment.Center,
         ) { Icon(Ic.Close, 22, p.text) }
     }

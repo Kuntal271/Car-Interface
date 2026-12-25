@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.WallClock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -12,9 +13,10 @@ import java.time.temporal.ChronoUnit
  * reminders and says each when it comes due, through the same path as a car alert (voice/android/MegReminders).
  */
 
-/** One reminder: due at [atMs] (wall clock), with the driver's own words [text] (null: "remind me in 20 minutes"). */
+/** One reminder: due at [atMs] (wall clock), with the driver's own words [text] (null: "remind me in 20 minutes"); found missed at [missedMs]. */
 data class Reminder(
     val id: Long, val atMs: Long, val text: String?, val setMs: Long, val saidMs: Long? = null, val missed: Boolean = false, val lang: Lang = Lang.En,
+    val missedMs: Long? = null,
 )
 
 /** When, as said: in so many [minutes], or at a clock time ([hour] 0-23 when [pm] is known, else 1-12), maybe on a [day]. */
@@ -344,6 +346,8 @@ object ReminderPlan {
         val r = ReminderReplies(ctx.lang)
         val w = cmd.time ?: return Outcome.Ask(r.ask.whenQ(), r.ask.hintWhen(), Question.ReminderWhen(cmd.text, cmd.day))
         val now = ctx.nowMs()
+        // "at 6" by a clock that is not set is no time at all; "in 20 minutes" is counted, whatever the clock says (ReminderBook)
+        if (w is ReminderWhen.At && !WallClock.plausible(now)) return Outcome.Say(Replies(ctx.lang).clockNotSet())
         val at = due(w, now, ctx.zone)
         return Outcome.Done(listOf(Effect.Remind(at, cmd.text, ctx.lang)), r.set(cmd.text, at, w is ReminderWhen.In, now, ctx.zone))
     }
@@ -497,8 +501,10 @@ class ReminderReplies(private val lang: Lang) {
     fun set(text: String?, atMs: Long, relative: Boolean, nowMs: Long, zone: String): String {
         val time = clock(atMs, zone) + day(atMs, nowMs, zone)
         val mins = ((atMs - nowMs + ReminderPlan.MINUTE_MS - 1) / ReminderPlan.MINUTE_MS).toInt()
-        val whenEn = if (relative) "In ${span(mins, true)}, at $time," else "At $time"
-        val whenHi = if (relative) "${span(mins, false)} baad, $time pe," else "$time pe"
+        // the unit's clock is not set yet: the time it would name is wrong, the minutes are not
+        val named = !relative || WallClock.plausible(nowMs)
+        val whenEn = if (!relative) "At $time" else "In ${span(mins, true)}," + if (named) " at $time," else ""
+        val whenHi = if (!relative) "$time pe" else "${span(mins, false)} baad," + if (named) " $time pe," else ""
         return if (text == null) t("$whenEn I'll tell you it's time.", "$whenHi main bata dungi ki time ho gaya.")
             else t("$whenEn I'll remind you: $text.", "$whenHi yaad dila dungi: $text.")
     }

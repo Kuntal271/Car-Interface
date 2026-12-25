@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
  * the turn counter that makes a stale callback harmless, finishing, the caption's linger, closing, and "Hey Meg" armed again (not
  * during a call). [MegController] says what a turn does ([Hooks]) and holds one. Main thread.
  */
-class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: Hooks) {
+class MegTurnLife(private val ctx: Context, parts: MegParts, internal val hooks: Hooks) {
     /** What a turn does, which the life of a turn calls into ([MegController]). */
     interface Hooks {
         /** A wake by the wake word. */
@@ -33,6 +33,8 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
         fun finishing()
         /** A route is being looked up for this turn: losing the sound to the song asked for with it must not drop it. */
         fun waitsForMap(): Boolean
+        /** The turn ended by itself with [mapNotice] still untold: she speaks first with it. */
+        fun tellMap(says: String, lang: Lang)
     }
 
     val main = Handler(Looper.getMainLooper())
@@ -133,13 +135,14 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
         }
         deadline.cancel()
         armWake()
-        main.postDelayed({ if (t == turn) close() }, LINGER_MS)
+        main.postDelayed({ if (t == turn) ended() }, LINGER_MS)
     }
 
     fun remember(heard: String, says: String) {
         if (heard.isNotBlank() && says.isNotBlank() && !WhatsAppReplies.ends(says)) brain.remember(heard, says, System.currentTimeMillis())
     }
 
+    /** Closed by the driver (BACK, a tap, "cancel") or cut off; a turn that is simply over is [ended]. */
     fun close() {
         ++turn
         callWatch.stop(); deadline.cancel(); brain.cancel()
@@ -170,6 +173,16 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
         /** After the start's own work, and before most drivers speak. */
         const val WARM_AFTER_MS = 3_000L
     }
+}
+
+/**
+ * The turn is over and the driver did not close it (silence, words not for her, the caption gone): the map's answer that came
+ * meanwhile is told now. Google Maps may have come up and our own route ended: never without a word why.
+ */
+internal fun MegTurnLife.ended() {
+    val notice = mapNotice
+    close()
+    notice?.let { (says, lang) -> hooks.tellMap(says, lang) }
 }
 
 /** As [MegTurnLife.finishWith], but only on the caption: the driver hears for themselves that the song changed (night M25). */

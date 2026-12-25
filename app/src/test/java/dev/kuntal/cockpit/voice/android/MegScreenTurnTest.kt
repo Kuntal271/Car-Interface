@@ -85,6 +85,8 @@ class MegScreenTurnTest {
     private val host = Host()
     private var hands: FakeHands? = null
     private var prefs = ScreenPrefs()
+    /** Hands in place of [hands]: a look that takes as long as a test wants. */
+    private var slow: dev.kuntal.cockpit.voice.core.ScreenHands? = null
     @Volatile private var thinking: CountDownLatch? = null
 
     private val stepBrain = ScriptBrain { c ->
@@ -99,7 +101,7 @@ class MegScreenTurnTest {
     }
 
     private val meg by lazy {
-        val screen = ScreenParts(hands = { hands }, prefs = { prefs }, brain = stepBrain, hasKey = { true },
+        val screen = ScreenParts(hands = { slow ?: hands }, prefs = { prefs }, brain = stepBrain, hasKey = { true },
             apps = { if (it.equals("WhatsApp", true)) "com.whatsapp" else null }, appName = { "WhatsApp" })
         MegController(ApplicationProvider.getApplicationContext(), MegParts(ears, mouth, wake, brain, screen = screen, online = { true }) { false })
             .also { it.host = host }
@@ -247,6 +249,44 @@ class MegScreenTurnTest {
         assertEquals("About 18 minutes left, 7.2 km to go.", mouth.said[0])
         assertTrue(brain.happened.last().contains("18 min"))
         assertTrue(hands!!.acts.isEmpty())
+    }
+
+    /** A look waited behind the run for minutes, and its answer came over whatever the driver was doing then. */
+    @Test fun askedAboutTheScreenDuringARunSheSaysSheIsBusyAtOnce() {
+        hands = whatsApp()
+        chatSends("in WhatsApp: reply to Rahul saying running late")
+        thinking = CountDownLatch(1)
+        meg.inject("reply to Rahul on whatsapp saying running late")
+        settle("on it") { mouth.said.isNotEmpty() }
+        mouth.finish(); idle(MegController.LINGER_MS + 1)
+        chatSends("read the screen")
+        meg.inject("what's on the screen")
+        settle("her answer") { mouth.said.size >= 2 }
+        assertEquals("I'm still on the last one. Say stop first.", mouth.said[1])
+        mouth.finish(); idle(MegController.LINGER_MS + 1)
+        thinking!!.countDown()
+        settle("the run's own question") { mouth.said.size >= 3 }
+        assertEquals("Send 'running late' to Rahul?", mouth.said[2])
+        assertTrue("${brain.happened}", brain.happened.none { it.startsWith("The screen shows") })
+    }
+
+    @Test fun aLookThatEndsAfterSheWasClosedIsToldToNobody() {
+        val gate = CountDownLatch(1)
+        val looking = CountDownLatch(1)
+        val real = FakeHands(maps)
+        slow = object : dev.kuntal.cockpit.voice.core.ScreenHands by real {
+            override fun look(): dev.kuntal.cockpit.voice.core.ScreenLook? { looking.countDown(); gate.await(WAIT_S, TimeUnit.SECONDS); return real.look() }
+        }
+        chatSends("read the screen")
+        brain.retold = { BrainReply(Mood.Warm, "About 18 minutes left.") }
+        meg.inject("kitna time bacha hai maps mein")
+        settle("the look") { looking.count == 0L }
+        meg.cancel(); idle()
+        gate.countDown()
+        val end = System.currentTimeMillis() + 500
+        while (System.currentTimeMillis() < end) { Thread.sleep(POLL_MS); idle() }
+        assertEquals(MegUi.Idle, meg.ui.value)
+        assertTrue("${mouth.said} ${brain.happened}", mouth.said.isEmpty() && brain.happened.isEmpty())
     }
 
     @Test fun cockpitsOwnScreenAndSettingsAreInHerFacts() {

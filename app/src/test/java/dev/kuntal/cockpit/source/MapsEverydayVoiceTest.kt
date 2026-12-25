@@ -373,6 +373,25 @@ class MapsEverydayVoiceTest {
         assertEquals("I couldn't find Xyzzy Plaza on our map, so Google Maps is taking you there.", mouth.said.last())
     }
 
+    /** Google Maps takes the new trip: ours must not go on guiding to the old one beside it. */
+    @Test fun aPlaceOnlyGoogleMapsKnowsEndsOurOwnRoute() {
+        inBengaluru()
+        say("navigate to the airport")
+        assertEquals("Kempegowda International Airport", guidingTo())
+        say("navigate to Xyzzy Plaza")
+        assertEquals("I couldn't find Xyzzy Plaza on our map, so Google Maps is taking you there.", mouth.said.last())
+        assertEquals(NavState.Idle, state)
+    }
+
+    @Test fun ourOwnRouteStaysWhenGoogleMapsCannotTakeTheNewOne() {
+        inBengaluru()
+        say("navigate to the airport")
+        shadowOf(ctx as android.app.Application).checkActivities(true)       // no app answers: Google Maps is not there
+        say("navigate to Xyzzy Plaza")
+        assertTrue(started().isEmpty())
+        assertEquals("Kempegowda International Airport", guidingTo())
+    }
+
     @Test fun aSlowLookupGetsAHoldingLineThenTheTruth() {
         inBengaluru()
         online = false

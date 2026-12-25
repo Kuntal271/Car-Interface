@@ -21,6 +21,8 @@ class SongWait(private val main: Handler, private val sound: () -> Boolean, priv
     /** What the wait needs from the turn it belongs to ([MegController]). */
     interface Turn {
         val now: Int
+        /** The turn stays open with [says] on the screen, at most [WAIT_MS]. */
+        fun waiting(heard: String, says: String)
         /** The song is heard: [shows] stands on the screen a moment and the turn ends without a word. */
         fun heard(heard: String, shows: String, lang: Lang)
         fun silent(heard: String, says: String, lang: Lang)
@@ -32,8 +34,18 @@ class SongWait(private val main: Handler, private val sound: () -> Boolean, priv
 
     fun cancel() { run++ }
 
-    /** The turn waits for [a]; its deadline is the caller's ([WAIT_MS]). */
-    fun await(a: SongAsked, heard: String, lang: Lang) {
+    /**
+     * Looks whether [a] starts, when a song was sent to the player at all. True when the turn waits for it: asked for alone, by the
+     * driver's own command ([alone]), and in silence. Her chat's own words are said as they are, with the look behind them.
+     */
+    fun takes(a: SongAsked?, alone: Boolean, heard: String, says: String, lang: Lang): Boolean {
+        if (a == null) return false
+        val waits = alone && !a.overMusic
+        if (waits) { turn.waiting(heard, says); await(a, heard, lang) } else follow(a, lang)
+        return waits
+    }
+
+    private fun await(a: SongAsked, heard: String, lang: Lang) {
         val t = turn.now
         val r = SongReplies(lang)
         look(++run, a) { step ->
