@@ -277,12 +277,18 @@ class DailyNoBlockerTest {
         assertTrue("nothing over an emergency number", wayBack().isEmpty())
     }
 
-    @Test fun withoutTheAccessForItCockpitOffersItOnceTheDriverIsBack() {
+    @Test fun withoutTheAccessForItCockpitSaysSoOnceAndNothingCoversTheScreen() {
         val r = coveredByWiFi()
         r.pumpRealTime(SHORT_OFFER_MS)
         assertTrue(wayBack().isEmpty())
         controller(r).restart().start().resume()
-        assertTrue("offered", r.waitFor(WAIT_MS) { OFFER in r.texts() })
+        assertTrue("said", r.waitFor(WAIT_MS) { FrontAccess.BUTTON_NEEDS in r.texts() })
+        assertFalse("no card over the screen", OFFER in r.texts())
+        assertTrue("and it goes by itself", r.waitFor(WAIT_MS * 2) { FrontAccess.BUTTON_NEEDS !in r.texts() })
+        AppStarts.start(app, Intent(AndroidSettings.ACTION_WIFI_SETTINGS))
+        controller(r).pause().stop(); r.m.idle(DailyRig.SETTLE)
+        controller(r).restart().start().resume(); r.pumpRealTime(SHORT_OFFER_MS)
+        assertFalse("once", FrontAccess.BUTTON_NEEDS in r.texts())
     }
 
     @Test fun aWeekWithNoDrivesIsNotTheFirstDrive() {

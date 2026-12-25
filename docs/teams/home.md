@@ -295,7 +295,7 @@ The owner: "check all problems, no blocker on the screen". What changed:
 
 - **The way back** (25 December, `ui/shell/BackWindow.kt`, `voice/android/Away.kt`): over any app or settings page Cockpit opened, a small
   "Cockpit" button at the left edge brings it back; its cross takes the button off, and so does the phone's Home or Recents key. Not where
-  Cockpit is the home app, not while Meg works the screen, never over an emergency number. Needs "Display over other apps", offered once.
+  Cockpit is the home app, not while Meg works the screen, never over an emergency number. Needs "Display over other apps", said once in a notice.
 - **Routes in Google Maps** give the screen back after 6 s from any Cockpit screen, where Notification access lets Cockpit show the turns.
 - **Calls**: Cockpit comes back over the phone's calling screen (`voice/android/CallDesk.kt`), with End in the status bar.
 

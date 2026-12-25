@@ -538,13 +538,13 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             if (e == Lifecycle.Event.ON_START) {
                 dev.kuntal.cockpit.ui.shell.MegPanelWindow.setFront(true)
                 dev.kuntal.cockpit.voice.android.OpenedApps.backInFront()      // the app that covered the whole screen is behind now
+                // back by hand from an app: said once, as a notice (a card here would itself stand in the way)
+                if (dev.kuntal.cockpit.voice.android.Away.over.value && FrontAccess.tellOfTheButton(ctx)) notice = FrontAccess.BUTTON_NEEDS
                 dev.kuntal.cockpit.voice.android.Away.back()
             }
             if (e == Lifecycle.Event.ON_STOP) {
                 dev.kuntal.cockpit.ui.shell.MegPanelWindow.setFront(false)
                 dev.kuntal.cockpit.voice.android.Away.left()
-                // the button back needs "Display over other apps": offered once, when the driver has come back by hand
-                if (dev.kuntal.cockpit.voice.android.Away.over.value && !UiStarts.fromBehind(ctx)) UiStarts.blocked.value = true
             }
         }
         lifecycle.addObserver(front)

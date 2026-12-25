@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.ui.shell
 
 import dev.kuntal.cockpit.voice.android.AppStarts
+import dev.kuntal.cockpit.voice.android.UiStarts
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -47,6 +48,17 @@ object FrontAccess {
     fun asked(ctx: Context): Boolean = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ASKED, false)
 
     fun markAsked(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ASKED, true).apply()
+
+    const val BUTTON_NEEDS = "For a button back here, allow \u201CShow over other apps\u201D in Settings"
+    private const val TOLD = "backButtonTold"
+
+    /** Whether to say now that the way back over other apps ([BackWindow]) needs this access: true once per install, while it is missing. */
+    fun tellOfTheButton(ctx: Context): Boolean {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (UiStarts.fromBehind(ctx) || prefs.getBoolean(TOLD, false)) return false
+        prefs.edit().putBoolean(TOLD, true).apply()
+        return true
+    }
 
     /** Offer it now: a start was blocked, the access is missing and the driver has not answered before. */
     /** How long the card waits for an answer before it goes by itself. */
