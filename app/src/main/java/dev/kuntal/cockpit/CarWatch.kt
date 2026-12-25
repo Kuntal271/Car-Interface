@@ -17,6 +17,7 @@ import dev.kuntal.cockpit.data.NavStart
 import dev.kuntal.cockpit.data.RoutineFinder
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.VehicleUiState
+import dev.kuntal.cockpit.data.WallClock
 import dev.kuntal.cockpit.voice.android.MegController
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.MegCommand
@@ -36,6 +37,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -153,7 +156,7 @@ class CarWatch(
     /**
      * Backlog 7: over the chosen speed, and time for a break ([DriveReminders]). Only from a real source's speed (the adapter, or the
      * GPS in Lite), never the simulator's. Held during a turn, a call, Meg talking, and for [NAV_QUIET_MS] after a spoken direction.
-     * "Car alerts" off silences both (the rule still runs, so turning them back on mid-episode says nothing stale).
+     * Each has its own Off (Settings > Driving); "Car alerts" is about the engine, the codes and the papers, not these (night M19, M22).
      */
     private suspend fun reminders() {
         delay(MainActivity.MEG_START_DELAY_MS + FIRST_ALERT_AFTER_MS)
@@ -167,7 +170,7 @@ class CarWatch(
             val kmh = feed.state?.takeIf { it.link == Link.Connected }?.sample?.speedKmh
             val quiet = !voice.free || t - navAt < NAV_QUIET_MS || turnHold.holds(t, feed.turnNear, feed.speedKmh)
             rule.tick(t, kmh, s.speedReminderKmh, s.breakReminderH, quiet, s.speedUnit)
-                ?.takeIf { on }?.let {
+                ?.let {
                     // cut off by a call: the break is said again after it; "you're over 60" is old by then
                     if (it is DriveReminder.Speed) voice.alert(SPEED_TITLE, it.says) else voice.alert(BREAK_TITLE, it.says, rule::breakCutOff)
                 }
@@ -185,14 +188,15 @@ class CarWatch(
 
     private suspend fun alerts() {
         delay(MainActivity.MEG_START_DELAY_MS + FIRST_ALERT_AFTER_MS)
-        val told = ServiceTold(ctx)
-        val service = ServiceStages.next(MegCar.service(feed.data, feed.odoKm), told.load())
-        if (service.news.isEmpty()) told.save(service.told)            // forget what a new record settled
-        ticker.service(ServiceReplies(Lang.En).reminder(service.news), elapsed(), on) { told.save(service.told) }
+        var papersOn: LocalDate? = null              // the day the papers and the service were last looked at
         var kmpl: Double? = null
         var kmplAt = Long.MIN_VALUE / 2
         while (true) {
             val t = elapsed()
+            val now = wall()
+            val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
+            // each day the process sees, not once per process (a launcher runs for days); never by a clock not set yet (night M18)
+            if (on && today != papersOn && WallClock.plausible(now)) { papersOn = today; papers(now) }
             if (t - kmplAt > MILEAGE_EVERY_MS) { kmpl = MegCar.stats(feed.data).kmPerL; kmplAt = t }
             feed.settings.let { alerts.temp = it.tempUnit; alerts.dist = it.speedUnit }       // Settings > Units
             // nobody runs the source (the simulator with no screen): nothing to read, and the queue waits
@@ -204,6 +208,14 @@ class CarWatch(
         }
     }
 
+    /** What is newly due on the service list, said once it is free; told only when it went out. */
+    private fun papers(now: Long) {
+        val told = ServiceTold(ctx)
+        val service = ServiceStages.next(MegCar.service(feed.data, feed.odoKm, now), told.load())
+        if (service.news.isEmpty()) told.save(service.told)            // forget what a new record settled
+        ticker.service(ServiceReplies(Lang.En).reminder(service.news), elapsed(), on) { told.save(service.told) }
+    }
+
     private suspend fun routines() {
         delay(MainActivity.MEG_START_DELAY_MS + FIRST_OFFER_AFTER_MS)
         val offered = OfferedToday(ctx)
@@ -211,8 +223,9 @@ class CarWatch(
         while (true) {
             val running = feed.state?.let(::running) == true
             val now = wall()
-            runningSince = if (!running) -1L else if (runningSince < 0) now else runningSince
-            val justStarted = running && now - runningSince < START_WINDOW_MS
+            val t = elapsed()                       // a clock corrected mid-drive is no new start
+            runningSince = if (!running) -1L else if (runningSince < 0) t else runningSince
+            val justStarted = running && t - runningSince < START_WINDOW_MS && WallClock.plausible(now)
             if (feed.settings.megRoutines && justStarted && voice.free) {
                 val log = withContext(io) { voice.navLog() }
                 if (log != null) offer(offered, if (feed.settings.madeUpCar) log + demoLog(now, ZoneId.systemDefault()) else log, now)

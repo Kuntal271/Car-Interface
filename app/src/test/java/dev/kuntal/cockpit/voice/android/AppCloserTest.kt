@@ -54,7 +54,7 @@ class AppCloserTest {
     private var allowed = true
     private val closer = AppCloser(ApplicationProvider.getApplicationContext<Application>(), Handler(Looper.getMainLooper()), { allowed }, { host }) { fronts++; true }
 
-    private fun close(what: CloseWhat, pkg: String? = null, label: String? = null) = closer.close(Effect.Close(what, pkg, label), Replies(Lang.En))
+    private fun close(what: CloseWhat, pkg: String? = null, label: String? = null) = closer.close(Effect.Close(what, pkg, label), Replies(Lang.En)).line!!
     private fun youTube() = close(CloseWhat.App("youtube"), YT, "YouTube")
     private fun later(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 

@@ -140,9 +140,12 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
         }
     }
 
-    /** After the brain's commands were planned and carried out ([problem]: what went wrong): she tells it. */
-    fun tell(talk: Talk, out: Outcome, problem: String?, heard: String, lang: Lang) {
-        when (val t = MegHarness.telling(talk.words, out, problem, talk.sent, talk.dropped)) {
+    /**
+     * After the brain's commands were planned and carried out ([problem]: what went wrong): she tells it. [own]: what was done has its
+     * own words ("Night colours on."), which the model is told, as its guess may say something else.
+     */
+    fun tell(talk: Talk, out: Outcome, problem: String?, heard: String, lang: Lang, own: Boolean = false) {
+        when (val t = MegHarness.telling(talk.words.takeUnless { own }, out, problem, talk.sent, talk.dropped)) {
             // "Turned it down. Better now?": a question waits for the answer, as her chat's questions do.
             is Telling.Words -> if (t.reply.asks) turn.chatted(heard, t.reply) else turn.finish(heard, t.reply.text, lang, t.reply.mood)
             is Telling.Retell -> { afterEffects = t.fallback; retold(talk, heard, lang, t.happened, t.fallback) }

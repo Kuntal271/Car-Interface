@@ -322,9 +322,10 @@ internal fun Links(links: List<String>, onAction: (HomeAction) -> Unit, pair: ()
     val ctx = LocalContext.current
     // which default apps are on this unit, read off the main thread: a missing one gives way to a built-in shortcut
     val installed by produceState<Map<String, Boolean>>(emptyMap(), links) {
-        value = withContext(InstalledApps.iconDispatcher) {
+        val found = withContext(InstalledApps.iconDispatcher) {
             links.filter { it.startsWith(HomeLayout.APP) }.associate { id -> id.removePrefix(HomeLayout.APP).let { it to InstalledApps.isInstalled(ctx, it) } }
         }
+        value = found
     }
     val shown = remember(links, installed, car) { HomeLayout.shownLinks(links, car) { installed[it] } }
     Box(Modifier.fillMaxSize()) {

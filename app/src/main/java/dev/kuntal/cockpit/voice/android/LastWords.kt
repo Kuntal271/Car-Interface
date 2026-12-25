@@ -20,6 +20,9 @@ class LastWords(private val inner: Mouth, private val turn: () -> Int) : Mouth b
         inner.speak(text, lang, mood, onDone)
     }
 
+    /** Words only shown, for "say that again". */
+    fun shown(text: String, lang: Lang) = note(text, lang)
+
     private fun note(said: String, lang: Lang) {
         if (said.isBlank()) return
         val now = turn()
