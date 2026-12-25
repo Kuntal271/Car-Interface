@@ -40,15 +40,52 @@ class MemorySeenCodes(private var codes: Set<String> = emptySet()) : SeenCodes {
 }
 
 /**
+ * The fault codes told, kept in [store]. A code counts as told when its line goes out, not when it was read: one read during a call
+ * was never said if the unit lost power before the call ended, on that drive or any later one.
+ */
+class ToldCodes(private val store: SeenCodes) {
+    private var known: Set<String>? = null
+    private var waiting = emptySet<String>()
+    private var lastSaid = emptySet<String>()
+
+    /** The codes the car has [now]: those not told yet. One of [mine] that has gone is forgotten; [told]: the new ones count as told at once. */
+    fun read(now: Set<String>, told: Boolean, mine: (String) -> Boolean): Set<String> {
+        val before = known()
+        val fresh = now - before
+        waiting = if (told) emptySet() else fresh
+        keep(before.filterNot(mine).toSet() + if (told) now else now.intersect(before))
+        return fresh
+    }
+
+    /** The line about what waits went out (or "Car alerts" is off, and it never will). */
+    fun said() {
+        if (waiting.isEmpty()) return
+        lastSaid = waiting; waiting = emptySet()
+        keep(known() + lastSaid)
+    }
+
+    /** That line was cut off: its codes wait again. */
+    fun unsaid() {
+        waiting = waiting + lastSaid
+        keep(known() - lastSaid)
+        lastSaid = emptySet()
+    }
+
+    private fun known() = known ?: store.load().also { known = it }
+    private fun keep(codes: Set<String>) { if (codes != known()) { known = codes; store.save(codes) } }
+}
+
+/**
  * Watches the readings and decides what to say. Each condition is an episode: it is announced when it starts, then not again until
  * it has cleared (hysteresis, so a reading on the edge cannot nag) and [COOLDOWN_MS] has passed. Battery conditions must hold for a
  * while first: the voltage dips for a moment when the starter turns or the fan kicks in.
  */
-class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
+class CarAlerts(seen: SeenCodes = MemorySeenCodes()) {
+    /** Which fault codes the driver has heard about. */
+    val codes = ToldCodes(seen)
     private val active = mutableSetOf<AlertKind>()
     private val lastSaid = mutableMapOf<AlertKind, Long>()
     private val since = mutableMapOf<AlertKind, Long>()           // when a held condition was first seen
-    private var known: Set<String>? = null
     /** The units Settings shows (Settings > Units): the alerts say the engine's heat and the range in them, as the screens do. */
     @Volatile var temp: TempUnit = TempUnit.C
     @Volatile var dist: SpeedUnit = SpeedUnit.KMH
@@ -113,15 +150,13 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
     /**
      * Codes the driver has not heard about yet, as one alert. Null [codes] (not read) changes nothing; a code that has gone away is
      * forgotten, so it is announced again if it comes back. [prefix] is "" for the car's own codes or [DEMO_PREFIX] for invented ones.
+     * [told] false: they are told once the line goes out ([ToldCodes.said]), and until then each read gives them again.
      */
-    fun faults(codes: List<Dtc>?, prefix: String = ""): CarAlert? {
+    fun faults(codes: List<Dtc>?, prefix: String = "", told: Boolean = true): CarAlert? {
         if (codes == null) return null
-        val before = known ?: seen.load().also { known = it }
-        val now = codes.map { prefix + it.code }.toSet()
-        val fresh = codes.filter { prefix + it.code !in before }
         val mine = { c: String -> if (prefix.isEmpty()) !c.startsWith(DEMO_PREFIX) else c.startsWith(prefix) }
-        val keep = before.filterNot(mine).toSet() + now
-        if (keep != before) { known = keep; seen.save(keep) }
+        val new = this.codes.read(codes.map { prefix + it.code }.toSet(), told, mine)
+        val fresh = codes.filter { prefix + it.code in new }
         if (fresh.isEmpty()) return null
         // the most urgent one is named, whatever order the car gave them in: P1299 behind P0456 was never said
         val first = DtcText.byUrgency(fresh).first()
@@ -254,34 +289,36 @@ object FaultWords {
 }
 
 /**
- * Whether an alert said a while ago still holds: a line that waited through a call is dropped once it no longer does ("running
- * hot" about an engine that has cooled, "fuel is low" after a refill). Codes and service hold.
+ * Whether an alert said a while ago still holds: a line that waited through a call is dropped once a reading says it no longer does
+ * ("running hot" about an engine that has cooled, "fuel is low" after a refill). Null: no reading says either (one missed for a
+ * moment, the link just back; codes and service have none), and the line goes on waiting.
  */
 object AlertHolds {
-    fun holds(kind: AlertKind, s: VehicleSample?): Boolean {
-        if (s == null) return true
-        val hot = { at: Double -> running(s) && (coolant(s) ?: 0.0) >= at }
+    fun holds(kind: AlertKind, s: VehicleSample?): Boolean? {
+        if (s == null) return null
+        val on = ok(s.rpm, 0.0, CarAlerts.MAX_RPM)?.let { it >= CarAlerts.ENGINE_RUNNING_RPM }
         return when (kind) {
-            AlertKind.EngineStop -> hot(CarAlerts.STOP_CLEAR_C)
-            AlertKind.EngineHot -> hot(CarAlerts.HOT_CLEAR_C)
-            AlertKind.NotCharging -> running(s) && below(volts(s), CarAlerts.CHARGING_CLEAR_V)
-            AlertKind.FuelLow -> below(fuel(s) ?: 0.0, CarAlerts.FUEL_CLEAR_PCT)
-            AlertKind.BatteryLow -> !running(s) && below(volts(s), CarAlerts.BATTERY_CLEAR_V)
-            AlertKind.FaultStop, AlertKind.NewFault, AlertKind.Service -> true
+            AlertKind.EngineStop -> both(on, coolant(s)?.let { it >= CarAlerts.STOP_CLEAR_C })
+            AlertKind.EngineHot -> both(on, coolant(s)?.let { it >= CarAlerts.HOT_CLEAR_C })
+            AlertKind.NotCharging -> both(on, volts(s)?.let { it < CarAlerts.CHARGING_CLEAR_V })
+            AlertKind.FuelLow -> fuel(s)?.let { it < CarAlerts.FUEL_CLEAR_PCT }
+            AlertKind.BatteryLow -> both(on != true, volts(s)?.let { it < CarAlerts.BATTERY_CLEAR_V })
+            AlertKind.FaultStop, AlertKind.NewFault, AlertKind.Service -> null
         }
     }
 
-    fun running(s: VehicleSample) = (ok(s.rpm, 0.0, CarAlerts.MAX_RPM) ?: 0.0) >= CarAlerts.ENGINE_RUNNING_RPM
+    /** Over once either is known to be; confirmed only by both. */
+    private fun both(a: Boolean?, b: Boolean?): Boolean? = if (a == false || b == false) false else if (a == null || b == null) null else true
+
     fun coolant(s: VehicleSample) = ok(s.coolantC, CarAlerts.MIN_C, CarAlerts.MAX_C)
     fun volts(s: VehicleSample) = ok(s.batteryV, 0.0, CarAlerts.MAX_V)
     fun fuel(s: VehicleSample) = ok(s.fuelPct, 0.0, CarAlerts.PCT)
-    private fun below(v: Double?, limit: Double) = v != null && v < limit
     private fun ok(v: Double?, lo: Double, hi: Double) = v?.takeIf { it.isFinite() && it in lo..hi }
 }
 
 /**
  * What waits to be said: the most urgent first, at most one per kind (a newer one replaces it), and nothing older than [MAX_AGE_MS]:
- * a warning that waited through a long call may no longer be true.
+ * a warning that waited through a long call may no longer be true. One the readings still confirm ([confirm]) does not grow old.
  */
 class AlertQueue {
     private val items = ArrayList<Pair<CarAlert, Long>>()
@@ -304,6 +341,12 @@ class AlertQueue {
 
     /** Takes out what [keep] says no longer holds. */
     fun retain(keep: (CarAlert) -> Boolean) { items.removeAll { !keep(it.first) } }
+
+    /** Today's readings on what waits: false takes it out, true makes it as new as they are, null (not known) leaves it to age. */
+    fun confirm(nowMs: Long, holds: (CarAlert) -> Boolean?) {
+        retain { holds(it) != false }
+        items.replaceAll { if (holds(it.first) == true) it.first to nowMs else it }
+    }
 
     private var last: Pair<CarAlert, Long>? = null
 

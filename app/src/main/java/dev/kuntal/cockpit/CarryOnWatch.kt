@@ -67,7 +67,7 @@ class CarryOnWatch(
     /** One look: decides at the start, then notes whether music plays now for the next drive. */
     fun tick() {
         decide()
-        keep()
+        if (feed.settings.carryOnMusic) keep()       // switched off (the default) nothing reads it: no look at the players every second
     }
 
     private fun decide() {

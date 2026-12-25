@@ -136,8 +136,10 @@ data class FuelStats(
             // A pair with no known distance (no odometer, no trip recorded between) says nothing about mileage: its litres counted
             // against the other pairs' kilometres and the mileage came out far too low.
             // ...and a pair no tank could drive (one mistyped odometer) is left out on its own: it took the whole figure away for months
-            val pairs = f.zipWithNext().filter { (a, b) -> km(a, b, trips).let { it > 0.0 && it <= b.litres * MAX_KM_PER_L } }
-            val totalKm = pairs.sumOf { (a, b) -> km(a, b, trips) }
+            val legs = f.zipWithNext().map { it to km(it.first, it.second, trips) }           // each distance worked out once
+            val known = legs.filter { (p, km) -> km > 0.0 && km <= p.second.litres * MAX_KM_PER_L }
+            val pairs = known.map { it.first }
+            val totalKm = known.sumOf { it.second }
             val burned = pairs.sumOf { it.second.litres }
             val from = from(pairs)
             val paid = pairs.mapNotNull { it.second.rupees }
@@ -147,8 +149,8 @@ data class FuelStats(
                 kmPerL = (totalKm / burned).takeIf { enough && burned > 0 },
                 // only when every fill in the window has a price: a missing one would make the cost look lower than it is
                 rupeesPerKm = (paid.sum() / totalKm).takeIf { enough && paid.isNotEmpty() && paid.size == pairs.size },
-                lastKmPerL = f.zipWithNext().lastOrNull()          // the latest fill, even when its distance is unknown (then null)
-                    ?.let { (a, b) -> km(a, b, trips).takeIf { it >= MIN_KM }?.let { it / b.litres } }?.takeIf { it <= MAX_KM_PER_L },
+                lastKmPerL = legs.lastOrNull()                     // the latest fill, even when its distance is unknown (then null)
+                    ?.let { (p, km) -> km.takeIf { it >= MIN_KM }?.let { it / p.second.litres } }?.takeIf { it <= MAX_KM_PER_L },
                 monthRupees = inMonth.sumOf { it.rupees ?: 0 },
                 monthLitres = inMonth.sumOf { it.litres },
                 lastPerLitre = last?.perLitre,
@@ -362,9 +364,10 @@ object TripShare {
     private fun share(t: TripRecord, fromMs: Long, toMs: Long): Double {
         val inside = t.startMs >= fromMs && t.endMs <= toMs
         val across = t.startMs < toMs && t.endMs > fromMs
-        val whole = TripPlaces.metres(t, t.startMs, t.endMs)
-        val splits = !inside && across && t.points.isNotEmpty() && !TripPlaces.gapped(t) && whole > 0 && whole.isFinite()
-        if (!splits) return if (t.startMs >= fromMs && t.startMs < toMs) t.distanceKm else 0.0
+        // only a trip across a fill-up has its points walked: a long history has 100,000 of them, and nearly every trip lies clear of one
+        val splits = !inside && across && t.points.isNotEmpty() && !TripPlaces.gapped(t)
+        val whole = if (splits) TripPlaces.metres(t, t.startMs, t.endMs) else 0.0
+        if (whole <= 0 || !whole.isFinite()) return if (t.startMs >= fromMs && t.startMs < toMs) t.distanceKm else 0.0
         val part = TripPlaces.metres(t, maxOf(fromMs, t.startMs), minOf(toMs, t.endMs))
         return t.distanceKm * (part / whole).coerceIn(0.0, 1.0)
     }

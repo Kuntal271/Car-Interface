@@ -41,7 +41,9 @@ class CarryOnWatchTest {
         var chosen = Settings(carryOnMusic = true)
         override val settings: Settings get() = chosen
         override val media get() = player
+        var looks = 0
         override var music = false
+            get() { looks++; return field }
         override var inCall = false
         override var reversing = false
         override var helloFirst = false
@@ -113,5 +115,16 @@ class CarryOnWatchTest {
         val next = CarryOnWatch(kept, nextDrive, { 0L }, { wall + 60_000 })
         repeat(20) { next.tick() }
         assertEquals(0, nextDrive.player.plays)
+    }
+
+    @Test fun `with the switch off the players are not asked every second and nothing is kept`() {
+        car.chosen = Settings()
+        val kept = Kept(null)
+        val w = watch(kept = kept)
+        w.tick()
+        val before = car.looks
+        run(w, 20)
+        assertEquals(before, car.looks)
+        assertEquals(null, kept.last)
     }
 }
