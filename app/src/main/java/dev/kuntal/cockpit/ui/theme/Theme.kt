@@ -412,11 +412,11 @@ const val DESIGN_W = 1280
 const val DESIGN_H = 800
 
 @Composable
-fun DesignCanvas(palette: Palette = DialPalette, open: Boolean = false, bar: Boolean = false, content: @Composable () -> Unit) {
+fun DesignCanvas(palette: Palette = DialPalette, open: Boolean = false, bar: Boolean = false, plain: Boolean = false, content: @Composable () -> Unit) {
     // One flat colour to the display's edges, so the letterbox bars of a wider screen (the S24) are the same surface as the canvas.
     BoxWithConstraints(Modifier.fillMaxSize().background(palette.bg)) {
         val scale = min(constraints.maxWidth / DESIGN_W.toFloat(), constraints.maxHeight / DESIGN_H.toFloat())
-        palette.skin?.let { CompositionLocalProvider(LocalPalette provides palette) { SkinBackdrop(it, palette, if (open) DESIGN_W * scale else 0f) } }
+        palette.skin?.let { CompositionLocalProvider(LocalPalette provides palette) { SkinBackdrop(it, palette, if (open) DESIGN_W * scale else 0f, plain) } }
         // the strip under the status bar goes on to the display's edges, past the 1280 the bar itself has
         if (bar && !open) palette.skin?.art?.scenery?.border?.let { BorderWings(it, scale) }
         CompositionLocalProvider(
@@ -431,12 +431,14 @@ fun DesignCanvas(palette: Palette = DialPalette, open: Boolean = false, bar: Boo
 /**
  * Behind every screen of a look with a skin. [canvas]: how wide the picture on Home stands (0 on the other screens), so that on a wider
  * display it goes on, mirrored and fading, to both edges. Else its own pattern, or its scenery along the bottom and a texture from the top right corner.
+ * [plain]: standby without the look's picture (asleep, or beside the driver's own one): its sides must not stand there alone.
  */
 @Composable
-private fun SkinBackdrop(skin: Skin, palette: Palette, canvas: Float) {
+private fun SkinBackdrop(skin: Skin, palette: Palette, canvas: Float, plain: Boolean) {
     remember(skin) { SkinArtCache.entered(skin) }
     skin.backdrop?.let { b -> Spacer(Modifier.fillMaxSize().drawWithCache { val draw = with(b) { behind(palette) }; onDrawBehind { draw() } }) }
     val scene = homeScene()
+    if (plain && scene != null) return
     val world = scene?.back
     if (world != null) return androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
         if (canvas > 0) wings(scene, canvas, palette.bg) else filling(world, palette.scenery)

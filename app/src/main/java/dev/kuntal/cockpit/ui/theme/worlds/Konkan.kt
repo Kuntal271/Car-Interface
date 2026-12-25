@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.SceneArt
+import dev.kuntal.cockpit.ui.theme.SceneLayout
 import dev.kuntal.cockpit.ui.theme.Skin
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.SkinShape
@@ -27,7 +29,7 @@ internal val KonkanPalette = Palette(
     warn = Color(0xFF96124F), onWarn = Color(0xFFFFF3E0),
     hair = Color(0x38 shl 24 or 0x14202B), hairSoft = Color(0x1D shl 24 or 0x14202B),
     fordMark = false,
-    skin = Skin("Konkan", PrintShape, font = CockpitFonts.Righteous, wide = true, icons = R.raw.kk_icons, art = KonkanArt,
+    skin = Skin("Konkan", PrintShape, font = CockpitFonts.Righteous, wide = true, icons = R.raw.kk_icons, art = KonkanArt, scene = KonkanScene,
         night = { KonkanNight }),
 )
 
@@ -47,6 +49,9 @@ private val KonkanArt get() = SkinArt(
     SkinArt.Companion(R.drawable.kk_meg_idle, R.drawable.kk_meg_listen, R.drawable.kk_meg_think, R.drawable.kk_meg_talk),
 )
 
+private val KonkanScene get() = SceneArt(SceneLayout.Leap, R.drawable.kk_back, R.drawable.kk_fore)
+private val KonkanNightScene get() = SceneArt(SceneLayout.Leap, R.drawable.kk_back_night, R.drawable.kk_fore_night, dark = true)
+
 /** The same place after dark. */
 private val KonkanNight: Palette by lazy {
     Palette(
@@ -57,7 +62,7 @@ private val KonkanNight: Palette by lazy {
         warn = Color(0xFFFFCB45), onWarn = Color(0xFF1C1404),
         hair = Color(0x33 shl 24 or 0xF1E3C3), hairSoft = Color(0x1A shl 24 or 0xF1E3C3),
         fordMark = false,
-        skin = Skin("Konkan", PrintShape, font = CockpitFonts.Righteous, wide = true, icons = R.raw.kk_icons, art = KonkanNightArt),
+        skin = Skin("Konkan", PrintShape, font = CockpitFonts.Righteous, wide = true, icons = R.raw.kk_icons, art = KonkanNightArt, scene = KonkanNightScene),
     )
 }
 

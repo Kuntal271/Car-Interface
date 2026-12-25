@@ -27,7 +27,8 @@ class NightTalkTest {
         assertEquals(MegCommand.ShowApp(TaskSpecs.YOUTUBE), cmd("youtube open karo"))
         assertEquals(MegCommand.ShowApp(TaskSpecs.YOUTUBE_MUSIC), cmd("youtube music laga do"))
         mapOf("spotify lagao" to "spotify", "netflix chala do" to "netflix", "whatsapp chalao" to "whatsapp", "spotify open karo" to "spotify",
-            "gaana app chalao" to "gaana", "google maps chalao" to "google maps").forEach { (s, app) -> assertEquals(s, MegCommand.OpenApp(app), cmd(s)) }
+            "gaana app chalao" to "gaana").forEach { (s, app) -> assertEquals(s, MegCommand.OpenApp(app), cmd(s)) }
+        assertEquals("the app itself (M15)", MegCommand.ShowApp(TaskSpecs.GOOGLE_MAPS), cmd("google maps chalao"))
         listOf("arijit ke gaane chalao", "tum hi ho lagao").forEach { assertTrue(it, cmd(it) is MegCommand.PlayMusic) }
         assertEquals(MegCommand.PlayOnYouTube("arijit"), cmd("youtube pe arijit lagao"))
         assertTrue("${cmd("gaana chalao")}", cmd("gaana chalao") !is MegCommand.OpenApp)

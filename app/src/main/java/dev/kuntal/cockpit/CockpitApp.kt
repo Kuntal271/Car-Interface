@@ -544,7 +544,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val today = remember(nowMs) { java.time.Instant.ofEpochMilli(nowMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
     val look = remember(settings.theme, settings.themePlan, today, nightColours, ownColours) { ThemeChoices.now(settings, nightColours, today) }
     val palette = remember(look, nightColours) { look.palette.let { if (nightColours) it.night() else it } }
-    DesignCanvas(ready(palette), open = screen == Dest.Home || screen == Dest.Standby, bar = screen != Dest.Boot) {
+    var asleep by remember { mutableStateOf(false) }          // standby without the look's picture
+    DesignCanvas(ready(palette), open = screen == Dest.Home || screen == Dest.Standby, bar = screen != Dest.Boot, plain = asleep) {
         CompositionLocalProvider(LocalSettings provides settings) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); touch[0] = SystemClock.elapsedRealtime() } }
@@ -691,7 +692,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         LaunchedEffect(Unit) { searchOnMap = null }          // asked once: the next visit opens on the map as usual
                     }
                     Dest.Boot -> BootScreen { leaveBoot(returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home) }
-                    Dest.Standby -> StandbyScreen(state, canbox, lastTripKm(data)) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
+                    Dest.Standby -> StandbyScreen(state, canbox, lastTripKm(data), { asleep = it }) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
                     else -> NotYet(screen) { home(key = true) }
                 } }
                 // What is open over the screen closes first: Meg, then the quick panel, then a call or coolant card (Decline / OK).

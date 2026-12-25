@@ -185,8 +185,8 @@ class PhoneVoiceDailyTest {
 
     @Test fun `a number said aloud is dialled even with contacts refused`() {
         allow(contacts = false, calls = true)
-        say("call 112")
-        assertEquals(listOf("112"), calls)
+        say("call 98450 12345")
+        assertEquals(listOf("9845012345"), calls)
     }
 
     // ---- messages --------------------------------------------------------------------------------------------------------------

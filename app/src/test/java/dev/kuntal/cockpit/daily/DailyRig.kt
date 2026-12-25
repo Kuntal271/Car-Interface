@@ -96,7 +96,10 @@ class DailyRig(val m: MonkeyHarness) {
          * test got an EARLIER test's Application (and so that test's files folder: a crash record written for this test was never
          * found). A device has one Application per process; this puts the test back in that world.
          */
-        fun freshViewModelFactory() = dev.kuntal.cockpit.testing.FreshViewModels.reset()
+        fun freshViewModelFactory() {
+            dev.kuntal.cockpit.testing.FreshViewModels.reset()
+            dev.kuntal.cockpit.data.RouteRunning.on.value = false          // a route an earlier test left running
+        }
 
         const val SETTLE = 600L
         const val PUMP_SLEEP_MS = 40L
