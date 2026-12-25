@@ -95,7 +95,7 @@ class CarWatchTest {
         assertEquals(0, hot())
         state.value = driving(coolantC = 112.0)
         idle(2_000)
-        assertEquals("The engine is running hot, 112 degrees. Pull over when it's safe and let it idle with the AC off.", mouth.said.single())
+        assertEquals("The engine is running hot, 112 degrees. Turn the AC off, ease off, and stop when it's safe.", mouth.said.single())
         val ui = meg.ui.value
         assertTrue("the panel shows her with the alert: $ui", ui is MegUi.Speaking && ui.alert == "Engine hot")
         assertTrue("Meg spoke, so no notification", notices().isEmpty())
@@ -136,7 +136,7 @@ class CarWatchTest {
         startWatch { null }
         state.value = driving(coolantC = 115.0)
         idle(MainActivity.MEG_START_DELAY_MS + CarWatch.FIRST_ALERT_AFTER_MS + 2_000)
-        assertEquals("Engine hot", notices().single().extras.getString("android.title"))
+        assertEquals("115 degrees is the second step", "Engine overheating", notices().single().extras.getString("android.title"))
     }
 
     @Test fun alertsSwitchedOffSayNothingAndPostNothing() {

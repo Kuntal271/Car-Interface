@@ -241,7 +241,7 @@ private fun SafetyLane(b: Overlay) {
         is Overlay.DoorMoving -> SafetyBanner(Ic.Warn, b.door + " open", "Stop safely and close it.", pulse = true)
         is Overlay.CoolantReminder -> {
             val temp = "Coolant ${Fmt.temp(b.tempC.toDouble(), tu)} ${Units.label(tu)}"
-            SafetyBanner(Ic.Thermo, temp, "Reduce load. Stop safely when possible.", pulse = false)
+            SafetyBanner(Ic.Thermo, temp, OverlayRules.coolantAdvice(b.tempC), pulse = OverlayRules.coolantUrgent(b.tempC))
         }
         else -> Unit
     }
@@ -312,7 +312,7 @@ private fun Slot(o: Overlay, onDismiss: (Overlay) -> Unit, onAnswer: (Overlay) -
                         Txt(Fmt.temp(o.tempC.toDouble(), tu), 110, 110, p.onWarn, Modifier.alignByBaseline(), cond, FontWeight.SemiBold, tnum = true)
                         Txt(" " + Units.label(tu), 44, 48, p.onWarn, Modifier.alignByBaseline(), cond, FontWeight.SemiBold)
                     }
-                    Txt("Reduce load. Stop safely when possible.", 26, 32, p.onWarn, weight = FontWeight.SemiBold)
+                    Txt(OverlayRules.coolantAdvice(o.tempC), 26, 32, p.onWarn, weight = FontWeight.SemiBold)
                 }
                 // Acknowledge, don't dismiss: the warning becomes a banner until the temperature is back to normal.
                 Box(

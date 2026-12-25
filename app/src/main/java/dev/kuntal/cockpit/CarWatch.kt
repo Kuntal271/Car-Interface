@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import dev.kuntal.cockpit.data.AlertKind
 import dev.kuntal.cockpit.data.CarAlerts
 import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.DriveReminder
@@ -189,7 +190,8 @@ class CarWatch(
             feed.settings.let { alerts.temp = it.tempUnit; alerts.dist = it.speedUnit }       // Settings > Units
             // nobody runs the source (the simulator with no screen): nothing to read, and the queue waits
             // held over a turn, ours or Google Maps' (TurnNear), as the reminders are; said once it is done
-            val free = { voice.free && !alertHold.holds(t, feed.turnNear, feed.speedKmh) }
+            // "stop now" waits for a call and for Meg, never for a turn (night review C5)
+            val free = { k: AlertKind -> voice.free && (k == AlertKind.EngineStop || !alertHold.holds(t, feed.turnNear, feed.speedKmh)) }
             feed.state?.let { s -> ticker.tick(s, t, kmpl, on, free)?.let { voice.alert(it.title, it.says) } }
             delay(TICK_MS)
         }

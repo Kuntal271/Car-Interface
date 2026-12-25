@@ -563,12 +563,17 @@ when it starts, then not again until it has cleared (hysteresis) and 15 minutes 
 
 | Alert | Fires | Clears | She says (example) |
 | --- | --- | --- | --- |
-| Engine hot | coolant ≥ 105 °C | < 100 °C | "The engine is running hot, 108 degrees. Pull over when it's safe and let it idle with the AC off." |
+| Engine overheating | engine running and coolant ≥ 115 °C (`OverlayRules.COOLANT_STOP_C`); no cooldown, not held for a turn | < 108 °C | "The engine is at 116 degrees. Stop now and switch the engine off. Don't open the coolant cap until it's cold." |
+| Engine hot | engine running and coolant ≥ 105 °C | < 100 °C | "The engine is running hot, 108 degrees. Turn the AC off, ease off, and stop when it's safe." |
+| Stop the engine | a real fault code that means stop (P0217, P1285, P1299, P0524); never demo codes | the code goes away | "Stop when it's safe and switch the engine off. Fault code P1299: cylinder head overheat protection on." |
 | Battery not charging | engine running and < 12.6 V for 30 s | ≥ 13.2 V | "The battery isn't charging: 12.1 volts with the engine running. Get the alternator checked soon." |
 | Fuel low | fuel < 12 % | ≥ 15 % | "Fuel is low, 10 percent. About 70 km left. Say "find a petrol pump" when you're ready." (range from the fuel log's mileage) |
 | Battery low | engine off and < 11.8 V for 30 s | ≥ 12.2 V | "The battery is low, 11.5 volts. Start the engine soon, or it may not crank next time." |
 | New fault code | a code not announced before | the code goes away | "The engine computer has a new fault code, P0420: catalyst efficiency below threshold, bank 1. Details are on the Diagnostics screen." |
 
+- The card and the banner say what she says: ease off at 105 °C, "Stop now. Switch the engine off." (pulsing) at 115 °C. A line that
+  waited (a call) is said with the reading of the moment, and dropped once it no longer holds: an engine that has cooled, a refill.
+- Several new codes: the most urgent is named (stop now, then soon, then pending and evaporative leaks).
 - Announced codes are remembered across restarts (preferences `meg_alerts`), so a stored code is not repeated every morning; demo codes
   are kept apart from the car's own. Captions show "P0420"; the voice reads it letter by letter (`SpokenForm`).
 - She waits until she is free: never during a turn or a phone call. Several waiting alerts are said most urgent first, and one that
