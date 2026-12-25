@@ -64,7 +64,8 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
         scope.launch { nav.finished.collect(DriveTimeBook::finished) }
         scope.launch { nav.state.collect { voice.arrival = nav.arrival; voice.on(it) } }
         // for the process hold: a route keeps its GPS behind another app (night C25)
-        scope.launch { nav.state.collect { RouteRunning.on.value = it is NavState.Guiding || it is NavState.Planning } }
+        // (only the engine in use: one left from an earlier Application is not this process's route)
+        scope.launch { nav.state.collect { if (one === this@OpenMaps) RouteRunning.on.value = it is NavState.Guiding || it is NavState.Planning } }
         // a stop reached: she says so, and the drive goes on (item 14)
         scope.launch {
             nav.stops.note.collect { n ->

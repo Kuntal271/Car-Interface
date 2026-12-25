@@ -152,7 +152,7 @@ data class FuelStats(
                 monthRupees = inMonth.sumOf { it.rupees ?: 0 },
                 monthLitres = inMonth.sumOf { it.litres },
                 lastPerLitre = last?.perLitre,
-                kmSinceLast = last?.let { l -> trips.filter { it.startMs >= l.atMs && it.startMs <= nowMs }.sumOf { it.distanceKm } },
+                kmSinceLast = last?.let { l -> TripShare.km(trips, l.atMs, nowMs) },
                 fills = f.size,
                 from = from,
                 demo = demo,
@@ -165,7 +165,7 @@ data class FuelStats(
          */
         private fun km(a: FuelFill, b: FuelFill, trips: List<TripRecord>): Double {
             odo(a, b)?.let { return it }
-            return trips.filter { it.startMs >= a.atMs && it.startMs < b.atMs }.sumOf { it.distanceKm }
+            return TripShare.km(trips, a.atMs, b.atMs)
         }
 
         /** The owner's own fills go with his own drives only, never the demo's invented trips; the demo's fills with the demo's. */
@@ -348,4 +348,24 @@ object FuelPrice {
     /** What [paid] buys at [perLitre], to a tenth of a litre; null when that is no fill of 1 to [max] litres. */
     fun litres(paid: Int, perLitre: Double, max: Double): Double? =
         (paid / perLitre).takeIf { it.isFinite() && perLitre > 0 }?.let { Math.round(it * TENTHS) / TENTHS }?.takeIf { it in 1.0..max }
+}
+
+/**
+ * The kilometres of recorded trips between two moments (two fill-ups, or the last one and now). A trip that runs across one of them
+ * (a drive joined over a short fuel stop, the fill logged at the pump: everyday "Five days" 1) is split there by its own speed
+ * points. One whose points do not follow its clock ([TripPlaces.gapped]: joined over a restart) or that has none cannot be split
+ * and counts whole on the side it started, as before: never a guess.
+ */
+object TripShare {
+    fun km(trips: List<TripRecord>, fromMs: Long, toMs: Long): Double = trips.sumOf { share(it, fromMs, toMs) }
+
+    private fun share(t: TripRecord, fromMs: Long, toMs: Long): Double {
+        val inside = t.startMs >= fromMs && t.endMs <= toMs
+        val across = t.startMs < toMs && t.endMs > fromMs
+        val whole = TripPlaces.metres(t, t.startMs, t.endMs)
+        val splits = !inside && across && t.points.isNotEmpty() && !TripPlaces.gapped(t) && whole > 0 && whole.isFinite()
+        if (!splits) return if (t.startMs >= fromMs && t.startMs < toMs) t.distanceKm else 0.0
+        val part = TripPlaces.metres(t, maxOf(fromMs, t.startMs), minOf(toMs, t.endMs))
+        return t.distanceKm * (part / whole).coerceIn(0.0, 1.0)
+    }
 }
