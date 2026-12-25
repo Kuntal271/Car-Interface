@@ -820,7 +820,8 @@ private fun HomeRoute(
     // [known] outlives Home: coming back shows the last values at once; "Loading" only before the first read after a cold start.
     val latestExtras = rememberUpdatedState(extras)
     val stored by dev.kuntal.cockpit.data.StoreChanges.changes.collectAsStateWithLifecycle()
-    LaunchedEffect(tiles, stored) {
+    val words = rememberTileWords()
+    LaunchedEffect(tiles, stored, words) {
         known.value = if (tiles.any { it !in HomeLayout.DEFAULT_TILES }) withContext(Dispatchers.IO) { latestExtras.value() } else emptyMap()
     }
     val extra = known.value.orEmpty()
@@ -849,6 +850,18 @@ private fun HomeRoute(
     )
 }
 
+
+/**
+ * What the record tiles' words depend on besides the records: the day ("Today" becomes "Yesterday" past midnight), the distance unit,
+ * the clock and the side-by-side pair. They are read again when any changes (S24), not only on a new record.
+ */
+@Composable
+private fun rememberTileWords(): List<Any> {
+    val today by androidx.compose.runtime.produceState(java.time.LocalDate.now()) {
+        while (true) { delay(DAY_CHECK_MS); value = java.time.LocalDate.now() }       // the same day recomposes nothing
+    }
+    return LocalSettings.current.let { listOf(today, it.speedUnit, it.clock, it.splitLeft, it.splitRight) }
+}
 
 /** The tiles whose words are read from the records: the owner's three, and in Cockpit Lite the right column's too. */
 private val Settings.homeTiles: List<HomeTile> get() = if (carData) home.tiles else (home.tiles + HomeTile.LITE_COLUMN).distinct()
@@ -926,3 +939,4 @@ private fun lastTripKm(data: CockpitData): Double? {
 }
 
 private const val KEEP_AWAKE_CHECK_MS = 5_000L
+private const val DAY_CHECK_MS = 60_000L
