@@ -28,7 +28,7 @@ flashed or replaced: removing the app brings the stock launcher back.
 
 Other features:
 - speed and break reminders, off until you choose a limit;
-- six themes;
+- 35 themes: 15 hand-drawn worlds, 12 museum works that fill the screen, 6 plain looks, the Dial default, and one made from your own picture;
 - automatic day and night colours;
 - metric or imperial units;
 - a simulated drive whenever no adapter is connected.
@@ -66,7 +66,7 @@ Other features:
 
 | Part | State |
 | --- | --- |
-| App: every screen, the six themes, units, Meg and the map | Built. Over 2,700 JVM tests, detekt and Android lint run before every build is sent out |
+| App: every screen, the themes, units, Meg and the map | Built. Over 2,700 JVM tests, detekt and Android lint run before every build is sent out |
 | Phone demo (Galaxy S24) | In daily use; everyday journeys tested end to end in seven areas ([docs/teams](docs/teams)) |
 | ELM327 over Wi-Fi, loss and automatic recovery | Verified against the ELM327 emulator |
 | ELM327 over Bluetooth | Built, **not verified** (needs a real adapter) |

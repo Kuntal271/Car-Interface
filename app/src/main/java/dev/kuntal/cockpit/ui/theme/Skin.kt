@@ -24,7 +24,10 @@ class Skin(
     val art: SkinArt? = null,                            // its drawings
     val scene: SceneArt? = null,                         // a picture that fills Home, in place of its cards
     val night: (() -> Palette)? = null,                  // the look after dark, for one that is light by day; null = its own colours, dimmed
-)
+) {
+    /** Something is drawn behind every screen, out to the display's edges: the status bar and the dock lie on it and have no ground of their own. */
+    val behind: Boolean get() = backdrop != null || art != null || scene != null
+}
 
 /** A look's drawings, as resource ids. The sources are in art/<theme>; what each one is for is in docs/DESIGN.md. */
 @Immutable

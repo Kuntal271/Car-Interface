@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
 import androidx.annotation.RawRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -118,6 +120,27 @@ fun BorderStrip(@DrawableRes id: Int, modifier: Modifier = Modifier) {
         while (x < size.width) { drawImage(b, dstOffset = IntOffset(x, 0), dstSize = to, filterQuality = FilterQuality.Medium); x += w }
     }
 }
+
+/** The strip beside the bar on a display wider than the canvas: the same row of pictures, going on from both its ends. */
+@Composable
+internal fun BorderWings(@DrawableRes id: Int, scale: Float) {
+    val img = rememberDrawing(id)
+    Canvas(Modifier.fillMaxSize()) {
+        val b = img ?: return@Canvas
+        val side = (size.width - DESIGN_W * scale) / 2
+        if (side < 1f) return@Canvas
+        val h = (STRIP_H * scale).roundToInt().coerceAtLeast(1); val w = (h * b.width / b.height).coerceAtLeast(1); val y = (STRIP_Y * scale).roundToInt()
+        val last = side.roundToInt() + ((DESIGN_W * scale).roundToInt() + w - 1) / w * w           // where the bar's own row would go on
+        clipRect(right = side) { var x = side.roundToInt() - w; while (x > -w) { strip(b, x, y, IntSize(w, h)); x -= w } }
+        clipRect(left = size.width - side) { var x = last - w; while (x < size.width) { strip(b, x, y, IntSize(w, h)); x += w } }
+    }
+}
+
+private fun DrawScope.strip(b: ImageBitmap, x: Int, y: Int, to: IntSize) =
+    drawImage(b, dstOffset = IntOffset(x, y), dstSize = to, filterQuality = FilterQuality.Medium)
+
+private const val STRIP_Y = 48
+private const val STRIP_H = 8
 
 /** A four-sided shape cut by hand: each corner is [slack] px or less inside the box, always the same for the same size. */
 internal fun CacheDrawScope.cut(slack: Float, salt: Int, inset: Float = 0f): Path {

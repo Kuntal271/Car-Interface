@@ -406,11 +406,13 @@ const val DESIGN_W = 1280
 const val DESIGN_H = 800
 
 @Composable
-fun DesignCanvas(palette: Palette = DialPalette, open: Boolean = false, content: @Composable () -> Unit) {
+fun DesignCanvas(palette: Palette = DialPalette, open: Boolean = false, bar: Boolean = false, content: @Composable () -> Unit) {
     // One flat colour to the display's edges, so the letterbox bars of a wider screen (the S24) are the same surface as the canvas.
     BoxWithConstraints(Modifier.fillMaxSize().background(palette.bg)) {
         val scale = min(constraints.maxWidth / DESIGN_W.toFloat(), constraints.maxHeight / DESIGN_H.toFloat())
         palette.skin?.let { CompositionLocalProvider(LocalPalette provides palette) { SkinBackdrop(it, palette, if (open) DESIGN_W * scale else 0f) } }
+        // the strip under the status bar goes on to the display's edges, past the 1280 the bar itself has
+        if (bar && !open) palette.skin?.art?.scenery?.border?.let { BorderWings(it, scale) }
         CompositionLocalProvider(
             LocalDensity provides Density(density = scale, fontScale = 1f),   // sp == dp == design px, whatever the unit's dpi or font scale
             LocalPalette provides palette,

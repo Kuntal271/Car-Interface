@@ -31,11 +31,15 @@ import dev.kuntal.cockpit.ui.theme.shades
 fun ScenePicture(scene: HomeScene, modifier: Modifier = Modifier, between: @Composable () -> Unit = {}) {
     val still = LocalSettings.current.motion == MotionMode.Reduced
     val k = remember { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(still) { if (still) k.snapTo(1f) else k.animateTo(1f, tween(ENTER_MS, easing = FastOutSlowInEasing)) }
+    val here = scene.back != null
+    LaunchedEffect(still, scene.back) {               // from the frame the picture is there, and again when another look is put on
+        k.snapTo(if (still && here) 1f else 0f)
+        if (here) k.animateTo(1f, tween(ENTER_MS, easing = FastOutSlowInEasing))
+    }
     val ground = LocalPalette.current.bg
     val after = LocalPalette.current.after
     Box(modifier.fillMaxSize()) {
-        Canvas(Modifier.fillMaxSize().graphicsLayer { val z = 1f + FAR * (1 - k.value); scaleX = z; scaleY = z }) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer { val z = 1f + FAR * (1 - k.value); scaleX = z; scaleY = z; alpha = (k.value * 3).coerceAtMost(1f) }) {
             scene.back?.let { filling(it) }
         }
         between()

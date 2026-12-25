@@ -101,7 +101,7 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, engine: EngineSound
             Txt("Loudness", 22, 26, p.text, Modifier.at(762, 609), weight = FontWeight.SemiBold)
             Txt("Louder with speed", 22, 26, p.text, Modifier.at(762, 677), weight = FontWeight.SemiBold)
         }
-        DemoMark(124, 88)
+        DemoMark(140, 88)
         TabPills(288, 78, AudioPresets.NAMES, preset, { it }) { audio.applyPreset(it) }
 
         // the selected tab already names the preset; the badge only says when the bands were changed after choosing it

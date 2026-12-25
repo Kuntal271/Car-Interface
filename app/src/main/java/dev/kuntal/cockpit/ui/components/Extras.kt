@@ -5,6 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -183,16 +185,23 @@ fun TxtR(text: String, size: Int, h: Int, color: Color, right: Int, y: Int, w: I
     Txt(text, size, h, color, Modifier.at(right - w, y).width(w.dp), family, weight, TextAlign.End, tnum = tnum)
 }
 
-/** Stands in for a cover the player did not send: a plain square with a note, no invented artwork. */
+/** Stands in for a cover the player did not send: the look's own hero where there is room, its emblem where there is little, else a note. */
 @Composable
 fun AlbumArt(modifier: Modifier) {
     val p = LocalPalette.current
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(dev.kuntal.cockpit.ui.theme.Radius.Card.dp)
-    Box(modifier.background(p.s3, shape), contentAlignment = Alignment.Center) {
-        val emblem = p.skin?.art?.emblem
-        if (emblem != null) dev.kuntal.cockpit.ui.theme.Drawing(emblem, Modifier.at(0, 0).size(150.dp)) else Icon(Ic.Music, 72, p.dim)
+    BoxWithConstraints(modifier.background(p.s3, shape), contentAlignment = Alignment.Center) {
+        val art = p.skin?.art
+        when {
+            maxWidth >= HERO_FROM.dp && p.skin?.scene != null -> SceneCrop(1f, Modifier.fillMaxSize())
+            art == null -> Icon(Ic.Music, 72, p.dim)
+            maxWidth >= HERO_FROM.dp -> dev.kuntal.cockpit.ui.theme.Drawing(art.figures.hero, Modifier.fillMaxSize().padding(top = 12.dp))
+            else -> dev.kuntal.cockpit.ui.theme.Drawing(art.emblem, Modifier.at(0, 0).size(150.dp))
+        }
     }
 }
+
+private const val HERO_FROM = 200
 
 /**
  * Segmented slider: [n] segments lit up to [frac] (read in the draw phase only), an optional round knob, and a touch strip at
