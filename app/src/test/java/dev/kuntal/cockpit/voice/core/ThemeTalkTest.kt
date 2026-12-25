@@ -40,6 +40,27 @@ class ThemeTalkTest {
         ).forEach { (s, want) -> assertEquals(s, want, lands(s)) }
     }
 
+    /** Every theme on the page, asked for the ways people do, and the new worlds as a recogniser is likely to miss them. */
+    @Test fun everyThemeWorksInEnglishAndHinglishAndAsMisheard() {
+        for (n in names) for (said in listOf("switch to $n theme", "$n theme lagao", "$n wali theme laga do", "theme $n kar do", "change the theme to $n"))
+            assertEquals(said, n, lands(said))
+        mapOf(
+            "vitral" to "Vitrail", "vitriol" to "Vitrail", "we trail" to "Vitrail", "you key oh" to "Ukiyo", "iron night" to "Iron Knight",
+            "lava knight" to "Lava Night", "sun crust" to "Sun Crest", "dragon tied" to "Dragon Tide", "hedge row" to "Hedgerow", "ghost see" to "Ghost Sea",
+            "firewatch" to "Fire Watch", "wheat strom" to "Wheat Storm", "wild stalin" to "Wild Stallion", "purl dragon" to "Pearl Dragon",
+            "cosmic cliff" to "Cosmic Cliffs", "tiger" to "Tiger Mountain", "read dragon" to "Red Dragon",
+        ).forEach { (heard, want) ->
+            assertEquals(heard, want, lands("switch to $heard theme"))
+            assertEquals("$heard, Hinglish", want, lands("$heard theme lagao"))
+        }
+        mapOf("आयरन नाइट थीम लगाओ" to "Iron Knight", "रेड ड्रैगन थीम लगाओ" to "Red Dragon", "घोस्ट सी थीम लगाओ" to "Ghost Sea",
+            "टाइगर माउंटेन थीम लगाओ" to "Tiger Mountain", "विट्रेल थीम लगाओ" to "Vitrail", "लावा नाइट थीम लगाओ" to "Lava Night")
+            .forEach { (said, want) -> assertEquals(said, want, lands(dev.kuntal.cockpit.voice.core.speech.HinglishScript.forMeg(said))) }
+        // three dragons: she asks which, and none is put on by chance
+        assertNull(ThemeMatch.find("dragon", names))
+        assertEquals(setOf("Dragon Tide", "Pearl Dragon", "Red Dragon"), ThemeMatch.close("dragon", names).toSet())
+    }
+
     @Test fun aNameThatCanBeNothingElseNeedsNoWordTheme() {
         listOf("switch to neon rain", "open neon rain", "neon rain lagao").forEach { assertEquals(it, "Neon Rain", lands(it)) }
         listOf("switch to night post", "night post lagao", "night post laga do").forEach { assertEquals(it, "Night Post", lands(it)) }

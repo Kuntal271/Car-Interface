@@ -86,6 +86,7 @@ internal class CockpitHost(
     override val songs get() = parts.recent
     override val inFront get() = parts.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     override val onSplit get() = shell.screen == Dest.Split
+    override val onMedia get() = inFront && shell.screen == Dest.Media
     // What Meg's chat is told about Cockpit itself: the screen in front and the settings (MegCar.kt, MegCockpit)
     override val cockpitScreen get() = now.let { st -> MegCockpit.screen(shell.screen.name, parts.live.value, data, st.speedUnit, st.tempUnit) }
     override val cockpitSettings get() = now.let { MegCockpit.settings(it, ThemeChoices.resolve(it.theme).name) }

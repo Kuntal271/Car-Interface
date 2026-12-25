@@ -372,6 +372,13 @@ object ReminderPlan {
     }
 
     /** "Cancel the reminder": the one there is, or the one whose words say [which]; several without a word: she asks which. */
+    /** The reminders already kept: listed, cancelled or said again later. */
+    fun kept(cmd: MegCommand, ctx: PlanContext): Outcome = when (cmd) {
+        is MegCommand.CancelReminder -> cancel(cmd, ctx)
+        is MegCommand.SnoozeReminder -> snooze(cmd, ctx)
+        else -> list(ctx)
+    }
+
     fun cancel(cmd: MegCommand.CancelReminder, ctx: PlanContext): Outcome {
         val r = ReminderReplies(ctx.lang)
         val open = ctx.reminders().filter { it.saidMs == null }

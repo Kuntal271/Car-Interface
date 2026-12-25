@@ -25,7 +25,7 @@ object ThemeNames {
     private val ALIASES: Map<String, List<String>> = mapOf(
         "Night Post" to listOf("night mail", "post office"),
         "Highway" to listOf("truck", "lorry", "truck art"),
-        "Ukiyo" to listOf("ukiyo e", "yukiyo", "woodblock"),
+        "Ukiyo" to listOf("ukiyo e", "yukiyo", "woodblock", "you key oh", "you kiyo", "ukio", "yukio", "u kiyo"),
         "Neon Rain" to listOf("neon", "neon rein", "neon train"),
         "Arcana" to listOf("arkana", "library"),
         "Shan Shui" to listOf("shanshui", "shan shuey", "shan shway"),
@@ -37,6 +37,20 @@ object ThemeNames {
         "Konkan" to listOf("beach", "kokan"),
         "Daylight" to listOf("day light"),
         "OLED black" to listOf("oled", "black", "o led", "o l e d"),
+        "Sun Crest" to listOf("sun crust", "sunkrest", "samurai"),
+        "Dragon Tide" to listOf("dragon tied", "dragon tight"),
+        "Iron Knight" to listOf("iron night", "iron nite", "aayan knight", "iron man"),
+        "Cosmic Cliffs" to listOf("cosmic cliff", "cosmic clips", "cosmic lift"),
+        "Tiger Mountain" to listOf("tiger maintain", "tiger mount"),
+        "Lava Night" to listOf("lava knight", "larva night", "lava nite"),
+        "Pearl Dragon" to listOf("purl dragon", "perl dragon", "pal dragon"),
+        "Wheat Storm" to listOf("wheatstorm", "wheat strom", "heat storm", "sweet storm"),
+        "Red Dragon" to listOf("read dragon", "laal dragon", "lal dragon"),
+        "Wild Stallion" to listOf("wild stallions", "wild stalin", "wild italian"),
+        "Ghost Sea" to listOf("ghost see", "ghost c", "goes to sea"),
+        "Fire Watch" to listOf("firewatch", "fire what", "fire watches"),
+        "Hedgerow" to listOf("hedge row", "hedge roe", "head row", "edge row"),
+        "Vitrail" to listOf("vitral", "vitriol", "vitrol", "vitrial", "we trail", "vee trail", "stained glass"),
         "My picture" to listOf("my photo", "my own picture", "meri photo", "meri picture", "apni photo"),
     )
 
@@ -57,13 +71,13 @@ object ThemeMatch {
     /** Letters and digits only, one spelling of colour: "Four-Color", "four colour" and "fourcolour" are the same. */
     fun key(s: String): String = s.lowercase().filter(Char::isLetterOrDigit).replace("color", "colour")
 
-    /** The whole name, else a name people use for it, else the only one it begins, is a word of, or misses by a letter or two. */
+    /** The whole name, else a name people use for it, else the only one it begins or is a word of, or misses by a letter or two. */
     fun find(said: String, names: List<String>): String? {
         val q = key(said)
         if (q.isEmpty()) return null
         return exact(said, names)
-            ?: names.filter { q.length >= MIN_START && key(it).startsWith(q) }.singleOrNull()
-            ?: names.filter { n -> n.lowercase().split(' ').any { key(it) == q } }.singleOrNull()
+            // "dragon" begins one name and is a word of two more: no guess
+            ?: names.filter { n -> q.length >= MIN_START && key(n).startsWith(q) || n.lowercase().split(' ').any { key(it) == q } }.singleOrNull()
             ?: names.filter { near(q, key(it)) }.singleOrNull()
     }
 

@@ -104,6 +104,11 @@ sealed interface Question {
         override val options get() = stops.take(3).map { Option(it.second, "") }
     }
 
+    /** "What can you do?": [phrases] to say or touch ([HelpPlan]). */
+    data class Try(val phrases: List<String>) : Question {
+        override val options get() = phrases.map { p -> Option(p.replaceFirstChar { it.uppercase() }, "") }
+    }
+
     /** Yes or no; yes carries out [then]. */
     data class Confirm(val then: MegCommand, val yes: String, val no: String) : Question {
         override val options get() = listOf(Option("Yes", yes), Option("No", no))
@@ -217,9 +222,7 @@ object Planner {
             }
             // A route Google Maps is guiding that she did not start is a trip all the same: "no trip running" would be false.
             is MegCommand.SetReminder -> ReminderPlan.set(cmd, ctx)
-            MegCommand.Reminders -> ReminderPlan.list(ctx)
-            is MegCommand.CancelReminder -> ReminderPlan.cancel(cmd, ctx)
-            is MegCommand.SnoozeReminder -> ReminderPlan.snooze(cmd, ctx)
+            MegCommand.Reminders, is MegCommand.CancelReminder, is MegCommand.SnoozeReminder -> ReminderPlan.kept(cmd, ctx)
             is MegCommand.SaveHere -> SavePlacePlan.plan(cmd, ctx)
             is MegCommand.RemoveStop -> ctx.nav?.let { StopPick(ctx.lang).remove(it, cmd) } ?: Outcome.Say(r.noTrip())
             is MegCommand.ForgetRecents -> StopPick(ctx.lang).forgetRecents(cmd)
@@ -238,6 +241,8 @@ object Planner {
                 else Outcome.Done(listOf(Effect.OpenScreen("home")), r.navStopped(), clearNav = true)
             is MegCommand.Call -> call(cmd.name, ctx, r)
             is MegCommand.PlayMusic -> Outcome.Done(listOf(Effect.PlayFromSearch(cmd.query, ctx.musicApp)), r.playing(titleCase(cmd.query)))
+            is HelpAsked -> HelpPlan.plan(cmd, ctx)
+            is MusicAsk -> MusicPlan.plan(cmd, ctx)
             is MegCommand.Control -> Outcome.Done(listOf(Effect.Control(cmd.ctl)), r.control(cmd.ctl))
             is MegCommand.PlayOnYouTube -> Outcome.Done(listOf(Effect.YouTubeSearch(cmd.query)), r.youTubeSearch(titleCase(cmd.query)))
             is MegCommand.ShowApp -> Outcome.Done(listOf(Effect.ShowApp(cmd.pkg)), r.showApp(cmd.pkg, cmd.video))
@@ -315,12 +320,13 @@ object Planner {
             is Question.WriteMessage -> Compound.text(q.contact, MessageText.body(text), r)
             // The run that asked takes the answer itself (MegScreen); planned, it is no command.
             is Question.ScreenAsk -> Outcome.Pass(r.notSure())
-            is Question.PickStop, is Question.Confirm -> chosen(q, a, text, ctx, r)
+            is Question.PickStop, is Question.Confirm, is Question.Try -> chosen(q, a, text, ctx, r)
         }
     }
 
     /** A yes or no ([Question.Confirm]), or which stop ([Question.PickStop]); a command of its own instead is planned as one. */
     private fun chosen(q: Question, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
+        if (q is Question.Try) return HelpPlan.answer(q, a, text, ctx)
         if (q is Question.PickStop) {
             return StopPick(ctx.lang).answer(q, a, text, ctx.nav) ?: newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
         }

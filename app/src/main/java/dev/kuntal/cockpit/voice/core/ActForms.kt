@@ -30,6 +30,7 @@ object ActForms {
         ActForm("stop_nav", "stop navigation", "stop navigation"),
         ActForm("find_nearby", "find <thing> nearby", "find petrol pump nearby", "petrol, ATM, food, chai, coffee, pharmacy, parking..."),
         ActForm("play", "play <song, artist, album, genre or mood>", "play old Kishore Kumar songs"),
+        ActForm("play_like", "play more like this | play more by this artist | play this album", "play more like this", "from what plays now"),
         ActForm("youtube", "play <video> on youtube", "play cricket highlights on youtube"),
         ActForm("pause", "pause", "pause"),
         ActForm("resume", "resume", "resume"),
@@ -54,7 +55,7 @@ object ActForms {
         ActForm("forget", "forget <thing> | forget that", "forget the locker code"),
         ActForm("open", "open <" + Screens.SYNONYMS.keys.filter { it != "split" }.joinToString("|") + ">", "open trips"),
         ActForm("split", "open maps and music", "open maps and music"),
-        ActForm("settings_page", "open <display|wake phrases|meg settings|connections|units> settings", "open wake phrases",
+        ActForm("settings_page", "open <" + SettingsPhrases.PAGES.values.joinToString("|") { it.first() } + ">", "open wake phrases",
             "the Settings page itself; nothing is changed"),
         ActForm("theme", "switch to <theme name> theme", "switch to Midnight theme", "only a theme Settings offers; on a miss she names close ones"),
         ActForm("theme_night", "use <theme name> at night | raat ko <theme name> lagao", "use Midnight at night",
@@ -109,7 +110,7 @@ object ActForms {
         is MegCommand.Navigate, is MegCommand.AddStop, MegCommand.StopNavigation, is MegCommand.FindNearby, is MegCommand.RemoveStop,
         is MegCommand.SaveHere, is MegCommand.ForgetRecents -> route(c)
         is MegCommand.PlayMusic, is MegCommand.PlayOnYouTube, is MegCommand.Media, is MegCommand.Control, is MegCommand.Volume,
-        is MegCommand.Mute -> music(c)
+        is MegCommand.Mute, is MusicAsk -> music(c)
         is MegCommand.Call, is MegCommand.Message -> if (c is MegCommand.Call) "call" else "message"
         is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget, WalkToCar, is MegCommand.SetReminder, MegCommand.Reminders,
         is MegCommand.CancelReminder, is MegCommand.SnoozeReminder -> notes(c)
@@ -125,7 +126,7 @@ object ActForms {
         is MegCommand.ResetTrip, is MegCommand.LastDrive,
         is MegCommand.MarkServiced, is MarkServicedOn -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
-        MegCommand.SayAgain, MegCommand.AskDestination, is MegCommand.TripAsk, is MegCommand.MediaQuery, is MegCommand.Loose -> null
+        MegCommand.SayAgain, MegCommand.AskDestination, is HelpAsked, is MegCommand.TripAsk, is MegCommand.MediaQuery, is MegCommand.Loose -> null
     }
 
     /** Other apps: screen control's settings (team settings) and Meg reading or working the app in front (team meg). */
@@ -152,7 +153,8 @@ object ActForms {
     }
 
     private fun music(c: MegCommand) = when (c) {
-        is MegCommand.PlayMusic -> "play"
+        is MegCommand.PlayMusic, is PlayWith -> "play"
+        is PlayLike -> "play_like"
         is MegCommand.PlayOnYouTube -> "youtube"
         is MegCommand.Media -> media(c.op)
         is MegCommand.Control -> control(c.ctl)
