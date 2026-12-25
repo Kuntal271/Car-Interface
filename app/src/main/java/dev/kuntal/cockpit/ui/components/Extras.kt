@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.ui.components
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -214,6 +216,8 @@ fun SegSlider(x: Int, y: Int, w: Int, h: Int, n: Int, frac: () -> Float, knob: B
     val p = LocalPalette.current
     val strip = maxOf(h, hit, MIN_SLIDER_HIT)
     val unlit = p.unlit
+    val shape = p.skin?.shape
+    val brush = remember { androidx.compose.ui.graphics.Path() }
     val pad = (strip - h) / 2
     // With a knob, its centre travels between knob-radius insets, so at 0 and 100 % it sits inside the slider's box instead of half
     // over the card edge; a touch maps through the same insets, so the knob lands under the finger.
@@ -235,9 +239,13 @@ fun SegSlider(x: Int, y: Int, w: Int, h: Int, n: Int, frac: () -> Float, knob: B
         val i0 = inset.dp.toPx(); val track = (size.width - 2 * i0).coerceAtLeast(0f)
         val hh = h.dp.toPx(); val top = (size.height - hh) / 2
         val raw = frac(); val f = if (raw.isNaN()) 0f else raw.coerceIn(0f, 1f); val lit = track * Math.round(f * n) / n
-        val at = androidx.compose.ui.geometry.Offset(i0, top)
-        drawRect(unlit, at, androidx.compose.ui.geometry.Size(track, hh))
-        drawRect(p.cyan, at, androidx.compose.ui.geometry.Size(lit, hh))
+        if (shape != null) inset(i0, top, i0, top) {          // the look's own bar, as on Home and Drive
+            with(shape) { bar(brush, unlit, 0f, track, lit = false); if (lit > 0f) bar(brush, p.cyan, 0f, lit, lit = true) }
+        } else {
+            val at = androidx.compose.ui.geometry.Offset(i0, top)
+            drawRect(unlit, at, androidx.compose.ui.geometry.Size(track, hh))
+            drawRect(p.cyan, at, androidx.compose.ui.geometry.Size(lit, hh))
+        }
         if (knob) {
             // A slider narrower than the knob (it should not happen) gets a centred knob that still fits inside it.
             val c = androidx.compose.ui.geometry.Offset(if (track > 0f) i0 + f * track else size.width / 2, size.height / 2)
