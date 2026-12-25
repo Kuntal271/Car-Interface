@@ -1,5 +1,9 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
@@ -179,7 +183,7 @@ private fun Fact(x: Int, label: String, value: String, unit: String?, alignEnd: 
  * rises and a bar fills. Transform and alpha only. Any touch skips it; Reduced motion shows the finished frame briefly instead.
  */
 @Composable
-fun BootScreen(onDone: () -> Unit) {
+fun BootScreen(io: CoroutineDispatcher = Dispatchers.IO, onDone: () -> Unit) {
     val p = LocalPalette.current
     val st = LocalSettings.current
     val cond = CockpitFonts.Condensed
@@ -203,53 +207,18 @@ fun BootScreen(onDone: () -> Unit) {
             if (BootAnim.done(ms)) { delay(250); onDone(); break }
         }
     }
-    val paths = remember { listOf(FordPaths.OVAL, FordPaths.RING, FordPaths.SCRIPT).map { PathParser().parsePathString(it).toPath() } }
+    // Home's first pictures are read while the splash plays; they used to pop in one by one after it (night review L16).
+    val ctx = LocalContext.current.applicationContext
+    LaunchedEffect(p.skin) { withContext(io) { SkinArtCache.warm(ctx, p.skin) } }
     Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = { if (!frozen) onDone() })) {
-        // the mark: 560 x 201.6 at (360, 177.7)
-        Canvas(Modifier.at(360, 177).size(560.dp, 202.dp)) {
-            val k = size.width / FordPaths.VB_W
-            val tt = t.longValue
-            if (p.skin?.art != null) return@Canvas
-            if (!p.fordMark) {
-                val c = Offset(size.width / 2, size.height / 2); val a = BootAnim.oval(tt)
-                rotate(45f, c) { drawRect(p.cyan.copy(alpha = a), Offset(c.x - 70 * a, c.y - 70 * a), Size(140 * a, 140 * a)) }
-                return@Canvas
-            }
-            scale(k, k, Offset.Zero) {
-                val o = BootAnim.oval(tt)
-                scale(.86f + .14f * o, .86f + .14f * o, Offset(FordPaths.VB_W / 2, FordPaths.VB_H / 2)) {
-                    drawPath(paths[0], FordOvalBlue.copy(alpha = o))
-                    // ring: revealed clockwise from 12 o'clock by a growing pie-shaped clip
-                    val r = BootAnim.ring(tt)
-                    if (r >= 1f) drawPath(paths[1], Color.White)
-                    else if (r > 0f) {
-                        val cx = FordPaths.VB_W / 2; val cy = FordPaths.VB_H / 2; val rad = FordPaths.VB_W
-                        val pie = Path().apply {
-                            moveTo(cx, cy)
-                            arcTo(androidx.compose.ui.geometry.Rect(cx - rad, cy - rad, cx + rad, cy + rad), -90f, 360f * r, false)
-                            close()
-                        }
-                        clipPath(pie) { drawPath(paths[1], Color.White) }
-                    }
-                    val sc = BootAnim.script(tt)
-                    if (sc > 0f) clipRect(0f, 0f, FordPaths.VB_W * sc, FordPaths.VB_H) { drawPath(paths[2], Color.White) }
-                }
-            }
-        }
+        BootMark { t.longValue }
         // a look with drawings: its closed thing arrives, then opens
         p.skin?.art?.boot?.let { boot ->
             BootPicture(boot.before, alpha = { BootAnim.closed(t.longValue) }, scale = { 1f })
             // the open one eases in from 94 % of its size
             BootPicture(boot.after, alpha = { BootAnim.opened(t.longValue) }, scale = { OPEN_FROM + (1f - OPEN_FROM) * BootAnim.opened(t.longValue) })
         }
-        Box(Modifier.at(0, 421).width(1280.dp).graphicsLayer { val w = BootAnim.welcome(t.longValue); alpha = w; translationY = (1f - w) * 14.dp.toPx() }) {
-            // the day's greeting (Christmas, New Year...) or Welcome, in the look's own lettering; the model only in the Ford look
-            val hello = remember { Greetings.of(if (WallClock.plausible(System.currentTimeMillis())) java.time.LocalDate.now() else null) } ?: "Welcome"
-            val big = if (p.skin?.wide == true) WELCOME_WIDE else WELCOME
-            Txt(hello, big, big, p.text, Modifier.width(1280.dp), displayFont(big), FontWeight.SemiBold, TextAlign.Center)
-            val under = if (p.fordMark) "EcoSport \u00B7 1.0 EcoBoost" else p.skin?.name ?: "Cockpit"
-            Txt(under, 24, 29, p.text.copy(alpha = .8f), Modifier.at(0, 80).width(1280.dp), align = TextAlign.Center)
-        }
+        BootWords { t.longValue }
         Canvas(Modifier.at(430, 578).size(420.dp, 6.dp)) {
             drawRect(p.unlit)
             drawRect(p.cyan, size = Size(size.width * BootAnim.loadBar(t.longValue), size.height))
@@ -257,6 +226,58 @@ fun BootScreen(onDone: () -> Unit) {
         // Cockpit Lite reads nothing from the car: its splash promised vehicle services all the same
         val starting = if (LocalSettings.current.carData) "Starting vehicle services" else "Starting up"
         Txt(starting, 20, 24, p.dim, Modifier.at(0, 598).width(1280.dp), align = TextAlign.Center)
+    }
+}
+
+/** The words under the start-up picture, rising in at [t]. */
+@Composable
+private fun BootWords(t: () -> Long) {
+    val p = LocalPalette.current
+    Box(Modifier.at(0, 421).width(1280.dp).graphicsLayer { val w = BootAnim.welcome(t()); alpha = w; translationY = (1f - w) * 14.dp.toPx() }) {
+        // the day's greeting (Christmas, New Year...) or Welcome, in the look's own lettering; the model only in the Ford look
+        val hello = remember { Greetings.of(if (WallClock.plausible(System.currentTimeMillis())) java.time.LocalDate.now() else null) } ?: "Welcome"
+        val big = if (p.skin?.wide == true) WELCOME_WIDE else WELCOME
+        Txt(hello, big, big, p.text, Modifier.width(1280.dp), displayFont(big), FontWeight.SemiBold, TextAlign.Center)
+        val under = if (p.fordMark) "EcoSport \u00B7 1.0 EcoBoost" else p.skin?.name ?: "Cockpit"
+        Txt(under, 24, 29, p.text.copy(alpha = .8f), Modifier.at(0, 80).width(1280.dp), align = TextAlign.Center)
+    }
+}
+
+/** The plain looks' mark at [t]: Ford's oval, ring and script drawn in, or the Cockpit diamond. A look with drawings shows none. */
+@Composable
+private fun BootMark(t: () -> Long) {
+    val p = LocalPalette.current
+    val paths = remember { listOf(FordPaths.OVAL, FordPaths.RING, FordPaths.SCRIPT).map { PathParser().parsePathString(it).toPath() } }
+    // the mark: 560 x 201.6 at (360, 177.7)
+    Canvas(Modifier.at(360, 177).size(560.dp, 202.dp)) {
+        val k = size.width / FordPaths.VB_W
+        val tt = t()
+        if (p.skin?.art != null) return@Canvas
+        if (!p.fordMark) {
+            val c = Offset(size.width / 2, size.height / 2); val a = BootAnim.oval(tt)
+            rotate(45f, c) { drawRect(p.cyan.copy(alpha = a), Offset(c.x - 70 * a, c.y - 70 * a), Size(140 * a, 140 * a)) }
+            return@Canvas
+        }
+        scale(k, k, Offset.Zero) {
+            val o = BootAnim.oval(tt)
+            scale(.86f + .14f * o, .86f + .14f * o, Offset(FordPaths.VB_W / 2, FordPaths.VB_H / 2)) {
+                drawPath(paths[0], FordOvalBlue.copy(alpha = o))
+                // ring: revealed clockwise from 12 o'clock by a growing pie-shaped clip
+                val r = BootAnim.ring(tt)
+                if (r >= 1f) drawPath(paths[1], Color.White)
+                else if (r > 0f) {
+                    val cx = FordPaths.VB_W / 2; val cy = FordPaths.VB_H / 2; val rad = FordPaths.VB_W
+                    val pie = Path().apply {
+                        moveTo(cx, cy)
+                        arcTo(androidx.compose.ui.geometry.Rect(cx - rad, cy - rad, cx + rad, cy + rad), -90f, 360f * r, false)
+                        close()
+                    }
+                    clipPath(pie) { drawPath(paths[1], Color.White) }
+                }
+                val sc = BootAnim.script(tt)
+                if (sc > 0f) clipRect(0f, 0f, FordPaths.VB_W * sc, FordPaths.VB_H) { drawPath(paths[2], Color.White) }
+            }
+        }
     }
 }
 

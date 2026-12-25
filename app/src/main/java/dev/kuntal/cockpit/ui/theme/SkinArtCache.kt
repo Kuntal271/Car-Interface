@@ -76,6 +76,12 @@ internal object SkinArtCache {
     fun entered(skin: Skin?) { if (skin !== worn) { worn = skin; kept.keys.retainAll { it.first in skin?.first.orEmpty() } } }
     @Volatile private var worn: Skin? = null
 
+    /** Reads ahead what Home shows first in [skin]: its icon family and [Skin.first]. Call it off the main thread. */
+    fun warm(ctx: Context, skin: Skin?) {
+        skin?.icons?.let { icons(ctx, it) }
+        for (id in skin?.first.orEmpty()) load(ctx, id)
+    }
+
     /** [id] at half its size, for the page of all looks; only the last few are kept. */
     fun small(ctx: Context, @DrawableRes id: Int): ImageBitmap? = few[id]
         ?: BitmapFactory.decodeResource(ctx.resources, id, BitmapFactory.Options().apply { inSampleSize = SMALL_SAMPLE })
@@ -108,11 +114,8 @@ internal fun ready(palette: Palette, io: CoroutineDispatcher = Dispatchers.IO): 
     var shown by remember { mutableStateOf(palette) }
     val at = shown.skin === palette.skin
     LaunchedEffect(palette) {
-        val need = palette.skin?.takeIf { it !== shown.skin }?.first.orEmpty()
-        withTimeoutOrNull(READY_MS) { withContext(io) {
-            palette.skin?.icons?.let { SkinArtCache.icons(ctx, it) }
-            for (id in need) { ensureActive(); SkinArtCache.load(ctx, id) }
-        } }
+        val need = palette.skin?.takeIf { it !== shown.skin }
+        withTimeoutOrNull(READY_MS) { withContext(io) { ensureActive(); SkinArtCache.warm(ctx, need) } }
         shown = palette
     }
     return if (at) palette else shown               // only a change of drawings waits: day, night and dimming never do
