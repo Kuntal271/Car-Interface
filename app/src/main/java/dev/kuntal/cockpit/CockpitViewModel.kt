@@ -103,6 +103,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
             Parking.saved(parked, fix, t, System.currentTimeMillis())
         },
         // "Home to Work": the saved places at its ends, from fixes near them (data/TripPlaces.kt); never a guess
+        look = { settings.flow.value.theme.id },
         nameTrip = { t -> tripFixes.take().let { (start, end) -> dev.kuntal.cockpit.data.TripPlaces.name(t, start, end, savedPlaces()) } },
     )
 

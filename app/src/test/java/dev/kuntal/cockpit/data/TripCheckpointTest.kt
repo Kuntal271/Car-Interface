@@ -54,6 +54,7 @@ class TripCheckpointTest {
     /** One run of the app: a new hub over the same files, driven by [src]. */
     private fun TestScope.start(
         src: dev.kuntal.cockpit.vehicle.VehicleSource, settings: Settings = adapter, history: java.io.File = tripsFile, name: (TripRecord) -> TripRecord = { it },
+        look: () -> String? = { null },
     ): Process {
         val job = Job().also { alive += it }
         val life = CoroutineScope(coroutineContext + job)
@@ -63,7 +64,7 @@ class TripCheckpointTest {
             { s, a -> VehicleRepository(src, simulated = s.source == SourceKind.Simulator, startTrip = a).states() }, trips,
             StandardTestDispatcher(testScheduler),
             recorder = TripRecorder(wallNow = { wall() }, nextId = { wall() }),
-            checkpoints = TripCheckpointStore(openFile, { bad += it }) { written += it }, wallNow = { wall() }, nameTrip = name,
+            checkpoints = TripCheckpointStore(openFile, { bad += it }) { written += it }, wallNow = { wall() }, nameTrip = name, look = look,
         )
         life.launch { hub.states.collect { } }                     // a screen watching
         return Process(hub, job, trips)
@@ -140,6 +141,14 @@ class TripCheckpointTest {
         assertNull("the trip is closed", c!!.open)
         assertEquals("Trip A is kept", 3.67, c.tripA.distanceKm, 0.1)
         p.kill()
+    }
+
+    /** Night C48: the trip saved keeps the look on screen when it ended. */
+    @Test fun `a saved trip keeps the look it was driven in`() = drive {
+        start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { if (it < 5 * 60_000L) 40.0 else 0.0 }, dropAfterMs = 6 * 60_000L),
+            look = { "Konkan" })
+        pass(6 * 60_000L + 5_000)
+        assertEquals("Konkan", history().single().look)
     }
 
     /** Night C3, C10: the adapter misses a few replies at 60 km/h, once and again: one drive, not three. */
