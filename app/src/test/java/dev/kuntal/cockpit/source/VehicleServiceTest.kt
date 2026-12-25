@@ -134,13 +134,13 @@ class VehicleServiceTest {
         shadow.grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
         SettingsStore.get(app).update { it.copy(carData = false, source = SourceKind.Gps) }
         openTrip(dev.kuntal.cockpit.data.Settings.GPS_KEY)
-        val left = if (CockpitCore.current() != null) 1 else 0          // an earlier test's core is closed, which stops the service once
+        // no core of an earlier test: closing that one stops the service too
+        CockpitCore::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         core = CockpitCore.get(app)
         var up: Intent? = null
         waitFor("held for the open trip") { up = up ?: started(); up != null }
         assertEquals(HubHold.Gps.name, up!!.getStringExtra("hold"))
-        val stops = generateSequence { shadow.nextStoppedService }.count { it.component?.className == VehicleService::class.java.name }
-        assertTrue("the restarted service was not stopped first", stops <= left)
+        assertFalse("the restarted service was not stopped first", stopped())
         core!!.front(true); idle(100)
         assertEquals("taken again from the screen", HubHold.Gps.name, started()?.getStringExtra("hold"))
         core!!.front(false); idle(100)
