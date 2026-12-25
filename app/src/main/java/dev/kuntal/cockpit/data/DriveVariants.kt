@@ -25,6 +25,8 @@ class History(private val capacity: Int = 125) {
     private val r = DoubleArray(capacity) { Double.NaN }
     private var n = 0
     fun add(boostBar: Double?, rpm: Double?) { val i = n % capacity; b[i] = boostBar ?: Double.NaN; r[i] = rpm ?: Double.NaN; n++ }
+    /** Forget it all: the readings to come do not follow on from these. */
+    fun clear() { b.fill(Double.NaN); r.fill(Double.NaN); n = 0 }
     val size get() = minOf(n, capacity)
     val cap get() = capacity
     companion object {

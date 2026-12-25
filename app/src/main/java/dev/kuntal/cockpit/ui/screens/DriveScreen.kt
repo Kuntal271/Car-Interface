@@ -25,16 +25,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.platform.LocalDensity
-import dev.kuntal.cockpit.ui.theme.displayFont
-import dev.kuntal.cockpit.ui.components.Tabular
 import dev.kuntal.cockpit.data.BoostBar
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.PressureUnit
@@ -54,6 +48,8 @@ import dev.kuntal.cockpit.ui.components.ValueUnit
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.baselineAt
 import dev.kuntal.cockpit.ui.components.card
+import dev.kuntal.cockpit.ui.components.fitSize
+import dev.kuntal.cockpit.ui.components.settleRpm
 import dev.kuntal.cockpit.ui.components.smoothed
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.filling
@@ -73,7 +69,7 @@ fun DriveScreen(s: State<VehicleUiState>) {
     val st = LocalSettings.current
     val u = st.speedUnit; val pu = st.pressureUnit; val tu = st.tempUnit
     val cond = CockpitFonts.Condensed
-    val rpm = smoothed(0.06f) { (s.value.sample?.rpm ?: 0.0).toFloat() }
+    val rpm = smoothed(0.06f, settleRpm(st.tachMaxRpm)) { (s.value.sample?.rpm ?: 0.0).toFloat() }
     val boostBar = smoothed(0.09f) { ((s.value.sample?.boostKpa ?: 0.0) / 100.0).toFloat() }
 
     // Four render nodes, so that whatever changes re-records only what it owns (the same trick Home uses):
@@ -107,9 +103,9 @@ fun DriveScreen(s: State<VehicleUiState>) {
 
         Layer {
             // shift-light bar (48 segments)
-            val shiftLit = remember { derivedStateOf { Fmt.lit(((rpm.value - (st.shiftRpm - 2000)) / 2000f).toDouble().coerceIn(0.0, 1.0), 48) } }
+            val shiftLit = remember(st.shiftRpm) { derivedStateOf { Fmt.lit(((rpm.value - (st.shiftRpm - 2000)) / 2000f).toDouble().coerceIn(0.0, 1.0), 48) } }
             // the shift bar turns to the warning colour at the redline (it flips once, so this recomposes once)
-            val pastRed by remember { derivedStateOf { rpm.value >= st.redlineRpm } }
+            val pastRed by remember(st.redlineRpm) { derivedStateOf { rpm.value >= st.redlineRpm } }
             SegBar(48, 6.dp, Modifier.at(48, 78).width(960.dp), litCount = { shiftLit.value }, litColor = if (pastRed) p.warn else p.cyan)
             TachArc(rpm, Modifier.at(24, 96).size(600.dp), maxRpm = st.tachMaxRpm.toFloat(), redRpm = st.redlineRpm.toFloat(), numerals = true, needle = needle)
         }
@@ -189,7 +185,7 @@ private fun SpeedNumerals(s: State<VehicleUiState>, u: SpeedUnit) {
     // three-digit size from 100 up and back only under 95, so 99/100/99 at a steady speed does not jump between sizes (night review L5)
     val held = remember(u) { BooleanArray(1) }
     held[0] = threeDigits(text.toIntOrNull(), held[0])
-    val size = when { none -> 96; held[0] -> threeSize(); else -> 236 }
+    val size = when { none -> 96; held[0] -> fitSize(THREE_SP, FontWeight.Medium, THREE_FIT, THREE_WIDE); else -> 236 }
     Txt(
         text, size, size, if (none) p.dim else p.text, Modifier.width(600.dp).baselineAt(24, 446),
         CockpitFonts.Condensed, FontWeight.Medium, TextAlign.Center, letterSpacing = 0.sp, tnum = true,
@@ -228,25 +224,13 @@ internal fun threeDigits(v: Int?, was: Boolean): Boolean = when {
     else -> was
 }
 
-/**
- * The three-digit speed's size: 176, or less in a world font whose widest digit would carry "188" into the dial's 1 and 6
- * (every digit now has one cell, as wide as its widest of 2 to 9).
- */
-@Composable
-private fun threeSize(): Int {
-    val style = TextStyle(fontFamily = displayFont(THREE_SP), fontWeight = FontWeight.Medium, fontSize = THREE_SP.sp)
-    val m = rememberTextMeasurer()
-    val d = LocalDensity.current
-    return remember(style, d) {
-        val cell = Tabular.cell(Tabular.widths(style, m, d)) / d.density                    // design px at 176
-        if (cell * 3 <= THREE_FIT) THREE_SP else (THREE_SP * THREE_FIT / (cell * 3)).toInt()
-    }
-}
-
 private const val THREE_FROM = 100
 private const val BIG_UNDER = 95
 private const val THREE_SP = 176
-private const val THREE_FIT = 350f                // "188" in M PLUS and Young Serif is 343 wide and clears the dial
+private const val THREE_FIT = 350                 // "188" in M PLUS and Young Serif is 343 wide and clears the dial's 1 and 6
+
+/** As wide as a speed of three digits gets: every digit has one cell, the widest of 2 to 9. */
+internal val THREE_WIDE = listOf("188")
 
 /** Dim label with its 22 px line icon in front (8 px gap), as every card label in the design. */
 @Composable
