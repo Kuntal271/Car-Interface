@@ -191,7 +191,9 @@ fun TripsScreen(
     val u = st.speedUnit; val pu = st.pressureUnit
     var version by remember { mutableIntStateOf(0) }
     var filter by rememberSaveable { mutableStateOf(TripFilter.All) }
-    var sel by rememberSaveable { mutableIntStateOf(0) }
+    // the trip shown, by its id: by its place in the list, a drive the recorder saved meanwhile put another trip in its place, and Export
+    // took that one. Null: the first listed
+    var selId by rememberSaveable { mutableStateOf<Long?>(null) }
     // the trip the first tap on Delete armed: Confirm deletes that one, never a trip saved in between (TwoTapDelete)
     var armedId by remember { mutableStateOf<Long?>(null) }
     var fuelView by rememberSaveable { mutableStateOf(false) }
@@ -203,7 +205,8 @@ fun TripsScreen(
     val fuel = remember(fills, all) { FuelStats.of(fills, all, clock(), zone) }
     val shown = remember(all, filter) { if (filter == TripFilter.All) all else all.filter { TripFmt.within(it.startMs, nowMs, zone, filter.days) } }
     val totals = remember(shown, fills, filter) { if (filter == TripFilter.All) null else TripTotals.of(shown, fills, clock(), zone, filter.days) }
-    val cur = shown.getOrNull(sel.coerceIn(0, (shown.size - 1).coerceAtLeast(0)))
+    val cur = shown.firstOrNull { it.id == selId } ?: shown.firstOrNull()
+    LaunchedEffect(cur?.id, selId) { selId = cur?.id }               // the first one, once shown, stays too
 
     Box(Modifier.fillMaxSize()) {
         StaticLayer {
@@ -220,7 +223,7 @@ fun TripsScreen(
         }
         // The period tabs head the list they filter (three no longer fit beside the title). They disarm Delete too: the tab shows
         // another trip, and an armed Delete deleted that one with a single tap (monkey).
-        TabPills(40, LIST_TOP, TripFilter.entries, filter, { it.label }, h = 44) { filter = it; sel = 0; armedId = null }
+        TabPills(40, LIST_TOP, TripFilter.entries, filter, { it.label }, h = 44) { filter = it; selId = null; armedId = null }
         totals?.let { TotalsStrip(it, u) }
         val listY = if (totals != null) LIST_TOP + TABS_H + STRIP_H else LIST_TOP + TABS_H
         if (data.demo) DemoMark(130, 86)
@@ -229,7 +232,7 @@ fun TripsScreen(
         TripA(state, u, onNotice)
         SinceFillUp(fuel.kmSinceLast, u, fuelView) { fuelView = !fuelView; armedId = null }
 
-        TripList(shown, cur, listY, filter, all.isEmpty(), nowMs, zone, gps) { i -> sel = i; armedId = null; fuelView = false }
+        TripList(shown, cur, listY, filter, all.isEmpty(), nowMs, zone, gps) { i -> selId = shown.getOrNull(i)?.id; armedId = null; fuelView = false }
 
         if (fuelView) {
             FuelPanel(fills, fuel, nowMs, zone, data.demo, startOdoKm = odoKm().takeIf { !data.demo }, onSave = { l, rs, odo ->
@@ -247,7 +250,7 @@ fun TripsScreen(
             val tap = TwoTapDelete.tap(armedId, cur.id)
             armedId = tap.armed
             if (tap.delete == null) onNotice("Tap Delete again to remove this trip")
-            else { data.trips.delete(tap.delete); sel = 0; version++ }
+            else { data.trips.delete(tap.delete); selId = null; version++ }
         }, onExportAll = { onNotice(onExport(shown)) }.takeIf { shown.size > 1 }, allLabel = "${filter.label} ${shown.size}")
         else {
             // the full height of the column, as the trip card it stands in for; it says what will be here, not "nothing"

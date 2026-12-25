@@ -198,4 +198,19 @@ class OverlayLanesTest {
         w2.coolant(108.0, 1_000)
         assertEquals(Overlay.CoolantHigh(108), q2.visible(1_000))
     }
+
+    /** The engine was switched off as told, and the adapter with it: the banner stayed for good, over every screen. */
+    @Test fun anAcknowledgedCoolantWarningGoesAfterALongTimeWithoutAReading() {
+        val q = OverlayQueue(); val w = OverlayWatch(q)
+        w.coolant(116.0, 0)
+        w.coolantUnknown(5)
+        assertEquals("a card nobody tapped stays", Overlay.CoolantHigh(116), q.visible(5))
+        q.dismiss(Overlay.CoolantHigh(116), 10)
+        w.coolant(null, 20)
+        assertEquals(Overlay.CoolantReminder(116), q.banner(OverlayRules.COOLANT_UNKNOWN_MS))
+        w.coolantUnknown(OverlayRules.COOLANT_UNKNOWN_MS + 20)
+        assertNull(q.banner(OverlayRules.COOLANT_UNKNOWN_MS + 20))
+        w.coolant(106.0, OverlayRules.COOLANT_UNKNOWN_MS + 30)
+        assertEquals("still hot when it answers again: a new warning", Overlay.CoolantHigh(106), q.visible(OverlayRules.COOLANT_UNKNOWN_MS + 30))
+    }
 }
