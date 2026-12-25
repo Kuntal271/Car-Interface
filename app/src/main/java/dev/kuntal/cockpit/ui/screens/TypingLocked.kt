@@ -3,8 +3,10 @@ package dev.kuntal.cockpit.ui.screens
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.focusProperties
@@ -22,9 +24,11 @@ import kotlinx.coroutines.flow.StateFlow
  */
 @Composable
 internal fun rememberTypingLocked(read: () -> SpeedRead = { SpeedNow.read() }, changes: StateFlow<Long> = SpeedNow.changes): Boolean {
-    val fixes by changes.collectAsState()
-    val tick by rememberElapsed()
-    val locked = remember(fixes, tick) { TypingLock.locked(read()) }
+    val fixes = changes.collectAsState()
+    val tick = rememberElapsed()
+    val speed by rememberUpdatedState(read)
+    // Derived: a screen runs again when the lock changes, not at every look at the clock
+    val locked by remember(fixes, tick) { derivedStateOf { fixes.value; tick.value; TypingLock.locked(speed()) } }
     val keyboard = LocalSoftwareKeyboardController.current
     val focus: FocusManager = LocalFocusManager.current
     LaunchedEffect(locked) { if (locked) { keyboard?.hide(); focus.clearFocus() } }

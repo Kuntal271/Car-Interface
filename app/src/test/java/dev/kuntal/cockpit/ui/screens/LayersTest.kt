@@ -99,11 +99,11 @@ class LayersTest {
 
     @Test fun theGlidingArcOfAHomeOnAPictureDrawsNoReadingAgain() {
         val p = counted("FourColour") { HomeScreen(car, HomeContent.EMPTY, onAction = {}) }
-        ScreenMeter.watch(p.root, 2) { car.value = reading(50) }             // until the readings themselves have been drawn
-        asked.times = 0
-        val frames = ScreenMeter.watch(p.root, 5) {}.frames
-        // 15 frames; after some other tests in this JVM the view gets each of its frames one late, and the meter sees every second one
-        assertTrue("it glides: $frames", frames >= 6)
-        assertTrue("$frames frames of the arc, ${asked.times} sizes worked out", asked.times <= frames)
+        car.value = reading(50)
+        // The arc glides on for some looks after the new reading. The readings themselves are drawn once: in the first look, or in one of
+        // the next when other tests in this JVM left the view a frame late. Drawn with the arc, every look works sizes out again.
+        val looks = List(7) { asked.times = 0; ScreenMeter.watch(p.root, 1) {}.frames to asked.times }.filter { (frames, _) -> frames > 0 }
+        assertTrue("it glides: $looks", looks.size >= 4)
+        assertTrue("frames of the arc and sizes worked out: $looks", looks.count { (_, sizes) -> sizes > 0 } <= 2)
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -68,8 +69,9 @@ internal fun HomePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val read by produceState(InstalledApps.lastQuery.ifEmpty { null }) { value = withContext(InstalledApps.iconDispatcher) { InstalledApps.query(ctx) } }
     val apps = read.orEmpty()
     // the phone book of this unit, for "Call ..." shortcuts: names and ids only, read off main; empty without the contacts permission
-    val people by produceState<People?>(null, s.home.links) {
-        value = withContext(InstalledApps.iconDispatcher) {
+    var people by remember { mutableStateOf<People?>(null) }
+    LaunchedEffect(s.home.links) {
+        people = withContext(InstalledApps.iconDispatcher) {
             val all = if (!ContactsReader.granted(ctx)) emptyList() else ContactsReader.read(ctx).mapNotNull { c -> c.id?.let { it to c.name } }
             People(all, HomeContacts.names(ctx, s.home.links))
         }

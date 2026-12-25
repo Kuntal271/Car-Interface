@@ -251,8 +251,9 @@ within 1 KB.
 Every main file was read for bugs and wasted work, each finding was checked by a second reader, and 12 teams fixed what was confirmed.
 
 **What the screens do for each reading did not change** (`ScreenCostProbe`, before and after): Home 1.02 and 1.02 frames, Drive 1.58 and
-1.57, Diagnostics 1.00 and 1.00, memory within 0.5 KB. Maps and Split run 1.4 composables a reading instead of 0.6, Apps 2.6 instead of
-1.0; both are inside their limits. The gains are in what that probe cannot see:
+1.57, Diagnostics 1.00 and 1.00, memory within 0.5 KB. Maps and Split run 1.4 composables a reading instead of 0.6, inside their limit. Apps
+went from 1.0 to 2.6, over its limit, and `ScreenWorkTest` caught it: the page ran again at every look at the clock for the typing lock. It
+now runs again only when the lock changes. The gains are in what that probe cannot see:
 
 | work | before | now | held by |
 |---|---|---|---|

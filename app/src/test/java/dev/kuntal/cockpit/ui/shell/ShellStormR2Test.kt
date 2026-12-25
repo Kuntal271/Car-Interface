@@ -35,7 +35,8 @@ class ShellStormR2Test {
     @Before fun setUp() {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(MonkeyHarness.FRAME_MS))
-        store.update { Settings(spokenAlerts = false, nightLook = NightLook.Never) }
+        // no "Heading to Office? You usually leave around 16:04" over the page: run at that hour, the storm took it for wrong colours
+        store.update { Settings(spokenAlerts = false, nightLook = NightLook.Never, megRoutines = false) }
         Meg.get(ctx).cancel()
     }
 
@@ -60,7 +61,11 @@ class ShellStormR2Test {
             val stored = store.flow.value.nightLook
             seen += stored
             check(stored == NightLook.Always || stored == NightLook.Never) { "round $round: stored $stored" }
-            assertEquals("round $round: the screen disagrees with nightLook=$stored", if (stored == NightLook.Always) night else day, m.look())
+            // the pictures on the page are read on a thread of their own, by the real clock: after a rebuild one may come a moment later
+            val meant = if (stored == NightLook.Always) night else day
+            val until = System.nanoTime() + PICTURES_MS * 1_000_000
+            while (m.look() != meant && System.nanoTime() < until) { Thread.sleep(MonkeyHarness.FRAME_MS); m.idle(MonkeyHarness.FRAME_MS) }
+            assertEquals("round $round: the screen disagrees with nightLook=$stored", meant, m.look())
         }
         check(NightLook.Always in seen) { "the Night tile was never hit: the storm proved nothing" }
         m.finish()
@@ -89,6 +94,7 @@ class ShellStormR2Test {
 
     private companion object {
         const val SETTLE = 400L
+        const val PICTURES_MS = 3_000L
         const val ROUNDS = 12
         const val QUICK = "Brightness"
         const val NIGHT_X = 542f + 67f

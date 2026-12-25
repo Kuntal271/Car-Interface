@@ -57,7 +57,11 @@ open class DriveWeekFiveTest : DriveWeekRig() {
     private fun byTouch(full: Boolean): HomeDriver {
         if (!full) lite()
         gpsOn()
-        OpenNav::class.java.getDeclaredField("client").apply { isAccessible = true }.set(maps.nav, OpenRoute(pause = {}, get = roads::get))
+        val client = OpenRoute(pause = {}, get = roads::get)
+        fun put(on: Any) = on.javaClass.getDeclaredField("client").apply { isAccessible = true }.set(on, client)
+        put(maps.nav)
+        // the place search holds the client too: without this "navigate to HP Petrol" found no internet and went to Google Maps
+        put(OpenNav::class.java.getDeclaredField("finder").apply { isAccessible = true }.get(maps.nav))
         val d = drive("Split")
         d.settle(MainActivity.MEG_START_DELAY_MS + CarWatch.FIRST_ALERT_AFTER_MS)
         fix(36f, 12.9756, 77.6070); d.settle(1_000)

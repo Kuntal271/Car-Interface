@@ -47,7 +47,8 @@ class ClockNowTest {
     private fun sleepsTillMorning() = TimeZone.setDefault(TimeZone.getTimeZone("GMT+08:00"))
     private fun hour() = Fmt.clock(LocalDateTime.now().hour, 0, Settings().clock).substringBefore(':')
 
-    private fun bar() = Hosted { DesignCanvas { StatusBar(car, mutableIntStateOf(7)) } }.also { host = it }
+    private val screen = mutableIntStateOf(7)
+    private fun bar() = Hosted { DesignCanvas { StatusBar(car, screen) } }.also { host = it }
     private fun standby() = Hosted { DesignCanvas { StandbyScreen(car, canbox, null) {} } }.also { host = it }
     private fun Hosted.showsNow() = assertTrue("it is ${hour()}: ${texts()}", texts().any { it == hour() || it.startsWith(hour() + ":") })
 

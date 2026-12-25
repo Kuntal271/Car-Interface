@@ -3,10 +3,11 @@ package dev.kuntal.cockpit
 import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kuntal.cockpit.data.HomeContent
@@ -65,13 +66,15 @@ internal class MinuteTime(private val shown: (Double) -> Double) {
 @Composable
 private fun rememberGpsLost(ctx: Context, nav: State<NavState>, shown: Boolean): State<Boolean> {
     val guiding by remember(nav) { derivedStateOf { nav.value is NavState.Guiding } }
-    return produceState(false, guiding, shown) {
-        value = false
+    val lost = remember { mutableStateOf(false) }
+    LaunchedEffect(guiding, shown) {
+        lost.value = false
         while (guiding && shown) {
-            value = OpenMaps.running(ctx)?.gps?.fix?.value?.stale(SystemClock.elapsedRealtime()) == true
+            lost.value = OpenMaps.running(ctx)?.gps?.fix?.value?.stale(SystemClock.elapsedRealtime()) == true
             delay(LOST_CHECK_MS)
         }
     }
+    return lost
 }
 
 private const val LOST_CHECK_MS = 1_500L
