@@ -8,6 +8,8 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.SceneArt
+import dev.kuntal.cockpit.ui.theme.SceneLayout
 import dev.kuntal.cockpit.ui.theme.Skin
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.SkinShape
@@ -43,6 +45,8 @@ internal val NightPostPalette = Palette(
                 R.drawable.np_pip_idle, R.drawable.np_pip_listen, R.drawable.np_pip_think, R.drawable.np_pip_talk, scale = 1.25f,
             ),
         ),
+        // Isha leaps out of the mouth of the night, Pip on the end of her scarf
+        scene = SceneArt(SceneLayout.Leap, R.drawable.np_back, R.drawable.np_fore),
     ),
 )
 
