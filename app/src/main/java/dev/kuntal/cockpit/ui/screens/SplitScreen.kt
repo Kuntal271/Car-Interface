@@ -304,7 +304,11 @@ private fun StopsOnTheWay(m: SplitMap, nav: NavState, google: NavGuide?) {
 private fun topCard(m: SplitMap, nav: NavState, g: NavGuide?, allowed: Boolean, askDestination: () -> Unit, search: () -> Unit): Int = when {
     g != null -> { GoogleTurnCard(g, m.arrow, m.openMaps); TURN_H }
     nav != NavState.Idle -> { NavCard(nav, m); (nav as? NavState.Guiding)?.let(::turnCardH) ?: STATUS_H }
-    allowed -> { WhereTo(askDestination, search); WHERE_H }
+    allowed -> {
+        WhereTo(askDestination, search)
+        val saved by m.nav.saved.collectAsStateWithLifecycle()
+        WHERE_H + savedQuick(saved, m.nav::go, 16 + WHERE_H + 8)
+    }
     else -> 0
 }
 
