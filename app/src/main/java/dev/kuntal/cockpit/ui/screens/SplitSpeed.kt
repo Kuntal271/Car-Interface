@@ -52,7 +52,7 @@ internal fun SpeedBadge(m: SplitMap, modifier: Modifier = Modifier) {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Txt(shown, 44, 46, if (kmh == null) p.dim else p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, tnum = true)
-            Txt(label, 15, 18, p.dim)
+            Txt(label, SPEED_UNIT_SP, SPEED_UNIT_SP + 2, p.dim)          // 20 sp: no word on the map under the 18 sp floor (night M13)
         }
     }
 }
@@ -75,6 +75,7 @@ internal fun rememberElapsed(stepMs: Long = SPEED_TICK_MS): State<Long> {
 private const val SPEED_TICK_MS = 1_000L
 internal const val SPEED_X = 16
 internal const val SPEED_W = 112
+internal const val SPEED_UNIT_SP = 20
 internal const val SPEED_H = 96
 /** Above the bottom row (the trip bar, the Google Maps button, the zoom buttons) with a 16 px gap. */
 internal const val SPEED_Y = H - 48 - BTN - 4 - 16 - SPEED_H

@@ -42,6 +42,21 @@ class SplitEverydayTest {
         theWholeRouteButtonShowsItAndFollowingComesBackBySelf()
         theStopsShowAboveTheTripBarAndATouchTakesOneOff()
         theLanesShowUnderTheTurnWhereTheRouterKnowsThem()
+        homeIsOneTapOnTheIdleMap()
+    }
+
+    /** Night review M9: a saved Home is on the idle map itself, one tap to drive there; with nothing saved, no row. */
+    private fun homeIsOneTapOnTheIdleMap() {
+        val h = SplitHost(media = MockMediaSource())
+        h.fix.value = SplitHost.CAR
+        h.idle(500)
+        assertTrue("${h.descriptions()}", h.descriptions().none { it.startsWith("Drive to") })
+        val home = Destination("Home", "Indiranagar", LatLon(12.97, 77.64))
+        h.nav.saved.value = dev.kuntal.cockpit.data.SavedPlaces(home = home)
+        h.idle(500)
+        h.tapUntil(24 + 16 + 16 + 340, 80 + 16 + 64 + 8 + 28) { h.nav.calls.contains("go:Home") }
+        assertTrue("${h.nav.calls}", h.nav.calls.contains("go:Home"))
+        h.close()
     }
 
     /** Item 18: 300 m before a junction with a lane not for the route, the turn card grows a row: three bright, one faint. */

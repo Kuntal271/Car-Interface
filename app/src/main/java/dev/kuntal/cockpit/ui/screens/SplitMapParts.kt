@@ -283,10 +283,10 @@ private fun SavedRow(saved: SavedPlaces, go: (Destination) -> Unit, set: (SavedK
 }
 
 @Composable
-private fun SavedPill(kind: SavedKind, place: Destination, x: Int, onTap: () -> Unit) {
+private fun SavedPill(kind: SavedKind, place: Destination, x: Int, y: Int = SAVED_Y, w: Int = HALF_W - EDIT_W - 8, onTap: () -> Unit) {
     val p = LocalPalette.current
     Row(
-        Modifier.at(x, SAVED_Y).size((HALF_W - EDIT_W - 8).dp, BTN.dp).key(fill = p.s2, border = p.hair)
+        Modifier.at(x, y).size(w.dp, BTN.dp).key(fill = p.s2, border = p.hair)
             .tap(enabled = true, label = "Drive to ${kind.label}", onClick = onTap).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -296,6 +296,19 @@ private fun SavedPill(kind: SavedKind, place: Destination, x: Int, onTap: () -> 
             Txt(place.name, 18, 20, p.dim, maxLines = 1)          // 18: the 14 sp name was under the floor a driver can read
         }
     }
+}
+
+/**
+ * Home and Work on the idle map itself, one tap each (night review M9): the daily drive took three taps inside the search. Only the
+ * saved ones; nothing when neither is saved. Gives back the height it took (0 when none), for what goes under it.
+ */
+@Composable
+fun savedQuick(saved: SavedPlaces, go: (Destination) -> Unit, y: Int): Int {
+    val shown = SavedKind.entries.mapNotNull { k -> saved[k]?.let { k to it } }
+    if (shown.isEmpty()) return 0
+    val w = (CARD_W - (shown.size - 1) * 12) / shown.size
+    shown.forEachIndexed { i, (kind, place) -> SavedPill(kind, place, 16 + i * (w + 12), y, w) { go(place) } }
+    return BTN + 8
 }
 
 /**
