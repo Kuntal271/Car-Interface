@@ -158,31 +158,33 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
             val legs = r.optJSONArray("legs") ?: JSONArray()
             val legEnds = ArrayList<Int>()                 // the step count at the end of each leg: its last step is that leg's arrival
             val lanes = ArrayList<LaneSpot>()
-            var count = 0
             for (l in 0 until legs.length()) {
                 val ss = legs.optJSONObject(l)?.optJSONArray("steps") ?: JSONArray()
                 for (i in 0 until ss.length()) {
                     val st = ss.optJSONObject(i) ?: continue
-                    val from = steps.lastOrNull()?.pointIndex ?: 0
-                    // a road that only changes its name is no turn: it would hide the real next one (night review M19)
-                    val kept = if (nameOnly(st)) null else step(st, points, from)?.also { steps += it; count++ }
-                    lanes += lanesOf(st, points, kept?.pointIndex ?: from, MAX_SPOTS - lanes.size)
+                    step(st, points, steps.lastOrNull()?.pointIndex ?: 0)?.let { steps += it }
+                    lanes += lanesOf(st, points, steps, MAX_SPOTS - lanes.size)
                 }
-                legEnds += count
+                legEnds += steps.size
             }
             return Route(points, steps, r.optDouble("distance", 0.0), r.optDouble("duration", 0.0), to, stopsOf(vias, legEnds, steps), lanes)
         }
 
-        /** One manoeuvre, pinned to the first point of the line at or after [from] where it happens; null when it has no place. */
+        /**
+         * A manoeuvre of OSRM's, pinned to the line; null for one off the earth, and for a road that only changes its name ("new name"
+         * straight on): no turn, and it would hide the real next one (night review M19). A flyover, an underpass, a tunnel or a bridge
+         * is kept, said as one to take ("Take the Domlur Flyover").
+         */
         private fun step(st: JSONObject, points: List<LatLon>, from: Int): Step? {
             val m = st.optJSONObject("maneuver") ?: return null
             val loc = m.optJSONArray("location") ?: return null
             val at = LatLon(loc.optDouble(1), loc.optDouble(0))
-            if (!at.valid) return null
             val type = m.optString("type")
             val mod = m.optString("modifier").ifEmpty { null }
-            val exit = m.optInt("exit", 0).takeIf { it > 0 }
             val road = st.optString("name").ifEmpty { st.optString("ref") }
+            val nameOnly = type == "new name" && (mod == null || mod == "straight") && !Manoeuvres.structure(road)
+            if (!at.valid || nameOnly) return null
+            val exit = m.optInt("exit", 0).takeIf { it > 0 }
             return Step(nearestIndex(points, at, from), Manoeuvres.turnOf(type, mod), Manoeuvres.instruction(type, mod, road, exit), exit)
         }
 
@@ -192,9 +194,9 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
          * step, each searched for within [PIN_WINDOW] points ahead and kept only when on the line, [room] at most. The route itself is
          * not touched by any of this.
          */
-        private fun lanesOf(st: JSONObject, points: List<LatLon>, from: Int, room: Int): List<LaneSpot> {
+        private fun lanesOf(st: JSONObject, points: List<LatLon>, steps: List<Step>, room: Int): List<LaneSpot> {
             val xs = st.optJSONArray("intersections") ?: return emptyList()
-            var at = from
+            var at = steps.lastOrNull()?.pointIndex ?: 0       // this step's own point, or the one before it when it was left out
             return (0 until minOf(xs.length(), MAX_JUNCTIONS)).asSequence()
                 .mapNotNull { xs.optJSONObject(it) }
                 .mapNotNull { x -> spot(x, points, at)?.also { at = it.pointIndex } }      // in order along the line

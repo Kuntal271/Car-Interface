@@ -295,8 +295,7 @@ object Manoeuvres {
             in ROUNDABOUTS -> roundabout(exit, onto)
             "exit roundabout", "exit rotary" -> "Exit the roundabout$onto"
             "fork", "merge", "on ramp", "off ramp" -> joining(type, side, onto)
-            "new name" -> if (structure(road)) "Take the ${road.trim()}" else continuing(modifier, onto)
-            "continue" -> continuing(modifier, onto)
+            "new name", "continue" -> continuing(modifier, onto, road.takeIf { type == "new name" })
             else -> turning(modifier, onto)
         }
     }
@@ -320,7 +319,13 @@ object Manoeuvres {
         }
     }
 
-    private fun continuing(modifier: String?, onto: String) = when (modifier) {
+    /** The road going on: kept to a side, a U-turn, or straight on; a [renamed] flyover straight on is one to take ("Take the Domlur Flyover"). */
+    private fun continuing(modifier: String?, onto: String, renamed: String? = null) = when {
+        renamed != null && structure(renamed) && (modifier == null || modifier == "straight") -> "Take the ${renamed.trim()}"
+        else -> keeping(modifier, onto)
+    }
+
+    private fun keeping(modifier: String?, onto: String) = when (modifier) {
         "slight left", "left" -> "Keep left$onto"
         "slight right", "right" -> "Keep right$onto"
         "uturn" -> "Make a U-turn$onto"
