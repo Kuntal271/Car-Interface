@@ -441,3 +441,11 @@ line) and a long "This copy holds ...", which only appear after the file picker 
   its over/said state when the limit changes). Two tests in `DriveRemindersTest`.
 - Left tonight, to keep the allowance: S19, S27 (signing: state and proposal only), S20, S58 (build numbers), S25, S39, S43, S44,
   S45, S46, S49, S52, S53, S55, S57, M36.
+
+## Night round, third pass (the PM's shell four)
+
+- **M12** Music search and app search lock above 10 km/h, the map's own rule, now in one place (`data/TypingLock`,
+  `rememberTypingLocked`): read-only, keyboard and focus gone, "Pull over to type, or ask Meg", and "Play in YouTube Music" off.
+  Recent searches and app tiles stay tappable. An unknown speed and the simulator do not lock. The GPS is held while Media or Apps
+  is on screen (`rememberScreenSpeedGps(typing = ...)`, one argument in CockpitApp), so the S24 without an adapter knows the speed.
+  `TypingLockTest`. The map search keeps its own check (same 10 km/h); not moved onto the shared one tonight.

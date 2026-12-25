@@ -295,7 +295,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val openMaps = remember { lazy { OpenMaps.of(ctx) } }
     val gps = remember { GpsWhileShown(openMaps) }
     // Screen control's "parked only" goes by the car's speed: the adapter's, else the GPS's, held while that setting is on (team maps)
-    val speedGps = rememberScreenSpeedGps(ctx, live, settings.screenSpeedGpsWanted())
+    val speedGps = rememberScreenSpeedGps(ctx, live, settings.screenSpeedGpsWanted(), typing = screen == Dest.Media || screen == Dest.Apps)
     // Louder with speed and start-up volume (backlog 8, team media); snapshot mode keeps the design's frozen volume
     if (!DebugHooks.snapshot) MusicVolumeByDriving(ctx, volume, live, speedGps, settings.speedVolume, settings.startVolume)
     val splitMap = remember {

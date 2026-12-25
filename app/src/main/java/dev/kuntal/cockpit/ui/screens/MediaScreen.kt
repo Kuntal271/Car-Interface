@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.kuntal.cockpit.data.TypingLock
 import dev.kuntal.cockpit.data.MediaFmt
 import dev.kuntal.cockpit.data.MediaSearch
 import dev.kuntal.cockpit.data.RecentSearches
@@ -457,7 +458,8 @@ private fun searchYtm(q: String, music: MusicApp, libraryReady: Boolean) {
 
 /** A search box for YouTube Music, the last searches to tap again, and the hands-free way while driving. */
 @Composable
-private fun SearchPane(history: RecentSearches, onSearch: (String) -> Unit) {
+internal fun SearchPane(history: RecentSearches, onSearch: (String) -> Unit) {
+    val locked = rememberTypingLocked()          // above 10 km/h: read-only, recent searches still play (night round M12)
     val p = LocalPalette.current
     var query by rememberSaveable { mutableStateOf("") }
     val recent by history.items.collectAsStateWithLifecycle()
@@ -477,9 +479,9 @@ private fun SearchPane(history: RecentSearches, onSearch: (String) -> Unit) {
         ) {
             Icon(Ic.Search, 24, p.dim)
             Box(Modifier.padding(start = 12.dp).width(262.dp)) {
-                if (query.isEmpty()) Txt("Song, artist or playlist", 21, 26, p.dim)
+                if (query.isEmpty()) Txt(if (locked) TypingLock.SAY else "Song, artist or playlist", 21, 26, p.dim, maxLines = 1)
                 BasicTextField(
-                    value = query, onValueChange = { query = it.take(MediaSearch.MAX) }, singleLine = true,
+                    value = query, onValueChange = { query = it.take(MediaSearch.MAX) }, singleLine = true, readOnly = locked,
                     textStyle = TextStyle(color = p.text, fontSize = 21.sp, fontFamily = CockpitFonts.Sans, fontWeight = FontWeight.Medium),
                     cursorBrush = SolidColor(p.cyan), modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -488,7 +490,7 @@ private fun SearchPane(history: RecentSearches, onSearch: (String) -> Unit) {
             }
             if (query.isNotEmpty()) Box(Modifier.size(56.dp).tap { query = "" }, contentAlignment = Alignment.Center) { Icon(Ic.Close, 22, p.dim) }
         }
-        PillBtn(718, 214, 406, "Play in YouTube Music", { go(query) }, ic = Ic.Play, primary = true, enabled = query.isNotBlank())
+        PillBtn(718, 214, 406, "Play in YouTube Music", { go(query) }, ic = Ic.Play, primary = true, enabled = query.isNotBlank() && !locked)
         Txt("While driving, say \u201CHey Meg, play \u2026\u201D", 18, 22, p.dim, Modifier.at(718, 284).width(406.dp), weight = FontWeight.Normal)
         RecentRows("Recent", recent, 330, recent.size, ::go, history::remove)
     }
