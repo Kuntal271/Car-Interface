@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit
 
 import android.Manifest
+import androidx.lifecycle.Lifecycle.State.STARTED
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -89,7 +90,9 @@ class MainActivity : ComponentActivity() {
         // After the first frames: a service started while the main thread is still building the UI can miss Android's 20 s service
         // deadline on a slow unit (seen on the emulator as an ANR kill on every cold start).
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            window.decorView.postDelayed({ if (!isFinishing) MegService.start(this) }, MEG_START_DELAY_MS)
+            megStart?.let { window.decorView.removeCallbacks(it) }
+            megStart = Runnable { megStart = null; if (lifecycle.currentState.isAtLeast(STARTED)) MegService.start(this) }
+                .also { window.decorView.postDelayed(it, MEG_START_DELAY_MS) }
         }
         if (debuggable && megSay == null) {
             val r = object : BroadcastReceiver() {
@@ -130,7 +133,19 @@ class MainActivity : ComponentActivity() {
      */
     /** The microphone at the last look: allowed in a dialog or Android's page, which only paused this screen, Meg starts on return. */
     private var micAllowed: Boolean? = null
+    /**
+     * The delayed first start of Meg's service (night round S44), one at a time. Leaving within those 5 s used to leave "Hey Meg" deaf:
+     * Android gives a microphone service started from the background no microphone. On a pause it starts at once, while the screen
+     * is still visible; a start that comes due after the stop does nothing (the next onStart posts it again).
+     */
+    private var megStart: Runnable? = null
     private val micBack = androidx.lifecycle.LifecycleEventObserver { _, e ->
+        val pending = megStart
+        if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE && pending != null) {
+            window.decorView.removeCallbacks(pending); megStart = null
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { MegService.start(this); Meg.get(this).arm() }
+        }
+        if (e == androidx.lifecycle.Lifecycle.Event.ON_DESTROY) megStart?.let { window.decorView.removeCallbacks(it); megStart = null }
         if (e != androidx.lifecycle.Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
         val now = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (micAllowed == false && now && !DebugHooks.snapshot) MegService.start(this)
@@ -142,7 +157,9 @@ class MainActivity : ComponentActivity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED || DebugHooks.snapshot) return
         val wait = if (megPromoted) 0L else MEG_START_DELAY_MS
         megPromoted = true
-        window.decorView.postDelayed({ if (!isFinishing) { MegService.start(this); Meg.get(this).arm() } }, wait)
+        megStart?.let { window.decorView.removeCallbacks(it) }
+        megStart = Runnable { megStart = null; if (lifecycle.currentState.isAtLeast(STARTED)) { MegService.start(this); Meg.get(this).arm() } }
+            .also { window.decorView.postDelayed(it, wait) }
     }
 
     private var megPromoted = false

@@ -462,3 +462,9 @@ line) and a long "This copy holds ...", which only appear after the file picker 
   asked again by itself. Allowed there, Meg starts on the return (S6). Tests changed with it (their old assertion was the start's
   question): `DailyShellTest.firstLaunchPermissionsMicNoThenYes`, `ShellDailyTest.firstLaunch...`, `DriveWeekRoundTwoTest`
   (microphone refused), `DriveWeekThreeTest` (refused for good on the page's own question).
+- **S44** Meg's delayed first start is one Runnable (`MainActivity.megStart`): on a pause within those 5 s, with the microphone
+  allowed, the service starts at once while the screen is still visible; a start that comes due after the stop does nothing, and the
+  next onStart posts it again. `MegStartTest`.
+- Left: S49 (approximate location's dead tap; it is in CockpitApp's own location ask, which the architect is moving). The map
+  search still has its own 10 km/h check (M12), mapping.txt beside each APK and Android's exit reasons (S45), S19 and S27 (the PM
+  checks the signer by hand).
