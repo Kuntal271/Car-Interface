@@ -45,6 +45,7 @@ class PlaceQueryTest {
     @Test fun namelessPlacesAreCalledByTheirKind() {
         assertEquals("Petrol pump", PlaceQuery.label("fuel"))
         assertEquals("ATM", PlaceQuery.label("atm"))
-        assertEquals(null, PlaceQuery.label("cafe"))
+        assertEquals("Cafe", PlaceQuery.label("cafe"))                       // a kind since night review M6
+        assertEquals(null, PlaceQuery.label("bakery"))
     }
 }

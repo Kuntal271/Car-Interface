@@ -230,7 +230,9 @@ class OpenMapsNavigator(
 
     override fun search(query: String): Boolean {
         if (query.isBlank()) return false
-        nav.value.find(query)
+        // Meg's "find X nearby" comes without its "nearby" (the grammar takes it off): her searches are near the car, closest first,
+        // never across the world (night review M6). A kind of place is so already.
+        nav.value.find(if (dev.kuntal.cockpit.data.PlaceQuery.of(query).nearest) query else "nearest $query")
         show()
         return true
     }

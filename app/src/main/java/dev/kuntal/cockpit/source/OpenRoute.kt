@@ -42,7 +42,7 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
         val pq = PlaceQuery.of(query.take(MAX_QUERY))
         if (pq.text.isEmpty()) return Fetched.Ok(emptyList())
         val url = "$NOMINATIM/search?format=jsonv2&addressdetails=0&limit=$limit&q=${enc(pq.text)}"
-        val parse = { body: String -> parsePlaces(body, pq.osmType) }
+        val parse = { body: String -> parsePlaces(body, pq.osmTypes.takeIf { pq.kind }) }
         val car = near?.takeIf { it.valid } ?: return named(pq, fetch(url, parse))
         return named(pq, around(car, pq, url, parse))
     }
@@ -56,7 +56,8 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
             last = fetch("$url${box(car, deg)}&bounded=1", parse)
             if (last !is Fetched.Ok || last.value.isNotEmpty()) break
         }
-        if (last is Fetched.Ok && last.value.isEmpty() && !pq.kind) {
+        // the whole world only for a name: never for a kind or a "nearest" (a place 40 km off is not nearby: night review M6)
+        if (last is Fetched.Ok && last.value.isEmpty() && !pq.nearest) {
             pause(GAP_MS)
             last = fetch("$url${box(car, BIAS_DEG)}", parse)
         }
@@ -126,16 +127,16 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
         private fun coord(p: LatLon) = String.format(Locale.US, "%.6f,%.6f", p.lon, p.lat)
 
         /**
-         * Nominatim's JSON: name (or the first part of the address) and the rest of the address as the second line. With [onlyType]
-         * (a kind of place was asked for), only places of that OpenStreetMap type count: "atm" also matched two arts centres by their
+         * Nominatim's JSON: name (or the first part of the address) and the rest of the address as the second line. With [onlyTypes]
+         * (a kind of place was asked for), only places of those OpenStreetMap types count: "atm" also matched two arts centres by their
          * names. A place with no name of its own is called by its kind ("Petrol pump") rather than by the street it is on.
          */
-        fun parsePlaces(body: String, onlyType: String? = null): List<Destination> {
+        fun parsePlaces(body: String, onlyTypes: Set<String>? = null): List<Destination> {
             val a = JSONArray(body)
             return (0 until a.length()).mapNotNull { i ->
                 val o = a.optJSONObject(i) ?: return@mapNotNull null
                 val type = o.optString("type")
-                if (onlyType != null && type != onlyType) return@mapNotNull null
+                if (onlyTypes != null && type !in onlyTypes) return@mapNotNull null
                 val at = LatLon(o.optString("lat").toDoubleOrNull() ?: return@mapNotNull null, o.optString("lon").toDoubleOrNull() ?: return@mapNotNull null)
                 if (!at.valid) return@mapNotNull null
                 val full = o.optString("display_name").split(',').map { it.trim() }.filter { it.isNotEmpty() }
