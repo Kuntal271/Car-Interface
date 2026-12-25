@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
@@ -103,13 +104,13 @@ internal fun DrawScope.wings(scene: HomeScene, canvas: Float, ground: Color) {
 }
 
 /** [img] scaled to cover the whole area; of what does not fit across, the part round [across] (0 left, 1 right) is kept. */
-fun DrawScope.filling(img: ImageBitmap, alpha: Float = 1f, across: Float = .5f) {
+fun DrawScope.filling(img: ImageBitmap, alpha: Float = 1f, across: Float = .5f, light: ColorFilter? = null) {
     val k = max(size.width / img.width, size.height / img.height)
     if (!k.isFinite()) return
     val seen = Size(size.width / k, size.height / k)
     val at = Offset(((img.width * across) - seen.width / 2).coerceIn(0f, max(0f, img.width - seen.width)), (img.height - seen.height) / 2)
     drawImage(
         img, srcOffset = IntOffset(at.x.toInt(), at.y.toInt()), srcSize = IntSize(seen.width.toInt().coerceAtLeast(1), seen.height.toInt().coerceAtLeast(1)),
-        dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = alpha, filterQuality = FilterQuality.Medium,
+        dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = alpha, colorFilter = light, filterQuality = FilterQuality.Medium,
     )
 }

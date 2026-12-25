@@ -439,7 +439,7 @@ private fun SkinBackdrop(skin: Skin, palette: Palette, canvas: Float) {
     val scene = homeScene()
     val world = scene?.back
     if (world != null) return androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-        if (canvas > 0) wings(scene, canvas, palette.bg) else filling(world, SCENE_ALPHA)
+        if (canvas > 0) wings(scene, canvas, palette.bg) else filling(world, palette.scenery)
     }
     val art = skin.art ?: return
     val ridge = rememberDrawing(art.scenery.scene)
@@ -448,7 +448,7 @@ private fun SkinBackdrop(skin: Skin, palette: Palette, canvas: Float) {
         ridge?.let {
             val h = (size.width * it.height / it.width).toInt()
             drawImage(it, dstOffset = androidx.compose.ui.unit.IntOffset(0, size.height.toInt() - h),
-                dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), h), alpha = RIDGE_ALPHA)
+                dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), h), alpha = palette.scenery)
         }
         tone?.let {
             val w = (size.width * .4f).toInt(); val h = w * it.height / it.width
@@ -458,9 +458,10 @@ private fun SkinBackdrop(skin: Skin, palette: Palette, canvas: Float) {
     }
 }
 
-private const val SCENE_ALPHA = .2f
-private const val RIDGE_ALPHA = .4f
-private const val TONE_ALPHA = .16f
+/** How strong the look's picture stands behind the screens other than Home: after dark it goes down with the words that lie on it. */
+internal val Palette.scenery: Float get() = (skin?.scenery ?: 0f) * if (after) SCENERY_AFTER_DARK else 1f
+private const val SCENERY_AFTER_DARK = .65f
+internal const val TONE_ALPHA = .16f
 
 /**
  * The face numbers and titles of [size] are set in: [CockpitFonts.Condensed], or the look's own lettering. Brush capitals are for big
