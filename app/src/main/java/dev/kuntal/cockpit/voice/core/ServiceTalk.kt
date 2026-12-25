@@ -91,13 +91,22 @@ object ServicePhrases {
     fun parse(s: String): MegCommand? {
         if (s in REPORT) return MegCommand.ServiceReport
         val words = s.split(' ')
-        if (words.first() in ASKING || words.none { it in DONE_WORDS } || words.any { it in NOT_DONE }) return null
+        if (words.first() in ASKING || !saidDone(s, words) || words.any { it in NOT_DONE }) return null
         val named = ITEM_WORDS.entries.firstOrNull { (_, names) -> names.any { n -> containsPhrase(s, n) } }?.key
             ?: ServiceItems.COOLANT.takeIf { it in words && words.any { w -> w in CHANGED } }        // topped up is not changed
-        val item = named?.takeIf { words.none { w -> w in TROUBLE } } ?: return null
+        val item = named?.takeIf { words.none { w -> w in TROUBLE } && !planned(s, words) } ?: return null
         // with a date said ("last month", "in October") it is recorded on that day; ServiceDateTalk reads it
         return ServiceDateTalk.said(s)?.let { MarkServicedOn(item, it) } ?: MegCommand.MarkServiced(item)
     }
+
+    private fun saidDone(s: String, words: List<String>) = words.any { it in DONE_WORDS } || DONE_HI.any { containsPhrase(s, it) }
+
+    /**
+     * Still to be done, so no record: "I need to get the oil changed" (which comes here as "get the oil changed": the wish is cut from the
+     * front of every command), "I have to ...", "... tomorrow", "karwa lena hai", "ho jayega". "I had to get it changed" is a report.
+     */
+    private fun planned(s: String, words: List<String>) =
+        words.first() == "get" || words.any { it in TO_COME } || TO_DO.any { containsPhrase(s, it) }
 
     private fun containsPhrase(s: String, p: String) = " $s ".contains(" $p ")
 
@@ -128,8 +137,13 @@ object ServicePhrases {
     private val DONE_WORDS = setOf(
         "flushed", "badla", "badli",
         "done", "did", "changed", "got", "had", "rotated", "replaced", "checked", "serviced", "renewed", "paid",
-        "finished", "completed", "karwa", "karwaya", "karvaya", "liya", "lia", "gaya", "gayi", "ho",
+        "finished", "completed", "karwaya", "karvaya", "liya", "lia", "gaya", "gayi", "ho",
     )
+    /** "Karwa" alone is as often a wish ("karwa do", "karwa lena hai"). */
+    private val DONE_HI = listOf("karwa diya", "karwa di", "karwa liye", "karwa aaya", "karwa ke aaya", "karwa chuka")
+    private val TO_COME = WordRule.words("must tomorrow book will shall ll gonna going jayega jayegi jayenge jaye jaaye jaega hoga hogi dena lena lo " +
+        "karwana karwani karwane karvana karana karani karwaunga karwaungi karwaenge karaunga chahiye padega")
+    private val TO_DO = listOf("have to", "has to", "want to", "wants to", "need to", "needs to", "got to get", "got to have", "let s")
     private val ITEM_WORDS: Map<String, List<String>> = linkedMapOf(
         ServiceItems.AIR_FILTER to listOf("air filter"),
         ServiceItems.TIMING_BELT to listOf("timing belt", "cam belt", "cambelt"),        // before "oil": the belt runs in it

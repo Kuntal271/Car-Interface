@@ -76,6 +76,30 @@ class ServiceDateTalkTest {
         assertEquals(MarkServicedOn(ServiceItems.INSURANCE, SaidDate.MonthsAgo(1)), cmd("insurance renewed for one year last month"))
     }
 
+    /** "Till June" is when it runs out: kept as the day it was done, it was overdue at once. */
+    @Test fun `the day it runs out is not the day it was done`() {
+        for (s in listOf("PUC renewed till June", "got the PUC renewed, valid till June", "insurance renewed until 5 March", "insurance renewed up to the end of march",
+            "insurance June tak renew ho gaya")) {
+            assertEquals(s, SaidDate.Unreadable, (cmd(s) as? MarkServicedOn)?.on)
+        }
+        assertEquals(SaidDate.DaysAgo(1), (cmd("PUC renewed yesterday, valid till June") as MarkServicedOn).on)
+        assertEquals(MarkServicedOn(ServiceItems.OIL, SaidDate.OnDay(10, null)), cmd("oil change done in October"))
+    }
+
+    @Test fun `a weekday said is asked about, never kept as today`() {
+        for (s in listOf("Sunday ko oil change karwaya", "somvaar ko oil change karwaya", "got the oil changed on Sunday")) {
+            assertEquals(s, MarkServicedOn(ServiceItems.OIL, SaidDate.Unreadable), cmd(s))
+        }
+    }
+
+    @Test fun `what she tells the driver to say she understands, for every item`() {
+        for (item in ServiceItems.ALL) for (lang in listOf(Lang.En, Lang.Hinglish)) {
+            val said = (Planner.plan(MarkServicedOn(item, SaidDate.Unreadable), ctx(lang = lang)) as Outcome.Say).says
+            val hint = said.substringAfter('"').substringBefore('"')
+            assertEquals(hint, MarkServicedOn(item, SaidDate.OnDay(10, null)), cmd(hint))
+        }
+    }
+
     @Test fun `a year said is the year stored`() {
         assertEquals(LocalDate.of(2024, 3, 5), ServiceDateTalk.resolve((cmd("oil change done on 5 march 2024") as MarkServicedOn).on, today))
         assertEquals(LocalDate.of(2025, 3, 1), ServiceDateTalk.resolve((cmd("tyres rotated in march 2025") as MarkServicedOn).on, today))

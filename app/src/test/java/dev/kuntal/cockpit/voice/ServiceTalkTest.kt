@@ -4,6 +4,7 @@ import dev.kuntal.cockpit.voice.core.DueState
 import dev.kuntal.cockpit.voice.core.Effect
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.LocalGrammar
+import dev.kuntal.cockpit.voice.core.MarkServicedOn
 import dev.kuntal.cockpit.voice.core.MegCommand
 import dev.kuntal.cockpit.voice.core.Outcome
 import dev.kuntal.cockpit.voice.core.PlanContext
@@ -33,6 +34,17 @@ class ServiceTalkTest {
         assertEquals(MegCommand.MarkServiced(ServiceItems.OIL), cmd("changed the oil"))
         assertEquals(MegCommand.MarkServiced(ServiceItems.PUC), cmd("got the PUC"))
         assertEquals(MegCommand.MarkServiced(ServiceItems.INSURANCE), cmd("paid the insurance"))
+    }
+
+    /** Still to be done: recorded as done today, it silenced the reminder for a year. */
+    @Test fun plansAreNotRecords() {
+        val plans = listOf("I need to get the oil changed", "I want to get the insurance renewed", "I have to get the oil changed", "get the oil changed tomorrow",
+            "insurance renew karwa do", "mujhe oil change karwa lena hai", "kal oil change karwa dena", "we have to get the brakes checked", "I must get the oil changed",
+            "can you get the oil changed", "oil change ho jayega kal", "I'll get the tyres rotated", "I've got to get the PUC done")
+        val kept = plans.filter { s -> cmd(s).let { it is MegCommand.MarkServiced || it is MarkServicedOn } }
+        assertEquals(emptyList<String>(), kept)
+        assertEquals(MegCommand.MarkServiced(ServiceItems.PUC), cmd("PUC karwa diya"))
+        assertEquals("a duty done", MegCommand.MarkServiced(ServiceItems.OIL), cmd("I had to get the oil changed"))
     }
 
     @Test fun questionsAreNotRecords() {
