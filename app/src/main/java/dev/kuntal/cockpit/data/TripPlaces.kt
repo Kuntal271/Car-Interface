@@ -73,6 +73,13 @@ object TripPlaces {
     /** The trip's speeds cover less time than its dates by more than a GPS gap: parts joined over a restart, the time between unknown. */
     fun gapped(t: TripRecord): Boolean = t.endMs - t.startMs - t.points.size * STEP_MS > GAP_MS
 
+    /**
+     * The points of the driving itself, for the chart: a trip closed after three minutes standing keeps the parked minutes' points
+     * (the naming above measures on them), but its time ends at the stop, so a chart of all of them put every peak under a later
+     * minute (night C28). Older stored trips have them too.
+     */
+    fun drivenPoints(t: TripRecord): List<TripPoint> = t.points.take(t.durationSec / TripRecord.STEP_SEC + 1)
+
     /** Until when the trip's speeds say what the car did: its last point, or its end. */
     private fun seenUntil(t: TripRecord): Long = maxOf(t.endMs, t.startMs + (t.points.size + 1) * STEP_MS)
 

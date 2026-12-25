@@ -81,7 +81,8 @@ private const val LIST_BOTTOM = 770
 /** The listed trips under the tabs, or what an empty period means. Tapping one selects it ([onPick] with its index). */
 @Composable
 private fun TripList(
-    shown: List<TripRecord>, cur: TripRecord?, listY: Int, filter: TripFilter, none: Boolean, nowMs: Long, zone: ZoneId, onPick: (Int) -> Unit,
+    shown: List<TripRecord>, cur: TripRecord?, listY: Int, filter: TripFilter, none: Boolean, nowMs: Long, zone: ZoneId,
+    gps: dev.kuntal.cockpit.data.GpsWait, onPick: (Int) -> Unit,
 ) {
     val p = LocalPalette.current
     val st = LocalSettings.current
@@ -91,7 +92,7 @@ private fun TripList(
         // an empty period says so, and where the earlier drives are; with no drive at all, how they get recorded
         EmptyList(
             listY, if (none) "No trips yet" else if (filter == TripFilter.Week) NONE_THIS_WEEK else "No drives in 30 days",
-            if (none) (if (st.carData) NEEDS_ADAPTER else NEEDS_GPS) else "Tap All for your earlier drives.",
+            if (none) (if (st.carData) NEEDS_ADAPTER else needsGps(gps)) else "Tap All for your earlier drives.",
         )
         return
     }
@@ -152,6 +153,13 @@ private fun EmptyList(top: Int, title: String, body: String) {
 }
 
 private const val NEEDS_ADAPTER = "Trips are recorded while the app is connected to the car's OBD adapter and the car moves."
+/** Lite's empty history: how drives get recorded, or what stops it now (the same words Home's speed card acts on). */
+internal fun needsGps(gps: dev.kuntal.cockpit.data.GpsWait): String = when (gps) {
+    dev.kuntal.cockpit.data.GpsWait.NotAllowed -> "Drives are recorded by the GPS, and location is not allowed yet. Allow it on Home."
+    dev.kuntal.cockpit.data.GpsWait.Approximate -> "Drives need precise location; only approximate is allowed. Allow precise on Home."
+    dev.kuntal.cockpit.data.GpsWait.SwitchedOff -> "Drives are recorded by the GPS, and location is switched off. Switch it on from Home."
+    dev.kuntal.cockpit.data.GpsWait.Searching -> NEEDS_GPS
+}
 private const val NEEDS_GPS = "Drives are recorded by the GPS. Open Cockpit when you set off: it goes on behind Maps and your music."
 private const val NONE_THIS_WEEK = "No drives this week"
 
@@ -170,6 +178,8 @@ fun TripsScreen(
     clock: () -> Long = System::currentTimeMillis,
     /** The Canbox's odometer, when it reads one: where the fuel form's starts. */
     odoKm: () -> Int? = { null },
+    /** Lite: what stands in the way of the GPS, so an empty list does not promise recording it cannot do (night C43). */
+    gps: dev.kuntal.cockpit.data.GpsWait = dev.kuntal.cockpit.data.GpsWait.Searching,
 ) {
     val p = LocalPalette.current
     val st = LocalSettings.current
@@ -215,7 +225,7 @@ fun TripsScreen(
         TripA(state, u, onNotice)
         SinceFillUp(fuel.kmSinceLast, u, fuelView) { fuelView = !fuelView; armedId = null }
 
-        TripList(shown, cur, listY, filter, all.isEmpty(), nowMs, zone) { i -> sel = i; armedId = null; fuelView = false }
+        TripList(shown, cur, listY, filter, all.isEmpty(), nowMs, zone, gps) { i -> sel = i; armedId = null; fuelView = false }
 
         if (fuelView) {
             FuelPanel(fills, fuel, nowMs, zone, data.demo, startOdoKm = odoKm().takeIf { !data.demo }, onSave = { l, rs, odo ->
@@ -234,7 +244,7 @@ fun TripsScreen(
             armedId = tap.armed
             if (tap.delete == null) onNotice("Tap Delete again to remove this trip")
             else { data.trips.delete(tap.delete); sel = 0; version++ }
-        }, onExportAll = { onNotice(onExport(shown)) })
+        }, onExportAll = { onNotice(onExport(shown)) }.takeIf { shown.size > 1 }, allLabel = "${filter.label} ${shown.size}")
         else {
             // the full height of the column, as the trip card it stands in for; it says what will be here, not "nothing"
             NoDetail(never = all.isEmpty(), month = filter == TripFilter.Month)
@@ -299,13 +309,16 @@ private fun SinceFillUp(km: Double?, u: SpeedUnit, fuelView: Boolean, onToggle: 
 @Composable
 private fun Detail(
     t: TripRecord, nowMs: Long, zone: ZoneId, u: SpeedUnit, pu: dev.kuntal.cockpit.data.PressureUnit, armed: Boolean,
-    onExport: () -> Unit, onDelete: () -> Unit, onExportAll: () -> Unit,
+    onExport: () -> Unit, onDelete: () -> Unit,
+    /** Every trip listed (night C35, C36), named after the list ("Month 12"); null with one trip listed. */
+    onExportAll: (() -> Unit)?, allLabel: String,
 ) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     var postcard by rememberSaveable { mutableStateOf(false) }
     val turn = { postcard = !postcard }
-    if (postcard) { TripPostcard(t, nowMs, zone, Modifier.at(518, 80)); Buttons(armed, "Figures", turn, onExport, onDelete); return }
+    val all = onExportAll?.let { allLabel to it }
+    if (postcard) { TripPostcard(t, nowMs, zone, Modifier.at(518, 80)); Buttons(armed, "Figures", turn, onExport, onDelete, all); return }
     // header
     val cf = LocalSettings.current.clock
     val heading = (t.ends?.label() ?: TripFmt.title(t.startMs, nowMs, zone, cf).substringBefore(" \u00B7")) + " \u00B7 " +
@@ -332,7 +345,7 @@ private fun Detail(
     Txt(if (LocalSettings.current.carData) "Speed & boost" else "Speed", 19, 21, p.dim, Modifier.at(542, 370))
     Chart(t, u, zone)
 
-    if (score != null && scoreView) { ScoreCard(score, u); Buttons(armed, POSTCARD, turn, onExport, onDelete); return }
+    if (score != null && scoreView) { ScoreCard(score, u); Buttons(armed, POSTCARD, turn, onExport, onDelete, all); return }
     // events
     val icons = mapOf(TripEventKind.PeakBoost to Ic.Turbo, TripEventKind.TopSpeed to Ic.Gauge, TripEventKind.LongestStop to Ic.Clock)
     t.events.take(3).forEachIndexed { i, e ->
@@ -341,7 +354,7 @@ private fun Detail(
         Txt(TripFmt.eventText(t, e, { Fmt.boost(it * 100.0, pu) + " " + Units.label(pu) }, { Fmt.speed(it, u) + " " + Units.label(u) }), 21, 25, p.text, Modifier.at(584, (cy - 12.5f).toInt()))
         TxtR(TripFmt.clockAt(t, e.atSec, zone, LocalSettings.current.clock), 28, 34, p.text, 1120, (cy - 17).toInt(), 80, cond, FontWeight.Bold, tnum = true)
     }
-    Buttons(armed, POSTCARD, turn, onExport, onDelete)
+    Buttons(armed, POSTCARD, turn, onExport, onDelete, all)
 }
 
 /** What the adapter adds to a trip: the highest boost and the estimated fuel. */
@@ -376,14 +389,23 @@ private fun TimeRow(t: TripRecord, zone: ZoneId) = Box {
 }
 
 private const val POSTCARD = "Postcard"
+private const val EXPORT = "Export CSV"
 
 /** The other side of the card ([turnTo]), Export and the two-tap Delete under the detail. */
 @Composable
-private fun Buttons(armed: Boolean, turnTo: String, onTurn: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit) {
+private fun Buttons(armed: Boolean, turnTo: String, onTurn: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit, all: Pair<String, () -> Unit>?) {
     val p = LocalPalette.current
     Box {
-        PillBtn(518, 712, 224, turnTo, onTurn, h = 64, ic = if (turnTo == POSTCARD) Ic.Picture else Ic.Gauge)
-        PillBtn(754, 712, 225, "Export CSV", onExport, h = 64, ic = Ic.Export)
+        val face = if (turnTo == POSTCARD) Ic.Picture else Ic.Gauge
+        // this trip, and with more listed a second key for all of them: the wiring for it had no button (night C35, C36)
+        if (all == null) {
+            PillBtn(518, 712, 224, turnTo, onTurn, h = 64, ic = face)
+            PillBtn(754, 712, 225, EXPORT, onExport, h = 64, ic = Ic.Export)
+        } else {
+            PillBtn(518, 712, 152, turnTo, onTurn, h = 64, ic = face, size = 19)
+            PillBtn(680, 712, 159, EXPORT, onExport, h = 64, ic = Ic.Export, size = 19)
+            PillBtn(849, 712, 132, all.first, all.second, h = 64, size = 19)
+        }
         Row(
             Modifier.at(991, 712).size(153.dp, 64.dp)
                 .key(fill = if (armed) p.warn else Color.Transparent, border = if (armed) Color.Transparent else p.hair).tap(onDelete),
@@ -413,7 +435,7 @@ private fun ScoreCard(score: DriveScore, u: SpeedUnit) {
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     val cols = listOf(
-        DriveHabit.Braking to "Braking", DriveHabit.Starts to "Pull-aways", DriveHabit.Idling to "Idling",
+        DriveHabit.Braking to "Braking", DriveHabit.Starts to "Pull-aways", DriveHabit.Idling to "Long stops",
         DriveHabit.Speed to "Over " + DriveScore.fastLabel(u),
     )
     Box {
@@ -489,7 +511,9 @@ private fun Legend() = Box(Modifier.fillMaxSize()) {
 }
 
 @Composable
-private fun Chart(t: TripRecord, u: SpeedUnit, zone: ZoneId) {
+private fun Chart(trip: TripRecord, u: SpeedUnit, zone: ZoneId) {
+    // the drive's own points: the parked minutes at the end squeezed it under the time axis (night C28)
+    val t = remember(trip) { trip.copy(points = dev.kuntal.cockpit.data.TripPlaces.drivenPoints(trip)) }
     val p = LocalPalette.current
     val pu = LocalSettings.current.pressureUnit       // both axes in the units chosen in Settings, as their numbers are
     val axis = speedAxisTop(t.topKmh, u)

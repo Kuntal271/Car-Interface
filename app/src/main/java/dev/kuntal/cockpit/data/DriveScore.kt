@@ -67,7 +67,7 @@ data class DriveScore(val total: Int, val losses: List<DriveLoss>) {
         return when (w.habit) {
             DriveHabit.Braking -> "Brake a little earlier. $n hard ${plural(n, "stop")} cost ${w.points} points."
             DriveHabit.Starts -> "Pull away gently. $n hard ${plural(n, "start")} cost ${w.points} points."
-            DriveHabit.Idling -> "Switch off on long stops. $n min of idling cost ${w.points} points."
+            DriveHabit.Idling -> "Switch off when a stop looks long. $n min cost ${w.points} points."
             DriveHabit.Speed -> "Ease off above ${fastLabel(u)}. $n min cost ${w.points} points."
         }
     }
@@ -183,7 +183,13 @@ class HabitCounter {
     private fun standing(kmh: Double, dtMs: Long, rpm: Double?) {
         val engineOn = rpm == null || rpm > 0
         if (rpm != null) sawRpm = true
-        if (kmh < TripRecorder.MOVE_KMH) { if (engineOn) stopMs += dtMs } else { idleMs += stopMs; stopMs = 0L }
+        // a stop counts in full once it was a long one: red lights and a jam's crawl cost nothing (night C24)
+        if (kmh < TripRecorder.MOVE_KMH) {
+            if (engineOn) stopMs += dtMs
+            return
+        }
+        if (stopMs >= LONG_STOP_MS) idleMs += stopMs
+        stopMs = 0L
     }
 
     /** The counts so far. With no rpm at all (Lite, the GPS alone) a standstill may have the engine off: no idling is claimed. */
@@ -192,6 +198,8 @@ class HabitCounter {
     private companion object {
         const val WINDOW_MS = 1_000L
         const val GAP_MS = 3_000L               // a gap in the samples: a jump across it is not braking
+        /** A stop with the engine running this long counts as idling, all of it; a shorter one is traffic. */
+        const val LONG_STOP_MS = 90_000L
         const val MS_PER_S = 1_000.0
     }
 }

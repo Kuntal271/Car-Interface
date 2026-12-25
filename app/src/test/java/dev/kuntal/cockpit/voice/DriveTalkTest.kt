@@ -39,7 +39,7 @@ class DriveTalkTest {
         assertTrue(r.report(null).startsWith("No scored drives yet"))
         assertEquals("Your last drive scored 100, smooth.", r.report(DriveFacts(100, weekAverage = 100, weekDrives = 1)))
         assertEquals("Your last drive scored 100, smooth.", r.report(DriveFacts(250)))
-        assertTrue(r.report(DriveFacts(70, DriveHabit.Idling, 1)).contains("1 minute of idling"))
+        assertTrue(r.report(DriveFacts(70, DriveHabit.Idling, 1)).contains("1 minute of long stops"))
         val hi = DriveReplies(Lang.Hi).report(DriveFacts(62, DriveHabit.Starts, 2, 70, 3))
         assertTrue(hi, hi.startsWith("Pichli drive ka score 62"))
     }

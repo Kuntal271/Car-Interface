@@ -67,8 +67,8 @@ class DriveReplies(private val lang: Lang, private val carData: Boolean = true) 
             "$n baar zor se brake laga, thoda pehle brake kijiye.")
         DriveHabit.Starts -> t("$n hard ${plural(n, "start")} cost the most, so pull away gently.",
             "$n baar tez start kiya, aaram se chalaiye.")
-        DriveHabit.Idling -> t("$n ${plural(n, "minute")} of idling cost the most, so switch off on long stops.",
-            "$n minute engine khade-khade chala, lambe stop pe band kar dijiye.")
+        DriveHabit.Idling -> t("$n ${plural(n, "minute")} of long stops with the engine on cost the most, so switch off when a stop looks long.",
+            "$n minute lambe stop pe engine chalta raha, lamba rukna ho to band kar dijiye.")
         DriveHabit.Speed -> t("$n ${plural(n, "minute")} over the speed mark cost the most, so ease off a little.",
             "$n minute speed zyada thi, thoda dheere chalaiye.")
     }

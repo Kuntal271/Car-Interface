@@ -29,17 +29,32 @@ class GpsSpeed(
             // Nothing before the first new fix: "looking", not a dash. The one the system remembers from this morning is not it, and
             // giving up on it would switch a cold GPS off every few seconds, before it ever finds the sky.
             var found = false
+            var lastTs = Long.MIN_VALUE
             while (true) {
                 speed()?.let { (mps, age) ->
                     found = found || age <= OLD_MS
                     if (found && age > LOST_MS) throw IOException("no GPS fix")
-                    if (found) emit(VehicleSample(tsMs = now(), speedKmh = if (age > OLD_MS) null else kmh(mps)))
+                    if (found) {
+                        lastTs = stamp(lastTs, age)
+                        emit(VehicleSample(tsMs = lastTs, speedKmh = if (age > OLD_MS) null else kmh(mps)))
+                    }
                 }
                 delay(EVERY_MS)
             }
         } finally {
             stop()
         }
+    }
+
+    /**
+     * The sample's time: when its fix was taken, not when it was read (night C23). A fix that came late then spreads its change of
+     * speed over the seconds it really took, instead of landing in one: a late fix after 60, 60 read as a hard stop. The same fix
+     * read again keeps its exact stamp ([SAME_FIX_MS]), which the trip and the habits skip; an old fix (a dash) is stamped now. Never
+     * backwards.
+     */
+    private fun stamp(lastTs: Long, age: Long): Long {
+        val at = if (age > OLD_MS) now() else now() - age
+        return if (at - lastTs in -SAME_FIX_MS..SAME_FIX_MS) lastTs else maxOf(lastTs, at)
     }
 
     /** A standing car's GPS wanders at a walking pace: under [STILL_KMH] it stands, or a night in the garage would drive Trip A. */
@@ -50,6 +65,7 @@ class GpsSpeed(
         const val OLD_MS = 3_500L
         const val LOST_MS = 3 * 60_000L
         const val STILL_KMH = 3.0
+        private const val SAME_FIX_MS = 50L
         private const val KMH_PER_MPS = 3.6
     }
 }

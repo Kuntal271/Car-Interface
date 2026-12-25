@@ -86,9 +86,24 @@ class DriveScoreTest {
         val h = trip!!.habits!!
         assertEquals(1, h.hardBrakes)
         assertEquals(1, h.hardStarts)
-        assertTrue("idle ${h.idleSec}", h.idleSec in 55..65)
+        assertEquals("a minute at a light with the engine on is traffic, not idling (night C24)", 0, h.idleSec)
         assertEquals(0, h.fastSec)
         assertNotNull(DriveScore.of(trip!!))
+    }
+
+    /** Night C24: an hour with 42 stops of 30 s costs nothing; five of 170 s cost about 14 points. */
+    @Test fun onlyLongStopsCountAsIdling() {
+        fun hour(stops: Int, stopSec: Int): DriveScore {
+            val r = TripRecorder(wallNow = { 1_700_000_000_000 }, nextId = { 1 })
+            var t = 0L
+            fun at(kmh: Double) { r.accept(VehicleSample(tsMs = t, speedKmh = kmh, rpm = if (kmh > 0) 2_000.0 else 800.0)); t += 500 }
+            val drive = (3_600 - stops * stopSec) / stops
+            repeat(stops) { repeat(drive * 2) { at(40.0) }; for (i in 1..8) at(40.0 - i * 5.0); repeat(stopSec * 2) { at(0.0) }; for (i in 1..8) at(i * 5.0) }
+            repeat(120) { at(40.0) }
+            return DriveScore.of(r.flush()!!)!!
+        }
+        assertEquals(0, hour(42, 30).losses.first { it.habit == DriveHabit.Idling }.points)
+        assertEquals(14.0, hour(5, 170).losses.first { it.habit == DriveHabit.Idling }.points.toDouble(), 3.0)
     }
 
     @Test fun theStandstillThatEndsATripIsNotIdling() {
