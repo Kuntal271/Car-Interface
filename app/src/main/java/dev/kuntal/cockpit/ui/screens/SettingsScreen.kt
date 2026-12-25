@@ -67,6 +67,7 @@ import dev.kuntal.cockpit.data.ThemeId
 import dev.kuntal.cockpit.data.Thresholds
 import dev.kuntal.cockpit.perf.Perf
 import dev.kuntal.cockpit.perf.Smoothness
+import dev.kuntal.cockpit.data.BuildStamp
 import dev.kuntal.cockpit.source.pairedAdapters
 import dev.kuntal.cockpit.voice.android.AppStarts
 import dev.kuntal.cockpit.voice.android.FreeformWindow
@@ -406,7 +407,9 @@ private fun AboutPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     val info = remember { appInfo(ctx) }
-    SettingRow(X, Y0, "Version") { Txt(info, 21, 26, p.text, weight = FontWeight.SemiBold) }
+    // the rising build number (night round S20) under the title; the version without its build suffix on the right
+    val build = BuildStamp.line(BuildConfig.BUILD).ifEmpty { null }
+    SettingRow(X, Y0, "Version", build) { Txt(info.substringBefore('+'), 21, 26, p.text, weight = FontWeight.SemiBold) }
     // a copy of everything, to take from the phone to the car (backlog 13)
     CopyRows(Y0 + 72)
     val access = if (s.carData) "Only reads the car, never changes it" else "Not read. Speed comes from the GPS"
@@ -420,7 +423,9 @@ private fun AboutPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     // how smooth the last minute of use was (backlog 19), read as the page opens: its own frames are never the answer
     SmoothRows(remember { Smoothness.read() }, Y0 + SMOOTH_Y)
     // the frame-time overlay is for whoever develops the app: debug builds only, under its own heading
-    if (BuildConfig.DEBUG) DeveloperGroup(s, set, Y0 + DEV_Y)
+    // the last crash, in words, with Save (night round S45): in the developer rows' place, which a release build leaves empty
+    val crash = rememberLastCrash()
+    if (crash != null) CrashRow(crash, Y0 + DEV_Y) else if (BuildConfig.DEBUG) DeveloperGroup(s, set, Y0 + DEV_Y)
 }
 
 /** "Smooth: 99 of 100 frames under 8 ms", the minute's median and 99th percentile, the slowest screen, and this screen's limit. */

@@ -23,8 +23,13 @@ import dev.kuntal.cockpit.source.SpeedFeed
  * Also gives the Settings page the speed as it is read now ([SpeedNow]). Returns the feed the speed is read from.
  */
 @Composable
-internal fun rememberScreenSpeedGps(ctx: Context, live: State<VehicleUiState>, parkedOnly: Boolean): LocationFeed {
+internal fun rememberScreenSpeedGps(ctx: Context, live: State<VehicleUiState>, parkedOnly: Boolean, typing: Boolean = false): LocationFeed {
     val feed = remember(ctx) { LocationFeed.of(ctx) }
+    // a search field on screen (Media, Apps) needs the speed to lock above 10 km/h: the GPS is held while it is there (night round M12)
+    DisposableEffect(feed, typing) {
+        if (typing) feed.hold(TYPING)
+        onDispose { feed.release(TYPING) }
+    }
     DisposableEffect(feed, parkedOnly) {
         if (parkedOnly) feed.hold(HOLDER)
         onDispose { feed.release(HOLDER) }
@@ -44,3 +49,5 @@ internal fun rememberScreenSpeedGps(ctx: Context, live: State<VehicleUiState>, p
 internal fun dev.kuntal.cockpit.data.Settings.screenSpeedGpsWanted(): Boolean = screenControl && !screenWhileMoving
 
 private const val HOLDER = "screen-speed"
+
+private const val TYPING = "typing"

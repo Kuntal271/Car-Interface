@@ -401,32 +401,27 @@ class DailyShellTest {
 
     // ------------------------------------------------------------------ 19. first launch with the permission dialogs
 
+    /**
+     * Night round S25: the first launch asks nothing; Home says what is left to set up, and Ready to drive asks for the microphone
+     * with its reason when the driver touches it. Allowed there, Meg starts on the return to the screen.
+     */
     @Test fun firstLaunchPermissionsMicNoThenYes() {
         val mic = android.Manifest.permission.RECORD_AUDIO
         shadowOf(app).denyPermissions(mic, android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.CALL_PHONE)
         val r = rig()
-        r.m.start(null)
-        val asked = shadowOf(r.m.activity).lastRequestedPermission
-        assertTrue("the first launch asks for the microphone", asked != null && mic in asked.requestedPermissions)
-        val no = IntArray(asked!!.requestedPermissions.size) { android.content.pm.PackageManager.PERMISSION_DENIED }
         shadowOf(app).clearStartedServices()
-        r.m.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, no)
+        r.m.start(null)
+        assertNull("the first launch asks nothing by itself", shadowOf(r.m.activity).lastRequestedPermission)
         r.m.tapDesign(640f, 400f); r.m.idle(DailyRig.SETTLE)
-        assertTrue("answered no: Home works", r.onHome)
+        assertTrue("Home works", r.onHome)
         r.m.idle(START_DELAY_MS)
         assertNull("no microphone service without the microphone", shadowOf(app).peekNextStartedService())
-        // a font change recreates the activity: it must not ask again
         r.m.processDeath()                                     // rebuilt from its saved state (behind Maps, a language change)
-        assertNull("not asked again on a recreate", shadowOf(r.m.activity).lastRequestedPermission)
-
-        // later: yes (the next launch asks again, the owner allows)
-        r.m.finish(); harnesses.remove(r.m)
-        val r2 = rig()
-        r2.m.start(null)
-        val again = checkNotNull(shadowOf(r2.m.activity).lastRequestedPermission) { "asked again on the next launch" }
-        shadowOf(app).grantPermissions(*again.requestedPermissions)
+        assertNull("not asked on a recreate either", shadowOf(r.m.activity).lastRequestedPermission)
+        // later: the owner allows it (on Ready to drive, or in Android's settings) and comes back
+        shadowOf(app).grantPermissions(mic)
         shadowOf(app).clearStartedServices()
-        r2.m.activity.onRequestPermissionsResult(again.requestCode, again.requestedPermissions, IntArray(again.requestedPermissions.size))
+        r.m.pauseResume(); r.m.idle(DailyRig.SETTLE)
         val started = shadowOf(app).peekNextStartedService()
         assertEquals("allowed: Meg's microphone service starts", "dev.kuntal.cockpit.voice.android.MegService", started?.component?.className)
     }

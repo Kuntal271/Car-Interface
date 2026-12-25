@@ -48,6 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.kuntal.cockpit.ui.theme.Radius
+import dev.kuntal.cockpit.data.TypingLock
 import dev.kuntal.cockpit.data.AppEntry
 import dev.kuntal.cockpit.data.AppIndex
 import dev.kuntal.cockpit.ui.components.Ic
@@ -98,6 +99,7 @@ fun AppsScreen(
     }
     val index = remember(apps) { AppIndex.Search(apps) }                      // sorted + keyed once per list, not per keystroke
     val shown = remember(index, query) { index.filter(query) }
+    val locked = rememberTypingLocked()          // above 10 km/h: read-only; the tiles stay tappable (night round M12)
 
     Box(Modifier.fillMaxSize()) {
         // search field: 520 x 56 pill
@@ -108,9 +110,9 @@ fun AppsScreen(
             Box(Modifier.width(6.dp))
             Icon(Ic.Search, 26, p.dim)
             Box(Modifier.weightFill()) {
-                if (query.isEmpty()) Txt("Search apps", 22, 28, p.dim)
+                if (query.isEmpty()) Txt(if (locked) TypingLock.SAY else "Search apps", 22, 28, p.dim, maxLines = 1)
                 BasicTextField(
-                    value = query, onValueChange = { query = AppIndex.clampQuery(it) }, singleLine = true,
+                    value = query, onValueChange = { query = AppIndex.clampQuery(it) }, singleLine = true, readOnly = locked,
                     textStyle = TextStyle(color = p.text, fontSize = 22.sp, fontFamily = CockpitFonts.Sans, fontWeight = FontWeight.Medium),
                     cursorBrush = SolidColor(p.cyan), modifier = Modifier.fillMaxWidth(),
                 )

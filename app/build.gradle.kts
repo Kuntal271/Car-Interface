@@ -13,6 +13,14 @@ val dotEnv: Map<String, String> = rootProject.file(".env").takeIf { it.isFile }?
     .associate { it.substringBefore("=").trim() to it.substringAfter("=").trim().removeSurrounding("\"") }
 fun cloudKey(name: String): String = (System.getenv(name)?.takeIf { it.isNotBlank() } ?: dotEnv[name].orEmpty()).filter { it.isLetterOrDigit() || it in "-_." }
 
+// Night round S20: the build number is the minute of the commit (data/BuildStamp.kt says why), for the demo, Lite and release builds
+// only, so debug and test builds stay cacheable. Without git (a source archive) the minute of the build itself, which also only rises.
+val commitSeconds: Long = providers.exec { commandLine("git", "log", "-1", "--format=%ct"); isIgnoreExitValue = true }
+    .standardOutput.asText.map { it.trim().toLongOrNull() ?: 0L }.getOrElse(0L).takeIf { it > 0 } ?: (System.currentTimeMillis() / 1000)
+val shortCommit: String = providers.exec { commandLine("git", "rev-parse", "--short", "HEAD"); isIgnoreExitValue = true }
+    .standardOutput.asText.map { it.trim() }.getOrElse("").ifEmpty { "local" }
+val buildNo: Int = (commitSeconds / 60).toInt().coerceAtLeast(2)
+
 android {
     namespace = "dev.kuntal.cockpit"
     compileSdk = 35
@@ -24,6 +32,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("boolean", "CAR_DATA", "true")       // false: Cockpit Lite (Settings.carData)
+        buildConfigField("String", "BUILD", "\"\"")             // "<build number> <commit>" in demo, Lite and release (below)
         apiKeyNames.forEach { buildConfigField("String", it, "\"${cloudKey(it)}\"") }
     }
 
@@ -149,6 +158,18 @@ if (providers.gradleProperty("composeReports").isPresent) {
     composeCompiler {
         reportsDestination = layout.buildDirectory.dir("compose_compiler")
         metricsDestination = layout.buildDirectory.dir("compose_compiler")
+    }
+}
+
+androidComponents {
+    onVariants { v ->
+        if (v.buildType == "debug") return@onVariants
+        v.outputs.forEach { o ->
+            o.versionCode.set(buildNo)
+            val base = o.versionName.orNull.orEmpty()
+            o.versionName.set("$base+$buildNo.$shortCommit")
+        }
+        v.buildConfigFields?.put("BUILD", com.android.build.api.variant.BuildConfigField("String", "\"$buildNo $shortCommit\"", "build number and commit"))
     }
 }
 
