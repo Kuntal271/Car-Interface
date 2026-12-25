@@ -165,6 +165,8 @@ class VehicleHub(
     // The trip that ended last, kept in the checkpoint for [CLOSED_KEEP_MS]: the history file is written by its own thread, and a
     // power cut right after the engine went off could leave the trip in neither file.
     private var closed: TripRecord? = null
+    // The trip last closed by standing still, while this process ran: a drive on within minutes is the same drive (night C34)
+    private var stood: TripRecord? = null
     private var closedAtMs = 0L
     // Trip A as last checkpointed, for the adapter it belongs to: a new repository for that adapter goes on from it.
     @Volatile private var tripA: Pair<String, TripState>? = null
@@ -250,7 +252,7 @@ class VehicleHub(
             val carryEnds = carryEnds(s.link, carryJoined)
             val ended = recorder.flush()?.let(::withCarry) ?: carry?.takeIf { carryEnds }
             ended?.let(::save)
-            if (ended != null) { carry = null; carryJoined = false } else expireCarry()
+            if (ended != null) { carry = null; carryJoined = false; stood = null } else expireCarry()
             if (over || ended != null) checkpoint(s)
             session?.stop()
         }
@@ -261,7 +263,7 @@ class VehicleHub(
         expireCarry()
         val done = recorder.accept(smp)
         when {
-            done != null -> { save(withCarry(done)); carry = null; carryJoined = false; checkpoint(s) }
+            done != null -> { save(TripRejoin.after(stood, withCarry(done), trips).also { stood = it }); carry = null; carryJoined = false; checkpoint(s) }
             // the trip so far in the history too, every few minutes (car team): a lost checkpoint file still leaves most of it
             else -> recorder.checkpoint()?.let { trips.add(withCarry(it)) }
         }
@@ -406,3 +408,24 @@ private fun Link.gone() = this == Link.Lost || this == Link.Off
 
 /** A carried part ends with a switch, or with the adapter lost once this process drove on from it ([joined]). */
 private fun carryEnds(link: Link, joined: Boolean) = link == Link.Off || (link == Link.Lost && joined)
+
+/**
+ * A level crossing or a jam: three minutes standing close a trip, and the car drives on. The trip that follows within [GAP_MS] of
+ * one closed by standing still is joined to it under the first one's id, so one drive stays one trip (night C34), unless the first
+ * ended at a saved place (Home, Work: a stop there is the end) or the new part never went faster than [MIN_TOP_KMH]. Joined when the
+ * second is saved, never by holding the trip open: the drive is in the history at every stop, and a power cut keeps what was saved.
+ */
+object TripRejoin {
+    const val GAP_MS = 10 * 60_000L
+    const val MIN_TOP_KMH = DrivingFix.DRIVE_KMH
+
+    /** [next] as saved, or [next] joined to [stood] (the second part's own line taken out of [trips]). */
+    fun after(stood: TripRecord?, next: TripRecord, trips: TripStore): TripRecord {
+        val prev = stood ?: return next
+        val gap = next.startMs - prev.endMs
+        val drovenOn = gap in 0..GAP_MS && next.topKmh > MIN_TOP_KMH
+        if (!drovenOn || prev.ends?.to != null || prev.id == next.id) return next
+        trips.delete(next.id)                         // its few-minute checkpoint line, if one was written
+        return TripJoin.join(prev, next)
+    }
+}
