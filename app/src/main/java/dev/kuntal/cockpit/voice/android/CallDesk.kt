@@ -79,12 +79,18 @@ object CallDesk {
 
     /** Hangs up, or declines a ringing phone. False: Android or the phone did not let Cockpit. */
     @Suppress("DEPRECATION")          // its replacement is only for the phone's own calling app, which Cockpit is not
-    fun end(ctx: Context): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && mayControl(ctx) &&
-        runCatching { ctx.getSystemService(TelecomManager::class.java)?.endCall() == true }.getOrDefault(false)
+    fun end(ctx: Context): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && try {
+        ctx.getSystemService(TelecomManager::class.java)?.endCall() == true
+    } catch (_: SecurityException) {
+        false                                          // the permission was taken back
+    }
 
     @Suppress("DEPRECATION")          // as [end]
-    fun answer(ctx: Context): Boolean = mayControl(ctx) &&
-        runCatching { ctx.getSystemService(TelecomManager::class.java)?.acceptRingingCall() != null }.getOrDefault(false)
+    fun answer(ctx: Context): Boolean = try {
+        ctx.getSystemService(TelecomManager::class.java)?.acceptRingingCall() != null
+    } catch (_: SecurityException) {
+        false
+    }
 
     /**
      * The call's sound already goes somewhere hands-free: the car over Bluetooth, or a headset. Without one the call starts on the

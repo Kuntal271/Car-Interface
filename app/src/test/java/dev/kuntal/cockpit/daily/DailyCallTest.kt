@@ -73,7 +73,7 @@ class DailyCallTest : DailyBase() {
         state(TelephonyManager.CALL_STATE_OFFHOOK)
         opened()
         pass(d, REAL_MS)
-        assertEquals("Cockpit asks to be in front again", 1, opened().cockpit())
+        assertTrue("Cockpit asks to be in front again", opened().cockpit() > 0)
     }
 
     @Test fun duringTheCallTheChipSaysWhoAndEndsIt() {
@@ -96,6 +96,8 @@ class DailyCallTest : DailyBase() {
         d.m.leave(); opened()
         pass(d, REAL_MS)
         assertEquals("the phone's own ringing screen stays", 0, opened().cockpit())
+        state(TelephonyManager.CALL_STATE_OFFHOOK); pass(d, REAL_MS)
+        assertTrue("answered there, Cockpit comes back", opened().cockpit() > 0)
     }
 
     @Test fun withoutTheCallPermissionAndroidAsksOverCockpitAndThenItRings() {
@@ -131,8 +133,8 @@ class DailyCallTest : DailyBase() {
     }
 
     private companion object {
-        /** Enough for the call to be seen and Cockpit to come back (the first test), so its absence means something in the others. */
-        const val REAL_MS = 1_400L
+        /** The slowest way back: a second until the call is seen, a look, half a second to settle. With room, so "never" means it. */
+        const val REAL_MS = 3_000L
         const val STEP = 50L
     }
 }

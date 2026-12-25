@@ -146,6 +146,7 @@ class TaskLauncher(
     internal enum class Outcome { Started, Missing, Refused }
 
     private fun launch(i: Intent, opts: Bundle?): Outcome = try {
+        ComeBack.cancel()                              // whatever opens keeps the screen: 112 in the dialer above all
         starter(Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), opts); OpenedApps.opened(i.`package` ?: i.component?.packageName); Outcome.Started
     } catch (_: ActivityNotFoundException) {
         Outcome.Missing
