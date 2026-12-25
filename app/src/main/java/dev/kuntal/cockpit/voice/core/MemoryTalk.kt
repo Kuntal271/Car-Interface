@@ -78,8 +78,9 @@ object Memory {
     fun find(memos: List<Memo>, query: String?): List<Memo> {
         if (query == null) return memos.sortedByDescending { it.atMs }
         val q = keywords(query)
-        // "the gym code" is not the locker code: one of the words that say what it is about must be shared
-        val telling = (q - ANY_NOTE).ifEmpty { q }
+        // "the gym code" is not the locker code: one of the words that say what it is about must be shared. "The code again" says none
+        val about = q - ASKED_BY - ASKING
+        val telling = (about - ANY_NOTE).ifEmpty { about }.ifEmpty { q }
         return memos.filterNot { own(query) && ofAnother(it.text, q) }.filter { query != MemoryPhrases.PARK || spot(it.text) }
             .map { it to keywords(it.text) }.filter { (_, k) -> telling.any { it in k } }.map { (m, k) -> m to (k intersect q).size }
             .sortedWith(compareByDescending<Pair<Memo, Int>> { it.first.text == query }.thenByDescending { it.second }.thenByDescending { it.first.atMs })
@@ -90,8 +91,11 @@ object Memory {
     fun unsure(note: Memo, query: String): Boolean = (keywords(query) - keywords(note.text) - ASKED_BY).isNotEmpty()
 
     /** Where the car stands ("I parked on level 3", "my parking spot is B12"), not a note about the parking ("the parking pass code is 4521"). */
-    fun spot(text: String): Boolean =
-        PARKED.containsMatchIn(text.lowercase(Locale.US)) || keywords(text).let { k -> PARK_STEM in k && k.none { it in OF_THE_PARKING } }
+    fun spot(text: String): Boolean {
+        val t = text.lowercase(Locale.US)
+        val k = keywords(text)
+        return PARKED.containsMatchIn(t) || PARK_STEM in k && (NUMBERED.containsMatchIn(t) || k.none { it in OF_THE_PARKING })
+    }
 
     private fun own(query: String) = query.substringBefore(' ') in setOf("my", "mera", "meri", "mere")
 
@@ -135,10 +139,18 @@ object Memory {
     private const val PARK_STEM = "park"
     private val PARKED = Regex("\\b(?:parked|park (?:ki|kiya|kari|hai|hui))\\b")
     private val OF_THE_PARKING = setOf("code", "pass", "card", "ticket", "sticker", "fee", "charge", "rent", "permit", "number", "pin", "key")
+    /**
+     * The place by its number, said before anything else of the parking's: "my parking spot number is 45", "parking is on level 3 near the
+     * ticket counter". Not "parking pass for level 3", "the parking level 3 pass" or a phone number.
+     */
+    private val NUMBERED = Regex("^(?!.*\\d{5})(?:(?!\\b(?:code|pass|card|ticket|sticker|fee|charge|rent|permit|pin|key)s?\\b).)*?" +
+        "\\b(?:park(?:ing)?|spot|slot|bay|level|basement|floor|pillar)(?: number)?(?: is| hai)? [a-z]{0,2} ?\\d{1,4}\\b(?! (?:code|pass|card|fee|rent)\\b)")
     /** What many notes are about: no word to tell one from another. */
     private val ANY_NOTE = setOf("code", "number", "password", "pin", "card", "pass")
     /** Of how she is asked, not of the note: "forget the note I told you about the locker". */
-    private val ASKED_BY = setOf("note", "told", "said", "thing", "remember")
+    private val ASKED_BY = setOf("note", "told", "said", "thing", "remember", "again", "gave", "give", "please")
+    /** More of the asking. In "forget the old code" they may tell one note from another, so there she asks first ([unsure]). */
+    private val ASKING = setOf("old", "yesterday", "can", "could", "tell", "know", "ask", "sav")
     private const val MIN_STEM = 3
     private val ENDINGS = listOf("ing", "ed", "s")
     private val STOP = setOf(

@@ -96,6 +96,30 @@ class MegMemoryTest {
         assertEquals(listOf(Effect.Forget(setOf(2L))), (plan("forget the note about the locker", locker) as Outcome.Done).effects)
     }
 
+    /** "Again" and "I told you" are how she is asked, not what the note is about. */
+    @Test fun theCodeAgainIsTheCode() {
+        val locker = ctx.copy(memos = { listOf(Memo(2, now - 22 * 24 * hour, "the locker code is 42")) })
+        for (s in listOf("what's the code again", "what was the code again", "what's that code i told you", "do you remember the code i told you", "what was the code i gave you",
+            "what was the locker code i told you yesterday")) assertTrue(s, (plan(s, locker) as Outcome.Say).says.contains("42"))
+        assertEquals(listOf(Effect.Forget(setOf(2L))), (plan("forget the code i told you", locker) as Outcome.Done).effects)
+        assertTrue("which one is not sure", plan("forget the old code", locker) is Outcome.Ask)
+        assertTrue(plan("what was the gym code i told you", locker) is Outcome.Say && !(plan("what was the gym code i told you", locker) as Outcome.Say).says.contains("42"))
+        assertEquals("the chat gets it too", 1, Memory.find(locker.memos(), "can you tell me the code please").size)
+        val two = listOf(Memo(4, now, "call the bank again"), Memo(2, now - hour, "the locker code is 42"))
+        assertEquals(listOf(2L), Memory.find(two, "code again").map { it.id })
+    }
+
+    @Test fun aParkingSpotSaidByItsNumberIsASpot() {
+        for (n in listOf("my parking spot number is 45", "my parking number is 45", "parking is on level 3 near the ticket counter", "my parking bay is b 12")) {
+            val c = ctx.copy(memos = { listOf(Memo(5, now, n)) })
+            assertEquals(n, "You told me just now: ${Memory.toYou(n, Lang.En)}.", (plan("where did I park", c) as Outcome.Say).says)
+            assertTrue(n, Effect.Forget(setOf(5L)) in (plan("forget where I parked", c) as Outcome.Done).effects)
+            assertEquals(n, listOf(5L), Memory.replaced(c.memos(), "i parked on level 9").map { it.id })
+        }
+        for (n in listOf("the parking pass number is 4521", "the parking spot rent is 2000", "parking pass for level 3 is 4521", "the parking level 3 pass is 4521",
+            "the parking attendant's number is 98450 11111", "parking number is 9845011111")) assertTrue(n, !Memory.spot(n))
+    }
+
     @Test fun aParkingSpotReplacesOnlyAParkingSpot() {
         val pass = Memo(3, now - hour, "the parking pass code is 4521")
         assertEquals(listOf(1L), Memory.replaced(memos + pass, "i parked on level 5").map { it.id })

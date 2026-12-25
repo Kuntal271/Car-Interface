@@ -82,6 +82,17 @@ class ReminderDaysTest {
             "remind me at 6 to renew the pass before 5 january" to "22 18:00 | renew the pass before 5 january",
             "remind me at 7 that rent is due on 5 january" to "22 19:00 | rent is due on 5 january",
             "roz ki dawai 9 baje yaad dilana" to "22 21:00 | roz ki dawai", "remind me at 6 about the 5 january meeting" to "22 18:00 | the 5 january meeting")
+        // the time is plainly said: the date at the end is of the thing to do
+        check("remind me in 20 minutes to book the flight on 5 january" to "22 14:20 | book the flight on 5 january",
+            "remind me 20 minutes from now to book the flight on 5 january" to "22 14:20 | book the flight on 5 january",
+            "remind me tomorrow at 9 to call mom about the wedding on 5 january" to "23 09:00 | call mom about the wedding on 5 january",
+            "remind me tonight at 9 to ask about the party on the 5th" to "22 21:00 | ask about the party on the 5th",
+            "remind me at 6 to book tickets for 5 and 6 january" to "22 18:00 | book tickets for 5 and 6 january")
+        assertEquals("the hour is asked", SaidDay(ReminderDay(1)), cmd("remind me tomorrow to call mom about the wedding on 5 january").day)
+        // beside the time, or with only a day of its own, it still says when; and a repeat is a repeat
+        listOf("remind me tomorrow at 9 on 5 january to pay rent", "remind me on 5 and 6 january at 9 to pay rent", "remind me to pay rent on 5 january").forEach { no(it, false) }
+        listOf("remind me tomorrow at 9 to take medicine every day", "paani har 2 ghante mein yaad dilana", "har 2 ghante ke baad paani yaad dilana",
+            "remind me to drink water every 2 hours").forEach { no(it, true) }
         val q = Question.ReminderWhen("pay rent")
         listOf("every day at 9", "5 january").forEach { assertEquals(it, q, (Planner.answer(q, it, ctx()) as Outcome.Ask).question) }
     }

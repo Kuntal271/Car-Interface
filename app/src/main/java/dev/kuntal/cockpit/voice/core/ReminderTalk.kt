@@ -192,7 +192,7 @@ object ReminderWords {
     private val DUR = Regex("(?:$N $HRS(?: and)?(?: $N $MIN)?|$N $MIN|half an hour|an hour and a half|$N and a half $HRS|an hour|a minute|" +
         "a quarter of an hour|quarter of an hour|aadha ghanta|aadhe ghante|sava ghanta|sava ghante|dedh ghanta|dedh ghante|dhai ghante|" +
         "paune $N ghante|ek ghanta|ek ghante)")
-    private val IN = listOf(Regex("\\b(?:in|after) ($DUR)\\b"), Regex("\\b($DUR) (?:ke baad|baad|mein|me)\\b"))
+    private val IN = listOf(Regex("\\b(?:in|after) ($DUR)\\b"), Regex("(?<!\\bhar )\\b($DUR) (?:ke baad|baad|mein|me)\\b"))
     /** Said of the thing to do as often as of the reminder ("walk for 20 minutes"): the time only when no other is said. */
     private val MAYBE_IN = listOf(Regex("\\bfor ($DUR)\\b"), Regex("\\b($DUR) (?:later|from now)\\b"))
     private const val AMPM = "(?: ?(am|pm|a m|p m|o clock))"
@@ -229,19 +229,21 @@ object ReminderWords {
 
     /** The time said in [rest], with its day wherever it stands, and what is left. */
     fun split(rest: String): Heard {
-        (ReminderBeyond.of(rest)?.let { Heard(it, "") } ?: length(rest, IN))?.let { return it }
+        (ReminderBeyond.first(rest) ?: length(rest, IN))?.let { return it }
         val m = AT_EN.find(rest) ?: AT_HI.find(rest)
         val clock = m?.let { if (it.value.endsWith("baje")) hindi(it.groupValues) else english(it.groupValues) }
-        if (m == null || clock == null) {
+        val heard = if (m == null || clock == null) {
             val t = ReminderDays.alone(rest)
             val day = t.said.takeIf { it != SaidDay() }
-            return (if (day == null) length(rest, MAYBE_IN) else null) ?: Heard(null, "${t.before} ${t.after}", day)
+            (if (day == null) length(rest, MAYBE_IN) else null) ?: Heard(null, "${t.before} ${t.after}", day)
+        } else {
+            val before = rest.substring(0, m.range.first)
+            val after = rest.substring(m.range.last + 1)
+            ReminderBeyond.beside(before, after) ?: ReminderDays.around(before, after).let { t ->
+                Heard(ReminderDays.at(clock.hour, clock.minute, clock.pm, t.said), "${t.before} ${t.after}")
+            }
         }
-        val before = rest.substring(0, m.range.first)
-        val after = rest.substring(m.range.last + 1)
-        return ReminderBeyond.beside(before, after)?.let { Heard(it, "") } ?: ReminderDays.around(before, after).let { t ->
-            Heard(ReminderDays.at(clock.hour, clock.minute, clock.pm, t.said), "${t.before} ${t.after}")
-        }
+        return ReminderBeyond.last(rest, heard) ?: heard
     }
 
     private fun length(rest: String, by: List<Regex>): Heard? = by.firstNotNullOfOrNull { rx ->
