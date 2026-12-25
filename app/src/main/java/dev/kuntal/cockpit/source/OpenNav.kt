@@ -43,6 +43,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import dev.kuntal.cockpit.data.SaveWait
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlin.math.roundToInt
 
 /**
@@ -462,7 +463,11 @@ private class PlaceFinder(
                 is Fetched.Ok -> PlaceSearch(q, results = r.value, failed = if (r.value.isEmpty()) NetFail.NotFound else null)
                 is Fetched.Failed -> PlaceSearch(q, failed = r.why)
             }
-            if (drive) done((r as? Fetched.Ok)?.value?.let { clearAnswer(q, it) ?: it.firstOrNull() })
+            if (!drive) return@launch
+            // Never before the call that asked has returned: a search that failed at once handed the trip to Google Maps, and then our
+            // own map was shown over it.
+            yield()
+            done((r as? Fetched.Ok)?.value?.let { clearAnswer(q, it) ?: it.firstOrNull() })
         }
     }
 

@@ -310,8 +310,11 @@ class DailyShellTest {
         val looks = mutableMapOf<String, List<Int>>()
         for (name in listOf("Midnight", "Daylight", "Ford")) {
             revealTheme(r, name)
+            val before = colours(r)
             r.tapText(name)
             assertEquals("Settings stored $name", name, store.flow.value.theme.id)
+            // on a loaded machine the frame in the new colours came after the look at them, and the old ones were compared with Home's
+            r.waitFor(LOOP_REAL_MS) { colours(r).let { it[0] != before[0] && it[2] != before[2] } }
             val look = colours(r)
             looks[name] = look
             // the shell redraws in the theme at once, and Home too

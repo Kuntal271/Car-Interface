@@ -95,6 +95,10 @@ internal object ConfirmWords {
         }
     }
 
+    /** Neither a yes nor a no, but what the driver wants instead: the kind of help offered by its own words, another place or person. */
+    fun instead(c: Question.Confirm, text: String, ctx: PlanContext): Outcome? =
+        RoadHelpPlan.answer(c.then, text, ctx) ?: Instead.of(c.then, text, ctx)?.let { Planner.plan(it, ctx) }
+
     /** Neither yes nor no nor a command: a no with talk after it leaves it be, anything else is asked again. */
     fun neither(c: Question.Confirm, text: String, lang: Lang): Outcome {
         val r = Replies(lang)
