@@ -93,6 +93,14 @@ class TripTalkTest {
         assertEquals("You're about there.", ask("how long left", door))
     }
 
+    /** Off the route on the cockpit's own map: no old turn, and no word of Google Maps. */
+    @Test fun ourOwnMapFindingANewRoute() {
+        val own = MapsSight.Live(NavGuide("Rerouting", null, "12 min · 4.5 km"), own = true)
+        assertEquals("No turn right now, I'm finding a new route.", ask("what's my next turn", own))
+        assertEquals("Abhi koi turn nahi, naya route dhoondh rahi hoon.", ask("kidhar jaana hai", own))
+        assertEquals("The cockpit's map is navigating: next, no turn yet, a new route is being worked out; 12 min, 4.5 km left.", TripFacts.line(own))
+    }
+
     @Test fun howMuchIsLeftIsTheTripWhileAMapGuidesElseTheSong() {
         val song = dev.kuntal.cockpit.voice.core.PlayingFacts(
             dev.kuntal.cockpit.voice.core.PlayerStatus.Known, "Tum Hi Ho", "Arijit Singh", "YouTube Music", true, 60, 262,

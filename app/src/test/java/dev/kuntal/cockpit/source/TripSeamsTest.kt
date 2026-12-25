@@ -13,6 +13,7 @@ import dev.kuntal.cockpit.data.LatLon
 import dev.kuntal.cockpit.data.NavPrompts
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Route
+import dev.kuntal.cockpit.data.RouteProgress
 import dev.kuntal.cockpit.data.Stop
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -141,6 +142,20 @@ class TripSeamsTest {
         assertTrue(n.state.value is NavState.Guiding)
         fixes.value = there
         assertTrue(got.single().changed)
+    }
+
+    @Test fun offTheRouteTheOldTurnIsNotToldAsTheNext() = runTest {
+        val n = nav()
+        fixes.value = start
+        n.go(to)
+        val g = n.state.value as NavState.Guiding
+        val p = requireNotNull(RouteProgress.of(g.route, start.at))
+        val on = guideOf(g.copy(progress = p.copy(offM = 5.0), offline = true))!!
+        assertFalse("no signal alone is no matter", on.rerouting)
+        for (lost in listOf(g.copy(rerouting = true), g.copy(offline = true, progress = p.copy(offM = 90.0)))) {
+            val told = guideOf(lost)!!
+            assertTrue("$told", told.rerouting && told.distance == null && told.eta != null)
+        }
     }
 
     @Test fun theTimeShownAndSaidGoThroughTheNavigatorsArrivalTime() = runTest {

@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.voice.core
 
 import dev.kuntal.cockpit.voice.core.speech.HinglishScript
+import java.text.Normalizer
 
 /**
  * Which stop "remove the coffee stop" means (qa-voice 72, 79 to 89), and the places driven to forgotten by voice (76): planned here,
@@ -38,11 +39,13 @@ class StopPick(private val lang: Lang) {
     /** The answer to "Which one?": its place among those asked about, or words of its name. */
     fun answer(q: Question.PickStop, a: MegCommand?, text: String, nav: NavSession?): Outcome? {
         nav ?: return Outcome.Say(r.noTrip())
-        val i = (a as? MegCommand.Pick)?.index?.let { q.stops.getOrNull(it)?.first }
-            ?: Answers.choice(q.stops.size, text) { hits(it, q.stops.map { s -> s.second }).singleOrNull() }?.let { q.stops[it].first }
-            ?: q.stops.filter { (_, name) -> hits(LocalGrammar.normalize(text), listOf(name)).isNotEmpty() }.singleOrNull()?.first
+        val (at, name) = (a as? MegCommand.Pick)?.index?.let { q.stops.getOrNull(it) }
+            ?: Answers.choice(q.stops.size, text) { hits(it, q.stops.map { s -> s.second }).singleOrNull() }?.let { q.stops[it] }
+            ?: q.stops.filter { (_, name) -> hits(LocalGrammar.normalize(text), listOf(name)).isNotEmpty() }.singleOrNull()
             ?: return null
-        return if (i in nav.stops.indices) off(nav, i) else Outcome.Say(fewer(nav.stops))
+        // a stop reached while she asked moves the rest up: the one named goes, not the one now in its place
+        val i = if (nav.stops.getOrNull(at) == name) at else nav.stops.indexOf(name)
+        return if (i >= 0) off(nav, i) else Outcome.Say(t("$name is no longer on the route.", "$name ab route pe nahi hai."))
     }
 
     private fun off(nav: NavSession, i: Int): Outcome = Outcome.Done(
@@ -76,8 +79,8 @@ class StopPick(private val lang: Lang) {
         private val KINDS = mapOf(
             "petrol" to listOf("petrol", "fuel", "hp", "indian oil", "iocl", "bharat petroleum", "bpcl", "shell", "reliance", "nayara", "essar", "pump"),
             "pump" to listOf("petrol", "fuel", "hp", "indian oil", "iocl", "bharat petroleum", "bpcl", "shell", "pump"),
-            "coffee" to listOf("coffee", "cafe", "café", "starbucks", "ccd", "barista"),
-            "cafe" to listOf("coffee", "cafe", "café", "starbucks", "ccd"),
+            "coffee" to listOf("coffee", "cafe", "starbucks", "ccd", "barista"),
+            "cafe" to listOf("coffee", "cafe", "starbucks", "ccd"),
             "atm" to listOf("atm", "bank"),
             "medical" to listOf("medical", "pharmacy", "chemist", "apollo", "medplus"),
             "pharmacy" to listOf("medical", "pharmacy", "chemist", "apollo", "medplus"),
@@ -85,8 +88,11 @@ class StopPick(private val lang: Lang) {
         private val FILLER = WordRule.words("the a an my wala wali waala vala waali stop wahan waha one ka ki ke in at near from wo woh vo")
         private val NON_WORD = Regex("[^a-z0-9]+")
 
-        /** A stop's name in plain lower-case Latin words: Hindi letters as she reads them out. */
-        private fun words(name: String): List<String> = HinglishScript.toLatin(name).lowercase().split(NON_WORD).filter { it.isNotEmpty() }
+        private val ACCENTS = Regex("\\p{Mn}+")
+
+        /** A stop's name in plain lower-case Latin words: Hindi letters as she reads them out, then "Café" as "cafe". */
+        private fun words(name: String): List<String> =
+            Normalizer.normalize(HinglishScript.toLatin(name), Normalizer.Form.NFD).replace(ACCENTS, "").lowercase().split(NON_WORD).filter { it.isNotEmpty() }
 
         /**
          * The stops [said] names. A name said whole wins; else every word said must be a whole word of the name, or of its kind. "Coffee
