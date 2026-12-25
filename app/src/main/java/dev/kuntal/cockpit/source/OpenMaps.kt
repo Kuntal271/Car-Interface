@@ -40,6 +40,7 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
         if (on) gps.hold(NAV) else gps.release(NAV)
     }, lastKnown = gps::lastKnown, routeFile = java.io.File(app.filesDir, "nav-route.json"),
         hereGps = { on -> if (on) gps.hold(HERE) else gps.release(HERE) },
+        networkBack = NetworkBack.of(app),
         precise = { app.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED })
     val surface = MapLibreSurface(app).also { it.warm() }
 
