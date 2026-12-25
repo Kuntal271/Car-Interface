@@ -131,6 +131,11 @@ class MediaChipsTest {
         assertFalse(t.any { "cannot see" in it })
     }
 
+    @Test fun beforeTheFirstSearchTheCardOffersSomethingToStartWith() {
+        val t = host(keysOnly, radio = null)
+        assertTrue(t.toString(), "Something to start with" in t && "Road trip songs" in t && "Play again" !in t)
+    }
+
     @Test fun nothingPlayingOffersTheLastSongsToPlayAgainFourAtMost() {
         listOf("Tum Hi Ho", "Raabta", "Kesariya", "Agar Tum Saath Ho", "Channa Mereya").forEach(history::add)
         val t = host(keysOnly, radio = null)

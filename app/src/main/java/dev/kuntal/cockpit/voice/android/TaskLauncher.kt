@@ -51,7 +51,7 @@ class TaskLauncher(
     fun openUrl(url: String, pkg: String?, fallback: String?): Handoff {
         if (!canStartUi()) return Handoff.Blocked
         if (pkg != null && start(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg))) return Handoff.Done
-        if (fallback != null && start(Intent(Intent.ACTION_VIEW, Uri.parse(fallback)))) return Handoff.Done
+        if (fallback != null && elsewhere(ctx, fallback)?.let(::start) == true) return Handoff.Done
         return if (start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))) Handoff.Done else Handoff.NoApp
     }
 
@@ -254,4 +254,13 @@ object UiStarts {
             ctx.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true ||
             Settings.canDrawOverlays(ctx)
     }.getOrDefault(true)
+}
+
+/** [uri] in another app, or null when only Cockpit takes it: it opens geo: links itself (LocationShareActivity) and would answer its own. */
+private fun elsewhere(ctx: Context, uri: String): Intent? {
+    val i = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+    val pm = ctx.packageManager
+    val chosen = pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+    val others = pm.queryIntentActivities(i, PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo.packageName }.filter { it != ctx.packageName }
+    return (chosen?.takeIf { it in others } ?: others.firstOrNull())?.let(i::setPackage)
 }

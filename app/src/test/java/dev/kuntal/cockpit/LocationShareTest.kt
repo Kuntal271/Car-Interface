@@ -61,4 +61,26 @@ class LocationShareTest {
         assertEquals("12.97190, 77.64120", placeLine(LatLon(12.9719, 77.6412), null))
         assertTrue(placeLine(LatLon(12.9719, 77.6412), LatLon(12.9756, 77.6066)).endsWith("away · 12.97190, 77.64120"))
     }
+
+    /** "Find parking nearby" with no Google Maps: Cockpit must not answer its own geo: link with "No place to show in that". */
+    @Test fun megsOwnMapSearchGoesToAnotherMapAppNeverBackToCockpit() {
+        val meg = dev.kuntal.cockpit.voice.android.TaskLauncher(app)
+        fun last() = generateSequence { shadowOf(app).nextStartedActivity }.last()
+        shadowOf(app).checkActivities(true)
+        val geo = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=parking"))
+        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.example/parking"))
+        fun handler(pkg: String) = android.content.pm.ResolveInfo().apply {
+            activityInfo = android.content.pm.ActivityInfo().apply {
+                packageName = pkg; name = "$pkg.Map"; exported = true
+                applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = pkg }
+            }
+        }
+        @Suppress("DEPRECATION") shadowOf(app.packageManager).addResolveInfoForIntent(web, handler("org.browser"))
+        meg.openUrl(web.dataString!!, "com.google.android.apps.maps", geo.dataString)
+        assertEquals("the browser, not Cockpit", "https", last().data?.scheme)
+        @Suppress("DEPRECATION") shadowOf(app.packageManager).addResolveInfoForIntent(geo, handler("org.othermaps"))
+        shadowOf(app).checkActivities(false)
+        meg.openUrl(web.dataString!!, null, geo.dataString)
+        assertEquals("org.othermaps", last().`package`)
+    }
 }

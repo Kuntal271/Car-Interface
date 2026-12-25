@@ -342,10 +342,10 @@ internal fun eqChipLabel(preset: String?, demo: Boolean): String = if (demo && p
 
 /**
  * The recent searches under a [title] from [top]: a tap plays one, its cross takes it off the list for good (kept across restarts).
- * The search box and, with nothing playing, the Controls tab share it (night M7).
+ * The search box and, with nothing playing, the Controls tab share it (night M7). Without [onRemove] there is no cross.
  */
 @Composable
-private fun RecentRows(title: String, recent: List<String>, top: Int, max: Int, onPlay: (String) -> Unit, onRemove: (String) -> Unit) {
+private fun RecentRows(title: String, recent: List<String>, top: Int, max: Int, onPlay: (String) -> Unit, onRemove: ((String) -> Unit)?) {
     val p = LocalPalette.current
     val rows = recent.take(max)
     Box(Modifier.fillMaxSize()) {      // one node: placed absolutely on the canvas
@@ -356,7 +356,7 @@ private fun RecentRows(title: String, recent: List<String>, top: Int, max: Int, 
                     Icon(Ic.Play, 22, p.sky, Modifier.at(12, 21))
                     Txt(q, 22, 26, p.text, Modifier.at(54, 19).width(300.dp), weight = FontWeight.SemiBold)
                 }
-                Box(Modifier.at(362, 0).size(64.dp, 64.dp).tap { onRemove(q) }, contentAlignment = Alignment.Center) {
+                if (onRemove != null) Box(Modifier.at(362, 0).size(64.dp, 64.dp).tap { onRemove(q) }, contentAlignment = Alignment.Center) {
                     Icon(Ic.Close, 20, p.dim)
                 }
                 if (i < rows.size - 1) Box(Modifier.at(0, 63).size(426.dp, 1.dp).background(p.hairSoft))
@@ -392,7 +392,8 @@ private fun KeyControls(media: MediaSource, volume: SystemVolume?, history: Rece
         // what was searched or asked of Meg before, four at most (4 x 64 ends at 740, inside the card)
         history?.let { h ->
             val recent by h.items.collectAsStateWithLifecycle()
-            RecentRows("Play again", recent, 420, 4, onPlay, h::remove)
+            if (recent.isEmpty()) RecentRows("Something to start with", RecentSearches.STARTERS, 420, 4, onPlay, null)
+            else RecentRows("Play again", recent, 420, 4, onPlay, h::remove)
         }
     }
 }

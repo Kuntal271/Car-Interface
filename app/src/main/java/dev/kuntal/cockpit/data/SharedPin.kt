@@ -29,7 +29,7 @@ object SharedPin {
     private fun geo(t: String): Read.Pin? {
         val q = t.substringAfter("?", "").split('&').firstOrNull { it.startsWith("q=", true) }?.substring(2)?.let(::decode)
         q?.let { COORDS.find(it) }?.let { m -> place(m)?.let { return Read.Pin(it, clean(NAME.find(q)?.groupValues?.get(1))) } }
-        return COORDS.find(t.removePrefix("geo:").substringBefore('?').substringBefore(';'))?.let(::place)?.let { Read.Pin(it, null) }
+        return COORDS.find(t.drop(GEO).substringBefore('?').substringBefore(';'))?.let(::place)?.let { Read.Pin(it, null) }
     }
 
     /** A Google Maps link (q=, ll=, query=, daddr=, @lat,lon) or plain "12.97, 77.59" in a message. */
@@ -53,6 +53,7 @@ object SharedPin {
         ?.filter { !it.isISOControl() && Character.getType(it) != Character.FORMAT.toInt() }
         ?.replace(SPACES, " ")?.trim()?.take(MAX_NAME)?.takeIf { it.isNotEmpty() }
 
+    private const val GEO = 4                   // "geo:", in any case
     private const val NUM = """(-?\d{1,3}\.\d+)"""
     private val COORDS = Regex("""^\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)""")
     private val LINKED = Regex("""[?&](?:q|ll|query|daddr|destination|center)=$NUM(?:,|%2C)\s*$NUM""", RegexOption.IGNORE_CASE)
