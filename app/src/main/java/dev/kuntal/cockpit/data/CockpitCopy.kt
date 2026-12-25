@@ -1,5 +1,8 @@
 package dev.kuntal.cockpit.data
 
+import dev.kuntal.cockpit.voice.core.CloudVoices
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.security.MessageDigest
 
 /**
@@ -15,6 +18,8 @@ object CopyFormat {
     private const val SECTION = "== "
     private const val END = "== end "
     private const val ESC = '\\'
+    private const val CHUNK = 64 * 1024
+    private val HEAD = "$MAGIC ".toByteArray(Charsets.UTF_8)
 
     /** Why a file was not taken. Nothing in the app changes for any of these. */
     enum class Why { TooBig, Foreign, Newer, Cut }
@@ -35,6 +40,27 @@ object CopyFormat {
             }
         }
         return body + END + sha(body) + "\n"
+    }
+
+    /**
+     * Reads a file from [input], whose length nobody may know: its first bytes decide whether it is a copy at all (a film tapped by
+     * mistake is refused without being loaded), and no more than [max] bytes are ever taken in.
+     */
+    fun read(input: InputStream, max: Long = MAX_BYTES): Read {
+        val chunk = ByteArray(CHUNK)
+        val all = ByteArrayOutputStream()
+        while (all.size() < HEAD.size) {
+            val n = input.read(chunk, 0, HEAD.size - all.size())
+            if (n < 0) break
+            all.write(chunk, 0, n)
+        }
+        if (!all.toByteArray().contentEquals(HEAD)) return Read.Bad(Why.Foreign)
+        while (all.size() <= max) {
+            val n = input.read(chunk)
+            if (n < 0) break
+            all.write(chunk, 0, n)
+        }
+        return read(all.size().toLong().takeIf { it <= max } ?: Long.MAX_VALUE) { all.toString("UTF-8") }
     }
 
     /** Reads a whole file ([size] in bytes, known before reading so a huge one is never loaded). */
@@ -119,9 +145,11 @@ object CopyMerge {
         return incoming.filter { key(it) !in keys }.distinctBy(::key)
     }
 
-    fun navs(have: List<NavStart>, incoming: List<NavStart>): List<NavStart> {
+    /** The navigations this app has not got, newest first, at most the room left in a log of [cap]. */
+    fun navs(have: List<NavStart>, incoming: List<NavStart>, cap: Int = Int.MAX_VALUE): List<NavStart> {
         val keys = have.mapTo(HashSet()) { it.atMs to it.destination }
         return incoming.filter { (it.atMs to it.destination) !in keys }.distinctBy { it.atMs to it.destination }
+            .sortedByDescending { it.atMs }.take(room(have.size, cap))
     }
 
     /** Recent places: this app's first, then the copy's it has not got, at most [cap]. */
@@ -132,18 +160,38 @@ object CopyMerge {
      * readings come from (simulator, demo data or the car's adapter, and its address), the recording switch, whether it reads the car
      * at all ([Settings.carData]) and whether its first-run blocked list was made. A copy from the phone's demo or Lite must never put
      * the head unit on the simulator. The blocked apps of screen control are joined, never replaced: an app either side kept Meg out
-     * of stays out, and ears kept on the phone stay there.
+     * of stays out, and ears kept on the phone stay there. What a save wrote only as the default of its time is nobody's choice in a
+     * copy either ([nobodysChoice]).
      */
     fun settings(mine: Settings, incoming: Map<String, String>): Settings {
         val own = mine.toMap()
         // a copy from before the ears were a choice says "Phone" for everyone: it must not change what is chosen here. "Best" is what every
         // install starts with, so in a copy it is nobody's choice: it never puts the ears of a driver who chose the phone's online.
-        val old = (incoming["schema"]?.trim()?.toIntOrNull() ?: 0) < Settings.HEARING_CHOSEN
-        val keepsEars = old || mine.hearing == Hearing.Phone
-        val taken = incoming - KEPT_KEYS - "schema" - (if (keepsEars) setOf("hearing") else emptySet())
+        val schema = incoming["schema"]?.trim()?.toIntOrNull() ?: 0
+        val keepsEars = schema < Settings.HEARING_CHOSEN || mine.hearing == Hearing.Phone
+        val taken = (incoming - KEPT_KEYS - "schema" - nobodysChoice(incoming, schema) - (if (keepsEars) setOf("hearing") else emptySet()))
+            .mapValues { (k, v) -> if (k == "homeLinks") ownCalls(mine.home, v) else v }
         val merged = Settings.fromMap(own + taken, mine.carData)
         return merged.copy(carData = mine.carData, screenBlocked = mine.screenBlocked + merged.screenBlocked).sanitized()
     }
+
+    /**
+     * The voice and look in a copy of version [schema] that nobody picked: the default of the time, which every save wrote (on this
+     * unit's own file [Settings.fromMap] knows them by the version, which a merge has lost), and a voice this build has not got.
+     */
+    private fun nobodysChoice(copy: Map<String, String>, schema: Int): Set<String> = buildSet {
+        val voice = copy["voice"]
+        val known = voice == CloudVoices.PHONE || voice?.let(CloudVoices::of) != null
+        if (!known || (voice == CloudVoices.OLD_DEFAULT && schema < Settings.VOICE_CHOSEN)) add("voice")
+        if (schema < Settings.LOOK_CHOSEN && copy["theme"]?.trim() == ThemeId.Ford.id) add("theme")
+    }
+
+    /**
+     * The copy's Home shortcuts, but where it has a "Call ..." this unit keeps what it shows there: a contact's id is another person, or
+     * nobody, on another unit, and one tap would ring them. (A shortcut then shown twice gets a free default, [HomeLayout.parse].)
+     */
+    private fun ownCalls(mine: HomeLayout, links: String): String = links.split(',')
+        .mapIndexed { i, id -> if (id.trim().startsWith(HomeLayout.CALL)) mine.links.getOrNull(i).orEmpty() else id }.joinToString(",")
 
     /** The stored settings that stay with this install: its source, demo data, the adapter, recording, the first-run seed. */
     val KEPT_KEYS = setOf("source", "lastObd", "tcpHost", "tcpPort", "bt", "btName", "record", "demoData", "screenSeeded")
@@ -151,8 +199,10 @@ object CopyMerge {
     private const val MINUTE_MS = 60_000L
 }
 
-/** What a copy holds, for "84 trips, 12 fill-ups, 6 notes" before it is brought in. */
-data class CopyCounts(val trips: Int, val fills: Int, val service: Int, val notes: Int, val navs: Int, val places: Int) {
+/** What a copy holds, for "84 trips, 12 fill-ups, 6 notes" before it is brought in. [onDisk]: once in, all of it is in the files. */
+data class CopyCounts(
+    val trips: Int, val fills: Int, val service: Int, val notes: Int, val navs: Int, val places: Int, val onDisk: Boolean = true,
+) {
     fun said(): String = listOf(trips to "trip", fills to "fill-up", service to "service record", notes to "note", navs to "navigation",
         places to "place").filter { it.first > 0 }.joinToString(", ") { (n, w) -> "$n $w" + if (n == 1) "" else "s" }
         .ifEmpty { "nothing but the settings" }

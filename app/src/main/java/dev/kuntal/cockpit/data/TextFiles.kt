@@ -3,6 +3,10 @@ package dev.kuntal.cockpit.data
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /*
  * The small line-per-record files (trips, fuel, service). A disk that is full, read-only or has a directory where the file should be
@@ -30,6 +34,16 @@ internal object TextFiles {
             tmp.delete()                // a failed write (a directory where the file should be, say) left a stray .tmp next to it
             false
         }
+    }
+
+    /** Waits, at most [ms], until everything handed to [writer] so far has been written; false when it was not. Never on the main thread. */
+    fun settled(writer: ExecutorService, ms: Long): Boolean = try {
+        writer.submit {}.get(ms, TimeUnit.MILLISECONDS)
+        true
+    } catch (_: TimeoutException) {
+        false
+    } catch (_: RejectedExecutionException) {
+        false
     }
 
     /** Tab-separated cells, each without the spaces and the "\r" a Windows editor or a copy leaves (the last cell's number was lost). */

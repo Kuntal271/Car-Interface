@@ -65,11 +65,24 @@ class FileFuelLog(
     }
     override fun delete(id: Long) = change { l -> l.filter { it.id != id } }
 
+    /** A copy's fill-ups ([CopyMerge.fuel]) in one write; returns how many are new here. */
+    fun addAll(incoming: List<FuelFill>): Int {
+        var added = 0
+        change { l ->
+            val new = CopyMerge.fuel(l, incoming, MAX_FILLS).also { added = it.size }
+            if (new.isEmpty()) l else (l + new).sortedByDescending { it.atMs }
+        }
+        return added
+    }
+
     // One fill per id, the last line winning: a duplicated line counted its litres twice in the mileage.
     private fun load() = TextFiles.lines(file).mapNotNull(::decode).associateBy { it.id }.values.sortedByDescending { it.atMs }
 
     private fun change(edit: (List<FuelFill>) -> List<FuelFill>) {
-        val next = synchronized(lock) { edit(all()).also { cache = it } }
+        val next = synchronized(lock) {
+            val was = all()
+            edit(was).takeIf { it !== was }?.also { cache = it } ?: return         // nothing new: no write
+        }
         StoreChanges.bump()
         writer.execute { synchronized(file) { TextFiles.write(file, next.joinToString("") { encode(it) + "\n" }) } }
     }

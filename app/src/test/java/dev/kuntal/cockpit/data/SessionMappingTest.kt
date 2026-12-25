@@ -41,6 +41,21 @@ class SessionMappingTest {
         assertEquals(30, live.positionSec); assertEquals(0.0, live.progress, 0.0)
     }
 
+    /** The position moves every second: the queue's rows are cleaned when they change, not each time. */
+    @Test fun theQueuesRowsAreMadeOnceUntilTheyChange() {
+        val whole = (0 until 120).map { "Song\n$it" to "Artist $it" }
+        fun at(pos: Long, start: Int, q: List<Pair<String, String>> = whole) =
+            SessionMapping.toState(snap.copy(positionMs = pos, queue = q.subList(start, start + 50), queueStart = start, activeQueueIndex = 3))!!
+        val a = at(1_000, 10)
+        val b = at(2_000, 10)
+        assertEquals(1 to 2, a.positionSec to b.positionSec)
+        assertTrue("the same rows", a.queue === b.queue)
+        assertEquals("Song 10", b.queue[0].title)
+        assertEquals("another window", "Song 11", at(2_000, 11).queue[0].title)
+        assertEquals("another queue", "New", at(2_000, 10, whole.map { "New" to "x" }).queue[0].title)
+        assertEquals("the current track in its place", "Nightcall", at(2_000, 10).queue[3].title)
+    }
+
     @Test fun kindFromThePlayersPackage() {
         assertEquals(MediaKind.Bluetooth, SessionMapping.kindOf("com.android.bluetooth"))
         assertEquals(MediaKind.Radio, SessionMapping.kindOf("com.vendor.radio"))

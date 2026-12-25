@@ -432,7 +432,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // first. What she would say when it cannot go through (no SIM, blocked behind another app, no phone app) shows as a notice.
     fun callContact(id: Long) = io.launch {
         val allowed = dev.kuntal.cockpit.voice.android.ContactsReader.granted(ctx)
-        val who = if (!allowed) null else withContext(Dispatchers.IO) { dev.kuntal.cockpit.voice.android.ContactsReader.read(ctx) }.firstOrNull { it.id == id }
+        val who = withContext(Dispatchers.IO) { HomeContacts.find(ctx, id) }
         val number = who?.numbers?.let { n -> n.firstOrNull { it.type == dev.kuntal.cockpit.voice.core.NumberType.Mobile } ?: n.firstOrNull() }
         if (who == null || number == null) {
             notice = if (allowed) "That contact isn't on this unit any more" else "Allow Contacts for Cockpit to call from Home"

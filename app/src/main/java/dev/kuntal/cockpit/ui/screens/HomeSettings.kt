@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.kuntal.cockpit.HomeContacts
 import dev.kuntal.cockpit.data.AppEntry
 import dev.kuntal.cockpit.data.HomeLayout
 import dev.kuntal.cockpit.data.HomeLink
@@ -49,6 +50,9 @@ private enum class SlotKind(val title: String) { Tile("Big tile"), Link("Shortcu
 
 private data class Slot(val kind: SlotKind, val index: Int)
 
+/** The phone book to choose from (id and name), and who the shortcuts shown now mean ([HomeContacts]: the id alone may be out of date). */
+private class People(val all: List<Pair<Long, String>>, val shown: Map<Long, String>)
+
 /** One choice in the chooser: its stored id and the words on its pill. */
 private data class Choice(val id: String, val label: String)
 
@@ -64,9 +68,10 @@ internal fun HomePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val read by produceState(InstalledApps.lastQuery.ifEmpty { null }) { value = withContext(InstalledApps.iconDispatcher) { InstalledApps.query(ctx) } }
     val apps = read.orEmpty()
     // the phone book of this unit, for "Call ..." shortcuts: names and ids only, read off main; empty without the contacts permission
-    val people by produceState<List<Pair<Long, String>>?>(null) {
+    val people by produceState<People?>(null, s.home.links) {
         value = withContext(InstalledApps.iconDispatcher) {
-            if (!ContactsReader.granted(ctx)) emptyList() else ContactsReader.read(ctx).mapNotNull { c -> c.id?.let { it to c.name } }
+            val all = if (!ContactsReader.granted(ctx)) emptyList() else ContactsReader.read(ctx).mapNotNull { c -> c.id?.let { it to c.name } }
+            People(all, HomeContacts.names(ctx, s.home.links))
         }
     }
     var editing by remember { mutableStateOf<Slot?>(null) }
@@ -94,7 +99,7 @@ internal fun HomePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         SettingToggle(X, 666 - up, "Carry on with the music at the start", s.carryOnMusic, { set { it.copy(carryOnMusic = !it.carryOnMusic) } },
             help = "Plays what was playing when you last stopped", last = true)
         editing?.let { slot ->
-            Chooser(slot, choices(slot.kind, apps, s.carData, people.orEmpty()), current(home, slot), onClose = { editing = null }) { id ->
+            Chooser(slot, choices(slot.kind, apps, s.carData, people?.all.orEmpty()), current(home, slot), onClose = { editing = null }) { id ->
                 set { it.copy(home = pick(it.home, slot, id)) }
                 editing = null
             }
@@ -126,10 +131,11 @@ private fun choices(kind: SlotKind, apps: List<AppEntry>, car: Boolean, people: 
 }
 
 /** A "Call ..." shortcut's words: the contact's name, or "Missing" once the phone book was read and the contact is gone. */
-private fun callLabel(id: String, people: List<Pair<Long, String>>?): String? {
+private fun callLabel(id: String, people: People?): String? {
     val contact = HomeLayout.callId(id) ?: return null
     if (people == null) return "Loading\u2026"
-    return people.firstOrNull { it.first == contact }?.let { "Call ${it.second}" } ?: MISSING
+    val name = people.shown[contact] ?: people.all.firstOrNull { it.first == contact }?.second
+    return name?.let { "Call $it" } ?: MISSING
 }
 
 private const val MISSING = "Missing"

@@ -95,7 +95,7 @@ fun MediaRoute(
     val st = (media?.state ?: none).collectAsStateWithLifecycle()
     // only "is there a player" matters here: a position tick must not recompose this branch (MediaScreen reads its own leaves)
     val empty by remember { derivedStateOf { st.value == null } }
-    val needsAccess by (media?.accessNeeded ?: noAccess).collectAsStateWithLifecycle()
+    val needsAccess by (media?.accessNeeded ?: alwaysFalse).collectAsStateWithLifecycle()
     // the last searches live here, above every card that shows the search box: a search switches to Up next (or a player
     // appears on the waiting card), which leaves the box, and the list must still be there next time
     val recent = music.recent
@@ -140,7 +140,7 @@ private fun LookPicture(w: Int) {
 /** YouTube Music, known by its package (its label differs by language and version). */
 private const val YTM = TaskSpecs.YOUTUBE_MUSIC
 
-private val noAccess = kotlinx.coroutines.flow.MutableStateFlow(false)
+private val alwaysFalse = kotlinx.coroutines.flow.MutableStateFlow(false)
 
 /**
  * Why there is no player, the one button that fixes it, and the store page while YouTube Music is missing. When YouTube Music
@@ -157,7 +157,7 @@ private fun Waiting(
     // YouTube Music installed: its search (and its library when shared) stands beside the card. With nothing playing, starting
     // something is exactly what the driver came for.
     // With no session to show, the transport still works as media keys: a Controls tab, first, so a paused song is one tap away.
-    val controls = keys?.keyFallback == true
+    val controls by (keys?.keysReach ?: alwaysFalse).collectAsStateWithLifecycle()
     val browse = music.installed || ready != null || controls
     Box(modifier.fillMaxSize()) {
         val w = if (browse) 650 else 1120

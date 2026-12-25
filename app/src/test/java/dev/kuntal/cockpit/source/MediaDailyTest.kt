@@ -71,7 +71,7 @@ class MediaDailyTest {
 
     private fun TestScope.source(vararg players: FakePlayer): SessionMediaSource {
         players.forEach { sessions.addController(it.controller) }
-        return SessionMediaSource(ctx).also { s -> backgroundScope.launch { s.run() }; runCurrent() }
+        return SessionMediaSource(ctx, covers = kotlinx.coroutines.Dispatchers.Unconfined).also { s -> backgroundScope.launch { s.run() }; runCurrent() }
     }
 
     /** What the cockpit's MegHost does with a spoken sentence: true = she says it was done. */

@@ -21,6 +21,7 @@ import dev.kuntal.cockpit.data.Artwork
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import dev.kuntal.cockpit.HomeContacts
 import dev.kuntal.cockpit.data.AppIndex
 import dev.kuntal.cockpit.data.BoostBar
 import dev.kuntal.cockpit.data.Fmt
@@ -352,7 +354,15 @@ private fun CallShortcut(at: Spot, id: Long, onCall: () -> Unit, onMissing: () -
     val p = LocalPalette.current
     val ctx = LocalContext.current
     var name by remember(id) { mutableStateOf<String?>(LOADING_NAME) }
-    LaunchedEffect(id) { name = withContext(InstalledApps.iconDispatcher) { contactName(ctx, id) } }
+    LaunchedEffect(id) {
+        var first = true
+        // read again when the phone book changes (a Bluetooth sync comes after Home is drawn), once a burst of changes is over
+        ContactsReader.changes.collectLatest {
+            if (!first) delay(BOOK_QUIET_MS)
+            first = false
+            name = withContext(InstalledApps.iconDispatcher) { contactName(ctx, id) }
+        }
+    }
     val missing = name == null
     Box(Modifier.at(at.x, at.y).size(at.w.dp, at.h.dp).tap(if (missing) onMissing else onCall)) {
         Icon(Ic.Phone, 34, if (missing) p.dim else p.sky, Modifier.at(at.iconX, at.iconY))
@@ -364,10 +374,10 @@ private fun CallShortcut(at: Spot, id: Long, onCall: () -> Unit, onMissing: () -
 }
 
 private const val LOADING_NAME = "\u2026"
+private const val BOOK_QUIET_MS = 1_000L
 
 /** A contact's name on this unit, or null when it is gone or contacts are not allowed. A content query: off main. */
-internal fun contactName(ctx: Context, id: Long): String? =
-    if (!ContactsReader.granted(ctx)) null else ContactsReader.read(ctx).firstOrNull { it.id == id }?.name
+internal fun contactName(ctx: Context, id: Long): String? = HomeContacts.find(ctx, id)?.name
 
 /** An installed app's name, or null when it is not installed (or not visible to the launcher). A package manager call: off main. */
 internal fun appLabel(ctx: Context, pkg: String): String? = try {

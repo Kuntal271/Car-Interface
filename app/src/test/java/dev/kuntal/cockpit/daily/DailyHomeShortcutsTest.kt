@@ -76,6 +76,76 @@ class DailyHomeShortcutsTest : DailyBase() {
         assertTrue("nothing rung by itself", dialled.isEmpty())
     }
 
+    /** The phone book synced again: what Android's Bluetooth sync does, the contacts deleted and put back under new ids. */
+    private fun resync(d: HomeDriver, rows: List<List<String>>) {
+        FakeContacts.rows = rows
+        app.contentResolver.notifyChange(ContactsContract.Contacts.CONTENT_URI, null)
+        d.settle()
+    }
+    private fun row(id: Int, name: String, number: String, key: String? = null) = listOfNotNull("$id", name, number, "2", key)
+
+    @Test fun aContactGivenANewIdIsStillTheOneRung() {
+        shortcut(HomeLayout.CALL + "11")
+        val d = drive("Home")
+        assertTrue("${d.texts()}", d.waitFor { d.has("Call Aarav") })
+        resync(d, listOf(row(12, "Amma", "+91 98450 11111")))
+        assertTrue("away with the phone: ${d.texts()}", d.waitReal(5_000) { d.has("Missing") })
+        resync(d, listOf(row(12, "Amma", "+91 98450 11111"), row(91, "Aarav Mehta", "+91 98765 43210")))
+        assertTrue("back with it: ${d.texts()}", d.waitReal(5_000) { d.has("Call Aarav") })
+        d.tap("Call Aarav")
+        assertTrue("${d.texts()}", d.waitReal(5_000) { dialled.isNotEmpty() })
+        assertEquals(listOf("919876543210"), dialled)
+        assertEquals("the settings hold the id alone: they travel in a copy", "call:11", stored.home.links[0])
+    }
+
+    @Test fun twoPeopleOfThatNameAreNotGuessedBetweenButTheLastingKeyTellsThemApart() {
+        val find = { dev.kuntal.cockpit.HomeContacts.find(app, 11)?.id }
+        FakeContacts.rows = listOf(row(11, "Aarav Mehta", "1111", "k-1"))
+        assertEquals(11L, find())
+        ContactsReader.forget()
+        FakeContacts.rows = listOf(row(90, "Aarav Mehta", "2222"), row(91, "Aarav Mehta", "1111"))
+        assertEquals("either could be meant", null, find())
+        ContactsReader.forget()
+        FakeContacts.rows = listOf(row(90, "Aarav Mehta", "2222", "k-2"), row(91, "Aarav M.", "1111", "k-1"))
+        assertEquals(91L, find())
+    }
+
+    /** Who the shortcut for id 11 rings once the phone book holds [rows]. */
+    private fun found(vararg rows: List<String>): Long? {
+        FakeContacts.rows = rows.toList()
+        ContactsReader.forget()
+        return dev.kuntal.cockpit.HomeContacts.find(app, 11)?.id
+    }
+
+    @Test fun theOtherPersonOfThatNameIsNeverRungInstead() {
+        val other = row(12, "Aarav Mehta", "2222", "k-2")
+        assertEquals(11L, found(row(11, "Aarav Mehta", "1111", "k-1"), other))
+        assertEquals("the one meant was deleted", null, found(other))
+        assertEquals("back under a new id, known by the key", 91L, found(row(91, "Aarav Mehta", "1111", "k-1"), other))
+    }
+
+    @Test fun aHalfSyncedBookDoesNotTurnTheShortcutToTheOtherPerson() {
+        val (one, other) = row(91, "Aarav Mehta", "1111", "k-8") to row(92, "Aarav Mehta", "2222", "k-9")
+        assertEquals(11L, found(row(11, "Aarav Mehta", "1111", "k-1"), row(12, "Aarav Mehta", "2222", "k-2")))
+        assertEquals("the first of the two is in", 11L, found(row(11, "Aarav Mehta", "1111", "k-1")))
+        assertEquals("only the other one is in yet", null, found(other))
+        assertEquals("both are", null, found(one, other))
+        assertEquals("and halfway again", null, found(other))
+    }
+
+    @Test fun aNameMatchIsNotNotedAsThePersonForGood() {
+        assertEquals(11L, found(row(11, "Aarav Mehta", "1111", "k-1")))
+        val stranger = row(92, "Aarav Mehta", "2222", "k-9")
+        assertEquals("the only one of that name", 92L, found(stranger))
+        assertEquals("two now: neither is guessed", null, found(row(91, "Aarav Mehta", "1111", "k-8"), stranger))
+        assertEquals("the key first noted still counts", 93L, found(row(93, "Aarav Mehta", "1111", "k-1"), stranger))
+    }
+
+    @Test fun onePersonSavedTwiceWithTheSameNumberIsStillFoundByTheName() {
+        assertEquals(11L, found(row(11, "Aarav Mehta", "1111", "k-1"), row(12, "Aarav Mehta", "11 11", "k-2")))
+        assertEquals(91L, found(row(91, "Aarav Mehta", "1111", "k-8")))
+    }
+
     @Test fun aContactDeletedSinceShowsMissingAndItsTapPicksAnother() {
         shortcut(HomeLayout.CALL + "999")
         val d = drive("Home")

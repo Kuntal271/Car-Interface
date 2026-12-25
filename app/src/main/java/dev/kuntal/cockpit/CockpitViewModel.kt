@@ -228,6 +228,9 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         }
     }
 
+    /** Waits, at most [ms], until the trips, fill-ups and service records added so far are in their files. Never on the main thread. */
+    internal fun flush(ms: Long): Boolean = dev.kuntal.cockpit.data.TextFiles.settled(writer, ms)
+
     /** The car-link hold, the car watch and the parking fixes are running: true for the life of the core, false once it is closed. */
     internal val running get() = holding.isActive && watching.isActive && stopping.isActive && driving.isActive && starting.isActive &&
         moving.isActive
