@@ -435,3 +435,5 @@ line) and a long "This copy holds ...", which only appear after the file picker 
   to OpenRouter. Password fields and blocked apps are never sent. To keep an app private, block it." Chat on reads "Your words go to
   Tencent's model, via OpenRouter" (`MegBrain.MODEL_MAKER`, checked against `MODEL`); off: "Commands only. Screen control has its
   own switch". `ScreenControlPageTest.thePageSaysWhatIsSentAndOverlapsNothing`.
+- **S47** Settings > Meg with the microphone refused shows "Microphone not allowed" and "Allow ›" in place of a "Try again" that
+  only repeated the refusal: it asks on screen, or opens Cockpit's own page once Android will not ask again. `MicAllowTest`.

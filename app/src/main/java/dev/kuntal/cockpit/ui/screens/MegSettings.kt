@@ -123,8 +123,10 @@ private fun WakeRow(s: Settings, set: ((Settings) -> Settings) -> Unit, wake: St
             Box(Modifier.at(X + METER_X + i * BAR_STEP, y).size(10.dp, 22.dp).background(if (i < c.level) p.cyan else p.s3))
         }
     } else if (on && !waiting) {
-        Box(Modifier.at(X + 508, y - 17).size(200.dp, 56.dp).tap(retry), contentAlignment = Alignment.CenterEnd) {
-            Txt("Try again \u203A", 20, 24, p.text, weight = FontWeight.SemiBold, align = TextAlign.End)
+        // the microphone refused: "Try again" only repeated the refusal; Allow asks, or opens Cockpit's own page when Android won't (S47)
+        val allow = rememberMicAsk()
+        Box(Modifier.at(X + 508, y - 17).size(200.dp, 56.dp).tap(if (c.noMic) allow else retry), contentAlignment = Alignment.CenterEnd) {
+            Txt(if (c.noMic) "Allow \u203A" else "Try again \u203A", 20, 24, p.text, weight = FontWeight.SemiBold, align = TextAlign.End)
         }
     }
     Box(Modifier.at(X, WAKE_Y + WAKE_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
@@ -254,3 +256,20 @@ private const val REMINDER_GAP = 8
 private const val CANCEL_ALL_H = 64
 private const val CONFIRM_MS = 4_000L
 private const val ROW_H = 72
+
+/**
+ * The microphone asked for on screen; refused for good (asked before, and Android won't explain again), Cockpit's own page in
+ * Android's settings. Once allowed, Meg starts on the return to the screen (MainActivity's resume watch).
+ */
+@Composable
+private fun rememberMicAsk(): () -> Unit {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
+    return {
+        val mic = android.Manifest.permission.RECORD_AUDIO
+        if (dev.kuntal.cockpit.ReadyAccess.refused(ctx, mic)) dev.kuntal.cockpit.voice.android.AppStarts.start(ctx, dev.kuntal.cockpit.ReadySystem.appPage(ctx))
+        else { dev.kuntal.cockpit.ReadyAccess.markAsked(ctx, listOf(mic)); ask.launch(mic) }
+    }
+}
