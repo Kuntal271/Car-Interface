@@ -180,6 +180,7 @@ class CockpitApplication : android.app.Application() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         CockpitCore.current()?.hub?.checkpointNow()
+        dev.kuntal.cockpit.ui.theme.SkinArtCache.trim()
     }
 }
 

@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
@@ -35,7 +37,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
@@ -53,7 +55,8 @@ internal object SkinArtCache {
     private val longest = ConcurrentHashMap<Int, Int>()
 
     /** [id] fit to be shown [px] long (0: whole), if it was decoded so already; else null. */
-    fun of(@DrawableRes id: Int, px: Int = 0): ImageBitmap? = kept[id to (longest[id]?.let { share(it, px) } ?: 1)]
+    fun of(@DrawableRes id: Int, px: Int = 0): ImageBitmap? = held(id to (longest[id]?.let { share(it, px) } ?: 1))
+    private fun held(key: Pair<Int, Int>): ImageBitmap? = kept[key] ?: guests[key]
 
     /** Decodes [id] no larger than twice what [px] needs: shrunk six times in one step while drawing, an emblem looked shredded. */
     fun load(ctx: Context, @DrawableRes id: Int, px: Int = 0): ImageBitmap? {
@@ -61,8 +64,20 @@ internal object SkinArtCache {
             BitmapFactory.Options().run { inJustDecodeBounds = true; BitmapFactory.decodeResource(ctx.resources, id, this); maxOf(outWidth, outHeight) }
         }
         val k = share(whole, px)
-        return kept[id to k] ?: BitmapFactory.decodeResource(ctx.resources, id, BitmapFactory.Options().apply { inSampleSize = k })
-            ?.asImageBitmap()?.also { kept[id to k] = it }
+        return held(id to k) ?: BitmapFactory.decodeResource(ctx.resources, id, BitmapFactory.Options().apply { inSampleSize = k })
+            ?.asImageBitmap()?.also { keep(id to k, it) }
+    }
+
+    @Synchronized private fun keep(key: Pair<Int, Int>, img: ImageBitmap) {
+        if (key.first in worn?.drawings.orEmpty()) kept[key] = img else guests.put(key, img)
+    }
+
+    /**
+     * Drawings of looks that are not on: one being read ahead, or the look of an old drive on its postcard. Only the last few stay, by
+     * size: with a new look each day, going down the trip list held the pictures of every look there is, over 200 MB.
+     */
+    private val guests = object : android.util.LruCache<Pair<Int, Int>, ImageBitmap>(GUEST_BYTES) {
+        override fun sizeOf(key: Pair<Int, Int>, value: ImageBitmap) = value.asAndroidBitmap().allocationByteCount
     }
 
     /** How many times smaller a drawing [whole] px long may be read to be shown [px] long: a power of two, never short of pixels. */
@@ -73,8 +88,20 @@ internal object SkinArtCache {
     }
 
     /** A look was put on: the drawings of the one before are let go. A head unit has little memory, and one look's take about 40 MB. */
-    fun entered(skin: Skin?) { if (skin !== worn) { worn = skin; kept.keys.retainAll { it.first in skin?.first.orEmpty() } } }
+    @Synchronized fun entered(skin: Skin?) {
+        if (skin === worn) return
+        worn = skin
+        kept.keys.retainAll { it.first in skin?.first.orEmpty() }
+        for ((key, img) in guests.snapshot()) if (key.first in skin?.drawings.orEmpty()) { kept[key] = img; guests.remove(key) }
+    }
     @Volatile private var worn: Skin? = null
+
+    /** Android is short of memory: what belongs to other looks goes, what is on screen stays. */
+    fun trim() { guests.evictAll(); few.evictAll() }
+
+    /** What the drawings held here take, small ones too. */
+    internal val bytes: Long get() =
+        (kept.values + guests.snapshot().values + few.snapshot().values).sumOf { it.asAndroidBitmap().allocationByteCount.toLong() }
 
     /** Reads ahead what Home shows first in [skin]: its icon family and [Skin.first]. Call it off the main thread. */
     fun warm(ctx: Context, skin: Skin?) {
@@ -113,9 +140,12 @@ internal fun ready(palette: Palette, io: CoroutineDispatcher = Dispatchers.IO): 
     val ctx = LocalContext.current.applicationContext
     var shown by remember { mutableStateOf(palette) }
     val at = shown.skin === palette.skin
+    val beside = rememberCoroutineScope()
     LaunchedEffect(palette) {
         val need = palette.skin?.takeIf { it !== shown.skin }
-        withTimeoutOrNull(READY_MS) { withContext(io) { ensureActive(); SkinArtCache.warm(ctx, need) } }
+        // beside the wait, not inside it: a read that has begun cannot be broken off, and a wait round it would last as long as it does
+        val read = beside.launch(io) { SkinArtCache.warm(ctx, need) }
+        try { withTimeoutOrNull(READY_MS) { read.join() } } finally { read.cancel() }          // one not yet begun is not wanted any more
         shown = palette
     }
     return if (at) palette else shown               // only a change of drawings waits: day, night and dimming never do
@@ -246,6 +276,7 @@ internal fun DrawScope.stroke(path: Path, color: androidx.compose.ui.graphics.Co
 
 private const val SMALL_SAMPLE = 2
 private const val FEW = 12
+private const val GUEST_BYTES = 28 * 1024 * 1024          // the full-screen pictures of two looks
 private const val PRIME_W = 31
 private const val PRIME_H = 17
 private const val PRIME_I = 7
