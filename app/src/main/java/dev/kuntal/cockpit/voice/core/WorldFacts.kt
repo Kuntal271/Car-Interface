@@ -36,10 +36,15 @@ data class Weather(val code: Int, val tempC: Double, val feelsC: Double? = null,
 }
 
 object WorldFacts {
-    /** "The car is in Indiranagar, Bengaluru. Weather there: Light rain, 24°C." Empty when nothing is known. */
-    fun sentence(place: String?, weather: Weather?): String = listOfNotNull(
+    private const val STILL_NOW_MIN = 20
+
+    /**
+     * "The car is in Indiranagar, Bengaluru. Weather there now: Light rain, 24°C." Empty when nothing is known. Weather looked up
+     * [weatherMin] minutes ago, when that is a while, is told as such and not as now.
+     */
+    fun sentence(place: String?, weather: Weather?, weatherMin: Int = 0): String = listOfNotNull(
         place?.takeIf { it.isNotBlank() }?.let { "The car is in $it." },
-        weather?.let { "Weather there now: ${it.words()}." },
+        weather?.let { (if (weatherMin < STILL_NOW_MIN) "Weather there now" else "Weather about $weatherMin minutes ago") + ": ${it.words()}." },
     ).joinToString(" ")
 
     /** An area name for the prompt from the geocoder's parts: "Indiranagar, Bengaluru"; null when it gave none. */

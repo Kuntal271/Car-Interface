@@ -9,6 +9,7 @@ import android.location.LocationManager
 import android.os.SystemClock
 import dev.kuntal.cockpit.voice.core.Weather
 import dev.kuntal.cockpit.voice.core.WorldFacts
+import dev.kuntal.cockpit.voice.core.WorldMemory
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -20,28 +21,28 @@ import java.util.Locale
  * Where the car is and the weather there, for her chat ("will it rain on the way?", "where are we?"). The last known position (no
  * GPS is switched on for this), the area named by the phone's geocoder, and the current weather from Open-Meteo, which needs no
  * key. [refresh] runs when a turn starts, off the main thread, so by the time the driver has finished talking it is there; the chat
- * itself never waits for it ([sentence] gives what is known). Each part is kept a while: an area does not change every minute.
+ * itself never waits for it ([sentence] gives what is known). Each part is kept a while ([WorldMemory]): an area does not change every minute.
  */
 class MegWorld(ctx: Context) {
     private val app = ctx.applicationContext
-    @Volatile private var place: String? = null
-    @Volatile private var weather: Weather? = null
-    @Volatile private var fetchedAt = 0L
+    private val known = WorldMemory()
     @Volatile private var busy = false
 
     /** What she is told: "The car is in Indiranagar, Bengaluru. Weather there now: Light rain, 24°C." Empty when unknown. */
-    fun sentence(): String = WorldFacts.sentence(place, weather)
+    fun sentence(): String = known.sentence(SystemClock.elapsedRealtime())
 
-    /** Fetches afresh when the last fetch is old. Any thread; returns at once. */
+    /** Fetches afresh what is old or was not found. Any thread; returns at once. */
     fun refresh() {
-        if (busy || SystemClock.elapsedRealtime() - fetchedAt < KEEP_MS && fetchedAt != 0L) return
+        val now = SystemClock.elapsedRealtime()
+        val needsPlace = known.placeDue(now)
+        val needsWeather = known.weatherDue(now)
+        if (busy || !needsPlace && !needsWeather) return
         busy = true
         Thread({
             try {
                 lastFix()?.let { fix ->
-                    place = area(fix) ?: place
-                    weather = weatherAt(fix) ?: weather
-                    fetchedAt = SystemClock.elapsedRealtime()
+                    if (needsPlace) known.placeTried(area(fix), SystemClock.elapsedRealtime())
+                    if (needsWeather) known.weatherTried(weatherAt(fix), SystemClock.elapsedRealtime())
                 }
             } finally {
                 busy = false
@@ -94,7 +95,6 @@ class MegWorld(ctx: Context) {
     }
 
     private companion object {
-        const val KEEP_MS = 15 * 60_000L
         const val TIMEOUT_MS = 4_000
     }
 }
