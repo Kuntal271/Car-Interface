@@ -57,7 +57,7 @@ class OpenNavTest {
         assertEquals(0, asked.size)
         fixes.value = start
         val g = n.state.value as NavState.Guiding
-        assertEquals(5, g.route.steps.size)
+        assertEquals(4, g.route.steps.size)                                       // the name change is no step (night M19)
         assertTrue(g.progress!!.leftM > 4_000)
         assertEquals(listOf(to), n.recents.value)
     }
