@@ -171,6 +171,8 @@ data class PlanContext(
     /** The units the screens show, for what she says about the car. */
     /** Where the car was left when the last recorded trip ended (data/Parking.kt); null when there is no spot. */
     val parked: () -> ParkedFacts? = { null },
+    /** Where the car is now, read only when asked ("main kahan hoon"); null without a fresh fix. */
+    val here: () -> HereFacts? = { null },
     val temp: TempUnit = TempUnit.C,
     val dist: SpeedUnit = SpeedUnit.KMH,
     val press: PressureUnit = PressureUnit.BAR,
@@ -240,7 +242,7 @@ object Planner {
             MegCommand.StopNavigation -> if (ctx.inAppNav) Outcome.Done(listOf(Effect.EndNavigation), r.navEnded(), clearNav = true)
                 else Outcome.Done(listOf(Effect.OpenScreen("home")), r.navStopped(), clearNav = true)
             is MegCommand.Call -> call(cmd.name, ctx, r)
-            is HelpAsked -> HelpPlan.plan(cmd, ctx)
+            is HelpAsk -> HelpPlan.any(cmd, ctx)
             is MusicAsk -> MusicPlan.plan(cmd, ctx)
             is MegCommand.PlayMusic -> Outcome.Done(listOf(Effect.PlayFromSearch(cmd.query, ctx.musicApp)), r.findingSong(titleCase(cmd.query)))
             is MegCommand.Control -> Outcome.Done(listOf(Effect.Control(cmd.ctl)), r.control(cmd.ctl))
