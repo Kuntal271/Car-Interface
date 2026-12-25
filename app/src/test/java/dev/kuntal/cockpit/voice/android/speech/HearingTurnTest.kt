@@ -55,6 +55,19 @@ class HearingTurnTest {
         assertFalse(ears.open)
     }
 
+    @Test fun wordsLostAfterHeyMegAreAskedForAgainOnce() {
+        assertEquals(1, fail(Ears.LOST_WORDS, byVoice = true))
+        assertEquals("I lost the connection there. Say it again?", mouth.said.last())
+        mouth.finish(); shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("she listens again", ears.open)
+        ears.fail(Ears.LOST_WORDS); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("a second loss ends it", MegUi.Idle, meg.ui.value)
+        assertEquals("soon after, shown and not said", 0, fail(Ears.LOST_WORDS, byVoice = true))
+        assertEquals("I lost the connection there. Say it again?", (meg.ui.value as MegUi.Speaking).says)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertEquals(MegUi.Idle, meg.ui.value)
+    }
+
     @Test fun aMissOnThePhonesEarsCarriesOneHint() {
         HearingStatus.set(HearingNow.NoInternet)
         fail(SpeechRecognizer.ERROR_NO_MATCH, byVoice = false)

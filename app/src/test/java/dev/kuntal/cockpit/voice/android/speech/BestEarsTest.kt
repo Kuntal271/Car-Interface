@@ -77,6 +77,14 @@ class BestEarsTest {
 
     @Test fun theCloudListensWhenItCan() { assertEquals("next song", listen()); assertEquals(0, phone.listens) }
 
+    /** The cloud failed while the driver spoke; the phone's recogniser, begun after, hears only silence: the words were lost. */
+    @Test fun wordsLostWithTheConnectionAreNotAPlainSilence() {
+        answer = { throw IOException("down") }
+        phone.fails = SpeechRecognizer.ERROR_NO_MATCH
+        assertEquals("error ${Ears.LOST_WORDS}", listen())
+        assertEquals("the next listen begins with the phone: silence is silence", "error ${SpeechRecognizer.ERROR_NO_MATCH}", listen())
+    }
+
     /** With "Phone's own" (or no key, no internet): not one request leaves the unit. */
     @Test fun thePhoneListensWhenTheCloudCannot() { ready = false; assertEquals("phone heard", listen()); assertEquals(0, requests) }
 
