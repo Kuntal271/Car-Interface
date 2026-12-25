@@ -73,6 +73,9 @@ class CarWatchTest {
         override val odoKm: Int? = null
     }
 
+    /** The line about a belt and coolant never recorded was told before: these tests are about the other alerts. */
+    @org.junit.Before fun beltTold() = ServiceTold(app).save(listOf("timing_belt", "coolant").associateWith { dev.kuntal.cockpit.voice.core.ServiceStage(1, 0) })
+
     @After fun end() { scope.cancel(); meg.shutdown() }
 
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
@@ -95,7 +98,7 @@ class CarWatchTest {
         assertEquals(0, hot())
         state.value = driving(coolantC = 112.0)
         idle(2_000)
-        assertEquals("The engine is running hot, 112 degrees. Pull over when it's safe and let it idle with the AC off.", mouth.said.single())
+        assertEquals("The engine is running hot, 112 degrees. Turn the AC off, ease off, and stop when it's safe.", mouth.said.single())
         val ui = meg.ui.value
         assertTrue("the panel shows her with the alert: $ui", ui is MegUi.Speaking && ui.alert == "Engine hot")
         assertTrue("Meg spoke, so no notification", notices().isEmpty())
@@ -136,7 +139,7 @@ class CarWatchTest {
         startWatch { null }
         state.value = driving(coolantC = 115.0)
         idle(MainActivity.MEG_START_DELAY_MS + CarWatch.FIRST_ALERT_AFTER_MS + 2_000)
-        assertEquals("Engine hot", notices().single().extras.getString("android.title"))
+        assertEquals("115 degrees is the second step", "Engine overheating", notices().single().extras.getString("android.title"))
     }
 
     @Test fun alertsSwitchedOffSayNothingAndPostNothing() {
@@ -158,7 +161,7 @@ class CarWatchTest {
     }
 
     @Test fun theUsualTripIsOfferedBehindAnotherAppAndAsANotificationWithNoScreen() {
-        settings.value = settings.value.copy(demoData = true)   // a made-up week of trips to Office at this time of day
+        settings.value = settings.value.copy(demoData = true, source = SourceKind.Simulator)   // a made-up week of trips to Office (the simulator: night C2)
         meg.host = Host(inFront = false)
         startWatch { meg }
         state.value = driving(coolantC = 90.0)
@@ -170,7 +173,7 @@ class CarWatchTest {
     }
 
     @Test fun theUsualTripWithNoScreenIsANotificationThatDoesNotPretendToAsk() {
-        settings.value = settings.value.copy(demoData = true)
+        settings.value = settings.value.copy(demoData = true, source = SourceKind.Simulator)
         meg.host = null
         startWatch { meg }
         state.value = driving(coolantC = 90.0)

@@ -326,8 +326,9 @@ What the layer shows is `MegUi` (`voice/core/MegUi.kt`), driven by `MegControlle
 
 ### 3.3 Audio
 
-- `AudioRecord` at 16 kHz mono, with `AcousticEchoCanceler` and `NoiseSuppressor` when the unit has them, so Meg hears the driver over the music.
-- Audio focus `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` while listening and speaking: the music ducks and is never paused.
+- `AudioRecord` at 16 kHz mono from Android's voice-recognition source. No echo canceller or noise suppressor of our own yet: neither was ever tried on a unit.
+- Audio focus `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` while listening and speaking, held once from her question through the answer: the music ducks and is never paused.
+  (With the phone's own recogniser, that one decides.) A turn prompt that is not urgent waits until she has stopped listening.
 - Silero VAD (ONNX) ends the utterance after 600 ms of silence, with a 8 s cap.
 
 ### 3.4 Understanding
@@ -562,12 +563,17 @@ when it starts, then not again until it has cleared (hysteresis) and 15 minutes 
 
 | Alert | Fires | Clears | She says (example) |
 | --- | --- | --- | --- |
-| Engine hot | coolant ≥ 105 °C | < 100 °C | "The engine is running hot, 108 degrees. Pull over when it's safe and let it idle with the AC off." |
+| Engine overheating | engine running and coolant ≥ 115 °C (`OverlayRules.COOLANT_STOP_C`); no cooldown, not held for a turn | < 108 °C | "The engine is at 116 degrees. Stop now and switch the engine off. Don't open the coolant cap until it's cold." |
+| Engine hot | engine running and coolant ≥ 105 °C | < 100 °C | "The engine is running hot, 108 degrees. Turn the AC off, ease off, and stop when it's safe." |
+| Stop the engine | a real fault code that means stop (P0217, P1285, P1299, P0524); never demo codes | the code goes away | "Stop when it's safe and switch the engine off. Fault code P1299: cylinder head overheat protection on." |
 | Battery not charging | engine running and < 12.6 V for 30 s | ≥ 13.2 V | "The battery isn't charging: 12.1 volts with the engine running. Get the alternator checked soon." |
 | Fuel low | fuel < 12 % | ≥ 15 % | "Fuel is low, 10 percent. About 70 km left. Say "find a petrol pump" when you're ready." (range from the fuel log's mileage) |
 | Battery low | engine off and < 11.8 V for 30 s | ≥ 12.2 V | "The battery is low, 11.5 volts. Start the engine soon, or it may not crank next time." |
 | New fault code | a code not announced before | the code goes away | "The engine computer has a new fault code, P0420: catalyst efficiency below threshold, bank 1. Details are on the Diagnostics screen." |
 
+- The card and the banner say what she says: ease off at 105 °C, "Stop now. Switch the engine off." (pulsing) at 115 °C. A line that
+  waited (a call) is said with the reading of the moment, and dropped once it no longer holds: an engine that has cooled, a refill.
+- Several new codes: the most urgent is named (stop now, then soon, then pending and evaporative leaks).
 - Announced codes are remembered across restarts (preferences `meg_alerts`), so a stored code is not repeated every morning; demo codes
   are kept apart from the car's own. Captions show "P0420"; the voice reads it letter by letter (`SpokenForm`).
 - She waits until she is free: never during a turn or a phone call. Several waiting alerts are said most urgent first, and one that
@@ -579,7 +585,7 @@ when it starts, then not again until it has cleared (hysteresis) and 15 minutes 
 
 #### 4.3b Service reminders (built)
 
-Meg keeps track of six service items (`data/Service.kt`, phrases and replies in `voice/core/ServiceTalk.kt`). Each item is due at
+Meg keeps track of eight service items (`data/Service.kt`, phrases and replies in `voice/core/ServiceTalk.kt`). Each item is due at
 whichever limit it reaches first: a distance or a time since it was last done.
 
 | Item | Every | Say when done |
@@ -590,13 +596,18 @@ whichever limit it reaches first: a distance or a time since it was last done.
 | Brakes | 20,000 km or 1 year | "brakes checked" |
 | Insurance | 1 year | "insurance renewed", "paid the insurance" |
 | PUC certificate | 6 months | "got the PUC" |
+| Coolant | 10 years | "coolant changed", "coolant flushed" (a top-up is not a change) |
+| Timing belt | 240,000 km or 10 years | "timing belt changed", "cam belt replaced" |
 
 - "What's due?" / "when is my next service?" / "service kab hai" lists what is due or close (within 500 km or 14 days), most urgent
   first, or "Nothing is due" with the next item. A question ("when is the oil change due?") is never recorded as done.
 - Distance comes from the odometer when the car reports one (Canbox): the odometer at the record is kept. Otherwise the recorded
   trips since the record are added up. Time limits use calendar months.
-- Once a day, after Meg's start-up (and after any fault-code announcement), she says a reminder when something is due or close. It
-  follows Settings → Meg → "Car alerts".
+- After Meg's start-up (and any fault-code announcement) she names the items that entered a new stage since she last said one: 14, 7,
+  3 and 1 days before, on the day, then weekly; 500 and 100 km before, when due, then every 500 km. At most two, then "and 2 more on
+  the Service page". With one item she says how to record that one. It follows Settings → Meg → "Car alerts".
+- The belt and coolant intervals are the usual ones for this engine, not read from the manual. Never recorded on a car ten years past
+  its model year (2015), they read "Due by age if never changed. Check the manual."; she says that once. They can be dated 12 years back.
 - Diagnostics → the Service tile (in place of Engine load) opens the list: what each needs next, when it was last done, and a Done
   button (tap twice) that records it as done today at the current odometer. Stored in `service.tsv`; a real record replaces the
   demo one for that item.
@@ -686,7 +697,7 @@ Each of these is one tool that finishes the job, so "set destination to Phoenix"
 | `find_nearby` (V0, offline) | `query` | "find a petrol pump", "nearest ATM", "paas mein ATM dhundo". On a trip Meg started it is `add_stop`; otherwise the unit opens a Maps search around the car (`https://www.google.com/maps/search/?api=1&query=…`, falling back to `geo:0,0?q=…`) and the driver picks one: V0 has no Places API to choose for them. |
 | `trip_eta` / `stop_navigation` | | ETA from Routes API with traffic for the destination Meg set; stop clears it and returns to Home. Meg cannot read Google Maps' own screen, so she only knows routes she started. |
 | `call_contact` | `name`, `number_type` (mobile, work, home) | Matches against contacts synced from the paired phone (Bluetooth PBAP in `ContactsContract`); asks "mobile ya office?" only when there are several; `ACTION_CALL` places the call through the phone (needs `CALL_PHONE`). |
-| `play_music` | `query` (song, artist, album, mood), `app` (default **YouTube Music**, `com.google.android.apps.youtube.music`) | `MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH` with `SearchManager.QUERY` and the focus extras (artist, album, title), sent to YouTube Music, which starts playing the best match (the path Google Assistant uses). When YouTube Music already has a media session, `TransportControls.playFromSearch` does the same without bringing the app forward. Meg reads the new track from the session and says it. YouTube Music needs a signed-in account on the unit (Premium for background play with the screen on another app). |
+| `play_music` | `query` (song, artist, album, mood), `app` (default **YouTube Music**, `com.google.android.apps.youtube.music`) | `MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH` with `SearchManager.QUERY` and the "anything" focus (the word album or playlist stays in the query), sent to YouTube Music, which starts playing the best match (the path Google Assistant uses). When YouTube Music already has a media session, `TransportControls.playFromSearch` does the same without bringing the app forward. Meg reads the new track from the session and says it. YouTube Music needs a signed-in account on the unit (Premium for background play with the screen on another app). |
 
 A song (`play_music`) ends on Cockpit's own Media screen, or stays on Maps and music, and plays behind it. When YouTube Music
 has to open for it, it opens full screen, never in a window (which hid Cockpit and Meg), and `SongStart` brings Cockpit back

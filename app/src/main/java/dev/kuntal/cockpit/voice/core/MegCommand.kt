@@ -23,7 +23,7 @@ sealed interface MediaCtl {
 
 /**
  * What the driver asked for, after the local grammar (or, later, Claude) understood it. Pure data, no Android types. `fromChat`
- * (Call, ScreenSwitch, ScreenBlock, Forget): sent by the chat model and not yet agreed by the driver ([ChatAsks]).
+ * (Call, Remember, ScreenTask, ScreenSwitch, ScreenBlock, Forget): sent by the chat model and not yet agreed by the driver ([ChatAsks]).
  */
 sealed interface MegCommand {
     /** [screen] is a [Screens] key: home, drive, car, media, phone, maps, apps, settings, trips, parking, diagnostics, sound, radio. */
@@ -104,7 +104,7 @@ sealed interface MegCommand {
     /** "Which apps are blocked". */
     data object ScreenBlockedList : MegCommand
     /** "Switch to Midnight theme": the cockpit checks the name against its themes. */
-    data class SetTheme(val name: String) : MegCommand
+    data class SetTheme(val name: String, val night: Boolean = false) : MegCommand      // [night]: the look after sunset
     /** "Brightness 40", "zoom in", "export my trips": the cockpit's own controls; [confirmed] once the driver said yes to one that needs it. */
     data class Cockpit(val act: CockpitAct, val confirmed: Boolean = false) : MegCommand
     /** "Close YouTube", "close this app", "go back". */
@@ -122,7 +122,7 @@ sealed interface MegCommand {
     data class OpenApp(val name: String, val otherwise: MegCommand? = null, val exact: Boolean = false) : MegCommand
     data class Split(val left: String? = null, val right: String? = null) : MegCommand
     /** "Remember I parked on level 3": [text] as said, kept on the unit. */
-    data class Remember(val text: String) : MegCommand
+    data class Remember(val text: String, val fromChat: Boolean = false) : MegCommand
     /**
      * "Where did I park", "what's the locker code": the note about [query] (all of them when null). [loose]: a general question
      * ("what's the ...") that is only hers when a note matches.
@@ -147,7 +147,7 @@ sealed interface MegCommand {
     data object Cancel : MegCommand
     // ---- timed reminders (team meg, ReminderTalk.kt) ----
     /** "Remind me in 20 minutes to call Rahul": [time] null when none was said (she asks "When?"); [text] null for "remind me in 20 minutes". */
-    data class SetReminder(val time: ReminderWhen?, val text: String?) : MegCommand
+    data class SetReminder(val time: ReminderWhen?, val text: String?, val day: SaidDay? = null) : MegCommand
     /** "What are my reminders?" */
     data object Reminders : MegCommand
     /** "Cancel the reminder", "cancel the cake one": [which] the driver's words for it, "all", or null. */
@@ -163,7 +163,7 @@ sealed interface MegCommand {
     /** "Read the screen", "what's on the screen": one look at the app in front (ADR-0016), answered in her words. */
     data object ReadScreen : MegCommand
     /** "On screen: reply to Rahul saying running late", "in WhatsApp: ...": a screen-control run of [task], in [app] when named. */
-    data class ScreenTask(val task: String, val app: String? = null) : MegCommand
+    data class ScreenTask(val task: String, val app: String? = null, val fromChat: Boolean = false) : MegCommand
 }
 
 data class Parsed(val command: MegCommand, val lang: Lang)

@@ -18,6 +18,7 @@ import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.voice.core.CarFacts
 import dev.kuntal.cockpit.voice.core.FuelFacts
 import dev.kuntal.cockpit.voice.core.ServiceLine
+import dev.kuntal.cockpit.voice.core.ServiceStage
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
@@ -47,7 +48,7 @@ object MegCar {
         )
     }
 
-    fun fuel(data: CockpitData): FuelFacts = stats(data).let { FuelFacts(it.fills, it.kmPerL, it.rupeesPerKm, it.monthRupees, it.monthLitres) }
+    fun fuel(data: CockpitData): FuelFacts = stats(data).let { FuelFacts(it.fills, it.kmPerL, it.rupeesPerKm, it.monthRupees, it.monthLitres, demo = it.demo) }
 
     fun stats(data: CockpitData, nowMs: Long = System.currentTimeMillis()): FuelStats = FuelStats.of(data.fuel.all(), data.trips.all(), nowMs)
 
@@ -102,7 +103,7 @@ class CarHost(
 ) : dev.kuntal.cockpit.voice.android.MegCarHost {
     override fun car() = MegCar.car(live(), data, canbox()?.tyresBar)
     override fun fuel() = MegCar.stats(data, now()).let {
-        FuelFacts(it.fills, it.kmPerL, it.rupeesPerKm, it.monthRupees, it.monthLitres, dev.kuntal.cockpit.data.OdoRule.before(data.fuel.all(), 0.0))
+        FuelFacts(it.fills, it.kmPerL, it.rupeesPerKm, it.monthRupees, it.monthLitres, dev.kuntal.cockpit.data.OdoRule.before(data.fuel.all(), 0.0), it.demo)
     }
     /**
      * The odometer goes by the fuel form's rule ([OdoRule]): one said lower than the last fill's, or a jump that cannot be true, is
@@ -154,17 +155,15 @@ class ParkingHost(
     }
 }
 
-/** The day the start-up service reminder was last given, so it comes at most once a day however often the app starts. */
-class ReminderDay(ctx: Context) {
+/** How far each service item had come when the start-up reminder last named it ([ServiceStages]): "puc=5:0,oil=0:1". */
+class ServiceTold(ctx: Context) {
     private val prefs = ctx.applicationContext.getSharedPreferences("meg_alerts", Context.MODE_PRIVATE)
-    /** True (and remembered) the first time it is asked on [today]. */
-    fun firstToday(today: LocalDate): Boolean {
-        val d = today.toString()
-        if (prefs.getString(KEY, null) == d) return false
-        prefs.edit().putString(KEY, d).apply()
-        return true
-    }
-    private companion object { const val KEY = "serviceDay" }
+    fun load(): Map<String, ServiceStage> = prefs.getString(KEY, "").orEmpty().split(',').mapNotNull { e ->
+        ServiceStage.of(e.substringAfter('='))?.let { e.substringBefore('=') to it }
+    }.toMap()
+    fun save(told: Map<String, ServiceStage>) =
+        prefs.edit().putString(KEY, told.entries.joinToString(",") { "${it.key}=${it.value.code()}" }).apply()
+    private companion object { const val KEY = "serviceTold" }
 }
 
 /** The codes already announced, in the app's preferences: one comma-separated string. */
@@ -182,21 +181,34 @@ class PrefsSeenCodes(ctx: Context) : SeenCodes {
 class AlertTicker(private val alerts: CarAlerts, private val queue: AlertQueue = AlertQueue()) {
     fun faults(codes: List<dev.kuntal.cockpit.data.Dtc>?, demo: Boolean, nowMs: Long, on: Boolean) {
         val a = alerts.faults(codes, if (demo) CarAlerts.DEMO_PREFIX else "") ?: return
-        if (on) queue.add(a, nowMs)
+        // a made-up code is never said as the car's own (night S11)
+        if (on) queue.add(if (demo) a.copy(says = CarAlerts.demoSaid(a.says)) else a, nowMs)
     }
 
-    /** The start-up service reminder: said after any car alert, like one. */
-    fun service(says: String?, nowMs: Long, on: Boolean) {
-        if (says != null && on) queue.add(CarAlert(AlertKind.Service, says), nowMs)
+    private var onServiceSaid: () -> Unit = {}
+
+    /** The start-up service reminder: said after any car alert, like one. [said] runs when it goes out: one lost behind a call is not told. */
+    fun service(says: String?, nowMs: Long, on: Boolean, said: () -> Unit = {}) {
+        if (says == null || !on) return
+        onServiceSaid = said
+        queue.add(CarAlert(AlertKind.Service, says), nowMs)
     }
 
-    /** The alert to say now, or null. [free]: Meg is idle and there is no call. */
-    fun tick(s: VehicleUiState, nowMs: Long, kmPerL: Double?, on: Boolean, free: () -> Boolean): CarAlert? {
+    /**
+     * The alert to say now, or null. [free]: Meg is idle, there is no call and (for all but [AlertKind.EngineStop]) no turn is being
+     * taken. What waited is said with today's reading, and dropped once it no longer holds (an engine that has cooled, a refill).
+     */
+    fun tick(s: VehicleUiState, nowMs: Long, kmPerL: Double?, on: Boolean, free: (AlertKind) -> Boolean): CarAlert? {
         val live = s.link == Link.Connected || s.link == Link.Simulated
         val fresh = if (live) alerts.check(s.sample, nowMs, kmPerL) else emptyList()
         if (!on) { queue.clear(); return null }                 // switched off: nothing stale is said when it comes back on
         fresh.forEach { queue.add(it, nowMs) }
-        return if (!queue.isEmpty() && free()) queue.next(nowMs) else null
+        if (live) queue.retain { dev.kuntal.cockpit.data.AlertHolds.holds(it.kind, s.sample) }
+        val best = queue.peek(nowMs) ?: return null
+        if (!free(best.kind)) return null
+        queue.next(nowMs)
+        if (best.kind == AlertKind.Service) onServiceSaid()
+        return if (live) dev.kuntal.cockpit.data.AlertWords.again(best, s.sample, kmPerL, alerts.temp, alerts.dist) else best
     }
 }
 

@@ -22,6 +22,7 @@ import dev.kuntal.cockpit.data.Radar
 import dev.kuntal.cockpit.data.SessionRecorder
 import dev.kuntal.cockpit.data.StopFix
 import dev.kuntal.cockpit.data.DrivingFix
+import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.TripCheckpointStore
 import dev.kuntal.cockpit.data.TripRecorder
 import dev.kuntal.cockpit.data.VehicleHub
@@ -87,7 +88,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     val hub = VehicleHub(
         scope, settings.flow, { s, a -> Sources.states(s, a, LocationFeed.of(app)) }, trips, io,
         // a tunnel is no reason to split a drive the GPS records
-        recorder = if (settings.flow.value.carData) TripRecorder() else TripRecorder(awayMs = GpsSpeed.LOST_MS),
+        // ... and a walk with the phone is no drive (night C14, S16)
+        recorder = if (settings.flow.value.carData) TripRecorder() else TripRecorder(awayMs = GpsSpeed.LOST_MS, minTopKmh = DrivingFix.DRIVE_KMH),
         session = SessionRecorder(File(app.filesDir, SessionRecorder.DIR)),
         sessionName = { SessionRecorder.nameFor(System.currentTimeMillis()) },
         // the trip in progress and Trip A, through a kill (ADR-0008 part 4)
@@ -107,8 +109,11 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     // The data for the current "Demo data" value, built once per change and shared by the screens and the car watch (a second
     // CockpitData meant a second demo player and Canbox for nothing). Main thread.
     private var current: CockpitData? = null
-    fun dataFor(demo: Boolean): CockpitData = current?.takeIf { it.demo == demo }
-        ?: CockpitData(demo, trips, realMedia = media, realFuel = fuel, realService = service).also { current = it }
+    fun dataFor(demo: Boolean, madeUpCar: Boolean = demo): CockpitData = current?.takeIf { it.demo == demo && it.madeUpCar == madeUpCar }
+        ?: CockpitData(demo, trips, realMedia = media, realFuel = fuel, realService = service, madeUpCar = madeUpCar).also { current = it }
+
+    /** The data for [s]: its "Demo data", and whether the car itself is made up (night C2: not with an adapter). */
+    fun dataFor(s: Settings): CockpitData = dataFor(s.demoData, s.madeUpCar)
 
     /** The odometer as the Canbox last read it (the screens' Canbox feed), for the start-up service reminder. */
     @Volatile var odoKm: Int? = null
@@ -117,8 +122,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     private val watch = CarWatch(app, object : CarFeed {
         override val state get() = hub.states.replayCache.lastOrNull()
         override val settings get() = this@CockpitCore.settings.flow.value
-        override val data get() = dataFor(settings.demoData)
-        override val datas = this@CockpitCore.settings.flow.map { it.demoData }.distinctUntilChanged().map { dataFor(it) }
+        override val data get() = dataFor(settings)
+        override val datas = this@CockpitCore.settings.flow.map { it.demoData to it.madeUpCar }.distinctUntilChanged().map { (d, m) -> dataFor(d, m) }
         override val odoKm get() = this@CockpitCore.odoKm
         override val resumedDriveMs get() = hub.resumedDriveMs
         override val resumedBreakSaidMs get() = hub.resumedBreakSaidMs
@@ -157,6 +162,18 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         }
     }
 
+    // How far the car drove since the driving fix, from its own speed: a fix from the start of a long drive is no spot (night C1)
+    private val moving = scope.launch {
+        var lastTs: Long? = null
+        hub.states.collect { s ->
+            val smp = s.sample?.takeIf { s.link == dev.kuntal.cockpit.data.Link.Connected }
+            val dt = smp?.let { p -> lastTs?.let { p.tsMs - it } }
+            lastTs = smp?.tsMs
+            // a gap in the readings at driving speed counts too: the car went on, and the fix is the older for it
+            if (dt != null) drivingFix.moved(smp.speedKmh, dt)
+        }
+    }
+
     // One fix when the car stops with a trip open: with an OBD adapter nothing else holds the GPS during a drive (item 10)
     private val stopping = scope.launch {
         val feed = LocationFeed.of(app)
@@ -181,7 +198,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     }
 
     /** The car-link hold, the car watch and the parking fixes are running: true for the life of the core, false once it is closed. */
-    internal val running get() = holding.isActive && watching.isActive && stopping.isActive && driving.isActive && starting.isActive
+    internal val running get() = holding.isActive && watching.isActive && stopping.isActive && driving.isActive && starting.isActive &&
+        moving.isActive
 
     /** Ends what the core started: its coroutines (the source, the hold, the watch), the trips writer and the car-link service. */
     internal fun close() { scope.cancel(); writer.shutdown(); VehicleService.release(app) }
@@ -212,6 +230,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
 class CockpitViewModel(app: Application) : AndroidViewModel(app) {
     private val core = if (DebugHooks.snapshot) null else CockpitCore.get(app)
     val settings = SettingsStore.get(app)
+    /** The last songs searched, on Media and asked of Meg alike (night M7); kept in the app's own preferences. */
+    val recentSearches by lazy { dev.kuntal.cockpit.data.RecentSearches(dev.kuntal.cockpit.source.PrefsRecentStore(app)) }
 
     // Rate-limited view of the process's vehicle state (newest value, at most one per period, no idle ticker), so the lighter
     // performance mode changes the rate without restarting the source. Its last value is kept while nobody watches: it is what the
@@ -227,8 +247,8 @@ class CockpitViewModel(app: Application) : AndroidViewModel(app) {
     // flow's first emission carry the same choice and must be the same object.
     val data: StateFlow<CockpitData> =
         if (core == null) MutableStateFlow(SnapshotFixtures.data(MemoryTripStore()))
-        else settings.flow.map { it.demoData }.distinctUntilChanged().map { core.dataFor(it) }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, core.dataFor(settings.flow.value.demoData))
+        else settings.flow.map { it.demoData to it.madeUpCar }.distinctUntilChanged().map { (d, m) -> core.dataFor(d, m) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, core.dataFor(settings.flow.value))
 
     val canbox: StateFlow<CanboxState?> =
         if (core == null) MutableStateFlow(SnapshotFixtures.canboxFor(DebugHooks.screen))

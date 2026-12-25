@@ -52,7 +52,7 @@ sealed interface Effect {
     /** An installed app, in front (in its window when it is a music app and the owner wants one). */
     data class OpenApp(val pkg: String, val label: String) : Effect
     /** The theme called [name]; the cockpit says whether there is one. */
-    data class SetTheme(val name: String) : Effect
+    data class SetTheme(val name: String, val night: Boolean = false) : Effect
     // ---- team meg: a setting and Home's layout, applied to the stored settings and read back (voice/android/PrefEffects.kt) ----
     data class SetPref(val key: String, val option: String) : Effect
     data class SetHome(val layout: dev.kuntal.cockpit.data.HomeLayout) : Effect
@@ -90,11 +90,23 @@ sealed interface Question {
     /** "Where to?": the answer is a place to navigate to (the split screen's Set destination asks it). */
     data object Destination : Question
     /** "Remind me to call Rahul" with no time: "When?", and the answer is the time. */
-    data class ReminderWhen(val text: String?) : Question
+    data class ReminderWhen(val text: String?, val day: SaidDay? = null) : Question
+
+    /** "Cancel the reminder" with several set: which of [open] ([ReminderPlan.pick]). [zone]: the clock its cards show. */
+    data class PickReminder(val open: List<Reminder>, val zone: String) : Question {
+        override val options get() = open.take(3).map { r ->
+            ReminderReplies(Lang.En).clock(r.atMs, zone).let { at -> if (r.text == null) Option(at, "") else Option(r.text, at) }
+        }
+    }
 
     /** Which of the stops [stops] (place in the row, name) "remove the petrol pump stop" meant ([StopPick]). */
     data class PickStop(val stops: List<Pair<Int, String>>) : Question {
         override val options get() = stops.take(3).map { Option(it.second, "") }
+    }
+
+    /** "What can you do?": [phrases] to say or touch ([HelpPlan]). */
+    data class Try(val phrases: List<String>) : Question {
+        override val options get() = phrases.map { p -> Option(p.replaceFirstChar { it.uppercase() }, "") }
     }
 
     /** Yes or no; yes carries out [then]. */
@@ -152,6 +164,8 @@ data class PlanContext(
     val contactsAllowed: Boolean = true,
     /** The unit's volume now, on its own scale; null when the host cannot tell. */
     val volumeLevel: Int? = null,
+    /** The music is muted: [volumeLevel] is then the level before the mute, and "quieter" leaves it muted. */
+    val volumeMuted: Boolean = false,
     /** The cockpit has its own map that routes in the app (the host's navigator): a stopped route really stops. */
     val inAppNav: Boolean = false,
     /** The units the screens show, for what she says about the car. */
@@ -162,6 +176,8 @@ data class PlanContext(
     val press: PressureUnit = PressureUnit.BAR,
     /** The launchable apps, read only when an app is asked for by name ("open WhatsApp"). */
     val apps: () -> List<dev.kuntal.cockpit.data.AppEntry> = { emptyList() },
+    /** The themes on offer, by name; read only when a name asked for is no app. */
+    val themes: () -> List<String> = { emptyList() },
     /** The route a map is guiding right now (the cockpit's own, else Google Maps'), read only when the trip is asked about. */
     val maps: () -> MapsSight = { MapsSight.NoListener },
     /** What the player plays, read only when asked about ("what's playing", "what's next"); null = no player known. */
@@ -206,9 +222,7 @@ object Planner {
             }
             // A route Google Maps is guiding that she did not start is a trip all the same: "no trip running" would be false.
             is MegCommand.SetReminder -> ReminderPlan.set(cmd, ctx)
-            MegCommand.Reminders -> ReminderPlan.list(ctx)
-            is MegCommand.CancelReminder -> ReminderPlan.cancel(cmd, ctx)
-            is MegCommand.SnoozeReminder -> ReminderPlan.snooze(cmd, ctx)
+            MegCommand.Reminders, is MegCommand.CancelReminder, is MegCommand.SnoozeReminder -> ReminderPlan.kept(cmd, ctx)
             is MegCommand.SaveHere -> SavePlacePlan.plan(cmd, ctx)
             is MegCommand.RemoveStop -> ctx.nav?.let { StopPick(ctx.lang).remove(it, cmd) } ?: Outcome.Say(r.noTrip())
             is MegCommand.ForgetRecents -> StopPick(ctx.lang).forgetRecents(cmd)
@@ -227,6 +241,8 @@ object Planner {
                 else Outcome.Done(listOf(Effect.OpenScreen("home")), r.navStopped(), clearNav = true)
             is MegCommand.Call -> call(cmd.name, ctx, r)
             is MegCommand.PlayMusic -> Outcome.Done(listOf(Effect.PlayFromSearch(cmd.query, ctx.musicApp)), r.playing(titleCase(cmd.query)))
+            is HelpAsked -> HelpPlan.plan(cmd, ctx)
+            is MusicAsk -> MusicPlan.plan(cmd, ctx)
             is MegCommand.Control -> Outcome.Done(listOf(Effect.Control(cmd.ctl)), r.control(cmd.ctl))
             is MegCommand.PlayOnYouTube -> Outcome.Done(listOf(Effect.YouTubeSearch(cmd.query)), r.youTubeSearch(titleCase(cmd.query)))
             is MegCommand.ShowApp -> Outcome.Done(listOf(Effect.ShowApp(cmd.pkg)), r.showApp(cmd.pkg, cmd.video))
@@ -263,7 +279,7 @@ object Planner {
             is MegCommand.Message -> Compound.message(cmd, ctx, r)
             is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
             is MegCommand.OpenSettings, is MegCommand.SetTheme, is MegCommand.OpenApp, is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock,
-            MegCommand.ScreenBlockedList -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
+            MegCommand.ScreenBlockedList, is StepTheme, is FindPicture -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
             is MegCommand.Cockpit -> CockpitPlan.act(cmd, ctx)
             is MegCommand.Close -> CockpitPlan.close(cmd.what, ctx)
             // ---- team meg: every setting and Home's layout, worked out from the stored settings (PrefPlan, HomePlan) ----
@@ -300,15 +316,17 @@ object Planner {
             is Question.PickNumber -> pickNumber(q, a, text, ctx, r)
             Question.Destination -> Compound.destination(text, ctx, r)
             is Question.ReminderWhen -> ReminderPlan.answer(q, text, ctx)
+            is Question.PickReminder -> ReminderPlan.pick(q, a, text, ctx)
             is Question.WriteMessage -> Compound.text(q.contact, MessageText.body(text), r)
             // The run that asked takes the answer itself (MegScreen); planned, it is no command.
             is Question.ScreenAsk -> Outcome.Pass(r.notSure())
-            is Question.PickStop, is Question.Confirm -> chosen(q, a, text, ctx, r)
+            is Question.PickStop, is Question.Confirm, is Question.Try -> chosen(q, a, text, ctx, r)
         }
     }
 
     /** A yes or no ([Question.Confirm]), or which stop ([Question.PickStop]); a command of its own instead is planned as one. */
     private fun chosen(q: Question, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
+        if (q is Question.Try) return HelpPlan.answer(q, a, text, ctx)
         if (q is Question.PickStop) {
             return StopPick(ctx.lang).answer(q, a, text, ctx.nav) ?: newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
         }
@@ -316,27 +334,34 @@ object Planner {
         return when {
             a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 -> plan(c.then, ctx)
             (a as? MegCommand.Pick)?.index == 1 -> Outcome.Say(RoutineReplies(ctx.lang).okay())
-            else -> newCommand(a, text, ctx) ?: Outcome.Ask(RoutineReplies(ctx.lang).yesOrNo(), r.hintYesNo(), c)
+            else -> (if (a == null) Instead.of(c.then, text, ctx)?.let { plan(it, ctx) } else null) ?: newCommand(a, text, ctx)
+                ?: Outcome.Ask(RoutineReplies(ctx.lang).yesOrNo(), r.hintYesNo(), c)
         }
     }
 
     private fun pickContact(q: Question.PickContact, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
-        val pick = (a as? MegCommand.Pick)?.index?.let { q.contacts.getOrNull(it) } ?: Answers.corrected(q, text)
+        val pick = (a as? MegCommand.Pick)?.index?.let { q.contacts.getOrNull(it) } 
+            ?: Answers.choice(q.contacts.size, text) { s -> ContactMatch.match(s, q.contacts).singleOrNull()?.let(q.contacts::indexOf) }
+                ?.let { q.contacts[it] }
             ?: ContactMatch.match(text, q.contacts).singleOrNull()
             ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
         return if (q.message != null) Compound.text(pick, q.message, r) else dial(pick, r)
     }
 
     private fun pickNumber(q: Question.PickNumber, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
-        val num = (a as? MegCommand.Pick)?.index?.let { q.contact.byType().getOrNull(it) }
+        val nums = q.contact.byType()
+        val num = (a as? MegCommand.Pick)?.index?.let { nums.getOrNull(it) }
             ?: SpokenNumberType.of(text)?.let { t -> q.contact.numbers.firstOrNull { it.type == t } }
+            ?: Answers.choice(nums.size, text) { s -> nums.indices.firstOrNull { nums[it].type == SpokenNumberType.of(s) } }
+                ?.let { nums[it] }
             ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichNumber(q.contact), r.hintNumber(q.contact), q)
         return Outcome.Done(listOf(Effect.Call(num.number)), r.calling(q.contact.name, num.type))
     }
 
     /** Not an answer at all but a command of its own, planned as a fresh turn; null when it is neither (then she asks again). */
-    private fun newCommand(a: MegCommand?, text: String, ctx: PlanContext): Outcome? =
-        if (a != null) null else LocalGrammar.parse(text)?.let { plan(it.command, ctx.copy(lang = it.lang)) }
+    internal fun newCommand(a: MegCommand?, text: String, ctx: PlanContext): Outcome? =
+        if (a != null) null else (LocalGrammar.parse(text) ?: Answers.afterLead(text)?.let { LocalGrammar.parse(it) })
+            ?.let { plan(it.command, ctx.copy(lang = it.lang)) }
 
     private fun call(name: String, ctx: PlanContext, r: Replies): Outcome {
         // "call 98450 12345": a number said aloud is dialled, not looked up as a contact called "98450 12345".

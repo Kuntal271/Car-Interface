@@ -17,11 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.data.Artwork
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.delay
@@ -59,7 +55,6 @@ import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.HomeTile
 import dev.kuntal.cockpit.data.HomeVital
 import dev.kuntal.cockpit.data.NowPlaying
-import dev.kuntal.cockpit.data.Range
 import dev.kuntal.cockpit.data.Shortcut
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.data.TempUnit
@@ -132,6 +127,8 @@ fun HomeScreen(
     s: State<VehicleUiState>, content: HomeContent, onAction: (HomeAction) -> Unit,
     onPrev: (() -> Unit)? = null, onPlayPause: (() -> Unit)? = null, onNext: (() -> Unit)? = null, elapsed: (() -> Int)? = null,
     onSplitPair: (() -> Unit)? = null, onConnect: (() -> Unit)? = null, gps: GpsWait = GpsWait.Searching,
+    /** The range for a fuel level, km (null when no mileage is known): the app passes FuelEstimate's, the one Meg says. */
+    fuelRange: (Double?) -> Double? = { null },
 ) {
     val st = LocalSettings.current
     // whatever list Settings holds (an in-memory change skips parse()), Home draws exactly its 3 / 5 / 2 slots, never a hole
@@ -140,7 +137,7 @@ fun HomeScreen(
     val pair = onSplitPair ?: { onAction(HomeAction.Go(Dest.Apps)) }
     val connect = onConnect ?: { onAction(HomeAction.Go(Dest.Settings)) }
     val scene = homeScene()
-    if (scene == null) return PlainHome(s, content, home, onAction, onPrev, onPlayPause, onNext, elapsed, pair, connect, gps)
+    if (scene == null) return PlainHome(s, content, home, onAction, onPrev, onPlayPause, onNext, elapsed, pair, connect, gps, fuelRange)
     val does = SceneDoes(onAction, pair, connect, openMedia, onPrev ?: openMedia, onPlayPause ?: openMedia, onNext ?: openMedia)
     HomeOnScene(scene, SceneHome(s, content, home, gps, elapsed ?: { content.media?.elapsedSec ?: 0 }, does))
 }
@@ -150,7 +147,7 @@ fun HomeScreen(
 private fun PlainHome(
     s: State<VehicleUiState>, content: HomeContent, home: HomeLayout, onAction: (HomeAction) -> Unit,
     onPrev: (() -> Unit)?, onPlayPause: (() -> Unit)?, onNext: (() -> Unit)?, elapsed: (() -> Int)?,
-    pair: () -> Unit, connect: () -> Unit, gps: GpsWait,
+    pair: () -> Unit, connect: () -> Unit, gps: GpsWait, fuelRange: (Double?) -> Double?,
 ) {
     val p = LocalPalette.current
     val openMedia = { onAction(HomeAction.Go(Dest.Media)) }
@@ -204,7 +201,7 @@ private fun PlainHome(
             } else LiteGreeting()
 
             if (st.carData) {
-                EngineColumn(s)
+                EngineColumn(s, fuelRange)
                 val none by remember(s) { derivedStateOf { s.value.sample == null } }
                 home.vitals.forEachIndexed { i, v -> Vital(VITAL_X[i], v, s, tu, none) }
             } else LiteColumn(s, gps)
@@ -218,7 +215,7 @@ private fun PlainHome(
  * Only a change between "no reading" and "a reading" recomposes this; the values themselves are read in leaf lambdas.
  */
 @Composable
-private fun EngineColumn(s: State<VehicleUiState>) {
+private fun EngineColumn(s: State<VehicleUiState>, fuelRange: (Double?) -> Double?) {
     val p = LocalPalette.current
     val st = LocalSettings.current
     val u = st.speedUnit; val pu = st.pressureUnit
@@ -256,7 +253,8 @@ private fun EngineColumn(s: State<VehicleUiState>) {
             unit = { if (!none) Txt("%", 23, 28, p.dim, family = cond) },
         )
         SegBar(34, 8.dp, Modifier.at(752, 637).width(368.dp), litCount = { Fmt.lit(Fmt.fraction(s.value.sample?.fuelPct, 0.0, 100.0), 34) })
-        val range = { Range.km(s.value.sample?.fuelPct)?.let { Fmt.whole(Units.distance(it.toDouble(), u)) + if (u == SpeedUnit.KMH) " km" else " mi" } }
+        // the one range Meg and Cruise give (FuelEstimate: the fuel log's mileage, else the drive's estimate); none known: a dash
+        val range = { fuelRange(s.value.sample?.fuelPct)?.let { Fmt.whole(Units.distance(it, u)) + if (u == SpeedUnit.KMH) " km" else " mi" } }
         // in the distance unit that goes with the speed unit, as Trip A above it
         LiveTxt({ range()?.let { "\u2248 $it range" } ?: "Range ${Fmt.DASH}" }, 22, 26, p.dim, Modifier.at(920, 602).width(200.dp), align = TextAlign.End)
     }
@@ -294,7 +292,9 @@ internal val VITAL_X = intArrayOf(728, 942)
 @Composable
 private fun Vital(x: Int, v: HomeVital, s: State<VehicleUiState>, tu: TempUnit, none: Boolean) {
     // before the first reading: a dim dash and no unit, like the rest of the column
-    VitalValue(x, if (none) "" else vitalUnit(v, tu), { vitalText(v, s.value, tu) }, hot = { v == HomeVital.Coolant && coolantHot(s.value) })
+    val battery = remember { dev.kuntal.cockpit.data.BatteryHold() }      // amber when it is low or not charging (night review C21)
+    VitalValue(x, if (none) "" else vitalUnit(v, tu), { vitalText(v, s.value, tu) },
+        hot = { v == HomeVital.Coolant && coolantHot(s.value) || v == HomeVital.Battery && battery.of(s.value.sample).warn })
 }
 
 /** What a reading says now, and its unit: the plain Home and the one on a picture read alike. */
@@ -319,8 +319,16 @@ private const val NARROW = 100
 @Composable
 internal fun Links(links: List<String>, onAction: (HomeAction) -> Unit, pair: () -> Unit, spots: List<Spot> = LINK_SPOTS) {
     val car = LocalSettings.current.carData
+    val ctx = LocalContext.current
+    // which default apps are on this unit, read off the main thread: a missing one gives way to a built-in shortcut
+    val installed by produceState<Map<String, Boolean>>(emptyMap(), links) {
+        value = withContext(InstalledApps.iconDispatcher) {
+            links.filter { it.startsWith(HomeLayout.APP) }.associate { id -> id.removePrefix(HomeLayout.APP).let { it to InstalledApps.isInstalled(ctx, it) } }
+        }
+    }
+    val shown = remember(links, installed, car) { HomeLayout.shownLinks(links, car) { installed[it] } }
     Box(Modifier.fillMaxSize()) {
-        links.forEachIndexed { i, id ->
+        shown.forEachIndexed { i, id ->
             val at = spots.getOrNull(i) ?: return@forEachIndexed
             val pkg = id.removePrefix(HomeLayout.APP).takeIf { id.startsWith(HomeLayout.APP) }
             val contact = HomeLayout.callId(id)
@@ -468,8 +476,7 @@ internal fun HomeCover(art: Artwork?, modifier: Modifier) {
             runCatching { android.graphics.Bitmap.createBitmap(a.argb, a.width, a.height, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull()
         }?.asImageBitmap()
     }
-    if (image == null) AlbumArt(modifier)
-    else Image(image, contentDescription = null, modifier.clip(RoundedCornerShape(Radius.Card.dp)), contentScale = ContentScale.Crop)
+    if (image == null) AlbumArt(modifier) else PictureFrame(image, modifier)
 }
 
 /** Cockpit Lite's header: a greeting for the time of day, looked at once a minute (India's hour starts at :30 UTC). */
@@ -528,6 +535,8 @@ private fun PlayingCard(m: NowPlaying, openMedia: () -> Unit, onPrev: () -> Unit
     val fits = rememberFit()
     Box(Modifier.fillMaxSize()) {
         HomeCover(m.art, Modifier.at(24, 132).size(310.dp))
+        // the look's own creature listens along on the cover's corner: a picture only, Meg herself stays in the bar
+        p.skin?.art?.companion?.let { Drawing(it.idle, Modifier.at(238, 346).size(92.dp)) }
         Txt(m.source, 21, 25, p.dim, Modifier.at(TEXT_X, 156).width(210.dp))
         // it opens the Media screen, so it says so ("Queue" promised a queue view that does not exist)
         Box(Modifier.at(610, 156).size(70.dp, 25.dp).minHit().tap(openMedia), contentAlignment = Alignment.Center) {
@@ -608,12 +617,8 @@ private fun rpmText(rpm: Double?): String = rpm?.takeIf { it.isFinite() }?.let {
 
 private const val MAX_RPM = 99_999.0
 
-/** "3:05", or "1:02:05" from an hour up (a 62-minute track read "62:05"). */
-private fun clock(sec: Int): String {
-    val s = sec.coerceAtLeast(0)
-    val ss = (s % 60).toString().padStart(2, '0')
-    return if (s < 3600) "${s / 60}:$ss" else "${s / 3600}:${(s / 60 % 60).toString().padStart(2, '0')}:$ss"
-}
+/** "3:05", or "1:02:05" from an hour up: the one clock Media and the split use too (night M18). */
+private fun clock(sec: Int): String = dev.kuntal.cockpit.data.MediaFmt.clock(sec)
 
 @Composable
 internal fun CardLabel(x: Int, y: Int, ic: Ic, text: String) {

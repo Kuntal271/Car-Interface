@@ -91,7 +91,8 @@ class MediaDailyTest {
         val m = source(p)
         assertTrue(say("pause", m)); assertTrue(say("next song", m)); assertTrue(say("previous song", m))
         assertTrue(say("gaana band karo", m)); assertTrue(say("agla gaana", m))
-        assertEquals(listOf("pause", "next", "previous", "pause", "next"), p.transport)
+        // "previous" past the first 3 s: back to the start first, so the player goes to the song before instead of restarting this one
+        assertEquals(listOf("pause", "next", "seekTo", "previous", "pause", "next"), p.transport)
         assertTrue("no media key when the session is there", keys().isEmpty())
     }
 

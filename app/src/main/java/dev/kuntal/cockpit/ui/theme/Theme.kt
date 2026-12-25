@@ -26,18 +26,32 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.worlds.ArcanaPalette
+import dev.kuntal.cockpit.ui.theme.worlds.CosmicCliffsPalette
+import dev.kuntal.cockpit.ui.theme.worlds.DragonTidePalette
+import dev.kuntal.cockpit.ui.theme.worlds.FireWatchPalette
 import dev.kuntal.cockpit.ui.theme.worlds.FourColourPalette
+import dev.kuntal.cockpit.ui.theme.worlds.GhostSeaPalette
+import dev.kuntal.cockpit.ui.theme.worlds.HedgerowPalette
 import dev.kuntal.cockpit.ui.theme.worlds.HighwayPalette
+import dev.kuntal.cockpit.ui.theme.worlds.IronKnightPalette
 import dev.kuntal.cockpit.ui.theme.worlds.JantarPalette
 import dev.kuntal.cockpit.ui.theme.worlds.KonkanPalette
+import dev.kuntal.cockpit.ui.theme.worlds.LavaNightPalette
 import dev.kuntal.cockpit.ui.theme.worlds.MonsoonPalette
 import dev.kuntal.cockpit.ui.theme.worlds.NatsuPalette
 import dev.kuntal.cockpit.ui.theme.worlds.NeonRainPalette
 import dev.kuntal.cockpit.ui.theme.worlds.NightPostPalette
+import dev.kuntal.cockpit.ui.theme.worlds.PearlDragonPalette
+import dev.kuntal.cockpit.ui.theme.worlds.RedDragonPalette
 import dev.kuntal.cockpit.ui.theme.worlds.ShanShuiPalette
 import dev.kuntal.cockpit.ui.theme.worlds.StarlitePalette
+import dev.kuntal.cockpit.ui.theme.worlds.SunCrestPalette
+import dev.kuntal.cockpit.ui.theme.worlds.TigerMountainPalette
 import dev.kuntal.cockpit.ui.theme.worlds.TimberlinePalette
 import dev.kuntal.cockpit.ui.theme.worlds.UkiyoPalette
+import dev.kuntal.cockpit.ui.theme.worlds.VitrailPalette
+import dev.kuntal.cockpit.ui.theme.worlds.WheatStormPalette
+import dev.kuntal.cockpit.ui.theme.worlds.WildStallionPalette
 import kotlin.math.min
 
 /** One token set. Colours are never written into screens: they come from here (design spec v2). */
@@ -190,31 +204,81 @@ class CockpitTheme(val id: String, val name: String, val description: String, va
  * first, so a downgrade never leaves the screen without colours.
  */
 object Themes {
-    val Dial = CockpitTheme("Dial", "Dial", "Charcoal and cream, one orange needle", DialPalette)
-    val Own = CockpitTheme("Own", "My picture", "Any picture you like, on the whole of Home", OwnLook.colours.value)
-    val NightPost = CockpitTheme("NightPost", "Night Post", "Hand-inked couriers by lamplight", NightPostPalette)
-    val Highway = CockpitTheme("Highway", "Highway", "Enamel, marigolds and the ghat road at night", HighwayPalette)
-    val Ukiyo = CockpitTheme("Ukiyo", "Ukiyo", "Woodblock snow on the lantern-lit post road", UkiyoPalette)
-    val NeonRain = CockpitTheme("NeonRain", "Neon Rain", "Lit signs and wet streets after the rain", NeonRainPalette)
-    val Arcana = CockpitTheme("Arcana", "Arcana", "A library that folds itself round the road", ArcanaPalette)
-    val ShanShui = CockpitTheme("ShanShui", "Shan Shui", "Blue-green mountains and one lantern's road", ShanShuiPalette)
-    val Natsu = CockpitTheme("Natsu", "Natsu", "Cloud towers, rice fields, one slow train", NatsuPalette, light = true)
-    val Starlite = CockpitTheme("Starlite", "Starlite", "Neon, chrome and the desert road at night", StarlitePalette)
-    val FourColour = CockpitTheme("FourColour", "Four Colour", "A night courier above an inked city", FourColourPalette)
-    val Timberline = CockpitTheme("Timberline", "Timberline", "Cut in lino: snow, spruce and a warm stove", TimberlinePalette)
-    val Monsoon = CockpitTheme("Monsoon", "Monsoon", "Cut paper hills in the first rains", MonsoonPalette)
-    val Jantar = CockpitTheme("Jantar", "Jantar", "Engraved brass under a wheeling night sky", JantarPalette)
-    val Konkan = CockpitTheme("Konkan", "Konkan", "Red cliffs, palms, a sea breeze; for bright sun", KonkanPalette, light = true)
-    val Ford = CockpitTheme("Ford", "Ford", "Ford blue on navy, ice-cyan data", FordPalette)
-    val Midnight = CockpitTheme("Midnight", "Midnight", "The original Cockpit: navy and lime", MidnightPalette)
-    val Daylight = CockpitTheme("Daylight", "Daylight", "Light, for bright sun; dark at night", DaylightPalette, light = true)
-    val Oled = CockpitTheme("Oled", "OLED black", "True black, mint data", OledPalette)
-    val Graphite = CockpitTheme("Graphite", "Graphite", "Neutral charcoal, teal accent", GraphitePalette)
-    val Aurora = CockpitTheme("Aurora", "Aurora", "Deep indigo, violet and mint", AuroraPalette)
+    val Dial = CockpitTheme("Dial", "Dial", "Charcoal and cream, one orange needle",
+        DialPalette)
+    val Own = CockpitTheme("Own", "My picture", "Any picture you like, on the whole of Home",
+        OwnLook.colours.value)
+    val Ukiyo = CockpitTheme("Ukiyo", "Ukiyo", "Woodblock snow on the lantern-lit post road",
+        UkiyoPalette)
+    val SunCrest = CockpitTheme("SunCrest", "Sun Crest", "A masked samurai under a golden sun. Samurai armour, Japan, 18th century",
+        SunCrestPalette)
+    val FourColour = CockpitTheme("FourColour", "Four Colour", "A night courier above an inked city",
+        FourColourPalette)
+    val DragonTide = CockpitTheme("DragonTide", "Dragon Tide", "The dragon king storms up from the sea. Kuniyoshi, Japan, 1853",
+        DragonTidePalette)
+    val Arcana = CockpitTheme("Arcana", "Arcana", "A library that folds itself round the road",
+        ArcanaPalette)
+    val IronKnight = CockpitTheme("IronKnight", "Iron Knight", "Steel, a red plume and a warhorse. Armour, Italy, about 1575",
+        IronKnightPalette)
+    val NeonRain = CockpitTheme("NeonRain", "Neon Rain", "Lit signs and wet streets after the rain",
+        NeonRainPalette)
+    val TigerMountain = CockpitTheme("TigerMountain", "Tiger Mountain", "A huge Korean tiger guards her cubs. Joseon painter, Korea, late 1800s",
+        TigerMountainPalette)
+    val ShanShui = CockpitTheme("ShanShui", "Shan Shui", "Blue-green mountains and one lantern's road",
+        ShanShuiPalette)
+    val CosmicCliffs = CockpitTheme("CosmicCliffs", "Cosmic Cliffs", "Star-born mountains seen by Webb. Carina Nebula. NASA, ESA, CSA, STScI",
+        CosmicCliffsPalette)
+    val Timberline = CockpitTheme("Timberline", "Timberline", "Cut in lino: snow, spruce and a warm stove",
+        TimberlinePalette)
+    val LavaNight = CockpitTheme("LavaNight", "Lava Night", "Vesuvius erupts beneath a cold moon. Albert Bierstadt, USA, 1868",
+        LavaNightPalette)
+    val PearlDragon = CockpitTheme("PearlDragon", "Pearl Dragon", "A gold-thread dragon inside a cloud ring. Court robe, China, 19th century",
+        PearlDragonPalette)
+    val WheatStorm = CockpitTheme("WheatStorm", "Wheat Storm", "Van Gogh sky rolling over dark cypresses. Vincent van Gogh, France, 1889",
+        WheatStormPalette)
+    val RedDragon = CockpitTheme("RedDragon", "Red Dragon", "A velvet dragon hunts the flaming pearl. Velvet for a robe, China, 17th century",
+        RedDragonPalette)
+    val WildStallion = CockpitTheme("WildStallion", "Wild Stallion", "A white horse faces a lion in the dark. George Stubbs, England, 1777",
+        WildStallionPalette)
+    val GhostSea = CockpitTheme("GhostSea", "Ghost Sea", "A warship fights ghosts and a giant wave. Kuniyoshi, Japan, 1840s",
+        GhostSeaPalette)
+    val FireWatch = CockpitTheme("FireWatch", "Fire Watch", "A fire chief walks into the blaze. Yoshitoshi, Japan, 1886",
+        FireWatchPalette)
+    val NightPost = CockpitTheme("NightPost", "Night Post", "Hand-inked couriers by lamplight",
+        NightPostPalette)
+    val Highway = CockpitTheme("Highway", "Highway", "Enamel, marigolds and the ghat road at night",
+        HighwayPalette)
+    val Natsu = CockpitTheme("Natsu", "Natsu", "Cloud towers, rice fields, one slow train",
+        NatsuPalette, light = true)
+    val Starlite = CockpitTheme("Starlite", "Starlite", "Neon, chrome and the desert road at night",
+        StarlitePalette)
+    val Monsoon = CockpitTheme("Monsoon", "Monsoon", "Cut paper hills in the first rains",
+        MonsoonPalette)
+    val Jantar = CockpitTheme("Jantar", "Jantar", "Engraved brass under a wheeling night sky",
+        JantarPalette)
+    val Konkan = CockpitTheme("Konkan", "Konkan", "Red cliffs, palms, a sea breeze; for bright sun",
+        KonkanPalette, light = true)
+    val Hedgerow = CockpitTheme("Hedgerow", "Hedgerow", "Lanes at dusk, a lit pub, rain on the hills",
+        HedgerowPalette)
+    val Vitrail = CockpitTheme("Vitrail", "Vitrail", "Leaded glass: garden and road by moonlight",
+        VitrailPalette)
+    val Ford = CockpitTheme("Ford", "Ford", "Ford blue on navy, ice-cyan data",
+        FordPalette)
+    val Midnight = CockpitTheme("Midnight", "Midnight", "The original Cockpit: navy and lime",
+        MidnightPalette)
+    val Daylight = CockpitTheme("Daylight", "Daylight", "Light, for bright sun; dark at night",
+        DaylightPalette, light = true)
+    val Oled = CockpitTheme("Oled", "OLED black", "True black, mint data",
+        OledPalette)
+    val Graphite = CockpitTheme("Graphite", "Graphite", "Neutral charcoal, teal accent",
+        GraphitePalette)
+    val Aurora = CockpitTheme("Aurora", "Aurora", "Deep indigo, violet and mint",
+        AuroraPalette)
 
     val all: List<CockpitTheme> = listOf(
-        Dial, Own, NightPost, Highway, Ukiyo, NeonRain, Arcana, ShanShui, Natsu, Starlite, FourColour, Timberline, Monsoon, Jantar,
-        Konkan, Ford, Midnight, Daylight, Oled, Graphite, Aurora,
+        Dial, Own, Ukiyo, SunCrest, FourColour, DragonTide, Arcana, IronKnight, NeonRain, TigerMountain, ShanShui, CosmicCliffs,
+        Timberline, LavaNight, PearlDragon, WheatStorm, RedDragon, WildStallion, GhostSea, FireWatch, NightPost, Highway, Natsu,
+        Starlite, Monsoon, Jantar, Konkan, Hedgerow, Vitrail, Ford, Midnight, Daylight, Oled, Graphite, Aurora,
     )
 
     /** The theme with this id (case-insensitive), else the default. */
@@ -329,6 +393,8 @@ object CockpitFonts {
     val Overlock = lettering(R.font.overlock_black)
     val Zilla = lettering(R.font.zillaslab_bold)
     val Young = lettering(R.font.youngserif_regular)
+    val Cabin = lettering(R.font.cabin_bold)
+    val Messiri = lettering(R.font.elmessiri_bold)
 
     /** One weight, named for each that is asked for: Android would otherwise smear it into a false bold. */
     private fun lettering(id: Int) =
@@ -336,15 +402,23 @@ object CockpitFonts {
 }
 
 /** Design space: every screen is laid out on a 1280 x 800 grid where 1 dp = 1 design px, then scaled to fit the real display. */
+/** The light map's land (OpenFreeMap Liberty) and the dark map's, as near as the tiles are: what a route's colour must stand out from. */
+object MapLand {
+    val LIGHT = Color(0xFFF8F4F0)
+    val DARK = Color(0xFF111111)
+}
+
 const val DESIGN_W = 1280
 const val DESIGN_H = 800
 
 @Composable
-fun DesignCanvas(palette: Palette = DialPalette, open: Boolean = false, content: @Composable () -> Unit) {
+fun DesignCanvas(palette: Palette = DialPalette, open: Boolean = false, bar: Boolean = false, content: @Composable () -> Unit) {
     // One flat colour to the display's edges, so the letterbox bars of a wider screen (the S24) are the same surface as the canvas.
     BoxWithConstraints(Modifier.fillMaxSize().background(palette.bg)) {
         val scale = min(constraints.maxWidth / DESIGN_W.toFloat(), constraints.maxHeight / DESIGN_H.toFloat())
         palette.skin?.let { CompositionLocalProvider(LocalPalette provides palette) { SkinBackdrop(it, palette, if (open) DESIGN_W * scale else 0f) } }
+        // the strip under the status bar goes on to the display's edges, past the 1280 the bar itself has
+        if (bar && !open) palette.skin?.art?.scenery?.border?.let { BorderWings(it, scale) }
         CompositionLocalProvider(
             LocalDensity provides Density(density = scale, fontScale = 1f),   // sp == dp == design px, whatever the unit's dpi or font scale
             LocalPalette provides palette,
@@ -362,9 +436,10 @@ fun DesignCanvas(palette: Palette = DialPalette, open: Boolean = false, content:
 private fun SkinBackdrop(skin: Skin, palette: Palette, canvas: Float) {
     remember(skin) { SkinArtCache.entered(skin) }
     skin.backdrop?.let { b -> Spacer(Modifier.fillMaxSize().drawWithCache { val draw = with(b) { behind(palette) }; onDrawBehind { draw() } }) }
-    val world = homeScene()?.back
+    val scene = homeScene()
+    val world = scene?.back
     if (world != null) return androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-        if (canvas > 0) wings(world, canvas, palette.bg) else filling(world, SCENE_ALPHA)
+        if (canvas > 0) wings(scene, canvas, palette.bg) else filling(world, palette.scenery)
     }
     val art = skin.art ?: return
     val ridge = rememberDrawing(art.scenery.scene)
@@ -373,7 +448,7 @@ private fun SkinBackdrop(skin: Skin, palette: Palette, canvas: Float) {
         ridge?.let {
             val h = (size.width * it.height / it.width).toInt()
             drawImage(it, dstOffset = androidx.compose.ui.unit.IntOffset(0, size.height.toInt() - h),
-                dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), h), alpha = RIDGE_ALPHA)
+                dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), h), alpha = palette.scenery)
         }
         tone?.let {
             val w = (size.width * .4f).toInt(); val h = w * it.height / it.width
@@ -383,9 +458,10 @@ private fun SkinBackdrop(skin: Skin, palette: Palette, canvas: Float) {
     }
 }
 
-private const val SCENE_ALPHA = .2f
-private const val RIDGE_ALPHA = .4f
-private const val TONE_ALPHA = .16f
+/** How strong the look's picture stands behind the screens other than Home: after dark it goes down with the words that lie on it. */
+internal val Palette.scenery: Float get() = (skin?.scenery ?: 0f) * if (after) SCENERY_AFTER_DARK else 1f
+private const val SCENERY_AFTER_DARK = .65f
+internal const val TONE_ALPHA = .16f
 
 /**
  * The face numbers and titles of [size] are set in: [CockpitFonts.Condensed], or the look's own lettering. Brush capitals are for big

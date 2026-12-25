@@ -34,6 +34,7 @@ import dev.kuntal.cockpit.voice.core.MegCommand
 import dev.kuntal.cockpit.voice.core.MegHarness
 import dev.kuntal.cockpit.voice.core.MegUi
 import dev.kuntal.cockpit.voice.core.Mood
+import dev.kuntal.cockpit.voice.core.MusicSearch
 import dev.kuntal.cockpit.voice.core.NavSession
 import dev.kuntal.cockpit.voice.core.OffMain
 import dev.kuntal.cockpit.voice.core.Outcome
@@ -65,6 +66,8 @@ interface MegHost : MegCarHost {
     val volumeMax: Int
     /** The volume now, on that scale: she says the new number after a change, and "already at full volume" at the top. */
     val volumeLevel: Int? get() = null
+    /** The music is muted now: "quieter" then changes nothing and she says so. */
+    val volumeMuted: Boolean get() = false
     fun setVolume(level: Int)
     fun stepVolume(step: Int)
     /** Mute, or unmute back to the level before. */
@@ -75,15 +78,21 @@ interface MegHost : MegCarHost {
     fun control(ctl: MediaCtl): Boolean
     /** "Play X" through the music app's own session when it is the player and takes searches: it plays with nothing coming to the front. */
     fun playSearch(query: String, pkg: String): Boolean = false
+    /** Media's recent searches: a song she hands to the player joins them (night M7). */
+    val songs: dev.kuntal.cockpit.data.RecentSearches? get() = null
     /** False while the app is composed but behind another app (Maps): a screen change then also brings it to the front. */
     val inFront: Boolean get() = true
     /** The cockpit's own Maps and music screen is showing: after starting a route in Google Maps she brings it back. */
     val onSplit: Boolean get() = false
+    /** Cockpit's Media screen is in front: "search for Kesariya" is a song there, not a place. */
+    val onMedia: Boolean get() = false
     /** The cockpit's own map, when it has one: routes go there instead of to Google Maps. Null: Google Maps, as before. */
     val navigator: MegNavigator? get() = null
     /** The themes Settings > Display offers, by name, and the switch to one ("switch to Midnight theme"). False: not switched. */
     val themeNames: List<String> get() = emptyList()
-    fun setTheme(name: String): Boolean = false
+    fun setTheme(name: String, night: Boolean = false): Boolean = false
+    /** The theme on now, by name; null when the host cannot tell. */
+    val themeName: String? get() = null
     /** Google Maps' route as its navigation notification shows it, or why it cannot be seen; null when the host cannot tell. */
     val mapsSight: MapsSight? get() = null
     /** The driver's screen-control choices (Settings > Screen control), read at each use (ADR-0016). */
@@ -366,7 +375,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private fun heard(text: String) {
         misses = 0
         // A run of screen control: "Meg, stop" stops it, and the answer to its question goes back to it.
-        if (screen.heard(question, text) || sayAgain(text, question)) return
+        if (screen.heard(question, text) || sayAgain(text, question) || screenAgreed(text)) return
         life.show(MegUi.Working(text))
         val q = question
         val lang: Lang
@@ -381,7 +390,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         } else {
             val spoken = LocalGrammar.detectLang(text)              // once: it normalises the whole text
             val canChat = chat && life.brain.hasKey
-            val parsed = LocalGrammar.parse(text, spoken).takeUnless { forChat(it?.command, text, answeringChat, canChat) }
+            val parsed = LocalGrammar.parse(text, spoken)?.let { MusicSearch.onMedia(it, text, host?.onMedia == true) }
+                .takeUnless { forChat(it?.command, text, answeringChat, canChat) }
             // A wake by voice that led to talk she cannot act on (or chat about) was most likely not for her: she closes silently.
             // Not a command: the brain answers (and acts, through the same grammar). With chat off she says only quick commands work.
             if (!ReplyGate.replies(byVoice, answering = answeringChat, text, parsed?.command, canChat)) { life.close(); return }
@@ -401,6 +411,14 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         }
     }
 
+    /** A yes to a screen task her chat came up with: the planner cannot run one, so it goes to screen control as if just said. */
+    private fun screenAgreed(text: String): Boolean {
+        val task = (question as? Question.Confirm)?.then as? MegCommand.ScreenTask ?: return false
+        if (LocalGrammar.parseAnswer(text).let { it != MegCommand.Yes && (it as? MegCommand.Pick)?.index != 0 }) return false
+        question = null
+        return screen.takes(task, text, questionLang, null)
+    }
+
     /**
      * What the chat takes though the grammar parsed it: "Home or the office?" "Home" (her chat's answer, not Cockpit's Home screen),
      * and a guess from a word or two ([MegCommand.Loose]), which the chat reads whole when it can; offline she asks first.
@@ -415,7 +433,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         override fun early(heard: String, part: BrainReply, lang: Lang) = life.voice.early(heard, part, lang)
         override fun finish(heard: String, says: String, lang: Lang, mood: Mood?, keep: Boolean) = life.finishWith(heard, says, lang, mood, keep)
         override fun plan(cmd: MegCommand, heard: String, lang: Lang, talk: MegChat.Talk) {
-            if (screen.takes(cmd, heard, lang, talk)) return
+            // a screen task nobody asked for is asked about first (ChatAsks, in the plan); the yes comes back to [screenAgreed]
+            if ((cmd as? MegCommand.ScreenTask)?.fromChat != true && screen.takes(cmd, heard, lang, talk)) return
             val t = life.turn
             val c = knows.plan(lang)
             offMain.run({ Planner.plan(cmd, c) }, stillWanted = { t == life.turn }) { p ->
@@ -456,8 +475,9 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private fun chatAsks(heard: String, words: BrainReply) {
         val t = life.turn
         asked = words.text
+        questionLang = LocalGrammar.detectLang(words.text)
         life.show(MegUi.Asking(heard, words.text, "", emptyList()))
-        life.say(words.text, LocalGrammar.detectLang(words.text), words.mood) {
+        life.say(words.text, questionLang, words.mood) {
             life.main.post { if (t == life.turn) { chatAsked = true; begin(answering = true) } }
         }
     }
@@ -577,7 +597,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         if (LocalGrammar.parse(heard)?.command != MegCommand.SayAgain) return false
         val asking = life.lastAsking
         val t = life.turn
-        if (q != null && asking != null) {
+        if ((q != null || chatAsked) && asking != null) {          // her chat's question is one too
             life.show(asking.copy(heard = heard))
             life.say(asking.says, questionLang, null) { life.main.post { if (t == life.turn) begin(answering = true) } }
             return true

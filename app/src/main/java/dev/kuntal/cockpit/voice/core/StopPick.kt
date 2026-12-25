@@ -39,6 +39,7 @@ class StopPick(private val lang: Lang) {
     fun answer(q: Question.PickStop, a: MegCommand?, text: String, nav: NavSession?): Outcome? {
         nav ?: return Outcome.Say(r.noTrip())
         val i = (a as? MegCommand.Pick)?.index?.let { q.stops.getOrNull(it)?.first }
+            ?: Answers.choice(q.stops.size, text) { hits(it, q.stops.map { s -> s.second }).singleOrNull() }?.let { q.stops[it].first }
             ?: q.stops.filter { (_, name) -> hits(LocalGrammar.normalize(text), listOf(name)).isNotEmpty() }.singleOrNull()?.first
             ?: return null
         return if (i in nav.stops.indices) off(nav, i) else Outcome.Say(fewer(nav.stops))

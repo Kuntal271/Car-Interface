@@ -30,6 +30,7 @@ class DriveReminders {
     private var overSince: Long? = null
     private var saidAt: Long? = null
     private var wentUnder = true
+    private var limitWas = DrivingChoices.OFF      // the limit the three above belong to: a new one starts afresh (night round S50)
     // break
     private var driveFrom: Long? = null
     private var movedAt = Long.MIN_VALUE
@@ -76,6 +77,7 @@ class DriveReminders {
     private fun agrees(v: Double) = lastRaw?.let { abs(v - it) <= AGREE_KMH } == true
 
     private fun speed(nowMs: Long, v: Double?, limit: Int, quiet: Boolean, unit: SpeedUnit): DriveReminder? {
+        if (limit != limitWas) { limitWas = limit; overSince = null; saidAt = null; wentUnder = true }
         if (limit == DrivingChoices.OFF) { overSince = null; return null }
         if (v != null) {
             if (v <= limit - UNDER_KMH) wentUnder = true

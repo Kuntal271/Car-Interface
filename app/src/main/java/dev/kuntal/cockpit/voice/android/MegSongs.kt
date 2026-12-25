@@ -23,11 +23,13 @@ internal class MegSongs(
     fun play(e: Effect.PlayFromSearch, r: Replies): String? {
         val h = host()
         if (h?.playSearch(e.query, e.pkg) == true) {
+            h.songs?.add(e.query)
             if (h.inFront) showMusic(h)
             return null
         }
         val toMaps = mapsGuides() && h?.inFront != true
         val out = start.play(e.query, e.pkg) { if (!toMaps || !launcher.showApp(TaskSpecs.GOOGLE_MAPS)) showMusic(host()) }
+        if (out == Handoff.Done) h?.songs?.add(e.query)
         // Only the web search opened: nothing plays yet, so she says so.
         return said(out, "YouTube Music", r, tap = r.searchOpened(Planner.titleCase(e.query)))
     }

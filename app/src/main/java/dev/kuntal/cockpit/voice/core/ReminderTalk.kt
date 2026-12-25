@@ -17,10 +17,10 @@ data class Reminder(
     val id: Long, val atMs: Long, val text: String?, val setMs: Long, val saidMs: Long? = null, val missed: Boolean = false, val lang: Lang = Lang.En,
 )
 
-/** When, as said: in so many [minutes], or at a clock time ([hour] 0-23 when [pm] is known, else 1-12), maybe [tomorrow]. */
+/** When, as said: in so many [minutes], or at a clock time ([hour] 0-23 when [pm] is known, else 1-12), maybe on a [day]. */
 sealed interface ReminderWhen {
     data class In(val minutes: Int) : ReminderWhen
-    data class At(val hour: Int, val minute: Int = 0, val pm: Boolean? = null, val tomorrow: Boolean = false) : ReminderWhen
+    data class At(val hour: Int, val minute: Int = 0, val pm: Boolean? = null, val day: ReminderDay? = null) : ReminderWhen
 }
 
 /** The words of a reminder. */
@@ -64,13 +64,17 @@ object ReminderPhrases {
         // "reminder mat lagana abhi": no reminder wanted
         val asked = EN.matchEntire(s)?.groupValues?.get(1) ?: HI.matchEntire(s)?.let { it.groupValues[1] + " " + it.groupValues[2] }
         val rest = asked?.takeIf { s.split(' ').none { w -> w in NOT_NOW } } ?: return null
-        val (said, text) = ReminderWords.split(rest.trim())
+        val heard = ReminderWords.split(rest.trim())
+        val said = heard.time
+        val text = heard.text
         // "remind me about the locker code" with no time is a note read back (MemoryPhrases), not a reminder
         // and "remind me why we married" is talk: no time in it, and a question in place of a thing to do
         if (said == null && rest.trim().substringBefore(' ') in NO_REMINDER) return null
-        // a word of time left over ("saadhe", "quarter", "baje") is a time not fully understood: she asks "When?", never sets a guess
-        if (!SpokenClock.left(text)) return MegCommand.SetReminder(said, ReminderWords.text(text))
-        return MegCommand.SetReminder(null, ReminderWords.text(SpokenClock.without(text)))
+        // a word of time left over ("saadhe", "quarter", "kal" away from its time) is a time not fully understood: she asks "When?",
+        // never sets a guess
+        val clear = !SpokenClock.left(text) && !(said is ReminderWhen.At && ReminderDays.left(text))
+        if (clear) return MegCommand.SetReminder(said, ReminderWords.text(text), heard.day)
+        return MegCommand.SetReminder(null, ReminderWords.text(SpokenClock.without(text)), heard.day)
     }
 
     private val EN = Regex("^(?:please )?(?:remind me|set a reminder|set reminder|add a reminder|reminder)" +
@@ -185,13 +189,11 @@ object ReminderWords {
         "paune $N ghante|ek ghanta|ek ghante)")
     private val IN_EN = Regex("\\b(?:in|after|for) ($DUR)\\b")
     private val IN_HI = Regex("\\b($DUR) (?:ke baad|baad|mein|me)\\b")
-    private const val DAY = "(?:(tomorrow|today|kal|aaj) )?"
-    private const val PART = "(?:(morning|subah|afternoon|dopahar|evening|shaam|sham|night|raat|tonight) )?"
+    private const val AMPM = "(?: ?(am|pm|a m|p m|o clock))"
     /** "for 8 tonight" is a time too, but only with the part of the day said: "for 2 people" is none. */
-    private const val FOR_TIME = "for(?= \\d{1,2}(?: \\d{2})? ?(?:am|pm|a m|p m|o clock|tonight|in the morning|in the evening|at night)\\b)"
-    private val AT_EN = Regex("\\b$DAY$PART(?:at|$FOR_TIME) $N(?: $N)?(?: ?(am|pm|a m|p m|o clock))?" +
-        "(?: (tomorrow|today|tonight|in the morning|in the evening|at night))?\\b")
-    private val AT_HI = Regex("\\b$DAY$PART(?:(saade|sava|paune) )?$N(?: bajke $N(?: minute)?)? baje\\b")
+    private const val FOR_TIME = "for(?= \\d{1,2}(?: \\d{2})? ?(?:am|pm|a m|p m|o clock|tonight|tomorrow|kal|in the morning|in the evening|at night)\\b)"
+    private val AT_EN = Regex("\\b(?:at|$FOR_TIME) $N(?: $N)?$AMPM?\\b|\\b$N(?: $N)? ?(am|pm)\\b")
+    private val AT_HI = Regex("\\b(?:(saade|sava|paune) )?$N(?: bajke $N(?: minute)?)? baje\\b")
 
     /** The length of [said] in minutes, or null when it is no length of time. */
     fun duration(said: String): Int? {
@@ -215,57 +217,43 @@ object ReminderWords {
         }?.takeIf { it > 0 }
     }
 
-    /** The time said in [rest], and what is left of it (the driver's words). */
-    fun split(rest: String): Pair<ReminderWhen?, String> {
-        val readers: List<Pair<Regex, (List<String>) -> ReminderWhen?>> = listOf(
-            IN_EN to { g -> duration(g[1])?.let { ReminderWhen.In(it) } }, IN_HI to { g -> duration(g[1])?.let { ReminderWhen.In(it) } },
-            AT_EN to { g -> atEn(g) }, AT_HI to { g -> atHi(g) },
-        )
-        return readers.firstNotNullOfOrNull { (rx, read) -> rx.find(rest)?.let { m -> read(m.groupValues)?.let { it to rest.removeRange(m.range) } } }
-            ?: (null to rest)
+    /** The [time] said, the [text] left of the driver's words, and the [day] when no clock time came with it. */
+    class Heard(val time: ReminderWhen?, val text: String, val day: SaidDay? = null)
+
+    /** The time said in [rest], with its day wherever it stands, and what is left. */
+    fun split(rest: String): Heard {
+        val length = listOf(IN_EN, IN_HI).firstNotNullOfOrNull { rx -> rx.find(rest)?.let { m -> duration(m.groupValues[1])?.let { it to m.range } } }
+        if (length != null) return Heard(ReminderWhen.In(length.first), rest.removeRange(length.second))
+        val m = AT_EN.find(rest) ?: AT_HI.find(rest)
+        val clock = m?.let { if (it.value.endsWith("baje")) hindi(it.groupValues) else english(it.groupValues) }
+        if (m == null || clock == null) {
+            val t = ReminderDays.alone(rest)
+            return Heard(null, "${t.before} ${t.after}", t.said.takeIf { it != SaidDay() })
+        }
+        val t = ReminderDays.around(rest.substring(0, m.range.first), rest.substring(m.range.last + 1))
+        return Heard(ReminderDays.at(clock.hour, clock.minute, clock.pm, t.said), "${t.before} ${t.after}")
     }
 
     /** Just a time ("at 6", "in 20 minutes", "kal subah 8 baje"): the answer to "When?". */
     fun time(said: String): ReminderWhen? {
         val s = SpokenClock.words(figures(said))
         duration(s)?.let { return ReminderWhen.In(it) }
-        val (t, left) = split(s.let { if (it.first().isDigit()) "at $it" else it })
-        return t.takeIf { left.isBlank() || left.trim() in setOf("please", "karo", "kar do") }
+        val heard = split(s.let { if (it.firstOrNull()?.isDigit() == true && !it.endsWith("baje")) "at $it" else it })
+        return heard.time.takeIf { heard.text.isBlank() || heard.text.trim() in setOf("please", "karo", "kar do") }
     }
 
-    private val PM_PARTS = setOf("afternoon", "dopahar", "evening", "shaam", "sham", "night", "raat", "tonight")
-    private val PM_AFTER = setOf("tonight", "in the evening", "at night")
-
-    /** Morning (false), evening (true) or not said (null), from the part of the day before the time or after it. */
-    private fun half(part: String, after: String): Boolean? = when {
-        part in PM_PARTS || after in PM_AFTER -> true
-        part == "morning" || part == "subah" || after == "in the morning" -> false
-        else -> null
+    private fun english(g: List<String>): ReminderWhen.At? {
+        val h = g[G1].ifEmpty { g[G4] }.toIntOrNull() ?: return null
+        val pm = when (g[G3].ifEmpty { g[G6] }.replace(" ", "")) { "pm" -> true; "am" -> false; else -> null }
+        return clock(h, g[G2].ifEmpty { g[G5] }.toIntOrNull() ?: 0, pm)
     }
 
-    private fun atEn(g: List<String>): ReminderWhen? {
-        val day = g[G1]
-        val part = g[G2]
-        val hour = g[G3]
-        val minute = g[G4]
-        val ampm = g[G5]
-        val after = g.getOrNull(AFTER).orEmpty()
-        val h = hour.toIntOrNull() ?: return null
-        val pm = when (ampm.replace(" ", "")) { "pm" -> true; "am" -> false; else -> half(part, after) }
-        return clock(h, minute.toIntOrNull() ?: 0, pm, day == "tomorrow" || day == "kal" || after == "tomorrow")
+    private fun hindi(g: List<String>): ReminderWhen.At? {
+        val (h, m) = hindiClock(g[G1], g[G2].toIntOrNull() ?: return null, g[G3].toIntOrNull())
+        return clock(h, m, null)
     }
 
-    private fun atHi(g: List<String>): ReminderWhen? {
-        val day = g[G1]
-        val part = g[G2]
-        val prefix = g[G3]
-        val hour = g[G4]
-        val minute = g[G5]
-        val (h, m) = hindiClock(prefix, hour.toIntOrNull() ?: return null, minute.toIntOrNull())
-        return clock(h, m, half(part, ""), day == "tomorrow" || day == "kal")
-    }
-
-    private const val AFTER = 6
+    private const val G6 = 6
     private const val G1 = 1
     private const val G2 = 2
     private const val G3 = 3
@@ -280,11 +268,11 @@ object ReminderWords {
         else -> h to (m ?: 0)
     }
 
-    private fun clock(h: Int, m: Int, pm: Boolean?, tomorrow: Boolean): ReminderWhen? = when {
+    private fun clock(h: Int, m: Int, pm: Boolean?): ReminderWhen.At? = when {
         h !in 0..HOURS_MAX || m !in 0 until HOUR -> null
-        h > NOON -> ReminderWhen.At(h, m, true, tomorrow)
-        h == 0 -> ReminderWhen.At(0, m, false, tomorrow)
-        else -> ReminderWhen.At(h, m, pm, tomorrow)
+        h > NOON -> ReminderWhen.At(h, m, true)
+        h == 0 -> ReminderWhen.At(0, m, false)
+        else -> ReminderWhen.At(h, m, pm)
     }
 
     private const val HOURS_MAX = 23
@@ -306,7 +294,8 @@ object SpokenClock {
      * "sadhe 4 baje" is "saade 4 baje", "dedh baje" 1:30, "dhaai baje" 2:30, "saadhe 3 ghante" three and a half hours.
      */
     fun words(said: String): String {
-        var s = " $said "
+        var s = " $said ".replace(" at midnight ", " at 12 at night ").replace(" at noon ", " at 12 pm ")
+            .replace(Regex(" aadhi raat (?:ko |mein |me )?"), " raat 12 baje ")
         SPELLINGS.forEach { (rx, to) -> s = rx.replace(s, to) }
         s = PAST.replace(s) { m -> " ${m.groupValues[2]} ${if (m.groupValues[1] == "quarter") QUARTER else HALF} " }
         s = TO.replace(s) { m -> m.groupValues[1].toInt().let { h -> " ${if (h == 1) NOON else h - 1} ${HOUR - QUARTER} " } }
@@ -344,26 +333,54 @@ object SpokenClock {
     private const val NOON = 12
 }
 
+/** The one that shares most of the words: "call mom" is not also the reminder to call the bank. */
+private fun named(open: List<Reminder>, which: String): List<Reminder> =
+    open.groupBy { rem -> which.split(' ').count { w -> w.length > 2 && rem.text.orEmpty().contains(w) } }
+        .filterKeys { it > 0 }.maxByOrNull { it.key }?.value.orEmpty()
+
 /** What a reminder asked for comes to, from the clock and zone as they are now. Pure: the change itself is an [Effect]. */
 object ReminderPlan {
     fun set(cmd: MegCommand.SetReminder, ctx: PlanContext): Outcome {
         val r = ReminderReplies(ctx.lang)
-        val w = cmd.time ?: return Outcome.Ask(r.ask.whenQ(), r.ask.hintWhen(), Question.ReminderWhen(cmd.text))
+        val w = cmd.time ?: return Outcome.Ask(r.ask.whenQ(), r.ask.hintWhen(), Question.ReminderWhen(cmd.text, cmd.day))
         val now = ctx.nowMs()
         val at = due(w, now, ctx.zone)
         return Outcome.Done(listOf(Effect.Remind(at, cmd.text, ctx.lang)), r.set(cmd.text, at, w is ReminderWhen.In, now, ctx.zone))
     }
 
-    /** The answer to "When?": a time, or she leaves it. */
+    /**
+     * The answer to "When?": a time. A day or a part of it alone ("in the evening") is kept and the hour asked for; anything else that is
+     * no command of its own is asked again, so the reminder is not lost to one mishearing (the controller ends it: MAX_REASKS).
+     */
     fun answer(q: Question.ReminderWhen, text: String, ctx: PlanContext): Outcome {
-        val w = ReminderWords.time(LocalGrammar.normalize(text)) ?: return Outcome.Say(ReminderReplies(ctx.lang).ask.noTime())
-        return set(MegCommand.SetReminder(w, q.text), ctx)
+        val s = LocalGrammar.normalize(text)
+        val w = ReminderWords.time(s) ?: CHANGED.find(s)?.let { ReminderWords.time(it.groupValues[1]) }
+        // "Tomorrow to call Rahul", "When?", "6 pm": the day was said already
+        val at = q.day?.let { day -> (w as? ReminderWhen.At)?.takeIf { it.day == null }?.let { ReminderDays.at(it.hour, it.minute, it.pm, day) } }
+        if (w != null) return set(MegCommand.SetReminder(at ?: w, q.text), ctx)
+        val day = sequenceOf(s, "$s ko").map { ReminderDays.alone(it) }.firstOrNull { it.before.isBlank() && it.after.isBlank() }?.said
+        val command = LocalGrammar.parse(text)?.command?.takeIf { day == null && it !is MegCommand.Loose }
+        if (command is MegCommand.SetReminder) return set(command.copy(text = command.text ?: q.text), ctx)
+        if (command != null) return Planner.plan(command, ctx)
+        val known = SaidDay(day?.day ?: q.day?.day, day?.part ?: q.day?.part).takeIf { it != SaidDay() }
+        val ask = ReminderReplies(ctx.lang).ask
+        return Outcome.Ask(ask.whatTime(known), ask.hintWhen(), Question.ReminderWhen(q.text, known))
     }
+
+    /** "At 6, no, 7", "no make it 7": the time said last. */
+    private val CHANGED = Regex("^(?:.* )?(?:no|nahi|nahin|sorry|make it|i mean|actually) (.+)$")
 
     fun list(ctx: PlanContext): Outcome {
         val r = ReminderReplies(ctx.lang)
         val open = ctx.reminders().filter { it.saidMs == null }.sortedBy { it.atMs }
         return Outcome.Say(if (open.isEmpty()) r.ask.none() else r.list(open, ctx.nowMs(), ctx.zone))
+    }
+
+    /** The reminders already kept: listed, cancelled or said again later. */
+    fun kept(cmd: MegCommand, ctx: PlanContext): Outcome = when (cmd) {
+        is MegCommand.CancelReminder -> cancel(cmd, ctx)
+        is MegCommand.SnoozeReminder -> snooze(cmd, ctx)
+        else -> list(ctx)
     }
 
     /** "Cancel the reminder": the one there is, or the one whose words say [which]; several without a word: she asks which. */
@@ -374,14 +391,41 @@ object ReminderPlan {
         val hit = when {
             open.isEmpty() -> return Outcome.Say(r.ask.none())
             which == null && open.size == 1 -> open
-            which == null -> return Outcome.Say(r.ask.which(open, ctx.zone))
+            which == null -> return ask(open.sortedBy { it.atMs }, ctx)
             which == "all" -> open
-            // the one that shares most of the words: "call mom" is not also the reminder to call the bank
-            else -> open.groupBy { rem -> which.split(' ').count { w -> w.length > 2 && rem.text.orEmpty().contains(w) } }
-                .filterKeys { it > 0 }.maxByOrNull { it.key }?.value.orEmpty()
+            else -> named(open, which)
         }
         if (hit.isEmpty()) return Outcome.Say(r.ask.notFound(which.orEmpty()))
         return Outcome.Done(listOf(Effect.Unremind(hit.map { it.id })), r.ask.cancelled(hit, ctx.zone))
+    }
+
+    private fun ask(open: List<Reminder>, ctx: PlanContext): Outcome =
+        Outcome.Ask(ReminderReplies(ctx.lang).ask.which(open, ctx.zone), Replies(ctx.lang).hintPick(), Question.PickReminder(open, ctx.zone))
+
+    /** The answer to "Which one?": its place, its time, some of its words, or all of them. */
+    fun pick(q: Question.PickReminder, a: MegCommand?, text: String, ctx: PlanContext): Outcome {
+        val s = LocalGrammar.normalize(text)
+        fun one(said: String) = named(q.open, said.split(' ').filter { it !in SMALL }.joinToString(" ")).singleOrNull()
+        val hit = when {
+            s.split(' ').any { it in EVERY } -> q.open
+            else -> listOfNotNull((a as? MegCommand.Pick)?.index?.let { q.open.getOrNull(it) }
+                ?: Answers.choice(q.open.size, text) { one(it)?.let(q.open::indexOf) }?.let { q.open[it] }
+                ?: at(q, s) ?: one(s))
+        }
+        if (hit.isEmpty()) return Planner.newCommand(a, text, ctx) ?: ask(q.open, ctx)
+        return Outcome.Done(listOf(Effect.Unremind(hit.map { it.id })), ReminderReplies(ctx.lang).ask.cancelled(hit, ctx.zone))
+    }
+
+    private val EVERY = setOf("all", "both", "sab", "saare", "sare", "dono")
+    private val SMALL = setOf("the", "one", "for", "cancel", "delete", "reminder", "wala", "wali", "about")
+
+    /** "The 6 o'clock one": the reminder at that time of day, when only one is. */
+    private fun at(q: Question.PickReminder, s: String): Reminder? {
+        val w = ReminderWords.time(s.removePrefix("the ").removeSuffix(" one").removeSuffix(" wala")) as? ReminderWhen.At ?: return null
+        return q.open.singleOrNull { rem ->
+            val t = Instant.ofEpochMilli(rem.atMs).atZone(runCatching { ZoneId.of(q.zone) }.getOrDefault(ZoneId.systemDefault()))
+            t.hour % NOON == w.hour % NOON && t.minute == w.minute && (w.pm == null || w.pm == (t.hour >= NOON))
+        }
     }
 
     /** "10 minute baad phir": the reminder just said, again later. */
@@ -405,13 +449,17 @@ object ReminderPlan {
                 false -> listOf(if (w.hour == NOON) 0 else w.hour)
                 null -> listOf(w.hour % NOON, w.hour % NOON + NOON)
             }
-            val base = t.truncatedTo(ChronoUnit.DAYS).plusDays(if (w.tomorrow) 1 else 0)
-            (0..2).asSequence().flatMap { d -> hours.asSequence().map { h -> base.plusDays(d.toLong()).withHour(h).withMinute(w.minute) } }
-                .first { it.isAfter(t) || w.tomorrow && !it.isBefore(base) }.toInstant().toEpochMilli()
+            // the coming weekday, today's own when the time is still ahead, else a week on
+            val ahead = w.day?.weekday?.let { (it.value - t.dayOfWeek.value + WEEK) % WEEK } ?: 0
+            val base = t.truncatedTo(ChronoUnit.DAYS).plusDays((w.day?.days ?: 0).toLong() + ahead)
+            val turns = if (w.day?.weekday != null) listOf(0, WEEK) else listOf(0, 1, 2)
+            turns.asSequence().flatMap { d -> hours.asSequence().map { h -> base.plusDays(d.toLong()).withHour(h).withMinute(w.minute) } }
+                .first { it.isAfter(t) }.toInstant().toEpochMilli()
         }
     }
 
     private const val NOON = 12
+    private const val WEEK = 7
     const val MINUTE_MS = 60_000L
     /** "10 minute baad phir" takes the reminder said in the last this long. */
     const val SNOOZE_WINDOW_MS = 10 * MINUTE_MS
@@ -492,7 +540,7 @@ class ReminderAsks(private val lang: Lang) {
     private val clock = { atMs: Long, zone: String -> ReminderReplies(lang).clock(atMs, zone) }
 
     fun which(open: List<Reminder>, zone: String) = t("Which one? ", "Kaunsa? ") +
-        open.joinToString(t(" or ", " ya ")) { it.text ?: clock(it.atMs, zone) } + t(" Say \"cancel the\" and its words.", " Uska naam leke cancel boliye.")
+        open.joinToString(t(" or ", " ya ")) { it.text ?: clock(it.atMs, zone) } + "?"
     fun cancelled(hit: List<Reminder>, zone: String) = if (hit.size == 1) t("Cancelled: ${hit[0].text ?: clock(hit[0].atMs, zone)}.",
         "Cancel kar diya: ${hit[0].text ?: clock(hit[0].atMs, zone)}.") else t("Cancelled all ${hit.size} reminders.",
             "Saare ${hit.size} reminders cancel kar diye.")
@@ -506,6 +554,20 @@ class ReminderAsks(private val lang: Lang) {
     fun notKept(cancel: Boolean = false) = if (cancel) t("That reminder couldn't be cancelled on this unit; it's still set.",
         "Reminder cancel nahi ho paya; woh abhi bhi set hai.") else t("That reminder couldn't be saved on this unit; nothing is set.",
         "Reminder save nahi ho paya; kuch set nahi hua.")
-    fun noTime() = t("I didn't catch a time, so nothing is set.", "Time samajh nahi aaya, isliye kuch set nahi kiya.")
+    /** The hour, with the day or the part of it she has already: "What time tomorrow in the evening?". */
+    fun whatTime(known: SaidDay?): String {
+        val part = known?.part?.let { if (it == DayPart.Night) "at night" else "in the ${it.name.lowercase()}" }
+        val en = listOfNotNull(known?.day?.let { dayWords(it, Lang.En) }, part)
+        val hi = listOfNotNull(known?.day?.let { dayWords(it, lang) }, known?.part?.let { PARTS_HI.getValue(it) })
+        return if (known == null) t("What time? Say it like \"at 6\".", "Kitne baje? Aise boliye: \"6 baje\".")
+            else t("What time ${en.joinToString(" ")}?", "${hi.joinToString(" ").replaceFirstChar { it.uppercase() }} kitne baje?")
+    }
+}
 
+private val PARTS_HI = mapOf(DayPart.Morning to "subah", DayPart.Afternoon to "dopahar ko", DayPart.Evening to "shaam ko", DayPart.Night to "raat ko")
+
+private fun dayWords(d: ReminderDay, lang: Lang): String {
+    val name = d.weekday?.name?.lowercase()?.replaceFirstChar { it.uppercase() }
+    return if (lang == Lang.En) name?.let { "on $it" } ?: when (d.days) { 0 -> "today"; 1 -> "tomorrow"; else -> "in ${d.days} days" }
+    else name?.let { "$it ko" } ?: when (d.days) { 0 -> "aaj"; 1 -> "kal"; else -> "${d.days} din baad" }
 }

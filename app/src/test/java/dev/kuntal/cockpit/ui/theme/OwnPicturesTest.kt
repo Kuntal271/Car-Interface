@@ -33,7 +33,7 @@ class OwnPicturesTest {
     @Test fun aBigPictureIsKeptSmallInItsOwnShape() {
         assertTrue(OwnPictures.put(app, PictureSlot.Home, picture(4000, 2000)))
         val b = OwnPictures.shown.value!!.getValue(PictureSlot.Home)
-        assertEquals(1280 to 640, b.width to b.height)
+        assertEquals("sharp enough to fill Home", 1600 to 800, b.width to b.height)
         assertTrue("copied into Cockpit's own files", File(app.filesDir, "pictures/home").length() > 0)
         assertNull("the other slots stay empty", OwnPictures.shown.value!![PictureSlot.Drive])
     }

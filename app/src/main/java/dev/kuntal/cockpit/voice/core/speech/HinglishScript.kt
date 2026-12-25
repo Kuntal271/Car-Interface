@@ -25,7 +25,7 @@ object HinglishScript {
 
     fun toLatin(text: String): String {
         if (text.none { it in DEVANAGARI }) return text
-        val clean = text.replace(JOINERS, "").replace("।", ".")
+        val clean = text.replace(JOINERS, "").replace("।", ".").replace(OF, "of")
         val said = PHRASES.fold(clean) { s, (hindi, latin) -> s.replace(hindi, latin) }
         return RX_WORD.replace(said) { WORDS[bare(it.value)] ?: letters(it.value) }
     }
@@ -85,6 +85,8 @@ object HinglishScript {
     private val DEVANAGARI = '\u0900'..'\u097F'
     private val RX_WORD = Regex("[\\u0900-\\u0963\\u0966-\\u097F]+")
     private val JOINERS = Regex("[\\u200B-\\u200D\\uFEFF]")
+    /** "शेप ऑफ यू चलाओ": inside a name it is "of"; "off" stands last or before a word of doing ("ब्लूटूथ ऑफ करो"). */
+    private val OF = Regex("(?<![\\u0900-\\u097F])ऑ[फ\\u095E]\\u093C?(?=\\s+[^\\s])(?!\\s+(?:कर|की|हो|है|रख|रहन|दो|और|मत|ना|प्ली))")
     private val LIPS = setOf<Char?>('प', 'फ', 'ब', 'भ', 'म')
     private val WITHOUT_NUKTA = mapOf('\u0958' to 'क', '\u0959' to 'ख', '\u095A' to 'ग', '\u095B' to 'ज', '\u095C' to 'ड', '\u095D' to 'ढ', '\u095E' to 'फ')
 

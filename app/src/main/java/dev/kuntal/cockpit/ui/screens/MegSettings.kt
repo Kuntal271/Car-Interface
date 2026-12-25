@@ -45,6 +45,7 @@ import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Memory
 import dev.kuntal.cockpit.voice.core.MemoryReplies
 import dev.kuntal.cockpit.voice.core.WakeCheck
+import dev.kuntal.cockpit.voice.core.MegBrain
 import dev.kuntal.cockpit.voice.core.WakePhrase
 import dev.kuntal.cockpit.voice.core.speech.HearingNow
 import dev.kuntal.cockpit.voice.core.speech.HearingStatus
@@ -122,8 +123,10 @@ private fun WakeRow(s: Settings, set: ((Settings) -> Settings) -> Unit, wake: St
             Box(Modifier.at(X + METER_X + i * BAR_STEP, y).size(10.dp, 22.dp).background(if (i < c.level) p.cyan else p.s3))
         }
     } else if (on && !waiting) {
-        Box(Modifier.at(X + 508, y - 17).size(200.dp, 56.dp).tap(retry), contentAlignment = Alignment.CenterEnd) {
-            Txt("Try again \u203A", 20, 24, p.text, weight = FontWeight.SemiBold, align = TextAlign.End)
+        // the microphone refused: "Try again" only repeated the refusal; Allow asks, or opens Cockpit's own page when Android won't (S47)
+        val allow = rememberMicAsk()
+        Box(Modifier.at(X + 508, y - 17).size(200.dp, 56.dp).tap(if (c.noMic) allow else retry), contentAlignment = Alignment.CenterEnd) {
+            Txt(if (c.noMic) "Allow \u203A" else "Try again \u203A", 20, 24, p.text, weight = FontWeight.SemiBold, align = TextAlign.End)
         }
     }
     Box(Modifier.at(X, WAKE_Y + WAKE_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
@@ -138,7 +141,12 @@ private val CALLS = WakePhrase.ALL.joinToString(", ") { "\u201C${it.label}\u201D
 @Composable
 private fun MegRows(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: MegHooks?) = Box(Modifier.fillMaxSize()) {
     // Chat on with no key in the build is quick commands only: the subtitle says so instead of a plain "On" that cannot work
-    val chatHelp = if (ApiKeys.has(ApiKey.OpenRouter)) "Small talk and questions; needs internet" else "Commands only in this version"
+    // who gets her words (night round M37): the model's maker, via OpenRouter; off, screen control is its own switch
+    val chatHelp = when {
+        !ApiKeys.has(ApiKey.OpenRouter) -> "Commands only in this version"
+        s.megChat -> "Your words go to ${MegBrain.MODEL_MAKER}'s model, via OpenRouter"
+        else -> "Commands only. Screen control has its own switch"
+    }
     SettingToggle(X, ROWS_Y, "Chat", s.megChat, {
         val v = !s.megChat
         set { it.copy(megChat = v) }
@@ -168,7 +176,8 @@ private fun NoteList(notes: MemoStore?) = Box(Modifier.fillMaxSize()) {
     // "Tap to confirm" stands down by itself: left armed, a tap minutes later wiped every note at once
     LaunchedEffect(armed) { if (armed) { delay(CONFIRM_MS); armed = false } }
     // the page title already says "Meg's notes": a second "Notes" heading under it only repeated it
-    Txt("Kept on this unit only. Delete one here, or say \u201Cforget that\u201D", 18, 22, p.dim, Modifier.at(X, NOTES_Y + 14))
+    // night round M14: a note the question is about goes with it to her online chat (and its answer to her voice)
+    Txt("Kept on this unit. One you ask about may go to her online chat and voice", 18, 22, p.dim, Modifier.at(X, NOTES_Y + 14))
     if (list.isNotEmpty()) {
         PillBtn(X + 472, NOTES_Y - 2, 236, if (armed) "Tap to confirm" else "Forget all notes", {
             if (armed) { notes?.delete(list.map { it.id }.toSet()); version++; armed = false } else armed = true
@@ -247,3 +256,20 @@ private const val REMINDER_GAP = 8
 private const val CANCEL_ALL_H = 64
 private const val CONFIRM_MS = 4_000L
 private const val ROW_H = 72
+
+/**
+ * The microphone asked for on screen; refused for good (asked before, and Android won't explain again), Cockpit's own page in
+ * Android's settings. Once allowed, Meg starts on the return to the screen (MainActivity's resume watch).
+ */
+@Composable
+private fun rememberMicAsk(): () -> Unit {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
+    return {
+        val mic = android.Manifest.permission.RECORD_AUDIO
+        if (dev.kuntal.cockpit.ReadyAccess.refused(ctx, mic)) dev.kuntal.cockpit.voice.android.AppStarts.start(ctx, dev.kuntal.cockpit.ReadySystem.appPage(ctx))
+        else { dev.kuntal.cockpit.ReadyAccess.markAsked(ctx, listOf(mic)); ask.launch(mic) }
+    }
+}

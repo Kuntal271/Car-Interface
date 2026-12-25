@@ -3,6 +3,7 @@ package dev.kuntal.cockpit.ui.screens
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import dev.kuntal.cockpit.ui.theme.MapLand
 import dev.kuntal.cockpit.ui.theme.Palette
 import dev.kuntal.cockpit.ui.theme.contrast
 
@@ -18,7 +19,7 @@ object MapInks {
 
     /** The inks for [p] on a light map ([lightMap]) or a dark one. Pure: the same palette gives the same inks. */
     fun of(p: Palette, lightMap: Boolean): MapInk {
-        val land = if (lightMap) LIGHT_LAND else DARK_LAND
+        val land = if (lightMap) MapLand.LIGHT else MapLand.DARK
         val tone = listOf(p.cyan, p.blue, p.sky, p.accent).firstOrNull { saturation(it) >= COLOURFUL }
             ?: listOf(p.cyan, p.blue, p.sky, p.accent).maxBy(::saturation)
         var route = readable(tone, land)
@@ -56,9 +57,6 @@ object MapInks {
         return if (hi <= 0f) 0f else (hi - lo) / hi
     }
 
-    /** The light map's land (OpenFreeMap Liberty) and the dark map's, as near as the tiles are. */
-    internal val LIGHT_LAND = Color(0xFFF8F4F0)
-    internal val DARK_LAND = Color(0xFF111111)
     private const val LIGHT_BG = .5f
     private const val COLOURFUL = .45f
     internal const val ROUTE = 4.5f

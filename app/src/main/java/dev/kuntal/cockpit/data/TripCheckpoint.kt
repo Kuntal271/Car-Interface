@@ -101,7 +101,7 @@ object TripJoin {
         val top = maxOf(a.topKmh, b.topKmh)
         val boost = listOfNotNull(a.maxBoostBar, b.maxBoostBar).maxOrNull()
         val events = TripEventKind.entries.mapNotNull { kind -> event(kind, a, b, offset) }
-        val fuel = listOfNotNull(a.fuelL, b.fuelL).takeIf { it.isNotEmpty() }?.sum()
+        val fuel = if (a.fuelL != null && b.fuelL != null) a.fuelL + b.fuelL else null      // half a figure is no figure
         val habits = listOfNotNull(a.habits, b.habits).takeIf { it.isNotEmpty() }?.reduce(::plus)
         return TripRecord(
             a.id, a.startMs, maxOf(a.endMs, b.endMs), km, km / (drivingMs / MS_PER_H), top, boost, fuel, a.points + b.points, events,

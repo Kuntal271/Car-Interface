@@ -12,8 +12,19 @@ import dev.kuntal.cockpit.voice.core.MediaOp
 object MegMedia {
     fun media(m: MediaSource?, op: MediaOp): Boolean {
         if (m == null || !m.reaches(play = op == MediaOp.Play)) return false
-        when (op) { MediaOp.Play -> m.play(); MediaOp.Pause -> m.pause(); MediaOp.Next -> m.next(); MediaOp.Prev -> m.prev() }
+        when (op) { MediaOp.Play -> m.play(); MediaOp.Pause -> m.pause(); MediaOp.Next -> m.next(); MediaOp.Prev -> previous(m) }
         return true
+    }
+
+    /**
+     * "Previous song" by voice: by the time it is said the song is nearly always past 3 s, where players restart the track instead
+     * (as [MediaReducer.prev] does). Back to the start first, then previous; never two previous, which a player without the rule
+     * would take as two songs back. The on-screen key keeps the player's own rule.
+     */
+    private fun previous(m: MediaSource) {
+        val s = m.current()
+        if (s != null && s.canSeek && s.positionSec > MediaReducer.RESTART_SEC) m.seekTo(0)
+        m.prev()
     }
 
     /** The finer controls need a session (a media key cannot seek or shuffle): false without one, and false when the player refuses. */

@@ -11,6 +11,7 @@ import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.MegService
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import dev.kuntal.cockpit.ui.shell.VolumeKeys
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lifecycle.addObserver(micBack)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()            // now, not only at the first window focus: the bars were drawn over the boot splash until then
         // The one place launch extras are read for dev hooks; see DevLaunch for what a release build ignores.
@@ -49,6 +51,8 @@ class MainActivity : ComponentActivity() {
         // only real screen names (below).
         DebugHooks.screen = if (debuggable) nav.screen.orEmpty() else ""
         meter = FrameMeter(window, log = DebugHooks.perf)
+        // the volume keys change the music with Cockpit's own card, never Android's panel over the screen (S23); in a call, Android's
+        window.callback = VolumeKeys.wrap(window.callback, getSystemService(android.media.AudioManager::class.java))
         applyDevSettings(dev)
         // Screen control's first run: the installed payment and banking apps join the blocked list, once (off the main thread)
         Thread({ ScreenAccess.seed(SettingsStore.get(this), { InstalledApps.query(this) }, packageName, ScreenAccess.SeenApps(this)) }, "screen-seed").start()
@@ -128,6 +132,15 @@ class MainActivity : ComponentActivity() {
      * allowed later in system settings, and after Android stopped a service it would not let run from the background. The first
      * start waits for the first frames, as in [startMeg].
      */
+    /** The microphone at the last look: allowed in a dialog or Android's page, which only paused this screen, Meg starts on return. */
+    private var micAllowed: Boolean? = null
+    private val micBack = androidx.lifecycle.LifecycleEventObserver { _, e ->
+        if (e != androidx.lifecycle.Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+        val now = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (micAllowed == false && now && !DebugHooks.snapshot) MegService.start(this)
+        micAllowed = now
+    }
+
     override fun onStart() {
         super.onStart(); meter?.start(); vm.onForeground()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED || DebugHooks.snapshot) return
