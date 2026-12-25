@@ -7,6 +7,7 @@ import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.NightLook
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.monkey.MonkeyHarness
+import dev.kuntal.cockpit.voice.android.Away
 import dev.kuntal.cockpit.voice.android.Meg
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -35,37 +36,24 @@ class ShellStormR2Test {
     @Before fun setUp() {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(MonkeyHarness.FRAME_MS))
-        // no "Heading to Office? You usually leave around 16:04" over the page: run at that hour, the storm took it for wrong colours
+        // Nothing may lie over the page whose colours are compared: no usual-trip offer (made-up data has one at any hour), and no tip
+        // about the way back from an app that an earlier test in this JVM opened and left open
         store.update { Settings(spokenAlerts = false, nightLook = NightLook.Never, megRoutines = false) }
+        Away.back()
         Meg.get(ctx).cancel()
     }
 
     private fun MonkeyHarness.look() = region(400, 420, 1140, 770)
 
-    /** The page once it has stopped changing: idle() draws one frame, and after other tests in this JVM a part came a frame later. */
-    private fun MonkeyHarness.settled(): Long {
-        var last = look()
-        var same = 0
-        val until = System.nanoTime() + PICTURES_MS * 1_000_000
-        while (same < STILL_FRAMES && System.nanoTime() < until) {
-            Thread.sleep(MonkeyHarness.FRAME_MS); idle(MonkeyHarness.FRAME_MS)
-            val now = look()
-            same = if (now == last) same + 1 else 0
-            last = now
-        }
-        check(same >= STILL_FRAMES) { "the page never came to rest" }
-        return last
-    }
-
     @Test fun nightTileBurstsWithRecreateAndProcessDeathAlwaysAgreeWithSettings() {
         val m = MonkeyHarness(7)
         m.start("Settings")
-        val day = m.settled()
+        val day = m.look()
         store.update { it.copy(nightLook = NightLook.Always) }; m.idle(SETTLE)
-        val night = m.settled()
+        val night = m.look()
         check(day != night) { "night colours look like day colours: the region is wrong" }
         store.update { it.copy(nightLook = NightLook.Never) }; m.idle(SETTLE)
-        check(m.settled() == day) { "day colours did not come back" }
+        check(m.look() == day) { "day colours did not come back" }
         val seen = mutableSetOf<NightLook>()
         repeat(ROUNDS) { round ->
             openQuick(m)
@@ -76,11 +64,7 @@ class ShellStormR2Test {
             val stored = store.flow.value.nightLook
             seen += stored
             check(stored == NightLook.Always || stored == NightLook.Never) { "round $round: stored $stored" }
-            // the pictures on the page are read on a thread of their own, by the real clock: after a rebuild one may come a moment later
-            val meant = if (stored == NightLook.Always) night else day
-            val until = System.nanoTime() + PICTURES_MS * 1_000_000
-            while (m.look() != meant && System.nanoTime() < until) { Thread.sleep(MonkeyHarness.FRAME_MS); m.idle(MonkeyHarness.FRAME_MS) }
-            assertEquals("round $round: the screen disagrees with nightLook=$stored", meant, m.look())
+            assertEquals("round $round: the screen disagrees with nightLook=$stored", if (stored == NightLook.Always) night else day, m.look())
         }
         check(NightLook.Always in seen) { "the Night tile was never hit: the storm proved nothing" }
         m.finish()
@@ -109,8 +93,6 @@ class ShellStormR2Test {
 
     private companion object {
         const val SETTLE = 400L
-        const val PICTURES_MS = 3_000L
-        const val STILL_FRAMES = 10
         const val ROUNDS = 12
         const val QUICK = "Brightness"
         const val NIGHT_X = 542f + 67f
