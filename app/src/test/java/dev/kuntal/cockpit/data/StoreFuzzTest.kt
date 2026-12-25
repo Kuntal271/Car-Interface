@@ -83,8 +83,9 @@ class StoreFuzzTest {
 
     @Test fun anOdometerTypoFallsBackToTheTripsNotToZeroKm() {
         // The second odometer is a typo (lower than the first): the 50 km of trips in between still count, the litres are not wasted.
+        // (The second fill comes after that drive: one logged in the middle of it takes only its share, TripShare.)
         val trips = listOf(MockTripStore.synth(1, 1_500, 600, 50.0, 30.0, 60.0, 1).copy(demo = false))      // a drive of the owner's own
-        val s = FuelStats.of(listOf(FuelFill(1, 1_000, 30.0, null, 48_000), FuelFill(2, 2_000, 5.0, null, 4_800)), trips, now, zone)
+        val s = FuelStats.of(listOf(FuelFill(1, 1_000, 30.0, null, 48_000), FuelFill(2, 1_000_000, 5.0, null, 4_800)), trips, now, zone)
         assertEquals(10.0, s.kmPerL!!, 1e-9)
     }
 
