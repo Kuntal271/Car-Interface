@@ -30,6 +30,7 @@ object ActForms {
         ActForm("stop_nav", "stop navigation", "stop navigation"),
         ActForm("find_nearby", "find <thing> nearby", "find petrol pump nearby", "petrol, ATM, food, chai, coffee, pharmacy, parking..."),
         ActForm("play", "play <song, artist, album, genre or mood>", "play old Kishore Kumar songs"),
+        ActForm("play_like", "play more like this | play more by this artist | play this album", "play more like this", "from what plays now"),
         ActForm("youtube", "play <video> on youtube", "play cricket highlights on youtube"),
         ActForm("pause", "pause", "pause"),
         ActForm("resume", "resume", "resume"),
@@ -107,7 +108,7 @@ object ActForms {
         is MegCommand.Navigate, is MegCommand.AddStop, MegCommand.StopNavigation, is MegCommand.FindNearby, is MegCommand.RemoveStop,
         is MegCommand.SaveHere, is MegCommand.ForgetRecents -> route(c)
         is MegCommand.PlayMusic, is MegCommand.PlayOnYouTube, is MegCommand.Media, is MegCommand.Control, is MegCommand.Volume,
-        is MegCommand.Mute -> music(c)
+        is MegCommand.Mute, is MusicAsk -> music(c)
         is MegCommand.Call, is MegCommand.Message -> if (c is MegCommand.Call) "call" else "message"
         is MegCommand.Remember, is MegCommand.Recall, is MegCommand.Forget, WalkToCar, is MegCommand.SetReminder, MegCommand.Reminders,
         is MegCommand.CancelReminder, is MegCommand.SnoozeReminder -> notes(c)
@@ -150,7 +151,8 @@ object ActForms {
     }
 
     private fun music(c: MegCommand) = when (c) {
-        is MegCommand.PlayMusic -> "play"
+        is MegCommand.PlayMusic, is PlayWith -> "play"
+        is PlayLike -> "play_like"
         is MegCommand.PlayOnYouTube -> "youtube"
         is MegCommand.Media -> media(c.op)
         is MegCommand.Control -> control(c.ctl)

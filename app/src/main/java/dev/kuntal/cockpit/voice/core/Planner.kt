@@ -208,9 +208,7 @@ object Planner {
             }
             // A route Google Maps is guiding that she did not start is a trip all the same: "no trip running" would be false.
             is MegCommand.SetReminder -> ReminderPlan.set(cmd, ctx)
-            MegCommand.Reminders -> ReminderPlan.list(ctx)
-            is MegCommand.CancelReminder -> ReminderPlan.cancel(cmd, ctx)
-            is MegCommand.SnoozeReminder -> ReminderPlan.snooze(cmd, ctx)
+            MegCommand.Reminders, is MegCommand.CancelReminder, is MegCommand.SnoozeReminder -> ReminderPlan.kept(cmd, ctx)
             is MegCommand.SaveHere -> SavePlacePlan.plan(cmd, ctx)
             is MegCommand.RemoveStop -> ctx.nav?.let { StopPick(ctx.lang).remove(it, cmd) } ?: Outcome.Say(r.noTrip())
             is MegCommand.ForgetRecents -> StopPick(ctx.lang).forgetRecents(cmd)
@@ -229,6 +227,7 @@ object Planner {
                 else Outcome.Done(listOf(Effect.OpenScreen("home")), r.navStopped(), clearNav = true)
             is MegCommand.Call -> call(cmd.name, ctx, r)
             is MegCommand.PlayMusic -> Outcome.Done(listOf(Effect.PlayFromSearch(cmd.query, ctx.musicApp)), r.playing(titleCase(cmd.query)))
+            is MusicAsk -> MusicPlan.plan(cmd, ctx)
             is MegCommand.Control -> Outcome.Done(listOf(Effect.Control(cmd.ctl)), r.control(cmd.ctl))
             is MegCommand.PlayOnYouTube -> Outcome.Done(listOf(Effect.YouTubeSearch(cmd.query)), r.youTubeSearch(titleCase(cmd.query)))
             is MegCommand.ShowApp -> Outcome.Done(listOf(Effect.ShowApp(cmd.pkg)), r.showApp(cmd.pkg, cmd.video))

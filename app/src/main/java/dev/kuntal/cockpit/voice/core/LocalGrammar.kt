@@ -210,8 +210,10 @@ object LocalGrammar {
     }
 
     /** Seek, start over, shuffle, repeat, like: the player's own controls, by voice. */
-    private fun control(s: String): MegCommand? {
-        seek(s)?.let { return MegCommand.Control(MediaCtl.SeekBy(it)) }
+    private fun control(s: String): MegCommand? = playerControl(s) ?: MusicPhrases.parse(s) { media(it) ?: MediaPhrases.parse(it) }
+
+    private fun playerControl(s: String): MegCommand? {
+        SeekPhrases.seconds(s)?.let { return MegCommand.Control(MediaCtl.SeekBy(it)) }
         val ctl = when (s) {
             in RESTART -> MediaCtl.Restart
             in SHUFFLE_ON -> MediaCtl.Shuffle(true)
@@ -224,24 +226,6 @@ object LocalGrammar {
             else -> null
         }
         return ctl?.let { MegCommand.Control(it) }
-    }
-
-    /** Seconds to seek: "forward 30 seconds", "go back 10 seconds", "30 second aage", "rewind"; null when it is not a seek. */
-    private fun seek(s: String): Int? {
-        val fwd = RX_SEEK_FWD.matchEntire(s) ?: RX_SEEK_FWD_AFTER.matchEntire(s) ?: RX_SEEK_SKIP.matchEntire(s)
-        val back = RX_SEEK_BACK.matchEntire(s) ?: RX_SEEK_BACK_AFTER.matchEntire(s)
-        val m = fwd ?: back
-        val n = m?.let { number(it.groupValues[1]) ?: TENS[it.groupValues[1]] }
-        // At most an hour, and not zero: "forward 40000000 minutes" overflowed Int into a seek backwards.
-        val sec = n?.takeIf { it in 1..MAX_SEEK_SEC }?.let { if (m.groupValues[2].startsWith("min")) it * SECONDS_PER_MINUTE else it }
-            ?.takeIf { it <= MAX_SEEK_SEC }
-        return when {
-            s in SEEK_BACK -> -SEEK_DEFAULT_BACK
-            s in SEEK_AHEAD -> SEEK_DEFAULT_AHEAD
-            sec == null -> null
-            fwd != null -> sec
-            else -> -sec
-        }
     }
 
     /** "open YouTube Music", "show the video", "open YouTube": the app itself in front. */
@@ -270,7 +254,7 @@ object LocalGrammar {
             // "my liked songs" is YouTube Music's playlist by that name: the trailing "songs" stays on.
             val q = m.groupValues[1].let { if (it.endsWith("liked") && s.endsWith("liked songs")) "$it songs" else it }
             if (SpokenNames.elsewhere(s)) return null
-            if (q !in GENERIC_MUSIC && q !in CUT_OFF && !TalkPhrases.isTalk(q)) return MegCommand.PlayMusic(q)
+            if (q !in GENERIC_MUSIC && q !in CUT_OFF && !TalkPhrases.isTalk(q)) return MegCommand.PlayMusic(MusicSearch.album(q, s))
         }
         RX_PLAY_BY_HI.matchEntire(s)?.takeIf { !SpokenNames.notASong(it.groupValues[1]) }?.let { return MegCommand.PlayMusic(it.groupValues[1]) }
         return RX_PLAY_HI.matchEntire(s)?.let { m -> hindiSong(m.groupValues[1])?.let { MegCommand.PlayMusic(it) } }
@@ -325,6 +309,7 @@ object LocalGrammar {
         val q = found?.trim()?.removePrefix("the ")?.trim() ?: return null
         // "find parking nearby": said with a word of nearness, "parking" is a place to find, not the parking-sensors screen.
         val screen = Screens.find(q) != null && !RX_NEAR_WORD.containsMatchIn(s)
+        if (MusicSearch.music(q, s)) return playMusic("play $q")
         return q.takeIf { it.isNotEmpty() && it !in CUT_OFF && !screen && it.substringBefore(' ') !in VERBS && !joinsAClause(it) }
             ?.takeIf { RX_NEAR_WORD.containsMatchIn(s) || SpokenNames.nearby(it) }?.let { MegCommand.FindNearby(it) }
     }
@@ -383,13 +368,6 @@ object LocalGrammar {
     /** First words of a command; "<command> on the way" is that command, not a stop. */
     private val VERBS = setOf("play", "call", "phone", "dial", "ring", "navigate", "open", "show", "set", "volume", "go", "take", "skip", "pause")
 
-    private val SEEK_BACK = setOf("rewind", "rewind a bit", "go back a bit", "thoda peeche", "thoda peeche karo")
-    private val SEEK_AHEAD = setOf("fast forward", "skip ahead", "forward a bit", "thoda aage", "thoda aage karo")
-    private const val SEEK_DEFAULT_BACK = 10
-    private const val SEEK_DEFAULT_AHEAD = 30
-    private const val SECONDS_PER_MINUTE = 60
-    private const val MAX_SEEK_SEC = 3_600
-    private val TENS = mapOf("thirty" to 30, "forty" to 40, "fifty" to 50, "sixty" to 60)
     private val RESTART = setOf("replay", "replay this", "replay this song", "replay the song", "restart", "restart the song",
         "restart song", "restart this song", "start again", "start the song again", "start over", "from the beginning", "from the start",
         "play from the beginning", "play it again", "play again", "play this again", "play this song again", "play the song again",
@@ -510,13 +488,6 @@ private val PLAY = setOf("play", "resume", "play music", "resume music", "resume
     "play something", "play anything", "play a song", "play some songs", "kuch gaana bajao", "kuch gaana lagao", "kuch gaana chalao",
     "koi gaana bajao", "koi gaana lagao", "koi gaana chalao", "kuch music lagao", "kuch music chalao", "kuch bajao", "कुछ गाना बजाओ")
 
-private const val SEEK_AMOUNT = "(\\w+|twenty \\w+|thirty|forty|fifty|sixty) (seconds|second|secs|sec|minutes|minute|mins|min)"
-private val RX_SEEK_FWD = Regex("^(?:skip |go |jump |fast )?(?:forward|ahead|aage)(?: by)? $SEEK_AMOUNT$")
-private val RX_SEEK_FWD_AFTER = Regex("^$SEEK_AMOUNT (?:forward|ahead|aage)(?: karo| kar do| jao)?$")
-// "skip 30 seconds", the everyday way to say it: it went to the chat model, which could answer without seeking
-private val RX_SEEK_SKIP = Regex("^skip(?: by)? $SEEK_AMOUNT$")
-private val RX_SEEK_BACK = Regex("^(?:go |jump |skip )?(?:back|backward|backwards|rewind|peeche|piche)(?: by)? $SEEK_AMOUNT$")
-private val RX_SEEK_BACK_AFTER = Regex("^$SEEK_AMOUNT (?:back|backward|backwards|peeche|piche)(?: karo| kar do| jao)?$")
 
 private val RX_SHOW_YTM = Regex("^(?:open|show|show me|launch|go to|switch to) (?:the )?(?:youtube music|yt music)(?: app)?$")
 private val RX_SHOW_YTM_HI = Regex("^(?:youtube music|yt music)(?: app)? (?:kholo|khol do|dikhao|kholiye|खोलो)$")

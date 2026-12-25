@@ -17,7 +17,7 @@ object MediaFacts {
         return when {
             s != null && t != null -> PlayingFacts(
                 status = if (s.demo) PlayerStatus.Demo else PlayerStatus.Known,
-                title = t.title, artist = t.artist, app = s.app, playing = s.playing,
+                title = t.title, artist = t.artist, album = t.album, app = s.app, playing = s.playing,
                 positionSec = s.positionSec, durationSec = t.durationSec,
                 next = s.queue.getOrNull(s.index + 1)?.title?.takeIf { it.isNotBlank() },
                 nextArtist = s.queue.getOrNull(s.index + 1)?.artist?.takeIf { it.isNotBlank() },

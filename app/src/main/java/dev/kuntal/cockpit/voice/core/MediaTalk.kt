@@ -33,6 +33,7 @@ data class PlayingFacts(
     val next: String? = null,
     val nextArtist: String? = null,
     val ad: Boolean = false,
+    val album: String = "",
 ) {
     val hasTrack: Boolean get() = (status == PlayerStatus.Known || status == PlayerStatus.Demo) && title.isNotBlank()
     /** Seconds left, or null for a stream without a length. */

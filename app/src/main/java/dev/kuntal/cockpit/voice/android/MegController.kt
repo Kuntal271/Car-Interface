@@ -34,6 +34,7 @@ import dev.kuntal.cockpit.voice.core.MegCommand
 import dev.kuntal.cockpit.voice.core.MegHarness
 import dev.kuntal.cockpit.voice.core.MegUi
 import dev.kuntal.cockpit.voice.core.Mood
+import dev.kuntal.cockpit.voice.core.MusicSearch
 import dev.kuntal.cockpit.voice.core.NavSession
 import dev.kuntal.cockpit.voice.core.OffMain
 import dev.kuntal.cockpit.voice.core.Outcome
@@ -79,6 +80,8 @@ interface MegHost : MegCarHost {
     val inFront: Boolean get() = true
     /** The cockpit's own Maps and music screen is showing: after starting a route in Google Maps she brings it back. */
     val onSplit: Boolean get() = false
+    /** Cockpit's Media screen is in front: "search for Kesariya" is a song there, not a place. */
+    val onMedia: Boolean get() = false
     /** The cockpit's own map, when it has one: routes go there instead of to Google Maps. Null: Google Maps, as before. */
     val navigator: MegNavigator? get() = null
     /** The themes Settings > Display offers, by name, and the switch to one ("switch to Midnight theme"). False: not switched. */
@@ -383,7 +386,8 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         } else {
             val spoken = LocalGrammar.detectLang(text)              // once: it normalises the whole text
             val canChat = chat && life.brain.hasKey
-            val parsed = LocalGrammar.parse(text, spoken).takeUnless { forChat(it?.command, text, answeringChat, canChat) }
+            val parsed = LocalGrammar.parse(text, spoken)?.let { MusicSearch.onMedia(it, text, host?.onMedia == true) }
+                .takeUnless { forChat(it?.command, text, answeringChat, canChat) }
             // A wake by voice that led to talk she cannot act on (or chat about) was most likely not for her: she closes silently.
             // Not a command: the brain answers (and acts, through the same grammar). With chat off she says only quick commands work.
             if (!ReplyGate.replies(byVoice, answering = answeringChat, text, parsed?.command, canChat)) { life.close(); return }
