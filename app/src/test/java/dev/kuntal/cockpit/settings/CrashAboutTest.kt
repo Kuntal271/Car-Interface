@@ -1,10 +1,12 @@
 package dev.kuntal.cockpit.settings
 
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import dev.kuntal.cockpit.CrashRecord
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.CrashWords
 import dev.kuntal.cockpit.data.Settings
+import dev.kuntal.cockpit.daily.HomeDriver
 import dev.kuntal.cockpit.monkey.MonkeyHarness
 import dev.kuntal.cockpit.testing.ComposeMain
 import dev.kuntal.cockpit.testing.FreshViewModels
@@ -59,6 +61,36 @@ class CrashAboutTest {
     @Test fun noCrashNoRow() {
         assertFalse(about().contains("Last error"))
     }
+
+    /** The place chosen may be a cloud app's or a slow stick's: writing there must not hold the screen. */
+    @Test fun savingItIsNotDoneOnTheMainThreadAndSaysHowItWent() {
+        File(app.filesDir, CrashRecord.SEEN).writeText(CrashRecord.text("main", IllegalStateException("boom"), System.currentTimeMillis()))
+        about()
+        val d = HomeDriver(m!!)
+        val wrote = java.util.concurrent.atomic.AtomicReference<Thread>()
+        fun save(uri: String, out: java.io.OutputStream) {
+            org.robolectric.Shadows.shadowOf(app.contentResolver).registerOutputStream(Uri.parse(uri), out)
+            val row = d.find("Last error")!!
+            val button = d.seen().last { it.text == "Save" && it.cy > row.y0 - ROW_SLACK }
+            d.tapAt(button.cx, button.cy)
+            val a = org.robolectric.Shadows.shadowOf(m!!.activity)
+            val pick = checkNotNull(a.nextStartedActivityForResult) { "the file picker" }
+            a.receiveResult(pick.intent, android.app.Activity.RESULT_OK, android.content.Intent().setData(Uri.parse(uri)))
+        }
+        val file = object : java.io.ByteArrayOutputStream() {
+            override fun write(b: ByteArray, off: Int, len: Int) { wrote.set(Thread.currentThread()); super.write(b, off, len) }
+        }
+        save("content://slow.cloud/error.txt", file)
+        assertTrue("${d.texts()}", d.waitReal(5_000) { d.texts().any { it.startsWith("Saved. It holds the build") } })
+        assertTrue("the record itself", "boom" in file.toString())
+        assertFalse("not on the main thread", wrote.get() === android.os.Looper.getMainLooper().thread)
+        save("content://full.stick/error.txt", object : java.io.OutputStream() {
+            override fun write(b: Int): Unit = throw java.io.IOException("full")
+        })
+        assertTrue("${d.texts()}", d.waitReal(5_000) { d.has("Not saved: IOException") })
+    }
+
+    private companion object { const val ROW_SLACK = 12f }
 
     @Test fun aCrashIsOnAboutInPlainWords() {
         File(app.filesDir, CrashRecord.SEEN).writeText(CrashRecord.text("main", IllegalStateException("boom"), System.currentTimeMillis()))

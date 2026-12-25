@@ -9,12 +9,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import dev.kuntal.cockpit.data.CrashWords
 import dev.kuntal.cockpit.ui.components.PillBtn
 import dev.kuntal.cockpit.ui.components.SettingRow
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.ZoneId
 
@@ -34,15 +39,14 @@ internal fun rememberLastCrash(): LastCrash? {
 
 /** "Last error", when and what, and Save: the system's own file picker, so the driver chooses where it goes. Nothing is sent. */
 @Composable
-internal fun CrashRow(c: LastCrash, y: Int) = Box(Modifier.fillMaxSize()) {
+internal fun CrashRow(c: LastCrash, y: Int, io: CoroutineDispatcher = Dispatchers.IO) = Box(Modifier.fillMaxSize()) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext as Application
+    val scope = rememberCoroutineScope()
     var said by remember { mutableStateOf<String?>(null) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) said = runCatching {
-            app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(c.record.toByteArray(Charsets.UTF_8)) } ?: error("no stream")
-            "Saved. It holds the build and what broke, no places or notes"
-        }.getOrElse { "Not saved: ${it.javaClass.simpleName}" }
+        // off main: opening it is a call into the app that owns the place chosen (a cloud drive, a slow stick), which can take its time
+        if (uri != null) scope.launch { said = withContext(io) { saveText(app, uri, SAVED) { c.record } } }
     }
     SettingRow(X, y, "Last error", said ?: c.headline, last = true) {
         PillBtn(0, 0, BTN_W, "Save", {
@@ -53,6 +57,7 @@ internal fun CrashRow(c: LastCrash, y: Int) = Box(Modifier.fillMaxSize()) {
 
 internal const val CRASH_FILE = "last-crash.txt"           // MainActivity's CrashRecord.FILE and SEEN
 internal const val CRASH_SEEN = "last-crash-seen.txt"
+private const val SAVED = "Saved. It holds the build and what broke, no places or notes"
 private const val NO_PICKER_HERE = "No file picker on this unit: it can't be saved here"
 private const val X = 412
 private const val BTN_W = 200
