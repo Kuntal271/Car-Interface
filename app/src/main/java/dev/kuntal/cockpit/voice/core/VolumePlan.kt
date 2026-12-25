@@ -13,6 +13,7 @@ object VolumePlan {
             val v = MegCommand.Volume.onScale(cmd.level, ctx.volumeMax)
             return Outcome.Done(listOf(Effect.SetVolume(v)), if (v == 0) r.muted() else r.volume(v))
         }
+        if (ctx.volumeMuted && cmd.step < 0) return Outcome.Say(r.alreadyMin())       // muted is as low as it goes; it stays muted
         val now = ctx.volumeLevel ?: return Outcome.Done(listOf(Effect.StepVolume(cmd.step)), if (cmd.step > 0) r.louder() else r.quieter())
         val next = ShellNav.stepped(now, cmd.step, ctx.volumeMax)
         return when {

@@ -273,7 +273,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         (ctx as? Activity)?.window?.setBackgroundDrawable(null)
     }
 
-    fun launch(what: String, nice: String) { if (!AppLauncher.launch(ctx, what)) notice = "No $nice app found on this unit" }
+    fun launch(what: String, nice: String) { if (!AppLauncher.launch(ctx, what)) notice = AppLauncher.refused(what, nice) }
     val locationDenials = remember { intArrayOf(0) }        // after two refusals Android stops asking: Settings is the only way back
     val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
@@ -537,10 +537,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()     // only Standby keeps what it covers: see below
     LaunchedEffect(screen) { if (screen != Dest.Standby) Dest.entries.filter { it != screen }.forEach { screens.removeState(it.name) } }
     val ownColours by OwnLook.colours.collectAsStateWithLifecycle()          // the look made from the driver's picture changes with it
-    val palette = remember(settings.theme, nightColours, ownColours) { 
-        ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it }
+    // the day's look is worked out again whenever the screen changes (a wake from standby on a new day, too), never mid-screen
+    val today = remember(nowMs) { java.time.Instant.ofEpochMilli(nowMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+    val palette = remember(settings.theme, settings.themePlan, today, nightColours, ownColours) {
+        ThemeChoices.now(settings, nightColours, today).palette.let { if (nightColours) it.night() else it }
     }
-    DesignCanvas(palette, open = screen == Dest.Home) {
+    DesignCanvas(palette, open = screen == Dest.Home || screen == Dest.Standby) {
         CompositionLocalProvider(LocalSettings provides settings) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); touch[0] = SystemClock.elapsedRealtime() } }
@@ -634,7 +636,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         MediaRoute(
                             data.media, volume, eq?.value?.preset,
                             onSound = { if (settings.carData) screen = Dest.Sound else launch("eq", "equalizer") },      // the unit's own, without ours
-                            onRadio = { open("radio") },
+                            onRadio = { open("radio"); Unit }.takeIf { data.demo },      // no radio app can be started yet: only the demo's radio
                             onOpenPlayer = { launch("media", "media") },
                             music = music,
                             onGrantAccess = grantMediaAccess,

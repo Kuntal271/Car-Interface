@@ -165,7 +165,7 @@ private fun PageBody(
     when (page) {
         SettingsPage.Ready -> ReadyPage(meg)
         SettingsPage.Display -> DisplayPage(settings, onChange, go)
-        SettingsPage.Themes -> ThemesPage(settings.theme) { t -> onChange { it.copy(theme = t) } }
+        SettingsPage.Themes -> ThemesPage(settings, onChange)
         SettingsPage.Pictures -> PicturesPage()
         SettingsPage.Home -> HomePage(settings, onChange)
         SettingsPage.Meg -> MegPage(settings, onChange, meg, go)
@@ -293,7 +293,9 @@ private fun ConnectionsPage(s: Settings, link: Link, set: ((Settings) -> Setting
     // Canbox and media have no real source yet: a labelled mock stands in. Off = the screens say "Waiting for ..." instead.
     // The row follows whatever the chosen source shows above it, 16 px under it, instead of sitting at the bottom of the card.
     val canboxY = when (s.source) { SourceKind.ObdBluetooth -> BT_LIST_Y + BT_LIST_H + 16; SourceKind.ObdTcp -> 594; else -> 492 }
-    SettingRow(X, canboxY, "Doors, climate and media", "Made-up values for now, not from the car", last = true) {
+    // with an adapter the car's own data is real whatever this says (Settings.madeUpCar, night C2)
+    val covers = if (s.source == SourceKind.Simulator) "Made-up values for now, not from the car" else "Made-up values; the adapter's data is real"
+    SettingRow(X, canboxY, "Doors, climate and media", covers, last = true) {
         Chips(listOf(true, false), s.demoData, { if (it) "Demo data" else "Off" }) { v -> set { it.copy(demoData = v) } }
     }
 }

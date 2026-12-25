@@ -153,7 +153,7 @@ private fun LinkRow(state: State<VehicleUiState>, snap: Boolean) {
         return
     }
     // one word for the whole bar while the data is made up, not "sim" four times
-    val demo = !snap && (link == Link.Simulated || st.demoData)
+    val demo = !snap && (link == Link.Simulated || st.madeUpCar)       // an adapter's own state, lost included, whatever "Demo data" says
     Row(Modifier.at(0, 16).width(1280.dp), horizontalArrangement = Arrangement.Center) {
         if (demo) LinkItem("Demo data", null, on = true) else LinkItem("OBD", null, on = obdOn, warn = link == Link.Lost)
     }

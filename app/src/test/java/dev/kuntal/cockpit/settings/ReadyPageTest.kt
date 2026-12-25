@@ -147,6 +147,19 @@ class ReadyPageTest {
         assertEquals("OK: Meg hears you", line("Microphone"))
     }
 
+    /** Night round S6: allowing the microphone from the page starts Meg on return; the dialog only pauses the screen, it never stops it. */
+    @Test fun allowingTheMicrophoneHereStartsMegAtOnce() {
+        open()
+        tap("Allow", row = "Microphone")
+        while (shadowOf(app).nextStartedService != null) Unit
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        m!!.pauseResume()                                                    // Android's dialog: a pause, not a stop
+        m!!.idle(MonkeyHarness.SETTLE_MS)
+        val started = generateSequence { shadowOf(app).nextStartedService }.toList()
+        assertTrue("Meg's service started: $started", started.any { it.component?.className?.endsWith("MegService") == true })
+        assertEquals("OK: Meg hears you", line("Microphone"))
+    }
+
     @Test fun approximateLocationIsNotOkAndSaysWhy() {
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
         open()

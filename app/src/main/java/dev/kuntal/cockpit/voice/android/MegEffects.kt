@@ -22,6 +22,11 @@ import dev.kuntal.cockpit.voice.core.ScreenReplies
 import dev.kuntal.cockpit.voice.core.SettingsReplies
 import dev.kuntal.cockpit.voice.core.SplitReplies
 import dev.kuntal.cockpit.voice.core.TaskSpecs
+import dev.kuntal.cockpit.voice.core.PictureSearch
+import dev.kuntal.cockpit.voice.core.ThemeMatch
+import dev.kuntal.cockpit.voice.core.ThemeReplies
+import dev.kuntal.cockpit.voice.core.ThemeStep
+import dev.kuntal.cockpit.voice.core.ThemeStepEffect
 import dev.kuntal.cockpit.voice.core.inReverse
 
 /**
@@ -86,7 +91,7 @@ class MegEffects(
             is Effect.MarkServiced, is MarkServicedAt, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> record(e, r)
             is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
             is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
-            is Effect.SetTheme -> withHost(r) { theme(it, e.name, SettingsReplies(r.lang)) }
+            is Effect.SetTheme, is ThemeStepEffect, is PictureSearch -> look(e, host(), launcher, r)
             is Effect.ScreenSwitch, is Effect.ScreenBlock, Effect.ScreenBlockedList -> screenSetting(ctx, e, ScreenReplies(r.lang))
             is Effect.Cockpit, is Effect.Close -> closer.run(e, host(), r, ::bringAppToFront)
             else -> handOff(e, r)
@@ -215,7 +220,7 @@ class MegEffects(
 private val Effect.leavesCockpit: Boolean
     get() = when (this) {
         is Effect.OpenApp, is Effect.ShowApp, is Effect.YouTubeSearch, is Effect.Split, is Effect.Call, is Effect.Message, is Effect.Media,
-        is Effect.Close -> true
+        is Effect.Close, is PictureSearch -> true
         else -> false
     }
 
@@ -231,14 +236,36 @@ internal fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done
     Handoff.NoPhone -> r.noPhone()
 }
 
-/** "Switch to Midnight theme": the theme the cockpit has by that name, applied, and said only once it is. */
-private fun theme(h: MegHost, name: String, s: SettingsReplies): String {
+/** The cockpit's look: a theme by name, the next one, or a picture looked for to make one. */
+private fun look(e: Effect, h: MegHost?, launcher: TaskLauncher, r: Replies): String? = when {
+    e is PictureSearch -> said(launcher.openUrl(e.url, null, null), "the browser", r)
+    h == null -> r.appClosed()
+    e is Effect.SetTheme -> theme(h, e.name, r.lang, e.night)
+    e is ThemeStepEffect -> stepTheme(h, e.step, r.lang)
+    else -> null
+}
+
+/** "Switch to Midnight theme", "starlight": the theme the cockpit has by that name ([ThemeMatch]), applied, and said only once it is. */
+private fun theme(h: MegHost, name: String, lang: Lang, night: Boolean): String {
     val names = h.themeNames
-    val match = names.firstOrNull { it.equals(name, ignoreCase = true) } ?: names.firstOrNull { it.startsWith(name, ignoreCase = true) }
+    val match = ThemeMatch.find(name, names)
+    val say = ThemeReplies(lang)
     return when {
-        match == null -> s.noTheme(Planner.titleCase(name), names)
-        h.setTheme(match) -> s.themeSet(match)
-        else -> s.noTheme(Planner.titleCase(name), names)
+        names.isEmpty() -> say.closed()
+        match == null -> say.miss(Planner.titleCase(name), ThemeMatch.close(name, names))
+        h.setTheme(match, night) -> SettingsReplies(lang).let { if (night) it.nightThemeSet(match) else it.themeSet(match) }
+        else -> say.closed()
+    }
+}
+
+/** "Next theme", "surprise me with a theme", "which theme is this": from the one on now, in the order of the Themes page. */
+private fun stepTheme(h: MegHost, step: ThemeStep, lang: Lang): String {
+    val to = ThemeMatch.step(step, h.themeName, h.themeNames, System.nanoTime().toInt())
+    return when {
+        to == null -> ThemeReplies(lang).closed()
+        step == ThemeStep.Which -> ThemeReplies(lang).which(to)
+        h.setTheme(to) -> SettingsReplies(lang).themeSet(to)
+        else -> ThemeReplies(lang).closed()
     }
 }
 

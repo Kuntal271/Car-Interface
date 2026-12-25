@@ -59,8 +59,8 @@ internal object Correction {
         val m = rx.findAll(s).lastOrNull() ?: return null
         val before = s.substring(0, m.range.first)
         val after = s.substring(m.range.last + 1).trim()
-        // "house no 5": a number, not a change of mind
-        if (!sure && (before.substringAfterLast(' ') in NUMBERED || after.first().isDigit())) return null
+        // "house no 5", "block no c": a number, not a change of mind; "outer ring road no hosur road" and "MG road sorry ..." are one
+        if (!sure && m.value.trim() == "no" && numbered(before, after)) return null
         val first = parse(before)?.takeIf { it is MegCommand.Navigate || it is MegCommand.Call || it is MegCommand.PlayMusic } ?: return null
         val name = after.removePrefix("to ").removePrefix("the ").trim()
         return when {
@@ -73,6 +73,11 @@ internal object Correction {
         }
     }
 
+    private fun numbered(before: String, after: String): Boolean =
+        after.first().isDigit() || before.substringAfterLast(' ') in NUMBERED && NUMBER_NEXT.containsMatchIn(after)
+
+    private val NUMBER_NEXT = Regex("^(?:[a-z]|[a-z]?\\d\\w*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|" +
+        "ek|do|teen|char|chaar|paanch)(?: |$)")
     private val LEAD = Regex("^(?:nahi nahi|no no|no wait|wait no|nahi|nahin|no|नहीं) (.+)$")
     private val STRONG = Regex(" (?:oh )?(?:no wait|wait no|no no|nahi nahi|i mean|i meant|actually no)(?= )")
     private val WEAK = Regex(" (?:sorry|no|nahi|nahin|actually)(?= )")
@@ -161,7 +166,7 @@ internal object SpokenNames {
     fun manner(place: String): Boolean = place.split(' ').all { it in MANNER }
 
     /** Things people set or drive with a verb that also plays a song: "alarm lagao", "gaadi dheere chalao". She has no alarms: the chat says so. */
-    fun notASong(q: String): Boolean = q.split(' ').any { it in NOT_SONGS } || elsewhere(q)
+    fun notASong(q: String): Boolean = q.split(' ').any { it in NOT_SONGS } || elsewhere(q) || MorePhrases.another(q)
 
     /** "Play Arijit on Spotify": another music app, which she cannot search. */
     fun elsewhere(s: String): Boolean = ELSEWHERE.containsMatchIn(s)

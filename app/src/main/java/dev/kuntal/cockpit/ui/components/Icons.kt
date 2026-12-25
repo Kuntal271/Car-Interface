@@ -115,6 +115,11 @@ enum class Ic(val d: String, val dots: List<Triple<Float, Float, Float>> = empty
         "M9 2.5h6a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM7 6.500H4.500M7 11.500H4.500M17 6.500h2.500M17 11.500h2.500",
         listOf(Triple(12f, 7f, 1.6f), Triple(12f, 12f, 1.6f), Triple(12f, 17f, 1.6f)),
     ),
+    // a turbo's compressor wheel in its housing: Boost wore the battery (Bolt) before (night review L7)
+    Turbo(
+        "M12 10c.8-2.8 3.3-4 5.8-3.2M13.9 13c2.3 1.6 2.6 4.4 1.2 6.4M10.2 12.9c-2.8.4-5-1.2-5.6-3.6M20.5 12h1.5V7.5",
+        listOf(Triple(12f, 12f, 8.5f), Triple(12f, 12f, 2f)),
+    ),
     Backspace("M8.5 5H20a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H8.5L3 12zM11.5 9.5l5 5M16.5 9.5l-5 5"),
 }
 

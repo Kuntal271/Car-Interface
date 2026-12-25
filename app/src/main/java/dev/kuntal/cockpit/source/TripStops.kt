@@ -73,7 +73,7 @@ class TripStops(
     /** Puts [a] on the route and asks for the route through it. */
     private fun start(a: Ask, now: NavState.Guiding) {
         pending = a.copy(before = now.progress?.leftS ?: now.route.durationS)
-        _list.value = _list.value + a.place
+        _list.value = inOrder(_list.value, a.place, now.route)
         reroute()
     }
 
@@ -142,6 +142,17 @@ class TripStops(
     private fun tell(n: StopNote, done: (StopNote) -> Unit) { _note.value = n; done(n) }
 
     private companion object {
+        /**
+         * [list] with [place] put where the road reaches it (night review M7): before the first stop that lies further along [r]. A pump
+         * 2 km ahead goes before a stop 15 km ahead, not after it. Where either is not known on the line, it goes last, as before.
+         */
+        fun inOrder(list: List<Destination>, place: Destination, r: Route): List<Destination> {
+            val at = RouteProgress.of(r, place.at)?.alongM ?: return list + place
+            val along = r.stops.associate { it.place to r.along[it.pointIndex.coerceIn(0, r.along.size - 1)] }
+            val i = list.indexOfFirst { (along[it] ?: return list + place) > at }
+            return if (i < 0) list + place else list.take(i) + place + list.drop(i)
+        }
+
         const val SECONDS_PER_MIN = 60.0
         const val REACHED_M = dev.kuntal.cockpit.data.STOP_REACHED_M
         /** A place this far behind the car along the route is behind it: never a stop to turn back for. */

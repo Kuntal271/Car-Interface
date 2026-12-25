@@ -331,7 +331,7 @@ private fun Detail(
 
     if (score != null && scoreView) { ScoreCard(score, u); Buttons(armed, onExport, onDelete); return }
     // events
-    val icons = mapOf(TripEventKind.PeakBoost to Ic.Bolt, TripEventKind.TopSpeed to Ic.Gauge, TripEventKind.LongestStop to Ic.Clock)
+    val icons = mapOf(TripEventKind.PeakBoost to Ic.Turbo, TripEventKind.TopSpeed to Ic.Gauge, TripEventKind.LongestStop to Ic.Clock)
     t.events.take(3).forEachIndexed { i, e ->
         val cy = 588.7f + 42.3f * i
         Icon(icons.getValue(e.kind), 24, p.cyan, Modifier.at(542, (cy - 12).toInt()))

@@ -289,9 +289,13 @@ class MapLibreSurface(private val app: Context) : MapSurface {
     /** The car: the navigation arrow always (the compass would show the phone's heading, not the car's), in the palette's colour. */
     private fun puck(m: MapLibreMap, s: Style, scene: MapScene, density: Float) {
         val lc = m.locationComponent
+        // our own drawn car on this style (night review M1, M4): every location layer shows it, or nothing; never a stale stock marker
+        s.addImage(CarMarker.IMAGE, CarMarker.bitmap(scene.ink.car.toArgb(), scene.ink.carEdge.toArgb(), density))
+        s.addImage(CarMarker.NONE, CarMarker.none())
         val opts = LocationComponentOptions.builder(app)
-            .foregroundTintColor(scene.ink.car.toArgb())
-            .bearingTintColor(scene.ink.car.toArgb())
+            .gpsName(CarMarker.IMAGE).foregroundName(CarMarker.IMAGE).foregroundStaleName(CarMarker.IMAGE)
+            .backgroundName(CarMarker.NONE).backgroundStaleName(CarMarker.NONE).bearingName(CarMarker.NONE)
+            .enableStaleState(false)
             .accuracyAlpha(0f)
             .pulseEnabled(false)
             .elevation(0f)
@@ -309,17 +313,26 @@ class MapLibreSurface(private val app: Context) : MapSurface {
         s.addSource(GeoJsonSource(ROUTE))
         s.addSource(GeoJsonSource(DEST))
         val below = s.layers.firstOrNull { it is SymbolLayer }?.id
-        fun line(id: String, width: Float) = LineLayer(id, ROUTE).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND), PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND), PropertyFactory.lineWidth(width),
+        // wider as the map zooms in (night review M5): a thread at city zoom, a road's width at a junction
+        fun line(id: String, extra: Float) = LineLayer(id, ROUTE).withProperties(
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND), PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            PropertyFactory.lineWidth(
+                Expression.interpolate(
+                    Expression.linear(), Expression.zoom(),
+                    Expression.stop(Z_CITY, LINE_CITY + extra), Expression.stop(Z_STREET, LINE_STREET + extra), Expression.stop(Z_NEAR, LINE_NEAR + extra),
+                ),
+            ),
         )
-        val casing = line(ROUTE_EDGE, EDGE_W)
-        val line = line(ROUTE_LINE, LINE_W)
+        val casing = line(ROUTE_EDGE, EDGE_EXTRA)
+        val line = line(ROUTE_LINE, 0f)
         val dot = CircleLayer(DEST_DOT, DEST).withProperties(PropertyFactory.circleRadius(DOT_R), PropertyFactory.circleStrokeWidth(DOT_EDGE))
         if (below != null) { s.addLayerBelow(casing, below); s.addLayerBelow(line, below) } else { s.addLayer(casing); s.addLayer(line) }
         s.addLayer(dot)
     }
 
     private fun drawRoute(s: Style, scene: MapScene) {
+        // the car takes a new look's colours too, not only a new style's (the image replaces the one of that name)
+        s.addImage(CarMarker.IMAGE, CarMarker.bitmap(scene.ink.car.toArgb(), scene.ink.carEdge.toArgb(), app.resources.displayMetrics.density))
         s.getLayer(ROUTE_EDGE)?.setProperties(PropertyFactory.lineColor(scene.ink.casing.toArgb()))
         s.getLayer(ROUTE_LINE)?.setProperties(PropertyFactory.lineColor(scene.ink.route.toArgb()))
         val isStop = Expression.has(STOP)
@@ -355,8 +368,13 @@ class MapLibreSurface(private val app: Context) : MapSurface {
         const val ROUTE_EDGE = "cockpit-route-edge"
         const val ROUTE_LINE = "cockpit-route-line"
         const val DEST_DOT = "cockpit-dest-dot"
-        const val LINE_W = 7f
-        const val EDGE_W = 11f
+        const val Z_CITY = 12f
+        const val Z_STREET = 16f
+        const val Z_NEAR = 19f
+        const val LINE_CITY = 6f
+        const val LINE_STREET = 13f
+        const val LINE_NEAR = 22f
+        const val EDGE_EXTRA = 5f
         const val DOT_R = 9f
         const val STOP_R = 7f
         const val STOP = "stop"

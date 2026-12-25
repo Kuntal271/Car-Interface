@@ -8,7 +8,6 @@ import dev.kuntal.cockpit.data.CockpitData
 import dev.kuntal.cockpit.data.FileParkedStore
 import dev.kuntal.cockpit.data.MegMedia
 import dev.kuntal.cockpit.data.Parking
-import dev.kuntal.cockpit.data.ShellNav
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.source.GoogleNavSight
 import dev.kuntal.cockpit.source.LocationFeed
@@ -54,9 +53,13 @@ internal class CockpitHost(
     // Google Maps' route from its navigation notification (team maps), or why she cannot see it in this build
     override val mapsSight get() = GoogleNavSight.of(ctx)
     override val themeNames get() = ThemeChoices.all.map { it.name }
+    override val themeName get() = ThemeChoices.now(now, false, java.time.LocalDate.now()).name
     // true only once the store holds it: what she says follows what the screen will draw
-    override fun setTheme(name: String) = ThemeChoices.all.firstOrNull { it.name == name }
-        ?.let { t -> settings.update { it.copy(theme = t.id) }; now.theme == t.id } ?: false
+    // [night]: the look after sunset (S26); by day a look chosen by name turns "each day" off, as on the Themes page
+    override fun setTheme(name: String, night: Boolean) = ThemeChoices.all.firstOrNull { it.name == name }?.let { t ->
+        if (night) { settings.update { it.copy(themePlan = it.themePlan.copy(night = t.id)) }; now.themePlan.night == t.id }
+        else { settings.update { it.copy(theme = t.id, themePlan = it.themePlan.copy(daily = false)) }; now.theme == t.id }
+    } ?: false
     override val screenPrefs get() = now.screenPrefs()
     override fun openScreen(screen: String) {
         shell.wake()
@@ -70,9 +73,10 @@ internal class CockpitHost(
     override val opened get() = shell.opened
     override val screen get() = ScreenService.hands
     override val volumeMax get() = volume.max
-    override val volumeLevel get() = volume.level.value
+    override val volumeLevel get() = volume.stepFrom
+    override val volumeMuted get() = volume.muted
     override fun setVolume(level: Int) = volume.set(level)          // Meg already speaks the unit's own scale (PlanContext.volumeMax)
-    override fun stepVolume(step: Int) = volume.set(ShellNav.stepped(volume.level.value, step, volume.max))
+    override fun stepVolume(step: Int) = volume.step(step)
     override fun mute(on: Boolean) = volume.setMuted(on)
     // only true when it reached a player: Meg must not say "Paused." to nobody (data/MegMedia.kt)
     override fun media(op: MediaOp): Boolean = MegMedia.media(data.media, op)

@@ -105,7 +105,7 @@ class TripsTest {
     @Test fun recorderClosesATripWhenTheAdapterGoesAway() {
         val r = TripRecorder()
         for (t in 0L..300_000L step 1_000) r.accept(smp(t, 50.0))
-        assertNotNull(r.accept(smp(400_000, 50.0)))                              // 100 s of silence
+        assertNotNull(r.accept(smp(500_000, 50.0)))                              // 200 s of silence: longer than a blip (night C3)
         assertNull(r.flush())
     }
 

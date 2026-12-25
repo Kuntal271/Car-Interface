@@ -31,6 +31,8 @@ class CloudSpeech(private val attrs: AudioAttributes, private val base: String =
         // Only the audio it plays is used up: the next sentence's, fetched while this one was cut and is said again, is kept.
         val a = ahead?.takeIf { it.say == say }
         if (a != null) ahead = null
+        playing?.wanted = false
+        playing = a                                          // still being fetched, perhaps: it goes on while it plays
         Thread({ run(g, key, say, a, onDone, onFail) }, "meg-cloud-voice").start()
     }
 
@@ -40,8 +42,9 @@ class CloudSpeech(private val attrs: AudioAttributes, private val base: String =
      */
     fun prefetch(key: String, say: Say) {
         val a = CloudAhead(say)
+        ahead?.wanted = false
         ahead = a
-        Thread({ a.fetch(stillWanted = { ahead === a }) { request(key, say) } }, "meg-cloud-ahead").start()
+        Thread({ a.fetch { request(key, say) } }, "meg-cloud-ahead").start()
     }
 
     /**
@@ -50,11 +53,14 @@ class CloudSpeech(private val attrs: AudioAttributes, private val base: String =
      */
     fun stop(cut: Boolean = false) {
         generation.incrementAndGet()
-        if (!cut) ahead = null
+        playing?.wanted = false
+        playing = null
+        if (!cut) { ahead?.wanted = false; ahead = null }
         track?.let { runCatching { it.pause(); it.flush() } }
     }
 
-    @Volatile private var ahead: CloudAhead? = null
+    @Volatile private var ahead: CloudAhead? = null              // fetched for the next sentence
+    @Volatile private var playing: CloudAhead? = null            // fetched ahead, and being said now
 
     /** 1 normally; lower while another app speaks over her (Google Maps' voice). Applies to the sentence playing and the next. */
     @Volatile var volume = 1f

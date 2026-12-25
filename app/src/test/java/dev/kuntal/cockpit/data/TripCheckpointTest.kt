@@ -53,7 +53,7 @@ class TripCheckpointTest {
 
     /** One run of the app: a new hub over the same files, driven by [src]. */
     private fun TestScope.start(
-        src: FakeVehicleSource, settings: Settings = adapter, history: java.io.File = tripsFile, name: (TripRecord) -> TripRecord = { it },
+        src: dev.kuntal.cockpit.vehicle.VehicleSource, settings: Settings = adapter, history: java.io.File = tripsFile, name: (TripRecord) -> TripRecord = { it },
     ): Process {
         val job = Job().also { alive += it }
         val life = CoroutineScope(coroutineContext + job)
@@ -131,14 +131,46 @@ class TripCheckpointTest {
     }
 
     @Test fun `the engine goes off - the trip is saved once and nothing is left open`() = drive {
-        val p = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 40.0 }, dropAfterMs = 6 * 60_000L))
+        // the car stands half a minute before the ignition goes: a link lost at a standstill closes at once
+        val p = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { if (it < 6 * 60_000L - 30_000) 40.0 else 0.0 }, dropAfterMs = 6 * 60_000L))
         pass(6 * 60_000L + 5_000)                                    // the adapter stops answering: Lost
         assertEquals(1, history().size)
         val c = TripCheckpointStore(openFile).read()
         assertNotNull(c)
         assertNull("the trip is closed", c!!.open)
-        assertEquals("Trip A is kept", 4.0, c.tripA.distanceKm, 0.1)
+        assertEquals("Trip A is kept", 3.67, c.tripA.distanceKm, 0.1)
         p.kill()
+    }
+
+    /** Night C3, C10: the adapter misses a few replies at 60 km/h, once and again: one drive, not three. */
+    @Test fun `a blip of the adapter at speed, once and twice, leaves one trip`() = drive {
+        val clock = virtualClock()
+        start(FakeVehicleSource(clock, periodMs = 1_000, speedKmh = { if (clock() < 8 * 60_000L) 60.0 else 0.0 }, dropAfterMs = 3 * 60_000L))
+        pass(7 * 60_000L)
+        assertNotNull("still open after two blips", TripCheckpointStore(openFile).read()?.open)
+        pass(5 * 60_000L)                                            // stopped at 8 min; the third drop comes at a standstill
+        val trips = history()
+        assertEquals("one drive", 1, trips.size)
+        assertEquals("8 km at 60 km/h", 8.0, trips[0].distanceKm, 0.3)
+    }
+
+    /** The adapter gone for good at 40 km/h: the drive is closed once the wait is over, not at the first missed reply. */
+    @Test fun `an adapter gone at speed and never back closes the trip after the wait`() = drive {
+        val clock = virtualClock()
+        var starts = 0
+        val src = object : dev.kuntal.cockpit.vehicle.VehicleSource {
+            override fun samples() = kotlinx.coroutines.flow.flow {
+                if (starts++ > 0) throw java.io.IOException("not there")
+                while (clock() < 6 * 60_000L) { emit(dev.kuntal.cockpit.vehicle.VehicleSample(tsMs = clock(), speedKmh = 40.0)); kotlinx.coroutines.delay(1_000) }
+                throw java.io.IOException("gone")
+            }
+        }
+        start(src)
+        pass(6 * 60_000L + 30_000)
+        assertNotNull("half a minute after: still open", TripCheckpointStore(openFile).read()?.open)
+        pass(2 * 60_000L)
+        assertNull("closed after the wait", TripCheckpointStore(openFile).read()?.open)
+        assertEquals(1, history().size)
     }
 
     @Test fun `a damaged or newer checkpoint is ignored, deleted and reported, never a crash`() = drive {
@@ -256,14 +288,14 @@ class TripCheckpointTest {
     }
 
     @Test fun `power cut straight after the engine went off - the trip is put back from the checkpoint`() = drive {
-        val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 40.0 }, dropAfterMs = 6 * 60_000L))
-        pass(6 * 60_000L + 3_000)                                    // engine off: the trip is saved, its history write in flight
+        val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { if (it < 6 * 60_000L - 30_000) 40.0 else 0.0 }, dropAfterMs = 6 * 60_000L))
+        pass(6 * 60_000L + 3_000)                                    // parked, engine off: the trip is saved, its history write in flight
         first.kill()
         val lost = dir.newFile("trips-after-power-cut.tsv")          // the history write never reached the disk
         start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 0.0 }), history = lost)
         pass(1_000)
         assertEquals(1, FileTripStore(lost).all().size)
-        assertEquals(4.0, FileTripStore(lost).all().single().distanceKm, 0.1)
+        assertEquals(3.67, FileTripStore(lost).all().single().distanceKm, 0.1)
     }
 
     @Test fun `started again and again while parked, the ten minutes are counted from the drive, not from each restart`() = drive {
