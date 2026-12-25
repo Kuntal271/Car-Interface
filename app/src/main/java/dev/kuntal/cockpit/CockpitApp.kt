@@ -475,7 +475,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // the car half is one class (MegCar.kt), so the everyday tests run what the app runs
     val car = CarHost(data, { live.value }, { canbox.value })
     val host = CockpitHost(
-        ctx, vm.settings, shell, acts, HostParts(megNavigator, volume, { data }, live, speedGps, lifecycle, goTo = ::open), car, parking,
+        ctx, vm.settings, shell, acts, HostParts(
+            megNavigator, volume, { data }, live, speedGps, lifecycle, goTo = ::open, recent = vm.recentSearches,
+        ), car, parking,
     )
     meg.host = host
     val megHooks = remember(meg) {
@@ -623,7 +625,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         val library = remember { vm.musicLibrary() }
                         val installed by vm.musicInstalled.collectAsStateWithLifecycle()
                         // the last searches outlive the process (an ignition cycle on the unit): one store per composition of Media
-                        val recentSearches = remember { dev.kuntal.cockpit.data.RecentSearches(dev.kuntal.cockpit.source.PrefsRecentStore(ctx)) }
+                        val recentSearches = vm.recentSearches      // one list, which Meg's songs reach too (night M7)
                         val music = remember(library, installed) {
                             MusicApp(
                                 installed = installed, library = library,

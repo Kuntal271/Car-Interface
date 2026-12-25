@@ -44,14 +44,16 @@ import java.util.concurrent.TimeUnit
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MediaChipsTest {
     private var ctl: ActivityController<ComponentActivity>? = null
-    private val music = MusicApp(installed = true, library = null, onShow = {}, onGet = {})
+    private val history = dev.kuntal.cockpit.data.RecentSearches()
+    private val searched = mutableListOf<String>()
+    private val music = MusicApp(installed = true, library = null, onShow = {}, onGet = {}, onSearch = { searched += it }, recent = history)
     private val real = MediaState(MediaKind.Streaming, queue = listOf(Track("Kesariya", "Arijit Singh", "Brahmastra", 268)), positionSec = 74, playing = true, app = "YouTube Music")
 
-    private fun host(m: MediaSource, radio: (() -> Unit)?): List<String> {
+    private fun host(m: MediaSource, radio: (() -> Unit)?, vol: SystemVolume = SystemVolume(null, frozen = true), app: MusicApp = music): List<String> {
         dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
         val c = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         ctl = c
-        c.get().setContent { DesignCanvas { MediaRoute(m, SystemVolume(null, frozen = true), "Punch", {}, radio, {}, {}, music) } }
+        c.get().setContent { DesignCanvas { MediaRoute(m, vol, "Punch", {}, radio, {}, {}, app) } }
         shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
         return texts(c.get())
     }
@@ -109,5 +111,45 @@ class MediaChipsTest {
         assertEquals(Settings.ACTION_SOUND_SETTINGS, i?.action)
         assertEquals("This unit has no sound settings to open", AppLauncher.refused("eq", "equalizer"))
         assertEquals("No radio app found on this unit", AppLauncher.refused("radio", "radio"))
+    }
+
+    /** Nothing playing, controls by media keys: the Controls tab (night M6, M7). */
+    private val keysOnly = object : MediaSource by FakePlayer(null) { override val keyFallback = true }
+
+    @Test fun nothingPlayingStillHasTheVolumeAndTheCardStaysAwayOnlyWhileItIsShown() {
+        val vol = SystemVolume(null, frozen = false).also { it.set(9) }
+        val t = host(keysOnly, radio = null, vol = vol)
+        assertTrue(t.toString(), "Volume" in t && "9 / ${vol.max}" in t)
+        assertTrue("the slider on screen keeps the card away", vol.sliderShown)
+        ctl?.pause()?.stop()?.destroy(); shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS); ctl = null
+        assertFalse("gone with the screen: the card shows again", vol.sliderShown)
+    }
+
+    @Test fun withAccessGivenTheKeysNoteDoesNotClaimCockpitIsBlind() {
+        val t = host(keysOnly, radio = null)
+        assertTrue(t.toString(), "Play resumes the app that played last." in t)
+        assertFalse(t.any { "cannot see" in it })
+    }
+
+    @Test fun nothingPlayingOffersTheLastSongsToPlayAgainFourAtMost() {
+        listOf("Tum Hi Ho", "Raabta", "Kesariya", "Agar Tum Saath Ho", "Channa Mereya").forEach(history::add)
+        val t = host(keysOnly, radio = null)
+        assertTrue(t.toString(), "Play again" in t && "Channa Mereya" in t && "Raabta" in t)
+        assertFalse("four at most: $t", "Tum Hi Ho" in t)
+    }
+
+    /** Spotify's state: the current song alone, no queue shared (night M14). */
+    private val spotify = real.copy(app = "Spotify", queue = listOf(Track("Raabta", "Arijit Singh", "Agent Vinod", 240)))
+
+    @Test fun aPlayerWithoutAQueueDoesNotListTheSongPlayingAsUpNext() {
+        val t = host(FakePlayer(spotify), radio = null)
+        assertFalse("the playing song as up next: $t", "01" in t || "Up next" in t)
+        assertTrue("search instead, YouTube Music being there: $t", "Search" in t)
+    }
+
+    @Test fun withNothingElseToShowTheCardSaysThePlayerSharesNoQueue() {
+        val t = host(FakePlayer(spotify), radio = null, app = MusicApp(installed = false, library = null, onShow = {}, onGet = {}))
+        assertTrue(t.toString(), "Spotify doesn't share what's next" in t)
+        assertFalse("01" in t)
     }
 }

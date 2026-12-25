@@ -291,7 +291,14 @@ object PlayerActions {
 
 /** m:ss, and the "remaining" form with a real minus sign. */
 object MediaFmt {
-    fun clock(sec: Int): String = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+    /** "3:05", or "1:32:05" from an hour up (a 92-minute episode read "92:05" on Media and "1:32:05" on Home; night M18). */
+    fun clock(sec: Int): String {
+        val s = sec.coerceAtLeast(0)
+        val ss = (s % MIN).toString().padStart(2, '0')
+        return if (s < HOUR) "${s / MIN}:$ss" else "${s / HOUR}:${(s / MIN % MIN).toString().padStart(2, '0')}:$ss"
+    }
+    private const val MIN = 60
+    private const val HOUR = 3600
     fun remaining(sec: Int): String = "\u2212" + clock(sec)
 }
 

@@ -77,6 +77,8 @@ interface MegHost : MegCarHost {
     fun control(ctl: MediaCtl): Boolean
     /** "Play X" through the music app's own session when it is the player and takes searches: it plays with nothing coming to the front. */
     fun playSearch(query: String, pkg: String): Boolean = false
+    /** Media's recent searches: a song she hands to the player joins them (night M7). */
+    val songs: dev.kuntal.cockpit.data.RecentSearches? get() = null
     /** False while the app is composed but behind another app (Maps): a screen change then also brings it to the front. */
     val inFront: Boolean get() = true
     /** The cockpit's own Maps and music screen is showing: after starting a route in Google Maps she brings it back. */

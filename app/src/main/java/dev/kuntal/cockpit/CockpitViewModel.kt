@@ -230,6 +230,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
 class CockpitViewModel(app: Application) : AndroidViewModel(app) {
     private val core = if (DebugHooks.snapshot) null else CockpitCore.get(app)
     val settings = SettingsStore.get(app)
+    /** The last songs searched, on Media and asked of Meg alike (night M7); kept in the app's own preferences. */
+    val recentSearches by lazy { dev.kuntal.cockpit.data.RecentSearches(dev.kuntal.cockpit.source.PrefsRecentStore(app)) }
 
     // Rate-limited view of the process's vehicle state (newest value, at most one per period, no idle ticker), so the lighter
     // performance mode changes the rate without restarting the source. Its last value is kept while nobody watches: it is what the

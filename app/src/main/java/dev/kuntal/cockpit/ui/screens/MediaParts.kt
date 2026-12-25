@@ -18,6 +18,18 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextAlign
+import dev.kuntal.cockpit.ui.components.LiveTxt
+import dev.kuntal.cockpit.ui.components.SegSlider
+import dev.kuntal.cockpit.ui.components.Txt
+import dev.kuntal.cockpit.ui.components.at
+import dev.kuntal.cockpit.ui.shell.ShowsVolumeSlider
+import dev.kuntal.cockpit.ui.shell.SystemVolume
+import dev.kuntal.cockpit.ui.theme.CockpitFonts
+import dev.kuntal.cockpit.ui.theme.LocalPalette
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
@@ -67,6 +79,12 @@ internal class SeekBar(private val st: State<MediaState?>, private val media: Me
     private var pending: Job? = null
     val dragged: MutableState<Float?> = mutableStateOf(null)
     val frac: () -> Float = { dragged.value ?: st.value?.progress?.toFloat() ?: 0f }
+    /** The elapsed time to print: the dragged place while a finger moves the knob, else the player's position (night M18). */
+    val sec: () -> Int = {
+        val s = st.value
+        val d = dragged.value
+        if (d != null && s != null) (d * (s.track?.durationSec ?: 0)).toInt() else s?.positionSec ?: 0
+    }
     val onFrac: (Float) -> Unit = { f ->
         if (st.value?.canSeek == true) {
             dragged.value = f
@@ -133,4 +151,22 @@ internal fun rememberTitleSize(title: String): TitleSize {
     val d = LocalDensity.current
     val face = displayFont()
     return remember(title, face, d, tm) { MediaTitle.pick(tm, title, face, with(d) { MediaTitle.WIDTH.dp.roundToPx() }) }
+}
+
+/**
+ * The music volume as one row (night M6): "Volume", the slider, and "level / max" at the right, in a 56 px band from [y]. Where
+ * Media has nothing playing, and on Sound outside the demo, there was no volume at all, and the volume card was switched off there.
+ */
+@Composable
+internal fun VolumeRow(volume: SystemVolume, x: Int, y: Int, w: Int) {
+    ShowsVolumeSlider(volume)
+    val p = LocalPalette.current
+    Box(Modifier.fillMaxSize()) {      // one node: placed absolutely on the canvas
+        Txt("Volume", 22, 26, p.dim, Modifier.at(x, y + 15), weight = FontWeight.SemiBold)
+        LiveTxt({ "${volume.level.value} / ${volume.max}" }, 22, 26, p.text, Modifier.at(x + w - 90, y + 15).width(90.dp), CockpitFonts.Condensed,
+            FontWeight.SemiBold, TextAlign.End, tnum = true)
+        SegSlider(x + 96, y + 17, w - 204, 22, 16, frac = { volume.level.value / volume.max.toFloat() }, knob = true) { f ->
+            volume.set(Math.round(f * volume.max))
+        }
+    }
 }

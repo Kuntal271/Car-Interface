@@ -45,6 +45,7 @@ import dev.kuntal.cockpit.ui.components.WaitingCard
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
 import dev.kuntal.cockpit.ui.components.key
+import dev.kuntal.cockpit.ui.shell.ShowsVolumeSlider
 import dev.kuntal.cockpit.ui.shell.SystemVolume
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -71,7 +72,8 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, engine: EngineSound
                 24, 80, 1120, 524, Ic.Eq, "Sound is set on the unit",
                 "The equaliser, balance and fader belong to the unit's own sound app. This screen can control them once the unit shares its sound service.",
             )
-            PillBtn(504, 480, 280, "Open sound settings", onOpenEq, ic = Ic.Eq, primary = true)
+            PillBtn(48, 480, 280, "Open sound settings", onOpenEq, ic = Ic.Eq, primary = true)
+            VolumeRow(volume, 360, 480, 760)      // the music volume, here too (night M6)
             // ours, not the unit's: it works whatever the unit's sound app does
             if (louder.shown) {
                 Txt("Louder with speed", 22, 26, p.text, Modifier.at(48, 552), weight = FontWeight.SemiBold)
@@ -117,6 +119,7 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, engine: EngineSound
             LiveTxt({ volume.level.value.toString() }, 56, 50, p.text, family = cond, weight = FontWeight.SemiBold, tnum = true)
             Txt("/ ${volume.max}", 23, 28, p.dim, family = cond)
         }
+        ShowsVolumeSlider(volume)
         SegSlider(48, 722, 285, 22, 20, frac = { volume.level.value / volume.max.toFloat() }, knob = true) { f -> volume.set(Math.round(f * volume.max)) }
         EngineSoundCompact(engine)
 

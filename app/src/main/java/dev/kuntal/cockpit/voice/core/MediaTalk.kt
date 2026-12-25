@@ -58,8 +58,7 @@ data class PlayingFacts(
     }
 
     companion object {
-        fun clock(sec: Int) = "${sec / SEC_PER_MIN}:${(sec % SEC_PER_MIN).toString().padStart(2, '0')}"
-        private const val SEC_PER_MIN = 60
+        fun clock(sec: Int) = dev.kuntal.cockpit.data.MediaFmt.clock(sec)
     }
 }
 
@@ -160,15 +159,23 @@ class MediaReplies(private val lang: Lang) {
         else -> t("Nothing is playing right now.", "Abhi kuch nahi chal raha.")
     }
 
-    /** "2 minutes 5 seconds", "45 seconds", "1 minute". */
+    /** "2 minutes 5 seconds", "45 seconds", "1 minute"; from an hour up "1 hour 31 minutes", without seconds. */
     private fun span(sec: Int): String {
+        if (sec >= SEC_PER_HOUR) return hours(sec)
         val m = sec / SEC_PER_MIN; val s = sec % SEC_PER_MIN
         val min = if (m == 1) t("1 minute", "1 minute") else t("$m minutes", "$m minute")
         val secs = if (s == 1) t("1 second", "1 second") else t("$s seconds", "$s second")
         return when { m == 0 -> secs; s == 0 -> min; else -> "$min $secs" }
     }
 
+    private fun hours(sec: Int): String {
+        val h = sec / SEC_PER_HOUR; val m = sec % SEC_PER_HOUR / SEC_PER_MIN
+        val hrs = if (h == 1) t("1 hour", "1 ghanta") else t("$h hours", "$h ghante")
+        val min = if (m == 1) t("1 minute", "1 minute") else t("$m minutes", "$m minute")
+        return if (m == 0) hrs else "$hrs $min"
+    }
+
     private fun String.cap() = replaceFirstChar { it.uppercase() }
 
-    private companion object { const val SEC_PER_MIN = 60 }
+    private companion object { const val SEC_PER_MIN = 60; const val SEC_PER_HOUR = 3600 }
 }

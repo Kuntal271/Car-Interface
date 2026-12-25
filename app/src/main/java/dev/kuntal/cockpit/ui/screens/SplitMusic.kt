@@ -101,7 +101,7 @@ private fun Track(media: MediaSource, st: State<MediaState?>) = Box(Modifier.fil
     SegSlider(28, 292, 328, 10, 30, frac = bar.frac, onFrac = bar.onFrac)
     // a live stream has no length: no "0:00 of 0:00", only "Live"
     LiveTxt(
-        { st.value?.takeIf { (it.track?.durationSec ?: 0) > 0 }?.let { MediaFmt.clock(it.positionSec) }.orEmpty() }, 19, 23, p.dim,
+        { st.value?.takeIf { (it.track?.durationSec ?: 0) > 0 }?.let { MediaFmt.clock(bar.sec()) }.orEmpty() }, 19, 23, p.dim,
         Modifier.at(28, 314), cond, tnum = true,
     )
     LiveTxt(

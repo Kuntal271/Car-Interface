@@ -32,6 +32,7 @@ import java.io.File
 internal class HostParts(
     val navigator: MegNavigator, val volume: SystemVolume, val data: () -> CockpitData, val live: State<VehicleUiState>,
     val speedGps: LocationFeed, val lifecycle: Lifecycle, val goTo: (String) -> Boolean,
+    val recent: dev.kuntal.cockpit.data.RecentSearches? = null,
 )
 
 /**
@@ -82,6 +83,7 @@ internal class CockpitHost(
     override fun media(op: MediaOp): Boolean = MegMedia.media(data.media, op)
     override fun control(ctl: MediaCtl): Boolean = MegMedia.control(data.media, ctl)
     override fun playSearch(query: String, pkg: String): Boolean = MegMedia.playSearch(data.media, query, pkg)
+    override val songs get() = parts.recent
     override val inFront get() = parts.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     override val onSplit get() = shell.screen == Dest.Split
     // What Meg's chat is told about Cockpit itself: the screen in front and the settings (MegCar.kt, MegCockpit)
