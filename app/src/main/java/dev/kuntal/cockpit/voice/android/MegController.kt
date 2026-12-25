@@ -469,8 +469,9 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private fun chatAsks(heard: String, words: BrainReply) {
         val t = life.turn
         asked = words.text
+        questionLang = LocalGrammar.detectLang(words.text)
         life.show(MegUi.Asking(heard, words.text, "", emptyList()))
-        life.say(words.text, LocalGrammar.detectLang(words.text), words.mood) {
+        life.say(words.text, questionLang, words.mood) {
             life.main.post { if (t == life.turn) { chatAsked = true; begin(answering = true) } }
         }
     }
@@ -590,7 +591,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         if (LocalGrammar.parse(heard)?.command != MegCommand.SayAgain) return false
         val asking = life.lastAsking
         val t = life.turn
-        if (q != null && asking != null) {
+        if ((q != null || chatAsked) && asking != null) {          // her chat's question is one too
             life.show(asking.copy(heard = heard))
             life.say(asking.says, questionLang, null) { life.main.post { if (t == life.turn) begin(answering = true) } }
             return true

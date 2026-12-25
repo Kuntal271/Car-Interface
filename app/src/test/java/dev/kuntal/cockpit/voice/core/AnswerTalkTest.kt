@@ -37,6 +37,14 @@ class AnswerTalkTest {
         assertTrue((answer(q, "no leave me alone") as? Outcome.Done)?.nav == null)
     }
 
+    /** Night M13: it said "What should the message say?" and closed the mic. */
+    @Test fun `text Rahul with two of them asks which, then what`() {
+        val which = Planner.plan(LocalGrammar.parse("text rahul")!!.command, ctx) as Outcome.Ask
+        val what = answer(which.question, "Verma") as Outcome.Ask
+        assertEquals(Question.WriteMessage(verma), what.question)
+        assertEquals("I am late.", ((answer(what.question, "I am late") as Outcome.Done).effects.single() as Effect.Message).body)
+    }
+
     @Test fun `the other one, the last one and not this one`() {
         val two = Question.PickContact(listOf(sharma, verma))
         listOf("not Sharma", "the last one", "the other one", "no the other one", "aakhri wala", "no Verma").forEach { assertEquals(it, "4", dialled(answer(two, it))) }

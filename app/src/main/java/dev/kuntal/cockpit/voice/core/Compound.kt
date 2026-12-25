@@ -63,10 +63,6 @@ internal object Compound {
         val name = cmd.name ?: cmd.text.substringBefore(' ')
         return when {
             found.isEmpty() -> Outcome.Say(r.noContact(Planner.titleCase(name)))
-            // "text mom": she asks what to write, and the answer is the message (it was a dead end: "What should I say?" and done).
-            body.isEmpty() && found.size == 1 ->
-                Outcome.Ask(r.whatMessageTo(found[0].name), r.hintMessage(), Question.WriteMessage(found[0]))
-            body.isEmpty() -> Outcome.Say(r.whatMessage())
             found.size > 1 -> Question.PickContact(found.take(Planner.MAX_CHOICES), message = body).let {
                 Outcome.Ask(r.severalContacts(found.size.coerceAtMost(Planner.MAX_CHOICES), Planner.titleCase(name)), r.hintPick(), it)
             }
@@ -74,7 +70,9 @@ internal object Compound {
         }
     }
 
+    /** The message to [c], ready to send. "Text mom" says no words yet: she asks what to write, and the answer is the message. */
     fun text(c: Contact, body: String, r: Replies): Outcome {
+        if (body.isBlank()) return Outcome.Ask(r.whatMessageTo(c.name), r.hintMessage(), Question.WriteMessage(c))
         val n = c.numbers.firstOrNull { it.type == NumberType.Mobile } ?: c.numbers[0]
         return Outcome.Done(listOf(Effect.Message(n.number, body)), r.messageReady(c.name, body))
     }

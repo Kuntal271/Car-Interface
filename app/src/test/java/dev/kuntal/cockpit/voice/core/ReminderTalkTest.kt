@@ -52,10 +52,30 @@ class ReminderTalkTest {
         assertEquals("When?", asked.says)
         val done = Planner.answer(asked.question, "in 10 minutes", ctx()) as Outcome.Done
         assertEquals(listOf(Effect.Remind(now + 600_000, "call rahul")), done.effects)
-        assertEquals(Outcome.Say("I didn't catch a time, so nothing is set."), Planner.answer(asked.question, "the blue one", ctx()))
+        val again = Planner.answer(asked.question, "the blue one", ctx()) as Outcome.Ask
+        assertEquals("What time? Say it like \"at 6\".", again.says)
+        assertEquals("the same question, so the controller ends it", asked.question, again.question)
         assertFalse(cmd("remind me about the locker code") is MegCommand.SetReminder)
         // it was left to the chat, which could only keep a note: now she asks when (GrammarHijackTest had it among the chat's)
         assertEquals(MegCommand.SetReminder(null, "pick up milk on the way home"), cmd("remind me to pick up milk on the way home"))
+    }
+
+    /** Night M13: a part of the day, a day or a change of mind was "I didn't catch a time", and the reminder was lost. */
+    @Test fun aHalfAnswerToWhenIsKept() {
+        val q = Question.ReminderWhen("call rahul")
+        val evening = Planner.answer(q, "in the evening", ctx()) as Outcome.Ask
+        assertEquals("What time in the evening?", evening.says)
+        assertEquals(listOf(Effect.Remind(at(19, 0), "call rahul")), (Planner.answer(evening.question, "7", ctx()) as Outcome.Done).effects)
+        val kal = Planner.answer(q, "kal", ctx().copy(lang = Lang.Hinglish)) as Outcome.Ask
+        assertEquals("Kal kitne baje?", kal.says)
+        val both = Planner.answer(kal.question, "shaam ko", ctx()) as Outcome.Ask
+        assertEquals("What time tomorrow in the evening?", both.says)
+        assertEquals(listOf(Effect.Remind(at(18, 0, 23), "call rahul")), (Planner.answer(both.question, "at 6", ctx()) as Outcome.Done).effects)
+        listOf("at 6 no 7", "no make it 7", "make it 7").forEach { s ->
+            val o = Planner.answer(q, s, ctx())
+            assertEquals("$s: $o", listOf(Effect.Remind(at(19, 0), "call rahul")), (o as? Outcome.Done)?.effects)
+        }
+        assertTrue("a command of its own", (Planner.answer(q, "next song", ctx()) as Outcome.Done).effects.single() is Effect.Media)
     }
 
     @Test fun listCancelSnooze() {
@@ -69,7 +89,14 @@ class ReminderTalkTest {
         assertEquals(MegCommand.CancelReminder(null), cmd("cancel the reminder"))
         val c = Planner.plan(cmd("cancel the cake one")!!, ctx(rs = listOf(cake, rahul))) as Outcome.Done
         assertEquals(listOf(Effect.Unremind(listOf(1L))), c.effects)
-        assertTrue((Planner.plan(cmd("cancel the reminder")!!, ctx(rs = listOf(cake, rahul))) as Outcome.Say).says.startsWith("Which one?"))
+        val which = Planner.plan(cmd("cancel the reminder")!!, ctx(rs = listOf(cake, rahul))) as Outcome.Ask
+        assertEquals("Which one? call rahul or pick up the cake?", which.says)
+        assertEquals(listOf(Option("call rahul", "2:30 pm"), Option("pick up the cake", "6:00 pm")), which.question.options)
+        mapOf("the first one" to 2L, "the cake" to 1L, "the 6 o'clock one" to 1L, "not the cake" to 2L, "2 30 wala" to 2L, "the last one" to 1L).forEach { (s, id) ->
+            assertEquals(s, listOf(Effect.Unremind(listOf(id))), (Planner.answer(which.question, s, ctx()) as Outcome.Done).effects)
+        }
+        assertEquals(listOf(Effect.Unremind(listOf(2L, 1L))), (Planner.answer(which.question, "both", ctx()) as Outcome.Done).effects)
+        assertEquals(which.question, (Planner.answer(which.question, "the blue thing", ctx()) as Outcome.Ask).question)
         assertEquals(MegCommand.SnoozeReminder(10), cmd("10 minute baad phir"))
         assertEquals(MegCommand.SnoozeReminder(10), cmd("snooze"))
         val said = rahul.copy(saidMs = now - 60_000)

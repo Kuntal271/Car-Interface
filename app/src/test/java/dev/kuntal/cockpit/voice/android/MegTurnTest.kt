@@ -376,6 +376,27 @@ class MegTurnTest {
         assertEquals("chai", asked.last())
     }
 
+    /** Night M13: "say that again" to her chat's question repeated it and closed the mic. */
+    @Test fun sayThatAgainToHerChatsQuestionStillWaitsForTheAnswer() {
+        val asked = mutableListOf<String>()
+        brain.answer = { q ->
+            asked += q
+            said(BrainTurn(BrainReply(Mood.Warm, if (asked.size == 1) "Coffee or chai?" else "Chai it is.", asks = asked.size == 1), emptyList()))
+        }
+        meg.begin(byVoice = true)
+        ears.hear("I'm sleepy yaar")
+        settle { ui is MegUi.Asking }
+        mouth.finish(); idle()
+        ears.hear("say that again")
+        settle { mouth.said.size == 2 }
+        assertEquals("Coffee or chai?", mouth.said.last())
+        mouth.finish(); idle()
+        assertTrue("$ui", (ui as MegUi.Listening).answering)
+        ears.hear("chai")
+        settle { asked.size == 2 }
+        assertEquals("chai", asked.last())
+    }
+
     @Test fun silenceAfterHerQuestionGetsOneGentleRepromptThenAQuietClose() {
         brain.answer = { said(BrainTurn(BrainReply(Mood.Warm, "Want some music?", asks = true), emptyList())) }
         meg.begin(byVoice = true)

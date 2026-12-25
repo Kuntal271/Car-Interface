@@ -92,6 +92,13 @@ sealed interface Question {
     /** "Remind me to call Rahul" with no time: "When?", and the answer is the time. */
     data class ReminderWhen(val text: String?, val day: SaidDay? = null) : Question
 
+    /** "Cancel the reminder" with several set: which of [open] ([ReminderPlan.pick]). [zone]: the clock its cards show. */
+    data class PickReminder(val open: List<Reminder>, val zone: String) : Question {
+        override val options get() = open.take(3).map { r ->
+            ReminderReplies(Lang.En).clock(r.atMs, zone).let { at -> if (r.text == null) Option(at, "") else Option(r.text, at) }
+        }
+    }
+
     /** Which of the stops [stops] (place in the row, name) "remove the petrol pump stop" meant ([StopPick]). */
     data class PickStop(val stops: List<Pair<Int, String>>) : Question {
         override val options get() = stops.take(3).map { Option(it.second, "") }
@@ -304,6 +311,7 @@ object Planner {
             is Question.PickNumber -> pickNumber(q, a, text, ctx, r)
             Question.Destination -> Compound.destination(text, ctx, r)
             is Question.ReminderWhen -> ReminderPlan.answer(q, text, ctx)
+            is Question.PickReminder -> ReminderPlan.pick(q, a, text, ctx)
             is Question.WriteMessage -> Compound.text(q.contact, MessageText.body(text), r)
             // The run that asked takes the answer itself (MegScreen); planned, it is no command.
             is Question.ScreenAsk -> Outcome.Pass(r.notSure())
@@ -345,8 +353,9 @@ object Planner {
     }
 
     /** Not an answer at all but a command of its own, planned as a fresh turn; null when it is neither (then she asks again). */
-    private fun newCommand(a: MegCommand?, text: String, ctx: PlanContext): Outcome? =
-        if (a != null) null else (LocalGrammar.parse(text) ?: Answers.afterLead(text)?.let { LocalGrammar.parse(it) })?.let { plan(it.command, ctx.copy(lang = it.lang)) }
+    internal fun newCommand(a: MegCommand?, text: String, ctx: PlanContext): Outcome? =
+        if (a != null) null else (LocalGrammar.parse(text) ?: Answers.afterLead(text)?.let { LocalGrammar.parse(it) })
+            ?.let { plan(it.command, ctx.copy(lang = it.lang)) }
 
     private fun call(name: String, ctx: PlanContext, r: Replies): Outcome {
         // "call 98450 12345": a number said aloud is dialled, not looked up as a contact called "98450 12345".
