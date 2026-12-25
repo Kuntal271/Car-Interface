@@ -437,3 +437,7 @@ line) and a long "This copy holds ...", which only appear after the file picker 
   own switch". `ScreenControlPageTest.thePageSaysWhatIsSentAndOverlapsNothing`.
 - **S47** Settings > Meg with the microphone refused shows "Microphone not allowed" and "Allow ›" in place of a "Try again" that
   only repeated the refusal: it asks on screen, or opens Cockpit's own page once Android will not ask again. `MicAllowTest`.
+- **S50** A speed limit chosen mid-drive is its own: lowered or raised while over, the new limit is said (`DriveReminders` resets
+  its over/said state when the limit changes). Two tests in `DriveRemindersTest`.
+- Left tonight, to keep the allowance: S19, S27 (signing: state and proposal only), S20, S58 (build numbers), S25, S39, S43, S44,
+  S45, S46, S49, S52, S53, S55, S57, M36.
