@@ -42,6 +42,8 @@ import dev.kuntal.cockpit.data.DiagNote
 import androidx.compose.runtime.collectAsState
 import dev.kuntal.cockpit.data.DiagSource
 import dev.kuntal.cockpit.data.Dtc
+import dev.kuntal.cockpit.data.OverlayRules
+import dev.kuntal.cockpit.data.BatteryHold
 import dev.kuntal.cockpit.data.DtcText
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.Link
@@ -191,8 +193,25 @@ fun DiagnosticsScreen(
         Kv(4, srcT)
 
         // summary
-        ValueUnit(424, 171, value = { LiveTxt({ state.value.sample?.batteryV?.let { Fmt.dec(it, 1) } ?: Fmt.DASH }, 48, 43, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt("V", 23, 28, p.dim, family = cond) })
-        ValueUnit(613, 171, value = { LiveTxt({ Fmt.temp(state.value.sample?.coolantC, st.tempUnit) }, 48, 43, p.text, family = cond, weight = FontWeight.Bold, tnum = true) }, unit = { Txt(Units.label(st.tempUnit), 23, 28, p.dim, family = cond) })
+        // amber with a word when the battery is low or not charging, or the engine hot: not colour alone (night review C21)
+        val hold = remember { BatteryHold() }
+        val battery by remember { derivedStateOf { hold.of(state.value.sample) } }
+        val hot by remember { derivedStateOf { (state.value.sample?.coolantC ?: 0.0) >= OverlayRules.COOLANT_HIGH_C } }
+        val volts = if (battery.warn) p.warn else p.text
+        ValueUnit(424, 171,
+            value = {
+                LiveTxt({ state.value.sample?.batteryV?.let { Fmt.dec(it, 1) } ?: Fmt.DASH }, 48, 43, volts, family = cond, weight = FontWeight.Bold,
+                    tnum = true)
+            },
+            unit = { Txt("V", 23, 28, p.dim, family = cond) })
+        ValueUnit(613, 171,
+            value = {
+                LiveTxt({ Fmt.temp(state.value.sample?.coolantC, st.tempUnit) }, 48, 43, if (hot) p.warn else p.text, family = cond, weight = FontWeight.Bold,
+                    tnum = true)
+            },
+            unit = { Txt(Units.label(st.tempUnit), 23, 28, p.dim, family = cond) })
+        battery.word?.let { Txt(it, 18, 22, p.warn, Modifier.at(424, 178), weight = FontWeight.SemiBold) }
+        if (hot) Txt("Hot", 18, 22, p.warn, Modifier.at(613, 178), weight = FontWeight.SemiBold)
         // engine load is in the table below; its tile is the service reminders
         ServiceTile(serviceRows, panel == DiagPanel.Service) { panel = if (panel == DiagPanel.Service) DiagPanel.Live else DiagPanel.Service }
         val faultsOpen = panel == DiagPanel.Faults

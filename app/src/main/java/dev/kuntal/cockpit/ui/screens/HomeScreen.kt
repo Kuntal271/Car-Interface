@@ -296,7 +296,9 @@ internal val VITAL_X = intArrayOf(728, 942)
 @Composable
 private fun Vital(x: Int, v: HomeVital, s: State<VehicleUiState>, tu: TempUnit, none: Boolean) {
     // before the first reading: a dim dash and no unit, like the rest of the column
-    VitalValue(x, if (none) "" else vitalUnit(v, tu), { vitalText(v, s.value, tu) }, hot = { v == HomeVital.Coolant && coolantHot(s.value) })
+    val battery = remember { dev.kuntal.cockpit.data.BatteryHold() }      // amber when it is low or not charging (night review C21)
+    VitalValue(x, if (none) "" else vitalUnit(v, tu), { vitalText(v, s.value, tu) },
+        hot = { v == HomeVital.Coolant && coolantHot(s.value) || v == HomeVital.Battery && battery.of(s.value.sample).warn })
 }
 
 /** What a reading says now, and its unit: the plain Home and the one on a picture read alike. */
