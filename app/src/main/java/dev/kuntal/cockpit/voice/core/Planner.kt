@@ -320,27 +320,33 @@ object Planner {
         return when {
             a == MegCommand.Yes || (a as? MegCommand.Pick)?.index == 0 -> plan(c.then, ctx)
             (a as? MegCommand.Pick)?.index == 1 -> Outcome.Say(RoutineReplies(ctx.lang).okay())
-            else -> newCommand(a, text, ctx) ?: Outcome.Ask(RoutineReplies(ctx.lang).yesOrNo(), r.hintYesNo(), c)
+            else -> (if (a == null) Instead.of(c.then, text, ctx)?.let { plan(it, ctx) } else null) ?: newCommand(a, text, ctx)
+                ?: Outcome.Ask(RoutineReplies(ctx.lang).yesOrNo(), r.hintYesNo(), c)
         }
     }
 
     private fun pickContact(q: Question.PickContact, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
-        val pick = (a as? MegCommand.Pick)?.index?.let { q.contacts.getOrNull(it) } ?: Answers.corrected(q, text)
+        val pick = (a as? MegCommand.Pick)?.index?.let { q.contacts.getOrNull(it) } 
+            ?: Answers.choice(q.contacts.size, text) { s -> ContactMatch.match(s, q.contacts).singleOrNull()?.let(q.contacts::indexOf) }
+                ?.let { q.contacts[it] }
             ?: ContactMatch.match(text, q.contacts).singleOrNull()
             ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichOne(), r.hintPick(), q)
         return if (q.message != null) Compound.text(pick, q.message, r) else dial(pick, r)
     }
 
     private fun pickNumber(q: Question.PickNumber, a: MegCommand?, text: String, ctx: PlanContext, r: Replies): Outcome {
-        val num = (a as? MegCommand.Pick)?.index?.let { q.contact.byType().getOrNull(it) }
+        val nums = q.contact.byType()
+        val num = (a as? MegCommand.Pick)?.index?.let { nums.getOrNull(it) }
             ?: SpokenNumberType.of(text)?.let { t -> q.contact.numbers.firstOrNull { it.type == t } }
+            ?: Answers.choice(nums.size, text) { s -> nums.indices.firstOrNull { nums[it].type == SpokenNumberType.of(s) } }
+                ?.let { nums[it] }
             ?: return newCommand(a, text, ctx) ?: Outcome.Ask(r.whichNumber(q.contact), r.hintNumber(q.contact), q)
         return Outcome.Done(listOf(Effect.Call(num.number)), r.calling(q.contact.name, num.type))
     }
 
     /** Not an answer at all but a command of its own, planned as a fresh turn; null when it is neither (then she asks again). */
     private fun newCommand(a: MegCommand?, text: String, ctx: PlanContext): Outcome? =
-        if (a != null) null else LocalGrammar.parse(text)?.let { plan(it.command, ctx.copy(lang = it.lang)) }
+        if (a != null) null else (LocalGrammar.parse(text) ?: Answers.afterLead(text)?.let { LocalGrammar.parse(it) })?.let { plan(it.command, ctx.copy(lang = it.lang)) }
 
     private fun call(name: String, ctx: PlanContext, r: Replies): Outcome {
         // "call 98450 12345": a number said aloud is dialled, not looked up as a contact called "98450 12345".
