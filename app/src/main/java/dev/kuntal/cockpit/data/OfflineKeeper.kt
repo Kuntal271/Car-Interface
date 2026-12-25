@@ -12,8 +12,8 @@ interface OfflineStore {
     fun list(done: (List<OfflineArea>) -> Unit)
     /** Starts keeping [b] as [name]; [update] is called as it goes, and once with the area when it is created. */
     fun keep(b: AreaBounds, name: String, savedMs: Long, mobileOk: Boolean, update: (OfflineArea) -> Unit)
-    /** Goes on with an area that was stopped (a restart, a lost connection). */
-    fun resume(id: Long, update: (OfflineArea) -> Unit)
+    /** Goes on with an area that was stopped (a restart, a lost connection); [useMobile]: the driver now allows it on mobile data, kept with it. */
+    fun resume(id: Long, useMobile: Boolean = false, update: (OfflineArea) -> Unit)
     fun pause(id: Long)
     fun delete(id: Long, done: () -> Unit)
 }
@@ -56,7 +56,7 @@ class OfflineKeeper(private val store: OfflineStore, private val device: Offline
     fun start() = store.list { list ->
         set(list)
         list.filter { it.state != AreaState.Done && it.state != AreaState.TooBig && it.state != AreaState.Downloading }
-            .forEach { a -> if (!device.metered || a.mobileOk) store.resume(a.id, ::updated) else updated(a.copy(state = AreaState.Paused)) }
+            .forEach { a -> if (!device.metered || a.mobileOk) store.resume(a.id, update = ::updated) else updated(a.copy(state = AreaState.Paused)) }
     }
 
     /** The first step of "Keep this area": what to ask the driver, or why not. */
@@ -84,7 +84,7 @@ class OfflineKeeper(private val store: OfflineStore, private val device: Offline
         val notAllowed = a != null && !allowed(a)
         if (notAllowed && !useMobile) return false
         if (notAllowed && a != null) updated(a.copy(mobileOk = true))
-        store.resume(id, ::updated)
+        store.resume(id, notAllowed, ::updated)
         return true
     }
 
@@ -98,7 +98,7 @@ class OfflineKeeper(private val store: OfflineStore, private val device: Offline
         for (a in list) {
             val running = a.state == AreaState.Downloading || a.state == AreaState.Waiting
             if (running && !allowed(a)) pause(a.id)
-            else if (a.state == AreaState.Paused && allowed(a) && device.online) store.resume(a.id, ::updated)
+            else if (a.state == AreaState.Paused && allowed(a) && device.online) store.resume(a.id, update = ::updated)
         }
     }
 
@@ -107,7 +107,9 @@ class OfflineKeeper(private val store: OfflineStore, private val device: Offline
 
     private fun updated(a: OfflineArea) = synchronized(this) {
         val list = all.value
-        set(if (list.any { it.id == a.id }) list.map { if (it.id == a.id) a else it } else list + a)
+        // a yes to mobile data holds: the store's reports may still carry the answer the area began with
+        val now = if (list.any { it.id == a.id && it.mobileOk }) a.copy(mobileOk = true) else a
+        set(if (list.any { it.id == a.id }) list.map { if (it.id == a.id) now else it } else list + a)
     }
 
     private fun set(list: List<OfflineArea>) {

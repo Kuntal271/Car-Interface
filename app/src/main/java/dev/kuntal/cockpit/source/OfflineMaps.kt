@@ -135,7 +135,7 @@ private class MapLibreStore(app: Context) : OfflineStore {
     private val parts = HashMap<Long, MutableMap<String, Part>>()
 
     /** One look's region and its last status. */
-    private class Part(val region: OfflineRegion, val meta: Meta) {
+    private class Part(val region: OfflineRegion, var meta: Meta) {
         var done = 0L; var total = 0L; var bytes = 0L; var complete = false; var error: AreaState? = null; var active = false
 
         fun take(s: OfflineRegionStatus) {
@@ -190,8 +190,16 @@ private class MapLibreStore(app: Context) : OfflineStore {
         }
     }
 
-    override fun resume(id: Long, update: (OfflineArea) -> Unit) {
-        synchronized(parts) { parts[id]?.values?.toList() }.orEmpty().filter { !it.complete }.forEach { run(it, update) }
+    override fun resume(id: Long, useMobile: Boolean, update: (OfflineArea) -> Unit) {
+        val ps = synchronized(parts) { parts[id]?.values?.toList() }.orEmpty()
+        if (useMobile) ps.filter { !it.meta.mobileOk }.forEach { p ->
+            p.meta = p.meta.copy(mobileOk = true)
+            p.region.updateMetadata(p.meta.bytes(), object : OfflineRegion.OfflineRegionUpdateMetadataCallback {
+                override fun onUpdate(metadata: ByteArray) = Unit
+                override fun onError(error: String) = Unit             // asked again after a restart, no more
+            })
+        }
+        ps.filter { !it.complete }.forEach { run(it, update) }
     }
 
     override fun pause(id: Long) {

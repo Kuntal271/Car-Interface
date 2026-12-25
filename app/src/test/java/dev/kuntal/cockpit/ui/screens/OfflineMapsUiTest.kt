@@ -28,6 +28,7 @@ class OfflineMapsUiTest {
         try {
             theMapsButtonAsksTheSizeAndAYesStartsIt()
             onMobileDataTheButtonSaysSoAndNotNowStartsNothing()
+            aQuestionLeftAsADriveStartsIsGoneAfterIt()
             theListShowsEachAreaAndDeletesWithTwoTaps()
         } finally {
             OfflineHub.set(null); OfflineHub.shown = { null }; OfflineHub.open = { null }
@@ -63,6 +64,21 @@ class OfflineMapsUiTest {
         h.tap(NOT_NOW.first, NOT_NOW.second); h.idle(300)
         h.tap(YES.first, YES.second); h.idle(300)                // the card is gone: this tap lands on the map
         assertTrue("nothing downloaded on mobile data without a yes: ${store.did}", store.did.isEmpty())
+        h.close()
+    }
+
+    private fun aQuestionLeftAsADriveStartsIsGoneAfterIt() {
+        val store = FakeOfflineStore()
+        keeper(store)
+        OfflineHub.shown = { OfflineAreas.square(SplitHost.CAR.lat, SplitHost.CAR.lon, 25.0) }
+        val h = SplitHost(media = MockMediaSource())
+        h.fix.value = SplitHost.CAR
+        h.idle(300)
+        h.tap(KEEP.first, KEEP.second); h.idle(300)
+        h.nav.state.value = dev.kuntal.cockpit.data.NavState.Guiding(SplitHost.route(), null); h.idle(500)
+        h.nav.state.value = dev.kuntal.cockpit.data.NavState.Idle; h.idle(500)
+        h.tap(YES.first, YES.second); h.idle(300)                // it lands on the map
+        assertTrue("the old question came back: ${store.did}", store.did.isEmpty())
         h.close()
     }
 

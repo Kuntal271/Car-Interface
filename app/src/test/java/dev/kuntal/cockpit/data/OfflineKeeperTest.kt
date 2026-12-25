@@ -15,8 +15,8 @@ class FakeOfflineStore(start: List<OfflineArea> = emptyList()) : OfflineStore {
         this.update = update
         update(OfflineArea(savedMs, name, savedMs, 0, 0, 100, AreaState.Downloading, mobileOk).also { areas += it })
     }
-    override fun resume(id: Long, update: (OfflineArea) -> Unit) {
-        did += "resume $id"; this.update = update
+    override fun resume(id: Long, useMobile: Boolean, update: (OfflineArea) -> Unit) {
+        did += "resume $id" + if (useMobile) " on mobile" else ""; this.update = update
         areas.firstOrNull { it.id == id }?.let { update(it.copy(state = AreaState.Downloading)) }
     }
     override fun pause(id: Long) { did += "pause $id" }
@@ -143,5 +143,20 @@ class OfflineKeeperTest {
         assertEquals(listOf(true, false), told)
         keeper.delete(a.id)
         assertEquals("nothing more", listOf(true, false), told)
+    }
+
+    /** "Use data": the store's next report still carries the first answer, and the download just allowed paused itself again. */
+    @Test fun `a yes to mobile data in Settings holds through the store's reports`() {
+        val a = OfflineArea(1, "A", 1, 5L shl 20, 30, 100, AreaState.Paused, mobileOk = false)
+        val s = FakeOfflineStore(listOf(a))
+        device.metered = true
+        val k = OfflineKeeper(s, device) { 0L }.also { it.start() }
+        assertEquals("asked first", false, k.resume(1))
+        assertTrue(k.resume(1, useMobile = true))
+        assertEquals("kept with the area, for the next start", listOf("resume 1 on mobile"), s.did)
+        s.progress(a.copy(done = 40, state = AreaState.Downloading))
+        k.connectionChanged()
+        assertEquals(AreaState.Downloading, k.areas.value.single().state)
+        assertTrue(s.did.toString(), s.did.none { it.startsWith("pause") })
     }
 }
