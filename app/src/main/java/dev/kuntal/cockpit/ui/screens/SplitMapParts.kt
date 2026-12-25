@@ -229,7 +229,7 @@ private fun SearchField(query: String, driving: Boolean, edit: (String) -> Unit,
             BasicTextField(
                 value = query, onValueChange = { edit(it.take(MAX_QUERY)) }, singleLine = true, readOnly = driving,
                 textStyle = TextStyle(color = p.text, fontSize = 22.sp, fontFamily = CockpitFonts.Sans, fontWeight = FontWeight.Medium),
-                cursorBrush = SolidColor(p.cyan), modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                cursorBrush = SolidColor(p.cyan), modifier = Modifier.fillMaxWidth().noFocusWhile(driving).focusRequester(focus),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { go() }),
             )

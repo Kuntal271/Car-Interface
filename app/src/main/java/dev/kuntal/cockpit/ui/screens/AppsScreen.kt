@@ -114,7 +114,7 @@ fun AppsScreen(
                 BasicTextField(
                     value = query, onValueChange = { query = AppIndex.clampQuery(it) }, singleLine = true, readOnly = locked,
                     textStyle = TextStyle(color = p.text, fontSize = 22.sp, fontFamily = CockpitFonts.Sans, fontWeight = FontWeight.Medium),
-                    cursorBrush = SolidColor(p.cyan), modifier = Modifier.fillMaxWidth(),
+                    cursorBrush = SolidColor(p.cyan), modifier = Modifier.fillMaxWidth().noFocusWhile(locked),
                 )
             }
             if (query.isNotEmpty()) Box(Modifier.size(56.dp).tap { query = "" }, contentAlignment = Alignment.Center) { Icon(Ic.Close, 24, p.dim) }

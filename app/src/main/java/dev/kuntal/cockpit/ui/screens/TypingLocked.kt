@@ -5,7 +5,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import dev.kuntal.cockpit.data.SpeedNow
@@ -28,3 +30,9 @@ internal fun rememberTypingLocked(read: () -> SpeedRead = { SpeedNow.read() }, c
     LaunchedEffect(locked) { if (locked) { keyboard?.hide(); focus.clearFocus() } }
     return locked
 }
+
+/**
+ * For a search field that is read-only while [locked]: it takes no focus either. A read-only field still takes it on a tap, and one
+ * that has it raises the keyboard by itself the moment the lock lifts. Goes before any focusRequester.
+ */
+internal fun Modifier.noFocusWhile(locked: Boolean): Modifier = focusProperties { canFocus = !locked }

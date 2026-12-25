@@ -63,7 +63,8 @@ class SplitEverydayTest {
         assertTrue("${h.texts()}", "Pull over to type" in h.texts())
         h.idle(20_000)                                                            // no fix in the tunnel
         assertTrue("${h.texts()}", "Pull over to type" in h.texts())
-        assertEquals(false, h.fieldFocused())
+        h.tap(FIELD_X, FIELD_Y)                                                   // a tap on the locked field must not wait for the unlock
+        assertEquals("the locked field took the focus", false, h.fieldFocused())
         at(5.0)
         assertTrue("${h.texts()}", "Search a place or address" in h.texts())
         assertEquals("the keyboard came up by itself", false, h.fieldFocused())

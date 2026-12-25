@@ -484,7 +484,7 @@ internal fun SearchPane(history: RecentSearches, onSearch: (String) -> Unit) {
                 BasicTextField(
                     value = query, onValueChange = { query = it.take(MediaSearch.MAX) }, singleLine = true, readOnly = locked,
                     textStyle = TextStyle(color = p.text, fontSize = 21.sp, fontFamily = CockpitFonts.Sans, fontWeight = FontWeight.Medium),
-                    cursorBrush = SolidColor(p.cyan), modifier = Modifier.fillMaxWidth(),
+                    cursorBrush = SolidColor(p.cyan), modifier = Modifier.fillMaxWidth().noFocusWhile(locked),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { go(query) }),
                 )
