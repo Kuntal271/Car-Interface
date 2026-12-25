@@ -22,6 +22,8 @@ class PlayWait(
     /** Silence: she says [says] instead, and the turn ends. */
     private val missed: (heard: String, says: String, lang: Lang) -> Unit,
     private val sound: () -> Boolean = { musicOn(ctx) },
+    /** The player says it plays though nothing sounds yet: it is loading, and YouTube Music does not open over it. */
+    private val loading: () -> Boolean = { false },
 ) {
     private val launcher by lazy { TaskLauncher(ctx) }
     private var run = 0
@@ -36,7 +38,7 @@ class PlayWait(
 
     private fun check(p: MapWait.Pending, mine: Int, start: Long, delayMs: Long) {
         main.postDelayed({
-            if (mine == run && p.t == turnNow()) when (PlayWatch.at(SystemClock.uptimeMillis() - start, sound())) {
+            if (mine == run && p.t == turnNow()) when (PlayWatch.at(SystemClock.uptimeMillis() - start, sound(), loading())) {
                 PlayWatch.Step.Heard -> found(p)
                 PlayWatch.Step.Silent -> missed(p.heard, silent(p.lang), p.lang)
                 PlayWatch.Step.Wait -> check(p, mine, start, PlayWatch.TICK_MS)

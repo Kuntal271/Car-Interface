@@ -34,6 +34,8 @@ class MapWait(private val main: Handler, private val effects: MegEffects, privat
     class Pending(val t: Int, val place: String, val out: Outcome.Done, val heard: String, val lang: Lang, val talk: MegChat.Talk?)
 
     private var pending: Pending? = null
+    /** The turn waits for the map's answer now. */
+    val waiting: Boolean get() = pending != null
 
     fun await(p: Pending) {
         pending = p

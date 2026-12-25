@@ -81,7 +81,7 @@ class PlannerTest {
     @Test fun musicGoesToYoutubeMusic() {
         val out = Planner.plan(MegCommand.PlayMusic("arijit"), ctx()) as Outcome.Done
         assertEquals(Effect.PlayFromSearch("arijit", TaskSpecs.YOUTUBE_MUSIC), out.effects.single())
-        assertEquals("Arijit, YouTube Music pe.", out.says)
+        assertEquals("YouTube Music pe Arijit dhoond rahi hoon.", out.says)
     }
 
     @Test fun volumeIsClamped() {

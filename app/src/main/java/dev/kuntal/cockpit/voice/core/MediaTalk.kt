@@ -33,6 +33,8 @@ data class PlayingFacts(
     val next: String? = null,
     val nextArtist: String? = null,
     val ad: Boolean = false,
+    /** The player stopped on an error of its own ("No connection"). */
+    val failed: Boolean = false,
 ) {
     val hasTrack: Boolean get() = (status == PlayerStatus.Known || status == PlayerStatus.Demo) && title.isNotBlank()
     /** Seconds left, or null for a stream without a length. */
