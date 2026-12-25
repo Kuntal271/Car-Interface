@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -43,7 +44,8 @@ internal fun SharedPicture(from: Uri, used: (PictureSlot) -> Unit, leave: () -> 
         says = if (seen == null) NOT_A_PICTURE else "It stays on this unit. The theme takes its colours from it."
     }
     fun use(slot: PictureSlot) {
-        scope.launch { if (withContext(io) { OwnPictures.put(ctx, slot, from) }) used(slot) else says = "It could not be kept. Is there room on this unit?" }
+        val shown = seen?.asAndroidBitmap() ?: return
+        scope.launch { if (withContext(io) { OwnPictures.put(ctx, slot, shown) }) used(slot) else says = "It could not be kept. Is there room on this unit?" }
     }
     seen?.let { PictureFrame(it, Modifier.at(60, 60).size(760.dp, 680.dp)) }
     Txt("Use this picture?", 44, 52, p.text, Modifier.at(870, 80).width(370.dp), CockpitFonts.Condensed)

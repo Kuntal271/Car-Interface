@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import kotlin.math.max
 
 /** The places a picture of the driver's own can stand, whatever the look (Settings > Display > Your pictures). */
 enum class PictureSlot(val label: String, val where: String) {
@@ -35,7 +34,6 @@ enum class PictureSlot(val label: String, val where: String) {
  * the unit: they are not in a saved copy of the settings, not in a report and not sent anywhere.
  */
 object OwnPictures {
-    private const val LONGEST = 1600
     private const val QUALITY = 90
     private val held = MutableStateFlow<Map<PictureSlot, ImageBitmap>?>(null)
 
@@ -48,14 +46,16 @@ object OwnPictures {
     fun load(ctx: Context) {
         if (held.value != null) return
         val found = PictureSlot.entries.mapNotNull { s ->
-            file(ctx, s).takeIf(File::exists)?.let { f -> read(ImageDecoder.createSource(f)) }?.let { s to it.asImageBitmap() }
+            file(ctx, s).takeIf(File::exists)?.let { f -> PictureReader.decode(ImageDecoder.createSource(f)) }?.let { s to it.asImageBitmap() }
         }.toMap()
         if (held.compareAndSet(null, found)) OwnLook.from(found[PictureSlot.Screen]?.asAndroidBitmap())
     }
 
     /** Copies the picture at [from] into [slot]; false when it is not a picture this unit can open, and the slot keeps what it had. */
-    fun put(ctx: Context, slot: PictureSlot, from: Uri): Boolean {
-        val b = read(ImageDecoder.createSource(ctx.contentResolver, from)) ?: return false
+    fun put(ctx: Context, slot: PictureSlot, from: Uri): Boolean = peek(ctx, from)?.let { put(ctx, slot, it) } ?: false
+
+    /** Keeps [b] in [slot]: the picture the driver was shown, not asked for again (another app could then send a different one). */
+    fun put(ctx: Context, slot: PictureSlot, b: Bitmap): Boolean {
         val f = file(ctx, slot)
         val whole = File(f.path + ".new")          // written whole, then renamed: a power cut leaves the old picture, never half of a new one
         val kept = try {
@@ -76,20 +76,8 @@ object OwnPictures {
         if (slot == PictureSlot.Screen) OwnLook.from(null)
     }
 
-    /** The picture at [from], to be looked at before it is kept; null when it cannot be opened. */
-    fun peek(ctx: Context, from: Uri): Bitmap? = read(ImageDecoder.createSource(ctx.contentResolver, from))
-
-    private fun read(src: ImageDecoder.Source): Bitmap? = try {
-        ImageDecoder.decodeBitmap(src) { d, info, _ ->
-            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            val long = max(info.size.width, info.size.height)
-            if (long > LONGEST) d.setTargetSize(max(1, info.size.width * LONGEST / long), max(1, info.size.height * LONGEST / long))
-        }
-    } catch (_: IOException) {
-        null
-    } catch (_: SecurityException) {
-        null
-    }
+    /** The picture at [from], to be looked at before it is kept; null when it cannot be opened. Blocking ([PictureReader]). */
+    fun peek(ctx: Context, from: Uri): Bitmap? = PictureReader.read(ctx, from)
 }
 
 /** The driver's picture for [slot], or null while there is none. */
