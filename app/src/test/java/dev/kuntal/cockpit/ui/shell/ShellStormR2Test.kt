@@ -42,15 +42,30 @@ class ShellStormR2Test {
 
     private fun MonkeyHarness.look() = region(400, 420, 1140, 770)
 
+    /** The page once it has stopped changing: idle() draws one frame, and after other tests in this JVM a part came a frame later. */
+    private fun MonkeyHarness.settled(): Long {
+        var last = look()
+        var same = 0
+        val until = System.nanoTime() + PICTURES_MS * 1_000_000
+        while (same < STILL_FRAMES && System.nanoTime() < until) {
+            Thread.sleep(MonkeyHarness.FRAME_MS); idle(MonkeyHarness.FRAME_MS)
+            val now = look()
+            same = if (now == last) same + 1 else 0
+            last = now
+        }
+        check(same >= STILL_FRAMES) { "the page never came to rest" }
+        return last
+    }
+
     @Test fun nightTileBurstsWithRecreateAndProcessDeathAlwaysAgreeWithSettings() {
         val m = MonkeyHarness(7)
         m.start("Settings")
-        val day = m.look()
+        val day = m.settled()
         store.update { it.copy(nightLook = NightLook.Always) }; m.idle(SETTLE)
-        val night = m.look()
+        val night = m.settled()
         check(day != night) { "night colours look like day colours: the region is wrong" }
         store.update { it.copy(nightLook = NightLook.Never) }; m.idle(SETTLE)
-        check(m.look() == day) { "day colours did not come back" }
+        check(m.settled() == day) { "day colours did not come back" }
         val seen = mutableSetOf<NightLook>()
         repeat(ROUNDS) { round ->
             openQuick(m)
@@ -95,6 +110,7 @@ class ShellStormR2Test {
     private companion object {
         const val SETTLE = 400L
         const val PICTURES_MS = 3_000L
+        const val STILL_FRAMES = 10
         const val ROUNDS = 12
         const val QUICK = "Brightness"
         const val NIGHT_X = 542f + 67f

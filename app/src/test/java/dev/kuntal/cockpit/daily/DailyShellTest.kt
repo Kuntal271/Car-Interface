@@ -304,7 +304,8 @@ class DailyShellTest {
 
     @Test fun switchThemes() {
         // Day colours whatever the hour: after sunset the automatic night look turned Daylight dark and two themes looked alike
-        store.update { it.copy(nightLook = NightLook.Never) }
+        // and no usual trip offered: with made-up data "Heading to Office?" comes at any hour, and its card lay over the colours read here
+        store.update { it.copy(nightLook = NightLook.Never, megRoutines = false) }
         val r = rig()
         r.m.start("Settings")
         val looks = mutableMapOf<String, List<Int>>()
