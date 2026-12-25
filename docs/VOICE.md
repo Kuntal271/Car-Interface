@@ -158,7 +158,7 @@ Decision:
   the speed option. The in-car test in section 2.4 adds a listening round: the same 20 replies, in all three languages and moods,
   rated blind by the people who will ride in the car.
 - **Fallback: Android `TextToSpeech`**, the unit's default engine (en-IN and hi-IN voices; check the voice data is installed on the
-  Palm Bay). It speaks whenever the network is down, the vendor returns an error, or the cloud voice has not produced audio within 600 ms. It
+  Palm Bay). It speaks whenever the network is down, the vendor returns an error, or the cloud voice has not produced audio within 3 s. It
   cannot act out emotion, so moods map to small pitch and rate changes only.
 
 ### 2.4 Bake-off before building V1
@@ -379,7 +379,7 @@ only shown: the driver hears it happen, and her voice would lie over the song. W
 
 - **One `Tts` interface, two engines.** `ElevenTts` (Eleven v4 Turbo over a WebSocket straight from the unit) and `AndroidTts`
   (offline fallback, the unit's default engine). The cloud voice is used whenever the network is up. If it has not produced audio
-  within 600 ms, or the stream breaks, the Android voice takes over from the next sentence, so Meg is never silent.
+  within 3 s, the Android voice says that sentence; if the stream breaks, it takes over from the next one, so Meg is never silent.
 - **When the online voice will not speak** (built, `MegVoiceChoice`, `CloudCredit`). OpenRouter answers 401 for a bad key and 402 for
   used-up credit. Either way the phone's voice takes over, she says why once, Settings > Meg > Voice says it too, and
   her own voice is tried again every 10 minutes, or at once when a voice is tapped. Her online hearing uses the same credits: it
