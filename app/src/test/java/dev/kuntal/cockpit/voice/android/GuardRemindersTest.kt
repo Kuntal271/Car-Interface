@@ -46,6 +46,56 @@ class GuardRemindersTest {
         assertFalse("one that cannot be kept is not said to be set", book.add(System.currentTimeMillis() + 60_000L, "x", Lang.En))
     }
 
+    /** The clock was days off when it was set, and is put right a minute later: "in 20 minutes" is still 20 minutes. */
+    @Test fun oneCountedFromNowOutlivesAClockSetRight() {
+        val set = System.currentTimeMillis()
+        val booted = android.os.SystemClock.elapsedRealtime()
+        val at = (set + 20 * MIN).let { if (it % MIN == 0L) it + 1 else it }
+        book.add(at, "call rahul", Lang.En)
+        var min = 0L
+        var off = 0L
+        val m = MegReminders(app, Handler(Looper.getMainLooper()), { true }, { s, _ -> said += s }, now = { set + off + min * MIN }, up = { booted + min * MIN })
+        m.look()
+        off = 400 * ReminderBook.DAY_MS
+        for (i in 1L..19) { min = i; m.look() }
+        assertEquals("$said", 0, said.size)
+        assertFalse(book.all().single().missed)
+        min = 21
+        repeat(3) { m.look() }
+        assertEquals(listOf("You asked me to remind you: call rahul."), said)
+    }
+
+    /** One for a clock time that a clock set right by days leaves far behind: the list says so for a day, not for no time at all. */
+    @Test fun aMissedOneStaysInTheListForADay() {
+        val set = System.currentTimeMillis()
+        book.add((set / MIN + 300) * MIN, "call rahul", Lang.En)
+        var wall = set + 3 * ReminderBook.DAY_MS
+        val m = MegReminders(app, Handler(Looper.getMainLooper()), { true }, { s, _ -> said += s }, now = { wall })
+        m.look(); m.look()
+        assertTrue("${book.all()}", book.all().single().missed)
+        ReminderBook.forget()                                        // a restart reads the same from the file
+        wall += ReminderBook.DAY_MS - MIN; m.look()
+        assertTrue(book.all().single().missed)
+        wall += 2 * MIN; m.look()
+        assertEquals(emptyList<Any>(), book.all())
+    }
+
+    /** A tap on the notes page: the row goes at once, whatever the disk does, and comes back when it could not be written. */
+    @Test fun aTapDoesNotWaitForTheDiskAndIsUndoneWhenItRefuses() {
+        book.add(System.currentTimeMillis() + 3_600_000L, "call rahul", Lang.En)
+        val id = book.all().single().id
+        val held = java.util.concurrent.CountDownLatch(1)
+        ReminderBook.WRITER.execute { held.await(5, java.util.concurrent.TimeUnit.SECONDS) }
+        val inTheWay = File(app.filesDir, "reminders.tsv.tmp/x").apply { mkdirs() }
+        book.remove(listOf(id), wait = false)
+        assertEquals("gone before the disk had its turn", 1L, held.count)
+        assertEquals(emptyList<Any>(), book.all())
+        held.countDown()
+        repeat(3) { ReminderBook.WRITER.submit { }.get() }
+        assertEquals(listOf(id), book.all().map { it.id })
+        inTheWay.parentFile!!.deleteRecursively()
+    }
+
     @Test fun aLineBreakInTheWordsKeepsTheReminder() {
         book.add(System.currentTimeMillis() + 3_600_000L, "call\rrahul\nnow", Lang.En)
         ReminderBook.forget()
@@ -62,5 +112,5 @@ class GuardRemindersTest {
         assertEquals(null, shown.getCharSequence(android.app.Notification.EXTRA_TEXT))
     }
 
-    private companion object { const val OLD = 1_600_000_000_000L }
+    private companion object { const val OLD = 1_600_000_000_000L; const val MIN = 60_000L }
 }
