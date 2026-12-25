@@ -67,12 +67,12 @@ class SplitScreenBreak2Test {
         h.fix.value = SplitHost.CAR.copy(speedMps = 0f)
         h.tap(WHERE_X, WHERE_Y)
         h.type("toit")
-        h.fix.value = SplitHost.CAR.copy(speedMps = 2.9f)
+        h.drives(2.9)
         h.idle(300)
         h.tap(SEARCH_X, SEARCH_Y)
         h.searchKey()
         assertFalse(h.nav.calls.toString(), h.nav.calls.any { it.startsWith("find:") })
-        h.fix.value = SplitHost.CAR.copy(speedMps = 2.7f)                     // a crawl: typing and searching are back
+        h.drives(2.7)                                                          // a crawl: typing and searching are back
         h.idle(300)
         h.tap(SEARCH_X, SEARCH_Y)
         assertEquals(listOf("find:toit"), h.nav.calls.filter { it.startsWith("find:") })

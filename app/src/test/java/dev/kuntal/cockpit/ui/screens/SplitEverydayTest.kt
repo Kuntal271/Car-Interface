@@ -1,12 +1,16 @@
 package dev.kuntal.cockpit.ui.screens
 
 import android.view.inputmethod.EditorInfo
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import dev.kuntal.cockpit.data.Destination
 import dev.kuntal.cockpit.data.LatLon
 import dev.kuntal.cockpit.data.MapMath
 import dev.kuntal.cockpit.data.MockMediaSource
 import dev.kuntal.cockpit.data.NavGuide
 import dev.kuntal.cockpit.data.NavState
+import dev.kuntal.cockpit.data.NetFail
 import dev.kuntal.cockpit.data.PlaceSearch
 import dev.kuntal.cockpit.data.RouteProgress
 import dev.kuntal.cockpit.data.SpeedRead
@@ -43,6 +47,100 @@ class SplitEverydayTest {
         theStopsShowAboveTheTripBarAndATouchTakesOneOff()
         theLanesShowUnderTheTurnWhereTheRouterKnowsThem()
         homeIsOneTapOnTheIdleMap()
+        theSearchLocksByTheSpeedOnTheMapAndNeverRaisesTheKeyboardByItself()
+        offlineTheRecentPlacesItPromisesAreThere()
+        theWholeRouteEndsWithRecentreItsOwnTimeOrTheVisit()
+        theRoadAheadShowsWhileTheMapIsStillBeingBuilt()
+    }
+
+    /** A tunnel at 60 with an adapter: the GPS fix grows old, the car does not stop. Slowing down gives the field back, without the keyboard. */
+    private fun theSearchLocksByTheSpeedOnTheMapAndNeverRaisesTheKeyboardByItself() {
+        val h = SplitHost(media = MockMediaSource())
+        fun at(kmh: Double) { h.speed = SpeedRead(kmh, SpeedSource.CAR); h.speedChanged(); h.idle(300) }
+        h.fix.value = SplitHost.CAR.copy(speedMps = 16f, atMs = android.os.SystemClock.elapsedRealtime())
+        at(60.0)
+        h.tapUntil(WHERE_X, WHERE_Y) { h.fieldFocused() != null }
+        assertTrue("${h.texts()}", "Pull over to type" in h.texts())
+        h.idle(20_000)                                                            // no fix in the tunnel
+        assertTrue("${h.texts()}", "Pull over to type" in h.texts())
+        assertEquals(false, h.fieldFocused())
+        at(5.0)
+        assertTrue("${h.texts()}", "Search a place or address" in h.texts())
+        assertEquals("the keyboard came up by itself", false, h.fieldFocused())
+        h.tapUntil(FIELD_X, FIELD_Y) { h.fieldFocused() == true }                 // the driver's own tap
+        assertEquals(true, h.fieldFocused())
+        at(60.0)
+        assertEquals(false, h.fieldFocused())
+        h.close()
+    }
+
+    /** No internet: the places driven to before are listed under the message, a tap drives there; with none, none are promised. */
+    private fun offlineTheRecentPlacesItPromisesAreThere() {
+        val h = SplitHost(media = MockMediaSource())
+        h.fix.value = SplitHost.CAR.copy(speedMps = 0f)
+        h.tapUntil(WHERE_X, WHERE_Y) { h.fieldFocused() != null }
+        h.nav.search.value = PlaceSearch("Orion Mall", failed = NetFail.Offline)
+        h.waitFor { "Try again" in h.texts() }
+        assertTrue("${h.texts()}", "No internet connection. Search needs it." in h.texts())
+        h.nav.recents.value = List(4) { Destination("Place $it", "Bengaluru", LatLon(12.93 + it * 1e-2, 77.62)) }
+        h.waitFor { "Recent" in h.texts() }
+        assertTrue("${h.texts()}", "No internet connection. Recent places still work." in h.texts() && "Try again" in h.texts())
+        assertEquals("what fits under it", listOf("Place 0", "Place 1", "Place 2"), h.texts().filter { it.startsWith("Place ") })
+        h.tapUntil(ROW_X, FAILED_RECENT_Y) { h.nav.calls.any { it.startsWith("go:") } }
+        assertEquals(listOf("go:Place 0"), h.nav.calls.filter { it.startsWith("go:") })
+        h.nav.search.value = PlaceSearch("Orion Mall", failed = NetFail.NotFound)
+        h.tapUntil(WHERE_X, WHERE_Y) { h.fieldFocused() != null }
+        h.waitFor { h.texts().any { it.startsWith("Nothing found") } }
+        assertTrue("${h.texts()}", h.texts().any { it.startsWith("Nothing found") })
+        assertTrue("a place not found is another matter: ${h.texts()}", h.texts().none { it.startsWith("Place ") })
+        h.close()
+    }
+
+    /** Recentre ends it, its own 12 s do (not the 10 s of a dragged map), and so does leaving the map. */
+    private fun theWholeRouteEndsWithRecentreItsOwnTimeOrTheVisit() {
+        val h = SplitHost(media = MockMediaSource())
+        val c = h.map.camera
+        h.fix.value = SplitHost.CAR
+        h.nav.state.value = NavState.Guiding(SplitHost.route(), null)
+        h.idle(300)
+        c.showWhole(h.nav.state.value)
+        h.tapUntil(RECENTRE_X, RECENTRE_Y) { c.follow }
+        assertTrue("Recentre is all of it", !c.whole && c.follow)
+        c.showWhole(h.nav.state.value)
+        h.idle(100)
+        h.idle(10_500)
+        assertTrue("cut short by the dragged map's rule", c.whole && !c.follow)
+        h.idle(2_000)
+        assertTrue(!c.whole && c.follow)
+        c.showWhole(h.nav.state.value)
+        h.idle(300)
+        h.activity.setContent { }                                                 // to Media
+        h.idle(300)
+        assertFalse("the next visit would open on the whole route", c.whole)
+        h.close()
+    }
+
+    /** The map is built anew at every visit: on a guided drive the drawn road shows until it is there, and goes once it is. */
+    private fun theRoadAheadShowsWhileTheMapIsStillBeingBuilt() {
+        val blank = object : MapSurface {
+            @Composable override fun Map(scene: MapScene, camera: MapCamera, modifier: Modifier) = Unit
+        }
+        val h = SplitHost(media = MockMediaSource(), surface = blank)
+        fun colours(): Int {
+            h.idle(300)
+            val v = h.activity.window.decorView
+            val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) }
+            return (0 until 300).map { b.getPixel(MAP_CLEAR_X + it, MAP_CLEAR_Y) }.distinct().size
+        }
+        h.fix.value = SplitHost.CAR
+        h.idle(300)
+        assertEquals("idle, the map just takes its moment", 1, colours())
+        val r = SplitHost.route()
+        h.nav.state.value = NavState.Guiding(r, RouteProgress.of(r, SplitHost.CAR.at))
+        assertTrue("guided over an empty map", colours() > 1)
+        h.map.camera.status = MapStatus.Ready
+        assertEquals("the real map is there", 1, colours())
+        h.close()
     }
 
     /** Night review M9: a saved Home is on the idle map itself, one tap to drive there; with nothing saved, no row. */
@@ -270,6 +368,9 @@ class SplitEverydayTest {
         const val SEARCH_Y = 80 + 16 + 20 + 32
         const val ROW_X = 24 + 16 + 200
         const val FIRST_ROW_Y = 80 + 16 + 236 + 36
+        const val FAILED_RECENT_Y = FIRST_ROW_Y + 152 + 30              // under the message, its button and the heading
+        const val MAP_CLEAR_X = 24 + 150                                // a strip of map with nothing over it, across the car
+        const val MAP_CLEAR_Y = 80 + 445
         const val FIRST_RECENT_Y = FIRST_ROW_Y + 30                     // under the "Recent" heading
         const val SAVED_Y = 80 + 16 + 96 + 28
         const val SET_HOME_X = 24 + 16 + 20 + 159

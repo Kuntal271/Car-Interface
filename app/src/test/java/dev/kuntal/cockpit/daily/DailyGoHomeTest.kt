@@ -51,6 +51,19 @@ class DailyGoHomeTest : DriveWeekRig() {
         assertTrue("the search, choosing Work: ${d.texts()}", d.waitFor { d.has("Work isn't saved yet: tap a place, or Here") })
     }
 
+    /** The same with a route already guided: the search stays over it, and a drive started from there closes it again. */
+    @Test fun goToWorkWithARouteRunningOpensThePlaceSearchToo() {
+        gpsOn(); shortcuts()
+        maps.nav.save(SavedKind.Work, null)
+        val d = drive("Home")
+        fix(0f); startGuiding(); d.settle(500)
+        d.tap("Go to work")
+        d.settle(500)
+        assertTrue("the search, choosing Work: ${d.texts()}", d.waitFor { d.has("Work isn't saved yet: tap a place, or Here") })
+        maps.nav.go(flat)                                                      // by Meg, or a tap: the route is what matters now
+        assertTrue("still over the new route: ${d.texts()}", d.waitFor { !d.has("Work isn't saved yet: tap a place, or Here") })
+    }
+
     /** S21: the search "Go to work" opened saves the place tapped as Work, and stays open; the next "Go to work" drives there. */
     @Test fun aPlaceTappedThereIsSavedAsWork() {
         gpsOn(); shortcuts()

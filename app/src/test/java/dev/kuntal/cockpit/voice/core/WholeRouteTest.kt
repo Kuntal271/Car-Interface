@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.MapMath
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.ui.screens.MapCamera
 import dev.kuntal.cockpit.ui.screens.SplitHost
@@ -36,6 +37,18 @@ class WholeRouteTest {
         assertTrue(c.whole && !c.follow)
         c.followAgain()
         assertTrue(!c.whole && c.follow)
+    }
+
+    /** "Zoom out" on the whole route: a step out from the followed car, not a dive onto the middle of the route. */
+    @Test fun aZoomOnTheWholeRouteIsTheCarsAgain() {
+        val c = MapCamera()
+        c.showWhole(NavState.Guiding(SplitHost.route(), null))
+        c.zoomBy(-1.0)
+        assertTrue(!c.whole && c.follow)
+        assertEquals(MapMath.DRIVE_ZOOM - 1, c.zoom, 0.0)
+        c.follow = false                                                          // dragged away: a zoom stays where the driver looks
+        c.zoomBy(1.0)
+        assertFalse(c.follow)
     }
 
     @Test fun herLines() {

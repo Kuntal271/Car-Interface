@@ -330,6 +330,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         val to = withContext(Dispatchers.IO) { OpenMaps.unfinished(ctx) }
         if (to != null && openMaps.value.nav.state.value != NavState.Idle) notice = "Carrying on to ${to.name}"
     }
+    LaunchedEffect(Unit) { if (!DebugHooks.snapshot) OpenMaps.preload(ctx) }          // the map's library, not the map
     // The map's GPS stops when the launcher leaves the screen (full Google Maps opened from the split screen kept it at 1 Hz for an
     // invisible map) and starts again when it comes back to the split screen.
     DisposableEffect(lifecycle) {

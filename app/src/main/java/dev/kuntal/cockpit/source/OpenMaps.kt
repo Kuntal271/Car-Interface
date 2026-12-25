@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.io.File
@@ -90,6 +91,7 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
         /** "Set this as home" waiting for a fix: its own hold, so letting it go never stops a drive's GPS. */
         private const val HERE = "save-here"
         const val SCREEN = "map"
+        private const val LIBRARY_AFTER_MS = 15_000L
         @Volatile private var one: OpenMaps? = null
 
         /**
@@ -97,6 +99,15 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
          * no navigation or GPS state leaks from one to the next.
          */
         fun of(ctx: Context): OpenMaps = of(ctx) { TtsNavSpeaker(it) }
+
+        /**
+         * The map's library, read into the process some time after start, off the main thread (it stopped the screen and Meg at the
+         * first visit to the map). After Meg's own models, not beside them; the map itself is still only built on its first use.
+         */
+        suspend fun preload(ctx: Context) {
+            delay(LIBRARY_AFTER_MS)
+            MapLibreSurface.preload(ctx.applicationContext)
+        }
 
         /** The drive a restart cut short, without starting the map engine to find out. Reads the disk: not on the main thread. */
         fun unfinished(ctx: Context): dev.kuntal.cockpit.data.Destination? =

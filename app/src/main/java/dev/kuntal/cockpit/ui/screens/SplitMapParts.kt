@@ -38,7 +38,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,7 +52,6 @@ import dev.kuntal.cockpit.data.Destination
 import dev.kuntal.cockpit.data.GeoFix
 import dev.kuntal.cockpit.data.LaneSpot
 import dev.kuntal.cockpit.data.MapMath
-import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.NetFail
 import dev.kuntal.cockpit.data.PlaceSearch
 import dev.kuntal.cockpit.data.RouteWords
@@ -174,12 +172,14 @@ private const val SPIN_SWEEP = 270f
 
 /**
  * Finding a place: a search field, then the places found (or the recent ones while the field is empty). Typing is off while the car
- * moves (a driver must not type): the keyboard goes away, recent places stay one tap away, and Meg can be asked instead ([askDestination]).
+ * moves (a driver must not type), by the speed the map shows, as in every other search field: the keyboard goes away, recent places
+ * stay one tap away, and Meg can be asked instead ([askDestination]).
  */
 @Composable
 fun SearchPanel(
-    nav: Navigator, fix: GeoFix?, askDestination: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, startSetting: SavedKind? = null,
+    m: SplitMap, fix: GeoFix?, askDestination: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, startSetting: SavedKind? = null,
 ) {
+    val nav = m.nav
     val search by nav.search.collectAsStateWithLifecycle()
     val recents by nav.recents.collectAsStateWithLifecycle()
     val saved by nav.saved.collectAsStateWithLifecycle()
@@ -190,9 +190,8 @@ fun SearchPanel(
     // A search started elsewhere (Meg, a retry) takes over the field, so its results show: a half-typed word left there would hide
     // them (results only show for the words in the field). The driver's own search is already the field's words and changes nothing.
     LaunchedEffect(search.query) { if (search.query.isNotEmpty() && search.query != query.trim()) query = search.query }
-    // the speed of a fix from before the basement ramp is not the speed now: an old fix does not lock the keyboard (drive finding 8)
-    val now by rememberElapsed()
-    val driving = (fix?.takeUnless { it.stale(now) }?.speedMps ?: 0f) > TYPING_MPS
+    // the adapter's speed, else the GPS's while it is fresh: a tunnel does not unlock the keyboard, a basement does (drive finding 8)
+    val driving = rememberTypingLocked(m.speed, m.speedChanges)
     val keyboard = LocalSoftwareKeyboardController.current
     fun close() { keyboard?.hide(); nav.clearSearch(); onClose() }
     fun pick(d: Destination) { keyboard?.hide(); nav.go(d); onClose() }
@@ -208,17 +207,17 @@ fun SearchPanel(
     }
 }
 
-/** The field, with Clear and Search once something is typed. While [driving] it is read-only and the keyboard goes away. */
+/**
+ * The field, with Clear and Search once something is typed. While [driving] it is read-only and the keyboard is away
+ * ([rememberTypingLocked]). The keyboard comes up by itself once, on opening the search parked: slowing down in traffic must not
+ * raise it over the map.
+ */
 @Composable
 private fun SearchField(query: String, driving: Boolean, edit: (String) -> Unit, clear: () -> Unit, submit: () -> Unit) {
     val p = LocalPalette.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
     val focus = remember { FocusRequester() }
     fun go() { if (query.isNotBlank() && !driving) submit() }
-    LaunchedEffect(driving) {
-        if (driving) { keyboard?.hide(); focusManager.clearFocus() } else runCatching { focus.requestFocus() }
-    }
+    LaunchedEffect(Unit) { if (!driving) runCatching { focus.requestFocus() } }
     Row(
         Modifier.at(20, 20).size((CARD_W - 40 - BTN - 12).dp, 64.dp).key(fill = if (driving) p.s1 else p.s2, border = p.hair)
             .padding(start = 20.dp, end = 4.dp),
@@ -407,21 +406,30 @@ private fun SearchBody(
             Txt("Searching…", 21, 26, p.dim)
         }
         showResults && search.results.isNotEmpty() -> PlaceList(search.results, fix, y, Ic.Route, pick)
-        failed != null -> SearchFailed(failed, search.query, y, retry)
-        recents.isNotEmpty() -> {
-            Txt("Recent", 18, 22, p.dim, Modifier.at(40, y), weight = FontWeight.SemiBold)
-            PlaceList(recents, fix, y + 30, Ic.Clock, pick)
+        failed != null -> {
+            // without the search the places driven to before are what is left; a place not found is only misspelt
+            val old = if (failed == NetFail.NotFound) emptyList() else recents.take(RECENTS_UNDER_FAIL)
+            SearchFailed(failed, search.query, y, old.isNotEmpty(), retry)
+            if (old.isNotEmpty()) RecentPlaces(old, fix, y + FAILED_H, pick)
         }
+        recents.isNotEmpty() -> RecentPlaces(recents, fix, y, pick)
         else -> Txt("Type a place, then Search.", 21, 28, p.dim, Modifier.at(40, y + 8).width((CARD_W - 56).dp), maxLines = 2)
     }
 }
 
 @Composable
-private fun SearchFailed(why: NetFail, q: String, y: Int, retry: () -> Unit) {
+private fun RecentPlaces(places: List<Destination>, fix: GeoFix?, y: Int, pick: (Destination) -> Unit) {
+    Txt("Recent", 18, 22, LocalPalette.current.dim, Modifier.at(40, y), weight = FontWeight.SemiBold)
+    PlaceList(places, fix, y + 30, Ic.Clock, pick)
+}
+
+/** Why nothing was found; [recents]: places driven to before are listed under it. */
+@Composable
+private fun SearchFailed(why: NetFail, q: String, y: Int, recents: Boolean, retry: () -> Unit) {
     val p = LocalPalette.current
     val text = when (why) {
         NetFail.NotFound -> "Nothing found for “$q”. Try a fuller name, or add the city."
-        NetFail.Offline -> "No internet connection. Recent places still work."
+        NetFail.Offline -> if (recents) "No internet connection. Recent places still work." else "No internet connection. Search needs it."
         NetFail.Server -> "The search service didn't answer."
     }
     Txt(text, 21, 28, p.text, Modifier.at(40, y + 8).width((CARD_W - 56).dp), maxLines = 2)
@@ -482,9 +490,10 @@ internal fun stopName(name: String): String = name.substringBefore(',').trim().i
 
 private const val STOP_W = 300
 private const val STOP_GAP = 8
-private const val TYPING_MPS = 2.8f          // ~10 km/h: a crawl in traffic still allows it, driving does not
 private const val MAX_QUERY = 120
 private const val MAX_ROWS = 4
+private const val RECENTS_UNDER_FAIL = 3          // what fits under the message and its button
+private const val FAILED_H = 152
 private const val SAVED_Y = 96
 private const val MEG_Y = 164
 private const val LIST_Y = 236

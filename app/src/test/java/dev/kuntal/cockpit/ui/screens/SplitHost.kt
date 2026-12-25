@@ -73,7 +73,9 @@ const val SPLIT_SDK = 35
  * The split screen alone in a bare activity at 1280x800 (mdpi: one design px is one pixel), with fakes for everything it reads, so a
  * test can set any state, tap at design coordinates and take a picture.
  */
-class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: MediaSource? = null, enabled: Boolean = true) {
+class SplitHost(
+    allowed: Boolean = true, palette: Palette = FordPalette, media: MediaSource? = null, enabled: Boolean = true, surface: MapSurface = SketchMap,
+) {
     val fix = MutableStateFlow<GeoFix?>(null)
     val guide = MutableStateFlow<NavGuide?>(null)
     val nav = FakeNav()
@@ -90,8 +92,14 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
     @Volatile var speed = dev.kuntal.cockpit.data.SpeedRead(null, dev.kuntal.cockpit.data.SpeedSource.NONE)
     private val speedTicks = MutableStateFlow(0L)
     fun speedChanged() { speedTicks.value = speedTicks.value + 1 }
+    /** A GPS fix at [mps], read by the shell too, as on the unit. */
+    fun drives(mps: Double) {
+        fix.value = CAR.copy(speedMps = mps.toFloat())
+        speed = dev.kuntal.cockpit.data.SpeedRead(mps * 3.6, dev.kuntal.cockpit.data.SpeedSource.GPS)
+        speedChanged()
+    }
     val map = SplitMap(
-        fix, guide, MutableStateFlow(null), SketchMap,
+        fix, guide, MutableStateFlow(null), surface,
         LocationAccess({ this.allowed }, { asked++ }, { started++; true }, { stopped++ }, { enabled }, { settingsOpened++ }),
         nav, openMaps = { opened++ }, speed = { speed }, speedChanges = speedTicks,
     )
@@ -157,21 +165,35 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
      * any fixed wait, and a driver would tap again too. The caller still asserts the outcome.
      */
     /** What the screen says to a screen reader: the content descriptions on screen now. */
-    fun descriptions(): List<String> {
+    fun descriptions(): List<String> =
+        nodes().flatMap { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty() }
+
+    /** The words on screen now. */
+    fun texts(): List<String> =
+        nodes().flatMap { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty().map { it.text } }
+
+    /** Whether the text field has the focus (with it comes the keyboard); null without a field on screen. */
+    fun fieldFocused(): Boolean? = nodes().firstOrNull { androidx.compose.ui.semantics.SemanticsProperties.EditableText in it.config }
+        ?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Focused)
+
+    private fun nodes(): List<androidx.compose.ui.semantics.SemanticsNode> {
         fun find(v: android.view.View): android.view.View? {
             if (v.javaClass.name.endsWith("AndroidComposeView")) return v
             if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
             return null
         }
         val root = find(activity.window.decorView) as androidx.compose.ui.node.RootForTest
-        val out = mutableListOf<String>()
+        val out = mutableListOf<androidx.compose.ui.semantics.SemanticsNode>()
         fun walk(n: androidx.compose.ui.semantics.SemanticsNode) {
-            n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.let { d -> out += d }
+            out += n
             n.children.forEach(::walk)
         }
         walk(root.semanticsOwner.unmergedRootSemanticsNode)
         return out
     }
+
+    /** Runs the screen until [seen], a few seconds at most (a frame can lag a state change); the caller asserts the outcome. */
+    fun waitFor(seen: () -> Boolean) = repeat(WAITS) { if (!seen()) idle(300) }
 
     fun tapUntil(x: Int, y: Int, done: () -> Boolean) {
         repeat(TRIES) { if (!done()) { idle(500); tap(x, y) } }
@@ -208,6 +230,7 @@ class SplitHost(allowed: Boolean = true, palette: Palette = FordPalette, media: 
     companion object {
         private const val TAP_MS = 60L
         private const val TRIES = 4
+        private const val WAITS = 10
         private const val FRAME_MS = 16L
 
         /**

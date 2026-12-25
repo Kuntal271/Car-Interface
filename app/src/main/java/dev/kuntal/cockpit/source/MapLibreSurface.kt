@@ -31,35 +31,25 @@ import dev.kuntal.cockpit.ui.screens.MapCamera
 import dev.kuntal.cockpit.ui.screens.MapScene
 import dev.kuntal.cockpit.ui.screens.MapStatus
 import dev.kuntal.cockpit.ui.screens.MapSurface
+import dev.kuntal.cockpit.ui.screens.RoadAhead
 import dev.kuntal.cockpit.ui.screens.SketchMap
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.LocationComponentOptions
 import org.maplibre.android.location.OnCameraTrackingChangedListener
-import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.offline.OfflineManager
-import org.maplibre.android.style.expressions.Expression
-import org.maplibre.android.style.layers.CircleLayer
-import org.maplibre.android.style.layers.LineLayer
-import org.maplibre.android.style.layers.Property
-import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.layers.SymbolLayer
-import org.maplibre.android.style.sources.GeoJsonSource
-import org.maplibre.geojson.Feature
-import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.LineString
-import org.maplibre.geojson.Point
 import kotlin.math.abs
 
 /**
@@ -79,10 +69,9 @@ class MapLibreSurface(private val app: Context) : MapSurface {
      * GPU lacks OpenGL ES 3.0, which MapLibre 11 and later need (an old head unit would draw black). The sketch is drawn instead.
      */
     private val native: Boolean by lazy {
-        val gl = app.getSystemService(ActivityManager::class.java)?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
-        if (gl < GLES_3) return@lazy false
+        if (!gpuCanDraw(app)) return@lazy false
         try {
-            System.loadLibrary("maplibre")
+            System.loadLibrary(LIBRARY)
             MapLibre.getInstance(app)
             OfflineManager.getInstance(app).setMaximumAmbientCacheSize(CACHE_BYTES, null)
             true
@@ -93,7 +82,7 @@ class MapLibreSurface(private val app: Context) : MapSurface {
         }
     }
 
-    /** Loads the native map at app start, so the first visit to the screen does not stall on it. */
+    /** Starts the map engine, on the main thread as MapLibre wants it: at the first visit to the map or the first route ([preload]). */
     fun warm() { native }
 
     /** The latest scene and camera, for the map's own callbacks, which outlive the composition that set them up. */
@@ -101,7 +90,11 @@ class MapLibreSurface(private val app: Context) : MapSurface {
 
     @Composable
     override fun Map(scene: MapScene, camera: MapCamera, modifier: Modifier) {
-        if (!native) { SketchMap.Map(scene, camera, modifier); return }
+        if (!native) {
+            LaunchedEffect(camera) { camera.status = MapStatus.Ready }          // the sketch is the map here: nothing more to wait for
+            SketchMap.Map(scene, camera, modifier)
+            return
+        }
         val ctx = LocalContext.current
         val density = LocalDensity.current.density
         var map by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -123,7 +116,7 @@ class MapLibreSurface(private val app: Context) : MapSurface {
             fun load() {
                 style = null
                 m.setStyle(Style.Builder().fromUri(url)) { s ->
-                    addRouteLayers(s)
+                    RouteLayers.add(s)
                     puck(m, s, current.scene, density)
                     style = s
                     current.camera.status = MapStatus.Ready
@@ -138,14 +131,30 @@ class MapLibreSurface(private val app: Context) : MapSurface {
                 load()
             }
         }
-        // All drawing on the style in one place, after checking it is still the live one.
-        LaunchedEffect(style, scene.route, scene.destination, scene.stops, scene.ink) {
-            val s = style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
-            drawRoute(s, scene)
-        }
+        DrawRoute(style, scene)
         val m = map
-        if (m != null && style != null) Follow(m, scene, camera)
+        if (m != null) {
+            // kept over a change of style: the look at the map stays as it was
+            val car = remember(m) { CarCamera(LibreMoves(m) { current.scene.run { route + listOfNotNull(fix?.at, destination) } }) }
+            DisposableEffect(car) { onDispose(car::stop) }
+            if (style != null) Follow(m, car, scene, camera)
+        }
         AndroidView({ view }, modifier)
+    }
+
+    /**
+     * The route and its dots on the live style, each part only when it changes: at a fix that is the few points next to the car, not
+     * the whole line, the colours and the car's picture again.
+     */
+    @Composable
+    private fun DrawRoute(style: Style?, scene: MapScene) {
+        // nothing touches a style that is no longer the live one
+        fun live() = style?.takeIf { it.isFullyLoaded }
+        val road = RoadAhead.of(scene.route)
+        LaunchedEffect(style, scene.ink) { live()?.let { RouteLayers.ink(it, scene.ink, app.resources.displayMetrics.density) } }
+        LaunchedEffect(style, scene.destination, scene.stops) { live()?.let { RouteLayers.dots(it, scene.destination, scene.stops) } }
+        LaunchedEffect(style, road.near) { live()?.let { RouteLayers.near(it, road.near) } }
+        LaunchedEffect(style, road.far) { live()?.let { RouteLayers.far(it, road.far) } }
     }
 
     /**
@@ -189,7 +198,7 @@ class MapLibreSurface(private val app: Context) : MapSurface {
         m.addOnCameraIdleListener {
             val cam = current().camera
             val z = m.cameraPosition.zoom.coerceIn(MapMath.MIN_ZOOM, MapMath.MAX_ZOOM)
-            if (gesture && abs(z - cam.zoom) > ZOOM_EPS) cam.zoom = z
+            if (gesture && abs(z - cam.zoom) > LibreMoves.ZOOM_EPS) cam.zoom = z
             gesture = false
         }
         // Open on the car when it is known (no flight across the country from the fallback city on every visit).
@@ -229,7 +238,7 @@ class MapLibreSurface(private val app: Context) : MapSurface {
     /** Feeds each fix to the puck, and keeps the camera on the car (heading-up while moving) until the driver drags the map. */
     @SuppressLint("MissingPermission")        // the puck is fed our own fixes; it never asks Android for a location itself
     @Composable
-    private fun Follow(m: MapLibreMap, scene: MapScene, camera: MapCamera) {
+    private fun Follow(m: MapLibreMap, car: CarCamera, scene: MapScene, camera: MapCamera) {
         val lc = m.locationComponent
         if (!lc.isLocationComponentActivated) return
         val current by rememberUpdatedState(camera)
@@ -249,41 +258,8 @@ class MapLibreSurface(private val app: Context) : MapSurface {
             lc.isLocationComponentEnabled = true
             lc.forceLocationUpdate(location(fix, heading[0]))
         }
-        val has = fix != null
-        val moving = fix?.moving == true
-        LaunchedEffect(camera.follow, moving, has) {
-            if (!has) return@LaunchedEffect
-            lc.cameraMode = when {
-                !camera.follow -> CameraMode.NONE
-                moving -> CameraMode.TRACKING_GPS
-                else -> CameraMode.TRACKING
-            }
-        }
-        ZoomAndTilt(m, scene.tilt, camera, has)
-        // the whole route, and the car, in view at once ("show me the whole route"): flat, north up, with room for the cards
-        LaunchedEffect(camera.whole) {
-            val pts = scene.route + listOfNotNull(scene.fix?.at, scene.destination)
-            if (!camera.whole || pts.size < 2) return@LaunchedEffect
-            val b = LatLngBounds.Builder().apply { pts.forEach { include(LatLng(it.lat, it.lon)) } }.build()
-            lc.cameraMode = CameraMode.NONE
-            val fit = CameraUpdateFactory.newLatLngBounds(b, 0.0, 0.0, WHOLE_PAD, WHOLE_PAD, WHOLE_PAD, WHOLE_PAD)
-            runCatching { m.animateCamera(fit, ZOOM_MS.toInt()) }
-        }
-    }
-
-    /** The buttons' zoom, and the navigating lean: through the puck while it is followed, on the camera itself otherwise. */
-    @Composable
-    private fun ZoomAndTilt(m: MapLibreMap, tilt: Boolean, camera: MapCamera, has: Boolean) {
-        val lc = m.locationComponent
-        val tracking = camera.follow && has
-        LaunchedEffect(camera.zoom, tracking) {
-            if (tracking) lc.zoomWhileTracking(camera.zoom, ZOOM_MS)
-            else if (abs(m.cameraPosition.zoom - camera.zoom) > ZOOM_EPS) m.animateCamera(CameraUpdateFactory.zoomTo(camera.zoom), ZOOM_MS.toInt())
-        }
-        LaunchedEffect(tilt, tracking) {
-            if (tracking) lc.tiltWhileTracking(if (tilt) NAV_TILT else 0.0, ZOOM_MS)
-            else if (!tilt) m.animateCamera(CameraUpdateFactory.tiltTo(0.0), ZOOM_MS.toInt())     // a drive ended while panned
-        }
+        val aim = Aim(fix != null, camera.follow, camera.whole, fix?.moving == true, camera.zoom, if (scene.tilt) NAV_TILT else 0.0)
+        LaunchedEffect(aim) { car.aim(aim) }
     }
 
     /** The car: the navigation arrow always (the compass would show the phone's heading, not the car's), in the palette's colour. */
@@ -308,83 +284,45 @@ class MapLibreSurface(private val app: Context) : MapSurface {
         lc.setMaxAnimationFps(PUCK_FPS)
     }
 
-    /** The route line (with a darker edge so it reads over any road colour) under the labels, and the destination dot. */
-    private fun addRouteLayers(s: Style) {
-        s.addSource(GeoJsonSource(ROUTE))
-        s.addSource(GeoJsonSource(DEST))
-        val below = s.layers.firstOrNull { it is SymbolLayer }?.id
-        // wider as the map zooms in (night review M5): a thread at city zoom, a road's width at a junction
-        fun line(id: String, extra: Float) = LineLayer(id, ROUTE).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND), PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineWidth(
-                Expression.interpolate(
-                    Expression.linear(), Expression.zoom(),
-                    Expression.stop(Z_CITY, LINE_CITY + extra), Expression.stop(Z_STREET, LINE_STREET + extra), Expression.stop(Z_NEAR, LINE_NEAR + extra),
-                ),
-            ),
-        )
-        val casing = line(ROUTE_EDGE, EDGE_EXTRA)
-        val line = line(ROUTE_LINE, 0f)
-        val dot = CircleLayer(DEST_DOT, DEST).withProperties(PropertyFactory.circleRadius(DOT_R), PropertyFactory.circleStrokeWidth(DOT_EDGE))
-        if (below != null) { s.addLayerBelow(casing, below); s.addLayerBelow(line, below) } else { s.addLayer(casing); s.addLayer(line) }
-        s.addLayer(dot)
-    }
+    companion object {
+        /**
+         * Reads the map's library (10 to 13 MB) into the process away from the main thread, some time before the map is first shown,
+         * which then only starts the engine ([warm]). Nothing of MapLibre is started here, and its library ties nothing to the thread
+         * that loads it (13.0.2: JNI_OnLoad only registers its classes; look again when MapLibre is updated). Without the library, or
+         * on a GPU that cannot draw the map, nothing happens and [native] settles it as before. True when it was loaded.
+         */
+        internal suspend fun preload(
+            app: Context, io: CoroutineDispatcher = Dispatchers.IO, load: (String) -> Unit = { System.loadLibrary(it) },
+        ): Boolean = withContext(io) {
+            if (!gpuCanDraw(app)) return@withContext false
+            try {
+                load(LIBRARY)
+                true
+            } catch (_: UnsatisfiedLinkError) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+        }
 
-    private fun drawRoute(s: Style, scene: MapScene) {
-        // the car takes a new look's colours too, not only a new style's (the image replaces the one of that name)
-        s.addImage(CarMarker.IMAGE, CarMarker.bitmap(scene.ink.car.toArgb(), scene.ink.carEdge.toArgb(), app.resources.displayMetrics.density))
-        s.getLayer(ROUTE_EDGE)?.setProperties(PropertyFactory.lineColor(scene.ink.casing.toArgb()))
-        s.getLayer(ROUTE_LINE)?.setProperties(PropertyFactory.lineColor(scene.ink.route.toArgb()))
-        val isStop = Expression.has(STOP)
-        s.getLayer(DEST_DOT)?.setProperties(
-            PropertyFactory.circleColor(Expression.switchCase(isStop, Expression.color(scene.ink.route.toArgb()), Expression.color(scene.ink.car.toArgb()))),
-            PropertyFactory.circleRadius(Expression.switchCase(isStop, Expression.literal(STOP_R), Expression.literal(DOT_R))),
-            PropertyFactory.circleStrokeColor(scene.ink.casing.toArgb()),
-        )
-        val pts = scene.route.filter { it.valid }
-        val line = if (pts.size >= 2) Feature.fromGeometry(LineString.fromLngLats(pts.map { Point.fromLngLat(it.lon, it.lat) })) else null
-        (s.getSource(ROUTE) as? GeoJsonSource)?.let { src -> if (line != null) src.setGeoJson(line) else src.setGeoJson(EMPTY) }
-        // The destination and the stops on the way in one source: a stop is smaller and in the route's colour ([STOP] set).
-        val dots = listOfNotNull(scene.destination?.takeIf { it.valid }?.let { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }) +
-            scene.stops.filter { it.valid }.map { v -> Feature.fromGeometry(Point.fromLngLat(v.lon, v.lat)).also { it.addBooleanProperty(STOP, true) } }
-        (s.getSource(DEST) as? GeoJsonSource)?.setGeoJson(FeatureCollection.fromFeatures(dots))
-    }
+        private fun gpuCanDraw(app: Context): Boolean =
+            (app.getSystemService(ActivityManager::class.java)?.deviceConfigurationInfo?.reqGlEsVersion ?: 0) >= GLES_3
 
-    private companion object {
-        const val DARK = "https://tiles.openfreemap.org/styles/dark"
-        const val DAY = "https://tiles.openfreemap.org/styles/liberty"
-        const val GLES_3 = 0x30000
-        const val CACHE_BYTES = 256L * 1024 * 1024
-        const val RETRY_MS = 15_000L
-        const val CITY_ZOOM = 11.0
-        const val ZOOM_MS = 300L
-        const val WHOLE_PAD = 96                         // px around the whole route: clear of the turn card and the bottom row
-        const val ZOOM_EPS = 0.05
-        const val NAV_TILT = 45.0
-        const val PUCK_DROP = 220f                    // dp of top padding: the car sits low, so more of the road ahead shows
-        const val PUCK_FPS = 30
-        const val ROUTE = "cockpit-route"
-        const val DEST = "cockpit-dest"
-        const val ROUTE_EDGE = "cockpit-route-edge"
-        const val ROUTE_LINE = "cockpit-route-line"
-        const val DEST_DOT = "cockpit-dest-dot"
-        const val Z_CITY = 12f
-        const val Z_STREET = 16f
-        const val Z_NEAR = 19f
-        const val LINE_CITY = 6f
-        const val LINE_STREET = 13f
-        const val LINE_NEAR = 22f
-        const val EDGE_EXTRA = 5f
-        const val DOT_R = 9f
-        const val STOP_R = 7f
-        const val STOP = "stop"
-        const val DOT_EDGE = 3f
-        val EMPTY: FeatureCollection = FeatureCollection.fromFeatures(emptyList())
+        private const val LIBRARY = "maplibre"
+        private const val DARK = "https://tiles.openfreemap.org/styles/dark"
+        private const val DAY = "https://tiles.openfreemap.org/styles/liberty"
+        private const val GLES_3 = 0x30000
+        private const val CACHE_BYTES = 256L * 1024 * 1024
+        private const val RETRY_MS = 15_000L
+        private const val CITY_ZOOM = 11.0
+        private const val NAV_TILT = 45.0
+        private const val PUCK_DROP = 220f                    // dp of top padding: the car sits low, so more of the road ahead shows
+        private const val PUCK_FPS = 30
 
-        fun latLng(p: LatLon) = LatLng(p.lat, p.lon)
+        private fun latLng(p: LatLon) = LatLng(p.lat, p.lon)
 
         /** A fix as Android's Location for the puck; a car standing still keeps the heading it last drove with. */
-        fun location(f: GeoFix, heading: Float) = Location(LocationManager.GPS_PROVIDER).apply {
+        private fun location(f: GeoFix, heading: Float) = Location(LocationManager.GPS_PROVIDER).apply {
             latitude = f.lat
             longitude = f.lon
             bearing = if (f.moving) f.bearing ?: heading else heading

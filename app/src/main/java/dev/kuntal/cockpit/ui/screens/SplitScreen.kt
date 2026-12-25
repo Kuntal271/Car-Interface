@@ -113,7 +113,11 @@ class MapCamera {
     /** The whole route in view instead of following the car; following comes back by itself after [WHOLE_MS] (SplitScreen). */
     var whole by mutableStateOf(false)
 
-    fun zoomBy(d: Double) { zoom = (zoom + d).coerceIn(MapMath.MIN_ZOOM, MapMath.MAX_ZOOM) }
+    /** One step of the buttons (or Meg's "zoom out"). The steps are those of the followed car's zoom, so the whole route gives way to it. */
+    fun zoomBy(d: Double) {
+        if (whole) followAgain()
+        zoom = (zoom + d).coerceIn(MapMath.MIN_ZOOM, MapMath.MAX_ZOOM)
+    }
 
     /** Shows the whole route of [nav]; false when no route is being guided (nothing to show). */
     fun showWhole(nav: NavState): Boolean {
@@ -216,7 +220,9 @@ private fun MapSide(
     m: SplitMap, night: Boolean, askDestination: () -> Unit, startSearching: Boolean, canListen: () -> Boolean, startSetting: SavedKind? = null,
 ) = Box(Modifier.fillMaxSize()) {
     val loc = rememberLocation(m.location)
-    LaunchedEffect(Unit) { m.camera.follow = true }          // a visit starts on the car, wherever the map was left
+    // A visit starts on the car, wherever the map was left, unless Meg opened it to show the whole route, which ends with the visit.
+    LaunchedEffect(Unit) { if (!m.camera.whole) m.camera.follow = true }
+    DisposableEffect(m) { onDispose { m.camera.whole = false } }
     val gps by m.fix.collectAsStateWithLifecycle()
     // A fix that is not a place on the earth (a broken GPS, a mock-location app) is no fix: drawn, it would hang the sketch's street
     // grid (a step too small to move a huge number) and throw inside MapLibre.
@@ -227,15 +233,22 @@ private fun MapSide(
     SearchFollowsNav(m.nav, nav) { searching = it }
     val g = guide
     AutoRecentre(m.camera, nav is NavState.Guiding || g != null)
-    LaunchedEffect(nav is NavState.Guiding) { if (nav is NavState.Guiding) m.camera.follow = true }
+    WholeRouteReturns(m.camera, nav is NavState.Guiding)
+    LaunchedEffect(nav is NavState.Guiding) { if (nav is NavState.Guiding && !m.camera.whole) m.camera.follow = true }
     // While Google Maps navigates its card is the one to follow: our line would only disagree with it.
     val stops by (m.nav.stops?.list ?: NO_STOPS).collectAsStateWithLifecycle()
     val scene = scene(fix, if (g != null) NavState.Idle else nav, night, stops)
     m.surface.Map(scene, m.camera, Modifier.fillMaxSize())
-    if (m.camera.status == MapStatus.Offline) SketchMap.Map(scene, m.camera, Modifier.fillMaxSize())
-    if (searching) SearchPanel(m.nav, fix, askDestination, { searching = false }, startSetting = startSetting)
+    if (sketchStandsIn(m.camera.status, nav is NavState.Guiding)) SketchMap.Map(scene, m.camera, Modifier.fillMaxSize())
+    if (searching) SearchPanel(m, fix, askDestination, { searching = false }, startSetting = startSetting)
     else Chrome(m, nav, g, fix, loc, { if (canListen()) askDestination() else searching = true }) { searching = true }
 }
+
+/**
+ * Whether the sketch lies over the map: without a style to draw (no signal on a first run), and on a guided drive also while the map
+ * is still being built, as it is at every visit: the road ahead shows at once, just when the driver looks for the next turn.
+ */
+internal fun sketchStandsIn(status: MapStatus, guiding: Boolean): Boolean = status == MapStatus.Offline || guiding && status == MapStatus.Loading
 
 /** Whether location is allowed and switched on, checked again each time the screen resumes (the dialog and Settings return so). */
 private class LocationState(val allowed: Boolean, val enabled: Boolean)
@@ -267,7 +280,12 @@ private fun rememberLocation(access: LocationAccess): LocationState {
 private fun SearchFollowsNav(nav: Navigator, state: NavState, open: (Boolean) -> Unit) {
     val setOpen by rememberUpdatedState(open)
     val goingTo = goingTo(state)
-    LaunchedEffect(goingTo) { if (goingTo != null) setOpen(false) }
+    // Not for the drive already under way when the map opens: "Go home" with no Home saved opens the search over it, to choose one.
+    val opening = remember { booleanArrayOf(true) }
+    LaunchedEffect(goingTo) {
+        if (goingTo != null && !opening[0]) setOpen(false)
+        opening[0] = false
+    }
     val asked by nav.search.collectAsStateWithLifecycle()
     LaunchedEffect(asked.results) { if (asked.results.isNotEmpty() && goingTo(state) == null) setOpen(true) }
 }
@@ -280,7 +298,6 @@ private fun Chrome(
         if (loc.allowed && fix != null) MapButtons(m.camera, true, nav is NavState.Guiding)
         // Google's traffic (no fix: Google Maps opens where it is): over the zoom buttons and Recentre, clear of the trip bar
         m.showTraffic?.let { MapBtn(MAP_W - 16 - BTN, Ic.Traffic, "Traffic in Google Maps", y = BOTTOM_Y - TRAFFIC_ROWS * (BTN + 12), onTap = it) }
-        WholeRouteReturns(m.camera, nav is NavState.Guiding)
         Attribution(m.camera.status)
         val cardH = topCard(m, nav, g, loc.allowed, askDestination, search)
         Notes(m, nav, g, fix, loc.allowed && loc.enabled, 16 + cardH + 8)
@@ -312,11 +329,14 @@ private fun topCard(m: SplitMap, nav: NavState, g: NavGuide?, allowed: Boolean, 
     else -> 0
 }
 
-/** Brings the map back to the car ten seconds after the driver last dragged it, while there is a route to follow. */
+/**
+ * Brings the map back to the car ten seconds after the driver last dragged it, while there is a route to follow. The whole route
+ * ends by itself, a little later ([WholeRouteReturns]).
+ */
 @Composable
 private fun AutoRecentre(camera: MapCamera, navigating: Boolean) {
-    LaunchedEffect(camera.follow, camera.touches, navigating) {
-        if (camera.follow || !navigating) return@LaunchedEffect
+    LaunchedEffect(camera.follow, camera.touches, navigating, camera.whole) {
+        if (camera.follow || !navigating || camera.whole) return@LaunchedEffect
         delay(RECENTRE_MS)
         camera.follow = true
     }
@@ -337,7 +357,8 @@ private fun scene(fix: GeoFix?, nav: NavState, night: Boolean, stops: List<Desti
     val ink = remember(p, dark) { MapInks.of(p, lightMap = !dark) }
     val route = (nav as? NavState.Guiding)?.route
     val progress = (nav as? NavState.Guiding)?.progress
-    val ahead = remember(route, progress?.segment, fix?.lat, fix?.lon) { ahead(route, progress, fix) }
+    val cutter = remember(route) { RoadCutter(route?.points.orEmpty()) }
+    val ahead = remember(cutter, progress, fix?.lat, fix?.lon) { ahead(cutter, progress, fix) }
     val dest = when (nav) {
         is NavState.Guiding -> nav.route.to.at
         is NavState.Planning -> nav.to.at
@@ -348,16 +369,8 @@ private fun scene(fix: GeoFix?, nav: NavState, night: Boolean, stops: List<Desti
     return MapScene(fix, dark, ahead, dest, tilt = route != null, stops = via, ink = ink)
 }
 
-private fun ahead(route: Route?, progress: RouteProgress?, fix: GeoFix?): List<LatLon> {
-    if (route == null || route.points.size < 2) return emptyList()
-    if (progress == null || fix == null || progress.offM > RouteProgress.OFF_ROUTE_M) return route.points
-    val i = progress.segment.coerceIn(0, route.points.size - 2)
-    val a = route.points[i]
-    val b = route.points[i + 1]
-    val (t, _) = MapMath.onSegment(fix.at, a, b)
-    val snap = LatLon(a.lat + (b.lat - a.lat) * t, a.lon + (b.lon - a.lon) * t)
-    return listOf(snap) + route.points.subList(i + 1, route.points.size)
-}
+private fun ahead(road: RoadCutter, progress: RouteProgress?, fix: GeoFix?): RoadAhead =
+    if (progress == null || fix == null || progress.offM > RouteProgress.OFF_ROUTE_M) road.whole else road.at(progress.segment, fix.at)
 
 /**
  * The whole route lasts [WHOLE_MS], then the map follows the car again (a glance, not a mode to forget); a drag ends it where the
@@ -380,7 +393,7 @@ private fun MapButtons(camera: MapCamera, hasFix: Boolean, route: Boolean) = Box
     val x = MAP_W - 16 - BTN
     if (!camera.follow && hasFix) {
         Row(
-            Modifier.at(MAP_W - 16 - RECENTRE_W, BOTTOM_Y - BTN - 12).size(RECENTRE_W.dp, BTN.dp).key(fill = p.accent).tap { camera.follow = true },
+            Modifier.at(MAP_W - 16 - RECENTRE_W, BOTTOM_Y - BTN - 12).size(RECENTRE_W.dp, BTN.dp).key(fill = p.accent).tap(camera::followAgain),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Ic.Nav, 24, p.onAccent)
