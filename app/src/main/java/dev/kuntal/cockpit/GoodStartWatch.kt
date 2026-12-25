@@ -25,10 +25,11 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * "One good start" (third round): on the day's first drive Meg says one warm sentence ([GoodStart]) as a caption on the screen that
- * hosts her, with no microphone and never as a notification. Said within [GoodStart.WINDOW_MS] of the start or not at all, never over
- * music, a call, guidance, an alert or reverse. The day, the lines said this week and the driver's language are kept in [prefs].
- * No network: the line is built here from what the unit already knows. Started by CockpitCore beside [CarWatch].
+ * "One good start" (third round): on the day's first drive Meg says one warm sentence ([GoodStart]) with one small line in the status
+ * bar of the screen that hosts her. It covers nothing and takes no tap; there is no microphone and never a notification. It is said
+ * within [GoodStart.WINDOW_MS] of the start or not at all, never over music, a call, guidance, an alert or reverse. The day, the lines
+ * said this week and the driver's language are kept in [prefs]. No network: the line is built here from what the unit already knows.
+ * Started by CockpitCore beside [CarWatch].
  */
 class GoodStartWatch(
     private val prefs: SharedPreferences,
@@ -121,7 +122,7 @@ class GoodStartWatch(
             override val reversing get() = reversing()
             override val routine get() = Meg.current()?.navLog?.all()?.let { RoutineFinder.suggest(it, System.currentTimeMillis(), ZoneId.systemDefault()) }
             override val megFree get() = onHome && meg()?.canAnnounce == true
-            override fun say(text: String, lang: Lang) { meg()?.announce("Meg", text, Mood.Warm, lang) }
+            override fun say(text: String, lang: Lang) { meg()?.announce("Meg", text, Mood.Warm, lang, light = true) }
         })
 
         /** Cockpit shows Home (CockpitApp sets it): she greets there and nowhere else. */

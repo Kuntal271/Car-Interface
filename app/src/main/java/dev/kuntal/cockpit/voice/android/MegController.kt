@@ -646,9 +646,9 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     /**
      * Meg speaks first (a car alert): [says] is spoken and captioned, [title] is the amber line above it. Only when [canAnnounce];
      * the wake word pauses meanwhile and comes back after, and a tap or the key during it barges in as usual. [onCut]: a call or another
-     * app's sound cut it off before its end (not the driver).
+     * app's sound cut it off before its end (not the driver). [light]: only a small line in the status bar, for a hello.
      */
-    fun announce(title: String, says: String, mood: Mood = Mood.Concerned, lang: Lang = Lang.En, onCut: () -> Unit = {}) {
+    fun announce(title: String, says: String, mood: Mood = Mood.Concerned, lang: Lang = Lang.En, light: Boolean = false, onCut: () -> Unit = {}) {
         if (!canAnnounce) return
         val t = ++life.turn
         life.onCut = t to onCut
@@ -656,7 +656,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         life.callWatch.start()
         life.speaker.prepare()
         question = null
-        life.show(MegUi.Speaking("", says, alert = title))
+        life.show(MegUi.Speaking("", says, alert = title.takeIf { !light }, light = light))
         life.speaker.speak(says, lang, mood) {
             life.onCut = life.onCut?.takeIf { it.first != t }                 // heard to the end: nothing to say again
             life.lingerThenClose(t)

@@ -435,7 +435,7 @@ fun DesignCanvas(palette: Palette = DialPalette, open: Boolean = false, bar: Boo
  */
 @Composable
 private fun SkinBackdrop(skin: Skin, palette: Palette, canvas: Float, plain: Boolean) {
-    remember(skin) { SkinArtCache.entered(skin) }
+    remember(skin) { skin.also(SkinArtCache::entered) }
     skin.backdrop?.let { b -> Spacer(Modifier.fillMaxSize().drawWithCache { val draw = with(b) { behind(palette) }; onDrawBehind { draw() } }) }
     val scene = homeScene()
     if (plain && scene != null) return

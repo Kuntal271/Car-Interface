@@ -83,14 +83,18 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+@Composable
+private fun PlainSides(on: Boolean) {
+    DisposableEffect(on) { StandbyFace.plain = on; onDispose { StandbyFace.plain = false } }
+}
+
 /**
  * Standby: a big clock, the date and four quiet facts, after the idle timeout. Any touch wakes it. The clock drifts a few pixels
  * every minute so a still image never burns into the panel. Outside temperature and doors come from the Canbox (mock while Demo
  * data is on), the battery from OBD, the last trip from the trip history; anything unknown shows a dash.
- * [onPlain]: whether the look's full-screen picture is away, for the canvas round it.
  */
 @Composable
-fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, lastTripKm: Double?, onPlain: (Boolean) -> Unit = {}, onWake: () -> Unit) {
+fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, lastTripKm: Double?, onWake: () -> Unit) {
     val p = LocalPalette.current
     val st = LocalSettings.current
     val cond = CockpitFonts.Condensed
@@ -101,8 +105,7 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
     val art = p.skin?.art
     // by day the look's world goes on behind the clock; at night it is the quiet picture of the same world asleep, under tonight's moon
     val scene = homeScene().takeIf { own == null && !(night && art != null) }
-    val alone = scene == null
-    DisposableEffect(alone) { onPlain(alone); onDispose { onPlain(false) } }
+    PlainSides(scene == null)
     val beside = scene == null && (art != null || own != null)      // a picture keeps the right half, the time stands beside it
     val (dx, dy) = if (DebugHooks.snapshot) 0 to 0 else Standby.driftPx(now.hour * 60 + now.minute)
 

@@ -32,6 +32,8 @@ class DailyGoodStartTest : DailyBase() {
         val ui = Meg.get(app).ui.value
         assertTrue("$ui", ui is MegUi.Speaking)
         assertEquals("a caption of hers, no microphone", false, ui is MegUi.Listening)
+        d.tap("Trips")
+        assertTrue("a shortcut under where her band stands works while she greets: ${d.texts()}", "Trips" in d.texts() && "Nothing playing" !in d.texts())
         Meg.get(app).cancel(); d.settle(70_000)
         assertEquals("once", null, d.hello())
     }

@@ -47,7 +47,8 @@ class HomeRangeTest {
         ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         ComposeMain.unstick()
         ctl = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        ctl!!.get().setContent { DesignCanvas { HomeScreen(mutableStateOf(VehicleUiState(sample = sample)), HomeContent.EMPTY, {}, fuelRange = range) } }
+        val car = mutableStateOf(VehicleUiState(sample = sample))
+        ctl!!.get().setContent { DesignCanvas { HomeScreen(car, HomeContent.EMPTY, {}, fuelRange = range) } }
         shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
         val out = mutableListOf<String>()
         fun walk(n: SemanticsNode) { n.config.getOrNull(SemanticsProperties.Text)?.forEach { out += it.text }; n.children.forEach(::walk) }

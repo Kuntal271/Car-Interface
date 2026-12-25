@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,9 +49,26 @@ import kotlinx.coroutines.flow.StateFlow
 fun MegLayer(state: StateFlow<MegUi>, onDismiss: () -> Unit, modifier: Modifier = Modifier, onPick: (Int) -> Unit = {}) {
     val ui by state.collectAsStateWithLifecycle()
     if (!ui.visible) return
+    (ui as? MegUi.Speaking)?.takeIf { it.light }?.let { return Hello(it.says, modifier) }
     val alert = (ui as? MegUi.Speaking)?.alert
     Box(modifier.fillMaxSize()) { MegContent(ui, alert, onDismiss, onPick) }
 }
+
+/** Her hello of the day, in the free middle of the status bar: under it is nothing to tap, and it lets every touch through. */
+@Composable
+private fun Hello(says: String, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    Box(modifier.fillMaxSize()) {
+        Row(
+            Modifier.at(HELLO_X, 8).widthIn(max = HELLO_W.dp).height(40.dp).clip(RoundedCornerShape(20.dp)).background(p.s2).padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { Txt(says, 20, 24, p.text, weight = FontWeight.SemiBold) }
+    }
+}
+
+/** Between the date and Meg's own mark in the bar. */
+private const val HELLO_X = 262
+private const val HELLO_W = 660
 
 @Composable
 private fun MegContent(ui: MegUi, alert: String?, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
