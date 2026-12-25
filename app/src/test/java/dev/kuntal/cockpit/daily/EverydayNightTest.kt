@@ -17,6 +17,7 @@ import dev.kuntal.cockpit.data.TripRecord
 import dev.kuntal.cockpit.monkey.MonkeyHarness
 import dev.kuntal.cockpit.source.OpenNav
 import dev.kuntal.cockpit.source.OpenRoute
+import dev.kuntal.cockpit.ui.screens.ThemeChoices
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.MegController
 import dev.kuntal.cockpit.voice.android.ReminderBook
@@ -124,7 +125,10 @@ open class EverydayNightTest : DriveWeekRig() {
         while (lon < toit.at.lon - 0.0001) go(d, 1, 14.0)
         assertTrue("${maps.nav.state.value}", maps.nav.state.value is NavState.Arrived)
         // the trip itself needs the real clock (the GPS source polls on it): what it would be saved with
-        assertEquals("the look it is driven in", "NeonRain", CockpitCore.get(app).shownLook)
+        assertEquals("the look it is driven in", "NeonRain", stored.let { s ->
+            val at = java.time.ZonedDateTime.now()
+            ThemeChoices.now(s, ThemeChoices.dark(s, at), at.toLocalDate()).id.id
+        })
     }
 
     // ---- wrong turn, U-turn, a stop -------------------------------------------------------------------------------------------------------

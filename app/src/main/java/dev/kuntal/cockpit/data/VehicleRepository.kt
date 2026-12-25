@@ -287,15 +287,15 @@ class VehicleHub(
 
     /** A finished trip into the history, and kept in the checkpoint for a minute in case the history write is cut off. */
     private fun save(trip: TripRecord) {
-        val t = trip.look?.let { trip } ?: trip.copy(look = runCatching { look() }.getOrNull())
+        val t = trip.wearing(look)
         trips.add(t)
         closed = t; closedAtMs = wallNow()
         runCatching { onTripSaved(t) }                // a failure to note the spot must not stop the recording
     }
 
-
     /** [r] named, joined to the part carried over a restart (named when it was checkpointed: where the drive began is in it). */
-    private fun withCarry(r: TripRecord): TripRecord = runCatching { nameTrip(r) }.getOrDefault(r).let { n -> carry?.let { TripJoin.join(it, n) } ?: n }
+    private fun withCarry(r: TripRecord): TripRecord =
+        runCatching { nameTrip(r) }.getOrDefault(r).wearing(look).let { n -> carry?.let { TripJoin.join(it, n) } ?: n }
 
     /** Writes the checkpoint: Trip A of a real adapter's state ([s]), and the trip open now (with the carried part). */
     private fun checkpoint(s: VehicleUiState) {
@@ -400,6 +400,9 @@ class AdapterBlip {
         const val BLIP_MS = TripRecorder.AWAY_MS
     }
 }
+
+/** This trip with the look on screen, unless it has one: at every checkpoint too, as a trip ended by a power cut is never saved otherwise. */
+private fun TripRecord.wearing(look: () -> String?) = if (this.look != null) this else copy(look = runCatching(look).getOrNull())
 
 /** The adapter stopped answering, or the source was switched. */
 private fun Link.gone() = this == Link.Lost || this == Link.Off

@@ -37,8 +37,6 @@ internal class HostParts(
     val navigator: MegNavigator, val volume: SystemVolume, val data: () -> CockpitData, val live: State<VehicleUiState>,
     val speedGps: LocationFeed, val lifecycle: Lifecycle, val goTo: (String) -> Boolean,
     val recent: dev.kuntal.cockpit.data.RecentSearches? = null,
-    /** The night colours are on now: the look on screen may be the one for after sunset. */
-    val night: () -> Boolean = { false },
 )
 
 /**
@@ -61,7 +59,7 @@ internal class CockpitHost(
     override val mapsSight get() = GoogleNavSight.of(ctx)
     override val themeNames get() = ThemeChoices.all.map { it.name }
     // the one on screen, which after sunset may not be the day's
-    override val themeName get() = ThemeChoices.now(now, parts.night(), java.time.LocalDate.now()).name
+    override val themeName get() = ThemeChoices.now(now, acts.night, java.time.LocalDate.now()).name
     // "next theme" passes by "My picture" while no picture was chosen: it would look like a plain blue one
     override val themeRound: List<String> get() {
         val own = ThemeChoices.resolve(ThemeId(OwnLook.ID)).name
@@ -71,7 +69,7 @@ internal class CockpitHost(
     // [night]: the look after sunset (S26); by day a look chosen by name turns "each day" off, as on the Themes page.
     // After sunset with a look of its own, "switch to Starlite" means what is on screen: changing the day's look showed nothing until morning
     override fun setTheme(name: String, night: Boolean) = ThemeChoices.all.firstOrNull { it.name == name }?.let { t ->
-        if (night || (parts.night() && now.themePlan.night != null)) {
+        if (night || (acts.night && now.themePlan.night != null)) {
             settings.update { it.copy(themePlan = it.themePlan.copy(night = t.id)) }; now.themePlan.night == t.id
         } else { settings.update { it.copy(theme = t.id, themePlan = it.themePlan.copy(daily = false)) }; now.theme == t.id }
     } ?: false
@@ -103,7 +101,7 @@ internal class CockpitHost(
     override val onMedia get() = inFront && shell.screen == Dest.Media
     // What Meg's chat is told about Cockpit itself: the screen in front and the settings (MegCar.kt, MegCockpit)
     override val cockpitScreen get() = now.let { st -> MegCockpit.screen(shell.screen.name, parts.live.value, data, st.speedUnit, st.tempUnit) }
-    override val cockpitSettings get() = now.let { MegCockpit.settings(it, ThemeChoices.resolve(it.theme).name) }
+    override val cockpitSettings get() = now.let { MegCockpit.settings(it, themeName) }
     override fun cockpit(act: CockpitAct) = acts.run(act)
     override val lastRecord = acts.lastRecord
     override val keepArea = acts.keepArea

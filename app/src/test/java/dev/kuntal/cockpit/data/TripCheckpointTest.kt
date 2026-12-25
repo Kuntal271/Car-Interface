@@ -370,6 +370,18 @@ class TripCheckpointTest {
             TripCheckpointStore.decode(TripCheckpointStore.encode(TripCheckpointStore(openFile).read()!!.copy(breakSaidMs = 0)).lines())!!.breakSaidMs)
     }
 
+    /** The head unit loses power with the ignition: no trip there ends any other way than at the next start (night architecture 6). */
+    @Test fun `a trip closed at the next start keeps the look it was driven in`() = drive {
+        val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 60.0 }), look = { "Konkan" })
+        pass(12 * 60_000L)
+        assertEquals("written every few minutes already", "Konkan", history().single().look)
+        first.kill()
+        jump = 11 * 3_600_000L                                       // the next morning, in another look
+        start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 0.0 }, connectDelayMs = 2_000), look = { "Ford" })
+        pass(60_000)
+        assertEquals("Konkan", history().single().look)
+    }
+
     // ---- the architect's review of parking (docs/teams/plans/review-car-guard.md on claude/team-arch) ----
     /** The unit loses power with the ignition: the trip is closed at the next start, from its checkpoint. */
     @Test fun aTripClosedAtTheNextStartDoesNotLeaveTheSpotOfTheTripBefore() = drive {

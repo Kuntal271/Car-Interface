@@ -30,7 +30,10 @@ class PictureShareActivity : ComponentActivity() {
     private fun link(i: Intent): Uri? = runCatching { i.getParcelableExtra<Parcelable>(Intent.EXTRA_STREAM) as? Uri }.getOrNull()
 
     private fun used(slot: PictureSlot) {
-        if (slot == PictureSlot.Screen) SettingsStore.get(applicationContext).update { it.copy(theme = ThemeId(OwnLook.ID)) }
+        if (slot == PictureSlot.Screen) {
+            // chosen by hand: "each day" goes off, as on the Themes page, or the day's look would stay on
+            SettingsStore.get(applicationContext).update { it.copy(theme = ThemeId(OwnLook.ID), themePlan = it.themePlan.copy(daily = false)) }
+        }
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()
     }

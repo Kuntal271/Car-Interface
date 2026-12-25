@@ -477,7 +477,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val host = CockpitHost(
         ctx, vm.settings, shell, acts, HostParts(
             megNavigator, volume, { data }, live, speedGps, lifecycle, goTo = ::open, recent = vm.recentSearches,
-            night = { nightColours },
         ), car, parking,
     )
     meg.host = host
@@ -544,7 +543,6 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // the day's look is worked out again whenever the screen changes (a wake from standby on a new day, too), never mid-screen
     val today = remember(nowMs) { java.time.Instant.ofEpochMilli(nowMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
     val look = remember(settings.theme, settings.themePlan, today, nightColours, ownColours) { ThemeChoices.now(settings, nightColours, today) }
-    LaunchedEffect(look.id) { vm.shows(look.id.id) }                 // the trip being driven keeps it
     val palette = remember(look, nightColours) { look.palette.let { if (nightColours) it.night() else it } }
     DesignCanvas(ready(palette), open = screen == Dest.Home || screen == Dest.Standby, bar = screen != Dest.Boot) {
         CompositionLocalProvider(LocalSettings provides settings) {
