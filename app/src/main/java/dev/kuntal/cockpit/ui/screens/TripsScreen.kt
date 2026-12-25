@@ -483,7 +483,9 @@ private fun Legend() = Box(Modifier.fillMaxSize()) {
 }
 
 @Composable
-private fun Chart(t: TripRecord, u: SpeedUnit, zone: ZoneId) {
+private fun Chart(trip: TripRecord, u: SpeedUnit, zone: ZoneId) {
+    // the drive's own points: the parked minutes at the end squeezed it under the time axis (night C28)
+    val t = remember(trip) { trip.copy(points = dev.kuntal.cockpit.data.TripPlaces.drivenPoints(trip)) }
     val p = LocalPalette.current
     val pu = LocalSettings.current.pressureUnit       // both axes in the units chosen in Settings, as their numbers are
     val axis = speedAxisTop(t.topKmh, u)

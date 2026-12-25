@@ -59,6 +59,16 @@ class TripPlacesTest {
             TripJoin.join(a, TripPlaces.name(b, null, at(work, start + 28 * 60_000L - 5_000), places)).ends?.to)
     }
 
+    @Test fun `the chart has the drive's own points - the top speed under its own minute, the parked minutes left out`() {
+        // 20 minutes, its top speed at minute 15, and 3 minutes parked after it (closed by standstill), as stored now and before
+        val drive = List(240) { i -> TripPoint(if (i == 180) 90.0 else 30.0, null) }
+        val parked = trip().copy(points = drive + List(36) { TripPoint(0.0, null) })
+        val shown = TripPlaces.drivenPoints(parked)
+        assertEquals("nothing of the parking: 20 minutes of 5 s points, and the one at the stop", 241, shown.size)
+        assertEquals("the top at three quarters of the chart", 0.75, shown.indexOfFirst { it.speedKmh == 90.0 }.toDouble() / (shown.size - 1), 0.01)
+        assertEquals("a trip without parked minutes is drawn whole", 240, TripPlaces.drivenPoints(trip()).size)
+    }
+
     @Test fun `a place farther than the radius, or no saved places, names nothing`() {
         assertNull(TripPlaces.name(trip(), at(off(home, 400.0), start), null, places).ends)
         assertNull(TripPlaces.name(trip(), at(home, start), null, SavedPlaces()).ends)
