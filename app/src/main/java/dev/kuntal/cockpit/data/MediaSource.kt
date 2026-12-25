@@ -347,9 +347,7 @@ object SessionMapping {
         val len = seconds(s.durationMs).let { if (it > MAX_DURATION_SEC) 0 else it }
         val cur = Track(title, LibraryMapper.clean(s.artist.orEmpty()), LibraryMapper.clean(s.album.orEmpty()), len)
         val useQueue = s.activeQueueIndex in s.queue.indices
-        val queue = if (useQueue) s.queue.mapIndexed { i, (t, sub) ->
-            if (i == s.activeQueueIndex) cur else Track(LibraryMapper.clean(t), LibraryMapper.clean(sub), "", 0)
-        } else listOf(cur)
+        val queue = if (useQueue) rows(s, cur) else listOf(cur)
         // a stream without a length can report anything (some send a wall-clock time): never more than the "unknown" bound
         val pos = seconds(s.positionMs).coerceIn(0, if (cur.durationSec > 0) cur.durationSec else MAX_DURATION_SEC)
         return MediaState(
@@ -360,6 +358,23 @@ object SessionMapping {
             error = s.error?.let { LibraryMapper.clean(it).ifEmpty { "The player stopped on an error" } },
         )
     }
+
+    /**
+     * The queue's rows, cleaned, with [cur] in its place. The position moves every second and the rows do not: the last ones made are
+     * kept and given again while nothing in them changed (cleaning 100 texts a second on the UI thread for one number).
+     */
+    private fun rows(s: SessionSnapshot, cur: Track): List<Track> {
+        last?.let { if (it.at == s.activeQueueIndex && it.cur == cur && it.raw == s.queue) return it.rows }
+        val made = s.queue.mapIndexed { i, (t, sub) ->
+            if (i == s.activeQueueIndex) cur else Track(LibraryMapper.clean(t), LibraryMapper.clean(sub), "", 0)
+        }
+        last = Rows(s.queue, s.activeQueueIndex, cur, made)
+        return made
+    }
+
+    private class Rows(val raw: List<Pair<String, String>>, val at: Int, val cur: Track, val rows: List<Track>)
+    /** Whole and never changed once made, so Meg's thread and the screen's can both read it. */
+    @Volatile private var last: Rows? = null
 
     /**
      * The first row of a [max]-row window over a queue of [size] rows that shows the row [active] with a few played ones above it;

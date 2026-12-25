@@ -33,6 +33,11 @@ import dev.kuntal.cockpit.data.SessionAccess
 import dev.kuntal.cockpit.data.SessionMapping
 import dev.kuntal.cockpit.data.SessionSnapshot
 import dev.kuntal.cockpit.data.toggle
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -43,6 +48,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 /**
  * The grant Android requires before it lists other apps' media sessions; with it, this app also reads the one notification Google
@@ -78,8 +84,12 @@ class MediaListener : NotificationListenerService() {
  * transport controls. Call [run] while the app is alive (it follows the session list) and [onForeground] when the app comes to the front.
  */
 @Suppress("TooManyFunctions")     // one override per MediaSource control; nothing here to split off
-class SessionMediaSource(context: Context) : MediaSource {
-    private val watcher = SessionWatcher(context)
+class SessionMediaSource(
+    context: Context,
+    /** Where a cover is scaled: never the main thread, which draws the map and the gauges meanwhile. */
+    covers: CoroutineDispatcher = Dispatchers.Default,
+) : MediaSource {
+    private val watcher = SessionWatcher(context, covers)
     override val state: StateFlow<MediaState?> = watcher.state
     override val accessNeeded: StateFlow<Boolean> = watcher.accessNeeded
 
@@ -101,13 +111,25 @@ class SessionMediaSource(context: Context) : MediaSource {
     override fun next() { driverTouched = true; watcher.controller?.act { it.skipToNext() } ?: key(KeyEvent.KEYCODE_MEDIA_NEXT) }
     override fun prev() { driverTouched = true; watcher.controller?.act { it.skipToPrevious() } ?: key(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
 
-    override fun playPause() { driverTouched = true; if (watcher.controller == null) key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) else toggle() }
-    override val keyFallback: Boolean get() = watcher.controller == null
+    override fun playPause() {
+        driverTouched = true
+        when {
+            watcher.controller == null -> key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            state.value != null -> toggle()
+            watcher.shownGoing -> pause()               // a player without a title: nothing is shown of it, but it says whether it plays
+            else -> play()
+        }
+    }
+    // With no session, or with one that plays (or is paused) and says no title: Bluetooth audio with no track data, a simple radio. The
+    // screen has nothing to show of it, yet it must be possible to stop. One that is silent and nameless would only swallow a "play".
+    override val keyFallback: Boolean
+        get() = watcher.controller == null || (state.value == null && (watcher.going || watcher.playState == PlaybackState.STATE_PAUSED))
     override val sessionsUnavailable: Boolean get() = !watcher.declared
     // Media audio from a player only: isMusicActive also counts Meg's own voice and the turn prompts, so while she answered a
     // "pause" with no session to see, the pause was claimed done to nobody.
     // Cockpit's own engine sound (media + sonification) is not a player's music either (night M27)
-    override fun soundPlaying(): Boolean = dev.kuntal.cockpit.voice.android.songPlaying(audio)
+    // (the player's own word counts too: Bluetooth audio may be no playing track of this unit's)
+    override fun soundPlaying(): Boolean = watcher.going || dev.kuntal.cockpit.voice.android.songPlaying(audio)
 
     private val audio = context.getSystemService(AudioManager::class.java)
     /** A media key press (down and up), as a headset or steering-wheel button sends it. */
@@ -171,7 +193,7 @@ class SessionMediaSource(context: Context) : MediaSource {
  * no call into the other process. The only timer is the position tick: once a second, computed from the cached playback state, and
  * only while something plays AND someone collects [state] (Home or Media on screen). Main thread only.
  */
-private class SessionWatcher(context: Context) {
+private class SessionWatcher(context: Context, coverMaker: CoroutineDispatcher) {
     private val app = context.applicationContext
     private val manager = app.getSystemService(MediaSessionManager::class.java)
     private val listener = ComponentName(app, MediaListener::class.java)
@@ -186,6 +208,12 @@ private class SessionWatcher(context: Context) {
     @Volatile var controller: MediaController? = null; private set
     @Volatile private var cache = SessionCache()          // written on main only; Meg reads it from her own thread
     val repeat: RepeatMode get() = cache.repeat
+    /** What the player last said ([PlaybackState]); null with no player. */
+    val playState: Int? get() = cache.playback?.state
+    val going: Boolean get() = playState.let { it == PlaybackState.STATE_PLAYING || it in GOING }
+    /** [going], or what was just asked of it and not answered yet. */
+    val shownGoing: Boolean get() = cache.snapshot(SystemClock.elapsedRealtime()).playing
+    private val covers = Covers(coverMaker) { change -> cache = cache.copy(meta = change(cache.meta)); publish() }
     private val holdOver = Runnable { publish() }
 
     private val callback = object : MediaController.Callback() {
@@ -195,7 +223,7 @@ private class SessionWatcher(context: Context) {
             // the new app often starts a moment before this one pauses: its PLAYING was heard while this one still played
             if (!reported && others.anyPlaying()) pick(listed)
         }
-        override fun onMetadataChanged(metadata: MediaMetadata?) { cache = cache.copy(meta = MetaInfo.of(metadata, cache.meta)); publish() }
+        override fun onMetadataChanged(metadata: MediaMetadata?) = covers.take(metadata, cache.meta)
         override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) { cache = cache.withQueue(queue); publish() }
         // this player is gone, others may not be: ask for the list again rather than showing nothing until the next change
         override fun onSessionDestroyed() {
@@ -268,7 +296,7 @@ private class SessionWatcher(context: Context) {
     } catch (_: SecurityException) { release(); false }
 
     private fun release() {
-        main.removeCallbacks(holdOver)
+        main.removeCallbacks(holdOver); covers.stop()
         s.value = null; playing.value = false; shownStart = null      // nothing of a player this source no longer follows stays shown
         manager?.removeOnActiveSessionsChangedListener(sessions)
         controller?.unregisterCallback(callback); controller = null
@@ -292,18 +320,19 @@ private class SessionWatcher(context: Context) {
             ?: list?.firstOrNull { it.sessionToken == controller?.sessionToken }
             ?: list?.firstOrNull { runCatching { it.metadata?.description?.title }.getOrNull() != null }
             ?: list?.firstOrNull()
-        if (best?.sessionToken != controller?.sessionToken) {
+        val other = best?.sessionToken != controller?.sessionToken
+        if (other) {
             controller?.unregisterCallback(callback)
             controller = best
             cache = if (best == null) SessionCache()
             else SessionCache(
-                best.packageName, MetaInfo.of(best.metadata), best.playbackState, app = app.labelOf(best.packageName),
+                best.packageName, null, best.playbackState, app = app.labelOf(best.packageName),
                 thumbs = runCatching { best.ratingType == Rating.RATING_THUMB_UP_DOWN }.getOrDefault(false),
             ).withQueue(best.queue)
             best?.registerCallback(callback, main)
         }
         others.watch(listed.filter { it.sessionToken != controller?.sessionToken })
-        publish()
+        if (other) covers.take(best?.metadata, null) else publish()
     }
 
     private fun publish() {
@@ -343,6 +372,37 @@ private val GOING = setOf(
 )
 
 /**
+ * A player's metadata as it comes: its words are shown at once, its cover when it is made, off the main thread ([maker]): copying,
+ * scaling and reading back a cover inside the callback dropped a frame at every song on a slow unit. [show] changes what is shown, on
+ * the main thread, where all of this is called too.
+ */
+private class Covers(private val maker: CoroutineDispatcher, private val show: ((MetaInfo?) -> MetaInfo?) -> Unit) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var making: Job? = null
+
+    fun stop() { making?.cancel(); making = null }
+
+    /**
+     * [m] in place of [had]. A player sends metadata again and again for one track (YouTube Music: on every like, queue or state
+     * change): the same song with a cover of the same size keeps the one made, or being made, so the screen does not rebuild its image.
+     * Another song never shows the last one's cover, not even for a moment.
+     */
+    fun take(m: MediaMetadata?, had: MetaInfo?) {
+        val sent = m?.let(MetaInfo::coverOf)
+        val info = m?.let(MetaInfo::textOf)?.copy(artSize = sent?.let { it.width to it.height })
+        val same = had?.takeIf { sent != null && it.sameSong(info) }
+        val made = same != null && same.artSize == info?.artSize && (same.art != null || making?.isActive == true)
+        show { info?.copy(art = same?.art) }
+        if (made) return
+        stop()
+        if (sent != null) making = scope.launch {
+            val art = withContext(maker) { MetaInfo.artworkOf(sent) }
+            if (art != null) show { now -> if (now != null && now.sameSong(info) && now.artSize == info?.artSize) now.copy(art = art) else now }
+        }
+    }
+}
+
+/**
  * The metadata fields the screens show, and the cover as small plain pixels ([Artwork]); the player's own bitmap is not kept. Read
  * once per metadata callback (a new track, or the same track with its cover added), never on the position tick.
  */
@@ -353,21 +413,10 @@ private data class MetaInfo(
     /** The metadata's own rating says liked (a thumbs-up USER_RATING). */
     val rated: Boolean = false,
 ) {
-    companion object {
-        /**
-         * [m] as shown. A player sends metadata again and again for one track (YouTube Music: on every like, queue or state
-         * change); when the track and its cover's size are the same as [prev]'s, the cover already made is reused instead of
-         * being scaled again (and the screen does not rebuild its image).
-         */
-        fun of(m: MediaMetadata?, prev: MetaInfo? = null): MetaInfo? = m?.let {
-            val fresh = textOf(it)
-            val sent = coverOf(it)
-            val size = sent?.let { b -> b.width to b.height }
-            val kept = prev?.art?.takeIf { size != null && size == prev.artSize && prev.copy(art = null, artSize = null) == fresh }
-            fresh.copy(art = kept ?: sent?.let(::artworkOf), artSize = size)
-        }
+    fun sameSong(o: MetaInfo?) = o != null && title == o.title && artist == o.artist && album == o.album
 
-        private fun textOf(m: MediaMetadata) = MetaInfo(
+    companion object {
+        fun textOf(m: MediaMetadata) = MetaInfo(
             title = m.text(MediaMetadata.METADATA_KEY_TITLE) ?: m.text(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: m.description.title?.toString(),
             artist = m.text(MediaMetadata.METADATA_KEY_ARTIST) ?: m.text(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
                 ?: m.text(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: m.description.subtitle?.toString(),
@@ -380,7 +429,7 @@ private data class MetaInfo(
         )
         private const val KEY_ADVERTISEMENT = "android.media.metadata.ADVERTISEMENT"
 
-        private fun coverOf(m: MediaMetadata): Bitmap? =
+        fun coverOf(m: MediaMetadata): Bitmap? =
             listOf(MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON)
                 .firstNotNullOfOrNull { k -> runCatching { m.getBitmap(k) }.getOrNull() }
                 ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
@@ -389,7 +438,7 @@ private data class MetaInfo(
         private fun MediaMetadata.text(key: String): String? = getText(key)?.toString()?.takeIf { it.isNotBlank() }
 
         /** The cover the player sent (album art, else the track's art, else its display icon), scaled down; null when unreadable. */
-        private fun artworkOf(sent: Bitmap): Artwork? {
+        fun artworkOf(sent: Bitmap): Artwork? {
             var copy: Bitmap? = null
             var small: Bitmap? = null
             return try {

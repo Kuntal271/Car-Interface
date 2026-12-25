@@ -305,14 +305,14 @@ the music at the top of the scale (12, 20, 28, 30).
   the chip is used. Reading the compat extra binder would fix it and needs the androidx media library.
 - Library rows give no "starting..." state, and a failed play after the library settled is silent.
 - A library row tap that YouTube Music refuses after the library loaded is still silent (a search has its fallback, a row has none).
-- Covers are scaled on the main thread inside the metadata callback (one cover per track change; a frame may drop on a slow unit).
 - A queue tap at the exact moment the track advances can land one row off (the window moves with the track).
 - A cover swapped for another of the same size on the same track keeps the first picture (the reuse check is text and size).
 - Queue row numbers count within the 50-row window, not the player's whole queue.
 - The compact engine slider (44 px) is still under the 56 px floor; the card has no more room without a redesign of the Sound
   screen's bottom row.
 - Covers sent only as a URI (`METADATA_KEY_ART_URI`) are not loaded (it would need a content resolver read off the main thread).
-- Meg now refuses a media command when no player is there; a player whose session has no title can no longer be told to play.
+- Meg now refuses a media command when no player is there; a silent player whose session has no title can no longer be told to play
+  (one that plays or is paused without a title can be paused, skipped and played, from the Controls tab too).
   That is the honest answer (nothing would have happened), but she could open YouTube Music instead.
 
 ## Touched outside my area

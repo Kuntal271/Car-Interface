@@ -14,10 +14,15 @@ import android.os.Looper
 import android.os.Process
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.kuntal.cockpit.data.MegMedia
 import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.toggle
+import dev.kuntal.cockpit.voice.core.MediaOp
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -91,9 +96,10 @@ class SessionMediaSourceControlTest {
 
     @Before fun clean() { ShadowMediaSessionManager.reset(); access(true) }
 
-    private fun TestScope.started(vararg players: Player): SessionMediaSource {
+    /** Covers are made in the callback itself here, unless a test gives the thread they are made on. */
+    private fun TestScope.started(vararg players: Player, covers: CoroutineDispatcher = Dispatchers.Unconfined): SessionMediaSource {
         players.forEach { sessions.addController(it.controller) }
-        val source = SessionMediaSource(ctx)
+        val source = SessionMediaSource(ctx, covers)
         backgroundScope.launch { source.run() }
         runCurrent()
         return source
@@ -261,6 +267,90 @@ class SessionMediaSourceControlTest {
         val first = source.state.value!!.art
         callbackOf(song.controller).onMetadataChanged(meta())
         assertTrue(first != null && first === source.state.value!!.art)
+    }
+
+    private fun meta(title: String, cover: Bitmap?, rated: Boolean = false) = MediaMetadata.Builder()
+        .putString(MediaMetadata.METADATA_KEY_TITLE, title).putString(MediaMetadata.METADATA_KEY_ARTIST, "Artist")
+        .apply { if (cover != null) putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover) }
+        .apply { if (rated) putRating(MediaMetadata.METADATA_KEY_USER_RATING, android.media.Rating.newThumbRating(true)) }.build()
+
+    private fun cover(argb: Long) = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888).apply { eraseColor(argb.toInt()) }
+
+    @Test fun `the title shows at once and the cover when it is made, off the callback`() = runTest {
+        val song = player("Kesariya", 268_000, actions, art = cover(0xFF336699))
+        val source = started(song, covers = StandardTestDispatcher(testScheduler, "covers"))
+        runCurrent(); idleMain()
+        assertNotNull(source.state.value!!.art)
+        callbackOf(song.controller).onMetadataChanged(meta("Raabta", cover(0xFF993366)))
+        assertEquals("Raabta", source.state.value!!.track!!.title)
+        assertNull("never the last song's cover", source.state.value!!.art)
+        runCurrent(); idleMain()
+        assertEquals(0xFF993366.toInt(), source.state.value!!.art!!.argb[0])
+    }
+
+    @Test fun `a cover still being made when the next song comes is never shown`() = runTest {
+        val song = player("Kesariya", 268_000, actions)
+        val source = started(song, covers = StandardTestDispatcher(testScheduler, "covers"))
+        val cb = callbackOf(song.controller)
+        cb.onMetadataChanged(meta("Raabta", cover(0xFF993366)))
+        cb.onMetadataChanged(meta("Tum Hi Ho", null))
+        runCurrent(); idleMain()
+        assertEquals("Tum Hi Ho", source.state.value!!.track!!.title)
+        assertNull(source.state.value!!.art)
+    }
+
+    @Test fun `a like, sent as new metadata, neither blanks the cover nor makes it again`() = runTest {
+        val song = player("Kesariya", 268_000, actions)
+        val source = started(song, covers = StandardTestDispatcher(testScheduler, "covers"))
+        val cb = callbackOf(song.controller)
+        val art = cover(0xFF993366)
+        cb.onMetadataChanged(meta("Raabta", art))
+        cb.onMetadataChanged(meta("Raabta", art, rated = true))          // while the cover is still being made
+        runCurrent(); idleMain()
+        val first = source.state.value!!.art
+        assertNotNull(first); assertTrue(source.state.value!!.liked)
+        cb.onMetadataChanged(meta("Raabta", art))
+        assertTrue("the same picture, at once", first === source.state.value!!.art)
+    }
+
+    private fun idleMain() = shadowOf(Looper.getMainLooper()).idle()
+
+    @Test fun `a player that plays without saying a title can be paused and skipped, by Meg and by the button`() = runTest {
+        val radio = player(null, 0, actions, pkg = "com.vendor.radio")
+        val source = started(radio)
+        assertNull("nothing to show of it", source.state.value)
+        assertTrue("the Controls tab stays", source.keyFallback)
+        assertTrue(MegMedia.media(source, MediaOp.Next)); assertTrue(MegMedia.media(source, MediaOp.Pause))
+        assertEquals(1, radio.sent("next").size); assertEquals(1, radio.sent("pause").size)
+        callbackOf(radio.controller).onPlaybackStateChanged(state(PlaybackState.STATE_PAUSED))
+        source.playPause()
+        assertEquals("paused, so the button plays", 1, radio.sent("play").size)
+        callbackOf(radio.controller).onPlaybackStateChanged(state(PlaybackState.STATE_PLAYING))
+        source.playPause()
+        assertEquals("playing, so the button pauses", 2, radio.sent("pause").size)
+    }
+
+    @Test fun `a silent player without a title is still nobody to say Playing for`() = runTest {
+        val voice = player(null, 0, 0, pkg = "com.voice", state = PlaybackState.STATE_NONE)
+        val source = started(voice)
+        assertFalse(source.keyFallback)
+        assertFalse(MegMedia.media(source, MediaOp.Play))
+        assertTrue(voice.sent("play").isEmpty())
+    }
+
+    @Test fun `the position moving on keeps the queue's rows as they are`() = runTest {
+        val song = player("Track 1", 268_000, actions)
+        val source = started(song)
+        val items = (0 until 40).map { MediaSession.QueueItem(android.media.MediaDescription.Builder().setTitle("Track\n$it").build(), it.toLong()) }
+        callbackOf(song.controller).onQueueChanged(items.toMutableList())
+        callbackOf(song.controller).onPlaybackStateChanged(PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 0, 1f)
+            .setActiveQueueItemId(1).setActions(actions).build())
+        val before = source.state.value!!
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(3))
+        val after = source.current()!!
+        assertTrue("${before.positionSec} -> ${after.positionSec}", after.positionSec > before.positionSec)
+        assertTrue("the very same rows", before.queue === after.queue)
+        assertEquals("Track 2", after.queue[2].title)
     }
 
     @Test fun `the current track outside the player's queue is shown alone and a tap on it starts nothing else`() = runTest {
