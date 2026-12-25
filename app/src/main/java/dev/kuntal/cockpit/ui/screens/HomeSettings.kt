@@ -87,6 +87,7 @@ internal fun HomePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         }
         val up = if (s.carData) 0 else VITALS_H          // no readings to choose in Cockpit Lite: the rest moves up
         Txt("Tap a slot to change what Home shows there.", 18, 22, p.dim, Modifier.at(X, 546 - up))
+        Txt(HOME_WORK_HELP, 18, 22, p.dim, Modifier.at(X, 568 - up), maxLines = 1)          // night review M9
         PillBtn(X, 590 - up, 260, "Original layout", { set { it.copy(home = HomeLayout.defaultFor(it.carData)) } }, ic = Ic.Repeat)
         editing?.let { slot ->
             Chooser(slot, choices(slot.kind, apps, s.carData, people.orEmpty()), current(home, slot), onClose = { editing = null }) { id ->
@@ -177,3 +178,6 @@ private fun Chooser(slot: Slot, options: List<Choice>, current: String, onClose:
         }
     }
 }
+
+/** Where the saved places are, for the owner who never opens the map's search (night review M9). */
+internal const val HOME_WORK_HELP = "Saved Home and Work are one tap away on the Maps screen."
