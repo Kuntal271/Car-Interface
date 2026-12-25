@@ -250,7 +250,7 @@ object LocalGrammar {
         RX_SHOW_YTM.matches(s) || RX_SHOW_YTM_HI.matches(s) ->
             MegCommand.ShowApp(TaskSpecs.YOUTUBE_MUSIC)
         RX_SHOW_YT.matches(s) || RX_SHOW_YT_HI.matches(s) -> MegCommand.ShowApp(TaskSpecs.YOUTUBE)
-        else -> null
+        else -> AppPhrases.known(s)
     }
 
     /** "play X on YouTube", "search YouTube for X", "YouTube pe X lagao": the video app, not YouTube Music. */
@@ -518,10 +518,13 @@ private val RX_SEEK_SKIP = Regex("^skip(?: by)? $SEEK_AMOUNT$")
 private val RX_SEEK_BACK = Regex("^(?:go |jump |skip )?(?:back|backward|backwards|rewind|peeche|piche)(?: by)? $SEEK_AMOUNT$")
 private val RX_SEEK_BACK_AFTER = Regex("^$SEEK_AMOUNT (?:back|backward|backwards|peeche|piche)(?: karo| kar do| jao)?$")
 
+/** Opening an app by its name alone: "YouTube chalao" is the app, "YouTube pe Arijit chalao" a video. */
+private const val OPEN_HI = "(?:kholo|khol do|dikhao|kholiye|chalao|chala do|lagao|laga do|chalu karo|chalu kar do|" +
+    "(?:open|on|start) (?:karo|kar do)|खोलो|चलाओ|लगाओ)"
 private val RX_SHOW_YTM = Regex("^(?:open|show|show me|launch|go to|switch to) (?:the )?(?:youtube music|yt music)(?: app)?$")
-private val RX_SHOW_YTM_HI = Regex("^(?:youtube music|yt music)(?: app)? (?:kholo|khol do|dikhao|kholiye|खोलो)$")
+private val RX_SHOW_YTM_HI = Regex("^(?:youtube music|yt music)(?: app)? $OPEN_HI$")
 private val RX_SHOW_YT = Regex("^(?:open|show|launch|go to|switch to) (?:the )?youtube(?: app)?$")
-private val RX_SHOW_YT_HI = Regex("^youtube(?: app)? (?:kholo|khol do|dikhao|kholiye|खोलो)$")
+private val RX_SHOW_YT_HI = Regex("^youtube(?: app)? $OPEN_HI$")
 /** "play X on YouTube", "search YouTube for X", "YouTube pe X lagao", "X YouTube pe lagao": tried in this order. */
 private val RX_YT = listOf(
     Regex("^(?:play|search|search for|find|show me|show|watch|put on|open) (.+?) on youtube$"),
