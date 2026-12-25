@@ -170,10 +170,13 @@ object MediaReducer {
         return s.copy(index = i, positionSec = 0)
     }
 
+    /** Past this many seconds into a track, previous restarts it. */
+    const val RESTART_SEC = 3
+
     /** Previous: past 3 s into a track it restarts it, as every player does. */
     fun prev(s: MediaState): MediaState {
         if (s.queue.isEmpty()) return s
-        if (s.positionSec > 3) return s.copy(positionSec = 0)
+        if (s.positionSec > RESTART_SEC) return s.copy(positionSec = 0)
         return s.copy(index = (s.index - 1 + s.queue.size) % s.queue.size, positionSec = 0)
     }
 

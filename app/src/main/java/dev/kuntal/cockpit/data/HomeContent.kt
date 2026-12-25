@@ -112,11 +112,3 @@ data class HomeContent(
         )
     }
 }
-
-object Range {
-    /** Provisional: km of range per % of fuel (about 52 L tank at about 8 L/100 km). Replace with the logged average consumption. */
-    const val KM_PER_FUEL_PCT = 6.6
-    private const val FULL_PCT = 100.0
-    /** Null for an unreadable level (NaN, infinite); a level outside 0..100 % is held to it, so the range is never negative. */
-    fun km(fuelPct: Double?): Int? = fuelPct?.takeIf { it.isFinite() }?.let { Math.round(it.coerceIn(0.0, FULL_PCT) * KM_PER_FUEL_PCT).toInt() }
-}

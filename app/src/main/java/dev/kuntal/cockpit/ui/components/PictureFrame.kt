@@ -14,19 +14,22 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.ui.theme.filling
+import dev.kuntal.cockpit.ui.theme.pictureLight
 
 /** One of the driver's own pictures, filling the box (cut evenly at the sides, never stretched) in the look's own frame. */
 @Composable
 fun PictureFrame(picture: ImageBitmap, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val shape = p.skin?.shape
-    if (shape == null) return Canvas(modifier.clip(RoundedCornerShape(Radius.Card.dp))) { filling(picture) }
+    val light = pictureLight()
+    if (shape == null) return Canvas(modifier.clip(RoundedCornerShape(Radius.Card.dp))) { filling(picture, light = light) }
     Box(
         modifier.drawWithCache {
             val frame = with(shape) { card(p.text, p) }
+            val ground = p.s2          // behind a see-through picture
             val page = with(shape) { page() }
             val line = Stroke(5.dp.toPx())
-            onDrawBehind { frame(); clipPath(page) { filling(picture); drawPath(page, p.text, style = line) } }
+            onDrawBehind { frame(); clipPath(page) { drawRect(ground); filling(picture, light = light); drawPath(page, p.text, style = line) } }
         },
     )
 }

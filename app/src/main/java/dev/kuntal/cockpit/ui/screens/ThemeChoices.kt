@@ -18,6 +18,13 @@ data class ThemeChoice(val id: ThemeId, val name: String, val about: String, val
 object ThemeChoices {
     val all: List<ThemeChoice> = Themes.all.map { ThemeChoice(ThemeId(it.id), it.name, it.description, it.palette) }
 
+    /**
+     * The look to draw at a moment (day or [night], on [day]): the driver's theme, the one for after sunset, or the day's new one
+     * ([ThemeSchedule]). Cockpit's screen and Meg's window over other apps both ask here, so they always match.
+     */
+    fun now(s: dev.kuntal.cockpit.data.Settings, night: Boolean, day: java.time.LocalDate): ThemeChoice =
+        resolve(dev.kuntal.cockpit.data.ThemeSchedule.at(s, night, day, all.map { it.id }, OwnLook.ID))
+
     /** The theme for [id], or the first (the default look) when this version does not know it. */
     fun resolve(id: ThemeId): ThemeChoice {
         val t = all.firstOrNull { it.id == id } ?: all.first()

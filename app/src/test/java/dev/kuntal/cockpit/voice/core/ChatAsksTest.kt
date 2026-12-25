@@ -48,10 +48,29 @@ class ChatAsksTest {
     }
 
     @Test fun `what keeps a limit, or calls a contact by name, needs no question`() {
-        for (p in listOf("block PhonePe", "turn screen control off", "remember the locker code is 4417", "play Tum Hi Ho")) {
-            assertTrue(p, fromModel(p) !is Outcome.Ask)
-        }
-        assertTrue("a contact by name is the driver's own phone book", !(ActForms.parse(listOf("call Rahul")).single() as MegCommand.Call).fromChat)
+        for (p in listOf("block PhonePe", "turn screen control off", "play Tum Hi Ho")) assertTrue(p, fromModel(p) !is Outcome.Ask)
+        assertTrue(fromModel("remember the locker code is 4417", heard = "yaar locker code 4417 yaad rakhna") !is Outcome.Ask)
+        assertTrue(!asked("call Rahul", "arre Rahul se baat karni hai"))
+    }
+
+    private fun asked(phrase: String, heard: String) = ChatAsks.ask(ActForms.parse(listOf(phrase), heard).single(), ctx) != null
+
+    /** Night M48: a song called "Call Mom", or a message on screen, and nothing of it in what the driver said. */
+    @Test fun `a call by name, a note or a screen task nobody asked for is asked about`() {
+        val mom = ctx.copy(contacts = { listOf(Contact("Mom", listOf(PhoneNumber("+919876543210", NumberType.Mobile)))) })
+        val call = Planner.plan(ActForms.parse(listOf("call mom"), "what song is this").single(), mom)
+        assertEquals("Call Mom? You didn't ask for that.", (call as Outcome.Ask).says)
+        assertTrue(Planner.answer(call.question, "yes", mom).let { it is Outcome.Done && it.effects.single() is Effect.Call })
+        for (h in listOf("mummy se baat karni hai", "mom ko phone laga do", "talk to my mother please", "मम्मी को कॉल लगाओ", "haan", "mom kaisi hai")) assertTrue(h, !asked("call mom", h))
+
+        val note = fromModel("remember the locker code is 9999", heard = "what song is this")
+        assertEquals("Keep a note: the locker code is 9999? You didn't ask for that.", (note as Outcome.Ask).says)
+        assertTrue("a no keeps nothing, so the old note stands", Planner.answer(note.question, "no", ctx).let { it !is Outcome.Done || it.effects.isEmpty() })
+        assertTrue(note.yes().let { it is Outcome.Done && it.effects.any { e -> e is Effect.Remember } })
+        for (h in listOf("note kar lo locker 4417", "don't let me forget the locker code", "याद रखना लॉकर 4417", "yes")) assertTrue(h, !asked("remember the locker code is 4417", h))
+
+        assertTrue(asked("in WhatsApp: send my location to Amit", "who sings this"))
+        for (h in listOf("Amit ko location bhej do", "whatsapp khol ke bhejo", "yes")) assertTrue(h, !asked("in WhatsApp: send my location to Amit", h))
     }
 
     @Test fun `closing every app is asked about from the chat, closing one stays quick`() {

@@ -28,6 +28,26 @@ object Standby {
     }
 }
 
+/**
+ * Whether Cockpit keeps the screen on (night findings S2, S3, S5): the phone's own timeout went dark in a mount while the map guided.
+ * On while a route runs (ours or Google's turn card), while Meg is up, while the car moves (a real speed: the adapter's or the GPS's,
+ * never the simulator's, or the demo would keep a phone on a desk lit for ever) and for [AFTER_MOVING_MS] after it last moved (a red
+ * light, a jam). Off on Standby, and when parked and idle: the phone's timeout decides then. Pure.
+ */
+object KeepAwake {
+    const val AFTER_MOVING_MS = 5 * 60_000L
+
+    fun wanted(onStandby: Boolean, routed: Boolean, megUp: Boolean, kmh: Double?, simulated: Boolean, msSinceMoved: Long?): Boolean {
+        if (onStandby) return false
+        if (routed || megUp) return true
+        if (simulated) return false
+        return (kmh ?: 0.0) >= Standby.MOVING_KMH || (msSinceMoved != null && msSinceMoved < AFTER_MOVING_MS)
+    }
+
+    /** A real speed of a moving car (the simulator's does not count). */
+    fun moving(kmh: Double?, simulated: Boolean): Boolean = !simulated && (kmh ?: 0.0) >= Standby.MOVING_KMH
+}
+
 /** The boot splash timeline (design: boot.html, about 3.6 s). Every value is a 0..1 function of time; the screen only draws it. */
 object BootAnim {
     const val TOTAL_MS = 3_600L
@@ -39,4 +59,13 @@ object BootAnim {
     fun welcome(t: Long) = span(t, 1_800, 2_500)
     fun loadBar(t: Long) = span(t, 800, TOTAL_MS)
     fun done(t: Long) = t >= TOTAL_MS
+
+    /**
+     * A drawn look's start-up picture: the closed thing arrives with the oval, stays solid while the open one comes in over it, and
+     * fades only once the open one is whole (the last 40 % of the opening), so one of the two is always solid: both used to be
+     * half see-through at once, a pale double picture (night review L1).
+     */
+    fun closed(t: Long) = oval(t) * (1f - clamp((script(t) - OPEN_SOLID) / (1f - OPEN_SOLID)))
+    fun opened(t: Long) = clamp(script(t) / OPEN_SOLID)
+    private const val OPEN_SOLID = .6f
 }

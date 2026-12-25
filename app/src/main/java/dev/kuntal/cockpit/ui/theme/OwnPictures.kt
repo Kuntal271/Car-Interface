@@ -60,7 +60,8 @@ object OwnPictures {
         val whole = File(f.path + ".new")          // written whole, then renamed: a power cut leaves the old picture, never half of a new one
         val kept = try {
             f.parentFile?.mkdirs()
-            whole.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) } && whole.renameTo(f)
+            val how = if (b.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG         // JPEG paints see-through parts black
+            whole.outputStream().use { b.compress(how, QUALITY, it) } && whole.renameTo(f)
         } catch (_: IOException) {
             false
         }

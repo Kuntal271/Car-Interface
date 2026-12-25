@@ -57,6 +57,12 @@ class HinglishScriptTest {
         assertEquals("phir phool", latin("फिर फूल"))
     }
 
+    /** A cloud recogniser writes the themes' names in Hindi letters inside a Hindi sentence (night M26). */
+    @Test fun themeNamesInHindiLettersAreFound() {
+        mapOf("नियॉन रेन थीम लगाओ" to "neon rain", "स्टारलाइट थीम लगाओ" to "starlite", "कोंकण थीम लगाओ" to "konkan", "उकियो थीम लगाओ" to "ukiyo")
+            .forEach { (said, name) -> assertEquals(said, MegCommand.SetTheme(name), LocalGrammar.parse(HinglishScript.forMeg(said))?.command) }
+    }
+
     @Test fun otherTextIsLeftAlone() {
         val s = "Navigate to Indiranagar, please."
         assertSame(s, latin(s))

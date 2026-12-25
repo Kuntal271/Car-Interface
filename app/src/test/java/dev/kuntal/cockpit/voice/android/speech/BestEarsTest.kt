@@ -62,7 +62,8 @@ class BestEarsTest {
     private var micWorks = true
     private val ears = BestEars(phone, CloudEars(scribe, MicBaton::take, { if (micWorks) OpenMic(FakeMic()) else null }, { main.put(it) }), { resting ->
         HearingNow.of(chosen = chosen, key = true, refused = HearingStatus.refused.value, internet = ready, left = left, resting = resting)
-    }, { ready }, { clock })
+    }, { ready }, { clock }, { open -> mic += open })
+    private val mic = mutableListOf<Boolean>()
     private val heard = mutableListOf<String>()
 
     private fun listen(): String {
@@ -199,6 +200,18 @@ class BestEarsTest {
     @Test fun silenceIsReportedAsThePhoneReportsIt() {
         answer = { Transcript("", 0) }
         assertEquals("error ${SpeechRecognizer.ERROR_NO_MATCH}", listen())
+    }
+
+    /** The music goes down while the cloud listens, and comes back however the listen ends. The phone's recogniser sees to its own. */
+    @Test fun theMusicIsDownExactlyWhileTheCloudListens() {
+        fun ends(how: () -> Unit): List<Boolean> { mic.clear(); how(); return mic.dropWhile { !it } }
+        assertEquals("a sentence", listOf(true, false), ends { listen() })
+        answer = { Transcript("", 0) }
+        assertEquals("nothing said", listOf(true, false), ends { listen() })
+        assertEquals("stopped", listOf(true, false), ends { ears.listen({}, {}, {}); ears.stop() })
+        answer = { throw IOException("reset") }
+        assertEquals("handed to the phone", listOf(true, false), ends { listen() })
+        assertEquals("the phone alone", emptyList<Boolean>(), ends { listen() })
     }
 
     /** The wake word's microphone: used by the cloud, and closed before the phone's recogniser opens its own. One owner at a time. */

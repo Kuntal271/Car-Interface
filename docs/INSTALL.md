@@ -52,6 +52,8 @@ while Cockpit is Home, clear the default as above and tell me what happened.
    row, the app drops live updates from 20 Hz to 10 Hz and animates the gauges at 30 fps by itself (`Light`) and returns when it recovers. Write the numbers
    into `docs/PERF.md`: they decide whether Compose is enough or the NDK path is needed.
 3. **Settings > Display / Vehicle:** theme, 24 h clock, units, redline and shift-light settings.
+   Themes has a look by day, one after sunset, or a new one each day. To use a picture of your own: tap **My picture** there, or in a browser or
+   gallery press Share, choose Cockpit and tap **Make it my theme**. The picture stays on the unit.
 4. Everything on the Drive screen is the built-in simulator until you pick a real source (next section).
 
 ## 5. Connect to the car
@@ -74,7 +76,7 @@ Idle-engine and parked checks first; do not fiddle with settings while driving.
 
 | Area | State |
 | --- | --- |
-| UI, Settings, Midnight/Ford themes, units | Built and tested on the emulator |
+| UI, Settings, themes, units | Built and tested on the emulator |
 | ELM327 over TCP, loss and automatic recovery | **Verified** against the ELM327 emulator from the Android emulator |
 | ELM327 over Bluetooth | Built, **not verified** (needs a real adapter and unit) |
 | Frame-time gate on the unit | **Not measured** (emulator timings do not apply) |

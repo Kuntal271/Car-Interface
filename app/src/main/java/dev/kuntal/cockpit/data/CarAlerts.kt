@@ -13,6 +13,8 @@ import kotlin.math.roundToInt
 /** Most urgent first: the order is the order they are said in when several wait. */
 enum class AlertKind(val title: String) {
     EngineHot("Engine hot"),
+    /** A real fault code that means stop the engine (overheating, oil pressure): beside the engine's heat, above all the rest. */
+    FaultStop("Stop the engine"),
     NotCharging("Battery not charging"),
     FuelLow("Fuel low"),
     BatteryLow("Battery low"),
@@ -101,10 +103,14 @@ class CarAlerts(private val seen: SeenCodes = MemorySeenCodes()) {
         val keep = before.filterNot(mine).toSet() + now
         if (keep != before) { known = keep; seen.save(keep) }
         if (fresh.isEmpty()) return null
-        val first = fresh.first()
+        // the most urgent one is named, whatever order the car gave them in: P1299 behind P0456 was never said
+        val first = DtcText.byUrgency(fresh).first()
         val what = "${first.code}: ${lowerFirst(first.title)}"
+        if (prefix.isEmpty() && DtcText.urgency(first.code, first.status) == DtcUrgency.StopNow) {
+            return CarAlert(AlertKind.FaultStop, "Stop when it's safe and switch the engine off. Fault code $what.")
+        }
         val says = if (fresh.size == 1) "The engine computer has a new fault code, $what. Details are on the Diagnostics screen."
-        else "The engine computer has ${fresh.size} new fault codes. The first is $what. Details are on the Diagnostics screen."
+        else "The engine computer has ${fresh.size} new fault codes. The most urgent is $what. Details are on the Diagnostics screen."
         return CarAlert(AlertKind.NewFault, says)
     }
 

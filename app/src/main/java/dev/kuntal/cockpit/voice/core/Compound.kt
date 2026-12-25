@@ -22,15 +22,23 @@ internal object Compound {
      */
     fun destination(text: String, ctx: PlanContext, r: Replies): Outcome {
         // the answer to "Where to?" is a place: "go to the airport" is the route even if an app by that name could be meant
-        val said = LocalGrammar.parse(text)?.command.let { (it as? MegCommand.OpenApp)?.otherwise ?: it }
+        val said = LocalGrammar.parse(text)?.command.let(::meant)
         if (said is MegCommand.Navigate || said is MegCommand.FindNearby || said is MegCommand.AddStop) return Planner.plan(said, ctx)
         val place = LocalGrammar.normalize(text).removePrefix("to ").removePrefix("the ").trim()
-        val words = place.split(' ').count { it.isNotEmpty() }
-        return if (said == null && words in 1..MAX_PLACE_WORDS && place !in NOT_PLACES) Planner.plan(MegCommand.Navigate(place), ctx)
+        // read as "navigate to ...", so a change of mind in it is heard: "airport, no, the railway station"
+        val go = LocalGrammar.parse("navigate to $place")?.command as? MegCommand.Navigate
+        val words = go?.query?.split(' ')?.count { it.isNotEmpty() } ?: 0
+        val clear = said == null && words in 1..MAX_PLACE_WORDS && place !in NOT_PLACES
+        return if (go != null && clear && !THINKING.containsMatchIn(place)) Planner.plan(go, ctx)
         else Outcome.Ask(r.whereTo(), r.hintWhereTo(), Question.Destination)
     }
 
+    /** Asked "Where to?", a guess at a place ("mujhe Hebbal jaana hai") is the answer. */
+    private fun meant(c: MegCommand?): MegCommand? = (c as? MegCommand.OpenApp)?.otherwise ?: (c as? MegCommand.Loose)?.guess ?: c
+
     private const val MAX_PLACE_WORDS = 6
+    /** She is asked to wait, whatever follows: "wait let me think". */
+    private val THINKING = Regex("^(?:wait|ek minute|let me think|sochne do)(?: |$)")
     /** Fillers and doubts that are no place: "umm", "I don't know". */
     private val NOT_PLACES = setOf(
         "um", "umm", "hmm", "uh", "i don t know", "dont know", "pata nahi", "malum nahi", "kahin bhi", "anywhere", "nowhere", "wait",

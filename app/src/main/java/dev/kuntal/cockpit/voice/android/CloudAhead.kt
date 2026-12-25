@@ -16,14 +16,16 @@ class CloudRefusal(val reason: String) : IOException(reason)
 class CloudAhead(val say: CloudSpeech.Say) {
     @Volatile private var failure: String? = null
     private val chunks = LinkedBlockingQueue<ByteArray>()
+    /** False once nobody will play it: the download stops. It is wanted while it waits and while it plays, not only until it starts. */
+    @Volatile var wanted = true
 
-    /** Fetches with [open] until the audio ends or it is no longer [stillWanted]. Blocking: its own thread. */
-    fun fetch(stillWanted: () -> Boolean, open: () -> HttpURLConnection) {
+    /** Fetches with [open] until the audio ends or it is no longer [wanted]. Blocking: its own thread. */
+    fun fetch(open: () -> HttpURLConnection) {
         try {
             val c = open()
             val why = CloudSpeech.refusal(c)
-            if (why == null) c.inputStream.use { copy(it, stillWanted) }
-            end(why)
+            if (why == null) c.inputStream.use(::copy)
+            end(why ?: DROPPED.takeIf { !wanted })                    // half a sentence is never passed off as the whole of it
         } catch (e: IOException) {
             end(e.javaClass.simpleName)
         }
@@ -32,10 +34,10 @@ class CloudAhead(val say: CloudSpeech.Say) {
     /** [why] is set before the end is seen, so [stream] can say why it failed. */
     private fun end(why: String?) { failure = why; chunks.put(if (why == null) END else FAIL) }
 
-    private fun copy(input: InputStream, stillWanted: () -> Boolean) {
+    private fun copy(input: InputStream) {
         val buf = ByteArray(CHUNK)
         var n = input.read(buf)
-        while (n >= 0 && stillWanted()) {
+        while (n >= 0 && wanted) {
             if (n > 0) chunks.put(buf.copyOf(n))
             n = input.read(buf)
         }
@@ -70,6 +72,7 @@ class CloudAhead(val say: CloudSpeech.Say) {
         const val CHUNK = 4_096
         const val BYTE = 0xFF
         const val WAIT_MS = 4_000L
+        const val DROPPED = "dropped"
         val END = ByteArray(0)
         val FAIL = ByteArray(0)
     }

@@ -209,7 +209,7 @@ fun TripsScreen(
         TabPills(40, LIST_TOP, TripFilter.entries, filter, { it.label }, h = 44) { filter = it; sel = 0; armedId = null }
         totals?.let { TotalsStrip(it, u) }
         val listY = if (totals != null) LIST_TOP + TABS_H + STRIP_H else LIST_TOP + TABS_H
-        if (data.demo) DemoMark(110, 86)
+        if (data.demo) DemoMark(130, 86)
 
         // Trip A (real: the OBD trip counters) and Trip B (the recorded trips since the last fill-up in the fuel log)
         TripA(state, u, onNotice)
@@ -331,7 +331,7 @@ private fun Detail(
 
     if (score != null && scoreView) { ScoreCard(score, u); Buttons(armed, onExport, onDelete); return }
     // events
-    val icons = mapOf(TripEventKind.PeakBoost to Ic.Bolt, TripEventKind.TopSpeed to Ic.Gauge, TripEventKind.LongestStop to Ic.Clock)
+    val icons = mapOf(TripEventKind.PeakBoost to Ic.Turbo, TripEventKind.TopSpeed to Ic.Gauge, TripEventKind.LongestStop to Ic.Clock)
     t.events.take(3).forEachIndexed { i, e ->
         val cy = 588.7f + 42.3f * i
         Icon(icons.getValue(e.kind), 24, p.cyan, Modifier.at(542, (cy - 12).toInt()))
