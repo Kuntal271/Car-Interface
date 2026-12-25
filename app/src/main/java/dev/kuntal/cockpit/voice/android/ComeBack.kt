@@ -27,7 +27,7 @@ object ComeBack {
     fun cancel() { run++; openedAt = SystemClock.uptimeMillis() }
 
     /** Something was opened a moment ago: it may not be on the screen yet, though it will be. */
-    val opening: Boolean get() = openedAt?.let { SystemClock.uptimeMillis() - it < OPENING_MS } == true
+    val opening: Boolean get() = openedAt?.let { SystemClock.uptimeMillis() - it in 0 until OPENING_MS } == true
 
     private const val OPENING_MS = 5_000L
 }

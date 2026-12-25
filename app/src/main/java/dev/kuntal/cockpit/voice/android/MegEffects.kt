@@ -155,7 +155,7 @@ class MegEffects(
                 mapsHandedAt = null; cockpit(Effect.OpenScreen("home"), r); Did.Instead(r.navStopped())
             } else Did.Done
         }
-        is Effect.Call -> launcher.ring(ctx, host(), e.number, r)
+        is Effect.Call -> launcher.ring(ctx, host(), e.number, r, mapsGuides)
         is Effect.Message -> handed(launcher.message(e.number, e.body), "Messages", r)
         is WhatsAppChat -> launcher.whatsApp(ctx, e, r)
         is Effect.SetPref, is Effect.SetHome, is Effect.Remind, is Effect.Unremind -> Did.orWhy(prefs.run(e, r))      // team meg

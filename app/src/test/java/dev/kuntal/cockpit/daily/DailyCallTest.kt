@@ -132,6 +132,57 @@ class DailyCallTest : DailyBase() {
         assertEquals(0, opened().cockpit())
     }
 
+    // ---- a call asked for by voice while Google Maps guides in front ------------------------------------------------------------
+
+    /** Google Maps guides, as its notification says, and may be opened. */
+    private fun googleMapsGuides(on: Boolean) {
+        dev.kuntal.cockpit.source.GoogleNavSight.forget()
+        android.provider.Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners",
+            android.content.ComponentName(app, dev.kuntal.cockpit.source.MediaListener::class.java).flattenToString())
+        val pkg = dev.kuntal.cockpit.data.NavGuide.MAPS
+        val main = android.content.ComponentName(pkg, "$pkg.Main")
+        shadowOf(app.packageManager).addActivityIfNotPresent(main)
+        shadowOf(app.packageManager).addIntentFilterForActivity(main, android.content.IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        val n = android.app.Notification.Builder(app, "x").setContentTitle("250 m").setContentText("Turn left onto 100 Feet Road")
+            .setOngoing(true).setCategory(android.app.Notification.CATEGORY_NAVIGATION).build()
+        val sbn = android.service.notification.StatusBarNotification(pkg, pkg, 1, null, 0, 0, 0, n, android.os.Process.myUserHandle(), 0L)
+        if (on) dev.kuntal.cockpit.source.NavWatch.posted(sbn, app) else dev.kuntal.cockpit.source.NavWatch.removed(sbn)
+    }
+    private fun List<Intent>.maps() = count { it.component?.packageName == dev.kuntal.cockpit.data.NavGuide.MAPS }
+
+    private fun calledFromBehind(guided: Boolean): Pair<HomeDriver, List<Intent>> {
+        val d = drive("Home"); d.m.idle(1_100)
+        googleMapsGuides(true); if (!guided) googleMapsGuides(false)
+        d.m.leave(); pass(d, REAL_MS); opened()
+        d.tellMeg("call Aarav Mehta")
+        assertEquals(listOf("919876543210"), rung)
+        assertEquals("nothing moves before the call is up", 0, opened().size)
+        state(TelephonyManager.CALL_STATE_OFFHOOK); pass(d, REAL_MS)
+        return d to opened()
+    }
+
+    @Test fun aCallAskedForOverGoogleMapsPutsTheRouteBackOnce() {
+        try {
+            val (d, after) = calledFromBehind(guided = true)
+            assertEquals("the next turn is on screen again: $after", 1, after.maps())
+            assertEquals("and Cockpit stays behind it", 0, after.cockpit())
+            pass(d, REAL_MS)
+            assertEquals("once: the call screen opened again by hand stays", 0, opened().size)
+        } finally { googleMapsGuides(false); noAccess() }
+    }
+
+    /** Read once more: androidx keeps the last list it read, for every later test. */
+    private fun noAccess() {
+        android.provider.Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", "")
+        androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(app)
+    }
+
+    @Test fun aCallAskedForOverAnotherAppLeavesTheCallScreen() {
+        val (_, after) = calledFromBehind(guided = false)
+        noAccess()
+        assertEquals("$after", 0, after.maps() + after.cockpit())
+    }
+
     private companion object {
         /** The slowest way back: a second until the call is seen, a look, half a second to settle. With room, so "never" means it. */
         const val REAL_MS = 3_000L

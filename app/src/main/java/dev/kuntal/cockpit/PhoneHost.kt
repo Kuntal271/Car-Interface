@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.kuntal.cockpit.data.CallPhase
@@ -108,6 +109,7 @@ internal fun rememberPhoneHost(tasks: TaskLauncher, notice: (String) -> Unit): P
         CallDesk.ask = ask
         onDispose { if (CallDesk.ask === ask) CallDesk.ask = null }
     }
+    LifecycleStartEffect(host) { CallDesk.lookNow(); onStopOrDispose { } }
     LaunchedEffect(host) {
         if (!DebugHooks.snapshot) CallDesk.follow(ctx) { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
     }
