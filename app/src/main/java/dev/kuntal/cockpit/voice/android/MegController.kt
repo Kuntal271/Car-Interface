@@ -345,12 +345,14 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     }
 
     /**
-     * Tap on answer card [index] while she listens for the answer: the same as saying "the first one". The card used to let the
-     * tap through to the layer behind it, which closed Meg instead.
+     * Tap on answer card [index]: the same as saying "the first one". The cards are up while she still reads the question, so a tap
+     * then stops her and answers; the turn moves on first, or the end of her voice would open the mic for an answer already given.
      */
     fun pick(index: Int) {
-        val l = life.state.value as? MegUi.Listening ?: return
-        if (!l.answering || question == null || index !in l.options.indices) return
+        val s = life.state.value
+        val cards = (s as? MegUi.Asking)?.options ?: (s as? MegUi.Listening)?.takeIf { it.answering }?.options ?: return
+        if (question == null || index !in cards.indices) return
+        if (s is MegUi.Asking) { ++life.turn; life.voice.hush() }
         life.speech.stop()
         heard(ORDINALS.getOrElse(index) { "first" })
     }

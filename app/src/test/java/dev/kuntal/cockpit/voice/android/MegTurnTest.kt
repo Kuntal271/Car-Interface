@@ -315,6 +315,18 @@ class MegTurnTest {
         assertFalse(ears.open)
     }
 
+    /** The cards show while she reads the question: a tap then stops her and is the answer, with no mic opened for another one. */
+    @Test fun tappingACardWhileSheStillAsksAnswersAtOnce() {
+        meg.offer("Navigate to the office?", Question.Confirm(MegCommand.Navigate("office"), "Office", "Not now"))
+        assertTrue("still asking: $ui", ui is MegUi.Asking)
+        meg.pick(1)                                          // "Not now"
+        assertFalse("her voice stops", mouth.talking)
+        settle { ui is MegUi.Speaking }
+        mouth.finish(); idle()
+        assertTrue(host.did.isEmpty())
+        assertFalse("no mic for a question already answered", ears.open)
+    }
+
     @Test fun chatFollowUpsStopAfterAFew() {
         brain.answer = { said(BrainTurn(BrainReply(Mood.Playful, "Ha, tell me more."), emptyList())) }
         meg.begin()
