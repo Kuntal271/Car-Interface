@@ -88,7 +88,8 @@ Without adb: Settings > About > *Frame-time overlay* > On puts the same verdict 
 (`WAITING` until frames have been measured, then `PASS` / `FAIL`). The meter ignores the first 2.5 s after launch (cold start).
 
 Gate: total p99 <= 10 ms and zero frames over 16.7 ms. `PerfGovernor` implements the fallback: two consecutive windows with more than
-2 % of frames over 12 ms drop telemetry to the UI from 20 Hz to 10 Hz (`PerfMode.Light`); three clean windows (under 0.5 %) restore it.
+2 % of frames over 12 ms, and at least three such frames, drop telemetry to the UI from 20 Hz to 10 Hz (`PerfMode.Light`); three clean
+windows (under 0.5 %) restore it. A window counts from 40 frames in 5 s, so a Home that draws once a reading and Light mode itself are judged.
 
 What was done for it so far: telemetry values are read in leaf text/draw lambdas, so a 20 Hz sample recomposes only the strings that changed;
 bars and the tach arc are drawn in the draw phase only; the tach's static layer is cached; Home is split into a static render layer and a live
