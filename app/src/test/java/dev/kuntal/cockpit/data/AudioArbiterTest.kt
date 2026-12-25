@@ -216,6 +216,69 @@ class AudioArbiterTest {
         assertEquals("play new turn", log.last())
     }
 
+    /** Music started while a prompt spoke: her next words, a coolant warning, were counted as heard without a sound. */
+    @Test fun `a loss while only a prompt spoke does not cost her next words`() {
+        a.say(part("in 300 m turn left", Voice.Nav))
+        a.other(OtherApp.Lost)
+        a.say(part("stop now, the coolant is hot"))
+        assertEquals("play stop now, the coolant is hot", log.last())
+    }
+
+    @Test fun `a loss in the moment after a prompt or her own reply does not cost her next words`() {
+        listOf(Voice.Nav, Voice.Meg).forEach { v ->
+            val p = part("before", v)
+            a.say(p); a.done(p)
+            assertTrue("the focus is still held", a.holds)
+            a.other(OtherApp.Lost)
+            val next = part("after $v")
+            a.say(next)
+            assertEquals("play after $v", log.last())
+            a.done(next)
+        }
+    }
+
+    /** A voice note takes the sound mid-answer and the driver wakes her again: she waited, silent, for the note to end. */
+    @Test fun `after a pause she was stopped in, the next words ask for the focus afresh`() {
+        a.say(part("answer"))
+        a.other(OtherApp.Pause)
+        a.drop(Voice.Meg)                                  // the wake: her speaker is stopped
+        a.say(part("new answer"))
+        assertEquals("play new answer", log.last())
+        assertEquals(2, focus.requests)
+    }
+
+    @Test fun `woken again while she listened through a pause, the music goes down for the answer again`() {
+        a.listen(true)
+        a.other(OtherApp.Pause)
+        a.drop(Voice.Meg)
+        a.listen(true)
+        assertTrue(a.holds)
+        assertEquals(2, focus.requests)
+        a.listen(false)
+        a.say(part("new answer"))
+        assertEquals("play new answer", log.last())
+    }
+
+    @Test fun `a prompt after a pause and a stop plays, and one that waited through it plays then`() {
+        a.say(part("answer"))
+        a.other(OtherApp.Pause)
+        a.say(part("in 300 m turn left", Voice.Nav))
+        assertEquals("cut answer", log.last())
+        a.drop(Voice.Meg)
+        assertEquals("play in 300 m turn left", log.last())
+        a.say(part("turn left now", Voice.Nav, urgent = true))
+        assertEquals("play turn left now", log.last())
+    }
+
+    @Test fun `muting the prompts in a pause does not make her talk over the other app`() {
+        a.say(part("answer"))
+        a.other(OtherApp.Pause)
+        a.drop(Voice.Nav)
+        assertEquals("cut answer", log.last())
+        a.other(OtherApp.Gain)
+        assertEquals("play answer", log.last())
+    }
+
     @Test fun `stop drops Meg at once and leaves a prompt alone`() {
         a.say(part("answer"))
         a.say(part("in 300 m turn left", Voice.Nav))
