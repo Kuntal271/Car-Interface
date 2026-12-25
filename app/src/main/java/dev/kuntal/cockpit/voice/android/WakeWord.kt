@@ -9,11 +9,11 @@ import dev.kuntal.cockpit.voice.core.WakeCheck
 import dev.kuntal.cockpit.voice.core.WakeContest
 import dev.kuntal.cockpit.voice.core.WakePhrase
 import dev.kuntal.cockpit.voice.core.WakeRetry
+import dev.kuntal.cockpit.voice.core.WakeStatus
 import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
@@ -36,7 +36,7 @@ import kotlinx.coroutines.flow.update
 class WakeWord(
     private val ctx: Context,
     private val onWake: () -> Unit,
-    private val onStatus: (String) -> Unit = {},
+    onStatus: (String) -> Unit = {},
     private val phrases: () -> Set<String> = { if (SettingsStore.get(ctx).flow.value.wakeByVoice) WakePhrase.IDS else emptySet() },
 ) : WakeEar {
     private val fetch = ModelFetch.of(ctx, MODEL_NAME, MARKER, MODEL_URL)
@@ -51,12 +51,11 @@ class WakeWord(
     @Volatile private var loading = false
     private var wanted = false                 // main thread: start() wants the mic, pause()/shutdown() gave it back
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
-    private var failures = 0                   // main thread: failures since the wake word last heard anything
     private val retry = Runnable { if (wanted) start() }
     private val recheck = Runnable { model?.let { if (wanted) listen(it) } }
-    private val _check = MutableStateFlow(WakeCheck())
+    private val state = WakeStatus(onStatus)
     /** For Settings > Meg: status, mic level and the words last heard. Written from the mic thread too (update is atomic). */
-    override val check: StateFlow<WakeCheck> = _check
+    override val check: StateFlow<WakeCheck> = state.check
 
     private val dir get() = File(ctx.filesDir, "vosk/$MODEL_NAME")
     val modelReady: Boolean get() = File(dir, MARKER).exists()
@@ -66,7 +65,7 @@ class WakeWord(
      * Meg > Try again): starts over at once instead of waiting for the next retry.
      */
     override fun start(now: Boolean) {
-        if (now) { failures = 0; fetch.forget(); main.removeCallbacks(retry) }
+        if (now) { state.startOver(); fetch.forget(); main.removeCallbacks(retry) }
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { status("no-mic-permission"); return }
         wanted = true
         model?.let { listen(it); return }
@@ -123,19 +122,16 @@ class WakeWord(
     override fun shutdown() { pause(); model?.close(); model = null; spare.getAndSet(null)?.second?.close() }
 
     /** Any thread. */
-    private fun status(s: String) {
-        onStatus(s)
-        _check.update { it.copy(status = s, level = if (s == "listening") it.level else 0) }
-    }
+    private fun status(s: String) = state.set(s)
 
     private fun listen(m: Model) {
         if (mic != null) return
         val g = generation
         val ids = phrases()
         val enabled = WakePhrase.options(ids)
-        _check.update { it.copy(phrases = enabled.map { o -> o.label }) }
+        state.check.update { it.copy(phrases = enabled.map { o -> o.label }) }
         if (enabled.isEmpty()) {
-            if (_check.value.status != NO_PHRASES) status(NO_PHRASES)
+            if (state.check.value.status != NO_PHRASES) status(NO_PHRASES)
             main.removeCallbacks(recheck); main.postDelayed(recheck, RECHECK_MS); return
         }
         val grammar = WakePhrase.grammar(enabled)
@@ -159,14 +155,14 @@ class WakeWord(
                     MicBaton.drop()
                 }
             },
-            onHealthy = { main.post { if (g == generation) failures = 0 } },
-            onError = { status -> main.post { if (g == generation) { onStatus(status); drop(); retryLater() } } },
+            onHealthy = { main.post { if (g == generation) state.heard() } },
+            onError = { why -> main.post { if (g == generation) { state.micFailed(why); drop(); retryLater() } } },
             onExit = { r -> giveBack(m, r) },
-            check = _check,
+            check = state.check,
         )
         mic = loop
         loop.start()
-        status("listening")
+        state.opened()
     }
 
     /**
@@ -192,7 +188,7 @@ class WakeWord(
     private fun retryLater() {
         if (!wanted) return
         main.removeCallbacks(retry)
-        main.postDelayed(retry, WakeRetry.delayMs(failures++))
+        main.postDelayed(retry, state.retryMs())
     }
 
     companion object {

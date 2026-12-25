@@ -31,7 +31,10 @@ object ContactsReader {
     fun read(ctx: Context): List<Contact> {
         if (!granted(ctx)) return emptyList()
         val v = synchronized(lock) { cached?.let { return it }; watch(ctx); version }
-        return load(ctx).also { fresh -> synchronized(lock) { if (version == v) cached = fresh } }
+        val book = load(ctx)
+        // A read that failed or broke off is used this once, not kept: "no such contact" would stand until the contacts next change.
+        if (book.whole) synchronized(lock) { if (version == v) cached = book.contacts }
+        return book.contacts
     }
 
     /**
@@ -51,13 +54,18 @@ object ContactsReader {
         watching = true
     }
 
-    private fun load(ctx: Context): List<Contact> {
+    /** What one read gave; [whole] false when the provider did not answer, or not to the end. */
+    private class Book(val contacts: List<Contact>, val whole: Boolean)
+
+    private fun load(ctx: Context): Book {
         val byId = LinkedHashMap<Long, Pair<String, MutableList<PhoneNumber>>>()
         val starred = mutableSetOf<Long>()
-        runCatching {
+        val whole = runCatching {
             val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER, Phone.TYPE, Phone.CONTACT_ID, Phone.STARRED)
             ctx.contentResolver.query(Phone.CONTENT_URI, columns, null, null, Phone.DISPLAY_NAME)?.use { c ->
+                var rows = 0
                 while (c.moveToNext()) {
+                    rows++
                     val name = c.getString(0)?.trim().orEmpty()
                     val number = c.getString(1)?.trim().orEmpty()
                     if (name.isEmpty() || number.none(Char::isDigit)) continue          // "N/A", "-": nothing to dial
@@ -71,9 +79,10 @@ object ContactsReader {
                     val list = byId.getOrPut(c.getLong(COL_ID)) { name to mutableListOf() }.second
                     if (list.none { it.number.filter(Char::isDigit) == number.filter(Char::isDigit) }) list += PhoneNumber(number, type)
                 }
-            }
-        }
-        return byId.map { (id, entry) -> Contact(entry.first, entry.second, id, id in starred) }
+                rows == c.count                    // a provider gone half-way ends the rows early, without an error
+            } == true
+        }.getOrDefault(false)
+        return Book(byId.map { (id, entry) -> Contact(entry.first, entry.second, id, id in starred) }, whole)
     }
 
     private const val COL_ID = 3
