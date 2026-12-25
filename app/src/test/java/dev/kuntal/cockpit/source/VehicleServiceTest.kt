@@ -134,17 +134,41 @@ class VehicleServiceTest {
         shadow.grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
         SettingsStore.get(app).update { it.copy(carData = false, source = SourceKind.Gps) }
         openTrip(dev.kuntal.cockpit.data.Settings.GPS_KEY)
-        // no core of an earlier test: closing that one stops the service too
-        CockpitCore::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         core = CockpitCore.get(app)
         var up: Intent? = null
         waitFor("held for the open trip") { up = up ?: started(); up != null }
         assertEquals(HubHold.Gps.name, up!!.getStringExtra("hold"))
-        assertFalse("the restarted service was not stopped first", stopped())
         core!!.front(true); idle(100)
         assertEquals("taken again from the screen", HubHold.Gps.name, started()?.getStringExtra("hold"))
         core!!.front(false); idle(100)
         assertNull(started())
+    }
+
+    /** What the hold was before the last process's open trip is read is not known: the service Android restarted is not stopped for it. */
+    @Test fun aServiceJustRestartedIsNotStoppedBeforeTheOpenTripIsRead() {
+        shadow.grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        SettingsStore.get(app).update { it.copy(carData = false, source = SourceKind.Gps) }
+        openTrip(dev.kuntal.cockpit.data.Settings.GPS_KEY)
+        val disk = SlowDisk()
+        core = CockpitCore::class.java.getDeclaredConstructor(Application::class.java, kotlinx.coroutines.CoroutineDispatcher::class.java)
+            .apply { isAccessible = true }.newInstance(app, disk)
+        idle(1_000)
+        assertFalse("stopped before the trip was read", stopped())
+        disk.answer()
+        var up: Intent? = null
+        waitFor("held for the open trip") { up = up ?: started(); up != null }
+        assertEquals(HubHold.Gps.name, up!!.getStringExtra("hold"))
+        assertFalse(stopped())
+    }
+
+    /** Runs nothing until [answer]. */
+    private class SlowDisk : kotlinx.coroutines.CoroutineDispatcher() {
+        private val waiting = mutableListOf<Pair<kotlin.coroutines.CoroutineContext, Runnable>>()
+        private var ready = false
+        @Synchronized override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+            if (ready) kotlinx.coroutines.Dispatchers.IO.dispatch(context, block) else waiting += context to block
+        }
+        @Synchronized fun answer() { ready = true; waiting.forEach { (c, b) -> dispatch(c, b) } }
     }
 
     /** The fix asked for at a trip's start or stop, refused for want of permission, was remembered and kept the GPS on later. */
