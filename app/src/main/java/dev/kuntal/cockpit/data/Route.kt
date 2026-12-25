@@ -11,7 +11,7 @@ data class Destination(val name: String, val detail: String, val at: LatLon)
 enum class Turn { Straight, SlightLeft, Left, SharpLeft, SlightRight, Right, SharpRight, UTurn, Roundabout, Arrive, Depart }
 
 /** One manoeuvre of a route: where it is ([pointIndex] into the route's points), which arrow, and what to say. */
-data class Step(val pointIndex: Int, val turn: Turn, val instruction: String, val exit: Int? = null)
+data class Step(val pointIndex: Int, val turn: Turn, val instruction: String, val exit: Int? = null, val road: String = "")
 
 /**
  * A driving route from the open router: its line, its manoeuvres in order (the first is the departure, the last the arrival), and

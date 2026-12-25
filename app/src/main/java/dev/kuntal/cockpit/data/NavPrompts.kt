@@ -18,6 +18,9 @@ class NavPrompts {
     /** The time left that is said, from the router's seconds: the navigator's [ArrivalTime] at the time now (NavVoice sets it). */
     var arrival: (Double) -> Double = { it }
 
+    /** Whether to speak in Hinglish now ([NavHinglish]): the driver's language and a Hindi voice on the unit (NavVoice decides). */
+    var hinglish: () -> Boolean = { false }
+
     private enum class Band { None, Far, Near, Now }
 
     private var route: Route? = null
@@ -38,7 +41,7 @@ class NavPrompts {
         lastWasNow = false
         return when (state) {
             is NavState.Guiding -> guiding(state, speedMps, miles)
-            is NavState.Arrived -> if (arrived) null else { forget(); arrived = true; ARRIVED }
+            is NavState.Arrived -> if (arrived) null else { forget(); arrived = true; if (hinglish()) NavHinglish.ARRIVED else ARRIVED }
             else -> { forget(); null }
         }
     }
@@ -50,7 +53,7 @@ class NavPrompts {
         val opening = when {
             s.route === route -> null
             route == null -> start(s)
-            else -> NEW_ROUTE                     // a reroute came back: the old route's bands mean nothing now
+            else -> if (hinglish()) NavHinglish.NEW_ROUTE else NEW_ROUTE     // a reroute came back: the old route's bands mean nothing now
         }
         if (s.route !== route) { route = s.route; stepAt = -1; said = Band.None }
         val p = s.progress
@@ -64,11 +67,13 @@ class NavPrompts {
         val lost = s.offline && p != null && p.offM > RouteProgress.OFF_ROUTE_M
         val say = lost && !toldSignal
         if (s.offline) toldSignal = toldSignal || lost else toldSignal = false     // back on the network: may be said again later
-        return NEEDS_SIGNAL.takeIf { say }
+        return (if (hinglish()) NavHinglish.NEEDS_SIGNAL else NEEDS_SIGNAL).takeIf { say }
     }
 
     private fun start(s: NavState.Guiding): String {
-        val left = spokenDuration(arrival(s.progress?.leftS ?: s.route.durationS))
+        val secs = arrival(s.progress?.leftS ?: s.route.durationS)
+        if (hinglish()) return NavHinglish.start(s.route.to.name, NavHinglish.duration(secs))
+        val left = spokenDuration(secs)
         return "Starting route to ${s.route.to.name.trim()}" + if (left.isEmpty()) "" else ", $left"
     }
 
@@ -80,8 +85,14 @@ class NavPrompts {
         if (band <= said) return null
         said = band
         lastWasNow = band == Band.Now
-        val what = if (band == Band.Now) say(r, step) else "In ${spokenDistance(p.toNextM, miles)}, ${lowerFirst(say(r, step))}"
-        return what + then(r, step)?.let { ", then ${lowerFirst(say(r, it))}" }.orEmpty()
+        val h = hinglish()
+        val line = say(r, step)
+        val what = when {
+            band == Band.Now -> line
+            h -> NavHinglish.inDistance(NavHinglish.distance(p.toNextM, miles), line)
+            else -> "In ${spokenDistance(p.toNextM, miles)}, ${lowerFirst(line)}"
+        }
+        return what + then(r, step)?.let { if (h) NavHinglish.then(say(r, it)) else ", then ${lowerFirst(say(r, it))}" }.orEmpty()
     }
 
     /** The band the car is in, [d] metres before [step], at [speedMps]. */
@@ -115,6 +126,7 @@ class NavPrompts {
 
     /** The instruction as a sentence of its own. An arrival says where the destination is, not "You have arrived" too early. */
     private fun say(r: Route, s: Step): String {
+        if (hinglish()) return NavHinglish.say(s, r.stops.firstOrNull { it.pointIndex == s.pointIndex }?.let { r.arrivalName(s) })
         if (s.turn != Turn.Arrive) return s.instruction
         // a stop on the way is named: "HP Petrol is ahead", never the destination 2 km early (drive finding 51)
         if (r.stops.any { it.pointIndex == s.pointIndex }) return "${r.arrivalName(s)} is ahead"

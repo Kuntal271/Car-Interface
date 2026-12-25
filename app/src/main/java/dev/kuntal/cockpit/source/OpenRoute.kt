@@ -185,7 +185,7 @@ class OpenRoute(private val pause: (Long) -> Unit = Thread::sleep, private val g
             val nameOnly = type == "new name" && (mod == null || mod == "straight") && !Manoeuvres.structure(road)
             if (!at.valid || nameOnly) return null
             val exit = m.optInt("exit", 0).takeIf { it > 0 }
-            return Step(nearestIndex(points, at, from), Manoeuvres.turnOf(type, mod), Manoeuvres.instruction(type, mod, road, exit), exit)
+            return Step(nearestIndex(points, at, from), Manoeuvres.turnOf(type, mod), Manoeuvres.instruction(type, mod, road, exit), exit, road.trim())
         }
 
         /**
