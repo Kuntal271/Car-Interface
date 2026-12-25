@@ -371,12 +371,14 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     }
 
     /**
-     * Tap on answer card [index] while she listens for the answer: the same as saying "the first one". The card used to let the
-     * tap through to the layer behind it, which closed Meg instead.
+     * Tap on answer card [index]: the same as saying "the first one". The cards are up while she still reads the question, so a tap
+     * then stops her and answers; the turn moves on first, or the end of her voice would open the mic for an answer already given.
      */
     fun pick(index: Int) {
-        val l = life.state.value as? MegUi.Listening ?: return
-        if (!l.answering || question == null || index !in l.options.indices) return
+        val s = life.state.value
+        val cards = (s as? MegUi.Asking)?.options ?: (s as? MegUi.Listening)?.takeIf { it.answering }?.options ?: return
+        if (question == null || index !in cards.indices) return
+        if (s is MegUi.Asking) { ++life.turn; life.voice.hush() }
         life.speech.stop()
         heard(ORDINALS.getOrElse(index) { "first" })
     }
@@ -411,12 +413,12 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         } else {
             val spoken = LocalGrammar.detectLang(text)              // once: it normalises the whole text
             val canChat = chat && life.brain.hasKey
-            val parsed = LocalGrammar.parse(text, spoken)?.let { MusicSearch.onMedia(it, text, host?.onMedia == true) }
-                .takeUnless { forChat(it?.command, text, answeringChat, canChat) }
+            val read = LocalGrammar.parse(text, spoken)?.let { MusicSearch.onMedia(it, text, host?.onMedia == true) }
+            val parsed = read.takeUnless { forChat(it?.command, text, answeringChat, canChat) }
             // A wake by voice that led to talk she cannot act on (or chat about) was most likely not for her: she closes silently.
             // Not a command: the brain answers (and acts, through the same grammar). With chat off she says only quick commands work.
             if (!ReplyGate.replies(byVoice, answering = answeringChat, text, parsed?.command, canChat)) { life.close(); return }
-            if (parsed == null) { if (chat) chats.talk(text, spoken) else chats.quick(text, spoken); return }
+            if (parsed == null) { if (chat) chats.talk(text, spoken, read?.command.takeUnless { answeringChat }) else chats.quick(text, spoken); return }
             // Cancel closes; "read the screen" and a screen task are screen control's (MegScreen).
             if (parsed.command == MegCommand.Cancel || screen.takes(parsed.command, text, parsed.lang, null)) {
                 if (parsed.command == MegCommand.Cancel) life.close()

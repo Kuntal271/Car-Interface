@@ -175,6 +175,17 @@ class ShellChatTest {
         assertTrue(host.did.isEmpty())
     }
 
+    @Test fun usedUpCreditIsSaidAsItIsAndTheCarStillAnswers() {
+        brain.answer = { BrainAnswer.NoCredit }
+        say("tell me a long story about dragons")
+        assertTrue(last, "credit is used up" in last && "rebuilt" !in last)
+        for (a in listOf(BrainAnswer.NoCredit, BrainAnswer.KeyRefused)) {
+            brain.answer = { a }
+            say("do i have enough petrol to reach pune")
+            assertTrue("$a: $last", "km" in last && "credit" !in last && "key" !in last)
+        }
+    }
+
     @Test fun aSlowAnswerOvertakenByABargeInNeverActsLate() {
         brain.gate = CountDownLatch(1)
         replies("Opening settings.", "open settings")

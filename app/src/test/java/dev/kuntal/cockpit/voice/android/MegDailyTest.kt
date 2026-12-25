@@ -805,6 +805,7 @@ class MegDailyTest {
      * asks one short question and acts only on a yes. A whole plain command acts either way.
      */
     @Test fun aGuessGoesToTheChatOnlineAndIsAskedOffline() {
+        brain.answer = { chatted += it; BrainAnswer.Said(BrainTurn(BrainReply(Mood.Warm, "Majestic is busy at this hour."), emptyList()), emptyList()) }
         say("mujhe majestic pahunchna hai"); over()
         assertEquals("online: the chat reads the whole sentence", listOf("mujhe majestic pahunchna hai"), chatted)
         assertTrue("nothing routed by the grammar", h.map!!.did.isEmpty())
@@ -819,6 +820,18 @@ class MegDailyTest {
         net = true
         say("navigate to hebbal"); over()
         assertEquals("a plain command acts as always", "route hebbal", h.map!!.did.last())
+    }
+
+    /** Online, but the chat does not answer (a weak signal, no credit, an empty reply): the guess is not lost, she asks as she does offline. */
+    @Test fun aGuessIsStillAskedAboutWhenTheChatDoesNotAnswer() {
+        for (a in listOf(BrainAnswer.Unreachable, BrainAnswer.KeyRefused, BrainAnswer.NoCredit, BrainAnswer.Empty)) {
+            h.map!!.did.clear()
+            brain.answer = { a }
+            assertEquals("$a", "Majestic chalein?", say("mujhe majestic pahunchna hai")); done()
+            assertTrue("$a: nothing before the yes", h.map!!.did.isEmpty())
+            answer("yes"); over()
+            assertEquals("$a", "route majestic", h.map!!.did.last())
+        }
     }
 
     /** The chat may take talk about someone for a request: a change of the route then waits for a yes, whoever is sure. */

@@ -68,8 +68,9 @@ is written to fail until the pinned policy in the test is changed with it.
 
 * **`MainActivity` is exported** (it must be: it is the Home activity). Its dev hooks are gated at one entry point (`DevLaunch.parse`).
 * **`PictureShareActivity` is exported** so that a browser or gallery can share a picture into Cockpit. It takes one image through a `content:`
-  link only (never a file path or a web address), reads it as a picture no larger than Cockpit shows, saves nothing until the driver taps a
-  choice, and passes no text or command on.
+  link only (never a file path, a web address or a link to Cockpit itself), saves nothing until the driver taps a choice, then keeps the
+  picture that was shown, and passes no text or command on. The sending app is taken for hostile (`PictureReader`): 30 s and 40 MB at most,
+  at most three reads at once, nothing over 64 megapixels, and whatever it throws or sends broken is "not a picture", not a crash of Home.
 * **`QUERY_ALL_PACKAGES` removed** in favour of a `<queries>` entry for launcher activities: the Apps grid lists the same apps,
   without being able to enumerate every package on the unit.
 * **What the app is now (updated 2026-12-23, guard).** This section described the first build, with no service and no network

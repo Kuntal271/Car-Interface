@@ -86,7 +86,7 @@ class StreamBenchTest {
             if (!firstAt.isDone) Thread { firstAt.complete(firstAudio(part.text, part.mood)) }.start()
         }
         val status = runCatching {
-            BrainWire.postStream(key, BrainWire.body(MegHarness.messages(facts, emptyList(), ask), stream = true), CONNECT, READ, {}, read::data)
+            BrainWire.postStream(key, BrainWire.body(MegHarness.messages(facts, emptyList(), ask), stream = true), CONNECT, READ, {}, onData = read::data).status
         }.getOrDefault(-1)
         if (status != HttpURLConnection.HTTP_OK || !read.finished) return Quad(null, false, "", "stream failed $status")
         val raw = read.hold.written

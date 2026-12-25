@@ -3,6 +3,7 @@ package dev.kuntal.cockpit
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Parcelable
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import dev.kuntal.cockpit.data.ThemeId
@@ -19,10 +20,14 @@ import dev.kuntal.cockpit.ui.theme.PictureSlot
 class PictureShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        @Suppress("DEPRECATION") val from = intent.takeIf { it.action == Intent.ACTION_SEND }?.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        val from = intent.takeIf { it.action == Intent.ACTION_SEND }?.let(::link)
         if (from == null || from.scheme != "content") return finish()
         setContent { DesignCanvas { SharedPicture(from, ::used, ::finish) } }
     }
+
+    /** What was sent, if it is a link: another app can put anything there, and opening a broken extra throws. */
+    @Suppress("DEPRECATION")
+    private fun link(i: Intent): Uri? = runCatching { i.getParcelableExtra<Parcelable>(Intent.EXTRA_STREAM) as? Uri }.getOrNull()
 
     private fun used(slot: PictureSlot) {
         if (slot == PictureSlot.Screen) SettingsStore.get(applicationContext).update { it.copy(theme = ThemeId(OwnLook.ID)) }
