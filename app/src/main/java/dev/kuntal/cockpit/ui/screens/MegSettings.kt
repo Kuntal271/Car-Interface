@@ -100,7 +100,7 @@ private fun VoiceRow(s: Settings, set: ((Settings) -> Settings) -> Unit, hooks: 
             hooks?.voice?.invoke(v)
         }
     }
-    Txt(status.line(), 18, 22, if (status.warn) p.warn else p.dim, Modifier.at(X, VOICE_Y + 72).width(708.dp), maxLines = 1)
+    Txt(status.line(), 18, 22, if (status.warn) p.warn else p.dim, Modifier.at(X, VOICE_Y + 66).width(708.dp), maxLines = 1)
     Box(Modifier.at(X, VOICE_Y + VOICE_H - 1).size(708.dp, 1.dp).background(p.hairSoft))
 }
 
@@ -245,7 +245,7 @@ private const val X = 412
 private const val WAKE_Y = 142
 private const val WAKE_H = 104
 private const val VOICE_Y = WAKE_Y + WAKE_H
-private const val VOICE_H = 108                 // the chips, and under them the voice she really speaks with
+private const val VOICE_H = 96                 // the chips, and under them the voice she really speaks with
 private const val HEARING_Y = VOICE_Y + VOICE_H
 private val ROWS_Y = HEARING_Y + if (Built.HEARING) 72 else 0
 private val MORE_Y = ROWS_Y + 72 * 4 + 6       // under the four switches; the buttons a little lower to still fit the card

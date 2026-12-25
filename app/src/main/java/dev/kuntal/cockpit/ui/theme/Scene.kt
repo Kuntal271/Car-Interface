@@ -87,19 +87,27 @@ internal fun DrawScope.shades(layout: SceneLayout, c: Color) {
     }
 }
 
-/** On a display wider than Home ([canvas] px): [img] goes on at both sides as its own mirror image, darker towards the edge. */
+/** How much of a scene's own edge (a part of its width) is drawn out to fill a side: little enough that nothing in it is seen twice. */
+private const val EDGE = .055f
+
+/**
+ * On a display wider than Home ([canvas] px): the scene goes on at both sides, its outermost strip turned over and drawn out to the
+ * screen's edge like wet paint, darker on the way. A plain mirror image showed a second inn beside the inn on the S24.
+ */
 internal fun DrawScope.wings(scene: HomeScene, canvas: Float, ground: Color) {
     val img = scene.back ?: return
     val side = (size.width - canvas) / 2
     if (side < 1f) return
     for (left in listOf(true, false)) {
         val seam = if (left) side else size.width - side
-        withTransform({ clipRect(if (left) 0f else seam, 0f, if (left) seam else size.width, size.height); scale(-1f, 1f, Offset(seam, 0f)) }) {
-            translate(side) { inset(0f, 0f, size.width - canvas, 0f) { filling(img); shades(scene.layout, ground) } }
+        withTransform({ clipRect(if (left) 0f else seam, 0f, if (left) seam else size.width, size.height); scale(-max(1f, side / (canvas * EDGE)), 1f, Offset(seam, 0f)) }) {
+            translate(side) { inset(0f, 0f, size.width - canvas, 0f) {
+                filling(img); scene.fore?.let { filling(it) }; shades(scene.layout, ground)
+            } }
         }
         val edge = if (left) 0f else size.width
         drawRect(
-            Brush.horizontalGradient(listOf(ground.copy(alpha = .1f), ground.copy(alpha = .9f)), startX = seam, endX = edge),
+            Brush.horizontalGradient(listOf(Color.Transparent, ground.copy(alpha = .6f), ground.copy(alpha = .95f)), startX = seam, endX = edge),
             Offset(minOf(seam, edge), 0f), Size(side, size.height),
         )
     }
