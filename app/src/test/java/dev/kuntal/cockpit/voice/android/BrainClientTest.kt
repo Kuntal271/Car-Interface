@@ -2,6 +2,7 @@ package dev.kuntal.cockpit.voice.android
 
 import dev.kuntal.cockpit.voice.core.BrainAnswer
 import dev.kuntal.cockpit.voice.core.BrainFacts
+import dev.kuntal.cockpit.voice.core.CloudCredit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,6 +83,21 @@ class BrainClientTest {
         next = { Answer(breaks = SocketTimeoutException("silent")) }
         assertEquals(BrainAnswer.Unreachable, ask())
         assertEquals(1, tries)
+    }
+
+    @Test fun anEmptyAccountIsNotABrokenKey() {
+        val limit = """{"error":{"message":"Key limit exceeded (total limit)","code":403}}"""
+        for ((status, body, said) in listOf(
+            Triple(402, "", BrainAnswer.NoCredit), Triple(403, limit, BrainAnswer.NoCredit),
+            Triple(403, "forbidden", BrainAnswer.KeyRefused), Triple(401, "no such key", BrainAnswer.KeyRefused),
+        )) {
+            CloudCredit.back()
+            next = { Answer(status = status, text = body) }
+            assertEquals("$status $body", said, ask())
+            assertEquals("her voice hears of it too", said == BrainAnswer.NoCredit, CloudCredit.resting(clock, CloudCredit.VOICE_REST_MS))
+        }
+        assertEquals("never asked twice", 4, tries)
+        CloudCredit.back()
     }
 
     @Test fun aTurnCutOffByTheDriverLeavesNoRest() {

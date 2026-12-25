@@ -11,6 +11,13 @@ object CloudAnswer {
 
     fun reason(status: Int, body: String): String =
         if (status == PAYMENT_REQUIRED || (status == FORBIDDEN && "limit" in body.lowercase())) NO_CREDIT else "http $status"
+
+    /** What she says when her chat is turned down for [NO_CREDIT]. */
+    fun chatOut(lang: Lang): String = if (lang == Lang.En) {
+        "My chat's OpenRouter credit is used up. Quick commands still work."
+    } else {
+        "Mere chat ka OpenRouter credit khatam ho gaya hai. Quick commands chal rahe hain."
+    }
 }
 
 /**

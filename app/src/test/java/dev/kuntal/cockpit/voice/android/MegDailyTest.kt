@@ -740,7 +740,7 @@ class MegDailyTest {
 
     /** Online, but the chat does not answer (a weak signal, no credit, an empty reply): the guess is not lost, she asks as she does offline. */
     @Test fun aGuessIsStillAskedAboutWhenTheChatDoesNotAnswer() {
-        for (a in listOf(BrainAnswer.Unreachable, BrainAnswer.KeyRefused, BrainAnswer.Empty)) {
+        for (a in listOf(BrainAnswer.Unreachable, BrainAnswer.KeyRefused, BrainAnswer.NoCredit, BrainAnswer.Empty)) {
             h.map!!.did.clear()
             brain.answer = { a }
             assertEquals("$a", "Majestic chalein?", say("mujhe majestic pahunchna hai")); done()

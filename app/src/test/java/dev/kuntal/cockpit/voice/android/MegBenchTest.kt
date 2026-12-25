@@ -112,7 +112,7 @@ class MegBenchTest {
         val read = BrainStreamRead { if (first == null) first = (System.nanoTime() - t0) / NANOS_PER_MS }
         val body = BenchModel.wire(BrainWire.body(messages, act = true, stream = true))
         val status = runCatching {
-            BrainWire.postStream(key, body, BrainClient.CONNECT_MS, BENCH_READ_MS, {}) { p -> tally.usage(p); read.data(p) }
+            BrainWire.postStream(key, body, BrainClient.CONNECT_MS, BENCH_READ_MS, {}) { p -> tally.usage(p); read.data(p) }.status
         }.getOrDefault(-1)
         val ms = (System.nanoTime() - t0) / NANOS_PER_MS
         return Streamed(if (status == HTTP_OK && read.finished) read.answer() else null, ms, first)

@@ -10,8 +10,9 @@ import dev.kuntal.cockpit.voice.core.BrainAnswer
 import dev.kuntal.cockpit.voice.core.BrainFacts
 import dev.kuntal.cockpit.voice.core.BrainMessage
 import dev.kuntal.cockpit.voice.core.BrainReply
-import dev.kuntal.cockpit.voice.core.BrainTurn
 import dev.kuntal.cockpit.voice.core.ChatTurn
+import dev.kuntal.cockpit.voice.core.CloudAnswer
+import dev.kuntal.cockpit.voice.core.CloudCredit
 import dev.kuntal.cockpit.voice.core.MegBrain
 import dev.kuntal.cockpit.voice.core.MegClaims
 import dev.kuntal.cockpit.voice.core.MegHarness
@@ -60,30 +61,33 @@ class BrainClient(
         val sent = MegHarness.messages(facts, past.at(nowMs), said)
         val g = cancels
         val read = BrainStreamRead(early)
-        val status = try {
+        val r = try {
             BrainWire.postStream(k, BrainWire.body(sent, stream = true), CONNECT_MS, READ_MS, { inFlight = it }, url, read::data)
         } catch (_: IOException) {
-            NO_ANSWER
+            null
         }
-        if (g == cancels) restUntil = if (status == NO_ANSWER) now() + REST_MS else Long.MIN_VALUE
-        val turn = whole(status, read)
+        if (g == cancels) restUntil = if (r == null) now() + REST_MS else Long.MIN_VALUE
+        val turn = if (r?.status == HttpURLConnection.HTTP_OK) read.whole() else null
         return when {
-            status in REFUSED -> BrainAnswer.KeyRefused
+            r?.status in REFUSED -> refused(r)
             turn != null -> BrainAnswer.Said(turn, sent, read.hold.spoken)
-            g != cancels || read.spoke || status == NO_ANSWER -> BrainAnswer.Unreachable
+            g != cancels || read.spoke || r == null -> BrainAnswer.Unreachable
             else -> answer(call(k, BrainWire.body(sent), READ_MS), sent)            // nothing said yet: once more, whole
         }
     }
 
-    /** The streamed answer, when it came to its end; else null. */
-    private fun whole(status: Int, read: BrainStreamRead): BrainTurn? =
-        if (status == HttpURLConnection.HTTP_OK && read.finished && !read.failed) read.answer() else null
+    /** Turned down: an empty account, which her voice and hearing are told of too, or the key itself. */
+    private fun refused(r: BrainWire.Reply?): BrainAnswer {
+        if (r == null || CloudAnswer.reason(r.status, r.error) != CloudAnswer.NO_CREDIT) return BrainAnswer.KeyRefused
+        CloudCredit.out(now())
+        return BrainAnswer.NoCredit
+    }
 
     /** No network, or the last request got no answer a moment ago. */
     private fun resting() = !online() || now() < restUntil
 
     private fun answer(r: BrainWire.Reply?, sent: List<BrainMessage>): BrainAnswer {
-        if (r?.status in REFUSED) return BrainAnswer.KeyRefused
+        if (r?.status in REFUSED) return refused(r)
         val body = r?.body ?: return BrainAnswer.Unreachable
         val turn = runCatching { BrainWire.parse(body) }.getOrNull()
         return if (turn == null) BrainAnswer.Empty else BrainAnswer.Said(turn, sent)
@@ -136,9 +140,7 @@ class BrainClient(
         const val REPORT_READ_MS = 3_000
         /** After a request with no answer at all, new ones are not even tried for this long: each would cost the same silence. */
         const val REST_MS = 30_000L
-        /** Not a status: it could not connect, or nothing came back in time. */
-        private const val NO_ANSWER = -1
-        /** Unauthorised, out of credit, forbidden: the key, not the network. */
+        /** Unauthorised, out of credit, forbidden: the account, not the network ([refused]). */
         private val REFUSED = setOf(401, 402, 403)
 
         /** Whether the unit has a network that reaches the internet; true when it cannot tell. */

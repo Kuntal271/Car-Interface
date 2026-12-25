@@ -4,6 +4,7 @@ import dev.kuntal.cockpit.voice.core.ActForms
 import dev.kuntal.cockpit.voice.core.BrainAnswer
 import dev.kuntal.cockpit.voice.core.BrainFacts
 import dev.kuntal.cockpit.voice.core.BrainReply
+import dev.kuntal.cockpit.voice.core.CloudAnswer
 import dev.kuntal.cockpit.voice.core.Lang
 import dev.kuntal.cockpit.voice.core.Memory
 import dev.kuntal.cockpit.voice.core.MegBrain
@@ -89,6 +90,7 @@ class MegChat(private val brain: Brain, private val turn: Turn, private val fact
             BrainAnswer.Unreachable -> if (spoke) turn.finish(text, MegBrain.lostLine(lang), lang, Mood.Sorry, keep = false)
             else without(text, lang, guess, MegBrain.offline(lang))
             BrainAnswer.KeyRefused -> without(text, lang, guess, MegBrain.keyRefused(lang))
+            BrainAnswer.NoCredit -> without(text, lang, guess, CloudAnswer.chatOut(lang))
             BrainAnswer.Empty -> without(text, lang, guess, Replies(lang).notSure(), mood = null)
             is BrainAnswer.Said -> answered(a, text, lang)
         }

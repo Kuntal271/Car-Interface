@@ -67,8 +67,10 @@ sealed interface BrainAnswer {
     ) : BrainAnswer
     /** No network, too slow, or the service failed. */
     data object Unreachable : BrainAnswer
-    /** OpenRouter turned the key down (revoked, out of credit). */
+    /** OpenRouter turned the key down (revoked). */
     data object KeyRefused : BrainAnswer
+    /** The OpenRouter account has no credit left, or the key reached its spending limit: it works again once there is some. */
+    data object NoCredit : BrainAnswer
     /** It answered with nothing she can say or do. */
     data object Empty : BrainAnswer
 }

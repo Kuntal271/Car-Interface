@@ -55,6 +55,9 @@ class BrainStreamRead(private val early: (BrainReply) -> Unit) {
         f.optString("arguments").takeUnless { f.isNull("arguments") }?.let { slot.second.append(it) }
     }
 
+    /** [answer] when the stream came to its proper end; else null. */
+    fun whole(): BrainTurn? = if (finished && !failed) answer() else null
+
     /** The answer, put together; null when it holds neither words nor commands. [spoken]: what was said early. */
     fun answer(): BrainTurn? {
         val ended = hold.end()

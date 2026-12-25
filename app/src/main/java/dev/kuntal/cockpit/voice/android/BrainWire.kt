@@ -2,6 +2,7 @@ package dev.kuntal.cockpit.voice.android
 
 import dev.kuntal.cockpit.voice.core.BrainMessage
 import dev.kuntal.cockpit.voice.core.BrainTurn
+import dev.kuntal.cockpit.voice.core.CloudAnswer
 import dev.kuntal.cockpit.voice.core.MegBrain
 import dev.kuntal.cockpit.voice.core.MegHarness
 import dev.kuntal.cockpit.voice.core.SseLines
@@ -66,8 +67,13 @@ object BrainWire {
         return out
     }
 
-    /** What came back from one POST: the body on HTTP 200, else the status (401 and 403 mean the key was refused). */
-    data class Reply(val status: Int, val body: String?)
+    /** What came back from one POST: the body on HTTP 200, else the status and the start of what the service says went wrong. */
+    data class Reply(val status: Int, val body: String?, val error: String = "")
+
+    /** The start of [c]'s error body: an empty account and a key at its limit can share a status with a refused key. */
+    private fun error(c: HttpURLConnection): String = runCatching {
+        c.errorStream?.reader()?.use { r -> CharArray(CloudAnswer.BODY_CHARS).let { String(it, 0, maxOf(r.read(it), 0)) } }
+    }.getOrNull().orEmpty()
 
     /**
      * POSTs [body] with [key]. Blocking. [opened] gets the connection before it is used, so a newer turn can cut it off
@@ -87,7 +93,8 @@ object BrainWire {
         return try {
             c.outputStream.use { it.write(body.toByteArray()) }
             val code = c.responseCode
-            Reply(code, if (code == HttpURLConnection.HTTP_OK) c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) } else null)
+            if (code != HttpURLConnection.HTTP_OK) Reply(code, null, error(c))
+            else Reply(code, c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) })
         } finally {
             opened(null)
             c.disconnect()
@@ -96,14 +103,14 @@ object BrainWire {
 
     /**
      * [post] for a streamed answer (`"stream": true`): the response's server-sent events go to [onData] one payload at a time as
-     * they arrive ([SseLines]). Returns the HTTP status; on 200 the stream has been read to its end, or to where it broke off. Throws when
+     * they arrive ([SseLines]). Returns the HTTP status (and no body); on 200 the stream has been read to its end, or to where it broke off. Throws when
      * nothing came back, or the answer began and then went silent for [readMs]. Blocking; [opened] as for [post].
      */
     @Throws(IOException::class)
     fun postStream(
         key: String, body: String, connectMs: Int, readMs: Int, opened: (HttpURLConnection?) -> Unit, url: URL = URL(URL_CHAT),
         onData: (String) -> Unit,
-    ): Int {
+    ): Reply {
         val c = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = connectMs; readTimeout = readMs
@@ -117,8 +124,7 @@ object BrainWire {
         return try {
             c.outputStream.use { it.write(body.toByteArray()) }
             val code = c.responseCode
-            if (code == HttpURLConnection.HTTP_OK) events(c, onData)
-            code
+            if (code != HttpURLConnection.HTTP_OK) Reply(code, null, error(c)) else { events(c, onData); Reply(code, null) }
         } finally {
             opened(null)
             c.disconnect()
