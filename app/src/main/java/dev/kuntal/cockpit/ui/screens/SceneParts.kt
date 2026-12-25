@@ -188,9 +188,10 @@ internal fun SceneTile(h: SceneHome, t: HomeTile, spot: Spot) {
     val said = h.content.tile(t, demo)
     // name and value on one line when both fit, about so many px a letter
     val need = TILE_PAD + HomeParts.tileLabel(t).length * NAME_CH + said.value.length * VALUE_CH + (said.unit?.length ?: 0) * UNIT_CH
-    val short = said.value != Fmt.DASH && need <= spot.w
+    val short = said.value != Fmt.DASH && need <= spot.w && !said.usual      // the usual trip names its place: always in words
     val ink = when { said.warn -> p.warn; short -> p.text; else -> p.dim }
-    Box(Modifier.at(spot.x, spot.y).size(spot.w.dp, spot.h.dp).key(fill = p.s2.copy(alpha = .93f)).tap { h.does.tile(t, demo) }) {
+    val tapped = Modifier.tileTap(t, h.content, h.does.act) { h.does.tile(t, demo) }
+    Box(Modifier.at(spot.x, spot.y).size(spot.w.dp, spot.h.dp).key(fill = p.s2.copy(alpha = .93f)).then(tapped)) {
         val mid = spot.h / 2
         LabelIcon(HomeParts.tileIcon(t), 26, p.sky, Modifier.at(18, mid - 13))
         if (short) {
@@ -202,7 +203,11 @@ internal fun SceneTile(h: SceneHome, t: HomeTile, spot: Spot) {
         } else {
             // words, not a figure: they stand under the name
             Txt(HomeParts.tileLabel(t), 23, 27, p.text, Modifier.at(62, mid - 27), weight = FontWeight.SemiBold)
-            val words = if (said.value == Fmt.DASH) said.title else listOfNotNull(said.value, said.unit).joinToString(" ")
+            val words = when {
+                said.usual -> dev.kuntal.cockpit.data.UsualTile.words(said)          // "Work, 34 min": one line, cut with "…" if long
+                said.value == Fmt.DASH -> said.title
+                else -> listOfNotNull(said.value, said.unit).joinToString(" ")
+            }
             Txt(words, 19, 23, ink, Modifier.at(62, mid + 1).width((spot.w - 76).dp))
         }
     }
