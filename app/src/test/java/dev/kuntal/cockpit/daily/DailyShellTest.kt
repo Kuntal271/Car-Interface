@@ -317,8 +317,9 @@ class DailyShellTest {
             r.dock(0)
             assertTrue(r.onHome)
             val home = colours(r)
+            val on = "${Meg.get(app).ui.value}; ${r.texts()}"             // a caption or a card over the corner is not a colour
             // the dock is see-through over the screen, so only the lit tile and the background are compared across screens
-            assertEquals("$name: Home wears the colours Settings did (lit tile, background)", look[0] to look[2], home[0] to home[2])
+            assertEquals("$name: Home wears the colours Settings did (lit tile, background); on screen: $on", look[0] to look[2], home[0] to home[2])
             // survives a restart of the process
             r.m.processDeath()
             assertEquals("$name: after a restart", home, colours(r))

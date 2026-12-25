@@ -107,7 +107,7 @@ open class DriveWeekFiveTest : DriveWeekRig() {
         d.tapAt(CROSS_X, (chip.y0 + chip.y1) / 2f)
         assertTrue("$stops", d.waitReal(3_000) { stops.isEmpty() })
         d.settle(500)
-        assertFalse(d.has(pump.name))
+        assertFalse("${Meg.get(app).ui.value}; ${d.texts()}", d.has(pump.name))
         assertTrue(maps.nav.state.value is NavState.Guiding)
     }
 
