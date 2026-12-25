@@ -59,6 +59,8 @@ class FuelOdometerScreenTest {
     private val plus = 814f + 64 + 14 + 170 + 14 + 32 to 512f + 28
     private val save = 748f to 744f
 
+    private var savedLitres = mutableListOf<Double>()
+
     private fun form(startOdoKm: Int, saved: MutableList<Int?>, stores: Boolean = true): View {
         ComposeMain.unstick()
         ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
@@ -68,7 +70,7 @@ class FuelOdometerScreenTest {
         c.get().setContent {
             DesignCanvas {
                 FuelPanel(fills, FuelStats.of(fills, emptyList(), now, zone), now, zone, demo = false,
-                    onSave = { _, _, odo -> saved += odo; stores }, onDeleteLatest = {}, startOdoKm = startOdoKm)
+                    onSave = { l, _, odo -> savedLitres += l; saved += odo; stores }, onDeleteLatest = {}, startOdoKm = startOdoKm)
             }
         }
         idle()
@@ -114,5 +116,14 @@ class FuelOdometerScreenTest {
         assertTrue("the odometer is still there: ${texts(root)}", "53,000" in texts(root))
         tapAt(root, save.first, save.second)
         assertEquals("Save is not greyed out", listOf<Int?>(53_000, 53_000), asked)
+    }
+
+    /** Night review C7: bought by rupees. Paid leads, the litres follow at the last price ("about"), and the fill is saved so. */
+    @Test fun `paid by rupees, the litres follow at the last price`() {
+        val root = form(53_000, mutableListOf())
+        tapAt(root, 814f + 32, 452f + 28)                                       // Paid's minus: 3,200 to 3,150
+        assertTrue(texts(root).toString(), "Litres, about" in texts(root) && "29.5" in texts(root))
+        tapAt(root, save.first, save.second)
+        assertEquals(listOf(29.5), savedLitres)
     }
 }

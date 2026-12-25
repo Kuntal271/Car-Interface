@@ -221,7 +221,7 @@ fun TripsScreen(
             FuelPanel(fills, fuel, nowMs, zone, data.demo, startOdoKm = odoKm().takeIf { !data.demo }, onSave = { l, rs, odo ->
                 val now = System.currentTimeMillis()
                 if (WallClock.plausible(now)) {
-                    data.fuel.add(FuelFill(now, now, l.toDouble(), rs.takeIf { it > 0 }, odo))
+                    data.fuel.add(FuelFill(now, now, l, rs.takeIf { it > 0 }, odo))
                     fuelVersion++
                     onNotice(loggedNotice(l, rs))
                     true
