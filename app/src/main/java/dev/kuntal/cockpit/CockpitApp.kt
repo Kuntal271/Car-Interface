@@ -137,6 +137,7 @@ import dev.kuntal.cockpit.ui.shell.rememberQuickControls
 import dev.kuntal.cockpit.ui.shell.rememberSystemVolume
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.DesignCanvas
+import dev.kuntal.cockpit.ui.theme.ready
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 import dev.kuntal.cockpit.ui.theme.OwnLook
@@ -542,7 +543,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val palette = remember(settings.theme, settings.themePlan, today, nightColours, ownColours) {
         ThemeChoices.now(settings, nightColours, today).palette.let { if (nightColours) it.night() else it }
     }
-    DesignCanvas(palette, open = screen == Dest.Home || screen == Dest.Standby, bar = screen != Dest.Boot) {
+    DesignCanvas(ready(palette), open = screen == Dest.Home || screen == Dest.Standby, bar = screen != Dest.Boot) {
         CompositionLocalProvider(LocalSettings provides settings) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); touch[0] = SystemClock.elapsedRealtime() } }

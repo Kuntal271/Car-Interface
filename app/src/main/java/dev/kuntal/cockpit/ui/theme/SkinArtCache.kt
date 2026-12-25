@@ -31,7 +31,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -49,7 +51,7 @@ internal object SkinArtCache {
         kept[id] ?: BitmapFactory.decodeResource(ctx.resources, id)?.asImageBitmap()?.also { kept[id] = it }
 
     /** A look was put on: the drawings of the one before are let go. A head unit has little memory, and one look's take about 40 MB. */
-    fun entered(skin: Skin?) { if (skin !== worn) { worn = skin; kept.clear() } }
+    fun entered(skin: Skin?) { if (skin !== worn) { worn = skin; kept.keys.retainAll(skin?.first.orEmpty().toSet()) } }
     @Volatile private var worn: Skin? = null
 
     /** [id] at half its size, for the page of all looks; only the last few are kept. */
@@ -67,6 +69,25 @@ internal object SkinArtCache {
         }
     }
 }
+
+/**
+ * [palette], once its first drawings are decoded. A pick showed the new colours at once and the pictures one by one after them. The wait
+ * ends after [READY_MS] whatever is still missing: a slow disk never keeps a look from being put on.
+ */
+@Composable
+internal fun ready(palette: Palette, io: CoroutineDispatcher = Dispatchers.IO): Palette {
+    val ctx = LocalContext.current.applicationContext
+    var shown by remember { mutableStateOf(palette) }
+    val at = shown.skin === palette.skin
+    LaunchedEffect(palette) {
+        val need = palette.skin?.takeIf { it !== shown.skin }?.first.orEmpty()
+        withTimeoutOrNull(READY_MS) { withContext(io) { for (id in need) { ensureActive(); SkinArtCache.load(ctx, id) } } }
+        shown = palette
+    }
+    return if (at) palette else shown               // only a change of drawings waits: day, night and dimming never do
+}
+
+private const val READY_MS = 600L
 
 /** One of the look's drawings, fitted whole into the box. [alpha] is read while drawing. Decorative: nothing is announced for it. */
 @Composable

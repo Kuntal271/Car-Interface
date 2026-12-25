@@ -252,7 +252,7 @@ class MegScreenTurnTest {
     @Test fun cockpitsOwnScreenAndSettingsAreInHerFacts() {
         host.front = true
         brain.answer = { BrainAnswer.Said(BrainTurn(BrainReply(Mood.Warm, "Midnight."), emptyList()), emptyList()) }
-        meg.inject("which theme is on")
+        meg.inject("what do you make of my dashboard tonight")       // "which theme is on" she now answers herself
         settle("her answer") { mouth.said.isNotEmpty() }
         val facts = brain.facts!!
         assertTrue(facts.cockpit, facts.cockpit.contains("Drive screen"))

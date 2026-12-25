@@ -27,7 +27,8 @@ internal val KonkanPalette = Palette(
     warn = Color(0xFF96124F), onWarn = Color(0xFFFFF3E0),
     hair = Color(0x38 shl 24 or 0x14202B), hairSoft = Color(0x1D shl 24 or 0x14202B),
     fordMark = false,
-    skin = Skin("Konkan", PrintShape, font = CockpitFonts.Righteous, wide = true, icons = R.raw.kk_icons, art = KonkanArt, night = { KonkanNight }),
+    skin = Skin("Konkan", PrintShape, font = CockpitFonts.Righteous, wide = true, icons = R.raw.kk_icons, art = KonkanArt,
+        night = { KonkanNight }),
 )
 
 private val KonkanArt get() = SkinArt(

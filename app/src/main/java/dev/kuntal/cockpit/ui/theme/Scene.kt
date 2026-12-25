@@ -34,13 +34,14 @@ enum class SceneLayout {
     Vista,
 }
 
-/** A look's own full-screen picture for Home: the world and, on a layer that comes a little forward when Home opens, who stands before it. */
+/** A look's own full-screen picture for Home: the world and, on a layer that comes a little forward when Home opens, who stands before it.
+ *  [dark]: painted for the hours after dark, so it is not dimmed again. */
 @Immutable
-class SceneArt(val layout: SceneLayout, @DrawableRes val back: Int, @DrawableRes val fore: Int? = null)
+class SceneArt(val layout: SceneLayout, @DrawableRes val back: Int, @DrawableRes val fore: Int? = null, val dark: Boolean = false)
 
 /** What fills Home: the look's scene, or the driver's own picture; null for the plain Home of cards. */
 @Immutable
-class HomeScene(val layout: SceneLayout, val back: ImageBitmap?, val fore: ImageBitmap?)
+class HomeScene(val layout: SceneLayout, val back: ImageBitmap?, val fore: ImageBitmap?, val dark: Boolean = false)
 
 /** Home's "things to set up" line, moved to where this layout has room for it. */
 internal fun HomeScene?.setupLine(): Modifier = when (this?.layout) {
@@ -64,7 +65,7 @@ fun homeScene(): HomeScene? {
     val own by OwnLook.scene.collectAsState()
     if (skin === OwnLook.skin) return own.also { ownPicture(PictureSlot.Screen) }          // the first look at it reads the file
     val art = skin?.scene ?: return null
-    return HomeScene(art.layout, rememberDrawing(art.back), art.fore?.let { rememberDrawing(it) })
+    return HomeScene(art.layout, rememberDrawing(art.back), art.fore?.let { rememberDrawing(it) }, art.dark)
 }
 
 /** Under the status bar and the dock always, then wherever this layout puts its words. */

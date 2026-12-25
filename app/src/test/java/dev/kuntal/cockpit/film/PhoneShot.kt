@@ -64,13 +64,17 @@ class PhoneShot {
     /** Home with a song on: the design's own sample content, on the head unit's 1280 x 800. */
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun playing() {
+        assumeTrue(System.getProperty("phoneShot").orEmpty().isNotEmpty())
+        for (look in (System.getProperty("phoneShotTheme") ?: ThemeId.DEFAULT.id).split(",")) playing(look)
+    }
+
+    private fun playing(look: String) {
         val dir = System.getProperty("phoneShot").orEmpty()
-        assumeTrue(dir.isNotEmpty())
         dev.kuntal.cockpit.testing.ComposeMain.unstick()
         val c = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java).setup()
         val car = androidx.compose.runtime.mutableStateOf(dev.kuntal.cockpit.data.VehicleUiState())
         c.get().setContent {
-            dev.kuntal.cockpit.ui.theme.DesignCanvas(ThemeChoices.resolve(ThemeId(System.getProperty("phoneShotTheme") ?: ThemeId.DEFAULT.id)).palette) {
+            dev.kuntal.cockpit.ui.theme.DesignCanvas(ThemeChoices.resolve(ThemeId(look)).palette) {
                 dev.kuntal.cockpit.ui.screens.HomeScreen(car, dev.kuntal.cockpit.data.HomeContent.DEMO, {})
             }
         }
@@ -79,7 +83,7 @@ class PhoneShot {
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(b))
         File(dir).mkdirs()
-        File(dir, "Playing.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(dir, "Playing@$look.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         c.pause().stop().destroy()
     }
 

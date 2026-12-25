@@ -47,7 +47,7 @@ fun ScenePicture(scene: HomeScene, modifier: Modifier = Modifier, between: @Comp
             scene.fore?.let { filling(it) }
         }
         Canvas(Modifier.fillMaxSize()) {
-            if (after) drawRect(ground.copy(alpha = DUSK))
+            if (after && !scene.dark) drawRect(ground.copy(alpha = DUSK))
             shades(scene.layout, ground)
         }
     }

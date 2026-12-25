@@ -58,7 +58,7 @@ private val ROUND_THE_FOOT = listOf(884 to 78, 962 to 78, 1040 to 108, 926 to 88
 private fun HaloHome(h: SceneHome) = Box(Modifier.fillMaxSize()) {
     val readings = rememberReadings(h)
     StaticLayer {
-        h.home.tiles.forEachIndexed { i, t -> SceneTile(h, t, Spot(890, 84 + i * 80, 256, 68)) }
+        h.home.tiles.forEachIndexed { i, t -> SceneTile(h, t, Spot(900, 84 + i * 80, 246, 68)) }
         SceneMusic(h, 24, 556, 300)
         Links(h.home.links, h.does.act, h.does.pair, ROUND_THE_FOOT)
     }
@@ -66,8 +66,8 @@ private fun HaloHome(h: SceneHome) = Box(Modifier.fillMaxSize()) {
         SceneSpeed(h, 24, 232, 170, unitBelow = true)
         SceneTrip(h, 28, 318)
         SceneProgress(h, 24, 660, 300)
-        SceneReading(h, readings[0], 890, 336, 256)
-        for (i in 1..2) SceneReading(h, readings[i], 890, 366 + i * 58, 256)
+        SceneReading(h, readings[0], 900, 336, 246)
+        for (i in 1..2) SceneReading(h, readings[i], 900, 366 + i * 58, 246)
     }
 }
 

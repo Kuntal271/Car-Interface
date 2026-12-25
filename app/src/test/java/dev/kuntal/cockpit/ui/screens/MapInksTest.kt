@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.screens
 
+import dev.kuntal.cockpit.ui.theme.MapLand
 import dev.kuntal.cockpit.ui.theme.Themes
 import dev.kuntal.cockpit.ui.theme.contrast
 import dev.kuntal.cockpit.ui.theme.night
@@ -15,7 +16,7 @@ class MapInksTest {
     @Test fun everyLookDayAndNightReadsOnItsMap() = looks.forEach { (name, p, night) ->
         val light = !MapInks.darkMap(p, night)
         val ink = MapInks.of(p, light)
-        val land = if (light) MapInks.LIGHT_LAND else MapInks.DARK_LAND
+        val land = if (light) MapLand.LIGHT else MapLand.DARK
         assertTrue("$name: route on the map ${contrast(ink.route, land)}:1", contrast(ink.route, land) >= MapInks.ROUTE - .01f)
         assertTrue("$name: route is a colour, not a grey (${MapInks.saturation(ink.route)})", MapInks.saturation(ink.route) >= .35f)
         assertTrue("$name: the car and the destination stand apart from the route", contrast(ink.car, ink.route) >= MapInks.APART - .01f)

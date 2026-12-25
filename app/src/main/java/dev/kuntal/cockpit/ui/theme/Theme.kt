@@ -402,6 +402,12 @@ object CockpitFonts {
 }
 
 /** Design space: every screen is laid out on a 1280 x 800 grid where 1 dp = 1 design px, then scaled to fit the real display. */
+/** The light map's land (OpenFreeMap Liberty) and the dark map's, as near as the tiles are: what a route's colour must stand out from. */
+object MapLand {
+    val LIGHT = Color(0xFFF8F4F0)
+    val DARK = Color(0xFF111111)
+}
+
 const val DESIGN_W = 1280
 const val DESIGN_H = 800
 

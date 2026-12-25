@@ -17,11 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import dev.kuntal.cockpit.ui.theme.Radius
 import dev.kuntal.cockpit.data.Artwork
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.delay
@@ -470,8 +466,7 @@ internal fun HomeCover(art: Artwork?, modifier: Modifier) {
             runCatching { android.graphics.Bitmap.createBitmap(a.argb, a.width, a.height, android.graphics.Bitmap.Config.ARGB_8888) }.getOrNull()
         }?.asImageBitmap()
     }
-    if (image == null) AlbumArt(modifier)
-    else Image(image, contentDescription = null, modifier.clip(RoundedCornerShape(Radius.Card.dp)), contentScale = ContentScale.Crop)
+    if (image == null) AlbumArt(modifier) else PictureFrame(image, modifier)
 }
 
 /** Cockpit Lite's header: a greeting for the time of day, looked at once a minute (India's hour starts at :30 UTC). */
@@ -530,6 +525,8 @@ private fun PlayingCard(m: NowPlaying, openMedia: () -> Unit, onPrev: () -> Unit
     val fits = rememberFit()
     Box(Modifier.fillMaxSize()) {
         HomeCover(m.art, Modifier.at(24, 132).size(310.dp))
+        // the look's own creature listens along on the cover's corner: a picture only, Meg herself stays in the bar
+        p.skin?.art?.companion?.let { Drawing(it.idle, Modifier.at(238, 346).size(92.dp)) }
         Txt(m.source, 21, 25, p.dim, Modifier.at(TEXT_X, 156).width(210.dp))
         // it opens the Media screen, so it says so ("Queue" promised a queue view that does not exist)
         Box(Modifier.at(610, 156).size(70.dp, 25.dp).minHit().tap(openMedia), contentAlignment = Alignment.Center) {
