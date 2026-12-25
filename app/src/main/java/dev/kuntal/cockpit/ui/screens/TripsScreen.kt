@@ -335,7 +335,8 @@ private fun Detail(
             Modifier.at(924, 100).height(32.dp).width(196.dp).key(border = p.hair),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
-            Txt(if (t.demo) "Demo trip" else "Recorded by Cockpit", 18, 22, p.dim, weight = FontWeight.SemiBold)
+            val hop = t.habits != null && !DriveScore.scored(t)
+            Txt(if (t.demo) "Demo trip" else if (hop) "Too short to score" else "Recorded by Cockpit", 18, 22, p.dim, weight = FontWeight.SemiBold)
         }
     } else ScorePill(score, scoreView) { scoreView = !scoreView }
     val unitDist = if (u == SpeedUnit.KMH) "km" else "mi"
