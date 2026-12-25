@@ -429,6 +429,6 @@ object TripRejoin {
         val drovenOn = gap in 0..GAP_MS && next.topKmh > MIN_TOP_KMH
         if (!drovenOn || prev.ends?.to != null || prev.id == next.id) return next
         trips.delete(next.id)                         // its few-minute checkpoint line, if one was written
-        return TripJoin.join(prev, next)
+        return TripJoin.join(prev, next, stood = true)
     }
 }

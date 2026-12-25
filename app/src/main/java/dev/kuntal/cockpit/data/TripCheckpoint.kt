@@ -2,6 +2,7 @@ package dev.kuntal.cockpit.data
 
 import java.io.File
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * What survives the process being killed mid-drive (ADR-0008 part 4): Trip A's counters for the adapter [sourceKey], and the trip
@@ -93,23 +94,37 @@ class TripCheckpointStore(
 
 /** Two parts of one drive, cut by the app being killed: one trip, under the first part's id. */
 object TripJoin {
-    fun join(a: TripRecord, b: TripRecord): TripRecord {
+    /**
+     * [stood]: the car stood still between the two (a level crossing, a fuel stop: [TripRejoin]). The minutes between are then
+     * known, and kept: standing points fill them, so b's speeds, top speed and stop sit at their own time on the chart, in the story
+     * and for a fill-up logged at the stop (everyday "Five days" 1 and 3), and that stop is the drive's longest.
+     */
+    fun join(a: TripRecord, b: TripRecord, stood: Boolean = false): TripRecord {
         val km = a.distanceKm + b.distanceKm
         // Driving time only: the minutes the app was gone are not known, and counting them as standing still lowered the average.
         val drivingMs = max(1L, (a.endMs - a.startMs).coerceAtLeast(0) + (b.endMs - b.startMs).coerceAtLeast(0))
-        val offset = ((a.endMs - a.startMs).coerceAtLeast(0) / MS_PER_S).toInt()       // b's events on the joined chart (a's points, then b's)
+        val known = stood && b.startMs >= a.endMs
+        // b's events on the joined chart: after a's points, or with a known stop at their own time
+        val offset = ((if (known) b.startMs - a.startMs else a.endMs - a.startMs).coerceAtLeast(0) / MS_PER_S).toInt()
         val top = maxOf(a.topKmh, b.topKmh)
         val boost = listOfNotNull(a.maxBoostBar, b.maxBoostBar).maxOrNull()
-        val events = TripEventKind.entries.mapNotNull { kind -> event(kind, a, b, offset) }
+        val events = TripEventKind.entries.mapNotNull { kind -> if (known && kind == TripEventKind.LongestStop) stop(a, b) else event(kind, a, b, offset) }
+        val filled = if (known) List(((b.startMs - a.startMs) / STEP_MS - a.points.size).toInt().coerceAtLeast(0)) { TripPoint(0.0, null) } else emptyList()
         val fuel = if (a.fuelL != null && b.fuelL != null) a.fuelL + b.fuelL else null      // half a figure is no figure
         val habits = listOfNotNull(a.habits, b.habits).takeIf { it.isNotEmpty() }?.reduce(::plus)
         return TripRecord(
-            a.id, a.startMs, maxOf(a.endMs, b.endMs), km, km / (drivingMs / MS_PER_H), top, boost, fuel, a.points + b.points, events,
+            a.id, a.startMs, maxOf(a.endMs, b.endMs), km, km / (drivingMs / MS_PER_H), top, boost, fuel, a.points + filled + b.points, events,
             demo = false, habits = habits,
             ends = TripEnds(a.ends?.from, b.ends?.to).takeUnless { it.none },     // where the first part began, the last one ended
             look = b.look ?: a.look,
         )
     }
+
+    /** The stop between [a] and [b], where a ended. */
+    private fun stop(a: TripRecord, b: TripRecord) = TripEvent(
+        TripEventKind.LongestStop, "Longest stop \u00B7 ${((b.startMs - a.endMs) / MS_PER_MIN.toDouble()).roundToInt()} min",
+        ((a.endMs - a.startMs).coerceAtLeast(0) / MS_PER_S).toInt(),
+    )
 
     /** The joined trip's event of [kind]: its top speed and peak boost are the higher part's, its longest stop the first part's. */
     private fun event(kind: TripEventKind, a: TripRecord, b: TripRecord, offset: Int): TripEvent? {
@@ -128,4 +143,6 @@ object TripJoin {
 
     private const val MS_PER_S = 1_000L
     private const val MS_PER_H = 3_600_000.0
+    private const val MS_PER_MIN = 60_000L
+    private const val STEP_MS = TripRecord.STEP_SEC * MS_PER_S
 }
