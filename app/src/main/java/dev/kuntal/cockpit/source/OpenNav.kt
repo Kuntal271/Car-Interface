@@ -271,7 +271,7 @@ class OpenNav(
         }
         offCount = if (onRoute) 0 else offCount + 1
         // Back on the route: the old one is right again, so "no signal" no longer matters.
-        _state.value = s.copy(progress = p, offline = s.offline && p.offM > RouteProgress.OFF_ROUTE_M)
+        _state.value = s.copy(progress = p, offline = s.offline && !onRoute)
         if (clock() - savedAt > SAVE_EVERY_MS) { store.save(s.route.to); savedAt = clock() }    // a long drive still resumes
         // with no signal, or a route that is not the stops wanted, the router is asked at the growing gap of the other retries
         val due = clock() - routedAt > gapBefore(s.offline, stale, retryGap, REROUTE_GAP_MS)

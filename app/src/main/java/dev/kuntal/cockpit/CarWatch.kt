@@ -167,7 +167,10 @@ class CarWatch(
             val kmh = feed.state?.takeIf { it.link == Link.Connected }?.sample?.speedKmh
             val quiet = !voice.free || t - navAt < NAV_QUIET_MS || turnHold.holds(t, feed.turnNear, feed.speedKmh)
             rule.tick(t, kmh, s.speedReminderKmh, s.breakReminderH, quiet, s.speedUnit)
-                ?.takeIf { on }?.let { voice.alert(if (it is DriveReminder.Speed) SPEED_TITLE else BREAK_TITLE, it.says) }
+                ?.takeIf { on }?.let {
+                    // cut off by a call: the break is said again after it; "you're over 60" is old by then
+                    if (it is DriveReminder.Speed) voice.alert(SPEED_TITLE, it.says) else voice.alert(BREAK_TITLE, it.says, rule::breakCutOff)
+                }
             if (rule.breakSaidAtMs != kept) { kept = rule.breakSaidAtMs; feed.breakSaid(kept) }      // a restart does not say it again
             delay(TICK_MS)
         }

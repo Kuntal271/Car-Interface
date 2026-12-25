@@ -69,6 +69,11 @@ import java.util.concurrent.Executors
  */
 class CockpitCore private constructor(val app: Application, io: CoroutineDispatcher = Dispatchers.IO) {
     val settings = SettingsStore.get(app)
+    /**
+     * The look on screen (its id), as [CockpitApp] draws it: after sunset or with a new look each day it is not the one chosen in
+     * Settings, and a trip keeps the one it was driven in. Null until a screen was drawn.
+     */
+    @Volatile var shownLook: String? = null
     // The shared vehicle state stays on the main thread as before (per sample it is a few additions); the recording runs on IO.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "trips-io").apply { isDaemon = true } }
@@ -103,7 +108,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
             Parking.saved(parked, fix, t, System.currentTimeMillis())
         },
         // "Home to Work": the saved places at its ends, from fixes near them (data/TripPlaces.kt); never a guess
-        look = { settings.flow.value.theme.id },
+        look = { shownLook ?: settings.flow.value.theme.id },
         nameTrip = { t -> tripFixes.take().let { (start, end) -> dev.kuntal.cockpit.data.TripPlaces.name(t, start, end, savedPlaces()) } },
     )
 
@@ -231,6 +236,8 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
 class CockpitViewModel(app: Application) : AndroidViewModel(app) {
     private val core = if (DebugHooks.snapshot) null else CockpitCore.get(app)
     val settings = SettingsStore.get(app)
+    /** The look now on screen, for the trip being driven. */
+    fun shows(look: String) { core?.shownLook = look }
     /** The last songs searched, on Media and asked of Meg alike (night M7); kept in the app's own preferences. */
     val recentSearches by lazy { dev.kuntal.cockpit.data.RecentSearches(dev.kuntal.cockpit.source.PrefsRecentStore(app)) }
 

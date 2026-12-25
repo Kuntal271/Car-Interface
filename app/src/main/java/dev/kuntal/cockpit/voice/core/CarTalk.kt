@@ -90,8 +90,9 @@ object CarPhrases {
      * fill cannot count towards mileage, and "find petrol" must stay a search.
      */
     fun fill(s: String): MegCommand.LogFuel? {
-        // numbers as speech recognition may write them: "forty litres for four thousand", "thirty two point five litres"
-        val w = NumberWords.collapse(hindi(s.split(' ').flatMap(::splitUnit)))
+        // numbers as speech recognition may write them: "forty litres for four thousand", "thirty two point five litres",
+        // and in Hindi ("chalis litre chaar hazaar ka")
+        val w = NumberWords.collapse(HindiFigures.english(s.split(' ').flatMap(::splitUnit), counted = LITRES))
         if (w.none { it in FUEL_WORDS } || w.any { it in NOT_FUEL } || RX_TANK_SIZE.containsMatchIn(s)) return null
         val li = w.indices.firstOrNull { i -> w[i] in LITRES && i > 0 && num(w[i - 1]) != null } ?: return null
         val litres = num(w[li - 1])?.takeIf { it in MIN_LITRES..MAX_LITRES } ?: return null
@@ -102,17 +103,6 @@ object CarPhrases {
         val rupees = priceAt(w, used)?.let { num(w[it])?.roundToInt() }?.takeIf { it in MIN_RUPEES..MAX_RUPEES }
         return MegCommand.LogFuel(litres, rupees, odo)
     }
-
-    /** "Chalis litre chaar hazaar ka": the Hindi figures as English ones, "do" and "ek" only before what they count. */
-    private fun hindi(w: List<String>): List<String> = w.mapIndexed { i, x ->
-        HI_FIGURES[x]?.takeIf { x !in EVERYDAY || w.getOrNull(i + 1).let { n -> n in LITRES || n in HI_SCALES } } ?: x
-    }
-
-    private val EVERYDAY = setOf("do", "ek")
-    private val HI_SCALES = setOf("sau", "hazaar", "hazar")
-    private val HI_FIGURES = mapOf("ek" to "one", "do" to "two", "teen" to "three", "char" to "four", "chaar" to "four", "paanch" to "five",
-        "chhe" to "six", "saat" to "seven", "aath" to "eight", "nau" to "nine", "das" to "ten", "bees" to "twenty", "tees" to "thirty",
-        "chalis" to "forty", "pachas" to "fifty", "sau" to "hundred", "hazaar" to "thousand", "hazar" to "thousand")
 
     /** The word that is the price: marked by "for" / "rs" before or "rupees" / "ka" after, else the only number not already used. */
     private fun priceAt(w: List<String>, used: Set<Int>): Int? {
