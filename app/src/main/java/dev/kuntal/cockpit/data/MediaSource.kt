@@ -98,6 +98,8 @@ interface MediaSource {
     val keyFallback: Boolean get() = false
     /** True when this build cannot read other apps' players at all (the phone demo without the listener): no access to ask for. */
     val sessionsUnavailable: Boolean get() = false
+    /** The driver sent a control through Cockpit since it started (a tap or Meg): music that carries on must not cut in then. */
+    val driverTouched: Boolean get() = false
     /** Some app is playing sound right now, as the system says (needs no session access). */
     fun soundPlaying(): Boolean = false
     /** The play / pause key: a toggle for when the playing state is not known (no session); otherwise as [toggle]. */

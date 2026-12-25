@@ -33,6 +33,7 @@ import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.ui.components.Ic
 import dev.kuntal.cockpit.ui.components.Icon
 import dev.kuntal.cockpit.ui.components.PillBtn
+import dev.kuntal.cockpit.ui.components.SettingToggle
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
 import dev.kuntal.cockpit.ui.components.card
@@ -89,6 +90,9 @@ internal fun HomePage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Txt("Tap a slot to change what Home shows there.", 18, 22, p.dim, Modifier.at(X, 546 - up))
         Txt(HOME_WORK_HELP, 18, 22, p.dim, Modifier.at(X, 568 - up), maxLines = 1)          // night review M9
         PillBtn(X, 590 - up, 260, "Original layout", { set { it.copy(home = HomeLayout.defaultFor(it.carData)) } }, ic = Ic.Repeat)
+        // round four: the last drive's music plays again at the start (data/CarryOn.kt); off unless the driver turns it on
+        SettingToggle(X, 666 - up, "Carry on with the music at the start", s.carryOnMusic, { set { it.copy(carryOnMusic = !it.carryOnMusic) } },
+            help = "Plays what was playing when you last stopped", last = true)
         editing?.let { slot ->
             Chooser(slot, choices(slot.kind, apps, s.carData, people.orEmpty()), current(home, slot), onClose = { editing = null }) { id ->
                 set { it.copy(home = pick(it.home, slot, id)) }

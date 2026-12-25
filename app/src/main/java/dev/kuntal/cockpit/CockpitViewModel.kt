@@ -171,6 +171,9 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     init {
         GoodStartWatch.of(app, { hub.states.replayCache.lastOrNull() }, { settings.flow.value }, { dataFor(settings.flow.value) }, { odoKm }, { reversing })
             .start(scope)
+        // "Music carries on": the last drive's music plays again at the start, when the switch is on (CarryOnWatch)
+        CarryOnWatch.of(app, { hub.states.replayCache.lastOrNull() }, { settings.flow.value }, { dataFor(settings.flow.value) }, { reversing })
+            .start(scope)
     }
 
     // Each fix that comes while the car drives (the map open, or Lite's GPS): the last one is where it was left (qa-drive 25, 26)

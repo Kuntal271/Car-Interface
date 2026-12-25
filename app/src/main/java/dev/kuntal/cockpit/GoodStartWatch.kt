@@ -137,6 +137,10 @@ class GoodStartWatch(
         @Volatile var touchedAt = Long.MIN_VALUE
 
         const val PREFS = "good_start"
+
+        /** Today's hello was said, or dropped: music that carries on no longer waits for it (CarryOnWatch). */
+        fun doneToday(ctx: Context): Boolean = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(DAY, NEVER) ==
+            RoutineFinder.day(System.currentTimeMillis(), ZoneId.systemDefault()).toEpochDay()
         private const val DAY = "day"
         private const val SAID = "said"
         private const val LANG = "lang"
