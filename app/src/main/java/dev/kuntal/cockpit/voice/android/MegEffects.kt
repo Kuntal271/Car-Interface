@@ -159,7 +159,7 @@ class MegEffects(
     private fun media(e: Effect, r: Replies): String? = when (e) {
         // The planned reply already says to tap a video: YouTube never starts one by itself, so Done and NeedsTap read the same.
         is Effect.YouTubeSearch -> said(launcher.youTubeSearch(e.query), "YouTube", r)
-        is Effect.ShowApp -> if (launcher.showApp(e.pkg)) null else r.failed(if (e.pkg == TaskSpecs.YOUTUBE) "YouTube" else "YouTube Music")
+        is Effect.ShowApp -> if (launcher.showApp(e.pkg)) null else r.failed(APP_NAMES[e.pkg] ?: "YouTube Music")
         is Effect.Split -> SplitReplies(r.lang).said(launcher.splits.open(e.left, e.right))
         is Effect.PlayFromSearch -> songs.play(e, r)
         else -> null
@@ -235,6 +235,9 @@ internal fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done
     Handoff.Blocked -> r.blocked(app)
     Handoff.NoPhone -> r.noPhone()
 }
+
+/** The apps [Effect.ShowApp] opens besides YouTube Music, as she names them when one does not open. */
+private val APP_NAMES = mapOf(TaskSpecs.YOUTUBE to "YouTube", TaskSpecs.GOOGLE_MAPS to "Google Maps")
 
 /** The cockpit's look: a theme by name, the next one, or a picture looked for to make one. */
 private fun look(e: Effect, h: MegHost?, launcher: TaskLauncher, r: Replies): String? = when {

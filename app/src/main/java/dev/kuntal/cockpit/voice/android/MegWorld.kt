@@ -7,6 +7,8 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import android.os.SystemClock
+import dev.kuntal.cockpit.data.LatLon
+import dev.kuntal.cockpit.data.MapMath
 import dev.kuntal.cockpit.voice.core.Weather
 import dev.kuntal.cockpit.voice.core.WorldFacts
 import dev.kuntal.cockpit.voice.core.WorldMemory
@@ -41,7 +43,7 @@ class MegWorld(ctx: Context) {
         Thread({
             try {
                 lastFix()?.let { fix ->
-                    if (needsPlace) known.placeTried(area(fix), SystemClock.elapsedRealtime())
+                    if (needsPlace) known.placeTried(area(fix)?.also { named = LatLon(fix.latitude, fix.longitude) to it }, SystemClock.elapsedRealtime())
                     if (needsWeather) known.weatherTried(weatherAt(fix), SystemClock.elapsedRealtime())
                 }
             } finally {
@@ -49,6 +51,12 @@ class MegWorld(ctx: Context) {
             }
         }, "meg-world").start()
     }
+
+    @Volatile private var named: Pair<LatLon, String>? = null
+
+    /** The area's name when it was looked up within a kilometre of here: a car drives out of a place, and a wrong name is worse than none. */
+    fun areaNear(lat: Double, lon: Double): String? =
+        named?.takeIf { (at, _) -> MapMath.distanceM(at, LatLon(lat, lon)) <= NEAR_M }?.second
 
     private fun lastFix(): Location? {
         val fine = app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -95,6 +103,7 @@ class MegWorld(ctx: Context) {
     }
 
     private companion object {
+        const val NEAR_M = 1_000.0
         const val TIMEOUT_MS = 4_000
     }
 }

@@ -23,6 +23,8 @@ data object ForgetParked : Effect
 interface ParkedHost {
     /** The spot, with how far from here; null when no spot is kept. Off the main thread. */
     fun parked(): ParkedFacts?
+    /** Where the unit is now, from a fresh fix; null without one. Off the main thread. */
+    fun hereNow(): HereFacts? = null
     /** Deletes the kept spot; false when there was none. */
     fun forgetParked(): Boolean
 }

@@ -6,14 +6,17 @@ package dev.kuntal.cockpit.voice.core
  */
 
 /** [alone]: only "help" was said, which may be a call for it: she says how to reach the emergency number as well. */
-data class HelpAsked(val alone: Boolean) : MegCommand
+data class HelpAsked(val alone: Boolean) : HelpAsk
+
+/** Any call for help: what to say to her ([HelpAsked]), or something wrong on the road ([RoadHelpAsked]). */
+sealed interface HelpAsk : MegCommand
 
 object HelpPhrases {
     /** Whole sentences only: "help, call an ambulance" is a call. */
     fun parse(s: String): MegCommand? = when (s) {
         in ALONE -> HelpAsked(alone = true)
         in ASKS -> HelpAsked(alone = false)
-        else -> null
+        else -> RoadHelpPhrases.parse(s)
     }
 
     private val ALONE = setOf("help", "help me", "madad", "madad karo", "meri madad karo", "मदद", "मदद करो")
@@ -27,6 +30,11 @@ object HelpPhrases {
 }
 
 object HelpPlan {
+    fun any(cmd: HelpAsk, ctx: PlanContext): Outcome = when (cmd) {
+        is HelpAsked -> plan(cmd, ctx)
+        is RoadHelpAsked -> RoadHelpPlan.plan(cmd, ctx)
+    }
+
     fun plan(cmd: HelpAsked, ctx: PlanContext): Outcome {
         val q = Question.Try(phrases(ctx))
         val (a, b, c) = q.phrases

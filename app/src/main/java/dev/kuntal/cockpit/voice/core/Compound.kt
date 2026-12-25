@@ -48,7 +48,11 @@ internal object Compound {
     fun forget(cmd: MegCommand.Forget, ctx: PlanContext): Outcome {
         val m = MemoryReplies(ctx.lang)
         val memos = ctx.memos()
-        if (cmd.all) return Outcome.Done(listOf(Effect.Forget(memos.map { it.id }.toSet())), m.forgotAll(memos.size))
+        if (cmd.all) {
+            // the spot the car was left at is kept beside the notes: "everything" is that too (night M45)
+            val spot = ForgetParked.takeIf { ctx.parked() != null }
+            return Outcome.Done(listOfNotNull(Effect.Forget(memos.map { it.id }.toSet()), spot), m.forgotAll(memos.size, parked = spot != null))
+        }
         val gone = (if (cmd.query == null) Memory.find(memos, null) else Memory.find(memos, cmd.query)).firstOrNull()
             ?: return Outcome.Say(m.nothingToForget(cmd.query))
         return Outcome.Done(listOf(Effect.Forget(setOf(gone.id))), m.forgot(gone))

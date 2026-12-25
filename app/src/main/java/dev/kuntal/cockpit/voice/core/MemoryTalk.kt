@@ -169,7 +169,15 @@ class MemoryReplies(private val lang: Lang) {
         "Abhi kuch yaad nahi hai. Boliye: yaad rakhna locker code 42 hai.")
 
     fun forgot(m: Memo) = t("Forgotten: ${Memory.toYou(m.text, lang)}.", "Bhool gayi: ${Memory.toYou(m.text, lang)}.")
-    fun forgotAll(n: Int) = if (n == 0) empty() else t("Done. I've forgotten all $n notes.", "Theek hai, saare $n notes bhool gayi.")
+    fun forgotAll(n: Int, parked: Boolean = false) = when {
+        n == 0 && parked -> t("Done. I've forgotten where you parked.", "Theek hai, park wali jagah bhool gayi.")
+        n == 0 -> empty()
+        else -> {
+            val notes = if (n == 1) t("your note", "aapka note") else t("all $n notes", "saare $n notes")
+            if (parked) t("Done. I've forgotten $notes, and where you parked.", "Theek hai, $notes aur park wali jagah bhool gayi.")
+            else t("Done. I've forgotten $notes.", "Theek hai, $notes bhool gayi.")
+        }
+    }
     fun nothingToForget(query: String?) = if (query == null) empty() else nothingAbout(query)
 
     /** "just now", "10 minutes ago", "2 hours ago", "yesterday", "3 days ago". */
