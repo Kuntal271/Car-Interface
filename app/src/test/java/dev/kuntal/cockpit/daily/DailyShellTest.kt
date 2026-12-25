@@ -141,13 +141,18 @@ class DailyShellTest {
         }
     }
 
-    @Test fun dockPhoneOnAUnitWithADialerOpensTheDialer() {
+    @Test fun dockPhoneOnAUnitWithADialerOpensCockpitsOwnPhoneScreen() {
+        @Suppress("DEPRECATION")
+        shadowOf(app.packageManager).addResolveInfoForIntent(
+            android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:1")), android.content.pm.ResolveInfo(),
+        )
         val r = rig()
         r.m.start("Home")
         shadowOf(app).clearNextStartedActivities()
         r.dock(PHONE_SLOT)
-        val started = shadowOf(app).nextStartedActivity
-        assertEquals("the device's own dialer", android.content.Intent.ACTION_DIAL, started?.action)
+        assertNull("the dialer covered the screen (the owner)", shadowOf(app).nextStartedActivity)
+        assertTrue("${r.texts()}", r.shows("Name or number"))
+        assertEquals(PHONE_SLOT, r.litSlot())
     }
 
     @Test fun dockPhoneWithNoDialerAndDemoOffSaysSoAndStays() {

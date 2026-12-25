@@ -56,8 +56,8 @@ class TaskLauncher(
     }
 
     /**
-     * Places the call through the paired phone. With CALL_PHONE granted it dials straight away; without it the dialer opens with the
-     * number filled in and needs one tap (Meg says so).
+     * Places the call through the paired phone. With CALL_PHONE granted it dials straight away, and [CallDesk] brings Cockpit back over
+     * the phone's own call screen; without it the dialer opens with the number filled in and needs one tap (Meg says so).
      */
     fun call(telUri: String): Handoff {
         val granted = ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
@@ -66,7 +66,7 @@ class TaskLauncher(
         return when {
             emergency(ctx, telUri) -> dialer(ctx, telUri)
             noSim(ctx) -> Handoff.NoPhone
-            granted && placeCall(ctx, telUri) -> Handoff.Done
+            granted && placeCall(ctx, telUri) -> { CallDesk.placed(Uri.decode(telUri).removePrefix("tel:")); Handoff.Done }
             !canStartUi() -> Handoff.Blocked
             granted && start(Intent(Intent.ACTION_CALL, Uri.parse(telUri))) -> Handoff.Done
             start(Intent(Intent.ACTION_DIAL, Uri.parse(telUri))) -> Handoff.NeedsTap
@@ -208,7 +208,11 @@ private fun TaskLauncher.dialer(ctx: Context, telUri: String): Handoff = when {
 private fun placeCall(ctx: Context, telUri: String): Boolean = try {
     val tm = ctx.getSystemService(android.telecom.TelecomManager::class.java)
     val granted = ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-    granted && tm != null && run { tm.placeCall(Uri.parse(telUri), Bundle()); true }
+    granted && tm != null && run {
+        val how = Bundle().apply { putBoolean(android.telecom.TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, !CallDesk.handsFree(ctx)) }
+        tm.placeCall(Uri.parse(telUri), how)
+        true
+    }
 } catch (_: SecurityException) {
     false
 } catch (_: UnsupportedOperationException) {

@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.CallPhase
 import java.util.concurrent.Executor
 
 /**
@@ -25,7 +26,14 @@ object CallGate {
     private const val CALL_STATE_OFFHOOK = 2              // TelephonyManager.CALL_STATE_OFFHOOK
 
     fun inCall(audioMode: Int, callState: Int): Boolean =
-        audioMode in MODE_RINGTONE..MODE_COMMUNICATION_REDIRECT || callState == CALL_STATE_RINGING || callState == CALL_STATE_OFFHOOK
+        phase(audioMode, callState) != CallPhase.None
+
+    /** A second call ringing in over one going on is still that call: "Active" wins. */
+    fun phase(audioMode: Int, callState: Int): CallPhase = when {
+        callState == CALL_STATE_OFFHOOK || audioMode in MODE_RINGTONE + 1..MODE_COMMUNICATION_REDIRECT -> CallPhase.Active
+        callState == CALL_STATE_RINGING || audioMode == MODE_RINGTONE -> CallPhase.Ringing
+        else -> CallPhase.None
+    }
 }
 
 /**

@@ -18,6 +18,8 @@
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- End and Answer on Cockpit's own screen, so the phone's call screen need not cover it (same Android question as calling). -->
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <!-- Calls go through the phone paired over Bluetooth; the unit itself has no SIM. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
@@ -48,6 +50,11 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="market" />
+        </intent>
+        <!-- whether this unit has a phone at all (Cockpit's Phone screen) -->
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
         </intent>
         <!-- another map app, for a place Google Maps is not there to show -->
         <intent>

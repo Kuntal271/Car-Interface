@@ -22,6 +22,10 @@ object AppLauncher {
         else -> what
     }
 
+    /** The device has a phone to call with: some app takes a number. */
+    fun hasPhone(ctx: Context): Boolean =
+        runCatching { ctx.packageManager.resolveActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:1")), 0) != null }.getOrDefault(false)
+
     fun launch(ctx: Context, what: String): Boolean {
         val intent = when (what) {
             "eq" -> return soundPanel(ctx)

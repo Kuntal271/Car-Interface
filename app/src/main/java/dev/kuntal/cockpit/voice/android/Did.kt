@@ -70,5 +70,19 @@ internal fun handed(h: Handoff, app: String, r: Replies, tap: String? = null, do
 internal fun said(h: Handoff, app: String, r: Replies, tap: String? = null): String? = handed(h, app, r, tap).line
 
 /** What she says of a call handed to the phone; null when it was placed. An emergency number with no dialer: dial it on the phone. */
-internal fun called(ctx: Context, number: String, h: Handoff, r: Replies): Did =
+private fun called(ctx: Context, number: String, h: Handoff, r: Replies): Did =
     if (h != Handoff.NeedsTap && emergency(ctx, TaskSpecs.tel(number))) Did.Failed(r.dialYourself(number)) else handed(h, "the phone", r, tap = r.dialerReady())
+
+/**
+ * Without the call permission, Cockpit in front asks for it over itself and rings [number] once allowed ([CallDesk.ask]): the dialer it
+ * used to open covered the screen and wanted a tap for every call. Null: nothing to ask, it is placed or refused as before.
+ */
+private fun askedToCall(ctx: Context, host: MegHost?, number: String, r: Replies): Did? {
+    val allowed = ctx.checkSelfPermission(android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    if (allowed || host?.inFront != true || emergency(ctx, TaskSpecs.tel(number))) return null
+    return if (CallDesk.ask?.invoke(number) == true) Did.Instead(r.callAsked()) else null
+}
+
+/** [number] rung for her, or Android's question for it first. */
+internal fun TaskLauncher.ring(ctx: Context, host: MegHost?, number: String, r: Replies): Did =
+    askedToCall(ctx, host, number, r) ?: called(ctx, number, call(TaskSpecs.tel(number)), r)

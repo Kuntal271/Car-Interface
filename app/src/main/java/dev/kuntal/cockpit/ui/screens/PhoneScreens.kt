@@ -64,23 +64,8 @@ fun PhoneDemoScreen(call: DemoCall?, onCall: (DemoContact) -> Unit, onEnd: () ->
         }
         DemoMark(200, 90)
         Txt(dialed, 54, 49, p.text, Modifier.at(46, 197), cond, FontWeight.SemiBold, letterSpacing = 1.sp, tnum = true)
-        // backspace: deletes one digit, so it is the backspace glyph (the X read as "clear all"), named for TalkBack, 76 px to hit
-        Box(
-            Modifier.at(414, 196).size(62.dp, 56.dp).minHit().tap(true, label = "Delete digit") { dialed = PhoneDemo.key(dialed, '<') },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.size(62.dp, 56.dp).background(p.chip, RoundedCornerShape(Radius.Card.dp)), contentAlignment = Alignment.Center) {
-                Icon(Ic.Backspace, 26, p.text)
-            }
-        }
-        val keys = listOf("1" to "", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "*" to "", "0" to "+", "#" to "")
-        keys.forEachIndexed { i, (d, l) ->
-            val x = 40 + 149.5f * (i % 3); val y = 275 + 97 * (i / 3)
-            Box(Modifier.at(x.toInt(), y).size(139.dp, 84.dp).background(p.chip, RoundedCornerShape(Radius.Card.dp)).tap { dialed = PhoneDemo.key(dialed, d[0]) }, contentAlignment = Alignment.Center) {
-                Txt(d, 44, 44, p.text, Modifier.at(0, -14), cond, FontWeight.Bold, align = TextAlign.Center)
-                if (l.isNotEmpty()) Txt(l, 18, 22, p.dim, Modifier.at(0, 24), align = TextAlign.Center)
-            }
-        }
+        DeleteKey(414, 196) { dialed = PhoneDemo.key(dialed, '<') }
+        Keypad(left = 40, top = 275) { dialed = PhoneDemo.key(dialed, it) }
         PillBtn(40, 664, 438, "Call", { if (dialed.any { it.isDigit() }) onCall(PhoneDemo.contactFor(dialed)) else onNotice("Enter a number first") }, h = 96, ic = Ic.Phone, primary = true)
 
         TabPills(518, 80, PhoneTab.entries, tab, { it.label }) { tab = it }

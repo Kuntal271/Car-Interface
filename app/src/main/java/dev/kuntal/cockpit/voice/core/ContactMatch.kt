@@ -5,7 +5,7 @@ import dev.kuntal.cockpit.voice.core.speech.HinglishScript
 enum class NumberType { Mobile, Work, Home, Other }
 data class PhoneNumber(val number: String, val type: NumberType)
 /** [id] is the phone book's contact id: two people both saved as "Rahul" stay two contacts. Null in tests and for unsynced entries. */
-data class Contact(val name: String, val numbers: List<PhoneNumber>, val id: Long? = null)
+data class Contact(val name: String, val numbers: List<PhoneNumber>, val id: Long? = null, val starred: Boolean = false)
 
 /** Finds the contact a spoken name means. Pure, so the matching rules are tested without a phone. */
 object ContactMatch {

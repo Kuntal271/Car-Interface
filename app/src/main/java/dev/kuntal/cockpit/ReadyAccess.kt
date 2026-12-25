@@ -41,7 +41,7 @@ object ReadyAccess {
         }
     }
 
-    private fun granted(ctx: Context, perm: String) = ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+    internal fun granted(ctx: Context, perm: String) = ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
 
     /** All of [item]'s permissions: OK; any missing: refused for good when the first missing one would no longer be asked. */
     private fun permState(ctx: Context, item: ReadyItem): ReadyState {

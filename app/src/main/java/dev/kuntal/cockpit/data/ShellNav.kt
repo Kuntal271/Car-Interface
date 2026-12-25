@@ -5,8 +5,8 @@ package dev.kuntal.cockpit.data
  * she says can follow what really happened. Pure, so the whole chain from her words to the screen is a JVM test (CoreDailyTest).
  *
  * Screen names are the shell's destinations (`Dest` names, any case) and Meg's screen keys (`Screens.SYNONYMS`): "maps" is the
- * cockpit's own map and music screen, "phone" and "radio" are the device's own apps when it has them, and the in-app stand-ins only
- * with Demo data on a device that has none (Demo data stands in for what the device cannot provide, never for a real dialer).
+ * cockpit's own map and music screen, "phone" is the cockpit's own Phone screen where the device can call, "radio" is the device's own
+ * app; the in-app stand-ins only with Demo data on a device that has none (never for a real phone).
  */
 object ShellNav {
     sealed interface Route {
@@ -21,13 +21,13 @@ object ShellNav {
     }
 
     /**
-     * Where [name] goes. [launch] opens the device's own app for "phone" / "radio" and says whether it did (it is only called for
-     * those); [destinations] are the shell's destination names.
+     * Where [name] goes. [launch] opens the device's own app for "radio" and says whether it did (it is only called for that); [phone]:
+     * the device can place calls; [destinations] are the shell's destination names.
      */
-    fun route(name: String, demo: Boolean, destinations: List<String>, launch: (String) -> Boolean): Route {
+    fun route(name: String, demo: Boolean, destinations: List<String>, phone: Boolean = false, launch: (String) -> Boolean): Route {
         val key = name.trim().lowercase()
         return when (key) {
-            "phone" -> realOrDemo("phone", demo, "PhoneDemo", launch)
+            "phone" -> if (phone) Route.Show("Phone") else realOrDemo("phone", demo, "PhoneDemo") { false }
             "radio", "radiodemo" -> realOrDemo("radio", demo, "RadioDemo", launch)
             "maps", "split" -> Route.Show("Split")              // the cockpit's own map and music; Google Maps navigates behind it
             else -> destinations.firstOrNull { it.equals(key, ignoreCase = true) && it !in NOT_ASKED_FOR }?.let { Route.Show(it) }

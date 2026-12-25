@@ -44,8 +44,9 @@ class PhoneShot {
             if (look.endsWith("+pic")) dev.kuntal.cockpit.ui.theme.PictureSlot.entries.forEach { OwnPictures.put(app, it, System.getProperty("phoneShotPic")?.let { f -> android.net.Uri.fromFile(File(f)) } ?: sunset(app)) }
             val night = when { look.endsWith("+day") -> NightLook.Never; look.endsWith("+night") -> NightLook.Always; else -> NightLook.Sunset }
             SettingsStore.get(app).update {
-                it.copy(theme = ThemeId(look.substringBefore('+')), carData = !look.endsWith("+lite"), nightLook = night, spokenAlerts = false)
+                it.copy(theme = ThemeId(look.substringBefore('+')), carData = "+lite" !in look, nightLook = night, spokenAlerts = false)
             }
+            if (screen == "Phone") phoneBook(app, inCall = "+call" in look)
             dev.kuntal.cockpit.testing.ComposeMain.unstick()   // an earlier test may have left Compose's main dispatcher asleep
             dev.kuntal.cockpit.testing.FreshViewModels.reset()   // and no ViewModel built on an earlier test's Application
             val c = Robolectric.buildActivity(MainActivity::class.java, Intent(app, MainActivity::class.java).putExtra("screen", screen.substringBefore(':')).putExtra("page", screen.substringAfter(':', ""))).setup()
@@ -59,6 +60,17 @@ class PhoneShot {
             println("shot: $screen ${v.width}x${v.height}")
             c.pause().stop().destroy()
         }
+    }
+
+    /** The recorded phone book, a unit that can call, and a call going ("Phone@NightPost+call"). */
+    private fun phoneBook(app: android.app.Application, inCall: Boolean) {
+        dev.kuntal.cockpit.voice.android.ContactsReader.forget()
+        Robolectric.setupContentProvider(dev.kuntal.cockpit.settings.FakeContacts::class.java, android.provider.ContactsContract.AUTHORITY)
+        shadowOf(app).grantPermissions(android.Manifest.permission.READ_CONTACTS)
+        dev.kuntal.cockpit.voice.android.CallDesk.resetForTest()
+        if (inCall) dev.kuntal.cockpit.voice.android.CallDesk.placed("+919876543210")
+        @Suppress("DEPRECATION")
+        shadowOf(app.getSystemService(android.telephony.TelephonyManager::class.java)).setCallState(if (inCall) 2 else 0)
     }
 
     /** Home with a song on: the design's own sample content, on the head unit's 1280 x 800. */

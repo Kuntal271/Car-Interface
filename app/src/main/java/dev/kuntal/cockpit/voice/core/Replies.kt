@@ -183,6 +183,8 @@ class Replies(val lang: Lang) {
     /** An emergency number with no dialer to open here. */
     fun dialYourself(number: String) = t("I can't open the dialer here. Dial $number on your phone.",
         "Yahan dialer nahi khul raha. Phone se $number dial kijiye.")
+    fun callAsked() = t("I need permission to call. Tap Allow on the screen and it rings.",
+        "Call karne ki permission chahiye. Screen pe Allow dabaiye, call lag jayegi.")
     fun micAsked() = t("I need the microphone. Tap Allow on the screen.", "Mujhe microphone chahiye. Screen pe Allow dabaiye.")
     fun micInSettings() = t("I need the microphone. Switch it on under Permissions on the page I opened.",
         "Mujhe microphone chahiye. Jo page khula hai, usme Permissions mein on kar dijiye.")

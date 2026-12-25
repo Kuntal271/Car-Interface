@@ -24,7 +24,8 @@ behind an interface, labelled "Demo data", and replaced by "Waiting for ..." whe
 | overlays 1-8 | app | volume, coolant, battery, low fuel real; door/climate suppressed in demo; call/reverse have no real trigger yet | 1.76-9.47 % (see below) | n/a | design backdrop is Drive in another live state; overlay cards themselves match |
 | boot | app | none | 1.39 % | animates 3.6 s by design | default on for a plain launch; skippable by touch; Settings -> Display -> Start-up splash |
 | standby | app | OBD battery, Canbox (mock) outside temp and doors, last trip | 4.98 % | 2.0 | "hold to power off" not implemented; timeout is Off by default (Settings -> Display) |
-| phone | **vendor app stays stock**; in-app demo stand-in | **mock** | 5.69 % | 1.4 | demo only: Dock Phone launches the vendor app when Demo data is Off |
+| Phone (`PhonePage`) | **live**: the unit's contacts, keypad, call and end; the phone's own call screen goes back behind Cockpit (`CallTrack`, `CallDesk`) | **live** | - | - | needs a dialer on the unit, Contacts, Phone and "Show over other apps" |
+| phone (stand-in) | only on a unit with no dialer | **mock** | 5.69 % | 1.4 | demo only: with a dialer on the unit, Dock Phone opens Cockpit's own Phone screen |
 | phone-call | vendor; demo stand-in | **mock** | 5.08 % | 1.4 | no audio, no real call |
 | radio | vendor; demo stand-in | **mock** tuner (`RadioState`) | 6.62 % | 1.3 | Media -> Radio launches the vendor tuner when Demo data is Off |
 | projection | vendor; demo stand-in | **mock** link status | 5.35 % | 1.4 | Dock Maps launches maps when Demo data is Off; "Android Auto" button launches the real app |

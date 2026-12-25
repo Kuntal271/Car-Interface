@@ -123,6 +123,7 @@ import dev.kuntal.cockpit.ui.screens.StandbyFace
 import dev.kuntal.cockpit.ui.screens.StandbyScreen
 import dev.kuntal.cockpit.ui.screens.TripsScreen
 import dev.kuntal.cockpit.ui.shell.AppLauncher
+import dev.kuntal.cockpit.ui.shell.CallChip
 import dev.kuntal.cockpit.ui.shell.Dest
 import dev.kuntal.cockpit.ui.shell.Dock
 import dev.kuntal.cockpit.ui.shell.InstalledApps
@@ -407,7 +408,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
     // Every request for a screen (dock, Home's tiles, Meg) goes through ShellNav: true only when something really opened, so Meg
     // never says "Opening Radio" on a unit that has no radio app.
-    fun open(name: String): Boolean = when (val r = ShellNav.route(name, data.demo, Dest.names(settings.carData)) { AppLauncher.launch(ctx, it) }) {
+    fun open(name: String): Boolean = when (val r = ShellNav.route(name, data.demo, Dest.names(settings.carData), AppLauncher.hasPhone(ctx)) { AppLauncher.launch(ctx, it) }) {
         is ShellNav.Route.Show -> { screen = Dest.valueOf(r.dest); true }
         is ShellNav.Route.App -> true
         is ShellNav.Route.Missing -> { notice = "No ${r.what} app found on this unit"; false }
@@ -421,6 +422,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // BACK closes what is open over the screen first (Meg, the quick panel): it used to change the screen underneath and leave them up.
     BackHandler(enabled = true) { home(key = false) }
     val tasks = remember { TaskLauncher(ctx.applicationContext) }       // YouTube Music from the Media screen (in the window when there is one)
+    val phone = rememberPhoneHost(tasks) { notice = it }                // calls, with Cockpit kept on the screen (PhoneHost)
+    val callNow = rememberCallNow()
     fun openShortcut(pkg: String) {
         if (InstalledApps.launch(ctx, AppEntry("", pkg, ""))) InstalledApps.remember(ctx, pkg) else notice = "That app isn't installed any more"
     }
@@ -434,9 +437,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             notice = if (allowed) "That contact isn't on this unit any more" else "Allow Contacts for Cockpit to call from Home"
             return@launch
         }
-        val r = dev.kuntal.cockpit.voice.core.Replies(Lang.En)
-        val out = tasks.call(dev.kuntal.cockpit.voice.core.TaskSpecs.tel(number.number))
-        notice = dev.kuntal.cockpit.voice.android.said(out, "the phone", r, tap = r.dialerReady()) ?: "Calling ${who.name}"
+        phone.call(number.number, who.name)
     }
     // Home's "Go home" / "Go to work": the place saved on Cockpit's map, driven to at once; none saved yet opens the place search there
     var searchOnMap by remember { mutableStateOf<dev.kuntal.cockpit.data.SavedKind?>(null) }
@@ -688,6 +689,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         key(settingsPage, pageAsks) { SettingsScreen(settings, link, { change -> vm.settings.update(change) }, settingsPage, meg = megHooks) }
                         DisposableEffect(Unit) { onDispose { if (screen != Dest.Standby) settingsPage = startPage } }   // the next visit opens where it used to
                     }
+                    Dest.Phone -> PhoneRoute(phone, callNow)
                     Dest.PhoneDemo -> PhoneDemoScreen(demoCall, { demoCall = DemoCall(it) }, { demoCall = null }, { notice = it })
                     Dest.RadioDemo -> RadioDemoScreen({ launch("radio", "radio") }, { notice = it })
                     Dest.Projection -> ProjectionDemoScreen({ launch("maps", "navigation") }) { notice = it }
@@ -736,6 +738,9 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     state, volume.level, onMeg = { meg.begin() }, muted = { volume.muted }, open = open,
                     onTap = { quick = !quick }, turn = turn, onTurn = { quick = false; go(Dest.Split) },   // the next turn but on Maps (S12)
                 )
+                if (chrome && callNow != null) {
+                    CallChip(callNow, narrow = turn.value != null, onOpen = { quick = false; go(Dest.Phone) }, onButton = { phone.button(callNow) })
+                }
                 if (chrome && screen != Dest.Parking) Dock(screen, open) { quick = false; go(it) }   // the parking view uses the whole width (no dock)
                 VeilLayer(veil)
                 if (quick && chrome) QuickPanel(

@@ -53,8 +53,9 @@ object ContactsReader {
 
     private fun load(ctx: Context): List<Contact> {
         val byId = LinkedHashMap<Long, Pair<String, MutableList<PhoneNumber>>>()
+        val starred = mutableSetOf<Long>()
         runCatching {
-            val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER, Phone.TYPE, Phone.CONTACT_ID)
+            val columns = arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER, Phone.TYPE, Phone.CONTACT_ID, Phone.STARRED)
             ctx.contentResolver.query(Phone.CONTENT_URI, columns, null, null, Phone.DISPLAY_NAME)?.use { c ->
                 while (c.moveToNext()) {
                     val name = c.getString(0)?.trim().orEmpty()
@@ -66,13 +67,15 @@ object ContactsReader {
                         Phone.TYPE_HOME -> NumberType.Home
                         else -> NumberType.Other
                     }
+                    if (c.getInt(COL_STARRED) != 0) starred += c.getLong(COL_ID)
                     val list = byId.getOrPut(c.getLong(COL_ID)) { name to mutableListOf() }.second
                     if (list.none { it.number.filter(Char::isDigit) == number.filter(Char::isDigit) }) list += PhoneNumber(number, type)
                 }
             }
         }
-        return byId.map { (id, entry) -> Contact(entry.first, entry.second, id) }
+        return byId.map { (id, entry) -> Contact(entry.first, entry.second, id, id in starred) }
     }
 
     private const val COL_ID = 3
+    private const val COL_STARRED = 4
 }

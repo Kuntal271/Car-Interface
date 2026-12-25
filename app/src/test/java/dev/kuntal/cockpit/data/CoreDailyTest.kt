@@ -31,9 +31,9 @@ class CoreDailyTest {
     private fun <T> assertNotNullAndGet(said: String, v: T?): T { assertNotNull("'$said' fell through to the chat model, which can claim without acting", v); return v!! }
 
     /** Where the screen effect of [said] takes the driver. */
-    private fun destination(said: String, demo: Boolean = true, apps: Set<String> = emptySet()): ShellNav.Route {
+    private fun destination(said: String, demo: Boolean = true, phone: Boolean = false): ShellNav.Route {
         val effect = plan(said).effects.filterIsInstance<Effect.OpenScreen>().single()
-        return ShellNav.route(effect.screen, demo, dests) { it in apps }
+        return ShellNav.route(effect.screen, demo, dests, phone) { false }
     }
 
     @Test fun `every screen Meg can name is a real place in the shell`() {
@@ -80,8 +80,9 @@ class CoreDailyTest {
         assertEquals(ShellNav.Route.Show("Sound"), destination("open equalizer"))
     }
 
-    @Test fun `the phone opens the device's own dialer when it has one, the stand-in only where it has none`() {
-        assertEquals(ShellNav.Route.App("phone"), destination("open phone", demo = true, apps = setOf("phone")))
+    @Test fun `the phone is Cockpit's own screen where the device can call, the stand-in only where it can't`() {
+        assertEquals(ShellNav.Route.Show("Phone"), destination("open phone", demo = true, phone = true))
+        assertEquals(ShellNav.Route.Show("Phone"), destination("open phone", demo = false, phone = true))
         assertEquals(ShellNav.Route.Show("PhoneDemo"), destination("open the dialer", demo = true))
         assertEquals(ShellNav.Route.Missing("phone"), destination("open phone", demo = false))
     }

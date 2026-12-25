@@ -4,7 +4,7 @@ A replacement launcher and live dashboard for a **Blaupunkt Palm Bay 1000** Andr
 **2015 Ford EcoSport 1.0 EcoBoost (India)**. It has a voice assistant, **Meg**, and its own map with music beside it. A phone build,
 **Cockpit Demo**, runs the whole thing on an Android phone (tested on a Galaxy S24) next to the phone's own launcher.
 
-Vendor apps (radio, phone, camera, CarPlay / Android Auto, EQ) stay stock and open from the dock. Nothing on the unit is rooted,
+Vendor apps (radio, camera, CarPlay / Android Auto, EQ) stay stock and open from the dock. Nothing on the unit is rooted,
 flashed or replaced: removing the app brings the stock launcher back.
 
 ![Home](docs/shots/m3-home.png)
@@ -24,7 +24,7 @@ flashed or replaced: removing the app brings the stock launcher back.
 | Trips | Trip log and a fuel log, with mileage from your fill-ups |
 | Diagnostics | Fault codes (OBD modes 03 and 07, read only) and service reminders |
 | Sound | Equaliser and an optional engine sound made from the live rpm and load |
-| Apps, Phone, Settings, Standby | App grid, the phone, settings, and an idle clock |
+| Apps, Phone, Settings, Standby | App grid, contacts and a keypad that also finds names (a call never covers Cockpit), settings, and an idle clock |
 
 Other features:
 - speed and break reminders, off until you choose a limit;

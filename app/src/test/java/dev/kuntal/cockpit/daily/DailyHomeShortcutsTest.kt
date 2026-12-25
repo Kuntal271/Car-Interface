@@ -62,22 +62,18 @@ class DailyHomeShortcutsTest : DailyBase() {
         assertTrue("and says so: ${d.texts()}", d.waitFor { d.texts().any { "Calling Aarav Mehta" in it } })
     }
 
-    @Test fun withoutTheCallPermissionTheDialerOpensAndItSaysToTapCall() {
+    @Test fun withoutTheCallPermissionAndroidAsksOverCockpitAndNoDialerOpens() {
         allow(calls = false)
         shortcut(HomeLayout.CALL + "11")
         val d = drive("Home")
         assertTrue("${d.texts()}", d.waitFor { d.has("Call Aarav") })
         generateSequence { shadowOf(app).nextStartedActivity }.count()
         d.tap("Call Aarav")
-        // The number is looked up on the io thread, so the dialer opens a moment after the tap.
-        val opened = mutableListOf<android.content.Intent>()
-        val dialer = d.waitFor {
-            opened += generateSequence { shadowOf(app).nextStartedActivity }
-            opened.any { it.action == android.content.Intent.ACTION_DIAL }
-        }
-        assertTrue("the dialer with the number: $opened", dialer)
+        // The number is looked up on the io thread, so the question comes a moment after the tap.
+        assertTrue("asked", d.waitFor { Manifest.permission.CALL_PHONE in shadowOf(d.m.activity).lastRequestedPermission?.requestedPermissions.orEmpty() })
+        val opened = generateSequence { shadowOf(app).nextStartedActivity }.toList()
+        assertTrue("no dialer over the screen: $opened", opened.none { it.action == android.content.Intent.ACTION_DIAL })
         assertTrue("nothing rung by itself", dialled.isEmpty())
-        assertTrue("why: ${d.texts()}", d.waitFor { d.texts().any { "Tap Call" in it } })
     }
 
     @Test fun aContactDeletedSinceShowsMissingAndItsTapPicksAnother() {
