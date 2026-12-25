@@ -22,6 +22,17 @@ class NightTalkTest {
         assertEquals(MegCommand.Control(MediaCtl.Restart), cmd("phir se chalao"))
     }
 
+    @Test fun m11_anAppsNameAloneOpensTheApp() {
+        assertEquals(MegCommand.ShowApp(TaskSpecs.YOUTUBE), cmd("YouTube chalao"))
+        assertEquals(MegCommand.ShowApp(TaskSpecs.YOUTUBE), cmd("youtube open karo"))
+        assertEquals(MegCommand.ShowApp(TaskSpecs.YOUTUBE_MUSIC), cmd("youtube music laga do"))
+        mapOf("spotify lagao" to "spotify", "netflix chala do" to "netflix", "whatsapp chalao" to "whatsapp", "spotify open karo" to "spotify",
+            "gaana app chalao" to "gaana", "google maps chalao" to "google maps").forEach { (s, app) -> assertEquals(s, MegCommand.OpenApp(app), cmd(s)) }
+        listOf("arijit ke gaane chalao", "tum hi ho lagao").forEach { assertTrue(it, cmd(it) is MegCommand.PlayMusic) }
+        assertEquals(MegCommand.PlayOnYouTube("arijit"), cmd("youtube pe arijit lagao"))
+        assertTrue("${cmd("gaana chalao")}", cmd("gaana chalao") !is MegCommand.OpenApp)
+    }
+
     @Test fun m3_aChangeOfMindAfterARoadsName() {
         assertEquals(MegCommand.Navigate("brigade road"), cmd("navigate to mg road sorry brigade road"))
         assertEquals(MegCommand.Navigate("hosur road"), cmd("navigate to outer ring road no hosur road"))

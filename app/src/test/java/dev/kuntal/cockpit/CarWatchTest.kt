@@ -73,6 +73,9 @@ class CarWatchTest {
         override val odoKm: Int? = null
     }
 
+    /** The line about a belt and coolant never recorded was told before: these tests are about the other alerts. */
+    @org.junit.Before fun beltTold() = ServiceTold(app).save(listOf("timing_belt", "coolant").associateWith { dev.kuntal.cockpit.voice.core.ServiceStage(1, 0) })
+
     @After fun end() { scope.cancel(); meg.shutdown() }
 
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))

@@ -76,8 +76,13 @@ object SettingsPhrases {
 /** "open WhatsApp", "launch Spotify", "WhatsApp kholo": an installed app that is not one of the cockpit's own screens. */
 object AppPhrases {
     private val RX_OPEN_APP = Regex("^(?:open|launch|open up) (?:the |my )?(.+?)(?: app)?$")
-    // not "chalao": "Arijit ke gaane chalao" is a song
-    private val RX_OPEN_APP_HI = Regex("^(.+?)(?: app)? (?:kholo|khol do|kholiye|खोलो)$")
+    // not "chalao": "Arijit ke gaane chalao" is a song; the apps of [KNOWN] are opened by it too
+    private val RX_OPEN_APP_HI = Regex("^(.+?)(?: app)? (?:kholo|khol do|kholiye|open karo|open kar do|start karo|start kar do|खोलो)$")
+    private val KNOWN = Regex("^(spotify|netflix|hotstar|jio ?hotstar|prime video|jio ?saavn|gaana app|whatsapp|camera|chrome|google maps)(?: app)? " +
+        "(?:chalao|chala do|lagao|laga do)$")
+
+    /** "Spotify lagao", "Netflix chala do" (night M11): an app everyone knows by that name, not a song called so. */
+    fun known(s: String): MegCommand? = KNOWN.matchEntire(s)?.let { MegCommand.OpenApp(it.groupValues[1].removeSuffix(" app")) }
     /** "go to X" / "switch to X": the app when one is called exactly X, else the place (or whatever else the sentence meant). */
     private val RX_GO_APP = Regex("^(?:go to|switch to) (?:the )?(.+?)(?: app)?$")
 

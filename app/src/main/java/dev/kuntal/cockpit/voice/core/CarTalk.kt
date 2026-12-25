@@ -348,7 +348,7 @@ object SpokenForm {
 }
 
 /** "a, b, and c": the parts of one spoken sentence. */
-private fun sentence(parts: List<String>, and: String): String =
+internal fun sentence(parts: List<String>, and: String): String =
     if (parts.size <= 1) parts.joinToString("") else parts.dropLast(1).joinToString(", ") + "," + and + parts.last()
 
 /** What she says when the reading asked about is not there: no adapter at all, or this one reading in particular. */

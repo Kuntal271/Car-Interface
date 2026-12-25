@@ -10,7 +10,7 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /*
- * Service reminders: when each item (ServiceItems: oil, tyres, air filter, brakes, insurance, PUC) was last done, and what is left
+ * Service reminders: when each item (ServiceItems: oil, tyres, coolant, the timing belt, insurance, PUC...) was last done, and what is left
  * until the next one, by distance and by date, whichever comes first. Recorded by voice ("oil change done") or on Diagnostics'
  * Service panel. The distance is the odometer (Canbox) when both ends have it, else the recorded trips since.
  */
@@ -24,10 +24,9 @@ data class ServiceRecord(val item: String, val doneMs: Long, val odoKm: Int? = n
 /**
  * Dates the driver sets for a service, by touch or by voice. On day one every item read "Never recorded" and the only way to record
  * one was "done today", so every reminder after that was wrong. A job is dated in the past (never in the future, never before
- * [EARLIEST_YEARS]); insurance and PUC are set by the day they run out, which may be ahead or already gone.
+ * [ServiceItems.earliestYears]); insurance and PUC are set by the day they run out, which may be ahead or already gone.
  */
 object ServiceDates {
-    const val EARLIEST_YEARS = 5L
     const val UNTIL_YEARS = 2L
     private const val NOON = 12
 
@@ -36,7 +35,7 @@ object ServiceDates {
 
     /** The dates the picker offers for [item]: done dates up to today, expiry dates around it. */
     fun range(item: String, today: LocalDate): ClosedRange<LocalDate> =
-        if (byExpiry(item)) today.minusYears(UNTIL_YEARS)..today.plusYears(UNTIL_YEARS) else today.minusYears(EARLIEST_YEARS)..today
+        if (byExpiry(item)) today.minusYears(UNTIL_YEARS)..today.plusYears(UNTIL_YEARS) else today.minusYears(ServiceItems.earliestYears(item))..today
 
     /** [date] held to [range]: a done date in the future is today, never a date ahead. */
     fun clamp(item: String, date: LocalDate, today: LocalDate): LocalDate {
@@ -90,6 +89,8 @@ class MockServiceLog(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()) : Servi
             ServiceRecord(ServiceItems.BRAKES, ago(240), 40_000, demo = true),
             ServiceRecord(ServiceItems.INSURANCE, ago(351), demo = true),
             ServiceRecord(ServiceItems.PUC, ago(212), demo = true),
+            ServiceRecord(ServiceItems.COOLANT, ago(700), demo = true),
+            ServiceRecord(ServiceItems.TIMING_BELT, ago(700), 24_000, demo = true),
         ))
     }
     override fun all() = log.all()
@@ -154,7 +155,10 @@ object ServiceDue {
     /** Every item, in [ServiceItems.ALL] order; an item never recorded is [DueState.Unknown]. */
     fun lines(records: List<ServiceRecord>, odoKm: Int?, trips: List<TripRecord>, nowMs: Long, zone: ZoneId): List<ServiceLine> {
         val by = records.associateBy { it.item }
-        return ServiceItems.ALL.map { item -> by[item]?.let { line(it, odoKm, trips, nowMs, zone) } ?: ServiceLine(item, DueState.Unknown) }
+        val year = date(nowMs, zone).year
+        return ServiceItems.ALL.map { item ->
+            by[item]?.let { line(it, odoKm, trips, nowMs, zone) } ?: ServiceLine(item, DueState.Unknown, byAge = ServiceItems.dueByAge(item, year))
+        }
     }
 
     fun rows(records: List<ServiceRecord>, odoKm: Int?, trips: List<TripRecord>, nowMs: Long, zone: ZoneId): List<ServiceRow> {

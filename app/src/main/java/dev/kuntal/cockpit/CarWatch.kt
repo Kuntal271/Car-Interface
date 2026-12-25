@@ -22,6 +22,7 @@ import dev.kuntal.cockpit.voice.core.MegCommand
 import dev.kuntal.cockpit.voice.core.Question
 import dev.kuntal.cockpit.voice.core.RoutineReplies
 import dev.kuntal.cockpit.voice.core.ServiceReplies
+import dev.kuntal.cockpit.voice.core.ServiceStages
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +35,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -178,9 +178,10 @@ class CarWatch(
 
     private suspend fun alerts() {
         delay(MainActivity.MEG_START_DELAY_MS + FIRST_ALERT_AFTER_MS)
-        if (on && ReminderDay(ctx).firstToday(LocalDate.now())) {
-            ticker.service(ServiceReplies(Lang.En).reminder(MegCar.service(feed.data, feed.odoKm)), elapsed(), on)
-        }
+        val told = ServiceTold(ctx)
+        val service = ServiceStages.next(MegCar.service(feed.data, feed.odoKm), told.load())
+        if (service.news.isEmpty()) told.save(service.told)            // forget what a new record settled
+        ticker.service(ServiceReplies(Lang.En).reminder(service.news), elapsed(), on) { told.save(service.told) }
         var kmpl: Double? = null
         var kmplAt = Long.MIN_VALUE / 2
         while (true) {
