@@ -64,6 +64,7 @@ class ShellDailyTest {
     @After fun tearDown() {
         rigs.forEach { it.finish() }
         Meg.get(app).cancel()
+        dev.kuntal.cockpit.source.OpenMaps.running(app)?.nav?.stop()
         SettingsStore.get(app).update { Settings() }
     }
 
@@ -215,7 +216,6 @@ class ShellDailyTest {
             assertTrue("the map, not $before: ${r.shown}", r.until { r.shown == "Split" })
             r.homeKey()                                        // the next one comes while Home is up
         }
-        dev.kuntal.cockpit.source.OpenMaps.of(app).nav.stop()
     }
 
     /** Any app may send this intent: it opens the map, and nothing else. */

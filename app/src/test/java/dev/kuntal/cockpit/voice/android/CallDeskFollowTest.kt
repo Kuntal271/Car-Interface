@@ -64,7 +64,7 @@ class CallDeskFollowTest {
     /** The ringing screen itself hides Cockpit: the slower look must not miss that Cockpit was in front as it rang. */
     @Test fun aCallThatHidesCockpitStillBringsItBackOnceAnswered() = runTest {
         follow(); looksIn(5_000)
-        front = false; advanceTimeBy(500); phase = CallPhase.Ringing
+        front = false; advanceTimeBy(2_500); phase = CallPhase.Ringing             // hidden, and still "in front as it rang"
         looksIn(8_000)
         assertEquals("the ringing screen is left alone", null, shadowOf(app).nextStartedActivity)
         phase = CallPhase.Active
