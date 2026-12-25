@@ -21,6 +21,7 @@ import dev.kuntal.cockpit.film.FakePlayer
 import dev.kuntal.cockpit.ui.shell.AppLauncher
 import dev.kuntal.cockpit.ui.shell.SystemVolume
 import dev.kuntal.cockpit.ui.theme.DesignCanvas
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -114,7 +115,7 @@ class MediaChipsTest {
     }
 
     /** Nothing playing, controls by media keys: the Controls tab (night M6, M7). */
-    private val keysOnly = object : MediaSource by FakePlayer(null) { override val keyFallback = true }
+    private val keysOnly = object : MediaSource by FakePlayer(null) { override val keysReach = MutableStateFlow(true) }
 
     @Test fun nothingPlayingStillHasTheVolumeAndTheCardStaysAwayOnlyWhileItIsShown() {
         val vol = SystemVolume(null, frozen = false).also { it.set(9) }

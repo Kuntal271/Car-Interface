@@ -336,7 +336,7 @@ engine), `data/HomeContent.kt` / `HomeLayout.kt` (mine), `ui/theme/Theme.kt` (De
 - **Call a contact** (`call:<contact id>`): chosen in Settings > Home from this unit's phone book ("Call Aarav Mehta"). Only the id is
   kept in the settings, and the name and number are read when shown. Android gives a contact a new id when it is synced again, so who
   the id was (name and lookup key) is noted in a file of its own (`HomeContacts`): never in the settings, which travel in a copy and
-  are told to Meg's brain. When the id is gone the contact is found by the key, then by the name if only one has it. A copy brought in
+  are told to Meg's brain. When the id is gone the contact is found by the key, then by the name if nobody else had or has it. A copy brought in
   never changes a "Call ..." slot: the id means someone else on another unit. One tap rings through `TaskLauncher.call`, Meg's own hand-off,
   with no question first. When it cannot go through, the notice says why, in Meg's words: dialer opened ("Tap Call"), no SIM,
   blocked behind another app. A contact deleted since, or contacts no longer allowed, shows "Missing", and its tap opens Settings >

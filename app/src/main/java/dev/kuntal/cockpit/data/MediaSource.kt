@@ -93,9 +93,11 @@ interface MediaSource {
 
     /**
      * Play, pause, next and previous still work with no session to talk to (access not given, or a build without the listener):
-     * they go out as the system's media keys, which Android hands to the app that played last. True while that is the way.
+     * they go out as the system's media keys, which Android hands to the app that played last. True while that is the way. A flow,
+     * because a player that says no title changes it while [state] stays null.
      */
-    val keyFallback: Boolean get() = false
+    val keysReach: StateFlow<Boolean> get() = AlwaysFalse
+    val keyFallback: Boolean get() = keysReach.value
     /** True when this build cannot read other apps' players at all (the phone demo without the listener): no access to ask for. */
     val sessionsUnavailable: Boolean get() = false
     /** The driver sent a control through Cockpit since it started (a tap or Meg): music that carries on must not cut in then. */
@@ -107,7 +109,7 @@ interface MediaSource {
 
     /** True while the system has not granted this app access to media sessions (the screen explains how). A flow, so the screen
      *  leaves the "allow access" card the moment access is given, even when nothing is playing yet. */
-    val accessNeeded: StateFlow<Boolean> get() = NoAccessNeeded
+    val accessNeeded: StateFlow<Boolean> get() = AlwaysFalse
     val needsAccess: Boolean get() = accessNeeded.value
 
     /**
@@ -117,7 +119,7 @@ interface MediaSource {
     fun current(): MediaState? = state.value
 }
 
-private val NoAccessNeeded: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
+private val AlwaysFalse: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
 
 /** [sec] forward (negative: back) from where it is; false when the player cannot seek (a live stream). */
 fun MediaSource.seekBy(sec: Int): Boolean {

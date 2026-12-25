@@ -12,11 +12,23 @@ import android.media.session.PlaybackState
 import android.os.Binder
 import android.os.Looper
 import android.os.Process
+import android.view.View
+import android.view.ViewGroup
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.kuntal.cockpit.data.MegMedia
 import dev.kuntal.cockpit.data.RepeatMode
 import dev.kuntal.cockpit.data.toggle
+import dev.kuntal.cockpit.ui.screens.MediaRoute
+import dev.kuntal.cockpit.ui.screens.MusicApp
+import dev.kuntal.cockpit.ui.shell.SystemVolume
+import dev.kuntal.cockpit.ui.theme.DesignCanvas
 import dev.kuntal.cockpit.voice.core.MediaOp
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +46,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
@@ -336,6 +349,30 @@ class SessionMediaSourceControlTest {
         assertFalse(source.keyFallback)
         assertFalse(MegMedia.media(source, MediaOp.Play))
         assertTrue(voice.sent("play").isEmpty())
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun `the Controls tab comes by itself when a player without a title starts while Media is open`() = runTest {
+        dev.kuntal.cockpit.testing.ComposeMain.unstick()
+        val phone = player(null, 0, actions, pkg = "com.vendor.bluetooth", state = PlaybackState.STATE_NONE)
+        val source = started(phone)
+        val screen = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val music = MusicApp(installed = true, library = null, onShow = {}, onGet = {})
+        screen.get().setContent { DesignCanvas { MediaRoute(source, SystemVolume(null, frozen = true), null, {}, null, {}, {}, music) } }
+        fun shown(): List<String> { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1)); return texts(screen.get()) }
+        try {
+            shown().let { assertTrue("$it", "Nothing playing" in it && "Controls" !in it) }
+            callbackOf(phone.controller).onPlaybackStateChanged(state(PlaybackState.STATE_PLAYING))
+            shown().let { assertTrue("there to pause it with: $it", "Controls" in it) }
+            callbackOf(phone.controller).onPlaybackStateChanged(state(PlaybackState.STATE_STOPPED))
+            shown().let { assertTrue("silent again: $it", "Controls" !in it) }
+        } finally { screen.pause().stop().destroy(); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
+    }
+
+    private fun texts(a: ComponentActivity): List<String> {
+        fun views(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it)) } }.orEmpty())
+        fun words(n: SemanticsNode): List<String> = n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.children.flatMap(::words)
+        return views(a.window.decorView).filterIsInstance<RootForTest>().flatMap { words(it.semanticsOwner.unmergedRootSemanticsNode) }
     }
 
     @Test fun `the position moving on keeps the queue's rows as they are`() = runTest {

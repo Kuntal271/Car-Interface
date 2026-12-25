@@ -19,11 +19,16 @@ object HomeContacts {
         if (!ContactsReader.granted(ctx)) return null
         val book = ContactsReader.read(ctx)
         val noted = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val was = noted.getString("$id", null)
-        val now = book.firstOrNull { it.id == id } ?: was?.split('\t', limit = 2)?.let { samePerson(book, it.first(), it.last()) } ?: return null
-        val who = "${now.key.orEmpty()}\t${now.name}"
-        if (who != was) noted.edit().putString("$id", who).apply()
-        return now
+        val was = noted.getString("$id", null)?.let(Who::of)
+        val sure = book.firstOrNull { it.id == id } ?: book.filter { !was?.key.isNullOrEmpty() && it.key == was?.key }.singleOrNull()
+        val name = sure?.name ?: was?.name ?: return null
+        val called = called(book, name)
+        // Once shared, always: a book read halfway through a sync may hold only one of the two, and that one may be the other person.
+        val shared = called.size > 1 || (was != null && was.shared && was.name == name)
+        // Found by the name alone, the key noted stays the first one's: it must not become that of somebody who took his place.
+        val who = Who(sure?.key ?: was?.key.orEmpty(), shared, name)
+        if (who != was) noted.edit().putString("$id", who.line()).apply()
+        return sure ?: called.singleOrNull()?.takeIf { !shared }
     }
 
     /** The names behind the "Call ..." shortcuts among [links], by the id each holds. What was noted of a shortcut since removed goes. */
@@ -35,7 +40,16 @@ object HomeContacts {
         return ids.mapNotNull { id -> find(ctx, id)?.let { id to it.name } }.toMap()
     }
 
-    /** By Android's lasting key first, else the one contact of exactly that name: never a guess between two people. */
-    private fun samePerson(book: List<Contact>, key: String, name: String): Contact? =
-        book.filter { key.isNotEmpty() && it.key == key }.singleOrNull() ?: book.filter { it.name == name }.singleOrNull()
+    /** The people of exactly this [name]. One person saved twice with the same numbers is one: either entry rings the same phone. */
+    private fun called(book: List<Contact>, name: String): List<Contact> =
+        book.filter { it.name == name }.distinctBy { c -> c.numbers.map { it.number.filter(Char::isDigit) }.toSet() }
+
+    /** Who a shortcut's id was. [shared]: somebody else had the same name too, so the name alone does not say who is meant. */
+    private data class Who(val key: String, val shared: Boolean, val name: String) {
+        fun line() = "$key\t$shared\t$name"
+
+        companion object {
+            fun of(line: String): Who? = line.split('\t', limit = 3).takeIf { it.size > 2 }?.let { (key, shared, name) -> Who(key, shared.toBoolean(), name) }
+        }
+    }
 }

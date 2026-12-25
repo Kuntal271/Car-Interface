@@ -120,10 +120,7 @@ class SessionMediaSource(
             else -> play()
         }
     }
-    // With no session, or with one that plays (or is paused) and says no title: Bluetooth audio with no track data, a simple radio. The
-    // screen has nothing to show of it, yet it must be possible to stop. One that is silent and nameless would only swallow a "play".
-    override val keyFallback: Boolean
-        get() = watcher.controller == null || (state.value == null && (watcher.going || watcher.playState == PlaybackState.STATE_PAUSED))
+    override val keysReach: StateFlow<Boolean> = watcher.keysReach
     override val sessionsUnavailable: Boolean get() = !watcher.declared
     // Media audio from a player only: isMusicActive also counts Meg's own voice and the turn prompts, so while she answered a
     // "pause" with no session to see, the pause was claimed done to nobody.
@@ -200,6 +197,12 @@ private class SessionWatcher(context: Context, coverMaker: CoroutineDispatcher) 
     private val main = Handler(Looper.getMainLooper())
     private val s = MutableStateFlow<MediaState?>(null)
     val state: StateFlow<MediaState?> = s.asStateFlow()
+    private val keys = MutableStateFlow(true)
+    /**
+     * With no session, or with one that plays (or is paused) and says no title: Bluetooth audio with no track data, a simple radio. The
+     * screen has nothing to show of it, yet it must be possible to stop. One that is silent and nameless would only swallow a "play".
+     */
+    val keysReach: StateFlow<Boolean> = keys.asStateFlow()
     private val playing = MutableStateFlow(false)
     private val resumes = Channel<Unit>(Channel.CONFLATED)
     private val needed = MutableStateFlow(false)
@@ -301,7 +304,7 @@ private class SessionWatcher(context: Context, coverMaker: CoroutineDispatcher) 
         manager?.removeOnActiveSessionsChangedListener(sessions)
         controller?.unregisterCallback(callback); controller = null
         others.clear(); listed = emptyList()
-        cache = SessionCache()
+        cache = SessionCache(); keys.value = true
     }
 
     /** The listed players besides the shown one: one starting while the shown one neither plays nor is about to takes over. */
@@ -341,6 +344,7 @@ private class SessionWatcher(context: Context, coverMaker: CoroutineDispatcher) 
         val next = SessionMapping.toState(snap)
         playing.value = next?.playing == true
         s.value = next
+        keys.value = controller == null || (next == null && (going || playState == PlaybackState.STATE_PAUSED))
     }
 
     private companion object { const val TICK_MS = 1_000L }
