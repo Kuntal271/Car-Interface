@@ -44,6 +44,7 @@ internal class RouteFile(file: File?, private val wall: () -> Long = System::cur
         private const val VERSION = 1
         private const val EXIT = 3
         private const val NO_EXIT = -1
+        private const val ROAD = 4                         // the road's own name (spoken directions); a file from before has none
         /** A route this old is not guided on after a restart: roads, closures and the driver's plans change. */
         const val MAX_AGE_MS = 2 * 60 * 60 * 1000L
 
@@ -79,9 +80,9 @@ internal class RouteFile(file: File?, private val wall: () -> Long = System::cur
                 .also { p -> require(p.size >= 2 && p.all { it.valid }) }
         }
 
-        private fun step(s: Step) = JSONArray().put(s.pointIndex).put(s.turn.name).put(s.instruction).put(s.exit ?: NO_EXIT)
+        private fun step(s: Step) = JSONArray().put(s.pointIndex).put(s.turn.name).put(s.instruction).put(s.exit ?: NO_EXIT).put(s.road)
 
-        private fun step(a: JSONArray) = Step(a.getInt(0), Turn.valueOf(a.getString(1)), a.getString(2), a.getInt(EXIT).takeIf { it >= 0 })
+        private fun step(a: JSONArray) = Step(a.getInt(0), Turn.valueOf(a.getString(1)), a.getString(2), a.getInt(EXIT).takeIf { it >= 0 }, a.optString(ROAD))
 
         private fun place(d: Destination) = JSONObject().put("name", d.name).put("detail", d.detail).put("lat", d.at.lat).put("lon", d.at.lon)
 

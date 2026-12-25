@@ -83,8 +83,18 @@ private fun KeepCard(keeper: OfflineKeeper, a: KeepAsk, close: () -> Unit) {
  * with its size and date, its progress, and Delete (two taps) or Resume.
  */
 @Composable
-internal fun OfflineMapsPage() = Box(Modifier.fillMaxSize()) {
+internal fun OfflineMapsPage(
+    s: dev.kuntal.cockpit.data.Settings = dev.kuntal.cockpit.data.Settings(),
+    set: ((dev.kuntal.cockpit.data.Settings) -> dev.kuntal.cockpit.data.Settings) -> Unit = {},
+) = Box(Modifier.fillMaxSize()) {
     val p = LocalPalette.current
+    // the spoken directions' language: the driver's own (as they last spoke to Meg), or always one; the arrows on screen stay English
+    Txt("Directions", 21, 26, p.text, Modifier.at(PAGE_X, DIRECTIONS_Y + 8), weight = FontWeight.SemiBold)
+    Txt("Spoken turns; English without a Hindi voice", 18, 22, p.dim, Modifier.at(PAGE_X, DIRECTIONS_Y + 38).width(260.dp), maxLines = 2)
+    dev.kuntal.cockpit.data.DirectionsLang.entries.forEachIndexed { i, v ->
+        PillBtn(PAGE_X + LANG_X + i * (LANG_W + 8), DIRECTIONS_Y + 8, LANG_W, v.label, { set { it.copy(directions = v) } },
+            h = 52, size = 19, primary = s.directions == v)
+    }
     LearnedRows()
     val keeper = remember { OfflineHub.keeper() }
     if (keeper == null) {
@@ -191,10 +201,13 @@ private const val ASK_H = 168
 private const val ASK_Y = 176                        // under the top buttons, above the car (which sits low on the map)
 private const val PAGE_X = 412
 private const val PAGE_W = 708
-private const val TIMES_Y = 140                   // the drive times first, then the kept areas under them
+private const val DIRECTIONS_Y = 140              // the directions' language first, then the drive times, then the kept areas
+private const val TIMES_Y = DIRECTIONS_Y + 84
+private const val LANG_X = 272
+private const val LANG_W = 140
 private const val AREAS_Y = TIMES_Y + 2 * 84 + 12             // under the drive times and the recent places
 private const val PAGE_Y = AREAS_Y + 60
 private const val ARM_MS = 5_000L
 private const val ROW_H = 84
-private const val MAX_ROWS = 4                   // with "N more" under them (one page fits the card)
+private const val MAX_ROWS = 3                   // with "N more" under them (one page fits the card)
 private const val MORE_W = 150

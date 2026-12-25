@@ -22,6 +22,10 @@ interface NavSpeaker {
      * false by then and it is dropped unsaid. Speakers without an arbiter just say it.
      */
     fun say(text: String, urgent: Boolean, fresh: () -> Boolean) = say(text)
+    /** Whether a Hindi voice is on the unit to say Hinglish directions with; false until known. */
+    val hindi: Boolean get() = false
+    /** The lines from now on are Hinglish ([hinglish]) or English: the voice to say them with. */
+    fun lang(hinglish: Boolean) = Unit
     fun stop()
     fun shutdown()
 }
@@ -36,8 +40,14 @@ class NavVoice(
     private val speaker: NavSpeaker,
     private val speedMps: () -> Double?,
     private val miles: () -> Boolean,
+    private val directions: () -> dev.kuntal.cockpit.data.DirectionsLang = { dev.kuntal.cockpit.data.DirectionsLang.AsISpeak },
 ) {
-    private val prompts = NavPrompts()
+    private val prompts = NavPrompts().also { p ->
+        p.hinglish = { dev.kuntal.cockpit.data.NavHinglish.wanted(directions(), dev.kuntal.cockpit.data.DriverLang.last, speaker.hindi) }
+    }
+
+    /** Whether the lines are Hinglish now (the driver's language, with a Hindi voice on the unit). */
+    val hinglish: Boolean get() = prompts.hinglish()
     private var lines = 0
     private val _muted = MutableStateFlow(read())
     val muted: StateFlow<Boolean> = _muted
@@ -48,6 +58,7 @@ class NavVoice(
 
     fun on(state: NavState) {
         val line = prompts.on(state, speedMps(), miles()) ?: return
+        speaker.lang(prompts.hinglish())
         val step = prompts.step
         // stale once the car is on another step (it talked past the turn) or another line came: never said late
         val gen = ++lines
@@ -56,6 +67,7 @@ class NavVoice(
 
     /** A line of the drive that no navigation state carries (a stop reached, item 14): said like a turn line, unless muted. */
     fun tell(line: String) {
+        speaker.lang(prompts.hinglish())
         val gen = ++lines
         if (!_muted.value) speaker.say(line, urgent = false, fresh = { gen == lines })
     }
@@ -133,6 +145,8 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
         if (ready) {
             e.setAudioAttributes(attrs)
             e.language = ctx.resources.configuration.locales[0]
+            // a Hindi voice for Hinglish directions, when the engine has one installed; else they stay English
+            hindiOk = runCatching { e.isLanguageAvailable(HINDI) >= TextToSpeech.LANG_AVAILABLE }.getOrDefault(false)
             waiting?.let { speak(e, it) }
         } else {
             e.shutdown()                                     // no engine (none installed, or it crashed): the next line tries again
@@ -143,7 +157,13 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
         waiting = null
     }
 
+    @Volatile private var hindiOk = false
+    @Volatile private var inHindi = false
+    override val hindi: Boolean get() = hindiOk
+    override fun lang(hinglish: Boolean) { inHindi = hinglish }
+
     private fun speak(e: TextToSpeech, text: String) {
+        runCatching { e.language = if (inHindi && hindiOk) HINDI else ctx.resources.configuration.locales[0] }
         val id = latest.incrementAndGet().toString()
         speaking = id to part
         val vol = android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, if (audio.ducked) DUCKED else 1f) }
@@ -176,6 +196,7 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
 
     private companion object {
         const val DUCKED = 0.35f
+        val HINDI: java.util.Locale = java.util.Locale("hi", "IN")
         const val LINE_MS = 8_000L                     // the longest a direction takes, with room: about 2.5 words a second
         const val PER_CHAR_MS = 120L
     }

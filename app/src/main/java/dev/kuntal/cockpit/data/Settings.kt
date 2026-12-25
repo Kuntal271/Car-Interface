@@ -69,6 +69,7 @@ data class Settings(
     val splitLeft: String = SPLIT_LEFT,        // the last "side by side" pair (Apps > Side by side, or "Hey Meg, split screen"): packages
     val splitRight: String = SPLIT_RIGHT,
     val nightLook: NightLook = NightLook.Sunset,  // when the dimmer night colours are used
+    val directions: DirectionsLang = DirectionsLang.AsISpeak,   // the spoken directions' language (Settings > Maps)
     val home: HomeLayout = HomeLayout(),       // Home's tiles, shortcuts and readings (Settings > Home)
     val engineStyle: EngineStyle = EngineStyle.Off,        // the synthetic engine note (Sound > Engine sound); off by default
     val engineVolume: Int = EngineSoundLevel.DEFAULT,      // its level, 0..100, on top of the media volume
@@ -154,7 +155,7 @@ data class Settings(
         "record" to recordSessions.toString(), "videoWindow" to musicInWindow.toString(), "alerts" to spokenAlerts.toString(),
         "goodStart" to goodStart.toString(),
         "routines" to megRoutines.toString(), "voice" to megVoice, "wake" to if (wakeByVoice) "on" else "", "chat" to megChat.toString(),
-        "splitL" to splitLeft, "splitR" to splitRight, "nightLook" to nightLook.name,
+        "splitL" to splitLeft, "splitR" to splitRight, "nightLook" to nightLook.name, "directions" to directions.name,
         "homeTiles" to home.tilesText(), "homeLinks" to home.linksText(), "homeVitals" to home.vitalsText(),
         "engineStyle" to engineStyle.name, "engineVol" to engineVolume.toString(),
         "screen" to screenControl.toString(), "screenMoving" to screenWhileMoving.toString(),
@@ -263,6 +264,7 @@ data class Settings(
                 splitLeft = m["splitL"]?.takeIf { it.isNotBlank() } ?: d.splitLeft,
                 splitRight = m["splitR"]?.takeIf { it.isNotBlank() } ?: d.splitRight,
                 nightLook = NightLook.entries.firstOrNull { it.name == m["nightLook"] } ?: d.nightLook,
+                directions = DirectionsLang.entries.firstOrNull { it.name == m["directions"] } ?: d.directions,
                 home = HomeLayout.parse(m["homeTiles"], m["homeLinks"], m["homeVitals"], carData),
                 engineStyle = m.enum("engineStyle", d.engineStyle),
                 engineVolume = m["engineVol"]?.toIntOrNull() ?: d.engineVolume,

@@ -50,6 +50,7 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
         prefs, speaker,
         speedMps = { gps.fix.value?.speedMps?.toDouble() },
         miles = { SettingsStore.get(app).flow.value.speedUnit == SpeedUnit.MPH },
+        directions = { SettingsStore.get(app).flow.value.directions },
     )
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, _ -> })
 
@@ -65,7 +66,13 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
         // for the process hold: a route keeps its GPS behind another app (night C25)
         scope.launch { nav.state.collect { RouteRunning.on.value = it is NavState.Guiding || it is NavState.Planning } }
         // a stop reached: she says so, and the drive goes on (item 14)
-        scope.launch { nav.stops.note.collect { n -> if (n is dev.kuntal.cockpit.data.StopNote.Reached) voice.tell(NavPrompts.reached(n)) } }
+        scope.launch {
+            nav.stops.note.collect { n ->
+                if (n is dev.kuntal.cockpit.data.StopNote.Reached) {
+                    voice.tell(if (voice.hinglish) dev.kuntal.cockpit.data.NavHinglish.reached(n) else NavPrompts.reached(n))
+                }
+            }
+        }
     }
 
     fun toggleVoice() = voice.toggle()

@@ -175,7 +175,7 @@ private fun PageBody(
         SettingsPage.Driving -> DrivingPage(settings, onChange)
         SettingsPage.Connections -> ConnectionsPage(settings, link, onChange)
         SettingsPage.Vehicle -> VehiclePage(settings, onChange)
-        SettingsPage.Maps -> OfflineMapsPage()
+        SettingsPage.Maps -> OfflineMapsPage(settings, onChange)
         SettingsPage.About -> AboutPage(settings, onChange)
     }
 }

@@ -86,6 +86,6 @@ class OfflineMapsUiTest {
         val KEEP = 24 + 238 + 110 to 80 + 592 + 28
         val YES = 24 + 16 + 20 + 100 to 80 + 176 + 96 + 28
         val NOT_NOW = 24 + 16 + 232 + 80 to 80 + 176 + 96 + 28
-        val DELETE = 412 + 590 + 59 to 380 + 8 + 26        // the first area row, under the drive-times and recent-places rows (Settings > Maps)
+        val DELETE = 412 + 590 + 59 to 380 + 84 + 8 + 26   // the first area row, under the directions, drive-times and recent-places rows
     }
 }
