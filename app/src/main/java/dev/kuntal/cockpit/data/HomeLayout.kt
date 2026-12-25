@@ -185,7 +185,8 @@ object HomeTiles {
         val k = stats?.kmPerL ?: stats?.lastKmPerL
         val fills = stats?.fills ?: 0
         return when {
-            k != null -> Shortcut(Fmt.dec(k, 1), "km/L", if (stats?.kmPerL != null) "Average" else "Last tank", "From ${fillUps(fills)}")
+            k != null -> Shortcut(Fmt.dec(k, 1), "km/L", if (stats?.kmPerL != null) "Average" else "Last tank",
+                if (stats?.demo == true) "Demo fill-ups" else "From ${fillUps(fills)}")
             fills > 0 -> Shortcut(Fmt.DASH, "km/L", "${fillUps(fills)} logged", "Next gives km/L")
             else -> Shortcut(Fmt.DASH, "km/L", "No fill-ups yet", "Log one in Trips")
         }

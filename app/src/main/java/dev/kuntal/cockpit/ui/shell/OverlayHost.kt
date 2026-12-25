@@ -241,7 +241,7 @@ private fun SafetyLane(b: Overlay) {
         is Overlay.DoorMoving -> SafetyBanner(Ic.Warn, b.door + " open", "Stop safely and close it.", pulse = true)
         is Overlay.CoolantReminder -> {
             val temp = "Coolant ${Fmt.temp(b.tempC.toDouble(), tu)} ${Units.label(tu)}"
-            SafetyBanner(Ic.Thermo, temp, "Reduce load. Stop safely when possible.", pulse = false)
+            SafetyBanner(Ic.Thermo, temp, OverlayRules.coolantAdvice(b.tempC), pulse = OverlayRules.coolantUrgent(b.tempC))
         }
         else -> Unit
     }
@@ -302,23 +302,27 @@ private fun Slot(o: Overlay, onDismiss: (Overlay) -> Unit, onAnswer: (Overlay) -
             }
             is Overlay.CoolantHigh -> {
                 Dimmer(.5f)
+                // y 148 to 596: under the safety banner and clear of Meg's caption, which says the same alert from y 616 and is drawn
+                // over this layer; OK is inside the card (night review C27: Meg covered it)
+                val c = COOLANT_CARD
                 Column(
-                    Modifier.at(295, 200).size(690.dp, 400.dp).background(p.warn, RoundedCornerShape(Radius.Card.dp)).padding(vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+                    Modifier.at(c[0], c[1]).size((c[2] - c[0]).dp, (c[3] - c[1]).dp).background(p.warn, RoundedCornerShape(Radius.Card.dp))
+                        .padding(vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    dev.kuntal.cockpit.ui.components.LabelIcon(Ic.Thermo, 52, p.onWarn, badge = 96)
-                    Txt("Coolant high", 50, 56, p.onWarn, family = cond, weight = FontWeight.SemiBold)
+                    dev.kuntal.cockpit.ui.components.LabelIcon(Ic.Thermo, 48, p.onWarn, badge = 88)
+                    Txt("Coolant high", 46, 52, p.onWarn, family = cond, weight = FontWeight.SemiBold)
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Txt(Fmt.temp(o.tempC.toDouble(), tu), 110, 110, p.onWarn, Modifier.alignByBaseline(), cond, FontWeight.SemiBold, tnum = true)
-                        Txt(" " + Units.label(tu), 44, 48, p.onWarn, Modifier.alignByBaseline(), cond, FontWeight.SemiBold)
+                        Txt(Fmt.temp(o.tempC.toDouble(), tu), 84, 84, p.onWarn, Modifier.alignByBaseline(), cond, FontWeight.SemiBold, tnum = true)
+                        Txt(" " + Units.label(tu), 40, 44, p.onWarn, Modifier.alignByBaseline(), cond, FontWeight.SemiBold)
                     }
-                    Txt("Reduce load. Stop safely when possible.", 26, 32, p.onWarn, weight = FontWeight.SemiBold)
+                    Txt(OverlayRules.coolantAdvice(o.tempC), 26, 32, p.onWarn, weight = FontWeight.SemiBold)
+                    // Acknowledge, don't dismiss: the warning becomes a banner until the temperature is back to normal.
+                    Box(
+                        Modifier.size(COOLANT_OK_W.dp, COOLANT_OK_H.dp).background(p.onWarn, RoundedCornerShape(Radius.Card.dp)).tap { onDismiss(o) },
+                        contentAlignment = Alignment.Center,
+                    ) { Txt("OK", 32, 38, p.warn, family = cond, weight = FontWeight.Bold) }
                 }
-                // Acknowledge, don't dismiss: the warning becomes a banner until the temperature is back to normal.
-                Box(
-                    Modifier.at(500, 620).size(280.dp, 80.dp).background(p.onWarn, RoundedCornerShape(Radius.Card.dp)).tap { onDismiss(o) },
-                    contentAlignment = Alignment.Center,
-                ) { Txt("OK", 32, 38, p.warn, family = cond, weight = FontWeight.Bold) }
             }
             is Overlay.IncomingCall -> {
                 Dimmer(.66f)
@@ -427,3 +431,8 @@ private fun Banner(y: Int, h: Int, ic: Ic, onTap: () -> Unit, content: @Composab
     Icon(ic, 36, p.onWarn, Modifier.at(46, y + 16))
     dev.kuntal.cockpit.ui.components.BaselineRow(102, y + 48) { content() }
 }
+
+/** The engine-hot card (design px, x0 y0 x1 y1), with its OK inside: under the safety banner, above Meg's caption band. */
+internal val COOLANT_CARD = listOf(295, 148, 985, 596)
+internal const val COOLANT_OK_W = 280
+internal const val COOLANT_OK_H = 72

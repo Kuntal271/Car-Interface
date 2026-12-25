@@ -177,6 +177,19 @@ private fun MutableList<QueueEntry>.settle(nowMs: Long, held: Set<Lane>) {
 object OverlayRules {
     const val COOLANT_HIGH_C = 105
     const val COOLANT_CLEAR_C = 100
+    /**
+     * The second step: stop and switch off. Cleared under [COOLANT_STOP_CLEAR_C]. To be checked against a recorded drive in hot
+     * traffic (night review C5).
+     */
+    const val COOLANT_STOP_C = 115
+    const val COOLANT_STOP_CLEAR_C = 108
+
+    /** What the engine-hot card and banner say, the same as Meg (CarAlerts): ease off at the first step, stop at the second. */
+    fun coolantAdvice(tempC: Int): String =
+        if (tempC >= COOLANT_STOP_C) "Stop now. Switch the engine off." else "Turn the AC off, ease off, and stop when it's safe."
+
+    /** The banner pulses, like the door's, at the second step. */
+    fun coolantUrgent(tempC: Int): Boolean = tempC >= COOLANT_STOP_C
     const val BATTERY_LOW_V = 11.8
     const val FUEL_LOW_PCT = 12
     const val MOVING_KMH = 5

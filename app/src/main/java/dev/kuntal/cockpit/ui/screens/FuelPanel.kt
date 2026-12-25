@@ -154,7 +154,7 @@ private fun FuelFigures(stats: FuelStats, demo: Boolean) {
             Modifier.at(924, 100).height(32.dp).width(196.dp).key(border = p.hair),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
-            val count = if (demo) "Includes demo fills" else if (stats.fills == 1) "1 fill-up" else "${stats.fills} fill-ups"
+            val count = if (demo && stats.demo) "Demo fill-ups" else if (stats.fills == 1) "1 fill-up" else "${stats.fills} fill-ups"
             Txt(count, 18, 22, p.dim, weight = FontWeight.SemiBold)
         }
         // which kilometres the mileage is from: the odometers given, the recorded trips, or some of each

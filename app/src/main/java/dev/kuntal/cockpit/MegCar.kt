@@ -48,7 +48,7 @@ object MegCar {
         )
     }
 
-    fun fuel(data: CockpitData): FuelFacts = stats(data).let { FuelFacts(it.fills, it.kmPerL, it.rupeesPerKm, it.monthRupees, it.monthLitres) }
+    fun fuel(data: CockpitData): FuelFacts = stats(data).let { FuelFacts(it.fills, it.kmPerL, it.rupeesPerKm, it.monthRupees, it.monthLitres, demo = it.demo) }
 
     fun stats(data: CockpitData, nowMs: Long = System.currentTimeMillis()): FuelStats = FuelStats.of(data.fuel.all(), data.trips.all(), nowMs)
 
@@ -103,7 +103,7 @@ class CarHost(
 ) : dev.kuntal.cockpit.voice.android.MegCarHost {
     override fun car() = MegCar.car(live(), data, canbox()?.tyresBar)
     override fun fuel() = MegCar.stats(data, now()).let {
-        FuelFacts(it.fills, it.kmPerL, it.rupeesPerKm, it.monthRupees, it.monthLitres, dev.kuntal.cockpit.data.OdoRule.before(data.fuel.all(), 0.0))
+        FuelFacts(it.fills, it.kmPerL, it.rupeesPerKm, it.monthRupees, it.monthLitres, dev.kuntal.cockpit.data.OdoRule.before(data.fuel.all(), 0.0), it.demo)
     }
     /**
      * The odometer goes by the fuel form's rule ([OdoRule]): one said lower than the last fill's, or a jump that cannot be true, is
@@ -194,13 +194,21 @@ class AlertTicker(private val alerts: CarAlerts, private val queue: AlertQueue =
         queue.add(CarAlert(AlertKind.Service, says), nowMs)
     }
 
-    /** The alert to say now, or null. [free]: Meg is idle and there is no call. */
-    fun tick(s: VehicleUiState, nowMs: Long, kmPerL: Double?, on: Boolean, free: () -> Boolean): CarAlert? {
+    /**
+     * The alert to say now, or null. [free]: Meg is idle, there is no call and (for all but [AlertKind.EngineStop]) no turn is being
+     * taken. What waited is said with today's reading, and dropped once it no longer holds (an engine that has cooled, a refill).
+     */
+    fun tick(s: VehicleUiState, nowMs: Long, kmPerL: Double?, on: Boolean, free: (AlertKind) -> Boolean): CarAlert? {
         val live = s.link == Link.Connected || s.link == Link.Simulated
         val fresh = if (live) alerts.check(s.sample, nowMs, kmPerL) else emptyList()
         if (!on) { queue.clear(); return null }                 // switched off: nothing stale is said when it comes back on
         fresh.forEach { queue.add(it, nowMs) }
-        return if (!queue.isEmpty() && free()) queue.next(nowMs)?.also { if (it.kind == AlertKind.Service) onServiceSaid() } else null
+        if (live) queue.retain { dev.kuntal.cockpit.data.AlertHolds.holds(it.kind, s.sample) }
+        val best = queue.peek(nowMs) ?: return null
+        if (!free(best.kind)) return null
+        queue.next(nowMs)
+        if (best.kind == AlertKind.Service) onServiceSaid()
+        return if (live) dev.kuntal.cockpit.data.AlertWords.again(best, s.sample, kmPerL, alerts.temp, alerts.dist) else best
     }
 }
 

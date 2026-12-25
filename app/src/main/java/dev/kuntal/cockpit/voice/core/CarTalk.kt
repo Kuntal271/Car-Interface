@@ -38,6 +38,8 @@ data class FuelFacts(
     val monthLitres: Double = 0.0,
     /** The last odometer reading and the fuel logged since (OdoRule.before): one said with a new fill is checked against it. */
     val odo: dev.kuntal.cockpit.data.OdoBefore? = null,
+    /** All of it from the demo's invented fills. */
+    val demo: Boolean = false,
 )
 
 /** The phrases, tried by [LocalGrammar] before screen names (so "car health" is not the Car screen). Input is already normalised. */
@@ -208,9 +210,10 @@ class CarReplies(
         )
         val month = if (f.monthRupees > 0) t(" This month: ${grouped(f.monthRupees)} rupees for ${litres(f.monthLitres)} litres.",
             " Is mahine: ${grouped(f.monthRupees)} rupaye, ${litres(f.monthLitres)} litre.") else ""
-        val kmpl = f.kmPerL ?: return t("I need one more fill-up to work out your mileage.", "Mileage ke liye ek aur fill-up chahiye.") + month
+        val from = if (f.demo) t("From the demo fill-ups: ", "Demo fill-ups se: ") else ""
+        val kmpl = f.kmPerL ?: return from + t("I need one more fill-up to work out your mileage.", "Mileage ke liye ek aur fill-up chahiye.") + month
         val cost = f.rupeesPerKm?.let { t(", ${Fmt1.of(it)} rupees a kilometre", ", ${Fmt1.of(it)} rupaye per kilometre") }.orEmpty()
-        return t("You're getting ${Fmt1.of(kmpl)} km a litre$cost.", "Mileage ${Fmt1.of(kmpl)} km per litre$cost.") + month
+        return from + t("You're getting ${Fmt1.of(kmpl)} km a litre$cost.", "Mileage ${Fmt1.of(kmpl)} km per litre$cost.") + month
     }
 
     /** Problems first; "all good" only when every reading that was read is fine. */

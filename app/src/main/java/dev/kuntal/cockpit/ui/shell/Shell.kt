@@ -193,11 +193,14 @@ private fun LinkRow(state: State<VehicleUiState>, snap: Boolean) {
 @Composable
 private fun Readouts(state: State<VehicleUiState>, volume: State<Int>, onMeg: () -> Unit, muted: () -> Boolean, snap: Boolean) {
     val st = LocalSettings.current
+    val batteryHold = remember { dev.kuntal.cockpit.data.BatteryHold() }
     Row(Modifier.at(0, 16).width(1252.dp), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.End)) {
         MegButton(onMeg)
         if (st.carData) {
             StatusReadout(Ic.Sun) { state.value.sample?.ambientC?.let { Fmt.temp(it, st.tempUnit) + "\u00B0" } ?: Fmt.DASH }
-            StatusReadout(Ic.Batt) { state.value.sample?.batteryV?.let { Fmt.dec(it, 1) + " V" } ?: Fmt.DASH }
+            StatusReadout(Ic.Batt, warn = { batteryHold.of(state.value.sample).warn }) {
+                state.value.sample?.batteryV?.let { Fmt.dec(it, 1) + " V" } ?: Fmt.DASH
+            }
         }
         // read here, not in the readout's lambda: the icon changes with it (rarely: a mute or unmute, never per volume step)
         val off = !snap && muted()
@@ -235,11 +238,12 @@ private fun MegButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun StatusReadout(ic: Ic, read: () -> String) {
+private fun StatusReadout(ic: Ic, warn: () -> Boolean = { false }, read: () -> String) {
     val p = LocalPalette.current
+    val amber by remember { derivedStateOf(warn) }                   // a dead alternator while driving (night review C21)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(ic, 22, p.dim)
-        LiveTxt(read, 21, 24, p.text)
+        Icon(ic, 22, if (amber) p.warn else p.dim)
+        LiveTxt(read, 21, 24, if (amber) p.warn else p.text)
     }
 }
 
