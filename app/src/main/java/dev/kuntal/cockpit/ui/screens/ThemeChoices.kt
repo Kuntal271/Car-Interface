@@ -25,6 +25,11 @@ object ThemeChoices {
     fun now(s: dev.kuntal.cockpit.data.Settings, night: Boolean, day: java.time.LocalDate): ThemeChoice =
         resolve(dev.kuntal.cockpit.data.ThemeSchedule.at(s, night, day, all.map { it.id }, OwnLook.ID))
 
+    /** Whether it is dark now for [s], asked from outside the screen (no headlight signal there): the sun decides an automatic look. */
+    fun dark(s: dev.kuntal.cockpit.data.Settings, at: java.time.ZonedDateTime): Boolean = dev.kuntal.cockpit.data.DayNight.night(
+        s.nightLook, null, at, dev.kuntal.cockpit.data.Place.of(dev.kuntal.cockpit.data.NightPlace.known, at.zone, at),
+    )
+
     /** The theme for [id], or the first (the default look) when this version does not know it. */
     fun resolve(id: ThemeId): ThemeChoice {
         val t = all.firstOrNull { it.id == id } ?: all.first()

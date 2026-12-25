@@ -56,6 +56,7 @@ object OwnPictures {
 
     /** Keeps [b] in [slot]: the picture the driver was shown, not asked for again (another app could then send a different one). */
     fun put(ctx: Context, slot: PictureSlot, b: Bitmap): Boolean {
+        load(ctx)                                  // the others first: a map with only this one would pass for all there are
         val f = file(ctx, slot)
         val whole = File(f.path + ".new")          // written whole, then renamed: a power cut leaves the old picture, never half of a new one
         val kept = try {
