@@ -48,3 +48,56 @@ own earlier tests that were run again (rounds 3 to 6) pass, so 54 to 61 are fixe
   The recorder, the hub and the naming have their own tests on a virtual clock (`DriveWeekSixRulesTest`).
 - Music playing through the drive, sunset itself passing (night was set), the change of look at midnight, a real call, weather and chat
   answers, a real speech engine.
+
+# Five days on `df9acac`
+
+25 December 2026, the same way: the real MainActivity in Robolectric with a fake router, no network, nothing on a real unit or phone. Tests:
+`daily/EverydayFiveDaysTest` (5, also at the S24's window) and `EverydayWeekTest` (5, the car watch and the hello together with one fake voice).
+All rounds' earlier tests were run on this base first: 165, none failing.
+
+## Fixed here, each with a test that failed first
+
+| # | How bad | What the driver saw | Cause | Test |
+|---|---|---|---|---|
+| E10 | High | Where the process lives on overnight, the papers were said at midnight: "Service reminder: insurance due in 3 days", to a parked car, or out of the phone. In the morning nothing was said, because it counted as told | `CarWatch.kt`, `alerts`: a new date was enough. After the first look of a process the car must be running now | `sevenStartsWithTheInsuranceOutOnFriday` |
+| E6 | Medium | Low fuel at the start was said twice within seconds: "Fuel is low, 8 percent..." and then "Good morning! Fuel is at 8 percent, so plan a top-up." | `GoodStartWatch.kt`, `greet`: only the papers were left to the alerts. Now the hello leaves out the fuel when "Car alerts" is on | `lowFuelIsSaidOnceAtTheStart` |
+| E7 | Medium | The usual trip was said twice: "You usually leave for work around 9:01", then "Heading to Office? You usually leave around 9:01..." | The same place. Now the hello leaves it out when usual trips are on, because she offers it herself | `theUsualTripIsSaidOnceAtTheStart` |
+| E8 | Medium | Where Cockpit's process lives for days (a unit that sleeps, or the phone), one touch on Monday meant no hello again until the process restarted | The same place: "busy with the screen" looked at touches since the process began. Now since a minute before this start | `theHelloComesEachMorningInAProcessThatLivesForDays` |
+| E9 | Low | "Accident ho gaya", "main kahan hoon" and "bees litre petrol dalwaya" were answered in English | `voice/core/HinglishMarkers.kt` had none of their words. This is number 5 of the first list | `theFirstStartWithNothingAllowed` |
+
+For E6 and E7 `GoodStartWatchTest.lowFuelAndTheUsualTripButNoOtherPlaceName` now switches both settings off first: its lines are only said
+then. With the settings as they come, the hello is the greeting alone.
+
+## Left, by how much they hurt
+
+1. **Medium, core with car: after a short fuel stop, "since last fill-up" leaves out the rest of the drive.** 10 km, seven minutes at the
+   pump with the fill logged, 8 km more: Trip B says 0 km, not 8. The two parts are now one trip (`TripRejoin`, `data/VehicleRepository.kt`)
+   and `FuelStats.of` (`data/FuelLog.kt`) counts a trip only if it started after the fill. By the code the mileage from trips puts those
+   kilometres on the tank before. Ways out: do not join over a logged fill, or split the kilometres at it.
+   See it: `TripRejoin.after(first, second, trips)` with a gap of 7 minutes, then `FuelStats.of(listOf(fill in the gap), trips.all(), ...).kmSinceLast`.
+2. **Medium, maps: Go on a friend's pin ends the route that is on, with its stops, and the screen does not say so.** By the code:
+   `LocationShareActivity.kt`, `go`, calls `nav.go`. On the way to work one may want it as a stop. "Where to?" replaces a route silently too.
+3. **Low, core: on a joined trip, what happened after the stop is told too early.** A top speed 24 minutes after setting off is placed at 17:
+   `TripJoin` (`data/TripCheckpoint.kt`) leaves out the minutes of the stop, and the postcard writes the time from it.
+4. **Low, maps: the usual way to share from Google Maps ends in a message.** It sends a short link, which gets "That is a short link: open it
+   in Google Maps". On purpose, and said plainly, but it will be the first thing a friend sends.
+5. **Low, meg: "madad chahiye" and "bachao" get no help offline.** "Help" names 112; these two do not.
+6. **Low, design: the longest Hinglish hello with a fact is cut with dots** in the status bar.
+
+## What held
+
+- Nothing allowed: no system question at the start, Home's line opens Ready to drive, Media offers something to start with, an accident leads to
+  the dialer with 112 and "Call dabaiye", and nothing is dialled.
+- A friend's pin with no route on: Go starts the route there, on the map.
+- Lite with no internet: the map says so, "main kahan hoon" gives the position, a breakdown gets its advice, typing locks at 40 km/h with its
+  words and opens at a stop. The route came on Retry; Android's "network is back" was not driven here (it has its own tests).
+- A reminder due while Meg talks, then a call, on a route: nothing in the call, and the reminder once after it.
+- Seven starts, the insurance out on Friday, the process killed twice: one hello a day, a different one each day, and the insurance never said
+  twice in a day and said on the Friday (the watches together, not through the screen).
+- A look by voice after sunset is the one on screen. A route with a stop, and a reminder, are still there after each of two restarts.
+
+## Not driven
+
+- The days are shorter than asked: about ten steps each in 1 and 3, fewer in the others. Day 2's pin, fuel stop and joined trip were checked
+  piece by piece, not in one drive.
+- Music really playing, a turn spoken by a real engine, a real call, sunset and midnight passing, the standby at night.

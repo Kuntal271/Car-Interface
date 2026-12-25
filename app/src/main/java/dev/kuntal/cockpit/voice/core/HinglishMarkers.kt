@@ -13,5 +13,8 @@ internal object HinglishMarkers {
         "subah", "shaam", "raat", "aaj", "awaz", "gaane", "bolo", "batao", "agla", "agli", "dusra", "doosra", "pehla", "mat", "kam", "maine", "rakho",
         "rakhna", "aankhein", "gaadi", "ghar", "phir", "abhi", "hata", "mita", "chhupa", "bahar", "niklo", "neeche", "upar", "sab", "saare",
         "pichla", "pichli", "pichle", "tha", "thi",
-        "wali", "wale", "bata", "dena", "aakhri")
+        "wali", "wale", "bata", "dena", "aakhri",
+        // at the roadside and at the pump: "accident ho gaya", "main kahan hoon", "bees litre petrol dalwaya"
+        "gaya", "gayi", "gaye", "kahan", "kahaan", "hoon", "raha", "rahi", "rahe", "mera", "meri", "mere", "yahan", "wahan", "kharab",
+        "dalwaya", "dalwayi", "bharwaya", "bulao", "madad", "bachao")
 }
