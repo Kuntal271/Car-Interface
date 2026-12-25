@@ -63,8 +63,10 @@ class ScreenWorkTest {
     private val live = mapOf(
         Dest.Home to Limit(frames = 3.0, composables = 12.0, kb = 80.0),
         Dest.Drive to Limit(frames = 3.0, composables = 4.0, kb = 80.0),
-        Dest.Diagnostics to Limit(frames = 1.5, composables = 12.0, kb = 65.0),
+        Dest.Diagnostics to Limit(frames = 1.5, composables = 12.0, kb = 55.0),
     )
+    /** Drive's two other faces: figures and bars that step with the reading, so one frame for it. */
+    private val face = Limit(frames = 1.5, composables = 4.0, kb = 45.0)
 
     @After fun clock() = ShadowChoreographer.setPaused(false)
 
@@ -79,6 +81,18 @@ class ScreenWorkTest {
             limit.broken(w)?.let { over += "$d ${if (driving) "driving" else "parked"}: too much $it, $w" }
             // the meter itself: a drive that shows no frame means nothing was measured, which is what went unseen before
             if (driving && d in live && w.framesEach < SEEN) over += "$d driving: hardly a frame, so nothing is measured, $w"
+        }
+        assertEquals("", over.joinToString("\n"))
+    }
+
+    @Test fun theBoostAndCruiseFacesStayWithinTheirWork() {
+        val over = mutableListOf<String>()
+        for (screen in listOf("drive-boost", "drive-cruise")) for (driving in listOf(false, true)) {
+            val w = ScreenMeter.screen(screen, driving)
+            if (DebugHooks.shown != Dest.Drive.name) over += "$screen is not what was on screen: ${DebugHooks.shown}"
+            println("work: %-12s %-7s %s".format(screen, if (driving) "driving" else "parked", w))
+            (if (driving) face else parked).broken(w)?.let { over += "$screen ${if (driving) "driving" else "parked"}: too much $it, $w" }
+            if (driving && w.framesEach < SEEN) over += "$screen driving: hardly a frame, so nothing is measured, $w"
         }
         assertEquals("", over.joinToString("\n"))
     }

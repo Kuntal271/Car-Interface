@@ -49,7 +49,8 @@ object SnapshotFixtures {
             zero = dev.kuntal.cockpit.data.ZeroTo100(startArmed = true),
             fuel = dev.kuntal.cockpit.data.FuelEstimate.Meter(litres = 2.74, km = 42.8),
         )
-        x.runs.addAll(listOf(dev.kuntal.cockpit.data.Run(12.6), dev.kuntal.cockpit.data.Run(12.8), dev.kuntal.cockpit.data.Run(12.5), dev.kuntal.cockpit.data.Run(12.3, daysAgo = 1)))
+        val today = java.time.LocalDate.now()
+        x.runs.addAll(listOf(12.6, 12.8, 12.5, 12.3).mapIndexed { i, s -> dev.kuntal.cockpit.data.Run(s, 4 - i, if (i == 3) today.minusDays(1) else today) })
         x.avg = x.fuel.avgLPer100(); x.score = 82; x.zeroTimer = 0.0
         return x
     }

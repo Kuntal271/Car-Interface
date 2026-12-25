@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,17 +46,23 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * Takes the flow, not its value: the layer collects it itself, so a partial transcript (several a second while she listens)
  * recomposes this layer only, not the whole app shell that hosts it.
+ *
+ * [turnShown]: the next turn stands in the middle of the status bar, where her light line goes. Then the line is only spoken.
  */
 @Composable
-fun MegLayer(state: StateFlow<MegUi>, onDismiss: () -> Unit, modifier: Modifier = Modifier, onPick: (Int) -> Unit = {}) {
+fun MegLayer(state: StateFlow<MegUi>, onDismiss: () -> Unit, modifier: Modifier = Modifier, turnShown: Boolean = false, onPick: (Int) -> Unit = {}) {
     val ui by state.collectAsStateWithLifecycle()
     if (!ui.visible) return
-    (ui as? MegUi.Speaking)?.takeIf { it.light }?.let { return Hello(it.says, modifier) }
+    val light = (ui as? MegUi.Speaking)?.takeIf { it.light }
+    if (light != null) {
+        if (!turnShown) Hello(light.says, modifier)
+        return
+    }
     val alert = (ui as? MegUi.Speaking)?.alert
     Box(modifier.fillMaxSize()) { MegContent(ui, alert, onDismiss, onPick) }
 }
 
-/** Her hello of the day, in the free middle of the status bar: under it is nothing to tap, and it lets every touch through. */
+/** Her hello of the day, in the middle of the status bar while no turn stands there: under it is nothing to tap, and it lets every touch through. */
 @Composable
 private fun Hello(says: String, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
@@ -80,10 +88,9 @@ private fun MegContent(ui: MegUi, alert: String?, onDismiss: () -> Unit, onPick:
     // above her caption stays as it is and takes its own taps: she used to dim it all and eat every tap until she was done.
     if (options.isNotEmpty()) {
         if (!ui.hers) Box(Modifier.at(0, 0).size(1168.dp, 800.dp).background(p.bg.copy(alpha = .6f)).pointerInput(Unit) { detectTapGestures { onDismiss() } })
-        Choices(options, onPick)
     }
-    // as high as her words need, no more: a short line used to cover a third of the screen
-    Box(Modifier.at(0, 0).size(1168.dp, 800.dp), contentAlignment = Alignment.BottomStart) { Box(
+    AboveCaption(options, cards = { if (options.isNotEmpty()) Choices(options, onPick) }) { Box(
+        // as high as her words need, no more: a short line used to cover a third of the screen
         Modifier.fillMaxWidth().heightIn(min = BAND_MIN.dp)
             .background(p.s1)          // solid: the screen under a see-through band showed through her words
             .pointerInput(Unit) { detectTapGestures { onDismiss() } },          // a tap on her caption closes her
@@ -115,14 +122,46 @@ private fun MegContent(ui: MegUi, alert: String?, onDismiss: () -> Unit, onPick:
     } }
 }
 
+/**
+ * Her [caption] along the bottom edge and the [cards] over it: at their own height, or higher when many words make the caption tall. It is
+ * solid and stood over the last lines of the cards. While the same [options] are offered the cards do not come down again, so that they
+ * stay under the driver's finger when she goes from asking to listening.
+ */
+@Composable
+private fun AboveCaption(options: List<Option>, cards: @Composable () -> Unit, caption: @Composable () -> Unit) {
+    val top = remember(options) { intArrayOf(Int.MAX_VALUE) }          // read and written by the layout only
+    Layout(listOf(cards, caption), Modifier.at(0, 0).size(1168.dp, 800.dp)) { (cardParts, captionParts), c ->
+        val loose = c.copy(minWidth = 0, minHeight = 0)
+        val band = captionParts.first().measure(loose)
+        val row = cardParts.firstOrNull()?.measure(loose)
+        layout(c.maxWidth, c.maxHeight) {
+            val bandTop = c.maxHeight - band.height
+            if (row != null) {
+                top[0] = minOf(top[0], CARDS_Y.dp.roundToPx(), bandTop - CARDS_GAP.dp.roundToPx() - row.height).coerceAtLeast(0)
+                row.place(CARDS_X.dp.roundToPx(), top[0])
+            }
+            band.place(0, bandTop)
+        }
+    }
+}
+
+private const val CARDS_X = 24
+private const val CARDS_Y = 400
+private const val CARDS_GAP = 12
+
 @Composable
 private fun Quote(heard: String) { if (heard.isNotBlank()) Txt("“$heard”", 20, 24, LocalPalette.current.dim) }
 
-/** The answer cards she offers ("first", "second"), as on the Nav2Choose and Call boards. */
+/**
+ * The answer cards she offers ("first", "second"), as on the Nav2Choose and Call boards. Three share the width that two have, so their words
+ * are smaller, in the plain face, and may take a few lines: on one line at full size most ended in "…" and three stops looked the same.
+ */
 @Composable
 private fun Choices(options: List<Option>, onPick: (Int) -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.at(24, 400).width(1120.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    val many = options.size > 2
+    val size = if (many) 28 else 40
+    Row(Modifier.width(1120.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         options.forEachIndexed { i, o ->
             Row(
                 // A tap on a card answers with it, as saying "the second one" does; it no longer falls through and closes her.
@@ -134,8 +173,8 @@ private fun Choices(options: List<Option>, onPick: (Int) -> Unit) {
                     Txt("${i + 1}", 38, 44, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Txt(o.title, 40, 44, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold)
-                    Txt(o.detail, 22, 28, p.dim)
+                    Txt(o.title, size, size + 4, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, maxLines = if (many) 3 else 1)
+                    if (o.detail.isNotBlank()) Txt(o.detail, 22, 28, p.dim, maxLines = if (many) 2 else 1)
                 }
             }
         }

@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -696,7 +697,9 @@ private fun VitalFrame(x: Int, label: String, ic: Ic) {
 @Composable
 private fun VitalValue(x: Int, unit: String, value: () -> String, hot: () -> Boolean = { false }) {
     val p = LocalPalette.current
-    val warn by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf(hot) }   // stays amber after the alert is acknowledged
+    // the rule of the reading that stands here now: Meg can put another in its place while Home is up. Amber stays after the alert is acknowledged
+    val rule by rememberUpdatedState(hot)
+    val warn by remember { derivedStateOf { rule() } }
     ValueUnit(
         x + 24, 759,
         value = {

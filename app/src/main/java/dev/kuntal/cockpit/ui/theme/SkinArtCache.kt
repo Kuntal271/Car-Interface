@@ -103,10 +103,13 @@ internal object SkinArtCache {
     internal val bytes: Long get() =
         (kept.values + guests.snapshot().values + few.snapshot().values).sumOf { it.asAndroidBitmap().allocationByteCount.toLong() }
 
-    /** Reads ahead what Home shows first in [skin]: its icon family and [Skin.first]. Call it off the main thread. */
+    /**
+     * Reads ahead what Home shows first in [skin]: its icon family and [Skin.first]. Call it off the main thread. The pictures are handed to
+     * the graphics chip too: that was done by the first frame that drew them, 12 MB of it as Home's entrance began.
+     */
     fun warm(ctx: Context, skin: Skin?) {
         skin?.icons?.let { icons(ctx, it) }
-        for (id in skin?.first.orEmpty()) load(ctx, id)
+        for (id in skin?.first.orEmpty()) load(ctx, id)?.asAndroidBitmap()?.prepareToDraw()
     }
 
     /** [id] at half its size, for the page of all looks; only the last few are kept. */

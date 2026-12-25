@@ -61,7 +61,9 @@ class FrameMeter(private val window: Window, private val log: Boolean) {
 
     fun start() {
         Smoothness.timings = true
-        runCatching { window.decorView.display?.refreshRate }.getOrNull()?.let { Smoothness.refreshHz = it }
+        // asked of the window manager: on a cold start the decor view is not attached yet, and has no display to ask
+        @Suppress("DEPRECATION")          // Activity.getDisplay needs API 30
+        runCatching { window.windowManager.defaultDisplay.refreshRate }.getOrNull()?.let { Smoothness.refreshHz = it }
         pipeline.clear(); uiStats.clear(); lastReport = System.nanoTime(); warmUpUntil = lastReport + WARMUP_NS; registration.attach()
     }
     fun stop() = registration.detach()

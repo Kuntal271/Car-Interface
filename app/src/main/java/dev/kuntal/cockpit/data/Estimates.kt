@@ -1,5 +1,8 @@
 package dev.kuntal.cockpit.data
 
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
 /*
  * Numbers the Cruise and Boost faces derive from the OBD readings. Everything here is a pure function or a tiny state machine,
  * so it is unit-tested; none of it is mock data. What it estimates is said so on screen.
@@ -132,5 +135,15 @@ class ZeroTo100(startArmed: Boolean = false) {
     }
 }
 
-/** One finished 0-100 run; [daysAgo] 0 is today. */
-data class Run(val seconds: Double, val daysAgo: Int = 0)
+/** One finished 0-100 run: the [n]th since the app started, made on [day]. */
+data class Run(val seconds: Double, val n: Int, val day: LocalDate) {
+    /** "Run 5 · yesterday": the number it was given stays its own when older runs are let go; the days are the calendar's, not hours. */
+    fun label(today: LocalDate): String {
+        val ago = ChronoUnit.DAYS.between(day, today)
+        val on = when { ago <= 0 -> "today"; ago == 1L -> "yesterday"; ago <= MANY_DAYS -> "$ago days ago"; else -> "earlier" }
+        return "Run $n \u00B7 $on"
+    }
+
+    /** Past this the unit's clock was more likely wrong when it was made than right. */
+    private companion object { const val MANY_DAYS = 60L }
+}

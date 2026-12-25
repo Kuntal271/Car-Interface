@@ -74,6 +74,9 @@ import dev.kuntal.cockpit.ui.theme.LocalSettings
 import dev.kuntal.cockpit.vehicle.Pid
 import dev.kuntal.cockpit.vehicle.PollSchedule
 import dev.kuntal.cockpit.vehicle.VehicleSample
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 
 private class PidRow(val code: String, val name: String, val unit: String, val pid: Pid, val value: (VehicleSample) -> Double?, val fmt: (Double) -> String, val lo: Double, val hi: Double)
@@ -129,15 +132,19 @@ fun DiagnosticsScreen(
         state.value.sample?.let { s -> rs.forEachIndexed { i, r -> r.value(s)?.let { v -> for (k in 0 until 30) trend.v[i][k] = v + (r.hi - r.lo) * 0.05 * Math.sin(k * 0.55 + i * 1.7) } } }
         true
     }
-    LaunchedEffect(Unit) {
-        while (true) {
-            state.value.sample?.let { s ->
-                rs.forEachIndexed { i, r ->
-                    val a = trend.v[i]; System.arraycopy(a, 1, a, 0, a.size - 1); a[a.size - 1] = r.value(s) ?: Double.NaN
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        // not behind another app: the reading stands still there, and the trends came back as flat lines that never happened
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                state.value.sample?.let { s ->
+                    rs.forEachIndexed { i, r ->
+                        val a = trend.v[i]; System.arraycopy(a, 1, a, 0, a.size - 1); a[a.size - 1] = r.value(s) ?: Double.NaN
+                    }
+                    trend.count++
                 }
-                trend.count++
+                delay(1_000)
             }
-            delay(1_000)
         }
     }
 
@@ -189,7 +196,7 @@ fun DiagnosticsScreen(
             } ?: Fmt.DASH
         }
         LiveTxt(pids, 20, 24, p.text, Modifier.at(150, 300).width(202.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
-        LiveTxt({ rate.text() }, 20, 24, p.text, Modifier.at(150, 350).width(202.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
+        LiveTxt({ rate.text }, 20, 24, p.text, Modifier.at(150, 350).width(202.dp), weight = FontWeight.SemiBold, align = TextAlign.End)
         Kv(4, srcT)
 
         // summary
@@ -255,16 +262,26 @@ private fun describe(s: Settings): Triple<String, String, String> = when (s.sour
 }
 
 /** Updates per second, measured from the sample timestamps (each emitted sample is one poll cycle). */
-private class RateMeter {
+internal class RateMeter {
     private val ts = LongArray(24); private var n = 0; private var last = -1L
-    var hz by mutableStateOf(if (dev.kuntal.cockpit.DebugHooks.snapshot) 12.0 else 0.0)
+    private var hz = 0.0
+        set(v) { field = v; text = total(v); each = Triple(whole(v), whole(v / 3), whole(v / 10)) }
+    /** The rate as shown, not as measured: that differs with every reading, and eleven texts were worked out anew each time. */
+    var text by mutableStateOf(Fmt.DASH); private set
+    /** Of one PID in the fast group (each cycle), the medium one (every third) and the slow one (every tenth). */
+    private var each by mutableStateOf(Triple(Fmt.DASH, Fmt.DASH, Fmt.DASH))
+    init { if (dev.kuntal.cockpit.DebugHooks.snapshot) hz = 12.0 }
+
+    fun of(pid: Pid): String = when (pid) { in PollSchedule.FAST -> each.first; in PollSchedule.MEDIUM -> each.second; else -> each.third }
+    private fun whole(v: Double) = if (v <= 0.0) Fmt.DASH else Fmt.whole(v)
+    private fun total(v: Double) = if (v <= 0.0) Fmt.DASH else (if (v >= 10) Fmt.whole(v) else Fmt.dec(v, 1)) + " Hz"
+
     fun update(t: Long?) {
         if (t == null) { n = 0; last = -1L; hz = 0.0; return }          // adapter gone: "12 Hz" stayed on screen as if it were still polling
         if (t == last) return
         last = t; ts[n % ts.size] = t; n++
         if (n >= 3) { val cnt = minOf(n, ts.size); val newest = ts[(n - 1) % ts.size]; val oldest = ts[(n - cnt) % ts.size]; hz = if (newest > oldest) (cnt - 1) * 1000.0 / (newest - oldest) else 0.0 }
     }
-    fun text() = if (hz <= 0.0) Fmt.DASH else (if (hz >= 10) Fmt.whole(hz) else Fmt.dec(hz, 1)) + " Hz"
 }
 
 @Composable
@@ -294,16 +311,9 @@ private fun Table(state: State<VehicleUiState>, rs: List<PidRow>, trend: Trend, 
             }
             drawPath(path, p.cyan, style = Stroke(2 * d))
         }
-        LiveTxt({ rateFor(r.pid, rate.hz) }, 18, 22, p.dim, Modifier.at(1070, y + 12).width(60.dp), align = TextAlign.End)
+        LiveTxt({ rate.of(r.pid) }, 18, 22, p.dim, Modifier.at(1070, y + 12).width(60.dp), align = TextAlign.End)
         if (i < rs.size - 1) Box(Modifier.at(414, y + 45).size(716.dp, 1.dp).background(p.hairSoft))
     }
-}
-
-/** Poll rate of one PID: the cycle rate for the fast group, a third of it for the medium group, a tenth for the slow one. */
-private fun rateFor(pid: Pid, cycleHz: Double): String {
-    if (cycleHz <= 0.0) return Fmt.DASH
-    val hz = when (pid) { in PollSchedule.FAST -> cycleHz; in PollSchedule.MEDIUM -> cycleHz / 3; else -> cycleHz / 10 }
-    return Fmt.whole(hz)
 }
 
 /** The fault list (real codes from the adapter, or the labelled demo list): tap a code for its detail and freeze frame. */

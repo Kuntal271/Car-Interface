@@ -14,6 +14,7 @@ import dev.kuntal.cockpit.ui.components.SegBar
 import dev.kuntal.cockpit.ui.components.StaticLayer
 import dev.kuntal.cockpit.ui.components.Txt
 import dev.kuntal.cockpit.ui.components.at
+import dev.kuntal.cockpit.ui.components.settleRpm
 import dev.kuntal.cockpit.ui.components.smoothed
 import dev.kuntal.cockpit.ui.components.tap
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
@@ -25,7 +26,7 @@ import dev.kuntal.cockpit.ui.theme.SceneLayout
 /** Home on a picture that fills the screen: no cards, the readings stand in the picture where [HomeScene.layout] left them room. */
 @Composable
 internal fun HomeOnScene(scene: HomeScene, h: SceneHome) = Box(Modifier.fillMaxSize()) {
-    ScenePicture(scene, between = { if (scene.layout == SceneLayout.Halo) Layer { SceneRing(h, 586, 400, RING) } })
+    ScenePicture(scene, between = if (scene.layout != SceneLayout.Halo) null else { { Layer { SceneRing(h, 586, 400, RING) } } })
     when (scene.layout) {
         SceneLayout.Leap -> LeapHome(h)
         SceneLayout.Halo -> HaloHome(h)
@@ -41,9 +42,11 @@ private fun LeapHome(h: SceneHome) = Box(Modifier.fillMaxSize()) {
         h.home.tiles.forEachIndexed { i, t -> SceneTile(h, t, Spot(24, 84 + i * 82, 270, 70)) }
         SceneMusic(h, 24, 560, 430)
         Links(h.home.links, h.does.act, h.does.pair, List(LINKS) { Spot(486 + it * 134, 692, 128, 92) })
+        SceneDialFace(LEAP_DIAL)
     }
+    Layer { SceneDialArc(h, LEAP_DIAL) }
     Layer {
-        SceneDial(h, 975, 262, 190)
+        SceneDialSpeed(h, LEAP_DIAL)
         SceneProgress(h, 24, 664, 430)
         SceneReading(h, readings[0], 812, 478, 334)
         for (i in 1..2) SceneReading(h, readings[i], 812, 508 + i * 56, 334)
@@ -98,7 +101,7 @@ private fun VistaHome(h: SceneHome) = Box(Modifier.fillMaxSize()) {
 @Composable
 private fun RevStroke(h: SceneHome) {
     val st = LocalSettings.current
-    val rpm = smoothed(.06f) { (h.s.value.sample?.rpm ?: 0.0).toFloat() }
+    val rpm = smoothed(.06f, settleRpm(st.tachMaxRpm)) { (h.s.value.sample?.rpm ?: 0.0).toFloat() }
     SegBar(REVS, 16.dp, Modifier.at(34, 284).width(430.dp), litCount = { Fmt.lit((rpm.value / st.tachMaxRpm).toDouble().coerceIn(0.0, 1.0), REVS) })
 }
 
@@ -113,5 +116,6 @@ private fun VistaQuiet(h: SceneHome) {
 }
 
 private const val LINKS = 5
+private val LEAP_DIAL = Dial(975, 262, 190)
 private const val RING = 334          // the band of the 700 px dial then lies on a radius of 296
 private const val REVS = 40

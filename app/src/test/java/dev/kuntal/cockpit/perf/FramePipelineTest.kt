@@ -49,4 +49,14 @@ class FramePipelineTest {
         val modes = run({ 6.0 }, seconds = 20) { p.report().second }
         assertEquals(PerfMode.Full, modes.last())
     }
+
+    @Test fun lightRecoversAtTheRateLightDraws() {
+        val p = FramePipeline()
+        feedOne = p::record
+        run({ if (it % 10 == 0) 20.0 else 6.0 }, seconds = 15) { p.report().second }
+        val modes = List(3) { repeat(LIGHT_FPS * 5) { p.record(3.0) }; p.report().second }
+        assertEquals(listOf(PerfMode.Light, PerfMode.Light, PerfMode.Full), modes)
+    }
+
+    private companion object { const val LIGHT_FPS = 18 }
 }
