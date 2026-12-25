@@ -100,7 +100,10 @@ internal fun rememberPhoneHost(tasks: TaskLauncher, notice: (String) -> Unit): P
     val ctx = LocalContext.current
     val say by rememberUpdatedState(notice)
     var after by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val question = rememberLauncherForActivityResult(RequestMultiplePermissions()) { after?.also { after = null }?.invoke() }
+    val question = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
+        ReadyAccess.answered(ctx, cancelled = it.isEmpty())
+        after?.also { after = null }?.invoke()
+    }
     val host = remember { PhoneHost(ctx, tasks, { say(it) }) { perms, then -> after = then; question.launch(perms.toTypedArray()) } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(host) {

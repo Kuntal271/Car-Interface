@@ -134,10 +134,13 @@ import dev.kuntal.cockpit.data.Overlay
 import dev.kuntal.cockpit.ui.shell.StatusBar
 import dev.kuntal.cockpit.ui.shell.TripExport
 import dev.kuntal.cockpit.ui.shell.rememberBrightness
+import dev.kuntal.cockpit.ui.shell.rememberLookDay
+import dev.kuntal.cockpit.ui.shell.rememberNow
 import dev.kuntal.cockpit.ui.shell.rememberOverlay
 import dev.kuntal.cockpit.ui.shell.rememberPendingExport
 import dev.kuntal.cockpit.ui.shell.rememberQuickControls
 import dev.kuntal.cockpit.ui.shell.rememberSystemVolume
+import dev.kuntal.cockpit.ui.shell.rememberToday
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.DesignCanvas
 import dev.kuntal.cockpit.ui.theme.ready
@@ -200,7 +203,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     // "One good start" waits for Home: never a caption under a finger busy on another screen (GoodStartWatch)
     // and only before the first touch (touchedAt, below): once the driver has begun with the screen a hello is in the way
     DisposableEffect(screen) { GoodStartWatch.onHome = screen == Dest.Home; onDispose { GoodStartWatch.onHome = false } }
-    val nowMs = remember(screen) { if (DebugHooks.snapshot) SnapshotFixtures.NOW_MS else System.currentTimeMillis() }
+    val now = rememberNow(DebugHooks.frozenNow)
+    val day by rememberToday(now)
+    // read again on a screen change, and on a new day: Trips left open overnight still called last night's drive "Today"
+    val nowMs = remember(screen, day) { if (DebugHooks.snapshot) SnapshotFixtures.NOW_MS else System.currentTimeMillis() }
     val returnToState = rememberSaveable { mutableStateOf(if (startOn == Dest.Boot || startOn == Dest.Standby) Dest.Home else startOn) }
     val returnTo by returnToState
     val driveViewState = rememberSaveable {
@@ -281,20 +287,23 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
 
     fun launch(what: String, nice: String) { if (!AppLauncher.launch(ctx, what)) notice = AppLauncher.refused(what, nice) }
-    val locationDenials = remember { intArrayOf(0) }        // after two refusals Android stops asking: Settings is the only way back
     val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
     ) { granted ->
+        val closed = ReadyAccess.answered(ctx, cancelled = granted.isEmpty())
         // Refused for good (on an earlier day too): Android answers no at once, without a dialog, and the tap would seem to do nothing
-        val asksAgain = (ctx as? Activity)?.shouldShowRequestPermissionRationale(android.Manifest.permission.ACCESS_FINE_LOCATION) == true
-        if (granted.values.none { it }) {
-            locationDenials[0] = if (asksAgain) locationDenials[0] + 1 else 2
-            if (!asksAgain) notice = "Android won't ask again: tap once more to allow location in Settings"
+        if (granted.values.none { it }) when {
+            ReadyAccess.refused(ctx, android.Manifest.permission.ACCESS_FINE_LOCATION) ->
+                notice = "Android won't ask again: tap once more to allow location in Settings"
+            closed -> notice = "Location is still off. Tap again to allow it"
         }
     }
     fun allowLocation() {
-        if (locationDenials[0] >= 2) OpenMaps.appSettings(ctx)
-        else askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+        // after two refusals Android stops asking: Settings is the only way back
+        if (ReadyAccess.refused(ctx, android.Manifest.permission.ACCESS_FINE_LOCATION)) { OpenMaps.appSettings(ctx); return }
+        val perms = listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        ReadyAccess.markAsked(ctx, perms)
+        askLocation.launch(perms.toTypedArray())
     }
     // Built on the first visit to the split screen, not at start-up: OpenMaps starts the map engine, the router and the GPS feed. They
     // are the process's (one engine, one feed, whatever happens to the activity), so navigation carries on behind other apps.
@@ -373,11 +382,11 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             var movedAt: Long? = null
             try {
                 while (true) {
-                    val now = SystemClock.elapsedRealtime()
+                    val at = SystemClock.elapsedRealtime()
                     val sim = state.value.link == Link.Simulated
                     val kmh = TurnWatch.speedKmh(ctx)
-                    if (KeepAwake.moving(kmh, sim)) movedAt = now
-                    awakeView.keepScreenOn = KeepAwake.wanted(screen == Dest.Standby, routedNow(), meg.ui.value.visible, kmh, sim, movedAt?.let { now - it })
+                    if (KeepAwake.moving(kmh, sim)) movedAt = at
+                    awakeView.keepScreenOn = KeepAwake.wanted(screen == Dest.Standby, routedNow(), meg.ui.value.visible, kmh, sim, movedAt?.let { at - it })
                     delay(KEEP_AWAKE_CHECK_MS)
                 }
             } finally { awakeView.keepScreenOn = false }                // behind another app, or gone: the phone's timeout decides
@@ -395,7 +404,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
             var byTimer = false                                        // the clock came from this timer, not the "Screen off" tile
             while (true) {
                 delay(10_000)
-                val kmh = speed.of(state.value.sample?.speedKmh, SystemClock.elapsedRealtime())
+                // the best speed there is: with no adapter the map's GPS knows the car moves, and no reading passed for parked
+                val kmh = speed.of(TurnWatch.speedKmh(ctx), SystemClock.elapsedRealtime())
                 val routed = routedNow()
                 if (screen != Dest.Standby) byTimer = false
                 // driving is use (a long untouched drive put the clock over Drive at the first red light), and moving off takes away
@@ -559,11 +569,11 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     }
     val panelUp by dev.kuntal.cockpit.ui.shell.MegPanelWindow.showing.collectAsState()
     val homeKnown = remember { HomeExtras() }           // Home's record tiles as last read: shown at once when Home comes back
+    val usualKnown = remember(data, settings.megRoutines) { UsualKnown() }       // and the usual trip on its Maps tile
     val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()     // only Standby keeps what it covers: see below
     LaunchedEffect(screen) { if (screen != Dest.Standby) Dest.entries.filter { it != screen }.forEach { screens.removeState(it.name) } }
     val ownColours by OwnLook.colours.collectAsStateWithLifecycle()          // the look made from the driver's picture changes with it
-    // the day's look is worked out again whenever the screen changes (a wake from standby on a new day, too), never mid-screen
-    val today = remember(nowMs) { java.time.Instant.ofEpochMilli(nowMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+    val today = rememberLookDay(screen, now)            // the day's look changes with the screen or on a return, never mid-screen
     val look = remember(settings.theme, settings.themePlan, today, nightColours, ownColours) { ThemeChoices.now(settings, nightColours, today) }
     val palette = remember(look, nightColours) { look.palette.let { if (nightColours) it.night() else it } }
     DesignCanvas(ready(palette), open = screen == Dest.Home || screen == Dest.Standby, bar = screen != Dest.Boot, plain = StandbyFace.plain) {
@@ -587,7 +597,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                                 GpsWait.Searching -> go(Dest.Trips)
                             }
                         },
-                        known = homeKnown, usual = rememberUsual(data, settings.megRoutines),
+                        known = homeKnown, usual = rememberUsual(data, settings.megRoutines, usualKnown),
                         fuelRange = { pct -> dev.kuntal.cockpit.data.FuelEstimate.range(pct, driveExtras.logKmPerL, driveExtras.avg)?.km },
                     ) { a ->
                         when (a) {
@@ -894,9 +904,7 @@ private fun HomeRoute(
  */
 @Composable
 private fun rememberTileWords(): List<Any> {
-    val today by androidx.compose.runtime.produceState(java.time.LocalDate.now()) {
-        while (true) { delay(DAY_CHECK_MS); value = java.time.LocalDate.now() }       // the same day recomposes nothing
-    }
+    val today by rememberToday(rememberNow(DebugHooks.frozenNow))                 // the same day recomposes nothing
     return LocalSettings.current.let { listOf(today, it.speedUnit, it.clock, it.splitLeft, it.splitRight) }
 }
 
@@ -985,4 +993,3 @@ private fun lastTripKm(data: CockpitData): Double? {
 }
 
 private const val KEEP_AWAKE_CHECK_MS = 5_000L
-private const val DAY_CHECK_MS = 60_000L

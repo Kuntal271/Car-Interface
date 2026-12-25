@@ -3,12 +3,7 @@ package dev.kuntal.cockpit.ui.shell
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,15 +18,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -53,9 +44,6 @@ import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 import dev.kuntal.cockpit.ui.voice.MegMark
 import dev.kuntal.cockpit.voice.core.MegLook
-import kotlinx.coroutines.delay
-import java.time.LocalDateTime
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 enum class Dest(val label: String, val icon: Ic, val dock: Boolean = true) {
@@ -110,23 +98,7 @@ fun StatusBar(
     turn: State<dev.kuntal.cockpit.data.TurnLine?> = NO_TURN, onTurn: () -> Unit = {},
 ) {
     val p = LocalPalette.current
-    val ctx = LocalContext.current
-    // The face shows hours and minutes only, so `now` is truncated to the minute: an equal value writes nothing, invalidates nothing
-    // and an idle screen draws no frame between two minute changes (it used to draw one every second).
-    var now by remember { mutableStateOf(LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)) }
-    var clockEpoch by remember { mutableStateOf(0) }              // bumped when the system clock or zone is set: re-aim the minute timer
-    DisposableEffect(ctx) {
-        val r = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { clockEpoch++ } }
-        ctx.registerReceiver(r, IntentFilter().apply { addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED) })
-        onDispose { ctx.unregisterReceiver(r) }
-    }
-    LaunchedEffect(clockEpoch) {
-        while (true) {
-            val t = LocalDateTime.now()
-            now = t.truncatedTo(ChronoUnit.MINUTES)
-            delay(60_000L - (t.second * 1_000L + t.nano / 1_000_000L) + 25)      // wake just after the next minute boundary
-        }
-    }
+    val now by rememberNow(DebugHooks.frozenNow)
     val snap = DebugHooks.snapshot
     val st = LocalSettings.current
     Box(Modifier.at(0, 0).width(1280.dp).height(56.dp).background(if (open || p.skin?.behind == true) Color.Transparent else p.bg).clickable(remember { MutableInteractionSource() }, null, onClick = onTap)) {

@@ -58,6 +58,8 @@ data class DevLaunch(
  */
 object DebugHooks {
     @Volatile var snapshot = false
+    /** The clock of the design mock-ups; null in every normal run, where the real one is read. */
+    val frozenNow: java.time.LocalDateTime? get() = java.time.LocalDateTime.parse("2026-10-30T21:47").takeIf { snapshot }
     @Volatile var screen = ""           // the --es screen value, so fixtures can match the screen under test
     @Volatile var perf = false          // --ez perf true: log frame statistics to logcat (tag CockpitPerf) and show the overlay
     @Volatile var freeze = false        // --ez freeze true: the simulator repeats the design values with a fresh timestamp (parked car, adapter connected, nothing changes)

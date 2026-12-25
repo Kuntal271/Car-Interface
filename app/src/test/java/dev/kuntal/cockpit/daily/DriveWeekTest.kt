@@ -77,6 +77,19 @@ class DriveWeekTest : DriveWeekRig() {
         assertTrue("the clock covers the next turn: ${d.texts()}", d.has("Turn left onto 100 Feet Road"))
     }
 
+    /** The map open with no route: the clock stays away while the GPS says the car moves, and comes once it stands. */
+    @Test fun standbyNeverCoversTheMapOfAMovingCar() {
+        settings { it.copy(standbyMin = 5, source = SourceKind.ObdTcp, tcpHost = "") }
+        gpsOn()
+        val d = drive("Split")
+        fix(40f); d.settle(1_000)
+        repeat(12) { d.settle(30_000); fix(40f) }
+        d.waitReal(LOOP_REAL_MS) { fix(40f); !d.has("Where to?") }
+        assertTrue("the clock covers the map at 40 km/h: ${d.texts()}", d.has("Where to?"))
+        repeat(12) { d.settle(30_000); fix(0f) }
+        assertTrue("parked for six minutes: ${d.texts()}", d.waitReal(LOOP_REAL_MS) { fix(0f); d.has("Tap to wake") })
+    }
+
     /** A look at Home on the way: its Maps tile is the only sign of the map there. */
     @Test fun homeKnowsThatARouteIsRunning() {
         gpsOn()
@@ -182,6 +195,26 @@ class DriveWeekTest : DriveWeekRig() {
         d.settle(1_000)
         val settings = generateSequence { shadowOf(app).nextStartedActivity }.any { it.action == android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS }
         assertTrue("the tap did nothing the driver can see: ${d.texts()}", settings || d.texts().any { "Settings" in it && "ocation" in it })
+    }
+
+    /** The first question ever, closed with a tap beside it: nothing was refused, so the next tap asks again. */
+    @Test fun locationQuestionClosedUnansweredIsAskedAgain() {
+        lite()
+        shadowOf(app).denyPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        val d = drive("Home")
+        assertTrue("${d.texts()}", d.waitFor { d.has("Tap to allow location") })
+        d.tap("Tap to allow location")
+        val ask = checkNotNull(shadowOf(d.m.activity).lastRequestedPermission)
+        d.settle(2_000)                                                        // the question was on the screen
+        val no = IntArray(ask.requestedPermissions.size) { PackageManager.PERMISSION_DENIED }
+        d.m.activity.onRequestPermissionsResult(ask.requestCode, ask.requestedPermissions, no)
+        d.settle(1_000)
+        assertFalse("Android would ask again: ${d.texts()}", d.texts().any { "won't ask again" in it })
+        shadowOf(app).clearNextStartedActivities()
+        d.tap("Tap to allow location")
+        assertTrue("asked again", shadowOf(d.m.activity).lastRequestedPermission !== ask)
+        val settings = generateSequence { shadowOf(app).nextStartedActivity }.any { it.action == android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS }
+        assertFalse("not sent to Android's settings", settings)
     }
 
     @Test fun theLiteSplashPromisesNoVehicleServices() {

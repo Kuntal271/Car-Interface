@@ -58,7 +58,10 @@ internal fun ReadyPage(meg: MegHooks?) = Box(Modifier.fillMaxSize()) {
     }
     val wake by (meg?.wake ?: NO_WAKE).collectAsState()
     val rows = remember(reads, wake?.status) { ReadyRows.all(ReadyAccess.states(ctx, wake?.status)) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { reads++ }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        ReadyAccess.answered(ctx, cancelled = it.isEmpty())
+        reads++
+    }
     Txt(ReadyRows.summary(rows), 19, 24, p.dim, Modifier.at(X, SUMMARY_Y))
     rows.forEachIndexed { i, r ->
         SettingRow(X, Y0 + ROW * i, r.item.title, r.line, last = i == rows.lastIndex, helpWidth = HELP_W) {

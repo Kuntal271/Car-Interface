@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MEG) ReadyAccess.answered(this, cancelled = permissions.isEmpty())
         if (requestCode == REQ_MEG && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) MegService.start(this)
     }
 
