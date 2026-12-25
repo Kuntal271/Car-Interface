@@ -32,9 +32,13 @@ object SharedPin {
         return COORDS.find(t.drop(GEO).substringBefore('?').substringBefore(';'))?.let(::place)?.let { Read.Pin(it, null) }
     }
 
-    /** A Google Maps link (q=, ll=, query=, daddr=, @lat,lon) or plain "12.97, 77.59" in a message. */
+    /**
+     * A Google Maps link (!3d..!4d.., q=, ll=, query=, daddr=, @lat,lon) or plain "12.97, 77.59" in a message. The "@" is only the middle of
+     * the sender's map, so the place's own point (!3d, !4d) wins; in a directions link it is half-way and the first pair is the start, so
+     * a link that does not say where it goes is no place.
+     */
     private fun inText(t: String): Read.Pin? {
-        val m = LINKED.find(t) ?: AT.find(t) ?: PLAIN.find(t) ?: return null
+        val m = POINT.findAll(t).lastOrNull() ?: LINKED.find(t) ?: (if (DIRECTIONS in t) null else AT.find(t) ?: PLAIN.find(t)) ?: return null
         val at = place(m) ?: return null
         return Read.Pin(at, clean(PLACE.find(t)?.groupValues?.get(1)?.let(::decode)))
     }
@@ -57,6 +61,8 @@ object SharedPin {
     private const val NUM = """(-?\d{1,3}\.\d+)"""
     private val COORDS = Regex("""^\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)""")
     private val LINKED = Regex("""[?&](?:q|ll|query|daddr|destination|center)=$NUM(?:,|%2C)\s*$NUM""", RegexOption.IGNORE_CASE)
+    private val POINT = Regex("""!3d$NUM!4d$NUM""")
+    private const val DIRECTIONS = "/maps/dir/"
     private val AT = Regex("""@$NUM,$NUM""")
     private val PLAIN = Regex("""(?<![\d.])$NUM\s*,\s*$NUM(?![\d.])""")
     private val NAME = Regex("""\(([^)]*)\)""")

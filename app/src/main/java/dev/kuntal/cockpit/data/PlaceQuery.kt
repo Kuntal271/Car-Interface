@@ -28,11 +28,13 @@ data class PlaceQuery(val text: String, val nearest: Boolean, val osmType: Strin
                 }
                 i++
             }
-            val text = kept.joinToString(" ")
-            val kind = KINDS.firstOrNull { text in it.says }
+            // Without the small words: "any petrol pump", "some food". They stay in a name: "US Pizza", "Any Time Fitness".
+            val bare = kept.filter { it !in SMALL }.joinToString(" ")
+            val kind = KINDS.firstOrNull { bare in it.says }
+            val name = if (bare.isEmpty()) emptyList() else kept.joinToString(" ").replace(ASKED, "").split(' ')
             // A known kind is asked for by the map's own word; anything else keeps the driver's words (original letters kept).
             return if (kind != null) PlaceQuery(kind.word, nearest = true, osmType = kind.type, osmTypes = kind.types)
-                else PlaceQuery(keepCase(spoken, kept), near)
+                else PlaceQuery(keepCase(spoken, name), near)
         }
 
         /** The kept words in the driver's own spelling ("MG Road", not "mg road"), so the result list reads as they said it. */
@@ -45,9 +47,12 @@ data class PlaceQuery(val text: String, val nearest: Boolean, val osmType: Strin
 
         private val PUNCT = Regex("""[,.!?;:"“”]""")
         private val FILLERS = setOf(
-            "umm", "um", "uh", "hmm", "please", "pls", "the", "a", "an", "any", "some", "to", "for", "me", "us", "hey", "meg",
-            "ok", "okay", "karo", "jaana", "hai", "chalo",
+            "umm", "um", "uh", "hmm", "please", "pls", "the", "hey", "meg", "ok", "okay", "karo", "jaana", "hai", "chalo",
         )
+        /** Fillers beside a kind of place, but part of many a name. */
+        private val SMALL = setOf("a", "an", "any", "some", "to", "for", "me", "us")
+        /** Around a name they are the request's: "me to Toit", "a Starbucks", "Toit for us". Not "A 2 B", "A to Z Stores". */
+        private val ASKED = Regex("^(?:(?:me |us )?(?:to|for) )?(?:an? (?!to |one |\\w{1,2}(?: |$)))?| for (?:me|us)$")
         private val NEAR_WORDS = setOf("nearest", "nearby", "closest", "nearer", "paas")
         private val NEAR_PAIRS = setOf("near me", "near by", "close by", "around me", "ke paas", "najdeek wala", "nazdeek wala")
 
