@@ -23,16 +23,19 @@ class SplitLauncher internal constructor(
     /** The last pair (left, right packages), and where a pair that opened is kept for next time. */
     private val last: () -> Pair<String, String> = { SettingsStore.get(ctx).flow.value.let { it.splitLeft to it.splitRight } },
     private val keep: (String, String) -> Unit = { l, r -> SettingsStore.get(ctx).update { it.copy(splitLeft = l, splitRight = r) } },
+    /** The app list already read, off the main thread; [apps] reads it again only for a name that is not in it. */
+    private val known: () -> List<AppEntry> = { emptyList() },
 ) {
     /**
      * Meg's "split screen" (no names: the last pair) or "Maps and Spotify side by side": finds the apps by their labels, opens them
      * with [split], and keeps the pair when it opened.
      */
     fun open(leftName: String?, rightName: String?): SplitResult {
-        val apps = apps()
         val (lp, rp) = last()
-        val l = if (leftName == null) apps.firstOrNull { it.pkg == lp } else AppIndex.best(apps, leftName)
-        val r = if (rightName == null) apps.firstOrNull { it.pkg == rp } else AppIndex.best(apps, rightName)
+        fun find(apps: List<AppEntry>, name: String?, pkg: String) = if (name == null) apps.firstOrNull { it.pkg == pkg } else AppIndex.best(apps, name)
+        val read by lazy { apps() }
+        val l = find(known(), leftName, lp) ?: find(read, leftName, lp)
+        val r = find(known(), rightName, rp) ?: find(read, rightName, rp)
         if (l == null || r == null) {
             val missing = if (l == null) leftName else rightName
             return SplitResult(if (missing == null) SplitOutcome.NoApp else SplitOutcome.Unknown, unknown = missing.orEmpty())

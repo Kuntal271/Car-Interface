@@ -8,10 +8,16 @@ import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import dev.kuntal.cockpit.data.LatLon
 import dev.kuntal.cockpit.data.TrafficView
+import dev.kuntal.cockpit.CockpitShell
+import dev.kuntal.cockpit.traffic
 import dev.kuntal.cockpit.trafficNotice
 import dev.kuntal.cockpit.voice.android.Handoff
 import dev.kuntal.cockpit.voice.android.TaskLauncher
 import dev.kuntal.cockpit.voice.android.showTraffic
+import dev.kuntal.cockpit.voice.core.CockpitAct
+import dev.kuntal.cockpit.voice.core.CockpitReplies
+import dev.kuntal.cockpit.voice.core.Lang
+import dev.kuntal.cockpit.voice.core.Replies
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -48,5 +54,17 @@ class TrafficLaunchTest {
         assertTrue(trafficNotice(none)!!.contains("Google Maps isn't on this unit"))
         assertEquals(Handoff.Blocked, TaskLauncher(app, canStartUi = { false }).showTraffic(url))
         assertNull("opened: Google's map says the rest", trafficNotice(Handoff.Done))
+    }
+
+    /** Asked behind another app, she sent the driver to look for a Google Maps that is there. */
+    @Test fun blockedMegSaysCockpitIsBehindNotThatGoogleMapsIsMissing() {
+        fun says(h: Handoff): String {
+            val shell = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(CockpitShell::class.java)) { _, m, _ ->
+                if (m.name == "showTraffic") h else error(m.name)
+            } as CockpitShell
+            return CockpitReplies(Lang.En).say(CockpitAct.Traffic(true), shell.traffic(true))
+        }
+        assertEquals(Replies(Lang.En).blocked("Google Maps"), says(Handoff.Blocked))
+        assertTrue(says(Handoff.NoApp).endsWith("Check that Google Maps is on this unit."))
     }
 }

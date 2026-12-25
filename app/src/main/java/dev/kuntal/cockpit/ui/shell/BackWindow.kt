@@ -37,6 +37,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.voice.android.Away
+import dev.kuntal.cockpit.voice.android.ComeBack
 import dev.kuntal.cockpit.voice.android.UiStarts
 import dev.kuntal.cockpit.voice.android.cockpitToFront
 import dev.kuntal.cockpit.voice.core.ScreenRuns
@@ -98,9 +99,12 @@ object BackWindow {
             setViewTreeSavedStateRegistryOwner(owner)
             setContent { MegPanelWindow.Themed { BackButton(tall, onBack = { cockpitToFront(ctx) }, onClose = Away::none) } }
         }
-        /** The phone's Home or Recents key: the driver went elsewhere, and the button does not follow. */
+        /**
+         * The phone's Home or Recents key: the driver went elsewhere. The button does not follow, and no timer brings Cockpit back over
+         * what is opened from there.
+         */
         private val keys = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) { if (i.getStringExtra("reason") in LEAVING) Away.none() }
+            override fun onReceive(c: Context, i: Intent) { if (i.getStringExtra("reason") in LEAVING) { ComeBack.cancel(); Away.none() } }
         }
 
         init {

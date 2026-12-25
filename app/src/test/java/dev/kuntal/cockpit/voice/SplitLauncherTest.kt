@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.view.Display
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.kuntal.cockpit.data.AppEntry
 import dev.kuntal.cockpit.data.AppWindow
 import dev.kuntal.cockpit.data.Pane
 import dev.kuntal.cockpit.voice.android.FreeformWindow
@@ -37,6 +38,7 @@ class SplitLauncherTest {
     private var refuse = false
     private var kept: Pair<String, String>? = null
     private var last = MAPS to MUSIC
+    private var known = emptyList<AppEntry>()
 
     private val splits by lazy {
         SplitLauncher(
@@ -45,7 +47,7 @@ class SplitLauncherTest {
                 attempts += i to opts
                 if (refuse && opts != null) TaskLauncher.Outcome.Refused else TaskLauncher.Outcome.Started
             },
-            last = { last }, keep = { l, r -> kept = l to r },
+            last = { last }, keep = { l, r -> kept = l to r }, known = { known },
         )
     }
 
@@ -118,6 +120,18 @@ class SplitLauncherTest {
         val unknown = splits.open("maps", "netflix")
         assertEquals(SplitOutcome.Unknown, unknown.outcome)
         assertEquals("netflix", unknown.unknown)
+    }
+
+    /** The list read off the main thread is enough: every app's name was read again on the main thread for each request. */
+    @Test fun namesComeFromTheListAlreadyReadAndOnlyAMissReadsItAgain() {
+        for (pkg in listOf(MAPS, SPOTIFY)) shadowOf(app.packageManager).apply {      // they open, but the package manager lists none of them
+            val main = ComponentName(pkg, "$pkg.Main")
+            addActivityIfNotPresent(main)
+        }
+        known = listOf(AppEntry("Maps", MAPS, "$MAPS.Main"), AppEntry("Spotify", SPOTIFY, "$SPOTIFY.Main"))
+        assertEquals("Spotify" to "Maps", splits.open("spotify", "maps").let { it.left to it.right })
+        installs(MUSIC, "YouTube Music")                                            // installed since
+        assertEquals("Maps" to "YouTube Music", splits.open("maps", "youtube music").let { it.left to it.right })
     }
 
     private companion object {

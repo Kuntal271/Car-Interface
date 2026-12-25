@@ -14,9 +14,11 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
+import dev.kuntal.cockpit.ScreenAccess
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.AppWindow
 import dev.kuntal.cockpit.data.LaunchStyle
+import dev.kuntal.cockpit.ui.shell.InstalledApps
 import dev.kuntal.cockpit.voice.core.CallPlan
 import dev.kuntal.cockpit.voice.core.TaskSpecs
 
@@ -112,7 +114,7 @@ class TaskLauncher(
     }
 
     /** Two apps side by side (Apps > Side by side, "Hey Meg, split screen"). */
-    val splits = SplitLauncher(ctx, window, launch = { i, opts -> launch(i, opts) })
+    val splits = SplitLauncher(ctx, window, launch = { i, opts -> launch(i, opts) }, known = { InstalledApps.lastQuery })
 
     /** Whether [pkg] has a launcher entry this app can see (the manifest's `<queries>` lists the music apps). */
     fun isInstalled(pkg: String): Boolean =
@@ -242,8 +244,8 @@ fun TaskLauncher.message(number: String, body: String): Handoff {
 
 /**
  * Whether this app may open another app's screen right now. Since Android 10 an app in the background may not (the start is dropped
- * without an error), unless it is the home app, has a visible window, or may draw over other apps. When it cannot tell, it says yes:
- * the old behaviour.
+ * without an error), unless it is the home app, has a visible window, has its accessibility service switched on (Android binds that one
+ * with the right to start screens), or may draw over other apps. When it cannot tell, it says yes: the old behaviour.
  */
 object UiStarts {
     /** Set once a start was refused here: the shell then offers "Display over other apps" (ui/shell/FrontAccess.kt), once. */
@@ -252,7 +254,9 @@ object UiStarts {
     fun allowed(ctx: Context): Boolean = runCatching {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
         val me = ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }
-        me.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE || fromBehind(ctx)
+        // Exactly this: a screen of ours that can be seen. Meg's microphone service alone reports IMPORTANCE_FOREGROUND_SERVICE, which
+        // Android does not let start a screen: "The dialer is open" for a 112 call was said over an unchanged screen.
+        me.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND || ScreenAccess.enabled(ctx) || fromBehind(ctx)
     }.getOrDefault(true).also { if (!it) blocked.value = true }
 
     /** Whether Cockpit can come back to the front by itself once another app covers it: the home app, or "Display over other apps". */
