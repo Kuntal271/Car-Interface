@@ -109,6 +109,8 @@ sealed interface HomeAction {
     data class Call(val contactId: Long) : HomeAction
     /** Android's notification-access page: without it Cockpit cannot see what plays (Home says so instead of "Nothing playing"). */
     data object AllowMedia : HomeAction
+    /** The usual trip about now, from the Maps tile: started on Cockpit's map at once ([dev.kuntal.cockpit.data.UsualTile]). */
+    data class Usual(val go: dev.kuntal.cockpit.data.UsualTile.Go) : HomeAction
 }
 
 /**
@@ -174,9 +176,8 @@ private fun PlainHome(
             // the three tiles, the five shortcuts and the two readings are the owner's choice (Settings > Home)
             val demo = st.demoData
             home.tiles.forEachIndexed { i, t ->
-                ShortcutTile(TILE_X[i], HomeParts.tileIcon(t), HomeParts.tileLabel(t), content.tile(t, demo)) {
-                    if (t == HomeTile.SideBySide) pair() else onAction(HomeParts.tileAction(t, demo))
-                }
+                val tapped = Modifier.tileTap(t, content, onAction) { if (t == HomeTile.SideBySide) pair() else onAction(HomeParts.tileAction(t, demo)) }
+                ShortcutTile(TILE_X[i], HomeParts.tileIcon(t), HomeParts.tileLabel(t), content.tile(t, demo), modifier = tapped)
             }
 
             // the whole 42 px gap between the tiles and the shortcuts, 200 wide: a 56 px target would reach into the shortcut below
@@ -631,14 +632,14 @@ internal fun CardLabel(x: Int, y: Int, ic: Ic, text: String) {
 }
 
 @Composable
-private fun ShortcutTile(x: Int, ic: Ic, label: String, t: Shortcut, onClick: () -> Unit) {
+private fun ShortcutTile(x: Int, ic: Ic, label: String, t: Shortcut, modifier: Modifier = Modifier) {
     if (HomeCounts.on) androidx.compose.runtime.SideEffect { HomeCounts.tile(x) }
     val p = LocalPalette.current
     val cond = CockpitFonts.Condensed
     val fits = rememberFit()
     // a word in the value slot ("Navigation") steps down from 54 sp until it fits the tile; numbers always fit at 54
     val size = remember(t.value) { listOf(54, 46, 40, 34).firstOrNull { fits(t.value, it, FontWeight.Medium, 171) } ?: 34 }
-    Box(Modifier.at(x, 454).size(219.dp, 170.dp).card().tap(onClick))
+    Box(Modifier.at(x, 454).size(219.dp, 170.dp).card().then(modifier))      // its tap: [tileTap]
     CardLabel(x + 24, 472, ic, label)
     val empty = t.value == Fmt.DASH                       // nothing yet: a dim dash with no unit, not a bright "– km"
     val tint = when { t.warn -> p.warn; t.muted || empty -> p.dim; t.accent -> p.cyan; else -> p.text }

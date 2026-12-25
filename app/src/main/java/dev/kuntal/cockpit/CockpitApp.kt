@@ -70,6 +70,7 @@ import dev.kuntal.cockpit.data.ShellNav
 import dev.kuntal.cockpit.data.Shortcut
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.Standby
+import dev.kuntal.cockpit.data.withMaps
 import dev.kuntal.cockpit.data.Link
 import dev.kuntal.cockpit.data.KeepAwake
 import dev.kuntal.cockpit.data.FuelEstimate
@@ -446,6 +447,11 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         if (place != null) nav.go(place) else searchOnMap = kind              // the search, choosing the place to save (S21)
         go(Dest.Split)
     }
+    // Home's Maps tile at the usual hour (PM item 4): a saved place as Home's Home / Work shortcuts start it, a recent one on our map
+    fun driveUsual(g: dev.kuntal.cockpit.data.UsualTile.Go) = when (g) {
+        is dev.kuntal.cockpit.data.UsualTile.Go.Saved -> driveToSaved(g.kind == dev.kuntal.cockpit.data.SavedKind.Work)
+        is dev.kuntal.cockpit.data.UsualTile.Go.Place -> { openMaps.value.nav.go(g.place); go(Dest.Split) }
+    }
     // Home's side-by-side tile: the saved pair, run as Apps' "last pair" runs it, or Apps to choose one
     fun splitPair() = io.launch {
         // after a cold start the app list has not been read yet: read it off the main thread, as Apps does
@@ -569,7 +575,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                                 GpsWait.Searching -> go(Dest.Trips)
                             }
                         },
-                        known = homeKnown,
+                        known = homeKnown, usual = rememberUsual(data, settings.megRoutines),
                         fuelRange = { pct -> dev.kuntal.cockpit.data.FuelEstimate.range(pct, driveExtras.logKmPerL, driveExtras.avg)?.km },
                     ) { a ->
                         when (a) {
@@ -581,6 +587,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             HomeAction.AllowMedia -> grantMediaAccess()
                             is HomeAction.Call -> callContact(a.contactId)
                             is HomeAction.Drive -> driveToSaved(a.work)
+                            is HomeAction.Usual -> driveUsual(a.go)
                         }
                     }
                     // first days: "Microphone to set up" while it or location is missing (settings' SetupLine)
@@ -826,7 +833,7 @@ private fun PerfOverlay() {
 private fun HomeRoute(
     state: State<VehicleUiState>, base: HomeContent, media: MediaSource?, canbox: State<CanboxState?>, tempUnit: TempUnit,
     tiles: List<HomeTile>, extras: () -> Map<HomeTile, Shortcut>, onConnect: () -> Unit, known: HomeExtras,
-    fuelRange: (Double?) -> Double?, onAction: (HomeAction) -> Unit,
+    usual: State<dev.kuntal.cockpit.data.UsualTile.Usual?>, fuelRange: (Double?) -> Double?, onAction: (HomeAction) -> Unit,
 ) {
     // Service, mileage, last trip and the side-by-side pair read files and the app list, off the main thread: again whenever a
     // trip, fill-up or service record is written (StoreChanges), so a trip ending or fuel logged by voice shows while Home is on.
@@ -854,7 +861,8 @@ private fun HomeRoute(
     val route by remember { derivedStateOf { HomeContent.routeTile(nav.value, guide.value) } }
     val live = if (DebugHooks.snapshot) base else HomeContent.live(base, track, climate?.let { CanboxState(climate = it) }, tempUnit)
     val noAccess = remember(media) { media?.accessNeeded ?: MutableStateFlow(false) }.collectAsStateWithLifecycle()
-    val content = live.copy(extra = extra, maps = route ?: live.maps, mediaAccess = media != null && noAccess.value)
+    // the route while one runs, else the usual trip about now (PM item 4), else the tile exactly as before
+    val content = live.withMaps(route, usual.value).copy(extra = extra, mediaAccess = media != null && noAccess.value)
     val elapsed = remember { { playing.value?.positionSec ?: 0 } }
     HomeScreen(
         state, content, onAction, onPrev = { media?.prev() }, onPlayPause = { media?.toggle() }, onNext = { media?.next() },

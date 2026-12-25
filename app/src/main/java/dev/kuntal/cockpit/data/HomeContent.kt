@@ -27,6 +27,8 @@ data class Shortcut(
     val warn: Boolean = false,
     /** Nothing behind the tile yet (no radio app, no Canbox): the value in the dim colour, so it does not promise what it cannot do. */
     val muted: Boolean = false,
+    /** The usual trip about now ([UsualTile]): [title] is the place, and the faces with a picture say both in one line. */
+    val usual: Boolean = false,
 )
 
 data class HomeContent(
@@ -38,6 +40,8 @@ data class HomeContent(
     val extra: Map<HomeTile, Shortcut> = emptyMap(),
     /** Cockpit may not see the players (no notification access): the media card asks for it instead of "Nothing playing". */
     val mediaAccess: Boolean = false,
+    /** Where the Maps tile's tap starts the usual trip ([UsualTile]); null: the tap opens Maps, as always. */
+    val usualGo: UsualTile.Go? = null,
 ) {
     /**
      * What [t] shows. A tile whose figures are still being read says "Loading" (its icon label already names it). With [demo] on, the

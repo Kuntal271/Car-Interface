@@ -383,6 +383,24 @@ same sunset. Lights, Always and Never do not depend on the place (`NightPlaceTes
   `Facts.rainOnRoute`). The usual-trip fact can come a few seconds before the "Usual trips" offer for the same trip: the offer asks,
   the greeting only tells. Unverified in the car: the TTS of the Hinglish lines, and the 60 s window against a real boot time.
 
+## The usual place on the Maps tile (PM item 4, third round)
+
+- **What the driver gets**: at the usual hour Home's Maps tile names the usual place. The plain cards show "34 min" in large type,
+  with "Work" and "Your usual trip" under it, or "Go" when no time is learned. The three picture faces (Leap, Halo, Vista) say "Work,
+  34 min" in one line, cut with "…" if long. One tap starts the trip on our map: saved Home or Work as Home's shortcuts start them,
+  a recent place through `nav.go`. A long press, or the dock, opens Maps as before.
+- **Where it comes from** (`data/UsualTile.kt`, pure): RoutineFinder over Meg's navigations plus the recorded drives that ended at
+  Home or Work ("office" counts as Work), so a saved Home or Work whose hour fits from the drives counts too. The time is the median
+  of the latest timed drives there, once there are 3. Demo drives never count, and a place already driven to today is not offered.
+- **Nothing leaves the unit**: only places the unit can start without a search are offered (saved Home or Work, or the map's own
+  recents). A routine known only by name is not shown, because starting it would mean a search.
+- **As today**: with nothing known, while a route runs (ours or Google's: the route tile wins), or with "Usual trips" off, the
+  tile and its tap are exactly as before.
+- **Tests**: `data/UsualTileTest` (6) and `ui/screens/HomeUsualTileTest` (6): the plain cards, Lite, Leap, Halo and Vista at a
+  60-letter name (SharedPin.MAX_NAME). Each checks that the words stay inside the tile, that a tap starts the trip and that a long press opens Maps.
+- **Not done**: no press feedback on the tile while it offers the trip (`combinedClickable`; `tap` has no long press and lives in
+  ui/components). Unverified on the unit: how the tile reads in each look's colours, which the tests do not cover.
+
 ## What is still weak
 
 - Meg's panel over other apps and the run overlay are tested in Robolectric only: background mic, touch pass-through on the S24
@@ -407,6 +425,8 @@ same sunset. Lights, Always and Never do not depend on the place (`NightPlaceTes
   the late BackHandler (Meg / quick panel / card), `key(settingsPage)` around SettingsScreen, the dash cam id. Merges with the
   integration kept its `home()` / `wake()`, standby speed hold and lazy split map.
 - `data/Settings.kt`: one line, `home = home.normalised()` in `sanitized()`; `goodStart` (field, map key "goodStart").
+- Usual place on the Maps tile: `CockpitApp.kt` passes `rememberUsual` (new `UsualTrip.kt`) to HomeRoute, uses `withMaps`
+  and handles `HomeAction.Usual` (`driveUsual`); `data/HomeContent.kt` adds `Shortcut.usual` and `HomeContent.usualGo`.
 - One good start: `CockpitViewModel.kt` starts GoodStartWatch and keeps `reversing` from the Canbox flow; `CockpitApp.kt` sets
   `GoodStartWatch.onHome` and `touchedAt`; `voice/android/MegController.kt` one line, `DriverLang.heard(spoken)`.
 - Test files outside our own: `HomeBreakTest` night test reworded to the new behaviour; `ShellBreakR2Test` setup updated for the
