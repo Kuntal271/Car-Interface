@@ -124,10 +124,12 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
     // The id of the line being said. The focus is given back only when the latest line ends, not when a newer one cut an old one off.
     private val latest = AtomicInteger()
 
+    private val inCall get() = am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION
+
     override fun say(text: String) = say(text, urgent = false, fresh = { true })
 
     override fun say(text: String, urgent: Boolean, fresh: () -> Boolean) {
-        if (am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION) return
+        if (inCall) return
         val line = Line(text, fresh)
         val p = dev.kuntal.cockpit.data.AudioArbiter.Part(
             dev.kuntal.cockpit.data.Voice.Nav, urgent, fresh, play = { sayNow(line) }, cut = { waiting = null; tts?.stop() },
@@ -184,6 +186,8 @@ class TtsNavSpeaker(private val ctx: Context) : NavSpeaker {
     override fun lang(hinglish: Boolean) { inHindi = hinglish }
 
     private fun speak(e: TextToSpeech, line: Line) {
+        // Asked again as it is about to sound: a call may have started while the line waited behind Meg, another app or the engine.
+        if (inCall) { line.part?.let(audio::done); return }
         val want = if (inHindi && hindiOk) HINDI else ctx.resources.configuration.locales[0]
         // remembered only when the engine took it: a voice installed later is picked up by the next line
         if (want != spoken) spoken = want.takeIf { l -> runCatching { e.setLanguage(l) >= TextToSpeech.LANG_AVAILABLE }.getOrDefault(false) }

@@ -1,6 +1,7 @@
 package dev.kuntal.cockpit.source
 
 import android.content.Context
+import android.media.AudioManager
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -124,4 +125,34 @@ class NavEngineTest {
         audio.other(OtherApp.Gain)
         assertEquals(listOf("Turn left"), engine.said)
     }
+
+    /** "Call Mom": the call takes the sound for a moment, then closes Meg's turn. The direction behind her is not said to Mom. */
+    @Test fun aLineThatWaitedBehindMegIsNotSaidIntoACall() {
+        val e = started()
+        e.ends(); idle()
+        audio.say(AudioArbiter.Part(Voice.Meg, play = { meg += "Calling Mom" }))
+        nav.say("In 300 metres, turn right")
+        audio.other(OtherApp.Pause)
+        mode(AudioManager.MODE_IN_CALL)
+        audio.drop(Voice.Meg)
+        idle()
+        assertEquals("only the line before the call", listOf("In 300 metres, turn left"), e.said)
+        assertNull(audio.playing)
+        idle(AudioArbiter.LINGER_MS + 50)
+        assertFalse(audio.holds)
+        mode(AudioManager.MODE_NORMAL)
+        nav.say("Turn right")
+        assertEquals("heard again after the call", "Turn right", e.said.last())
+    }
+
+    @Test fun aLineWhoseEngineStartsInACallIsNotSaid() {
+        nav.say("In 300 metres, turn left")
+        mode(AudioManager.MODE_IN_COMMUNICATION)
+        engine.starts(); idle()
+        assertEquals(emptyList<String>(), engine.said)
+        assertNull(audio.playing)
+        assertFalse(nav.failed.value)
+    }
+
+    private fun mode(m: Int) { ctx.getSystemService(AudioManager::class.java).mode = m }
 }
