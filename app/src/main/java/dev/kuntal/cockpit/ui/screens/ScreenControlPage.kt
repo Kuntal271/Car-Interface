@@ -121,7 +121,7 @@ private fun Controls(s: Settings, set: ((Settings) -> Settings) -> Unit, a: Acce
         y += ROW
     }
     SettingToggle(X, y, "Screen control", s.screenControl, { set { it.copy(screenControl = !it.screenControl) } },
-        help = "Meg reads and operates other apps when you ask")
+        help = if (s.screenControl) SCREEN_ON else SCREEN_OFF)
     y += ROW
     // Parked only goes by the car's speed: where it comes from is said under the switch (team maps' speed picker)
     val moving = if (s.screenWhileMoving) "She asks before anything final, moving or not" else speedLine(speed)
@@ -132,7 +132,16 @@ private fun Controls(s: Settings, set: ((Settings) -> Settings) -> Unit, a: Acce
     SettingRow(X, y, "Blocked apps", blockedLine(s.screenBlocked.size), last = true) {
         PillBtn(0, 0, BTN_W, "Choose", onChoose, size = BTN_TEXT)
     }
+    // night round M15: what is sent, said where it is decided, in the page's empty space
+    Para(SENT, 18, 24, LocalPalette.current.dim, 708, Modifier.at(X, y + ROW + SENT_GAP))
 }
+
+/** Screen control's switch and what it sends (night round M15, M37). */
+internal const val SCREEN_ON = "When you ask, that app's screen goes to her chat model"
+internal const val SCREEN_OFF = "Off: she reads no other app"
+internal const val SENT = "She sends the words on that screen, and sometimes a picture of it, to OpenRouter. Password fields and " +
+    "blocked apps are never sent. To keep an app private, block it."
+private const val SENT_GAP = 16
 
 /** Where the speed comes from now, read again on each new GPS fix and each return to the page; only while parked only is chosen. */
 @Composable

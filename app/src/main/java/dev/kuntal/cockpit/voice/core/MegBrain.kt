@@ -90,6 +90,8 @@ object MegBrain {
      * action of the models tried (docs/VOICE.md 2.5).
      */
     const val MODEL = "tencent/hy4-flash"
+    /** Who made [MODEL], named in Settings (night round M37, backlog 15): OpenRouter runs it, so the words go "via OpenRouter". */
+    const val MODEL_MAKER = "Tencent"
     const val MAX_TOKENS = 120
     const val TEMPERATURE = 0.8
 
