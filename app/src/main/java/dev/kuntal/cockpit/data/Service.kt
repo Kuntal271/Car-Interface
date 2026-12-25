@@ -108,8 +108,14 @@ class FileServiceLog(
 
     override fun all(): List<ServiceRecord> = synchronized(lock) { map().values.toList() }
 
-    override fun put(r: ServiceRecord) {
-        val next = synchronized(lock) { (map() + (r.item to r)).also { cache = it } }
+    override fun put(r: ServiceRecord) = putAll(listOf(r))
+
+    /** A copy's records ([CopyMerge.service]: the newer of each item) in one write; returns how many were taken. */
+    fun bringIn(incoming: List<ServiceRecord>): Int = synchronized(lock) { CopyMerge.service(all(), incoming).also(::putAll).size }
+
+    private fun putAll(rs: List<ServiceRecord>) {
+        if (rs.isEmpty()) return
+        val next = synchronized(lock) { (map() + rs.associateBy { it.item }).also { cache = it } }
         StoreChanges.bump()
         writer.execute { synchronized(file) { TextFiles.write(file, next.values.joinToString("") { encode(it) + "\n" }) } }
     }

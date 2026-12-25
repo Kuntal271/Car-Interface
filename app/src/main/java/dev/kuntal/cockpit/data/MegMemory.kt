@@ -43,6 +43,30 @@ class FileMemoStore(private val file: File, private val writer: java.util.concur
 
     override fun delete(ids: Set<Long>) = synchronized(lock) { save(all().filter { it.id !in ids }) }
 
+    /**
+     * A copy's notes, in one write; returns how many were taken. This unit's own are never pushed out: only the room left is filled, with
+     * the newest, and what came in ranks (by id) before the unit's own, so it is also the first to go later. As when said here, a newer
+     * note on a subject takes the older one's place, and an older one than this unit's is left out.
+     */
+    fun addAll(incoming: List<Memo>): Int = synchronized(lock) {
+        val own = all()
+        var kept = own
+        val taken = mutableListOf<Pair<String, Long>>()
+        val others = mutableListOf<Pair<String, Long>>()
+        val new = CopyMerge.notes(own.map { it.text to it.atMs }, incoming.map { oneCell(it.text) to it.atMs }.filter { it.first.isNotEmpty() })
+        for (n in new.sortedByDescending { it.second }) {
+            if (Memory.replaced(own, n.first).any { it.atMs > n.second }) continue
+            val gone = Memory.replaced(kept, n.first)
+            kept = kept - gone.toSet()
+            if (gone.isEmpty()) others += n else taken += n
+        }
+        taken += others.take((Memory.MAX - kept.size - taken.size).coerceAtLeast(0))
+        if (taken.isEmpty()) return 0
+        val under = kept.minOfOrNull { it.id } ?: (taken.maxOf { it.second } + 1)
+        save(newestFirst(kept + taken.sortedByDescending { it.second }.mapIndexed { i, (text, at) -> Memo(under - 1 - i, at, text) }))
+        taken.size
+    }
+
     private fun save(list: List<Memo>) {
         cache = list
         val text = list.joinToString("") { "${it.id}\t${it.atMs}\t${it.text}\n" }
@@ -80,10 +104,21 @@ class FileNavLog(private val file: File, private val writer: java.util.concurren
 
     fun all(): List<NavStart> = synchronized(lock) { cache ?: load().also { cache = it } }
 
-    fun add(n: NavStart) = synchronized(lock) {
-        val dest = oneCell(n.destination)
-        if (dest.isEmpty()) return@synchronized                   // reading it back would skip it: do not keep it now either
-        val list = (all() + NavStart(n.atMs, dest, oneCell(n.label).ifEmpty { dest })).takeLast(MAX)
+    fun add(n: NavStart) { clean(n)?.let { c -> synchronized(lock) { save((all() + c).takeLast(MAX)) } } }
+
+    /** A copy's navigations in one write, as many of the newest as there is room for beside this unit's own; returns how many. */
+    fun addAll(incoming: List<NavStart>): Int = synchronized(lock) {
+        val own = all()
+        val new = CopyMerge.navs(own, incoming.mapNotNull(::clean), MAX)
+        if (new.isNotEmpty()) save((own + new).sortedBy { it.atMs })
+        new.size
+    }
+
+    /** [n] as the file holds it; null without a destination: reading it back would skip it, so it is not kept now either. */
+    private fun clean(n: NavStart): NavStart? =
+        oneCell(n.destination).takeIf { it.isNotEmpty() }?.let { dest -> NavStart(n.atMs, dest, oneCell(n.label).ifEmpty { dest }) }
+
+    private fun save(list: List<NavStart>) {
         cache = list
         val text = list.joinToString("") { "${it.atMs}\t${it.destination}\t${it.label}\n" }
         writer.execute { TextFiles.write(file, text) }

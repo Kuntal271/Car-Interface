@@ -12,7 +12,7 @@ import dev.kuntal.cockpit.data.FileServiceLog
 import dev.kuntal.cockpit.data.FileTripStore
 import dev.kuntal.cockpit.data.TextFiles
 import dev.kuntal.cockpit.voice.android.Meg
-import dev.kuntal.cockpit.voice.core.Memory
+import dev.kuntal.cockpit.voice.android.MegKnows
 import java.io.File
 
 /**
@@ -30,6 +30,9 @@ object CockpitCopyIo {
     private const val PLACES_PREFS = "opennav"
     private const val RECENTS = "nav.recents"
     private const val MAX_RECENTS = 5               // what the map keeps (OpenNav's RECENTS): more would be said added and never shown
+    /** How long "Added ..." waits for each of the two writer threads: a disk that hangs must not leave the row silent for good. */
+    private const val WAIT_MS = 15_000L
+    private val one = Any()
     /** Home and Work saved on the map (team maps' SavedBook keeps them in the same preferences, one encoded place each). */
     private val SAVED = listOf("home" to "nav.saved.home", "work" to "nav.saved.work")
 
@@ -60,23 +63,28 @@ object CockpitCopyIo {
             s.navs.all().size, ok.sections["places"].orEmpty().size + ok.sections["saved places"].orEmpty().size)
     }
 
-    /** Brings [ok] into this app's live stores; returns what was added (nothing twice, nothing from a demo). */
-    fun bringIn(app: Application, ok: CopyFormat.Read.Ok): CopyCounts = withScratch(app, ok) { s ->
+    /**
+     * Brings [ok] into this app's live stores; returns what was added (nothing twice, nothing from a demo). It waits until the records are
+     * in their files, at most [waitMs] for each writer ([CopyCounts.onDisk]): "Added" is what the driver switches the ignition off on.
+     */
+    fun bringIn(app: Application, ok: CopyFormat.Read.Ok, waitMs: Long = WAIT_MS): CopyCounts = add(app, ok).let { added ->
+        val core = CockpitCore.get(app).flush(waitMs)
+        added.copy(onDisk = TextFiles.settled(MegKnows.WRITER, waitMs) && core)
+    }
+
+    private fun add(app: Application, ok: CopyFormat.Read.Ok): CopyCounts = withScratch(app, ok) { s ->
         val core = CockpitCore.get(app)
         val meg = Meg.get(app)
-        val trips = CopyMerge.trips(core.trips.all(), s.trips.all(), FileTripStore.MAX_TRIPS).onEach { core.trips.add(it) }
-        val fills = CopyMerge.fuel(core.fuel.all(), s.fuel.all(), FileFuelLog.MAX_FILLS).onEach { core.fuel.add(it) }
-        val service = CopyMerge.service(core.service.all(), s.service.all()).onEach { core.service.put(it) }
-        // a note on a subject this app has a newer note on is not taken: the newer one stands ("the locker code is 57", told today)
-        val notes = CopyMerge.notes(meg.memos.all().map { it.text to it.atMs }, s.notes.all().map { it.text to it.atMs })
-            .filter { (text, at) -> Memory.replaced(meg.memos.all(), text).none { it.atMs > at } }
-            .onEach { (text, at) -> meg.memos.add(text, at) }
-        val navs = CopyMerge.navs(meg.navLog.all(), s.navs.all()).onEach { meg.navLog.add(it) }
+        val trips = core.trips.addAll(s.trips.all())
+        val fills = core.fuel.addAll(s.fuel.all())
+        val service = core.service.bringIn(s.service.all())
+        val notes = meg.memos.addAll(s.notes.all())
+        val navs = meg.navLog.addAll(s.navs.all())
         val places = bringPlaces(app, ok.sections["places"].orEmpty()) + bringSaved(app, ok.sections["saved places"].orEmpty())
         val settings = SettingsStore.get(app)
         val incoming = ok.sections["settings"].orEmpty().mapNotNull { l -> l.split('\t', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
         settings.update { CopyMerge.settings(it, incoming) }
-        CopyCounts(trips.size, fills.size, service.size, notes.size, navs.size, places)
+        CopyCounts(trips, fills, service, notes, navs, places)
     }
 
     /** A note or a place as one cell: no tab or line break can split its line (the stores flatten them the same way). */
@@ -117,8 +125,9 @@ object CockpitCopyIo {
         val navs = FileNavLog(file(NAVS, "navigations"))
     }
 
-    private fun <T> withScratch(ctx: Context, ok: CopyFormat.Read.Ok, use: (Scratch) -> T): T {
+    /** One at a time: they share the folder, and a second one (Add tapped twice, another copy opened) took the first one's files away. */
+    private fun <T> withScratch(ctx: Context, ok: CopyFormat.Read.Ok, use: (Scratch) -> T): T = synchronized(one) {
         val dir = File(ctx.cacheDir, "copy-in").apply { deleteRecursively(); mkdirs() }
-        return try { use(Scratch(dir, ok)) } finally { dir.deleteRecursively() }
+        try { use(Scratch(dir, ok)) } finally { dir.deleteRecursively() }
     }
 }

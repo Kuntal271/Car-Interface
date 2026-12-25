@@ -190,8 +190,25 @@ class FileTripStore(
 
     override fun delete(id: Long) = change { list -> list.filter { it.id != id } }
 
+    /**
+     * The trips of a copy brought in ([CopyMerge.trips]: never one of this history's own pushed out), in one write: added one at a time,
+     * each trip wrote and synced the whole file again. Returns how many are new here.
+     */
+    fun addAll(incoming: List<TripRecord>): Int {
+        var added = 0
+        change { list ->
+            val new = CopyMerge.trips(list, incoming, maxTrips).also { added = it.size }
+            if (new.isEmpty()) list else TripCharts.thin((list + new).sortedByDescending { it.startMs })
+        }
+        return added
+    }
+
+    /** An [edit] that gives its list back as it was changes nothing: no write, nobody told. */
     private fun change(edit: (List<TripRecord>) -> List<TripRecord>) {
-        val next = synchronized(lock) { edit(all()).also { cache = it } }
+        val next = synchronized(lock) {
+            val was = all()
+            edit(was).takeIf { it !== was }?.also { cache = it } ?: return
+        }
         StoreChanges.bump()
         writer.execute { write(next) }
     }
@@ -260,7 +277,7 @@ object TripCharts {
     const val KEPT = 200
 
     /** [sorted] (newest first) with the charts of all but the newest [KEPT] dropped; never that of [keepId] (just saved). */
-    fun thin(sorted: List<TripRecord>, keepId: Long): List<TripRecord> = sorted.mapIndexed { i, t ->
+    fun thin(sorted: List<TripRecord>, keepId: Long? = null): List<TripRecord> = sorted.mapIndexed { i, t ->
         val bare = t.points.isEmpty() && t.events.isEmpty()
         if (i < KEPT || t.id == keepId || bare) t else t.copy(points = emptyList(), events = emptyList())
     }
