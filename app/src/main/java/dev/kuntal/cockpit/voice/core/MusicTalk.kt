@@ -138,7 +138,7 @@ object MusicPlan {
             is PlayLike -> {
                 if (f == null || !real(f)) return Outcome.Say(MusicReplies(ctx.lang).nothingToGoBy(f))
                 val q = query(c.what, f) ?: return Outcome.Say(MusicReplies(ctx.lang).unknown(c.what, f))
-                Outcome.Done(listOf(search(q)), r.playing(if (c.what == Like.Similar) MusicReplies(ctx.lang).like(f.title) else q))
+                Outcome.Done(listOf(search(q)), r.findingSong(if (c.what == Like.Similar) MusicReplies(ctx.lang).like(f.title) else q))
             }
             is PlayWith -> {
                 val q = Planner.titleCase(c.query)
