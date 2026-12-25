@@ -129,7 +129,7 @@ class SettingsDailyTest {
     @Test fun `switch to Midnight theme applies it, says so only then, and a restart keeps it`() {
         open("Home")
         val said = say("umm switch to midnight theme")
-        assertEquals("Switched to the Midnight theme.", said)
+        assertEquals("Midnight. Navy, lime, and the old days.", said)
         assertEquals(ThemeId.Midnight, store.flow.value.theme)
         assertEquals(ThemeId.Midnight, restarted().theme)
     }
@@ -144,9 +144,9 @@ class SettingsDailyTest {
     @Test fun `next theme steps on from the one that is on, and she says which it is now`() {
         open("Home")
         store.update { it.copy(theme = ThemeId.Ford) }
-        assertEquals("Switched to the Midnight theme.", say("next theme"))
+        assertEquals("Midnight. Navy, lime, and the old days.", say("next theme"))
         assertEquals(ThemeId.Midnight, store.flow.value.theme)
-        assertEquals("Ford theme laga diya.", say("pichla theme lagao"))
+        assertEquals("Ford. Poora neela, dil se.", say("pichla theme lagao"))
         assertEquals(ThemeId.Ford, store.flow.value.theme)
         assertEquals("This is the Ford theme.", say("which theme is on"))
     }

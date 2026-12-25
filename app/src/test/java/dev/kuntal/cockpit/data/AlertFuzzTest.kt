@@ -38,7 +38,7 @@ class AlertFuzzTest {
     @Test fun anImpossibleReadingIsNotAnnounced() {
         val a = CarAlerts()
         assertEquals(emptyList<CarAlert>(), a.check(VehicleSample(0, coolantC = Double.POSITIVE_INFINITY, fuelPct = -5.0), 0))
-        val hot = a.check(VehicleSample(1, coolantC = 118.0), 1).single()
+        val hot = a.check(VehicleSample(1, rpm = 900.0, coolantC = 118.0), 1).single()
         assertTrue(hot.says, hot.says.contains("118 degrees"))
     }
 

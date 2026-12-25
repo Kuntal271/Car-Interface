@@ -33,7 +33,9 @@ internal val HedgerowPalette = Palette(
 )
 
 private val HedgerowArt get() = SkinArt(
-    R.drawable.hg_emblem, SkinArt.Figures(R.drawable.hg_hero, R.drawable.hg_wide, R.drawable.hg_standby),
+    R.drawable.hg_emblem, SkinArt.Figures(R.drawable.hg_hero, R.drawable.hg_wide, R.drawable.hg_standby,
+        moon = SkinArt.Moon(185f, 107f, 48f, Color(0xFF2A3A44)),
+    ),
     SkinArt.Boot(R.drawable.hg_boot_a, R.drawable.hg_boot_b),
     SkinArt.Gauge(R.drawable.hg_dial, R.drawable.hg_needle, needleLen = 150f),
     SkinArt.Scenery(

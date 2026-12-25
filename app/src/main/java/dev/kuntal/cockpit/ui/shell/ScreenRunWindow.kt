@@ -29,10 +29,6 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.kuntal.cockpit.SettingsStore
-import dev.kuntal.cockpit.data.DayNight
-import dev.kuntal.cockpit.data.NightLook
-import dev.kuntal.cockpit.data.NightPlace
-import dev.kuntal.cockpit.data.Place
 import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.ui.screens.ThemeChoices
 import dev.kuntal.cockpit.ui.theme.LocalPalette
@@ -175,11 +171,7 @@ object ScreenRunWindow {
 
     /** The palette Cockpit itself would draw with now (no headlight signal out here: the sun decides an automatic look). */
     fun paletteOf(s: Settings, now: ZonedDateTime = ZonedDateTime.now(ZoneId.systemDefault())): Palette {
-        val night = when (s.nightLook) {
-            NightLook.Always -> true
-            NightLook.Never -> false
-            else -> DayNight.night(s.nightLook, null, now, Place.of(NightPlace.known, now.zone, now))       // the same sunset as Cockpit's
-        }
+        val night = ThemeChoices.dark(s, now)              // the same sunset as Cockpit's
         val base = ThemeChoices.now(s, night, now.toLocalDate()).palette          // the same look as Cockpit's own screen
         return if (night) base.night() else base
     }

@@ -441,3 +441,30 @@ line) and a long "This copy holds ...", which only appear after the file picker 
   its over/said state when the limit changes). Two tests in `DriveRemindersTest`.
 - Left tonight, to keep the allowance: S19, S27 (signing: state and proposal only), S20, S58 (build numbers), S25, S39, S43, S44,
   S45, S46, S49, S52, S53, S55, S57, M36.
+
+## Night round, third pass (the PM's shell four)
+
+- **M12** Music search and app search lock above 10 km/h, the map's own rule, now in one place (`data/TypingLock`,
+  `rememberTypingLocked`): read-only, keyboard and focus gone, "Pull over to type, or ask Meg", and "Play in YouTube Music" off.
+  Recent searches and app tiles stay tappable. An unknown speed and the simulator do not lock. The GPS is held while Media or Apps
+  is on screen (`rememberScreenSpeedGps(typing = ...)`, one argument in CockpitApp), so the S24 without an adapter knows the speed.
+  `TypingLockTest`. The map search keeps its own check (same 10 km/h); not moved onto the shared one tonight.
+- **S20 + S45 (= S58)** A build number that only goes up: the minute of the commit (`data/BuildStamp`, `app/build.gradle.kts`),
+  for demo, Lite and release only (debug stays 1, cacheable). The demo now builds as versionCode 29969352, versionName
+  "0.1.0-demo+29969352.911fac37", far above every earlier APK (all were 1, the owner's v46 too); without git, the minute of the
+  build. About shows "Build 29969352, 911fac37" under Version. The crash record starts with its build and Android version, and About
+  shows "Last error" with when and what broke ("Wed 24 Dec, 20:25: IllegalStateException") and Save through the system's file
+  picker, only when a record exists; nothing is sent. Tests: `BuildStampTest`, `CrashAboutTest`. Not done: the mapping.txt kept
+  beside each APK (tools/), and Android's own exit reasons for native crashes.
+- **S25** No system question at start any more (`MainActivity.startMeg`): microphone, contacts and calls were asked at once, before
+  the first screen, with no reason and without location. Home's "N things to set up" leads to Ready to drive, the one calm list:
+  each row says in one line why it is needed (location included) and asks for its own permission only when touched; a No is not
+  asked again by itself. Allowed there, Meg starts on the return (S6). Tests changed with it (their old assertion was the start's
+  question): `DailyShellTest.firstLaunchPermissionsMicNoThenYes`, `ShellDailyTest.firstLaunch...`, `DriveWeekRoundTwoTest`
+  (microphone refused), `DriveWeekThreeTest` (refused for good on the page's own question).
+- **S44** Meg's delayed first start is one Runnable (`MainActivity.megStart`): on a pause within those 5 s, with the microphone
+  allowed, the service starts at once while the screen is still visible; a start that comes due after the stop does nothing, and the
+  next onStart posts it again. `MegStartTest`.
+- Left: S49 (approximate location's dead tap; it is in CockpitApp's own location ask, which the architect is moving). The map
+  search still has its own 10 km/h check (M12), mapping.txt beside each APK and Android's exit reasons (S45), S19 and S27 (the PM
+  checks the signer by hand).

@@ -1,5 +1,17 @@
 package dev.kuntal.cockpit.ui.screens
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.rememberUpdatedState
+import dev.kuntal.cockpit.data.Link
+import dev.kuntal.cockpit.data.MotionMode
+import dev.kuntal.cockpit.ui.components.NeedleSweep
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +30,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import dev.kuntal.cockpit.ui.theme.displayFont
+import dev.kuntal.cockpit.ui.components.Tabular
 import dev.kuntal.cockpit.data.BoostBar
 import dev.kuntal.cockpit.data.Fmt
 import dev.kuntal.cockpit.data.PressureUnit
@@ -64,7 +81,10 @@ fun DriveScreen(s: State<VehicleUiState>) {
     //   3. boost bar, redrawn per frame while the boost glides; 4. everything that follows the 20 Hz sample: text, tile bars.
     // Stacking order is unchanged (furniture under values), so the pixels are identical.
     val own = ownPicture(PictureSlot.Drive)
-    Box(Modifier.fillMaxSize()) {
+    val (needle, stopSweep) = rememberSweep(rpm, st.tachMaxRpm.toFloat()) { s.value.link == Link.Simulated || (s.value.sample?.speedKmh ?: 0.0) < 1.0 }
+    Box(Modifier.fillMaxSize().pointerInput(Unit) {
+        awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial); stopSweep() }     // any touch ends it
+    }) {
         StaticLayer {
             // the driver's picture, so faint that every figure on it keeps its contrast
             own?.let { androidx.compose.foundation.Canvas(Modifier.at(0, 0).size(1168.dp, 800.dp)) { filling(it, OWN_ALPHA) } }
@@ -91,7 +111,7 @@ fun DriveScreen(s: State<VehicleUiState>) {
             // the shift bar turns to the warning colour at the redline (it flips once, so this recomposes once)
             val pastRed by remember { derivedStateOf { rpm.value >= st.redlineRpm } }
             SegBar(48, 6.dp, Modifier.at(48, 78).width(960.dp), litCount = { shiftLit.value }, litColor = if (pastRed) p.warn else p.cyan)
-            TachArc(rpm, Modifier.at(24, 96).size(600.dp), maxRpm = st.tachMaxRpm.toFloat(), redRpm = st.redlineRpm.toFloat())
+            TachArc(rpm, Modifier.at(24, 96).size(600.dp), maxRpm = st.tachMaxRpm.toFloat(), redRpm = st.redlineRpm.toFloat(), numerals = true, needle = needle)
         }
 
         Layer {
@@ -166,12 +186,67 @@ private fun SpeedNumerals(s: State<VehicleUiState>, u: SpeedUnit) {
     val text by remember(u) { derivedStateOf { Fmt.speed(s.value.sample?.speedKmh, u) } }
     // no reading yet: a quiet dim dash, not a 236 sp white block that reads as a redaction
     val none = text == Fmt.DASH
-    val size = when { none -> 96; text.length >= 3 -> 176; else -> 236 }
+    // three-digit size from 100 up and back only under 95, so 99/100/99 at a steady speed does not jump between sizes (night review L5)
+    val held = remember(u) { BooleanArray(1) }
+    held[0] = threeDigits(text.toIntOrNull(), held[0])
+    val size = when { none -> 96; held[0] -> threeSize(); else -> 236 }
     Txt(
         text, size, size, if (none) p.dim else p.text, Modifier.width(600.dp).baselineAt(24, 446),
         CockpitFonts.Condensed, FontWeight.Medium, TextAlign.Center, letterSpacing = 0.sp, tnum = true,
     )
 }
+
+/**
+ * The needle, sweeping once to full scale and back as Drive first opens in this process (night review L19), if [still] says the car
+ * stands still or the drive is simulated; then [rpm]. Reduced motion and screenshots skip it. The second value ends the sweep.
+ */
+@Composable
+private fun rememberSweep(rpm: State<Float>, top: Float, still: () -> Boolean): Pair<State<Float>, () -> Unit> {
+    val reduced = LocalSettings.current.motion == MotionMode.Reduced
+    val going = remember { mutableStateOf(false) }
+    val up = remember { mutableFloatStateOf(0f) }
+    val stillNow by rememberUpdatedState(still)
+    LaunchedEffect(Unit) {
+        if (!NeedleSweep.claim(!reduced && stillNow())) return@LaunchedEffect
+        going.value = true
+        val t0 = withFrameNanos { it }
+        while (going.value) {
+            val ms = (withFrameNanos { it } - t0) / 1_000_000
+            up.floatValue = NeedleSweep.at(ms)
+            if (ms >= NeedleSweep.TOTAL_MS) going.value = false
+        }
+    }
+    val needle = remember { derivedStateOf { if (going.value) maxOf(rpm.value, up.floatValue * top) else rpm.value } }
+    return needle to { going.value = false }
+}
+
+/** Whether the speed [v] is set at the three-digit size, given whether it [was]: 100 and up yes, under 95 no, between as before. */
+internal fun threeDigits(v: Int?, was: Boolean): Boolean = when {
+    v == null -> false
+    v >= THREE_FROM -> true
+    v < BIG_UNDER -> false
+    else -> was
+}
+
+/**
+ * The three-digit speed's size: 176, or less in a world font whose widest digit would carry "188" into the dial's 1 and 6
+ * (every digit now has one cell, as wide as its widest of 2 to 9).
+ */
+@Composable
+private fun threeSize(): Int {
+    val style = TextStyle(fontFamily = displayFont(THREE_SP), fontWeight = FontWeight.Medium, fontSize = THREE_SP.sp)
+    val m = rememberTextMeasurer()
+    val d = LocalDensity.current
+    return remember(style, d) {
+        val cell = Tabular.cell(Tabular.widths(style, m, d)) / d.density                    // design px at 176
+        if (cell * 3 <= THREE_FIT) THREE_SP else (THREE_SP * THREE_FIT / (cell * 3)).toInt()
+    }
+}
+
+private const val THREE_FROM = 100
+private const val BIG_UNDER = 95
+private const val THREE_SP = 176
+private const val THREE_FIT = 350f                // "188" in M PLUS and Young Serif is 343 wide and clears the dial
 
 /** Dim label with its 22 px line icon in front (8 px gap), as every card label in the design. */
 @Composable

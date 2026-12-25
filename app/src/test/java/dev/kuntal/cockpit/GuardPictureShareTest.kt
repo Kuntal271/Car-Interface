@@ -15,9 +15,14 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.core.app.ApplicationProvider
+import dev.kuntal.cockpit.data.NightLook
+import dev.kuntal.cockpit.data.Settings
+import dev.kuntal.cockpit.data.ThemePlan
 import dev.kuntal.cockpit.settings.screenText
 import dev.kuntal.cockpit.settings.textNodes
 import dev.kuntal.cockpit.testing.ComposeMain
+import dev.kuntal.cockpit.ui.screens.ThemeChoices
+import dev.kuntal.cockpit.ui.theme.OwnLook
 import dev.kuntal.cockpit.ui.theme.OwnPictures
 import dev.kuntal.cockpit.ui.theme.PictureReader
 import dev.kuntal.cockpit.ui.theme.PictureSlot
@@ -137,6 +142,26 @@ class GuardPictureShareTest {
         val kept = OwnPictures.shown.value!!.getValue(PictureSlot.Standby).asAndroidBitmap()
         assertEquals(Color.RED, kept.getPixel(5, 5))
         assertEquals("asked once", 1, asked)
+    }
+
+    /** With "each day" on the day's look stayed on, and "Make it my theme" showed nothing (night architecture 4). */
+    @Test fun makeItMyThemeIsShownWithEachDayOn() {
+        val store = SettingsStore.get(app)
+        store.update { it.copy(nightLook = NightLook.Never, themePlan = ThemePlan(daily = true)) }
+        try {
+            val from = other { picture() }
+            ComposeMain.unstick()
+            val i = Intent(app, PictureShareActivity::class.java).setAction(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, from)
+            val c = Robolectric.buildActivity(PictureShareActivity::class.java, i).setup()
+            val root = c.get().window.decorView
+            settle { textNodes(root).any { it.first == "Make it my theme" } }
+            val label = textNodes(root).first { it.first == "Make it my theme" }.second
+            generateSequence(label) { it.parent }.firstNotNullOf { it.config.getOrNull(SemanticsActions.OnClick) }.action!!.invoke()
+            settle({ screenText(root).toString() }) { c.get().isFinishing }
+            assertEquals(OwnLook.ID, ThemeChoices.now(store.flow.value, false, java.time.LocalDate.now()).id.id)
+        } finally {
+            store.update { Settings() }
+        }
     }
 
     /** A real black-and-white PNG of [w] x [h], all one colour: huge once unpacked, tiny as a file. */

@@ -85,9 +85,13 @@ class DriveWeekThreeTest : DriveWeekRig() {
         shadowOf(app).grantPermissions(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
         shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
         val d = drive("Settings")
-        val ask = checkNotNull(shadowOf(d.m.activity).lastRequestedPermission) { "the start asks for the microphone" }
-        answerNo(d, ask.requestCode, ask.requestedPermissions)
         d.tap("Ready to drive"); d.settle(500)
+        // night round S25: the start no longer asks; the page's own first question is the one refused (Android won't ask again)
+        val first = d.find("Microphone")!!
+        d.seen().filter { it.text == "Allow" }.minBy { kotlin.math.abs(it.cy - first.cy) }.let { d.tapAt(it.cx, it.cy) }
+        val ask = checkNotNull(shadowOf(d.m.activity).lastRequestedPermission) { "Allow asks for the microphone" }
+        answerNo(d, ask.requestCode, ask.requestedPermissions)
+        d.m.pauseResume(); d.settle(500)
         while (shadowOf(app).nextStartedActivity != null) Unit
         val button = listOf("Allow", "App settings").first { d.has(it) }
         val row = d.find("Microphone")!!

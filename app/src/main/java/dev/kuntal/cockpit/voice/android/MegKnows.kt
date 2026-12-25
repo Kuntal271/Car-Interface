@@ -46,6 +46,7 @@ class MegKnows(private val ctx: Context, private val host: () -> MegHost?) {
             lang, contacts = { ContactsReader.read(ctx) }, apps = { InstalledApps.query(ctx) }, nav = trip(h), volumeMax = h?.volumeMax ?: MAX_VOLUME_DEFAULT,
             car = { h?.car() }, fuel = { h?.fuel() }, service = { h?.service() }, drive = { h?.drive() },
             parked = { (h as? dev.kuntal.cockpit.voice.core.ParkedHost)?.parked() },
+            here = { (h as? dev.kuntal.cockpit.voice.core.ParkedHost)?.hereNow()?.let { it.copy(area = world.areaNear(it.lat, it.lon)) } },
             memos = { memos.all() }, nowMs = { System.currentTimeMillis() }, zone = TimeZone.getDefault().id,
             temp = s.tempUnit, dist = s.speedUnit, inAppNav = h?.navigator != null, volumeLevel = h?.volumeLevel, volumeMuted = h?.volumeMuted == true,
             contactsAllowed = ContactsReader.granted(ctx), press = s.pressureUnit, settings = { settings.flow.value },  // refused contacts: "call Mom" says so

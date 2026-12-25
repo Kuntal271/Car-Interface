@@ -182,8 +182,10 @@ class FileTripStore(
     private fun load(): List<TripRecord> = TextFiles.lines(file).mapNotNull { decode(it) }.distinctBy { it.id }.sortedByDescending { it.startMs }
 
     // A full history drops its oldest trip, never the one just saved (a drive that ended while the clock read 1970 sorts last).
+    // Past the newest [CHART_TRIPS] a trip keeps its record and loses its chart (night C9, C26): the kilometres since a service and
+    // a month's totals need every trip, the chart only the recent ones.
     override fun add(t: TripRecord) = change { list ->
-        StoreRules.trim((listOf(t) + list.filter { it.id != t.id }).sortedByDescending { it.startMs }, maxTrips) { it.id == t.id }
+        TripCharts.thin(StoreRules.trim((listOf(t) + list.filter { it.id != t.id }).sortedByDescending { it.startMs }, maxTrips) { it.id == t.id }, t.id)
     }
 
     override fun delete(id: Long) = change { list -> list.filter { it.id != id } }
@@ -197,8 +199,10 @@ class FileTripStore(
     private fun write(list: List<TripRecord>) = synchronized(file) { TextFiles.write(file, list.joinToString("") { encode(it) + "\n" }) }
 
     companion object {
-        /** The history keeps this many trips; a full one drops its oldest ([StoreRules.trim]). */
-        const val MAX_TRIPS = 200
+        /** The history keeps this many trips; a full one drops its oldest ([StoreRules.trim]). Years of driving, under 1 MB thinned. */
+        const val MAX_TRIPS = 5_000
+        /** The newest this many keep their speed chart and events ([TripCharts]). */
+        const val CHART_TRIPS = TripCharts.KEPT
         private const val HABITS_FIELD = 10          // added later: older lines have ten fields and no score
         private const val ENDS_FIELD = 11            // added later still: older lines have no saved places
         private const val LOOK_FIELD = 12            // and the look: written only when known, after the places ("-" with none)
@@ -249,6 +253,20 @@ class FileTripStore(
             )
         } catch (_: Exception) { null }
     }
+}
+
+/** The charts of a long history (night C9, C26): the newest [KEPT] trips keep speed points and events; older ones the record alone. */
+object TripCharts {
+    const val KEPT = 200
+
+    /** [sorted] (newest first) with the charts of all but the newest [KEPT] dropped; never that of [keepId] (just saved). */
+    fun thin(sorted: List<TripRecord>, keepId: Long): List<TripRecord> = sorted.mapIndexed { i, t ->
+        val bare = t.points.isEmpty() && t.events.isEmpty()
+        if (i < KEPT || t.id == keepId || bare) t else t.copy(points = emptyList(), events = emptyList())
+    }
+
+    /** A trip whose chart was dropped for age ([thin]): long enough to have had one. */
+    fun dropped(t: TripRecord): Boolean = t.points.isEmpty() && t.distanceKm >= TripRecorder.MIN_KM
 }
 
 /** Real trips plus, when demo data is on, the mock history (marked demo). Newest first. */

@@ -35,8 +35,9 @@ class VehicleService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val hold = intent?.getStringExtra(EXTRA_HOLD)?.let { n -> HubHold.entries.firstOrNull { it.name == n } } ?: HubHold.Looking
+        val route = intent?.getBooleanExtra(EXTRA_ROUTE, false) == true
         val promoted = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(ID, notice(this, hold), type(hold))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(ID, notice(this, hold), type(hold, route))
             else startForeground(ID, notice(this, hold))
             true
         } catch (e: IllegalStateException) {
@@ -49,14 +50,21 @@ class VehicleService : Service() {
     }
 
     companion object {
-        /** The GPS goes on behind another app only for a service of the location type (Android 10 and later). */
+        /**
+         * The GPS goes on behind another app only for a service of the location type (Android 10 and later): Lite's GPS, and our own
+         * map's route ([route], with any hold: night C25). Both types are declared in the manifest; no new permission.
+         */
         @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
-        private fun type(hold: HubHold) =
-            if (hold == HubHold.Gps) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        internal fun type(hold: HubHold, route: Boolean): Int = when {
+            hold == HubHold.Gps || hold == HubHold.Guiding -> ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            route -> ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            else -> ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        }
 
         /** The notice's title and line for [hold]. */
         private fun words(hold: HubHold) = when (hold) {
             HubHold.Gps -> GPS_ON to "Speed and trips from the GPS, also behind other apps"
+            HubHold.Guiding -> GUIDING to "Directions go on behind other apps"
             HubHold.Connected -> TITLE to "Recording the trip and watching the readings"
             else -> LOOKING to "Waiting for the adapter to answer"
         }
@@ -66,7 +74,9 @@ class VehicleService : Service() {
         const val TITLE = "Cockpit: connected to the car"
         const val LOOKING = "Cockpit: looking for the car"
         const val GPS_ON = "Cockpit: ready to record your drive"
+        const val GUIDING = "Cockpit: guiding your route"
         private const val EXTRA_HOLD = "hold"
+        private const val EXTRA_ROUTE = "route"
 
         /** The quiet notice: no sound, no badge, low in the shade; a tap opens Cockpit. Its line says whether the car answers. */
         fun notice(ctx: Context, hold: HubHold): Notification {
@@ -77,7 +87,9 @@ class VehicleService : Service() {
             val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             return Notification.Builder(ctx, CHANNEL)
-                .setSmallIcon(if (hold == HubHold.Gps) android.R.drawable.ic_menu_mylocation else android.R.drawable.stat_sys_data_bluetooth)
+                .setSmallIcon(
+                    if (hold == HubHold.Gps || hold == HubHold.Guiding) android.R.drawable.ic_menu_mylocation else android.R.drawable.stat_sys_data_bluetooth,
+                )
                 .setContentTitle(words(hold).first)
                 .setContentText(words(hold).second)
                 .setContentIntent(open)
@@ -90,8 +102,8 @@ class VehicleService : Service() {
          * Holds the process (or updates the notice). A plain start while Cockpit is in front; from the background the foreground start
          * (allowed for targetSdk 30), which must reach startForeground within seconds: onStartCommand does that first.
          */
-        fun hold(ctx: Context, hold: HubHold) {
-            val i = Intent(ctx, VehicleService::class.java).putExtra(EXTRA_HOLD, hold.name)
+        fun hold(ctx: Context, hold: HubHold, route: Boolean = false) {
+            val i = Intent(ctx, VehicleService::class.java).putExtra(EXTRA_HOLD, hold.name).putExtra(EXTRA_ROUTE, route)
             try { ctx.startService(i) } catch (_: IllegalStateException) {
                 try { ctx.startForegroundService(i) } catch (e: IllegalStateException) { Log.w("Cockpit", "car link service not started", e) }
                 catch (e: SecurityException) { Log.w("Cockpit", "car link service not started", e) }

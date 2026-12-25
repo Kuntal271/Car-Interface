@@ -106,6 +106,21 @@ class DriveScoreTest {
         assertEquals(14.0, hour(5, 170).losses.first { it.habit == DriveHabit.Idling }.points.toDouble(), 3.0)
     }
 
+    /** Night C41: moving the car 300 m leaves the last real drive's score where it was; scores weigh by distance. */
+    @Test fun aHopIsNotScoredAndScoresWeighByDistance() {
+        fun t(id: Long, km: Double, brakes: Int, startMs: Long) =
+            TripRecord(id, startMs, startMs + (km / 40 * 3_600_000).toLong() + 60_000, km, 40.0, 60.0, null, null, emptyList(), emptyList(), habits = DriveHabits(brakes, 0, 0, 0))
+        val now = 1_765_000_000_000L
+        val drive = t(1, 20.0, 0, now - 3_600_000)
+        val hop = t(2, 0.3, 1, now - 600_000)
+        assertEquals(null, DriveScore.of(hop))
+        val facts = DriveScore.facts(listOf(hop, drive), now, java.time.ZoneId.of("Asia/Kolkata"))!!
+        assertEquals("the 20 km drive's score stands", DriveScore.of(drive)!!.total, facts.score)
+        val long = t(3, 60.0, 0, now - 7_200_000); val short = t(4, 3.0, 1, now - 5_000_000)
+        assertEquals(100, DriveScore.of(long)!!.total); assertEquals(88, DriveScore.of(short)!!.total)
+        assertEquals(99, DriveScore.average(listOf(long, short)))
+    }
+
     @Test fun theStandstillThatEndsATripIsNotIdling() {
         val r = TripRecorder(wallNow = { 1_700_000_000_000 }, nextId = { 1 })
         var t = 0L

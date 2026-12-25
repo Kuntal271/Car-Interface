@@ -26,6 +26,7 @@ import dev.kuntal.cockpit.data.Settings
 import dev.kuntal.cockpit.data.TripCheckpointStore
 import dev.kuntal.cockpit.data.TripRecorder
 import dev.kuntal.cockpit.data.VehicleHub
+import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.VehicleUiState
 import dev.kuntal.cockpit.data.throttleLatest
 import dev.kuntal.cockpit.perf.Perf
@@ -35,6 +36,7 @@ import dev.kuntal.cockpit.source.MediaLibraryBrowser
 import dev.kuntal.cockpit.source.Sources
 import dev.kuntal.cockpit.source.VehicleService
 import dev.kuntal.cockpit.ui.SnapshotFixtures
+import dev.kuntal.cockpit.ui.screens.ThemeChoices
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.TaskLauncher
 import kotlinx.coroutines.CoroutineDispatcher
@@ -52,6 +54,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -103,7 +106,11 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
             Parking.saved(parked, fix, t, System.currentTimeMillis())
         },
         // "Home to Work": the saved places at its ends, from fixes near them (data/TripPlaces.kt); never a guess
-        look = { settings.flow.value.theme.id },
+        // the look on screen, by sunset or the day's own too: not only the one chosen by hand
+        look = {
+            val at = java.time.ZonedDateTime.now()
+            settings.flow.value.let { ThemeChoices.now(it, ThemeChoices.dark(it, at), at.toLocalDate()).id.id }
+        },
         nameTrip = { t -> tripFixes.take().let { (start, end) -> dev.kuntal.cockpit.data.TripPlaces.name(t, start, end, savedPlaces()) } },
     )
 
@@ -148,10 +155,13 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
 
     // The process is held for the car while a real adapter is selected or a trip is open; never for the simulator.
     private val holding = scope.launch {
-        HubHolds.of(settings.flow, hub.states, hub.tripOpen, inFront = locating).collect { h ->
-            reading.value = HubHolds.reads(settings.flow.value.source, h)
-            if (h == HubHold.None) VehicleService.release(app) else VehicleService.hold(app, h)
-        }
+        // our own map's route is held too, with the location type, so its guidance keeps the GPS behind another app (night C25)
+        val routed = dev.kuntal.cockpit.data.RouteRunning.on
+        combine(HubHolds.of(settings.flow, hub.states, hub.tripOpen, inFront = locating, routed = routed), routed) { h, r -> h to r }
+            .distinctUntilChanged().collect { (h, r) ->
+                reading.value = HubHolds.reads(settings.flow.value.source, h)
+                if (h == HubHold.None) VehicleService.release(app) else VehicleService.hold(app, h, route = r)
+            }
     }
     private val watching = watch.start(scope)
 
@@ -163,10 +173,19 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
         }
     }
 
+    /**
+     * The car's states for the core's own followers below: only while the hub reads the source by itself. Following the simulator, or
+     * a GPS that nothing holds, would keep it running for as long as the process lives.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val read = combine(settings.flow.map { it.source }, reading) { source, on -> on && source != SourceKind.Simulator }
+        .distinctUntilChanged()
+        .flatMapLatest { on -> if (on) hub.states else flowOf(VehicleUiState(link = dev.kuntal.cockpit.data.Link.Simulated)) }
+
     // How far the car drove since the driving fix, from its own speed: a fix from the start of a long drive is no spot (night C1)
     private val moving = scope.launch {
         var lastTs: Long? = null
-        hub.states.collect { s ->
+        read.collect { s ->
             val smp = s.sample?.takeIf { s.link == dev.kuntal.cockpit.data.Link.Connected }
             val dt = smp?.let { p -> lastTs?.let { p.tsMs - it } }
             lastTs = smp?.tsMs
@@ -178,7 +197,7 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
     // One fix when the car stops with a trip open: with an OBD adapter nothing else holds the GPS during a drive (item 10)
     private val stopping = scope.launch {
         val feed = LocationFeed.of(app)
-        stopFix.watch(combine(hub.states, hub.tripOpen, StopFix::standing)) {
+        stopFix.watch(combine(read, hub.tripOpen, StopFix::standing)) {
             if (!feed.hold(STOP_FIX)) null
             else try {
                 withTimeoutOrNull(Parking.ASK_MS) { feed.fix.first { feed.fresh(Parking.ASKED_FIX_AGE_MS) != null }; feed.fresh(Parking.ASKED_FIX_AGE_MS) }

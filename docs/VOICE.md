@@ -362,7 +362,8 @@ fun interface ActionHandler { suspend fun run(args: Args, ctx: CockpitActions): 
 `CockpitActions` is the one place that changes app state. It wraps `vm.settings.update`, `MediaSource`, `AudioSettings`,
 `SystemVolume`, `Brightness`, the screen state holder, `TripStore`, `TripExport` and `AppLauncher`. The screens' buttons are
 moved onto the same calls, so a tap and a voice command can never drift apart. Every result carries a short spoken text and what
-changed ("Volume 12"); Meg shows it as a caption toast too.
+changed ("Volume 12"); Meg shows it as a caption toast too. With music on, next, previous, pause, play, a seek and the volume are
+only shown: the driver hears it happen, and her voice would lie over the song. What failed is always spoken.
 
 `Risk.Confirm` actions (delete a trip, change the data source, reset the trip, turn off demo data while the link is down) ask
 "Delete Tuesday's trip to the airport?" and wait for yes/no in `FollowUp`. "Undo" restores the last settings snapshot.

@@ -66,6 +66,9 @@ class OpenNav(
     hereGps: (Boolean) -> Unit = {},
     // Whether precise location is allowed: with only "approximate", "set this as home" says so rather than wait for a close fix.
     precise: () -> Boolean = { true },
+    // Each time Android says a network is there again: a route that waits for one is asked at once, not at the next of the growing
+    // retries, which came 150 to 320 s late (the drive tester's finding). Nothing is asked more often while there is none.
+    networkBack: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
     // Where the car is when the GPS is not running (Meg asked from another screen): searches are still made around it.
     private val lastKnown: () -> LatLon? = { null },
 ) : Navigator, PlaceBook by SavedBook(
@@ -134,6 +137,13 @@ class OpenNav(
         // recents brought in from a copy show at once, and the next route keeps them (it never writes the old list back)
         store.watch(saved = false) { _recents.value = store.recents() }
         scope.launch { fixes.collect { f -> if (f != null) onFix(f) } }
+        scope.launch {
+            networkBack.collect {
+                val s = _state.value
+                val waiting = (s as? NavState.Failed)?.why == NetFail.Offline || (s as? NavState.Guiding)?.offline == true
+                if (waiting && routing?.isActive != true) { offlineTries = 0; retry() }
+            }
+        }
         // The GPS stays on for as long as a drive is on, whatever screen is showing, so guidance and arrival carry on behind it.
         scope.launch { _state.map { it != NavState.Idle }.distinctUntilChanged().collect(gps) }
         // The two ends nobody has to tap: a minute after arriving, and a drive the car has not moved on for a long while
@@ -271,7 +281,7 @@ class OpenNav(
         }
         offCount = if (onRoute) 0 else offCount + 1
         // Back on the route: the old one is right again, so "no signal" no longer matters.
-        _state.value = s.copy(progress = p, offline = s.offline && p.offM > RouteProgress.OFF_ROUTE_M)
+        _state.value = s.copy(progress = p, offline = s.offline && !onRoute)
         if (clock() - savedAt > SAVE_EVERY_MS) { store.save(s.route.to); savedAt = clock() }    // a long drive still resumes
         // with no signal, or a route that is not the stops wanted, the router is asked at the growing gap of the other retries
         val due = clock() - routedAt > gapBefore(s.offline, stale, retryGap, REROUTE_GAP_MS)

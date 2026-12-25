@@ -6,7 +6,8 @@ package dev.kuntal.cockpit.voice.core
  * not part of a number (then it is a name).
  */
 object SpokenDigits {
-    fun of(spoken: String): String? {
+    fun of(said: String): String? {
+        val spoken = said.replace(TAIL, "")                                                 // "112 pe call karo"
         // Already digits ("98450 12345", "+91 98450-12345"): dialled as written.
         if (DIALLED.matches(spoken) && spoken.count(Char::isDigit) >= MIN_DIGITS) return spoken.filter { it.isDigit() || it == '+' }
         val out = StringBuilder()
@@ -24,6 +25,7 @@ object SpokenDigits {
         return out.toString().takeIf { it.count(Char::isDigit) >= MIN_DIGITS }
     }
 
+    private val TAIL = Regex(" (?:pe|par|ko|number|पे|पर|को)$")
     private val DIALLED = Regex("^\\+?[0-9][0-9 -]*$")
     private const val MIN_DIGITS = 3                     // 100, 112: short codes are numbers too
     private val REPEATS = mapOf("double" to 2, "triple" to 3)
@@ -38,6 +40,8 @@ object SpokenDigits {
 object CallPlan {
     /** India's one emergency number, for police, fire and ambulance. */
     const val EMERGENCY = "112"
+    /** Those Android lets no app but the phone's own ring: 112, police, fire, ambulance (102 and 108). The dialer opens, the driver taps. */
+    val DIALER_ONLY = setOf(EMERGENCY, "100", "101", "102", "108")
     private val RX_EMERGENCY = Regex(
         "(?:an |the |a )?(?:ambulance|police|cops|fire brigade|fire engine|fire service|emergency(?: services?| number)?|एम्बुलेंस|पुलिस)",
     )

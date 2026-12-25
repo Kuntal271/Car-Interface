@@ -52,7 +52,9 @@ class CarWatchRemindersTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val settings = MutableStateFlow(Settings(source = SourceKind.ObdBluetooth, demoData = false, speedReminderKmh = 100))
     private val state = MutableStateFlow<VehicleUiState?>(null)
-    private val data = CockpitData(false, MemoryTripStore())
+    private val log = dev.kuntal.cockpit.data.MemoryServiceLog()
+    private val data = CockpitData(false, MemoryTripStore(), realService = log)
+    private var wall: () -> Long = System::currentTimeMillis
     private var navSpeaking = false
     private var resumed: Long? = null
     private var resumedSaid = 0L
@@ -88,7 +90,7 @@ class CarWatchRemindersTest {
     @After fun end() { scope.cancel(); meg.shutdown() }
 
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
-    private fun start() { meg.host = Host(); CarWatch(app, feed, MegOrNotice(app) { meg }).start(scope) }
+    private fun start() { meg.host = Host(); CarWatch(app, feed, MegOrNotice(app) { meg }, wall = { wall() }).start(scope) }
     private fun at(kmh: Double, link: Link = Link.Connected, rpm: Double? = 2_000.0) =
         VehicleUiState(VehicleSample(tsMs = 1, rpm = rpm, speedKmh = kmh, coolantC = 90.0, fuelPct = 60.0, batteryV = 14.1), link)
     private fun warm() { state.value = at(60.0); idle(MainActivity.MEG_START_DELAY_MS + CarWatch.FIRST_ALERT_AFTER_MS + 2_000) }
@@ -118,11 +120,54 @@ class CarWatchRemindersTest {
         assertEquals(emptyList<String>(), mouth.said.filter { "over" in it || "driving" in it })
     }
 
-    @Test fun carAlertsOffSilencesBoth() {
-        settings.value = settings.value.copy(spokenAlerts = false)
+    /** Night M19, M22: each reminder has its own Off; "Car alerts" off is about the engine, the codes and the papers. */
+    @Test fun carAlertsOffLeavesTheDriversOwnRemindersOn() {
+        for (carData in listOf(true, false)) {
+            mouth.said.clear()
+            settings.value = Settings(source = SourceKind.ObdBluetooth, demoData = false, carData = carData, speedReminderKmh = 100, spokenAlerts = false).sanitized()
+            if (carData) start()
+            warm(); state.value = at(112.0).copy(sourceKey = settings.value.sourceKey); idle(8_000)
+            assertEquals("car data $carData", 1, over())
+            mouth.finish(); state.value = at(60.0); idle(10 * 60_000)
+        }
+    }
+
+    @Test fun eachReminderIsOffByItsOwnSetting() {
+        settings.value = settings.value.copy(spokenAlerts = false, speedReminderKmh = 0, breakReminderH = 0)
         start(); state.value = at(120.0); idle(MainActivity.MEG_START_DELAY_MS + 2 * 3_600_000L + 60_000)
         assertEquals(emptyList<String>(), mouth.said)
     }
+
+    private val day1 = java.time.LocalDate.of(2026, 12, 25).atTime(9, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    /** The PUC runs out [days] after [day1]. */
+    private fun pucIn(days: Int) = log.put(dev.kuntal.cockpit.data.ServiceRecord("puc", day1 - DAY_MS, untilMs = day1 + days * DAY_MS))
+    private fun puc() = mouth.said.filter { "PUC" in it }
+
+    /** Night M18: one try per process; a launcher that ran for days never asked again. */
+    @Test fun theNextDayInTheSameProcessThePapersAreCheckedAgain() {
+        pucIn(8)
+        var now = day1
+        wall = { now }
+        settings.value = settings.value.copy(speedReminderKmh = 0, breakReminderH = 0)
+        start(); warm()
+        assertEquals("14 days before: ${mouth.said}", 1, puc().size)
+        mouth.finish(); idle(60 * 60_000)
+        assertEquals("once a day", 1, puc().size)
+        now = day1 + DAY_MS; idle(5_000)
+        assertEquals("a week before, the next day: ${mouth.said}", 2, puc().size)
+    }
+
+    @Test fun aClockSetLateDoesNotSpendTheCheck() {
+        pucIn(3)
+        var now = 5_000L                                            // 1970: the unit has not got the time yet
+        wall = { now }
+        start(); warm()
+        assertEquals(emptyList<String>(), puc())
+        now = day1; idle(5_000)
+        assertEquals("${mouth.said}", 1, puc().size)
+    }
+
+    private companion object { const val DAY_MS = 86_400_000L }
 
     @Test fun aSpokenDirectionHoldsItTenSeconds() {
         start(); warm()

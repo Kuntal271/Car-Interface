@@ -35,6 +35,7 @@ class DriveReminders {
     private var driveFrom: Long? = null
     private var movedAt = Long.MIN_VALUE
     private var breakSaidAt = 0L          // the driving time (ms) at which the break line was last said; 0: not this drive
+    private var saidBefore = 0L           // ... and the time before that, should this one be cut off
     private var carried = 0L
     private var carriedSaidAt = 0L
     private var resumed = false           // a drive carried over a restart, and the car has not yet moved a minute since
@@ -51,6 +52,9 @@ class DriveReminders {
 
     /** The driving time (ms) at which the break line was last said in this drive, for the trip checkpoint; 0 when it was not. */
     val breakSaidAtMs: Long get() = breakSaidAt
+
+    /** A call cut the break line off before its end: it is due again as soon as it is quiet, not two hours later. */
+    fun breakCutOff() { breakSaidAt = saidBefore }
 
     /**
      * One reading at [nowMs]: [kmh] from a real source (null: none now), the limit in km/h ([DrivingChoices.OFF] for none), the break
@@ -118,6 +122,7 @@ class DriveReminders {
         val driven = nowMs - from
         val due = if (breakH <= 0 || quiet) 0L else driven / every
         if (due == 0L || due <= breakSaidAt / every) return null
+        saidBefore = breakSaidAt
         breakSaidAt = driven
         val h = max(1L, due * breakH).toInt()
         return DriveReminder.Break(h, "${hours(h)} of driving. A chai stop would do you good.")

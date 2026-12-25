@@ -97,7 +97,20 @@ data class DriveScore(val total: Int, val losses: List<DriveLoss>) {
         fun fastLabel(u: SpeedUnit) = "${Fmt.speed(FAST_KMH, u)} ${Units.label(u)}"
 
         /** Null for a trip without counts (saved before scores, or demo data from an older build). */
-        fun of(t: TripRecord): DriveScore? = t.habits?.let { of(it, t.distanceKm, t.durationSec) }
+        /** Under [MIN_SCORED_KM] no score: moving the car 300 m took the place of the real drive's (night C41). */
+        fun of(t: TripRecord): DriveScore? = t.habits?.takeIf { scored(t) }?.let { of(it, t.distanceKm, t.durationSec) }
+
+        /** Long enough to be scored. */
+        fun scored(t: TripRecord): Boolean = t.distanceKm.isFinite() && t.distanceKm >= MIN_SCORED_KM
+
+        /** The scores of [trips], each weighed by its distance: a 3 km errand weighs a twentieth of a 60 km drive; null with none. */
+        fun average(trips: List<TripRecord>): Int? {
+            val scored = trips.mapNotNull { t -> of(t)?.let { it.total to t.distanceKm } }
+            val km = scored.sumOf { it.second }
+            return if (scored.isEmpty() || km <= 0) null else (scored.sumOf { it.first * it.second } / km).roundToInt()
+        }
+
+        const val MIN_SCORED_KM = 2.0
 
         fun of(h: DriveHabits, km: Double, durationSec: Int): DriveScore {
             val per10 = PER_KM / max(km.takeIf { it.isFinite() } ?: 0.0, MIN_KM)
@@ -117,8 +130,9 @@ data class DriveScore(val total: Int, val losses: List<DriveLoss>) {
 
         /** The average score of the scored trips in the 7 days to [nowMs], with how many there were; null with none. */
         fun week(trips: List<TripRecord>, nowMs: Long, zone: ZoneId): Pair<Int, Int>? {
-            val scores = trips.filter { TripFmt.isWeek(it, nowMs, zone) }.mapNotNull { of(it)?.total }
-            return if (scores.isEmpty()) null else scores.average().roundToInt() to scores.size
+            val week = trips.filter { TripFmt.isWeek(it, nowMs, zone) }
+            val n = week.count { of(it) != null }
+            return average(week)?.let { it to n }
         }
 
         /** What Meg says about: the newest scored trip and the week. */

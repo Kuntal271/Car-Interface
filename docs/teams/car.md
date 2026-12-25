@@ -205,7 +205,7 @@ Not verified: the stop fix on a unit (time to a fix in a car park, the hold's ba
 - **Voice** (`CarWatch.reminders`): the car-alert path (Meg over other apps, a notification with no screen). Speed only from a real
   source with the link up (the adapter, or the GPS in Lite); never the simulator. Quiet = Meg busy or a call (`voice.free`), Cockpit's
   own direction being said or said in the last 10 s (the audio arbiter), or Google Maps' next turn within 150 m (its notification).
-  "Car alerts" off silences both. A drive cut by a restart keeps its time (`VehicleHub.resumedDriveMs`, from the trip checkpoint).
+  "Car alerts" off leaves both on: each has its own Off in Settings > Driving (night M22). A drive cut by a restart keeps its time (`VehicleHub.resumedDriveMs`, from the trip checkpoint).
   Speeds said in the driver's unit (round mph).
 - `Built.DRIVING` lists both rows (same commit), so their voice phrases are live.
 - A restart does not repeat the break: the driving time at which it was said goes into the trip checkpoint (an optional `break` row;

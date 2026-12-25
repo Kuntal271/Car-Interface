@@ -17,6 +17,7 @@ import android.provider.MediaStore
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.AppWindow
 import dev.kuntal.cockpit.data.LaunchStyle
+import dev.kuntal.cockpit.voice.core.CallPlan
 import dev.kuntal.cockpit.voice.core.TaskSpecs
 
 /**
@@ -50,7 +51,7 @@ class TaskLauncher(
     fun openUrl(url: String, pkg: String?, fallback: String?): Handoff {
         if (!canStartUi()) return Handoff.Blocked
         if (pkg != null && start(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg))) return Handoff.Done
-        if (fallback != null && start(Intent(Intent.ACTION_VIEW, Uri.parse(fallback)))) return Handoff.Done
+        if (fallback != null && elsewhere(ctx, fallback)?.let(::start) == true) return Handoff.Done
         return if (start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))) Handoff.Done else Handoff.NoApp
     }
 
@@ -63,6 +64,7 @@ class TaskLauncher(
         // The phone's own call API opens no screen of ours, so it works from the background too (an ACTION_CALL activity start
         // was silently blocked there while she said "Calling").
         return when {
+            emergency(ctx, telUri) -> dialer(ctx, telUri)
             noSim(ctx) -> Handoff.NoPhone
             granted && placeCall(ctx, telUri) -> Handoff.Done
             !canStartUi() -> Handoff.Blocked
@@ -184,6 +186,24 @@ private fun noSim(ctx: Context): Boolean = runCatching {
         ctx.getSystemService(android.telephony.TelephonyManager::class.java)?.simState == android.telephony.TelephonyManager.SIM_STATE_ABSENT
 }.getOrDefault(false)
 
+/** One of [CallPlan.DIALER_ONLY], or one this phone's network calls an emergency number (Android 10 on). */
+internal fun emergency(ctx: Context, telUri: String): Boolean {
+    val n = Uri.decode(telUri).removePrefix("tel:")
+    return n in CallPlan.DIALER_ONLY || Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && runCatching {
+        ctx.getSystemService(android.telephony.TelephonyManager::class.java)?.isEmergencyNumber(n) == true
+    }.getOrDefault(false)
+}
+
+/**
+ * An emergency number: Android opens the dialer with it for any app but the phone's own, so it is never "calling" here, SIM or no SIM.
+ * Behind another app the call API is asked, which brings up the system's dialer itself.
+ */
+private fun TaskLauncher.dialer(ctx: Context, telUri: String): Handoff = when {
+    mayStartUi -> if (start(Intent(Intent.ACTION_DIAL, Uri.parse(telUri)))) Handoff.NeedsTap else Handoff.NoApp
+    placeCall(ctx, telUri) -> Handoff.NeedsTap
+    else -> Handoff.Blocked
+}
+
 /** A call through the phone's own call API: no screen of ours opens, so it works from the background too. */
 private fun placeCall(ctx: Context, telUri: String): Boolean = try {
     val tm = ctx.getSystemService(android.telecom.TelecomManager::class.java)
@@ -234,4 +254,13 @@ object UiStarts {
             ctx.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true ||
             Settings.canDrawOverlays(ctx)
     }.getOrDefault(true)
+}
+
+/** [uri] in another app, or null when only Cockpit takes it: it opens geo: links itself (LocationShareActivity) and would answer its own. */
+private fun elsewhere(ctx: Context, uri: String): Intent? {
+    val i = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+    val pm = ctx.packageManager
+    val chosen = pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+    val others = pm.queryIntentActivities(i, PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo.packageName }.filter { it != ctx.packageName }
+    return (chosen?.takeIf { it in others } ?: others.firstOrNull())?.let(i::setPackage)
 }

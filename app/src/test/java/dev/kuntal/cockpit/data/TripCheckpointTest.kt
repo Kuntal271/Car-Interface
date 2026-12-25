@@ -143,6 +143,36 @@ class TripCheckpointTest {
         p.kill()
     }
 
+    /** Night C34: [stopMin] standing in the middle of a drive (a level crossing, a jam); five minutes at 40 km/h either side. */
+    private fun TestScope.crossing(stopMin: Long, name: (TripRecord) -> TripRecord = { it }) {
+        val clock = virtualClock()
+        val min = 60_000L
+        start(FakeVehicleSource(clock, periodMs = 1_000, speedKmh = {
+            val t = clock()
+            if (t < 5 * min || t in (5 + stopMin) * min until (10 + stopMin) * min) 40.0 else 0.0
+        }), name = name)
+    }
+
+    @Test fun `six minutes at a level crossing leave one trip`() = drive {
+        crossing(6)
+        pass(22 * 60_000L)
+        val trips = history()
+        assertEquals("one drive", 1, trips.size)
+        assertEquals(6.67, trips.single().distanceKm, 0.2)
+    }
+
+    @Test fun `a quarter of an hour stopped leaves two trips`() = drive {
+        crossing(15)
+        pass(31 * 60_000L)
+        assertEquals(2, history().size)
+    }
+
+    @Test fun `a stop at Work is the end of the drive however short`() = drive {
+        crossing(6, name = { it.copy(ends = TripEnds(null, SavedKind.Work)) })
+        pass(22 * 60_000L)
+        assertEquals(2, history().size)
+    }
+
     /** Night C48: the trip saved keeps the look on screen when it ended. */
     @Test fun `a saved trip keeps the look it was driven in`() = drive {
         start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { if (it < 5 * 60_000L) 40.0 else 0.0 }, dropAfterMs = 6 * 60_000L),
@@ -368,6 +398,18 @@ class TripCheckpointTest {
         assertTrue("and the drive's own time: ${second.hub.resumedDriveMs}", (second.hub.resumedDriveMs ?: 0) >= 11 * 60_000L)
         assertEquals("an older file without the row reads as not said", 0L,
             TripCheckpointStore.decode(TripCheckpointStore.encode(TripCheckpointStore(openFile).read()!!.copy(breakSaidMs = 0)).lines())!!.breakSaidMs)
+    }
+
+    /** The head unit loses power with the ignition: no trip there ends any other way than at the next start (night architecture 6). */
+    @Test fun `a trip closed at the next start keeps the look it was driven in`() = drive {
+        val first = start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 60.0 }), look = { "Konkan" })
+        pass(12 * 60_000L)
+        assertEquals("written every few minutes already", "Konkan", history().single().look)
+        first.kill()
+        jump = 11 * 3_600_000L                                       // the next morning, in another look
+        start(FakeVehicleSource(virtualClock(), periodMs = 1_000, speedKmh = { 0.0 }, connectDelayMs = 2_000), look = { "Ford" })
+        pass(60_000)
+        assertEquals("Konkan", history().single().look)
     }
 
     // ---- the architect's review of parking (docs/teams/plans/review-car-guard.md on claude/team-arch) ----

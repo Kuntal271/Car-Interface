@@ -295,7 +295,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val openMaps = remember { lazy { OpenMaps.of(ctx) } }
     val gps = remember { GpsWhileShown(openMaps) }
     // Screen control's "parked only" goes by the car's speed: the adapter's, else the GPS's, held while that setting is on (team maps)
-    val speedGps = rememberScreenSpeedGps(ctx, live, settings.screenSpeedGpsWanted())
+    val speedGps = rememberScreenSpeedGps(ctx, live, settings.screenSpeedGpsWanted(), typing = screen == Dest.Media || screen == Dest.Apps)
     // Louder with speed and start-up volume (backlog 8, team media); snapshot mode keeps the design's frozen volume
     if (!DebugHooks.snapshot) MusicVolumeByDriving(ctx, volume, live, speedGps, settings.speedVolume, settings.startVolume)
     val splitMap = remember {
@@ -542,9 +542,8 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val ownColours by OwnLook.colours.collectAsStateWithLifecycle()          // the look made from the driver's picture changes with it
     // the day's look is worked out again whenever the screen changes (a wake from standby on a new day, too), never mid-screen
     val today = remember(nowMs) { java.time.Instant.ofEpochMilli(nowMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
-    val palette = remember(settings.theme, settings.themePlan, today, nightColours, ownColours) {
-        ThemeChoices.now(settings, nightColours, today).palette.let { if (nightColours) it.night() else it }
-    }
+    val look = remember(settings.theme, settings.themePlan, today, nightColours, ownColours) { ThemeChoices.now(settings, nightColours, today) }
+    val palette = remember(look, nightColours) { look.palette.let { if (nightColours) it.night() else it } }
     DesignCanvas(ready(palette), open = screen == Dest.Home || screen == Dest.Standby, bar = screen != Dest.Boot) {
         CompositionLocalProvider(LocalSettings provides settings) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {

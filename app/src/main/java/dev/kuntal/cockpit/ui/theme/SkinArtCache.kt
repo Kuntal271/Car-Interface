@@ -157,7 +157,7 @@ private const val MOST_SMALLER = 8
 /** One of the look's drawings, fitted whole into the box. [alpha] is read while drawing. Decorative: nothing is announced for it. */
 @Composable
 fun Drawing(@DrawableRes id: Int, modifier: Modifier = Modifier, alpha: () -> Float = { 1f }) {
-    var px by remember { mutableIntStateOf(0) }
+    var px by remember { mutableIntStateOf(NOT_MEASURED) }
     val img = rememberDrawing(id, px)
     val light = pictureLight()
     Canvas(modifier.onSizeChanged { px = maxOf(it.width, it.height) }) { img?.let { fitted(it, alpha(), light) } }
@@ -169,12 +169,15 @@ fun pictureLight(): ColorFilter? = if (LocalPalette.current.after) Dusk else nul
 private val Dusk = ColorFilter.lighting(Color(DUSK_LIGHT, DUSK_LIGHT, DUSK_LIGHT), Color.Black)
 private const val DUSK_LIGHT = .7f
 
+/** A place not laid out yet: nothing is read for it (only shown if the whole drawing is there already), or it was kept in two sizes. */
+internal const val NOT_MEASURED = -1
+
 /** The drawing [id], decoded for a place [px] long (0: whole). */
 @Composable
 fun rememberDrawing(@DrawableRes id: Int, px: Int = 0, io: CoroutineDispatcher = Dispatchers.IO): ImageBitmap? {
     val ctx = LocalContext.current
     var img by remember(id) { mutableStateOf(SkinArtCache.of(id, px)) }
-    LaunchedEffect(id, px) { img = SkinArtCache.of(id, px) ?: withContext(io) { SkinArtCache.load(ctx, id, px) } }
+    LaunchedEffect(id, px) { if (px != NOT_MEASURED) img = SkinArtCache.of(id, px) ?: withContext(io) { SkinArtCache.load(ctx, id, px) } }
     return img
 }
 

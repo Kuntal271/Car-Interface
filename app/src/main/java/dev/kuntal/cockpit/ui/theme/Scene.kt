@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -66,7 +67,8 @@ fun homeScene(): HomeScene? {
     val own by OwnLook.scene.collectAsState()
     if (skin === OwnLook.skin) return own.also { ownPicture(PictureSlot.Screen) }          // the first look at it reads the file
     val art = skin?.scene ?: return null
-    return HomeScene(art.layout, rememberDrawing(art.back), art.fore?.let { rememberDrawing(it) }, art.dark)
+    val back = rememberDrawing(art.back); val fore = art.fore?.let { rememberDrawing(it) }
+    return remember(art, back, fore) { HomeScene(art.layout, back, fore, art.dark) }        // the same one: a new one draws three full screens again
 }
 
 /** Under the status bar and the dock always, then wherever this layout puts its words. */

@@ -13,6 +13,7 @@ import dev.kuntal.cockpit.data.NavPrompts
 import dev.kuntal.cockpit.data.NavState
 import dev.kuntal.cockpit.data.Navigator
 import dev.kuntal.cockpit.data.RouteWords
+import dev.kuntal.cockpit.data.RouteRunning
 import dev.kuntal.cockpit.data.SavedWords
 import dev.kuntal.cockpit.data.SpeedUnit
 import dev.kuntal.cockpit.voice.android.MegNavigator
@@ -39,6 +40,7 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
         if (on) gps.hold(NAV) else gps.release(NAV)
     }, lastKnown = gps::lastKnown, routeFile = java.io.File(app.filesDir, "nav-route.json"),
         hereGps = { on -> if (on) gps.hold(HERE) else gps.release(HERE) },
+        networkBack = NetworkBack.of(app),
         precise = { app.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED })
     val surface = MapLibreSurface(app).also { it.warm() }
 
@@ -60,6 +62,8 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
         nav.arrival = ArrivalTime { s, nowMs -> DriveTimes.shown(s, nowMs, ZoneId.systemDefault(), DriveTimeBook.log.all()).seconds }
         scope.launch { nav.finished.collect(DriveTimeBook::finished) }
         scope.launch { nav.state.collect { voice.arrival = nav.arrival; voice.on(it) } }
+        // for the process hold: a route keeps its GPS behind another app (night C25)
+        scope.launch { nav.state.collect { RouteRunning.on.value = it is NavState.Guiding || it is NavState.Planning } }
         // a stop reached: she says so, and the drive goes on (item 14)
         scope.launch { nav.stops.note.collect { n -> if (n is dev.kuntal.cockpit.data.StopNote.Reached) voice.tell(NavPrompts.reached(n)) } }
     }
@@ -68,6 +72,7 @@ class OpenMaps private constructor(private val app: Context, speaker: NavSpeaker
 
     private fun close() {
         scope.cancel()
+        RouteRunning.on.value = false
         nav.close()
         voice.shutdown()
     }

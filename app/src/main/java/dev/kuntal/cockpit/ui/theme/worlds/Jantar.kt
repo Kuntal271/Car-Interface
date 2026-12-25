@@ -11,6 +11,8 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.SceneArt
+import dev.kuntal.cockpit.ui.theme.SceneLayout
 import dev.kuntal.cockpit.ui.theme.Skin
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.SkinShape
@@ -28,7 +30,7 @@ internal val JantarPalette = Palette(
     warn = Color(0xFFFFE45C), onWarn = Color(0xFF1A1503),
     hair = Color(0x6B shl 24 or 0xC99C4E), hairSoft = Color(0x37 shl 24 or 0xC99C4E),
     fordMark = false,
-    skin = Skin("Jantar", EngravedShape, font = CockpitFonts.Philosopher, wide = true, icons = R.raw.jt_icons, art = JantarArt),
+    skin = Skin("Jantar", EngravedShape, font = CockpitFonts.Philosopher, wide = true, icons = R.raw.jt_icons, art = JantarArt, scene = JantarScene),
 )
 
 private val JantarArt get() = SkinArt(
@@ -44,6 +46,8 @@ private val JantarArt get() = SkinArt(
     ),
     SkinArt.Companion(R.drawable.jt_meg_idle, R.drawable.jt_meg_listen, R.drawable.jt_meg_think, R.drawable.jt_meg_talk),
 )
+
+private val JantarScene get() = SceneArt(SceneLayout.Halo, R.drawable.jt_back, R.drawable.jt_fore)
 
 /** Jantar: engraved brass and enamel. Corners step in by a quarter circle; keys carry one cut groove; bars are divided scales with an index. */
 internal object EngravedShape : SkinShape {

@@ -62,7 +62,7 @@ object ActForms {
             "the look after sunset; by day the theme stays"),
         ActForm("theme_step", "next theme | previous theme | random theme | which theme is on", "next theme"),
         ActForm("find_picture", "find a <subject> wallpaper", "find a mountains wallpaper", "a picture search; the driver shares one to Cockpit"),
-        ActForm("app", "open <installed app name>", "open WhatsApp", "any app on the unit by its name"),
+        ActForm("app", "open <installed app name>", "open WhatsApp", "any app on the unit by its name, Google Maps too"),
         ActForm("close", "close <app or screen name> | close this app | close everything", "close YouTube",
             "takes it off the screen and stops its sound; not car windows or doors"),
         ActForm("back", "go back", "go back", "one step back, in Cockpit or in the app in front"),
@@ -126,7 +126,7 @@ object ActForms {
         is MegCommand.ResetTrip, is MegCommand.LastDrive,
         is MegCommand.MarkServiced, is MarkServicedOn -> car(c)
         is MegCommand.Multi, MegCommand.Identity, is MegCommand.Clock, MegCommand.Cancel, MegCommand.Yes, MegCommand.No, is MegCommand.Pick,
-        MegCommand.SayAgain, MegCommand.AskDestination, is HelpAsked, is MegCommand.TripAsk, is MegCommand.MediaQuery, is MegCommand.Loose -> null
+        MegCommand.SayAgain, MegCommand.AskDestination, is HelpAsk, is MegCommand.TripAsk, is MegCommand.MediaQuery, is MegCommand.Loose -> null
     }
 
     /** Other apps: screen control's settings (team settings) and Meg reading or working the app in front (team meg). */

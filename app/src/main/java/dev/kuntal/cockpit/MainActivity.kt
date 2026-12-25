@@ -1,6 +1,8 @@
 package dev.kuntal.cockpit
 
+import dev.kuntal.cockpit.ui.components.NeedleSweep
 import android.Manifest
+import androidx.lifecycle.Lifecycle.State.STARTED
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -41,6 +43,7 @@ class MainActivity : ComponentActivity() {
         val dev = DevLaunch.parse(debuggable, bool = { intent.getBooleanExtra(it, false) }, str = { intent.getStringExtra(it) })
         val nav = Nav.of(intent)
         DebugHooks.snapshot = dev.snapshot
+        if (dev.snapshot) NeedleSweep.skip()
         DebugHooks.perf = dev.perf
         DebugHooks.freeze = dev.freeze
         DebugHooks.flatten = dev.flatten
@@ -61,7 +64,7 @@ class MainActivity : ComponentActivity() {
         val page = nav.page?.let { n -> SettingsPage.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: SettingsPage.Display
         // the boot splash plays on a plain launch; an explicit --es screen (tests, tools) or --ez noboot true skips it
         val boot = nav.screen == null && !nav.noBoot && splashDue(this)
-        startMeg(debuggable, firstStart = savedInstanceState == null)
+        startMeg(debuggable)
         setContent { CockpitApp(startOn = start, startPage = page, boot = boot, homePresses = homePresses.intValue) }
     }
 
@@ -82,18 +85,16 @@ class MainActivity : ComponentActivity() {
      * send it: adb's shell (uid 2000) and root hold it, no installed app can (signature|privileged|development), so another app on
      * the unit cannot make Meg call or navigate. (The sender's uid is not visible in onReceive; a broadcast permission is the check.)
      */
-    private fun startMeg(debuggable: Boolean, firstStart: Boolean) {
-        val want = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
-            .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        // Only on a real start: a recreate (font size, language, night mode) would otherwise ask again each time.
-        if (want.isNotEmpty() && !DebugHooks.snapshot && firstStart) {
-            ReadyAccess.markAsked(this, want)            // Ready to drive tells a refusal for good from a question never asked
-            requestPermissions(want.toTypedArray(), REQ_MEG)
-        }
+    private fun startMeg(debuggable: Boolean) {
+        // Night round S25: no system question at start. Three questions at once, before the first screen and with no reason, could
+        // be talked over by Meg and never asked location. Home's "N things to set up" leads to Ready to drive, the one calm list:
+        // each row says why in one line and asks for its own permission when touched; a No is not asked again by itself.
         // After the first frames: a service started while the main thread is still building the UI can miss Android's 20 s service
         // deadline on a slow unit (seen on the emulator as an ANR kill on every cold start).
-        else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            window.decorView.postDelayed({ if (!isFinishing) MegService.start(this) }, MEG_START_DELAY_MS)
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            megStart?.let { window.decorView.removeCallbacks(it) }
+            megStart = Runnable { megStart = null; if (lifecycle.currentState.isAtLeast(STARTED)) MegService.start(this) }
+                .also { window.decorView.postDelayed(it, MEG_START_DELAY_MS) }
         }
         if (debuggable && megSay == null) {
             val r = object : BroadcastReceiver() {
@@ -134,7 +135,19 @@ class MainActivity : ComponentActivity() {
      */
     /** The microphone at the last look: allowed in a dialog or Android's page, which only paused this screen, Meg starts on return. */
     private var micAllowed: Boolean? = null
+    /**
+     * The delayed first start of Meg's service (night round S44), one at a time. Leaving within those 5 s used to leave "Hey Meg" deaf:
+     * Android gives a microphone service started from the background no microphone. On a pause it starts at once, while the screen
+     * is still visible; a start that comes due after the stop does nothing (the next onStart posts it again).
+     */
+    private var megStart: Runnable? = null
     private val micBack = androidx.lifecycle.LifecycleEventObserver { _, e ->
+        val pending = megStart
+        if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE && pending != null) {
+            window.decorView.removeCallbacks(pending); megStart = null
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { MegService.start(this); Meg.get(this).arm() }
+        }
+        if (e == androidx.lifecycle.Lifecycle.Event.ON_DESTROY) megStart?.let { window.decorView.removeCallbacks(it); megStart = null }
         if (e != androidx.lifecycle.Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
         val now = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (micAllowed == false && now && !DebugHooks.snapshot) MegService.start(this)
@@ -146,7 +159,9 @@ class MainActivity : ComponentActivity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED || DebugHooks.snapshot) return
         val wait = if (megPromoted) 0L else MEG_START_DELAY_MS
         megPromoted = true
-        window.decorView.postDelayed({ if (!isFinishing) { MegService.start(this); Meg.get(this).arm() } }, wait)
+        megStart?.let { window.decorView.removeCallbacks(it) }
+        megStart = Runnable { megStart = null; if (lifecycle.currentState.isAtLeast(STARTED)) { MegService.start(this); Meg.get(this).arm() } }
+            .also { window.decorView.postDelayed(it, wait) }
     }
 
     private var megPromoted = false
@@ -203,7 +218,9 @@ object CrashRecord {
     /** What the file says: when, on which thread, and the whole chain of causes. Bounded, so a deep recursion cannot fill the disk. */
     fun text(thread: String, e: Throwable, atMs: Long): String {
         val trace = java.io.StringWriter().also { e.printStackTrace(java.io.PrintWriter(it)) }.toString()
-        return "time $atMs\nthread $thread\n$trace".take(MAX_CHARS)
+        // which build and which Android, on top (night round S58): a crash is read against its own build's mapping
+        val build = "build ${BuildConfig.VERSION_NAME}, ${BuildConfig.BUILD_TYPE}, Android ${android.os.Build.VERSION.RELEASE}"
+        return "$build\ntime $atMs\nthread $thread\n$trace".take(MAX_CHARS)
     }
 
     /** True once after a run that crashed: the record is renamed to [SEEN] so it is told only once (and still there to read). */

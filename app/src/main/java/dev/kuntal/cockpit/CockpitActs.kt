@@ -11,6 +11,9 @@ import dev.kuntal.cockpit.voice.core.CockpitDid
  * such app", or that Android opened its own page instead.
  */
 internal class CockpitActs(private val shell: CockpitShell) {
+    /** The night colours are on screen now. */
+    val night: Boolean get() = shell.night
+
     /** See [CockpitRecords.last]. */
     val lastRecord: (Boolean) -> Long? = { shell.records.last(it) }
 

@@ -32,6 +32,24 @@ class HubHoldsTest {
         job.cancel()
     }
 
+    /** Night C25: our own map's route is held behind another app, the simulator too, and let go when it ends. */
+    @Test fun aRouteIsHeldWithNothingElseAndLetGoWhenItEnds() = runTest {
+        val routed = MutableStateFlow(false)
+        val seen = mutableListOf<HubHold>()
+        val job = launch { HubHolds.of(settings, states, open, routed = routed).collect { seen += it } }
+        runCurrent()
+        routed.value = true; runCurrent()
+        assertEquals(HubHold.Guiding, seen.last())
+        settings.value = real(); runCurrent()
+        assertEquals("the adapter's own hold, the route with it", HubHold.Looking, seen.last())
+        settings.value = settings.value.copy(source = SourceKind.Simulator); runCurrent()
+        assertEquals(HubHold.Guiding, seen.last())
+        routed.value = false; runCurrent()
+        assertEquals(HubHold.None, seen.last())
+        assertEquals("the simulator's states are still not watched", 0, watching)
+        job.cancel()
+    }
+
     @Test fun aRealAdapterIsHeldAndLetGoWhenTheSimulatorIsChosen() = runTest {
         val seen = mutableListOf<HubHold>()
         val job = launch { HubHolds.of(settings, states, open).collect { seen += it } }

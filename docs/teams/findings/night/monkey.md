@@ -1,6 +1,6 @@
 # Night round, 25 December 2026: monkey
 
-Storms on the merged night version (`86a1e85`): themes and pictures first. Every AI, speech, map and weather call was off or mocked.
+Long storms on the merged night version (`86a1e85`), the short ones and the neighbours' tests again on `0f8c626`. Themes and pictures first. Every AI, speech, map and weather call was off or mocked.
 "Drawings held" is what `SkinArtCache` keeps (each bitmap's own bytes). It was measured on this machine, not on a unit.
 
 ## Fixed here, each with a test that failed first
@@ -18,7 +18,7 @@ Tests: `monkey/PictureFindingsTest.thePicturesOfOtherLooksOnPostcardsAreLetGo`, 
 
 Share > Cockpit can start the process. `OwnPictures.put` then took the new picture for the only one, and `load` never read the files: the
 other places were empty and "My picture" was Home without its picture until the process was started again. The files were not lost.
-Now the kept ones are read first; removing one before that no longer hides the rest.
+Another team fixed `put` the same way in the meantime (kept as theirs); added here: removing one before the first read hides nothing.
 Tests: `aPictureSharedIntoANewProcessLeavesTheOthersWhereTheyWere`, `removingOneInANewProcessLeavesTheOthersWhereTheyWere`
 
 ### N3. A slow disk does keep a look from being put on. Medium

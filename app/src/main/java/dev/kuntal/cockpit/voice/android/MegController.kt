@@ -92,6 +92,8 @@ interface MegHost : MegCarHost {
     /** The themes Settings > Display offers, by name, and the switch to one ("switch to Midnight theme"). False: not switched. */
     val themeNames: List<String> get() = emptyList()
     fun setTheme(name: String, night: Boolean = false): Boolean = false
+    /** The themes "next theme" and "surprise me" go through: those with something to show. */
+    val themeRound: List<String> get() = themeNames
     /** The theme on now, by name; null when the host cannot tell. */
     val themeName: String? get() = null
     /** Google Maps' route as its navigation notification shows it, or why it cannot be seen; null when the host cannot tell. */
@@ -267,7 +269,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         MapWait(life.main, effects, parts.online ?: BrainClient.online(ctx), object : MapWait.Turn {
             override val now get() = life.turn
             override fun holding(heard: String, says: String, lang: Lang) { life.show(MegUi.Speaking(heard, says)); life.speaker.speak(says, lang) {} }
-            override fun found(p: MapWait.Pending) = told(p.out, null, p.heard, p.lang, p.talk)
+            override fun found(p: MapWait.Pending) = told(p.out, p.also, null, p.heard, p.lang, p.talk)
             override fun missed(heard: String, says: String, lang: Lang) = life.finishWith(heard, says, lang)
             override fun later(says: String) { if (canAnnounce) announce("Maps", says, Mood.Warm) else life.mapNotice = says }
         })
@@ -275,7 +277,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private val callCheck = CallCheck(life.main, life.inCall) { if (canAnnounce) announce("Phone", Replies(Lang.En).callDidNotStart()) }
     /** "Play": her "Playing." waits until music is heard, else YouTube Music opens or she says nothing started (team media). */
     private val plays by lazy {
-        PlayWait(life.main, ctx, { life.turn }, { p -> told(p.out, null, p.heard, p.lang, p.talk) }, { h, s, l -> life.finishWith(h, s, l) },
+        PlayWait(life.main, ctx, { life.turn }, { p -> told(p.out, p.also, null, p.heard, p.lang, p.talk) }, { h, s, l -> life.finishWith(h, s, l) },
             loading = { host?.playingFacts()?.let { it.status == PlayerStatus.Known && it.playing } == true })
     }
     /** "Play Kesariya": said to play only once it does ([SongWait]). */
@@ -307,6 +309,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     private var followUps = 0                  // chat replies in a row that reopened the mic by themselves
     private var chatAsked = false              // her chat asked the driver something: what comes next is the answer
     private var listenUntil = 0L               // the latest a listen may run, partials or not
+    private var musicWas = false               // music played as the driver began to speak (the mic may have paused it since)
     private var byVoice = false                // this turn was opened by the wake word, not a tap or the key: see [ReplyGate]
 
 
@@ -351,7 +354,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         life.callWatch.start()
         if (!answering) {
             question = null; after = emptyList(); misses.none(); reasks = 0; questionLang = Lang.En; asked = ""; this.byVoice = byVoice
-            chatAsked = false
+            chatAsked = false; musicWas = musicOn(ctx)
             if (!followingUp) followUps = 0
         }
         val listening = MegUi.Listening("", answering, if (answering) asked else "", question?.options.orEmpty(), own = answering && ui.value.hers)
@@ -545,17 +548,20 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
 
     private fun done(out: Outcome.Done, heard: String, lang: Lang, talk: MegChat.Talk?) {
         // Every effect runs, even after one fails: "play jazz and take me home" must still take her home when the song only opened
-        // a search. She tells the first problem.
-        val problem = out.effects.map { effects.run(it, Replies(lang)) }.firstOrNull { it != null } ?: life.mapNotice.also { life.mapNotice = null }
+        // a search. She tells what worked in its own words ([Did.Saying]), then the first problem.
+        val did = Carried(out.effects.map { it to effects.act(it, Replies(lang)) })
+        val problem = did.problem ?: life.mapNotice.also { life.mapNotice = null }
         knows.after(out)
-        if (problem == null && out.effects.any { it is Effect.Call }) callCheck.watch()
+        if (did.calling) callCheck.watch()
         if (waitsForSong(out, problem == null && talk == null, heard, lang)) return
         val place = effects.lookingUp
-        if (place != null && problem == null) { maps.await(MapWait.Pending(life.turn, place, out, heard, lang, talk)); return }
+        if (place != null && problem == null) { maps.await(MapWait.Pending(life.turn, place, out, heard, lang, talk, did.also)); return }
         val playing = effects.startingMusic.also { effects.startingMusic = false }
-        if (playing && problem == null) { plays.await(MapWait.Pending(life.turn, "", out, heard, lang, talk)); return }
+        if (playing && problem == null) { plays.await(MapWait.Pending(life.turn, "", out, heard, lang, talk, did.also)); return }
         effects.lookingUp = null
-        told(out, problem, heard, lang, talk)
+        // a tap left to the driver is no failure: her chat is told what to say, not that it went wrong
+        if (talk != null && did.failed == null && did.instead != null) told(out.copy(says = did.instead), did.also, null, heard, lang, talk, own = true)
+        else told(out, did.also, problem, heard, lang, talk)
     }
 
     /**
@@ -574,8 +580,19 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         return waits
     }
 
-    private fun told(out: Outcome.Done, problem: String?, heard: String, lang: Lang, talk: MegChat.Talk?) =
-        if (talk == null) life.finishWith(heard, problem ?: out.says, lang) else chats.tell(talk, out, problem, heard, lang)
+    /**
+     * The end of a request carried out: what worked in its own words ([also]), with the [problem] or else the planned reply. [own]: the
+     * effects had words of their own, so her chat tells those, never only what it had guessed.
+     */
+    private fun told(out: Outcome.Done, also: String, problem: String?, heard: String, lang: Lang, talk: MegChat.Talk?, own: Boolean = also.isNotEmpty()) {
+        val says = if (problem != null) also.then(problem) else out.says.then(also)
+        val shown = talk == null && problem == null && out.heardByItself && (musicWas || musicOn(ctx))
+        when {
+            shown -> { chats.afterEffects = null; life.finishShown(heard, says, lang) }
+            talk == null -> life.finishWith(heard, says, lang)
+            else -> chats.tell(talk, out.copy(says = says), says.takeIf { problem != null }, heard, lang, own)
+        }
+    }
 
     /** Asked for during a phone call: she cannot listen (the call has the microphone). */
     private fun duringCall(byVoice: Boolean) {
@@ -723,6 +740,13 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
         private val ORDINALS = listOf("first", "second", "third")
     }
 }
+
+/** Only the player and the volume: with music on, the driver hears it happen, and her voice would lie over the song. */
+private val Outcome.Done.heardByItself: Boolean
+    get() = effects.isNotEmpty() && effects.all { e ->
+        e is Effect.Media || e is Effect.SetVolume || e is Effect.StepVolume ||
+            e is Effect.Control && (e.ctl is MediaCtl.SeekBy || e.ctl == MediaCtl.Restart)
+    }
 
 /** The one MegController of the process. */
 object Meg {

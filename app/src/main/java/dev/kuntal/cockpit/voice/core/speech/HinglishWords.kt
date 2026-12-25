@@ -69,5 +69,6 @@ internal object HinglishWords {
 वॉलपेपर=wallpaper सरप्राइज़=surprise आर्काना=arcana टिम्बरलाइन=timberline ओलेड=oled पिक्चर=picture
 सन=sun क्रेस्ट=crest ड्रैगन=dragon टाइड=tide आयरन=iron कॉस्मिक=cosmic क्लिफ्स=cliffs टाइगर=tiger माउंटेन=mountain लावा=lava पर्ल=pearl व्हीट=wheat वीट=wheat स्टॉर्म=storm
 रेड=red वाइल्ड=wild स्टैलियन=stallion घोस्ट=ghost सी=sea फायर=fire वॉच=watch हेजरो=hedgerow विट्राइल=vitrail विट्रेल=vitrail वित्राय=vitrail
+एक्सीडेंट=accident एक्सिडेंट=accident एम्बुलेंस=ambulance एंबुलेंस=ambulance मैकेनिक=mechanic इमरजेंसी=emergency पंचर=puncture
 """
 }

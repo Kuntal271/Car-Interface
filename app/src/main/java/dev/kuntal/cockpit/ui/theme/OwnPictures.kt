@@ -56,7 +56,7 @@ object OwnPictures {
 
     /** Keeps [b] in [slot]: the picture the driver was shown, not asked for again (another app could then send a different one). */
     fun put(ctx: Context, slot: PictureSlot, b: Bitmap): Boolean {
-        load(ctx)          // a share can start the process: with only the new picture known, the others counted as gone until the next restart
+        load(ctx)                                  // the others first: a map with only this one would pass for all there are
         val f = file(ctx, slot)
         val whole = File(f.path + ".new")          // written whole, then renamed: a power cut leaves the old picture, never half of a new one
         val kept = try {
@@ -70,6 +70,9 @@ object OwnPictures {
         if (kept && slot == PictureSlot.Screen) OwnLook.from(b)
         return kept
     }
+
+    /** A picture was chosen for [slot], whether or not it has been read yet. */
+    fun has(ctx: Context, slot: PictureSlot): Boolean = file(ctx, slot).exists()
 
     fun clear(ctx: Context, slot: PictureSlot) {
         file(ctx, slot).delete()

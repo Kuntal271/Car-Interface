@@ -225,8 +225,8 @@ fun DiagnosticsScreen(
             fl.isEmpty() -> "None" to "Stored + pending"
             else -> fl.size.toString() to if (diag.demo) DiagNote.DEMO_SUB else "Tap to see"
         }.let { (b, s) -> b to (if (s == DiagNote.WAITING) "Not read yet" else s) }           // "Waiting for adapter" ran off the tile
-        Txt(big, 34, 31, if (fl.isNullOrEmpty()) p.text else p.warn, Modifier.at(991, 124), cond, FontWeight.Bold)
-        Txt(sub, 18, 22, p.dim, Modifier.at(991, 158).width(140.dp), weight = FontWeight.Normal)
+        Txt(big, 34, 31, if (fl.isNullOrEmpty()) p.text else p.warn, Modifier.at(991, 122), cond, FontWeight.Bold)
+        Txt(sub, 18, 22, p.dim, Modifier.at(991, 164).width(140.dp), weight = FontWeight.Normal)
 
         when {
             panel == DiagPanel.Faults && diag != null -> FaultList(diag, faults.orEmpty(), onClose = { panel = DiagPanel.Live })

@@ -71,6 +71,12 @@ is written to fail until the pinned policy in the test is changed with it.
   link only (never a file path, a web address or a link to Cockpit itself), saves nothing until the driver taps a choice, then keeps the
   picture that was shown, and passes no text or command on. The sending app is taken for hostile (`PictureReader`): 30 s and 40 MB at most,
   at most three reads at once, nothing over 64 megapixels, and whatever it throws or sends broken is "not a picture", not a crash of Home.
+* **`LocationShareActivity` is exported** so that a friend's location can be opened with Cockpit: a `geo:` link (VIEW, scheme
+  `geo` only) or shared plain text (SEND, `text/plain`). The sending app is treated as hostile, as the picture share screen does.
+  Only the text is read, cut at 2,000 characters (`SharedPin`). Only plain coordinates count, checked to be a place on the earth.
+  A name is cut to 60 printable letters, with no control or direction marks. No link is followed and nothing is looked up for it.
+  A short link (maps.app.goo.gl) gets "open it in Google Maps", and anything else gets one plain line before the screen closes.
+  Nothing starts before the driver taps Go; the route is then asked for like any other.
 * **`QUERY_ALL_PACKAGES` removed** in favour of a `<queries>` entry for launcher activities: the Apps grid lists the same apps,
   without being able to enumerate every package on the unit.
 * **What the app is now (updated 2026-12-23, guard).** This section described the first build, with no service and no network

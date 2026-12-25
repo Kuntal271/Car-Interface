@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.ui.theme.LocalPalette
+import dev.kuntal.cockpit.ui.theme.NOT_MEASURED
 import dev.kuntal.cockpit.ui.theme.Palette
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.fitted
@@ -72,7 +73,7 @@ fun MegMark(motion: MegMotion, modifier: Modifier = Modifier) {
 /** Her mark in a look with a cast: the creature she is there, who listens, thinks or talks, and bobs a little with the voice. */
 @Composable
 private fun CompanionMark(who: SkinArt.Companion, motion: MegMotion, modifier: Modifier = Modifier) {
-    var px by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var px by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(NOT_MEASURED) }
     val light = pictureLight()
     val pose = rememberDrawing(
         when (motion.look) {
@@ -81,7 +82,7 @@ private fun CompanionMark(who: SkinArt.Companion, motion: MegMotion, modifier: M
             MegLook.Thinking -> who.think
             MegLook.Speaking, MegLook.Alert -> who.talk
         },
-        (px * who.scale).toInt(),
+        if (px == NOT_MEASURED) px else (px * who.scale).toInt(),
     )
     // the last pose stays until the next one is decoded: she used to blink out at every change of pose (night review L9, L15, L27)
     var held by androidx.compose.runtime.remember(who) { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }

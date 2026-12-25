@@ -73,9 +73,9 @@ internal fun ServiceTile(rows: List<ServiceRow>, open: Boolean, onTap: () -> Uni
             else -> "OK"
         }
         val bigTone = if (urgent.any { it.state == DueState.Due }) p.warn else p.text
-        Txt(big, 34, 31, bigTone, Modifier.at(802, 124), CockpitFonts.Condensed, FontWeight.Bold)
+        Txt(big, 34, 31, bigTone, Modifier.at(802, 122), CockpitFonts.Condensed, FontWeight.Bold)
         val first = urgent.firstOrNull()?.let { ServiceItems.name(it.item) } ?: "Tap to see"
-        Txt(first, 18, 22, p.dim, Modifier.at(802, 158).width(140.dp), weight = FontWeight.Normal)
+        Txt(first, 18, 22, p.dim, Modifier.at(802, 164).width(140.dp), weight = FontWeight.Normal)
     }
 }
 

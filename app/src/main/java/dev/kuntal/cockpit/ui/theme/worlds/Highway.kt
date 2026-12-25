@@ -34,7 +34,9 @@ internal val HighwayPalette = Palette(
 )
 
 private val HighwayArt get() = SkinArt(
-    R.drawable.hw_emblem, SkinArt.Figures(R.drawable.hw_hero, R.drawable.hw_wide, R.drawable.hw_standby),
+    R.drawable.hw_emblem, SkinArt.Figures(R.drawable.hw_hero, R.drawable.hw_wide, R.drawable.hw_standby,
+        moon = SkinArt.Moon(195.5f, 95f, 31f, Color(0xFF3A2A36)),
+    ),
     SkinArt.Boot(R.drawable.hw_boot_a, R.drawable.hw_boot_b),
     SkinArt.Gauge(R.drawable.hw_dial, R.drawable.hw_needle, needleLen = 150f),
     SkinArt.Scenery(

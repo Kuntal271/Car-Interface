@@ -24,7 +24,7 @@ internal class MegSongs(
     /** The song last sent to the player, until the turn takes it to see whether it starts ([SongWait]). */
     var asked: SongAsked? = null
 
-    fun play(e: Effect.PlayFromSearch, r: Replies): String? {
+    fun play(e: Effect.PlayFromSearch, r: Replies): Did {
         val h = host()
         val on = start.sounding()
         val was = h?.playingFacts()
@@ -34,14 +34,14 @@ internal class MegSongs(
             h.songs?.add(e.query)
             asked = sent(opened = false)
             if (h.inFront) showMusic(h)
-            return null
+            return Did.Done
         }
         val toMaps = mapsGuides() && h?.inFront != true
         val out = start.play(e.query, e.pkg) { if (!toMaps || !launcher.showApp(TaskSpecs.GOOGLE_MAPS)) showMusic(host()) }
         if (out == Handoff.Done) h?.songs?.add(e.query)
         if (out == Handoff.Done) asked = sent(opened = true)
         // Only the web search opened: nothing plays yet, so she says so.
-        return said(out, "YouTube Music", r, tap = r.searchOpened(Planner.titleCase(e.query)))
+        return handed(out, "YouTube Music", r, tap = r.searchOpened(Planner.titleCase(e.query)))
     }
 
     /** The driver asked for another app, or for the music to stop: Cockpit does not come back over it. */

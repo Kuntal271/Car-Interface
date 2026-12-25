@@ -31,7 +31,9 @@ internal val StarlitePalette = Palette(
 )
 
 private val StarliteArt get() = SkinArt(
-    R.drawable.sl_emblem, SkinArt.Figures(R.drawable.sl_hero, R.drawable.sl_wide, R.drawable.sl_standby),
+    R.drawable.sl_emblem, SkinArt.Figures(R.drawable.sl_hero, R.drawable.sl_wide, R.drawable.sl_standby,
+        moon = SkinArt.Moon(433f, 149f, 78f, Color(0xFF3C3440)),
+    ),
     SkinArt.Boot(R.drawable.sl_boot_a, R.drawable.sl_boot_b),
     SkinArt.Gauge(R.drawable.sl_dial, R.drawable.sl_needle, needleLen = 170f),
     SkinArt.Scenery(

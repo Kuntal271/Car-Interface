@@ -36,6 +36,9 @@ Part 3, as built:
   off) and no trip is open (`VehicleHub.tripOpen`: one being driven, or one carried over a restart that may still go on). Never for
   the simulator, whose states are not even watched for it, so on the phone demo nothing is held and nothing runs behind other apps.
   Released when the core closes. When the car answers again it is held again.
+- The one exception (night C25, December 2026): while our own map guides a route (`data/RouteRunning`), the service is held with
+  the location type, the simulator too ("Cockpit: guiding your route"), so the guidance keeps its GPS behind another app. With an
+  adapter the type is connectedDevice and location together. Let go when the route ends. No new permission: both types were declared.
 - Its notice: channel "Car link", importance low, no sound, no vibration, no badge; "Cockpit: connected to the car" while the
   adapter answers, "Cockpit: looking for the car" while it does not; a tap opens Cockpit.
 - Started with `startService` while Cockpit is in front, else `startForegroundService`, and `onStartCommand` calls `startForeground`

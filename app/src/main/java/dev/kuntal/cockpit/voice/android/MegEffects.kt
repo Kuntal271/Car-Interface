@@ -20,7 +20,9 @@ import dev.kuntal.cockpit.voice.core.Planner
 import dev.kuntal.cockpit.voice.core.Replies
 import dev.kuntal.cockpit.voice.core.ScreenReplies
 import dev.kuntal.cockpit.voice.core.SettingsReplies
+import dev.kuntal.cockpit.voice.core.SplitOutcome
 import dev.kuntal.cockpit.voice.core.SplitReplies
+import dev.kuntal.cockpit.voice.core.SplitResult
 import dev.kuntal.cockpit.voice.core.TaskSpecs
 import dev.kuntal.cockpit.voice.core.PictureSearch
 import dev.kuntal.cockpit.voice.core.ThemeMatch
@@ -31,7 +33,7 @@ import dev.kuntal.cockpit.voice.core.inReverse
 
 /**
  * Carries out what the planner decided ([Effect]s): in the cockpit through its [host], or handed to another app. Main thread. Each
- * effect returns null when it was done, or what she says instead when it could not be.
+ * effect returns what came of it ([Did]).
  */
 class MegEffects(
     private val ctx: Context,
@@ -82,15 +84,15 @@ class MegEffects(
     /** The app registered its host again: a screen asked for while it was behind Maps opens now. */
     fun arrived(h: MegHost) { pendingScreen?.let { pendingScreen = null; h.openScreen(it) } }
 
-    /** Carries out one effect; returns what to say instead of the planned reply when it could not be done. */
-    fun run(e: Effect, r: Replies): String? {
+    /** Carries out one effect. */
+    fun act(e: Effect, r: Replies): Did {
         if (e.leavesCockpit) songs.cancel()
         return when (e) {
-            is Effect.OpenScreen, is Effect.SetVolume, is Effect.StepVolume, is Effect.Mute, is Effect.Media, is Effect.Control -> cockpit(e, r)
+            is Effect.OpenScreen, is Effect.SetVolume, is Effect.StepVolume, is Effect.Mute, is Effect.Media, is Effect.Control -> Did.orWhy(cockpit(e, r))
             is Effect.RemoveStop, Effect.ForgetRecents, is Effect.SaveHere -> onMap(host()?.navigator, e, r, forgetPlaces, saver)
-            is Effect.MarkServiced, is MarkServicedAt, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> record(e, r)
+            is Effect.MarkServiced, is MarkServicedAt, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> Did.orWhy(record(e, r))
             is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
-            is Effect.OpenApp -> when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) }
+            is Effect.OpenApp -> Did.orWhy(when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) })
             is Effect.SetTheme, is ThemeStepEffect, is PictureSearch -> look(e, host(), launcher, r)
             is Effect.ScreenSwitch, is Effect.ScreenBlock, Effect.ScreenBlockedList -> screenSetting(ctx, e, ScreenReplies(r.lang))
             is Effect.Cockpit, is Effect.Close -> closer.run(e, host(), r, ::bringAppToFront)
@@ -131,12 +133,12 @@ class MegEffects(
     }
 
     /** Handed to another app: Maps, the phone, Messages. */
-    private fun handOff(e: Effect, r: Replies): String? = when (e) {
+    private fun handOff(e: Effect, r: Replies): Did = when (e) {
         // where the car was left (item 10); with no screen hosting her nothing is forgotten, so she says the app is closed
-        ForgetParked -> withHost(r) { h -> (h as? ParkedHost)?.forgetParked(); null }
-        is Effect.OpenUrl -> if (inApp(e)) null else {
+        ForgetParked -> Did.orWhy(withHost(r) { h -> (h as? ParkedHost)?.forgetParked(); null })
+        is Effect.OpenUrl -> if (inApp(e)) Did.Done else {
             songs.cancel()
-            said(launcher.openUrl(e.url, e.pkg, e.fallback), "Maps", r) {
+            handed(launcher.openUrl(e.url, e.pkg, e.fallback), "Maps", r) {
                 if (TaskSpecs.startsNavigation(e.url)) mapsHandedAt = System.currentTimeMillis()
                 backToSplit(e.url)
             }
@@ -145,24 +147,26 @@ class MegEffects(
         // goes Home and says to end it there, as without the open map.
         Effect.EndNavigation -> {
             host()?.navigator?.stop()
-            if (host()?.endMapsRoute() == true) { mapsHandedAt = null; null }
-            else if (mapsGuides || googleGuides(host())) { mapsHandedAt = null; cockpit(Effect.OpenScreen("home"), r); r.navStopped() } else null
+            if (host()?.endMapsRoute() == true) { mapsHandedAt = null; Did.Done }
+            else if (mapsGuides || googleGuides(host())) {
+                mapsHandedAt = null; cockpit(Effect.OpenScreen("home"), r); Did.Instead(r.navStopped())
+            } else Did.Done
         }
         // without the call permission the dialer waits for one tap on Call: not a permission prompt
-        is Effect.Call -> said(launcher.call(TaskSpecs.tel(e.number)), "the phone", r, tap = r.dialerReady())
-        is Effect.Message -> said(launcher.message(e.number, e.body), "Messages", r)
-        is Effect.SetPref, is Effect.SetHome, is Effect.Remind, is Effect.Unremind -> prefs.run(e, r)      // team meg: settings, Home, reminders
-        else -> null
+        is Effect.Call -> called(ctx, e.number, launcher.call(TaskSpecs.tel(e.number)), r)
+        is Effect.Message -> handed(launcher.message(e.number, e.body), "Messages", r)
+        is Effect.SetPref, is Effect.SetHome, is Effect.Remind, is Effect.Unremind -> Did.orWhy(prefs.run(e, r))      // team meg
+        else -> Did.Done
     }
 
     /** YouTube, YouTube Music, and two apps side by side. */
-    private fun media(e: Effect, r: Replies): String? = when (e) {
+    private fun media(e: Effect, r: Replies): Did = when (e) {
         // The planned reply already says to tap a video: YouTube never starts one by itself, so Done and NeedsTap read the same.
-        is Effect.YouTubeSearch -> said(launcher.youTubeSearch(e.query), "YouTube", r)
-        is Effect.ShowApp -> if (launcher.showApp(e.pkg)) null else r.failed(if (e.pkg == TaskSpecs.YOUTUBE) "YouTube" else "YouTube Music")
-        is Effect.Split -> SplitReplies(r.lang).said(launcher.splits.open(e.left, e.right))
+        is Effect.YouTubeSearch -> handed(launcher.youTubeSearch(e.query), "YouTube", r)
+        is Effect.ShowApp -> if (launcher.showApp(e.pkg)) Did.Done else Did.Failed(r.failed(APP_NAMES[e.pkg] ?: "YouTube Music"))
+        is Effect.Split -> split(launcher.splits.open(e.left, e.right), SplitReplies(r.lang))
         is Effect.PlayFromSearch -> songs.play(e, r)
-        else -> null
+        else -> Did.Done
     }
 
     /**
@@ -189,12 +193,11 @@ class MegEffects(
     }
 
     /** A route started from the split screen: Maps keeps guiding behind it, and the split screen comes back. Nothing to say. */
-    private fun backToSplit(url: String): String? {
+    private fun backToSplit(url: String) {
         if (host()?.onSplit == true && TaskSpecs.startsNavigation(url)) {
             val still = ComeBack.start()                                // anything opened since, by voice or touch, keeps its screen
             main.postDelayed({ if (still()) bringAppToFront(null) }, BACK_TO_SPLIT_MS)
         }
-        return null
     }
 
     private inline fun withHost(r: Replies, act: (MegHost) -> String?): String? = host().let { h -> if (h == null) r.appClosed() else act(h) }
@@ -224,48 +227,43 @@ private val Effect.leavesCockpit: Boolean
         else -> false
     }
 
-/**
- * What she says after a hand-off to [app]: nothing when it went through ([done] runs then), else why not. [tap]: what she says when
- * it still needs a tap; without one, a tap counts as done.
- */
-internal fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done: () -> String? = { null }): String? = when (h) {
-    Handoff.Done -> done()
-    Handoff.NeedsTap -> tap ?: done()
-    Handoff.NoApp -> r.failed(app)
-    Handoff.Blocked -> r.blocked(app)
-    Handoff.NoPhone -> r.noPhone()
-}
+/** Two apps side by side: they opened, or why not. */
+private fun split(s: SplitResult, say: SplitReplies): Did =
+    if (s.outcome == SplitOutcome.Windows || s.outcome == SplitOutcome.Adjacent) Did.Saying(say.said(s)) else Did.Failed(say.said(s))
+
+/** The apps [Effect.ShowApp] opens besides YouTube Music, as she names them when one does not open. */
+private val APP_NAMES = mapOf(TaskSpecs.YOUTUBE to "YouTube", TaskSpecs.GOOGLE_MAPS to "Google Maps")
 
 /** The cockpit's look: a theme by name, the next one, or a picture looked for to make one. */
-private fun look(e: Effect, h: MegHost?, launcher: TaskLauncher, r: Replies): String? = when {
-    e is PictureSearch -> said(launcher.openUrl(e.url, null, null), "the browser", r)
-    h == null -> r.appClosed()
+private fun look(e: Effect, h: MegHost?, launcher: TaskLauncher, r: Replies): Did = when {
+    e is PictureSearch -> handed(launcher.openUrl(e.url, null, null), "the browser", r)
+    h == null -> Did.Failed(r.appClosed())
     e is Effect.SetTheme -> theme(h, e.name, r.lang, e.night)
     e is ThemeStepEffect -> stepTheme(h, e.step, r.lang)
-    else -> null
+    else -> Did.Done
 }
 
 /** "Switch to Midnight theme", "starlight": the theme the cockpit has by that name ([ThemeMatch]), applied, and said only once it is. */
-private fun theme(h: MegHost, name: String, lang: Lang, night: Boolean): String {
+private fun theme(h: MegHost, name: String, lang: Lang, night: Boolean): Did {
     val names = h.themeNames
     val match = ThemeMatch.find(name, names)
     val say = ThemeReplies(lang)
     return when {
-        names.isEmpty() -> say.closed()
-        match == null -> say.miss(Planner.titleCase(name), ThemeMatch.close(name, names))
-        h.setTheme(match, night) -> SettingsReplies(lang).let { if (night) it.nightThemeSet(match) else it.themeSet(match) }
-        else -> say.closed()
+        names.isEmpty() -> Did.Failed(say.closed())
+        match == null -> Did.Failed(say.miss(Planner.titleCase(name), ThemeMatch.close(name, names)))
+        h.setTheme(match, night) -> Did.Saying(SettingsReplies(lang).let { if (night) it.nightThemeSet(match) else it.themeSet(match) })
+        else -> Did.Failed(say.closed())
     }
 }
 
 /** "Next theme", "surprise me with a theme", "which theme is this": from the one on now, in the order of the Themes page. */
-private fun stepTheme(h: MegHost, step: ThemeStep, lang: Lang): String {
-    val to = ThemeMatch.step(step, h.themeName, h.themeNames, System.nanoTime().toInt())
+private fun stepTheme(h: MegHost, step: ThemeStep, lang: Lang): Did {
+    val to = ThemeMatch.step(step, h.themeName, h.themeRound, System.nanoTime().toInt())
     return when {
-        to == null -> ThemeReplies(lang).closed()
-        step == ThemeStep.Which -> ThemeReplies(lang).which(to)
-        h.setTheme(to) -> SettingsReplies(lang).themeSet(to)
-        else -> ThemeReplies(lang).closed()
+        to == null -> Did.Failed(ThemeReplies(lang).closed())
+        step == ThemeStep.Which -> Did.Saying(ThemeReplies(lang).which(to))
+        h.setTheme(to) -> Did.Saying(SettingsReplies(lang).themeSet(to))
+        else -> Did.Failed(ThemeReplies(lang).closed())
     }
 }
 
@@ -288,37 +286,37 @@ internal fun openScreen(h: MegHost?, screen: String, r: Replies, front: (String?
  * Screen control's settings by voice (ADR-0016): changed in the store Settings shows, and said as they now are, read back after the
  * change. A build without the accessibility service has nothing to switch: she says so and changes nothing.
  */
-private fun screenSetting(ctx: Context, e: Effect, s: ScreenReplies): String {
-    if (!ScreenAccess.inBuild(ctx)) return s.screenNotInBuild()
+private fun screenSetting(ctx: Context, e: Effect, s: ScreenReplies): Did {
+    if (!ScreenAccess.inBuild(ctx)) return Did.Failed(s.screenNotInBuild())
     val store = SettingsStore.get(ctx)
     val before = store.flow.value
     return when (e) {
         is Effect.ScreenSwitch -> {
             store.update { it.copy(screenControl = e.on ?: it.screenControl, screenWhileMoving = e.whileMoving ?: it.screenWhileMoving) }
             val now = store.flow.value
-            if (e.on != null) s.screenOn(now.screenControl) else s.whileMoving(now.screenWhileMoving)
+            Did.Saying(if (e.on != null) s.screenOn(now.screenControl) else s.whileMoving(now.screenWhileMoving))
         }
         is Effect.ScreenBlock -> {
-            if (e.pkg == null) return s.noApp(e.label)
+            if (e.pkg == null) return Did.Failed(s.noApp(e.label))
             store.update { it.copy(screenBlocked = if (e.block) it.screenBlocked + e.pkg else it.screenBlocked - e.pkg) }
             val was = e.pkg in before.screenBlocked
             val now = e.pkg in store.flow.value.screenBlocked
-            if (e.block) s.blocked(e.label, already = was && now) else s.unblocked(e.label, already = !was && !now)
+            Did.Saying(if (e.block) s.blocked(e.label, already = was && now) else s.unblocked(e.label, already = !was && !now))
         }
         else -> {
             val apps = InstalledApps.lastQuery.ifEmpty { InstalledApps.query(ctx) }
-            s.blockedList(before.screenBlocked.map { ScreenBlocking.name(it, apps) }.sortedBy { it.lowercase() })
+            Did.Saying(s.blockedList(before.screenBlocked.map { ScreenBlocking.name(it, apps) }.sortedBy { it.lowercase() }))
         }
     }
 }
 
 /** On the cockpit's own map ([n]): a stop off the route, or where the car stands saved as Home or Work; her words when not done. */
-private fun onMap(n: MegNavigator?, e: Effect, r: Replies, forget: () -> Unit, saver: PlaceSaver): String? = when (e) {
-    is Effect.SaveHere -> saver.save(e, r.lang)
-    Effect.ForgetRecents -> { forget(); null }
+private fun onMap(n: MegNavigator?, e: Effect, r: Replies, forget: () -> Unit, saver: PlaceSaver): Did = when (e) {
+    is Effect.SaveHere -> saver.save(e, r.lang).let { if (saver.waiting) Did.Instead(it.orEmpty()) else Did.orWhy(it) }
+    Effect.ForgetRecents -> { forget(); Did.Done }
     // not taken off: our map is guiding with none left, or the route is Google Maps', which takes no change from outside
-    is Effect.RemoveStop -> if (taken(n, e)) null else if (n?.trip != null) r.noStops() else r.stopNotRemoved()
-    else -> null
+    is Effect.RemoveStop -> if (taken(n, e)) Did.Done else Did.Failed(if (n?.trip != null) r.noStops() else r.stopNotRemoved())
+    else -> Did.Done
 }
 
 /** The stop or stops [e] names taken off the route by [n]: one at its place, the next or last, or every one in turn. */
@@ -338,6 +336,9 @@ class PlaceSaver(
     private val later: (String, dev.kuntal.cockpit.voice.core.Lang) -> Unit,
 ) {
     private var saving: dev.kuntal.cockpit.data.SaveWait? = null
+
+    /** The GPS is still looking for the car: what came of it is said later. */
+    val waiting: Boolean get() = saving != null
 
     /** Meg was closed or shut down: a place still waiting for a fix is not saved, and the GPS rests. */
     fun cancel() { saving?.cancel(); saving = null }

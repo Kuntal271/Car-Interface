@@ -35,6 +35,9 @@ class RecentSearches(private val store: RecentStore? = null) {
     companion object {
         const val MAX = 5
 
+        /** Searches to begin with while there are none of the driver's own; the first one played takes their place. */
+        val STARTERS = listOf("Road trip songs", "Kishore Kumar hits", "Bollywood 90s", "Rainy day songs")
+
         /** One search per line, cleaned: blank, repeated and extra lines go. */
         fun parse(raw: String?): List<String> = tidy(raw.orEmpty().split('\n'))
 

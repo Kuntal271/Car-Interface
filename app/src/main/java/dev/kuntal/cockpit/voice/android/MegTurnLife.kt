@@ -160,3 +160,11 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
         const val LINGER_MS = 2_500L
     }
 }
+
+/** As [MegTurnLife.finishWith], but only on the caption: the driver hears for themselves that the song changed (night M25). */
+internal fun MegTurnLife.finishShown(heard: String, says: String, lang: Lang) {
+    remember(heard, says)
+    show(MegUi.Speaking(heard, says))
+    speaker.shown(says, lang)
+    lingerThenClose(turn)
+}

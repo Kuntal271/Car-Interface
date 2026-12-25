@@ -146,6 +146,7 @@ class ParkingHost(
         val m = here()?.takeIf { it.valid }?.let { dev.kuntal.cockpit.data.MapMath.distanceM(it, s.at).roundToInt() }
         dev.kuntal.cockpit.voice.core.ParkedFacts(s.at.lat, s.at.lon, s.atMs, m)
     }
+    override fun hereNow() = here()?.takeIf { it.valid }?.let { dev.kuntal.cockpit.voice.core.HereFacts(it.lat, it.lon) }
     override fun forgetParked(): Boolean = store.get()?.let { store.clear(); true } ?: false
 
     companion object {
