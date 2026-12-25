@@ -99,9 +99,9 @@ class ScreenLoop(
         r.app = appName(pkg)
         if (pkg in prefs().blocked) return r.end(ScreenWhy.BLOCKED)
         val now = hands.look()
-        if (now?.pkg == pkg) return null
+        if (now?.pkg == pkg) { r.apps += pkg; return null }
         return when (hands.act(ScreenAct.Launch(pkg), now ?: EMPTY)) {
-            null -> { r.acted = true; r.did += ScreenCheck.did(ScreenAct.Launch(pkg), now ?: EMPTY, appName); hands.settle(); null }
+            null -> { r.acted = true; r.apps += pkg; r.did += ScreenCheck.did(ScreenAct.Launch(pkg), now ?: EMPTY, appName); hands.settle(); null }
             ActFail.BLOCKED_APP -> r.end(ScreenWhy.BLOCKED)
             ActFail.OFF -> r.end(ScreenWhy.OFF)
             else -> r.end(ScreenWhy.GAVE_UP, detail = "${r.app} would not open.")
@@ -135,6 +135,10 @@ class ScreenRunState(val goal: String, val lang: Lang, val startMs: Long = 0L) {
     var same = 0
     var wantPicture = false
     var doubted = false
+    /** Her last question got neither yes nor no: once is told to the brain, the second in a row ends the run. */
+    var unclear = false
+    /** The apps she has acted in or opened with a yes, first one first. */
+    val apps = LinkedHashSet<String>()
 
     fun note(what: String) {
         notes += StepNote(step, what)

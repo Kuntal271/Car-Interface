@@ -95,7 +95,8 @@ is written to fail until the pinned policy in the test is changed with it.
 
     Links to Google Maps, YouTube, YouTube Music and Play open in their apps. "Traffic" hands Google Maps the car's last position as
     the map's centre; Cockpit itself sends Google nothing and reads nothing back.
-  - What leaves the unit: what the driver says to Meg's chat, with the facts it needs (what is playing, the screen's text when
+  - What leaves the unit: what the driver says to Meg's chat, with the facts it needs (what is playing, the notes the question is
+    about, never the others (night round M14), the screen's text when
     screen control is asked to act, a picture of the screen when needed, never of a blocked app); place searches; the position
     for routes and weather. Logs carry no hosts, addresses or keys.
   - What is kept, in the app's private storage unless said (another app cannot read it; not encrypted by us):

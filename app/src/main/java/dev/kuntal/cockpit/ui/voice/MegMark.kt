@@ -2,7 +2,10 @@ package dev.kuntal.cockpit.ui.voice
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -75,12 +78,35 @@ private fun CompanionMark(who: SkinArt.Companion, motion: MegMotion, modifier: M
             MegLook.Speaking, MegLook.Alert -> who.talk
         },
     )
+    // the last pose stays until the next one is decoded: she used to blink out at every change of pose (night review L9, L15, L27)
+    var held by androidx.compose.runtime.remember(who) { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    androidx.compose.runtime.SideEffect { if (pose != null) held = pose }
+    val still = dev.kuntal.cockpit.ui.theme.LocalSettings.current.motion == dev.kuntal.cockpit.data.MotionMode.Reduced
     androidx.compose.foundation.Canvas(modifier.graphicsLayer()) {
-        val e = motion.energy.floatValue
-        translate(top = -size.height * BOB * e) { scale(who.scale + BOB * e) { pose?.let { fitted(it) } } }
+        val e = if (still) 0f else motion.energy.floatValue
+        val (rock, swell) = companionMove(motion.look, motion.time.floatValue, still)
+        val shown = pose ?: held
+        translate(top = -size.height * BOB * e) {
+            rotate(rock, Offset(size.width / 2, size.height)) { scale(who.scale + BOB * e + swell) { shown?.let { fitted(it) } } }
+        }
     }
 }
 
+/**
+ * How the companion moves on its own, in degrees of rock and extra scale: thinking, a slow rock on her feet; her turn (she waits
+ * for the answer), a gentle swell. She stood still in both (night review L9). Nothing moves under Reduced motion.
+ */
+internal fun companionMove(look: MegLook, t: Float, still: Boolean): Pair<Float, Float> = when {
+    still || t.isNaN() -> 0f to 0f
+    look == MegLook.Thinking -> ROCK_DEG * sin(2f * PI.toFloat() * cycle(t, ROCK_S)) to 0f
+    look == MegLook.YourTurn -> 0f to SWELL * hump(cycle(t, SWELL_S))
+    else -> 0f to 0f
+}
+
+private const val ROCK_DEG = 4f
+private const val ROCK_S = 2.4f
+private const val SWELL = .05f
+private const val SWELL_S = 1.6f
 private const val BOB = .06f
 
 /**

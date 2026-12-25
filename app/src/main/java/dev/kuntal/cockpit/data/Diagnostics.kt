@@ -114,7 +114,18 @@ object DtcText {
         "P2195" to "O2 sensor stuck lean, bank 1 sensor 1", "P2196" to "O2 sensor stuck rich, bank 1 sensor 1",
         "U0100" to "Lost communication with engine computer", "U0121" to "Lost communication with ABS module",
         "U0140" to "Lost communication with body control module",
+        // overheating and oil pressure first of all (night review C4): they were "powertrain fault", behind low fuel
+        "P0217" to "Engine overheating", "P1285" to "Cylinder head overheating", "P1299" to "Cylinder head overheat protection on",
+        "P0524" to "Engine oil pressure too low", "P0522" to "Oil pressure sensor circuit low",
+        "P0116" to "Coolant temp sensor range / performance", "P0087" to "Fuel rail pressure too low", "P0480" to "Cooling fan control circuit",
+        "P0013" to "Camshaft actuator B circuit, bank 1", "P0014" to "Camshaft B timing over-advanced, bank 1",
+        "P0015" to "Camshaft B timing over-retarded, bank 1", "P0017" to "Crank / cam B position correlation, bank 1",
+        "P0351" to "Ignition coil A circuit", "P0352" to "Ignition coil B circuit", "P0353" to "Ignition coil C circuit",
     )
+    /** Stop the engine: it is overheating or has no oil pressure. */
+    private val STOP_NOW = setOf("P0217", "P1285", "P1299", "P0524")
+    /** Can wait for the next visit: the evaporative system's leaks. */
+    private val CAN_WAIT = setOf("P0442", "P0455", "P0456")
 
     fun title(code: String): String {
         TITLES[code]?.let { return it }
@@ -129,9 +140,26 @@ object DtcText {
             'P' -> code[1] == '0' || code[1] == '2' || (code[1] == '3' && code[2] >= '4')
             else -> code[1] == '0'
         }
-        return if (generic) "Generic code." else "Ford-specific code: check a Ford code list for its exact meaning."
+        return when {
+            generic -> "Generic code."
+            code in TITLES -> "Ford-specific code."
+            else -> "Ford code this app does not know. Note it for the workshop."
+        }
     }
+
+    /** How soon a code needs the driver: stop now (overheating, oil pressure), soon, or it can wait (a pending code, a small leak). */
+    fun urgency(code: String, status: DtcStatus = DtcStatus.Stored): DtcUrgency = when {
+        code in STOP_NOW -> DtcUrgency.StopNow
+        status == DtcStatus.Pending || code in CAN_WAIT -> DtcUrgency.CanWait
+        else -> DtcUrgency.Soon
+    }
+
+    /** [codes] most urgent first, the order they are read out and listed in; within one urgency as the car gave them. */
+    fun byUrgency(codes: List<Dtc>): List<Dtc> = codes.sortedBy { urgency(it.code, it.status).ordinal }
 }
+
+/** Most urgent first. */
+enum class DtcUrgency { StopNow, Soon, CanWait }
 
 /** The notes shown on the fault views. */
 object DiagNote {

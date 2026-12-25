@@ -52,7 +52,7 @@ sealed interface Effect {
     /** An installed app, in front (in its window when it is a music app and the owner wants one). */
     data class OpenApp(val pkg: String, val label: String) : Effect
     /** The theme called [name]; the cockpit says whether there is one. */
-    data class SetTheme(val name: String) : Effect
+    data class SetTheme(val name: String, val night: Boolean = false) : Effect
     // ---- team meg: a setting and Home's layout, applied to the stored settings and read back (voice/android/PrefEffects.kt) ----
     data class SetPref(val key: String, val option: String) : Effect
     data class SetHome(val layout: dev.kuntal.cockpit.data.HomeLayout) : Effect
@@ -152,6 +152,8 @@ data class PlanContext(
     val contactsAllowed: Boolean = true,
     /** The unit's volume now, on its own scale; null when the host cannot tell. */
     val volumeLevel: Int? = null,
+    /** The music is muted: [volumeLevel] is then the level before the mute, and "quieter" leaves it muted. */
+    val volumeMuted: Boolean = false,
     /** The cockpit has its own map that routes in the app (the host's navigator): a stopped route really stops. */
     val inAppNav: Boolean = false,
     /** The units the screens show, for what she says about the car. */
@@ -162,6 +164,8 @@ data class PlanContext(
     val press: PressureUnit = PressureUnit.BAR,
     /** The launchable apps, read only when an app is asked for by name ("open WhatsApp"). */
     val apps: () -> List<dev.kuntal.cockpit.data.AppEntry> = { emptyList() },
+    /** The themes on offer, by name; read only when a name asked for is no app. */
+    val themes: () -> List<String> = { emptyList() },
     /** The route a map is guiding right now (the cockpit's own, else Google Maps'), read only when the trip is asked about. */
     val maps: () -> MapsSight = { MapsSight.NoListener },
     /** What the player plays, read only when asked about ("what's playing", "what's next"); null = no player known. */
@@ -263,7 +267,7 @@ object Planner {
             is MegCommand.Message -> Compound.message(cmd, ctx, r)
             is MegCommand.Multi -> Compound.multi(cmd.parts, ctx)
             is MegCommand.OpenSettings, is MegCommand.SetTheme, is MegCommand.OpenApp, is MegCommand.ScreenSwitch, is MegCommand.ScreenBlock,
-            MegCommand.ScreenBlockedList -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
+            MegCommand.ScreenBlockedList, is StepTheme, is FindPicture -> SettingsPlan.plan(cmd, ctx) ?: Outcome.Close
             is MegCommand.Cockpit -> CockpitPlan.act(cmd, ctx)
             is MegCommand.Close -> CockpitPlan.close(cmd.what, ctx)
             // ---- team meg: every setting and Home's layout, worked out from the stored settings (PrefPlan, HomePlan) ----

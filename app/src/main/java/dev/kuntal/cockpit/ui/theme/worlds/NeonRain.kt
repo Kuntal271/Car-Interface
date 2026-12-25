@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.SceneArt
+import dev.kuntal.cockpit.ui.theme.SceneLayout
 import dev.kuntal.cockpit.ui.theme.Skin
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.SkinShape
@@ -29,7 +31,7 @@ internal val NeonRainPalette = Palette(
     warn = Color(0xFFFFE05A), onWarn = Color(0xFF241A00),
     hair = Color(0x29 shl 24 or 0xFFF2E4), hairSoft = Color(0x15 shl 24 or 0xFFF2E4),
     fordMark = false,
-    skin = Skin("Neon Rain", SignShape, font = CockpitFonts.Rounded, wide = true, icons = R.raw.nr_icons, art = NeonRainArt),
+    skin = Skin("Neon Rain", SignShape, font = CockpitFonts.Rounded, wide = true, icons = R.raw.nr_icons, art = NeonRainArt, scene = NeonRainScene),
 )
 
 private val NeonRainArt get() = SkinArt(
@@ -45,6 +47,8 @@ private val NeonRainArt get() = SkinArt(
     ),
     SkinArt.Companion(R.drawable.nr_meg_idle, R.drawable.nr_meg_listen, R.drawable.nr_meg_think, R.drawable.nr_meg_talk),
 )
+
+private val NeonRainScene get() = SceneArt(SceneLayout.Leap, R.drawable.nr_back, R.drawable.nr_fore)
 
 /** Neon Rain: sign boxes on a wet street. An unlit tube with one gap runs round the corner of a card, and every light is mirrored below it in blades. */
 internal object SignShape : SkinShape {

@@ -181,7 +181,8 @@ class PrefsSeenCodes(ctx: Context) : SeenCodes {
 class AlertTicker(private val alerts: CarAlerts, private val queue: AlertQueue = AlertQueue()) {
     fun faults(codes: List<dev.kuntal.cockpit.data.Dtc>?, demo: Boolean, nowMs: Long, on: Boolean) {
         val a = alerts.faults(codes, if (demo) CarAlerts.DEMO_PREFIX else "") ?: return
-        if (on) queue.add(a, nowMs)
+        // a made-up code is never said as the car's own (night S11)
+        if (on) queue.add(if (demo) a.copy(says = CarAlerts.demoSaid(a.says)) else a, nowMs)
     }
 
     private var onServiceSaid: () -> Unit = {}

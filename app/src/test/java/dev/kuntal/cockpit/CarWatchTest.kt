@@ -73,6 +73,9 @@ class CarWatchTest {
         override val odoKm: Int? = null
     }
 
+    /** The line about a belt and coolant never recorded was told before: these tests are about the other alerts. */
+    @org.junit.Before fun beltTold() = ServiceTold(app).save(listOf("timing_belt", "coolant").associateWith { dev.kuntal.cockpit.voice.core.ServiceStage(1, 0) })
+
     @After fun end() { scope.cancel(); meg.shutdown() }
 
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
@@ -158,7 +161,7 @@ class CarWatchTest {
     }
 
     @Test fun theUsualTripIsOfferedBehindAnotherAppAndAsANotificationWithNoScreen() {
-        settings.value = settings.value.copy(demoData = true)   // a made-up week of trips to Office at this time of day
+        settings.value = settings.value.copy(demoData = true, source = SourceKind.Simulator)   // a made-up week of trips to Office (the simulator: night C2)
         meg.host = Host(inFront = false)
         startWatch { meg }
         state.value = driving(coolantC = 90.0)
@@ -170,7 +173,7 @@ class CarWatchTest {
     }
 
     @Test fun theUsualTripWithNoScreenIsANotificationThatDoesNotPretendToAsk() {
-        settings.value = settings.value.copy(demoData = true)
+        settings.value = settings.value.copy(demoData = true, source = SourceKind.Simulator)
         meg.host = null
         startWatch { meg }
         state.value = driving(coolantC = 90.0)

@@ -94,7 +94,7 @@ object ServicePhrases {
         if (words.first() in ASKING || words.none { it in DONE_WORDS } || words.any { it in NOT_DONE }) return null
         val named = ITEM_WORDS.entries.firstOrNull { (_, names) -> names.any { n -> containsPhrase(s, n) } }?.key
             ?: ServiceItems.COOLANT.takeIf { it in words && words.any { w -> w in CHANGED } }        // topped up is not changed
-        val item = named?.takeIf { words.none { it in TROUBLE } } ?: return null
+        val item = named?.takeIf { words.none { w -> w in TROUBLE } } ?: return null
         // with a date said ("last month", "in October") it is recorded on that day; ServiceDateTalk reads it
         return ServiceDateTalk.said(s)?.let { MarkServicedOn(item, it) } ?: MegCommand.MarkServiced(item)
     }

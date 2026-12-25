@@ -18,7 +18,7 @@ import dev.kuntal.cockpit.ui.theme.SkinArt
 @DrawableRes
 fun SkinArt.badgeOf(ic: Ic): Int? = when (ic) {
     Ic.Thermo -> badges.heat
-    Ic.Batt, Ic.Bolt -> badges.battery
+    Ic.Batt -> badges.battery              // only the battery: Bolt and Turbo (boost) are not a battery (night review L7)
     Ic.Fuel -> badges.fuel
     Ic.Nav, Ic.Route -> badges.route
     Ic.Phone -> badges.phone

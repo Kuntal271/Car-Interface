@@ -29,4 +29,14 @@ class StandbyBootTest {
         assertEquals(1f, BootAnim.oval(900), 0f); assertEquals(0f, BootAnim.welcome(1_000), 0f); assertEquals(1f, BootAnim.loadBar(BootAnim.TOTAL_MS), 0f)
         assertFalse(BootAnim.done(3_599)); assertTrue(BootAnim.done(3_600))
     }
+
+    /** Night review L1: a drawn look's closed and open start-up pictures never both stand half see-through. */
+    @Test fun oneStartUpPictureIsAlwaysSolidOnceTheClosedOneHasArrived() {
+        for (t in 800L..BootAnim.TOTAL_MS step 10) {
+            val most = maxOf(BootAnim.closed(t), BootAnim.opened(t))
+            assertEquals("at $t ms", 1f, most, 1e-4f)
+        }
+        assertEquals(0f, BootAnim.closed(BootAnim.TOTAL_MS), 1e-4f)
+        assertEquals(0f, BootAnim.opened(0), 1e-4f); assertEquals(1f, BootAnim.opened(BootAnim.TOTAL_MS), 1e-4f)
+    }
 }

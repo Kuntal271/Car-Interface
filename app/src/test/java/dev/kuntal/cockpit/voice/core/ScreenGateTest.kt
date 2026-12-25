@@ -35,6 +35,38 @@ class ScreenGateTest {
         assertFalse("tapping into the message field itself", FinalActs.isFinal(ScreenAct.Tap(1), look(title, field("on my way"))))
     }
 
+    // ---- night M30 and M51: the text inside a button, and what it costs
+    private fun row(id: Int, label: String, kind: ItemKind = ItemKind.OTHER) = ScreenItem(id, kind, label, Box(100, 600, 900, 700), clickable = true)
+    private fun inside(id: Int, label: String) = ScreenItem(id, ItemKind.TEXT, label, Box(120, 620, 300, 680))
+    private fun swiggy(vararg i: ScreenItem) = ScreenLook("in.swiggy", "Swiggy", i.toList(), 1280, 800)
+
+    @Test fun `the text inside a button is judged as the button it presses`() {
+        for (kind in listOf(ItemKind.OTHER, ItemKind.BUTTON)) {
+            val l = swiggy(row(1, "₹486 · Place order", kind), inside(2, "₹486"))
+            for (a in listOf(ScreenAct.Tap(2), ScreenAct.LongPress(2))) assertTrue("$kind $a", FinalActs.isFinal(a, l))
+            assertEquals("Tap Place order in Swiggy, 486 rupees?", FinalActs.question(ScreenAct.Tap(2), l, null, Lang.En))
+        }
+        assertTrue(FinalActs.isFinal(ScreenAct.Tap(2), swiggy(row(1, "UPI · Pay ₹486"), inside(2, "UPI"))))
+        assertFalse("a chat row", FinalActs.isFinal(ScreenAct.Tap(2), look(row(1, "Rahul · call me later"), inside(2, "Rahul"))))
+        assertFalse("a chat row that ends in ok", FinalActs.isFinal(ScreenAct.Tap(2), look(row(1, "Rahul · ok"), inside(2, "Rahul"))))
+        assertFalse("a song's row", FinalActs.isFinal(ScreenAct.Tap(2), look(row(1, "Tum Hi Ho · Arijit Singh"), inside(2, "Tum Hi Ho"))))
+    }
+
+    @Test fun `she says what it costs when the screen says it, and never guesses`() {
+        val order = ScreenItem(9, ItemKind.BUTTON, "Place order", Box(900, 700, 1200, 780), clickable = true)
+        fun line(id: Int, label: String, y: Int, x: Int = 100) = ScreenItem(id, ItemKind.TEXT, label, Box(x, y, x + 300, y + 50))
+        fun ask(lang: Lang, vararg i: ScreenItem) = FinalActs.question(ScreenAct.Tap(9), swiggy(*i, order), null, lang)
+        assertEquals("Tap Place order in Swiggy, 486 rupees?", ask(Lang.En, line(1, "Dosa", 100), line(2, "₹120", 100, 900), line(3, "To pay", 300), line(4, "₹486.00", 300, 900)))
+        assertEquals("Swiggy mein Place order dabaun, 486 rupaye?", ask(Lang.Hi, line(1, "Total Rs. 486", 300)))
+        assertEquals("the bill's own total wins over the items'", "Tap Place order in Swiggy, 1,512 rupees?",
+            ask(Lang.En, line(1, "Item total ₹1,450", 200), line(2, "Grand total ₹1,512", 300)))
+        assertEquals("Tap Place order in Swiggy? I can't tell the total.", ask(Lang.En, line(1, "Dosa ₹120", 100), line(2, "Idli ₹80", 200)))
+        assertEquals("Tap Place order in Swiggy? I can't tell the total.", ask(Lang.En, line(1, "Total ₹120", 100), line(2, "Total ₹80", 200)))
+        assertEquals("Tap Place order in Swiggy?", ask(Lang.En, line(1, "Dosa", 100)))
+        val del = order.copy(label = "Delete")
+        assertEquals("no money in it", "Tap Delete in Swiggy?", FinalActs.question(ScreenAct.Tap(9), swiggy(line(1, "Total ₹486", 100), del), null, Lang.En))
+    }
+
     @Test fun `common safe buttons stay quick`() {
         for (l in listOf("Search", "Back", "Play", "Next", "Chats", "Calls", "Attach", "Emoji", "Camera", "Cancel", "Close", "Share", "Clear query", "Booking history")) {
             assertFalse(l, FinalActs.isFinal(ScreenAct.Tap(2), look(send.copy(label = l))))

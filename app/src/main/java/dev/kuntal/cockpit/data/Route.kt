@@ -111,7 +111,7 @@ data class RouteProgress(
          * wrong pass, whichever pass the GPS wobble lands nearer. Null for a route with fewer than two points or a fix that is not a
          * real place.
          */
-        fun of(route: Route, fix: LatLon, hint: Int = 0): RouteProgress? {
+        fun of(route: Route, fix: LatLon, hint: Int = 0, heading: Float? = null): RouteProgress? {
             val pts = route.points
             if (pts.size < 2 || !fix.valid) return null
             val n = pts.size - 1
@@ -119,7 +119,12 @@ data class RouteProgress(
             val floor = route.along[start] - BEHIND_M
             val reach = route.along[start + 1] + AHEAD_M
             // Behind where the car already was, or a later pass of the same road: not where the car is now.
-            val near = nearest(route, fix, SAME_OFF_M) { i -> route.along[i + 1] >= floor && route.along[i] <= reach }
+            val window = { i: Int -> route.along[i + 1] >= floor && route.along[i] <= reach }
+            // With the car's heading, a segment pointing the other way is not where it drives (night review M3): before a U-turn on a
+            // divided road the opposite carriageway is a few metres off, and GPS noise would put the car past the U-turn. None left
+            // near: the plain search, so a driver who really turned back is still caught as driving the wrong way.
+            val near = heading?.let { h -> nearest(route, fix, SAME_OFF_M) { i -> window(i) && headingFits(route, i, h) } }?.takeIf { it.second <= FAR_OFF_M }
+                ?: nearest(route, fix, SAME_OFF_M, window)
             // Not near the road ahead (a tunnel, a detour): look at the whole route.
             val (best, bestOff, bestT) = near?.takeIf { it.second <= FAR_OFF_M } ?: nearest(route, fix, 0.0) { true } ?: return null
             val along = route.along[best] + bestT * (route.along[best + 1] - route.along[best])
@@ -130,6 +135,17 @@ data class RouteProgress(
         }
     }
 }
+
+/** Whether segment [i] of [route] points within [HEADING_FIT_DEG] of [heading], or is too short for its direction to mean anything. */
+private fun headingFits(route: Route, i: Int, heading: Float): Boolean {
+    if (route.along[i + 1] - route.along[i] < HEADING_SEGMENT_M) return true
+    val d = Math.floorMod((MapMath.bearingDeg(route.points[i], route.points[i + 1]) - heading).toInt(), FULL_TURN_DEG)
+    return d <= HEADING_FIT_DEG || d >= FULL_TURN_DEG - HEADING_FIT_DEG
+}
+
+private const val HEADING_SEGMENT_M = 5.0
+private const val HEADING_FIT_DEG = 100
+private const val FULL_TURN_DEG = 360
 
 /**
  * The segment of [route] nearest to [fix] among those [allowed]: its index, the distance off it and the fraction along it. A later
