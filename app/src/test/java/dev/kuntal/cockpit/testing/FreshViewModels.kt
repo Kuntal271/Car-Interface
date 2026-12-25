@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
  */
 object FreshViewModels {
     fun reset() {
+        FreshProcess.reset()
         val app = ApplicationProvider.getApplicationContext<Application>()
         val type = ViewModelProvider.AndroidViewModelFactory::class.java
         (type.declaredFields + type.declaredClasses.flatMap { it.declaredFields.toList() })
