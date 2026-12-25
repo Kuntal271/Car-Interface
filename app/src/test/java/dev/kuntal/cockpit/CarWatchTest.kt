@@ -158,7 +158,7 @@ class CarWatchTest {
     }
 
     @Test fun theUsualTripIsOfferedBehindAnotherAppAndAsANotificationWithNoScreen() {
-        settings.value = settings.value.copy(demoData = true)   // a made-up week of trips to Office at this time of day
+        settings.value = settings.value.copy(demoData = true, source = SourceKind.Simulator)   // a made-up week of trips to Office (the simulator: night C2)
         meg.host = Host(inFront = false)
         startWatch { meg }
         state.value = driving(coolantC = 90.0)
@@ -170,7 +170,7 @@ class CarWatchTest {
     }
 
     @Test fun theUsualTripWithNoScreenIsANotificationThatDoesNotPretendToAsk() {
-        settings.value = settings.value.copy(demoData = true)
+        settings.value = settings.value.copy(demoData = true, source = SourceKind.Simulator)
         meg.host = null
         startWatch { meg }
         state.value = driving(coolantC = 90.0)

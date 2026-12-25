@@ -76,4 +76,15 @@ class DailyPressPlayTest : DailyBase() {
         d.say("play")
         assertTrue("${d.texts()}", d.waitFor(maxMs = 8_000) { d.texts().any { it == "Nothing started playing." } })
     }
+
+    @Test fun cockpitsOwnEngineSoundIsNotMusicSoPlayIsNotClaimed() {     // night M27
+        access(false)
+        audio.setActivePlaybackConfigurationsFor(listOf(
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
+        ))
+        val d = drive()
+        d.say("play")
+        assertTrue("${d.texts()}", d.waitFor(maxMs = 8_000) { d.texts().any { it == "Nothing started playing." } })
+        assertFalse("never \"Playing\" to the engine: ${d.texts()}", d.texts().any { it == "Playing." })
+    }
 }

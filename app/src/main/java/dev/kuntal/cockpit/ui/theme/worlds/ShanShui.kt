@@ -12,6 +12,8 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.SceneArt
+import dev.kuntal.cockpit.ui.theme.SceneLayout
 import dev.kuntal.cockpit.ui.theme.Skin
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.SkinShape
@@ -27,7 +29,7 @@ internal val ShanShuiPalette = Palette(
     warn = Color(0xFFFFE27A), onWarn = Color(0xFF1D1604),
     hair = Color(0x47 shl 24 or 0xD9AE5F), hairSoft = Color(0x24 shl 24 or 0xD9AE5F),
     fordMark = false,
-    skin = Skin("Shan Shui", ScrollShape, font = CockpitFonts.Overlock, wide = true, icons = R.raw.ss_icons, art = ShanShuiArt),
+    skin = Skin("Shan Shui", ScrollShape, font = CockpitFonts.Overlock, wide = true, icons = R.raw.ss_icons, art = ShanShuiArt, scene = ShanShuiScene),
 )
 
 private val ShanShuiArt get() = SkinArt(
@@ -43,6 +45,8 @@ private val ShanShuiArt get() = SkinArt(
     ),
     SkinArt.Companion(R.drawable.ss_meg_idle, R.drawable.ss_meg_listen, R.drawable.ss_meg_think, R.drawable.ss_meg_talk),
 )
+
+private val ShanShuiScene get() = SceneArt(SceneLayout.Halo, R.drawable.ss_back, R.drawable.ss_fore)
 
 /** Shan Shui: cards are opened scrolls, an azurite roller on the left and a gold stroke that thins out to the right; keys and bars are one brush stroke. */
 internal object ScrollShape : SkinShape {

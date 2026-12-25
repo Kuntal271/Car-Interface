@@ -50,7 +50,8 @@ class ScreenService : AccessibilityService() {
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         val r = reader ?: return
         when (e.eventType) {
-            AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_VIEW_SCROLLED -> r.interacted()
+            // a tap on her own card or button (Yes, Stop) is an answer to her, not the driver taking the app over
+            AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_VIEW_SCROLLED -> if (e.packageName?.toString() != packageName) r.interacted()
             else -> r.changed()
         }
     }

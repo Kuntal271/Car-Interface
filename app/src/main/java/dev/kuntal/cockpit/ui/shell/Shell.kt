@@ -124,7 +124,7 @@ fun StatusBar(
     }
     val snap = DebugHooks.snapshot
     val st = LocalSettings.current
-    Box(Modifier.at(0, 0).width(1280.dp).height(56.dp).background(if (open) Color.Transparent else p.bg).clickable(remember { MutableInteractionSource() }, null, onClick = onTap)) {
+    Box(Modifier.at(0, 0).width(1280.dp).height(56.dp).background(if (open || p.skin?.behind == true) Color.Transparent else p.bg).clickable(remember { MutableInteractionSource() }, null, onClick = onTap)) {
         val strip = p.skin?.art?.scenery?.border
         if (open) Unit
         else if (strip == null) Box(Modifier.at(0, 55).width(1280.dp).height(1.dp).background(p.hairSoft))
@@ -153,7 +153,7 @@ private fun LinkRow(state: State<VehicleUiState>, snap: Boolean) {
         return
     }
     // one word for the whole bar while the data is made up, not "sim" four times
-    val demo = !snap && (link == Link.Simulated || st.demoData)
+    val demo = !snap && (link == Link.Simulated || st.madeUpCar)       // an adapter's own state, lost included, whatever "Demo data" says
     Row(Modifier.at(0, 16).width(1280.dp), horizontalArrangement = Arrangement.Center) {
         if (demo) LinkItem("Demo data", null, on = true) else LinkItem("OBD", null, on = obdOn, warn = link == Link.Lost)
     }
@@ -220,7 +220,7 @@ fun Dock(current: Dest, open: Boolean = false, onSelect: (Dest) -> Unit) {
     val car = LocalSettings.current.carData
     // ShellFrame holds these numbers because the music window (data/AppWindow.kt) is sized to the area left of the dock and below the bar
     val frame = Modifier.at(ShellFrame.DOCK_X, ShellFrame.STATUS_BAR_H).width(ShellFrame.DOCK_W.dp).height((ShellFrame.H - ShellFrame.STATUS_BAR_H).dp)
-    Box(frame.background(if (open) Color.Transparent else p.bg)) {
+    Box(frame.background(if (open || p.skin?.behind == true) Color.Transparent else p.bg)) {
         if (!open) Box(Modifier.width(1.dp).fillMaxSize().background(p.hairSoft))
         Dest.dock(car).forEachIndexed { i, d ->
             val top = 8 + 91 * i

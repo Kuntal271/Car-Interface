@@ -100,11 +100,8 @@ class SessionMediaSource(context: Context) : MediaSource {
     override val sessionsUnavailable: Boolean get() = !watcher.declared
     // Media audio from a player only: isMusicActive also counts Meg's own voice and the turn prompts, so while she answered a
     // "pause" with no session to see, the pause was claimed done to nobody.
-    override fun soundPlaying(): Boolean = runCatching {
-        audio?.activePlaybackConfigurations.orEmpty().any {
-            it.audioAttributes.usage == android.media.AudioAttributes.USAGE_MEDIA || it.audioAttributes.usage == android.media.AudioAttributes.USAGE_UNKNOWN
-        }
-    }.getOrDefault(false)
+    // Cockpit's own engine sound (media + sonification) is not a player's music either (night M27)
+    override fun soundPlaying(): Boolean = dev.kuntal.cockpit.voice.android.songPlaying(audio)
 
     private val audio = context.getSystemService(AudioManager::class.java)
     /** A media key press (down and up), as a headset or steering-wheel button sends it. */
@@ -186,6 +183,8 @@ private class SessionWatcher(context: Context) {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
             val reported = state?.state == PlaybackState.STATE_PLAYING || state?.state in GOING
             cache = cache.copy(playback = state, want = PlayIntent.after(reported, cache.want)); publish()
+            // the new app often starts a moment before this one pauses: its PLAYING was heard while this one still played
+            if (!reported && others.anyPlaying()) pick(listed)
         }
         override fun onMetadataChanged(metadata: MediaMetadata?) { cache = cache.copy(meta = MetaInfo.of(metadata, cache.meta)); publish() }
         override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) { cache = cache.withQueue(queue); publish() }
@@ -207,7 +206,8 @@ private class SessionWatcher(context: Context) {
         launch { tickWhileWatched() }
         SessionAccess.run(
             register = ::register,
-            stillAllowed = { try { manager?.getActiveSessions(listener); true } catch (_: SecurityException) { false } },
+            // the list fetched on return is used: a player that started while Cockpit was away is shown
+            stillAllowed = { try { pick(manager?.getActiveSessions(listener)); true } catch (_: SecurityException) { false } },
             release = ::release,
             onLost = { needed.value = true; publish() },
             onGranted = { needed.value = false },
@@ -263,11 +263,20 @@ private class SessionWatcher(context: Context) {
         s.value = null; playing.value = false; shownStart = null      // nothing of a player this source no longer follows stays shown
         manager?.removeOnActiveSessionsChangedListener(sessions)
         controller?.unregisterCallback(callback); controller = null
+        others.clear(); listed = emptyList()
         cache = SessionCache()
+    }
+
+    /** The listed players besides the shown one: one starting while the shown one neither plays nor is about to takes over. */
+    private var listed: List<MediaController> = emptyList()
+    private val others = OtherPlayers(main) {
+        val shown = cache.playback?.state
+        if (shown != PlaybackState.STATE_PLAYING && shown !in GOING) pick(listed)
     }
 
     /** A new session list: the playing one, else the first. Reads the chosen player once; its callbacks keep the cache current. */
     private fun pick(list: List<MediaController>?) {
+        others.clear(); listed = list.orEmpty()
         // Playing wins; else the player already shown stays while it is still listed (a new silent session, a voice note or a
         // podcast app opening, must not replace a paused song); else one with a title; else the first.
         val best = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
@@ -284,6 +293,7 @@ private class SessionWatcher(context: Context) {
             ).withQueue(best.queue)
             best?.registerCallback(callback, main)
         }
+        others.watch(listed.filter { it.sessionToken != controller?.sessionToken })
         publish()
     }
 
@@ -304,6 +314,20 @@ private const val MAX_QUEUE = 50
 private const val MAX_KEPT = 500
 
 /** States on the way to sound: shown as playing. */
+/** Callbacks on the players not shown that hear only their play state (no metadata is read); [onStart] when one starts playing. */
+private class OtherPlayers(private val main: Handler, private val onStart: () -> Unit) {
+    private val watched = mutableListOf<Pair<MediaController, MediaController.Callback>>()
+
+    fun watch(list: List<MediaController>) = list.forEach { c ->
+        val cb = object : MediaController.Callback() {
+            override fun onPlaybackStateChanged(state: PlaybackState?) { if (state?.state == PlaybackState.STATE_PLAYING) onStart() }
+        }
+        c.registerCallback(cb, main); watched += c to cb
+    }
+    fun clear() { watched.forEach { (c, cb) -> c.unregisterCallback(cb) }; watched.clear() }
+    fun anyPlaying(): Boolean = watched.any { (c, _) -> runCatching { c.playbackState?.state }.getOrNull() == PlaybackState.STATE_PLAYING }
+}
+
 private val GOING = setOf(
     PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING, PlaybackState.STATE_SKIPPING_TO_NEXT,
     PlaybackState.STATE_SKIPPING_TO_PREVIOUS, PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM,

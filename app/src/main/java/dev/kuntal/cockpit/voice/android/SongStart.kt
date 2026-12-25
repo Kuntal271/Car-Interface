@@ -1,10 +1,10 @@
 package dev.kuntal.cockpit.voice.android
 
 import android.content.Context
-import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Handler
 import android.os.SystemClock
+import dev.kuntal.cockpit.data.SongSound
 import dev.kuntal.cockpit.data.SongWatch
 
 /**
@@ -55,8 +55,9 @@ class SongStart(
  * Some app is playing music. Asked of the players rather than AudioManager.isMusicActive, which also counts Meg's own voice and the
  * map's prompts.
  */
-internal fun musicOn(ctx: Context): Boolean = runCatching {
-    ctx.getSystemService(AudioManager::class.java).activePlaybackConfigurations.any {
-        it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA || it.audioAttributes.usage == AudioAttributes.USAGE_UNKNOWN
-    }
+internal fun musicOn(ctx: Context): Boolean = songPlaying(ctx.getSystemService(AudioManager::class.java))
+
+/** A player's music sounds now: [SongSound.isSong] over the playing tracks; Cockpit's own engine sound is not music. */
+fun songPlaying(am: AudioManager?): Boolean = runCatching {
+    am?.activePlaybackConfigurations.orEmpty().any { SongSound.isSong(it.audioAttributes.usage, it.audioAttributes.contentType) }
 }.getOrDefault(false)

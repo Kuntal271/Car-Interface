@@ -151,8 +151,14 @@ object ScreenRuns {
 
     fun show(r: ScreenRun?) { _run.value = r }
 
+    /** Set by whoever runs her (MegScreen) while a run goes: ends at once what the run is waiting for, the model or the driver's answer. */
+    @Volatile var onStop: (() -> Unit)? = null
+
     /** The overlay's stop button, or "Meg, stop". */
-    fun stop() { stopAsked = true }
+    fun stop() { stopAsked = true; onStop?.invoke() }
+
+    /** A stop was asked and the run has not taken it yet ([takeStop]). */
+    val stopping: Boolean get() = stopAsked
 
     /** Read once per step by the loop: true when a stop was asked since the last call. */
     fun takeStop(): Boolean = stopAsked.also { stopAsked = false }

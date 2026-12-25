@@ -165,7 +165,7 @@ private fun PageBody(
     when (page) {
         SettingsPage.Ready -> ReadyPage(meg)
         SettingsPage.Display -> DisplayPage(settings, onChange, go)
-        SettingsPage.Themes -> ThemesPage(settings.theme) { t -> onChange { it.copy(theme = t) } }
+        SettingsPage.Themes -> ThemesPage(settings, onChange)
         SettingsPage.Pictures -> PicturesPage()
         SettingsPage.Home -> HomePage(settings, onChange)
         SettingsPage.Meg -> MegPage(settings, onChange, meg, go)
@@ -293,7 +293,9 @@ private fun ConnectionsPage(s: Settings, link: Link, set: ((Settings) -> Setting
     // Canbox and media have no real source yet: a labelled mock stands in. Off = the screens say "Waiting for ..." instead.
     // The row follows whatever the chosen source shows above it, 16 px under it, instead of sitting at the bottom of the card.
     val canboxY = when (s.source) { SourceKind.ObdBluetooth -> BT_LIST_Y + BT_LIST_H + 16; SourceKind.ObdTcp -> 594; else -> 492 }
-    SettingRow(X, canboxY, "Doors, climate and media", "Made-up values for now, not from the car", last = true) {
+    // with an adapter the car's own data is real whatever this says (Settings.madeUpCar, night C2)
+    val covers = if (s.source == SourceKind.Simulator) "Made-up values for now, not from the car" else "Made-up values; the adapter's data is real"
+    SettingRow(X, canboxY, "Doors, climate and media", covers, last = true) {
         Chips(listOf(true, false), s.demoData, { if (it) "Demo data" else "Off" }) { v -> set { it.copy(demoData = v) } }
     }
 }
@@ -411,8 +413,8 @@ private fun AboutPage(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     SettingRow(X, Y0 + 216, "Vehicle access", last = true) { Txt(access, 19, 24, p.dim) }
     // the font credit joins the trademark note: with the copy rows a row of its own pushed the developer rows off the card
     Para(
-        "Font: Fira Sans, SIL Open Font License 1.1. Ford and the Blue Oval are trademarks of Ford Motor Company. This is an " +
-            "independent, non-commercial personal project, not affiliated with or endorsed by Ford.",
+        "Fonts: SIL Open Font License 1.1. Museum pictures: CC0; Cosmic Cliffs: NASA, ESA, CSA, STScI. Ford and the Blue Oval are " +
+            "trademarks of Ford Motor Company. An independent personal project, not affiliated with or endorsed by Ford.",
         18, 26, p.dim, 708, Modifier.at(X, Y0 + 300),
     )
     // how smooth the last minute of use was (backlog 19), read as the page opens: its own frames are never the answer

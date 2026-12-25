@@ -412,3 +412,21 @@ line) and a long "This copy holds ...", which only appear after the file picker 
   such a file: it is damaged, and a damaged file never sends sound away). Only a readable schema below 4 moves to Best; no hearing
   key stays at the default. `DrivingSettingsTest` now asks for that (its old assertion asked the opposite); `GuardHearingTest`
   (copies never put a phone chosen here online) passes unchanged.
+
+## Night round, 24 December
+
+- **S6** Allowing the microphone from Ready to drive starts Meg on the return to the screen (`MainActivity`, a resume watch: the
+  dialog only pauses the activity). `ReadyPageTest.allowingTheMicrophoneHereStartsMegAtOnce`, with a pause, not a stop.
+- **S13 + S26, the owner's favourites** (Settings > Display > Themes): three chips above the looks, "By day", "After sunset" and
+  "Each day". By day a tap puts the look on, as before; after sunset a tap makes it the night look, and a second tap goes back to
+  "the same look"; each day has a Turn on / Turn off switch and ticks the looks a new day picks from (none ticked: every look but
+  the driver's own picture). Picking a look by hand, or by name by voice, turns "each day" off and says so. One rule,
+  `data/ThemeSchedule`, gives the look for a moment, and both Cockpit's screen and Meg's window over other apps use it
+  (`ThemeChoices.now`). The day's look follows the date: the same all day, a different one the next, worked out again whenever the
+  screen changes (a wake from standby on a new day too), never in the middle of a screen. At night the chosen look still gets its
+  night colours. Voice: "use Natsu at night", "raat ko Konkan lagao", "after sunset use Ukiyo"; "a new theme every day on", "roz
+  naya theme on karo". Stored as `themeNight`, `themeDaily`, `themeDays`. Tests: `ThemeScheduleTest` (the rule, a week of days, the
+  restart, Meg's window, the page), `ThemeWordsTest`.
+- **M14** Only the notes a question is about go to her online chat (`MegChat.aboutThis`, `Memory.find`): "tell me a joke" no longer
+  carries a saved locker code. The Notes page says "Kept on this unit. One you ask about may go to her online chat and voice", and
+  SECURITY.md lists notes among what is sent. `NotesToChatTest`.

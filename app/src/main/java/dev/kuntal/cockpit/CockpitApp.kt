@@ -70,6 +70,9 @@ import dev.kuntal.cockpit.data.ShellNav
 import dev.kuntal.cockpit.data.Shortcut
 import dev.kuntal.cockpit.data.SourceKind
 import dev.kuntal.cockpit.data.Standby
+import dev.kuntal.cockpit.data.Link
+import dev.kuntal.cockpit.data.KeepAwake
+import dev.kuntal.cockpit.data.FuelEstimate
 import dev.kuntal.cockpit.data.TempUnit
 import dev.kuntal.cockpit.data.TripSelection
 import dev.kuntal.cockpit.data.VehicleUiState
@@ -134,6 +137,7 @@ import dev.kuntal.cockpit.ui.shell.rememberQuickControls
 import dev.kuntal.cockpit.ui.shell.rememberSystemVolume
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.DesignCanvas
+import dev.kuntal.cockpit.ui.theme.ready
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
 import dev.kuntal.cockpit.ui.theme.OwnLook
@@ -200,7 +204,10 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val driveExtras = remember { if (DebugHooks.snapshot) SnapshotFixtures.driveExtras() else DriveExtras() }
     // the Cruise range by the fuel log's mileage, as Meg says it, read again whenever a fill-up is logged
     val stored by dev.kuntal.cockpit.data.StoreChanges.changes.collectAsStateWithLifecycle()
-    LaunchedEffect(data, stored) { driveExtras.logKmPerL = withContext(Dispatchers.IO) { MegCar.stats(data).kmPerL } }
+    LaunchedEffect(data, stored) {
+        driveExtras.logKmPerL = withContext(Dispatchers.IO) { MegCar.stats(data).kmPerL }
+        FuelEstimate.logKmPerL = driveExtras.logKmPerL           // the low-fuel banner's "about N km left", the same figure
+    }
     var demoCall by remember { mutableStateOf(if (DebugHooks.screen == "phone-call") DemoCall(PhoneDemo.RECENTS[1].contact) else null) }
     val quickState = rememberSaveable { mutableStateOf(DebugHooks.screen == "quick") }
     var quick by quickState
@@ -267,7 +274,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         (ctx as? Activity)?.window?.setBackgroundDrawable(null)
     }
 
-    fun launch(what: String, nice: String) { if (!AppLauncher.launch(ctx, what)) notice = "No $nice app found on this unit" }
+    fun launch(what: String, nice: String) { if (!AppLauncher.launch(ctx, what)) notice = AppLauncher.refused(what, nice) }
     val locationDenials = remember { intArrayOf(0) }        // after two refusals Android stops asking: Settings is the only way back
     val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
@@ -351,6 +358,25 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         }
     }
     LaunchedEffect(homePresses) { if (homePresses > 0) home(key = true) }
+    fun routedNow() = NavWatch.guide.value != null || (openMaps.isInitialized() && openMaps.value.nav.state.value != NavState.Idle)
+    // The screen stays on while driving (KeepAwake): checked every few seconds while Cockpit is on screen, never in snapshots
+    val awakeView = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(awakeView) {
+        if (DebugHooks.snapshot) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var movedAt: Long? = null
+            try {
+                while (true) {
+                    val now = SystemClock.elapsedRealtime()
+                    val sim = state.value.link == Link.Simulated
+                    val kmh = TurnWatch.speedKmh(ctx)
+                    if (KeepAwake.moving(kmh, sim)) movedAt = now
+                    awakeView.keepScreenOn = KeepAwake.wanted(screen == Dest.Standby, routedNow(), meg.ui.value.visible, kmh, sim, movedAt?.let { now - it })
+                    delay(KEEP_AWAKE_CHECK_MS)
+                }
+            } finally { awakeView.keepScreenOn = false }                // behind another app, or gone: the phone's timeout decides
+        }
+    }
     // A talk with Meg is use too: without this the screen went to standby seconds after she answered a parked driver.
     LaunchedEffect(meg) { androidx.compose.runtime.snapshotFlow { meg.ui.value.visible }.collect { if (it) wake() } }
     LaunchedEffect(settings.standbyMin) {
@@ -360,12 +386,17 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             wake()
             val speed = LastSpeed()
+            var byTimer = false                                        // the clock came from this timer, not the "Screen off" tile
             while (true) {
                 delay(10_000)
                 val kmh = speed.of(state.value.sample?.speedKmh, SystemClock.elapsedRealtime())
-                val routed = NavWatch.guide.value != null || (openMaps.isInitialized() && openMaps.value.nav.state.value != NavState.Idle)
+                val routed = routedNow()
+                if (screen != Dest.Standby) byTimer = false
+                // driving is use (a long untouched drive put the clock over Drive at the first red light), and moving off takes away
+                // a clock this timer put up
+                if (KeepAwake.moving(kmh, state.value.link == Link.Simulated)) { wake(); if (byTimer) { screen = returnTo; byTimer = false } }
                 val busy = screen == Dest.Standby || screen == Dest.Boot || meg.ui.value.visible || routed     // never over the next turn
-                if (!busy && Standby.shouldSleep(SystemClock.elapsedRealtime() - touch[0], settings.standbyMin, kmh)) sleep()
+                if (!busy && Standby.shouldSleep(SystemClock.elapsedRealtime() - touch[0], settings.standbyMin, kmh)) { sleep(); byTimer = true }
             }
         }
     }
@@ -403,11 +434,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
         notice = dev.kuntal.cockpit.voice.android.said(out, "the phone", r, tap = r.dialerReady()) ?: "Calling ${who.name}"
     }
     // Home's "Go home" / "Go to work": the place saved on Cockpit's map, driven to at once; none saved yet opens the place search there
-    var searchOnMap by remember { mutableStateOf(false) }
+    var searchOnMap by remember { mutableStateOf<dev.kuntal.cockpit.data.SavedKind?>(null) }
     fun driveToSaved(work: Boolean) {
         val nav = openMaps.value.nav
-        val place = nav.saved.value[if (work) dev.kuntal.cockpit.data.SavedKind.Work else dev.kuntal.cockpit.data.SavedKind.Home]
-        if (place != null) nav.go(place) else searchOnMap = true
+        val kind = if (work) dev.kuntal.cockpit.data.SavedKind.Work else dev.kuntal.cockpit.data.SavedKind.Home
+        val place = nav.saved.value[kind]
+        if (place != null) nav.go(place) else searchOnMap = kind              // the search, choosing the place to save (S21)
         go(Dest.Split)
     }
     // Home's side-by-side tile: the saved pair, run as Apps' "last pair" runs it, or Apps to choose one
@@ -506,10 +538,12 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
     val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()     // only Standby keeps what it covers: see below
     LaunchedEffect(screen) { if (screen != Dest.Standby) Dest.entries.filter { it != screen }.forEach { screens.removeState(it.name) } }
     val ownColours by OwnLook.colours.collectAsStateWithLifecycle()          // the look made from the driver's picture changes with it
-    val palette = remember(settings.theme, nightColours, ownColours) { 
-        ThemeChoices.resolve(settings.theme).palette.let { if (nightColours) it.night() else it }
+    // the day's look is worked out again whenever the screen changes (a wake from standby on a new day, too), never mid-screen
+    val today = remember(nowMs) { java.time.Instant.ofEpochMilli(nowMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+    val palette = remember(settings.theme, settings.themePlan, today, nightColours, ownColours) {
+        ThemeChoices.now(settings, nightColours, today).palette.let { if (nightColours) it.night() else it }
     }
-    DesignCanvas(palette, open = screen == Dest.Home) {
+    DesignCanvas(ready(palette), open = screen == Dest.Home || screen == Dest.Standby, bar = screen != Dest.Boot) {
         CompositionLocalProvider(LocalSettings provides settings) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); touch[0] = SystemClock.elapsedRealtime() } }
@@ -529,6 +563,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                             }
                         },
                         known = homeKnown,
+                        fuelRange = { pct -> dev.kuntal.cockpit.data.FuelEstimate.range(pct, driveExtras.logKmPerL, driveExtras.avg)?.km },
                     ) { a ->
                         when (a) {
                             is HomeAction.Go -> go(a.dest)
@@ -602,7 +637,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                         MediaRoute(
                             data.media, volume, eq?.value?.preset,
                             onSound = { if (settings.carData) screen = Dest.Sound else launch("eq", "equalizer") },      // the unit's own, without ours
-                            onRadio = { open("radio") },
+                            onRadio = { open("radio"); Unit }.takeIf { data.demo },      // no radio app can be started yet: only the demo's radio
                             onOpenPlayer = { launch("media", "media") },
                             music = music,
                             onGrantAccess = grantMediaAccess,
@@ -644,14 +679,14 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Split -> {
                         SplitScreen(
                             splitMap.value, data.media, night = nightColours, grantAccess = grantMediaAccess,
-                            askDestination = { if (!meg.askDestination()) meg.begin() }, startSearching = searchOnMap,
+                            askDestination = { if (!meg.askDestination()) meg.begin() }, startSetting = searchOnMap,
                             canListen = { !meg.inCall },
                         ) {
                             val got = tasks.isInstalled(TaskLauncher.YOUTUBE_MUSIC)
                             val opened = if (got) tasks.showApp(TaskLauncher.YOUTUBE_MUSIC) else tasks.openStore(TaskLauncher.YOUTUBE_MUSIC)
                             if (!opened) notice = "Couldn't open YouTube Music"
                         }
-                        LaunchedEffect(Unit) { searchOnMap = false }          // asked once: the next visit opens on the map as usual
+                        LaunchedEffect(Unit) { searchOnMap = null }          // asked once: the next visit opens on the map as usual
                     }
                     Dest.Boot -> BootScreen { leaveBoot(returnTo.takeIf { it != Dest.Boot } ?: startOn.takeIf { it != Dest.Boot } ?: Dest.Home) }
                     Dest.Standby -> StandbyScreen(state, canbox, lastTripKm(data)) { touch[0] = SystemClock.elapsedRealtime(); screen = returnTo }
@@ -775,7 +810,7 @@ private fun PerfOverlay() {
 private fun HomeRoute(
     state: State<VehicleUiState>, base: HomeContent, media: MediaSource?, canbox: State<CanboxState?>, tempUnit: TempUnit,
     tiles: List<HomeTile>, extras: () -> Map<HomeTile, Shortcut>, onConnect: () -> Unit, known: HomeExtras,
-    onAction: (HomeAction) -> Unit,
+    fuelRange: (Double?) -> Double?, onAction: (HomeAction) -> Unit,
 ) {
     // Service, mileage, last trip and the side-by-side pair read files and the app list, off the main thread: again whenever a
     // trip, fill-up or service record is written (StoreChanges), so a trip ending or fuel logged by voice shows while Home is on.
@@ -807,7 +842,7 @@ private fun HomeRoute(
     HomeScreen(
         state, content, onAction, onPrev = { media?.prev() }, onPlayPause = { media?.toggle() }, onNext = { media?.next() },
         elapsed = if (DebugHooks.snapshot) null else elapsed, onSplitPair = { onAction(HomeAction.Split) }, onConnect = onConnect,
-        gps = if (LocalSettings.current.carData) GpsWait.Searching else rememberGpsWait(state),
+        gps = if (LocalSettings.current.carData) GpsWait.Searching else rememberGpsWait(state), fuelRange = fuelRange,
     )
 }
 
@@ -886,3 +921,5 @@ private fun lastTripKm(data: CockpitData): Double? {
     val n by dev.kuntal.cockpit.data.StoreChanges.changes.collectAsStateWithLifecycle()
     return remember(data, n) { data.trips.all().firstOrNull()?.distanceKm }
 }
+
+private const val KEEP_AWAKE_CHECK_MS = 5_000L

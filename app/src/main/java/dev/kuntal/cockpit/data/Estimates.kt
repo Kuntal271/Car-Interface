@@ -13,6 +13,9 @@ object FuelEstimate {
     const val FUEL_G_PER_L = 745.0
     const val TANK_L = 45.0                     // assumed tank size; to become a setting
 
+    /** The fuel log's mileage as the app last read it (null while too few fills), for the low-fuel banner's range. */
+    @Volatile var logKmPerL: Double? = null
+
     /** Litres per hour, or null when a reading is missing or the engine is not running. */
     fun litresPerHour(rpm: Double?, mapKpa: Double?, intakeC: Double?): Double? {
         if (rpm == null || mapKpa == null || intakeC == null || rpm < 300.0) return null

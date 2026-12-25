@@ -116,20 +116,31 @@ class StopFix {
 /**
  * The last position seen while the car moved at driving speed ([DRIVE_KMH]), taken (and forgotten) when the trip is saved. Walking
  * away with the phone is slower, and a basement gives no fix at all: either way the spot stays where the car was last seen driving.
+ * The metres driven since that fix are counted ([moved], from the car's own speed): with an OBD adapter the GPS is held only for a
+ * minute when the trip opens, and a fix from then, 20 km before the stop, is no spot ([TripPlaces.NEAR_M], as for a trip's name).
  */
 class DrivingFix {
-    @Volatile private var last: LatLon? = null
+    private var last: LatLon? = null
+    private var since = 0.0
 
     /** A fix [at] while the car goes [kmh]: kept when that is driving speed. */
-    fun note(kmh: Double?, at: LatLon?) {
-        if ((kmh ?: 0.0) > DRIVE_KMH && at != null && at.valid) last = at
+    @Synchronized fun note(kmh: Double?, at: LatLon?) {
+        if ((kmh ?: 0.0) > DRIVE_KMH && at != null && at.valid) { last = at; since = 0.0 }
     }
 
-    /** The position for the trip saved now; the next trip starts with none. */
-    fun take(): LatLon? = last.also { last = null }
+    /** The car went [kmh] for [dtMs] (a speed reading of the vehicle hub): counted after the fix while at driving speed. */
+    @Synchronized fun moved(kmh: Double?, dtMs: Long) {
+        val v = kmh?.takeIf { it.isFinite() && it > DRIVE_KMH } ?: return
+        if (last != null && dtMs > 0) since += v / KMH_PER_MPS * dtMs / MS_PER_S
+    }
+
+    /** The position for the trip saved now, or null when the car drove on more than [TripPlaces.NEAR_M] after it; the next trip starts with none. */
+    @Synchronized fun take(): LatLon? = last.takeIf { since <= TripPlaces.NEAR_M }.also { last = null; since = 0.0 }
 
     companion object {
         /** Faster than anyone walks or runs with the phone. */
         const val DRIVE_KMH = 10.0
+        private const val KMH_PER_MPS = 3.6
+        private const val MS_PER_S = 1_000.0
     }
 }

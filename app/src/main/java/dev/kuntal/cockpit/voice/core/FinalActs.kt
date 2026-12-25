@@ -32,7 +32,9 @@ object FinalActs {
     fun isFinal(act: ScreenAct, look: ScreenLook): Boolean = when (act) {
         // a tap by id, a long press and a tap by coordinates: judged alike, on the item they land on (guard G-01)
         is ScreenAct.Tap, is ScreenAct.LongPress, is ScreenAct.TapAt ->
-            ScreenGate.target(act, look)?.let { ScreenGate.final(it, look) { l -> word(l) != null } } == true
+            ScreenGate.target(act, look)?.let { t ->
+                ScreenGate.final(t, look) { l -> word(l) != null } || ScreenGate.around(act, t, look)?.let { ScreenGate.finalPart(it, ::word) } != null
+            } == true
         is ScreenAct.Type -> act.submit && look.item(act.id)?.let { MESSAGE_FIELD.containsMatchIn(it.label) || look.isChat() } == true
         else -> false
     }
@@ -42,16 +44,35 @@ object FinalActs {
      * screen's field earlier in the run (a Send tap after a Type), so she can say what will be sent.
      */
     fun question(act: ScreenAct, look: ScreenLook, typed: String?, lang: Lang): String {
-        val label = ScreenGate.target(act, look)?.label.orEmpty().trim()
+        val pressed = pressed(act, look)
+        val label = named(pressed)
         // What the field on this screen holds wins over the last text typed in the run (which may have been on another screen).
         val text = (act as? ScreenAct.Type)?.text ?: look.items.firstOrNull { it.editable && !it.hidden && !it.value.isNullOrBlank() }?.value ?: typed
         val sending = act is ScreenAct.Type || word(label) in SEND_WORDS || (label.isEmpty() && text != null)
         val who = if (sending) recipient(look) else null
         return when {
             sending && text != null -> sendLine(text, who, lang)
-            lang == Lang.En -> "Tap ${label.ifEmpty { "that" }} in ${look.app}?"
-            else -> "${look.app} mein ${label.ifEmpty { "woh" }} dabaun?"
+            else -> tapLine(label, ScreenCost.of(pressed, look).takeIf { ScreenCost.SPENDS.containsMatchIn(label) }, look.app, lang)
         }
+    }
+
+    /** The item touched, and the button around it when it is only a text inside one. */
+    private fun pressed(act: ScreenAct, look: ScreenLook): List<ScreenItem> =
+        ScreenGate.target(act, look)?.let { listOfNotNull(it, ScreenGate.around(act, it, look)) }.orEmpty()
+
+    /** The words she names it by: its own, or what the button around it does. */
+    private fun named(pressed: List<ScreenItem>): String {
+        val own = pressed.firstOrNull()?.label.orEmpty().trim()
+        return pressed.getOrNull(1)?.takeIf { word(own) == null }?.let { ScreenGate.finalPart(it, ::word) } ?: own
+    }
+
+    /** "Tap Place order in Swiggy, 486 rupees?": what it costs is said when it spends money, and that she cannot tell when she cannot. */
+    private fun tapLine(label: String, cost: ScreenCost.Cost?, app: String, lang: Lang): String {
+        val en = lang == Lang.En
+        // said already when it is in the button's own words
+        val sum = (cost as? ScreenCost.Cost.Of)?.amount?.takeIf { it !in label }?.let { if (en) ", $it rupees" else ", $it rupaye" }.orEmpty()
+        val unsure = if (cost != ScreenCost.Cost.Unclear) "" else if (en) " I can't tell the total." else " Total pata nahi chal raha."
+        return if (en) "Tap ${label.ifEmpty { "that" }} in $app$sum?$unsure" else "$app mein ${label.ifEmpty { "woh" }} dabaun$sum?$unsure"
     }
 
     /** All of a message she can read out; past that its start and how many words more (guard G-05). */

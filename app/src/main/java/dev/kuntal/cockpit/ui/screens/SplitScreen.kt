@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.ui.screens
 
+import dev.kuntal.cockpit.data.SavedKind
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import java.time.ZoneId
@@ -137,6 +138,7 @@ data class MapInk(val route: Color, val casing: Color, val car: Color, val carEd
 @Immutable
 data class MapScene(
     val fix: GeoFix?,
+    /** The map is drawn dark: at night, and by day in a dark look ([MapInks.darkMap]). */
     val night: Boolean,
     val route: List<LatLon> = emptyList(),
     val destination: LatLon? = null,
@@ -197,19 +199,21 @@ fun SplitScreen(
     askDestination: () -> Unit = {},
     /** Open on the place search (Home's "Go home" with no Home saved yet). */
     startSearching: Boolean = false,
+    /** Open on the search choosing this saved place ("Go home" with no Home saved): a tapped place is saved, not driven to. */
+    startSetting: SavedKind? = null,
     /** False during a phone call: Meg cannot ask then, so "Set destination" opens the search to type in. */
     canListen: () -> Boolean = { true },
     openMusic: () -> Unit,
 ) = Box(modifier.fillMaxSize()) {
     Box(Modifier.at(MAP_X, TOP).size(MAP_W.dp, H.dp).card().clip(RoundedCornerShape(Radius.Card.dp))) {
-        MapSide(map, night, askDestination, startSearching, canListen)
+        MapSide(map, night, askDestination, startSearching || startSetting != null, canListen, startSetting)
     }
     Box(Modifier.at(MUSIC_X, TOP).size(MUSIC_W.dp, H.dp).card()) { MusicSide(media, grantAccess, openMusic) }
 }
 
 @Composable
 private fun MapSide(
-    m: SplitMap, night: Boolean, askDestination: () -> Unit, startSearching: Boolean, canListen: () -> Boolean,
+    m: SplitMap, night: Boolean, askDestination: () -> Unit, startSearching: Boolean, canListen: () -> Boolean, startSetting: SavedKind? = null,
 ) = Box(Modifier.fillMaxSize()) {
     val loc = rememberLocation(m.location)
     LaunchedEffect(Unit) { m.camera.follow = true }          // a visit starts on the car, wherever the map was left
@@ -229,7 +233,7 @@ private fun MapSide(
     val scene = scene(fix, if (g != null) NavState.Idle else nav, night, stops)
     m.surface.Map(scene, m.camera, Modifier.fillMaxSize())
     if (m.camera.status == MapStatus.Offline) SketchMap.Map(scene, m.camera, Modifier.fillMaxSize())
-    if (searching) SearchPanel(m.nav, fix, askDestination, { searching = false })
+    if (searching) SearchPanel(m.nav, fix, askDestination, { searching = false }, startSetting = startSetting)
     else Chrome(m, nav, g, fix, loc, { if (canListen()) askDestination() else searching = true }) { searching = true }
 }
 
@@ -325,9 +329,8 @@ private fun goingTo(s: NavState) = when (s) {
 @Composable
 private fun scene(fix: GeoFix?, nav: NavState, night: Boolean, stops: List<Destination>): MapScene {
     val p = LocalPalette.current
-    val ink = remember(p, night) {
-        MapInk(route = if (night) p.sky else p.blue, casing = p.bg, car = p.cyan, carEdge = p.bg, land = p.bg, street = p.s2)
-    }
+    val dark = MapInks.darkMap(p, night)                 // a dark look keeps the dark map by day too (night review M8)
+    val ink = remember(p, dark) { MapInks.of(p, lightMap = !dark) }
     val route = (nav as? NavState.Guiding)?.route
     val progress = (nav as? NavState.Guiding)?.progress
     val ahead = remember(route, progress?.segment, fix?.lat, fix?.lon) { ahead(route, progress, fix) }
@@ -338,7 +341,7 @@ private fun scene(fix: GeoFix?, nav: NavState, night: Boolean, stops: List<Desti
         else -> null
     }
     val via = if (route != null) stops.map { it.at }.filter { it.valid } else emptyList()
-    return MapScene(fix, night, ahead, dest, tilt = route != null, stops = via, ink = ink)
+    return MapScene(fix, dark, ahead, dest, tilt = route != null, stops = via, ink = ink)
 }
 
 private fun ahead(route: Route?, progress: RouteProgress?, fix: GeoFix?): List<LatLon> {
@@ -470,6 +473,7 @@ private fun Notes(m: SplitMap, nav: NavState, google: NavGuide?, fix: GeoFix?, l
     when {
         google != null && nav != NavState.Idle -> Note(y, "Your route is paused while Google Maps guides", p.dim, "End", m.nav::stop)
         lost -> Note(y, "GPS signal lost: the distance shown is old", p.warn, warn = true)
+        fix?.rough == true -> Note(y, weakGpsNote(fix), p.warn, warn = true)       // on the idle map too (night review M2)
         g?.rerouting == true -> Note(y, "Finding a new route…", p.cyan)
         g?.offline == true -> Note(y, offlineNote(g, wanted), p.warn, warn = true)
         then != null -> Note(y, "Then", p.text, turn = then.turn)
@@ -477,6 +481,9 @@ private fun Notes(m: SplitMap, nav: NavState, google: NavGuide?, fix: GeoFix?, l
         located && fix == null -> Note(y, "Finding your location…", p.dim)
     }
 }
+
+/** A position too rough to steer by, in words with its own size: "Weak GPS: position is only within 800 m". */
+internal fun weakGpsNote(f: GeoFix): String = "Weak GPS: position is only within ${RouteWords.distance(f.accuracyM?.toDouble() ?: 0.0)}"
 
 /**
  * No signal while guided. The line drawn is not yet the stops shown (one taken off, or added just before the engine went off): it

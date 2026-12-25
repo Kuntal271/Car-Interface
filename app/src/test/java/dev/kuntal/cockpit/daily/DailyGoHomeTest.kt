@@ -48,6 +48,22 @@ class DailyGoHomeTest : DriveWeekRig() {
         val d = drive("Home")
         d.tap("Go to work")
         assertEquals("nothing is driven to", NavState.Idle, maps.nav.state.value)
-        assertTrue("the search, where Work is saved: ${d.texts()}", d.waitFor { d.has("Set work") })
+        assertTrue("the search, choosing Work: ${d.texts()}", d.waitFor { d.has("Work isn't saved yet: tap a place, or Here") })
+    }
+
+    /** S21: the search "Go to work" opened saves the place tapped as Work, and stays open; the next "Go to work" drives there. */
+    @Test fun aPlaceTappedThereIsSavedAsWork() {
+        gpsOn(); shortcuts()
+        maps.nav.save(SavedKind.Work, null)
+        val office = Destination("Embassy Tech Village", "Outer Ring Road", LatLon(12.9352, 77.6950))
+        maps.nav.go(office); maps.nav.stop()                                   // driven to once: on the recent list
+        val d = drive("Home")
+        fix(0f)
+        d.tap("Go to work")
+        assertTrue("${d.texts()}", d.waitFor { d.has("Embassy Tech Village") })
+        d.tap("Embassy Tech Village")
+        assertEquals("saved as Work", office, maps.nav.saved.value[SavedKind.Work])
+        assertEquals("not driven to", NavState.Idle, maps.nav.state.value)
+        assertTrue("still on the search: ${d.texts()}", d.has("Close search") || d.texts().any { "Drive to Work" in it || "Work" in it })
     }
 }

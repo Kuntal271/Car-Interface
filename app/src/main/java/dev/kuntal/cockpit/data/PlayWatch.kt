@@ -23,3 +23,17 @@ object PlayWatch {
         else -> Step.Wait
     }
 }
+
+/**
+ * Whether a playing audio track is music someone would call playing (night M27): media or unknown usage, and not a sonification.
+ * Cockpit's own engine sound plays as media + sonification, and counted as music: "Playing." was said to silence. Pure: the
+ * platform's AudioAttributes values are given in (their numbers are fixed in Android's API).
+ */
+object SongSound {
+    const val USAGE_UNKNOWN = 0
+    const val USAGE_MEDIA = 1
+    const val CONTENT_TYPE_SONIFICATION = 4
+
+    fun isSong(usage: Int, contentType: Int): Boolean =
+        (usage == USAGE_MEDIA || usage == USAGE_UNKNOWN) && contentType != CONTENT_TYPE_SONIFICATION
+}

@@ -11,6 +11,8 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.SceneArt
+import dev.kuntal.cockpit.ui.theme.SceneLayout
 import dev.kuntal.cockpit.ui.theme.Skin
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.SkinShape
@@ -28,7 +30,8 @@ internal val NatsuPalette = Palette(
     warn = Color(0xFF64249A), onWarn = Color(0xFFFFF3DC),
     hair = Color(0x33 shl 24 or 0x141B33), hairSoft = Color(0x1A shl 24 or 0x141B33),
     fordMark = false,
-    skin = Skin("Natsu", CoatShape, font = CockpitFonts.ZenMaru, wide = true, icons = R.raw.na_icons, art = NatsuArt, night = { NatsuNight }),
+    skin = Skin("Natsu", CoatShape, font = CockpitFonts.ZenMaru, wide = true, icons = R.raw.na_icons, art = NatsuArt, scene = NatsuScene,
+        night = { NatsuNight }),
 )
 
 private val NatsuArt get() = SkinArt(
@@ -45,6 +48,9 @@ private val NatsuArt get() = SkinArt(
     SkinArt.Companion(R.drawable.na_meg_idle, R.drawable.na_meg_listen, R.drawable.na_meg_think, R.drawable.na_meg_talk),
 )
 
+private val NatsuScene get() = SceneArt(SceneLayout.Vista, R.drawable.na_back, R.drawable.na_fore)
+private val NatsuNightScene get() = SceneArt(SceneLayout.Vista, R.drawable.na_back_night, R.drawable.na_fore_night, dark = true)
+
 /** The same place after dark. */
 private val NatsuNight: Palette by lazy {
     Palette(
@@ -55,7 +61,7 @@ private val NatsuNight: Palette by lazy {
         warn = Color(0xFFFFD648), onWarn = Color(0xFF1E1604),
         hair = Color(0x2E shl 24 or 0xFBF0DC), hairSoft = Color(0x17 shl 24 or 0xFBF0DC),
         fordMark = false,
-        skin = Skin("Natsu", CoatShape, font = CockpitFonts.ZenMaru, wide = true, icons = R.raw.na_icons, art = NatsuNightArt),
+        skin = Skin("Natsu", CoatShape, font = CockpitFonts.ZenMaru, wide = true, icons = R.raw.na_icons, art = NatsuNightArt, scene = NatsuNightScene),
     )
 }
 

@@ -56,8 +56,10 @@ import dev.kuntal.cockpit.ui.shell.DATE_FORMAT
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.Drawing
+import dev.kuntal.cockpit.ui.theme.rememberDrawing
 import dev.kuntal.cockpit.ui.components.PictureFrame
 import dev.kuntal.cockpit.ui.theme.PictureSlot
+import dev.kuntal.cockpit.ui.theme.homeScene
 import dev.kuntal.cockpit.ui.theme.ownPicture
 import dev.kuntal.cockpit.ui.theme.LocalPalette
 import dev.kuntal.cockpit.ui.theme.LocalSettings
@@ -77,7 +79,10 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
     var now by remember { mutableStateOf(if (DebugHooks.snapshot) LocalDateTime.of(2026, 10, 30, 21, 47) else LocalDateTime.now()) }
     LaunchedEffect(Unit) { while (!DebugHooks.snapshot) { now = LocalDateTime.now(); delay(60_000L - (System.currentTimeMillis() % 60_000L) + 50) } }
     val own = ownPicture(PictureSlot.Standby)
+    val night = !DebugHooks.snapshot && Standby.isNight(now.hour)
+    val scene = homeScene().takeIf { own == null }
     val art = p.skin?.art
+    val beside = scene == null && (art != null || own != null)      // a picture keeps the right half, the time stands beside it
     val (dx, dy) = if (DebugHooks.snapshot) 0 to 0 else Standby.driftPx(now.hour * 60 + now.minute)
 
     Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onWake)) {
@@ -85,13 +90,12 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
         var colon by remember { mutableStateOf(true) }
         LaunchedEffect(Unit) { while (!DebugHooks.snapshot) { delay(1_000); colon = !colon } }
 
-        Box(Modifier.at(dx, dy).size(1280.dp, 800.dp)) {
+        if (scene != null) SceneClock(scene, now, night, colon, Modifier.at(dx, dy))
+        else Box(Modifier.at(dx, dy).size(1280.dp, 800.dp)) {
             if (own != null) PictureFrame(own, Modifier.at(760, 130).size(430.dp, 430.dp).graphicsLayer { alpha = ART_ALPHA })
             else if (p.fordMark) Box(Modifier.at(534, 120)) { FordMark(76) }
             else if (art != null) Drawing(art.figures.standby, Modifier.at(if (art.figures.framed) 740 else 810, 40).size(470.dp, 546.dp), alpha = { ART_ALPHA })
             else Canvas(Modifier.at(604, 124).size(72.dp)) { rotate(45f) { drawRect(p.cyan, Offset(size.width * .18f, size.height * .18f), Size(size.width * .64f, size.height * .64f)) } }
-            // a picture keeps the right half, the time stands beside it
-            val beside = art != null || own != null
             val across = if (beside) 720 else 1280
             Txt(DATE_FORMAT.format(now), 19, 21, p.dim, Modifier.at(0, if (beside) 212 else 256).width(across.dp), align = TextAlign.Center)
             val size = when { !beside -> 340; p.skin?.wide == true -> 205; else -> 270 }
@@ -99,7 +103,7 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
             val (h, m) = hh.substringBefore(':') to hh.substringAfter(':')
             // 340 sp of full white is a lamp in a dark cabin: the dim text colour from 20:00 to 06:00, 85 % white by day. (The quick
             // panel's Night switch dims every screen, this one included, on top of that.)
-            val face = if (!DebugHooks.snapshot && Standby.isNight(now.hour)) p.dim else p.text.copy(alpha = .85f)
+            val face = if (night) p.dim else p.text.copy(alpha = .85f)
             val colonFace = face.copy(alpha = face.alpha * if (colon) 1f else .25f)
             Row(Modifier.at(0, 238).width(across.dp), horizontalArrangement = Arrangement.Center) {
                 Txt(h, size, 279, face, family = cond, weight = FontWeight.Bold, letterSpacing = 4.08.sp)
@@ -108,7 +112,7 @@ fun StandbyScreen(state: State<VehicleUiState>, canbox: State<CanboxState?>, las
             }
         }
         // beside a picture the hint stands under the time: on the picture it could not be read
-        if (art != null || own != null) Txt("Tap to wake", 22, 26, p.dim, Modifier.at(0, 530).width(720.dp), align = TextAlign.Center)
+        if (beside) Txt("Tap to wake", 22, 26, p.dim, Modifier.at(0, 530).width(720.dp), align = TextAlign.Center)
         else TxtR("Tap to wake", 22, 26, p.text.copy(alpha = .9f), 1190, 68, 300)
         val hasCanbox by remember { derivedStateOf { canbox.value != null } }
         if (hasCanbox) DemoMark(90, 66)          // outside temperature and doors come from the mock Canbox
@@ -223,9 +227,9 @@ fun BootScreen(onDone: () -> Unit) {
         }
         // a look with drawings: its closed thing arrives, then opens
         p.skin?.art?.boot?.let { boot ->
-            val sealed = { BootAnim.oval(t.longValue) * (1f - BootAnim.script(t.longValue)) }
-            Drawing(boot.before, Modifier.at(390, 60).size(500.dp, 350.dp), alpha = sealed)
-            Drawing(boot.after, Modifier.at(390, 40).size(500.dp, 370.dp), alpha = { BootAnim.script(t.longValue) })
+            BootPicture(boot.before, alpha = { BootAnim.closed(t.longValue) }, scale = { 1f })
+            // the open one eases in from 94 % of its size
+            BootPicture(boot.after, alpha = { BootAnim.opened(t.longValue) }, scale = { OPEN_FROM + (1f - OPEN_FROM) * BootAnim.opened(t.longValue) })
         }
         Box(Modifier.at(0, 421).width(1280.dp).graphicsLayer { val w = BootAnim.welcome(t.longValue); alpha = w; translationY = (1f - w) * 14.dp.toPx() }) {
             Txt("Welcome", 68, 68, p.text, Modifier.width(1280.dp), cond, FontWeight.SemiBold, TextAlign.Center)
@@ -240,5 +244,28 @@ fun BootScreen(onDone: () -> Unit) {
         Txt(starting, 20, 24, p.dim, Modifier.at(0, 598).width(1280.dp), align = TextAlign.Center)
     }
 }
+
+/**
+ * One of a look's start-up pictures, [BOOT_W] wide with its bottom edge on [BOOT_BOTTOM] and its own height from the picture's ratio:
+ * the closed and the open ones then stand on one line whatever their shapes (Night Post's letter and its open envelope differ).
+ * It grows from its bottom edge, as a thing that opens upwards.
+ */
+@Composable
+private fun BootPicture(id: Int, alpha: () -> Float, scale: () -> Float) {
+    val img = rememberDrawing(id) ?: return
+    val h = (BOOT_W * img.height / img.width.toFloat()).toInt().coerceIn(1, BOOT_BOTTOM)
+    Drawing(
+        id,
+        Modifier.at(BOOT_X, BOOT_BOTTOM - h).size(BOOT_W.dp, h.dp).graphicsLayer {
+            val k = scale(); scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f)
+        },
+        alpha = alpha,
+    )
+}
+
+private const val BOOT_W = 370
+private const val BOOT_X = (1280 - BOOT_W) / 2
+private const val BOOT_BOTTOM = 410
+private const val OPEN_FROM = .94f
 
 private const val ART_ALPHA = .8f

@@ -83,13 +83,31 @@ The owner found the look machine-made: bold wide type, boxes round everything, g
 - **No glow, no gradient** (Meg's own light line aside). Meg's panel is as high as her words and covers no more.
 - **Settings:** nine pages, not twelve. Meg's notes and Screen control are inside Meg, Your pictures inside Display, with an arrow back.
 
-## 3f. Night Post, a skin
+## 3f. Skins: looks that change more than colours
 
-`Palette.ink` switches more than colours (`ui/theme/InkArt.kt`): cards become hand-cut panels, keys lean, bars are brush strokes, every icon has a
-drawn twin, the tach is a mountain road with a lamp staff for a needle, and titles are set in Bangers. Nothing under 30 sp uses it: small brush
-capitals cannot be read at a glance. The world is its own: a guild of night couriers. Isha stands on the empty music card, Corvin keeps the
-standby clock, the sealed letter opens at start-up, Meg is Pip the fox cub, and Tomas, Bao, Wren, Ilse, Dev and Petra mark the readings they look
-after. Sources and the drawing rules are in `art/nightpost/` (`STYLE.md`). New drawings must stay original to this project.
+`Palette.skin` (`ui/theme/Skin.kt`) can replace, each on its own: the shape of cards, keys and bars (`SkinShape`), the lettering of big words and
+numbers (`font`, from 30 sp up; small print keeps Fira Sans), the icon family (`icons`, filled shapes on a 24 grid), the drawings (`art`) and the
+picture that fills Home (`scene`). A look that is light by day names its `night`; every other look is its own colours, dimmed.
+
+- **Drawn worlds** (`ui/theme/worlds/`, one file each; sources and drawing rules in `art/<theme>/NOTES.md`): Highway, Ukiyo, Neon Rain, Arcana,
+  Shan Shui, Natsu, Starlite, Four Colour, Timberline, Monsoon, Jantar, Konkan, Hedgerow, Vitrail and Night Post. Each has 22 drawings of its own:
+  an emblem, three figures, a start-up picture before and after, a dial face with its needle, scenery, a corner, a border strip, six badges that
+  stand for icons, and Meg as a creature of that world in four moods. Every one follows a craft (woodblock, lino, enamel, leaded glass,
+  lithograph, gouache), never a studio's or an artist's own characters. New drawings must stay original to this project.
+- **Museum pictures** (`worlds/Masters.kt`): real works from open collections and one photograph by the Webb telescope, with colours taken from
+  each and plain glass cards (`Plate`). Credits are in `NOTICE.md` and `art/masters/credits.md`.
+- **My picture** (`ui/theme/OwnLook.kt`): any picture the driver picks, or shares into Cockpit from a browser or gallery (`PictureShareActivity`),
+  becomes a look: a wide one fills Home, an upright one stands as a poster over its own blur, and the colours come from its hues.
+
+**Home on a picture** (`ui/theme/Scene.kt`, `ui/screens/HomeOnScene.kt`). Pictures are 1600 x 1000, in two layers: the world, and the hero, who
+comes forward once when Home opens. Three layouts say where the hero is and so where words may stand: *Leap* (hero in the middle, dial top right),
+*Halo* (hero inside the rev counter, which runs between the two layers), *Vista* (speed in the sky, everything to press along the foot). The app
+darkens the places words stand (`shades`), so a label keeps 4.5:1 over any picture; on a display wider than 16:10 the world goes on at both sides,
+mirrored and fading. Standby shows the same picture with a small clock at its foot; other screens have it at 20 % behind them.
+
+**Rules.** One main colour per look; the warning colour is used for warnings only. Data, text and icon contrast is checked for every look by day and
+night (`PaletteContrastTest`). Digits stand on the line; where a face has old-style digits its lining ones are used. Drawings are decoded off the
+main thread; only the look in use is kept in memory (about 40 MB).
 
 **Your pictures** (Settings > Display) puts the driver's own image on Home's empty music card, faintly behind Drive (18 %, so labels keep 4.5:1
 over a white photo) and beside the standby clock, in every theme. Files stay in the app's private storage (`ui/theme/OwnPictures.kt`).

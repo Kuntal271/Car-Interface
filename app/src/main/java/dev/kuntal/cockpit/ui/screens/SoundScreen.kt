@@ -71,7 +71,7 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, engine: EngineSound
                 24, 80, 1120, 524, Ic.Eq, "Sound is set on the unit",
                 "The equaliser, balance and fader belong to the unit's own sound app. This screen can control them once the unit shares its sound service.",
             )
-            PillBtn(504, 480, 280, "Open the unit's EQ", onOpenEq, ic = Ic.Eq, primary = true)
+            PillBtn(504, 480, 280, "Open sound settings", onOpenEq, ic = Ic.Eq, primary = true)
             // ours, not the unit's: it works whatever the unit's sound app does
             if (louder.shown) {
                 Txt("Louder with speed", 22, 26, p.text, Modifier.at(48, 552), weight = FontWeight.SemiBold)
@@ -101,7 +101,7 @@ fun SoundScreen(audio: AudioSettings?, volume: SystemVolume, engine: EngineSound
             Txt("Loudness", 22, 26, p.text, Modifier.at(762, 609), weight = FontWeight.SemiBold)
             Txt("Louder with speed", 22, 26, p.text, Modifier.at(762, 677), weight = FontWeight.SemiBold)
         }
-        DemoMark(124, 88)
+        DemoMark(140, 88)
         TabPills(288, 78, AudioPresets.NAMES, preset, { it }) { audio.applyPreset(it) }
 
         // the selected tab already names the preset; the badge only says when the bands were changed after choosing it

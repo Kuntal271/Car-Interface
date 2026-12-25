@@ -45,7 +45,7 @@ class DiagnosticsTest {
         assertEquals("Turbocharger underboost", got[0].title)
         assertEquals("Cylinder 3 misfire detected", got[2].title)
         assertEquals("Powertrain fault", got[1].title)
-        assertTrue(got[1].detail.contains("Ford-specific")); assertTrue(got[0].detail.contains("Generic"))
+        assertTrue(got[1].detail, got[1].detail.contains("Ford code this app does not know")); assertTrue(got[0].detail.contains("Generic"))
         assertTrue(got.all { it.freeze == null })
     }
 
