@@ -36,12 +36,16 @@ class CarryOnWatchTest {
     }
 
     private class Car(val player: Player) : CarryOnWatch.Feed {
+        var looks = 0                     // how often Android was asked what plays
         var on = true
         override val state get() = VehicleUiState(link = Link.Connected, sourceKey = Settings.GPS_KEY).takeIf { on }
         var chosen = Settings(carryOnMusic = true)
         override val settings: Settings get() = chosen
         override val media get() = player
-        override var music = false
+        var sounding = false
+        override var music: Boolean
+            get() { looks++; return sounding }
+            set(on) { sounding = on }
         override var inCall = false
         override var reversing = false
         override var helloFirst = false
@@ -113,5 +117,64 @@ class CarryOnWatchTest {
         val next = CarryOnWatch(kept, nextDrive, { 0L }, { wall + 60_000 })
         repeat(20) { next.tick() }
         assertEquals(0, nextDrive.player.plays)
+    }
+
+    @Test fun `started again before the engine ran, the last drive's music is still known`() {
+        val kept = Kept(CarryOn.Last(true, wall - 3_600_000))
+        car.on = false                                   // ignition on, engine off
+        run(watch(kept = kept), 5)
+        car.on = true                                    // the starter dipped the voltage: a new process
+        run(watch(kept = kept), 10)
+        assertEquals(1, player.plays)
+    }
+
+    /** [start]: what the unit's clock says until it is set, [setAfter] seconds after the start. */
+    private fun clockSetLate(start: Long, setAfter: Int): Kept {
+        val was = CarryOn.Last(true, wall - 3_600_000)
+        val kept = Kept(was)
+        val w = CarryOnWatch(kept, car, { t }, { if (t < setAfter * 1_000L) start + t else wall + t })
+        run(w, setAfter)
+        assertEquals("nothing on a clock that is not set", 0, player.plays)
+        assertEquals("and nothing written over the last drive", was, kept.last)
+        run(w, 10)
+        return kept
+    }
+
+    @Test fun `a unit that starts in 1970 plays once its clock is set`() {
+        clockSetLate(start = 0L, setAfter = 20)
+        assertEquals(1, player.plays)
+    }
+
+    @Test fun `so does one that starts at its firmware's date`() {
+        clockSetLate(start = 1_740_000_000_000L, setAfter = 10)
+        assertEquals(1, player.plays)
+    }
+
+    @Test fun `a clock set long into the drive plays nothing`() {
+        val w = CarryOnWatch(Kept(CarryOn.Last(true, wall - 3_600_000)), car, { t }, { if (t < 200_000) t else wall + t })
+        run(w, 230)
+        assertEquals(0, player.plays)
+    }
+
+    @Test fun `music started by hand on a clock not set yet is kept with the time once that is known`() {
+        val kept = Kept(null)
+        val w = CarryOnWatch(kept, car, { t }, { if (t < 5_000) t else wall + t })
+        car.music = true
+        run(w, 5); assertEquals(null, kept.last)
+        run(w, 2); assertTrue("${kept.last}", kept.last!!.playing && kept.last!!.atMs >= wall)
+    }
+
+    @Test fun `switched off it asks nothing and keeps nothing until it is switched on`() {
+        car.chosen = Settings()
+        car.music = true
+        val kept = Kept(null)
+        val w = watch(kept = kept)
+        run(w, 60)
+        assertEquals(0, car.looks)
+        assertEquals(null, kept.last)
+        car.chosen = Settings(carryOnMusic = true)
+        run(w, 1)
+        assertTrue(kept.last!!.playing)
+        assertEquals("the drive has begun: nothing is started now", 0, player.plays)
     }
 }

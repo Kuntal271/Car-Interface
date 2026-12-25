@@ -154,6 +154,51 @@ class GoodStartWatchTest {
         assertEquals(said.toString(), 7, said.map { it.first }.toSet().size)
     }
 
+    // ---- a unit that starts without the time (1970 until the GPS or the network tells it) ------------------------------------------
+
+    private fun startsAtDawnOfTime(setAfterMs: Long): Long {
+        val real = wall + 11 * 3_600_000L                                // 19:10 on the same day
+        wall = 0L; engine = true
+        val w = watch(); run(w, setAfterMs)
+        assertTrue("no time of day, no hello: $said", said.isEmpty())
+        wall = real; run(w, 90_000)
+        return real
+    }
+
+    @Test fun withoutTheTimeSheWaitsForItThenSaysOneHello() {
+        startsAtDawnOfTime(setAfterMs = 20_000)
+        assertEquals(said.toString(), 1, said.size)
+        assertFalse("it is evening", "morning" in said[0].first.lowercase())
+        val history = prefs.getString("said", null)
+        engine = false; up += 3_600_000                                   // the next start that evening, at 1970 again
+        startsAtDawnOfTimeAgain()
+        assertEquals("once a day", 1, said.size)
+        assertEquals("the week's lines are kept", history, prefs.getString("said", null))
+    }
+
+    private fun startsAtDawnOfTimeAgain() {
+        val real = wall
+        wall = 0L; engine = true
+        val w = watch(); run(w, 20_000)
+        wall = real; run(w, 90_000)
+    }
+
+    @Test fun aClockSetAfterAMinuteIsTooLateForTheHello() {
+        startsAtDawnOfTime(setAfterMs = 65_000)
+        assertTrue(said.toString(), said.isEmpty())
+    }
+
+    /** Some units start at their firmware's date instead: older than this very build, so it is not the time either. */
+    @Test fun aClockOlderThanTheAppIsNotSet() {
+        val built = wall
+        assertEquals(1_767_000_000_000L, dev.kuntal.cockpit.data.BuildStamp.madeMs("29450000 f6803b7"))
+        assertEquals(null, dev.kuntal.cockpit.data.BuildStamp.madeMs(""))
+        wall = ZonedDateTime.of(2025, 3, 1, 5, 30, 0, 0, zone).toInstant().toEpochMilli(); engine = true
+        val w = GoodStartWatch(prefs, feed, { up }, { wall }, { zone }, earliest = built)
+        run(w, 20_000); assertTrue(said.toString(), said.isEmpty())
+        wall = built + 60_000; run(w, 5_000); assertEquals(1, said.size)
+    }
+
     @Test fun theSwitchIsKeptAndOnByDefault() {
         assertTrue(Settings().goodStart)
         assertFalse(Settings.fromMap(Settings(goodStart = false).toMap()).goodStart)

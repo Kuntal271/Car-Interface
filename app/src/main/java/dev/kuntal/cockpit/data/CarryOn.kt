@@ -7,7 +7,7 @@ package dev.kuntal.cockpit.data
  *
  * Never over a call or in reverse (it waits), never over something already playing, never after the driver touched a media
  * control, never twice in one start, and not after [START_WINDOW_MS] of driving. Meg's hello of the day goes first: it waits until
- * she has finished. Pure: the clock and the moment are given in; CarryOnWatch only looks.
+ * she has finished; so does a unit that starts without the time, until its clock is set. Pure: the clock and the moment are given in; CarryOnWatch only looks.
  */
 object CarryOn {
     /** The last drive's music counts only this long after it was last heard. */
@@ -31,17 +31,14 @@ object CarryOn {
     enum class Step { Wait, Play, Never }
 
     fun step(m: Moment): Step = when {
-        !lastDriveHadMusic(m) || m.fired -> Step.Never
+        !m.enabled || m.last?.playing != true || m.fired -> Step.Never
+        m.nowMs - m.last.atMs > WITHIN_MS -> Step.Never
         m.touched || m.playing -> Step.Never                 // the driver has begun, or something plays: nothing to carry on
         m.msSinceStart < 0 -> Step.Wait
         m.msSinceStart > START_WINDOW_MS -> Step.Never
+        m.nowMs < m.last.atMs -> Step.Wait                   // the unit's clock is not set yet: it may still be within the window
         m.inCall || m.reversing || m.helloFirst -> Step.Wait
         else -> Step.Play
-    }
-
-    private fun lastDriveHadMusic(m: Moment): Boolean {
-        val l = m.last ?: return false
-        return m.enabled && l.playing && m.nowMs - l.atMs in 0..WITHIN_MS
     }
 
     /** The level to play at: as it was, but never above 60 % of [max]. */

@@ -9,5 +9,6 @@ object WallClock {
     /** 1 Jan 2024 00:00 UTC: no unit running this app has a real date before it. */
     const val EARLIEST_MS = 1_704_067_200_000L
 
-    fun plausible(nowMs: Long): Boolean = nowMs >= EARLIEST_MS
+    /** [earliest]: a later floor where the caller knows one, such as this build's own age (a unit may start at its firmware's date). */
+    fun plausible(nowMs: Long, earliest: Long = EARLIEST_MS): Boolean = nowMs >= earliest
 }

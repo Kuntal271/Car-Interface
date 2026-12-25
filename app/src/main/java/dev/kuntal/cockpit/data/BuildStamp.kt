@@ -8,8 +8,12 @@ package dev.kuntal.cockpit.data
 object BuildStamp {
     const val FIRST = 1                       // every build before this one
     private const val S_PER_MIN = 60L
+    private const val MS_PER_S = 1_000L
 
     fun code(commitSeconds: Long): Int = (commitSeconds / S_PER_MIN).toInt().coerceAtLeast(FIRST + 1)
+
+    /** When the build in [stamp] was made, wall clock; null for a developer's debug build. */
+    fun madeMs(stamp: String): Long? = stamp.substringBefore(' ').toLongOrNull()?.let { it * S_PER_MIN * MS_PER_S }
 
     /** "Build 29458123, f6803b7"; empty for a developer's debug build, which has no number of its own. */
     fun line(stamp: String): String {
