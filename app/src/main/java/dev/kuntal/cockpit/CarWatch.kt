@@ -6,8 +6,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
-import dev.kuntal.cockpit.data.StartFacts
-import dev.kuntal.cockpit.data.DriverLang
 import dev.kuntal.cockpit.data.AlertKind
 import dev.kuntal.cockpit.data.CarAlerts
 import dev.kuntal.cockpit.data.CockpitData
