@@ -33,7 +33,12 @@ class EverydayPhrasesTest {
             assertEquals(s, MegCommand.Navigate("home"), cmd(s))
         }
         for (s in listOf("ab airport chalo", "jaldi airport chalo", "abhi airport chalo")) assertEquals(s, MegCommand.Navigate("airport"), cmd(s))
-        assertEquals(MegCommand.Navigate("ab road"), cmd("navigate to ab road"))
+        // after an English "navigate to" they begin a name
+        for (s in listOf("ab road", "chalo punjab", "ab convention centre", "phir se cafe", "haan ji dhaba")) {
+            assertEquals(s, MegCommand.Navigate(s), cmd("navigate to $s"))
+        }
+        assertEquals(MegCommand.Navigate("home"), cmd("navigate to ab ghar"))
+        assertEquals(MegCommand.Navigate("office"), cmd("navigate to wapas office"))
         // real titles that begin with one of those words
         for (s in listOf("abhi na jaao", "phir bhi tumko chaahunga", "ab tumhare hawale", "yaar bina chain", "bhai bhai")) {
             assertEquals(s, MegCommand.PlayMusic(s), cmd("$s bajao"))
@@ -61,6 +66,8 @@ class EverydayPhrasesTest {
         assertEquals("I'd go with Tum Hi Ho tonight, it fits the rain.", MegBrain.reply("[warmly] I'd go with **Tum Hi Ho** tonight, it fits the rain.")?.text)
         assertEquals("Try Truffles in Koramangala for burgers!", MegBrain.reply("Try *Truffles in Koramangala* for burgers!")?.text)
         assertEquals("Heading out!", MegBrain.reply("Heading out! *starts the music*")?.text)
+        assertEquals("Sure! chalo chalte hain.", MegBrain.reply("Sure! *हँसते हुए* चलो चलते हैं.")?.text)
+        assertEquals("Try Truffles, it's great, or Toit.", MegBrain.reply("Try *Truffles*, it's great, or *Toit*.")?.text)
     }
 
     @Test fun `a Home tile that is not there is said without her own name for it`() {

@@ -102,7 +102,7 @@ internal object Answers {
         a == MegCommand.Cancel || a == MegCommand.No || LocalGrammar.normalize(text).let { s ->
             // a yes or no, or a place: "nahi abhi nahi", "no not today", "nahi jaana hai" answer both the same
             q !is Question.WriteMessage && no(s) ||
-                (q is Question.Confirm || q == Question.Destination) && (Refusal.whole(s) || Refusal.leads(s) && Negation.refuses(s))
+                (q is Question.Confirm || q == Question.Destination) && (Refusal.whole(s) || Refusal.ofThat(s))
         }
 
     /**
@@ -163,7 +163,7 @@ internal object Answers {
     private val YES = setOf("that s right", "that s correct", "that s him", "that s her", "that s the one", "sahi hai", "sahi", "यही", "वही")
     private val OTHER = setOf("the other one", "other one", "the other", "other", "the other guy", "doosra wala", "dusra wala", "doosre wala")
     private val LAST = setOf("the last one", "last one", "the last", "last", "aakhri", "aakhri wala", "aakhri wali", "akhri wala", "last wala")
-    private val LEAD_IN = Regex("^(?:(?:no|nahi|nahin|neither|actually|arre|instead) )+")
+    private val LEAD_IN = Regex("^(?:(?:no|nope|nah|nahi|nahin|नहीं|नही|neither|actually|arre|instead) )+")
     private val INSTEAD = Regex("^(?:(?:no|nahi|nahin|not that)(?: no| nahi)? )?(?:(?:i said|i meant|i mean|maine kaha|mera matlab) )?(.+)$")
     private val NOT_THIS = Regex("^not (?:the )?(.+?)(?: one)?$")
 }

@@ -1,5 +1,6 @@
 package dev.kuntal.cockpit.voice.core
 
+import dev.kuntal.cockpit.data.SavedKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -49,6 +50,25 @@ class AnswerWordsTest {
         assertEquals("a no and a yes at once is asked again", trip, (answer(trip, "no yes") as Outcome.Ask).question)
     }
 
+    @Test fun `a no and then a command is the command`() {
+        val c = ctx(one("Rohit Jain", "5"), one("Ankit Rao", "6"), mom)
+        val near = plan("call ankith", c) as Outcome.Ask
+        for (s in listOf("nahi, call Rohit", "nahi phone Rohit", "no, call Rohit", "nah, call Rohit", "nahi, Rohit ko call karo")) {
+            assertEquals(s, "5", dialled(answer(near.question, s, c)))
+        }
+        assertEquals("2", dialled(answer(trip, "nahi call mom")))
+        for (s in listOf("nahi, chalo airport", "nahi chalo airport", "no, chalo airport")) {
+            assertEquals(s, "airport", to(answer(trip, s)))
+            assertEquals(s, "airport", to(answer(Question.Destination, s)))
+        }
+        assertTrue(answer(trip, "nahi, kholo maps") is Outcome.Done)
+        for (s in listOf("nahi call karna", "nahi call karna hai", "nahi call karo", "nahi chalo", "nahi chalo rehne do", "nahi chalo theek hai", "nahi chalo baad mein", "no, chalo rehne do", "nahi jaana airport", "nahi chalna hai", "nahi band karo",
+            "no don't call him", "no i don't want to call him", "nahi call mat karo")) {
+            assertEquals(s, Outcome.Say("Okay, leaving it."), answer(near.question, s, c))
+            assertEquals(s, Outcome.Say("Okay, leaving it."), answer(trip, s, c))
+        }
+    }
+
     // ---- a yes ----
 
     @Test fun `a yes with the question's own verb is a yes`() {
@@ -76,6 +96,22 @@ class AnswerWordsTest {
         val area = Question.Confirm(MegCommand.ResetTrip(confirmed = true), "Keep it", "Not now")
         for (s in listOf("keep it", "yes keep it", "haan rakh lo")) assertTrue(s, answer(area, s) is Outcome.Done)
         assertEquals(Outcome.Say("Okay, leaving it."), answer(area, "not now"))
+    }
+
+    @Test fun `what is kept is kept in Hinglish too`() {
+        val c = PlanContext(Lang.Hinglish, inAppNav = true, saved = { "MG Road" })
+        val left = Outcome.Say(Replies(Lang.Hinglish).okayLeftIt())
+        val home = homeResetAsk(Lang.Hinglish).let { (_, yes, no) -> Question.Confirm(MegCommand.EditHome(HomeOp.Reset, confirmed = true), yes, no) }
+        val asks = listOf(MegCommand.ForgetRecents(), MegCommand.SaveHere(SavedKind.Home), MegCommand.Forget(null, all = true, fromChat = true))
+            .map { (Planner.plan(it, c) as Outcome.Ask).question } + home
+        for (q in asks) for (s in listOf("haan rakho", "yes keep it", "haan rakh lo", "keep it", "rakho", "rehne do")) {
+            assertEquals("$q: $s", left, answer(q, s, c))
+        }
+        assertEquals(listOf(Effect.ForgetRecents), (answer(asks[0], "haan bhula do", c) as Outcome.Done).effects)
+        val note = Planner.plan(MegCommand.Remember("milk", fromChat = true), c) as Outcome.Ask
+        assertTrue("a note asked about is kept", answer(note.question, "haan rakho", c) is Outcome.Done)
+        val area = Question.Confirm(MegCommand.Cockpit(CockpitAct.KeepArea, confirmed = true), "Use mobile data", "Not now")
+        assertEquals(listOf(Effect.Cockpit(CockpitAct.KeepArea)), (answer(area, "haan rakho", c) as Outcome.Done).effects)
     }
 
     // ---- "Where to?" ----
@@ -109,6 +145,8 @@ class AnswerWordsTest {
             "the second one" to 1, "one" to 0, "first" to 0, "option number three" to 2, "पहला वाला" to 0).forEach { (s, i) ->
             assertEquals(s, MegCommand.Pick(i), LocalGrammar.parseAnswer(s))
         }
+        assertEquals("only begun: the one from office", null, LocalGrammar.parseAnswer("the one"))
+        assertEquals(trip, (answer(trip, "the one") as Outcome.Ask).question)
     }
 
     @Test fun `the fourth Rahul can be named and nobody unseen is dialled by place`() {
@@ -140,6 +178,22 @@ class AnswerWordsTest {
         assertEquals("somebody else's message is theirs", Effect.Message("2", "I am late."), both.effects[1])
     }
 
+    @Test fun `the one called instead is the one written to`() {
+        val c = ctx(one("Rohit Jain", "5"), one("Ankit Rao", "6"), mom, sharma, verma)
+        fun effects(said: String, vararg replies: String) = (talk(said, c, *replies) as Outcome.Done).effects
+        val late = "call ankith and tell him i am late"
+        for (s in listOf("no, Rohit", "no, call Rohit", "nahi call rohit", "nahi, Rohit ko call karo")) {
+            assertEquals(s, listOf(Effect.Call("5"), Effect.Message("5", "I am late.")), effects(late, s))
+        }
+        assertEquals(listOf(Effect.Call("6"), Effect.Message("6", "I am late.")), effects(late, "yes"))
+        assertEquals("asked which one", listOf(Effect.Call("11"), Effect.Message("11", "I am late.")), effects(late, "no, Rahul", "first"))
+        assertEquals("a number is no contact", listOf(Effect.Call("9845012345")), effects(late, "no, call 9845012345"))
+        assertEquals("which Rahul?", listOf(Effect.Call("2"), Effect.Message("2", "I am late.")), effects("call rahul and tell him i am late", "call mom"))
+        assertEquals("mobile or office?", listOf(Effect.Call("2"), Effect.Message("2", "I am late.")),
+            effects("call rahul and tell him i am late", "verma", "no, call mom"))
+        assertEquals("Mom's own message", listOf(Effect.Call("5"), Effect.Message("2", "I am late.")), effects("call ankith and tell mom i am late", "no, Rohit"))
+    }
+
     @Test fun `no to one part leaves the others and cancel drops them`() {
         val no = talk("reset trip and navigate to office", ctx, "no") as Outcome.Done
         assertEquals("office", no.nav?.destination)
@@ -147,6 +201,13 @@ class AnswerWordsTest {
         assertFalse(no.effects.any { it is Effect.ResetTrip })
         assertEquals("airport", to(talk("call rahul and navigate to the airport", ctx, "no")))
         for (s in listOf("cancel", "cancel that")) assertEquals(s, Outcome.Say("Okay, leaving it."), talk("reset trip and navigate to office", ctx, s))
+        for (s in listOf("nahi rehne do", "nahi yaar rehne do", "no leave it", "no forget it", "no never mind", "no cancel it", "no don't do anything",
+            "nahi sab cancel karo", "nahi kuch mat karo")) {
+            assertEquals(s, Outcome.Say("Okay, leaving it."), talk("reset trip and navigate to office", ctx, s))
+        }
+        for (s in listOf("nahi abhi nahi", "no not today", "no don't reset it", "nahi mat karo")) {
+            assertEquals(s, "office", to(talk("reset trip and navigate to office", ctx, s)))
+        }
         assertEquals("he is not written to either", Outcome.Say("Okay, leaving it."), talk("call rahul and tell him i am late", ctx, "no"))
         assertEquals(Outcome.Say("Okay, leaving it."), talk("call rahul and tell him i am late", ctx, "verma", "no"))
     }

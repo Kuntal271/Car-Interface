@@ -6,6 +6,7 @@ package dev.kuntal.cockpit.voice.core
  */
 internal object Instead {
     private const val MAX_PLACE_WORDS = 4
+    private const val CHALO = "chalo "
     /** Words that make it talk, not a place: "no, leave me alone". */
     private val TALK = setOf("i", "me", "my", "you", "we", "us", "it", "that", "this", "is", "what", "why", "mujhe", "tum", "main", "kya")
 
@@ -15,11 +16,17 @@ internal object Instead {
         val said = Answers.insteadOf(s) ?: s
         val corrected = said != s
         return when {
-            LocalGrammar.commandLike(said) || Negation.refuses(s) || LocalGrammar.parseAnswer(said) == MegCommand.Yes -> null
+            LocalGrammar.commandLike(said) || Negation.refuses(s) && !Refusal.command(s) || LocalGrammar.parseAnswer(said) == MegCommand.Yes -> null
             then is MegCommand.Call -> MegCommand.Call(said).takeIf { known(said, corrected, ctx) }
-            then is MegCommand.Navigate && corrected && place(said) -> MegCommand.Navigate(said.removePrefix("to ").removePrefix("the "))
+            then is MegCommand.Navigate && corrected ->
+                (if (said.startsWith(CHALO)) chalo(said) else said.takeIf(::place))?.let { MegCommand.Navigate(it.removePrefix("to ").removePrefix("the ")) }
             else -> null
         }
+    }
+
+    /** The place in "chalo airport" (the verb first); null for "chalo theek hai", "chalo rehne do". */
+    fun chalo(s: String): String? = s.removePrefix(CHALO).takeIf {
+        it != s && place(it) && Plausible.place(it) && !SpokenNames.manner(it) && LocalGrammar.parseAnswer(it) == null && !Refusal.whole(it)
     }
 
     /** In the phone book. A bare word with no "no" before it must be a name for sure: talk in the car is not a near miss. */

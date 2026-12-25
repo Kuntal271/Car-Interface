@@ -91,7 +91,7 @@ internal object Compound {
      * said to it, so that "no" to one part leaves the others ("cancel" drops them all) and the Rahul chosen is the one written to.
      */
     fun then(first: Outcome, after: List<MegCommand>, ctx: PlanContext, answered: Answered? = null): Outcome {
-        val left = answered?.settled(after, ctx) ?: after
+        val left = answered?.settled(first, after, ctx) ?: after
         return when {
             left.isEmpty() -> first
             // Asked again, or asked the next thing ("mobile or office?"): the rest of the request waits with the new question.

@@ -23,7 +23,7 @@ internal object WhereTo {
         }
     }
 
-    private fun unclear(heard: String) = heard in NOT_PLACES || THINKING.containsMatchIn(heard) || Negation.refuses(heard)
+    private fun unclear(heard: String) = heard in NOT_PLACES || THINKING.containsMatchIn(heard) || Negation.refuses(heard) && !Refusal.command(heard)
 
     /** [place] read as "navigate to ...", so a change of mind in it is heard: "airport, no, the railway station". */
     private fun named(place: String): MegCommand? {

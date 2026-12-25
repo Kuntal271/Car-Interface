@@ -202,8 +202,9 @@ object MegBrain {
     const val ASKING = "asking"
     /** "**Tum Hi Ho**": what she recommends, set in bold: the words stay. */
     private val BOLD = Regex("""\*\*([^*\n]+)\*\*""")
-    /** "*plays a romantic song*": stage directions some models add; never spoken. With a capital it is a name ("*Truffles in Koramangala*"). */
-    private val STAGE = Regex("""\*(?=\p{Ll})[^*\n]{0,80}\s[^*\n]{0,80}\*""")
+    /** "*plays a romantic song*": stage directions some models add; never spoken. With a capital it is a name ("*Truffles in
+     * Koramangala*"); Hindi letters have none. */
+    private val STAGE = Regex("""\*(?=[\p{Ll}\p{Lo}])[^*\n]{0,80}\s[^*\n]{0,80}\*""")
     private val MARKUP = Regex("""[*_#`>~]+""")
     internal val EMOJI = Regex("""[\x{1F000}-\x{1FFFF}\x{2600}-\x{27BF}\x{FE0F}\x{200D}]""")
     /**

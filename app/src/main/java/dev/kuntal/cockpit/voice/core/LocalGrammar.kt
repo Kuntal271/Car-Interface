@@ -338,9 +338,10 @@ object LocalGrammar {
 
     private fun navigate(s: String): MegCommand? {
         if (RX_ASK_DESTINATION.matches(s)) return MegCommand.AskDestination
-        val m = RX_NAVIGATE.matchEntire(s) ?: RX_NAVIGATE_HI.matchEntire(s) ?: RX_DESTINATION.matchEntire(s) ?: return null
+        val hindi = if (RX_NAVIGATE.matches(s)) null else RX_NAVIGATE_HI.matchEntire(s)
+        val m = hindi ?: RX_NAVIGATE.matchEntire(s) ?: RX_DESTINATION.matchEntire(s) ?: return null
         // "go to the doctor tomorrow" is a plan, not a drive now
-        val place = placeOrNull(m.groupValues[1])?.takeUnless { p -> p.split(' ').any { it in LATER } }
+        val place = placeOrNull(m.groupValues[1], whenToo = hindi != null)?.takeUnless { p -> p.split(' ').any { it in LATER } }
         // "set the destination to" with the place cut off: she asks for it rather than leaving it to the model
         return if (place != null) LooseRoute.drive(place, s) else MegCommand.AskDestination.takeIf { RX_SET_DESTINATION.containsMatchIn(s) }
     }
@@ -352,10 +353,13 @@ object LocalGrammar {
         it.isNotEmpty() && it !in NOBODY
     }?.let(SpokenNames::person)
 
-    /** A place, or null when it was cut off or names a screen. Home ("navigate home", "ghar chalo") is the place Maps has saved as Home. */
-    private fun placeOrNull(raw: String): String? {
-        val q = Plausible.bare(raw).removePrefix("the ").replaceFirst(BEFORE_PLACE, "").trim()
-        if (q == "home" || q == "ghar" || q == "घर") return "home"
+    /** A place, or null when it was cut off or names a screen. Home ("navigate home", "ghar chalo") is the place Maps has saved as Home.
+     *  [whenToo]: said the Hindi way ("ab airport chalo"), where "ab" and "chalo" are no part of the name; "navigate to Chalo Punjab" is one. */
+    private fun placeOrNull(raw: String, whenToo: Boolean = false): String? {
+        val said = Plausible.bare(raw).removePrefix("the ")
+        val bare = said.replaceFirst(BEFORE_PLACE, "").trim()
+        if (bare == "home" || bare == "ghar" || bare == "घर") return "home"
+        val q = if (whenToo) bare else said.replaceFirst(BACK_TO, "").trim()
         return q.takeIf { it.isNotEmpty() && it !in CUT_OFF && Screens.find(it) == null && !SpokenNames.manner(it) }
     }
 
@@ -440,6 +444,8 @@ private val MUSIC_CHALO = Regex("^chalo .*(?:gaana|gana|gaane|music|song|songs) 
 /** Home is a drive there when it is wished for; "go home" alone stays the cockpit's Home screen. Before [LocalGrammar.normalize] takes the wish. */
 private val RX_HOME_WISH = Regex("^(?:(?:hey |ok |okay )?meg,? )?(?:i (?:want|need|have|would like) to|i'd like to" +
     "|i wanna) go (?:back )?home[.!]?(?: now| please)?[.!]?$")
+/** "Navigate to wapas office": back to a place. */
+private val BACK_TO = Regex("^(?:wapas|wapis|vapas|vapis|वापस) ")
 /**
  * "Wapas ghar chalo", "ab ghar chalo", "yaar jaldi airport chalo": back to a place, or when to go; no part of its name. "AB Road" is one.
  */
@@ -448,8 +454,8 @@ private val BEFORE_PLACE = Regex("^(?:(?:wapas|wapis|vapas|vapis|वापस|ab
 /** Said to her, or when, in front of a phrase for the player: "yaar gaana lagao", "abhi gaana bajao". */
 private val SAID_TO_HER = Regex("^(?:(?:yaar|bhai|bhaiya|ab|abhi|jaldi se|jaldi|zara|jara) )+")
 private val PLAY_ME = Regex("^play (?:me|us) ")
-/** Around the answer to "Which one?": "number one", "option two", "the second one", "doosra wala". */
-private val PICK_LEAD = Regex("^(?:(?:the|number|option) )+")
+/** Around the answer to "Which one?": "number one", "option two", "the second one", "doosra wala". "The one" is only begun ("... from office"). */
+private val PICK_LEAD = Regex("^(?!the one$)(?:(?:the|number|option) )+")
 private val PICK_TAIL = Regex("(?: (?:wala|wali|wale|वाला|वाली|वाले|one|option|number))+$")
 private val RX_ON_THE_MAP = Regex("^(?:google )?maps? (?:pe|par|mein|me) (.+?) (?:lagao|laga do|daalo|daal do|dalo|set karo|set kar do)$")
 private val CANCEL_WORDS = setOf("cancel", "stop", "never mind", "nevermind", "forget it", "rehne do", "rahne do", "chhodo", "chodo", "kuch nahi",
