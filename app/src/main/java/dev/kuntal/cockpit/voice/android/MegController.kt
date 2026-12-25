@@ -263,7 +263,7 @@ class MegController(private val ctx: Context, parts: MegParts = MegParts()) {
     val memos get() = knows.memos
     val navLog get() = knows.navLog
     // what came of a place saved after waiting for a fix: said when she is free, never over something else; else the car's notice
-    private val effects = MegEffects(ctx, life.main, memos, { host }, { RecentPlaces.forget(ctx, knows.navLog) }) { s, l ->
+    internal val effects = MegEffects(ctx, life.main, memos, { host }, { RecentPlaces.forget(ctx, knows.navLog) }) { s, l ->
         if (host != null && canAnnounce) announce("Meg", s, Mood.Warm, l) else dev.kuntal.cockpit.CarNotice.post(ctx, "Meg", s)
     }
         .also { e -> e.mapAnswer = { place, found, searched -> maps.answered(place, found, searched) }; e.prefs.onVoice = { life.voices.refresh() } }

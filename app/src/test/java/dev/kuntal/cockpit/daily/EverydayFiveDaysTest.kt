@@ -140,6 +140,34 @@ open class EverydayFiveDaysTest : DriveWeekRig() {
         assertTrue("${d.texts()}", d.waitFor { d.has("Asha's place") })
     }
 
+    /** On the way to the office: the pin goes on the route as a stop, and only "Go there" would end the drive. */
+    @Test fun aFriendsPinOnTheWayToWorkIsAddedAsAStop() {
+        gpsOn()
+        faked()
+        val d = drive("Split"); go(d, 2, 0f)
+        val name = "Asha's place"
+        val pin = dev.kuntal.cockpit.data.SharedPin.Read.Pin(LatLon(12.98, 77.63), name)
+        assertEquals("with no drive on, as before", listOf("Go", "Not now"), pinButtons(friendsPin()))
+        guided(d, office); go(d, 2, 20f)
+        val a = friendsPin()
+        assertEquals(listOf("Add as a stop", "Go there", "Not now"), pinButtons(a))
+        assertTrue(dev.kuntal.cockpit.settings.screenText(a.window.decorView).toString(), "Go there ends the drive to Office" in dev.kuntal.cockpit.settings.screenText(a.window.decorView))
+        a.javaClass.getDeclaredMethod("addStop", pin.javaClass).apply { isAccessible = true }.invoke(a, pin)
+        assertTrue("$route", d.waitReal(4_000) { (route as? NavState.Guiding)?.route?.stops?.any { it.place.name == name } == true })
+        assertEquals("the drive still ends at the office", office, (route as NavState.Guiding).route.to)
+        assertTrue(a.isFinishing)
+        assertTrue("and the map is shown", started().any { it.component?.className == MainActivity::class.java.name && it.getStringExtra("screen") == "Split" })
+    }
+
+    private fun pinButtons(a: LocationShareActivity): List<String> {
+        val v = a.window.decorView
+        repeat(5) {                                      // nothing draws by itself here: a few frames, as a screen has
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
+            v.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(64, 40, android.graphics.Bitmap.Config.ARGB_8888)))
+        }
+        return dev.kuntal.cockpit.settings.screenText(a.window.decorView).filter { it in listOf("Go", "Go there", "Add as a stop", "Not now") }
+    }
+
     // ---- 3: Lite in a rented car, half of it with no internet --------------------------------------------------------------------------------
 
     @Test fun liteWithNoInternetForHalfTheDay() {

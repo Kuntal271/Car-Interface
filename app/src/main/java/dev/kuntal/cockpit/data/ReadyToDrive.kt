@@ -11,6 +11,7 @@ enum class ReadyItem(val title: String) {
     Contacts("Contacts and calls"),
     Music("Music access"),
     Overlay("Show over other apps"),
+    Notifications("Notifications"),
     WakeModel("\u201cHey Meg\u201d model"),
     Internet("Internet"),
 }
@@ -111,6 +112,7 @@ object ReadyRows {
         ReadyItem.Contacts to "OK: Meg calls your contacts by name",
         ReadyItem.Music to "OK: Meg sees and controls what is playing",
         ReadyItem.Overlay to "OK: Cockpit comes back to the front by itself",
+        ReadyItem.Notifications to "OK: car warnings and reminders show over other apps",
         ReadyItem.WakeModel to "OK: \u201cHey Meg\u201d wakes her, offline",
         ReadyItem.Internet to "OK: online",
     )
@@ -122,6 +124,7 @@ object ReadyRows {
         ReadyItem.Contacts to "Meg can't call anyone by name",
         ReadyItem.Music to "Meg can't see or control YouTube Music and other players",
         ReadyItem.Overlay to "Calls and other apps cover Cockpit, with no button back",
+        ReadyItem.Notifications to "Car warnings and reminders can't show over other apps",
         ReadyItem.WakeModel to "\u201cHey Meg\u201d can't wake her; the mic button still can",
         ReadyItem.Internet to "No chat, place search, routes or streaming",
     )
@@ -140,6 +143,7 @@ object ReadyRows {
         ReadyItem.Contacts to ("Allow" to ReadyFix.Ask),
         ReadyItem.Music to ("Allow" to ReadyFix.SystemPage),
         ReadyItem.Overlay to ("Allow" to ReadyFix.SystemPage),
+        ReadyItem.Notifications to ("Allow" to ReadyFix.SystemPage),
         ReadyItem.WakeModel to ("Download" to ReadyFix.Retry),
         ReadyItem.Internet to ("Wi-Fi" to ReadyFix.SystemPage),
     )

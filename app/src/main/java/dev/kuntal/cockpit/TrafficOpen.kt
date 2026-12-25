@@ -28,5 +28,6 @@ internal fun trafficNotice(h: Handoff): String? = when (h) {
  */
 internal fun CockpitShell.traffic(on: Boolean): CockpitDid = if (!on) CockpitDid.Nothing else when (showTraffic()) {
     Handoff.Done, Handoff.NeedsTap -> CockpitDid.Done()
-    else -> CockpitDid.NotHere
+    Handoff.Blocked -> CockpitDid.Blocked
+    Handoff.NoApp, Handoff.NoPhone -> CockpitDid.NotHere
 }

@@ -52,7 +52,7 @@ class MegEffects(
     /** Settings and Home's layout by voice (team meg). */
     val prefs = PrefEffects(ctx)
     internal val songs = MegSongs(SongStart(ctx, main, launcher), launcher, host, { mapsGuides }, ::bringAppToFront)
-    private val closer = AppCloser(ctx, main, { launcher.mayStartUi }, host) { bringAppToFront(null) }
+    private val closer = AppCloser(ctx, main, { launcher.mayStartUi }, host, { mapsGuides }) { bringAppToFront(null) }
     /** The fill-up just logged, while it can be undone by voice. */
     val undo = FuelUndo()
     private var pendingScreen: String? = null
@@ -80,6 +80,12 @@ class MegEffects(
     /** A route the cockpit's map is taking while Android keeps Cockpit behind another app; null when it is on screen. */
     var behind: String? = null
 
+    /**
+     * She opened the split screen for a trip or a search, and it is still the one on show, also behind Google Maps: not the driver's own
+     * choice of it, should Google Maps take this trip or a later one. Over once it is left, or the driver asks for a screen.
+     */
+    var openedSplit = false
+
     /** The host now, for the route's notice ([shown], team maps). */
     internal val hostNow: MegHost? get() = host()
 
@@ -94,7 +100,7 @@ class MegEffects(
             is Effect.RemoveStop, Effect.ForgetRecents, is Effect.SaveHere -> onMap(host()?.navigator, e, r, forgetPlaces, saver)
             is Effect.MarkServiced, is MarkServicedAt, is Effect.LogFuel, is Effect.Remember, is Effect.Forget, Effect.ResetTrip -> Did.orWhy(record(e, r))
             is Effect.YouTubeSearch, is Effect.ShowApp, is Effect.Split, is Effect.PlayFromSearch -> media(e, r)
-            is Effect.OpenApp -> Did.orWhy(when { !launcher.mayStartUi -> r.blocked(e.label); launcher.showApp(e.pkg) -> null; else -> r.failed(e.label) })
+            is Effect.OpenApp -> launcher.open(e.pkg, e.label, r)
             is Effect.SetTheme, is ThemeStepEffect, is PictureSearch -> look(e, host(), launcher, r)
             is Effect.ScreenSwitch, is Effect.ScreenBlock, Effect.ScreenBlockedList -> screenSetting(ctx, e, ScreenReplies(r.lang))
             is Effect.Cockpit, is Effect.Close -> closer.run(e, host(), r, ::bringAppToFront)
@@ -104,7 +110,7 @@ class MegEffects(
 
     /** In the cockpit itself, through its host. */
     private fun cockpit(e: Effect, r: Replies): String? = when (e) {
-        is Effect.OpenScreen -> openScreen(host(), e.screen, r, ::bringAppToFront)
+        is Effect.OpenScreen -> { openedSplit = false; openScreen(host(), e.screen, r, ::bringAppToFront) }
         // No host: the cockpit is not composed, nothing would change, so she must not say "Volume 12."
         // (Not `host()?.let { …; null } ?: closed`: the let's null would fall through to the elvis after every success.)
         is Effect.SetVolume -> withHost(r) { it.setVolume(e.level); null }
@@ -163,8 +169,10 @@ class MegEffects(
     private fun media(e: Effect, r: Replies): Did = when (e) {
         // The planned reply already says to tap a video: YouTube never starts one by itself, so Done and NeedsTap read the same.
         is Effect.YouTubeSearch -> handed(launcher.youTubeSearch(e.query), "YouTube", r)
-        is Effect.ShowApp -> if (launcher.showApp(e.pkg)) Did.Done else Did.Failed(r.failed(APP_NAMES[e.pkg] ?: "YouTube Music"))
-        is Effect.Split -> split(launcher.splits.open(e.left, e.right), SplitReplies(r.lang))
+        is Effect.ShowApp -> launcher.open(e.pkg, APP_NAMES[e.pkg] ?: "YouTube Music", r)
+        // asked here, not in SplitLauncher: Apps and Home's tile use that with Cockpit in front
+        is Effect.Split -> if (!launcher.mayStartUi) Did.Failed(r.blocked(if (r.lang == Lang.En) "two apps" else "do apps"))
+            else split(launcher.splits.open(e.left, e.right), SplitReplies(r.lang))
         is Effect.PlayFromSearch -> songs.play(e, r)
         else -> Did.Done
     }
@@ -186,7 +194,10 @@ class MegEffects(
                 main.post { mapAnswer(trip.destination, found, searched) }
             }.also { calling = false; if (!it) lookingUp = null }
         } ?: e.nearby?.let { n.search(it) } ?: false
-        if (taken && !h.onSplit) cockpit(Effect.OpenScreen("split"), Replies(Lang.En))
+        if (!h.onSplit) {
+            if (taken) cockpit(Effect.OpenScreen("split"), Replies(Lang.En))
+            openedSplit = taken && h.onSplit                             // on it already, it stays whose it was
+        }
         // Android kept Cockpit behind the app in front (no "Display over other apps"): the route must still be shown ([shown])
         behind = e.nav?.destination?.takeIf { taken && !h.inFront && !launcher.mayStartUi }
         return taken
@@ -199,7 +210,8 @@ class MegEffects(
     private fun backToSplit(url: String) {
         val h = host() ?: return
         val turns = h.mapsSight is MapsSight.Idle || h.mapsSight is MapsSight.Live
-        if ((h.onSplit || turns) && TaskSpecs.startsNavigation(url)) {
+        val chosen = h.onSplit && !openedSplit
+        if ((chosen || turns) && TaskSpecs.startsNavigation(url)) {
             val still = ComeBack.start()                                // anything opened since, by voice or touch, keeps its screen
             main.postDelayed({
                 when {
@@ -235,6 +247,10 @@ private val Effect.leavesCockpit: Boolean
         is Effect.Close, is PictureSearch, is WhatsAppChat -> true
         else -> false
     }
+
+/** An app opened by name: it opened, or why not. */
+private fun TaskLauncher.open(pkg: String, label: String, r: Replies): Did =
+    Did.orWhy(when { !mayStartUi -> r.blocked(label); showApp(pkg) -> null; else -> r.failed(label) })
 
 /** Two apps side by side: they opened, or why not. */
 private fun split(s: SplitResult, say: SplitReplies): Did =

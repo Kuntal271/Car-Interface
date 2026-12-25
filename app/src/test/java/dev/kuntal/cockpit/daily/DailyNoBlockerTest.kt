@@ -22,6 +22,7 @@ import dev.kuntal.cockpit.monkey.MonkeyHarness
 import dev.kuntal.cockpit.ui.shell.FrontAccess
 import dev.kuntal.cockpit.ui.shell.MegPanelWindow
 import dev.kuntal.cockpit.voice.android.AppStarts
+import dev.kuntal.cockpit.voice.android.ComeBack
 import dev.kuntal.cockpit.voice.android.Meg
 import dev.kuntal.cockpit.voice.android.TaskLauncher
 import dev.kuntal.cockpit.voice.android.UiStarts
@@ -263,8 +264,12 @@ class DailyNoBlockerTest {
         assertEquals("and opened nothing; before the tap $before", emptyList<String>(), more)
         AppStarts.start(app, Intent(AndroidSettings.ACTION_BLUETOOTH_SETTINGS))          // Meg opens a page while Cockpit is behind
         assertTrue("again over the next one", r.waitFor(WAIT_MS) { wayBack().size == 1 })
+        val still = ComeBack.start()                                     // a song or a route still to give the screen back
+        r.m.idle(DailyRig.SETTLE)
+        assertTrue("control: nothing opened since", still())
         app.sendBroadcast(Intent("android.intent.action.CLOSE_SYSTEM_DIALOGS").putExtra("reason", "homekey"))
         assertTrue("the driver went to the phone's home screen", r.waitFor(WAIT_MS) { wayBack().isEmpty() })
+        assertFalse("and Cockpit does not come over what is opened from there", still())
     }
 
     @Test fun noWayBackWhereTheDriverLeftOnPurposeOrOverAnEmergencyCall() {

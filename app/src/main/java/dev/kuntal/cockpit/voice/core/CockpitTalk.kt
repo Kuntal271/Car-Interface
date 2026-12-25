@@ -87,6 +87,8 @@ sealed interface CockpitDid {
     data object Nothing : CockpitDid
     /** This unit or this build cannot: no such app, no such screen. */
     data object NotHere : CockpitDid
+    /** Android keeps Cockpit, behind another app, from opening it: it is on the unit, and nothing appeared. */
+    data object Blocked : CockpitDid
     /** The car is in reverse: the rear view stays, as it does for BACK and HOME. */
     data object InReverse : CockpitDid
 }

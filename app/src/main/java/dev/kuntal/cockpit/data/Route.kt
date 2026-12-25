@@ -66,6 +66,8 @@ interface StopBook {
     val note: kotlinx.coroutines.flow.StateFlow<StopNote?>
     /** Adds the place [query] names on the way; [done] says once what came of it. */
     fun add(query: String, done: (StopNote) -> Unit = {})
+    /** Adds [place] itself on the way, with no search (a place a friend sent); [done] as above. */
+    fun add(place: Destination, done: (StopNote) -> Unit) = done(StopNote.NoTrip)
     /** Takes the [index]th stop left off the route. */
     fun remove(index: Int)
 

@@ -42,11 +42,16 @@ class ShellRig(private val launch: Intent, saved: Bundle? = null) {
     val activity: MainActivity get() = c.get()
     val meg get() = Meg.get(app)
 
-    private fun build(saved: Bundle?): ActivityController<MainActivity> {
+    private fun build(saved: Bundle?, then: Intent? = null): ActivityController<MainActivity> {
         ComposeMain.unstick()                     // an earlier test may have left Compose's main dispatcher asleep
         val b = Robolectric.buildActivity(MainActivity::class.java, Intent(launch))
         // the first frames only: tests look at what the driver sees from the very start (the splash, the permission prompt)
-        return if (saved != null) b.setup(saved) else b.setup()
+        return when {
+            saved != null && then != null ->
+                b.create(saved).start().restoreInstanceState(saved).postCreate(saved).newIntent(then).resume().visible().topActivityResumed(true)
+            saved != null -> b.setup(saved)
+            else -> b.setup()
+        }
     }
 
     /** Virtual time passes, then one frame is drawn (the test runtime draws nothing unless asked). */
@@ -104,13 +109,14 @@ class ShellRig(private val launch: Intent, saved: Bundle? = null) {
 
     /**
      * Destroyed while stopped and not finishing (memory pressure, "don't keep activities"): its state saved, a new one built from it.
-     * The ViewModel goes with the old activity; the process (CockpitCore, Meg, the settings) stays.
+     * The ViewModel goes with the old activity; the process (CockpitCore, Meg, the settings) stays. [then]: the intent that brought it
+     * back (singleTask), which arrives before the new window shows and so before anything is composed.
      */
-    fun destroyAndRestore(): ShellRig {
+    fun destroyAndRestore(then: Intent? = null): ShellRig {
         val b = Bundle()
         c.pause().stop(); c.saveInstanceState(b); c.destroy()
         idle()
-        c = build(b)
+        c = build(b, then)
         idle(SETTLE_MS)
         // (the first frame is drawn by idle above)
         return this

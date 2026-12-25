@@ -90,6 +90,14 @@ class MonkeyVoiceFindingsTest : DailyBase() {
     @Test fun turnOffTheScreenKeepsTheRearViewInReverse() = keepsTheRearView("turn off the screen")
     @Test fun openAScreenKeepsTheRearViewInReverse() = keepsTheRearView("open settings")
 
+    @Test fun aSharedPlacesGoKeepsTheRearViewInReverse() {
+        val d = reversing()
+        val i = android.content.Intent(d.m.activity, dev.kuntal.cockpit.MainActivity::class.java).putExtra("screen", "Split")
+        android.app.Activity::class.java.getDeclaredMethod("onNewIntent", android.content.Intent::class.java).apply { isAccessible = true }.invoke(d.m.activity, i)
+        d.settle()
+        assertEquals("Parking", DebugHooks.shown)
+    }
+
     /** On the standby clock she says "Here's the panel" and shows none; it is over the screen after the next wake. */
     @Test fun openQuickPanelOnTheStandbyClockShowsThePanel() {
         val d = drive("Home")

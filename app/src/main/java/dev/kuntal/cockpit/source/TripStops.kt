@@ -52,7 +52,7 @@ class TripStops(
 
     override fun add(query: String, done: (StopNote) -> Unit) {
         if (state() !is NavState.Guiding) return tell(StopNote.NoTrip, done)
-        if (_list.value.size + waiting.size + asking >= StopBook.MAX) return tell(StopNote.TooMany, done)
+        if (full) return tell(StopNote.TooMany, done)
         val kind = PlaceQuery.of(query).kind
         val around = near()
         val mine = trip
@@ -65,10 +65,20 @@ class TripStops(
             val found = (got as? Fetched.Ok)?.value ?: run { tell(StopNote.NotSearched(query), done); return@launch }
             val place = if (kind) leastDetour(found, now) else found.firstOrNull()
             if (place == null) { tell(StopNote.NotFound(query), done); return@launch }
-            val ask = Ask(place, done)
-            if (pending != null) waiting.addLast(ask) else start(ask, now)
+            queue(Ask(place, done), now)
         }
     }
+
+    override fun add(place: Destination, done: (StopNote) -> Unit) {
+        val now = state() as? NavState.Guiding ?: return tell(StopNote.NoTrip, done)
+        if (full) return tell(StopNote.TooMany, done)
+        queue(Ask(place, done), now)
+    }
+
+    private val full: Boolean get() = _list.value.size + waiting.size + asking >= StopBook.MAX
+
+    /** One at a time: a stop found while another's route is coming waits for that one. */
+    private val queue = { a: Ask, now: NavState.Guiding -> if (pending != null) waiting.addLast(a) else start(a, now) }
 
     /** Puts [a] on the route and asks for the route through it. */
     private fun start(a: Ask, now: NavState.Guiding) {
@@ -139,7 +149,7 @@ class TripStops(
     /** Keeps the stops left as they were (a restart), without asking for anything. */
     fun restore(stops: List<Destination>) { _list.value = stops.filter { it.at.valid }.take(StopBook.MAX) }
 
-    private fun tell(n: StopNote, done: (StopNote) -> Unit) { _note.value = n; done(n) }
+    private val tell = { n: StopNote, done: (StopNote) -> Unit -> _note.value = n; done(n) }
 
     private companion object {
         /**

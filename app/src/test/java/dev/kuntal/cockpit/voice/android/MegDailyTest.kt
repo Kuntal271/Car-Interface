@@ -214,9 +214,14 @@ class MegDailyTest {
         inBackground()
     }
 
-    /** Android sees the app in the background: it may not open screens (Android 10's background activity start rule). */
+    /**
+     * Another app is in front: Android sees only Meg's microphone service, without which she would not hear, and that gives no right to
+     * open screens (Android 10's background activity start rule).
+     */
     private fun inBackground() {
-        val me = ActivityManager.RunningAppProcessInfo().apply { pid = Process.myPid(); importance = ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED }
+        val me = ActivityManager.RunningAppProcessInfo().apply {
+            pid = Process.myPid(); importance = ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+        }
         shadowOf(app.getSystemService(ActivityManager::class.java)).setProcesses(listOf(me))
     }
 
@@ -400,6 +405,57 @@ class MegDailyTest {
         assertTrue(calls.isEmpty())
         assertTrue(started.isEmpty())
         assertTrue(s, "background" in s)
+    }
+
+    // ---- behind another app, with only her service running ----------------------------------------------------------------------------
+
+    private fun behindMaps() { h.inFront = false; inBackground(); mayComeBack(false); UiStarts.blocked.value = false }
+
+    /** The dialer cannot be opened from there: the phone is asked itself, or she says to dial it by hand. Never "the dialer is open". */
+    @Test fun anEmergencyCallBehindAnotherAppGoesThroughThePhoneOrIsSaidToBeTheDrivers() {
+        behindMaps()
+        say("call 112"); over()
+        assertEquals("the phone's own call API, which brings up its dialer", listOf("tel:112"), calls)
+        deny(Manifest.permission.CALL_PHONE)
+        assertEquals("I can't open the dialer here. Dial 112 on your phone.", say("call 112"))
+        assertEquals("nothing more was placed", 1, calls.size)
+        assertTrue("Android would have dropped it: $started", started.isEmpty())
+    }
+
+    @Test fun anAppBehindAnotherAppIsNotSaidToOpenAndTheAccessIsOffered() {
+        behindMaps()
+        val s = say("open youtube"); over()
+        assertTrue(s, s.startsWith("I can't open YouTube while Cockpit is in the background"))
+        assertTrue("$started", started.isEmpty())
+        assertTrue("\"Display over other apps\" is offered", UiStarts.blocked.value)
+        UiStarts.blocked.value = false
+    }
+
+    /** Megandroid2-6: this one never asked, so she named two apps left and right over an unchanged screen. */
+    @Test fun twoAppsSideBySideBehindAnotherAppAreNotSaidToOpen() {
+        val before = store.flow.value.let { it.splitLeft to it.splitRight }
+        behindMaps()
+        val s = say("whatsapp and spotify side by side"); over()
+        assertTrue(s, s.startsWith("I can't open two apps while Cockpit is in the background"))
+        assertTrue("$started", started.isEmpty())
+        assertEquals("nor kept as the last pair", before, store.flow.value.let { it.splitLeft to it.splitRight })
+        UiStarts.blocked.value = false
+    }
+
+    /** The controls: what does let an app behind another one open screens. */
+    @Test fun withDisplayOverOtherAppsOrScreenControlOnSheOpensThingsFromBehind() {
+        behindMaps(); mayComeBack(true)
+        assertEquals("Opening Settings.", say("open settings")); over()
+        assertEquals(1, toCockpit.size)
+        mayComeBack(false)
+        val services = android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        android.provider.Settings.Secure.putString(app.contentResolver, services, app.packageName + "/dev.kuntal.cockpit.source.ScreenService")
+        assertEquals("Opening Drive.", say("open drive")); over()
+        assertEquals(2, toCockpit.size)
+        android.provider.Settings.Secure.putString(app.contentResolver, services, "")
+        assertFalse("off again", say("open settings") == "Opening Settings.")
+        assertEquals(2, toCockpit.size)
+        UiStarts.blocked.value = false
     }
 
     // ---- messages -------------------------------------------------------------------------------------------------------------------
@@ -1300,6 +1356,74 @@ class MegDailyTest {
         say("navigate to nandi hills"); over()
         h.inFront = false; idle(7_000)
         assertEquals(1, toCockpit.size)
+    }
+
+    /**
+     * From Home, she opened the split screen herself, then our map found no way and Google Maps took the trip. Without its notification
+     * Cockpit has no turns to show, so Google Maps stays; with it Cockpit comes back.
+     */
+    @Test fun theSplitScreenSheOpenedForATripOurMapGaveUpDoesNotCoverGoogleMaps() {
+        fun after(sight: dev.kuntal.cockpit.voice.core.MapsSight): Int {
+            host = Host(shown = "home").also { it.sight = sight; it.map!!.finds = false }; meg.host = host
+            started; seen.clear()
+            say("navigate to nandi hills"); over()
+            assertEquals("control: Google Maps has it, the split screen opened for it", 1 to "split", toGoogle.size to h.shown)
+            h.inFront = false; idle(MegEffects.BACK_TO_SPLIT_MS + 1_000)
+            return toCockpit.size
+        }
+        mayComeBack(true)
+        assertEquals("only Google Maps shows the way", 0, after(dev.kuntal.cockpit.voice.core.MapsSight.NoAccess))
+        assertEquals(1, after(dev.kuntal.cockpit.voice.core.MapsSight.Idle()))
+    }
+
+    /**
+     * The split screen behind Google Maps is still the one she opened: the next trip our map gives up on, asked for over Google Maps, does
+     * not bring it forward either. Once the driver chose the screen, by touch or by voice, it comes back as before.
+     */
+    @Test fun aSecondTripOurMapGivesUpDoesNotCoverGoogleMapsEither() {
+        mayComeBack(true)
+        h.sight = dev.kuntal.cockpit.voice.core.MapsSight.NoAccess; h.map!!.finds = false
+        fun after(place: String): Int {
+            started; seen.clear()
+            say("navigate to $place"); over()
+            assertEquals("control: Google Maps has it", 1 to "split", toGoogle.size to h.shown)
+            h.inFront = false; idle(MegEffects.BACK_TO_SPLIT_MS + 1_000)
+            return toCockpit.size
+        }
+        assertEquals("the first", 0, after("nandi hills"))
+        assertEquals("the second, over Google Maps", 0, after("skandagiri"))
+        assertEquals("the third", 0, after("nandi hills"))
+        meg.effects.openedSplit = false                                                // Home, then the split screen by touch
+        assertEquals("chosen by touch", 1, after("skandagiri"))
+        h.shown = "home"; h.inFront = true
+        assertEquals("hers again", 0, after("nandi hills"))
+        say("open maps"); over(); h.shown = "split"                         // the shell's screen for "maps"
+        assertEquals("chosen by voice", 1, after("skandagiri"))
+    }
+
+    // ---- a call while Google Maps may be guiding ----------------------------------------------------------------------------------
+
+    /** The morning's route was handed over and its end never seen; in the evening a call leaves the phone's call screen, with End. */
+    @Test fun aRouteHandedOverLongAgoDoesNotPutGoogleMapsOverTheCallScreen() {
+        fun mapOverTheCall(sight: dev.kuntal.cockpit.voice.core.MapsSight): Boolean {
+            CallDesk.resetForTest()
+            host = Host(map = null, shown = "home").also { it.sight = sight }; meg.host = host
+            say("navigate to Indiranagar"); over()
+            h.inFront = false; mayComeBack(true)
+            idle(10 * 60 * 60_000L)
+            say("open youtube"); over()
+            val before = calls.size
+            say("call mom"); over()
+            assertEquals("control: it rang", before + 1, calls.size)
+            val now = android.os.SystemClock.elapsedRealtime()
+            val up = dev.kuntal.cockpit.data.CallPhase.Active
+            CallDesk.map.due(now, up, front = false)
+            return CallDesk.map.due(now + dev.kuntal.cockpit.data.CallTrack.SETTLE_MS, up, front = false).also { CallDesk.resetForTest() }
+        }
+        assertFalse("its notification cannot be read", mapOverTheCall(dev.kuntal.cockpit.voice.core.MapsSight.NoAccess))
+        assertFalse("nothing guides", mapOverTheCall(dev.kuntal.cockpit.voice.core.MapsSight.Idle()))
+        val live = dev.kuntal.cockpit.voice.core.MapsSight.Live(dev.kuntal.cockpit.data.NavGuide("Turn left"))
+        assertTrue("control: it guides now", mapOverTheCall(live))
     }
 
     private class Sighted(val base: Host) : MegHost by base {

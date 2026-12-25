@@ -41,6 +41,8 @@ class AppCloser(
     private val main: Handler,
     private val mayStartUi: () -> Boolean,
     private val host: () -> MegHost?,
+    /** A route was handed to Google Maps and is not known to have ended (MegEffects). */
+    private val handedToMaps: () -> Boolean = { false },
     /** Brings Cockpit to the front; false when Android does not let it. */
     private val front: () -> Boolean,
 ) {
@@ -66,11 +68,12 @@ class AppCloser(
 
     private fun app(h: MegHost?, pkg: String, label: String?, say: CloseReplies): Did {
         val sounding = h != null && h.soundFrom == pkg && h.media(MediaOp.Pause)
-        val guiding = pkg == TaskSpecs.GOOGLE_MAPS && googleGuides(h) && h?.endMapsRoute() != true
+        val guides = if (pkg == TaskSpecs.GOOGLE_MAPS) stillGuides(h, handedToMaps(), label ?: "Maps", say) else null
         val inFront = h?.inFront == true
         if (onTop(pkg, inFront) && !comeForward(wait = sounding) && !inFront) return Did.Failed(say.cannot(label))
-        if (!guiding) endBehind(pkg)
-        return if (guiding) Did.Instead(say.stillGuiding(label ?: "Maps")) else Did.Saying(say.closed(label, sounding))
+        if (guides != null) return Did.Instead(guides)
+        endBehind(pkg)
+        return Did.Saying(say.closed(label, sounding))
     }
 
     /**
@@ -139,6 +142,19 @@ private fun closeScreen(h: MegHost, key: String, say: CloseReplies): Did = when 
 /** Google Maps is guiding a route now, as its navigation notification says. */
 internal fun googleGuides(h: MegHost?): Boolean = (h?.mapsSight as? MapsSight.Live)?.own == false
 
+/** Cockpit cannot tell whether Google Maps guides: no notification access, or none in this build. */
+private fun mapsUnseen(h: MegHost?): Boolean = h?.mapsSight.let { it == null || it == MapsSight.NoAccess || it == MapsSight.NoListener }
+
+/**
+ * What she says when Google Maps' route goes on behind Cockpit; null when it guides none, or ended it. A route [handed] to it is only a
+ * maybe, and only where its notification cannot be read: where it can, that says whether the route goes on.
+ */
+private fun stillGuides(h: MegHost?, handed: Boolean, name: String, say: CloseReplies): String? = when {
+    googleGuides(h) -> say.stillGuiding(name).takeIf { h?.endMapsRoute() != true }
+    handed && mapsUnseen(h) -> say.mayStillGuide(name)
+    else -> null
+}
+
 /** Closes something ([Effect.Close]) or works one of the cockpit's controls ([Effect.Cockpit]); what she says about it. */
 internal fun AppCloser.run(e: Effect, h: MegHost?, r: Replies, front: (String?) -> Boolean): Did = when (e) {
     is Effect.Close -> close(e, r)
@@ -157,5 +173,5 @@ internal fun cockpitAct(h: MegHost?, act: CockpitAct, r: Replies, front: (String
 /** One of the cockpit's controls worked: done, so already, or its page is open. The rest did not. */
 private fun CockpitReplies.did(act: CockpitAct, did: CockpitDid): Did = when (did) {
     is CockpitDid.Done, CockpitDid.Already, CockpitDid.PageOpened -> Did.Saying(say(act, did))
-    CockpitDid.Nothing, CockpitDid.NotHere, CockpitDid.InReverse -> Did.Failed(say(act, did))
+    CockpitDid.Nothing, CockpitDid.NotHere, CockpitDid.Blocked, CockpitDid.InReverse -> Did.Failed(say(act, did))
 }

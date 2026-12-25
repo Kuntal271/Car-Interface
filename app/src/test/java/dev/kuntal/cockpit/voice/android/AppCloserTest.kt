@@ -35,6 +35,7 @@ class AppCloserTest {
         var sound: String? = null
         var ends = false
         var guiding = false
+        var sight: MapsSight? = null
         override fun openScreen(screen: String) { did += screen }
         override val volumeMax = 30
         override fun setVolume(level: Int) = Unit
@@ -45,14 +46,15 @@ class AppCloserTest {
         override fun cockpit(act: CockpitAct): CockpitDid { did += act; return if (act == CockpitAct.Back) CockpitDid.Nothing else CockpitDid.Done() }
         override val soundFrom get() = sound
         override fun endMapsRoute() = ends
-        override val mapsSight: MapsSight? get() = if (guiding) MapsSight.Live(dev.kuntal.cockpit.data.NavGuide("Turn left"), 0L, own = false) else null
+        override val mapsSight: MapsSight? get() = if (guiding) MapsSight.Live(dev.kuntal.cockpit.data.NavGuide("Turn left"), 0L, own = false) else sight
     }
 
     private val say = CloseReplies(Lang.En)
     private val host = Host()
     private var fronts = 0
     private var allowed = true
-    private val closer = AppCloser(ApplicationProvider.getApplicationContext<Application>(), Handler(Looper.getMainLooper()), { allowed }, { host }) { fronts++; true }
+    private var handed = false
+    private val closer = AppCloser(ApplicationProvider.getApplicationContext<Application>(), Handler(Looper.getMainLooper()), { allowed }, { host }, { handed }) { fronts++; true }
 
     private fun close(what: CloseWhat, pkg: String? = null, label: String? = null) = closer.close(Effect.Close(what, pkg, label), Replies(Lang.En)).line!!
     private fun youTube() = close(CloseWhat.App("youtube"), YT, "YouTube")
@@ -98,6 +100,20 @@ class AppCloserTest {
         assertEquals(say.stillGuiding("Maps"), close(CloseWhat.App("maps"), TaskSpecs.GOOGLE_MAPS, "Maps"))
         host.ends = true
         assertEquals(say.closed("Maps", paused = false), close(CloseWhat.App("maps"), TaskSpecs.GOOGLE_MAPS, "Maps"))
+    }
+
+    /** Megandroid1-8: a route handed to Google Maps, and no way to see whether it goes on. "Closed Maps." while Maps talked on. */
+    @Test fun googleMapsGivenARouteCockpitCannotSeeIsNotCalledClosed() {
+        fun closed(sight: MapsSight?): String {
+            OpenedApps.opened(TaskSpecs.GOOGLE_MAPS); host.sight = sight
+            return close(CloseWhat.App("maps"), TaskSpecs.GOOGLE_MAPS, "Maps")
+        }
+        val plain = say.closed("Maps", paused = false)
+        assertEquals("no route was given to it", plain, closed(MapsSight.NoAccess))
+        handed = true
+        for (s in listOf(MapsSight.NoAccess, MapsSight.NoListener, null)) assertEquals("$s", say.mayStillGuide("Maps"), closed(s))
+        assertEquals("its notification can be read, and is gone: over", plain, closed(MapsSight.Idle()))
+        assertEquals("another app is closed as always", say.closed("YouTube", paused = false), youTube())
     }
 
     @Test fun closeThisWithNothingOverCockpitClosesItsOwnPanelOrSaysNothingIsOpen() {

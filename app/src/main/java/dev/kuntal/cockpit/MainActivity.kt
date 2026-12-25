@@ -28,6 +28,7 @@ import dev.kuntal.cockpit.perf.PerfMode
 import dev.kuntal.cockpit.data.SessionRecorder
 import dev.kuntal.cockpit.ui.screens.SettingsPage
 import dev.kuntal.cockpit.ui.shell.Dest
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
     private var meter: FrameMeter? = null
@@ -57,8 +58,14 @@ class MainActivity : ComponentActivity() {
         // the volume keys change the music with Cockpit's own card, never Android's panel over the screen (S23); in a call, Android's
         window.callback = VolumeKeys.wrap(window.callback, getSystemService(android.media.AudioManager::class.java))
         applyDevSettings(dev)
-        // Screen control's first run: the installed payment and banking apps join the blocked list, once (off the main thread)
-        Thread({ ScreenAccess.seed(SettingsStore.get(this), { InstalledApps.query(this) }, packageName, ScreenAccess.SeenApps(this)) }, "screen-seed").start()
+        // Screen control: installed payment and banking apps join the blocked list, once each. At the very first start now; later
+        // after the first frames, since reading every app's name takes the few cores those are drawn with. Off the main thread.
+        val app = applicationContext
+        val seedWait = if (SettingsStore.get(app).flow.value.screenSeeded) MEG_START_DELAY_MS else 0L
+        android.os.Handler(mainLooper).postDelayed({
+            val seed = { ScreenAccess.seed(SettingsStore.get(app), { InstalledApps.query(app) }, app.packageName, ScreenAccess.SeenApps(app)) }
+            Thread(seed, "screen-seed").start()
+        }, seedWait)
         // `adb shell am start -n dev.kuntal.cockpit/.MainActivity --es screen drive` opens a given screen (used by tools/shot.sh and tests)
         val start = nav.screen?.let { n -> Dest.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: Dest.Home
         val page = nav.page?.let { n -> SettingsPage.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: SettingsPage.Display
@@ -119,10 +126,15 @@ class MainActivity : ComponentActivity() {
         const val MEG_SAY = "dev.kuntal.cockpit.MEG_SAY"
     }
 
-    /** A launcher answers the HOME key with its home screen. Before this, HOME on Drive/Apps/Settings did nothing (the intent was dropped). */
+    /**
+     * A launcher answers the HOME key with its home screen. Before this, HOME on Drive/Apps/Settings did nothing (the intent was dropped).
+     * The map is the one other screen taken here (a shared place's Go showed whatever was up last): any app can send this intent.
+     */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME) && Nav.of(intent).screen == null) homePresses.intValue++
+        val screen = Nav.of(intent).screen
+        if (screen.equals(Dest.Split.name, ignoreCase = true)) MapAsks.ask()
+        else if (screen == null && intent.hasCategory(Intent.CATEGORY_HOME)) homePresses.intValue++
     }
 
     // The same ViewModel CockpitApp gets from viewModel(). Media access and YouTube Music are re-checked when the app comes back
@@ -179,6 +191,17 @@ class MainActivity : ComponentActivity() {
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         c.hide(WindowInsetsCompat.Type.systemBars())
     }
+}
+
+/**
+ * A place shared to Cockpit ([LocationShareActivity]) started a route while the shell was already up: the shell shows the map. Kept
+ * until a shell takes it, once: an activity Android had destroyed behind the other app gets the intent before its first composition.
+ */
+internal object MapAsks {
+    private val pending = MutableStateFlow(false)
+    fun ask() { pending.value = true }
+    /** Runs [show] for each ask, one already waiting included. */
+    suspend fun each(show: () -> Unit) { pending.collect { if (pending.compareAndSet(true, false)) show() } }
 }
 
 /**

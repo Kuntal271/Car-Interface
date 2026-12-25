@@ -52,13 +52,13 @@ class MegTurnLife(private val ctx: Context, parts: MegParts, private val hooks: 
     val brain: Brain = parts.brain ?: BrainClient(BrainClient.online(ctx))
     // WakeWord already hands the wake to the main thread and drops it when paused meanwhile: a second post let a car alert start
     // in between, which the wake then cut off.
-    val wake: WakeEar = parts.wake ?: WakeWord(ctx, onWake = { hooks.woke() }, onStatus = { s -> wakeState.value = s })
+    val wake: WakeEar = parts.wake ?: WakeWord(ctx, onWake = { arming.used(); hooks.woke() }, onStatus = { s -> wakeState.value = s })
     /** The open map gave the trip to Google Maps during a turn: said instead of her reply, or as soon as she has said it. */
     var mapNotice: Pair<String, Lang>? = null
     var turn = 0                     // bumps on every new turn and on close, so a stale callback from an old one is ignored
     val deadline = Deadline(main)
     val inCall: () -> Boolean = parts.inCall ?: PhoneCalls(ctx)
-    private val arming = WakeArming(main, wake, inCall) { state.value == MegUi.Idle }
+    private val arming = WakeArming(main, wake, inCall, dev.kuntal.cockpit.WakeDuty(ctx)) { state.value == MegUi.Idle }
     /** A call that starts mid-turn ends it: she stops listening and talking, and nothing still pending is carried out. */
     val callWatch = CallWatch({ inCall() }, { r, ms -> main.postDelayed(r, ms) }) { cutOff() }
     /**

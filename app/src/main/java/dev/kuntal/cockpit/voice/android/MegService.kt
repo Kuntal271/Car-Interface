@@ -24,12 +24,7 @@ class MegService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Meg", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
-        val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Meg is ready")
-            .setContentText("Say “Hey Meg”")
-            .setOngoing(true)
-            .build()
+        val n = notice(this, resting = false)
         // Started while the app is in the background (a restart, a late start), Android refuses a microphone foreground service:
         // without one the wake mic would record silence while Settings said "listening". It stops instead, and MainActivity starts
         // it again each time the app comes to the front.
@@ -43,16 +38,34 @@ class MegService : Service() {
             false
         }
         if (!promoted) { stopSelf(); return START_NOT_STICKY }
+        saysResting = false
         Meg.get(this).arm()
         // Not sticky: a restart from the background could not get the microphone anyway; the app's next start brings it back.
         return START_NOT_STICKY
     }
 
-    override fun onDestroy() { Meg.get(this).shutdown(); super.onDestroy() }
+    override fun onDestroy() { saysResting = null; Meg.get(this).shutdown(); super.onDestroy() }
 
     companion object {
         private const val CHANNEL = "meg"
         private const val ID = 7
+        /** What the notice says now; null with no service up. Main thread. */
+        private var saysResting: Boolean? = null
+
+        /** "Hey Meg" rests on a phone put away, or listens again: the notice says which. */
+        fun resting(ctx: Context, on: Boolean) {
+            if ((saysResting ?: return) == on) return
+            saysResting = on
+            ctx.getSystemService(NotificationManager::class.java)?.notify(ID, notice(ctx, on))
+        }
+
+        private fun notice(ctx: Context, resting: Boolean): Notification = Notification.Builder(ctx, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle(if (resting) "Meg is resting" else "Meg is ready")
+            .setContentText(if (resting) "Turn the screen on, then say “Hey Meg”" else "Say “Hey Meg”")
+            .setOngoing(true)
+            .build()
+
         /**
          * Called by MainActivity while it is in front, so a plain startService is allowed. startForegroundService would give the service
          * about ten seconds to reach startForeground; on a slow unit's cold start the main thread is still busy with the first frames, the

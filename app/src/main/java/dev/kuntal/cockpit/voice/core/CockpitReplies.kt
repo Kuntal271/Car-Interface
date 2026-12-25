@@ -20,6 +20,7 @@ class CockpitReplies(private val lang: Lang) {
             CockpitDid.PageOpened -> page(act)
             CockpitDid.Nothing -> nothing(act)
             CockpitDid.NotHere -> notHere(act)
+            CockpitDid.Blocked -> Replies(lang).blocked(t("that", "woh"))
             CockpitDid.InReverse -> inReverse(lang)
         }
     }
@@ -122,6 +123,9 @@ class CloseReplies(val lang: Lang) {
     /** Google Maps goes on guiding from behind: only its own screen ends a route she could not end. */
     fun stillGuiding(label: String) = t("$label is off the screen, but it's still guiding. End the route in Maps to stop it.",
         "$label screen se hat gaya, par raasta abhi chal raha hai. Band karne ke liye Maps mein route end kijiye.")
+    /** The same where Cockpit cannot see whether Maps still guides the route it was given. */
+    fun mayStillGuide(label: String) = t("$label is off the screen. If it's still guiding, end the route there.",
+        "$label screen se hat gaya. Agar raasta abhi chal raha hai, toh wahin end kijiye.")
     fun everything() = t("All clear, back on Home.", "Sab band, wapas Home pe.")
     fun screenClosed() = t("Closed. Back on Home.", "Band kar diya. Home pe aa gaye.")
     fun notShowing() = t("That isn't what's on screen now.", "Woh abhi screen pe nahi hai.")
@@ -159,6 +163,7 @@ internal class TrafficReplies(private val lang: Lang) {
     fun say(on: Boolean, did: CockpitDid): String = when {
         did == CockpitDid.NotHere -> t("I couldn't open Google Maps' traffic. Check that Google Maps is on this unit.",
             "Google Maps ka traffic nahi khul paya. Dekhiye ki Google Maps is unit pe hai.")
+        did == CockpitDid.Blocked -> Replies(lang).blocked("Google Maps")
         on && did is CockpitDid.Done -> t("Here's Google Maps' traffic, beside the map.", "Yeh raha Google Maps ka traffic, map ke saath.")
         else -> t("Our map shows no traffic of its own. Close Google Maps to hide it.",
             "Humara map apna traffic nahi dikhata. Chhupane ke liye Google Maps band kar dijiye.")

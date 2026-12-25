@@ -170,6 +170,24 @@ class ReadyPageTest {
         assertEquals("OK: the map follows the car", line("Location (precise)"))
     }
 
+    /** Android asks for notifications once, by itself, and never again: here a No is seen, and undone. */
+    @Test fun refusedNotificationsAreARowThatOpensTheirPage() {
+        val nm = shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+        nm.setNotificationsEnabled(false)
+        open()
+        assertTrue(line("Notifications"), line("Notifications").startsWith("Car warnings and reminders can't show"))
+        while (shadowOf(app).nextStartedActivity != null) Unit
+        tap("Allow", row = "Notifications")
+        val page: Intent? = shadowOf(app).nextStartedActivity
+        assertEquals(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS, page?.action)
+        assertEquals(app.packageName, page?.getStringExtra(AndroidSettings.EXTRA_APP_PACKAGE))
+        nm.setNotificationsEnabled(true)
+        m!!.leave(); m!!.comeBack(); m!!.idle(MonkeyHarness.SETTLE_MS)
+        assertTrue(line("Notifications"), line("Notifications").startsWith("OK"))
+        val low = textNodes(m!!.activity.window.decorView).maxOf { it.second.boundsInRoot.bottom }
+        assertTrue("every row fits: $low", low <= m!!.activity.window.decorView.height)
+    }
+
     @Test fun refusedForGoodOpensCockpitsOwnSettingsPage() {
         // asked before, and Android would not explain it again (Robolectric's rationale is false): the dialog won't come back
         ReadyAccess.markAsked(app, listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE))

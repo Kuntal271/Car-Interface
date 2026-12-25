@@ -40,7 +40,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Settings > Ready to drive (backlog 20): the microphone, precise location, contacts and calls, music access, showing over other apps,
- * the "Hey Meg" model and the internet, each OK or what does not work without it, with the one button that fixes it. Read when the
+ * notifications, the "Hey Meg" model and the internet, each OK or what does not work without it, with the one button that fixes it. Read when the
  * page opens and again each time the driver comes back to it (from Android's dialog or its settings). Nothing is asked by itself: a
  * dialog or a system page opens only from a tap here. A permission refused for good opens Cockpit's own page in Android's settings.
  */
@@ -95,7 +95,7 @@ private val NO_WAKE: StateFlow<dev.kuntal.cockpit.voice.core.WakeCheck?> = Mutab
 private const val X = 412
 private const val SUMMARY_Y = 146
 private const val Y0 = 176
-private const val ROW = 80
+private const val ROW = 76          // eight rows, each 72 high: the last ends at 780 of the 800
 private const val ICON = 24
 private const val GAP = 14
 private const val HELP_W = 480

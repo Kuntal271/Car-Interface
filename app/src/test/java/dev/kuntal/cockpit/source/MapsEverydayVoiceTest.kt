@@ -400,11 +400,11 @@ class MapsEverydayVoiceTest {
 
     // ---- honest navigation: "Starting navigation" only on a real route, and a route started from behind another app is shown ----
 
-    /** YouTube Music in front: Android sees Cockpit in the background ([overlay]: "Display over other apps" granted or not). */
+    /** YouTube Music in front: Android sees only Meg's microphone service ([overlay]: "Display over other apps" granted or not). */
     private fun youTubeMusicInFront(overlay: Boolean) {
         front = false
         val me = android.app.ActivityManager.RunningAppProcessInfo().apply {
-            pid = android.os.Process.myPid(); importance = android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED
+            pid = android.os.Process.myPid(); importance = android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
         }
         shadowOf(ctx.getSystemService(android.app.ActivityManager::class.java)).setProcesses(listOf(me))
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(overlay)

@@ -210,6 +210,21 @@ class ScreenControlPageTest {
         assertTrue("com.canarabank.mobility" in store.flow.value.screenBlocked)
     }
 
+    /** A later start: every app's name is read once the first frames are drawn, and a money app installed since is still blocked. */
+    @Test fun aLaterStartReadsTheAppsAfterTheFirstFramesAndBlocksANewMoneyApp() {
+        val seen = ScreenAccess.SeenApps(app)
+        store.update { it.copy(screenSeeded = true) }
+        seen.save(setOf("com.whatsapp"))
+        AppsFake.install(app, "com.canarabank.mobility", "Canara ai1 Banking")
+        open()
+        repeat(STEPS / 4) { Thread.sleep(STEP_MS); m!!.idle(1) }              // a thread started with the first frames would be done
+        assertEquals("not read with the first frames", setOf("com.whatsapp"), seen.load())
+        m!!.idle(dev.kuntal.cockpit.MainActivity.MEG_START_DELAY_MS)
+        repeat(STEPS) { if (seen.load().orEmpty().size > 1) return@repeat; Thread.sleep(STEP_MS); m!!.idle(STEP_MS) }
+        assertTrue("read then: ${seen.load()}", "com.canarabank.mobility" in seen.load().orEmpty())
+        assertTrue("com.canarabank.mobility" in store.flow.value.screenBlocked)
+    }
+
     private companion object {
         const val ROW_TO_CHIP = 12f          // a row's title sits a little above the middle of its chips
         const val STEPS = 40

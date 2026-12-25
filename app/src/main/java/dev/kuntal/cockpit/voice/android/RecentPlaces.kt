@@ -21,7 +21,7 @@ object RecentPlaces {
      */
     fun forget(ctx: Context, log: dev.kuntal.cockpit.data.FileNavLog = Meg.get(ctx).navLog) {
         log.clear()
-        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).commit()
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).apply()          // in memory at once
     }
 
     private fun recents(ctx: Context): Int =
