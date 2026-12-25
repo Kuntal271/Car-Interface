@@ -565,8 +565,9 @@ private fun TripBar(lead: String?, where: String, sub: String?, action: String, 
     ) {
         if (lead != null) Txt(lead, 30, 34, p.cyan, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, maxLines = 1)
         androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
-            Txt(where, 20, 24, p.text, weight = FontWeight.SemiBold, maxLines = 1)
-            if (sub != null) Txt(sub, 18, 22, p.text.copy(alpha = .8f), maxLines = 1)
+            // distance and arrival are what is read; the destination's name is known already (night review M13)
+            Txt(where, TRIP_NAME_SP, TRIP_NAME_SP + 4, p.dim, maxLines = 1)
+            if (sub != null) Txt(sub, TRIP_SUB_SP, TRIP_SUB_SP + 4, p.text, family = CockpitFonts.Condensed, weight = FontWeight.SemiBold, maxLines = 1)
         }
         val w = if (action.length > SHORT_LABEL) 136 else 112
         Box(Modifier.size(w.dp, BTN.dp).key(fill = p.s3, border = p.hair).tap(onAction), contentAlignment = Alignment.Center) {
@@ -597,8 +598,10 @@ private fun GoogleTurnCard(g: NavGuide, arrow: StateFlow<Bitmap?>, openMaps: () 
 private fun TurnText(distance: String?, instruction: String, color: Color) = Box(Modifier.fillMaxSize()) {
     val textX = 136
     val textW = CARD_W - textX - 24 - BTN - 16
-    distance?.let { Txt(it, 50, 56, color, Modifier.at(textX, 14).width(textW.dp), CockpitFonts.Condensed, FontWeight.SemiBold, maxLines = 1) }
-    Txt(instruction, 22, 26, color, Modifier.at(textX, if (distance != null) 70 else 38).width(textW.dp), maxLines = 2)
+    distance?.let { Txt(it, 46, 50, color, Modifier.at(textX, 10).width(textW.dp), CockpitFonts.Condensed, FontWeight.SemiBold, maxLines = 1) }
+    // the words the driver reads at a glance (night review M13): 26 sp, back to 22 only when they would not fit two lines
+    val sp = if (instruction.length > TURN_FITS) TURN_SMALL_SP else TURN_SP
+    Txt(instruction, sp, sp + 4, color, Modifier.at(textX, if (distance != null) 62 else 38).width(textW.dp), weight = FontWeight.SemiBold, maxLines = 2)
 }
 
 /** Our own navigation's card: the next turn while guiding, or what is happening (finding a route, failed, arrived). */
@@ -692,8 +695,13 @@ private const val MUSIC_X = MAP_X + MAP_W + 24       // the 24 px gutter every o
 private const val MUSIC_W = 384
 internal const val CARD_W = MAP_W - 32
 private const val TURN_H = 128
+internal const val TURN_SP = 26
+internal const val TURN_SMALL_SP = 22
+private const val TURN_FITS = 60                // about two lines of 26 sp in the card's text column
+internal const val TRIP_SUB_SP = 22
+internal const val TRIP_NAME_SP = 18
 private const val LANES_H = 52
-private const val LANE_LIFT = 8                 // the lane row tucks up under the turn's words, which end well above the card's edge
+private const val LANE_LIFT = 0                 // the lane row starts under the turn card's two lines of 26 sp words
 private const val STATUS_H = 112
 private const val STATUS_BTN = 136
 internal const val BTN = 56
