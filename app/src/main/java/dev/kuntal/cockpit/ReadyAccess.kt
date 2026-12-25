@@ -10,6 +10,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.Settings as AndroidSettings
+import androidx.core.app.NotificationManagerCompat
 import dev.kuntal.cockpit.data.ReadyItem
 import dev.kuntal.cockpit.data.ReadyRows
 import dev.kuntal.cockpit.data.ReadyState
@@ -93,7 +94,7 @@ object ReadyAccess {
     }
 }
 
-/** The items with no dialog: music access, showing over other apps, the "Hey Meg" model and the internet, and their system pages. */
+/** The items with no dialog: music access, showing over other apps, notifications, the "Hey Meg" model and the internet, and their system pages. */
 object ReadySystem {
     private const val WAKE_MARKER = "am/final.mdl"
 
@@ -103,15 +104,18 @@ object ReadySystem {
             ScreenAccess.listenerEnabled(ctx) -> ReadyState.Ok
             else -> ReadyState.Missing
         }
-        ReadyItem.Overlay -> if (FrontAccess.granted(ctx)) ReadyState.Ok else ReadyState.Missing
+        ReadyItem.Overlay -> okIf(FrontAccess.granted(ctx))
+        ReadyItem.Notifications -> okIf(NotificationManagerCompat.from(ctx).areNotificationsEnabled())
         ReadyItem.WakeModel -> when {
             File(ctx.filesDir, "vosk/${WakeWord.MODEL_NAME}/$WAKE_MARKER").exists() -> ReadyState.Ok
             wakeStatus == "downloading" -> ReadyState.Working
             else -> ReadyState.Missing
         }
-        ReadyItem.Internet -> if (online(ctx)) ReadyState.Ok else ReadyState.Missing
+        ReadyItem.Internet -> okIf(online(ctx))
         else -> ReadyState.Missing
     }
+
+    private fun okIf(allowed: Boolean) = if (allowed) ReadyState.Ok else ReadyState.Missing
 
     private fun online(ctx: Context): Boolean = runCatching {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
@@ -124,6 +128,9 @@ object ReadySystem {
     fun pages(ctx: Context, item: ReadyItem): List<Intent> = when (item) {
         ReadyItem.Music -> listOf(MediaListener.accessPage(ctx), MediaListener.accessListPage())
         ReadyItem.Overlay -> listOf(Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName)))
+        ReadyItem.Notifications -> listOf(
+            Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, ctx.packageName),
+        )
         ReadyItem.Location -> listOf(Intent(AndroidSettings.ACTION_LOCATION_SOURCE_SETTINGS))
         ReadyItem.Internet -> listOf(Intent(AndroidSettings.ACTION_WIFI_SETTINGS), Intent(AndroidSettings.ACTION_WIRELESS_SETTINGS))
         else -> emptyList()

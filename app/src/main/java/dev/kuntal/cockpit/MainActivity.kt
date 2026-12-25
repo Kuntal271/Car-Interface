@@ -59,8 +59,14 @@ class MainActivity : ComponentActivity() {
         // the volume keys change the music with Cockpit's own card, never Android's panel over the screen (S23); in a call, Android's
         window.callback = VolumeKeys.wrap(window.callback, getSystemService(android.media.AudioManager::class.java))
         applyDevSettings(dev)
-        // Screen control's first run: the installed payment and banking apps join the blocked list, once (off the main thread)
-        Thread({ ScreenAccess.seed(SettingsStore.get(this), { InstalledApps.query(this) }, packageName, ScreenAccess.SeenApps(this)) }, "screen-seed").start()
+        // Screen control: installed payment and banking apps join the blocked list, once each. At the very first start now; later
+        // after the first frames, since reading every app's name takes the few cores those are drawn with. Off the main thread.
+        val app = applicationContext
+        val seedWait = if (SettingsStore.get(app).flow.value.screenSeeded) MEG_START_DELAY_MS else 0L
+        android.os.Handler(mainLooper).postDelayed({
+            val seed = { ScreenAccess.seed(SettingsStore.get(app), { InstalledApps.query(app) }, app.packageName, ScreenAccess.SeenApps(app)) }
+            Thread(seed, "screen-seed").start()
+        }, seedWait)
         // `adb shell am start -n dev.kuntal.cockpit/.MainActivity --es screen drive` opens a given screen (used by tools/shot.sh and tests)
         val start = nav.screen?.let { n -> Dest.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: Dest.Home
         val page = nav.page?.let { n -> SettingsPage.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: SettingsPage.Display
