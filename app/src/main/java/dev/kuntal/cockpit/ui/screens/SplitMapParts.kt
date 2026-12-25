@@ -90,12 +90,12 @@ fun TurnArrow(turn: Turn, color: Color, modifier: Modifier = Modifier) {
         when (turn) {
             Turn.UTurn -> {
                 val p = Path().apply {
-                    moveTo(w * U_RIGHT, base.y); lineTo(w * U_RIGHT, w * U_TOP)
-                    quadraticTo(w * U_RIGHT, w * U_ARC, w * HALF, w * U_ARC)
-                    quadraticTo(w * U_LEFT, w * U_ARC, w * U_LEFT, w * U_TOP); lineTo(w * U_LEFT, w * U_END)
+                    moveTo(w * U_UP, base.y); lineTo(w * U_UP, w * U_TOP)
+                    quadraticTo(w * U_UP, w * U_ARC, w * HALF, w * U_ARC)
+                    quadraticTo(w * U_DOWN, w * U_ARC, w * U_DOWN, w * U_TOP); lineTo(w * U_DOWN, w * U_END)
                 }
                 drawPath(p, color, style = stroke)
-                head(Offset(w * U_LEFT, w * U_END), 180.0, w, color, stroke)
+                head(Offset(uTurnHeadX(w), w * U_END), 180.0, w, color, stroke)
             }
             Turn.Roundabout -> {
                 drawCircle(color, w * RING_R, Offset(w * HALF, w * RING_Y), style = stroke)
@@ -144,8 +144,13 @@ private const val ARROW_KNEE = 0.44f
 private const val LIMB = 0.36f
 private const val HEAD_LEN = 0.2f
 private const val HEAD_DEG = 40.0
-private const val U_RIGHT = 0.66f
-private const val U_LEFT = 0.3f
+/** India drives on the left: a U-turn is made at the median, to the right. Not read from the router (night review M20). */
+private const val LEFT_HAND_TRAFFIC = true
+private val U_UP = if (LEFT_HAND_TRAFFIC) 0.3f else 0.66f        // the stem the car drives up
+private val U_DOWN = if (LEFT_HAND_TRAFFIC) 0.66f else 0.3f      // and the way it comes back, with the head
+
+/** Where the U-turn arrow's head is across a [w]-wide icon: the right half, where the car comes back on a left-hand road. */
+internal fun uTurnHeadX(w: Float): Float = w * U_DOWN
 private const val U_TOP = 0.36f
 private const val U_ARC = 0.1f
 private const val U_END = 0.7f
