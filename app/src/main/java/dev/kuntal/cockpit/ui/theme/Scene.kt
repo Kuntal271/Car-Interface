@@ -100,7 +100,8 @@ internal fun DrawScope.wings(scene: HomeScene, canvas: Float, ground: Color) {
     if (side < 1f) return
     for (left in listOf(true, false)) {
         val seam = if (left) side else size.width - side
-        withTransform({ clipRect(if (left) 0f else seam, 0f, if (left) seam else size.width, size.height); scale(-max(1f, side / (canvas * EDGE)), 1f, Offset(seam, 0f)) }) {
+        val drawn = max(1f, side / (canvas * EDGE))
+        withTransform({ clipRect(if (left) 0f else seam, 0f, if (left) seam else size.width, size.height); scale(-drawn, 1f, Offset(seam, 0f)) }) {
             translate(side) { inset(0f, 0f, size.width - canvas, 0f) {
                 filling(img); scene.fore?.let { filling(it) }; shades(scene.layout, ground)
             } }
