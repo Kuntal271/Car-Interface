@@ -108,6 +108,7 @@ fun TachFace(modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, 
 fun TachArc(
     rpm: State<Float>, modifier: Modifier = Modifier.size(600.dp), maxRpm: Float = 7000f, redRpm: Float = Float.NaN,
     numerals: Boolean = false,                  // the face under it carries numerals: the one under the needle is drawn again on top
+    needle: State<Float> = rpm,                 // where the needle stands, if not at [rpm]: its start-up sweep (NeedleSweep)
 ) {
     val p = LocalPalette.current
     val top = safeMax(maxRpm)
@@ -131,7 +132,8 @@ fun TachArc(
                 val (calm, hot) = litSplit(v, redFrac)
                 if (calm > 0f) rotate(135f, c) { drawArc(p.cyan, 0f, calm * 270f, false, tl, sz, style = Stroke(sw)) }
                 if (hot > 0f) rotate(135f + calm * 270f, c) { drawArc(p.warn, 0f, hot * 270f, false, tl, sz, style = Stroke(sw)) }
-                rotate(-135f + v * 270f, c) {
+                val n = (needle.value / top).let { if (it.isNaN()) 0f else it.coerceIn(0f, 1f) }
+                rotate(-135f + n * 270f, c) {
                     if (staff != null) {
                         val h = staffLen * s; val w = h * staff.width / staff.height
                         val at = IntOffset((c.x - w / 2).toInt(), (c.y - (BAND_R + STAFF_OUT) * s).toInt())
@@ -139,9 +141,9 @@ fun TachArc(
                     } else drawRect(p.accent, Offset(c.x - NEEDLE_W / 2 * s, c.y - (BAND_R + NEEDLE_OUT) * s), Size(NEEDLE_W * s, NEEDLE_LEN * s))
                 }
                 // the numeral the needle points at is drawn again over it, ringed in the background: the needle hid it (night review L24)
-                nearNumeral(v, top)?.let { i -> shown.getOrNull(i) }?.let { n ->
-                    drawText(n.layout, color = p.bg, topLeft = n.at, drawStyle = halo)
-                    drawText(n.layout, topLeft = n.at)
+                nearNumeral(n, top)?.let { i -> shown.getOrNull(i) }?.let { num ->
+                    drawText(num.layout, color = p.bg, topLeft = num.at, drawStyle = halo)
+                    drawText(num.layout, topLeft = num.at)
                 }
             }
         },
