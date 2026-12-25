@@ -11,6 +11,8 @@ import androidx.compose.ui.unit.dp
 import dev.kuntal.cockpit.R
 import dev.kuntal.cockpit.ui.theme.CockpitFonts
 import dev.kuntal.cockpit.ui.theme.Palette
+import dev.kuntal.cockpit.ui.theme.SceneArt
+import dev.kuntal.cockpit.ui.theme.SceneLayout
 import dev.kuntal.cockpit.ui.theme.Skin
 import dev.kuntal.cockpit.ui.theme.SkinArt
 import dev.kuntal.cockpit.ui.theme.SkinShape
@@ -26,7 +28,7 @@ internal val VitrailPalette = Palette(
     warn = Color(0xFFFFBE2E), onWarn = Color(0xFF1C1202),
     hair = Color(0x99 shl 24 or 0x5159B8), hairSoft = Color(0x4F shl 24 or 0x5159B8),
     fordMark = false,
-    skin = Skin("Vitrail", PaneShape, font = CockpitFonts.Messiri, wide = true, icons = R.raw.vt_icons, art = VitrailArt),
+    skin = Skin("Vitrail", PaneShape, font = CockpitFonts.Messiri, wide = true, icons = R.raw.vt_icons, art = VitrailArt, scene = VitrailScene),
 )
 
 private val VitrailArt get() = SkinArt(
@@ -42,6 +44,8 @@ private val VitrailArt get() = SkinArt(
     ),
     SkinArt.Companion(R.drawable.vt_meg_idle, R.drawable.vt_meg_listen, R.drawable.vt_meg_think, R.drawable.vt_meg_talk),
 )
+
+private val VitrailScene get() = SceneArt(SceneLayout.Halo, R.drawable.vt_back, R.drawable.vt_fore)
 
 /** Vitrail: panes of glass in lead. Two corners are ground soft and two tight, one streak runs through each pane, and bars are small leaning panes. */
 internal object PaneShape : SkinShape {
