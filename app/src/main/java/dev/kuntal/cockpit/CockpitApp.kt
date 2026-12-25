@@ -615,6 +615,7 @@ fun CockpitApp(startOn: Dest = Dest.Home, startPage: SettingsPage = SettingsPage
                     Dest.Trips -> TripsScreen(
                         state, data, nowMs, java.time.ZoneId.systemDefault(), { trips -> exportTrips(trips) }, { notice = it },
                         clock = { clockNow(nowMs) }, odoKm = { canbox.value?.odometerKm },
+                        gps = if (settings.carData) GpsWait.Searching else rememberGpsWait(state),
                     )
                     Dest.Media -> {
                         val eq = data.audio?.state?.collectAsStateWithLifecycle()
