@@ -149,7 +149,7 @@ class MegEffects(
             else if (mapsGuides || googleGuides(host())) { mapsHandedAt = null; cockpit(Effect.OpenScreen("home"), r); r.navStopped() } else null
         }
         // without the call permission the dialer waits for one tap on Call: not a permission prompt
-        is Effect.Call -> said(launcher.call(TaskSpecs.tel(e.number)), "the phone", r, tap = r.dialerReady())
+        is Effect.Call -> called(ctx, e.number, launcher.call(TaskSpecs.tel(e.number)), r)
         is Effect.Message -> said(launcher.message(e.number, e.body), "Messages", r)
         is Effect.SetPref, is Effect.SetHome, is Effect.Remind, is Effect.Unremind -> prefs.run(e, r)      // team meg: settings, Home, reminders
         else -> null
@@ -235,6 +235,10 @@ internal fun said(h: Handoff, app: String, r: Replies, tap: String? = null, done
     Handoff.Blocked -> r.blocked(app)
     Handoff.NoPhone -> r.noPhone()
 }
+
+/** What she says of a call handed to the phone; null when it was placed. An emergency number with no dialer: dial it on the phone. */
+private fun called(ctx: Context, number: String, h: Handoff, r: Replies): String? =
+    if (h != Handoff.NeedsTap && emergency(ctx, TaskSpecs.tel(number))) r.dialYourself(number) else said(h, "the phone", r, tap = r.dialerReady())
 
 /** The cockpit's look: a theme by name, the next one, or a picture looked for to make one. */
 private fun look(e: Effect, h: MegHost?, launcher: TaskLauncher, r: Replies): String? = when {

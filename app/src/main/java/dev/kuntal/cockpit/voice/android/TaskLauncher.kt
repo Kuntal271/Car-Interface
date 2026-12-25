@@ -17,6 +17,7 @@ import android.provider.MediaStore
 import dev.kuntal.cockpit.SettingsStore
 import dev.kuntal.cockpit.data.AppWindow
 import dev.kuntal.cockpit.data.LaunchStyle
+import dev.kuntal.cockpit.voice.core.CallPlan
 import dev.kuntal.cockpit.voice.core.TaskSpecs
 
 /**
@@ -63,6 +64,7 @@ class TaskLauncher(
         // The phone's own call API opens no screen of ours, so it works from the background too (an ACTION_CALL activity start
         // was silently blocked there while she said "Calling").
         return when {
+            emergency(ctx, telUri) -> dialer(ctx, telUri)
             noSim(ctx) -> Handoff.NoPhone
             granted && placeCall(ctx, telUri) -> Handoff.Done
             !canStartUi() -> Handoff.Blocked
@@ -183,6 +185,24 @@ private fun noSim(ctx: Context): Boolean = runCatching {
     ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY) &&
         ctx.getSystemService(android.telephony.TelephonyManager::class.java)?.simState == android.telephony.TelephonyManager.SIM_STATE_ABSENT
 }.getOrDefault(false)
+
+/** One of [CallPlan.DIALER_ONLY], or one this phone's network calls an emergency number (Android 10 on). */
+internal fun emergency(ctx: Context, telUri: String): Boolean {
+    val n = Uri.decode(telUri).removePrefix("tel:")
+    return n in CallPlan.DIALER_ONLY || Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && runCatching {
+        ctx.getSystemService(android.telephony.TelephonyManager::class.java)?.isEmergencyNumber(n) == true
+    }.getOrDefault(false)
+}
+
+/**
+ * An emergency number: Android opens the dialer with it for any app but the phone's own, so it is never "calling" here, SIM or no SIM.
+ * Behind another app the call API is asked, which brings up the system's dialer itself.
+ */
+private fun TaskLauncher.dialer(ctx: Context, telUri: String): Handoff = when {
+    mayStartUi -> if (start(Intent(Intent.ACTION_DIAL, Uri.parse(telUri)))) Handoff.NeedsTap else Handoff.NoApp
+    placeCall(ctx, telUri) -> Handoff.NeedsTap
+    else -> Handoff.Blocked
+}
 
 /** A call through the phone's own call API: no screen of ours opens, so it works from the background too. */
 private fun placeCall(ctx: Context, telUri: String): Boolean = try {

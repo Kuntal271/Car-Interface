@@ -180,6 +180,9 @@ class Replies(val lang: Lang) {
     )
     /** The call is not placed by itself (no call permission): the dialer is open with the number and waits for one tap. */
     fun dialerReady() = t("The dialer is open with the number. Tap Call.", "Dialer mein number daal diya hai. Call dabaiye.")
+    /** An emergency number with no dialer to open here. */
+    fun dialYourself(number: String) = t("I can't open the dialer here. Dial $number on your phone.",
+        "Yahan dialer nahi khul raha. Phone se $number dial kijiye.")
     fun micAsked() = t("I need the microphone. Tap Allow on the screen.", "Mujhe microphone chahiye. Screen pe Allow dabaiye.")
     fun micInSettings() = t("I need the microphone. Switch it on under Permissions on the page I opened.",
         "Mujhe microphone chahiye. Jo page khula hai, usme Permissions mein on kar dijiye.")
