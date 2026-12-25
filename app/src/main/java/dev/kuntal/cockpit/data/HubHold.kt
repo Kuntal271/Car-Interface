@@ -14,9 +14,17 @@ import kotlinx.coroutines.flow.transformLatest
 
 /**
  * What the car-link service shows while it holds the process: the link is up, or it is still looking for the car. [Gps]: trips are
- * recorded by the GPS (Cockpit Lite, no car data).
+ * recorded by the GPS (Cockpit Lite, no car data). [Guiding]: nothing else is held, but our own map guides a route (night C25).
  */
-enum class HubHold { None, Connected, Looking, Gps }
+enum class HubHold { None, Connected, Looking, Gps, Guiding }
+
+/**
+ * Our own map guides a route (or is finding one), for the process: set by the map while it runs, read by the hold without building
+ * the map. Android gives an app behind another one no position unless a location service holds it (night C25).
+ */
+object RouteRunning {
+    val on = kotlinx.coroutines.flow.MutableStateFlow(false)
+}
 
 /**
  * When the process is held for the car (ADR-0008 part 3): while a real adapter (Bluetooth or Wi-Fi) is selected, and the link has
@@ -41,6 +49,18 @@ object HubHolds {
         settings: Flow<Settings>, states: Flow<VehicleUiState>, tripOpen: Flow<Boolean>, lostForGoodMs: Long = LOST_FOR_GOOD_MS,
         /** Cockpit is on screen and may read the position; only the GPS asks. */
         inFront: Flow<Boolean> = flowOf(false),
+        /**
+         * Our own map guides a route ([RouteRunning]): held then with nothing else to hold, the simulator too, so the guidance keeps
+         * its GPS behind another app. The one exception to "never for the simulator" (ADR-0008 part 3); let go when the route ends.
+         */
+        routed: Flow<Boolean> = flowOf(false),
+    ): Flow<HubHold> = combine(car(settings, states, tripOpen, lostForGoodMs, inFront), routed.distinctUntilChanged()) { h, r ->
+        if (r && h == HubHold.None) HubHold.Guiding else h
+    }.distinctUntilChanged()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun car(
+        settings: Flow<Settings>, states: Flow<VehicleUiState>, tripOpen: Flow<Boolean>, lostForGoodMs: Long, inFront: Flow<Boolean>,
     ): Flow<HubHold> =
         settings.map { it.source }.distinctUntilChanged()
             .flatMapLatest { source ->

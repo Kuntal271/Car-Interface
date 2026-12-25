@@ -70,6 +70,26 @@ class VehicleServiceTest {
         assertNull("not started again", started())
     }
 
+    /** Night C25: a route on the simulator holds the service with the location type, and lets it go when the route ends. */
+    @Test fun aRouteOnTheSimulatorIsHeldWithLocationAndLetGoWhenItEnds() {
+        source(SourceKind.Simulator)
+        core = CockpitCore.get(app)
+        idle(1_000)
+        assertNull(started())
+        try {
+            dev.kuntal.cockpit.data.RouteRunning.on.value = true
+            var up: Intent? = null
+            waitFor("held for the route") { up = up ?: started(); up != null }
+            assertEquals(HubHold.Guiding.name, up!!.getStringExtra("hold"))
+            assertEquals(android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION, VehicleService.type(HubHold.Guiding, true))
+            assertEquals("an adapter's link and the route's GPS together",
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+                VehicleService.type(HubHold.Connected, true))
+            dev.kuntal.cockpit.data.RouteRunning.on.value = false
+            waitFor("let go when the route ends") { stopped() }
+        } finally { dev.kuntal.cockpit.data.RouteRunning.on.value = false }
+    }
+
     @Test fun theServiceStopsWithTheCoreThatStartedIt() {
         source(SourceKind.ObdTcp)
         val c = CockpitCore.get(app).also { core = it }

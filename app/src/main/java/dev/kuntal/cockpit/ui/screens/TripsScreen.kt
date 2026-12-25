@@ -335,7 +335,8 @@ private fun Detail(
             Modifier.at(924, 100).height(32.dp).width(196.dp).key(border = p.hair),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
-            Txt(if (t.demo) "Demo trip" else "Recorded by Cockpit", 18, 22, p.dim, weight = FontWeight.SemiBold)
+            val hop = t.habits != null && !DriveScore.scored(t)
+            Txt(if (t.demo) "Demo trip" else if (hop) "Too short to score" else "Recorded by Cockpit", 18, 22, p.dim, weight = FontWeight.SemiBold)
         }
     } else ScorePill(score, scoreView) { scoreView = !scoreView }
     val unitDist = if (u == SpeedUnit.KMH) "km" else "mi"
@@ -546,7 +547,10 @@ private fun Chart(trip: TripRecord, u: SpeedUnit, zone: ZoneId) {
         }
     }
     val cf = LocalSettings.current.clock
-    if (t.points.size < 2) Txt("Too short to chart", 19, 23, p.dim, Modifier.at(CX0.toInt(), 455).width(CW.toInt().dp), align = TextAlign.Center)
+    // an old trip kept as a record alone says so (night C9, C26)
+    val charts = dev.kuntal.cockpit.data.TripCharts
+    val noChart = if (charts.dropped(t)) "Chart kept for the last ${charts.KEPT} drives" else "Too short to chart"
+    if (t.points.size < 2) Txt(noChart, 19, 23, p.dim, Modifier.at(CX0.toInt(), 455).width(CW.toInt().dp), align = TextAlign.Center)
     val durMin = t.durationSec / 60.0
     val step = (Math.ceil(durMin / 4.0 / 6.0) * 6).coerceAtLeast(6.0)
     var m = 0.0

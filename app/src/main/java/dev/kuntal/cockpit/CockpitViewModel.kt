@@ -155,10 +155,13 @@ class CockpitCore private constructor(val app: Application, io: CoroutineDispatc
 
     // The process is held for the car while a real adapter is selected or a trip is open; never for the simulator.
     private val holding = scope.launch {
-        HubHolds.of(settings.flow, hub.states, hub.tripOpen, inFront = locating).collect { h ->
-            reading.value = HubHolds.reads(settings.flow.value.source, h)
-            if (h == HubHold.None) VehicleService.release(app) else VehicleService.hold(app, h)
-        }
+        // our own map's route is held too, with the location type, so its guidance keeps the GPS behind another app (night C25)
+        val routed = dev.kuntal.cockpit.data.RouteRunning.on
+        combine(HubHolds.of(settings.flow, hub.states, hub.tripOpen, inFront = locating, routed = routed), routed) { h, r -> h to r }
+            .distinctUntilChanged().collect { (h, r) ->
+                reading.value = HubHolds.reads(settings.flow.value.source, h)
+                if (h == HubHold.None) VehicleService.release(app) else VehicleService.hold(app, h, route = r)
+            }
     }
     private val watching = watch.start(scope)
 

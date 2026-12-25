@@ -1,7 +1,6 @@
 package dev.kuntal.cockpit.data
 
 import java.time.ZoneId
-import kotlin.math.roundToInt
 
 /**
  * What a period of driving adds up to, for Trips' Week and Month tabs: the drives, the distance, the time at the wheel, the average
@@ -17,11 +16,10 @@ data class TripTotals(val drives: Int, val km: Double, val seconds: Long, val sc
         fun of(trips: List<TripRecord>, fills: List<FuelFill>, nowMs: Long, zone: ZoneId, days: Long): TripTotals {
             val km = trips.sumOf { t -> t.distanceKm.takeIf { it.isFinite() && it > 0 } ?: 0.0 }
             val seconds = trips.sumOf { it.durationSec.toLong() }
-            val scores = trips.mapNotNull { DriveScore.of(it)?.total }
             val priced = fills.filter { it.rupees != null && it.rupees > 0 && TripFmt.within(it.atMs, nowMs, zone, days) }
             return TripTotals(
                 drives = trips.size, km = km, seconds = seconds,
-                score = if (scores.isEmpty()) null else scores.average().roundToInt(),
+                score = DriveScore.average(trips),
                 rupees = if (priced.isEmpty()) null else priced.sumOf { it.rupees ?: 0 },
                 demo = trips.any { it.demo } || priced.any { it.demo },
             )
